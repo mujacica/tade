@@ -57,6 +57,7 @@ export const NODE_VERBS = [
   'seed',
   'mirror',
   'take',
+  'work',
 ] as const
 export type NodeVerb = (typeof NODE_VERBS)[number]
 
@@ -700,6 +701,32 @@ export const Take = z.strictObject({
 })
 export type Take = z.infer<typeof Take>
 
+/** The most events one page of a boxed agent's work asks for: the away view's own page. */
+export const WORK_PAGE_MOST = 200
+
+/**
+ * One page of a boxed agent's own work, read out of its Pi Durable store
+ * beside the host that writes it on the node (`work-pages`): the newest, the
+ * events before a number, or after one — the very page a local agent's record
+ * answers (`@tade/harnesses-core`'s `WorkAsk`), so older history is paged the
+ * same way wherever the agent runs.
+ */
+export const WorkAskBody = z.strictObject({
+  box: BoxId,
+  task: Task,
+  record: z.string().max(200).nullable(),
+  before: z.int().min(-1).max(Number.MAX_SAFE_INTEGER).nullable(),
+  after: z.int().min(-1).max(Number.MAX_SAFE_INTEGER).nullable(),
+  limit: z.int().min(1).max(WORK_PAGE_MOST),
+})
+export type WorkAskBody = z.infer<typeof WorkAskBody>
+
+/**
+ * The most of one page of work as it rides back, as JSON text: inside a frame
+ * with room for what is around it. A node cuts a page to it (`fitWorkPage`).
+ */
+export const WORK_PAGE_BYTES = 48 * 1024
+
 /** The tips of the node's mirror of a repository, as a start names it: what a seed may stop at. */
 export const Mirror = z.strictObject({ from: z.string().min(2).max(4_096) })
 
@@ -748,6 +775,7 @@ export const NODE_BODIES = {
   seed: Seed,
   mirror: Mirror,
   take: Take,
+  work: WorkAskBody,
 } as const satisfies Record<NodeVerb, z.ZodType>
 
 /** Each verb's answer, read by the server before it believes one. */
@@ -867,6 +895,12 @@ export const NODE_ANSWERS = {
     offset: z.int().min(0),
     base64: z.string().max(CARRY_CHUNK),
   }),
+  /**
+   * A page of a boxed agent's work: the JSON its record's page is
+   * (`WorkPage`), whole and checked by whoever reads it, cut to
+   * `WORK_PAGE_BYTES` by its far end.
+   */
+  work: z.strictObject({ page: z.string().max(WORK_PAGE_BYTES) }),
 } as const satisfies Record<NodeVerb, z.ZodType>
 
 export type NodeAnswer<V extends NodeVerb> = z.infer<(typeof NODE_ANSWERS)[V]>

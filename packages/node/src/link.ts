@@ -251,6 +251,8 @@ export function nodeHandler(node: NodeAgent): NodeHandler {
           return node.seed(NODE_BODIES.seed.parse(body))
         case 'take':
           return node.take(NODE_BODIES.take.parse(body))
+        case 'work':
+          return node.work(NODE_BODIES.work.parse(body))
         default:
           // A verb the protocol has and this node does not do yet is refused in words, never answered empty.
           throw new Error(`this node does not do ${verb} yet`)

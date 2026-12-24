@@ -139,6 +139,7 @@ import {
   type WorkerModel,
   WorkerNotFoundError,
   WorkerRefusedError,
+  type WorkPage,
 } from '@tade/harnesses-core'
 import { git, readCommits } from '@tade/status'
 import type { Reporter } from '@tade/telemetry'
@@ -3550,6 +3551,23 @@ export class Workbench {
       everyMs: adapter.capabilities.work.everyMs,
       can: workCan(adapter),
     }
+  }
+
+  /**
+   * One page of a boxed agent's own work, read where its record is — on the
+   * node beside its box (`BoxedAgents.work`) — or null for a task whose agent
+   * is not in a box this workbench started, whose record is here. Throws, in
+   * words, where its node cannot be asked: never an empty page, which would
+   * read as an agent that said nothing.
+   */
+  async boxedWork(
+    task: string,
+    ask: { record: string | null; before: number | null; after: number | null; limit: number },
+  ): Promise<WorkPage | null> {
+    if (!this.inBoxes.has(task)) return null
+    const work = this.boxed?.work
+    if (!work) throw new Error(`${task}'s agent is in a box, and nothing here reads its work there`)
+    return JSON.parse(await work.call(this.boxed, task, ask)) as WorkPage
   }
 
   /**

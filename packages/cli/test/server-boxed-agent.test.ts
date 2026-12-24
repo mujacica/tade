@@ -402,6 +402,75 @@ describe.each(['none', 'gvisor'])('a boxed agent on the server, in a %s box', (p
       answered('tade_ask').some((one) => one.includes('blue')),
     )
 
+    // Its history, read where its record is — on the node beside its box — newest
+    // first and then page by page back to its start, as a local agent's is: every
+    // event once, none skipped. The master's disk holds none of it.
+    const newest = await tade.client.boxedWork(task, {
+      record: null,
+      before: null,
+      after: null,
+      limit: 2,
+    })
+    expect(newest?.events.length).toBeGreaterThan(0)
+    const seen = [...(newest?.events ?? []).map((one) => one.n)]
+    let earlier = newest?.earlier ?? null
+    for (let pages = 0; earlier !== null && pages < 200; pages++) {
+      const page = await tade.client.boxedWork(task, {
+        record: newest?.record ?? null,
+        before: earlier,
+        after: null,
+        limit: 2,
+      })
+      expect(page?.reset).toBe(false)
+      expect(page?.events.length).toBeGreaterThan(0)
+      seen.unshift(...(page?.events ?? []).map((one) => one.n))
+      earlier = page?.earlier ?? null
+    }
+    expect(earlier).toBeNull()
+    expect(seen.length).toBeGreaterThan(2)
+    expect(new Set(seen).size).toBe(seen.length)
+    expect(seen).toEqual([...seen].sort((a, b) => a - b))
+    // The first page back starts where the newest left off: nothing between them skipped.
+    const all = await tade.client.boxedWork(task, {
+      record: newest?.record ?? null,
+      before: null,
+      after: -1,
+      limit: 200,
+    })
+    expect(seen).toEqual(all?.events.map((one) => one.n).slice(0, seen.length))
+    // And from a linked laptop, over `tade/1` (`read` naming the server's own place,
+    // `work`): the same pages as the away view's own route answers, back to the start.
+    expect(laptop.welcome?.caps.work).toBe(true)
+    const read = async (query: string) => {
+      const readed = await laptop.read('here', { name: 'work', task, n: null, query })
+      expect(readed.refused).toBeNull()
+      return JSON.parse(readed.body ?? '{}') as {
+        events: { n: number }[]
+        earlier: number | null
+        record: string
+      }
+    }
+    const top = await read('limit=2')
+    const over: number[] = top.events.map((one) => one.n)
+    let older = top.earlier
+    for (let pages = 0; older !== null && pages < 200; pages++) {
+      const page = await read(`limit=2&record=${encodeURIComponent(top.record)}&before=${older}`)
+      over.unshift(...page.events.map((one) => one.n))
+      older = page.earlier
+    }
+    expect(older).toBeNull()
+    expect(new Set(over).size).toBe(over.length)
+    expect(over).toEqual(seen.slice(0, over.length))
+    // A task whose agent is not in a box here reads its record here: none from a node.
+    expect(
+      await tade.client.boxedWork(`${PROJECT}/not-boxed`, {
+        record: null,
+        before: null,
+        after: null,
+        limit: 2,
+      }),
+    ).toBeNull()
+
     // A commit on its branch, in its checkout.
     await tade.client.steerAgent(task, 'commit')
     await did('its commit', () =>

@@ -1443,6 +1443,22 @@ export class Nodes implements Lanes {
   }
 
   /**
+   * One page of a boxed agent's own work, read on the node holding its box
+   * out of its record there (`tade/1`'s `work`): the JSON a local agent's
+   * record would answer, so its older history pages the same way. Throws, in
+   * words, where no node holds the box, or its node is older than the verb.
+   */
+  async work(
+    task: string,
+    ask: { record: string | null; before: number | null; after: number | null; limit: number },
+  ): Promise<string> {
+    const node = await this.holding(task)
+    if (!node) throw new Error(`no node holds ${task}'s box, so its work cannot be read`)
+    const answer = await node.ask('work', { box: boxFor(task), task, ...ask })
+    return answer.page
+  }
+
+  /**
    * What a task's running agent may now spend in its whole life, handed to
    * the box on whichever node holds it (`tade/1`'s `budget`, design §12.4's
    * "+$10"): its proxy holds the agent's next call to it, the box not started

@@ -31,12 +31,14 @@ import {
   DevicesUnread,
   factsOf,
   footOut,
+  hidePathsIn,
   localNameAtOnce,
   localNameHere,
   PARTS_EVERY_MS,
   PARTS_OF,
   type PairingAsk,
   Parts,
+  type PlaceReadAsk,
   type Places,
   type Projector,
   projector,
@@ -75,6 +77,7 @@ import {
   withCalls,
   withoutCredentials,
 } from '@tade/web'
+import { readHere } from '@tade/web/reads'
 import type { ChecksPage } from '@tade/web/trees'
 import { keptHere, lastUpdates } from '@tade/workbench/programs'
 import { awayCollections, chatLines } from '../away.ts'
@@ -128,7 +131,7 @@ import {
   mintPairing,
   type PanelFacts,
 } from './web-panel.ts'
-import { placeOfferFor, relayedId } from './web-place.ts'
+import { placeOfferFor, READ_HERE_MOST, READ_HERE_MS, relayedId } from './web-place.ts'
 import { plainWired } from './web-plain.ts'
 import { pressDoorsFor } from './web-presses.ts'
 import { PublicHealth } from './web-public.ts'
@@ -558,6 +561,22 @@ export class Away implements Subject {
     })
     if (acting === undefined) throw new Error('the acting half was not handed over')
     return acting
+  }
+
+  /**
+   * This machine's own agents' work, answered as its away view's own route
+   * answers a paired phone (`readHere`), for a machine linked to it: what a
+   * Tade Server's held Tade answers a laptop paging one of its agents, older
+   * history and all. Paths elided as a relayed read's are (`hidePathsIn`).
+   */
+  readsHere(): (ask: PlaceReadAsk) => Promise<{ body: string | null; refused: string | null }> {
+    return async (ask) => {
+      const gone = AbortSignal.timeout(READ_HERE_MS)
+      const read = await readHere(ask, this.workHalf().work, gone, READ_HERE_MOST)
+      return read.body === null
+        ? read
+        : { body: JSON.stringify(hidePathsIn(JSON.parse(read.body))), refused: null }
+    }
   }
 
   /** A task's revision as this window's rows have it: what a device's `was` is compared against. */
@@ -1533,6 +1552,14 @@ export class Away implements Subject {
         places: (task) => this.placesOf(task),
         trouble: (task, err) =>
           this.wire.note(new Error(`the away view could not read ${task}'s work: ${err.message}`)),
+        // A boxed agent's record is on its node, which a Tade Server's held Tade asks.
+        boxed: (task, ask) =>
+          this.wire.opts.client.boxedWork?.(task, {
+            record: ask.record,
+            before: ask.before,
+            after: ask.after,
+            limit: ask.limit,
+          }) ?? Promise.resolve(null),
       }),
     }
   }

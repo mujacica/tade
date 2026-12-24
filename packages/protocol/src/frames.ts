@@ -187,6 +187,12 @@ export const CAPABILITIES = [
   'renew',
   /** It says what a project's checkout and notes hold for the agent in front: CHANGES, FILES, GIT, NOTES (`peek`). */
   'peeks',
+  /**
+   * It answers a `read` naming its own place (`here`): its own agents' work,
+   * older history and all, as a laptop's away view answers it for itself —
+   * so a linked machine pages an agent on the server as it pages its own.
+   */
+  'work',
   /** It takes what a node's agent left running past its turn on a `doing` (`LaneDoing.background`). */
   'background',
   /** It takes the `external` flag on a node's turn endings in `doing`. */

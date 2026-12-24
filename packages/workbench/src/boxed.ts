@@ -167,6 +167,16 @@ export interface BoxedAgents {
    */
   workdirOf?(task: string): Promise<string | null>
   /**
+   * One page of a boxed agent's own work, read where its record is — on the
+   * node beside its box — as the JSON of a `WorkPage`: how its older history
+   * is paged on a master whose disk holds none of it. Absent where whatever
+   * holds the boxes reads none; it then says so rather than an empty page.
+   */
+  work?(
+    task: string,
+    ask: { record: string | null; before: number | null; after: number | null; limit: number },
+  ): Promise<string>
+  /**
    * A task's branch carried out of its box as a git bundle of the commits
    * `have` lacks, into `file`, where its box's checkout is on another machine
    * than this one (`Nodes.carryBack`, over `tade/1`): its path, or null where

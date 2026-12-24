@@ -50,7 +50,12 @@ interface OnWork {
   source: WorkSource
   cleaning: WorkCleaning
 }
-type PageJob = OnWork & { kind: 'page'; wanted: WorkWanted }
+/**
+ * `read`: the page already read where the record is — a boxed agent's, on its
+ * node (`BoxedAgents.work`) — handed here only to be cleaned and fitted, by
+ * the same rule as one read here. Absent, the record here is read.
+ */
+type PageJob = OnWork & { kind: 'page'; wanted: WorkWanted; read?: WorkPage }
 type PieceJob = OnWork & { kind: 'piece'; wanted: WorkTextWanted }
 type FindJob = OnWork & { kind: 'find'; wanted: WorkFindWanted }
 type FollowJob = OnWork & {
@@ -116,7 +121,7 @@ export async function runWorkJob(
 /** A `WorkPageOut`, with the JSON of its events put in as they were made. */
 async function pageOf(job: PageJob, adapter: WorkAdapter, reading: WorkReading): Promise<string> {
   const { source, wanted, cleaning } = job
-  const page = await adapter.work(source.task, source.cwd, wanted)
+  const page = job.read ?? (await adapter.work(source.task, source.cwd, wanted))
   const from = wanted.after === null ? 'newest' : 'oldest'
   const { json, kept } = workFitting(
     page.events,

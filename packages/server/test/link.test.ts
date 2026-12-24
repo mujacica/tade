@@ -226,6 +226,14 @@ serverConformance('Tade Server', async () => {
       )
       return 'pay'
     },
+    // The person's Tade, reading what an agent of its own said (`work`).
+    working: async () => {
+      server.holdReads('u_1', async (ask) => ({
+        body: JSON.stringify({ events: [{ n: 0, kind: 'said', task: ask.task }], earlier: null }),
+        refused: null,
+      }))
+      return 'pay/next'
+    },
     // The person's Tade, saying what pay's checkout and notes hold: one note.
     peeking: async () => {
       server.looks.holdPeek('u_1', async (ask) =>

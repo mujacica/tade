@@ -13,6 +13,7 @@ import {
   NO_TOOLS,
   NO_TURNS,
   NO_VIEWS,
+  NO_WORK_HERE,
   SESSION_REFUSED,
 } from './client.ts'
 import {
@@ -105,6 +106,9 @@ import type { ProjectStanding } from './standing.ts'
 // - **Backpressure**: a socket that is behind loses `trace` lines first; one
 //   far behind is closed, and its client resumes by cursor, so a `blocking`
 //   line is never dropped.
+
+/** The place a read names to mean this server's own (`@tade/web`'s `HERE`). */
+const HERE_PLACE = 'here'
 
 /** A device as the server knows it. */
 export interface Device {
@@ -225,6 +229,8 @@ export interface BackendCapabilities {
   glances?: boolean
   /** Whether it says what a project's checkout and notes hold (`LinkBackend.peek`). */
   peeks?: boolean
+  /** Whether it answers a `read` naming its own place (`work`): its own agents' work. */
+  work?: boolean
   /** Whether it says what its machines are labelled with (`LinkBackend.machines`), and reads a place's `labels`. */
   machines?: boolean
   /**
@@ -1226,6 +1232,7 @@ class Peer {
         tells: this.relaysTells,
         views: this.relaysViews,
         reads: this.relaysReads,
+        work: this.readsOwnWork,
         holds: true,
       },
       why: {
@@ -1248,6 +1255,7 @@ class Peer {
         ...(this.relaysTells ? {} : { tells: NO_TELLS }),
         ...(this.relaysViews ? {} : { views: NO_VIEWS }),
         ...(this.relaysReads ? {} : { reads: NO_READS }),
+        ...(this.readsOwnWork ? {} : { work: NO_WORK_HERE }),
         // A backend that cannot say a project's checkout says so, whatever it wrote (R3).
         ...(caps.peeks === true && this.backend.peek !== undefined ? {} : { peeks: NO_PEEKS }),
         ...(caps.machines === true && this.backend.machines !== undefined
@@ -1336,6 +1344,17 @@ class Peer {
       this.backend.read !== undefined
     if (!relays) return false
     return this.device?.kind === 'local' ? this.isPlace && this.offersReads : true
+  }
+
+  /**
+   * Whether a `read` naming this server's own place is answered (`work`): a
+   * backend that reads its own agents' work, for any device that is not a
+   * node. Nothing is relayed: the server's own Tade answers it.
+   */
+  private get readsOwnWork(): boolean {
+    return (
+      this.backend.capabilities.work === true && this.backend.read !== undefined && !this.isNode
+    )
   }
 
   /** A read relayed down this socket, answered by its own id, never waited on past `ms`. */
@@ -1774,6 +1793,16 @@ class Peer {
         })
       }
       case 'read': {
+        // The server's own agents' work, which its own Tade answers: from any device but a node.
+        if (frame.place === HERE_PLACE && this.readsOwnWork && this.backend.read) {
+          const readed = await this.backend.read(this.asker, frame.place, frame.ask)
+          return this.out({
+            t: 'readed',
+            id: frame.id,
+            body: readed.body,
+            refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
+          })
+        }
         if (!this.relaysReads || this.device?.kind === 'local' || !this.backend.read)
           return this.out({
             t: 'readed',

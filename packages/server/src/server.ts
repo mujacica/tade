@@ -23,6 +23,7 @@ import {
 import type { JournalIndex } from '@tade/journal-index-core'
 import { TURN_TYPE } from '@tade/protocol/frames'
 import type { MachineSaid } from '@tade/protocol/machines'
+import type { ReadAsk, Readed } from '@tade/protocol/place'
 import { LinkServer } from '@tade/protocol/serve'
 import { carriedOf, noReporter, type Reporter } from '@tade/telemetry'
 import {
@@ -1715,6 +1716,15 @@ export class Server {
    */
   holdActs(user: string, acting: WebActing, standing?: Standing): () => void {
     return this.acts?.hold(user, acting, standing) ?? (() => {})
+  }
+
+  /**
+   * A user's Tade answers reads of its own agents' work, older history and
+   * all (`tade/1`'s `read` naming this place, the `work` capability): its away
+   * view's own halves, as a laptop's answers for itself.
+   */
+  holdReads(user: string, reads: (ask: ReadAsk, by: string) => Promise<Readed>): () => void {
+    return this.acts?.holdReads(user, reads) ?? (() => {})
   }
 
   /**
