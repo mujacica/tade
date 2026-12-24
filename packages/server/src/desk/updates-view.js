@@ -14,8 +14,12 @@
 
 import {
   askedSaid,
+  followed,
+  following,
   interruptsSaid,
+  pressedOf,
   pressesOf,
+  readOf,
   restartAsk,
   runSaid,
   updateAsk,
@@ -37,7 +41,7 @@ export function updatesPart({ h, read, press, confirm, redraw }) {
   let state = null
   let said = ''
   let failed = false
-  let following = null
+  let followingNow = null
   /** Set while a restart was asked for, so a quiet read is waited through rather than taken as the end. */
   let restarting = false
 
@@ -45,13 +49,13 @@ export function updatesPart({ h, read, press, confirm, redraw }) {
 
   async function load() {
     try {
-      const got = await read()
-      if (got.status === 403 || got.status === 404) state = false
-      else if (got.status !== 200) {
-        said = got.json?.why ?? `The server answered ${got.status}.`
+      const seen = readOf(await read())
+      if (seen.hidden) state = false
+      else if (seen.failed) {
+        said = seen.failed
         failed = true
       } else {
-        state = got.json
+        state = seen.state
         if (state.running) follow()
       }
     } catch (error) {
@@ -61,48 +65,29 @@ export function updatesPart({ h, read, press, confirm, redraw }) {
     redraw()
   }
 
-  /** Read again every two seconds while a run goes; then wait for the restart, where it led to one. */
+  /** Read again every two seconds while a run goes, then through its restart (`followed`). */
   function follow(wasBoot = state?.boot ?? null) {
-    if (following) return
-    following = (async () => {
-      const until = Date.now() + BACK_MS
-      let away = false
-      /** What the last read that failed said: the restart while it is down, said if it never comes back. */
-      let last = null
-      while (Date.now() < until) {
+    if (followingNow) return
+    let track = following({ wasBoot, since: Date.now(), waitMs: BACK_MS, restarting })
+    followingNow = (async () => {
+      for (;;) {
         await sleep(EVERY_MS)
-        let got = null
-        try {
-          got = await read()
-        } catch (error) {
-          last = error
-          away = true
-          continue
+        const got = await read().then(
+          (answer) => ({ got: answer }),
+          (error) => ({ error }),
+        )
+        const step = followed(track, got, Date.now())
+        track = step.track
+        if (step.state) state = step.state
+        if (step.said !== null) {
+          said = step.said
+          failed = step.failed
         }
-        if (got.status !== 200) {
-          last = new Error(got.json?.why ?? `the server answered ${got.status}`)
-          away = true
-          continue
-        }
-        const now = got.json
-        if (now.boot !== wasBoot) {
-          state = now
-          said = `The server is back, on Tade ${now.version}.`
-          failed = false
-          redraw()
-          return
-        }
-        state = now
         redraw()
-        // An update that moved Tade restarts the server a moment after it ends: waited for too.
-        const moved = now.last?.ok && now.last.to !== now.last.from && now.restart.can
-        if (!now.running && !away && !restarting && !moved) return
+        if (step.end) return
       }
-      said = `The server did not come back within ${Math.round(BACK_MS / 1000)} seconds${last ? `: ${last.message ?? last}` : ''}.`
-      failed = true
-      redraw()
     })().finally(() => {
-      following = null
+      followingNow = null
       restarting = false
     })
   }
@@ -117,17 +102,14 @@ export function updatesPart({ h, read, press, confirm, redraw }) {
       status: 0,
       json: { why: error.message },
     }))
-    if (got.status === 202) {
-      said = which === 'update' ? 'Updating. What it prints is below.' : got.json.said
-      if (which === 'restart') restarting = true
-      follow(state.boot)
-      return
-    }
+    const done = pressedOf(which, got)
+    said = done.said
+    failed = done.failed
     // A count that moved comes back with the list now: drawn, to be pressed again.
-    if (Array.isArray(got.json?.interrupts)) state = { ...state, interrupts: got.json.interrupts }
-    said = got.json?.why ?? `The server answered ${got.status}.`
-    failed = true
-    redraw()
+    if (done.interrupts) state = { ...state, interrupts: done.interrupts }
+    if (done.restarting) restarting = true
+    if (done.follow) follow(state.boot)
+    else redraw()
   }
 
   async function check() {

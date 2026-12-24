@@ -23,4 +23,45 @@ declare module '*/desk/updates.js' {
   }
   export function updateAsk(state: UpdatesState): Ask
   export function restartAsk(state: UpdatesState): Ask
+  export interface Got {
+    status: number
+    // biome-ignore lint/suspicious/noExplicitAny: a JSON answer, as the page reads it
+    json: any
+  }
+  export function readOf(got: Got): { hidden: true } | { failed: string } | { state: UpdatesState }
+  export interface Track {
+    wasBoot: string | null
+    until: number
+    waitMs: number
+    restarting: boolean
+    away: boolean
+    last: string | null
+  }
+  export function following(start: {
+    wasBoot: string | null
+    since: number
+    waitMs: number
+    restarting?: boolean
+  }): Track
+  export function followed(
+    track: Track,
+    read: { got?: Got | null; error?: Error | null },
+    now: number,
+  ): {
+    track: Track
+    state: UpdatesState | null
+    said: string | null
+    failed: boolean
+    end: boolean
+  }
+  export function pressedOf(
+    which: 'update' | 'restart',
+    got: Got,
+  ): {
+    said: string
+    failed: boolean
+    follow: boolean
+    restarting: boolean
+    interrupts: Interrupted[] | null
+  }
 }

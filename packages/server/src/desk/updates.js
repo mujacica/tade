@@ -96,3 +96,82 @@ export function restartAsk(state) {
     tone: state.interrupts.length === 0 ? 'primary' : 'danger',
   }
 }
+
+/** What a read of `/v1/updates` means: the state, nothing to draw (not this person's), or why it failed. */
+export function readOf(got) {
+  if (got.status === 403 || got.status === 404) return { hidden: true }
+  if (got.status !== 200) return { failed: got.json?.why ?? `The server answered ${got.status}.` }
+  return { state: got.json }
+}
+
+/**
+ * Following a run and the restart after it, a read at a time: where it began
+ * (`wasBoot`), when (`since`) and for how long (`waitMs`), whether a restart was asked for.
+ */
+export function following({ wasBoot, since, waitMs, restarting = false }) {
+  return { wasBoot, until: since + waitMs, waitMs, restarting, away: false, last: null }
+}
+
+/**
+ * One read while following (`got`, or `error` where it threw), at `now`. Says
+ * the state to draw, what to say, and whether following is over: the server
+ * back as another start of itself (`boot`), the run over with no restart to
+ * come, or the deadline passed — said with the last thing a read failed with,
+ * since a server down mid-restart is the restart, never trouble until then.
+ */
+export function followed(track, { got = null, error = null }, now) {
+  const next = { ...track }
+  let state = null
+  if (error || got?.status !== 200) {
+    next.away = true
+    next.last = error?.message ?? got?.json?.why ?? `the server answered ${got?.status}`
+  } else {
+    state = got.json
+    if (state.boot !== track.wasBoot)
+      return {
+        track: next,
+        state,
+        said: `The server is back, on Tade ${state.version}.`,
+        failed: false,
+        end: true,
+      }
+    // An update that moved Tade restarts the server a moment after it ends: waited for too.
+    const moved = state.last?.ok && state.last.to !== state.last.from && state.restart.can
+    if (!state.running && !next.away && !next.restarting && !moved)
+      return { track: next, state, said: null, failed: false, end: true }
+  }
+  if (now >= track.until) {
+    const why = next.last ? `: ${next.last}` : ''
+    return {
+      track: next,
+      state,
+      said: `The server did not come back within ${Math.round(track.waitMs / 1000)} seconds${why}.`,
+      failed: true,
+      end: true,
+    }
+  }
+  return { track: next, state, said: null, failed: false, end: false }
+}
+
+/**
+ * What a press of Update or Restart came to: what to say, whether to follow
+ * it (and as a restart), and the list of what a restart interrupts where the
+ * server counted otherwise than the page showed.
+ */
+export function pressedOf(which, got) {
+  if (got.status === 202)
+    return {
+      said: which === 'update' ? 'Updating. What it prints is below.' : got.json?.said,
+      failed: false,
+      follow: true,
+      restarting: which === 'restart',
+      interrupts: null,
+    }
+  return {
+    said: got.json?.why ?? `The server answered ${got.status}.`,
+    failed: true,
+    follow: false,
+    restarting: false,
+    interrupts: Array.isArray(got.json?.interrupts) ? got.json.interrupts : null,
+  }
+}

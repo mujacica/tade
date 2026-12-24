@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
+  followed,
+  following,
   interruptsSaid,
+  pressedOf,
   pressesOf,
+  readOf,
   restartAsk,
   runSaid,
   updateAsk,
@@ -107,5 +111,100 @@ describe('Settings › Updates', () => {
     expect(runSaid({ ...run, ok: false, code: 243 })).toBe(
       '2026-12-24 10:00 UTC · owner · failed, exit 243.',
     )
+  })
+
+  it('reads a refusal as nothing to draw, another answer as trouble, and 200 as the state', () => {
+    expect(readOf({ status: 403, json: { why: 'no' } })).toEqual({ hidden: true })
+    expect(readOf({ status: 404, json: null })).toEqual({ hidden: true })
+    expect(readOf({ status: 500, json: { why: 'it broke' } })).toEqual({ failed: 'it broke' })
+    expect(readOf({ status: 502, json: null })).toEqual({ failed: 'The server answered 502.' })
+    expect(readOf({ status: 200, json: stateWith() })).toEqual({ state: stateWith() })
+  })
+
+  it('takes a 202 for a restart as one to follow through, and a refusal with the list now', () => {
+    expect(pressedOf('restart', { status: 202, json: { said: 'Starting again.' } })).toEqual({
+      said: 'Starting again.',
+      failed: false,
+      follow: true,
+      restarting: true,
+      interrupts: null,
+    })
+    expect(pressedOf('update', { status: 202, json: { run: {} } })).toMatchObject({
+      follow: true,
+      restarting: false,
+    })
+    const list = [{ kind: 'turn' as const, what: 'the owner’s Tade, mid-answer' }]
+    expect(
+      pressedOf('restart', { status: 409, json: { why: 'counted 1', interrupts: list } }),
+    ).toEqual({
+      said: 'counted 1',
+      failed: true,
+      follow: false,
+      restarting: false,
+      interrupts: list,
+    })
+  })
+
+  describe('following a restart', () => {
+    const start = (restarting = true) =>
+      following({ wasBoot: 'b1', since: 0, waitMs: 180_000, restarting })
+
+    it('is over once the server answers as another start of itself', () => {
+      const down = followed(start(), { error: new Error('fetch failed') }, 2_000)
+      expect(down).toMatchObject({ end: false, said: null, state: null })
+      const back = followed(
+        down.track,
+        { got: { status: 200, json: stateWith({ boot: 'b2', version: '0.9.1' }) } },
+        4_000,
+      )
+      expect(back).toMatchObject({
+        end: true,
+        failed: false,
+        said: 'The server is back, on Tade 0.9.1.',
+      })
+    })
+
+    it('waits through the same start answering, and a proxy’s 502, while a restart was asked', () => {
+      const same = followed(start(), { got: { status: 200, json: stateWith() } }, 2_000)
+      expect(same.end).toBe(false)
+      const proxy = followed(same.track, { got: { status: 502, json: null } }, 4_000)
+      expect(proxy.end).toBe(false)
+    })
+
+    it('gives up once the deadline passes, saying what the last read failed with', () => {
+      const down = followed(start(), { error: new Error('fetch failed') }, 2_000)
+      const late = followed(down.track, { got: { status: 502, json: null } }, 180_000)
+      expect(late).toMatchObject({
+        end: true,
+        failed: true,
+        said: 'The server did not come back within 180 seconds: the server answered 502.',
+      })
+    })
+
+    it('stops once a run ends with nothing to restart, and waits on one that moved Tade', () => {
+      const run = {
+        by: 'owner',
+        command: COMMAND,
+        from: '0.9.0',
+        at: '2026-12-24T10:00:00.000Z',
+        ended: '2026-12-24T10:01:00.000Z',
+        ok: true,
+        code: 0,
+        to: '0.9.0',
+        output: '',
+      }
+      const nothing = followed(
+        start(false),
+        { got: { status: 200, json: stateWith({ last: run }) } },
+        2_000,
+      )
+      expect(nothing).toMatchObject({ end: true, said: null })
+      const moved = followed(
+        start(false),
+        { got: { status: 200, json: stateWith({ last: { ...run, to: '0.9.1' } }) } },
+        2_000,
+      )
+      expect(moved.end).toBe(false)
+    })
   })
 })
