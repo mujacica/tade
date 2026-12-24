@@ -177,6 +177,26 @@ export interface Place {
   talkMore?: number
   /** How many of its projects the place did not send. Absent where it did not say. */
   projectsMore?: number
+  /**
+   * The questions its own orchestrator put with `tade_ask`, waiting on the
+   * person there, oldest first: answered there by the `question` verb carried
+   * with `place`. Absent where it has not said (an older server), never none.
+   */
+  asked?: readonly PlaceAsked[]
+}
+
+/** One question waiting on the person at another place, as that place's Inbox fold has it. */
+export interface PlaceAsked {
+  /** Its id there: what a `question` names. */
+  id: string
+  question: string
+  options: readonly string[]
+  recommended: number | null
+  project: string
+  /** Its task's id there, or null for one about nobody's task. */
+  task: string | null
+  /** When it began waiting, in this machine's clock; null where that place did not say. */
+  since: number | null
 }
 
 /** One line of the person's conversation with another place's orchestrator: theirs, or its. */
@@ -324,15 +344,25 @@ export function bodyPlace(body: unknown): { place: string; rest: unknown } {
 export const PLACE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
 
 /**
- * What waits on the person at a place, out of the agents it listed: what asks
- * and what failed — the two of the Inbox's groups another place's agents
- * carry (`assets/next/inbox.js`). Null where it has said nothing.
+ * What waits on the person at a place: the questions its orchestrator put,
+ * and of the agents it listed what asks and what failed — the Inbox's rows
+ * for another place (`assets/next/inbox.js`'s `thereRows`), so its tile and
+ * its rows count the same. Null where it has said nothing.
  */
-export function inboxThere(heard: boolean, projects: readonly PlaceProject[]): number | null {
+export function inboxThere(
+  heard: boolean,
+  projects: readonly PlaceProject[],
+  asked: readonly PlaceAsked[] = [],
+): number | null {
   if (!heard) return null
-  let n = 0
+  // An agent that asked a question is that question, never a second item
+  // beside it (`thereRows`, the window's `waitingItemsThere`).
+  const askedOn = new Set(asked.flatMap((one) => (one.task === null ? [] : [one.task])))
+  let n = asked.length
   for (const project of projects)
-    for (const agent of project.agents)
-      if (agent.mark === 'needs-you' || agent.mark === 'failed') n++
+    for (const agent of project.agents) {
+      if (agent.mark === 'failed') n++
+      else if (agent.mark === 'needs-you' && !askedOn.has(agent.task)) n++
+    }
   return n
 }

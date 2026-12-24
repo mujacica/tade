@@ -124,6 +124,8 @@ export function placeOfMachine(machine: Machine): Place {
     for (const agent of project.agents) for (const verb of agent.can) verbs.add(verb)
   }
   const state = stateOf(machine.link)
+  // The questions its own orchestrator put, as its glance said them; absent where it said none.
+  const asked = machine.detail.asked
   return {
     id: machine.name,
     name: machine.name,
@@ -131,7 +133,10 @@ export function placeOfMachine(machine: Machine): Place {
     state,
     asOf: machine.asOf,
     said: state === 'live' ? null : (machine.said ?? (state === 'stale' ? 'linking' : 'down')),
-    inbox: inboxThere(machine.heard, projects),
+    inbox: inboxThere(machine.heard, projects, asked ?? []),
+    ...(asked === undefined
+      ? {}
+      : { asked: asked.map((one) => ({ ...one, options: [...one.options] })) }),
     rev: machine.rev,
     verbs: [...verbs].sort(),
     projects,
