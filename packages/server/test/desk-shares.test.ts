@@ -71,7 +71,12 @@ function laptop(
 
 describe('a laptop’s shares, kept on its server', () => {
   it('are held to the window’s rules again: thirty days at the most, none expired, a time that is none opens nothing', () => {
-    const hub = new Hub({ home: tmp('tade-shares-'), clock: () => NOW })
+    const said: string[] = []
+    const hub = new Hub({
+      home: tmp('tade-shares-'),
+      clock: () => NOW,
+      tell: (one) => said.push(one),
+    })
     hub.sharesPut({ device: 'mac', name: 'mac', user: OWNER }, [
       shareOf(1),
       // Made yesterday and said to last a year: thirty days from when it was made.
@@ -94,6 +99,10 @@ describe('a laptop’s shares, kept on its server', () => {
       NOW - DAY + 30 * DAY,
     )
     expect(kept.find((one) => one.share.id === shareOf(5).id)?.share.ends).toBe(NOW + 30 * DAY)
+    // The one whose time is none is said, never dropped in silence; an expired one is simply over.
+    expect(said).toEqual([
+      'mac put up 1 share whose time is not one: they open nothing through this server',
+    ])
   })
 
   it('keep at most two hundred live for one person across their laptops, the newest, and say what was left out', () => {

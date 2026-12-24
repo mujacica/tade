@@ -273,6 +273,13 @@ export class Hub {
       .filter((other) => other.user === place.user && other.device !== place.device)
       .reduce((count, other) => count + this.liveOf(other).length, 0)
     const ruled = this.heldToRules(shares)
+    const unread = shares.filter(
+      (share) => Number.isNaN(Date.parse(share.at)) || Number.isNaN(Date.parse(share.until)),
+    ).length
+    if (unread > 0)
+      this.tell(
+        `${place.name} put up ${unread} share${unread === 1 ? '' : 's'} whose time is not one: they open nothing through this server`,
+      )
     const room = Math.max(0, PLACE_SHARES_MOST - others)
     const kept = [...ruled].sort((a, b) => b.made - a.made).slice(0, room)
     if (kept.length < ruled.length)
