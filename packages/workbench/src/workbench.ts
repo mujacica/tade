@@ -3271,7 +3271,17 @@ export class Workbench {
    * `fetchFromBox`'s fetch of the task's branch from `from` — the box's own
    * `.git`, or a bundle carried from a node on another machine — into the
    * task's worktree where the branch is checked out there, or the repository's
-   * branch, only ever as a fast-forward.
+   * branch, as a fast-forward, or where it is not one, only where nothing would
+   * be lost by it (`ownCommit`).
+   *
+   * **An agent may move its branch onto other work** — `git reset --keep` onto
+   * a review's branch it was told to build on — and then what its box has is
+   * no fast-forward of the branch Tade made at the task's base, which nothing
+   * but that base is on. Only fast-forwarding refused every turn's work, and
+   * the box went with it still inside (TADE-1W). So the branch here follows
+   * the box's wherever every commit on it is on another branch, tag or remote
+   * as well: nothing is lost by it. A commit on it nowhere else is never
+   * dropped, and that is said.
    */
   private async fetchInto(
     repo: string,
@@ -3279,26 +3289,63 @@ export class Workbench {
     from: string,
     left: (why: string) => string,
   ): Promise<string | null> {
-    const fetch = ['fetch', '--quiet', '--no-tags', '--no-recurse-submodules']
     const said = (ran: { stderr: string }) => ran.stderr.trim().split('\n').slice(-2).join(' ')
     const at = await checkedOutAt(repo, branch)
     if (at === 'main')
       return left(
         `${branch} is checked out in ${repo} itself, which Tade does not change under anybody: check out another branch there, and it is brought back after its next turn`,
       )
-    if (at) {
-      // The task's own worktree holds the branch: moved forward there, so its files follow.
-      const fetched = await git(at, [...fetch, from, `refs/heads/${branch}`], BRING_MS)
-      if (!fetched.ok) return left(said(fetched) || 'git could not fetch it')
-      const moved = await git(at, ['merge', '--ff-only', '--quiet', 'FETCH_HEAD'], BRING_MS)
-      return moved.ok ? null : left(said(moved) || 'it is not a fast-forward of what is there')
-    }
+    const ref = `refs/heads/${branch}`
+    const where = at ?? repo
+    // What the box's branch is at, then its commits fetched in without naming anything after them.
+    const listed = await git(where, ['ls-remote', '--', from, ref], BRING_MS)
+    if (!listed.ok) return left(said(listed) || 'git could not read it')
+    const tip = listed.stdout.trim().split(/\s/)[0] ?? ''
+    if (!tip) return null
     const fetched = await git(
-      repo,
-      [...fetch, '--no-write-fetch-head', from, `refs/heads/${branch}:refs/heads/${branch}`],
+      where,
+      [
+        'fetch',
+        '--quiet',
+        '--no-tags',
+        '--no-recurse-submodules',
+        '--no-write-fetch-head',
+        '--',
+        from,
+        ref,
+      ],
       BRING_MS,
     )
-    return fetched.ok ? null : left(said(fetched) || 'git could not fetch it')
+    if (!fetched.ok) return left(said(fetched) || 'git could not fetch it')
+    const here = await git(where, ['rev-parse', '--verify', '-q', `${ref}^{commit}`])
+    const was = here.ok ? here.stdout.trim() : null
+    if (was === tip) return null
+    const forward = was ? (await git(where, ['merge-base', '--is-ancestor', was, tip])).ok : true
+    if (!forward) {
+      const own = await ownCommit(where, branch)
+      if (own)
+        return left(
+          `what its box has is not a fast-forward of ${branch} here, which has ${own.slice(0, 9)} and no other branch does, so it is left as it is`,
+        )
+    }
+    if (at) {
+      // The task's own worktree holds the branch: moved there, so its files follow, and what is
+      // uncommitted there is kept or the move refused (`--keep`).
+      const moved = forward
+        ? await git(at, ['merge', '--ff-only', '--quiet', tip], BRING_MS)
+        : await git(at, ['reset', '--quiet', '--keep', tip], BRING_MS)
+      return moved.ok ? null : left(said(moved) || `${at} could not be moved to it`)
+    }
+    // Only from what it was a moment ago: anything that moved it since wins, and that is said.
+    const moved = await git(repo, [
+      'update-ref',
+      '-m',
+      'tade: brought back from its box',
+      ref,
+      tip,
+      was ?? '',
+    ])
+    return moved.ok ? null : left(said(moved) || `${branch} could not be moved to it`)
   }
 
   /**
@@ -5134,6 +5181,29 @@ export type { LaneId, LaneRecord, SpawnRequest }
  */
 /** How long bringing a boxed agent's work back may take: a fetch on one machine. */
 const BRING_MS = 120_000
+
+/**
+ * A commit on `branch` that no other branch, tag or remote of the repository has:
+ * what moving it anywhere but forward would lose. Null where it has none.
+ * Where git could not say, its tip, which is kept as if it were one.
+ */
+async function ownCommit(where: string, branch: string): Promise<string | null> {
+  const ref = `refs/heads/${branch}`
+  const listed = await git(where, [
+    'rev-list',
+    '-n',
+    '1',
+    ref,
+    '--not',
+    // Read against `refs/heads/` by `--branches`, so the branch's name and not its ref.
+    `--exclude=${branch}`,
+    '--branches',
+    '--tags',
+    '--remotes',
+  ])
+  if (!listed.ok) return (await git(where, ['rev-parse', ref])).stdout.trim() || ref
+  return listed.stdout.trim() || null
+}
 
 /**
  * Where a branch is checked out in a repository: `main` for its own working

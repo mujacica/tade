@@ -155,6 +155,42 @@ describe('a boxed agent’s work', () => {
     expect(said[0]).toContain(`It is still in its box, at ${box}`)
   })
 
+  it('follows a branch its agent moved onto other work, where nothing would be lost by it', async () => {
+    // The repository moves on, and the task's branch is made there: what it has is main's.
+    const main = repo.commit('main moves on')
+    runGit(repo.root, 'branch', BRANCH, main)
+    // The box's branch, begun before that, is no descendant of it (TADE-1W).
+    const made = commitInBox('one.txt')
+    await client.bringBack(TASK)
+    expect(branchIn(repo.root)).toBe(made)
+    expect(branchIn(repo.root, 'main')).toBe(main)
+    expect(await warnings()).toEqual([])
+  })
+
+  it('follows it in the task’s own worktree too, files and all', async () => {
+    const main = repo.commit('main moves on')
+    const worktree = join(tmp('tade-wt-'), 'fix')
+    runGit(repo.root, 'worktree', 'add', '-q', '-b', BRANCH, worktree, main)
+    const made = commitInBox('one.txt')
+    await client.bringBack(TASK)
+    expect(runGit(worktree, 'rev-parse', 'HEAD').trim()).toBe(made)
+    expect(runGit(worktree, 'status', '--porcelain')).toBe('')
+    expect(await warnings()).toEqual([])
+  })
+
+  it('never follows it where the worktree’s branch has a commit of its own', async () => {
+    const worktree = join(tmp('tade-wt-'), 'fix')
+    runGit(repo.root, 'worktree', 'add', '-q', '-b', BRANCH, worktree)
+    const own = repo.commit('only here', undefined, worktree)
+    commitInBox('one.txt')
+    await client.bringBack(TASK)
+    expect(runGit(worktree, 'rev-parse', 'HEAD').trim()).toBe(own)
+    const said = await warnings()
+    expect(said).toHaveLength(1)
+    expect(said[0]).toContain(`It is still in its box, at ${box}`)
+    expect(said[0]).not.toContain('hint:')
+  })
+
   it('moves the task’s own worktree forward where its branch is checked out there', async () => {
     const worktree = join(tmp('tade-wt-'), 'fix')
     runGit(repo.root, 'worktree', 'add', '-q', '-b', BRANCH, worktree)
