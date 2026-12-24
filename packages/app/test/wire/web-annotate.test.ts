@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { forDocument } from '../../src/comments.ts'
 import { annotateActing } from '../../src/wire/web-annotate.ts'
 import { documentsHeld } from '../../src/wire/web-documents.ts'
+import { agentDoor, type DoorSaid, type DoorWorld, doorWorld, heardLine } from './agent-door.ts'
 
 // Send all on a document's pane: every comment on its passages said to the
 // task that wrote it as one message, by `comments.ts`, and only about the
@@ -20,9 +21,9 @@ let told: { task: string; message: string }[]
 let facts = { ...noFacts(), agents: 1 }
 let how: 'now' | 'next-turn' | null
 let refuse: Error | null
-/** What the door that opens a stopped agent again answers, and what it was asked. */
-let opens: 'told' | 'reopened' | 'untold' | 'nowhere' | 'busy'
-let reopened: { task: string; message: string; by: string | null }[]
+/** The journal and lanes the door decides by (`agent-door.ts`), and what it took. */
+let world: DoorWorld
+let reopened: DoorSaid[]
 let lane: { id: string; alive: boolean }[]
 
 beforeEach(() => {
@@ -31,7 +32,7 @@ beforeEach(() => {
   facts = { ...noFacts(), agents: 1 }
   how = 'now'
   refuse = null
-  opens = 'reopened'
+  world = doorWorld({ worktrees: new Set([TASK]) })
   reopened = []
   lane = [{ id: `${TASK}/agent`, alive: true }]
 })
@@ -54,15 +55,7 @@ const acting = () =>
       lanes: () => lane,
       events: async () => [],
     },
-    lifecycle: {
-      agents: () =>
-        ({
-          async tellReopening(task: string, message: string, by: string | null) {
-            reopened.push({ task, message, by })
-            return opens
-          },
-        }) as never,
-    },
+    lifecycle: { agents: () => agentDoor(world, reopened) as never },
     work: {
       home: HOME,
       log: { read: async () => [...lines], append: async () => undefined },
@@ -132,12 +125,17 @@ describe('comments on a document sent from its pane', () => {
     expect(reopened).toEqual([])
   })
 
-  it('open a stopped agent again where it left off with them as its message, never one never told', async () => {
+  /** Finished, its lane gone: what `agents === 0` was refused for before. */
+  function stopped() {
     say('document_ready', { produces: PATH })
-    // Finished, its lane gone: what `agents === 0` was refused for before.
     facts = { ...facts, agents: 0, finished: true, lane: 'stopped', starts: 1 }
     lane = [{ id: `${TASK}/agent`, alive: false }]
     how = null
+  }
+
+  it('open a stopped agent that was told before again where it left off, with them as its message', async () => {
+    stopped()
+    world.heard.push(heardLine('run_started', TASK, { adapter: 'durable', told: true }))
     const sent = call()
     const got = await acting().annotate(sent, FROM)
     expect(got.said).toBe('opened its agent where it left off, and sent it 2 comments')
@@ -146,19 +144,37 @@ describe('comments on a document sent from its pane', () => {
         task: TASK,
         message: forDocument(sent.passages, 'plan.md', 'desk'),
         by: `device ${FROM.device}`,
+        came: 'reopened',
       },
     ])
     // Nothing went past the door: it is what steers, once the agent is open.
     expect(told).toEqual([])
-    // One never told anything is not started by comments, and nothing goes.
-    opens = 'untold'
-    await expect(acting().annotate(call(), FROM)).rejects.toThrow('never told anything')
-    opens = 'nowhere'
-    await expect(acting().annotate(call(), FROM)).rejects.toBeInstanceOf(NotThere)
-    opens = 'busy'
-    await expect(acting().annotate(call(), FROM)).rejects.toBeInstanceOf(Moved)
-    // Running by the time it got there: the door told it, and says so plainly.
-    opens = 'told'
+    // Running by the time the next one got there: the door told it, and says so plainly.
     expect((await acting().annotate(call(), FROM)).said).toBe('sent its agent 2 comments')
+    expect(reopened.map((one) => one.came)).toEqual(['reopened', 'told'])
+  })
+
+  it('never start an agent that was never told anything: nothing is opened and nothing goes', async () => {
+    stopped()
+    await expect(acting().annotate(call(), FROM)).rejects.toThrow('never told anything')
+    // Started with nothing said is not told either: a start's own act, not a comment's.
+    world.heard.push(heardLine('run_started', TASK, { adapter: 'durable' }))
+    await expect(acting().annotate(call(), FROM)).rejects.toBeInstanceOf(NotOffered)
+    // Another task's lines say nothing of this one.
+    world.heard.push(heardLine('turn_started', 'app/other'))
+    await expect(acting().annotate(call(), FROM)).rejects.toThrow('never told anything')
+    expect(reopened).toEqual([])
+    expect(told).toEqual([])
+  })
+
+  it('open nothing where the window does not know where it works, or it is being opened', async () => {
+    stopped()
+    world.heard.push(heardLine('turn_started', TASK))
+    world.worktrees.clear()
+    await expect(acting().annotate(call(), FROM)).rejects.toBeInstanceOf(NotThere)
+    world.worktrees.add(TASK)
+    world.opening.add(TASK)
+    await expect(acting().annotate(call(), FROM)).rejects.toBeInstanceOf(Moved)
+    expect(reopened).toEqual([])
   })
 })
