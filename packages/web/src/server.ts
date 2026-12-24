@@ -48,6 +48,7 @@ import {
 import { carryFile, pictureHere, type SaidPicture } from './handed.ts'
 import { headersFor } from './headers.ts'
 import { keepingOf } from './installable.ts'
+import { linkedAsAway, linkedCookie, linkedCookieCleared, linkedTokenIn } from './linked-door.ts'
 import { listenAll, listenPublic } from './listeners.ts'
 import { carryLooking } from './looking.ts'
 import { machineRoots } from './machine-roots.ts'
@@ -178,7 +179,7 @@ export function webServer(opts: ServerOptions): WebServer {
   // is a restart (there is no route until there is), and turning it off is
   // read at every act (`acting.unlocked()`). Asymmetric in the direction that
   // takes authority away.
-  const table = routesFor(opts.surface)
+  const table = routesFor(opts.surface, opts.linked !== undefined)
   // Receipts exist whether or not anything can act, so that a window whose
   // setting was turned off still *reads* what the last one did — a repeat of a
   // key from before is then an answer out of the record rather than a `404`
@@ -284,11 +285,22 @@ export function webServer(opts: ServerOptions): WebServer {
     // where no session was offered** (`mayBeSession`): the file only grows,
     // and a request with no cookie — or junk in one — is anybody's, as often
     // as they like; every such request is `no_session` whatever the file says.
-    const needed = !(
-      found.route.public === true ||
-      found.route.connects === 'back' ||
-      !mayBeSession(asking.cookie)
-    )
+    // A Tade Server's own device, by its tade/1 session in its cookie
+    // (`linked-door.ts`): asked of the server's sessions at every request, so a
+    // revoke or a lapse is seen on the next one.
+    const linkedToken = opts.linked === undefined ? null : linkedTokenIn(asking.cookie)
+    const linkedHeld = linkedToken === null ? null : (opts.linked?.sessionOf(linkedToken) ?? null)
+    const linkedNow =
+      linkedToken === null || linkedHeld === null
+        ? null
+        : linkedAsAway(linkedToken, linkedHeld, asking.host ?? '', now())
+    const needed =
+      linkedNow === null &&
+      !(
+        found.route.public === true ||
+        found.route.connects === 'back' ||
+        !mayBeSession(asking.cookie)
+      )
     let devices = NO_DEVICES
     let unread = false
     if (needed) {
@@ -323,7 +335,11 @@ export function webServer(opts: ServerOptions): WebServer {
       // of them, and is this machine's own door — the terminal — as loopback is.
       own: Object.values(interfaces).flatMap((each) => (each ?? []).map((one) => one.address)),
       session:
-        host === null ? null : sessionOf(asking.cookie, devices.devices, asking.host ?? '', now()),
+        host === null
+          ? null
+          : (sessionOf(asking.cookie, devices.devices, asking.host ?? '', now()) ??
+            linkedNow?.session ??
+            null),
       now: now(),
       // What a press on this machine's own door carries in place of a session
       // (`connect-tickets.ts`): read for a press alone, and only where a token
@@ -426,7 +442,12 @@ export function webServer(opts: ServerOptions): WebServer {
       })
     }
 
-    const device = devices.devices.find((one) => one.id === verdict.device)
+    // The server's own login: minted here from a fresh proof, or ended.
+    if (found.route.name === 'linked session' || found.route.name === 'linked end')
+      return linkedDoor(found.route.name, req, res, verdict.origin, linkedToken)
+
+    const linkedDevice = linkedNow?.device.id === verdict.device ? linkedNow.device : undefined
+    const device = linkedDevice ?? devices.devices.find((one) => one.id === verdict.device)
     if (device === undefined) return answer(res, refuse('no_session'))
 
     // The sliding expiry, written down. Bounded to once a day by `renewal`, so this is a file
@@ -435,7 +456,8 @@ export function webServer(opts: ServerOptions): WebServer {
     // never signed out by a write that had not landed yet. One moment for all of it, so the
     // cookie's `Max-Age` is the line's term to the second rather than a second short of it.
     const used = now()
-    const until = renewal(device, used)
+    // A server's device renews by minting again inside its login, never here.
+    const until = linkedDevice === undefined ? renewal(device, used) : null
     if (until !== null) {
       await appendDevice(opts.home, {
         kind: 'renewed',
@@ -454,9 +476,11 @@ export function webServer(opts: ServerOptions): WebServer {
     // whatever the device list says (`renewedCookie`). Otherwise a session from
     // before `__Host-`, used over `https`, moves under it here.
     const moved =
-      until === null
-        ? renamed(asking.cookie, verdict.origin, device.until - used)
-        : renewedCookie(asking.cookie, verdict.origin, opts.surface, until - used)
+      linkedDevice !== undefined
+        ? null
+        : until === null
+          ? renamed(asking.cookie, verdict.origin, device.until - used)
+          : renewedCookie(asking.cookie, verdict.origin, opts.surface, until - used)
     if (moved !== null) res.setHeader('set-cookie', moved)
 
     const at: At = { req, origin: verdict.origin, request }
@@ -662,6 +686,52 @@ export function webServer(opts: ServerOptions): WebServer {
     return opts.places?.places().some((one) => one.id === named && one.id !== HERE) === true
       ? named
       : null
+  }
+
+  /**
+   * The server's own login (`linked-door.ts`). `linked session` mints a
+   * session from the body `/v1/sessions` takes, by its checks and its
+   * `mintSession`, and sets the cookie carrying it — `204`, the token never in a
+   * body. `linked end` drops the session it carries and clears the cookie.
+   * Rate-limited per address by the refusals window, as every refusal is.
+   */
+  async function linkedDoor(
+    name: string,
+    req: IncomingMessage,
+    res: Res,
+    origin: Origin,
+    token: string | null,
+  ): Promise<void> {
+    const door = opts.linked
+    if (door === undefined) return answer(res, refuse('no_such'))
+    const secure = origin.scheme === 'https'
+    if (name === 'linked end') {
+      await readBody(req)
+      if (token !== null) door.end(token)
+      res.writeHead(204, {
+        ...headersFor('api', 'application/json; charset=utf-8'),
+        'set-cookie': linkedCookieCleared(secure),
+      })
+      res.end()
+      return
+    }
+    const read = await readBody(req)
+    if (!read.read) return answer(res, read.refusal)
+    // The exact `Origin` the guard held to this listener's host, port and all:
+    // what the device's proof was signed over (`sessionProof`).
+    const minted = await door.mint(
+      read.body,
+      header(req, 'origin') ?? `${origin.scheme}://${origin.host}`,
+    )
+    if ('refused' in minted) {
+      tell({ type: 'web_refused', detail: { from: 'linked', why: minted.refused } })
+      return json(res, { error: 'no_session', said: minted.refused }, minted.status)
+    }
+    res.writeHead(204, {
+      ...headersFor('api', 'application/json; charset=utf-8'),
+      'set-cookie': linkedCookie(minted.token, minted.until, now(), secure),
+    })
+    res.end()
   }
 
   /**

@@ -676,9 +676,32 @@ export const SHELL: readonly Route[] = [
  * ever take authority away. Asymmetric in the safe
  * direction, and each setting's own words say so.
  */
-export function routesFor(surface: Surface): readonly Route[] {
+/**
+ * **A Tade Server's own login, and nobody else's** (`linked-door.ts`): the one
+ * door that sets the cookie carrying its tade/1 session, minted from a fresh
+ * proof inside its passkey login by the server's own `mintSession`, and the
+ * one that ends it. Built only where a server hands its door over
+ * (`routesFor`'s `linked`), so a laptop's Away has no path to either.
+ * `opens` on the mint, because it is the request that makes the session and so
+ * presents none, as pairing is; every cross-site layer still applies.
+ */
+export const LINKED: readonly Route[] = [
+  {
+    method: 'POST',
+    path: '/api/session',
+    name: 'linked session',
+    needs: 'read',
+    mutates: true,
+    public: true,
+    opens: true,
+  },
+  { method: 'POST', path: '/api/session/end', name: 'linked end', needs: 'read', mutates: true },
+]
+
+export function routesFor(surface: Surface, linked = false): readonly Route[] {
   return [
     ...ROUTES,
+    ...(linked ? LINKED : []),
     ...(surface.acting ? [...ACTS, ...SHELL] : []),
     ...(surface.talking ? ASKS : []),
     ...(surface.pushing ? PUSHES : []),
