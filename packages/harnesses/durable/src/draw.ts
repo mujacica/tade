@@ -1462,28 +1462,30 @@ function statusLines(screen: Screen, width: number, paint: Paint, now: number): 
   return [line(who, ''), line(figures, key)]
 }
 
-/** The keys said on the rule over the box, as the orchestrator's line says them (`view/line.ts`). */
-const KEYS_EMPTY = 'enter sends · shift+enter new line · esc stops'
-const KEYS_TYPED = 'enter sends · shift+enter new line · ctrl+c clears'
-
 /**
- * The keys while a turn runs, the most that fits first: there is a key then that sends what is
- * typed now (`sendsNow` in `terminal.ts`), where Enter waits for the turn's next boundary.
+ * The keys said on the rule over the box, as the orchestrator's line says them (`view/line.ts`):
+ * the most that fits first, a stretch of rule left before them so the box still reads as one.
+ * Empty, what was said before is a key away (↑ walks it, ctrl+r searches it: `input.ts`); with
+ * something typed, ctrl+c is what throws it away. While a turn runs there is a key that sends
+ * what is typed now (`sendsNow` in `terminal.ts`), where Enter waits for the turn's next boundary.
  */
-function keysBusy(last: string): string[] {
+function keysForms(busy: boolean, typed: boolean): string[] {
+  const history = typed ? [] : ['↑ ctrl+r history']
+  const last = typed ? 'ctrl+c clears' : 'esc stops'
+  const said = (...keys: string[]) => ['enter sends', ...keys, last].join(' · ')
+  if (!busy)
+    return [said('shift+enter new line', ...history), ...(typed ? [] : [said(...history), said()])]
   return [
-    `enter sends · ctrl+enter or ctrl+s now · shift+enter new line · ${last}`,
-    `enter sends · ctrl+enter now · shift+enter new line · ${last}`,
-    `enter sends · ctrl+enter now · ${last}`,
+    said('ctrl+enter or ctrl+s now', 'shift+enter new line', ...history),
+    said('ctrl+enter now', 'shift+enter new line', ...history),
+    ...(typed ? [] : [said('ctrl+enter now', ...history)]),
+    said('ctrl+enter now'),
   ]
 }
 
-/** The keys over the box: while a turn runs, the longest form that fits the lane's width. */
+/** The keys over the box, the longest form that fits the lane's width. */
 function keysOver(busy: boolean, typed: boolean, width: number): string {
-  const last = typed ? 'ctrl+c clears' : 'esc stops'
-  if (!busy) return typed ? KEYS_TYPED : KEYS_EMPTY
-  const forms = keysBusy(last)
-  // Room left for a stretch of rule before the words, so the box still reads as a box.
+  const forms = keysForms(busy, typed)
   return forms.find((form) => visibleWidth(form) + 12 <= width) ?? (forms.at(-1) as string)
 }
 
