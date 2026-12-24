@@ -289,12 +289,10 @@ export const reviewExtension: TadeExtension = {
       ],
       async rows(ctx, filter): Promise<readonly ListRow[]> {
         const seen = await snapshot(ctx)
-        if (seen.problem && seen.reviews.length === 0) {
-          // A forge that cannot be reached is one quiet row saying why, never
-          // a throw and never an empty section that looks like good news.
-          return [
-            { id: 'problem', title: seen.problem, marks: [{ text: 'not read', tone: 'bad' }] },
-          ]
+        if (seen.problem !== null) {
+          // A problem row would look like a good answer to the host and replace
+          // the last good rows. A throw keeps them beside the reason instead.
+          throw new Error(seen.problem)
         }
         const wanted = seen.reviews.filter((review) =>
           filter === 'mine' ? review.mine : filter === 'waiting' ? review.waitingOnYou : true,
@@ -442,6 +440,7 @@ export const reviewExtension: TadeExtension = {
                   .slice(0, 3)
                   .map((review) => saidShortly(review, seen.words))
                   .join('; ')}`,
+          ...(seen.problem === null ? {} : { problem: seen.problem }),
           data: rows,
           links: rows.slice(0, 8).map((review) => ({ title: review.title, url: review.url })),
         }
