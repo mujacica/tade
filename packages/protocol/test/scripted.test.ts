@@ -81,6 +81,19 @@ serverConformance('scripted', async () => {
         tasksMore: 0,
         queue: [],
         queueMore: 0,
+        // A question its orchestrator put to the person, which only an `asks` device reads.
+        asked: [
+          {
+            id: 'q-route',
+            question: 'Which model route?',
+            options: ['A', 'B'],
+            recommended: 0,
+            project: '',
+            task: null,
+            since: '2026-12-10T07:00:00.000Z',
+          },
+        ],
+        askedMore: 0,
       }
       return 'demo/run'
     },

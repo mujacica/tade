@@ -917,6 +917,8 @@ export class LinkClient {
         session: session.token,
         caps: {
           startSizes: true,
+          // It reads a glance's open questions (`Glance.asked`).
+          asks: true,
           ...(this.opts.caps ?? { streams: true, says: true, acts: true, terminal: true }),
           ...(this.opts.node ? { node: true } : {}),
           ...(this.opts.place ? { hub: true } : {}),

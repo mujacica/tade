@@ -153,6 +153,36 @@ export const GlanceQueued = z.strictObject({
 })
 export type GlanceQueued = z.infer<typeof GlanceQueued>
 
+/** The most open questions one glance carries. */
+export const GLANCE_ASKED_MOST = 100
+
+/**
+ * A question put with `tade_ask` that waits on the person there — its
+ * orchestrator's own, or an agent's it passed on — as that Tade's Inbox fold
+ * has it (`waitingItems`), cleaned there. Answered from another machine by
+ * the away view's `question` verb, carried there with `place`, so the words
+ * are recorded there as the person's (`device <id>`). Gone from the next
+ * glance once answered, withdrawn or moot there.
+ */
+export const GlanceAsked = z.strictObject({
+  /** `question_asked`'s id there: what the `question` verb names. */
+  id: z
+    .string()
+    .min(1)
+    .max(80)
+    .regex(/^[A-Za-z0-9_.:-]+$/),
+  question: z.string().max(GLANCE_WORDS),
+  options: z.array(z.string().max(300)).max(20),
+  recommended: z.int().nonnegative().nullable(),
+  /** The project it is about, or empty for one about nobody's task. */
+  project: z.string().max(200),
+  /** The task it is on there, or null. */
+  task: z.string().max(300).nullable(),
+  /** When it began waiting, where that is known. */
+  since: When.nullable(),
+})
+export type GlanceAsked = z.infer<typeof GlanceAsked>
+
 /** Everything a glance says: every project, every unfinished task and every queued piece. */
 export const Glance = z.strictObject({
   projects: z.array(GlanceProject).max(200),
@@ -161,6 +191,13 @@ export const Glance = z.strictObject({
   tasksMore: z.int().nonnegative(),
   queue: z.array(GlanceQueued).max(500),
   queueMore: z.int().nonnegative(),
+  /**
+   * The questions waiting on the person there, oldest first. Sent only to a
+   * device whose hello says `asks` — an older one reads the field as malformed
+   * — and absent from any other, which is not "none".
+   */
+  asked: z.array(GlanceAsked).max(GLANCE_ASKED_MOST).optional(),
+  askedMore: z.int().nonnegative().optional(),
 })
 export type Glance = z.infer<typeof Glance>
 
@@ -178,6 +215,7 @@ export function fitGlance(glance: Glance, most: number): Glance {
   const projects = cap(glance.projects, 200)
   const tasks = cap(glance.tasks, 500)
   const queue = cap(glance.queue, 500)
+  const asked = glance.asked === undefined ? null : cap(glance.asked, GLANCE_ASKED_MOST)
   let out: Glance = {
     projects: projects.kept,
     projectsMore: glance.projectsMore + projects.more,
@@ -185,6 +223,9 @@ export function fitGlance(glance: Glance, most: number): Glance {
     tasksMore: glance.tasksMore + tasks.more,
     queue: queue.kept,
     queueMore: glance.queueMore + queue.more,
+    ...(asked === null
+      ? {}
+      : { asked: asked.kept, askedMore: (glance.askedMore ?? 0) + asked.more }),
   }
   const size = (one: Glance) => new TextEncoder().encode(JSON.stringify(one)).length
   // A command, cut to a tenth and counted, before any row goes.
@@ -204,6 +245,10 @@ export function fitGlance(glance: Glance, most: number): Glance {
             : one.approval,
       })),
     }
+  }
+  // A question's words before its row: the newest questions go last.
+  while (size(out) > most && out.asked !== undefined && out.asked.length > 0) {
+    out = { ...out, asked: out.asked.slice(0, -1), askedMore: (out.askedMore ?? 0) + 1 }
   }
   while (size(out) > most && (out.tasks.length > 0 || out.queue.length > 0)) {
     out =

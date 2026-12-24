@@ -1039,6 +1039,7 @@ export class LinkServer {
           views: frame.caps.views === true,
           reads: frame.caps.reads === true,
           startSizes: frame.caps.startSizes === true,
+          asks: frame.caps.asks === true,
         })
       }
       if (frame.t === 'hello') return peer.bye('malformed')
@@ -1099,6 +1100,8 @@ class Peer {
   private offersReads = false
   /** Older clients read size choices on a strict `looked` frame as malformed. */
   private readsStartSizes = false
+  /** Older clients read the questions on a strict `glanced` frame as malformed (`asks`). */
+  private readsAsks = false
   /** Verbs relayed down to this socket's local Tade and not yet answered, by the frame's id. */
   private readonly relaying = new Map<
     string,
@@ -1192,6 +1195,7 @@ class Peer {
       views: boolean
       reads?: boolean
       startSizes?: boolean
+      asks?: boolean
     } = {
       place: false,
       tells: false,
@@ -1204,6 +1208,7 @@ class Peer {
     this.offersViews = offers.views
     this.offersReads = offers.reads === true
     this.readsStartSizes = offers.startSizes === true
+    this.readsAsks = offers.asks === true
     const caps = this.backend.capabilities
     this.expireAt(until)
     this.out({
@@ -1660,7 +1665,8 @@ class Peer {
         const glanced = await this.backend.glance(this.asker)
         if (typeof glanced === 'string')
           return this.out({ t: 'refused', id: frame.id, why: glanced.slice(0, 300) || 'not said' })
-        return this.out({ t: 'glanced', id: frame.id, glance: glanced })
+        const { asked: _asked, askedMore: _more, ...older } = glanced
+        return this.out({ t: 'glanced', id: frame.id, glance: this.readsAsks ? glanced : older })
       }
       case 'machines': {
         if (!this.backend.capabilities.machines || !this.backend.machines)

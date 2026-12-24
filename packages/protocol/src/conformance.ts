@@ -799,6 +799,34 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(glanced.glance.projects.map((one) => one.name)).toContain(row?.project)
     })
 
+    it('says the questions waiting on you only to a device whose hello reads them', async () => {
+      const device = await linkDevice(server)
+      const token = await sessionOf(server, device)
+      const older = await socket(token)
+      if (!server.waiting) {
+        older.raw.send({ t: 'glance', id: 'g1' })
+        expect((await older.raw.next('refused', (frame) => frame.id === 'g1')).why).toBeTruthy()
+        return
+      }
+      await server.waiting()
+      // An older device reads the frame as it always has: no questions on it.
+      older.raw.send({ t: 'glance', id: 'g1' })
+      const before = await older.raw.next('glanced', (frame) => frame.id === 'g1')
+      expect(before.glance).not.toHaveProperty('asked')
+      expect(older.raw.closed).toBeNull()
+      // One that says `asks` reads each open question, with the id an answer names.
+      const asks = await socket(token, { streams: true, asks: true })
+      asks.raw.send({ t: 'glance', id: 'g2' })
+      const after = await asks.raw.next('glanced', (frame) => frame.id === 'g2')
+      expect(after.glance.asked).toEqual([
+        expect.objectContaining({
+          id: 'q-route',
+          question: 'Which model route?',
+          options: ['A', 'B'],
+        }),
+      ])
+    })
+
     it('says what a project of yours holds in its checkout and notes, and refuses one it has not', async () => {
       const device = await linkDevice(server)
       const { raw, welcome } = await socket(await sessionOf(server, device))

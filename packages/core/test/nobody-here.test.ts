@@ -20,12 +20,15 @@ describe('nobody is here, told to the orchestrator', () => {
   it('says how long, and the rule that goes with it, once there has been none for a while', () => {
     const said = nobodyHere({ ...asked, seen: NOW - 134 * MINUTE })
     expect(said).toBe(
-      'Nobody has been at a keyboard of theirs for 2h 14m — not at this window. Decide only what is yours: what was held is yours to decide (queue.holds: orchestrator). Park the rest, and say in a sentence what you parked and why: they read it when they are back.',
+      'Nobody has been at a keyboard of theirs or said anything to you for 2h 14m. Decide what is yours exactly as you would with them here: every proposal, with tade_proposal_decide and a sentence why, and held queued work is yours too (queue.holds: orchestrator). Put to them only a real taste, money or trade-off call, and say in a sentence what you decided and what you parked: they read it when they are back.',
     )
     // Where held work is theirs, waiting on an answer is waiting on nobody.
-    expect(nobodyHere({ ...asked, seen: NOW - 134 * MINUTE, holds: 'ask' })).toContain(
-      'theirs to decide (queue.holds: ask), so park it',
-    )
+    const theirs = nobodyHere({ ...asked, seen: NOW - 134 * MINUTE, holds: 'ask' })
+    expect(theirs).toContain('held queued work is theirs (queue.holds: ask), so park it')
+    // A proposal is the orchestrator's whoever decides holds: on ipax, "decide
+    // only what was held, park the rest" parked two proposals for hours.
+    expect(theirs).toContain('every proposal, with tade_proposal_decide')
+    expect(theirs).not.toMatch(/Park the rest/)
   })
 
   it('counts a window a person opened as a sign, and one a service manager opened as none', () => {

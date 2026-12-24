@@ -5,7 +5,7 @@ import type { HereReport } from '@tade/web/reported'
 import type { HereView } from '@tade/web/viewed'
 import type { FileEntry } from './files.ts'
 import type { Change, NoteShown } from './frame.ts'
-import type { MachineDetail, ScheduleThere } from './machine-there.ts'
+import type { AskedThere, MachineDetail, ScheduleThere } from './machine-there.ts'
 import {
   type Machine,
   type MachineLink,
@@ -183,6 +183,16 @@ export interface GlanceHeld {
     waitsOn: readonly { task: string; why: string | null }[]
   }[]
   queueMore: number
+  /** The questions waiting on the person there (`Glance.asked`); absent from a server that sends none. */
+  asked?: readonly {
+    id: string
+    question: string
+    options: readonly string[]
+    recommended: number | null
+    project: string
+    task: string | null
+    since: string | null
+  }[]
 }
 
 /** One machine as a server said it is labelled, as it came: read for its words where it is folded. */
@@ -708,12 +718,38 @@ export function serverMachine(held: ServerHeld): Machine {
   return machine
 }
 
+/**
+ * The questions waiting on the person there, as its newest glance said them,
+ * every word reduced to text here; null where no glance said any (an older
+ * server, or none answered yet), which is not *none*.
+ */
+function askedIn(held: ServerHeld): AskedThere[] | null {
+  const glance = held.glance
+  if (glance === undefined || !('said' in glance) || glance.said.asked === undefined) return null
+  return glance.said.asked.map((one) => {
+    const since = one.since === null ? Number.NaN : Date.parse(one.since)
+    const options = one.options.map((option) => text(option, SAID_MOST))
+    return {
+      id: one.id,
+      question: text(one.question, TOLD_MOST),
+      options,
+      recommended:
+        one.recommended !== null && one.recommended < options.length ? one.recommended : null,
+      project: text(one.project, NAME_MOST),
+      task: one.task === null ? null : text(one.task, NAME_MOST),
+      since: Number.isFinite(since) ? since : null,
+    }
+  })
+}
+
 /** What a server said beside its projects: its schedules, and what its machines are labelled with. */
 function detailOf(held: ServerHeld, standing: ReadonlyMap<string, StandingHeld>): MachineDetail {
   const said = held.machines
-  if (standing.size === 0 && said === undefined) return NO_DETAIL
+  const asked = askedIn(held)
+  if (standing.size === 0 && said === undefined && asked === null) return NO_DETAIL
   return {
     ...(standing.size === 0 ? {} : { schedules: schedulesIn(standing) }),
+    ...(asked === null ? {} : { asked }),
     ...(said === undefined
       ? {}
       : 'unsaid' in said

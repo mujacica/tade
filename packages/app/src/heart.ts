@@ -645,6 +645,8 @@ export class Heart {
       // Read on the beat, by when the servers are here; less what is hidden here.
       machines: () => withoutHidden(this.servers.machines(), this.wire.state.there),
       there: () => face.agents.there(),
+      // A question a linked server put, answered from here and recorded there as the person's.
+      actThere: (machine, verb, body) => this.servers.placeAct(machine, verb, body),
       known: () => knownHere(this.wire, this.wire.opts.config),
     })
     this.away = new Away(this.wire, {

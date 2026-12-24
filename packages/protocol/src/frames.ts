@@ -183,6 +183,12 @@ export const CAPABILITIES = [
   'startSizes',
   /** It says what waits on the person and how each project's queue stands (`glance`). */
   'glances',
+  /**
+   * A device that says it in its hello reads the open questions a glance
+   * carries (`Glance.asked`): a server sends them to no other, since an older
+   * device reads the field as malformed.
+   */
+  'asks',
   /** It moves a session's end on an open socket (`renew`), rather than ending the socket with it. */
   'renew',
   /** It says what a project's checkout and notes hold for the agent in front: CHANGES, FILES, GIT, NOTES (`peek`). */

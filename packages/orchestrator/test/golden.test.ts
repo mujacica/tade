@@ -64,6 +64,7 @@ describe('the tools the orchestrator has', () => {
       'tade_approvals',
       'tade_approve',
       'tade_ask',
+      'tade_ask_withdraw',
       'tade_chat_list',
       'tade_chat_open',
       'tade_chat_reopen',

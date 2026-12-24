@@ -150,6 +150,8 @@ interface One {
   glance?: ServerHeld['glance']
   /** Ask where a project stands; asked again once, after, where one is out. */
   look: (project: string) => void
+  /** Ask again soon what waits on the person there: after an act that may have settled some of it. */
+  glanceSoon: () => void
   /** What the server last said its machines are labelled with, or why not; absent before it was asked. */
   machines?: ServerHeld['machines']
   /** What it last said it lends this machine; empty where it lends none or was not asked. */
@@ -179,6 +181,7 @@ function downRow(name: string, said: string): One {
     conversation: null,
     standing: new Map(),
     look: () => {},
+    glanceSoon: () => {},
     lent: [],
     client: null,
     close: async () => {},
@@ -235,6 +238,7 @@ export function linkedServers(
       conversation: `orchestrator:${server.user}` as ConversationId,
       standing: new Map(),
       look: () => {},
+      glanceSoon: () => {},
       lent: [],
       client: null,
       close: async () => {},
@@ -317,6 +321,7 @@ export function linkedServers(
       }, GLANCE_EVERY_MS)
       glanceDue.unref?.()
     }
+    one.glanceSoon = glanceSoon
     // What its machines are labelled with: on every link, and every so often
     // after, since a label moves only when a tool is installed. Asked only of a
     // server whose welcome says `machines`; an older one is said to be older.
@@ -678,6 +683,8 @@ export function linkedServers(
       }
       // What it changed past the project's tasks is looked at again, not guessed.
       if (about !== null) one.look(about.includes('/') ? projectOf(about) : about)
+      // And what waits on the person there: a question answered leaves at the next glance.
+      one.glanceSoon()
       return { outcome: acted.outcome, refused: acted.refused }
     },
     async say(name, text, key) {

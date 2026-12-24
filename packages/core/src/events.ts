@@ -375,6 +375,16 @@ export const EventType = z.enum([
    */
   'question_answered',
   /**
+   * A question the orchestrator put with `tade_ask` taken back by it
+   * (`tade_ask_withdraw`): `id`, and `withdrawing`, its reason in its own
+   * words — never `why` or `because`, which telemetry keeps (`KEPT`). It ends
+   * the item and is **never an answer**: no `answer`, no `picked`, no `said`,
+   * so nothing reads it as the person's (`theirWords`, `answeredFrom`'s
+   * `mine`). Only for a question the orchestrator asked itself, never one an
+   * agent asked and it passed on (`host-inbox.ts`).
+   */
+  'question_withdrawn',
+  /**
    * An agent ended its turn to wait instead of polling (`tade_wait`,
    * `waits.ts`): `id`, `for` (`ci`, `review`, `task` or `time`), `on` (the task
    * it waits on), `what` in its words, and `until` (ms), its deadline.
@@ -1313,6 +1323,8 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   question_asked: 'blocking',
   // Notable: who answered, which nothing else will say again.
   question_answered: 'notable',
+  // Notable: an item left the person's Inbox, and why, which nothing else says.
+  question_withdrawn: 'notable',
   // Routine: an agent waiting is not waiting on anybody; what wakes it is told.
   agent_waiting: 'routine',
   agent_woken: 'notable',
