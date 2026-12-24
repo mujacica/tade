@@ -97,6 +97,8 @@ export interface ToolAnswer {
   links?: readonly Link[]
   /** The same answer as data, for a caller that is a program. */
   data?: unknown
+  /** Why a list's data is incomplete or stale. A tool failure itself throws. */
+  problem?: string
 }
 
 export interface ExtensionTool {
@@ -592,9 +594,14 @@ export interface ExtensionList {
   title: string
   /** How often it may be asked again, at the most: `60s`. The window never asks faster. */
   every: string
+  /** How long one ask may take before the last good rows are kept, with the problem. */
+  timeoutMs?: number
   /** Filters the section offers, the first being the default. */
   filters?: readonly { id: string; title: string }[]
-  /** Rows, from the extension's own cache. Never throws: a problem is a row saying so. */
+  /**
+   * Rows, from the extension's own cache. A thrown reason is a failed ask: the
+   * host keeps the last good rows beside it rather than replacing them.
+   */
   rows(ctx: WindowContext, filter: string): Promise<readonly ListRow[]>
   /**
    * One of those rows in full, by its `id`, for the window that opens when it

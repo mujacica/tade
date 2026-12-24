@@ -4,7 +4,6 @@ import {
   visibleWidth,
 } from '@earendil-works/pi-tui/dist/utils.js'
 import { compositeTuiLine } from './composite.ts'
-import type { Skin } from './skin.ts'
 
 // Selecting text: in the line you type on, and in the file you have open.
 //
@@ -453,6 +452,11 @@ export function cellsOf(
   return first === null ? null : { from: first + pad, to: last + pad }
 }
 
+/** What a selection is painted in: the window's skin, or anything else that lays a ground under text. */
+export interface Highlight {
+  selected(row: string): string
+}
+
 /**
  * The drawn rows with the selection laid on them.
  *
@@ -466,7 +470,7 @@ export function withSelection(
   rows: readonly string[],
   text: string,
   span: Span,
-  skin: Skin,
+  skin: Highlight,
   pad: number,
   width: number,
 ): string[] {

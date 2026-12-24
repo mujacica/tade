@@ -1,5 +1,6 @@
 import type { Component } from '@earendil-works/pi-tui'
 import type { LaneId } from '@tade/core'
+import { textOf } from '@tade/input'
 import type { Frame } from '../frame.ts'
 import {
   type PointerShape,
@@ -9,7 +10,6 @@ import {
   shapeOver,
   type Target,
 } from '../hits.ts'
-import { textOf } from '../input.ts'
 import { resolveLayout } from '../layout.ts'
 import { elsewhereOf, goElsewhere, selectAgent } from '../machines.ts'
 import {

@@ -484,9 +484,9 @@ export class Supervision {
     }
   }
 
-  /** Words said to a run's agent, into its turn, by its harness's adapter. */
-  steer(run: RunId, message: string): Promise<void> {
-    return this.supervisor.steer(run, message)
+  /** Words said to a run's agent, into its turn, by its harness's adapter; `now`, read at once. */
+  steer(run: RunId, message: string, opts: { now?: boolean } = {}): Promise<void> {
+    return this.supervisor.steer(run, message, opts)
   }
 
   /** What a run is doing now, or null where it is not supervised here. */

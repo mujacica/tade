@@ -76,7 +76,8 @@ export class FakeAdapter implements WorkerAdapter {
     why: {},
   }
   readonly decisions: Array<{ run: string; requestId: string; decision: PermissionDecision }> = []
-  readonly steered: Array<{ run: string; message: string }> = []
+  /** What was steered in; `now` only where a steer asked for it (`WorkerAdapter.steer`). */
+  readonly steered: Array<{ run: string; message: string; now?: boolean }> = []
   /** What was sent as an ordinary instruction, and how it was to arrive if busy. */
   readonly prompted: Array<{ run: string; message: string; whenBusy?: string }> = []
   readonly stopped: string[] = []
@@ -223,8 +224,8 @@ export class FakeAdapter implements WorkerAdapter {
   ): Promise<void> {
     this.prompted.push({ run, message, ...(opts?.whenBusy ? { whenBusy: opts.whenBusy } : {}) })
   }
-  async steer(run: RunId, message: string): Promise<void> {
-    this.steered.push({ run, message })
+  async steer(run: RunId, message: string, opts?: { now?: boolean }): Promise<void> {
+    this.steered.push({ run, message, ...(opts === undefined ? {} : { now: opts.now }) })
   }
   async queue(): Promise<void> {}
   /** What is still kept for each run, given up once. */

@@ -156,6 +156,8 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
   node_lost: 'written by the master about its nodes, whose own journal is where it already is',
   node_back: 'written by the master about its nodes, whose own journal is where it already is',
   node_drained: 'written by the master about its nodes, whose own journal is where it already is',
+  server_updated: 'a Tade Server updating its own install, which only its own journal is about',
+  server_restarted: 'a Tade Server starting itself again, which only its own journal is about',
   preview_opened:
     'written by the master about a preview it serves at its own host, which no other journal serves',
   preview_closed:

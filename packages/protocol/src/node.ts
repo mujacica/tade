@@ -355,6 +355,12 @@ export type BoxExtras = z.infer<typeof BoxExtras>
 export const Steer = z.strictObject({
   lane: LaneName,
   message: z.string().min(1).max(50_000),
+  /**
+   * Read now rather than at the turn's next boundary (`WorkerAdapter.steer`'s
+   * `now`). Sent only when true, so a plain steer still reaches an older node,
+   * which refuses this one rather than steering it at the boundary in silence.
+   */
+  now: z.literal(true).optional(),
 })
 export type Steer = z.infer<typeof Steer>
 

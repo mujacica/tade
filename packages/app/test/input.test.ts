@@ -1,5 +1,4 @@
 import { Editor, stripTerminalSequences, visibleWidth } from '@earendil-works/pi-tui'
-import { describe, expect, it } from 'vitest'
 import {
   asPaste,
   caretOf,
@@ -19,7 +18,8 @@ import {
   withSelection,
   wordAt,
   wordStep,
-} from '../src/input.ts'
+} from '@tade/input'
+import { describe, expect, it } from 'vitest'
 import { COLOUR, PLAIN } from '../src/skin.ts'
 
 // Selecting text, in the line you type on and in the file you have open. All

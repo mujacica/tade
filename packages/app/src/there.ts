@@ -350,6 +350,8 @@ export function schedulesThere(machine: Machine, place: Place): ScheduleView[] {
 export const VERB_OF: Readonly<Record<string, string>> = {
   start: 'start',
   stop: 'stop',
+  fresh: 'start',
+  calls: 'budget',
   'mark-done': 'done',
   rename: 'rename',
   model: 'model',
@@ -401,6 +403,8 @@ export function thereItems(
           lane: null,
           state: asMarked(agent).state,
           finished: agent.mark === 'done' ? { by: machine.name } : null,
+          // A server holds its agents in boxes, each to a call cap; it says no at the act if not.
+          capped: true,
         },
         0,
       )

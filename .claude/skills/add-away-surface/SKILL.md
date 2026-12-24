@@ -1235,6 +1235,16 @@ first.** What breaks quietly:
   its own: the checklist (`checklist`) is the list, the step chosen the pane, the sidebar row says
   `setupCount`'s "2 of 6" until all is done, and another machine links to the page's own origin
   (`linkAnother`), never to a plain http address `tade node link` would refuse.
+- **The server updates and restarts itself** (`self-update.ts`, `desk-updates.ts`, Settings ›
+  Updates in `desk/updates-view.js` over `updates.js`): one `SelfUpdate` per server, reached by the
+  desk's `/v1/updates` and by each held Tade's `tade_updates_run`/`tade_reload`
+  (`Heart.holdServerUpdates`, which `Updates` asks before refusing for want of a screen). **Only the
+  command `lookAtTade` reads off the install**, at the press, never one handed in; owner and admin
+  only (`settings`, and the role read off `people.yaml` in `server-tade.ts`); one run at a time and
+  no restart beside it; output kept as `server_updated` with keys out. A restart says what it
+  interrupts (`Server.interrupts`: turns, boxed agents' tool calls, a held Tade's own lanes via
+  `holdInterrupts`), refuses a press made on another count, tells everyone, then the node and
+  `restartSelf`. The install gives the server's user its Node (`own_node`) so npm needs no root.
 - **The server desk's Records** (`desk-records.ts`, `desk/records-view.js`): the audit is the one
   journal read a page at a time, newest first (`Server.auditPage`, `AUDIT_KINDS`), never a second
   record, and the chain is its own read (`/v1/records/chain`) so the audit never waits on a walk.

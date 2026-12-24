@@ -181,6 +181,7 @@ describe('what an extension keeps and says', () => {
         filters: [],
         filter: 'open',
         problem: null,
+        goodAt: NOW,
         summarises: true,
         at: NOW,
         rows: [
@@ -204,6 +205,7 @@ describe('what an extension keeps and says', () => {
         filters: [],
         filter: 'new',
         problem: hostile('sentrydown'),
+        goodAt: null,
         summarises: false,
         at: NOW,
         rows: [],

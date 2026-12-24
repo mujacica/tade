@@ -11,7 +11,14 @@ import type {
   WatchFinding,
   WatchLook,
 } from '@tade/core'
-import { isChatLane, markOf, printable } from '@tade/core/pure'
+import {
+  isChatLane,
+  markOf,
+  historyMatch as matchSaid,
+  printable,
+  searchStep,
+  startSearch,
+} from '@tade/core/pure'
 import type { Turn } from '@tade/voice-core'
 import { parseCommand } from './commands.ts'
 import type { ScrollArea, Target } from './hits.ts'
@@ -1916,26 +1923,13 @@ export function openLine(state: AppState): AppState {
 }
 
 /** The line a search finds: the newest that contains it, or older ones for each ctrl+r again. */
-export function historyMatch(
-  history: readonly string[],
-  search: { query: string; skip: number },
-): string | null {
-  const query = search.query.toLowerCase()
-  let skipped = 0
-  for (let i = history.length - 1; i >= 0; i--) {
-    const line = history[i] ?? ''
-    if (!line.toLowerCase().includes(query)) continue
-    if (skipped === search.skip) return line
-    skipped++
-  }
-  return null
-}
+export const historyMatch = matchSaid
 
 /**
  * A key while searching back: typing narrows, ctrl+r looks further back,
  * enter or an arrow keeps what it found on the line, escape puts back what was
  * there. The line shows the match as it is found. Returns whether enter should
- * also send it.
+ * also send it. The rule is every composer's (`@tade/core`'s `said-history.ts`).
  */
 export function searchKey(
   state: AppState,
@@ -1945,54 +1939,21 @@ export function searchKey(
 ): { state: AppState; send: boolean } {
   const search = state.historySearch
   if (!search) return { state, send: false }
-  const looking = (next: { query: string; skip: number }): AppState => {
-    const found = historyMatch(history, next)
-    return {
-      ...state,
-      historySearch: { ...search, ...next, missing: found === null },
-      dictation: found ?? state.dictation,
-    }
-  }
-  if (key === 'ctrl+r') {
-    const further = { query: search.query, skip: search.skip + 1 }
-    return {
-      state: historyMatch(history, further) === null ? state : looking(further),
-      send: false,
-    }
-  }
-  if (key === 'escape' || key === 'ctrl+g') {
-    return { state: { ...state, historySearch: null, dictation: search.draft }, send: false }
-  }
-  const keep = (send: boolean) => ({
+  const step = searchStep(search, history, state.dictation ?? '', key, data)
+  return {
     state: {
       ...state,
-      historySearch: null,
-      dictation: search.missing ? search.draft : state.dictation,
+      historySearch: step.search,
+      dictation: step.line,
     },
-    send: send && !search.missing,
-  })
-  if (key === 'enter') return keep(true)
-  if (key === 'left' || key === 'right' || key === 'up' || key === 'down' || key === 'tab')
-    return keep(false)
-  if (key === 'backspace') {
-    return { state: looking({ query: search.query.slice(0, -1), skip: 0 }), send: false }
+    send: step.send,
   }
-  // biome-ignore lint/suspicious/noControlCharactersInRegex: a control key is not something to search for
-  if (data.length > 0 && !/[\x00-\x1f\x7f]/.test(data)) {
-    return { state: looking({ query: search.query + data, skip: 0 }), send: false }
-  }
-  return { state, send: false }
 }
 
 /** Start searching back through what you said, keeping the line as it was to return to. */
 export function startHistorySearch(state: AppState, history: readonly string[]): AppState {
-  const draft = state.dictation ?? ''
-  const found = historyMatch(history, { query: '', skip: 0 })
-  return {
-    ...state,
-    historySearch: { query: '', skip: 0, draft, missing: found === null },
-    dictation: found ?? draft,
-  }
+  const started = startSearch(history, state.dictation ?? '')
+  return { ...state, historySearch: started.search, dictation: started.line }
 }
 
 /** Show what is being held back at an agent's prompt. */

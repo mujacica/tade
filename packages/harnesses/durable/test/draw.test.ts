@@ -549,8 +549,77 @@ describe('the banner, the box and the line under it', () => {
     // The cursor goes where you type: the second row, after what is on it.
     expect(lit.cursor).toEqual({ row: 2, col: 5 })
     // Nothing typed, it says what Escape does instead of what ctrl+c would.
-    const empty = frame({ ...screen, typed: NOTHING_TYPED }, 70, 40, plain, 0)
-    expect(plainOf(empty.live)[0]).toContain('enter sends · shift+enter new line · esc stops')
+    const empty = frame({ ...screen, typed: NOTHING_TYPED }, 80, 40, plain, 0)
+    expect(plainOf(empty.live)[0]).toContain(
+      'enter sends · shift+enter new line · ↑ ctrl+r history · esc stops',
+    )
+  })
+
+  it('draws what is selected in the box in reverse video, and the rest as it was', () => {
+    const typed = {
+      rows: ['one', 'two'],
+      cursor: { row: 1, col: 3 },
+      above: 0,
+      below: 0,
+      selected: [{ from: 1, to: 4 }, null],
+    }
+    const screen = { ...play([runs]), framed: true, typed }
+    const box = (paint: ReturnType<typeof paintFor>) => {
+      const drawn = frame(screen, 70, 40, paint, 0)
+      const at = drawn.live.findIndex((line) => line.includes('❯'))
+      return drawn.live.slice(at, at + 2)
+    }
+    // Without colour as with it: reverse video is the terminal's own, and needs none.
+    const [first, second] = box(plain)
+    expect(first).toBe('❯ o\x1b[7mne \x1b[27m')
+    expect(second).toBe('  two')
+    expect(plainOf(box(paintFor(true)))).toEqual(['❯ one', '  two'])
+    expect(box(paintFor(true))[0]).toContain('\x1b[7mne \x1b[27m')
+  })
+
+  it('says the key that sends now while a turn runs, as much of it as fits', () => {
+    const working: Screen = { ...play([]), thinking: 0, typed: NOTHING_TYPED }
+    const over = (width: number, screen = working) =>
+      plainOf(frame(screen, width, 40, plain, 0).live).find((line) => line.startsWith('─')) ?? ''
+    expect(over(120)).toMatch(
+      / enter sends · ctrl\+enter or ctrl\+s now · shift\+enter new line · ↑ ctrl\+r history · esc stops ─$/,
+    )
+    expect(over(100)).toMatch(
+      / enter sends · ctrl\+enter now · shift\+enter new line · ↑ ctrl\+r history · esc stops ─$/,
+    )
+    expect(over(75)).toMatch(/ enter sends · ctrl\+enter now · ↑ ctrl\+r history · esc stops ─$/)
+    expect(over(50)).toMatch(/ enter sends · ctrl\+enter now · esc stops ─$/)
+    // Something typed: ctrl+c throws it away, and what was said before is not what you reach for.
+    const typed = { rows: ['x'], cursor: { row: 0, col: 1 }, above: 0, below: 0 }
+    expect(over(80, { ...working, typed })).toMatch(
+      / enter sends · ctrl\+enter now · shift\+enter new line · ctrl\+c clears ─$/,
+    )
+    expect(over(60, { ...working, typed })).toMatch(
+      / enter sends · ctrl\+enter now · ctrl\+c clears ─$/,
+    )
+    // Idle, there is no turn to stop: Enter is all there is.
+    const idle = { ...working, thinking: null }
+    expect(over(120, idle)).toMatch(
+      / enter sends · shift\+enter new line · ↑ ctrl\+r history · esc stops ─$/,
+    )
+    expect(over(120, idle)).not.toContain('now')
+  })
+
+  it('says what was said before is a key away while the box is empty, as the orchestrator does', () => {
+    const idle: Screen = { ...play([]), typed: NOTHING_TYPED }
+    const over = (width: number) =>
+      plainOf(frame(idle, width, 40, plain, 0).live).find((line) => line.startsWith('─')) ?? ''
+    expect(over(80)).toContain('enter sends · shift+enter new line · ↑ ctrl+r history · esc stops')
+    expect(over(60)).toMatch(/ enter sends · ↑ ctrl\+r history · esc stops ─$/)
+    expect(over(30)).toMatch(/ enter sends · esc stops ─$/)
+    // Every form fits the width it was chosen for, with a stretch of rule before it; narrower
+    // than the shortest, it is drawn while it fits at all and the rule is bare past that.
+    for (const width of [24, 30, 35, 40, 55, 60, 70, 80, 100, 120]) {
+      const line = over(width)
+      expect(line.length).toBeLessThanOrEqual(width)
+      if (width >= 35) expect(line).toMatch(/^─{8}/)
+    }
+    expect(over(24)).toBe('─'.repeat(24))
   })
 
   it('says how much of what is typed is out of view, on the rules', () => {

@@ -224,9 +224,13 @@ export function bodyFor(verb, row, key, rev, typed) {
     case 'answer':
       return { ...every, approval: row.approval?.id ?? '', allow: typed.allow === true }
     case 'steer':
-      return { ...every, said: typed.said ?? '' }
+      return { ...every, said: typed.said ?? '', ...(typed.now === true ? { now: true } : {}) }
     case 'start':
+      // A fresh conversation starts on what its task already says: no size with it.
+      if (typed.fresh === 'true') return { ...every, fresh: true }
       return typed.size === undefined ? every : { ...every, size: typed.size }
+    case 'budget':
+      return typed.calls === 'true' ? { ...every, calls: true } : every
     case 'queue':
       return {
         ...every,

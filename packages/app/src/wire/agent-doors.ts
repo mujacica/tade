@@ -226,6 +226,7 @@ async function menuFor(
       lane: running ? (lane?.id ?? `${task}/agent`) : null,
       state: pane?.state ?? 'unknown',
       finished: pane?.finished ?? (finished === null ? null : { by: '' }),
+      capped: client.boxes,
     },
     wire.live?.changes(task).length ?? 0,
     offers,

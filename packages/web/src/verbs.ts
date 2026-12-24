@@ -107,7 +107,11 @@ const AnswerBody = z.strictObject({
   allow: z.boolean(),
 })
 
-const SteerBody = z.strictObject({ ...Every, said: authored(BOUNDS.said) })
+const SteerBody = z.strictObject({
+  ...Every,
+  said: authored(BOUNDS.said),
+  now: z.boolean().optional(),
+})
 
 const QueueBody = z
   .strictObject({ ...Every, change: z.enum(QUEUE_ASKS), size: TaskSize.optional() })
@@ -471,14 +475,23 @@ export const STEER: Verb = {
         was: call.was,
         key: call.key,
         rev: call.rev,
-        payload: `said=${call.said}`,
+        // Read now or at the turn's next boundary are two acts, never one.
+        payload: `${call.now === true ? 'now\n' : ''}said=${call.said}`,
         // Tade's own word for what was asked for, and **never the message
         // itself**: this is what goes in the journal line and in the receipt,
         // and what somebody typed on a phone is not a record Tade writes
         // about them.
         said: 'told its agent something',
         run: (acting, from) =>
-          acting.steer({ task: call.task, was: call.was, said: call.said }, from),
+          acting.steer(
+            {
+              task: call.task,
+              was: call.was,
+              said: call.said,
+              ...(call.now === true ? { now: true } : {}),
+            },
+            from,
+          ),
       },
     }
   },

@@ -1189,6 +1189,12 @@ async function deskPage(start = 'tade', task = null, returned = null) {
       words.focus()
     },
     back: () => chosen('setup'),
+    // Settings › Updates (`updates-view.js`): the server's owner and admins update and restart it.
+    updates: {
+      read: () => authed.read('/v1/updates'),
+      press: (act, body) => authed.post(`/v1/updates/${act}`, body, 60_000),
+      confirm: confirmAct,
+    },
   })
 
   function choose(conversation) {

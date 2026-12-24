@@ -122,6 +122,12 @@ export interface SteerCall extends Target {
    * away.
    */
   said: string
+  /**
+   * Read now: its turn stopped and the words said at once, rather than at the
+   * turn's next boundary (`steerAgent`'s `now`) — ctrl+enter, or ctrl+s, in
+   * its box, as in its lane.
+   */
+  now?: boolean
 }
 
 /**

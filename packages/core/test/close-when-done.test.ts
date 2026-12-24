@@ -128,12 +128,29 @@ describe('what a close waits on', () => {
     expect(closeWaitsOn(facts(line('task_done'), line('task_removed')), clear)).toBe('finished')
   })
 
-  it('owes no close to a boxed agent come back to, or started again, in its box', () => {
+  it('owes no close to a boxed agent started or come back to after its close', () => {
     // A server writes `box_reopened` and `box_started`, never `run_started`: reading only that, a
-    // reopened agent stayed owed a close and was told closed while it worked (ipax, 24 Dec).
+    // reopened agent stayed finished and owed a close, and was told closed while it worked (ipax, 24 Dec).
     for (const back of ['box_reopened', 'box_started']) {
-      const reopened = facts(line('task_done'), line('turn_done'), line(back), line('turn_done'))
+      const reopened = facts(
+        line('task_done'),
+        line('turn_done'),
+        line('agent_closed'),
+        line(back),
+        line('turn_done'),
+      )
+      expect(reopened.done, back).toBeNull()
       expect(closeWaitsOn(reopened, clear), back).toBe('finished')
+      const again = facts(
+        line('task_done'),
+        line('turn_done'),
+        line('agent_closed'),
+        line(back),
+        line('turn_done'),
+        line('task_done'),
+        line('turn_done'),
+      )
+      expect(closeWaitsOn(again, clear), back).toBeNull()
     }
   })
 

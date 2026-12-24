@@ -17,17 +17,28 @@ afterEach(async () => {
   server = null
 })
 
-async function opened(): Promise<Server> {
+async function opened(awayTimeoutMs?: number): Promise<Server> {
   server = await Server.open({
     home: tmp('tade-server-away-'),
     socket: false,
     journal: { batch: { events: 64, ms: 1 } },
-    link: { port: 0 },
+    link: { port: 0, ...(awayTimeoutMs === undefined ? {} : { awayTimeoutMs }) },
   })
   return server
 }
 
 const base = (one: Server) => one.linked?.originNow ?? ''
+
+async function owned(one: Server, user = one.owner) {
+  const device = await one.linked!.enrol(user, {
+    key: makeDeviceKey().publicKey,
+    label: 'Amir’s laptop browser',
+    kind: 'local',
+  })
+  return one.linked!.sessionFor(device.id).token
+}
+
+const cookieFor = async (one: Server, user = one.owner) => `tade_session=${await owned(one, user)}`
 
 describe('Away’s paths on a server', () => {
   it('are its page, files and its own api — never the server’s api, the desk’s or its old pages', () => {
@@ -69,6 +80,111 @@ describe('Away’s paths on a server', () => {
 
     unheld()
     expect(await (await fetch(`${base(one)}/`)).text()).not.toBe('away')
+  })
+})
+
+describe('Away when the held Tade is down', () => {
+  it('answers a throw with a plain unavailable response, and keeps the server up', async () => {
+    const one = await opened(25)
+    const cookie = await cookieFor(one)
+    one.holdAway(one.owner, async () => {
+      throw new Error('the held Tade threw')
+    })
+    const response = await fetch(`${base(one)}/`, {
+      headers: { cookie },
+      signal: AbortSignal.timeout(2_000),
+    })
+    expect(response.status).toBe(503)
+    expect(response.headers.get('content-type')).toContain('text/plain')
+    expect(await response.text()).toContain('unavailable')
+    expect((await fetch(`${base(one)}/v1/me`)).status).toBe(401)
+    await expect
+      .poll(async () =>
+        (await one.journal.read({ types: ['warning'] })).some(
+          (one) => one.detail.message === "Away's held Tade failed: Error: the held Tade threw",
+        ),
+      )
+      .toBe(true)
+  })
+
+  it('passes through the held Tade’s own error answer', async () => {
+    const one = await opened(25)
+    const cookie = await cookieFor(one)
+    one.holdAway(one.owner, async (_req, res) => {
+      res.writeHead(500, { 'content-type': 'text/plain' })
+      res.end('the held Tade failed')
+    })
+    const response = await fetch(`${base(one)}/`, {
+      headers: { cookie },
+      signal: AbortSignal.timeout(2_000),
+    })
+    expect(response.status).toBe(500)
+    expect(await response.text()).toBe('the held Tade failed')
+  })
+
+  it('answers unavailable when the held Tade hangs past the deadline', async () => {
+    const one = await opened(25)
+    const cookie = await cookieFor(one)
+    one.holdAway(one.owner, () => new Promise<void>(() => {}))
+    const response = await fetch(`${base(one)}/`, {
+      headers: { cookie },
+      signal: AbortSignal.timeout(2_000),
+    })
+    expect(response.status).toBe(503)
+    expect(await response.text()).toContain('unavailable')
+    await expect
+      .poll(async () =>
+        (await one.journal.read({ types: ['warning'] })).some(
+          (one) => one.detail.message === "Away's held Tade did not answer within 25ms",
+        ),
+      )
+      .toBe(true)
+  })
+
+  it('answers unavailable to a signed-in user whose Tade was released', async () => {
+    const one = await opened(25)
+    const cookie = await cookieFor(one)
+    const unheld = one.holdAway(one.owner, async (_req, res) => {
+      res.end('away')
+    })
+    unheld()
+    const response = await fetch(`${base(one)}/`, {
+      headers: { cookie },
+      signal: AbortSignal.timeout(2_000),
+    })
+    expect(response.status).toBe(503)
+    expect(await response.text()).toContain('unavailable')
+  })
+
+  it('serves only the owner’s shell to a member whose Tade let go, then refuses their data', async () => {
+    const one = await opened(25)
+    await one.team.setMode(one.owner, 'team')
+    const invited = await one.team.invite(one.owner, { role: 'member', name: 'Mia' })
+    const member = await one.team.accept(invited.secret, { name: 'Mia' })
+    const cookie = await cookieFor(one, member.id)
+    const unheld = one.holdAway(member.id, async (_req, res) => {
+      res.end('member data')
+    })
+    expect(await (await fetch(`${base(one)}/api/snapshot`, { headers: { cookie } })).text()).toBe(
+      'member data',
+    )
+    unheld()
+
+    const ownerAsked: string[] = []
+    one.holdAway(one.owner, async (req, res) => {
+      ownerAsked.push(req.url ?? '')
+      res.end(req.url === '/' ? 'owner shell' : 'owner data')
+    })
+    const shell = await fetch(`${base(one)}/`, { headers: { cookie } })
+    expect(shell.status).toBe(200)
+    expect(await shell.text()).toBe('owner shell')
+    const data = await fetch(`${base(one)}/api/snapshot`, {
+      headers: { cookie },
+      signal: AbortSignal.timeout(2_000),
+    })
+    expect(data.status).toBe(503)
+    expect(await data.text()).toContain('unavailable')
+    expect(ownerAsked).toEqual(['/'])
   })
 })
 
@@ -179,15 +295,6 @@ describe('the door a server hands its Away', () => {
 })
 
 describe('the server’s own screens, asked by Away’s page', () => {
-  async function owned(one: Server) {
-    const device = await one.linked!.enrol(one.owner, {
-      key: makeDeviceKey().publicKey,
-      label: 'Amir’s laptop browser',
-      kind: 'local',
-    })
-    return one.linked!.sessionFor(device.id).token
-  }
-
   it('take the session in Away’s cookie from this origin’s own page alone', async () => {
     const one = await opened()
     const token = await owned(one)

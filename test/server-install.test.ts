@@ -571,4 +571,17 @@ describe('the server install', () => {
     expect(text).not.toMatch(/\btmux\b/)
     expect(ran.out).not.toMatch(/\btmux\b|pi-coding-agent/)
   })
+
+  // So the server updates itself with its install's own npm line, with no root
+  // (`self-update.ts`): its Node, and what npm put in it, is its own user's —
+  // after the user exists, and never anything outside its own folder.
+  it('gives the server’s user its own Node, so it updates itself without root', () => {
+    const ran = run([...ORIGIN, '--dry-run'])
+    expect(ran.status).toBe(0)
+    const lines = ran.out.split('\n')
+    const owned = lines.indexOf('+ chown -R tade-server:tade-server /opt/tade-server/node')
+    expect(owned).toBeGreaterThan(-1)
+    expect(owned).toBeGreaterThan(lines.findIndex((line) => line.includes('install --global')))
+    expect(lines.filter((line) => line.startsWith('+ chown -R'))).toHaveLength(1)
+  })
 })

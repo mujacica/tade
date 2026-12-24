@@ -381,6 +381,18 @@ export function agentWork(ctx, on) {
       if (row !== null && !untold()) find.open()
     },
     searches: () => row !== null && !untold(),
+    /**
+     * What the open agent was sent, oldest first, as far back as is read, then what was sent from
+     * here and is not in its record yet: its own history, for ↑, ↓ and ctrl+r in its box.
+     */
+    said() {
+      if (row === null) return []
+      const events = untold() ? (plain?.events ?? []) : (feed?.held.all() ?? [])
+      const recorded = events
+        .filter((one) => one.kind === 'sent')
+        .map((one) => one.text?.words ?? '')
+      return [...recorded, ...(sent.get(row.key) ?? []).map((one) => one.words)]
+    },
     /** Where its record is now: a message about to be sent comes after it. */
     mark: () => (untold() ? (plain?.events ?? []) : (feed?.held.all() ?? [])).at(-1)?.n ?? -1,
     /** A message was sent to an agent, the one that is open or another. */

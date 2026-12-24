@@ -155,18 +155,64 @@ describe('a boxed agent’s work', () => {
     expect(said[0]).toContain(`It is still in its box, at ${box}`)
   })
 
-  it('moves the branch off a commit the repository holds elsewhere, as when an agent puts its branch onto a review’s', async () => {
-    // The repository's branch is main's commit, where its box was cut; its
-    // agent put its branch onto another review's (`git reset --keep`), cut
-    // from an older main, and committed its fix on that. Refused as not a
-    // fast-forward, review_push sent main's commit as its work.
-    runGit(box, 'commit', '-q', '--allow-empty', '-m', 'the review it is put onto')
-    runGit(repo.root, 'commit', '-q', '--allow-empty', '-m', 'main moves on')
-    runGit(repo.root, 'branch', BRANCH, 'main')
-    const fix = commitInBox('fix.txt')
-    expect(await client.bringBack(TASK)).toBeNull()
-    expect(branchIn(repo.root)).toBe(fix)
+  it('says why once, not after every turn it stays so, and again once it was brought back between', async () => {
+    runGit(repo.root, 'checkout', '-q', '-b', BRANCH)
+    commitInBox('one.txt')
+    await client.bringBack(TASK)
+    await client.bringBack(TASK)
+    await client.bringBack(TASK)
+    expect(await warnings()).toHaveLength(1)
+    // Brought back in between: the same trouble after is news again.
+    runGit(repo.root, 'checkout', '-q', 'main')
+    await client.bringBack(TASK)
+    runGit(repo.root, 'checkout', '-q', BRANCH)
+    commitInBox('two.txt')
+    await client.bringBack(TASK)
+    expect(await warnings()).toHaveLength(2)
+  })
+
+  it('follows a branch its agent moved onto other work, where nothing would be lost by it', async () => {
+    // The repository moves on, and the task's branch is made there: what it has is main's.
+    const main = repo.commit('main moves on')
+    runGit(repo.root, 'branch', BRANCH, main)
+    // The box's branch, begun before that, is no descendant of it (TADE-1W).
+    const made = commitInBox('one.txt')
+    await client.bringBack(TASK)
+    expect(branchIn(repo.root)).toBe(made)
+    expect(branchIn(repo.root, 'main')).toBe(main)
     expect(await warnings()).toEqual([])
+  })
+
+  it('follows it in the task’s own worktree too, files and all', async () => {
+    const main = repo.commit('main moves on')
+    const worktree = join(tmp('tade-wt-'), 'fix')
+    runGit(repo.root, 'worktree', 'add', '-q', '-b', BRANCH, worktree, main)
+    const made = commitInBox('one.txt')
+    await client.bringBack(TASK)
+    expect(runGit(worktree, 'rev-parse', 'HEAD').trim()).toBe(made)
+    expect(runGit(worktree, 'status', '--porcelain')).toBe('')
+    expect(await warnings()).toEqual([])
+  })
+
+  it('never follows it where the worktree’s branch has a commit of its own', async () => {
+    const worktree = join(tmp('tade-wt-'), 'fix')
+    runGit(repo.root, 'worktree', 'add', '-q', '-b', BRANCH, worktree)
+    const own = repo.commit('only here', undefined, worktree)
+    commitInBox('one.txt')
+    await client.bringBack(TASK)
+    expect(runGit(worktree, 'rev-parse', 'HEAD').trim()).toBe(own)
+    const said = await warnings()
+    expect(said).toHaveLength(1)
+    expect(said[0]).toContain(`It is still in its box, at ${box}`)
+    expect(said[0]).not.toContain('hint:')
+  })
+
+  it('says so where its box has no branch of its task', async () => {
+    commitInBox('one.txt')
+    runGit(box, 'branch', '-q', '-m', BRANCH, 'tade/renamed')
+    await client.bringBack(TASK)
+    expect(branchIn(repo.root)).toBeNull()
+    expect((await warnings())[0]).toContain(`its box has no branch ${BRANCH}`)
   })
 
   it('says what it could not bring back, to whoever asked as well as in the journal', async () => {
@@ -175,6 +221,8 @@ describe('a boxed agent’s work', () => {
     runGit(box, 'commit', '-q', '--amend', '-m', 'rewritten')
     const why = await client.bringBack(TASK)
     expect(why).toContain(`It is still in its box, at ${box}`)
+    // Written down once, and still said to whoever asks again.
+    expect(await client.bringBack(TASK)).toBe(why)
     expect(await warnings()).toEqual([why])
   })
 

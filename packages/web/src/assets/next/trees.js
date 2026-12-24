@@ -58,6 +58,7 @@ export function listReader(ctx, kind, rows, changed) {
   let reading = false
   let failed = false
   let at = 0
+  let goodAt = 0
 
   async function ask(from) {
     const mine = turn
@@ -69,9 +70,12 @@ export function listReader(ctx, kind, rows, changed) {
     const body = answer.status === 200 ? answer.body : null
     failed = body === null
     if (body !== null) {
-      // A page that could not be read takes nothing away that was.
-      if (from === '' || held === null) held = body
-      else if (body.why !== null) failed = true
+      // A page that could not be read takes nothing away that was: the new
+      // why sits beside the last good rows, which are still marked as of then.
+      if (body.why === null) goodAt = at
+      if (from === '' || held === null) {
+        held = held !== null && body.why !== null ? { ...held, why: body.why } : body
+      } else if (body.why !== null) failed = true
       else held = { ...body, [rows]: [...held[rows], ...body[rows]] }
     }
     changed()
@@ -81,6 +85,7 @@ export function listReader(ctx, kind, rows, changed) {
     held: () => held,
     reading: () => reading,
     failed: () => failed,
+    goodAt: () => goodAt,
     /** Read it, where it is not the one that is read already. */
     open(tree, asked = {}) {
       const is = treePath(tree, kind, asked)
@@ -89,6 +94,7 @@ export function listReader(ctx, kind, rows, changed) {
       key = is
       held = null
       failed = false
+      goodAt = 0
       turn += 1
       void ask('')
     },
@@ -99,6 +105,7 @@ export function listReader(ctx, kind, rows, changed) {
       of = null
       reading = false
       failed = false
+      goodAt = 0
     },
     again() {
       if (of === null) return

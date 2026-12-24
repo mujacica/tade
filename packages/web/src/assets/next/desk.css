@@ -467,6 +467,13 @@ body:has(> .outside) {
 .came.is-bad {
   color: var(--st-fail);
 }
+/* A search back through what was said (ctrl+r, `said-keys.js`), under a box, as the window's
+   line says it. */
+.said-search {
+  font-size: var(--fs2);
+  font-family: var(--mono);
+  color: var(--dim);
+}
 
 /* A state's mark: the window's own glyph (`markGlyph`), in its tone, with its
    word beside it for whoever cannot see either (`MARK_WORDS`). A row reads the

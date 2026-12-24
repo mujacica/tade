@@ -1,7 +1,10 @@
 // By file rather than from the package's root, which loads all of pi-tui: a lane starts lighter.
 import { Editor } from '@earendil-works/pi-tui/dist/components/editor.js'
+import { parseKey } from '@earendil-works/pi-tui/dist/keys.js'
 import { CURSOR_MARKER } from '@earendil-works/pi-tui/dist/tui.js'
 import { stripTerminalSequences, visibleWidth } from '@earendil-works/pi-tui/dist/utils.js'
+import { type HistorySearch, remembered, searchStep, startSearch } from '@tade/core/pure'
+import { cellsOf, clipboardKey, LineSelection, rowStarts } from '@tade/input'
 import type { Typed } from './draw.ts'
 
 // The box you type in, in a lane Tade draws itself: pi's own editor, the one behind the
@@ -16,6 +19,19 @@ import type { Typed } from './draw.ts'
 // on them), and the cursor is the terminal's own, put where the editor's marker was. So this
 // hands the drawing what the editor laid out — its rows, where the cursor is, and how much is out
 // of view — and nothing of how the editor would have painted it.
+//
+// **What was said before comes back as it does on the orchestrator's line**: ↑ and ↓ walk it (the
+// editor's own history, as there), and ctrl+r searches back through it — the window's rule, shared
+// (`@tade/core`'s `said-history.ts`). It is this agent's: what its record says it was sent
+// (`remember`), and what is sent from here.
+//
+// **Selecting is the orchestrator's line's too** — the same class, `@tade/input`'s
+// `LineSelection`, laid over the same editor: shift and an arrow, a word, home or end reach;
+// ctrl+a takes everything; typing or pasting replaces what is selected and backspace or delete
+// takes it out; a move without shift lets it go; Cmd+C or ctrl+shift+c copies it and Cmd+X or
+// ctrl+shift+x cuts it. Kept beside the editor rather than replacing it, because the editor
+// already wraps, scrolls, collapses a paste and walks the history, and a second editor here would
+// be all of that again. The drawing gets the selected cells of each row (`Typed.selected`).
 
 /** The least the editor is drawn: what it is handed is the lane's width less the `❯ ` before it. */
 const LEAST = 8
@@ -25,9 +41,27 @@ const MORE = /([↑↓]) (\d+) more/
 
 export class LaneInput {
   private readonly editor: Editor
+  /** What was said to this agent, oldest first: what ctrl+r searches. */
+  private history: string[] = []
+  /** A search back through it, while one is under way. */
+  private search: HistorySearch | null = null
+  private readonly submit: (text: string) => void
+  /** What is selected: the orchestrator's line's own rules, over this editor. */
+  private readonly selection: LineSelection
+  /** Where copied and cut text goes: the clipboard, in a lane (`terminal.ts`). */
+  private readonly copy: (text: string) => void
 
-  /** `rows` is the terminal's height, which is what the editor grows against. */
-  constructor(rows: () => number, submit: (text: string) => void) {
+  /**
+   * `rows` is the terminal's height, which is what the editor grows against; `copy` is handed
+   * what is copied or cut.
+   */
+  constructor(
+    rows: () => number,
+    submit: (text: string) => void,
+    copy: (text: string) => void = () => {},
+  ) {
+    this.submit = submit
+    this.copy = copy
     // The editor asks its TUI two things: how tall the terminal is, and to draw again. The lane
     // draws after every key it is handed anyway, so the second is nothing.
     const tui = {
@@ -51,23 +85,104 @@ export class LaneInput {
     })
     // Focused, so it marks where the cursor is (`CURSOR_MARKER`).
     this.editor.focused = true
+    this.selection = new LineSelection(this.editor)
     this.editor.onSubmit = (text) => {
-      if (text.trim()) submit(text)
+      this.selection.letGo()
+      if (!text.trim()) return
+      this.remember([text])
+      submit(text)
     }
+  }
+
+  /**
+   * What was said to this agent before, oldest first, for ↑, ↓ and ctrl+r. A line said again moves
+   * to the newest, as the editor's own history keeps it, so a record replayed again when a view
+   * reaches its host again adds nothing.
+   */
+  remember(lines: readonly string[]): void {
+    for (const line of lines) {
+      const said = line.trim()
+      if (!said) continue
+      this.history = remembered(
+        this.history.filter((one) => one !== said),
+        said,
+      )
+      this.editor.addToHistory(said)
+    }
+  }
+
+  /** Whether a search back through what was said has the keys. */
+  get searching(): HistorySearch | null {
+    return this.search
   }
 
   /** A key, as the terminal sent it: one whole sequence. */
   key(data: string): void {
+    const key = parseKey(data)
+    if (this.search) {
+      const step = searchStep(this.search, this.history, this.editor.getText(), key, data)
+      this.search = step.search
+      this.editor.setText(step.line)
+      if (step.send) {
+        const text = this.editor.getExpandedText().trim()
+        this.editor.setText('')
+        if (text) {
+          this.remember([text])
+          this.submit(text)
+        }
+      }
+      return
+    }
+    if (key === 'ctrl+r') {
+      this.selection.letGo()
+      const started = startSearch(this.history, this.editor.getText())
+      this.search = started.search
+      this.editor.setText(started.line)
+      return
+    }
+    const clip = clipboardKey(key)
+    if (clip) {
+      const text = this.selection.text()
+      if (text) {
+        this.copy(text)
+        if (clip === 'cut') this.selection.remove()
+      }
+      return
+    }
+    if (this.selection.key(key ?? null)) return
+    this.selection.beforeTyping(data, key ?? null)
     this.editor.handleInput(data)
+  }
+
+  /** What is selected, as its text; null where nothing is. */
+  get selected(): string | null {
+    return this.selection.text()
+  }
+
+  /**
+   * What is typed, taken out of the box and handed on as it would be sent — a paste whole — for
+   * the key that sends it now (`terminal.ts`); null, and the box left as it is, where it is empty.
+   */
+  take(): string | null {
+    const text = this.editor.getExpandedText().trim()
+    if (!text) return null
+    this.selection.letGo()
+    this.editor.setText('')
+    this.remember([text])
+    return text
   }
 
   /** Text pasted, all of it at once, as pi takes a paste. */
   paste(text: string): void {
+    // Pasted over a selection, as typing over one: it replaces it.
+    this.selection.remove()
     this.editor.handleInput(`\x1b[200~${text}\x1b[201~`)
   }
 
   /** Everything typed thrown away. */
   clear(): void {
+    this.search = null
+    this.selection.letGo()
     this.editor.setText('')
   }
 
@@ -82,6 +197,12 @@ export class LaneInput {
     // Its top rule, a row per line in view, its bottom rule; then a menu, which is never opened.
     const bottom = drawn.findIndex((line, i) => i > 0 && /^─/.test(stripTerminalSequences(line)))
     const rows = drawn.slice(1, bottom < 0 ? undefined : bottom)
+    // Where each row is in the text, for a selection up or down a row and for drawing one.
+    const text = this.editor.getText()
+    const starts = rowStarts(rows, text, 0)
+    this.selection.rows = starts
+    const span = this.selection.span()
+    const selected = span ? starts.map((row) => cellsOf(row, text, span, 0)) : []
     let cursor = { row: 0, col: 0 }
     const plain = rows.map((row, i) => {
       const at = row.indexOf(CURSOR_MARKER)
@@ -95,6 +216,10 @@ export class LaneInput {
       cursor,
       above: more(drawn[0]),
       below: bottom < 0 ? 0 : more(drawn[bottom]),
+      ...(selected.some((cells) => cells !== null) ? { selected } : {}),
+      ...(this.search
+        ? { search: { query: this.search.query, missing: this.search.missing } }
+        : {}),
     }
   }
 }

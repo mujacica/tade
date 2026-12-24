@@ -124,6 +124,32 @@ declare module '*/assets/talk-words.js' {
   export const SUGGESTION_ASKS: Words['SUGGESTION_ASKS']
 }
 
+declare module '*/assets/said-history.js' {
+  type History = typeof import('@tade/core/said-history')
+  export const SAID_MOST: History['SAID_MOST']
+  export const remembered: History['remembered']
+  export const historyMatch: History['historyMatch']
+  export const startSearch: History['startSearch']
+  export const searchStep: History['searchStep']
+  export const NOT_WALKING: History['NOT_WALKING']
+  export const walkStep: History['walkStep']
+}
+
+declare module '*/assets/next/said-keys.js' {
+  export function searchSaid(search: { query: string; missing: boolean } | null): string
+  export function keyName(event: unknown): string | undefined
+  export function historyOf(lines: readonly unknown[]): string[]
+  export function saidKeysOf(
+    input: unknown,
+    on: { history(): readonly string[]; put(words: string): void; send(): void },
+  ): {
+    node: any
+    key(event: unknown): boolean
+    typed(): void
+    searching(): { query: string; skip: number; draft: string; missing: boolean } | null
+  }
+}
+
 declare module '*/assets/rail-said.js' {
   type Said = typeof import('@tade/core/rail-said')
   export const railText: Said['railText']
@@ -761,6 +787,7 @@ declare module '*/assets/next/trees.js' {
     held(): Body | null
     reading(): boolean
     failed(): boolean
+    goodAt(): number
     open(tree: Tree, asked?: Record<string, unknown>): void
     close(): void
     again(): void
@@ -2214,6 +2241,7 @@ declare module '*/assets/next/composer.js' {
       send(words: string, files: readonly any[]): void
       stop(): Promise<{ ok: boolean; said: string }>
       keep(words: string, files: number): boolean
+      history?(): readonly string[]
     },
   ): {
     node: any

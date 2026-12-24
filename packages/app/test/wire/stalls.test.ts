@@ -1,5 +1,7 @@
 import type { Workbench } from '@tade/workbench'
 import { describe, expect, it } from 'vitest'
+import type { App } from '../../src/app.ts'
+import type { AppState } from '../../src/model.ts'
 import { type FakeTerminal, until, windowUnderTest } from './harness.ts'
 
 // Work that has stopped moving, through the whole window: queued work waiting
@@ -8,6 +10,8 @@ import { type FakeTerminal, until, windowUnderTest } from './harness.ts'
 // thing said, since it has been waiting already — however many beats go by.
 // What waits on it directly is held, and its hold says so; the finding is for
 // what waits behind that, which no hold names.
+
+const wireOf = (window: App) => (window as unknown as { wire: { state: AppState } }).wire
 
 describe('the window, and work that has stopped moving', () => {
   let terminal: FakeTerminal
@@ -50,7 +54,7 @@ describe('the window, and work that has stopped moving', () => {
     // Everything the orchestrator heard, asked or told: news goes with whichever is first.
     const heard: string[] = []
     let asked = 0
-    await start({
+    const window = await start({
       thinker: {
         ask: async (text: string) => {
           heard.push(text)
@@ -75,8 +79,10 @@ describe('the window, and work that has stopped moving', () => {
       },
     })
     expect(String(line?.detail.says)).toContain('on app/first, which is parked')
-    // Said in the conversation, where somebody would look.
-    await until('said on screen', () => terminal.written.includes('1 queued task waits'))
+    // Said in the conversation, where somebody would look: its entries, since other
+    // news (the hold above) may follow it and scroll it out of a 24-row window.
+    const said = () => JSON.stringify(wireOf(window).state.transcript.entries)
+    await until('said in the conversation', () => said().includes('1 queued task waits'))
 
     // However many beats go by, it is not written again.
     await beats(3)
