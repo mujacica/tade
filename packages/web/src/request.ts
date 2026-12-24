@@ -49,8 +49,9 @@ export function serverFor(
 
 /**
  * A request that asked to change what its connection is: a WebSocket, which
- * only an agent's dev server is carried for (`previews.ts`). The listener is
- * the server's, as it is for every other request.
+ * the away view carries none of — an agent's dev server's is carried at its
+ * own origin (`preview-origins.ts`). The listener is the server's, as it is
+ * for every other request.
  */
 export type Upgrade = (
   req: IncomingMessage,

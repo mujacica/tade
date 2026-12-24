@@ -727,11 +727,13 @@ export const SHELL: readonly Route[] = [
 ]
 
 /**
- * An agent's dev server, carried (`previews.ts`): `/p/<project>/<task>/<port>/…`,
- * whatever the method, and its WebSockets. Built only where acting is on, since a
- * dev server takes posts as well as giving pages, and asked what acting asks
- * (`steer`); never public, so no link, code or share opens one. Matched by
- * `previewRouteFor` (`previews.ts`) rather than `routeFor`, because the method is the dev server's.
+ * An agent's dev server, opened (`previews.ts`): `/p/<project>/<task>/<port>/…`
+ * sends a browser on to that preview's own origin with a one-time grant
+ * (`preview-origins.ts`), and serves nothing of the dev server's itself. Built
+ * only where acting is on, since a dev server takes posts as well as giving
+ * pages, and asked what acting asks (`steer`); never public, so no link, code or
+ * share opens one. Matched by `previewRouteFor` (`previews.ts`) rather than
+ * `routeFor`, whatever the method, so one nobody opens a page with is a `404`.
  */
 export const PREVIEW: Route = {
   method: 'GET',

@@ -50,7 +50,7 @@ import {
 import { carryFile, pictureHere, type SaidPicture } from './handed.ts'
 import { headersFor } from './headers.ts'
 import { keepingOf } from './installable.ts'
-import { listenAll, listenPublic } from './listeners.ts'
+import { listenAll, listenPublic, NETWORK_AT } from './listeners.ts'
 import { carryLooking } from './looking.ts'
 import { machineRoots } from './machine-roots.ts'
 import { caUrlOf } from './network-listener.ts'
@@ -62,18 +62,8 @@ import { Passkeys } from './passkeyed.ts'
 import { passkeyStanding } from './passkeys.ts'
 import { type Sink, Streams } from './peers.ts'
 import { isPlain, plainNone, plainWanted } from './plain.ts'
-import {
-  carryPreview,
-  carryPreviewUpgrade,
-  isPreviewPath,
-  navigates,
-  PREVIEW_PREFIX,
-  type PreviewAt,
-  previewAt,
-  previewReferred,
-  previewRouteFor,
-  refuseUpgrade,
-} from './previews.ts'
+import { PreviewOrigins, previewBack, previewDoor } from './preview-origins.ts'
+import { navigates, type PreviewAt, previewAt, previewRouteFor, refuseUpgrade } from './previews.ts'
 import { carryPush } from './pushed.ts'
 import { Receipts } from './receipts.ts'
 import { followAssets, isServerCode, SETTLE_MS, serverDir, watchFolder } from './reloading.ts'
@@ -232,10 +222,24 @@ export function webServer(opts: ServerOptions): WebServer {
   const passkeys = new Passkeys({ home: opts.home, surface: opts.surface, now, tell })
   // The one-time words a connect press mints, in this window's memory alone.
   const states = new ConnectStates()
-  // The WebSockets a preview carries, which no server's own close reaches: ended with it.
-  const tunnels = new Set<Duplex>()
-  const upgrading = (req: IncomingMessage, socket: Duplex, head: Buffer, listener: Listener) =>
-    void upgrade(req, socket, head, listener)
+  // The home network's certificate, once `listen` has made or read it: a preview there is served with it.
+  let heldTls: NetworkTls | null = null
+  // Each preview's own origin (`preview-origins.ts`): nothing of a dev server's is served here.
+  const previewOrigins = new PreviewOrigins({
+    home: opts.home,
+    surface: opts.surface,
+    now,
+    ports: (task) => opts.previews?.portsOf(task) ?? [],
+    unlocked: () => opts.acting?.unlocked() === true,
+    tls: () => heldTls,
+    warn,
+  })
+  // **No WebSocket is the away view's own**: a preview's is carried at its own
+  // origin, so an upgrade here is the `404` of a path nobody built.
+  const upgrading = (_req: IncomingMessage, socket: Duplex) => {
+    socket.on('error', () => socket.destroy())
+    refuseUpgrade(socket, 404, 'Not found.')
+  }
 
   async function handle(req: IncomingMessage, res: Res, listener: Listener): Promise<void> {
     const request = randomUUID()
@@ -264,8 +268,7 @@ export function webServer(opts: ServerOptions): WebServer {
   /**
    * What the guard says of one request to one route, with what it was asked
    * with: the device list where a session is needed, the addresses, the
-   * session. One function, so a WebSocket a preview carries is asked exactly
-   * what its page was (`upgrade`).
+   * session.
    */
   async function admit(
     asking: Asking,
@@ -371,21 +374,6 @@ export function webServer(opts: ServerOptions): WebServer {
     // parameter at all, which is the rule that keeps a ticket out of one.
     const path = pathOf(req.url ?? '/')
     if (path === null) return answer(res, refuse('malformed'))
-
-    // **A dev server's page asking for something from its root** (`previewReferred`):
-    // led back into its own preview, before anything is looked up. Made out of
-    // the request's own headers alone, so it opens nothing by itself.
-    if (!isPreviewPath(path) && previewRouteFor(`${PREVIEW_PREFIX}/`, table) !== null) {
-      const from = previewReferred(header(req, 'referer'), asking.host)
-      if (from !== null) {
-        res.writeHead(307, {
-          ...headersFor('api', 'text/plain; charset=utf-8'),
-          location: `${from}${req.url ?? '/'}`,
-        })
-        res.end()
-        return
-      }
-    }
 
     const found = previewRouteFor(path, table) ?? routeFor(req.method ?? 'GET', path, table)
     if (found === null) {
@@ -546,7 +534,9 @@ export function webServer(opts: ServerOptions): WebServer {
         : renewedCookie(asking.cookie, verdict.origin, opts.surface, until - used)
     if (moved !== null) res.setHeader('set-cookie', moved)
 
-    if (found.route.previews === true) return preview(req, res, asking, found.route, verdict.origin)
+    if (found.route.previews === true) {
+      return preview(req, res, asking, found.route, verdict.origin, device)
+    }
 
     const at: At = { req, origin: verdict.origin, request }
     // What a door that reads its own body comes to: its answer, or its refusal.
@@ -760,75 +750,54 @@ export function webServer(opts: ServerOptions): WebServer {
     return { at }
   }
 
-  /** One request to an agent's dev server, carried (`previews.ts`). */
-  function preview(
+  /**
+   * A preview opened at the away view's address for it: sent on to that
+   * preview's own origin with a one-time grant (`preview-origins.ts`), or told
+   * why not. Nothing of the dev server's is ever served here.
+   */
+  async function preview(
     req: IncomingMessage,
     res: Res,
     asking: Asking,
     route: Route,
     origin: Origin,
-  ): void {
+    device: Device,
+  ): Promise<void> {
+    // A page is opened by a navigation: nothing posts to, or fetches from, this address.
+    if ((req.method ?? 'GET') !== 'GET') return answer(res, refuse('no_such'))
+    if (opts.acting?.unlocked() !== true) return answer(res, refuse('locked'))
     const to = previewTo(req.url ?? '/')
     if ('refusal' in to) {
       said(asking, route, to.refusal)
-      answer(res, refuse('no_such'))
+      return answer(res, refuse('no_such'))
+    }
+    const door = previewDoor(asking, {
+      surface: opts.surface,
+      interfaces: (opts.interfaces ?? networkInterfaces)(),
+      networkAt: opts.networkAt ?? NETWORK_AT,
+      local: req.socket.localAddress,
+    })
+    const away = `${origin.scheme}://${asking.host ?? ''}`
+    const entered =
+      'refusal' in door
+        ? door
+        : await previewOrigins.enter({
+            task: to.at.task,
+            port: to.at.port,
+            rest: to.at.rest,
+            device: device.id,
+            from: origin,
+            door,
+            back: previewBack(away, to.at.task, to.at.port),
+          })
+    if (typeof entered !== 'string') {
+      said(asking, route, entered.refusal)
+      res.writeHead(403, headersFor('api', 'text/plain; charset=utf-8'))
+      res.end(entered.refusal)
       return
     }
-    // Its relative links are read against the slash after the port.
-    if (to.at.bare) {
-      res.writeHead(308, {
-        ...headersFor('api', 'text/plain; charset=utf-8'),
-        location: `${to.at.prefix}/${to.at.rest.slice(1)}`,
-      })
-      res.end()
-      return
-    }
-    carryPreview(req, res, to.at, `${origin.scheme}://${asking.host ?? ''}`)
-  }
-
-  /**
-   * A connection that asked to upgrade: a preview's WebSocket, asked
-   * everything its page was by the same guard, and carried to the same port.
-   * Anything else is the `404` of a path nobody built.
-   */
-  async function upgrade(
-    req: IncomingMessage,
-    socket: Duplex,
-    head: Buffer,
-    listener: Listener,
-  ): Promise<void> {
-    socket.on('error', () => socket.destroy())
-    // Held from the first byte, so closing the away view ends one still being asked about.
-    tunnels.add(socket)
-    socket.on('close', () => tunnels.delete(socket))
-    try {
-      const path = pathOf(req.url ?? '/')
-      const found = path === null ? null : previewRouteFor(path, table)
-      if (stopping || found === null) return refuseUpgrade(socket, 404, 'Not found.')
-      const asking = askingOf(req, listener)
-      const { verdict } = await admit(asking, found.route, listener)
-      if (!verdict.ok) {
-        said(asking, found.route, verdict.why)
-        return refuseUpgrade(socket, verdict.refusal.status, verdict.refusal.said)
-      }
-      const to = previewTo(req.url ?? '/')
-      if ('refusal' in to) {
-        said(asking, found.route, to.refusal)
-        return refuseUpgrade(socket, 404, 'Not found.')
-      }
-      if (stopping) return refuseUpgrade(socket, 503, 'Tade is closing.')
-      carryPreviewUpgrade(
-        req,
-        socket,
-        head,
-        to.at,
-        `${verdict.origin.scheme}://${asking.host ?? ''}`,
-        tunnels,
-      )
-    } catch (error) {
-      warn(`${AWAY_REQUEST_SAID}${String(error).slice(0, 200)}`, 'preview')
-      socket.destroy()
-    }
+    res.writeHead(302, { ...headersFor('api', 'text/plain; charset=utf-8'), location: entered })
+    res.end()
   }
 
   /**
@@ -1397,6 +1366,7 @@ export function webServer(opts: ServerOptions): WebServer {
           )
         }
       }
+      heldTls = tls
       const up = await listenAll(
         opts.surface,
         handle,
@@ -1464,8 +1434,7 @@ export function webServer(opts: ServerOptions): WebServer {
       // awaited: there is no acknowledgement worth waiting for from a phone in
       // a drawer, and `App.stop()` may not hang on one.
       streams.closeAll('closing')
-      for (const tunnel of tunnels) tunnel.destroy()
-      tunnels.clear()
+      await previewOrigins.close()
       await Promise.all(
         servers.map(
           (server) =>

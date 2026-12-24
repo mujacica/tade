@@ -468,8 +468,9 @@ export function allowed(asking: Asking, route: Route, guarding: Guarding): Verdi
   // **A preview is this origin's, or a typed address's** (`none`, which only the
   // browser's own bar, a bookmark or the home screen sends): never another
   // site's, and never a sibling's — `same-site` is a page on another port of
-  // this very name, which `SameSite=Strict` lets the cookie go with, and which
-  // must not open one agent's dev server from another's.
+  // this very name, which `SameSite=Strict` lets the cookie go with: a
+  // preview's own origin is one (`preview-origins.ts`), and must not open one
+  // agent's dev server from another's.
   const typed = route.previews === true && asking.site === 'none'
   if (
     !navigation &&
