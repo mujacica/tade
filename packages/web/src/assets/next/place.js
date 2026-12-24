@@ -63,6 +63,12 @@ export const HOME = Object.freeze({
   item: null,
   projects: Object.freeze([]),
   byProject: false,
+  /**
+   * The machine on the rail it is on (`?m=`, `rail.js`): `here` is this one.
+   * Every address the page writes keeps it, so moving inside another machine
+   * never lands back on this one (`places.ts`, one page for every machine).
+   */
+  machine: 'here',
 })
 
 /** Whether a place has an Inbox item's card in front, rather than an agent or a screen. */
@@ -96,7 +102,18 @@ export function placeOf(search) {
     item: item === null || item === '' ? null : item,
     projects: uniq(query.getAll('p').filter((one) => one !== '')),
     byProject: query.get('by') === 'project',
+    machine: machineIn(query.getAll('m')),
   }
+}
+
+/**
+ * The machine an address is on: one `m=` naming a place as `PLACE_ID` reads
+ * one (`places.ts`), else this one. An older address's `m=~` and `m=` given
+ * twice filtered several machines, which no place is.
+ */
+function machineIn(named) {
+  if (named.length !== 1) return 'here'
+  return /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(named[0]) ? named[0] : 'here'
 }
 
 /**
@@ -127,6 +144,7 @@ export function placeAt(pathname, search) {
 /** The address of a place: the same place, written one way. */
 export function pathOf(place) {
   const query = new URLSearchParams()
+  if (place.machine && place.machine !== 'here') query.set('m', place.machine)
   if (place.view !== 'you') query.set('v', place.view)
   const tree = onTree(place)
   const shells = onShells(place)

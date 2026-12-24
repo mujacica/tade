@@ -325,7 +325,7 @@ export function agentWork(ctx, on) {
     const why = feed.why()
     if (!feed.read() && why === null && events.length === 0) lines.push('Reading what was said…')
     else if (why !== null && !(told && events.length > 0 && !PASSES.includes(why)))
-      lines.push(WHY[why] ?? WHY.unread)
+      lines.push(feed.meta().said ?? WHY[why] ?? WHY.unread)
     else if (feed.read() && events.length === 0) lines.push('Nothing has been said yet.')
     if (told && events.length > 0)
       lines.push(

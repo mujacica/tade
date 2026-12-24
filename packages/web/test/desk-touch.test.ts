@@ -101,7 +101,7 @@ describe('a touch screen', () => {
     const sheet = sheetFor({ width: 390, height: 844, pointer: 'coarse', scope: 'f' }, HAS)
     expect(lastOf(sheet, '.still-body', 'padding-bottom')).toBeNull()
     expect(sheet).toContain(
-      '.still-html.f:not(.keyboard-up) :is(.list, .side, .place-screen){padding-bottom: var(--sab)}',
+      '.still-html.f:not(.keyboard-up) :is(.list, .side){padding-bottom: var(--sab)}',
     )
     expect(sheet).toContain(
       '.still-html.f:not(.keyboard-up) :is(.tade .talk-dock, .pane > .dock){padding-bottom: max(var(--s2), var(--sab) - var(--s2))}',

@@ -2,11 +2,13 @@
 // linked to, as the window's machine tabs list them. On a wide screen a column
 // of tiles at the far left; on a phone a machine pill at the top and a sheet.
 //
-// **Everything else on the page is the chosen machine's.** This machine is the
-// Desk as it always was; another place is its own screen of its projects and
-// agents, pressed through the same verbs with `place` on the body — the machine
-// that holds the agents decides (`acted.ts`). Nothing of another place is drawn
-// but its tile, its badge and its state, until it is chosen.
+// **Everything else on the page is the chosen machine's.** Choosing one swaps
+// the whole page to it — its project tabs, agents, queue, Work, notes and
+// chats — drawn by the very parts this machine's is, from a projection of its
+// own (`places.ts`: one page for every machine, `boot.js`'s `follow`), and
+// pressed through the same verbs with `place` on the body (`ask.js`'s
+// `placed`): the machine that holds the agents decides (`acted.ts`). The rail
+// and the Inbox stay this machine's, which counts every machine.
 //
 // **One place is no rail**: a person with no linked Tade Server sees the Desk
 // exactly as it was. Which place is chosen is in the address (`?m=`), so a
@@ -18,9 +20,8 @@ import { keyOf } from '../controls.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { inboxCounts, inboxParts, machineCounts, machineParts, railText } from '../rail-said.js'
 import { deliver } from './acts.js'
-import { groupOf, MARK_WORDS, rowMark } from './folds.js'
 import { inboxGroupOf, needCount, thereRows } from './inbox.js'
-import { button, markIn, markOf, sheetGestures, sureButton } from './make.js'
+import { sheetGestures } from './make.js'
 import { agoSaid } from './words.js'
 
 /** This machine's id on the rail: `places.ts`' `HERE`. */
@@ -30,6 +31,20 @@ export const HERE = 'here'
 export function placesIn(places) {
   return Array.isArray(places) && places.length > 0 ? places : []
 }
+
+/** This machine as the one place there is, where a Tade sends no rail: what the phone's drawer names. */
+export const alone = (inbox) => ({
+  id: HERE,
+  name: 'This machine',
+  kind: 'this',
+  state: 'live',
+  asOf: null,
+  said: null,
+  inbox,
+  rev: null,
+  verbs: [],
+  projects: [],
+})
 
 /** Whether there is a rail at all: more than one place. */
 export const railShown = (places) => placesIn(places).length > 1
@@ -336,45 +351,6 @@ export function bodyThere(verb, place, agent, key) {
   if (verb === 'park') return { ...every, parked: !agent.parked }
   if (verb === 'stop') return { ...every, confirm: true }
   return every
-}
-
-/**
- * A place's projects with the agents it listed, as the screen draws them: what
- * needs you first. `selected` is the address's project and task, marked on the
- * section and row so an agent opened from the Inbox is the one stood on.
- */
-export function placeView(place, now, selected = null) {
-  const ORDER = ['need', 'fail', 'work', 'idle', 'queue', 'review', 'done', 'off']
-  return place.projects
-    .map((project) => {
-      const chosen = selected?.project === project.name
-      return {
-        key: project.name,
-        name: project.title ?? project.name,
-        selected: chosen,
-        rows: project.agents
-          .map((agent) => {
-            const group = groupOf({
-              mark: agent.mark,
-              state: agent.queued ? 'queued' : '',
-              parked: agent.parked,
-            })
-            const at = agent.movedAt === null ? null : Date.parse(agent.movedAt)
-            return {
-              key: agent.task,
-              agent,
-              group,
-              name: agent.title ?? agent.task.slice(agent.task.indexOf('/') + 1),
-              what: agent.reason,
-              ago: at === null || Number.isNaN(at) ? '' : agoSaid(at, now),
-              presses: pressesThere(agent),
-              selected: chosen && selected?.task === agent.task,
-            }
-          })
-          .sort((a, b) => ORDER.indexOf(a.group) - ORDER.indexOf(b.group)),
-      }
-    })
-    .filter((project) => project.rows.length > 0)
 }
 
 /**
@@ -746,116 +722,6 @@ export function sheetOf(ctx) {
         face === undefined ? sheetFace(ctx) : face,
         onInbox === undefined ? sheetOnInbox(ctx) : onInbox,
       )
-    },
-  }
-}
-
-/**
- * Another place's screen: its name and how it stands, then its projects with
- * the agents it listed, each with the presses its place said it may be asked.
- * What came of a press is said under the press that made it.
- */
-export function placeScreenOf(ctx) {
-  const node = el('main', { class: 'place-screen', attrs: { 'aria-labelledby': 'place-name' } })
-  const head = el('header', { class: 'place-head' })
-  const title = el('h1', { attrs: { id: 'place-name' } })
-  const line = el('p', { class: 'quiet' })
-  into(head, title, line)
-  const said = el('p', { class: 'place-said', attrs: { role: 'status' } })
-  const none = el('p', { class: 'empty' })
-  const projects = el('div', { class: 'place-projects' })
-  into(node, head, said, none, projects)
-  node.hidden = true
-  let drawn = null
-  let selectedKey = ''
-
-  async function pressOn(verb, key) {
-    if (drawn === null) return
-    textIn(said, await pressThere(ctx, drawn.place, key, verb))
-  }
-
-  return {
-    node,
-    /** Its heading, where the phone's pill goes while it is shown. */
-    head,
-    /** `{ place, tile, now, selected }`: the chosen place, tile and address. */
-    update(view) {
-      drawn = view
-      const { place, tile, now, selected } = view
-      const nextKey = `${selected?.project ?? ''}\0${selected?.task ?? ''}`
-      const moved = nextKey !== selectedKey
-      selectedKey = nextKey
-      textIn(title, place.name)
-      textIn(line, tile.line)
-      const sections = placeView(place, now, selected)
-      none.hidden = sections.length > 0
-      textIn(
-        none,
-        place.projects.length === 0 && place.state !== 'live'
-          ? `Nothing heard from ${place.name} yet.`
-          : `Nothing is running on ${place.name}, and nothing there needs you.`,
-      )
-      keyed(
-        projects,
-        sections,
-        (one) => one.key,
-        () => {
-          const sec = el('section', { class: 'sec place-project' })
-          into(sec, el('h2', { class: 'grp-word' }), el('ol', { class: 'grp-rows' }))
-          return sec
-        },
-        (sec, section) => {
-          textIn(sec.firstChild, section.name)
-          classOn(sec, 'on', section.selected)
-          keyed(
-            sec.lastChild,
-            section.rows,
-            (row) => row.key,
-            () => {
-              const item = el('li', { class: 'place-row' })
-              const first = el('span', { class: 'row-1' })
-              into(first, el('b'), el('span', { class: 't' }))
-              into(
-                item,
-                markOf('off'),
-                first,
-                el('span', { class: 's' }),
-                el('div', { class: 'presses' }),
-              )
-              return item
-            },
-            (item, row) => {
-              const [mark, first, what, presses] = item.children
-              classOn(item, 'on', row.selected)
-              if (row.selected) item.setAttribute('aria-current', 'true')
-              else item.removeAttribute('aria-current')
-              if (row.selected && moved) item.scrollIntoView?.({ block: 'nearest' })
-              markIn(mark, rowMark(row))
-              textIn(first.firstChild, row.name)
-              textIn(first.lastChild, row.ago)
-              textIn(what, row.what === MARK_WORDS[row.group] ? '' : row.what)
-              const words = row.presses.map((one) => one.word).join('|')
-              if (presses.dataset.words === words) return
-              presses.dataset.words = words
-              presses.replaceChildren(
-                ...row.presses.map((one) =>
-                  one.sure
-                    ? sureButton(one.word, () => void pressOn(one.verb, row.key), { kind: 'quiet' })
-                    : button(one.word, {
-                        kind: 'quiet',
-                        does: () => void pressOn(one.verb, row.key),
-                      }),
-                ),
-              )
-            },
-          )
-        },
-      )
-    },
-    rest() {
-      drawn = null
-      selectedKey = ''
-      textIn(said, '')
     },
   }
 }
