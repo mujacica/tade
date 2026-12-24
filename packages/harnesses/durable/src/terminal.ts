@@ -73,6 +73,8 @@ export class LaneTerminal {
   private input: LaneInput | null = null
   /** What this agent was sent, told before there was a line to put it on. */
   private said: string[] = []
+  /** Where keys come from: the process's own stdin, or a test's stand-in for one. */
+  private stdin: NodeJS.ReadStream = process.stdin
 
   constructor(screen: Screen, out: NodeJS.WriteStream = process.stdout) {
     this.out = out
@@ -167,8 +169,9 @@ export class LaneTerminal {
    * everything again. Enter sends; ctrl+enter or ctrl+s sends now (`sendsNow`); ↑ and ↓ walk what
    * was said and ctrl+r searches it (`input.ts`); everything else is the editor's.
    */
-  listen(keys: Keys): void {
-    if (!process.stdin.isTTY) return
+  listen(keys: Keys, stdin: NodeJS.ReadStream = process.stdin): void {
+    if (!stdin.isTTY) return
+    this.stdin = stdin
     const input = new LaneInput(
       () => (this.tty ? this.out.rows || 24 : 24),
       (text) => keys.send(text),
@@ -179,7 +182,7 @@ export class LaneTerminal {
     this.input = input
     input.remember(this.said)
     this.said = []
-    process.stdin.setRawMode(true)
+    stdin.setRawMode(true)
     this.out.write(ASK)
     const buffer = new StdinBuffer()
     buffer.on('paste', (text) => {
@@ -216,7 +219,7 @@ export class LaneTerminal {
       }
       this.redraw()
     })
-    process.stdin.on('data', (chunk) => buffer.process(chunk))
+    stdin.on('data', (chunk) => buffer.process(chunk))
     this.out.on('resize', () => this.redraw())
   }
 
@@ -242,7 +245,7 @@ export class LaneTerminal {
   close(): void {
     if (this.timer) clearInterval(this.timer)
     this.timer = null
-    if (process.stdin.isTTY) process.stdin.setRawMode(false)
+    if (this.stdin.isTTY) this.stdin.setRawMode(false)
     if (this.input) this.out.write(UNASK)
     if (this.tty) this.out.write('\r\n')
   }
