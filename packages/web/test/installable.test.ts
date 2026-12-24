@@ -495,7 +495,14 @@ describe('the real folder', () => {
     // `docs-pane.js` that read it, and stays under its bound. It did not fit
     // under 110 even with every comment out (about 0.9 KiB of it), so the bound
     // was raised rather than the feature cut: 115,318 bytes measured.
-    expect(after).toBeLessThan(113 * 1024)
+    // 116 KiB with shares (roam P6, merged with P4 and P5, 2026-12-24, asked for
+    // by the person): Share and what it made, read on its press (`shares.js`,
+    // `.css`), Settings › Shares (`plain-own.js`) and an Inbox card's Send to
+    // agent and Dismiss, about 2.2 KiB, none of it on the first visit, which
+    // stays under its bound; P4 had left 394 bytes, and every comment out of
+    // P6's files saves about 1 KiB, so the bound was raised rather than the
+    // feature cut: 118,006 bytes measured.
+    expect(after).toBeLessThan(116 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     expect(type).toBeLessThan(84 * 1024)
   })
@@ -614,6 +621,10 @@ describe('the real folder', () => {
     // 405 KiB with comments on documents (roam P4, above, 2026-12-24): 4,266
     // bytes compressed, read only when a document is opened; 413,721 bytes
     // measured, 999 below it.
-    expect(wire).toBeLessThan(405 * 1024)
+    // 411 KiB with shares (roam P6, merged with P4 and P5, 2026-12-24, asked for
+    // by the person): the presses above, about 2.2 KiB, and a reader's own page
+    // (`share.html`, `.js`, `.css`), about 3.6 KiB, which a link needs behind it
+    // to be a share at all: 419,975 bytes measured, 889 below it.
+    expect(wire).toBeLessThan(411 * 1024)
   })
 })
