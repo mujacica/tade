@@ -43,6 +43,14 @@ export function agentsAtKeep(place, was) {
   return at
 }
 
+// A gone agent is its tab's list, kept so, as are Back and Agents from one (`desk-agents-at.test.ts`).
+export const goneTo = (place, open, had) =>
+  had && open === null && /^(ask:.+|[^/:]+\/[^/]+)$/.test(place.task ?? '')
+    ? { ...place, task: null, item: null }
+    : null
+
+export const backToList = (place) => place.task !== null && place.view === 'agents'
+
 /** One page's hold of it: `at` for the link, `seen` after a paint, `back` for the press. */
 export function agentsAtHeld() {
   let held = agentsAtKept()
@@ -51,6 +59,9 @@ export function agentsAtHeld() {
     seen(place, here = true) {
       if (here) held = agentsAtKeep(place, held)
     },
-    back: (fallback) => (held === null ? fallback : placeOf(held.slice(DESK.length))),
+    back: (fallback, from) =>
+      held === null || from?.task != null || from?.view === 'agents'
+        ? fallback
+        : placeOf(held.slice(DESK.length)),
   }
 }

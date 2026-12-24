@@ -5,6 +5,8 @@ import {
   agentsAtKeep,
   agentsAtKept,
   agentsAtOf,
+  backToList,
+  goneTo,
 } from '../src/assets/next/agents-at.js'
 import { HOME, pathOf, placeOf } from '../src/assets/next/place.js'
 
@@ -89,4 +91,55 @@ describe('where the agents were left', () => {
     expect(agentsAtKept()).toBeNull()
     expect(agentsAtKeep(placeOf(agent.slice(1)), null)).toBe(agent)
   })
+})
+
+// Amir, 24 Dec, on a phone: the agent Agents remembered had been closed, its
+// pane said it was not here with a Back that went to the Inbox, and Agents
+// opened the same dead pane again. A gone agent is its tab's list, kept as
+// where the agents were left; Back from an agent is its tab's list; Agents
+// pressed from an agent is the list.
+describe('an agent that is not here any more', () => {
+  const at = placeOf(agent.slice(1))
+
+  it('is the list of its tab at once, and that list is what is kept from then', () => {
+    kept.set('tade.next.agentsAt', agent)
+    const held = agentsAtHeld()
+    const to = goneTo(at, null, true)
+    expect(to).toEqual({ ...at, task: null, item: null })
+    expect(to.view).toBe('agents')
+    expect(to.project).toBe('parcel-api')
+    // The page goes there and paints it: the gone agent is no longer where Agents goes back to.
+    held.seen(to)
+    expect(held.at()).toBe('/?v=agents&j=parcel-api')
+    expect(kept.get('tade.next.agentsAt')).toBe('/?v=agents&j=parcel-api')
+    expect(held.back({ ...HOME, view: 'agents' }, { ...HOME, view: 'you' }).task).toBeNull()
+  })
+
+  it('is waited for while the machine has not answered, and left alone where it is here', () => {
+    expect(goneTo(at, null, false)).toBeNull()
+    expect(goneTo(at, { kind: 'task', id: at.task }, true)).toBeNull()
+    // A document is read by its name, never a row: not gone for not being one.
+    expect(goneTo({ ...HOME, task: 'doc:parcel-api/x:plan.md' }, null, true)).toBeNull()
+    // A request that went is its list too.
+    expect(goneTo({ ...HOME, task: 'ask:gh-12' }, null, true)?.task).toBeNull()
+  })
+})
+
+describe('Back and Agents from an agent', () => {
+  it('Back from an agent on Agents is its list, never the Inbox the history holds', () => {
+    expect(backToList(at())).toBe(true)
+    expect(backToList(placeOf('v=agents&j=parcel-api'))).toBe(false)
+    expect(backToList({ ...HOME, task: 'parcel-api/refill-limiter' })).toBe(false)
+  })
+
+  it('Agents pressed on an agent is the list; from elsewhere, where they were left', () => {
+    kept.set('tade.next.agentsAt', agent)
+    const held = agentsAtHeld()
+    const next = { ...HOME, view: 'agents' }
+    expect(held.back(next, at())).toEqual(next)
+    expect(held.back(next, { ...HOME, task: 'parcel-api/refill-limiter' })).toEqual(next)
+    expect(pathOf(held.back(next, { ...HOME, view: 'tade' }))).toBe(agent)
+  })
+
+  const at = () => placeOf(agent.slice(1))
 })

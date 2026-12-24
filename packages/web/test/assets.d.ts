@@ -1362,8 +1362,10 @@ declare module '*/assets/next/agents-at.js' {
   export function agentsAtHeld(): {
     at(here?: boolean): string | null
     seen(place: unknown, here?: boolean): void
-    back(fallback: unknown): any
+    back(fallback: unknown, from?: unknown): any
   }
+  export function goneTo(place: unknown, open: unknown, had: boolean): any
+  export function backToList(place: unknown): boolean
 }
 
 declare module '*/assets/next/picture-view.js' {

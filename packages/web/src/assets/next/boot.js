@@ -22,7 +22,7 @@ import { projectsOf, talkOf } from '../store.js'
 import { untouched } from '../switch.js'
 import { forgetUnsent } from '../unsent.js'
 import { agentsSideOf, agentsView, projectNow, projectTabsOf, tabsView } from './agents.js'
-import { agentsAtHeld } from './agents-at.js'
+import { agentsAtHeld, backToList, goneTo } from './agents-at.js'
 import { layoutOn, SPLIT } from './aside.js'
 import { asker, sentence, stream } from './ask.js'
 import { copyBarOf } from './copy-hidden.js'
@@ -151,12 +151,12 @@ const ctx = {
   byProject: () => go({ ...place, byProject: !place.byProject }, 'replace'),
   screen: (view) => {
     const next = { ...place, view, task: null, item: null }
-    go(view === 'agents' ? agentsAt.back(next) : next, 'push')
+    go(view === 'agents' ? agentsAt.back(next, place) : next, 'push')
   },
   /** The Inbox's tile on the rail: every machine's Inbox, on this machine's page. */
   inbox: () => go({ ...HOME, projects: place.projects, byProject: place.byProject }, 'push'),
   back: () => {
-    if (history.state?.opened === true) history.back()
+    if (history.state?.opened === true && !backToList(place)) history.back()
     else if (place.item !== null) go({ ...place, item: null }, 'replace')
     else if (place.task !== null) go({ ...place, task: null }, 'replace')
     else if (onTree(place)) go(outOf(place), 'replace')
@@ -470,6 +470,8 @@ function draw() {
     held.store === held.own ? rows : foldedRows(everyRow(held.own), held.own.inbox, keyOf)
   inbox.rows(here, held.own.places, now)
   const open = opened()
+  const gone = goneTo(place, open, held.store.had)
+  if (gone !== null) return void go(gone, 'replace')
   const how = standing()
   const screen = onScreen()
   const read = screen || onTalk() ? null : docOpen(open)
@@ -683,9 +685,7 @@ function noneSaid() {
 }
 
 function noPaneSaid() {
-  if (!held.store.had) return ''
-  if (place.task !== null) return `${place.task} is not here now. It may have been closed.`
-  return 'Pick something to read it here.'
+  return held.store.had ? 'Pick something to read it here.' : ''
 }
 
 function liveSaid(how) {
