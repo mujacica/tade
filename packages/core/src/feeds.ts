@@ -71,6 +71,7 @@ export const FEED_TYPES: readonly EventType[] = [
   // A question put with tade_ask, and who answered it: the Inbox's trace.
   'question_asked',
   'question_answered',
+  'question_withdrawn',
   // An agent waiting instead of polling, and what woke it (`waits.ts`).
   'agent_waiting',
   'agent_woken',
@@ -97,6 +98,9 @@ export const FEED_TYPES: readonly EventType[] = [
   'usage',
   'egress_refused',
   'egress_mended',
+  // A conversation started fresh, and a cap raised: what the person's laptop hears of a server's agent.
+  'conversation_unresumable',
+  'calls_raised',
   'box_started',
   'box_reopened',
   'box_stopped',
@@ -152,6 +156,8 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
   node_lost: 'written by the master about its nodes, whose own journal is where it already is',
   node_back: 'written by the master about its nodes, whose own journal is where it already is',
   node_drained: 'written by the master about its nodes, whose own journal is where it already is',
+  server_updated: 'a Tade Server updating its own install, which only its own journal is about',
+  server_restarted: 'a Tade Server starting itself again, which only its own journal is about',
   preview_opened:
     'written by the master about a preview it serves at its own host, which no other journal serves',
   preview_closed:

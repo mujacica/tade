@@ -57,6 +57,9 @@ const HAS = new Set([
   '.has-aside',
 ])
 
+/** What a desk's sheet is read for besides: the machine rail's own parts. */
+const HAS_DESK = new Set([...HAS, '.rail', '.rail-inbox', '.rail-rule', '.rail-brand', '.has-rail'])
+
 /** The last value a property is given for one selector, in the order the sheet has it. */
 function lastOf(sheet: string, selector: string, property: string): string | null {
   let found: string | null = null
@@ -98,7 +101,7 @@ describe('a touch screen', () => {
     const sheet = sheetFor({ width: 390, height: 844, pointer: 'coarse', scope: 'f' }, HAS)
     expect(lastOf(sheet, '.still-body', 'padding-bottom')).toBeNull()
     expect(sheet).toContain(
-      '.still-html.f:not(.keyboard-up) :is(.list, .side, .place-screen){padding-bottom: var(--sab)}',
+      '.still-html.f:not(.keyboard-up) :is(.list, .side){padding-bottom: var(--sab)}',
     )
     expect(sheet).toContain(
       '.still-html.f:not(.keyboard-up) :is(.tade .talk-dock, .pane > .dock){padding-bottom: max(var(--s2), var(--sab) - var(--s2))}',
@@ -190,6 +193,34 @@ describe('one navigation model', () => {
   it('keeps the orchestrator’s strip under the agents on a wide desk, as the window has it', () => {
     const desk = sheetFor({ width: 1440, height: 900, pointer: 'fine', scope: 'f' }, HAS)
     expect(lastOf(desk, '.still-body:not(.on-talk) > .tade', 'display')).toBeNull()
+  })
+
+  // The one navigation model (a82b3f645) stood Inbox, Agents and Tade down the
+  // right at every size, which was meant for a Duo's strip and a phone's thumb:
+  // on a laptop it moved the Inbox off the machine rail into a column of its own.
+  it('keeps a desk’s screens where they were: the Inbox on the machine rail, nothing down the right', () => {
+    for (const width of [1280, 1440, 1920]) {
+      const desk = sheetFor({ width, height: 900, pointer: 'fine', scope: 'f' }, HAS_DESK)
+      expect(lastOf(desk, '.still-body > .tabs', 'display')).toBe('none')
+      expect(lastOf(desk, '.still-body', '--w-nav')).toBe('0px')
+      expect(lastOf(desk, '.rail-inbox', 'display')).toBe('grid')
+      expect(lastOf(desk, '.rail-rule', 'display')).toBe('block')
+      // With one machine as well as several: the Inbox's tile is the way to it.
+      expect(lastOf(desk, '.still-body:not(.has-rail) .rail', 'display')).toBe('flex')
+    }
+  })
+
+  it('keeps the screens down the right where a thumb is: a phone, a Duo, a touch screen and a narrow window', () => {
+    for (const size of [
+      { width: 390, height: 844, pointer: 'coarse' },
+      { width: 951, height: 669, pointer: 'coarse' },
+      { width: 1440, height: 900, pointer: 'coarse' },
+      { width: 1000, height: 800, pointer: 'fine' },
+    ] as const) {
+      const sheet = sheetFor({ ...size, scope: 'f' }, HAS_DESK)
+      expect(lastOf(sheet, '.still-body > .tabs', 'display')).toBe('flex')
+      expect(lastOf(sheet, '.rail-inbox', 'display')).toBe('none')
+    }
   })
 
   it('stands the screens in a Duo’s strip at its foot, taking no width from the page', () => {

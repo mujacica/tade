@@ -160,6 +160,15 @@ function shiftedNumber(data: string, held: string | null): string | null {
   return null
 }
 
+/**
+ * The key that sends an answer box's words to read now, as it does in a durable agent's lane
+ * (`sendsNow` in `harnesses/durable/src/terminal.ts`): ctrl+enter where the terminal tells it
+ * from Enter, and ctrl+s in every terminal.
+ */
+export function sendsNow(data: string): boolean {
+  return matchesKey(data, 'ctrl+enter') || matchesKey(data, 'ctrl+s')
+}
+
 /** The window's keys as `appKey` looks a keystroke up in them. */
 interface Bound {
   /** What each binding means, by the key it is pressed with: the first binding a key has wins. */

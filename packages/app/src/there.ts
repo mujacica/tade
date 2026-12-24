@@ -1,6 +1,6 @@
 import type { QueueState } from '@tade/core'
 import { IDLE_REASON, type Waiting } from '@tade/core/pure'
-import { type ScheduleThere, schedulesOf } from './machine-there.ts'
+import { type AskedThere, type ScheduleThere, schedulesOf } from './machine-there.ts'
 import {
   elsewhereOf,
   listedThere,
@@ -83,11 +83,17 @@ export function waitingThere(machines: Machines): WaitingThere[] {
  */
 export function waitingItemsThere(machines: Machines): Waiting[] {
   const items: Waiting[] = []
-  for (const machine of machines.remotes)
+  for (const machine of machines.remotes) {
+    // Its questions first: an agent that asked one is that question, not a
+    // second row beside it saying it needs you.
+    const asked = machine.detail.asked ?? []
+    const askedOn = new Set(asked.flatMap((one) => (one.task === null ? [] : [one.task])))
+    for (const one of asked) items.push(askedItemThere(machine.name, one))
     for (const project of machine.projects)
       for (const agent of project.agents) {
         if (!listedThere(agent)) continue
         if (agent.counts !== 'needs-you' && agent.counts !== 'failed') continue
+        if (agent.counts === 'needs-you' && askedOn.has(agent.id)) continue
         const asks = agent.counts === 'needs-you'
         items.push({
           key: `there:${machine.name}:${agent.id}`,
@@ -105,7 +111,67 @@ export function waitingItemsThere(machines: Machines): Waiting[] {
           seen: true,
         })
       }
+  }
   return items
+}
+
+/** How a question on another machine is keyed here: never one of this machine's `asked:` keys. */
+const ASKED_THERE = ':asked:'
+
+/**
+ * A question put with `tade_ask` on another machine, as an Inbox item here:
+ * keyed by its machine (`there:<machine>:asked:<id>`), its `asked` that
+ * machine's id with the machine in front (`askedThere` reads both), answered
+ * there by the `question` verb, so the words are written down there as the
+ * person's. Seen, for `waitingItemsThere`'s reason.
+ */
+function askedItemThere(machine: string, one: AskedThere): Waiting {
+  return {
+    key: `there:${machine}${ASKED_THERE}${one.id}`,
+    rev: `there:${one.id}`,
+    kind: 'asked',
+    group: 'asks',
+    owner: 'person',
+    project: one.project,
+    task: one.task === null ? null : there(machine, one.task),
+    since: one.since,
+    says: one.question,
+    options: [...one.options],
+    recommended: one.recommended,
+    asked: `there:${machine}:${one.id}`,
+    seen: true,
+  }
+}
+
+/** The machine and the id there of a question another machine put (`askedItemThere`'s `asked`), or null. */
+export function askedThere(asked: string | null): { machine: string; id: string } | null {
+  if (asked === null || !asked.startsWith('there:')) return null
+  const cut = asked.indexOf(':', 'there:'.length)
+  if (cut < 0) return null
+  const machine = asked.slice('there:'.length, cut)
+  const id = asked.slice(cut + 1)
+  return machine === '' || id === '' ? null : { machine, id }
+}
+
+/**
+ * The machine an Inbox item is on, or null for this machine's: by its task
+ * (`there`), or by its key where it is about no task there — a question that
+ * machine's orchestrator put.
+ */
+export function itemThere(item: { task: string | null; key?: string }): string | null {
+  if (item.task) {
+    const machine = refOf(item.task).machine
+    if (machine !== null) return machine
+  }
+  const key = item.key ?? ''
+  if (!key.startsWith('there:')) return null
+  const cut = key.indexOf(':', 'there:'.length)
+  return cut < 0 ? null : key.slice('there:'.length, cut) || null
+}
+
+/** Whether an Inbox item is a question another machine put, answered there in words or by an option. */
+export function isAskedThere(key: string): boolean {
+  return key.startsWith('there:') && key.includes(ASKED_THERE)
 }
 
 /**
@@ -284,6 +350,8 @@ export function schedulesThere(machine: Machine, place: Place): ScheduleView[] {
 export const VERB_OF: Readonly<Record<string, string>> = {
   start: 'start',
   stop: 'stop',
+  fresh: 'start',
+  calls: 'budget',
   'mark-done': 'done',
   rename: 'rename',
   model: 'model',
@@ -338,6 +406,8 @@ export function thereItems(
           lane: null,
           state: asMarked(agent).state,
           finished: agent.mark === 'done' ? { by: machine.name } : null,
+          // A server holds its agents in boxes, each to a call cap; it says no at the act if not.
+          capped: true,
         },
         0,
       )

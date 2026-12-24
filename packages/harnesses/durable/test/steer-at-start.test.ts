@@ -196,6 +196,21 @@ describe('the durable adapter steering a lane', () => {
     await until(() => adapter.unread('t/agent') === 0)
   })
 
+  it('says a steer to be read now as one, and a plain one without it', async () => {
+    const { adapter, path } = await supervised()
+    const end = await lane(path)
+    end.say({ type: 'received', id: null })
+    const plain = adapter.steer('t/agent', 'when you get to it')
+    const now = adapter.steer('t/agent', 'stop and read this', { now: true })
+    await until(() => end.heard.length === 2)
+    const [first, second] = end.heard as Extract<WorkerCommand, { type: 'steer' }>[]
+    expect(first).toMatchObject({ type: 'steer', message: 'when you get to it' })
+    expect(first?.now).toBeUndefined()
+    expect(second).toMatchObject({ type: 'steer', message: 'stop and read this', now: true })
+    for (const one of [first, second]) end.say({ type: 'received', id: one?.id })
+    await Promise.all([plain, now])
+  })
+
   it('throws rather than answering ok when its lane never has the words', async () => {
     const { adapter } = await supervised(200)
     await expect(adapter.steer('t/agent', 'anyone there?')).rejects.toThrow(/did not connect/)

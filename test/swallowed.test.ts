@@ -396,6 +396,9 @@ const ALLOWED: Record<string, number> = {
   // A browser that keeps nothing: Agents opens on the first project, and where the
   // agents were left holds until the page closes — an address, nothing of anybody's work.
   'packages/web/src/assets/next/agents-at.js': 2,
+  // Where each machine was left, as agents-at.js keeps this machine's agents: a
+  // private window refuses localStorage, and then it is kept for the page alone.
+  'packages/web/src/assets/next/machine-at.js': 2,
   'packages/web/src/assets/offline.js': 3,
   // Two of these are still the finding on tade/away-push-notifications:
   // `pushState` and the `registered()` it reads both turn a browser that would

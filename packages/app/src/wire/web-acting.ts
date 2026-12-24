@@ -140,7 +140,7 @@ export interface ActingDoors extends IntakeDoors {
   config: Config
   events(filter: { types?: readonly TadeEvent['type'][]; task?: string }): Promise<TadeEvent[]>
   markDone(task: string, how: { by: Asker; summary?: string }): Promise<void>
-  steerAgent(task: string, message: string): Promise<void>
+  steerAgent(task: string, message: string, opts?: { now?: boolean }): Promise<void>
   /** The lanes the registry holds, dead ones with their specs included: lane truth at the act. */
   lanes(task?: string): readonly { id: string; alive: boolean }[]
   pendingApprovals(task?: string): readonly { run: string; requestId: string; tool: string }[]
@@ -349,7 +349,7 @@ export function steer(deps: ActingDeps, call: SteerCall, _from: From): Promise<O
     const how = deps.steering(call.task)
     if (how.how === null) throw new NotOffered(how.why)
     try {
-      await deps.tade.steerAgent(call.task, call.said)
+      await deps.tade.steerAgent(call.task, call.said, call.now === true ? { now: true } : {})
     } catch (err) {
       // The agent went between the look and the write. A refusal with what is
       // true now, never a retry and never a second route to the same lane.

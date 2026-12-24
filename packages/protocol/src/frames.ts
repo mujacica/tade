@@ -183,10 +183,22 @@ export const CAPABILITIES = [
   'startSizes',
   /** It says what waits on the person and how each project's queue stands (`glance`). */
   'glances',
+  /**
+   * A device that says it in its hello reads the open questions a glance
+   * carries (`Glance.asked`): a server sends them to no other, since an older
+   * device reads the field as malformed.
+   */
+  'asks',
   /** It moves a session's end on an open socket (`renew`), rather than ending the socket with it. */
   'renew',
   /** It says what a project's checkout and notes hold for the agent in front: CHANGES, FILES, GIT, NOTES (`peek`). */
   'peeks',
+  /**
+   * It answers a `read` naming its own place (`here`): its own agents' work,
+   * older history and all, as a laptop's away view answers it for itself —
+   * so a linked machine pages an agent on the server as it pages its own.
+   */
+  'work',
   /** It takes what a node's agent left running past its turn on a `doing` (`LaneDoing.background`). */
   'background',
   /** It takes the `external` flag on a node's turn endings in `doing`. */

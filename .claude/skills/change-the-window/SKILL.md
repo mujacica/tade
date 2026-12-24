@@ -24,7 +24,7 @@ description: Change what `tade app` shows, or which keys it claims — panes, th
 | `scroll.ts` | What a notch is worth (`Wheel`, the ramp), how far a region reaches (`reachOf`), and the lines a lane's screen is cut out of (`HeldLines`, `cutFrom`, `keeping`, how many to ask for: `asking`) | a terminal |
 | `scrollbar.ts` | The bar down the right of anything that scrolls, and the one along the bottom of anything wider than its pane (`barAcross`) | a terminal |
 | `selection.ts` | `Region`: what a drawing says it drew, so a selection is anchored in lines and not in rows (`cellsIn`, `spanText`) | a terminal |
-| `input.ts` | What is selected in the line you type on and in the file you have open — one model for both (`spanOf`, `wordAt`, `clickedSpan`, `putCaret`, `cutSpan`, `rowStarts`) | a terminal |
+| `@tade/input` | What is selected in the line you type on, in the file you have open and in a durable agent's box — one model for all three (`spanOf`, `wordAt`, `clickedSpan`, `putCaret`, `cutSpan`, `rowStarts`, and `LineSelection`, the keys over pi's editor). Its own package so the durable harness reads the same rules; `clipboard.ts` is the one part with Node in it | a terminal |
 | `skin.ts` | The palette — the designed 256, or greys stepped from the terminal's own ground (`skinFor`) — and every control's look, plain and painted | a terminal |
 | `panels.ts` | The `Panel` union, `PanelInputs`, and the two dispatches — `panelKey` and `panelClick` — and nothing else | a terminal |
 | `panels/` | One folder per panel, its state and its drawing side by side: `settings`, `extensions`, `file`, `diff` (the patch reader), `project`, `spend`, `menu`, `models`, `search`, `summary` (one row of a list, in full), `away` (what the away view is listening as, the code to scan, who is asking in, and every paired device — the recipe is `add-away-surface`), and `small` for the nine that are one question each. Over five shared ones: `comment` (the box a comment on a line is written in, which both diff panels open), `context` (`PanelContext`, `drawPanel`), `frame` (`panelSize`, `column`, `beside`, `bar`, `rowLook`, `searchRow`, `listRow`/`ITEM` — the shell every panel is drawn in, down to how tall a row of its list is), `cells` (`cap`, `pad`, `wrapTo`, the text every panel is built from) and `outcome` (`PanelOutcome`, what a press does) | a terminal |
@@ -438,9 +438,10 @@ regions in a cycle now.
   (`AppOptions.open`), so a test is handed an opener that records the command instead of running it.
 - **The line you type on and the file you have open select out of one model, because two would drift.**
   A word is the same run of letters in a file as on the line, shift and an arrow reach the same way,
-  and what a second press takes is not something anybody should have to learn twice — so `input.ts`
+  and what a second press takes is not something anybody should have to learn twice — so `@tade/input`
   answers for both (`spanOf`, `wordAt`, `clickedSpan`, `lineKey`, and its own `offsetOf`/`placeOf` into
-  the text) and only who is pressed
+  the text) — and for a durable agent's box, through the `LineSelection` the orchestrator's line
+  holds — and only who is pressed
   on behalf of differs. At pi's editor every change is made by **pressing the keys a person would
   press** (`putCaret`, `cutSpan`), never by reaching into the editor's state: slower, and right about
   everything reaching in would have to be taught — a grapheme of four code points, a paste collapsed to
@@ -1400,7 +1401,7 @@ What keeps it so, and what to do when you are about to break it:
   changes. Never add a module to `pure.ts` whose closure is not pure: the test names it.
 - **pi-tui from its `dist/` files** — `utils.js`, `keys.js`, `keybindings.js`,
   `components/markdown.js` — never the barrel, which loads the renderer. `compositeTuiLine` lives in
-  pi-tui's `tui.js`, so it is copied to `composite.ts` and held equal over every golden row
+  pi-tui's `tui.js`, so it is copied to `@tade/input`'s `composite.ts` and held equal over every golden row
   (`test/composite.test.ts`).
 - **Node's parts live behind the wire**: a spawn is `wire/launch.ts`, a file read or saved is
   `wire/file-read.ts`, highlight.js's lazy `require` is `wire/highlighter.ts`. A path's name is

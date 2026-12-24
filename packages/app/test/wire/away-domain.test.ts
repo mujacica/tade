@@ -1,10 +1,10 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ConfigSchema, type DomainSeen, loadConfig } from '@tade/core'
+import { asPaste } from '@tade/input'
 import type { Workbench } from '@tade/workbench'
 import { recordConfigChanges } from '@tade/workbench/config-changes'
 import { describe, expect, it, vi } from 'vitest'
-import { asPaste } from '../../src/input.ts'
 import { type FakeTerminal, type Repo, screenOf, until, windowUnderTest } from './harness.ts'
 
 // The records a public name needs, in Settings › Away view: a name typed in

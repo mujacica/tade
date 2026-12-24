@@ -343,6 +343,31 @@ describe('a node recovering its boxes', () => {
     }
   })
 
+  it('hands a box it holds a raised call cap, and keeps it', async () => {
+    // A task stopped at the give-up cap, let go on by a person (`calls_raised`).
+    const { home, fake, spec, port, node } = await started('calls-1')
+    const socket = egressSocket(home, spec.id)
+    await node.close()
+    const again = await nodeOn(home, fake, port)
+    const [file] = readdirSync(join(home, 'started'))
+    const kept = () => JSON.parse(readFileSync(join(home, 'started', file as string), 'utf8'))
+    const told = vi.spyOn(EgressProxy.prototype, 'calling')
+    try {
+      await again.calls(spec.id, 800)
+      expect(told).toHaveBeenLastCalledWith(socket, 800)
+      expect(kept().start.calls).toBe(800)
+      // The same figure again is nothing to hand over.
+      await again.calls(spec.id, 800)
+      expect(told).toHaveBeenCalledTimes(1)
+      await expect(again.calls('no-such-box', 10)).rejects.toThrow(
+        'there is no box no-such-box on this node',
+      )
+    } finally {
+      told.mockRestore()
+      await done(again)
+    }
+  })
+
   it('hands a box it holds a raised budget, from the server or a start, and keeps it', async () => {
     const { home, fake, spec, port, node } = await started('budget-1')
     const socket = egressSocket(home, spec.id)

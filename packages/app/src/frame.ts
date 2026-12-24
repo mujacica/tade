@@ -145,8 +145,10 @@ export interface ListSectionView {
   id: string
   title: string
   rows: readonly ListRowView[]
-  /** Why there are no rows, when something is wrong. One quiet row says it. */
+  /** Why the rows are stale or absent. One quiet row says it. */
   problem: string | null
+  /** When the rows last answered well, so a failed ask can be drawn as of then. */
+  goodAt?: number
   /**
    * Whether its rows can be opened in a window of their own — the section's
    * own declaration, so a click knows before it asks. False is a section

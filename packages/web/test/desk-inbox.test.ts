@@ -223,6 +223,37 @@ describe('the Inbox, grouped by the machine’s fold', () => {
     })
   })
 
+  // Relay #6913, waiting on the person for review and no task's, was in Away's
+  // Inbox and not the window's: the page read the forge itself and grouped what
+  // it found, beside the fold. The fold is the one list: what the window's
+  // DECISIONS draws is what the page's Inbox draws, and nothing else.
+  it('lists exactly the fold’s items, never a review the page read for itself', () => {
+    const review = {
+      ...row({ key: 'review:relay:6913', kind: 'review', group: 'review', task: null }),
+      project: 'relay',
+      name: '#6913 feat(gpu): Classify gzipped CUDA GPU core dumps',
+    } as Row
+    const rows = foldedRows(
+      [
+        row({ key: 'app/r', group: 'idle' }),
+        row({ key: 'app/p', group: 'off' }),
+        row({ key: 'app/w', group: 'work' }),
+        review,
+      ],
+      inbox,
+      keyOf,
+    )
+    const listed = inboxOf(rows, HOME, seenIn(new Map(), rows, NOW), NOW)
+      .flatMap((section) => section.rows)
+      .map((one) => one.waiting?.key ?? null)
+      .sort()
+    expect(listed).toEqual(inbox.waiting.map((one) => one.key).sort())
+    expect(inboxGroupOf(rows.find((one) => one.kind === 'review')!)).toBeNull()
+    expect(needCount(rows)).toBe(needCount(rows.filter((one) => one.kind !== 'review')))
+    // A Tade that sends no fold is grouped by the page's own rule, as before.
+    expect(inboxGroupOf(foldedRows([review], null, keyOf)[0]!)).toBe('proposed')
+  })
+
   it('never counts what Tade decides first, and makes a question a row with its press', () => {
     const rows = foldedRows([row({ key: 'app/p', group: 'off' })], inbox, keyOf)
     expect(needCount(rows)).toBe(1)

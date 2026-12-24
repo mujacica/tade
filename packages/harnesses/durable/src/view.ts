@@ -77,6 +77,12 @@ function heard(message: HostToLane): void {
   switch (message.type) {
     case 'replay':
       // The past, as the record has it, under the banner: everything drawn so far is replaced.
+      // What it was sent comes back on ↑ and ctrl+r; the history keeps a line once in a row.
+      term.remember(
+        (message.lines as unknown as RecordLine[]).flatMap((line) =>
+          line.type === 'sent' ? [line.text] : [],
+        ),
+      )
       term.screen = withBanner(
         replayed(emptyScreen(process.cwd(), NAMED), message.lines as unknown as RecordLine[]),
         banner,
@@ -88,6 +94,7 @@ function heard(message: HostToLane): void {
       return
     case 'drawn':
       show({ kind: message.kind, text: message.text } as Drawn)
+      if (message.kind === 'you') term.remember([message.text])
       return
     case 'status':
       term.set(withStatus(term.screen, message.status as never))
@@ -163,6 +170,10 @@ for (const signal of ['SIGTERM', 'SIGHUP', 'SIGINT'] as const) process.on(signal
 term.listen({
   send(text) {
     if (socket) tellHost(socket, { type: 'typed', text })
+    else show({ kind: 'problem', text: 'not sent: the agent host is not reachable yet' })
+  },
+  now(text) {
+    if (socket) tellHost(socket, { type: 'typed', text, now: true })
     else show({ kind: 'problem', text: 'not sent: the agent host is not reachable yet' })
   },
   stop() {

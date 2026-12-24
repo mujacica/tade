@@ -432,6 +432,40 @@ describe('questions put with tade_ask', () => {
     expect(one?.recommended).toBeNull()
     expect(one?.answered).toMatchObject({ answer: 'yes', by: 'orchestrator' })
   })
+  it('closes a question its orchestrator withdrew, and counts it as nobody’s answer', () => {
+    const asked = event(
+      'question_asked',
+      null,
+      { id: 'q5', question: 'Which route?', options: ['A', 'B'], to: 'person', by: 'orchestrator' },
+      1,
+    )
+    const withdrawn = event('question_withdrawn', null, { id: 'q5', withdrawing: 'moot now' }, 2)
+    const late = event('question_answered', null, { id: 'q5', answer: 'A', by: 'you' }, 3)
+    const [one] = askedIn([asked, withdrawn, late])
+    // Closed, never answered — and an answer after it is not taken.
+    expect(one).toMatchObject({ answered: null, withdrawn: { why: 'moot now' } })
+    expect(fold([asked, withdrawn])).toEqual([])
+    // Not in the trace of what was answered, least of all as the person's.
+    expect(answeredFrom([asked, withdrawn], 0)).toEqual([])
+  })
+
+  it('never lets a withdrawal close an agent’s question', () => {
+    const asked = event(
+      'question_asked',
+      'tade/a',
+      { id: 'q6', question: 'Fold?', to: 'orchestrator', by: 'agent' },
+      1,
+    )
+    const passed = event(
+      'question_asked',
+      'tade/a',
+      { id: 'q6', to: 'person', by: 'orchestrator' },
+      2,
+    )
+    const withdrawn = event('question_withdrawn', 'tade/a', { id: 'q6', withdrawing: 'x' }, 3)
+    expect(askedIn([asked, passed, withdrawn])[0]?.withdrawn).toBeUndefined()
+    expect(fold([asked, passed, withdrawn])).toHaveLength(1)
+  })
 })
 
 describe('seen', () => {

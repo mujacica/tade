@@ -12,6 +12,7 @@ import { composerOf } from './composer.js'
 import { handsTo } from './hand.js'
 import { button, topHeading } from './make.js'
 import { outboxOf } from './outbox.js'
+import { historyOf } from './said-keys.js'
 import { itemsOf, wordsOf } from './talk-items.js'
 import { linesOf } from './talk-lines.js'
 import { rowsOf } from './talk-row.js'
@@ -120,6 +121,15 @@ export function talkScreen(ctx) {
   let handedKeys = []
   const composer = composerOf(ctx, {
     keep: unsent.setDraft,
+    // What was said to Tade, as far back as is read, then what is on its way.
+    history: () =>
+      historyOf([
+        ...lines
+          .all()
+          .filter((line) => line.kind === 'asked')
+          .map(wordsOf),
+        ...outbox.all().map((one) => one.words),
+      ]),
     send(words, files) {
       outbox.send(words, files, handedKeys)
       handedKeys = []

@@ -389,6 +389,39 @@ describe('a model route to Anthropic', () => {
     }
   })
 
+  it('lets a task stopped at its call cap go on once a person raised it, from its next call', async () => {
+    // ipax, 24 Dec: a task at its 400th call was refused at once ever after, until a new task.
+    const minutes = { change: 240, research: 90, investigate: 90, answer: 90, operate: 90 }
+    const r = rig({ anthropic: fake.url }, { giveUp: { calls: 1, minutes } })
+    const box = r.box({ task: 'tade/raised-test' })
+    await r.proxy.open(box)
+    try {
+      const body = cachedRequest('claude-sonnet-5-5', false)
+      expect((await ask(box.socket, 'POST', '/anthropic/v1/messages', body)).status).toBe(200)
+      expect((await ask(box.socket, 'POST', '/anthropic/v1/messages', body)).status).toBe(400)
+      r.proxy.calling(box.socket, 2)
+      expect((await ask(box.socket, 'POST', '/anthropic/v1/messages', body)).status).toBe(200)
+      // Held to the raised cap now, and refused past it with that figure.
+      const refused = await ask(box.socket, 'POST', '/anthropic/v1/messages', body)
+      expect(JSON.parse(refused.body).error.message).toMatch(/has made 2 model calls, and 2 is/)
+    } finally {
+      await r.proxy.close(box.socket)
+    }
+    // A box opened with a raised cap starts held to it.
+    const t = rig({ anthropic: fake.url }, { giveUp: { calls: 1, minutes } })
+    const raised = t.box({ task: 'tade/raised-open', calls: 3 })
+    await t.proxy.open(raised)
+    try {
+      const body = cachedRequest('claude-sonnet-5-5', false)
+      for (let i = 0; i < 3; i++)
+        expect((await ask(raised.socket, 'POST', '/anthropic/v1/messages', body)).status).toBe(200)
+      expect((await ask(raised.socket, 'POST', '/anthropic/v1/messages', body)).status).toBe(400)
+    } finally {
+      await t.proxy.close(raised.socket)
+    }
+    expect(() => r.proxy.calling(join(dir, 'never.sock'), 5)).toThrow('is not open')
+  })
+
   it('answers what the upstream answered, errors included, and writes no usage for one', async () => {
     const r = rig({ anthropic: fake.url })
     const box = r.box()

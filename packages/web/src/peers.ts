@@ -60,12 +60,19 @@ export interface Sink {
 /** What one stream is, as the window has it to count and to close. */
 export interface Peer {
   readonly device: string
+  /**
+   * The projection it follows (`projectionKey`): the device alone for this
+   * machine, the device and a place for another's. What `push` is about.
+   */
+  readonly key: string
   /** Whether anything more will be written to it. */
   readonly open: boolean
 }
 
 export interface OpenRequest {
   device: string
+  /** The projection it follows (`projectionKey`); the device's own where absent. */
+  key?: string
   /** When this device's session runs out, as a moment. */
   until: number
   /** Where the client says it got to. Null for a new tab. */
@@ -203,6 +210,17 @@ export class Streams {
   }
 
   /**
+   * The projections a stream follows, by their key (`projectionKey`) and the
+   * device each is for: what a beat builds, once each — this machine's for a
+   * page on it, another place's for a page on that one.
+   */
+  followed(): { key: string; device: string }[] {
+    const seen = new Map<string, string>()
+    for (const peer of this.peers) seen.set(peer.key, peer.device)
+    return [...seen].map(([key, device]) => ({ key, device }))
+  }
+
+  /**
    * Open one, having already decided it is allowed in.
    *
    * The opening frames are written here rather than by the caller, because
@@ -226,8 +244,9 @@ export class Streams {
       return { kind: 'too_many' }
     }
 
-    const ring = this.ringFor(req.device)
-    const held = new Held(req.device, req.until, req.sink, req.now, {
+    const key = req.key ?? req.device
+    const ring = this.ringFor(key)
+    const held = new Held(req.device, key, req.until, req.sink, req.now, {
       snapshot: req.snapshot,
       parts: req.parts === true,
     })
@@ -269,12 +288,12 @@ export class Streams {
    * a reconnection is answered out of — a delta nobody was connected for is
    * still the delta the next reconnection needs.
    */
-  push(device: string, delta: Delta, now: number): void {
+  push(key: string, delta: Delta, now: number): void {
     if (this.stopping) return
-    this.ringFor(device).add(delta)
+    this.ringFor(key).add(delta)
     const text = sseFrame(deltaFrame(this.epoch, delta))
     for (const peer of this.peers) {
-      if (peer.device !== device) continue
+      if (peer.key !== key) continue
       peer.send(text, now)
     }
   }
@@ -343,7 +362,9 @@ export class Streams {
     for (const peer of [...this.peers]) {
       if (peer.device === device) this.end(peer, frame)
     }
-    this.rings.delete(device)
+    // Its own, and each place's it followed.
+    for (const key of [...this.rings.keys()])
+      if (key === device || key.startsWith(`${device}@`)) this.rings.delete(key)
   }
 
   /**
@@ -453,6 +474,7 @@ interface Whole {
 
 class Held implements Peer {
   readonly device: string
+  readonly key: string
   until: number
   open = true
   /** When anything was last written to it, for the heartbeat. */
@@ -468,8 +490,9 @@ class Held implements Peer {
   /** Whether it is sent what is being written between beats (`parts.ts`). */
   readonly parts: boolean
 
-  constructor(device: string, until: number, sink: Sink, now: number, whole: Whole) {
+  constructor(device: string, key: string, until: number, sink: Sink, now: number, whole: Whole) {
     this.device = device
+    this.key = key
     this.until = until
     this.sink = sink
     this.wroteAt = now

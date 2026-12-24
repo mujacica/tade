@@ -307,11 +307,11 @@ export interface PageStill {
 export const MACHINES_PAGE = {
   about:
     'Tade’s page on a laptop with build-box chosen on the machine rail: the Tade Server this Mac ' +
-    'links to, with its own projects — the 4.2 release notes waiting on you, a flaky login ' +
-    'test being investigated and the nightly dependency bump finished.',
+    'links to, drawn as this Mac is — its own project tabs, mobile and nightly, and mobile’s ' +
+    'agents beside them, the 4.2 release notes waiting on you and a flaky login test being looked into.',
   at: PAGE_REEL.at,
   world: PAGE_REEL.world,
-  visit: { ...PAGE_REEL.desk, paths: ['/?m=build-box'] },
+  visit: { ...PAGE_REEL.desk, paths: ['/?m=build-box&v=agents&j=mobile'] },
 } as const satisfies PageStill
 
 /** Find or do anything: ⌘K over the open agent, every act it lists. */
@@ -331,7 +331,11 @@ export const CONFIRM_PAGE = {
     'offers Stop on build-box or Keep it as it is — one more press, and no passkey.',
   at: PAGE_REEL.at,
   world: PAGE_REEL.world,
-  visit: { ...PAGE_REEL.desk, paths: ['/?m=build-box'], presses: ['Stop'] },
+  visit: {
+    ...PAGE_REEL.desk,
+    paths: ['/?m=build-box&v=agents&j=mobile&t=mobile/flaky-e2e'],
+    presses: ['Stop'],
+  },
 } as const satisfies PageStill
 
 /** The passkey login: a phone at the public name whose last login ran out. */
