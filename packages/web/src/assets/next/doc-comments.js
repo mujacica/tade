@@ -61,12 +61,6 @@ export function annotateOf(comments) {
   return { passages, names, over }
 }
 
-/** A passage as the list draws it: its first line, cut short where it is long. */
-export function passageShort(passage, most = 120) {
-  const line = passage.replace(/\s+/g, ' ')
-  return line.length <= most ? line : `${line.slice(0, most - 1)}…`
-}
-
 /**
  * The comments on the document open in `parts.pages`: the press that comments
  * on what is selected there, the box it is written in, and the list over the
@@ -211,7 +205,7 @@ export function docComments(ctx, parts) {
       ...comments.map((one) =>
         into(
           el('li'),
-          el('blockquote', { class: 'dcom-quote', text: passageShort(one.passage) }),
+          el('blockquote', { class: 'dcom-quote', text: one.passage }),
           el('p', { class: 'dcom-words', text: one.words.trim() }),
           button('Take it out', {
             does: () => {

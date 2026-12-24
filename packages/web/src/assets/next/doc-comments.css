@@ -54,7 +54,8 @@
   overflow-wrap: anywhere;
   color: var(--dim);
 }
-.dcom-in .dcom-quote {
+/* A long passage wraps and scrolls in its place: nothing of it is cut. */
+.dcom-quote {
   max-height: 9em;
   overflow-y: auto;
 }

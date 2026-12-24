@@ -2673,7 +2673,6 @@ declare module '*/assets/next/doc-comments.js' {
     names: string[]
     over: string | null
   }
-  export function passageShort(passage: string, most?: number): string
   export function docComments(
     ctx: unknown,
     parts: { pages: unknown; col: unknown; scroll: unknown; node: unknown },

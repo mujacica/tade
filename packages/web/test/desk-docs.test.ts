@@ -16,7 +16,6 @@ import {
   PASSAGE_MOST,
   PASSAGES_MOST,
   passageOf,
-  passageShort,
 } from '../src/assets/next/doc-comments.js'
 import {
   decidedSaid,
@@ -841,7 +840,5 @@ describe('comments on its passages, sent to the task that wrote it', () => {
       passage: 'the passage',
       words: 'w',
     })
-    expect(passageShort('a\n b', 10)).toBe('a b')
-    expect(passageShort('x'.repeat(20), 10)).toBe(`${'x'.repeat(9)}…`)
   })
 })
