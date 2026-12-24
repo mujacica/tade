@@ -174,6 +174,55 @@ describe('which project a list belongs to', () => {
   })
 })
 
+describe('a list whose latest ask failed', () => {
+  const state = selectProject(withProjects(initialState(), ['tade']), 'tade')
+  const side = (lists: Record<string, unknown> | Record<string, unknown>[]) =>
+    renderSidebar(
+      state,
+      { now: NOW, lists: Array.isArray(lists) ? lists : [lists] } as unknown as Frame,
+      80,
+      40,
+      COLOUR,
+      NO_POINTER,
+    )
+      .rows.map(plain)
+      .join('\n')
+
+  it('keeps the last good rows, marked as of then with the reason', () => {
+    const drawn = side({
+      id: 'review.open',
+      title: 'REVIEWS',
+      problem: 'review.open did not answer in time',
+      goodAt: NOW - 12 * 60_000,
+      rows: [review()],
+    })
+    expect(drawn).toContain('retry refunds once')
+    expect(drawn).toContain('as of 12m ago: review.open did not answer in time')
+  })
+
+  it('draws a failed first ask as the problem alone, with no as-of or extra spacer', () => {
+    const drawn = side([
+      {
+        id: 'review.open',
+        title: 'REVIEWS',
+        problem: 'review.open did not answer in time',
+        rows: [],
+      },
+      {
+        id: 'second',
+        title: 'SECOND',
+        problem: null,
+        rows: [review({ id: 'second', section: 'second' })],
+      },
+    ])
+    expect(drawn).toContain('review.open did not answer in time')
+    expect(drawn).not.toContain('as of')
+    const lines = drawn.split('\n')
+    const problem = lines.findIndex((line) => line.includes('review.open did not answer in time'))
+    expect(lines[problem + 1]).toContain('SECOND')
+  })
+})
+
 describe('the same row on the ACTIONS page', () => {
   it('is two rows the width of the pane, both opening the review in front of you', () => {
     const rows = reviewRows(88, COLOUR, NO_POINTER, review(), NOW)

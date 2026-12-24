@@ -126,6 +126,12 @@ export interface ServerUnderTest {
    * `peek` in words rather than end the socket.
    */
   peeking?(): Promise<string>
+  /**
+   * Make the server's own Tade read its agents' work (`work`, a `read` naming
+   * its own place) and answer what an agent there said: the task it names.
+   * Absent on a server that reads none, which must then refuse one in words.
+   */
+  working?(): Promise<string>
   close(): Promise<void>
 }
 
@@ -793,6 +799,34 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(glanced.glance.projects.map((one) => one.name)).toContain(row?.project)
     })
 
+    it('says the questions waiting on you only to a device whose hello reads them', async () => {
+      const device = await linkDevice(server)
+      const token = await sessionOf(server, device)
+      const older = await socket(token)
+      if (!server.waiting) {
+        older.raw.send({ t: 'glance', id: 'g1' })
+        expect((await older.raw.next('refused', (frame) => frame.id === 'g1')).why).toBeTruthy()
+        return
+      }
+      await server.waiting()
+      // An older device reads the frame as it always has: no questions on it.
+      older.raw.send({ t: 'glance', id: 'g1' })
+      const before = await older.raw.next('glanced', (frame) => frame.id === 'g1')
+      expect(before.glance).not.toHaveProperty('asked')
+      expect(older.raw.closed).toBeNull()
+      // One that says `asks` reads each open question, with the id an answer names.
+      const asks = await socket(token, { streams: true, asks: true })
+      asks.raw.send({ t: 'glance', id: 'g2' })
+      const after = await asks.raw.next('glanced', (frame) => frame.id === 'g2')
+      expect(after.glance.asked).toEqual([
+        expect.objectContaining({
+          id: 'q-route',
+          question: 'Which model route?',
+          options: ['A', 'B'],
+        }),
+      ])
+    })
+
     it('says what a project of yours holds in its checkout and notes, and refuses one it has not', async () => {
       const device = await linkDevice(server)
       const { raw, welcome } = await socket(await sessionOf(server, device))
@@ -814,6 +848,27 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(peeked.peek.notes.length).toBeGreaterThan(0)
       raw.send({ t: 'peek', id: 'k3', ask: ask('no-such-project') })
       expect((await raw.next('refused', (frame) => frame.id === 'k3')).why).toBeTruthy()
+    })
+
+    it('reads its own agents’ work for a device, by a read naming its own place, and says why it cannot', async () => {
+      const device = await linkDevice(server)
+      const { raw, welcome } = await socket(await sessionOf(server, device))
+      const ask = (task: string) => ({ name: 'work' as const, task, n: null, query: 'limit=5' })
+      if (!server.working) {
+        expect(welcome.caps.work).not.toBe(true)
+        raw.send({ t: 'read', id: 'w1', place: 'here', ask: ask('demo/one') })
+        const said = await raw.next('readed', (frame) => frame.id === 'w1')
+        expect(said.body).toBeNull()
+        expect(said.refused).toBeTruthy()
+        expect(raw.closed).toBeNull()
+        return
+      }
+      expect(welcome.caps.work).toBe(true)
+      const task = await server.working()
+      raw.send({ t: 'read', id: 'w2', place: 'here', ask: ask(task) })
+      const readed = await raw.next('readed', (frame) => frame.id === 'w2')
+      expect(readed.refused).toBeNull()
+      expect(JSON.parse(readed.body ?? '{}').events.length).toBeGreaterThan(0)
     })
 
     it('runs an act once per key, and refuses a stale `was` by its target', async () => {

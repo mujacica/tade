@@ -124,6 +124,12 @@ export interface SteerCall extends Target {
    * away.
    */
   said: string
+  /**
+   * Read now: its turn stopped and the words said at once, rather than at the
+   * turn's next boundary (`steerAgent`'s `now`) — ctrl+enter, or ctrl+s, in
+   * its box, as in its lane.
+   */
+  now?: boolean
 }
 
 /**
@@ -237,6 +243,12 @@ export interface StopAgentCall extends Target {
  */
 export interface StartAgentCall extends Target {
   size?: TaskSize
+  /**
+   * "Start fresh": a new conversation for the same task and branch, its old one kept whole and
+   * set aside — for a saved conversation that cannot be resumed. Told why and what is committed;
+   * nothing a device typed.
+   */
+  fresh?: true
 }
 
 /**
@@ -286,7 +298,13 @@ export interface AccountAgentCall extends Target {
  * life raised by `RAISE_USD`, handed to its running agent's box. **No amount
  * in it**: a device asks for one more step, never for a figure.
  */
-export type BudgetAgentCall = Target
+export interface BudgetAgentCall extends Target {
+  /**
+   * Let it make `RAISE_CALLS` more model calls past the give-up cap rather than spend more: what
+   * lifts a task its box stopped at its call cap. Still no figure in it.
+   */
+  calls?: true
+}
 
 /** What one "+$10" raises a task's budget by, in dollars. */
 export const RAISE_USD = 10

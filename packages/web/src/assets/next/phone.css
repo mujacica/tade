@@ -195,7 +195,7 @@
 /* The phone has no foot: what is at the bottom keeps the home indicator clear
    itself, inside its own padding (`max`), never a band of the body under it. */
 @media (max-width: 720px) {
-  :root:not(.keyboard-up) :is(.list, .side, .place-screen) {
+  :root:not(.keyboard-up) :is(.list, .side) {
     padding-bottom: var(--sab);
   }
   :root:not(.keyboard-up) :is(.tade .talk-dock, .pane > .dock) {

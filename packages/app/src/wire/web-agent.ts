@@ -74,6 +74,18 @@ export function agentActing(deps: AgentActingDeps): AgentActing {
           )
         }
         const lane = laneNow(deps, call.task)
+        // Fresh is for a conversation that will not resume, which a running agent may be stuck on.
+        if (call.fresh) {
+          const said = await menus().fresh(call.task, byOf(from))
+          return {
+            did: true,
+            rev: after(facts, {
+              lane: laneNow(deps, call.task),
+              starts: await startsNow(deps, call.task),
+            }),
+            said,
+          }
+        }
         if (lane === 'running') {
           throw new Moved(`${call.task}'s agent is running`, after(facts, { lane }))
         }
@@ -131,7 +143,9 @@ export function agentActing(deps: AgentActingDeps): AgentActing {
       }),
     budget: (call, from) =>
       alone(call, async (facts) => {
-        const said = await menus().budget(call.task, byOf(from))
+        const said = call.calls
+          ? await menus().calls(call.task, byOf(from))
+          : await menus().budget(call.task, byOf(from))
         return { did: true, rev: after(facts), said: `it ${said}` }
       }),
   }

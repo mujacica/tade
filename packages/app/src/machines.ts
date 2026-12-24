@@ -368,6 +368,13 @@ export interface ThereView {
    * back. The server keeps the project, its agents and its queue.
    */
   projects?: readonly string[]
+  /**
+   * Where you last stood on it: its project, and the agent there you had open.
+   * Switching to another machine never clears it, and coming back stands here
+   * again as far as it is still there (`standOn`), as a project here keeps its
+   * spot (`whereYouWere`).
+   */
+  at?: { project: string; agent?: string }
 }
 
 const SHOWN = new WeakMap<
@@ -465,6 +472,14 @@ export function standOn(
   if (state.machine === machine) return state
   const there = machines?.remotes.find((one) => one.name === machine)
   if (there === undefined) return state
+  // Where you last stood there, as far as it is still there: the agent, else
+  // its project, else the machine's first project.
+  const at = state.there[machine]?.at
+  const kept = at && there.projects.find((one) => one.name === at.project)
+  if (kept) {
+    const agent = at.agent && kept.agents.some((one) => one.id === at.agent) ? at.agent : undefined
+    return goElsewhere(state, { machine, project: kept.name, ...(agent ? { agent } : {}) })
+  }
   const project = there.projects[0]
   return project === undefined
     ? goToMachine(state, machine)
@@ -490,6 +505,23 @@ export function unhideProjectsThere(state: AppState, machine: string): AppState 
 export function forgetThere(state: AppState, machine: string): AppState {
   const gone = viewing(state, machine, () => ({}))
   return state.elsewhere?.machine === machine ? backHere(gone) : gone
+}
+
+/**
+ * Where you stand on another machine, written into its view (`ThereView.at`):
+ * the project and agent in front of you there, after any write that moved
+ * them. Every door into another machine's project — the rail, a row, the
+ * Inbox, a key — ends in `elsewhere`, so this is the one place it is kept, and
+ * leaving for another machine leaves it as it was. The same state where
+ * nothing moved, since a frame is kept by identity.
+ */
+export function keptThere(state: AppState): AppState {
+  const place = state.elsewhere
+  if (place === null) return state
+  const was = state.there[place.machine]?.at
+  if (was?.project === place.project && was.agent === place.agent) return state
+  const at = { project: place.project, ...(place.agent ? { agent: place.agent } : {}) }
+  return viewing(state, place.machine, (view) => ({ ...view, at }))
 }
 
 /** One machine's view with a change made, the rest of the machines' views as they were. */

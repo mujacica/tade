@@ -109,9 +109,10 @@ tools registered by Tade's own pi extensions, which call back to Tade. What only
   whole utterance and run with no model. Anything looser is the orchestrator's, through the tool's
   description. Give the answer a `said` sentence, because the markdown is not for speaking.
 - **A list is a section in the sidebar** (`lists`): an id, a heading, how often it may be asked
-  again (`every`, never oftener than 30s), and `rows(ctx, filter)` reading the extension's own
-  cache. It never throws — a problem is one quiet row saying why — a section with no rows and no
-  problem is not drawn at all, and the window never asks it from a draw.
+  again (`every`, never oftener than 30s), an optional `timeoutMs`, and `rows(ctx, filter)` reading
+  the extension's own cache. A throw is a failed ask, one quiet row when there are no earlier rows.
+  A failed ask keeps the last good rows for that filter, marked as of then with the problem; a
+  section with no rows and no problem is not drawn at all, and the window never asks it from a draw.
 - **A row is drawn as two rows, and which half a thing goes in is the contract.** `label` is what it
   is called on its own (`#412`) and `title` the rest, kept apart so nothing has to split a drawn
   string back up; `marks` are what it **is** and sit beside the name; `figures` are what it

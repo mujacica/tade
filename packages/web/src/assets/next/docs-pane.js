@@ -72,7 +72,11 @@ export function docsPaneOf(ctx) {
   let view = null
   let drawn = null
   const reader = readerOf(ctx, () => {
-    if (row !== null) draw()
+    if (row === null) return
+    // One the machine has no record of is gone: its list, as a gone agent is (`goneTo`).
+    // Deleted or never written is still there to be closed, so it is drawn.
+    if (reader.held().why === 'none') ctx.go({ ...ctx.place(), task: null, item: null }, 'replace')
+    else draw()
   })
   scroll.addEventListener('scroll', () => near(), { passive: true })
 

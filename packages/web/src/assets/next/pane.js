@@ -1,7 +1,6 @@
-// The reading pane: one agent, queued task or request, whole, and the presses.
-// What an agent did and says is `agent-work.js`. A command waiting to be allowed
-// is drawn whole above its presses, and where any of it was left out the page
-// says how much and only offers Deny.
+// The reading pane: one agent, queued task or request, whole, and the presses. What an agent did
+// and says is `agent-work.js`. A command waiting to be allowed is drawn whole above its presses,
+// and where any of it was left out the page says how much and only offers Deny.
 
 import { shownWhole } from '../acts.js'
 import { keyOf } from '../controls.js'
@@ -24,6 +23,7 @@ import { handButtonOf, handLineOf } from './hand-line.js'
 import { button, foldable, markIn, markOf, sureButton, topHeading } from './make.js'
 import { paneFrame } from './pane-later.js'
 import { HOME, pathOf, shellPlace, timelinePlace, treePlace } from './place.js'
+import { historyOf, saidKeysOf, sendsNow } from './said-keys.js'
 import { boxesOf, boxName } from './unsent.js'
 import { agoSaid, STEER_MOST } from './words.js'
 
@@ -214,7 +214,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
    * Words of the box `name` are written down there first, so a page closed before
    * the answer still knows they may have gone, and by which key.
    */
-  async function told(words, where, name, done = '') {
+  async function told(words, where, name, done = '', now = false) {
     const to = row
     const kept = boxes.of(name)
     const typed = boxes.words(name)
@@ -227,7 +227,8 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
     if (typed !== '' && kept.keys()?.has(key) === false) kept.add(one)
     const mark = work.mark()
     inAir.add(key)
-    const got = await does('steer', { said: words }, where, key)
+    // `now`: read at once, its turn stopped (ctrl+enter or ctrl+s in the box).
+    const got = await does('steer', now ? { said: words, now } : { said: words }, where, key)
     inAir.delete(key)
     // Handed to Tade, it is the conversation's to say, and never waited for in its record.
     if (got.handed !== undefined) {
@@ -407,12 +408,24 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
     stopSeat = el('span', { class: 'agent-dock-stop' })
     stopSeat.hidden = true
     into(field, input, stopSeat, send)
+    // What this agent was sent, back on ↑, ↓ and ctrl+r, as on Tade's box and the window's line.
+    const said = saidKeysOf(input, {
+      history: () => historyOf(work.said()),
+      put: (words) => {
+        input.value = words
+        if (row !== null) boxes.keep(boxName(row.key), input.value)
+        loose()
+        tell()
+        fit()
+      },
+      send: () => void go(),
+    })
     const loosely = el('p', { class: 'quiet', text: NOT_KEPT, attrs: { role: 'status' } })
     const loose = () => {
       loosely.hidden = !boxes.isLoose(boxName(row?.key))
     }
     const foot = el('p', { class: 'dock-foot' })
-    into(box, field, long, came, loosely, why, foot)
+    into(box, field, said.node, long, came, loosely, why, foot)
     dockRoomOn(box)
     const draftOf = (key) => boxes.words(boxName(key))
     const fit = () => {
@@ -426,7 +439,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
       const can = standing(row, 'steer', ctx.session())
       return can.kind !== 'yes' && can.why !== '' ? can.why : null
     }
-    const go = async () => {
+    const go = async (now = false) => {
       const words = input.value
       if (!steerSaid(words).goes || send.disabled || row === null) return
       const to = row
@@ -444,7 +457,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
         return
       }
       send.disabled = true
-      const got = await told(words, came, boxName(to.key))
+      const got = await told(words, came, boxName(to.key), '', now)
       send.disabled = false
       if (!got.ok) return
       if (row?.key === to.key && input.value === words) {
@@ -458,6 +471,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
       void go()
     })
     input.addEventListener('input', () => {
+      said.typed()
       if (row !== null) boxes.keep(boxName(row.key), input.value)
       loose()
       tell()
@@ -469,11 +483,13 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
       classOn(send, 'is-quiet', !can.goes)
     }
     input.addEventListener('keydown', (event) => {
-      // Enter sends where there is a shift to hold; on a phone it is a new line.
-      const keyboard = globalThis.matchMedia?.('(pointer: fine)').matches === true
-      if (event.key !== 'Enter' || event.shiftKey || event.isComposing || !keyboard) return
+      if (said.key(event)) return
+      // Enter sends where there is a shift to hold (on a phone a new line); ctrl+enter, read now.
+      const fine = globalThis.matchMedia?.('(pointer: fine)').matches === true
+      const now = sendsNow(event)
+      if (!now && (event.key !== 'Enter' || event.shiftKey || event.isComposing || !fine)) return
       event.preventDefault()
-      void go()
+      void go(now)
     })
     return {
       node: box,

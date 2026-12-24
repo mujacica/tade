@@ -31,7 +31,7 @@ export const IMAGE_MAX_BYTES = 20 * 1024 * 1024
 // What a paste looks like is the editing model's (`input.ts`), and one
 // decoder answers for all of it: the two that used to live here and in the
 // file editor already disagreed about which end marker ends a paste.
-export { asPaste, pastedText as pasted } from './input.ts'
+export { asPaste, pastedText as pasted } from '@tade/input'
 
 export function isImagePath(path: string): boolean {
   return imageType(path) !== null

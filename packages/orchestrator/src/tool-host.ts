@@ -4,6 +4,7 @@ import { dirname } from 'node:path'
 import {
   AGENT_STARTS,
   type Arm,
+  capSays,
   type DoneRule,
   expandHome,
   inboxProvenance,
@@ -15,6 +16,7 @@ import {
   type Plan,
   pastLimitSays,
   planReport,
+  stuckSays,
   TASK_KINDS,
   TaskId,
   type TaskKind,
@@ -605,6 +607,32 @@ export class ToolHost {
           ? { ...lane, ...unasked, said: pastLimitSays(project, lane.over) }
           : { ...lane, ...unasked }
       },
+      // "Start fresh": a new conversation on the same task and branch, the old one kept whole.
+      'worker/fresh': async (p) => {
+        const task = String(p.task)
+        const given = typeof p.cwd === 'string' ? p.cwd : ''
+        const cwd = given === '' ? await whereTaskWorks(tade, task) : given
+        if (cwd === null) throw new Error(`no such task here: ${task}`)
+        const stuck = tade.stuckOf(task)
+        if (stuck.kind === 'capped')
+          throw new Error(
+            `${task} is stopped at a cap, not a conversation that will not resume: ${capSays(stuck.cap)} A fresh conversation would be stopped the same way.`,
+          )
+        return tade.startFresh({
+          task,
+          cwd,
+          why:
+            stuck.kind === 'unresumable' ? stuckSays(stuck) : 'the orchestrator started it fresh',
+          by: 'orchestrator',
+        })
+      },
+      // Past the give-up cap only on the person's own words, checked against what they said.
+      'worker/calls': async (p) => {
+        const task = String(p.task)
+        await theirLine(tade, String(p.said ?? ''), 'asking for more model calls')
+        const raised = await tade.raiseCalls(task, 'orchestrator')
+        return `${task} may make ${raised.calls} model calls in all${raised.running ? ', its running agent from its next call' : ', from its next start'}.`
+      },
       'worker/list': () => tade.runs(),
       // The tool's name, the run and the request, and never the harness's own
       // summary of the command. The page is shown the same (`TaskIn.approval`),
@@ -613,7 +641,9 @@ export class ToolHost {
       'worker/steer': async (p) => {
         const task = String(p.task)
         const message = String(p.message)
-        await tade.steerAgent(task, message).catch(async (err: unknown) => {
+        // `now`: its turn stopped and the words read at once (`steerAgent`).
+        const opts = p.now === true ? { now: true } : {}
+        await tade.steerAgent(task, message, opts).catch(async (err: unknown) => {
           throw (await notStartedYet(tade, task)) ?? err
         })
         return { ok: true, ...(await ranAsCommand(tade, task, message)) }

@@ -62,6 +62,11 @@ export class Turns {
     }
   }
 
+  /** The conversations with a turn in flight now: what a restart of the server would cut off. */
+  busy(): ConversationId[] {
+    return [...this.open.keys()]
+  }
+
   /** The turn in flight in a conversation, by its line's `seq`; null for none. */
   inFlight(conversation: ConversationId): number | null {
     return this.open.get(conversation) ?? null

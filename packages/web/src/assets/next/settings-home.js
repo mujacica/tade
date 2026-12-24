@@ -15,6 +15,18 @@ import { keepTheme, THEMES, themeKept } from './theme.js'
 
 const settingsAt = (at) => pathOf({ ...HOME, view: 'settings', at })
 
+/** A Tade Server's own screens, by their word (`server-screen.js`'s), as Settings lists them. */
+const SERVER_LINKS = [
+  ['setup', 'Set up the server'],
+  ['settings', 'Server settings'],
+  ['people', 'People'],
+  ['you', 'You'],
+  ['nodes', 'Boxes and nodes'],
+  ['intake', 'Requests from outside'],
+  ['grants', 'Grants'],
+  ['records', 'Records'],
+]
+
 /**
  * How this page looks on this device: light, dark or the system's. Not one of
  * the machine's settings, so it is not found by its search: each device keeps
@@ -85,8 +97,19 @@ export function settingsHome() {
     link.setAttribute('href', pathOf({ ...HOME, view }))
     screens.append(into(el('li'), link))
   }
+  // A Tade Server's own screens, where this page is a server's (`you.server`).
+  const server = el('ul', {
+    class: 'set-screens set-server',
+    attrs: { 'aria-label': 'This server' },
+  })
+  server.hidden = true
+  for (const [at, name] of SERVER_LINKS) {
+    const link = el('a', { text: name })
+    link.setAttribute('href', pathOf({ ...HOME, view: 'server', at }))
+    server.append(into(el('li'), link))
+  }
   const theme = themeChoice()
-  into(node, chips, groups, links, screens, theme)
+  into(node, chips, groups, links, server, screens, theme)
   return {
     node,
     /**
@@ -94,9 +117,10 @@ export function settingsHome() {
      * the search; `on` whether it is drawn at all, and `home` whether it is
      * the page rather than beside one.
      */
-    update({ tabs, chips: filters, typed, on, home }) {
+    update({ tabs, chips: filters, typed, on, home, isServer = false }) {
       node.hidden = !on
       if (!on) return
+      server.hidden = !isServer
       classOn(node, 'is-page', home)
       keyed(
         chips,

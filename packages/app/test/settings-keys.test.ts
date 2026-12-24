@@ -1,6 +1,6 @@
 import { ConfigSchema, type SecretRow, type SettingGroup, settingsOf } from '@tade/core'
+import { asPaste } from '@tade/input'
 import { describe, expect, it } from 'vitest'
-import { asPaste } from '../src/input.ts'
 import type { PanelOutcome } from '../src/panels/outcome.ts'
 import {
   actsOf,

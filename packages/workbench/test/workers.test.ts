@@ -8,6 +8,8 @@ import { EventLog } from '../src/events.ts'
 import {
   aboutToolCall,
   clipped,
+  TURN_WHY_MOST,
+  turnWhy,
   WorkerSupervisor,
   type WorkerSupervisorOptions,
 } from '../src/workers.ts'
@@ -618,6 +620,30 @@ describe('WorkerSupervisor', () => {
     await until(() => supervisor.turnOf('r1') === 'unknown')
   })
 
+  it('writes down why a turn ended in error, scrubbed and cut, and nothing for one that did not', async () => {
+    // ipax, 24 Dec: every turn of roam-search was `turn_done status: error` and nothing else.
+    const { log, adapter } = await setup('bypass')
+    close = () => log.close()
+    const key = `sk-ant-${'x'.repeat(40)}`
+    adapter.emit('r1', {
+      type: 'turn_done',
+      status: 'error',
+      reason: `model_error: Tade: this task has made 400 model calls\n(key ${key})`,
+    })
+    adapter.emit('r1', { type: 'turn_done', status: 'ok', reason: 'ignored' })
+    await until(async () => (await logged(log, 'turn_done')).length === 2)
+    const [failed, fine] = await logged(log, 'turn_done')
+    expect(failed?.detail.why).toBe('model_error: Tade: this task has made 400 model calls (key …)')
+    expect(fine?.detail).not.toHaveProperty('why')
+  })
+
+  it('keeps a turn’s error to one bounded line', () => {
+    const said = turnWhy(`boom ${'a'.repeat(1_000)}\n  more`, '/Users/someone')
+    expect(said.length).toBe(TURN_WHY_MOST)
+    expect(said.endsWith('…')).toBe(true)
+    expect(turnWhy('at /Users/someone/x', '/Users/someone')).toBe('at ~/x')
+  })
+
   it('knows what an agent left running past its turn, from a harness that says so', async () => {
     const { log, adapter, supervisor } = await setup('bypass')
     close = () => log.close()
@@ -1208,6 +1234,17 @@ describe('WorkerSupervisor', () => {
     close = () => log.close()
     await supervisor.steer('r1', 'also update the docs')
     expect(adapter.steered).toEqual([{ run: 'r1', message: 'also update the docs' }])
+  })
+
+  it('hands the adapter `now` for a steer to be read now, and nothing for a plain one', async () => {
+    const { log, adapter, supervisor } = await setup('bypass')
+    close = () => log.close()
+    await supervisor.steer('r1', 'stop that', { now: true })
+    await supervisor.steer('r1', 'and then this')
+    expect(adapter.steered).toEqual([
+      { run: 'r1', message: 'stop that', now: true },
+      { run: 'r1', message: 'and then this' },
+    ])
   })
 
   // Scenarios the build plan named and nobody had written. Each is a thing

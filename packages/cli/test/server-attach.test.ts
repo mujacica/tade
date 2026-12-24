@@ -5,7 +5,7 @@ import { askToLink, pollOnce } from '@tade/protocol/linking'
 import { SCRIPTED_LANE, ScriptedServer } from '@tade/protocol/scripted'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
-import { type AttachIo, attachLane, LET_GO } from '../src/server-attach.ts'
+import { type AttachIo, attachLane, LET_GO, REPRINT } from '../src/server-attach.ts'
 
 // `tade server attach`: this terminal as a lane on a linked server, over the
 // protocol's scripted server — what it shows written here, what is typed here
@@ -92,6 +92,27 @@ function fakeIo(): AttachIo & {
 }
 
 describe('a lane on a linked server, in this terminal', () => {
+  // An ipax agent opened in the window showed its last few steps over an empty
+  // pane (23 Dec): the node's replay is the newest raw bytes of its live area.
+  // Its own view prints its whole conversation again from its record on ctrl+L,
+  // so an agent's lane is asked for that once it is sized, and only with `take`.
+  it('asks an agent’s view to print its conversation again once attached, and nothing else does', async () => {
+    const { server, client } = await linked()
+    const io = fakeIo()
+    const ended = attachLane(client, SCRIPTED_LANE, 'take', io, { reprint: true })
+    await vi.waitFor(() => expect(server.backend.typed).toContain(String.fromCharCode(REPRINT)))
+    io.press(String.fromCharCode(LET_GO))
+    await ended
+    const watched = fakeIo()
+    const typedBefore = server.backend.typed
+    const watching = attachLane(client, SCRIPTED_LANE, 'watch', watched, { reprint: true })
+    await vi.waitFor(() => expect(watched.shown).toContain('watching'))
+    watched.press(String.fromCharCode(LET_GO))
+    await watching
+    // Watching never types into the lane, a reprint included.
+    expect(server.backend.typed).toBe(typedBefore)
+  })
+
   it('shows the lane, types into it, and ends when it ends there, the terminal put back', async () => {
     const { server, client } = await linked()
     const io = fakeIo()

@@ -94,5 +94,21 @@ export function placeRows(places: readonly Place[]): PlaceRow[] {
     rev: place.rev,
     verbs: verbs(place.verbs),
     projects: place.projects.slice(0, PROJECTS_MOST).map(projectRow),
+    ...(place.asked === undefined
+      ? {}
+      : {
+          asked: place.asked.slice(0, 64).map((one) => ({
+            id: cut(one.id, 200),
+            question: cut(one.question, 2_000),
+            options: one.options.slice(0, 16).map((option) => cut(option, 300)),
+            recommended:
+              one.recommended !== null && one.recommended < Math.min(one.options.length, 16)
+                ? one.recommended
+                : null,
+            project: cut(one.project, 200),
+            task: cutOr(one.task, 300),
+            since: ISO(one.since),
+          })),
+        }),
   }))
 }
