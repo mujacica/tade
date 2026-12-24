@@ -77,7 +77,7 @@ export type MenuAct =
       empty?: boolean
     }
   | { kind: 'choose'; verb: string; choices: MenuChoiceIn[]; why: string | null }
-  | { kind: 'page'; does: 'open' | 'copy-branch' | 'copy-link' | 'changes' | 'files' }
+  | { kind: 'page'; does: 'open' | 'copy-branch' | 'copy-link' | 'changes' | 'share' | 'files' }
   | { kind: 'page'; does: 'preview'; port: number }
   | { kind: 'here'; asks?: boolean }
 

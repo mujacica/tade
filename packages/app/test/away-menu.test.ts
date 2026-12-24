@@ -118,6 +118,12 @@ describe('an agent’s menu, from away', () => {
     expect(awayMenuOf(none, EXTRAS).find((one) => one.id === 'changes')?.off).toBe('none yet')
   })
 
+  it('shares its changes in one press, the page making and copying the link', () => {
+    const share = awayMenuOf(running(), EXTRAS).find((one) => one.id === 'share')
+    expect(share?.label).toBe('Share its changes')
+    expect(share?.act).toEqual({ kind: 'page', does: 'share' })
+  })
+
   it('keeps the window’s own reasons on a stopped agent: no stop, no model', () => {
     const stopped = menuItems({ lane: null, state: 'failed' }, 0, null)
     const items = awayMenuOf(stopped, { ...EXTRAS, running: false, models: null })

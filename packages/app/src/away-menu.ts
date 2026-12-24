@@ -127,11 +127,13 @@ function itemOf(item: MenuItem, extras: MenuExtras): MenuItemIn {
     case 'copy-link':
       // The page copies its own: the Server's address where one is linked (`you.link`).
       return { ...base, act: { kind: 'page', does: 'copy-link' } }
-    case 'share':
     case 'changes':
-      // Its own screen on a phone: every file and its diff, on `lanes` — and
-      // Share on it, which makes and copies the link in one press (`shares.js`).
+      // Its own screen on a phone: every file and its diff, on `lanes`.
       return { ...base, act: { kind: 'page', does: 'changes' } }
+    case 'share':
+      // One press makes the link and copies it, as Share on its changes does
+      // (`shares.js`); a page that does not know `share` opens its changes.
+      return { ...base, act: { kind: 'page', does: 'share' } }
     case 'editor':
       // Its files on a phone, where each is opened and edited in the page (`save`).
       return { ...base, act: { kind: 'page', does: 'files' } }

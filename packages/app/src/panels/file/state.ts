@@ -203,6 +203,9 @@ export function fileKey(
       return stay(commentOn(panel, readingLine(panel, inputs), inputs))
     case 's':
       return (inputs.drafted ?? 0) > 0 ? { panel, submit: true, choice: 'send' } : stay(panel)
+    // A task's document: a link anybody can read it by, made and copied in one press.
+    case SHARE_KEY:
+      return inputs.passages ? { panel, submit: true, choice: 'share' } : stay(panel)
     case 'down':
       return scrolled(panel, 1)
     case 'up':
@@ -665,6 +668,8 @@ export function fileClick(panel: FilePanel, control: string, inputs: PanelInputs
       return losing ? stay(warn(panel)) : { panel, submit: true, choice: control }
     case 'copy-path':
       return { panel, submit: true, choice: control }
+    case 'share':
+      return inputs.passages ? { panel, submit: true, choice: control } : stay(panel)
     case 'formatted':
       return losing
         ? stay(warn(panel))
@@ -722,6 +727,9 @@ function commentOn(panel: FilePanel, line: number, inputs: PanelInputs): FilePan
   if (panel.edit) return opened
   return atLine(opened, at + 1, Math.max(1, inputs.body ?? 20), shownRows(panel, inputs))
 }
+
+/** Share, while reading a task's document: `l`, for the link it copies (`s` sends comments). */
+export const SHARE_KEY = 'l'
 
 /** What the footer says where `c` is pressed on a document laid out. */
 export const ON_THE_SOURCE = 'A comment is on the source: m shows it, then select a passage.'

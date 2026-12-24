@@ -32,6 +32,7 @@ import {
   type FilePanel,
   fileMatches,
   fileSelection,
+  SHARE_KEY,
   sentTo,
   showsDiff,
 } from './state.ts'
@@ -321,8 +322,11 @@ export function fileView(panel: FilePanel, ctx: PanelContext): Drawn {
   const saving = edit?.dirty === true
   const drafted = ctx.comments?.total ?? 0
   const sending = drafted > 0 ? `Send ${drafted}` : ''
+  // A task's document is shared from where it is read (`Links.share`).
+  const sharing = ctx.comments?.passages === true
   const buttons =
     (sending ? sending.length + 5 : 0) +
+    (sharing ? 'Share'.length + 5 : 0) +
     'Copy path'.length +
     'Open in editor'.length +
     'Close'.length +
@@ -379,7 +383,9 @@ export function fileView(panel: FilePanel, ctx: PanelContext): Drawn {
                   : ['  click to edit · ctrl+f find · ctrl+g line']
               : stepping > 0
                 ? ['  n/p change · ↑↓ scroll · space a page · e editor', '  n/p change']
-                : ['  ↑↓ scroll · space a page · e editor']
+                : sharing
+                  ? [`  ${SHARE_KEY} shares · ↑↓ scroll · e editor`, '  ↑↓ scroll · e editor']
+                  : ['  ↑↓ scroll · space a page · e editor']
     // Gone round an end is said in the colour a panel says things in, because
     // the press did something other than the one before it did.
     if (fits(where)) foot.text(where, where === span || !sent?.wrapped ? skin.hint : skin.waiting)
@@ -389,6 +395,7 @@ export function fileView(panel: FilePanel, ctx: PanelContext): Drawn {
   foot.right((r) => {
     if (sending) r.button(sending, control('send'), 'go').space()
     if (saving) r.button('Save', control('save'), 'attention').space()
+    if (sharing) r.button('Share', control('share')).space()
     r.button('Copy path', control('copy-path')).space()
     r.button('Open in editor', control('editor'), 'primary').space()
     r.button('Close', control('close')).space()

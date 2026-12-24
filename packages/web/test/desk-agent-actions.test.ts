@@ -48,6 +48,23 @@ const removal: MenuItemIn = {
   },
 }
 
+/** The machine's answer to Share: one link made, read and comment, a week left. */
+const SHARED = {
+  enabled: true,
+  days: 7,
+  comments: true,
+  most: 200,
+  cannot: null,
+  made: { id: '0123456789abcdef', link: `https://m.local/shared#${'a'.repeat(32)}` },
+  shares: [
+    {
+      id: '0123456789abcdef',
+      comments: true,
+      until: new Date(NOW + 7 * 86_400_000).toISOString(),
+    },
+  ],
+}
+
 afterEach(() => vi.unstubAllGlobals())
 
 const key = (node: StillElement, name: string) =>
@@ -83,7 +100,7 @@ function face(items: MenuItemIn[], phone = false) {
     ask: async (method: string, path: string, body: Record<string, unknown>) => {
       if (method === 'POST') {
         sent.push({ path, body })
-        return { status: 200, body: { said: 'done' } }
+        return { status: 200, body: path === '/api/shares' ? SHARED : { said: 'done' } }
       }
       if (path.endsWith('/menu')) return { status: 200, body: { items } }
       if (!path.includes('/work')) return { status: 200, body: {} }
@@ -255,6 +272,43 @@ describe('Away agent actions', () => {
         body: { was: task.rev },
       })
     }
+  })
+
+  it('shares its changes in one press: the link made, copied and drawn in the menu', async () => {
+    const page = face([verb('share', 'Share its changes', { kind: 'page', does: 'share' })])
+    const copied: string[] = []
+    vi.stubGlobal('location', { origin: 'https://m.local' })
+    vi.stubGlobal('navigator', {
+      clipboard: { writeText: async (text: string) => void copied.push(text) },
+    })
+    await page.open(source)
+    await page.menu()
+    await page.pick('Share its changes')
+    // `shares.js` is read on the press: paced by the copy, never by a sleep.
+    await vi.waitFor(async () => {
+      await page.settle()
+      expect(copied).toHaveLength(1)
+    })
+    expect(page.sent).toEqual([
+      {
+        path: '/api/shares',
+        body: {
+          press: 'make',
+          project: 'parcel-api',
+          task: source.id,
+          document: null,
+          changes: true,
+        },
+      },
+    ])
+    expect(copied).toEqual([SHARED.made.link])
+    expect(page.dialog.querySelector('.share-said')?.textContent).toBe('Link copied · 7 days left')
+    expect((page.dialog.querySelector('.share-link') as unknown as { value: string }).value).toBe(
+      SHARED.made.link,
+    )
+    // Put away, the menu goes with it rather than staying open on nothing.
+    page.dialog.querySelector('[aria-label="Put this away"]')?.click()
+    expect(page.dialog).toBeNull()
   })
 
   it('opens from a row with the arrow keys, wraps across sections, and dismisses without acting', async () => {

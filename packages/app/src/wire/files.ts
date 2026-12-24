@@ -89,6 +89,8 @@ export interface FilesDeps {
   copySelection(text: string): Promise<void>
   /** A comment kept, or every comment sent: the comments' own (`wire/comments.ts`). */
   comment(panel: FilePanel | DiffPanel, choice: string): Promise<void>
+  /** Share a task's document: a link made and copied in one press (`Links.share`). */
+  share?(task: string, document: string): Promise<void>
 }
 
 export class Files implements Subject {
@@ -239,6 +241,10 @@ export class Files implements Subject {
           return
         }
         if (choice === 'copy-path') await this.deps.copy(panel.path)
+        if (choice === 'share') {
+          const document = this.documentAt(panel.path)
+          if (document !== null) await this.deps.share?.(document.task, document.name)
+        }
       },
       diff: async (panel, choice) => {
         const path = panel.files[panel.file]

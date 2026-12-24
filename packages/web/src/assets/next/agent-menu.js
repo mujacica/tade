@@ -22,6 +22,7 @@ const STYLE = {
   park: [0, 'pause'],
   queue: [0, 'queue'],
   changes: [1, 'diff'],
+  share: [1, 'send'],
   files: [1, 'file'],
   'copy-branch': [1, 'copy'],
   'copy-link': [1, 'copy'],
@@ -170,6 +171,7 @@ export function agentMenuOf(ctx, on) {
       case 'page':
         // Its dev server, in a tab of its own (`previews.ts`): the Desk stays where it was.
         if (act.does === 'preview') return { ...line, href: previewOf(row.id, act.port), out: true }
+        if (act.does === 'share') return { ...line, pick: () => void sharing(row, label) }
         if (act.does === 'copy-link')
           return { ...line, pick: () => void copyLink(ctx, { kind: 'task', task: row.id }) }
         return act.does === 'copy-branch'
@@ -230,6 +232,15 @@ export function agentMenuOf(ctx, on) {
     body.replaceChildren(...nodes)
     openedFor(row, `Remove ${row.name}?`)
     cancel.focus()
+  }
+
+  /** Share: one press makes a link to its changes and copies it, drawn here (`shares.js`). */
+  async function sharing(row, label) {
+    const made = el('div', { class: 'share-made' })
+    body.replaceChildren(made)
+    openedFor(row, label)
+    const { share } = await import('./shares.js')
+    await share(ctx, { task: row.id, document: null, changes: true }, made)
   }
 
   /** A page that is not over https has no clipboard at all. */

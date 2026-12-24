@@ -146,5 +146,6 @@ const putAway = (holder) =>
     label: 'Put this away',
     does: () => {
       holder.hidden = true
+      holder.closest('dialog')?.close()
     },
   })

@@ -488,6 +488,7 @@ export class App {
       selectedInFile: () => this.mouse.fileSelectionText(),
       copySelection: (text) => copySpanSaying(this.wire, text, (data) => this.terminal.write(data)),
       comment: (panel, choice) => this.comments.submit(panel, choice),
+      share: (task, document) => this.heart.links.share({ task, document, changes: false }),
     })
     this.comments = new Comments(this.wire, {
       shown: () => this.files.shown(),

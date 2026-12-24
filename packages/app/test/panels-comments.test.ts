@@ -1,17 +1,22 @@
+import { stripTerminalSequences } from '@earendil-works/pi-tui'
 import { describe, expect, it } from 'vitest'
 import type { LineComment } from '../src/comments.ts'
 import { parseDiff } from '../src/diff.ts'
 import { type CommentChoice, composeKey, composeOn, nextTo } from '../src/panels/comment.ts'
+import type { PanelContext } from '../src/panels/context.ts'
 import { type DiffPanel, diffPanel } from '../src/panels/diff/state.ts'
 import { inlineRows } from '../src/panels/file/inline.ts'
 import {
   type FilePanel,
   filePanel,
   ON_THE_SOURCE,
+  SHARE_KEY,
   selectedPassage,
 } from '../src/panels/file/state.ts'
+import { fileView } from '../src/panels/file/view.ts'
 import { type PanelInputs, panelClick, panelKey } from '../src/panels.ts'
-import { editFrom } from '../src/viewer.ts'
+import { PLAIN } from '../src/skin.ts'
+import { editFrom, type ViewedFile } from '../src/viewer.ts'
 
 // Writing a comment on a line of a diff, in both panels that draw one: the
 // patch reader and the file viewer with its changes on. What a comment becomes
@@ -276,5 +281,47 @@ describe('a document a task produced, in the file viewer', () => {
       comments: [kept],
     }).panel as FilePanel
     expect(other.asking).toMatchObject({ box: { text: 'SQLite', words: '' } })
+  })
+
+  it('shares itself on l or its Share, and only where it is a task’s document', () => {
+    const share = { submit: true, choice: 'share' }
+    expect(panelKey(doc, SHARE_KEY, SHARE_KEY, given)).toMatchObject(share)
+    expect(panelClick(doc, 'share', given)).toMatchObject(share)
+    // Any other file has nothing to share from here, and typing, l is a letter.
+    const other = { ...given, passages: false }
+    expect(panelKey(doc, SHARE_KEY, SHARE_KEY, other).submit).toBe(false)
+    expect(panelClick(doc, 'share', other).submit).toBe(false)
+    const typing = { ...doc, formatted: false, edit: editFrom(text, 0, 0) }
+    expect(panelKey(typing, SHARE_KEY, SHARE_KEY, given).submit).toBe(false)
+  })
+
+  it('draws its Share in the footer, with the key that presses it, and none on another file', () => {
+    const file: ViewedFile = {
+      path: doc.path,
+      text: text.join('\n'),
+      size: text.join('\n').length,
+      binary: false,
+      truncated: false,
+      language: 'markdown',
+      mtimeMs: 0,
+      error: null,
+    }
+    const footOf = (passages: boolean) => {
+      const ctx = {
+        width: 120,
+        height: 30,
+        skin: PLAIN,
+        pointer: { hover: null, pressed: null },
+        homeDir: '/home/t',
+        diff: null,
+        comments: { here: [], total: 0, ...(passages ? { passages } : {}) },
+        viewing: { file, source: text, text, formatted: text, inline: null },
+      } as unknown as PanelContext
+      const rows = fileView(doc, ctx).rows.map((row) => stripTerminalSequences(row))
+      return rows[rows.length - 2] ?? ''
+    }
+    expect(footOf(true)).toContain('Share')
+    expect(footOf(true)).toContain(`${SHARE_KEY} shares`)
+    expect(footOf(false)).not.toContain('Share')
   })
 })
