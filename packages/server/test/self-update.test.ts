@@ -155,6 +155,18 @@ describe('a server updating itself', () => {
     expect(same.restarted).toEqual([])
   })
 
+  it('says a command that could not even start as a failed update, and restarts nothing', async () => {
+    const w = world({
+      run: async () => {
+        throw new Error('spawn /bin/sh EACCES')
+      },
+    })
+    const { done } = await w.updates.update('u_1')
+    expect(await done).toContain('spawn /bin/sh EACCES')
+    expect(w.restarted).toEqual([])
+    expect((await w.updates.state()).running).toBeNull()
+  })
+
   it('runs nothing where the install says no command, and never one handed in', async () => {
     const w = world({ look: async () => lookAt('0.9.0', { cannot: 'you ran it with npx' }) })
     await expect(w.updates.update('u_1')).rejects.toThrow('you ran it with npx')
