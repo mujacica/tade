@@ -191,6 +191,14 @@ describe('a boxed agent’s work', () => {
     expect(said[0]).not.toContain('hint:')
   })
 
+  it('says so where its box has no branch of its task', async () => {
+    commitInBox('one.txt')
+    runGit(box, 'branch', '-q', '-m', BRANCH, 'tade/renamed')
+    await client.bringBack(TASK)
+    expect(branchIn(repo.root)).toBeNull()
+    expect((await warnings())[0]).toContain(`its box has no branch ${BRANCH}`)
+  })
+
   it('moves the task’s own worktree forward where its branch is checked out there', async () => {
     const worktree = join(tmp('tade-wt-'), 'fix')
     runGit(repo.root, 'worktree', 'add', '-q', '-b', BRANCH, worktree)

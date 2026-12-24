@@ -3301,7 +3301,8 @@ export class Workbench {
     const listed = await git(where, ['ls-remote', '--', from, ref], BRING_MS)
     if (!listed.ok) return left(said(listed) || 'git could not read it')
     const tip = listed.stdout.trim().split(/\s/)[0] ?? ''
-    if (!tip) return null
+    // Its agent deleted or renamed it: whatever it did is still in its box, and that is said.
+    if (!tip) return left(`its box has no branch ${branch}`)
     const fetched = await git(
       where,
       [
