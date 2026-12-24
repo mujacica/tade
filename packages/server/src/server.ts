@@ -162,7 +162,9 @@ export function awayListener(req: IncomingMessage): 'loopback' | 'public' {
  * The away view's old addresses (`/pair`, `/next`, `/draw`) are Away's again.
  */
 export function awayAt(path: string): boolean {
-  if (path === '/' || path === '/sw.js' || path === '/pair' || path === '/next') return true
+  // Not `/pair`: a server's Away has one way in, its own login (`desk.js`'s
+  // sign-in page, which hands the page its cookie), never a pairing code.
+  if (path === '/' || path === '/sw.js' || path === '/next') return true
   if (path === '/draw' || path === '/draw/') return true
   if (path.startsWith('/assets/')) return true
   return path.startsWith('/api/') && !path.startsWith(API_PREFIX)
@@ -1422,6 +1424,8 @@ export class Server {
       origin: link.originNow,
       link: () => link,
       clock,
+      // Away at this address, while a Tade serves it: its sign-in is the desk's `/pair`.
+      away: () => this.aways.size > 0,
       // The person's rail: this server, then their own linked local Tades (R2).
       places: (user) => this.placesFor(user),
       // A browser's passkey login lasts the server's `passkey_hours`, read as the file says now.

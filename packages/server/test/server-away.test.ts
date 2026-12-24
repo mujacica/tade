@@ -30,19 +30,13 @@ const base = (one: Server) => one.linked?.originNow ?? ''
 
 describe('Away’s paths on a server', () => {
   it('are its page, files and its own api — never the server’s api, the desk’s or its old pages', () => {
-    for (const path of [
-      '/',
-      '/sw.js',
-      '/pair',
-      '/next',
-      '/draw/',
-      '/assets/next/boot.js',
-      '/api/snapshot',
-    ])
+    for (const path of ['/', '/sw.js', '/next', '/draw/', '/assets/next/boot.js', '/api/snapshot'])
       expect(awayAt(path), path).toBe(true)
     for (const path of [
       '/api/v1/tasks',
       '/v1/me',
+      // The server's own sign-in: one way in.
+      '/pair',
       '/desk/desk.js',
       '/setup',
       '/people',
@@ -180,5 +174,46 @@ describe('the door a server hands its Away', () => {
     })
     await fetch(`${base(one)}/api/snapshot`, { headers: { cookie: `tade_session=${token}` } })
     expect(whose).toEqual(['owner'])
+  })
+})
+
+describe('the server’s own screens, asked by Away’s page', () => {
+  async function owned(one: Server) {
+    const device = await one.linked!.enrol(one.owner, {
+      key: makeDeviceKey().publicKey,
+      label: 'Amir’s laptop browser',
+      kind: 'local',
+    })
+    return one.linked!.sessionFor(device.id).token
+  }
+
+  it('take the session in Away’s cookie from this origin’s own page alone', async () => {
+    const one = await opened()
+    const token = await owned(one)
+    const cookie = `tade_session=${token}`
+    const me = (headers: Record<string, string>) => fetch(`${base(one)}/v1/me`, { headers })
+    expect((await me({ cookie, 'sec-fetch-site': 'same-origin' })).status).toBe(200)
+    // Another site's page, or one that says nothing of where it is, spends none of it.
+    expect((await me({ cookie, 'sec-fetch-site': 'cross-site' })).status).toBe(401)
+    expect((await me({ cookie })).status).toBe(401)
+  })
+
+  it('refuse a press carrying the cookie from another origin', async () => {
+    const one = await opened()
+    const token = await owned(one)
+    const press = (origin: string) =>
+      fetch(`${base(one)}/v1/proposals/answer`, {
+        method: 'POST',
+        headers: {
+          cookie: `tade_session=${token}`,
+          'sec-fetch-site': 'same-origin',
+          'content-type': 'application/json',
+          origin,
+        },
+        body: JSON.stringify({ id: 'p-1', yes: true }),
+      })
+    expect((await press('https://evil.example')).status).toBe(401)
+    // Its own origin is signed in, and the server answers the press itself.
+    expect((await press(base(one))).status).not.toBe(401)
   })
 })

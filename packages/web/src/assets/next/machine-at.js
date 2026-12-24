@@ -1,12 +1,7 @@
-// Where each machine on the rail was last left on this device — its project,
-// its agent, the Work screen open — as an address (`place.js`), so choosing a
-// machine again lands where you were on it. **Choosing another never clears
-// the one you left** (asked for on 23 Dec: laptop, server, laptop, server,
-// each with its agent still open). Kept per device, as `agents-at.js` keeps
-// this machine's agents, and after a reload too.
-//
-// Pure but for `localStorage`, which a private window may refuse: then it is
-// kept for this page alone.
+// Where each machine on the rail was last left on this device, as an address
+// (`place.js`): choosing another never clears the one you left (23 Dec;
+// `desk-machine-at.test.ts`). A private window that refuses `localStorage`
+// keeps it for this page alone.
 
 import { emptyStore } from '../store.js'
 import { DESK, HOME, pathOf, placeOf } from './place.js'

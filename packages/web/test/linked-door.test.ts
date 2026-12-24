@@ -228,11 +228,10 @@ describe('the door a Tade Server’s own login comes in by', () => {
     expect((await ask(one, '/api/snapshot', { headers: { cookie } })).status).toBe(401)
   })
 
-  it('leaves a paired phone’s own cookie as it was', async () => {
+  it('has one way in, the server’s login: no pairing page and no pairing route', async () => {
     const { one } = await served()
     const phone = await pair(one)
-    expect((await ask(one, '/api/snapshot', { headers: { cookie: phone.cookie } })).status).toBe(
-      200,
-    )
+    expect(phone.answer.status).toBe(404)
+    expect((await ask(one, '/pair', { headers: { 'sec-fetch-site': 'none' } })).status).toBe(404)
   })
 })

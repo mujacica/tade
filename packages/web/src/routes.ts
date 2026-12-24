@@ -700,7 +700,9 @@ export const LINKED: readonly Route[] = [
 
 export function routesFor(surface: Surface, linked = false): readonly Route[] {
   return [
-    ...ROUTES,
+    // **A server's Away has one way in, the server's own login**: no pairing
+    // page and no pairing route, so no code minted anywhere opens it.
+    ...(linked ? ROUTES.filter((one) => one.name !== 'pair' && one.name !== 'pair page') : ROUTES),
     ...(linked ? LINKED : []),
     ...(surface.acting ? [...ACTS, ...SHELL] : []),
     ...(surface.talking ? ASKS : []),
