@@ -47,6 +47,7 @@ import { AUDIT_KINDS, AUDITED, type Audited, type AuditKind, audited } from './a
 import { CONVERSATION_TYPES, Conversations } from './conversations.ts'
 import { Desk } from './desk.ts'
 import type { HeldInbox } from './desk-intake.ts'
+import { ShareDoor } from './desk-shares.ts'
 import { taskOnDesk } from './desk-tasks.ts'
 import { canonicalText, Environments } from './environments.ts'
 import { blankedFor, eraseFiles, exportFiles, readBundle } from './erasure.ts'
@@ -81,6 +82,7 @@ import { finishedBefore, sweepTranscripts } from './retention.ts'
 import { type SaidAsked, ServerSaid } from './said.ts'
 import type { HeldSettings } from './settings.ts'
 import type { SetupOptions } from './setup.ts'
+import { SharePicks } from './share-picks.ts'
 import { shownRoute } from './shown.ts'
 import { localNode, SignIns } from './sign-in.ts'
 import { listen, type Parked, type Queued } from './socket.ts'
@@ -1320,6 +1322,21 @@ export class Server {
       // read it as they would off a socket (`Surfaces.delivered`).
       delivered: (source, raw) => this.surfaces.delivered(source, raw.toString('utf8')),
     })
+    // Shares (roam P6's server half): a linked laptop's links opened at this
+    // server's address, and one handed to a person here by picking them.
+    const shares = new ShareDoor({
+      hub: () => this.hub,
+      picks: new SharePicks({ home: this.home, clock, warn: tell }),
+      signedIn: (req) => {
+        const token = /^Bearer ([A-Za-z0-9_-]{32,128})$/.exec(req.headers.authorization ?? '')?.[1]
+        const user = token ? (this.link?.sessionOf(token)?.device.user ?? null) : null
+        return user !== null && this.team.user(user) !== null ? user : null
+      },
+      devicesOf: (user) => this.link?.devicesOf(user) ?? [],
+      people: () => this.team.active(),
+      origin: () => this.link?.originNow ?? '',
+      clock,
+    })
     // The API and the MCP server (design §6.1, §14.2): a device's session acts
     // as its person, through the very verbs, conversations and reads the desk uses.
     const api = new Api({
@@ -1400,6 +1417,7 @@ export class Server {
           })
         )
           return true
+        if (await shares.route(req, res, url)) return true
         if (await api.route(req, res, url)) return true
         return desk ? desk.route(req, res, url) : false
       },

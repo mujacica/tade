@@ -3,12 +3,18 @@ import { dirname, join } from 'node:path'
 import type { MachineSaid } from '@tade/protocol/machines'
 import {
   NotRelayed,
+  PLACE_SHARE_DAYS_MOST,
+  PLACE_SHARES_MOST,
   PlaceReport,
   type PlaceSession,
+  PlaceShare,
   READ_MS,
   READS,
   RELAY_MS,
+  type Readed,
   type Relayed,
+  SHARE_MS,
+  type ShareAsk,
   VIEW_MS,
 } from '@tade/protocol/place'
 import type { Device } from '@tade/protocol/serve'
@@ -67,6 +73,16 @@ import { VERBS } from '@tade/web/verbs'
 // (`READS`) with its route's query, answered with the JSON that route answers
 // a paired phone there — an agent's own work, so the desk draws it with the
 // away view's own work view — passed on as it came, never parsed here.
+//
+// **And what it shares is kept here** (`shares`): each laptop's live shares,
+// put up whole, kept in `places.json` beside its report so a link at this
+// server's address names something while the laptop sleeps — what it opens
+// and its token's digest, never the token. **Held to the window's own rules
+// again**, whatever a laptop says: none past `PLACE_SHARE_DAYS_MOST` days from
+// when it was made, none expired, and no more than `PLACE_SHARES_MOST` live
+// for one person across their laptops, the newest kept (`sharesPut`). A
+// reader's read of one goes down to that laptop alone (`readShare`), which
+// answers it by its own reader's door for that share and nothing else.
 
 /** Where each local Tade's newest report is kept, past its link and the server's restarts. */
 export const placesPath = (home: string) => join(home, 'places.json')
@@ -81,15 +97,38 @@ interface Held {
   report: PlaceReport | null
   /** When it last reported, or linked as a place where it never has; null before either. */
   asOf: number | null
+  /** What it shares, as it last put the list up and held to this server's rules; none before. */
+  shares: KeptShare[]
 }
 
-/** What is kept on disk of each: its newest report, and when it came. */
+/** One of a laptop's shares as this server keeps it: its times read, its end held to the most. */
+export interface KeptShare extends PlaceShare {
+  /** When it was made, and when it opens nothing any more, in this server's clock. */
+  made: number
+  ends: number
+}
+
+/** What is kept on disk of each: its newest report, and when it came, and what it shares. */
 interface Kept {
   user: string
   label: string
-  report: PlaceReport
+  report: PlaceReport | null
   asOf: number
+  shares?: PlaceShare[]
 }
+
+/** A laptop's share, with where it lives and whose it is: what a reader's door opens. */
+export interface ShareThere {
+  device: string
+  user: string
+  /** The laptop's own name, as its tile says it. */
+  name: string
+  /** Whether the laptop is linked now, so a read of the share can be answered. */
+  live: boolean
+  share: KeptShare
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000
 
 /** Every verb the away view's table has: what the server's own tile may be asked, through its own acts. */
 const HERE_VERBS: readonly string[] = VERBS.map((verb) => verb.name)
@@ -113,6 +152,8 @@ export class Hub {
   private readonly clock: () => number
   private readonly tell: (said: string) => void
   private readonly held = new Map<string, Held>()
+  /** The laptops that have put their shares up at least once: an empty list from one is none, not nothing said. */
+  private readonly putShares = new Set<string>()
   /** Moves whenever anything a tile is drawn from does, so a source rebuilds only then. */
   private version = 0
   private writing: Promise<void> = Promise.resolve()
@@ -138,17 +179,28 @@ export class Hub {
       try {
         const kept = JSON.parse(text) as Record<string, Partial<Kept>>
         for (const [device, one] of Object.entries(kept)) {
-          const report = PlaceReport.safeParse(one.report)
-          if (!report.success || typeof one.user !== 'string' || typeof one.asOf !== 'number')
+          const report = one.report === null ? null : PlaceReport.safeParse(one.report)
+          if (
+            (report !== null && !report.success) ||
+            typeof one.user !== 'string' ||
+            typeof one.asOf !== 'number'
+          )
             continue
+          const shares = (Array.isArray(one.shares) ? one.shares : []).flatMap((share) => {
+            const read = PlaceShare.safeParse(share)
+            return read.success ? [read.data] : []
+          })
           hub.held.set(device, {
             device,
             user: one.user,
-            label: typeof one.label === 'string' ? one.label : report.data.name,
+            label:
+              typeof one.label === 'string' ? one.label : (report?.data?.name ?? 'a linked Tade'),
             session: null,
-            report: report.data,
+            report: report?.data ?? null,
             asOf: one.asOf,
+            shares: hub.heldToRules(shares),
           })
+          if (shares.length > 0) hub.putShares.add(device)
         }
       } catch (cause) {
         hub.tell(`the places this server last heard from could not be read: ${String(cause)}`)
@@ -167,6 +219,7 @@ export class Hub {
       session: null,
       report: null,
       asOf: null,
+      shares: [],
     }
     one.session = session
     one.label = place.name
@@ -189,6 +242,7 @@ export class Hub {
       session: null,
       report: null,
       asOf: null,
+      shares: [],
     }
     one.report = report
     one.asOf = this.clock()
@@ -197,8 +251,152 @@ export class Hub {
     this.keep()
   }
 
+  /**
+   * What one shares now, whole: kept past its link, held to this server's
+   * rules (`heldToRules`) and to the most one person may have live across
+   * their laptops, the newest kept and what was left out said.
+   */
+  sharesPut(
+    place: { device: string; name: string; user: string },
+    shares: readonly PlaceShare[],
+  ): void {
+    const one = this.held.get(place.device) ?? {
+      device: place.device,
+      user: place.user,
+      label: place.name,
+      session: null,
+      report: null,
+      asOf: this.clock(),
+      shares: [],
+    }
+    const others = [...this.held.values()]
+      .filter((other) => other.user === place.user && other.device !== place.device)
+      .reduce((count, other) => count + this.liveOf(other).length, 0)
+    const ruled = this.heldToRules(shares)
+    const room = Math.max(0, PLACE_SHARES_MOST - others)
+    const kept = [...ruled].sort((a, b) => b.made - a.made).slice(0, room)
+    if (kept.length < ruled.length)
+      this.tell(
+        `${place.name} shares ${ruled.length} things and only ${room} more may be kept for its person here (${PLACE_SHARES_MOST} at the most): the oldest ${ruled.length - kept.length} open nothing through this server`,
+      )
+    one.shares = ruled.filter((share) => kept.includes(share))
+    this.putShares.add(place.device)
+    one.asOf ??= this.clock()
+    this.held.set(place.device, one)
+    this.version++
+    this.keep()
+  }
+
+  /**
+   * A laptop's shares as this server keeps them: each one's times read, its
+   * end never past `PLACE_SHARE_DAYS_MOST` days from when it was made nor
+   * further ahead than that from now, and none already over. A time that is
+   * not one opens nothing.
+   */
+  heldToRules(shares: readonly PlaceShare[]): KeptShare[] {
+    const now = this.clock()
+    const out: KeptShare[] = []
+    const seen = new Set<string>()
+    for (const share of shares.slice(0, PLACE_SHARES_MOST)) {
+      const made = Date.parse(share.at)
+      const until = Date.parse(share.until)
+      if (Number.isNaN(made) || Number.isNaN(until) || seen.has(share.id)) continue
+      const most = PLACE_SHARE_DAYS_MOST * DAY_MS
+      const ends = Math.min(until, made + most, now + most)
+      if (ends <= now) continue
+      seen.add(share.id)
+      out.push({ ...share, made, ends })
+    }
+    return out
+  }
+
+  /** One laptop's shares that still open something now. */
+  private liveOf(one: Held): KeptShare[] {
+    const now = this.clock()
+    return one.shares.filter((share) => share.ends > now)
+  }
+
+  /**
+   * One person's laptops' live shares, newest first: only their own, only a
+   * local Tade, and never one revoked (`known`, as the link server holds them).
+   */
+  sharesOf(user: string, known: readonly Device[]): ShareThere[] {
+    const out: ShareThere[] = []
+    for (const device of known) {
+      const one = this.held.get(device.id)
+      if (one === undefined || one.user !== user || device.revoked || device.kind !== 'local')
+        continue
+      for (const share of this.liveOf(one)) out.push(this.there(one, share))
+    }
+    return out.sort((a, b) => b.share.made - a.share.made)
+  }
+
+  /**
+   * The live share a link's token digest opens, wherever it lives, or null:
+   * expired, revoked at its laptop, or its laptop revoked here are all nothing.
+   * `devicesOf` says what the link server holds of a person's devices now.
+   */
+  shareByDigest(digest: string, devicesOf: (user: string) => readonly Device[]): ShareThere | null {
+    for (const one of this.held.values()) {
+      if (!linkedNow(one, devicesOf)) continue
+      const share = this.liveOf(one).find((each) => each.digest === digest)
+      if (share !== undefined) return this.there(one, share)
+    }
+    return null
+  }
+
+  /** One live share of one laptop's by its id, or null. */
+  shareOf(
+    deviceId: string,
+    id: string,
+    devicesOf: (user: string) => readonly Device[],
+  ): ShareThere | null {
+    const one = this.held.get(deviceId)
+    if (one === undefined || !linkedNow(one, devicesOf)) return null
+    const share = this.liveOf(one).find((each) => each.id === id)
+    return share === undefined ? null : this.there(one, share)
+  }
+
+  /**
+   * A reader's read of one share, relayed down to the laptop it lives on:
+   * that laptop's answer for the share alone, or why not in words. `by` is
+   * `link` or the person it was shared with. Nothing is kept here.
+   */
+  async readShare(there: ShareThere, ask: Omit<ShareAsk, 'share'>, by: string): Promise<Readed> {
+    const session = this.held.get(there.device)?.session ?? null
+    if (session === null)
+      return { body: null, refused: `${there.name} is not linked right now: try again later` }
+    const share = session.share
+    if (share === undefined)
+      return { body: null, refused: `${there.name} runs an older Tade, which shares nothing here` }
+    try {
+      return await share({ ...ask, share: there.share.id }, by, SHARE_MS)
+    } catch (cause) {
+      return { body: null, refused: cause instanceof Error ? cause.message : String(cause) }
+    }
+  }
+
+  private there(one: Held, share: KeptShare): ShareThere {
+    return {
+      device: one.device,
+      user: one.user,
+      name: one.report?.name ?? one.label,
+      live: one.session !== null,
+      share,
+    }
+  }
+
+  /** What a local Tade last put up of its shares, as kept here; undefined where it never has. */
+  sharesKept(device: string): readonly PlaceShare[] | undefined {
+    const one = this.held.get(device)
+    if (one === undefined || (one.shares.length === 0 && !this.putShares.has(device)))
+      return undefined
+    return one.shares.map(({ made: _made, ends: _ends, ...share }) => share)
+  }
+
   /** A device gone — revoked, or given up — is no place any more, here or on disk. */
   forget(device: string): void {
+    this.putShares.delete(device)
     if (!this.held.delete(device)) return
     this.version++
     this.keep()
@@ -253,8 +451,16 @@ export class Hub {
   private keep(): void {
     const kept: Record<string, Kept> = {}
     for (const one of this.held.values())
-      if (one.report !== null && one.asOf !== null)
-        kept[one.device] = { user: one.user, label: one.label, report: one.report, asOf: one.asOf }
+      if ((one.report !== null || one.shares.length > 0) && one.asOf !== null)
+        kept[one.device] = {
+          user: one.user,
+          label: one.label,
+          report: one.report,
+          asOf: one.asOf,
+          ...(one.shares.length === 0
+            ? {}
+            : { shares: one.shares.map(({ made: _made, ends: _ends, ...share }) => share) }),
+        }
     const path = placesPath(this.home)
     const text = `${JSON.stringify(kept)}\n`
     this.writing = this.writing
@@ -542,6 +748,12 @@ async function answered(name: string, ask: () => Promise<Relayed>): Promise<Plac
     if (cause instanceof NotRelayed) return { kind: 'not', said }
     return { kind: 'unsure', said }
   }
+}
+
+/** Whether a held laptop is still its person's linked local Tade, never revoked. */
+function linkedNow(one: Held, devicesOf: (user: string) => readonly Device[]): boolean {
+  const device = devicesOf(one.user).find((each) => each.id === one.device)
+  return device !== undefined && !device.revoked && device.kind === 'local'
 }
 
 function sameDevices(a: readonly Device[], b: readonly Device[]): boolean {

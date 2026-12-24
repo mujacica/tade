@@ -346,6 +346,19 @@ export class Away implements Subject {
       agent: (server, by, task, seen) => this.relayedLook(server, by, task, seen),
       // Read when asked, never kept: the half a paired phone's page reads work with.
       work: () => this.workHalf().work,
+      // This machine's shares, kept on the server too, and the halves its reader's door reads with.
+      ...(this.deps.sharing === undefined || this.wire.opts.client.scope !== null
+        ? {}
+        : {
+            sharing: () =>
+              this.deps.sharing === undefined
+                ? null
+                : {
+                    sharing: this.deps.sharing,
+                    documents: this.documentsHalf().documents,
+                    trees: this.treesHalf().trees,
+                  },
+          }),
       log: this.log,
       epoch: this.offEpoch,
       now: () => this.wire.now(),

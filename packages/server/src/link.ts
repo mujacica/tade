@@ -16,7 +16,7 @@ import type {
   ToolCall,
 } from '@tade/protocol/node'
 import type { PeekAsk, PeekNow } from '@tade/protocol/peek'
-import type { PlaceReport, PlaceSession, ReadAsk } from '@tade/protocol/place'
+import type { PlaceReport, PlaceSession, PlaceShare, ReadAsk } from '@tade/protocol/place'
 import type {
   Asker,
   BackendCapabilities,
@@ -223,6 +223,8 @@ export class ServerBackend implements LinkBackend {
       views: this.opts.hub !== undefined,
       // And a read of a laptop's own halves, its agents' work, wherever the rail is.
       reads: this.opts.hub !== undefined,
+      // And a laptop's shares are kept, and a reader's read of one goes down, wherever the rail is.
+      shares: this.opts.hub !== undefined,
       why: terminal ? {} : { terminal: nodes ? NO_NODE : NO_LANES },
     }
   }
@@ -259,6 +261,14 @@ export class ServerBackend implements LinkBackend {
   /** What such a Tade said of itself, kept as its tile (`Hub.reported`). */
   placeReported(place: { device: string; name: string; user: string }, report: PlaceReport): void {
     this.opts.hub?.reported(place, report)
+  }
+
+  /** What such a Tade shares now, whole, kept here and held to the server's rules (`Hub.sharesPut`). */
+  placeShares(
+    place: { device: string; name: string; user: string },
+    shares: readonly PlaceShare[],
+  ): void {
+    this.opts.hub?.sharesPut(place, shares)
   }
 
   noted?: LinkBackend['noted']

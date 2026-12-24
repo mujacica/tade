@@ -5,7 +5,7 @@ import type { LentTool, LentUse, LentUsed } from './lent.ts'
 import type { MachineSaid } from './machines.ts'
 import type { Called, FeedBatch, FeedTaken, LaneDoing, ToolCall } from './node.ts'
 import type { PeekAsk, PeekNow } from './peek.ts'
-import type { PlaceReport, PlaceSession, ReadAsk, Readed, Viewed } from './place.ts'
+import type { PlaceReport, PlaceSession, PlaceShare, ReadAsk, Readed, Viewed } from './place.ts'
 import {
   type Asker,
   type DeviceLine,
@@ -55,6 +55,7 @@ export class ScriptedBackend implements LinkBackend {
     tells: true,
     views: true,
     reads: true,
+    shares: true,
     why: {},
   }
   /** Where each project stands past its tasks, as a test sets it: what `look` answers. */
@@ -86,6 +87,8 @@ export class ScriptedBackend implements LinkBackend {
   private readonly placeUsers = new Map<string, string>()
   /** What each place reported of itself last, by device, past its link. */
   readonly placeReports = new Map<string, PlaceReport>()
+  /** What each place shares, as it last put the whole list up, by device, past its link. */
+  readonly placeShareLists = new Map<string, readonly PlaceShare[]>()
   private epochId = randomBytes(6).toString('hex')
   private readonly lines: Item[] = []
   private readonly deviceLines: DeviceLine[] = []
@@ -435,6 +438,11 @@ export class ScriptedBackend implements LinkBackend {
   /** What a place said of itself last, kept past its link: what its tile is drawn from. */
   placeReported(place: { device: string }, report: PlaceReport): void {
     this.placeReports.set(place.device, report)
+  }
+
+  /** What a place shares, whole, kept past its link: the plainest keeping, as it came. */
+  placeShares(place: { device: string }, shares: readonly PlaceShare[]): void {
+    this.placeShareLists.set(place.device, [...shares])
   }
 
   /**

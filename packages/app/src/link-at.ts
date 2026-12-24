@@ -16,6 +16,10 @@ export interface LinkServer {
   name: string
   url?: string
   device?: string
+  /** Whether it keeps this machine's shares (its welcome said `shares`). */
+  keepsShares?: boolean
+  /** How its link stands now: `live` while it is up. */
+  link?: string
 }
 
 /** Where links to this machine's work go. */
@@ -37,6 +41,20 @@ export function linkAtOf(servers: readonly LinkServer[], away: string | null): L
   if (server?.url !== undefined)
     return { base: server.url, machine: server.device ?? null, server: server.name }
   return away === null || away === '' ? null : { base: away, machine: null, server: null }
+}
+
+/**
+ * Where a share link made here opens (the server half of shares): **the first
+ * linked Tade Server with an address that keeps this machine's shares and is
+ * linked now**, since it holds them and answers from anywhere; null where none
+ * is, and the link opens at this machine's own away view as it always did.
+ */
+export function shareAtOf(servers: readonly LinkServer[]): string | null {
+  const server = servers.find(
+    (one) =>
+      one.url !== undefined && one.url !== '' && one.keepsShares === true && one.link === 'live',
+  )
+  return server?.url === undefined ? null : new URL(server.url).origin
 }
 
 /** The link to something on this machine, or null where nothing would answer one. */

@@ -143,7 +143,8 @@ export interface SharedAt {
   documents: WebDocuments | undefined
   trees: WebTrees | undefined
   query: URLSearchParams
-  req: IncomingMessage
+  /** The request, which only a comment reads a body from; none for a read relayed from a server. */
+  req?: IncomingMessage
   /** A reader commented: said to the window, which draws its Inbox again. */
   commented: (share: Share, comment: GuestComment) => void
 }
@@ -206,18 +207,112 @@ export async function carryShared(
     }
     case 'shared comment': {
       if (!share.comments) return { refusal: refuse('locked') }
+      if (at.req === undefined) return { refusal: refuse('malformed') }
       const got = await readBody(at.req)
       if (!got.read) return { refusal: got.refusal }
-      const body = GuestCommentBody.safeParse(got.body)
-      if (!body.success) return { refusal: refuse('malformed') }
-      const comment = await at.store.comment(share.id, body.data)
-      if (comment === null) return { refusal: refuse('slow_down', { after: 60 }) }
-      at.commented(share, comment)
-      return { body: { kept: true } }
+      return keepComment(share, got.body, at)
     }
     default:
       return { refusal: refuse('no_such') }
   }
+}
+
+/** A reader's comment, kept for the person: their words as material, or why not. */
+async function keepComment(
+  share: Share,
+  given: unknown,
+  at: Pick<SharedAt, 'store' | 'commented'>,
+): Promise<{ body: object } | { refusal: Refusal }> {
+  if (!share.comments) return { refusal: refuse('locked') }
+  const body = GuestCommentBody.safeParse(given)
+  if (!body.success) return { refusal: refuse('malformed') }
+  const comment = await at.store.comment(share.id, body.data)
+  if (comment === null) return { refusal: refuse('slow_down', { after: 60 }) }
+  at.commented(share, comment)
+  return { body: { kept: true } }
+}
+
+/**
+ * What a Tade Server asks of one of this machine's shares for a reader there
+ * (`@tade/protocol`'s `ShareAsk`, the server half of shares): which share by
+ * its id, one of the reader's door's own routes by name, its query, and what
+ * a reader said where it is a comment.
+ */
+export interface SharedThereAsk {
+  share: string
+  name: 'shared document' | 'shared changes' | 'shared diff' | 'shared comment'
+  query: string
+  comment: { name: string; passage: string; words: string } | null
+}
+
+/**
+ * One live share as this machine puts it on a linked Tade Server
+ * (`@tade/protocol`'s `PlaceShare`): what it opens, whether its readers may
+ * comment, how long it lasts and its token's digest — never the token, which
+ * never leaves this machine — and nothing of who made it or what waits.
+ */
+export interface SharePut {
+  id: string
+  digest: string
+  task: string
+  document: string | null
+  changes: boolean
+  comments: boolean
+  at: string
+  until: string
+}
+
+/** The live shares as a linked server is told them, oldest first; none with shares off. */
+export function sharesPut(sharing: Pick<WebSharing, 'store' | 'standing'>): SharePut[] {
+  if (!sharing.standing().enabled) return []
+  return sharing.store.live().map((share) => ({
+    id: share.id,
+    digest: share.digest,
+    task: share.what.task,
+    document: share.what.document,
+    changes: share.what.changes,
+    comments: share.comments,
+    at: new Date(share.at).toISOString(),
+    until: new Date(share.until).toISOString(),
+  }))
+}
+
+/** What a reader at a server is answered: the reader's door's JSON, or its refusal's word. */
+export interface SharedThere {
+  body: string | null
+  /** `no_such`, `locked`, `slow_down` or `malformed` where the door refused; words where it could not answer. */
+  refused: string | null
+}
+
+/**
+ * A reader's read of one share relayed down by a linked Tade Server,
+ * answered by **this same door, for that share alone**: the share is looked
+ * up here by its id and must be live with shares on, exactly as a token is at
+ * this machine's own door — the server's copy is never believed — and the
+ * read is one of the door's own routes, so nothing it reaches names a task, a
+ * document or a path the share does not. Cut to `most` bytes, or refused.
+ */
+export async function carrySharedThere(
+  ask: SharedThereAsk,
+  at: Omit<SharedAt, 'share' | 'query' | 'req'> & { enabled: boolean },
+  most: number,
+): Promise<SharedThere> {
+  await at.store.open()
+  const share = at.enabled ? at.store.byId(ask.share) : null
+  if (share === null) return { body: null, refused: 'no_such' }
+  const answered =
+    ask.name === 'shared comment'
+      ? await keepComment(share, ask.comment, at)
+      : await carryShared(ask.name, {
+          ...at,
+          share,
+          query: new URLSearchParams(ask.query),
+        })
+  if ('refusal' in answered) return { body: null, refused: answered.refusal.error }
+  const body = JSON.stringify(answered.body)
+  if (new TextEncoder().encode(JSON.stringify(body)).length > most)
+    return { body: null, refused: 'that answer is too long to carry; ask for less of it' }
+  return { body, refused: null }
 }
 
 /** Whether a path is one the shared task's own change lists, as it is now. */
@@ -312,6 +407,12 @@ export interface WebSharing {
   shareable(what: ShareWhat): Promise<string | null>
   /** These comments sent to the task's agent as one message; why not, or null once said. */
   send(share: Share, comments: readonly GuestComment[], device: string): Promise<string | null>
+  /**
+   * Where a new link opens when a linked Tade Server keeps this machine's
+   * shares (the server half): that server's address, so the link opens from
+   * anywhere while this machine is linked; null, or absent, where none does.
+   */
+  at?(): string | null
 }
 
 const CANNOT = {

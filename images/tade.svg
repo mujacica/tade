@@ -61,6 +61,7 @@
     <button type="button" class="nav-row" data-view="grants" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-key"/></svg>Grants</button>
     <button type="button" class="nav-row" data-view="nodes" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-box"/></svg>Boxes &amp; nodes<span class="n fail" data-count="nodes"></span></button>
     <button type="button" class="nav-row" data-view="records" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-shield"/></svg>Records</button>
+    <button type="button" class="nav-row" data-view="shared" hidden="" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-ext"/></svg>Shared<span class="n" data-count="shared"></span></button>
     <button type="button" class="nav-row" data-view="me" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-pass"/></svg>You</button>
   </nav>
   <div class="side-foot"><span id="state" class="state is-open">linked</span></div>
@@ -88,6 +89,7 @@
       <button type="submit" value="grants" data-more="grants" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-key"/></svg>Grants</button>
       <button type="submit" value="nodes" data-more="nodes" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-box"/></svg>Boxes &amp; nodes</button>
       <button type="submit" value="records" data-more="records" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-shield"/></svg>Records</button>
+      <button type="submit" value="shared" data-more="shared" hidden="" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-ext"/></svg>Shared</button>
       <button type="submit" value="me" data-more="me" aria-current="false"><svg xmlns="http://www.w3.org/2000/svg" class="i" aria-hidden="true"><use href="#i-pass"/></svg>You</button>
     </div>
   </form>

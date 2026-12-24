@@ -127,6 +127,23 @@ describe('Share and Revoke in the window', () => {
     })
   })
 
+  it('makes the link at the linked Tade Server that keeps this machine’s shares, away view or not', async () => {
+    written('plan.md')
+    const store = shareStoreFor({ home, now: () => NOW })
+    const half = sharingFor(store, {
+      home,
+      config: () => config,
+      events: () => lines,
+      known: (task) => task === TASK,
+      steering: () => ({ how: 'now', why: '' }),
+      steer: async () => {},
+      at: () => 'https://tade.example.com',
+    })
+    const made = await shareHere(half, what, null)
+    if ('cannot' in made) throw new Error(made.cannot)
+    expect(made.link).toMatch(/^https:\/\/tade\.example\.com\/s#[A-Za-z0-9_-]{32}$/)
+  })
+
   it('makes a link at the away view’s own origin, says how long it lasts, and revokes it', async () => {
     written('plan.md')
     const half = sharing()

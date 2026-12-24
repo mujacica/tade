@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { linkAtOf, linkHere, linkThere } from '../src/link-at.ts'
+import { linkAtOf, linkHere, linkThere, shareAtOf } from '../src/link-at.ts'
 import { searchKey, searchPanel } from '../src/panels/search/state.ts'
 import { LINK_CHOICE, type SearchEntry } from '../src/search.ts'
 
@@ -23,6 +23,17 @@ describe('where a link handed out here goes', () => {
     expect(linkHere(at, task)).toBe('https://studio.tail.ts.net/t/tade/fix')
     expect(linkAtOf([], null)).toBeNull()
     expect(linkHere(null, task)).toBeNull()
+  })
+
+  it('is, for a share, the first linked Server that keeps this machine’s shares and is up now', () => {
+    expect(shareAtOf(servers)).toBeNull()
+    const keeping = [
+      { name: 'down', url: 'https://down.example.com', keepsShares: true, link: 'down' },
+      { name: 'older', url: 'https://older.example.com', keepsShares: false, link: 'live' },
+      { name: 'ipax', url: 'https://tade.example.com/desk', keepsShares: true, link: 'live' },
+    ]
+    expect(shareAtOf(keeping)).toBe('https://tade.example.com')
+    expect(shareAtOf(keeping.slice(0, 2))).toBeNull()
   })
 
   it('is a Server’s own address for its own work, with no machine named', () => {

@@ -2,6 +2,7 @@ import type { AgentMark, QueueState, TadeEvent } from '@tade/core'
 import { agentStarted, printable, printableLines, refusalOf, refusedReason } from '@tade/core/pure'
 import type { PlaceReadAsk } from '@tade/web/places'
 import type { HereReport } from '@tade/web/reported'
+import type { SharedThereAsk, SharePut } from '@tade/web/shared'
 import type { HereView } from '@tade/web/viewed'
 import type { FileEntry } from './files.ts'
 import type { Change, NoteShown } from './frame.ts'
@@ -79,6 +80,11 @@ export interface ServerHeld {
   name: string
   /** Where it is, as it was linked: its desk's address. Absent where that is not known. */
   url?: string
+  /**
+   * Whether it keeps this machine's shares (its welcome said `shares`), so a
+   * link made here opens at its address. Absent where that is not known.
+   */
+  keepsShares?: boolean
   /**
    * This machine's device there: the id its desk names this machine by on
    * its rail (`?m=`), so a link to work here handed out at its address
@@ -351,6 +357,21 @@ export interface PlaceOffer {
    * a frame, or why there is none in words. A read: nothing is done or kept.
    */
   read(server: string, ask: PlaceReadAsk, by: string): Promise<PlaceRead>
+  /**
+   * What this machine shares now, as a linked server that keeps them is told
+   * (`@tade/web`'s `sharesPut`): put up on every link and whenever `onShares`
+   * says they moved. Absent where this machine keeps no shares.
+   */
+  shares?(): readonly SharePut[]
+  /** Told whenever a share is made, set or revoked here; the way back stops it. */
+  onShares?(moved: () => void): () => void
+  /**
+   * A reader's read of one of this machine's shares the server named relayed
+   * down (`share`): answered by this machine's own reader's door for that
+   * share alone (`@tade/web`'s `carrySharedThere`), or refused in its words.
+   * `by` is `link`, or the person on the server it was handed to.
+   */
+  share?(server: string, ask: SharedThereAsk, by: string): Promise<PlaceRead>
 }
 
 /** What a read of this machine's own halves came to, as the server is answered. */

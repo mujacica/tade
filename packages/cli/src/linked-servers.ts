@@ -143,6 +143,8 @@ interface One {
   lent: readonly LentTool[]
   /** Why it lends nothing, where it was asked and said so or could not be asked; null otherwise. */
   unlentWhy?: string | null
+  /** Whether its last welcome said it keeps this machine's shares (`shares`). */
+  keepsShares?: boolean
   client: LinkClient | null
   close: () => Promise<void>
 }
@@ -355,9 +357,23 @@ export function linkedServers(
     // down is run by this machine's own table. A server that is no hub is
     // told nothing and relays nothing (`hub` in its welcome).
     let reporting: ReturnType<typeof setInterval> | null = null
+    // What this machine shares, put on a server that keeps it (`shares` in its
+    // welcome) on every link and whenever a share moves here, whole.
+    let unshared: () => void = () => {}
     const place: PlaceHandler = {
       linked: (up) => {
         if (reporting !== null) clearInterval(reporting)
+        unshared()
+        unshared = () => {}
+        const putShares = up.shares
+        if (putShares !== undefined) {
+          const put = () => {
+            const shares = offered?.shares?.()
+            if (shares !== undefined) putShares(shares)
+          }
+          put()
+          unshared = offered?.onShares?.(put) ?? (() => {})
+        }
         let last = ''
         const report = () => {
           const said = offered?.report() ?? null
@@ -387,11 +403,16 @@ export function linkedServers(
         offered === null
           ? { body: null, refused: NOT_OFFERED }
           : await offered.read(server.name, ask, by),
+      share: async (ask, by) =>
+        offered?.share === undefined
+          ? { body: null, refused: NOT_OFFERED }
+          : await offered.share(server.name, ask, by),
     }
     const client = clientOf(server, {
       onState: (state, why) => {
         one.link = LINK_OF[state] ?? 'down'
         one.said = state === 'open' ? null : (why ?? one.said)
+        if (state === 'open') one.keepsShares = client.welcome?.caps.shares === true
         if (state === 'open') {
           one.asOf = now()
           lookAll()
@@ -478,6 +499,7 @@ export function linkedServers(
       clearInterval(labelled)
       clearInterval(lentAgain)
       if (reporting !== null) clearInterval(reporting)
+      unshared()
       for (const sub of subs) sub.close()
       await client.close()
       await writes
@@ -587,6 +609,7 @@ export function linkedServers(
           link: one.link,
           said: one.said,
           asOf: one.asOf,
+          ...(one.keepsShares === undefined ? {} : { keepsShares: one.keepsShares }),
           lines: [...one.lines],
           ...(one.earlier.tasks.size > 0 ? { earlier: copyFold(one.earlier) } : {}),
           told: new Map(one.told),

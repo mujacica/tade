@@ -9,6 +9,7 @@ import {
   NO_MACHINES,
   NO_PEEKS,
   NO_READS,
+  NO_SHARES,
   NO_TELLS,
   NO_TOOLS,
   NO_TURNS,
@@ -65,13 +66,17 @@ import { fitCalled } from './packed.ts'
 import type { PeekAsk, PeekNow } from './peek.ts'
 import {
   NotRelayed,
+  PLACE_SHARES_MOST,
   type PlaceReport,
   type PlaceSession,
+  type PlaceShare,
   READ_MS,
   RELAY_MS,
   type ReadAsk,
   type Readed,
   type Relayed,
+  SHARE_MS,
+  type ShareAsk,
   VIEW_MS,
   type Viewed,
 } from './place.ts'
@@ -195,6 +200,7 @@ export {
   NO_MACHINES,
   NO_PEEKS,
   NO_READS,
+  NO_SHARES,
   NO_TELLS,
   NO_TOOLS,
   NO_TURNS,
@@ -254,6 +260,12 @@ export interface BackendCapabilities {
    * (`LinkBackend.read`): only to one whose hello said `reads`.
    */
   reads?: boolean
+  /**
+   * Whether, as a hub, it keeps a place's shares and relays a reader's read
+   * of one down to it (`LinkBackend.placeShares`, `PlaceSession.share`): only
+   * with one whose hello said `shares`.
+   */
+  shares?: boolean
   /** A sentence for each it lacks (R3). */
   why: Partial<Record<Capability, string>>
 }
@@ -401,6 +413,16 @@ export interface LinkBackend {
    * link. Only where `capabilities.hub`.
    */
   placeReported?(place: { device: string; name: string; user: string }, report: PlaceReport): void
+  /**
+   * What such a local Tade shares now, whole (`PlaceShare`, at most
+   * `PLACE_SHARES_MOST`): what the backend keeps past the link, so a reader's
+   * link names something while that Tade sleeps. Only where
+   * `capabilities.hub` and `capabilities.shares`, from a place whose hello said `shares`.
+   */
+  placeShares?(
+    place: { device: string; name: string; user: string },
+    shares: readonly PlaceShare[],
+  ): void
   /**
    * The asker's own words for the orchestrator of a place on their rail,
    * relayed down to it as theirs, once per key: that Tade's answer, or a
@@ -1032,6 +1054,7 @@ export class LinkServer {
           tells: frame.caps.tells === true,
           views: frame.caps.views === true,
           reads: frame.caps.reads === true,
+          shares: frame.caps.shares === true,
           startSizes: frame.caps.startSizes === true,
         })
       }
@@ -1091,6 +1114,10 @@ class Peer {
   private offersViews = false
   /** Whether this socket's hello said it answers a read of its own halves (`reads`). */
   private offersReads = false
+  /** Whether this socket's hello said it puts its shares up and answers a reader (`shares`). */
+  private offersShares = false
+  /** The shares this socket's place has put up since its last whole list, while it says `more`. */
+  private sharesComing: PlaceShare[] = []
   /** Older clients read size choices on a strict `looked` frame as malformed. */
   private readsStartSizes = false
   /** Verbs relayed down to this socket's local Tade and not yet answered, by the frame's id. */
@@ -1106,6 +1133,11 @@ class Peer {
   >()
   /** Reads relayed down to this socket's local Tade and not yet answered, by the frame's id. */
   private readonly reading = new Map<
+    string,
+    { resolve: (readed: Readed) => void; reject: (error: Error) => void }
+  >()
+  /** Readers' reads of a share relayed down to this socket's local Tade and not yet answered. */
+  private readonly sharing = new Map<
     string,
     { resolve: (readed: Readed) => void; reject: (error: Error) => void }
   >()
@@ -1173,6 +1205,9 @@ class Peer {
     for (const one of this.reading.values())
       one.reject(new Error('the link to that Tade dropped before it answered'))
     this.reading.clear()
+    for (const one of this.sharing.values())
+      one.reject(new Error('the link to that Tade dropped before it answered'))
+    this.sharing.clear()
     this.placeLeft?.()
     this.placeLeft = null
   }
@@ -1185,6 +1220,7 @@ class Peer {
       tells: boolean
       views: boolean
       reads?: boolean
+      shares?: boolean
       startSizes?: boolean
     } = {
       place: false,
@@ -1197,6 +1233,7 @@ class Peer {
     this.offersTells = offers.tells
     this.offersViews = offers.views
     this.offersReads = offers.reads === true
+    this.offersShares = offers.shares === true
     this.readsStartSizes = offers.startSizes === true
     const caps = this.backend.capabilities
     this.expireAt(until)
@@ -1226,6 +1263,7 @@ class Peer {
         tells: this.relaysTells,
         views: this.relaysViews,
         reads: this.relaysReads,
+        shares: this.keepsShares,
         holds: true,
       },
       why: {
@@ -1248,6 +1286,7 @@ class Peer {
         ...(this.relaysTells ? {} : { tells: NO_TELLS }),
         ...(this.relaysViews ? {} : { views: NO_VIEWS }),
         ...(this.relaysReads ? {} : { reads: NO_READS }),
+        ...(this.keepsShares ? {} : { shares: NO_SHARES }),
         // A backend that cannot say a project's checkout says so, whatever it wrote (R3).
         ...(caps.peeks === true && this.backend.peek !== undefined ? {} : { peeks: NO_PEEKS }),
         ...(caps.machines === true && this.backend.machines !== undefined
@@ -1336,6 +1375,45 @@ class Peer {
       this.backend.read !== undefined
     if (!relays) return false
     return this.device?.kind === 'local' ? this.isPlace && this.offersReads : true
+  }
+
+  /**
+   * Whether this socket's place keeps its shares here and is relayed a
+   * reader's read of one (`shares`): a place that said it, at a backend that
+   * keeps them. Only ever a place: a phone or a browser reads a share as
+   * anybody does, through the server's own reader's door.
+   */
+  private get keepsShares(): boolean {
+    return (
+      this.isPlace &&
+      this.offersShares &&
+      this.backend.capabilities.shares === true &&
+      this.backend.placeShares !== undefined
+    )
+  }
+
+  /** A reader's read of a share relayed down this socket, answered by its own id, never waited on past `ms`. */
+  private shareDown(ask: ShareAsk, by: string, ms: number): Promise<Readed> {
+    return new Promise<Readed>((resolve, reject) => {
+      if (this.ended || this.ws.readyState !== this.ws.OPEN)
+        return reject(new NotRelayed('that Tade is not linked right now'))
+      const id = `s${++this.relayed}`
+      const timer = setTimeout(() => {
+        this.sharing.delete(id)
+        reject(new Error(`that Tade did not answer a reader within ${Math.round(ms / 1000)}s`))
+      }, ms)
+      this.sharing.set(id, {
+        resolve: (readed) => {
+          clearTimeout(timer)
+          resolve(readed)
+        },
+        reject: (error) => {
+          clearTimeout(timer)
+          reject(error)
+        },
+      })
+      this.out({ t: 'share', id, ask, by })
+    })
   }
 
   /** A read relayed down this socket, answered by its own id, never waited on past `ms`. */
@@ -1430,6 +1508,10 @@ class Peer {
       // Only to a place that said it answers a read: an older one would end its socket on the frame.
       ...(this.relaysReads
         ? { read: (ask: ReadAsk, by: string, ms = READ_MS) => this.readDown(ask, by, ms) }
+        : {}),
+      // Only to a place that said it answers a reader: an older one would end its socket on the frame.
+      ...(this.keepsShares
+        ? { share: (ask: ShareAsk, by: string, ms = SHARE_MS) => this.shareDown(ask, by, ms) }
         : {}),
     }
   }
@@ -1788,6 +1870,30 @@ class Peer {
           body: readed.body,
           refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
         })
+      }
+      case 'shares': {
+        // Only its own, from a place that said it puts them up: never another's.
+        if (!this.keepsShares) return
+        const device = this.device as Device
+        // Never more than a place may keep: what comes past it is not gathered.
+        const room = PLACE_SHARES_MOST - this.sharesComing.length
+        this.sharesComing.push(...frame.shares.slice(0, Math.max(0, room)))
+        if (frame.more) return
+        const whole = this.sharesComing
+        this.sharesComing = []
+        this.backend.placeShares?.(
+          { device: device.id, name: device.label, user: device.user },
+          whole,
+        )
+        return
+      }
+      case 'shared': {
+        // Only an answer to a reader's read relayed down this very socket: another id is nothing here.
+        const one = this.keepsShares ? this.sharing.get(frame.id) : undefined
+        if (!one) return
+        this.sharing.delete(frame.id)
+        one.resolve({ body: frame.body, refused: frame.refused })
+        return
       }
       case 'readed': {
         // Only an answer to a read relayed down this very socket: another id is nothing here.

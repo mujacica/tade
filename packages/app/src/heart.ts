@@ -15,6 +15,7 @@ import {
 import { colourWith } from './highlight.ts'
 import { agentEnded, eventNews } from './inbox.ts'
 import type { LayoutPrefs } from './layout.ts'
+import { shareAtOf } from './link-at.ts'
 import { Live } from './live.ts'
 import { withoutHidden } from './machines.ts'
 import {
@@ -679,6 +680,8 @@ export class Heart {
       known: (task) => this.away.taskRevOf(task) !== null,
       steering: (task) => steeringFor(this.wire.opts.client, task),
       steer: (task, message) => this.wire.opts.client.steerAgent(task, message),
+      // A linked Tade Server that keeps this machine's shares is where a new link opens.
+      at: () => shareAtOf(this.servers.linked()),
     })
     this.decisions = new Decisions(this.wire, {
       sharing: this.sharing,

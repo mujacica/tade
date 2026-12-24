@@ -694,7 +694,15 @@ export function webServer(opts: ServerOptions): WebServer {
       case 'away':
         return carried(await awayThereHere(req, device.id, opts.awayThere))
       case 'shares':
-        return carried(await sharesHere(req, device.id, opts.sharing, shareBase(opts.surface)))
+        return carried(
+          await sharesHere(
+            req,
+            device.id,
+            opts.sharing,
+            // A linked Tade Server keeps the share where it does: the link opens there.
+            opts.sharing?.at?.() ?? shareBase(opts.surface),
+          ),
+        )
       case 'passkey challenge':
       case 'passkey answer': {
         const said = await passkeys.carry(found.route.name, at, device, asking.origin ?? '')

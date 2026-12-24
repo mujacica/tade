@@ -28,6 +28,8 @@ export interface SharesDeps {
   known: (task: string) => boolean
   steering: (task: string) => Steering
   steer: (task: string, message: string) => Promise<void>
+  /** Where a new link opens while a linked Tade Server keeps the shares (`shareAtOf`); null for none. */
+  at?: () => string | null
   now?: () => number
   warn?: (message: string) => void
 }
@@ -48,6 +50,7 @@ export function sharingFor(store: ShareStore, deps: SharesDeps): WebSharing {
       return { enabled: shares.enabled, days: shares.days, comments: shares.comments }
     },
     shareable: async (what) => shareable(deps, what),
+    ...(deps.at === undefined ? {} : { at: deps.at }),
     send: async (share, comments) => {
       const how = deps.steering(share.what.task)
       if (how.how === null) return `Nothing was sent: ${how.why}.`
@@ -92,22 +95,25 @@ export async function revokeShare(sharing: WebSharing, id: string): Promise<stri
 }
 
 /**
- * Share pressed in the window: a link made at this machine's away view and
- * handed back with how long it lasts, or why there is none. `at` is where the
- * away view answers — a reader needs somewhere to open it.
+ * Share pressed in the window: a link made at the linked Tade Server that
+ * keeps this machine's shares, else at this machine's away view, and handed
+ * back with how long it lasts, or why there is none. `at` is where the away
+ * view answers — a reader needs somewhere to open it.
  */
 export async function shareHere(
   sharing: WebSharing,
   what: { task: string; document: string | null; changes: boolean },
   at: string | null,
 ): Promise<{ link: string; said: string } | { cannot: string }> {
-  if (at === null) {
+  // A linked Tade Server that keeps the shares opens the link from anywhere; else the away view.
+  const there = sharing.at?.() ?? null
+  if (there === null && at === null) {
     return {
       cannot:
-        'A reader opens a link through the away view, which is off: turn it on in Settings › Away, then Share again.',
+        'A reader opens a link through the away view, which is off: turn it on in Settings › Away, or link a Tade Server, then Share again.',
     }
   }
-  const base = new URL(at).origin
+  const base = there ?? new URL(at as string).origin
   const project = what.task.slice(0, what.task.indexOf('/'))
   const done = await sharesAnswer({ press: 'make', project, ...what }, '', sharing, base)
   if (done.made === null) return { cannot: done.cannot ?? 'No link was made.' }
