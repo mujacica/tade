@@ -24,7 +24,7 @@ import { createClaudeCodeProvider } from '../vendor/pi-claude-code/provider.ts'
 import { BoxEnvServer } from './box-env.ts'
 import { boxedFallback, boxedModel, boxedOf, boxedTools, lentModels } from './boxed.ts'
 import { reread } from './catalog.ts'
-import { healingExtension, statusFaults } from './heal.ts'
+import { healingExtension, statusFaults, toolNames } from './heal.ts'
 import { readLaunch } from './launch.ts'
 import { CLAUDE_CODE, type ModelRef, refName, refusalMove, wanted } from './models.ts'
 import { loadModules, modulesExtension } from './modules.ts'
@@ -365,7 +365,9 @@ async function open(): Promise<void> {
     registry.install(boxedTools(await pictureProcessor()))
   } else if (!launch.withoutOwnTools) {
     registry.install(createCodingTools({ images: await pictureProcessor() }))
-    registry.install(healingExtension({ cwd, processor: ownProcessor }))
+    registry.install(
+      healingExtension({ cwd, processor: ownProcessor, tools: () => toolNames(registry) }),
+    )
   }
   statusFaults(say)
   const loaded = await loadModules(launch.modules, {

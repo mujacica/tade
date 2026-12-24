@@ -34,7 +34,7 @@ import {
   withStatus,
 } from './draw.ts'
 import { Decision, gateExtension } from './gate.ts'
-import { healingExtension, statusFaults } from './heal.ts'
+import { healingExtension, statusFaults, toolNames } from './heal.ts'
 import { Inbox } from './inbox.ts'
 import { readLaunch } from './launch.ts'
 import { Link } from './link.ts'
@@ -524,7 +524,9 @@ async function open(): Promise<void> {
   const cwd = process.cwd()
   const registry = createRegistry()
   registry.install(createCodingTools({ images: await pictureProcessor() }))
-  registry.install(healingExtension({ cwd, processor: ownProcessor }))
+  registry.install(
+    healingExtension({ cwd, processor: ownProcessor, tools: () => toolNames(registry) }),
+  )
   statusFaults(say)
   registry.install(promptExtension(promptParts(cwd, launch.skills)))
   registry.install(tadeExtension(tadeSpecs(listed(process.env[WORKER_ENV.tools])), door))

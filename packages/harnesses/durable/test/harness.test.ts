@@ -22,7 +22,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { png } from '../../../../test/fixtures/png.ts'
 import { type Asked, Decision, gateExtension } from '../src/gate.ts'
-import { healingExtension } from '../src/heal.ts'
+import { healingExtension, looksLikeOffered, toolNames } from '../src/heal.ts'
 import type { Said } from '../src/said.ts'
 import { Watcher } from '../src/signals.ts'
 import { type Answer, DONE, type TadeDoor, tadeExtension, tadeSpecs } from '../src/tools.ts'
@@ -255,6 +255,42 @@ describe('a fault of the harness', () => {
       ok: false,
       fault: { kind: 'tool_unavailable', healed: false, tool: 'no_such_tool' },
     })
+  })
+
+  it("is not counted for a name nothing offered that looks like no tool: the model's slip, told the tool to use", async () => {
+    const cwd = tmp('tade-durable-work-')
+    const registry = createRegistry()
+    registry.install(createCodingTools({ images: await pictureProcessor() }))
+    const tools = () => toolNames(registry)
+    const { root, said } = await open(
+      [
+        calling(fauxToolCall('python3', { code: 'print(1)' }, { id: 'c1' })),
+        calling(fauxToolCall('mcp_pi__bash', { command: 'true' }, { id: 'c2' })),
+        fauxAssistantMessage(fauxText('Neither was there.')),
+      ],
+      [healingExtension({ cwd, processor: pictureProcessor, tools })],
+      cwd,
+    )
+    await root.submit({ type: 'input', content: 'try' }, context)
+    await until(() => ended(said))
+    const [stray, misspelt] = said.filter((one) => one.type === 'tool_result')
+    expect(stray).toMatchObject({ callId: 'c1', ok: false })
+    expect(stray).not.toHaveProperty('fault')
+    expect((stray as { summary: string }).summary).toContain('call bash with the command')
+    // A misspelt offered tool is the harness's to resolve (`piToolName`): still counted.
+    expect(misspelt).toMatchObject({
+      callId: 'c2',
+      ok: false,
+      fault: { kind: 'tool_unavailable', healed: false, tool: 'mcp_pi__bash' },
+    })
+  })
+
+  it('tells a name like an offered tool from one like none', () => {
+    const tools = ['read', 'write', 'edit', 'bash', 'checks_run', 'mcp_unsampled_meter_get']
+    for (const name of ['mcp_pi__checks_run', 'mcp_pi_read', 'Bash', 'check_run', 'reads'])
+      expect(looksLikeOffered(name, tools), name).toBe(true)
+    for (const name of ['python3', 'grep', 'ls', 'no_such_tool', 'cat'])
+      expect(looksLikeOffered(name, tools), name).toBe(false)
   })
 })
 

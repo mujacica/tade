@@ -37,7 +37,7 @@ import {
 import { keptBash } from './calls.ts'
 import { reread } from './catalog.ts'
 import { Decision, gateExtension } from './gate.ts'
-import { healingExtension, statusFaults } from './heal.ts'
+import { healingExtension, statusFaults, toolNames } from './heal.ts'
 import type { HostToLane } from './host-wire.ts'
 import { openingId } from './host-wire.ts'
 import { Inbox } from './inbox.ts'
@@ -832,7 +832,9 @@ export class Agent {
           ],
         }),
       )
-      registry.install(healingExtension({ cwd, processor: ownProcessor }))
+      registry.install(
+        healingExtension({ cwd, processor: ownProcessor, tools: () => toolNames(registry) }),
+      )
       registry.install(promptExtension(promptParts(cwd, this.launch.skills)))
     }
     this.stopStatus = statusFaults((said) => this.say(said))
