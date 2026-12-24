@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { readFileSync, statSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
+import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Server as NetServer } from 'node:net'
 import { join } from 'node:path'
 import { passkeyHoursOf } from '@tade/core/away'
@@ -29,6 +30,9 @@ import { LinkServer } from '@tade/protocol/serve'
 import { carriedOf, noReporter, type Reporter } from '@tade/telemetry'
 import {
   HookDoor,
+  type LinkedDoor,
+  linkedTokenIn,
+  loopbackHost,
   pairKeyOf,
   bodyOf as refusalBody,
   type WebActing,
@@ -41,7 +45,7 @@ import { peerOf } from '@tade/web/proxied'
 import { type HomeLock, lockHome } from '@tade/workbench/lock'
 import { readTaskFile } from '@tade/workbench/tasks'
 import { ServerActs, type Standing, signInDoor } from './acting.ts'
-import { Api, type HeldTasks } from './api.ts'
+import { API_PREFIX, Api, type HeldTasks } from './api.ts'
 import { AUDIT_KINDS, AUDITED, type Audited, type AuditKind, audited } from './audit.ts'
 import { CONVERSATION_TYPES, Conversations } from './conversations.ts'
 import { Desk } from './desk.ts'
@@ -122,6 +126,46 @@ export interface HeldIntake {
   /** `why` is the person's own reason, for the journal; never said back to the source. */
   refuse(ask: { item: string; why: string | null }): Promise<Record<string, unknown>>
   retry(ask: { item: string }): Promise<Record<string, unknown>>
+}
+
+/**
+ * A user's Away as their Tade serves it (`holdAway`): Away's own handler, told
+ * the request is the server's public listener's, since a server's address is
+ * never this machine's own door.
+ */
+export type AwayHandler = (
+  req: IncomingMessage,
+  res: ServerResponse,
+  listener: 'loopback' | 'public',
+) => Promise<void>
+
+/**
+ * Which of Away's doors a request on the server's port is
+ * (`@tade/web`'s `Listener`): **this machine's own** only where its socket is
+ * TCP from a loopback address and its `Host` names loopback — a browser on the
+ * server's own machine, which is its terminal (16 Dec: "on local device it
+ * just works"). Everything else is the public door, Caddy's socket above all,
+ * whose peer is Caddy and never the person: a passkey login there.
+ */
+export function awayListener(req: IncomingMessage): 'loopback' | 'public' {
+  const peer = req.socket.remoteAddress ?? ''
+  const tcpLoopback = peer === '127.0.0.1' || peer === '::1' || peer === '::ffff:127.0.0.1'
+  const host = (req.headers.host ?? '').toLowerCase()
+  const named = host.startsWith('[') ? host.slice(0, host.indexOf(']') + 1) : host.split(':')[0]
+  return tcpLoopback && loopbackHost(named ?? '') ? 'loopback' : 'public'
+}
+
+/**
+ * Whether a path is Away's on a server's address: its page, its worker, its
+ * files and its own `/api/…` — never the server's `/api/v1/…`, its desk's
+ * `/v1/…` and `/desk/…`, nor the desk's pages that have not moved in yet.
+ * The away view's old addresses (`/pair`, `/next`, `/draw`) are Away's again.
+ */
+export function awayAt(path: string): boolean {
+  if (path === '/' || path === '/sw.js' || path === '/pair' || path === '/next') return true
+  if (path === '/draw' || path === '/draw/') return true
+  if (path.startsWith('/assets/')) return true
+  return path.startsWith('/api/') && !path.startsWith(API_PREFIX)
 }
 
 export interface LinkOptions {
@@ -1337,6 +1381,13 @@ export class Server {
         )
           return true
         if (await api.route(req, res, url)) return true
+        // Away, where a user's Tade serves it here (`holdAway`): its page at
+        // `/`, its files and its own `/api/…`, for whoever the session is.
+        const away = awayAt(url.pathname) ? this.awayFor(req) : null
+        if (away !== null) {
+          await away(req, res, awayListener(req))
+          return true
+        }
         return desk ? desk.route(req, res, url) : false
       },
       // A preview's host is its own origin, taken before any route of the desk's or the protocol's.
@@ -1717,6 +1768,108 @@ export class Server {
    */
   holdActs(user: string, acting: WebActing, standing?: Standing): () => void {
     return this.acts?.hold(user, acting, standing) ?? (() => {})
+  }
+
+  /**
+   * A user's Tade serves its own Away (`@tade/web`'s `webServer`, its
+   * `linked` door this server's sessions) at the server's own address
+   * (design: Away replaces the desk at `/`, 23 Dec): every request a session
+   * of theirs makes for one of Away's paths is handed to it, as a laptop's own
+   * listener would answer it. Returns the way to let go, for when it closes.
+   */
+  holdAway(user: string, away: AwayHandler): () => void {
+    this.aways.set(user, away)
+    return () => {
+      if (this.aways.get(user) === away) this.aways.delete(user)
+    }
+  }
+
+  /**
+   * What a user's Away is handed to admit their devices (`@tade/web`'s
+   * `LinkedDoor`): this server's own sessions, theirs alone. A session is
+   * minted by `LinkServer.mintFrom` — the checks `/v1/sessions` asks — and
+   * lasts its passkey login, since a page cannot read its cookie to mint again;
+   * every request asks it again, so a revoke ends it at the next. Null before
+   * the server listens. With the server's origin and `passkey_hours` as they
+   * are now, and the person's own linked browsers, for whom Away projects.
+   */
+  awayDoor(user: string): {
+    door: LinkedDoor
+    devices: () => { id: string; label: string; until: number }[]
+    origin: string
+    passkeyHours: number
+  } | null {
+    const link = this.link
+    if (link === null) return null
+    const theirs = (token: string) => {
+      const held = link.sessionOf(token)
+      return held !== null && held.device.user === user ? held : null
+    }
+    const live = new Map<string, number>()
+    const door: LinkedDoor = {
+      sessionOf: (token) => {
+        const held = theirs(token)
+        if (held === null) return null
+        live.set(held.device.id, Math.max(live.get(held.device.id) ?? 0, held.until))
+        return {
+          device: {
+            id: held.device.id,
+            label: held.device.label,
+            kind: held.device.kind,
+            user: held.device.user,
+            revoked: held.device.revoked,
+          },
+          until: held.until,
+        }
+      },
+      mint: async (ask) => {
+        // Theirs alone: a device of somebody else's is refused before a nonce is spent on it.
+        const device =
+          typeof (ask as { device?: unknown })?.device === 'string'
+            ? link.devicesOf(user).find((one) => one.id === (ask as { device: string }).device)
+            : undefined
+        if (device === undefined || device.kind === 'node')
+          return { refused: 'device', status: 404 }
+        const minted = link.mintFrom(ask, 'login')
+        if (!('refused' in minted)) live.set(device.id, minted.until)
+        return minted
+      },
+      end: (token) => link.endSession(token),
+    }
+    const devices = () => {
+      const now = Date.now()
+      const out: { id: string; label: string; until: number }[] = []
+      for (const one of link.devicesOf(user)) {
+        const until = live.get(one.id)
+        if (until === undefined || until <= now || one.revoked || one.kind === 'node') {
+          live.delete(one.id)
+          continue
+        }
+        out.push({ id: one.id, label: one.label, until })
+      }
+      return out
+    }
+    return {
+      door,
+      devices,
+      origin: link.originNow,
+      passkeyHours: this.configNow().passkeyHours,
+    }
+  }
+
+  /** Each user's Away, while their Tade holds the server (`holdAway`). */
+  private readonly aways = new Map<string, AwayHandler>()
+
+  /**
+   * Whose Away answers a request: the session its cookie carries, by its
+   * user's (`LINKED_COOKIE`); with none — the page itself, its files, a
+   * first visit — the owner's, which hands out nothing but the page and its
+   * refusals. Null where no Tade serves one, and the desk answers as before.
+   */
+  private awayFor(req: IncomingMessage): AwayHandler | null {
+    const token = linkedTokenIn(req.headers.cookie ?? null)
+    const user = token === null ? null : (this.link?.sessionOf(token)?.device.user ?? null)
+    return (user === null ? null : this.aways.get(user)) ?? this.aways.get(this.owner) ?? null
   }
 
   /**

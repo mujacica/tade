@@ -1,6 +1,8 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import type { Device } from './devices.ts'
 import type { Session } from './guard.ts'
+import type { PasskeyStanding } from './passkeys.ts'
+import type { Surface } from './surface.ts'
 
 // Away served by a Tade Server itself, at its own `/` (`places.ts`: one page
 // for every machine). **One login, the server's own**: a browser there is a
@@ -147,4 +149,21 @@ export function linkedCookieCleared(secure: boolean): string[] {
     (name) =>
       `${name}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${name === LINKED_COOKIE || secure ? '; Secure' : ''}`,
   )
+}
+
+/**
+ * Where a server's own device's passkey stands, as `/api/devices` says it: the
+ * door asks, and a login holds until its session ends — the server's passkey
+ * made it, so the page never draws Away's own enrolment for it.
+ */
+export function linkedStanding(until: number, surface: Surface): PasskeyStanding {
+  return {
+    asks: true,
+    offered: true,
+    made: true,
+    proven: true,
+    until: new Date(until).toISOString(),
+    makeBy: null,
+    hours: surface.passkeyMs / 3_600_000,
+  }
 }

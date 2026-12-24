@@ -1,0 +1,184 @@
+import { sessionProof } from '@tade/protocol/frames'
+import { makeDeviceKey, signWith } from '@tade/protocol/keys'
+import { afterEach, describe, expect, it } from 'vitest'
+import { tmp } from '../../../test/fixtures/mkrepo.ts'
+import { awayAt, Server } from '../src/server.ts'
+
+// **Away at a Tade Server's own address** (Amir, 23 Dec: Away replaces the
+// desk at `/`): a user's Tade hands the server its Away (`holdAway`), the
+// server routes Away's paths to the one whose session asks, and the door it is
+// handed (`awayDoor`) is the server's own sessions — minted by the checks
+// `/v1/sessions` asks, theirs alone, ended by a revoke at the next request.
+
+let server: Server | null = null
+afterEach(async () => {
+  await server?.close()
+  server = null
+})
+
+async function opened(): Promise<Server> {
+  server = await Server.open({
+    home: tmp('tade-server-away-'),
+    socket: false,
+    journal: { batch: { events: 64, ms: 1 } },
+    link: { port: 0 },
+  })
+  return server
+}
+
+const base = (one: Server) => one.linked?.originNow ?? ''
+
+describe('Away’s paths on a server', () => {
+  it('are its page, files and its own api — never the server’s api, the desk’s or its old pages', () => {
+    for (const path of [
+      '/',
+      '/sw.js',
+      '/pair',
+      '/next',
+      '/draw/',
+      '/assets/next/boot.js',
+      '/api/snapshot',
+    ])
+      expect(awayAt(path), path).toBe(true)
+    for (const path of [
+      '/api/v1/tasks',
+      '/v1/me',
+      '/desk/desk.js',
+      '/setup',
+      '/people',
+      '/hooks/github',
+      '/mcp',
+    ])
+      expect(awayAt(path), path).toBe(false)
+  })
+
+  it('go to the desk while no Tade serves an Away, and to the asking user’s once one does', async () => {
+    const one = await opened()
+    // Nothing holds it: the desk's own page answers `/`, as before.
+    const before = await fetch(`${base(one)}/`)
+    expect(before.status).toBe(200)
+    expect(await before.text()).toContain('desk')
+
+    const asked: string[] = []
+    const unheld = one.holdAway(one.owner, async (req, res) => {
+      asked.push(req.url ?? '')
+      res.writeHead(200, { 'content-type': 'text/plain' })
+      res.end('away')
+    })
+    const page = await fetch(`${base(one)}/`)
+    expect(await page.text()).toBe('away')
+    expect((await fetch(`${base(one)}/api/snapshot`)).status).toBe(200)
+    // The server's own API and the desk's routes are theirs still.
+    expect(await (await fetch(`${base(one)}/v1/me`)).text()).not.toBe('away')
+    expect(asked).toEqual(['/', '/api/snapshot'])
+
+    unheld()
+    expect(await (await fetch(`${base(one)}/`)).text()).not.toBe('away')
+  })
+})
+
+describe('the door a server hands its Away', () => {
+  async function linkedBrowser(one: Server, user: string, kind: 'browser' | 'local' = 'browser') {
+    const key = makeDeviceKey()
+    const device = await one.linked!.enrol(user, {
+      key: key.publicKey,
+      label: 'Amir’s phone',
+      kind,
+    })
+    const proof = async () => {
+      const asked = await fetch(`${base(one)}/v1/sessions/challenge`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ device: device.id }),
+      })
+      const { nonce } = (await asked.json()) as { nonce: string }
+      return {
+        device: device.id,
+        nonce,
+        signature: signWith(key.privateKey, sessionProof(base(one), device.id, nonce)),
+      }
+    }
+    return { device, proof }
+  }
+
+  it('mints only from a fresh signed proof of the user’s own device, and lasts the passkey login', async () => {
+    const one = await opened()
+    const door = one.awayDoor(one.owner)
+    expect(door).not.toBeNull()
+    if (door === null) return
+    expect(door.origin).toBe(base(one))
+    const phone = await linkedBrowser(one, one.owner)
+    // No passkey login yet: a browser's key alone mints nothing.
+    const refused = await door.door.mint(await phone.proof(), door.origin)
+    expect(refused).toEqual({ refused: 'login_lapsed', status: 401 })
+  })
+
+  it('answers who a session is, theirs alone, and nothing once its device is revoked', async () => {
+    const one = await opened()
+    const door = one.awayDoor(one.owner)
+    if (door === null) throw new Error('no door')
+    // A device whose key needs no passkey login, so a session holds without one.
+    const phone = await linkedBrowser(one, one.owner, 'local')
+    const { token, until } = one.linked!.sessionFor(phone.device.id)
+    const held = door.door.sessionOf(token)
+    expect(held?.device).toMatchObject({ id: phone.device.id, kind: 'local', revoked: false })
+    expect(held?.until).toBe(Date.parse(until))
+    expect(door.devices().map((d) => d.id)).toEqual([phone.device.id])
+    // Somebody else's door never answers for it.
+    expect(one.awayDoor('u_someone')?.door.sessionOf(token)).toBeNull()
+
+    await one.linked!.revoke(phone.device.id)
+    expect(door.door.sessionOf(token)).toBeNull()
+    expect(door.devices()).toEqual([])
+  })
+
+  it('refuses a node, and a device that is not theirs, before a nonce is spent', async () => {
+    const one = await opened()
+    const door = one.awayDoor(one.owner)
+    if (door === null) throw new Error('no door')
+    const node = await one.linked!.enrol(one.owner, {
+      key: makeDeviceKey().publicKey,
+      label: 'box',
+      kind: 'node',
+    })
+    expect(
+      await door.door.mint({ device: node.id, nonce: 'n', signature: 's' }, door.origin),
+    ).toEqual({
+      refused: 'device',
+      status: 404,
+    })
+    expect(
+      await door.door.mint({ device: 'nobody', nonce: 'n', signature: 's' }, door.origin),
+    ).toEqual({
+      refused: 'device',
+      status: 404,
+    })
+  })
+
+  it('ends one session, the device keeping its link', async () => {
+    const one = await opened()
+    const door = one.awayDoor(one.owner)
+    if (door === null) throw new Error('no door')
+    const phone = await linkedBrowser(one, one.owner, 'local')
+    const { token } = one.linked!.sessionFor(phone.device.id)
+    expect(door.door.sessionOf(token)).not.toBeNull()
+    door.door.end(token)
+    expect(door.door.sessionOf(token)).toBeNull()
+    expect(one.linked!.devicesOf(one.owner).find((d) => d.id === phone.device.id)?.revoked).toBe(
+      false,
+    )
+  })
+
+  it('routes a request to the Away of the user whose session it carries', async () => {
+    const one = await opened()
+    const phone = await linkedBrowser(one, one.owner)
+    const { token } = one.linked!.sessionFor(phone.device.id)
+    const whose: string[] = []
+    one.holdAway(one.owner, async (_req, res) => {
+      whose.push('owner')
+      res.end('')
+    })
+    await fetch(`${base(one)}/api/snapshot`, { headers: { cookie: `tade_session=${token}` } })
+    expect(whose).toEqual(['owner'])
+  })
+})

@@ -732,6 +732,12 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     // Its agents' work, older history and all, for a machine linked to the server (`work`).
     const reads = heart.away.readsHere()
     const unread = server.holdReads(user, (ask) => reads(ask))
+    // **Its Away, at the server's own address** (Away replaces the desk at `/`,
+    // 23 Dec): this Tade's own page, drawn by the same parts as a laptop's,
+    // for this user's devices by their tade/1 session (`linked-door.ts`).
+    const awayDoor = server.awayDoor(user)
+    const unaway =
+      awayDoor === null ? () => {} : server.holdAway(user, heart.away.serveLinked(awayDoor))
     const standing = heart.away.standingDoors()
     const unlooked = server.looks.hold(user, (project) =>
       standingOf(standing, project, () =>
@@ -959,6 +965,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         unglanced()
         unpeeked()
         unread()
+        unaway()
         unrung()
         untaken()
         unreviewed()

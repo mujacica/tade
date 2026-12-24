@@ -305,6 +305,33 @@ export function surfaceOf(
 }
 
 /**
+ * Away as a Tade Server serves it at its own address (`linked-door.ts`): its
+ * one host — the server's, which Caddy ends TLS for, so a trusted origin — and
+ * every capability a person's own device has, since every device of theirs is
+ * theirs (26 Nov): acting, the orchestrator, the installed shell, notifications.
+ * Nothing of this machine's is listened on (`bind` loopback, never bound): the
+ * server's port is the one door, and a passkey login is its own (`passkey_hours`).
+ */
+export function linkedSurface(host: string, passkeyHours: number, port: number): Surface {
+  return {
+    enabled: true,
+    bind: 'loopback',
+    port,
+    trustedHosts: [host.toLowerCase()],
+    publicName: null,
+    network: null,
+    tailnet: null,
+    passkeyMs: passkeyHoursOf(passkeyHours) * 3_600_000,
+    acting: true,
+    talking: true,
+    installing: true,
+    keepsView: true,
+    pushing: false,
+    pushDetails: false,
+  }
+}
+
+/**
  * A name on the home network: the first label of `hostname`, with `.local` —
  * or null where that label is not a name a certificate can carry.
  *

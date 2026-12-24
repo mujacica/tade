@@ -48,7 +48,13 @@ import {
 import { carryFile, pictureHere, type SaidPicture } from './handed.ts'
 import { headersFor } from './headers.ts'
 import { keepingOf } from './installable.ts'
-import { linkedAsAway, linkedCookie, linkedCookieCleared, linkedTokenIn } from './linked-door.ts'
+import {
+  linkedAsAway,
+  linkedCookie,
+  linkedCookieCleared,
+  linkedStanding,
+  linkedTokenIn,
+} from './linked-door.ts'
 import { listenAll, listenPublic } from './listeners.ts'
 import { carryLooking } from './looking.ts'
 import { machineRoots } from './machine-roots.ts'
@@ -621,10 +627,18 @@ export function webServer(opts: ServerOptions): WebServer {
             // older one — a home-screen app's copy across a reload of Tade —
             // knows it is behind (`install.js`'s `servedVersion`).
             { ...keepingOf(opts.surface, asked(opts.vapid, '')), version: await files.version() },
-            passkeyStanding(device, verdict.origin, opts.surface, now()),
+            // A server's own device is logged in by the server's passkey, and
+            // holds until its session — its login — ends.
+            linkedDevice !== undefined
+              ? linkedStanding(linkedDevice.until, opts.surface)
+              : passkeyStanding(device, verdict.origin, opts.surface, now()),
           ),
         )
       case 'sign out':
+        // A server's own device signs out of this page alone: its session ends
+        // and its cookie goes, and its link — the server's to revoke — stays.
+        if (linkedDevice !== undefined)
+          return linkedDoor('linked end', req, res, verdict.origin, linkedToken)
         return signOut(res, verdict.origin, device, found.params.id ?? '')
       case 'looking':
         return carried(await carryLooking(req, device, now(), opts.looking))

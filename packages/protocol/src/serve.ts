@@ -791,11 +791,17 @@ export class LinkServer {
     }
   }
 
-  private mintSession(device: Device): { token: string; until: string } {
+  private mintSession(
+    device: Device,
+    through: number | null = null,
+  ): { token: string; until: string } {
     const token = randomBytes(32).toString('base64url')
     // Never past the device's login, where one decides it: the session ends with it.
     const login = this.opts.loginUntil?.(device) ?? null
-    const until = Math.min(this.clock() + (this.opts.sessionMs ?? SESSION_MS), login ?? Infinity)
+    const until =
+      through !== null
+        ? through
+        : Math.min(this.clock() + (this.opts.sessionMs ?? SESSION_MS), login ?? Infinity)
     for (const [key, session] of this.sessions)
       if (this.clock() >= session.until) this.sessions.delete(key)
     this.sessions.set(digest(token), { device: device.id, user: device.user, until })
@@ -950,8 +956,24 @@ export class LinkServer {
   }
 
   private async session(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const parsed = SessionAsk.safeParse(await bodyOf(req))
-    if (!parsed.success) return send(res, 400, { why: 'malformed' })
+    const minted = this.mintFrom(await bodyOf(req))
+    if ('refused' in minted) return send(res, minted.status, { why: minted.refused })
+    send(res, 201, { token: minted.token, until: new Date(minted.until).toISOString() })
+  }
+
+  /**
+   * A session from a device's fresh proof — `/v1/sessions`' body — or why
+   * not, in its words and status. **The one place a session is minted from a
+   * proof**: `/v1/sessions` answers with it, and a server's Away
+   * (`@tade/web`'s `linked-door.ts`) sets its cookie from it, so the passkey
+   * login, the nonce and the signature are asked once, the same way, for both.
+   */
+  mintFrom(
+    ask: unknown,
+    lasting: 'session' | 'login' = 'session',
+  ): { token: string; until: number } | { refused: string; status: number } {
+    const parsed = SessionAsk.safeParse(ask)
+    if (!parsed.success) return { refused: 'malformed', status: 400 }
     const { device: id, nonce, signature } = parsed.data
     const device = this.byId.get(id)
     const held = this.nonces.get(id)
@@ -960,19 +982,28 @@ export class LinkServer {
     if (held?.size === 0) this.nonces.delete(id)
     // Said apart, because only a device that is gone is the end of its client: a nonce lost to a
     // restart, or lapsed, is asked for again.
-    if (!device || device.revoked) return send(res, 404, { why: SESSION_REFUSED.device })
+    if (!device || device.revoked) return { refused: SESSION_REFUSED.device, status: 404 }
     if (until === undefined || this.clock() >= until)
-      return send(res, 401, { why: SESSION_REFUSED.nonce })
+      return { refused: SESSION_REFUSED.nonce, status: 401 }
     if (!signedBy(device.key, sessionProof(this.origin, id, nonce), signature)) {
       this.refused.set(id, this.clock())
-      return send(res, 401, { why: SESSION_REFUSED.signature })
+      return { refused: SESSION_REFUSED.signature, status: 401 }
     }
     this.refused.delete(id)
     // A key that signs is not a login: a browser's ran out, and only its passkey mints again.
     const login = this.opts.loginUntil?.(device) ?? null
     if (login !== null && this.clock() >= login)
-      return send(res, 401, { why: SESSION_REFUSED.login })
-    send(res, 201, this.mintSession(device))
+      return { refused: SESSION_REFUSED.login, status: 401 }
+    // A page's cookie lasts its passkey login (`lasting: 'login'`): the page
+    // cannot read it to mint again, and every request asks it again here, so
+    // a revoke still ends it at the next one.
+    const minted = this.mintSession(device, lasting === 'login' ? login : null)
+    return { token: minted.token, until: Date.parse(minted.until) }
+  }
+
+  /** One session dropped, as signing out of a page does: the device keeps its link. */
+  endSession(token: string): void {
+    this.sessions.delete(digest(token))
   }
 
   /**

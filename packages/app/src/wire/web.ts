@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import type { IncomingMessage, ServerResponse } from 'node:http'
 import { homedir } from 'node:os'
 import {
   type Arming,
@@ -32,6 +33,8 @@ import {
   factsOf,
   footOut,
   hidePathsIn,
+  type LinkedDoor,
+  linkedSurface,
   localNameAtOnce,
   localNameHere,
   PARTS_EVERY_MS,
@@ -486,6 +489,7 @@ export class Away implements Subject {
 
   /** The listener made to match the config as a setting changes (`Settings.use`, `web-follow.ts`). */
   follow(): void {
+    if (this.behindServer) return
     this.followName()
     const want = builtFrom(this.surface())
     const was = this.wanted
@@ -634,15 +638,47 @@ export class Away implements Subject {
    * know whether anything was reachable at all.
    */
   async open(): Promise<void> {
+    if (this.behindServer) return
     const [name] = await Promise.all([localNameHere(), this.askTailnet()])
     this.localName = name
     const surface = this.surface()
     this.wanted = builtFrom(surface)
     if (!surface.enabled || this.server !== null) return
     this.problem = null
+    const server = this.build(surface, {})
+    this.server = server
+    const bound = await server.listen()
+    this.health.up(server.public === null ? null : surface.publicName)
+    await this.log({
+      type: 'web_enabled',
+      detail: {
+        enabled: true,
+        bind: surface.bind,
+        port: surface.port,
+        bound: bound.join(' '),
+        public: server.public === null ? '' : (surface.publicName ?? ''),
+      },
+    })
+    if (bound.length === 0) {
+      // Every address refused the bind. Named, never a quiet success: a URL in
+      // somebody's hand that goes nowhere is worse than a surface that said it
+      // could not come up. The per-address reason is already a `warning`.
+      this.problem = `nothing could listen on port ${surface.port}`
+      this.deps.news(`the away view could not listen on port ${surface.port}`)
+    }
+    await this.readList()
+    await this.push.open()
+  }
+
+  /**
+   * Away's server as this window holds it: the whole of what it answers, for
+   * a listener of its own (`open`) or behind a Tade Server's address
+   * (`serveLinked`), which hands it its door.
+   */
+  private build(surface: Surface, extra: { linked?: LinkedDoor }): WebServer {
     const trees = this.treesHalf()
     const plain = this.plainHalf()
-    const server = webServer({
+    return webServer({
       home: this.wire.opts.home,
       surface,
       // **The person's own devices see this machine's paths** (`shownUnder`),
@@ -733,29 +769,58 @@ export class Away implements Subject {
         () => this.reread(),
       ),
       now: () => this.wire.now(),
+      ...extra,
     })
+  }
+
+  /**
+   * Serve Away behind a Tade Server's own address (design: Away replaces the
+   * desk at the server's `/`, 23 Dec): no listener of this window's, the
+   * server's door (`linked-door.ts`) admitting its own devices by their tade/1
+   * session, and `devices` — the server's, asked now — counted as this
+   * view's for as long as each session holds. Built at once and kept; the
+   * server says which door each request is (`awayListener`). With acting and the
+   * orchestrator on, as every one of a person's own devices may.
+   */
+  serveLinked(opts: {
+    door: LinkedDoor
+    devices: () => readonly { id: string; label: string; until: number }[]
+    origin: string
+    passkeyHours: number
+  }): (
+    req: IncomingMessage,
+    res: ServerResponse,
+    listener: 'loopback' | 'public',
+  ) => Promise<void> {
+    // The one slot is the server's from here on: a listener of this window's
+    // own that `surfaces.web` started is closed, and `open`/`follow` stand aside.
+    this.behindServer = true
+    const was = this.server
+    this.server = null
+    if (was !== null)
+      void was.close().catch((err: unknown) => {
+        this.deps.news(`the away view's own listener did not close: ${String(err)}`)
+      })
+    const host = new URL(opts.origin).host
+    const surface = linkedSurface(host, opts.passkeyHours, this.config().surfaces.web.port)
+    this.linkedDevices = () =>
+      opts.devices().map((one) => ({
+        id: one.id,
+        label: one.label,
+        digest: '',
+        host,
+        csrf: '',
+        until: one.until,
+        pairedAt: 0,
+        clear: false,
+        from: 'linked',
+        revoked: null,
+        owner: false,
+        passkey: null,
+      }))
+    const server = this.build(surface, { linked: opts.door })
     this.server = server
-    const bound = await server.listen()
-    this.health.up(server.public === null ? null : surface.publicName)
-    await this.log({
-      type: 'web_enabled',
-      detail: {
-        enabled: true,
-        bind: surface.bind,
-        port: surface.port,
-        bound: bound.join(' '),
-        public: server.public === null ? '' : (surface.publicName ?? ''),
-      },
-    })
-    if (bound.length === 0) {
-      // Every address refused the bind. Named, never a quiet success: a URL in
-      // somebody's hand that goes nowhere is worse than a surface that said it
-      // could not come up. The per-address reason is already a `warning`.
-      this.problem = `nothing could listen on port ${surface.port}`
-      this.deps.news(`the away view could not listen on port ${surface.port}`)
-    }
-    await this.readList()
-    await this.push.open()
+    return (req, res, listener) => server.handle(req, res, listener)
   }
 
   /** When the public listener was last tried again, and whether a try is under way. */
@@ -1019,14 +1084,29 @@ export class Away implements Subject {
 
   /** The devices somebody may act on: none while the list cannot be read. */
   private trusted(): readonly Device[] {
-    return this.unread === null ? this.devices : []
+    return this.unread === null ? [...this.devices, ...this.linkedNow()] : []
   }
 
   /** The same for a request, which is told why instead. */
   private mustKnow(): readonly Device[] {
     if (this.unread !== null) throw this.unread
-    return this.devices
+    return [...this.devices, ...this.linkedNow()]
   }
+
+  /**
+   * A Tade Server's own devices with a session on its Away now
+   * (`serveLinked`): each a device of this view's, for as long as its session
+   * — so the beat projects for it, its words arm, and a revoke is gone from
+   * the next read. None on a laptop.
+   */
+  private linkedNow(): readonly Device[] {
+    return this.linkedDevices?.() ?? []
+  }
+
+  private linkedDevices: (() => readonly Device[]) | null = null
+
+  /** Whether Away is served behind a Tade Server's address (`serveLinked`): no listener of its own. */
+  private behindServer = false
 
   /**
    * A paired device's name, for a sentence about something it did (a start,
