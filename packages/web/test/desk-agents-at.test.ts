@@ -126,10 +126,17 @@ describe('an agent that is not here any more', () => {
 })
 
 describe('Back and Agents from an agent', () => {
-  it('Back from an agent on Agents is its list, never the Inbox the history holds', () => {
-    expect(backToList(at())).toBe(true)
+  it('Back from an agent reached from the Inbox is its own project’s Agents list', () => {
+    const from = placeOf('t=parcel-api/refill-limiter')
+    expect(backToList(from)).toBe(true)
+    expect(pathOf(goneTo(from, null, true))).toBe('/?v=agents&j=parcel-api')
     expect(backToList(placeOf('v=agents&j=parcel-api'))).toBe(false)
-    expect(backToList({ ...HOME, task: 'parcel-api/refill-limiter' })).toBe(false)
+  })
+
+  it('Back from another project is the agent’s own project on the same machine', () => {
+    const from = placeOf('m=build-box&v=agents&j=harbor-web&t=parcel-api/refill-limiter')
+    expect(backToList(from)).toBe(true)
+    expect(pathOf(goneTo(from, null, true))).toBe('/?m=build-box&v=agents&j=parcel-api')
   })
 
   it('Agents pressed on an agent is the list; from elsewhere, where they were left', () => {

@@ -156,9 +156,9 @@ const ctx = {
   /** The Inbox's tile on the rail: every machine's Inbox, on this machine's page. */
   inbox: () => go({ ...HOME, projects: place.projects, byProject: place.byProject }, 'push'),
   back: () => {
-    if (history.state?.opened === true && !backToList(place)) history.back()
-    else if (place.item !== null) go({ ...place, item: null }, 'replace')
-    else if (place.task !== null) go({ ...place, task: null }, 'replace')
+    if (!backToList(place) && history.state?.opened === true) history.back()
+    else if (place.item !== null || place.task !== null)
+      go(goneTo(place, null, true) ?? { ...place, item: null, task: null }, 'replace')
     else if (onTree(place)) go(outOf(place), 'replace')
     else if (onShells(place)) go(outOfShells(place), 'replace')
     else if (onPlain(place) && place.at !== '') go({ ...place, at: '' }, 'replace')
