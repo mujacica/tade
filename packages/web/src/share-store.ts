@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { appendFile, chmod, readFile, rename, writeFile } from 'node:fs/promises'
+import { appendFile, chmod, readFile, rename, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   type GuestComment,
@@ -164,6 +164,9 @@ export class ShareStore {
     let text = ''
     try {
       text = await readFile(this.path, 'utf8')
+      // A file somebody made by hand is narrowed once it is read: what it is made
+      // with, or swept into, is 0600 already (`appendFile`, `sweep`).
+      if (((await stat(this.path)).mode & 0o777) !== 0o600) await chmod(this.path, 0o600)
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
         this.warn(`could not read ${SHARES_FILE}: ${String(error).slice(0, 200)}`)
@@ -197,10 +200,6 @@ export class ShareStore {
 
   private async append(line: ShareLine): Promise<void> {
     await appendFile(this.path, `${JSON.stringify(line)}\n`, { mode: 0o600 })
-    // A file somebody made by hand keeps its mode on append: narrowed every write, as the config is.
-    await chmod(this.path, 0o600).catch((error) =>
-      this.warn(`could not narrow ${SHARES_FILE} to 0600: ${String(error).slice(0, 200)}`),
-    )
     this.lines.push(line)
     for (const listener of this.listeners) {
       try {
@@ -220,10 +219,9 @@ function lineOf(row: string): ShareLine | null {
   let parsed: unknown
   try {
     parsed = JSON.parse(row)
-  } catch (error) {
-    // A line that is not JSON is not one of ours, and is skipped; anything else is thrown.
-    if (error instanceof SyntaxError) return null
-    throw error
+  } catch {
+    // A torn write or a hand edit: skipped, as a journal's bad line is.
+    return null
   }
   if (typeof parsed !== 'object' || parsed === null) return null
   const one = parsed as Record<string, unknown>

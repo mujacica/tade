@@ -7,7 +7,14 @@ import { type Asking, allowed, type Guarding } from '../src/guard.ts'
 import { CSRF_HEADER, SHARE_HEADER } from '../src/request.ts'
 import { routeFor } from '../src/routes.ts'
 import { SHARES_FILE, ShareStore } from '../src/share-store.ts'
-import { SHARED, type SharesAnswer, shareBase, type WebSharing } from '../src/shared.ts'
+import {
+  carryShared,
+  SHARED,
+  type SharesAnswer,
+  shareBase,
+  sharesAnswer,
+  type WebSharing,
+} from '../src/shared.ts'
 import { NOTHING, type WebTrees } from '../src/trees.ts'
 import { type Answer, ask, BASE, closeAll, pair, type Running, said, start } from './harness.ts'
 
@@ -365,6 +372,24 @@ describe('the reader’s door in the guard', () => {
     ).toBe(false)
   })
 
+  it('asks a comment for its Origin and JSON, and every request where the browser says it is from', () => {
+    const share = guarding({ id: 'a', comments: true })
+    const comment = route('POST', '/api/shared/comment')
+    const post = (over: Partial<Asking>) =>
+      allowed(asking({ method: 'POST', path: '/api/shared/comment', ...over }), comment, share)
+    expect(post({ contentType: 'application/json' })).toMatchObject({
+      ok: false,
+      refusal: { error: 'bad_origin' },
+    })
+    expect(post({ origin: 'http://127.0.0.1:4100', contentType: 'text/plain' }).ok).toBe(false)
+    expect(post({ origin: 'http://127.0.0.1:9999', contentType: 'application/json' }).ok).toBe(
+      false,
+    )
+    expect(allowed(asking({ site: 'same-site' }), route('GET', '/api/shared'), share).ok).toBe(
+      false,
+    )
+  })
+
   it('locks the comment on a read-only share', () => {
     const post = asking({
       method: 'POST',
@@ -378,5 +403,76 @@ describe('the reader’s door in the guard', () => {
     expect(
       allowed(post, route('POST', '/api/shared/comment'), guarding({ id: 'a', comments: true })).ok,
     ).toBe(true)
+  })
+})
+
+describe('what is refused past the door', () => {
+  it('reads no document from a link that shares only a change', async () => {
+    const set = await setup()
+    const { token } = await made(set, { document: null })
+    expect((await asReader(set.one, '/api/shared/document', token)).status).toBe(404)
+    expect((await asReader(set.one, '/api/shared/changes?from=x', token)).status).toBe(400)
+    expect((await asReader(set.one, '/api/shared/diff', token)).status).toBe(400)
+    expect((await asReader(set.one, '/api/shared/document?from=x', token)).status).toBe(400)
+  })
+
+  it('answers a route name it was never given with nothing', async () => {
+    const set = await setup()
+    const { id } = await made(set)
+    const share = set.store.byId(id)
+    if (share === null) throw new Error('no share')
+    const said = await carryShared('shared everything', {
+      share,
+      store: set.store,
+      documents,
+      trees,
+      query: new URLSearchParams(),
+      req: undefined as never,
+      commented: () => {},
+    })
+    expect(said).toMatchObject({ refusal: { error: 'no_such' } })
+  })
+
+  it('says a link was not made where there are as many as there may be', async () => {
+    const set = await setup()
+    const sharing: WebSharing = {
+      store: set.store,
+      standing: () => set.standing,
+      shareable: async () => null,
+      send: async () => null,
+    }
+    const full = { made: false as const, why: 'full' as const }
+    set.store.make = async () => full
+    const answer = await sharesAnswer(
+      { press: 'make', project: 'app', task: TASK, document: 'plan.md', changes: false },
+      '',
+      sharing,
+      '',
+    )
+    expect(answer.made).toBeNull()
+    expect(answer.cannot).toContain('live links already')
+    expect(
+      (await sharesAnswer({ press: 'set', id: 'f'.repeat(16), comments: true }, '', sharing, ''))
+        .cannot,
+    ).toContain('expired')
+  })
+
+  it('is the 404 of a path nobody wired where shares are not handed over', async () => {
+    const one = await start()
+    const phone = await pair(one)
+    const answer = await ask(one, '/api/shares', {
+      method: 'POST',
+      headers: {
+        origin: one.origin,
+        cookie: phone.cookie,
+        'content-type': 'application/json',
+        [CSRF_HEADER]: phone.csrf,
+      },
+      body: '{}',
+    })
+    expect(answer.status).toBe(404)
+    expect(
+      (await ask(one, '/api/shared', { headers: { [SHARE_HEADER]: 'a'.repeat(32) } })).status,
+    ).toBe(404)
   })
 })

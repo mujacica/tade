@@ -222,14 +222,13 @@ export async function carryShared(
 
 /** Whether a path is one the shared task's own change lists, as it is now. */
 async function changed(trees: WebTrees, what: ShareWhat, path: string, was: string) {
-  // A change is read a page at a time; a task's is seldom one, and never many.
-  for (let from = 0, pages = 0; pages < 10; pages++) {
+  // A change is read a page at a time; a task's is seldom one, and never more than ten.
+  for (let from = 0, pages = 1; ; pages++) {
     const page = await trees.read('changes', { project: what.project, task: what.task, from })
     if (page.files.some((one) => one.path === path && (was === '' || one.was === was))) return true
     from += page.files.length
-    if (page.files.length < TREE_PAGES.files || from >= page.all) return false
+    if (pages >= 10 || page.files.length < TREE_PAGES.files || from >= page.all) return false
   }
-  return false
 }
 
 // ── The person's half: making, listing and revoking, and a reader's comments ──
