@@ -116,6 +116,71 @@ describe('the box you type in', () => {
     expect(line()).toBe('half')
   })
 
+  it('steps over a long message ↑ brought back whole, and ↓ past the newest is the empty box again', () => {
+    const { input } = typing(40)
+    const long = Array.from({ length: 12 }, (_, i) => `line ${i} of a long message`).join('\n')
+    input.remember(['older', long])
+    const line = () => input.typed(40).rows.join('\n')
+    input.key('\x1b[A')
+    expect(line()).toContain('line 0 of a long message')
+    // ↓ straight away, from its first row: not down through its twelve rows, out of it.
+    input.key('\x1b[B')
+    expect(input.empty).toBe(true)
+    // Back past it to the older one and down again: the long one, then the empty box.
+    input.key('\x1b[A')
+    input.key('\x1b[A')
+    expect(line()).toBe('older')
+    input.key('\x1b[B')
+    expect(input.typed(40).above + input.typed(40).rows.length).toBeGreaterThan(1)
+    input.key('\x1b[B')
+    expect(input.empty).toBe(true)
+  })
+
+  it('moves through the rows of a message brought back once it is changed', () => {
+    const { input, type } = typing(40)
+    input.remember(['one\ntwo\nthree'])
+    input.key('\x1b[A')
+    type('!')
+    // Changed, it is somebody's message now: ↓ moves the caret down its rows, and stays in it.
+    input.key('\x1b[B')
+    expect(input.typed(40).rows).toEqual(['!one', 'two', 'three'])
+    expect(input.typed(40).cursor.row).toBe(1)
+  })
+
+  it('takes out everything selected in a long message brought back, not a letter of it', () => {
+    const { input } = typing(40)
+    const long = 'Make a worktree `~/sentry-blood-in-app` (never touch ~/sentry-feat/sessions).\n\n'
+    input.remember([long + 'more words '.repeat(40)])
+    input.key('\x1b[A')
+    input.typed(60)
+    input.key(KEY.ctrlA)
+    input.key(KEY.backspace)
+    expect(input.empty).toBe(true)
+    // And a word of it, with delete: only that word.
+    input.key('\x1b[A')
+    input.typed(60)
+    input.key('\x1b[1;2C')
+    for (let i = 0; i < 3; i++) input.key(KEY.shiftRight)
+    expect(input.selected).toBe('Make')
+    input.key(KEY.delete)
+    expect(input.typed(200).rows[0]).toBe(
+      ' a worktree `~/sentry-blood-in-app` (never touch ~/sentry-feat/sessions).',
+    )
+  })
+
+  it('clears with escape, what is selected first and then the rest, and says when it was empty', () => {
+    const { input, type } = typing()
+    expect(input.escape()).toBe(false)
+    type('fix the bug')
+    for (let i = 0; i < 4; i++) input.key(KEY.shiftLeft)
+    expect(input.escape()).toBe(true)
+    expect(input.selected).toBeNull()
+    expect(input.typed(40).rows).toEqual(['fix the'])
+    expect(input.escape()).toBe(true)
+    expect(input.empty).toBe(true)
+    expect(input.escape()).toBe(false)
+  })
+
   it('keeps each agent its own history: one box never offers what another was sent', () => {
     const one = typing()
     const two = typing()

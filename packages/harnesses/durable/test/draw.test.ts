@@ -256,6 +256,10 @@ describe('what it is doing now', () => {
     const at = lines.findIndex((line) => line.includes('Running the tests'))
     expect(lines[at]).toMatch(/Running the tests · 17s +turn 50m 17s · esc stops$/)
     expect(lines[at + 1]).toBe('    ✓ 12 passed')
+    // With something typed, escape clears it first: the turn's line no longer says it stops.
+    const typed = { rows: ['half a steer'], cursor: { row: 0, col: 12 }, above: 0, below: 0 }
+    const busy = shown({ ...screen, typed }, 3_017_000, 90)
+    expect(busy.find((line) => line.includes('Running the tests'))).toMatch(/turn 50m 17s$/)
   })
 
   it('says it is thinking, with its newest thought, since the last thing it did', () => {
@@ -544,14 +548,14 @@ describe('the banner, the box and the line under it', () => {
     expect(lit.live[rule(lit.live)]).toContain('\x1b[38;5;214m─')
     expect(dark.live[rule(dark.live)]).not.toContain('\x1b[38;5;214m')
     const text = plainOf(lit.live)
-    expect(text[0]).toMatch(/^─+ enter sends · shift\+enter new line · ctrl\+c clears ─$/)
+    expect(text[0]).toMatch(/^─+ enter sends · shift\+enter new line · esc clears ─$/)
     expect(text.slice(1, 4)).toEqual(['❯ one', '  two', '─'.repeat(70)])
     // The cursor goes where you type: the second row, after what is on it.
     expect(lit.cursor).toEqual({ row: 2, col: 5 })
-    // Nothing typed, it says what Escape does instead of what ctrl+c would.
+    // Nothing typed and nothing running, escape has nothing to clear or stop, and is not said.
     const empty = frame({ ...screen, typed: NOTHING_TYPED }, 80, 40, plain, 0)
-    expect(plainOf(empty.live)[0]).toContain(
-      'enter sends · shift+enter new line · ↑ ctrl+r history · esc stops',
+    expect(plainOf(empty.live)[0]).toMatch(
+      / enter sends · shift\+enter new line · ↑ ctrl\+r history ─$/,
     )
   })
 
@@ -589,19 +593,18 @@ describe('the banner, the box and the line under it', () => {
     )
     expect(over(75)).toMatch(/ enter sends · ctrl\+enter now · ↑ ctrl\+r history · esc stops ─$/)
     expect(over(50)).toMatch(/ enter sends · ctrl\+enter now · esc stops ─$/)
-    // Something typed: ctrl+c throws it away, and what was said before is not what you reach for.
+    // Something typed: escape clears it rather than stopping the turn, and what was said before
+    // is not what you reach for.
     const typed = { rows: ['x'], cursor: { row: 0, col: 1 }, above: 0, below: 0 }
     expect(over(80, { ...working, typed })).toMatch(
-      / enter sends · ctrl\+enter now · shift\+enter new line · ctrl\+c clears ─$/,
+      / enter sends · ctrl\+enter now · shift\+enter new line · esc clears ─$/,
     )
     expect(over(60, { ...working, typed })).toMatch(
-      / enter sends · ctrl\+enter now · ctrl\+c clears ─$/,
+      / enter sends · ctrl\+enter now · esc clears ─$/,
     )
     // Idle, there is no turn to stop: Enter is all there is.
     const idle = { ...working, thinking: null }
-    expect(over(120, idle)).toMatch(
-      / enter sends · shift\+enter new line · ↑ ctrl\+r history · esc stops ─$/,
-    )
+    expect(over(120, idle)).toMatch(/ enter sends · shift\+enter new line · ↑ ctrl\+r history ─$/)
     expect(over(120, idle)).not.toContain('now')
   })
 
@@ -609,17 +612,17 @@ describe('the banner, the box and the line under it', () => {
     const idle: Screen = { ...play([]), typed: NOTHING_TYPED }
     const over = (width: number) =>
       plainOf(frame(idle, width, 40, plain, 0).live).find((line) => line.startsWith('─')) ?? ''
-    expect(over(80)).toContain('enter sends · shift+enter new line · ↑ ctrl+r history · esc stops')
-    expect(over(60)).toMatch(/ enter sends · ↑ ctrl\+r history · esc stops ─$/)
-    expect(over(30)).toMatch(/ enter sends · esc stops ─$/)
+    expect(over(80)).toMatch(/ enter sends · shift\+enter new line · ↑ ctrl\+r history ─$/)
+    expect(over(50)).toMatch(/ enter sends · ↑ ctrl\+r history ─$/)
+    expect(over(30)).toMatch(/ enter sends ─$/)
     // Every form fits the width it was chosen for, with a stretch of rule before it; narrower
     // than the shortest, it is drawn while it fits at all and the rule is bare past that.
-    for (const width of [24, 30, 35, 40, 55, 60, 70, 80, 100, 120]) {
+    for (const width of [14, 24, 30, 35, 40, 55, 60, 70, 80, 100, 120]) {
       const line = over(width)
       expect(line.length).toBeLessThanOrEqual(width)
       if (width >= 35) expect(line).toMatch(/^─{8}/)
     }
-    expect(over(24)).toBe('─'.repeat(24))
+    expect(over(14)).toBe('─'.repeat(14))
   })
 
   it('says how much of what is typed is out of view, on the rules', () => {

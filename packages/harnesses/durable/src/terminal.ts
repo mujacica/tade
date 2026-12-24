@@ -55,7 +55,7 @@ export interface Keys {
    * and the words start the next one (`Inbox.now`); idle, it is the same as Enter.
    */
   now(text: string): void
-  /** Escape: stop the turn. */
+  /** Escape with nothing typed: stop the turn. */
   stop(): void
 }
 
@@ -162,7 +162,8 @@ export class LaneTerminal {
 
   /**
    * The line you type on: pi's editor, with the keys that are the lane's taken first — Escape
-   * stops the turn, ctrl+c throws away what was typed, ctrl+e (or ctrl+o) unfolds, ctrl+l prints
+   * clears what is typed (what is selected first) and, with the box empty, stops the turn; ctrl+c
+   * throws away what was typed, ctrl+e (or ctrl+o) unfolds, ctrl+l prints
    * everything again. Enter sends; ctrl+enter or ctrl+s sends now (`sendsNow`); ↑ and ↓ walk what
    * was said and ctrl+r searches it (`input.ts`); everything else is the editor's.
    */
@@ -192,8 +193,11 @@ export class LaneTerminal {
         // A search back through what was said ends on escape, putting back what was typed, as
         // on the orchestrator's line: the turn is not what escape is about while one is open.
         input.key(data)
-      else if (matchesKey(data, 'escape')) keys.stop()
-      else if (sendsNow(data)) {
+      // Escape is what people press to get rid of what they typed: it clears the box, and only
+      // an empty box hands it on to stop the turn, so a half-written steer is never sent by it.
+      else if (matchesKey(data, 'escape')) {
+        if (!input.escape()) keys.stop()
+      } else if (sendsNow(data)) {
         const text = input.take()
         if (text) keys.now(text)
       } else if (matchesKey(data, 'ctrl+c')) input.clear()

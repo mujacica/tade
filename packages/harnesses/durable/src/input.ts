@@ -4,7 +4,7 @@ import { parseKey } from '@earendil-works/pi-tui/dist/keys.js'
 import { CURSOR_MARKER } from '@earendil-works/pi-tui/dist/tui.js'
 import { stripTerminalSequences, visibleWidth } from '@earendil-works/pi-tui/dist/utils.js'
 import { type HistorySearch, remembered, searchStep, startSearch } from '@tade/core/pure'
-import { cellsOf, clipboardKey, LineSelection, rowStarts } from '@tade/input'
+import { cellsOf, clipboardKey, LineSelection, putCaret, rowStarts } from '@tade/input'
 import type { Typed } from './draw.ts'
 
 // The box you type in, in a lane Tade draws itself: pi's own editor, the one behind the
@@ -32,6 +32,13 @@ import type { Typed } from './draw.ts'
 // ctrl+shift+x cuts it. Kept beside the editor rather than replacing it, because the editor
 // already wraps, scrolls, collapses a paste and walks the history, and a second editor here would
 // be all of that again. The drawing gets the selected cells of each row (`Typed.selected`).
+//
+// **A message brought back is stepped over whole.** The editor puts the caret at the start of one
+// ↑ brought back and at the end of one ↓ did, and only walks on from the first or the last row —
+// so ↓ after ↑ went down a long message a row at a time, and looked as if it could never get back
+// to the empty box. While what is in the box is still exactly what the history put there, ↑ and ↓
+// go straight to the next one, and past the newest to what was being typed; once it is changed
+// the arrows move through its rows again (`recalled`).
 
 /** The least the editor is drawn: what it is handed is the lane's width less the `❯ ` before it. */
 const LEAST = 8
@@ -50,6 +57,8 @@ export class LaneInput {
   private readonly selection: LineSelection
   /** Where copied and cut text goes: the clipboard, in a lane (`terminal.ts`). */
   private readonly copy: (text: string) => void
+  /** What ↑ or ↓ last brought back out of the history, while the box still holds exactly that. */
+  private recalled: string | null = null
 
   /**
    * `rows` is the terminal's height, which is what the editor grows against; `copy` is handed
@@ -151,7 +160,26 @@ export class LaneInput {
     }
     if (this.selection.key(key ?? null)) return
     this.selection.beforeTyping(data, key ?? null)
+    const before = this.editor.getText()
+    const walking = key === 'up' || key === 'down'
+    // Unchanged since the history put it there: the caret goes to the edge the arrow leaves by,
+    // so the editor walks on to the next one rather than through this one's rows.
+    if (walking && this.recalled !== null && before === this.recalled)
+      putCaret(this.editor, key === 'up' ? 0 : before.length)
     this.editor.handleInput(data)
+    const after = this.editor.getText()
+    if (walking && after !== before) this.recalled = after === '' ? null : after
+    else if (after !== this.recalled) this.recalled = null
+  }
+
+  /**
+   * Escape, with something typed: what is selected is taken out, and with nothing selected all of
+   * it is thrown away. False where the box was empty, so the key goes on to stop the turn.
+   */
+  escape(): boolean {
+    if (this.empty) return false
+    if (!this.selection.remove()) this.clear()
+    return true
   }
 
   /** What is selected, as its text; null where nothing is. */
@@ -182,6 +210,7 @@ export class LaneInput {
   /** Everything typed thrown away. */
   clear(): void {
     this.search = null
+    this.recalled = null
     this.selection.letGo()
     this.editor.setText('')
   }

@@ -1392,7 +1392,9 @@ function doingLines(screen: Screen, width: number, paint: Paint, now: number): [
     what = `Thinking · ${took(now - since)}`
     detail = screen.doing?.thought ?? ''
   }
-  const right = `turn ${took(now - started)} · esc stops`
+  // Escape clears the box before it stops anything (`keysForms`): said here only while it would stop.
+  const typed = screen.typed.rows.some((row) => row.trim() !== '')
+  const right = `turn ${took(now - started)}${typed ? '' : ' · esc stops'}`
   const room = width - 4 - visibleWidth(right) - 2
   const head = `  ${paint.busy(spinner(now))} ${paint.busy(cut(what, Math.max(10, room)))}`
   const pad = Math.max(1, width - visibleWidth(head) - visibleWidth(right))
@@ -1472,14 +1474,16 @@ function statusLines(screen: Screen, width: number, paint: Paint, now: number): 
 /**
  * The keys said on the rule over the box, as the orchestrator's line says them (`view/line.ts`):
  * the most that fits first, a stretch of rule left before them so the box still reads as one.
- * Empty, what was said before is a key away (↑ walks it, ctrl+r searches it: `input.ts`); with
- * something typed, ctrl+c is what throws it away. While a turn runs there is a key that sends
- * what is typed now (`sendsNow` in `terminal.ts`), where Enter waits for the turn's next boundary.
+ * Empty, what was said before is a key away (↑ walks it, ctrl+r searches it: `input.ts`). Escape
+ * means one thing at a time (`listen` in `terminal.ts`): with something typed it clears it, and
+ * with the box empty it stops the turn — so it is said only while there is a turn to stop. While a
+ * turn runs there is a key that sends what is typed now (`sendsNow` in `terminal.ts`), where Enter
+ * waits for the turn's next boundary.
  */
 function keysForms(busy: boolean, typed: boolean): string[] {
   const history = typed ? [] : ['↑ ctrl+r history']
-  const last = typed ? 'ctrl+c clears' : 'esc stops'
-  const said = (...keys: string[]) => ['enter sends', ...keys, last].join(' · ')
+  const last = typed ? ['esc clears'] : busy ? ['esc stops'] : []
+  const said = (...keys: string[]) => ['enter sends', ...keys, ...last].join(' · ')
   if (!busy)
     return [said('shift+enter new line', ...history), ...(typed ? [] : [said(...history), said()])]
   return [
