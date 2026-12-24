@@ -2,7 +2,8 @@ import { sessionProof } from '@tade/protocol/frames'
 import { makeDeviceKey, signWith } from '@tade/protocol/keys'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
-import { awayAt, Server } from '../src/server.ts'
+import { awayScreensStyle } from '../src/desk.ts'
+import { awayAt, awayListener, Server } from '../src/server.ts'
 
 // **Away at a Tade Server's own address** (Amir, 23 Dec: Away replaces the
 // desk at `/`): a user's Tade hands the server its Away (`holdAway`), the
@@ -215,5 +216,34 @@ describe('the server’s own screens, asked by Away’s page', () => {
     expect((await press('https://evil.example')).status).toBe(401)
     // Its own origin is signed in, and the server answers the press itself.
     expect((await press(base(one))).status).not.toBe(401)
+  })
+})
+
+describe('which of Away’s doors a request on the server’s port is', () => {
+  const req = (remoteAddress: string, host: string) =>
+    ({ socket: { remoteAddress }, headers: { host } }) as never
+
+  it('is this machine’s own only from a loopback socket naming a loopback host', () => {
+    expect(awayListener(req('127.0.0.1', '127.0.0.1:7480'))).toBe('loopback')
+    expect(awayListener(req('::1', '[::1]:7480'))).toBe('loopback')
+    expect(awayListener(req('::ffff:127.0.0.1', 'localhost:7480'))).toBe('loopback')
+    // Caddy on the same box: a loopback socket naming the public host is the public door.
+    expect(awayListener(req('127.0.0.1', 'ipax.example'))).toBe('public')
+    // Another machine saying loopback is believed by nobody.
+    expect(awayListener(req('192.168.1.9', 'localhost:7480'))).toBe('public')
+  })
+})
+
+describe('the desk’s rules for its screens inside Away', () => {
+  it('are scoped to the server box, leave the desk page’s own frame out, and keep its keyframes outside', async () => {
+    const css = await awayScreensStyle()
+    const [outside, inside = ''] = css.split('@scope (.server-box) {')
+    expect(outside).toContain('@keyframes')
+    // The desk page's own frame is left out at the top level; inside `@media` a
+    // rule of it may stay, matching nothing, since the box holds none of it.
+    expect(inside).not.toMatch(/^(\.side|\.nav|\.tabbar|main)\b/m)
+    expect(inside).toContain('.split')
+    // The desk's columns shown inside Away, whose own page rules would hide them.
+    expect(css).toContain('.server-box .split > .list')
   })
 })
