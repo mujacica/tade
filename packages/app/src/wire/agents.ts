@@ -111,6 +111,8 @@ export interface AgentsDeps {
   copyToClipboard(text: string): Promise<boolean>
   /** Its address on the clipboard, and said (`wire/links.ts`). */
   copyLink(task: string): Promise<void>
+  /** Share its changes: a link made and copied in one press (`Links.share`). Absent, not offered. */
+  share?(task: string): Promise<void>
   /** A page opened in this machine's browser: an agent's dev server, from its menu. */
   openLink(url: string): Promise<void>
   /** What an agent runs on is its own subject (`wire/routes.ts`), and its menu offers three of those. */
@@ -443,6 +445,9 @@ export class Agents implements Subject {
         return
       case 'copy-link':
         await this.deps.copyLink(task)
+        break
+      case 'share':
+        await this.deps.share?.(task)
         break
       case 'copy-branch':
         if (facts) {

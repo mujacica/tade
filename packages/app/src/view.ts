@@ -284,6 +284,7 @@ export function draw(state: AppState, given: Frame, last: LastFrame | null = nul
     chats: extra.chats ?? null,
     waits: extra.waits ?? null,
     saidView: extra.saidView ?? null,
+    shares: extra.shares ?? null,
     written: extra.written ?? [],
     setup: extra.setup ?? null,
     extensionView: extra.extensionView ?? null,

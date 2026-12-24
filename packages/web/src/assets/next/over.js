@@ -171,31 +171,6 @@ export function lookedSaid(far) {
   return `${far.going ? 'Looking through the conversation…' : 'There is more of the conversation.'}${to}`
 }
 
-/** Find's deep look, with what agents said (`/api/said`) before it: each opens its agent's own. */
-export function withAgents(ask, search) {
-  return (typed, heard) => {
-    const quit = new AbortController()
-    let agents = []
-    let said = { rows: [] }
-    const tell = () => quit.signal.aborted || heard({ ...said, rows: [...agents, ...said.rows] })
-    ask('GET', `/api/said?q=${encodeURIComponent(typed)}`, undefined, quit.signal).then((got) => {
-      agents = (got.body?.found ?? []).map((row) => ({
-        ...row,
-        key: row.task + row.n,
-        name: row.task,
-        group: 'Said',
-        looked: typed,
-      }))
-      tell()
-    })
-    const inner = search(typed, (now) => {
-      said = now
-      tell()
-    })
-    return { more: inner.more, stop: () => quit.abort(inner.stop()) }
-  }
-}
-
 /** A day in short: `3 Oct`, with the year where it is not this one. */
 export function dateSaid(at, now = Date.now()) {
   const when = new Date(at)

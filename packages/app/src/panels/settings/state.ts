@@ -797,6 +797,8 @@ function clicked(
   // The away view's own controls, drawn under its switch on the Away page:
   // carried out by the subject that holds the listener, and the page stays.
   if (verb?.startsWith('away-')) return { panel, submit: true, choice: control }
+  // A live link's Revoke, under Settings › Shares' switch: carried out by whoever keeps them.
+  if (verb === 'share-revoke') return { panel, submit: true, choice: control }
   switch (verb) {
     case 'done':
       return close

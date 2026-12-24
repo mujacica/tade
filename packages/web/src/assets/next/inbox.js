@@ -114,7 +114,12 @@ export function foldedRows(rows, inbox, keyOf) {
   for (const one of inbox.waiting) {
     if (one.kind === 'document') {
       if (one.task !== null && one.doc !== null) byDoc.set(docIdOf(one.task, one.doc), one)
-    } else if (one.kind !== 'asked' && one.task !== null && !byTask.has(one.task)) {
+    } else if (
+      one.kind !== 'asked' &&
+      one.kind !== 'guest' &&
+      one.task !== null &&
+      !byTask.has(one.task)
+    ) {
       byTask.set(one.task, one)
     }
   }
@@ -152,14 +157,15 @@ export function foldedRows(rows, inbox, keyOf) {
       waiting: one,
     })
   }
+  // And a reader's comments on something shared, answered on its card (`inbox-press.js`).
   for (const one of inbox.waiting) {
-    if (one.kind !== 'asked') continue
+    if (one.kind !== 'asked' && one.kind !== 'guest') continue
     const id = one.task
     const agent = id === null ? '' : id.slice(id.indexOf('/') + 1)
     // Its title is what it asks; under it, the agent that asked, where one
     // did — never "Tade" twice for a question Tade put.
     out.push({
-      kind: 'asked',
+      kind: one.kind,
       key: keyOf(one.key),
       id,
       project: one.project,
@@ -613,6 +619,7 @@ export function kindOf(row) {
     return { glyph: '✗', tone: 'fail', said: row.group === 'fail' ? 'failed' : 'gone quiet' }
   if (group === 'tade') return { glyph: '◆', tone: 'idle', said: 'with Tade' }
   if (row.kind === 'persona') return { glyph: '◇', tone: 'work', said: 'proposes a persona' }
+  if (row.kind === 'guest') return { glyph: '✎', tone: 'need', said: 'a reader commented' }
   const there = row.there?.agent
   if (row.task?.approval || there?.approval)
     return { glyph: '!', tone: 'need', said: 'wants to run' }
@@ -645,9 +652,9 @@ export function askedOf(row) {
   return said !== '' ? said : (row.what ?? '')
 }
 
-/** Tade's short read of a document, or '' for every other kind of row. */
+/** Tade's short read of a document, a reader's comments, or '': the fold sends no other. */
 export function briefOf(row) {
-  return row.kind === 'doc' ? (row.waiting?.brief?.words ?? '') : ''
+  return row.waiting?.brief?.words ?? ''
 }
 
 /** What the empty Inbox says: nothing waits, as of when the machine last said so. */

@@ -10,6 +10,7 @@ import {
   routeFor,
   routesFor,
 } from '../src/routes.ts'
+import { SHARED } from '../src/shared.ts'
 import { OFF, type Surface } from '../src/surface.ts'
 
 // Read-only, enforced by absence, asserted in one file.
@@ -167,6 +168,29 @@ describe('the three tables a setting turns on', () => {
     expect(routesFor(OFF)).toEqual([...ROUTES, ...MACHINE, ...CONNECTS])
   })
 
+  it('builds a reader’s door only where shares are handed over, and it reads one thing', () => {
+    expect(routesFor(OFF, true)).toEqual([...ROUTES, ...SHARED, ...MACHINE, ...CONNECTS])
+    // The page is the one public route, and carries no data; the rest are a
+    // reader's, asked a live share in place of a session — and the one that
+    // writes is the comment, which waits for the person.
+    expect(SHARED.filter((one) => one.public === true).map((one) => one.path)).toEqual(['/s'])
+    for (const route of SHARED.filter((one) => one.public !== true)) {
+      expect(route.shares, route.path).toBe(true)
+      expect(route.path.startsWith('/api/shared'), route.path).toBe(true)
+      expect([route.verb, route.says, route.notifies, route.here], route.path).toEqual([
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+      ])
+    }
+    expect(SHARED.filter((one) => one.mutates).map((one) => one.name)).toEqual(['shared comment'])
+    // Nothing else is a reader's.
+    for (const route of [...ROUTES, ...MACHINE, ...CONNECTS, ...ACTS]) {
+      expect(route.shares, route.path).toBeUndefined()
+    }
+  })
+
   it('serves each of them only where its own setting is on', () => {
     const on = (over: Partial<Surface>) =>
       routesFor({ ...OFF, enabled: true, ...over }).map((route) => route.path)
@@ -288,11 +312,11 @@ describe('the doorbells', () => {
 })
 
 describe('the machine’s own table', () => {
-  it('is four routes, at this machine’s own door and a paired device’s, and none of the five jobs', () => {
+  it('is five routes, at this machine’s own door and a paired device’s, and none of the five jobs', () => {
     // Tade started again on the code on disk now (`restarted.ts`), the
     // orchestrator's sign-in driven from the phone (`signing-in.ts`), Settings
     // › Accounts (`accounts.ts`), and the away view's own devices and codes
-    // (`away-there.ts`) — named here, by path, so another cannot join them
+    // (`away-there.ts`), and shares (`shared.ts`) — named here, by path, so another cannot join them
     // without this line changing. Each is what the page asks; a paired device
     // is asked what acting asks off this machine's door (`test/theirs.test.ts`).
     expect(MACHINE.map((route) => `${route.method} ${route.path}`)).toEqual([
@@ -300,6 +324,7 @@ describe('the machine’s own table', () => {
       'POST /api/orchestrator/sign-in',
       'POST /api/accounts',
       'POST /api/away',
+      'POST /api/shares',
     ])
     for (const route of MACHINE) {
       expect(route.here, route.path).toBe(true)

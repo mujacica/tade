@@ -24,6 +24,7 @@ import type { WebReading } from './reading.ts'
 import type { WebRestarting } from './restarted.ts'
 import type { WebSaid } from './said-find.ts'
 import type { WebSentPicture } from './sent-picture.ts'
+import type { WebSharing } from './shared.ts'
 import type { WebShellActing, WebShells } from './shells.ts'
 import type { WebSigningIn } from './signing-in.ts'
 import type { Listener, Surface } from './surface.ts'
@@ -290,6 +291,12 @@ export interface ServerOptions {
    * every connect route is the `404` of a path nobody wired.
    */
   connecting?: WebConnecting
+  /**
+   * Shares (`shared.ts`): the links this machine made, the person's look and
+   * presses on them, and a reader's door to each. Absent, there is no reader's
+   * route and `/api/shares` is the `404` of a path nobody wired.
+   */
+  sharing?: WebSharing
   /** The tickets the pairing panel minted. */
   tickets: Tickets
   /**

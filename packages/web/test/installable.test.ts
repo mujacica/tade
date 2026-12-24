@@ -247,7 +247,11 @@ describe('the real folder', () => {
     const desk = [...assets.keys()].filter(
       (name) => name.startsWith('next/') && name.endsWith('.js'),
     )
-    const later = new Set(desk.filter((name) => !first.has(name) && name !== 'next/pair.js'))
+    const later = new Set(
+      desk.filter(
+        (name) => !first.has(name) && name !== 'next/pair.js' && name !== 'next/share.js',
+      ),
+    )
     expect([...later].sort()).toEqual([
       'next/agent-action-list.js',
       'next/agent-feed.js',
@@ -281,6 +285,8 @@ describe('the real folder', () => {
       'next/settings-groups.js',
       'next/settings-home.js',
       'next/setup-board.js',
+      // What Share made, read on its press or an Inbox card's (`shares.js`).
+      'next/shares.js',
       'next/shell-grid.js',
       'next/shell-screen.js',
       'next/shells.js',
@@ -314,8 +320,10 @@ describe('the real folder', () => {
         (found) => found[1] ?? '',
       ),
     )
+    // Pairing's and a reader's pages (`share.html`) are pages of their own, never the Desk's.
+    const OWN_PAGE = /(?:pair|share)\./
     const unlinked = (name: string) =>
-      name.endsWith('.css') && !linked.has(name) && !/pair\./.test(name)
+      name.endsWith('.css') && !linked.has(name) && !OWN_PAGE.test(name)
     expect([...assets.keys()].filter((name) => name.startsWith('next/') && unlinked(name))).toEqual(
       [
         'next/agent-head.css',
@@ -324,13 +332,15 @@ describe('the real folder', () => {
         'next/file-view.css',
         'next/picture-view.css',
         'next/settings.css',
+        // What Share made, linked by `shares.js` on its press.
+        'next/shares.css',
       ],
     )
     let wire = 0
     let after = 0
     let type = 0
     for (const [name, one] of assets) {
-      if (!name.startsWith('next/') || /pair\./.test(name)) continue
+      if (!name.startsWith('next/') || OWN_PAGE.test(name)) continue
       const bytes = brotliCompressSync(one.bytes).length
       if (name.endsWith('.woff2')) type += one.bytes.length
       else if (later.has(name) || unlinked(name)) after += bytes
@@ -418,6 +428,11 @@ describe('the real folder', () => {
     // are not settings (`MORE`) for about 0.35 KiB, the old index's styles left
     // `plain.css`, and Settings' own sheet is read with it (`settings.css`).
     // 132.7 KiB measured.
+    // Still 133 KiB with shares (roam P6, 2026-12-24): a reader's comments are
+    // a row and a card's two presses on the Inbox (`inbox.js`, `inbox-press.js`),
+    // and the rest is read on a press; roam P4 and P5 merged had gone past the
+    // bound, and P5's look through what agents said moved to Find's own file
+    // (`talk-find.js`). 132.99 KiB measured.
     expect(wire).toBeLessThan(133 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a
@@ -468,7 +483,13 @@ describe('the real folder', () => {
     // about 3.9 KiB, read when a document is first opened; the first visit takes
     // only the few lines of `docs-pane.js` that read it, and stays under its
     // bound. 111.4 KiB measured.
-    expect(after).toBeLessThan(112 * 1024)
+    // 114 KiB with shares (roam P6, 2026-12-24): Share and what it made, read on
+    // its press (`shares.js`, `.css`), Settings › Shares (`plain-own.js`) and
+    // an Inbox card's Send to agent and Dismiss, about 2.1 KiB — and Find's look
+    // through what agents said (roam P5's `withAgents`) read with Find's own
+    // file (`talk-find.js`) rather than the page, so the first visit, which
+    // P4 and P5 together had taken past its bound, is back under it. 113.9 KiB measured.
+    expect(after).toBeLessThan(114 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     expect(type).toBeLessThan(84 * 1024)
   })
@@ -576,6 +597,10 @@ describe('the real folder', () => {
     // bytes measured, 1,027 below the bound rather than 3.
     // 397 KiB with Review on Away (roam P2, above): about 1 KiB, 396.7 KiB measured.
     // 401 KiB with comments on documents (roam P4, above): about 3.9 KiB, 400.1 KiB measured.
-    expect(wire).toBeLessThan(401 * 1024)
+    // 407 KiB with shares (roam P6, 2026-12-24): Share's press and what it made
+    // (`shares.js`, `.css`), Settings › Shares (`plain-own.js`) and a reader's
+    // own page (`share.html`, `.js`, `.css`), about 5.7 KiB, none of it on the
+    // Desk's first visit: 406.1 KiB measured.
+    expect(wire).toBeLessThan(407 * 1024)
   })
 })

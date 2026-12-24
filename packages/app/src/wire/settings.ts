@@ -40,6 +40,7 @@ import { BUMP_GROUP } from '../bump-history.ts'
 import type { Frame } from '../frame.ts'
 import { checkTalkKey } from '../keys.ts'
 import { withTranscript } from '../model.ts'
+import type { SharesShown } from '../panels/context.ts'
 import type { HistoryShown } from '../panels/settings/detail.ts'
 import { LOOK_AGAIN } from '../panels/settings/domain.ts'
 import { onSection, pageOf } from '../panels/settings/page.ts'
@@ -61,6 +62,8 @@ import { recordChange } from './config-written.ts'
 import {
   type Actions,
   configPathOf,
+  flash,
+  notify,
   type Subject,
   type Submits,
   tilde,
@@ -147,6 +150,8 @@ export interface SettingsDeps {
    * switch that turned it on (`Away.follow`, `Away.carry`).
    */
   away(): { follow(): void; carry(control: string): Promise<void> }
+  /** The live links Settings › Shares lists, and a Revoke on one (`wire/web-shares.ts`). */
+  shares?(): { shown(): readonly SharesShown[]; revoke(id: string): Promise<string | null> }
 }
 
 export class Settings implements Subject {
@@ -192,6 +197,7 @@ export class Settings implements Subject {
       releases: this.deps.releases(),
       budgetWarnings: 0,
       domain: this.domainShown(panel, settings),
+      shares: this.deps.shares?.().shown() ?? null,
       ...(onSection(panel, BUMP_GROUP) && panel.advanced
         ? { bumpHistory: shownBumps(this.wire) }
         : {}),
@@ -368,6 +374,12 @@ export class Settings implements Subject {
     if (choice === 'mic-test') await this.deps.testMicrophone()
     if (choice === LOOK_AGAIN) this.domain.again()
     if (choice.startsWith('away-')) await this.deps.away().carry(choice)
+    if (choice.startsWith('share-revoke:')) {
+      const why = await this.deps.shares?.().revoke(choice.slice('share-revoke:'.length))
+      if (typeof why === 'string') notify(this.wire, why)
+      else flash(this.wire, 'revoked: that link opens nothing now')
+      this.wire.draw()
+    }
   }
 
   /**

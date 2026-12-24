@@ -457,3 +457,54 @@ export function partInLocalTime(part, now) {
       : { blocks: part.blocks.map((one) => ({ ...one, words: say(one.words) })) }),
   }
 }
+
+const SHARES = '/api/shares'
+
+/** Until when, in days and in words: `6 days left`, `under a day left`. */
+export function leftSaid(until, now) {
+  const left = Date.parse(until) - now
+  if (!(left > 0)) return 'expired'
+  const days = Math.floor(left / 86_400_000)
+  return days < 1 ? 'under a day left' : `${days} day${days === 1 ? '' : 's'} left`
+}
+
+/**
+ * Settings › Shares: every live link this machine handed out, newest first,
+ * with read-only one toggle and a revoke each (`/api/shares`). A reader's
+ * comments are the Inbox's; here they are only counted.
+ */
+export function sharesPage(answer, now) {
+  const call = (words, body, over) => press(words, { path: SHARES, body }, over)
+  const rows = [...answer.shares].reverse().map((one) =>
+    row(`share:${one.id}`, one.title, {
+      said: leftSaid(one.until, now),
+      long: `${one.task.slice(one.task.indexOf('/') + 1)} in ${one.project}`,
+      facts: [
+        fact('Readers', one.comments ? 'read and comment' : 'read only'),
+        ...(one.waiting.length === 0
+          ? []
+          : [fact('Waiting in your Inbox', `${one.waiting.length}`, 'warn')]),
+      ],
+      presses: [
+        call(one.comments ? 'Make it read-only' : 'Let readers comment', {
+          press: 'set',
+          id: one.id,
+          comments: !one.comments,
+        }),
+        call('Revoke', { press: 'revoke', id: one.id }, { sure: 'Revoke it? Press again' }),
+      ],
+    }),
+  )
+  return page('shares', {
+    said: answer.enabled
+      ? `${answer.shares.length} of ${answer.most} live. A new link lasts ${answer.days} day${answer.days === 1 ? '' : 's'}; anyone with one reads what it opens until it expires or you revoke it.`
+      : 'Share links are off in Settings › Shares: no link opens anything now.',
+    parts: [
+      part('live', 'Live links', {
+        said:
+          rows.length === 0 ? 'Nothing is shared. Share on a document or a change makes one.' : '',
+        rows,
+      }),
+    ],
+  })
+}

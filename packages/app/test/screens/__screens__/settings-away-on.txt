@@ -29,8 +29,8 @@
    b│                            ▕│                                                                               █│    
    f│                            ▕│ Inbox attention           ◉ full     ○ quiet     ○ off                        █│    
    w│                            ▕│                                                                               █│    
-   p│                            ▕│                                                                               █│    
-    │                            ▕│ AWAY VIEW                                                                     █│    
+   p│                            ▕│                                                                               ▕│    
+    │                            ▕│ AWAY VIEW                                                                     ▕│    
     │                            ▕│ Serve the away view     ────████ on                                         ● ▕│    
     │                            ▕│                                                                               ▕│    
     │                            ▕│ ● On — this Mac and your tailnet reach it                           port 7654 ▕│    

@@ -144,6 +144,8 @@ export function waitingGlyph(item: Pick<Waiting, 'kind' | 'owner'>): string {
     case 'proposal':
     case 'request':
       return '◇'
+    case 'guest':
+      return '✎'
     case 'red':
     case 'stuck':
       return '✗'
@@ -592,6 +594,8 @@ function kindWords(item: Waiting): string {
       return 'checks red'
     case 'stuck':
       return 'failed or stuck'
+    case 'guest':
+      return 'a reader commented on what you shared'
   }
 }
 

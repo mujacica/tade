@@ -1,0 +1,42 @@
+/* What Share made, drawn where it was pressed (`shares.js`): the link, how long
+   it lasts, read-only one toggle and Revoke. Linked by `shares.js` on the first
+   press, never with the page. */
+
+.share-made {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  margin: 0 1rem 0.5rem;
+  border-radius: 8px;
+  background: color-mix(in srgb, currentColor 6%, transparent);
+}
+
+.share-top,
+.share-acts {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.share-said {
+  margin: 0;
+}
+
+.share-link {
+  width: 100%;
+  min-width: 0;
+  font: 0.8125rem / 1.4 var(--mono, ui-monospace, monospace);
+  padding: 0.4rem 0.5rem;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  background: transparent;
+  color: inherit;
+}
+
+.share-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}

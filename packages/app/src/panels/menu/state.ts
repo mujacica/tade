@@ -652,6 +652,8 @@ export function menuItems(
     { id: 'copy-branch', label: 'Copy branch name' },
     // Its address (`/t/<task>`), at the linked Server's where there is one (`links.ts`).
     { id: 'copy-link', label: 'Copy link' },
+    // A link anybody can read its changes by, made and copied in one press (`Links.share`).
+    { id: 'share', label: 'Share its changes' },
     // Its dev server's page, one item a port: here at `localhost`, from away
     // carried to the person's own device (`@tade/web`'s `previews.ts`).
     ...(task.servers ?? []).map(

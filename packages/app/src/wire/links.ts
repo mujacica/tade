@@ -1,6 +1,8 @@
 import type { Addressed } from '@tade/core/pure'
+import type { WebSharing } from '@tade/web'
 import { type LinkAt, type LinkServer, linkAtOf, linkHere, linkThere, NO_LINK } from '../link-at.ts'
 import { flash, notify, type Wiring } from './context.ts'
+import { shareHere } from './web-shares.ts'
 
 // The window's half of an address for everything (roam P1): Copy link on an
 // agent's menu, a Search result (ctrl+k) and the Inbox card, the link the
@@ -16,6 +18,8 @@ export interface LinksDeps {
   away: () => string | null
   /** The terminal's clipboard; false where it could not be reached. */
   copy: (text: string) => Promise<boolean>
+  /** Shares (`web-shares.ts`), where they are kept: Share makes a link through them. */
+  sharing?: () => WebSharing | null
 }
 
 export class Links {
@@ -40,6 +44,23 @@ export class Links {
   /** The link to something on the linked server of that name, or null. */
   there(server: string, of: Addressed): string | null {
     return linkThere(this.deps.servers(), server, of)
+  }
+
+  /**
+   * Share: one press makes a link anybody can read `what` by, at this
+   * machine's away view, and puts it on the clipboard — said with how long it
+   * lasts, or the link itself where the clipboard could not be reached.
+   */
+  async share(what: { task: string; document: string | null; changes: boolean }): Promise<void> {
+    const sharing = this.deps.sharing?.() ?? null
+    const made =
+      sharing === null
+        ? { cannot: 'Shares are not kept here.' }
+        : await shareHere(sharing, what, this.deps.away())
+    if ('cannot' in made) notify(this.wire, made.cannot)
+    else if (await this.deps.copy(made.link)) flash(this.wire, `copied a link · ${made.said}`)
+    else notify(this.wire, `${made.link} · ${made.said}`)
+    this.wire.draw()
   }
 
   /**

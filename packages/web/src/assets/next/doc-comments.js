@@ -10,6 +10,7 @@ import { press, standing } from './acts.js'
 import { NOT_KEPT } from './composer.js'
 import { button } from './make.js'
 import { dialogOf } from './over.js'
+import { shareButton } from './shares.js'
 import { boxesOf, boxName } from './unsent.js'
 
 /** `REVIEW_MOST`, `BOUNDS.said` and `ANNOTATE_MOST`. */
@@ -229,8 +230,21 @@ export function docComments(ctx, parts) {
     came.hidden = left.said === ''
   }
 
+  // Share, beside Copy link: a link anybody reads the document by, made and
+  // copied in one press, drawn under the header (`shares.js`). Read with this
+  // file, so the page's first visit carries none of it.
+  let shared = null
+  const made = el('div', { class: 'share-made' })
+  made.hidden = true
+  const share = shareButton(ctx, () => shared, made)
+  pane.querySelector('.acts')?.querySelector('.to-all')?.before(share)
+  pane.querySelector('header')?.after(made)
+
   return {
     update(row, view, doc) {
+      shared = doc === null || doc === undefined ? null : { task: doc.task, document: doc.name }
+      if (shared?.document !== made.tadeOf) made.hidden = true
+      made.tadeOf = shared?.document
       const was = at === null ? null : `${at.key}\u001f${at.name}`
       // Its agent's row: whose drafts these are, and whether it may be told now.
       const own = row === null ? undefined : view.rows.find((one) => one.id === row.of.task)

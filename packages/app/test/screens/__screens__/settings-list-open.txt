@@ -12,7 +12,7 @@
  ▸ A│                            ▕│                                                                               █│    
  ▾ C│▌ Reaching you            ● ▕│▌Speech to text           whisper · base.en · on this machine ▾   ↻ on restart █│    
   M │▌   away off · muted        ▕│▌                        ╭─  ───────────────────────────────────── ▴ ─╮        █│    
-  A │▌                           ▕│ Microphone              │  ▏                                         │restart █│    
+  A │▌                           ▕│ Microphone              │  ▏                                         │restart ▕│    
   M │  Projects              ▲ 1 ▕│                         │ ON THIS MACHINE            private, no key │        ▕│    
     │    2 differ from machine   ▕│                         │▌ whisper · base.en · on this machine     ✓ │        ▕│    
  ▾ F│                            ▕│ Muted                   │ IN THE CLOUD                   needs a key │        ▕│    

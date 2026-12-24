@@ -98,6 +98,7 @@ import {
   renewedCookie,
   sessionOf,
 } from './sessions.ts'
+import { carryShared, shareBase, sharesHere } from './shared.ts'
 import { followShell } from './shell-follow.ts'
 import { carryShell, shellBefore, shellCursor, shellNamed } from './shells.ts'
 import { signInHere } from './signing-in.ts'
@@ -188,7 +189,7 @@ export function webServer(opts: ServerOptions): WebServer {
   // is a restart (there is no route until there is), and turning it off is
   // read at every act (`acting.unlocked()`). Asymmetric in the direction that
   // takes authority away.
-  const table = routesFor(opts.surface)
+  const table = routesFor(opts.surface, opts.sharing !== undefined)
   // Receipts exist whether or not anything can act, so that a window whose
   // setting was turned off still *reads* what the last one did — a repeat of a
   // key from before is then an answer out of the record rather than a `404`
@@ -288,6 +289,7 @@ export function webServer(opts: ServerOptions): WebServer {
     // as they like; every such request is `no_session` whatever the file says.
     const needed = !(
       route.public === true ||
+      route.shares === true ||
       route.connects === 'back' ||
       !mayBeSession(asking.cookie)
     )
@@ -332,6 +334,8 @@ export function webServer(opts: ServerOptions): WebServer {
       // in a ticket's shape was offered.
       ticketed:
         route.connects === 'press' && (await connectTicketHolds(opts.home, asking.token, now())),
+      // A reader's route alone: the live share its token opens, asked now (`shared.ts`).
+      ...(route.shares === true ? { share: await shareOf(asking.share ?? null) } : {}),
     }
 
     // **A list that could not be read lets nothing through**, and says which it
@@ -343,6 +347,15 @@ export function webServer(opts: ServerOptions): WebServer {
         ? { ok: false, refusal: refuseUnread(), why: LIST_UNREAD }
         : guarded
     return { verdict, guarding, devices }
+  }
+
+  /** The live share a reader's token opens, with shares on now; null for none. */
+  async function shareOf(token: string | null): Promise<{ id: string; comments: boolean } | null> {
+    const sharing = opts.sharing
+    if (sharing === undefined || !sharing.standing().enabled) return null
+    await sharing.store.open()
+    const share = sharing.store.byToken(token)
+    return share === null ? null : { id: share.id, comments: share.comments }
   }
 
   async function route(
@@ -496,6 +509,9 @@ export function webServer(opts: ServerOptions): WebServer {
         json: (body, status) => json(res, body, status),
       })
     }
+
+    // **A reader**, past its door: the one share it opens, and nothing else (`shared.ts`).
+    if (found.route.shares === true) return readShared(req, res, found.route, verdict.share)
 
     const device = devices.devices.find((one) => one.id === verdict.device)
     if (device === undefined) return answer(res, refuse('no_session'))
@@ -677,6 +693,8 @@ export function webServer(opts: ServerOptions): WebServer {
         return carried(await accountsHere(req, device, opts.accounts))
       case 'away':
         return carried(await awayThereHere(req, device.id, opts.awayThere))
+      case 'shares':
+        return carried(await sharesHere(req, device.id, opts.sharing, shareBase(opts.surface)))
       case 'passkey challenge':
       case 'passkey answer': {
         const said = await passkeys.carry(found.route.name, at, device, asking.origin ?? '')
@@ -691,6 +709,33 @@ export function webServer(opts: ServerOptions): WebServer {
         }
         return answer(res, refuse('no_such'))
     }
+  }
+
+  /** A reader's route, for the share the guard found live: what it opens, and nothing else. */
+  async function readShared(
+    req: IncomingMessage,
+    res: Res,
+    route: Route,
+    id: string | undefined,
+  ): Promise<void> {
+    const sharing = opts.sharing
+    const share = id === undefined ? null : (sharing?.store.byId(id) ?? null)
+    if (sharing === undefined || share === null) return answer(res, refuse('no_such'))
+    const said = await carryShared(route.name, {
+      share,
+      store: sharing.store,
+      documents: opts.documents,
+      trees: opts.trees,
+      query: queryOf(req.url ?? '/'),
+      req,
+      commented: (one) =>
+        tell({
+          type: 'web_did',
+          task: one.what.task,
+          detail: { device: '', tool: 'shared comment', state: 'kept', share: one.id },
+        }),
+    })
+    return 'refusal' in said ? answer(res, said.refusal) : json(res, said.body)
   }
 
   /**

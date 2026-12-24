@@ -698,6 +698,8 @@ declare module '*/assets/next/plain.js' {
 
 declare module '*/assets/next/plain-own.js' {
   export const ACCOUNTS_ASKED: Record<string, string>
+  export function leftSaid(until: string, now: number): string
+  export function sharesPage(answer: unknown, now: number): any
   // The same parts the machine sends for the others, with a door in each press.
   export function accountsPage(answer: unknown): any
   export function reloadPart(stops: number, armed?: boolean): any
@@ -1349,10 +1351,6 @@ declare module '*/assets/next/over.js' {
     to: string | null
   }
   export function lookedSaid(far: Looked | null): string
-  export function withAgents(
-    ask: (method: string, path: string, body?: unknown, signal?: AbortSignal) => Promise<any>,
-    search: (typed: string, heard: (said: any) => void) => { more(): void; stop(): void },
-  ): (typed: string, heard: (said: any) => void) => { more(): void; stop(): void }
   export function dateSaid(at: string, now?: number): string
   export function findIn<T extends Found>(items: readonly T[], typed: string): readonly T[]
   export const KIND_RANK: Readonly<Record<string, number>>
@@ -1495,6 +1493,7 @@ declare module '*/assets/next/inbox.js' {
   export function kindOf(row: Row): { glyph: string; tone: string; said: string }
   export function agentOf(row: Row): string
   export function askedOf(row: Row): string
+  export function briefOf(row: Row): string
   export const LATER_CHOICES: readonly { when: string; word: string }[]
   export function laterWhen(until: number | null, now: number): string
   export function itemRev(rev: string): string
@@ -2681,4 +2680,26 @@ declare module '*/assets/next/doc-comments.js' {
     ctx: unknown,
     parts: { pages: unknown; col: unknown; scroll: unknown; node: unknown },
   ): { update(row: unknown, view?: unknown, doc?: unknown): void }
+}
+
+declare module '*/assets/next/talk-find.js' {
+  export function withAgents(
+    ask: (method: string, path: string, body?: unknown, signal?: AbortSignal) => Promise<any>,
+    search: (typed: string, heard: (said: any) => void) => { more(): void; stop(): void },
+  ): (typed: string, heard: (said: any) => void) => { more(): void; stop(): void }
+}
+
+declare module '*/assets/next/share.js' {
+  export function tokenOf(hash: string | null | undefined): string | null
+  export function refusalSaid(status: number, why?: string): string
+  export function diffLines(words: string): { line: string; kind: string }[]
+}
+
+declare module '*/assets/next/shares.js' {
+  export function linkHere(link: string, origin?: string): string
+  export function guestPress(
+    ctx: unknown,
+    row: Record<string, any>,
+    at: number,
+  ): Promise<{ ok: boolean; said: string }>
 }

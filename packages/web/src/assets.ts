@@ -2,7 +2,11 @@ import { createHash } from 'node:crypto'
 import { readdir, readFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { routeFor } from './routes.ts'
+import { ROUTES, routeFor } from './routes.ts'
+import { SHARED } from './shared.ts'
+
+/** Every path answered with a document: the Desk's, pairing's and a reader's. */
+const PAGES = [...ROUTES, ...SHARED]
 
 // The browser's files: read into a map once, served from it for ever after.
 //
@@ -193,7 +197,7 @@ export function etagOf(bytes: Buffer): string {
  * not there.
  */
 export function assetFor(path: string, assets: ReadonlyMap<string, Asset>): Asset | null {
-  const route = routeFor('GET', path)?.route
+  const route = routeFor('GET', path, PAGES)?.route
   if (route?.page !== undefined) return assets.get(route.page) ?? null
   if (!path.startsWith('/assets/')) return null
   const name = path.slice('/assets/'.length)

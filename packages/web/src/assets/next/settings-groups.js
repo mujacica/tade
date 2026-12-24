@@ -26,7 +26,7 @@ export const iconOf = (at) => ICONS[at] ?? 'more'
  * The screens Settings' home links to under the groups: the machine's own,
  * each with doors a row of settings has not (pairing, signing in, turning on).
  */
-export const MACHINE_SCREENS = ['setup', 'accounts', 'devices', 'extensions', 'updates']
+export const MACHINE_SCREENS = ['setup', 'accounts', 'devices', 'shares', 'extensions', 'updates']
 
 /** A group's changed count, as its line says it: nothing where none is. */
 export const changedSaid = (tab) => ((tab.n ?? 0) > 0 ? String(tab.n) : '')

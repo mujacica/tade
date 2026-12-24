@@ -310,6 +310,9 @@ function notAcross(item: string, machine: string): string | null {
       return `files on ${machine}`
     case 'copy-branch':
       return `${machine} sent none`
+    // Shared from the machine whose work it is, at its own address.
+    case 'share':
+      return `shared on ${machine}`
     case 'queue-after':
       return `chosen on ${machine}`
     default:

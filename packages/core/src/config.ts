@@ -19,6 +19,7 @@ import { PERSONALITIES } from './personality.ts'
 import { PrepareConfigSchema } from './prepare.ts'
 import { ModelPriceSchema } from './prices.ts'
 import { PUSH_MODES } from './project.ts'
+import { SHARE_DAYS, SHARE_DAYS_MOST } from './shares.ts'
 import { PROJECT_SYNC } from './sync.ts'
 import { TaskSize } from './task-size.ts'
 import { TaskSource } from './task-source.ts'
@@ -948,6 +949,23 @@ export const ConfigSchema = z
      * however old it gets: only a person deletes that.
      */
     documents: z.strictObject({ keep_days: z.int().positive().default(30) }).prefault({}),
+    /**
+     * Shares: a task's document or change handed to somebody outside by a link
+     * (`shares.ts`). On, read and comment, a week: the person asked for it to
+     * be one press that is never annoying. Read where a share is made and at
+     * every reader's request; widening any of it is a person's alone
+     * (`changeReach`).
+     */
+    shares: z
+      .strictObject({
+        /** Whether a link may be made, and whether one made before still opens anything. */
+        enabled: z.boolean().default(true),
+        /** How long a new link lasts, in days: one at least, `SHARE_DAYS_MOST` at the most. */
+        days: z.int().min(1).max(SHARE_DAYS_MOST).default(SHARE_DAYS),
+        /** Whether a new link lets its readers comment; read-only is one toggle on it. */
+        comments: z.boolean().default(true),
+      })
+      .prefault({}),
     /**
      * What Tade takes off the disk after agents that are done, and when it
      * says the disk is running out (`@tade/workbench`'s `sweep.ts`, the

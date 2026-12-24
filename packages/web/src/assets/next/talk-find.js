@@ -125,5 +125,31 @@ export function finderOf(on) {
     return lines.has(row.id)
   }
 
-  return { search, busy: () => finding !== null }
+  // What agents said comes before it, read with this file rather than the page (`withAgents`).
+  return { search: withAgents(ask, search), busy: () => finding !== null }
+}
+
+/** Find's deep look, with what agents said (`/api/said`) before it: each opens its agent's own. */
+export function withAgents(ask, search) {
+  return (typed, heard) => {
+    const quit = new AbortController()
+    let agents = []
+    let said = { rows: [] }
+    const tell = () => quit.signal.aborted || heard({ ...said, rows: [...agents, ...said.rows] })
+    ask('GET', `/api/said?q=${encodeURIComponent(typed)}`, undefined, quit.signal).then((got) => {
+      agents = (got.body?.found ?? []).map((row) => ({
+        ...row,
+        key: row.task + row.n,
+        name: row.task,
+        group: 'Said',
+        looked: typed,
+      }))
+      tell()
+    })
+    const inner = search(typed, (now) => {
+      said = now
+      tell()
+    })
+    return { more: inner.more, stop: () => quit.abort(inner.stop()) }
+  }
 }

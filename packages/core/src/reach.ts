@@ -1,4 +1,5 @@
 import type { Setting } from './settings.ts'
+import { shareWidens } from './shares.ts'
 
 // How far the orchestrator's arm reaches into the config.
 //
@@ -267,6 +268,13 @@ const NEVER: readonly (readonly [string, string])[] = [
     'machine',
     'what this machine is called decides whose lines, notes and backups are said to be whose, and that is yours to move',
   ],
+  // Shares (`shares.ts`): whether a link may be made, how long one lasts and
+  // whether its readers may comment — somebody outside reading the work. Only
+  // *widening* is never; narrowing is `asked` (`changeReach`).
+  [
+    'shares',
+    'a share is somebody outside reading your work, and letting more of them in, for longer or able to write back is yours to decide',
+  ],
 ]
 
 /**
@@ -383,6 +391,28 @@ export function settingReach(path: string, declared: DeclaredReaches = {}): Reac
   }
   return { reach: 'asked', because: '' }
 }
+
+/**
+ * How far the orchestrator may go with one change of a setting, from `was` to
+ * `value`: `settingReach`, but a `shares.*` change that narrows — off, read
+ * only, fewer days (`shareWidens`) — is the ordinary `asked`, since taking
+ * readers away never lets anybody in. Widening one stays `never`. Every door
+ * that writes a setting for the orchestrator asks this (`askedSetting`).
+ */
+export function changeReach(
+  path: string,
+  was: string,
+  value: string,
+  declared: DeclaredReaches = {},
+): Reaches {
+  const reaches = settingReach(path, declared)
+  if (reaches.reach === 'never' && under(path, 'shares') && !shareWidens(path, was, value)) {
+    return { reach: 'asked', because: SHARES_NARROWED }
+  }
+  return reaches
+}
+
+const SHARES_NARROWED = 'it takes readers away from what you shared, which lets nobody in'
 
 /**
  * How far the orchestrator reaches into a watch, and why that is not where its

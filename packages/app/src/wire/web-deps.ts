@@ -1,4 +1,4 @@
-import type { FootIn, Host, InboxIn, PlaceSource, WebAccounts } from '@tade/web'
+import type { FootIn, Host, InboxIn, PlaceSource, WebAccounts, WebSharing } from '@tade/web'
 import type { Waking } from './doorbell.ts'
 import type { SaidReading } from './said.ts'
 import type { Settings } from './settings.ts'
@@ -52,6 +52,11 @@ export interface AwayDeps {
    * grouped by. Absent, the page groups its own rows as an older Tade's does.
    */
   inbox?: (known: readonly string[]) => InboxIn
+  /**
+   * Shares (`web-shares.ts`): the links this machine made, and a reader's door
+   * to each. Absent — a Tade Server's held Tade — the away view has neither.
+   */
+  sharing?: WebSharing
   /** What the approve/deny keys do when no device is waiting to be let in. */
   decided(allow: boolean): void | Promise<void>
   /** Said in the strip, where somebody who was not looking at the panel sees it. */

@@ -64,6 +64,8 @@ export const BODY_MAX = 64 * 1024
 
 /** The header the token travels in, which an HTML form cannot set. */
 export const CSRF_HEADER = 'x-tade-csrf'
+/** Where a reader's page carries its link's token (`shared.ts`): a header a form cannot set. */
+export const SHARE_HEADER = 'x-tade-share'
 
 /**
  * A request, as the guard needs to see it.
@@ -87,6 +89,7 @@ export function askingOf(req: IncomingMessage, listener: Listener): Asking {
     site: header(req, 'sec-fetch-site'),
     contentType: header(req, 'content-type'),
     token: header(req, CSRF_HEADER),
+    share: header(req, SHARE_HEADER),
     cookie: header(req, 'cookie'),
     tls: socket.encrypted === true,
     // The PROXY header's address where the public listener read one off the

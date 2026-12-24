@@ -660,6 +660,10 @@ export class Away implements Subject {
       }),
       ...this.workHalf(),
       ...this.documentsHalf(),
+      // Shares: the person's own devices make and revoke them, and a reader's door opens one.
+      ...(this.deps.sharing === undefined || this.wire.opts.client.scope !== null
+        ? {}
+        : { sharing: this.deps.sharing }),
       ...this.shellsHalf(),
       voice: this.voiceHalf(),
       trees: trees.trees,

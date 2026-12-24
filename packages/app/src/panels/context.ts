@@ -276,6 +276,11 @@ export interface PanelContext {
   /** The records the public name needs, drawn under its row in Settings; null where nothing looks. */
   domain: DomainView | null
   /**
+   * The live links this machine handed out (`@tade/core`'s `shares.ts`), drawn
+   * under Settings › Shares' switch with a Revoke each; absent where none are kept.
+   */
+  shares?: readonly SharesShown[] | null
+  /**
    * Where the guided pages that connect a source answer, drawn on Settings ›
    * Intake; null where nothing serves them to ask, which is `--safe`.
    */
@@ -348,4 +353,15 @@ export function drawPanel(panel: Panel, ctx: PanelContext): PanelDrawing {
     case 'evaluations':
       return { panel: evaluations(panel, ctx), popups: [] }
   }
+}
+
+/** One live link as Settings › Shares lists it. */
+export interface SharesShown {
+  id: string
+  title: string
+  /** Days it still opens anything, rounded down; nought is under a day. */
+  daysLeft: number
+  comments: boolean
+  /** A reader's comments waiting in the Inbox. */
+  waiting: number
 }

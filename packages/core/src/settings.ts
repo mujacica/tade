@@ -27,6 +27,7 @@ import { serverHeldRow } from './settings-opened.ts'
 import { orchestratorGroup } from './settings-orchestrator.ts'
 import { projectGroups } from './settings-projects.ts'
 import { queueGroup } from './settings-queue.ts'
+import { sharesGroup } from './settings-shares.ts'
 import { findableBy, KEY_BINDINGS, settingFound, settingLabel, stepped } from './settings-shown.ts'
 import { windowGroup } from './settings-window.ts'
 import { KEEP_AWAKE_MEANS } from './sleep.ts'
@@ -845,6 +846,7 @@ export function settingsOf(
     },
     windowGroup(config),
     awayGroup(config, keptBy),
+    sharesGroup(config),
     intakeGroup(config),
     ...projectGroups(config, boxed),
     keepGroup(config),

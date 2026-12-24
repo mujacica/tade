@@ -7,6 +7,7 @@ import {
 } from '@tade/core'
 import { SAYINGS } from './asked.ts'
 import { PUSHINGS } from './pushed.ts'
+import { SHARED } from './shared.ts'
 import type { Scope, Surface } from './surface.ts'
 import { VERBS } from './verbs.ts'
 
@@ -167,6 +168,12 @@ export interface Route {
    * or pairing's. Public and the same bytes for everybody.
    */
   page?: string
+  /**
+   * Whether it is a reader's (`shared.ts`): answered with no session, for the
+   * one live share whose token its request carries (`SHARE_HEADER`), and for
+   * nothing else — the guard's `reading` layer.
+   */
+  shares?: true
 }
 
 /** A path answered with a document: one `GET`, public, carrying no data. */
@@ -623,6 +630,17 @@ export const MACHINE: readonly Route[] = [
     mutates: true,
     here: true,
   },
+  // Shares (`shared.ts`): a look, a link made, made read-only, revoked, and a
+  // reader's comments sent to the task's agent or put away. Who may read this
+  // machine's work from outside is the machine's own, like who may pair.
+  {
+    method: 'POST',
+    path: '/api/shares',
+    name: 'shares',
+    needs: 'read',
+    mutates: true,
+    here: true,
+  },
 ]
 
 /**
@@ -735,9 +753,12 @@ export const PREVIEW: Route = {
  * ever take authority away. Asymmetric in the safe
  * direction, and each setting's own words say so.
  */
-export function routesFor(surface: Surface): readonly Route[] {
+export function routesFor(surface: Surface, sharing = false): readonly Route[] {
   return [
     ...ROUTES,
+    // A reader's door is built only where shares are on (`shares.enabled`), and
+    // read again at every request (`WebSharing.standing`): off is now.
+    ...(sharing ? SHARED : []),
     ...(surface.acting ? [...ACTS, ...SHELL, PREVIEW] : []),
     ...(surface.talking ? ASKS : []),
     ...(surface.pushing ? PUSHES : []),

@@ -119,8 +119,11 @@ describe('what the client may never do', () => {
         'Function',
       ]) {
         // The whole name, so `navigator.clipboard.writeText` — copying a
-        // branch's name — is not `document.write`.
-        expect(text, `${name} reaches .${banned}`).not.toMatch(new RegExp(`\\.${banned}\\b`))
+        // branch's name — is not `document.write`; nor is `clipboard.write`,
+        // which Share copies a link with while it is still being made (`make.js`).
+        expect(text, `${name} reaches .${banned}`).not.toMatch(
+          new RegExp(`(?<!clipboard)\\.${banned}\\b`),
+        )
         for (const reached of [`['${banned}']`, `["${banned}"]`])
           expect(text, `${name} reaches ${reached}`).not.toContain(reached)
       }

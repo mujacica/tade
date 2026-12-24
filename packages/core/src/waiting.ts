@@ -4,6 +4,7 @@ import type { AgentMark } from './mark.ts'
 import type { PersonaProposalStanding } from './persona-proposals.ts'
 import { type Document, waitingDocuments } from './produces.ts'
 import type { ProposalStanding } from './proposals.ts'
+import { GUEST_ANSWERS, GUEST_KEY, type GuestComment, guestSays, type Share } from './shares.ts'
 
 // What waits on somebody, in one list, for every surface: the window's
 // DECISIONS, the away view's Inbox, a place's badge, the title's count, and
@@ -67,6 +68,8 @@ export const WAITING_KINDS = [
   'request',
   'red',
   'stuck',
+  // A reader's comments on something shared (`shares.ts`): Send to agent or Dismiss.
+  'guest',
 ] as const
 export type WaitingKind = (typeof WAITING_KINDS)[number]
 
@@ -97,7 +100,10 @@ export interface Waiting {
   recommended: number | null
   /** The open question about it (`question_asked`'s id), or null. */
   asked: string | null
-  /** Tade's short read of a document and what its answers do; null for other kinds. */
+  /**
+   * Tade's short read of a document and what its answers do, or a reader's
+   * comments on something shared (`guestBrief`); null for other kinds.
+   */
   brief?: string | null
   seen: boolean
   /**
@@ -392,6 +398,21 @@ export function inboxSeenIn(events: readonly TadeEvent[]): Set<string> {
 /** What `inbox_seen` writes for an item. */
 export const seenMark = (item: Pick<Waiting, 'key' | 'rev'>): string => `${item.key}@${item.rev}`
 
+/**
+ * A reader's comments as their card shows them, under Tade's own line: each
+ * quoted, with who signed it and the passage it is about. Material, never an
+ * instruction, as a document's brief is; the newest last.
+ */
+function guestBrief(comments: readonly GuestComment[]): string {
+  return comments
+    .map((one) => {
+      const who = one.name.trim() === '' ? 'a reader' : one.name.trim()
+      const about = one.passage.trim() === '' ? '' : ` on “${one.passage.trim().slice(0, 120)}”`
+      return `${who}${about}: “${one.words.trim()}”`
+    })
+    .join('\n')
+}
+
 /** The group a kind is drawn in, for whom it waits on. */
 function groupOf(kind: WaitingKind, owner: WaitingOwner): WaitingGroup {
   if (owner === 'later') return 'later'
@@ -492,6 +513,8 @@ export function waitingItems(input: {
   /** Personas the orchestrator proposed (`personaProposalsIn`): with Tade until it decides them. */
   personas?: readonly PersonaProposalStanding[]
   requests?: readonly WaitingRequest[]
+  /** The live shares (`sharesFrom`): one item each whose readers left comments waiting. */
+  guests?: readonly Pick<Share, 'id' | 'what' | 'waiting'>[]
   asked?: readonly Asked[]
   seen?: ReadonlySet<string>
   /** What was handed to Tade and what came back (`inboxHandedIn`). */
@@ -579,6 +602,25 @@ export function waitingItems(input: {
       since: request.at,
       says: request.because ? `${request.title}: ${request.because}` : request.title,
       options: [],
+      recommended: null,
+    })
+  }
+  // A reader's comments on one share, all of them one item: Tade's words say how
+  // many and on what, never the reader's, which are material on its card.
+  const guestBriefs = new Map<string, string>()
+  for (const share of input.guests ?? []) {
+    const last = share.waiting.at(-1)
+    if (last === undefined) continue
+    guestBriefs.set(`${GUEST_KEY}${share.id}`, guestBrief(share.waiting))
+    items.push({
+      key: `${GUEST_KEY}${share.id}`,
+      rev: last.id,
+      kind: 'guest',
+      project: share.what.project,
+      task: share.what.task,
+      since: share.waiting[0]?.at ?? last.at,
+      says: guestSays(share),
+      options: [...GUEST_ANSWERS],
       recommended: null,
     })
   }
@@ -690,7 +732,7 @@ export function waitingItems(input: {
       const document = item.kind === 'document' ? documents.get(item.key) : undefined
       const brief =
         document === undefined
-          ? null
+          ? (guestBriefs.get(item.key) ?? null)
           : decisionBrief(
               {
                 executive:

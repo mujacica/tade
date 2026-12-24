@@ -1,0 +1,44 @@
+<!doctype html>
+<!--
+  What somebody shared, at /s#<token>: a page of its own for a reader who never
+  paired. It carries no data; its one script reads the token after the `#`,
+  which no browser sends anywhere, and asks for the one thing it opens
+  (`share.js`, `shared.ts`). No worker, no manifest, nothing to install.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Shared · Tade</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="referrer" content="no-referrer" />
+    <link rel="icon" href="/assets/icon-192.png" />
+    <link rel="stylesheet" href="/assets/next/desk.css" />
+    <link rel="stylesheet" href="/assets/next/share.css" />
+    <script type="module" src="/assets/next/share.js"></script>
+  </head>
+  <body>
+    <main class="shared">
+      <header class="shared-head">
+        <p class="quiet shared-from">Shared from Tade</p>
+        <h1 class="shared-title">Opening what was shared…</h1>
+        <p class="quiet shared-until"></p>
+      </header>
+      <section class="shared-doc ui-md" hidden></section>
+      <section class="shared-changes" hidden>
+        <h2>Changes</h2>
+        <p class="quiet shared-changes-said"></p>
+        <ul class="shared-files"></ul>
+      </section>
+      <section class="shared-say" hidden>
+        <h2>Comment</h2>
+        <p class="quiet">Your comment goes to the person who shared this. Select words above to say what it is about.</p>
+        <blockquote class="shared-passage" hidden></blockquote>
+        <label>Your name <input class="shared-name" maxlength="60" autocomplete="name" /></label>
+        <label>Comment <textarea class="shared-words" rows="4" maxlength="4000" required></textarea></label>
+        <button class="btn main shared-send" type="button">Send comment</button>
+        <p class="shared-sent" role="status"></p>
+      </section>
+    </main>
+  </body>
+</html>

@@ -52,8 +52,10 @@ const filledBy = (press: Press) =>
 
 describe('the plain screens', () => {
   it('are every one the machine answers, and the other doors do', () => {
-    // Set up is made of the other doors' answers (`setup-board.js`).
-    expect([...PLAIN_VIEWS].sort()).toEqual([...PLAIN_PAGES, 'accounts', 'devices', 'setup'].sort())
+    // Set up is made of the other doors' answers (`setup-board.js`), and Shares of `/api/shares`'s.
+    expect([...PLAIN_VIEWS].sort()).toEqual(
+      [...PLAIN_PAGES, 'accounts', 'devices', 'setup', 'shares'].sort(),
+    )
     for (const view of PLAIN_VIEWS) expect(PLAIN_WORDS[view]?.name, view).not.toBe('')
   })
 
