@@ -109,6 +109,7 @@ const acting: WebActing = {
   comment: (call) => did('comment', call),
   save: (call) => did('save', call),
   review: (call) => did('review', call),
+  annotate: (call) => did('annotate', call),
   set: (call) => did('set', call),
   note: (call) => did('note', call),
   tool: (call) => did('tool', call),

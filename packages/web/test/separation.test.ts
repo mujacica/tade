@@ -603,6 +603,7 @@ describe('the sentences', () => {
       answer: 'answer what an agent is waiting on',
       steer: 'tell one something',
       review: 'send it your comments on the lines of its change',
+      annotate: 'or the passages of its document',
       queue: 'queued work',
       done: 'mark work finished',
       stop: 'stop an agent',

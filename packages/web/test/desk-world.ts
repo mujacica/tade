@@ -35,7 +35,7 @@ const PROJECTS = [
   'orbit-infra',
 ]
 
-const YES = ['park', 'steer', 'review', 'done', 'stop'].map((verb) => ({
+const YES = ['park', 'steer', 'review', 'annotate', 'done', 'stop'].map((verb) => ({
   verb,
   how: 'now' as const,
 }))

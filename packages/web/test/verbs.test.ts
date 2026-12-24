@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { From, Outcome, ParkCall, WebActing } from '../src/acting.ts'
-import { BOUNDS, projectRev, REVIEW_MOST, taskRev } from '../src/acting.ts'
+import { ANNOTATE_MOST, BOUNDS, projectRev, REVIEW_MOST, taskRev } from '../src/acting.ts'
 import { clockRev, queueRev } from '../src/desk.ts'
 import { BODY_MAX } from '../src/request.ts'
 import {
@@ -15,6 +15,8 @@ import { SOURCE_MOST } from '../src/trees.ts'
 import {
   ACCOUNT,
   ADD,
+  ANNOTATE,
+  ANNOTATE_BODY_MOST,
   ANSWER,
   boundTo,
   CLOCK,
@@ -126,6 +128,15 @@ const BODIES: Readonly<Record<string, Record<string, unknown>>> = {
     comments: [
       { path: 'src/a.ts', line: 3, side: 'new', commit: '', words: 'the comment typed' },
       { path: 'src/a.ts', line: 2, side: 'old', commit: 'abc1234', words: 'and another' },
+    ],
+  },
+  annotate: {
+    ...EVERY,
+    name: 'plan.md',
+    written: 1_766_000_000_000,
+    passages: [
+      { passage: 'the passage selected', words: 'the comment typed' },
+      { passage: 'another passage', words: 'and another' },
     ],
   },
   set: { ...MACHINE, setting: 'workers.harness', value: 'the value typed' },
@@ -319,6 +330,8 @@ describe('the verb table', () => {
         ['save', 'projects'],
         // Comments on a change are one message into a running conversation, as `steer` is.
         ['review', 'steer'],
+        // And comments on a document's passages, to the task that wrote it.
+        ['annotate', 'steer'],
         // About this machine, and two more about a project.
         ['set', 'projects'],
         ['note', 'steer'],
@@ -789,8 +802,10 @@ describe('the Desk\u2019s verbs', () => {
       SAVE_BODY_MOST,
     )
     expect(ACTS.find((one) => one.verb === 'review')?.most).toBe(REVIEW_BODY_MOST)
+    expect(ACTS.find((one) => one.verb === 'annotate')?.most).toBe(ANNOTATE_BODY_MOST)
     for (const one of ACTS)
-      if (one.verb !== 'save' && one.verb !== 'review') expect(one.most, one.name).toBeUndefined()
+      if (!['save', 'review', 'annotate'].includes(one.verb ?? ''))
+        expect(one.most, one.name).toBeUndefined()
     expect(SAVE_BODY_MOST).toBeGreaterThan(BODY_MAX)
     // Every comment there may be, each with as long a path and as many words as it may have.
     const most = {
@@ -804,6 +819,70 @@ describe('the Desk\u2019s verbs', () => {
       })),
     }
     expect(JSON.stringify(most).length).toBeLessThan(REVIEW_BODY_MOST)
+    // And every passage there may be, all of it escaped.
+    const passages = {
+      ...BODIES.annotate,
+      passages: Array.from({ length: REVIEW_MOST }, (_, n) => ({
+        passage: n === 0 ? '\u0001'.repeat(BOUNDS.said) : `p${n}`,
+        words: n === 0 ? '\u0001'.repeat(BOUNDS.said) : 'w',
+      })),
+    }
+    expect(JSON.stringify(passages).length).toBeLessThan(ANNOTATE_BODY_MOST)
+  })
+
+  it('sends a document’s comments as passages and words, and says only how many', () => {
+    const body = bodyFor(ANNOTATE)
+    const got = ANNOTATE.read(body)
+    if (!got.ok) throw new Error('comments on a document were refused')
+    expect(got.asked.verb).toBe('annotate')
+    expect(got.asked.task).toBe(EVERY.task)
+    expect(got.asked.said).toBe('sent its agent 2 comments on its document')
+    const calls: unknown[] = []
+    void got.asked.run(
+      actingStub({
+        annotate: (call) => {
+          calls.push(call)
+          return Promise.resolve({ did: true, rev: 'r', said: 'sent' })
+        },
+      }),
+      { how: 'remote', device: '00112233445566aa' },
+    )
+    expect(calls).toEqual([
+      {
+        task: EVERY.task,
+        was: EVERY.was,
+        name: 'plan.md',
+        written: body.written,
+        passages: body.passages,
+      },
+    ])
+    // Other words are another act.
+    const other = ANNOTATE.read({
+      ...body,
+      passages: [{ ...(body.passages as object[])[0], words: 'x' }],
+    })
+    expect(other.ok && boundTo('00112233445566aa', other.asked)).not.toBe(
+      boundTo('00112233445566aa', got.asked),
+    )
+    const one = (over: object) => ({ ...(body.passages as object[])[0], ...over })
+    const long = 'w'.repeat(BOUNDS.said)
+    const refused = [
+      [],
+      [one({ passage: '  ' })],
+      [one({ words: '\n' })],
+      [one({ passage: 'a\u001b[2Jb' })],
+      [one({ path: 'plan.md' })],
+      // One comment a passage: two on one are one changed.
+      [one({}), one({ words: 'again' })],
+      Array.from({ length: REVIEW_MOST + 1 }, (_, n) => one({ passage: `p${n}` })),
+      Array.from({ length: 5 }, (_, n) =>
+        one({ passage: `${n}${long}`.slice(0, BOUNDS.said), words: long }),
+      ),
+    ]
+    expect(5 * 2 * BOUNDS.said).toBeGreaterThan(ANNOTATE_MOST)
+    for (const passages of refused) expect(ANNOTATE.read({ ...body, passages }).ok).toBe(false)
+    for (const over of [{ name: '' }, { written: -1 }, { written: 1.5 }, { name: 'x'.repeat(301) }])
+      expect(ANNOTATE.read({ ...body, ...over }).ok, JSON.stringify(over)).toBe(false)
   })
 
   it('sends a review’s comments where each is and as typed, and says only how many', () => {
@@ -1055,6 +1134,7 @@ describe('the route table', () => {
       '/api/act/comment',
       '/api/act/save',
       '/api/act/review',
+      '/api/act/annotate',
       '/api/act/set',
       '/api/act/note',
       '/api/act/tool',

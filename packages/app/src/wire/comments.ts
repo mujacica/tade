@@ -1,6 +1,7 @@
 import {
   byDestination,
   forAgent,
+  forDocument,
   forTade,
   hunkFor,
   type LineComment,
@@ -18,7 +19,10 @@ import { youSaid } from '../transcript.ts'
 import { flash, notify, type Subject, type Wiring, why } from './context.ts'
 
 // Comments on lines of a diff: kept here, by the review they are on, until
-// they are sent — together, however many files they are spread over.
+// they are sent — together, however many files they are spread over. And
+// comments on the passages of a document a task produced (`Shown.document`),
+// kept by that document and sent to the task that wrote it, as one message
+// quoting each passage (`forDocument`).
 //
 // Where each goes was chosen on the comment itself: Tade by default, as a turn
 // of the person's own, or straight to an agent over `steer`. What each is told
@@ -38,6 +42,19 @@ export interface Shown {
   task: string
   path: string
   diff: ParsedDiff | null
+  /**
+   * The document a task produced, where the file is one (`Files.documentAt`):
+   * then a comment is on a passage of it, and goes to that task's agent.
+   */
+  document?: { task: string; name: string }
+}
+
+/**
+ * The review a change's comments are kept under, its task; a document's are
+ * kept apart from the change of the task that wrote it, under its name.
+ */
+export function reviewOf(shown: Pick<Shown, 'task' | 'document'>): string {
+  return shown.document ? `${shown.document.task}\u001f${shown.document.name}` : shown.task
 }
 
 /** What this subject needs of the rest of the window. */
@@ -76,9 +93,13 @@ export class Comments implements Subject {
   panel(): Frame['panel'] {
     const shown = this.open() ? this.deps.shown() : null
     if (!shown) return {}
-    const all = this.kept.get(shown.task) ?? NONE
+    const all = this.kept.get(reviewOf(shown)) ?? NONE
     return {
-      comments: { here: this.here(all, shown.path), total: all.length },
+      comments: {
+        here: this.here(all, shown.path),
+        total: all.length,
+        ...(shown.document ? { passages: true } : {}),
+      },
       commentTo: this.choices(shown),
     }
   }
@@ -86,11 +107,12 @@ export class Comments implements Subject {
   inputs(): PanelInputs {
     const shown = this.open() ? this.deps.shown() : null
     if (!shown) return {}
-    const all = this.kept.get(shown.task) ?? NONE
+    const all = this.kept.get(reviewOf(shown)) ?? NONE
     return {
       comments: this.here(all, shown.path),
       drafted: all.length,
       commentTo: this.choices(shown),
+      ...(shown.document ? { passages: true } : {}),
     }
   }
 
@@ -103,7 +125,7 @@ export class Comments implements Subject {
   async submit(panel: FilePanel | DiffPanel, choice: string): Promise<void> {
     const shown = this.deps.shown()
     if (!shown) return
-    const review = shown.task
+    const review = reviewOf(shown)
     if (choice === 'send') return this.send(review)
     const box = panel.kind === 'file' ? boxOf(panel) : panel.composing
     if (choice !== 'comment' || !box) return
@@ -116,8 +138,17 @@ export class Comments implements Subject {
       words: box.words,
       to: box.to,
     }
-    const hunk = hunkFor(shown.diff, box, box.text)
-    const comment: LineComment = { ...written, hunk }
+    // On a document, the passage is what was selected — or the line — and
+    // there is no hunk: it goes to the task that wrote it, whoever the box said.
+    const comment: LineComment = shown.document
+      ? {
+          ...written,
+          to: { agent: shown.document.task },
+          hunk: [],
+          passage: box.text,
+          document: shown.document.name,
+        }
+      : { ...written, hunk: hunkFor(shown.diff, box, box.text) }
     this.kept.set(review, withComment(this.kept.get(review) ?? NONE, comment))
     const open = this.wire.state.panel
     if (open?.kind === 'file')
@@ -167,8 +198,21 @@ export class Comments implements Subject {
         continue
       }
       const agent = group.to.agent
+      // A document's, quoted passage by passage; a change's, hunk by hunk.
+      const name = group.comments[0]?.document
+      const message =
+        name === undefined
+          ? forAgent(group.comments, agent)
+          : forDocument(
+              group.comments.map((one) => ({
+                passage: one.passage ?? '',
+                line: one.line,
+                words: one.words,
+              })),
+              name,
+            )
       try {
-        await this.wire.opts.client.steerAgent(agent, forAgent(group.comments, agent))
+        await this.wire.opts.client.steerAgent(agent, message)
         told.push(`${count} to ${this.nameOf(agent)}`)
       } catch (err) {
         left.push(...group.comments)
@@ -204,9 +248,17 @@ export class Comments implements Subject {
   private choices(shown: Shown): CommentChoice[] {
     const task = shown.task
     const panes = this.wire.state.panes
-    const review = shown.task
+    const review = reviewOf(shown)
     const last = this.chosen
     if (last && last.panes === panes && last.review === review) return last.choices
+    // A document's comments go to the task that wrote it, and nobody else.
+    if (shown.document) {
+      const pane = panes.find((one) => one.task === task)
+      const label = pane ? shownName(pane) : task
+      const choices: CommentChoice[] = [{ to: { agent: task }, label }]
+      this.chosen = { panes, review, choices }
+      return choices
+    }
     const project = task ? task.split('/')[0] : this.wire.state.project
     // The change's own agent whether or not it is running: it is the one the
     // person means, and one that has stopped says so when it is sent to.

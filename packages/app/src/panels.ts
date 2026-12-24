@@ -162,6 +162,11 @@ export interface PanelInputs {
   comments?: readonly LineComment[]
   /** How many comments the review holds in all: what Send sends. */
   drafted?: number
+  /**
+   * The file is a document a task produced: a comment is on a passage of it —
+   * what is selected, or the line — and goes to the task that wrote it.
+   */
+  passages?: boolean
   /** Who a comment can go to, in the order tab goes through them. */
   commentTo?: readonly CommentChoice[]
   /** The project's branches, for switching. */

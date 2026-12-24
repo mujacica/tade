@@ -699,16 +699,42 @@ function readingLine(panel: FilePanel, inputs: PanelInputs): number {
  */
 function commentOn(panel: FilePanel, line: number, inputs: PanelInputs): FilePanel {
   const lines = panel.edit?.lines ?? inputs.text ?? []
+  // Laid-out Markdown has no line of the file to write on: a document says where to.
+  if (panel.formatted && inputs.passages) return { ...panel, said: ON_THE_SOURCE }
   if (panel.formatted || line < 0 || line >= lines.length) return panel
-  const from = panel.edit ? (panel.edit.from[line] ?? -1) : line
-  const kept = inputs.comments?.find((one) => one.side === 'new' && one.line === line + 1) ?? null
+  // On a document, what is selected is the passage, and its first line where it is.
+  const picked = inputs.passages ? selectedPassage(panel) : null
+  const at = picked?.line ?? line
+  const text = picked?.text ?? lines[at] ?? ''
+  const from = panel.edit ? (panel.edit.from[at] ?? -1) : at
+  const kept =
+    inputs.comments?.find(
+      (one) =>
+        one.side === 'new' && one.line === at + 1 && (!inputs.passages || one.passage === text),
+    ) ?? null
   const box = composeOn(
-    { line: line + 1, side: 'new', git: from >= 0 ? from + 1 : null, text: lines[line] ?? '' },
+    { line: at + 1, side: 'new', git: from >= 0 ? from + 1 : null, text },
     kept,
     inputs.commentTo?.[0]?.to,
   )
   // Typing, the caret is already on the line, and stays where it was in it.
   const opened = asking(panel, { kind: 'comment', box })
   if (panel.edit) return opened
-  return atLine(opened, line + 1, Math.max(1, inputs.body ?? 20), shownRows(panel, inputs))
+  return atLine(opened, at + 1, Math.max(1, inputs.body ?? 20), shownRows(panel, inputs))
+}
+
+/** What the footer says where `c` is pressed on a document laid out. */
+export const ON_THE_SOURCE = 'A comment is on the source: m shows it, then select a passage.'
+
+/**
+ * What is selected in the file as a passage to comment on: its text exactly,
+ * and the line it starts on (from 0). Nothing where nothing but blanks is.
+ */
+export function selectedPassage(panel: FilePanel): { text: string; line: number } | null {
+  const span = fileSelection(panel)
+  const lines = panel.edit?.lines
+  if (!span || !lines || span.to <= span.from) return null
+  const text = lines.join('\n').slice(span.from, span.to)
+  if (text.trim() === '') return null
+  return { text, line: placeOf(lines, span.from).line }
 }

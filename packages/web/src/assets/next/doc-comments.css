@@ -1,0 +1,104 @@
+/* Comments on a document's passages (`doc-comments.js`): read with that file, never with the page. */
+.dcom-pick {
+  position: sticky;
+  bottom: var(--s3);
+  display: flex;
+  justify-content: center;
+  padding: var(--s2);
+  pointer-events: none;
+}
+.dcom-pick .btn {
+  pointer-events: auto;
+  box-shadow: 0 2px 10px rgb(0 0 0 / 25%);
+}
+.dcom-pick[hidden],
+.dcom[hidden],
+.dcom-head[hidden] {
+  display: none;
+}
+.dcom {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s2);
+  border: 1px solid var(--line2);
+  border-radius: var(--r);
+  padding: var(--s3);
+}
+.dcom-head {
+  margin: 0;
+  font-weight: 600;
+}
+.dcom-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s3);
+}
+.dcom-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--s1) var(--s3);
+  align-items: start;
+}
+.dcom-list li > .btn {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+.dcom-quote {
+  margin: 0;
+  border-left: 3px solid var(--line2);
+  padding-left: var(--s3);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--dim);
+}
+.dcom-in .dcom-quote {
+  max-height: 9em;
+  overflow-y: auto;
+}
+.dcom-words {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.dcom-in {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s2);
+  padding: var(--s3) var(--s4) var(--s4);
+  overflow-y: auto;
+}
+.dcom-in textarea {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 1px solid var(--line2);
+  border-radius: var(--r);
+  padding: var(--s2) var(--s3);
+  resize: vertical;
+  min-height: 5em;
+}
+.dcom-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+}
+.dcom .btn:disabled,
+.dcom-in .btn:disabled {
+  opacity: 0.5;
+}
+/* A phone zooms into a box whose words are smaller than this. */
+@media (pointer: coarse) {
+  .dcom-in textarea {
+    font-size: var(--field);
+  }
+}
+@media (max-width: 1100px) {
+  .dcom-in {
+    padding-left: calc(var(--s4) + var(--sal));
+    padding-right: calc(var(--s4) + var(--sar));
+  }
+}

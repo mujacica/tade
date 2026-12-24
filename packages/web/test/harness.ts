@@ -74,6 +74,7 @@ export function actingStub(over: Partial<WebActing> = {}): WebActing {
     comment: no('comment'),
     save: no('save'),
     review: no('review'),
+    annotate: no('annotate'),
     set: no('set'),
     note: no('note'),
     tool: no('tool'),

@@ -116,7 +116,12 @@ export interface PanelContext {
    * The comments kept on the review a diff panel is showing: those on the file
    * in front of you, and how many there are in all — which is what Send sends.
    */
-  comments?: { here: readonly LineComment[]; total: number } | null
+  comments?: {
+    here: readonly LineComment[]
+    total: number
+    /** The file is a document a task produced: a comment is on a passage of it. */
+    passages?: boolean
+  } | null
   /** Who a comment can go to: Tade, then the agent whose change it is, then the rest. */
   commentTo?: readonly CommentChoice[]
   /** Models an agent can be started on. */

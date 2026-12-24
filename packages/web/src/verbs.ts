@@ -1,6 +1,7 @@
 import { LABEL, LABELS_MOST, TaskId, TaskSize, THINKING_LEVELS } from '@tade/core'
 import { z } from 'zod'
 import {
+  ANNOTATE_MOST,
   BOUNDS,
   DECISIONS,
   type From,
@@ -134,6 +135,37 @@ const ReviewBody = z
         body.comments.map((one) => JSON.stringify([one.path, one.line, one.side, one.commit])),
       ).size === body.comments.length,
   )
+
+/**
+ * One comment on a passage of a document: what was selected, as the page drew
+ * it, and the words. Nothing in it is a path or a line of a file: the document
+ * is named once, beside them, and only compared with what the journal says.
+ */
+const PassageBody = z.strictObject({
+  // No control character but a tab and a line's end, as a comment on a review:
+  // a selection has none, and none can be seen on a screen.
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: they are what is refused.
+  passage: authored(BOUNDS.said).refine((text) => !/[\0-\x08\x0b-\x1f\x7f]/.test(text)),
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: they are what is refused.
+  words: authored(BOUNDS.said).refine((text) => !/[\0-\x08\x0b-\x1f\x7f]/.test(text)),
+})
+
+const AnnotateBody = z
+  .strictObject({
+    ...Every,
+    /** Compared with the documents the journal says this task wrote, and never opened by it. */
+    name: z.string().min(1).max(300),
+    /** The writing the page showed (`DocumentIn.at`), compared at the act. */
+    written: z.int().nonnegative(),
+    passages: z.array(PassageBody).min(1).max(REVIEW_MOST),
+  })
+  .refine(
+    (body) =>
+      body.passages.reduce((all, one) => all + one.passage.length + one.words.length, 0) <=
+      ANNOTATE_MOST,
+  )
+  // One comment a passage, as the page keeps them: two on one are one changed.
+  .refine((body) => new Set(body.passages.map((one) => one.passage)).size === body.passages.length)
 
 const QueueBody = z
   .strictObject({ ...Every, change: z.enum(QUEUE_ASKS), size: TaskSize.optional() })
@@ -329,6 +361,9 @@ const SaveBody = z
  * path as long as one may be, every word of them escaped, and the rest.
  */
 export const REVIEW_BODY_MOST = REVIEW_MOST * 2_000 * 2 + BOUNDS.review * 6 + 16 * 1024
+
+/** What a body carrying every comment on a document's passages may come to: all of it escaped, and the rest. */
+export const ANNOTATE_BODY_MOST = ANNOTATE_MOST * 6 + 16 * 1024
 
 /** What a body carrying all of a file may come to on the wire: every byte escaped, and the rest. */
 export const SAVE_BODY_MOST = SOURCE_MOST * 6 + 16 * 1024
@@ -551,6 +586,42 @@ export const REVIEW: Verb = {
       `comments=${JSON.stringify(lines.map((one) => [one.path, one.line, one.side, one.commit, one.words]))}`,
       `sent its agent ${count} on its change`,
       (acting, from) => acting.review({ task, was, comments: lines }, from),
+    )
+  },
+}
+
+/**
+ * Every comment written on the passages of a document, sent to the task that
+ * wrote it as one message: the document pane's Send all.
+ *
+ * `steer`, and refused wherever `steer` is, as `review` is: a message into a
+ * conversation already running, never one that starts work. What it carries
+ * is the document's name, the writing the page showed, and each passage as the
+ * person selected it with their words: the window finds the document in the
+ * journal again, refuses one written since, and says all of it with
+ * `@tade/app`'s `comments.ts` (`forDocument`), the window's own Send's words.
+ *
+ * The comments are the payload, as JSON so no words can read as another field.
+ */
+export const ANNOTATE: Verb = {
+  name: 'annotate',
+  needs: 'steer',
+  about:
+    'send the comments written on the passages of a document to the task that wrote it, as one message',
+  on: 'task',
+  most: ANNOTATE_BODY_MOST,
+  read(body) {
+    const got = AnnotateBody.safeParse(body)
+    if (!got.success) return { ok: false }
+    const { task, was, name, written } = got.data
+    const passages = got.data.passages.map(({ passage, words }) => ({ passage, words }))
+    const count = `${passages.length} comment${passages.length === 1 ? '' : 's'}`
+    return onTaskOf(
+      'annotate',
+      got.data,
+      `name=${name}\nwritten=${written}\npassages=${JSON.stringify(passages.map((one) => [one.passage, one.words]))}`,
+      `sent its agent ${count} on its document`,
+      (acting, from) => acting.annotate({ task, was, name, written, passages }, from),
     )
   },
 }
@@ -1257,7 +1328,8 @@ export const SAVE: Verb = {
  * are how work is finished: its checks run, a red one overruled for a reason that
  * is written down, a review merged where the merge setting allows it, and a
  * comment written on one; then a file saved, and the comments on a change's
- * lines sent to its agent (`review`). What they have in common is
+ * lines sent to its agent (`review`), and the comments on a document's
+ * passages to the task that wrote it (`annotate`). What they have in common is
  * the shape the first one established — a target, the state it expects, and a
  * method on `WebActing` — and what they have in common is also the limit:
  * **none of them takes a command, a credential or a setting**, two take a
@@ -1323,6 +1395,7 @@ export const VERBS: readonly Verb[] = [
   COMMENT,
   SAVE,
   REVIEW,
+  ANNOTATE,
   ...MACHINE_VERBS,
   ...PRESS_VERBS,
 ]

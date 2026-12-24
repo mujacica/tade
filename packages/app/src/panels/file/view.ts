@@ -22,7 +22,7 @@ import {
   TAB,
 } from '../../viewer.ts'
 import { tildeOf } from '../cells.ts'
-import { COMMENTED, commentBar } from '../comment.ts'
+import { COMMENTED, commentBar, commentWhere } from '../comment.ts'
 import type { PanelContext } from '../context.ts'
 import { BAR, bar, panelSize } from '../frame.ts'
 import { changesIn } from './inline.ts'
@@ -354,7 +354,13 @@ export function fileView(panel: FilePanel, ctx: PanelContext): Drawn {
           ? ['  enter keeps it · tab says who · esc closes', '  enter keeps · tab who']
           : edit
             ? selection
-              ? ['  ctrl+shift+c copies · ctrl+s saves · esc leaves']
+              ? ctx.comments?.passages
+                ? // A passage of a document: what it is selected for, first.
+                  [
+                    '  ctrl+r comments on it · ctrl+shift+c copies · esc leaves',
+                    '  ctrl+shift+c copies · ctrl+s saves · esc leaves',
+                  ]
+                : ['  ctrl+shift+c copies · ctrl+s saves · esc leaves']
               : stepping > 0
                 ? TYPING_STEPS
                 : ['  ctrl+s saves · ctrl+f finds · esc leaves']
@@ -560,7 +566,8 @@ function fileBar(
 ): { text: string; hits: Hit[] } {
   const { skin } = ctx
   const control = (id: string) => ({ kind: 'control' as const, id })
-  if (ask.kind === 'comment') return commentBar(ask.box, `On line ${ask.box.line}`, inner, ctx)
+  if (ask.kind === 'comment')
+    return commentBar(ask.box, commentWhere(ask.box, ctx.comments?.passages === true), inner, ctx)
   const row = new Row(inner, skin, ctx.pointer).space()
   if (ask.kind === 'goto') {
     return row

@@ -261,6 +261,8 @@ describe('the real folder', () => {
       'next/agent-row.js',
       'next/agent-work.js',
       'next/asking.js',
+      // Only loaded when a document is first opened (`docs-pane.js`).
+      'next/doc-comments.js',
       // Only loaded when a path is opened (`file-links.js`).
       'next/file-view.js',
       'next/findable.js',
@@ -318,6 +320,7 @@ describe('the real folder', () => {
       [
         'next/agent-head.css',
         'next/agent.css',
+        'next/doc-comments.css',
         'next/file-view.css',
         'next/picture-view.css',
         'next/settings.css',
@@ -459,7 +462,13 @@ describe('the real folder', () => {
     // `review` act read back from the drafts (`tree-line.js`), about 1 KiB, all
     // of it read when a change is opened; the first visit takes only the pair's
     // few lines of `tree.css`. 108.4 KiB measured.
-    expect(after).toBeLessThan(109 * 1024)
+    // 112 KiB with comments on documents (roam P4, 2026-12-24): a passage of a
+    // document selected and commented on, kept as a draft and sent to the task
+    // that wrote it as one `annotate` (`doc-comments.js`, `doc-comments.css`),
+    // about 3.9 KiB, read when a document is first opened; the first visit takes
+    // only the few lines of `docs-pane.js` that read it, and stays under its
+    // bound. 111.4 KiB measured.
+    expect(after).toBeLessThan(112 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     expect(type).toBeLessThan(84 * 1024)
   })
@@ -566,6 +575,7 @@ describe('the real folder', () => {
     // 396 KiB to leave the phone update banners (4dfc14d22) headroom: 404,477
     // bytes measured, 1,027 below the bound rather than 3.
     // 397 KiB with Review on Away (roam P2, above): about 1 KiB, 396.7 KiB measured.
-    expect(wire).toBeLessThan(397 * 1024)
+    // 401 KiB with comments on documents (roam P4, above): about 3.9 KiB, 400.1 KiB measured.
+    expect(wire).toBeLessThan(401 * 1024)
   })
 })

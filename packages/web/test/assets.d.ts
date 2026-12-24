@@ -2655,3 +2655,27 @@ declare module '*/assets/next/file-links.js' {
     roots: readonly { at: string; documents: boolean }[],
   ): { from: number; to: number; path: string }[]
 }
+
+declare module '*/assets/next/doc-comments.js' {
+  export const PASSAGES_MOST: number
+  export const PASSAGE_MOST: number
+  export const ANNOTATE_MOST: number
+  export function passageOf(text: string): string
+  export function passagesName(key: string, name: string): string
+  export interface KeptPassage {
+    name: string
+    passage: string
+    words: string
+  }
+  export function commentOf(kept: { name: string; words: string }): KeptPassage
+  export function annotateOf(comments: readonly KeptPassage[]): {
+    passages: { passage: string; words: string }[]
+    names: string[]
+    over: string | null
+  }
+  export function passageShort(passage: string, most?: number): string
+  export function docComments(
+    ctx: unknown,
+    parts: { pages: unknown; col: unknown; scroll: unknown; node: unknown },
+  ): { update(row: unknown, view?: unknown, doc?: unknown): void }
+}

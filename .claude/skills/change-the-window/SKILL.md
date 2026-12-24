@@ -917,7 +917,14 @@ a shell with `vim` open in it is the same situation as an agent that draws its o
     kept per review in memory and sent together. **The hunk is an agent's text**, so Tade is handed
     it above `THEIR_WORDS` (`ask`'s `about`) and only the words go under it and into `said`, where
     `namedBy` reads authority. What could not be delivered stays kept and is said. The away view
-    draws no diff, so it has no comments: a diff is a reading of its own (`add-away-surface`).
+    sends its own as one `review` act, which the window says with the same `forAgent`
+    (`add-away-surface`).
+  - **A document a task produced is commented on by passage** (`Files.documentAt`, by the path the
+    journal says it was handed over at, gives `Shown.document`): what is selected — or the line —
+    is the passage (`selectedPassage`), the box says its first words (`commentWhere`), and every
+    comment on it goes to the task that wrote it, kept apart from that task's change (`reviewOf`),
+    and sent as one message quoting each passage (`forDocument`). Laid out, `c` says to show the
+    source (`ON_THE_SOURCE`): formatted Markdown has no line to select.
   - **It is never on with `formatted`**, for `asking`'s reason: laid-out Markdown has no line of the
     file to mark. Each turns the other off, so `showsDiff` is the one answer everything else reads,
     and the heading pins its own controls before the path, which gives way (`shownPath`) — a heading

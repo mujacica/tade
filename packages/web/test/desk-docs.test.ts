@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { StillDocument, type StillElement, StillEvent } from '../scripts/still-dom.ts'
+import { ANNOTATE_MOST, BOUNDS, REVIEW_MOST } from '../src/acting.ts'
 import {
   answerOf,
   askFormOf,
@@ -8,6 +9,15 @@ import {
   pressable,
   unanswered,
 } from '../src/assets/next/asking.js'
+import {
+  annotateOf,
+  commentOf,
+  ANNOTATE_MOST as PAGE_ANNOTATE_MOST,
+  PASSAGE_MOST,
+  PASSAGES_MOST,
+  passageOf,
+  passageShort,
+} from '../src/assets/next/doc-comments.js'
 import {
   decidedSaid,
   docPath,
@@ -27,6 +37,7 @@ import { queueActs } from '../src/assets/next/work-acts.js'
 import { applySnapshot, emptyStore } from '../src/assets/store.js'
 import { DOCUMENT_WHYS, type DocumentsKind, documentsWanted } from '../src/documents.ts'
 import { projector } from '../src/reading.ts'
+import { ANNOTATE } from '../src/verbs.ts'
 import {
   aDocument,
   DECIDED,
@@ -688,5 +699,149 @@ describe('a question', () => {
     expect(one.opts()).toEqual([])
     expect(one.node.textContent).toContain('Which colour?')
     expect(one.node.querySelectorAll('li')).toHaveLength(2)
+  })
+})
+
+describe('comments on its passages, sent to the task that wrote it', () => {
+  const TASK = 'atlas-docs/search-plan'
+  /** Its agent's row, which may be told something now unless `can` says otherwise. */
+  const agent = (can = [{ verb: 'annotate', how: 'now' }], cannot: object[] = []) => ({
+    kind: 'task',
+    key: `\u001f${TASK}`,
+    id: TASK,
+    project: 'atlas-docs',
+    name: 'search-plan',
+    task: { id: TASK, rev: 't9', can, cannot },
+  })
+  /** The pane with the document open, its agent among the rows, and a selection to make. */
+  async function opened(own: object | null = agent()) {
+    const one = await paneWith(PLAN)
+    const rows = own === null ? one.rows : [...one.rows, own]
+    const live = one.rows.find((each) => each.id === PLAN)
+    const of = docOf(PLAN)
+    const row = { key: PLAN, id: PLAN, project: 'atlas-docs', doc: null, ...live, of, live: true }
+    one.pane.update({ row, rows, place: HOME, now: NOW, alone: true })
+    await settled()
+    // The module is read when the document is first opened; drawn again once it is.
+    one.pane.update({ row, rows, place: HOME, now: NOW, alone: true })
+    await settled()
+    const pages = one.node.querySelector('.doc-pages') as StillElement
+    const select = (text: string, inside: StillElement | null = pages.querySelector('p')) => {
+      Reflect.set(globalThis, 'getSelection', () => ({
+        rangeCount: 1,
+        isCollapsed: false,
+        getRangeAt: () => ({ commonAncestorContainer: inside }),
+        toString: () => text,
+        removeAllRanges: () => {},
+      }))
+      doc.dispatchEvent(new StillEvent('selectionchange'))
+    }
+    const box = () => one.node.querySelector('dialog.dcom-box') as StillElement
+    const bar = () => one.node.querySelector('.dcom') as StillElement
+    const pick = () => one.node.querySelector('.dcom-pick') as StillElement
+    return {
+      ...one,
+      select,
+      box,
+      bar,
+      pick,
+      async comment(passage: string, words: string) {
+        select(passage)
+        click(pick().querySelector('button'))
+        const input = box().querySelector('textarea') as StillElement
+        input.value = words
+        box().querySelector('form')?.dispatchEvent(new StillEvent('submit'))
+        await settled()
+      },
+    }
+  }
+  afterEach(() => {
+    Reflect.deleteProperty(globalThis, 'getSelection')
+  })
+
+  it('are drafts on their passages, with nothing sent, until Send all sends them as one', async () => {
+    const one = await opened()
+    expect(one.pick().hidden).toBe(true)
+    // A selection outside the document offers nothing.
+    one.select('Decide about it', one.node.querySelector('h2'))
+    expect(one.pick().hidden).toBe(true)
+    await one.comment('  The search box finds **nothing**\r\n today  ', 'Why nothing?')
+    expect(one.box().open).toBe(false)
+    await one.comment('A job every hour', '  Too slow.\n  Say why.')
+    expect(one.posts()).toEqual([])
+    expect(one.bar().hidden).toBe(false)
+    expect(one.bar().textContent).toContain('2 comments for search-plan, not sent yet')
+    expect(one.bar().textContent).toContain('A job every hour')
+    await one.press('Send all to search-plan')
+    // One act, on the task that wrote it, with each passage as it was selected and the words as typed.
+    expect(one.posts()).toHaveLength(1)
+    const sent = one.posts()[0]
+    expect(sent?.path).toBe('/api/act/annotate')
+    expect(sent?.body).toMatchObject({
+      task: TASK,
+      was: 't9',
+      name: 'plan.md',
+      written: Date.parse(row(UNDECIDED[0] ?? aDocument()).at),
+      passages: [
+        { passage: 'The search box finds **nothing**\n today', words: 'Why nothing?' },
+        { passage: 'A job every hour', words: '  Too slow.\n  Say why.' },
+      ],
+    })
+    expect(ANNOTATE.read(sent?.body).ok).toBe(true)
+    // Sent, they are gone, and what came of it is said.
+    expect(one.bar().textContent).not.toContain('comments for')
+    expect(one.bar().textContent).toContain('approved')
+  })
+
+  it('are kept where the message was not taken, changed on their passage, and taken out', async () => {
+    const one = await opened()
+    await one.comment('A job every hour', 'One')
+    await one.comment('Built with the site', 'Two')
+    // Commenting on a passage again is changing what is said of it.
+    await one.comment('A job every hour', 'One, changed')
+    expect(one.bar().textContent).toContain('2 comments for')
+    expect(one.bar().textContent).toContain('One, changed')
+    one.answers({ status: 409, body: { error: 'stale', rev: 'x' } })
+    await one.press('Send all to')
+    expect(one.bar().textContent).toContain('2 comments for')
+    await one.press('Take it out')
+    expect(one.bar().textContent).toContain('1 comment for')
+  })
+
+  it('say why they cannot be sent where its agent cannot be told, and are not offered without one', async () => {
+    const stopped = await opened(agent([], [{ verb: 'annotate', why: 'no agent is running' }]))
+    await stopped.comment('A job every hour', 'One')
+    expect(stopped.button('Send all to')?.hidden).toBe(true)
+    expect(stopped.bar().textContent).toContain('It cannot be sent them now: no agent is running.')
+    const none = await opened(null)
+    none.select('A job every hour')
+    expect(none.pick().hidden).toBe(true)
+  })
+
+  it('never go past what one message may carry, and say by how much', () => {
+    expect([PASSAGES_MOST, PASSAGE_MOST, PAGE_ANNOTATE_MOST]).toEqual([
+      REVIEW_MOST,
+      BOUNDS.said,
+      ANNOTATE_MOST,
+    ])
+    expect(passageOf('  a \t\r\nb\u001fc\u0007  ')).toBe('a\nbc')
+    const kept = (n: number, words = 'w') => ({ name: `x\u001fp${n}`, passage: `p${n}`, words })
+    const many = Array.from({ length: REVIEW_MOST + 1 }, (_, n) => kept(n))
+    expect(annotateOf(many).over).toMatch(/^1 comments too many/)
+    expect(annotateOf(many.slice(0, REVIEW_MOST)).over).toBeNull()
+    expect(annotateOf([kept(0, 'w'.repeat(BOUNDS.said + 1))]).over).toBe(
+      'A comment is 1 characters too long.',
+    )
+    const wordy = Array.from({ length: 9 }, (_, n) => kept(n, 'w'.repeat(BOUNDS.said)))
+    expect(annotateOf(wordy).over).toMatch(/characters too long: say less/)
+    expect(
+      commentOf({ name: `agent:\u001fa/b\u001fdoc\u001fplan.md\u001fthe passage`, words: 'w' }),
+    ).toEqual({
+      name: `agent:\u001fa/b\u001fdoc\u001fplan.md\u001fthe passage`,
+      passage: 'the passage',
+      words: 'w',
+    })
+    expect(passageShort('a\n b', 10)).toBe('a b')
+    expect(passageShort('x'.repeat(20), 10)).toBe(`${'x'.repeat(9)}…`)
   })
 })

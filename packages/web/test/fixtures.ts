@@ -127,6 +127,7 @@ export function task(over: Partial<TaskIn> = {}): TaskIn {
       { verb: 'park', how: 'now' },
       { verb: 'steer', how: 'next-turn' },
       { verb: 'review', how: 'next-turn' },
+      { verb: 'annotate', how: 'next-turn' },
       { verb: 'done', how: 'now' },
       { verb: 'stop', how: 'now' },
     ],

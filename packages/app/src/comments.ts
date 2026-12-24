@@ -2,7 +2,8 @@ import type { ParsedDiff } from './diff.ts'
 
 // A comment somebody wrote on a line of a diff, and what it becomes when it is
 // sent: the person's own words, anchored at `file:line`, with the hunk it was
-// written on as the context somebody else needs to read it.
+// written on as the context somebody else needs to read it — or on a passage
+// of a document a task produced, which is quoted instead (`forDocument`).
 //
 // **The words are theirs and the hunk is not.** The hunk is git's drawing of
 // a change an agent wrote, so it is material about the work, and it may never
@@ -38,6 +39,14 @@ export interface LineComment {
    * comment sent from away, whose file has gone), and then nothing is fenced.
    */
   hunk: readonly string[]
+  /**
+   * Where it is on a passage of a document a task produced rather than on a
+   * line of a change: the text that was selected, or the line where nothing
+   * was. Such a comment has no hunk and goes to the task that wrote it.
+   */
+  passage?: string
+  /** The document it is on, by the name its row carries (`documentName`). */
+  document?: string
   /** Exactly what was typed. Never trimmed inside, never reworded. */
   words: string
   to: CommentTo
@@ -85,16 +94,21 @@ export function anchorOf(comment: Pick<LineComment, 'path' | 'line' | 'side' | '
   return `${comment.path}:${comment.line}${side}${commit}`
 }
 
-type Place = Pick<LineComment, 'task' | 'path' | 'line' | 'side' | 'commit'>
+type Place = Pick<LineComment, 'task' | 'path' | 'line' | 'side' | 'commit' | 'passage'>
 
-/** Whether two places in one review are the same line, so one comment stands for it. */
+/**
+ * Whether two places in one review are the same line, so one comment stands
+ * for it — and on a document, the same passage on it, since two selections can
+ * start on one line.
+ */
 export function sameLine(a: Place, b: Place): boolean {
   return (
     a.task === b.task &&
     a.path === b.path &&
     a.line === b.line &&
     a.side === b.side &&
-    (a.commit ?? '') === (b.commit ?? '')
+    (a.commit ?? '') === (b.commit ?? '') &&
+    (a.passage ?? null) === (b.passage ?? null)
   )
 }
 
@@ -179,6 +193,48 @@ export function forAgent(
     `The person reviewing your work commented on ${many ? `${comments.length} lines` : 'a line'} of a diff ${IN[where]}. Their words are under each hunk, as they wrote them.`,
     ...each,
   ].join('\n\n')
+}
+
+/** One comment on a passage of a document: what was selected, where it starts if known, the words. */
+export interface PassageComment {
+  /** The text as it was selected — in the window the document's own, on the Desk as it was drawn. */
+  passage: string
+  /** The line of the document it starts on, where the window knew it; the Desk draws none. */
+  line?: number
+  /** Exactly what was typed. */
+  words: string
+}
+
+/**
+ * What the task that wrote a document is told of the comments on its passages:
+ * **one** message, each passage quoted as it was selected and the words under
+ * it as they were written. A passage is quoted line by line (`> `), so nothing
+ * in it can end the quote early, and is said to be the person's selection —
+ * on the Desk it is the page's drawing of the document, not its bytes.
+ */
+export function forDocument(
+  comments: readonly PassageComment[],
+  name: string,
+  where: CommentedIn = 'window',
+): string {
+  const many = comments.length > 1
+  const each = comments.map((comment) =>
+    [
+      ...(comment.line === undefined ? [] : [`Line ${comment.line}:`]),
+      ...quoted(comment.passage),
+      '',
+      comment.words,
+    ].join('\n'),
+  )
+  return [
+    `The person reading your document ${name} commented on ${many ? `${comments.length} passages` : 'a passage'} of it ${IN[where]}. Each passage is quoted as they selected it, and their words are under it, as they wrote them.`,
+    ...each,
+  ].join('\n\n')
+}
+
+/** A passage as a quote, every line of it, so a blank line inside does not end it. */
+function quoted(passage: string): string[] {
+  return passage.split(/\r?\n/).map((line) => (line === '' ? '>' : `> ${line}`))
 }
 
 /** What the conversation shows of comments sent to Tade: each line and its words. */

@@ -156,6 +156,32 @@ export interface ReviewCall extends Target {
 }
 
 /**
+ * One comment on a passage of a document a task produced: the text the person
+ * selected on the page, as the page drew it, and what they wrote about it.
+ * Quoted to the agent as their selection (`comments.ts`'s `forDocument`), and
+ * never as the document's own bytes.
+ */
+export interface Passage {
+  passage: string
+  /** Exactly what was typed. */
+  words: string
+}
+
+/**
+ * Every comment written on the passages of one document, sent to the task that
+ * wrote it as **one** message: the document pane's Send all. A message into a
+ * running conversation, like `steer` and `review`, and refused where `steer`
+ * would be. The document is named as its row names it, and `written` is the
+ * writing the page was showing (`DocumentIn.at`): written again since, the
+ * passages may not be in it, and the act is refused.
+ */
+export interface AnnotateCall extends Target {
+  name: string
+  written: number
+  passages: readonly Passage[]
+}
+
+/**
  * Where one piece of queued work goes in its project's queue.
  *
  * **Never a list.** It names the piece, the place it was seen at and the one it
@@ -504,6 +530,8 @@ export interface WebActing extends PressActing {
   steer(call: SteerCall, from: From): Promise<Outcome>
   /** Send the comments written on a task's change to its agent, as one message. */
   review(call: ReviewCall, from: From): Promise<Outcome>
+  /** Send the comments written on a document's passages to the task that wrote it, as one message. */
+  annotate(call: AnnotateCall, from: From): Promise<Outcome>
   queue(call: QueueCall, from: From): Promise<Outcome>
   done(call: DoneCall, from: From): Promise<Outcome>
   stop(call: StopAgentCall, from: From): Promise<Outcome>
@@ -831,6 +859,13 @@ export const BOUNDS = {
 
 /** How many lines of one change may be commented on and sent together. */
 export const REVIEW_MOST = 50
+
+/**
+ * Every comment on the passages of one document, sent together (`annotate`):
+ * their passages and their words, all of them. At most `REVIEW_MOST` of them,
+ * each passage at most `BOUNDS.said` and its words the same.
+ */
+export const ANNOTATE_MOST = 16_000
 
 /**
  * What a task's own revision is made of: **one field per thing a verb

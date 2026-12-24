@@ -13,6 +13,7 @@ import type { Workbench } from '@tade/workbench'
 import type { AgentMenuDoors } from './agent-doors.ts'
 import { type ActingDeps, webActing } from './web-acting.ts'
 import { agentActing } from './web-agent.ts'
+import { annotateActing } from './web-annotate.ts'
 import { type Talking, webAsking } from './web-asking.ts'
 import { steeringFor } from './web-beat.ts'
 import { decideActing } from './web-decide.ts'
@@ -189,6 +190,8 @@ function actingFor(deps: Halving): ServerOptions['acting'] {
     ...saveActing(deps.finish),
     // Comments on a change's lines, said with the hunks read out of those trees again.
     ...reviewActing({ ...doors, held: deps.finish.held }),
+    // Comments on a document's passages, to the task the journal says wrote it.
+    ...annotateActing({ ...doors, work: deps.tade }),
     ...deps.plain,
     ...pressActing({ ...doors, presses: deps.presses }),
   }

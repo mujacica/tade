@@ -40,6 +40,7 @@ export const NEEDS = {
   answer: 'steer',
   steer: 'steer',
   review: 'steer',
+  annotate: 'steer',
   queue: 'steer',
   done: 'steer',
   // The lifecycle.
@@ -228,6 +229,8 @@ export function bodyFor(verb, row, key, rev, typed) {
       return { ...every, said: typed.said ?? '' }
     case 'review':
       return { ...every, comments: typed.comments ?? [] }
+    case 'annotate':
+      return { ...every, name: typed.name, written: typed.written, passages: typed.passages }
     case 'start':
       return typed.size === undefined ? every : { ...every, size: typed.size }
     case 'queue':
