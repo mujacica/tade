@@ -313,10 +313,9 @@ export const UNSEEN: Record<string, string> = {
   // whose exit codes and stdio are the thing under test, and is invisible from
   // inside a worker. What stays measured is the CLI's modules: `native.ts`,
   // `node.ts`, `io.ts`, `version.ts`, `telemetry.ts`, `program.ts`,
-  // `commands/voice.ts` and `commands/setup-machine.ts` are all imported
-  // directly by a test.
+  // `commands/voice.ts`, `commands/setup-machine.ts` and `attach.ts` are all
+  // imported directly by a test.
   'packages/cli/src/bin.ts': 'the binary',
-  'packages/cli/src/attach.ts': 'puts a real terminal in raw mode',
   'packages/cli/src/format.ts': 'prints for `tade status`, which its test runs as a process',
   'packages/cli/src/with-workbench.ts': 'wraps a command in an open workbench',
   'packages/cli/src/commands/app.ts': 'a command of the binary',
@@ -408,8 +407,6 @@ export const UNSEEN: Record<string, string> = {
  * unseen.
  */
 export const LOADED: Record<string, number> = {
-  // Imported by `commands/lanes.ts` and `commands/setup.ts`: their top level.
-  'packages/cli/src/attach.ts': 0,
   // Its handler too, as far as its first statement: `program.test.ts` runs
   // `tade app` with the window's module made to fail as it loads, to hold that
   // failure to `bin.ts`'s sentence, and nothing past that import runs.
