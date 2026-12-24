@@ -163,6 +163,21 @@ describe('a review opened by the App', () => {
     await expect(loaded.call('review_push', {}, agent)).rejects.toThrow(/was not pushed over them/)
   })
 
+  it('pushes nothing where its work could not be brought out of its box, and says why', async () => {
+    // The repository's branch is then what it was before — main's commit, for
+    // an agent that moved its branch onto a review's — and pushing it as the
+    // task's work is how a review came to hold main.
+    const { repo } = server()
+    const { host, ran } = load(repo.root, { contents: 'write', pull_requests: 'write' })
+    const why =
+      "api/fix-refunds's work in its box was not brought back to the repository: rejected (non-fast-forward)"
+    const tade = { bringBack: async () => why } as unknown as ExtensionWorkbench
+    await expect((await host).call('review_push', {}, { ...agent, tade })).rejects.toThrow(
+      `${why}. So tade/fix-refunds was not pushed`,
+    )
+    expect(ran.some((one) => one.args.includes('push'))).toBe(false)
+  })
+
   it('pushes nothing where its installation may not change the code, and says whose push it is', async () => {
     const { repo } = server()
     const { host, ran } = load(repo.root, { pull_requests: 'write' })

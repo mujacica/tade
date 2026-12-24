@@ -3203,9 +3203,19 @@ export class Workbench {
    * remember, and work it forgot would go with the box; and the proxy's rule
    * is for the forge, where a review is, never for the project's own copy.
    * The fetch needs no credential, and only ever **fast-forwards**: what the
-   * repository has on the branch that the box's does not is never lost to it.
+   * repository has on the branch that the box's does not is never lost to it
+   * — unless the repository holds it elsewhere too (`keptElsewhere`): an
+   * agent that moved its branch onto another (`git reset --keep` onto a
+   * review's branch) left the repository's copy at its base, main's commit,
+   * and a fetch refusing to move it had review_push send main's commit as
+   * the task's work.
+   *
+   * Says what could not be done, which is also written down as a warning, or
+   * null where it was brought back or there was nothing to bring: a push or a
+   * review reads the repository's branch next, and what it would read there
+   * is not the agent's work where this says something.
    */
-  bringBack(task: string): Promise<void> {
+  bringBack(task: string): Promise<string | null> {
     const next = (this.bringing.get(task) ?? Promise.resolve()).then(() => this.bringingBack(task))
     // The next waits for this one however it ends: a failure is its own caller's to hear.
     this.bringing.set(
@@ -3215,7 +3225,7 @@ export class Workbench {
     return next
   }
 
-  private async bringingBack(task: string): Promise<void> {
+  private async bringingBack(task: string): Promise<string | null> {
     let why: string | null
     try {
       why = await this.fetchFromBox(task)
@@ -3224,6 +3234,7 @@ export class Workbench {
     }
     // A journal that will not take it is a rejection: reported where nobody awaits it (`watchProcess`).
     if (why) await this.log.append({ type: 'warning', task, detail: { message: why } })
+    return why
   }
 
   /** `bringBack`'s fetch: null where it was brought back or there is nothing to bring, and otherwise why not. */
@@ -3291,14 +3302,28 @@ export class Workbench {
       const fetched = await git(at, [...fetch, from, `refs/heads/${branch}`], BRING_MS)
       if (!fetched.ok) return left(said(fetched) || 'git could not fetch it')
       const moved = await git(at, ['merge', '--ff-only', '--quiet', 'FETCH_HEAD'], BRING_MS)
-      return moved.ok ? null : left(said(moved) || 'it is not a fast-forward of what is there')
+      if (moved.ok) return null
+      if (!(await keptElsewhere(repo, branch)))
+        return left(said(moved) || 'it is not a fast-forward of what is there')
+      // `--keep` refuses rather than lose a change nobody committed there.
+      const kept = await git(at, ['reset', '--keep', '--quiet', 'FETCH_HEAD'], BRING_MS)
+      return kept.ok ? null : left(said(kept) || 'it is not a fast-forward of what is there')
     }
     const fetched = await git(
       repo,
       [...fetch, '--no-write-fetch-head', from, `refs/heads/${branch}:refs/heads/${branch}`],
       BRING_MS,
     )
-    return fetched.ok ? null : left(said(fetched) || 'git could not fetch it')
+    if (fetched.ok) return null
+    if (!(await keptElsewhere(repo, branch))) return left(said(fetched) || 'git could not fetch it')
+    // Bringing back is one at a time per task (`bringBack`), so what was
+    // looked at is still what the branch holds when it is moved.
+    const moved = await git(
+      repo,
+      [...fetch, '--no-write-fetch-head', from, `+refs/heads/${branch}:refs/heads/${branch}`],
+      BRING_MS,
+    )
+    return moved.ok ? null : left(said(moved) || 'git could not fetch it')
   }
 
   /**
@@ -5131,6 +5156,36 @@ export type { LaneId, LaneRecord, SpawnRequest }
  */
 /** How long bringing a boxed agent's work back may take: a fetch on one machine. */
 const BRING_MS = 120_000
+
+/**
+ * Whether what `branch` holds in `repo` is held there by another ref as well
+ * — a branch, a remote's or a tag that is not this branch by another name —
+ * so moving the branch off it loses the repository nothing. A branch left at
+ * the base its box was cut from is (main holds it); a commit that only ever
+ * reached this branch is not, and is never dropped for a box's rewrite.
+ */
+async function keptElsewhere(repo: string, branch: string): Promise<boolean> {
+  const tip = await git(repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}^{commit}`])
+  if (!tip.ok || !tip.stdout.trim()) return false
+  const holding = await git(repo, [
+    'for-each-ref',
+    '--format=%(refname)',
+    '--contains',
+    tip.stdout.trim(),
+    'refs/heads/',
+    'refs/remotes/',
+    'refs/tags/',
+  ])
+  if (!holding.ok) return false
+  return holding.stdout
+    .split('\n')
+    .filter(Boolean)
+    .some(
+      (ref) =>
+        ref !== `refs/heads/${branch}` &&
+        !(ref.startsWith('refs/remotes/') && ref.endsWith(`/${branch}`)),
+    )
+}
 
 /**
  * Where a branch is checked out in a repository: `main` for its own working

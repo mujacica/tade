@@ -155,6 +155,46 @@ describe('a boxed agent’s work', () => {
     expect(said[0]).toContain(`It is still in its box, at ${box}`)
   })
 
+  it('moves the branch off a commit the repository holds elsewhere, as when an agent puts its branch onto a review’s', async () => {
+    // The repository's branch is main's commit, where its box was cut; its
+    // agent put its branch onto another review's (`git reset --keep`), cut
+    // from an older main, and committed its fix on that. Refused as not a
+    // fast-forward, review_push sent main's commit as its work.
+    runGit(box, 'commit', '-q', '--allow-empty', '-m', 'the review it is put onto')
+    runGit(repo.root, 'commit', '-q', '--allow-empty', '-m', 'main moves on')
+    runGit(repo.root, 'branch', BRANCH, 'main')
+    const fix = commitInBox('fix.txt')
+    expect(await client.bringBack(TASK)).toBeNull()
+    expect(branchIn(repo.root)).toBe(fix)
+    expect(await warnings()).toEqual([])
+  })
+
+  it('says what it could not bring back, to whoever asked as well as in the journal', async () => {
+    commitInBox('one.txt')
+    await client.bringBack(TASK)
+    runGit(box, 'commit', '-q', '--amend', '-m', 'rewritten')
+    const why = await client.bringBack(TASK)
+    expect(why).toContain(`It is still in its box, at ${box}`)
+    expect(await warnings()).toEqual([why])
+  })
+
+  it('moves the task’s own worktree off a commit held elsewhere, and never loses a change made there', async () => {
+    writeFileSync(join(repo.root, 'main.txt'), 'main\n')
+    runGit(repo.root, 'add', 'main.txt')
+    runGit(repo.root, 'commit', '-q', '-m', 'main moves on')
+    const worktree = join(tmp('tade-wt-'), 'fix')
+    runGit(repo.root, 'worktree', 'add', '-q', '-b', BRANCH, worktree)
+    const fix = commitInBox('fix.txt')
+    // A change nobody committed there, to a file moving the branch would take, stays.
+    writeFileSync(join(worktree, 'main.txt'), 'mine\n')
+    expect(await client.bringBack(TASK)).toContain('not brought back')
+    expect(readFileSync(join(worktree, 'main.txt'), 'utf8')).toBe('mine\n')
+    writeFileSync(join(worktree, 'main.txt'), 'main\n')
+    expect(await client.bringBack(TASK)).toBeNull()
+    expect(runGit(worktree, 'rev-parse', 'HEAD').trim()).toBe(fix)
+    expect(runGit(worktree, 'status', '--porcelain')).toBe('')
+  })
+
   it('moves the task’s own worktree forward where its branch is checked out there', async () => {
     const worktree = join(tmp('tade-wt-'), 'fix')
     runGit(repo.root, 'worktree', 'add', '-q', '-b', BRANCH, worktree)

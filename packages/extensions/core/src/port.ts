@@ -404,9 +404,11 @@ export interface ExtensionWorkbench {
    * after every turn (design §6.2). Nothing to do for an agent on this
    * machine, whose branch is already in the repository, and a window with no
    * boxes may leave it out. What could not be brought is written down as a
-   * warning, never thrown.
+   * warning, never thrown, and said: null where it was brought back or there
+   * was nothing to bring, and otherwise why not — and then the repository's
+   * branch is not the agent's work, so nothing may push or read it as that.
    */
-  bringBack?(task: string): Promise<void>
+  bringBack?(task: string): Promise<string | null>
   /**
    * The tasks in a project whose rule is `settled` — finished when the review
    * each opened is merged or closed — and that have not finished yet: what a

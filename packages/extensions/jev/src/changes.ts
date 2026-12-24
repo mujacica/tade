@@ -609,7 +609,8 @@ export async function unitsIn(
       continue
     }
     const recorded = tasks.map((task) => task.base).filter(Boolean)
-    const base = await baseOf(ctx, worktree.path, recorded, worktree.head, baseRef)
+    const own = !shared && worktree.branch ? { branch: worktree.branch, tasks } : undefined
+    const base = await baseOf(ctx, worktree.path, recorded, worktree.head, baseRef, own)
     if (!base || base === worktree.head) continue
     const when = await git(ctx, worktree.path, ['log', '-1', '--format=%ct', worktree.head])
     // On a branch several tasks share that could not be read one agent at a
@@ -824,7 +825,10 @@ export async function branchUnit(
   const head = at.ok ? at.out.trim() : ''
   if (!head) return null
   const baseRef = await baseRefOf(ctx, project.root)
-  const base = await baseOf(ctx, project.root, [said.base].filter(Boolean), head, baseRef)
+  const base = await baseOf(ctx, project.root, [said.base].filter(Boolean), head, baseRef, {
+    branch,
+    tasks: [said],
+  })
   if (!base || base === head) return null
   const when = await git(ctx, project.root, ['log', '-1', '--format=%ct', head])
   return {
@@ -852,6 +856,12 @@ export async function branchUnit(
  * read 60 files of other agents' work for its own 6. A recorded commit that is
  * not behind where it left the base — a branch off another branch, or work
  * already merged, where that is the head itself — still stands.
+ *
+ * A recorded commit that is not in its history at all is a branch moved off
+ * where it was made: an agent that put its branch onto a review's (`git reset
+ * --keep`) and committed its fix there. Where it left the base then holds that
+ * review's commits too, so where a branch it is about is said (`own`), it is
+ * measured from the nearest branch it stands on instead (`nearestRef`).
  */
 async function baseOf(
   ctx: ExtensionContext,
@@ -859,6 +869,7 @@ async function baseOf(
   recorded: readonly string[],
   head: string,
   baseRef: string,
+  own?: { branch: string; tasks: readonly { id: string }[] },
 ): Promise<string> {
   const found = await git(ctx, root, ['merge-base', baseRef, head])
   const left = found.ok ? found.out.trim() : ''
@@ -869,7 +880,57 @@ async function baseOf(
     const behind = await git(ctx, root, ['merge-base', '--is-ancestor', said, left])
     return behind.ok ? left : said
   }
-  return left
+  if (recorded.length === 0 || !own || !left || left === head) return left
+  return (await nearestRef(ctx, root, head, left, own)) ?? left
+}
+
+/**
+ * The tip of the branch nearest `head` that `head` stands on, past `left` —
+ * where it left the base — and that is not its own: not `own.branch` by any
+ * remote's name, and not a commit of its own tasks' by its `Tade-Task:`
+ * trailer, which would be a branch cut from its work and would hide some of it.
+ * Null where there is none, and it is measured from `left` as before.
+ */
+async function nearestRef(
+  ctx: ExtensionContext,
+  root: string,
+  head: string,
+  left: string,
+  own: { branch: string; tasks: readonly { id: string }[] },
+): Promise<string | null> {
+  const listed = await git(ctx, root, [
+    'for-each-ref',
+    '--format=%(objectname) %(refname)',
+    '--merged',
+    head,
+    '--no-merged',
+    left,
+    'refs/heads/',
+    'refs/remotes/',
+  ])
+  if (!listed.ok) return null
+  const ids = new Set(own.tasks.map((task) => task.id))
+  let nearest: { tip: string; after: number } | null = null
+  const seen = new Set<string>()
+  for (const line of listed.out.split('\n')) {
+    const [tip, ref] = line.split(' ')
+    if (!tip || !ref || tip === head || seen.has(tip)) continue
+    if (ref === `refs/heads/${own.branch}`) continue
+    if (ref.startsWith('refs/remotes/') && ref.endsWith(`/${own.branch}`)) continue
+    seen.add(tip)
+    const signed = await git(ctx, root, [
+      'log',
+      '-1',
+      '--format=%(trailers:key=Tade-Task,valueonly)',
+      tip,
+    ])
+    if (signed.out.split('\n').some((one) => ids.has(one.trim()))) continue
+    const count = await git(ctx, root, ['rev-list', '--count', `${tip}..${head}`])
+    const after = Number(count.out.trim())
+    if (!count.ok || !Number.isFinite(after)) continue
+    if (!nearest || after < nearest.after) nearest = { tip, after }
+  }
+  return nearest?.tip ?? null
 }
 
 /**
