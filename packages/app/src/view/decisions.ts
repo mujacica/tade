@@ -1042,10 +1042,11 @@ function boxRows(
     text: fit(`   ${text}`, width),
     hits: [{ row: 0, from: 3, to: 3 + inner - 1, target, typed: true }],
   })
-  const rule = (said: string | undefined, tail: string): string => {
+  const rule = (said: string | undefined, tails: readonly string[]): string => {
     const label = said && said.trim() !== '' && !/^─+$/.test(said) ? said : ''
     if (label) return tone(fit(label, inner))
-    const keys = tail === '' || widthOf(tail) + 4 > inner ? '' : ` ${tail} `
+    const tail = tails.find((one) => widthOf(one) + 4 <= inner) ?? ''
+    const keys = tail === '' ? '' : ` ${tail} `
     return tone('─'.repeat(inner - widthOf(keys) - 1) + keys + '─')
   }
   const words = drawn?.lines ?? []
@@ -1057,8 +1058,23 @@ function boxRows(
             ` ${drawn?.caret || ' '}${skin.hint(shortened(BOX_SAYS[wordsFor(item.key)], Math.max(1, inner - 3)))}`,
           ),
         ]
-  const sends = focused ? 'enter sends · shift+enter new line' : ''
-  return [at(rule(drawn?.rules[0], '')), ...body, at(rule(drawn?.rules[1], sends))]
+  const sends = focused ? boxKeys(item) : []
+  return [at(rule(drawn?.rules[0], [])), ...body, at(rule(drawn?.rules[1], sends))]
+}
+
+/**
+ * The keys on the answer box's foot, the longest first, as a durable agent's lane says them
+ * (`keysForms` in `harnesses/durable/src/draw.ts`): where the answer is told to an agent, ctrl+enter
+ * or ctrl+s sends it to be read now (`sendsNow` in `keys.ts`, `answerQuestion`'s `now`).
+ */
+function boxKeys(item: Waiting): string[] {
+  const plain = 'enter sends · shift+enter new line'
+  if (item.asked === null || item.task === null || isAskedThere(item.key)) return [plain]
+  return [
+    'enter sends · ctrl+enter or ctrl+s now · shift+enter new line',
+    'enter sends · ctrl+enter now · shift+enter new line',
+    'enter sends · ctrl+enter now',
+  ]
 }
 
 /** What comes after it, a few lines each: its glyph, the agent and how long, the project, what it asks. */
