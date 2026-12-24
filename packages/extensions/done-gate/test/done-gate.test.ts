@@ -1,7 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { readRuns, rollup } from '@tade/checks-core'
-import { extensionEnabled, type TadeEvent } from '@tade/core'
+import { ConfigSchema, extensionEnabled, type TadeEvent } from '@tade/core'
 import { COPY, COPY_AT } from '@tade/extension-jev'
 import { ExtensionHost, type ExtensionWorkbench } from '@tade/extensions-core'
 import { extensionConformance } from '@tade/extensions-core/conformance'
@@ -9,17 +9,36 @@ import { ScriptedJudge } from '@tade/judge-scripted'
 import { afterEach, describe, expect, it } from 'vitest'
 import { mkrepo, tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { askOf, askWords } from '../src/ask.ts'
-import { claudeSaid, promptOf } from '../src/checker.ts'
+import { accountDir, accountName, claudeSaid, promptOf } from '../src/checker.ts'
 import { copyPoints, wordsIn } from '../src/copy.ts'
 import { doneGateExtension, finishedIn, goingNow, watchesProject } from '../src/extension.ts'
 import { CHECK, runGate } from '../src/gate.ts'
 import { DIGESTS, detect, engineProblem, tellsOf } from '../src/impeccable.ts'
 import { forgetJournals, journalLines } from '../src/journal.ts'
-import { heldBy } from '../src/plan.ts'
-import { readRecord } from '../src/record.ts'
-import { chosen, previewOf, shoot, shootCommand } from '../src/shots.ts'
-import { globRegExp, uiFiles } from '../src/ui.ts'
-import { checkOf, GRADES, overruledCheck, pointsOf } from '../src/verdict.ts'
+import { dayStart, heldBy, windowsFor } from '../src/plan.ts'
+import {
+  type Line,
+  LOST_MS,
+  lastFinished,
+  overrulesOf,
+  readRecord,
+  standingOf,
+  startsFor,
+  startsSince,
+} from '../src/record.ts'
+import { chosen, previewOf, shoot, shootCommand, sizeOf } from '../src/shots.ts'
+import { globRegExp, patternsOf, UI_PATTERNS, uiFiles } from '../src/ui.ts'
+import {
+  checkOf,
+  GRADES,
+  jsonIn,
+  noteFor,
+  overruledCheck,
+  type Point,
+  pointsOf,
+  tally,
+  wantingLines,
+} from '../src/verdict.ts'
 
 // The done-gate. Real git in a real repository, a real journal file, a real
 // check record; what stands in is Claude Code (a script on PATH that prints
@@ -46,6 +65,10 @@ function line(
     run: null,
     detail,
   } as TadeEvent
+}
+
+function graded(id: string, grade: Point['grade'], over: Partial<Point> = {}): Point {
+  return { id, point: id, grade, evidence: `${id} evidence`, ...over }
 }
 
 function journal(home: string, events: readonly TadeEvent[]): void {
@@ -134,6 +157,14 @@ describe('on and off', () => {
 })
 
 describe('what is a UI change, read off the diff', () => {
+  it('uses the project’s patterns when it gave some, and the defaults otherwise', () => {
+    expect(patternsOf(['src/ui/**', 'assets/**'])).toEqual(['src/ui/**', 'assets/**'])
+    expect(patternsOf(undefined)).toBe(UI_PATTERNS)
+    expect(patternsOf([])).toBe(UI_PATTERNS)
+    expect(patternsOf(['', '   '])).toBe(UI_PATTERNS)
+    expect(patternsOf('src/ui/**')).toBe(UI_PATTERNS)
+  })
+
   it('takes routes, components, styles and Away, and leaves tests, scripts and pictures', () => {
     const changed = [
       'apps/web/src/routes/plans/+page.svelte',
@@ -171,6 +202,119 @@ describe('what is a UI change, read off the diff', () => {
     expect(globRegExp('src/*.ts').test('src/a/b.ts')).toBe(false)
     expect(globRegExp('a/{b,c}/*.js').test('a/c/x.js')).toBe(true)
     expect(globRegExp('a.b').test('axb')).toBe(false)
+  })
+})
+
+describe('the gate’s record', () => {
+  it('folds each task’s standing, including final skips and starts lost with a closed window', () => {
+    const now = Date.parse('2026-12-10T12:00:00Z')
+    const lines: Line[] = [
+      { kind: 'queued', at: now - 5_000, task: 'shop/a', project: 'shop' },
+      { kind: 'started', at: now - 4_000, task: 'shop/a', run: 'a1' },
+      {
+        kind: 'finished',
+        at: now - 3_000,
+        task: 'shop/a',
+        run: 'a1',
+        state: 'failed',
+        summary: '1 not done',
+        usd: null,
+        folder: '/runs/a1',
+      },
+      { kind: 'started', at: now - 1_000, task: 'shop/a', run: 'a2' },
+      {
+        kind: 'skipped',
+        at: now - 900,
+        task: 'shop/retry',
+        why: 'the plan window is full',
+        final: false,
+      },
+      { kind: 'skipped', at: now - 800, task: 'shop/not-ui', why: 'not ui', final: true },
+      { kind: 'started', at: now - LOST_MS - 1, task: 'shop/lost', run: 'lost' },
+      { kind: 'started', at: now - LOST_MS, task: 'shop/edge', run: 'edge' },
+    ]
+
+    expect(standingOf(lines, 'shop/missing', now)).toBe('new')
+    expect(standingOf(lines.slice(0, 3), 'shop/a', now)).toBe('done')
+    expect(standingOf(lines, 'shop/a', now)).toBe('running')
+    expect(standingOf(lines, 'shop/a', now + LOST_MS)).toBe('queued')
+    expect(standingOf(lines, 'shop/retry', now)).toBe('queued')
+    expect(standingOf(lines, 'shop/not-ui', now)).toBe('done')
+    expect(standingOf(lines, 'shop/lost', now)).toBe('queued')
+    expect(standingOf(lines, 'shop/edge', now)).toBe('running')
+  })
+
+  it('counts starts per task and per day, and reads the newest finish and one run’s overrules', () => {
+    const day = Date.parse('2026-12-10T00:00:00Z')
+    const lines: Line[] = [
+      { kind: 'started', at: day - 1, task: 'shop/a', run: 'r0' },
+      { kind: 'started', at: day, task: 'shop/a', run: 'r1' },
+      { kind: 'started', at: day + 1_000, task: 'shop/b', run: 'r2' },
+      { kind: 'started', at: day + 2_000, task: 'shop/a', run: 'r3' },
+      {
+        kind: 'finished',
+        at: day + 3_000,
+        task: 'shop/a',
+        run: 'r1',
+        state: 'failed',
+        summary: 'old',
+        usd: null,
+        folder: '/runs/r1',
+      },
+      {
+        kind: 'finished',
+        at: day + 4_000,
+        task: 'shop/a',
+        run: 'r3',
+        state: 'skipped',
+        summary: 'new',
+        usd: 0.2,
+        folder: '/runs/r3',
+      },
+      { kind: 'skipped', at: day + 5_000, task: 'shop/a', why: 'not ui', final: true },
+      {
+        kind: 'overruled',
+        at: day + 6_000,
+        task: 'shop/a',
+        run: 'r3',
+        point: 'p2',
+        said: 'kept on purpose',
+        by: 'person',
+      },
+      {
+        kind: 'overruled',
+        at: day + 6_001,
+        task: 'shop/b',
+        run: 'r2',
+        point: 'p9',
+        said: 'another run',
+        by: 'person',
+      },
+      {
+        kind: 'overruled',
+        at: day + 6_002,
+        task: 'shop/a',
+        run: 'r3',
+        point: 'p1',
+        said: 'not a requirement',
+        by: 'person',
+      },
+    ]
+
+    expect(startsFor(lines, 'shop/a')).toBe(3)
+    expect(startsFor(lines, 'shop/b')).toBe(1)
+    expect(startsFor(lines, 'shop/missing')).toBe(0)
+    // Midnight itself is in the new day; one millisecond earlier is not.
+    expect(startsSince(lines, day)).toBe(3)
+    expect(startsSince(lines, day + 1)).toBe(2)
+    expect(lastFinished(lines, 'shop/a')).toMatchObject({ run: 'r3', folder: '/runs/r3' })
+    expect(lastFinished(lines, 'shop/b')).toBeNull()
+    expect(overrulesOf(lines, 'r3')).toEqual([
+      { point: 'p2', said: 'kept on purpose' },
+      { point: 'p1', said: 'not a requirement' },
+    ])
+    expect(overrulesOf(lines, 'r2')).toEqual([{ point: 'p9', said: 'another run' }])
+    expect(overrulesOf(lines, 'missing')).toEqual([])
   })
 })
 
@@ -283,6 +427,51 @@ describe('the verdict', () => {
     expect(claudeSaid('not json')).toBeNull()
   })
 
+  it('tallies each grade in order, leaves out zeroes, and says when there are no points', () => {
+    const points = [
+      graded('p1', 'done'),
+      graded('p2', 'not done'),
+      graded('p3', 'not done'),
+      graded('p4', 'looks wrong'),
+      graded('p5', "can't tell"),
+    ]
+    expect(tally(points)).toBe("1 done, 2 not done, 1 looks wrong, 1 can't tell")
+    expect(tally([graded('p1', 'done'), graded('p2', "can't tell")])).toBe("1 done, 1 can't tell")
+    expect(tally([])).toBe('no points graded')
+  })
+
+  it('reads the JSON object inside surrounding prose, and null where there is none', () => {
+    const answer = { points: [{ id: 'p1', grade: 'done' }] }
+    expect(jsonIn(`The checker said:\n${JSON.stringify(answer)}\nThat is all.`)).toEqual(answer)
+    expect(jsonIn('the checker gave no JSON at all')).toBeNull()
+    expect(jsonIn('{not valid JSON}')).toBeNull()
+  })
+
+  it('writes lines and a note for wanting points only, with their evidence and folder', () => {
+    const points = [
+      graded('p1', 'done', { point: 'plans in order', evidence: 'seen on desk' }),
+      graded('p2', 'not done', { point: '', evidence: 'no calculator' }),
+      graded('p3', 'looks wrong', {
+        point: 'fits a phone',
+        evidence: 'clipped at FIRST P',
+        shot: 'phone.png',
+      }),
+      graded('p4', "can't tell", { point: 'hover works', evidence: 'not shown' }),
+    ]
+    expect(wantingLines(points)).toEqual([
+      '- **not done** — p2: no calculator',
+      '- **looks wrong** — fits a phone: clipped at FIRST P (phone.png)',
+    ])
+    expect(noteFor('shop/plans', points, '/runs/r1')).toBe(
+      [
+        "Tade's done-gate looked at shop/plans against what was asked and found 1 done, 1 not done, 1 looks wrong, 1 can't tell.",
+        '- not done: p2 — no calculator',
+        '- looks wrong: fits a phone — clipped at FIRST P',
+        'The screenshots and the whole verdict are in /runs/r1. This is a second look, not an instruction: weigh it, and say what you make of it.',
+      ].join('\n'),
+    )
+  })
+
   it('is overruled only where every wanting point has a person’s sentence', () => {
     const points =
       pointsOf({
@@ -302,6 +491,58 @@ describe('the verdict', () => {
 })
 
 describe('spending', () => {
+  it('reads the newest windows for one sign-in and drops only those that have reset', () => {
+    const now = Date.parse('2026-12-10T12:00:00Z')
+    const events = [
+      line('plan_said', 'shop/a', {
+        at: now - 2_000,
+        harness: 'claude-code',
+        account: 'work',
+        windows: [{ minutes: 300, used: 5, resetsAt: now + 60_000 }],
+      }),
+      line('plan_said', 'shop/a', {
+        at: now - 1_000,
+        harness: 'claude-code',
+        account: 'work',
+        windows: [
+          { minutes: 300, used: 91, resetsAt: now },
+          { minutes: 10_080, used: 42, resetsAt: now + 60_000 },
+          { minutes: 60, used: 10, resetsAt: 0 },
+        ],
+      }),
+      line('plan_said', 'shop/b', {
+        at: now - 1_000,
+        harness: 'claude-code',
+        account: null,
+        windows: [{ minutes: 300, used: 20, resetsAt: now + 60_000 }],
+      }),
+    ]
+
+    expect(windowsFor(events, 'durable', 'work', now)).toEqual([
+      { label: '7d', used: 42, resetsAt: now + 60_000 },
+      { label: '1h', used: 10, resetsAt: 0 },
+    ])
+    expect(windowsFor(events, 'durable', null, now)).toEqual([
+      { label: '5h', used: 20, resetsAt: now + 60_000 },
+    ])
+    expect(windowsFor(events, 'durable', 'other', now)).toEqual([])
+    expect(windowsFor([], 'durable', 'work', now)).toEqual([])
+  })
+
+  it('starts the machine’s local day across a UTC date boundary and a DST change', () => {
+    const was = process.env.TZ
+    try {
+      process.env.TZ = 'America/New_York'
+      // 23:30 on 9 December in New York, already 10 December in UTC.
+      expect(dayStart(Date.parse('2026-12-10T04:30:00Z'))).toBe(Date.parse('2026-12-09T05:00:00Z'))
+      // After the spring forward, midnight still keeps its own UTC offset.
+      expect(dayStart(Date.parse('2026-03-08T07:30:00Z'))).toBe(Date.parse('2026-03-08T05:00:00Z'))
+    } finally {
+      if (was === undefined) delete process.env.TZ
+      else process.env.TZ = was
+    }
+  })
+
   it('waits for the caps and for a plan window near its limit, and says which', () => {
     const base = { windows: [], windowAt: 85, forTask: 0, perTask: 2, today: 0, perDay: 10 }
     expect(heldBy(base)).toBeNull()
@@ -311,6 +552,34 @@ describe('spending', () => {
       /5h window is 91% used/,
     )
     expect(heldBy({ ...base, windows: [{ label: '7d', used: 47, resetsAt: 0 }] })).toBeNull()
+  })
+})
+
+describe('the checker’s account', () => {
+  const ctx = (settings: Record<string, unknown>, account?: string) => ({
+    home: join('/tmp', 'tade-home'),
+    settings,
+    routing: () =>
+      ConfigSchema.parse({
+        accounts: { work: { harness: 'durable' }, personal: { harness: 'durable' } },
+        workers: { accounts: account ? { durable: account } : {} },
+      }),
+  })
+
+  it('prefers the setting, then the durable account, and treats default as the own sign-in', () => {
+    expect(accountName(ctx({ account: '  personal  ' }, 'work'))).toBe('personal')
+    expect(accountName(ctx({}, 'work'))).toBe('work')
+    expect(accountName(ctx({ account: ' ' }, 'work'))).toBe('work')
+    expect(accountName(ctx({ account: 'default' }, 'work'))).toBeNull()
+    expect(accountName(ctx({}))).toBeNull()
+  })
+
+  it('puts a named account under Tade’s home and leaves the own sign-in without a folder', () => {
+    expect(accountDir(ctx({ account: 'personal' }, 'work'))).toBe(
+      join('/tmp', 'tade-home', 'accounts', 'personal'),
+    )
+    expect(accountDir(ctx({}, 'work'))).toBe(join('/tmp', 'tade-home', 'accounts', 'work'))
+    expect(accountDir(ctx({ account: 'default' }))).toBeNull()
   })
 })
 
@@ -370,6 +639,19 @@ describe('Impeccable, pinned and quiet', () => {
 })
 
 describe('shots', () => {
+  it('reads phone and desk sizes from whole name parts, not substrings', () => {
+    expect(sizeOf('HOME-phone-light.PNG')).toBe('phone')
+    expect(sizeOf('home_mobile.png')).toBe('phone')
+    expect(sizeOf('home-390.png')).toBe('phone')
+    expect(sizeOf('home-desk.png')).toBe('desk')
+    expect(sizeOf('home_desktop.png')).toBe('desk')
+    expect(sizeOf('home-1440.png')).toBe('desk')
+    expect(sizeOf('myphone.png')).toBe('other')
+    expect(sizeOf('phonebook.png')).toBe('other')
+    expect(sizeOf('home-1440p.png')).toBe('other')
+    expect(sizeOf('home.png')).toBe('other')
+  })
+
   it('finds Tade’s own harness, a project’s own command, and says none for the rest', () => {
     const repo = mkrepo()
     expect(shootCommand({}, 'shop', repo.root)).toBeNull()
