@@ -22,6 +22,7 @@ import type { WebPushing } from './pushing.ts'
 import type { Reach } from './reach.ts'
 import type { WebReading } from './reading.ts'
 import type { WebRestarting } from './restarted.ts'
+import type { WebSaid } from './said-find.ts'
 import type { WebSentPicture } from './sent-picture.ts'
 import type { WebShellActing, WebShells } from './shells.ts'
 import type { WebSigningIn } from './signing-in.ts'
@@ -241,6 +242,11 @@ export interface ServerOptions {
    * was found (`finding.ts`). Absent, only what a page holds can be searched.
    */
   finding?: WebFinding
+  /**
+   * What agents said, found across every agent's conversation out of the index of what was said
+   * (`said-find.ts`). Absent, Find searches the conversation with Tade alone.
+   */
+  said?: WebSaid
   /**
    * One agent's own words and work, read out of its record on a thread of its
    * own (`work.ts`). Absent, every answer says this Tade does not read them.

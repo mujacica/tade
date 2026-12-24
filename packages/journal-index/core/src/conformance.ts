@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { IndexClosedError, type IndexRow, type JournalIndex, OWN } from './port.ts'
 
+// The index of what was said has its suite as a part beside this one, so it stays out of the
+// package with it (`scripts/release/stage.ts`'s `notShipped`).
+export * from './conformance-said.ts'
+
 // The shared suite every JournalIndex must pass, written before either
 // implementation. It asserts the contract a server's journal reads through:
 // rows found again by each column in `seq` order, a cursor that pages through

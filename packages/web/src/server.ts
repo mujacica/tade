@@ -80,6 +80,7 @@ import { followAssets, isServerCode, SETTLE_MS, serverDir, watchFolder } from '.
 import { askingOf, goneSignal, header, pathOf, queryOf, readBody, wentAway } from './request.ts'
 import { restartHere } from './restarted.ts'
 import { type Route, routeFor, routesFor } from './routes.ts'
+import { saidHere } from './said-find.ts'
 import { sentPictureHere, sentPictureWanted } from './sent-picture.ts'
 import {
   CONFIRM_MS,
@@ -635,6 +636,8 @@ export function webServer(opts: ServerOptions): WebServer {
         return json(res, await findHere(queryOf(req.url ?? '/'), opts.finding, goneSignal(res)))
       case 'chat page':
         return json(res, await placeHere(queryOf(req.url ?? '/'), opts.finding, goneSignal(res)))
+      case 'said find':
+        return json(res, await saidHere(queryOf(req.url ?? '/'), opts.said, goneSignal(res)))
       case 'agent menu':
         return json(res, await menuHere(found.params, reachOf(device), menuStanding(), opts))
       case 'talk answer':

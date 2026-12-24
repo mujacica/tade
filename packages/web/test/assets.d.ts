@@ -1349,6 +1349,10 @@ declare module '*/assets/next/over.js' {
     to: string | null
   }
   export function lookedSaid(far: Looked | null): string
+  export function withAgents(
+    ask: (method: string, path: string, body?: unknown, signal?: AbortSignal) => Promise<any>,
+    search: (typed: string, heard: (said: any) => void) => { more(): void; stop(): void },
+  ): (typed: string, heard: (said: any) => void) => { more(): void; stop(): void }
   export function dateSaid(at: string, now?: number): string
   export function findIn<T extends Found>(items: readonly T[], typed: string): readonly T[]
   export const KIND_RANK: Readonly<Record<string, number>>

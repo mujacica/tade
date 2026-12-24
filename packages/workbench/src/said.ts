@@ -38,8 +38,16 @@ export interface SaidFound {
 export interface SaidAnswer {
   found: SaidFound[]
   unread: { task: string; why: string }[]
-  /** How many agents' records were looked in. */
-  searched: number
+  /**
+   * How many agents' records were looked in; null where that is not counted — a Tade Server
+   * searches one index of every conversation the person may see.
+   */
+  searched: number | null
+  /**
+   * The agents whose record is not all read into the index of what was said yet: what was read of
+   * it is found, and the rest is read at the next ask.
+   */
+  behind?: string[]
 }
 
 /** What is asked: the words, and where. */
@@ -87,7 +95,10 @@ export function saidKind(found: Pick<SaidFound, 'kind' | 'tool'>): string {
 export function saidText(answer: SaidAnswer, words: readonly string[]): string {
   const asked = words.map((one) => `"${one}"`).join(', ')
   const lines: string[] = []
-  const where = `${answer.searched} agent${answer.searched === 1 ? '' : 's'}`
+  const where =
+    answer.searched === null
+      ? 'the agents you may see'
+      : `${answer.searched} agent${answer.searched === 1 ? '' : 's'}`
   if (answer.found.length === 0) {
     lines.push(`Nothing any of ${where} said or did has all of ${asked}.`)
   } else {
@@ -100,6 +111,12 @@ export function saidText(answer: SaidAnswer, words: readonly string[]): string {
     }
   }
   for (const one of answer.unread) lines.push(`Could not read ${one.task}: ${one.why}`)
+  const behind = answer.behind ?? []
+  if (behind.length > 0) {
+    lines.push(
+      `Not all of what ${behind.length === 1 ? behind[0] : `${behind.length} agents`} said is read in yet: ask again in a moment for the rest.`,
+    )
+  }
   lines.push('What commands printed is never searched.')
   return lines.join('\n')
 }

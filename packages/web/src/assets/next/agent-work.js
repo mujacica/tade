@@ -377,8 +377,8 @@ export function agentWork(ctx, on) {
     cannot: () => (feed === null ? [] : cannotSaid(feed.meta().can)),
     /** How many secrets were taken out of what is here. */
     taken: () => (feed?.held.all() ?? []).reduce((sum, one) => sum + (one.taken ?? 0), 0),
-    search: () => {
-      if (row !== null && !untold()) find.open()
+    search: (words) => {
+      if (row !== null && !untold()) find.open(words)
     },
     searches: () => row !== null && !untold(),
     /** Where its record is now: a message about to be sent comes after it. */

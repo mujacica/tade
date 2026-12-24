@@ -270,8 +270,9 @@ export function findBarOf(on) {
 
   return {
     node,
-    open() {
+    open(words) {
       node.hidden = false
+      if (typeof words === 'string') input.value = words
       draw()
       input.focus()
       input.select()

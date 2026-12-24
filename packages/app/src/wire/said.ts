@@ -1,4 +1,5 @@
 import { homedir } from 'node:os'
+import { saidIndexFile } from '@tade/core/home'
 import { pathRoots } from '@tade/web'
 import type { SaidAnswer, SaidAsk, SaidFound, SaidSearch, WorkSource } from '@tade/workbench'
 import type { Wiring } from './context.ts'
@@ -13,6 +14,10 @@ import { WorkBusy, type WorkDoor } from './work-door.ts'
 // window's: a Pi Durable store is SQLite, read synchronously. Each is cleaned there by the rule of
 // everything else sent out — the keys Tade knows, credential shapes, machine paths — so what a
 // search shows is never more than the away view would.
+//
+// **What was said is read into an index once** (`saidIndexFile`, `work-said.ts`), each record from
+// where it was last read to, and searched there; a thread that cannot open the index searches each
+// record whole, as before it.
 //
 // Which agents: every agent lane the registry still holds, newest first, which is a finished
 // task's too until its task is removed. A removed task's archived conversation is not looked in:
@@ -61,6 +66,8 @@ export function saidThrough(wire: Wiring, door: WorkDoor | undefined): SaidReadi
     return { sources: sources.filter((one) => one !== null), unread }
   }
   const ask = (job: WorkJob) => door.ask(job, new AbortController().signal)
+  /** Why the index could not be had, said at the machine once for as long as it is the same. */
+  let troubled: string | null = null
   return {
     async search(asked) {
       const { sources, unread } = await sourcesOf(asked)
@@ -72,9 +79,18 @@ export function saidThrough(wire: Wiring, door: WorkDoor | undefined): SaidReadi
             sources: sources.map((source) => ({ source, cleaning: cleaning(source.task) })),
             words: asked.words,
             limit: asked.limit,
+            index: saidIndexFile(wire.opts.home),
           })) as string,
         ) as SaidOut
-        return { found: out.found, unread: [...unread, ...out.unread], searched: sources.length }
+        if (out.trouble !== undefined && out.trouble !== troubled)
+          wire.note(new Error(`search read each agent's record whole: ${out.trouble}`))
+        troubled = out.trouble ?? null
+        return {
+          found: out.found,
+          unread: [...unread, ...out.unread],
+          searched: sources.length,
+          ...(out.behind ? { behind: out.behind } : {}),
+        }
       } catch (err) {
         if (err instanceof WorkBusy)
           throw new Error('agents’ records are busy: ask again in a moment')

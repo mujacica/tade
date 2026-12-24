@@ -48,7 +48,7 @@ import { wireKeys } from './keys.js'
 import { listOf } from './list.js'
 import { loginScreen } from './login.js'
 import { confirmsOn } from './make.js'
-import { filterOf, findOf } from './over.js'
+import { filterOf, findOf, withAgents } from './over.js'
 import { paneLater } from './pane-later.js'
 import { phoneDrawerOf, sheetsOf } from './phone-drawer.js'
 import {
@@ -174,7 +174,7 @@ const ctx = {
     const name = places.find((one) => one.id === HERE)?.name ?? ''
     return { many: railShown(places), here: chosen === HERE, name }
   },
-  deep: (typed, heard) => talk.search(typed, heard),
+  deep: withAgents(ask, (typed, heard) => talk.search(typed, heard)),
   /** Words about an agent's work, put in its box and shown there. Nothing is sent. */
   tell: (row, words) => {
     pane.put(row.key, words)
@@ -199,8 +199,9 @@ const ctx = {
   signedOut: () => signedOut(),
   rowPress: (row) => rowPress(ctx, row, () => pane.type()),
   openSaid: (one) => {
-    ctx.screen('tade')
-    void one.open()
+    if (one.task !== undefined) go({ ...HOME, task: one.task }, 'push')
+    else ctx.screen('tade')
+    void (one.task !== undefined ? pane.search(one.looked) : one.open())
   },
   /** Choose a place on the machine rail: this machine's Desk, or another's screen. */
   choose: (id) => choose(id),

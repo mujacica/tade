@@ -137,6 +137,7 @@ import { pressDoorsFor } from './web-presses.ts'
 import { PublicHealth } from './web-public.ts'
 import { pushFor, type WebPush } from './web-push.ts'
 import { restartingFrom } from './web-restart.ts'
+import { saidFor } from './web-said.ts'
 import { sentPictures } from './web-sent-pictures.ts'
 import { letGoOfRevoked, revokeEvery, revokeOne, type Sessions } from './web-sessions.ts'
 import { Shells } from './web-shells.ts'
@@ -653,6 +654,10 @@ export class Away implements Subject {
       earlier: this.earlierHalf(),
       activity: this.activityHalf(),
       ...this.findingHalf(),
+      said: saidFor({
+        reading: () => this.deps.said?.() ?? null,
+        trouble: (err) => this.wire.note(err),
+      }),
       ...this.workHalf(),
       ...this.documentsHalf(),
       ...this.shellsHalf(),

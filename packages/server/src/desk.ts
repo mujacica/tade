@@ -7,11 +7,13 @@ import { fileURLToPath } from 'node:url'
 import type { TadeEvent } from '@tade/core/events'
 import type { SettingLine } from '@tade/core/settings-history'
 import { WAITING_GROUP_WORDS } from '@tade/core/waiting'
+import type { SaidHit } from '@tade/journal-index-core'
 import { LinkAsk } from '@tade/protocol/frames'
 import { bodyOf, type Device, type LinkServer, send } from '@tade/protocol/serve'
 import { deskTokens } from '@tade/web/desk-tokens'
 import { Challenges } from '@tade/web/passkeys'
 import type { PlaceSource } from '@tade/web/places'
+import { saidWordsIn } from '@tade/web/said-find'
 import { ALGORITHMS, type Credential, userIdOf, verifyMade, verifyProved } from '@tade/web/webauthn'
 import type { Audited, AuditKind } from './audit.ts'
 import { couldRead, type GrantsRouteContext, grantsRead, grantsWrite } from './desk-grants.ts'
@@ -419,6 +421,15 @@ export interface DeskOptions {
   finished?: (limit: number) => Promise<readonly DoneLine[]>
   /** Whether `user` may see `project` now (`mayRead`): the history lists no other. Every project where not given. */
   sees?: (user: string, project: string) => boolean
+  /**
+   * What one person finds in past conversations (`Server.findSaid`): their own
+   * with their orchestrator and every task's they may read, newest first; null
+   * where search is off. None, and the desk's search says it is off.
+   */
+  findSaid?: (
+    user: string,
+    asked: { words: readonly string[]; limit: number },
+  ) => Promise<SaidHit[] | null>
   /** The nodes lost now and where each one's boxes went (`Nodes.lost`): the Inbox's *Node lost*. None, and none is lost. */
   lost?: () => readonly LostNode[]
   /**
@@ -674,6 +685,7 @@ export class Desk {
       if (path === '/v1/grants' || path === '/v1/grants/could')
         return this.grantsAsked(req, res, path, url)
       if (path === '/v1/history') return this.history(req, res, url)
+      if (path === '/v1/said') return this.saidFound(req, res, url)
       if (path === '/v1/nodes/lost') return this.lostNodes(req, res)
       if (path === '/v1/nodes') return this.nodesAsked(req, res, path)
       if (path === '/v1/records' || path === '/v1/records/chain')
@@ -1455,6 +1467,34 @@ export class Desk {
     const done = (await this.opts.finished?.(HISTORY_LINES)) ?? []
     const lines = sees ? seenIn(done, (project) => sees(user, project)) : done
     send(res, 200, historyOf(lines, historyAskOf(url.searchParams)))
+    return true
+  }
+
+  /**
+   * What the signed-in person finds in past conversations with the words its
+   * address asks (`?q=`), newest first: never a line of somebody else's
+   * conversation with Tade, nor of a task in a project they may not read now.
+   */
+  private async saidFound(req: IncomingMessage, res: ServerResponse, url: URL): Promise<true> {
+    const user = this.signedIn(req)
+    if (user === null) return deny(res, 401, 'not signed in')
+    const words = saidWordsIn(url.searchParams.get('q'))
+    if (this.opts.findSaid === undefined) {
+      send(res, 200, { found: [], why: 'off' })
+      return true
+    }
+    const hits = words.length === 0 ? [] : await this.opts.findSaid(user, { words, limit: 40 })
+    send(res, 200, {
+      found: (hits ?? []).map((hit) => ({
+        conversation: hit.conversation,
+        task: hit.task,
+        n: hit.n,
+        at: hit.at > 0 ? new Date(hit.at).toISOString() : null,
+        kind: hit.kind,
+        said: hit.passage,
+      })),
+      why: hits === null ? 'off' : null,
+    })
     return true
   }
 

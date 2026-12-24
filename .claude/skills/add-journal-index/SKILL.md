@@ -19,6 +19,33 @@ file and nothing but the journal holds a line's words.
 | An in-memory one for tests, recording its calls, `failNextAppend` | `packages/journal-index/scripted` |
 | The registry, by name (R1): `JOURNAL_INDEXES`, `openIndex`, `DEFAULT_INDEX` | `packages/journal/src/registry.ts` |
 
+## The index of what was said, beside it
+
+A second port in the same packages, `SaidIndex` (`core/src/said.ts`, its suite
+`core/src/conformance-said.ts`, a part of `@tade/journal-index-core/conformance` so it never ships, `makeScriptedSaidIndex`, `openSqliteSaidIndex` over FTS5,
+`SAID_INDEXES`/`openSaidIndex` in the registry): what was said in a conversation, found again by its
+words. It is the one place Tade keeps words in order to find them, so its rules are its own:
+
+- **What was said, never what a tool printed**: `SAID_KINDS` is `sent`, `reply`, `thought`,
+  `question` and `answered`; `put` refuses any other kind (`checkSaid`), a call's input included.
+- **Cleaned before it is held**, as the away view cleans what it sends (`workSaid` in
+  `@tade/web`'s `work-find.ts`; `cleanText` on a server), so a search never answers whether a key
+  was there. That is why it may hold words at all, and why it is not the journal's index.
+- **Derived and deletable**: each conversation keeps which record it read and how far
+  (`read`, `SaidBatch.record`/`through`); a batch from another record forgets the conversation
+  first. A file that will not open is deleted and made again (`keptSaid` in
+  `packages/app/src/wire/work-serve.ts`, `openSaid` in `@tade/server`'s `server.ts`).
+- **Words match by the start of a word, any case**, a word of several words as a phrase
+  (`hasWords`, `ftsQuery`): `refresh-tok` finds `refresh-token`, `fresh` does not find `refresh`.
+- **Whose it is**: `SaidSeen` is a server's rule of the streams (`link.ts`'s `readingOf`) — a
+  line in a project the person may read, or one in no project that is theirs (`seenBy`) — asked
+  at every search, never remembered. `projects()` is what the server narrows by `mayRead`.
+- Who feeds it: the window's thread agents' records are read on (`work-said.ts`, bounded by
+  `READ_MS` an ask, saying `behind` for the rest), and a server's journal follower over
+  `said`/`said_back`/`thread_message` (`@tade/server`'s `said.ts`), numbered by `seq` and
+  read again under a new epoch; an erasure and retention forget what they let go of.
+- `said.probe.test.ts` holds a rare word's search to what it finds, as `sqlite.probe.test.ts` does.
+
 ## Steps
 
 1. A package beside the others, `packages/journal-index/<name>`, depending on

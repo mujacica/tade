@@ -38,7 +38,8 @@
     "@tade/web": "workspace:*",
     "@tade/workbench": "workspace:*",
     "commander": "^15.1.0",
-    "yaml": "^2.9.1"
+    "yaml": "^2.9.1",
+    "@tade/journal": "workspace:*"
   },
   "devDependencies": {
     "@lydell/node-pty": "1.2.0-beta.19",

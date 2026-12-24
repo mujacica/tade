@@ -254,6 +254,7 @@ export async function start(
       | 'answers'
       | 'earlier'
       | 'finding'
+      | 'said'
       | 'asking'
       | 'saidPicture'
       | 'sentPicture'

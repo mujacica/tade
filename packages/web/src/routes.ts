@@ -292,6 +292,10 @@ export const ROUTES: readonly Route[] = [
   // devices. Nothing is held and nothing about the work changes.
   { method: 'GET', path: '/api/chat/find', name: 'chat find', needs: 'read', mutates: false },
   { method: 'GET', path: '/api/chat/page', name: 'chat page', needs: 'read', mutates: false },
+  // **What agents said, found across every agent's conversation** (`said-find.ts`): out of the
+  // index of what was said, cleaned before it was kept, never what a tool printed. Nothing about
+  // the work changes.
+  { method: 'GET', path: '/api/said', name: 'said find', needs: 'read', mutates: false },
   // **One agent, read while somebody is looking at it.** A `GET`, like every
   // other read, and it changes nothing about the work: what asking does is
   // tell the window that a device is still looking, which is what keeps it
