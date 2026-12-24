@@ -4,7 +4,12 @@ import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { type AppState, initialState } from '../../src/model.ts'
 import type { Wiring } from '../../src/wire/context.ts'
-import { RUN_NEEDS_A_SCREEN, stopsAndComeBack, Updates } from '../../src/wire/updates.ts'
+import {
+  RUN_NEEDS_A_SCREEN,
+  type ServerUpdating,
+  stopsAndComeBack,
+  Updates,
+} from '../../src/wire/updates.ts'
 import { NO_WINDOW } from '../../src/wire/web-restart.ts'
 import { lookWith, program } from '../updates-fixture.ts'
 
@@ -47,6 +52,8 @@ function world(
     faceless?: boolean
     /** Nothing that would start Tade again: a `tade serve` started by hand. */
     noReload?: boolean
+    /** A Tade Server's held Tade: the server updates and restarts itself (`ServerUpdating`). */
+    server?: ServerUpdating
     /** A reload of every machine due, as `FleetReload.due` says it; and which machines it reloads. */
   } = {},
 ) {
@@ -133,6 +140,7 @@ function world(
     reloadStops: () => over.stops ?? 0,
     ...(over.arm ? { arm: () => over.arm as Arm } : {}),
     ...(over.faceless ? { faceless: true as const } : {}),
+    ...(over.server ? { server: () => over.server ?? null } : {}),
     terminal: async (name) => {
       did.push({ what: 'terminal', with: [name] })
       return 'shop/terminals/1'
@@ -550,6 +558,61 @@ describe('the orchestrator’s tools', () => {
       ).rejects.toThrow(RUN_NEEDS_A_SCREEN)
       expect(serve.did.some((d) => d.what === 'terminal')).toBe(false)
       expect(JSON.parse(await serve.subject.tools().read(true))).toMatchObject({ asked: true })
+    })
+  })
+
+  // ipax, 24 Dec: `tade_updates_run` refused there for want of a screen. A
+  // server updates itself instead, by its own door, which decides who may.
+  describe('on a Tade Server', () => {
+    function server() {
+      const asked: string[] = []
+      const updating: ServerUpdating = {
+        state: async () => ({ version: '0.9.0', command: 'npm install --global tade-sh@latest' }),
+        update: async () => {
+          asked.push('update')
+          return 'Updating the server from Tade 0.9.0'
+        },
+        restart: async () => {
+          asked.push('restart')
+          return 'The server is starting again'
+        },
+      }
+      return { asked, updating }
+    }
+
+    it('updates the server itself on their words, rather than refusing for want of a screen', async () => {
+      const held = server()
+      const serve = world({ said: ['update tade'], faceless: true, server: held.updating })
+      expect(await serve.subject.tools().run({ which: [], said: 'update tade' })).toContain(
+        'Updating the server',
+      )
+      expect(held.asked).toEqual(['update'])
+      expect(serve.did.some((d) => d.what === 'terminal')).toBe(false)
+    })
+
+    it('still asks for their words first, and updates nothing but Tade', async () => {
+      const held = server()
+      const quiet = world({ said: ['how are the agents'], faceless: true, server: held.updating })
+      await expect(quiet.subject.tools().run({ which: [], said: 'update' })).rejects.toThrow(
+        'Nothing they have said asks for an update',
+      )
+      const gh = world({ said: ['upgrade gh'], faceless: true, server: held.updating })
+      await expect(gh.subject.tools().run({ which: ['gh'], said: 'upgrade gh' })).rejects.toThrow(
+        'A Tade Server updates only Tade itself',
+      )
+      expect(held.asked).toEqual([])
+    })
+
+    it('restarts the server for a reload, and says the server’s own state when asked', async () => {
+      const held = server()
+      const serve = world({ said: ['restart tade'], faceless: true, server: held.updating })
+      expect(await serve.subject.tools().reload({ said: 'restart tade' })).toBe(
+        'The server is starting again',
+      )
+      expect(held.asked).toEqual(['restart'])
+      expect(JSON.parse(await serve.subject.tools().read(false)).server).toMatchObject({
+        version: '0.9.0',
+      })
     })
   })
 

@@ -53,6 +53,7 @@ import {
   seenIn,
   taskOfDeskPath,
 } from './desk-tasks.ts'
+import { updatesRead, updatesWrite } from './desk-updates.ts'
 import type { EnvironmentState } from './environments.ts'
 import { IDENTITY, type People, type Role, USER_ID, userDir, usersDir } from './home.ts'
 import { MCP_CALLBACK, routeMcpCallback } from './mcp-oauth.ts'
@@ -60,6 +61,7 @@ import { keysPath, readNodeKeys } from './node-keys.ts'
 import type { FleetNode, LostNode } from './nodes.ts'
 import { OwnerLinks } from './owner-link.ts'
 import { retired } from './retired.ts'
+import type { SelfUpdate } from './self-update.ts'
 import {
   type DeskSettings,
   deskGroups,
@@ -151,6 +153,8 @@ const DESK_MODULES = new Set([
   'rail-view.js',
   'settings.js',
   'settings-view.js',
+  'updates.js',
+  'updates-view.js',
   'shown-view.js',
   'setup-flow.js',
   'setup-view.js',
@@ -337,6 +341,8 @@ export interface DeskOptions {
    * where it is not.
    */
   settings?: (user: string) => HeldSettings | null
+  /** Settings › Updates (`desk-updates.ts`): the server updating and restarting itself. None, and it does not. */
+  updates?: SelfUpdate
   /**
    * The journal's `config_changed` lines that are `user`'s, oldest first: what
    * a row's history (`/v1/settings?history=<path>`, `deskHistory`) is folded
@@ -675,6 +681,7 @@ export class Desk {
       if (path === '/v1/settings')
         return this.settingsRead(req, res, url.searchParams.get('models') === '1')
       if (path === '/v1/me') return this.me(req, res)
+      if (path === '/v1/updates') return this.updatesAsked(req, res, null)
       if (path === '/v1/places') return this.placesRead(req, res)
       if (path === '/v1/people') return this.peopleRead(req, res)
       if (path === '/v1/intake') return this.intakeAsked(req, res, path)
@@ -841,6 +848,8 @@ export class Desk {
     }
 
     if (path === '/v1/settings') return this.settingsWrite(req, res)
+    const updates = /^\/v1\/updates\/(check|update|restart)$/.exec(path)
+    if (updates) return this.updatesAsked(req, res, updates[1] as string)
     if (path === '/v1/intake/act' || path === '/v1/intake/sources')
       return this.intakeAsked(req, res, path)
     if (path.startsWith('/v1/grants/')) return this.grantsAsked(req, res, path, url)
@@ -999,6 +1008,28 @@ export class Desk {
       return true
     }
     return false
+  }
+
+  /**
+   * Settings › Updates (`desk-updates.ts`): read with `act` null, else one of
+   * its presses. Whoever may change the server's settings, signed in.
+   */
+  private async updatesAsked(
+    req: IncomingMessage,
+    res: ServerResponse,
+    act: string | null,
+  ): Promise<true> {
+    const user = this.signedIn(req)
+    if (user === null) return deny(res, 401, 'not signed in')
+    const ctx = {
+      user,
+      mayManage: this.mayAct(user, 'settings'),
+      updates: this.opts.updates ?? null,
+    }
+    const answered =
+      act === null ? await updatesRead(ctx) : await updatesWrite(ctx, act, await bodyOf(req))
+    send(res, answered.status, answered.body)
+    return true
   }
 
   /** A signed-in desk's server settings, grouped as the window's page groups them. */

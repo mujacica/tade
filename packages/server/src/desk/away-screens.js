@@ -343,6 +343,12 @@ export function mountServer({ ctx, into }) {
       // Nothing matched: Tade, this server's, is where to ask in words.
       ask: () => ctx.go({ ...ctx.home(), view: 'tade' }, 'push'),
       back: () => goTo('setup'),
+      // Settings › Updates (`updates-view.js`): the server's owner and admins update and restart it.
+      updates: {
+        read: () => authed.read('/v1/updates'),
+        press: (act, body) => authed.post(`/v1/updates/${act}`, body, 60_000),
+        confirm,
+      },
     }),
   }
 

@@ -23,7 +23,7 @@ import {
   type Taken,
 } from '@tade/journal'
 import type { JournalIndex } from '@tade/journal-index-core'
-import { TURN_TYPE } from '@tade/protocol/frames'
+import { type ConversationId, TURN_TYPE } from '@tade/protocol/frames'
 import type { MachineSaid } from '@tade/protocol/machines'
 import type { ReadAsk, Readed } from '@tade/protocol/place'
 import { LinkServer } from '@tade/protocol/serve'
@@ -79,7 +79,9 @@ import { Nodes } from './nodes.ts'
 import { ServerNotes } from './notes.ts'
 import { PREVIEW_LINES, Previews } from './previews.ts'
 import { Recordings } from './recordings.ts'
+import { restartSelf } from './restart.ts'
 import { finishedBefore, sweepTranscripts } from './retention.ts'
+import { type Interrupted, SelfUpdate, type SelfUpdateOptions } from './self-update.ts'
 import type { HeldSettings } from './settings.ts'
 import type { SetupOptions } from './setup.ts'
 import { shownRoute } from './shown.ts'
@@ -90,6 +92,7 @@ import { type Review, SURFACE_TYPES, Surfaces, TURN_SURFACE_TYPES } from './surf
 import { Team } from './team.ts'
 import { peopleAsk } from './team-asks.ts'
 import { Turns } from './turns.ts'
+import { restartHow, SERVER_UNIT_NAME, unitHere } from './unit.ts'
 
 // `tade server`'s core: a Tade home with people in it, held by one process.
 //
@@ -281,12 +284,66 @@ export interface ServerOptions {
    * `tade server run` opens from the home's config; sends nothing unless said.
    */
   report?: Reporter
+  /**
+   * How the server updates and restarts itself (`self-update.ts`), for a test:
+   * what reads how Tade is installed, runs its command and asks systemd. The
+   * machine's own unless said; `look` is required for one to update at all.
+   */
+  selfUpdate?: Partial<SelfUpdateOptions>
 }
 
 /** How often the nodes are looked over for one silent past `LOST_MS`. */
 const LOOK_LOST_MS = 10_000
 
 const words = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause))
+
+/** The node's unit beside the server's (`@tade/node`'s `UNIT_NAME`), started again first after an update. */
+const NODE_UNIT_NAME = 'tade-node.service'
+
+/**
+ * How the server updates and restarts itself on this machine (`self-update.ts`):
+ * Tade's own look at how it was installed, `systemd-run` from outside its unit
+ * (`restartSelf`) only under the install's unit, and the node beside it started
+ * again first after an update. A test hands in its own for any of them.
+ */
+function selfUpdateOf(server: Server, given: Partial<SelfUpdateOptions> = {}): SelfUpdateOptions {
+  const cgroup = () => readFileSync('/proc/self/cgroup', 'utf8')
+  let restarter: Promise<(() => Promise<void>) | null> | null = null
+  // `unitHere` answers null for no `/proc` (not Linux); anything else it throws is said.
+  const unit = () => {
+    try {
+      return unitHere(cgroup)
+    } catch (cause) {
+      server
+        .selfUpdateParts()
+        .trouble(`which unit runs the server could not be read: ${words(cause)}`)
+      return null
+    }
+  }
+  const how = restartHow(unit(), unit() === SERVER_UNIT_NAME ? (process.env.USER ?? '') : '')
+  return {
+    ...server.selfUpdateParts(),
+    look: async (ask) => {
+      const { lookAtTade } = await import('@tade/workbench/programs')
+      return lookAtTade({ ask })
+    },
+    restarter: () => {
+      restarter ??= restartSelf(unit(), SERVER_UNIT_NAME)
+      return restarter
+    },
+    restartNode: async () => {
+      if (unit() !== SERVER_UNIT_NAME) return
+      const { restartUnit, runProgram } = await import('@tade/core')
+      await restartUnit(NODE_UNIT_NAME, (command, args) =>
+        runProgram(command, args, { timeoutMs: 10_000 }),
+      )
+    },
+    restartBy: how.run
+      ? `start it again as root on its machine with \`${how.run}\``
+      : 'it was started by hand (`tade server run`), so stop it and start it again the same way',
+    ...given,
+  }
+}
 
 /**
  * A boxed agent's own lines, written by its supervisor on its node
@@ -430,6 +487,13 @@ export class Server {
   readonly lent = new LentTools()
   /** Where its own work is timed; nowhere unless `tade server run` said. */
   readonly report: Reporter
+  /**
+   * The server updating itself and starting again (`self-update.ts`): the
+   * desk's Settings › Updates and its owner's or an admin's orchestrator.
+   */
+  readonly selfUpdate: SelfUpdate
+  /** What each user's Tade runs in the server's own process, which a restart would end. */
+  private readonly interruptsHeld = new Map<string, () => Interrupted[]>()
   private people: People
   private link: LinkServer | null = null
   private desk: Desk | null = null
@@ -491,6 +555,7 @@ export class Server {
     lock: HomeLock
     trouble: (message: string) => void
     report: Reporter
+    selfUpdate?: Partial<SelfUpdateOptions>
   }) {
     this.home = parts.home
     this.identityNow = parts.identity
@@ -533,6 +598,7 @@ export class Server {
     this.notes = new ServerNotes(parts.home, () => this.people)
     this.conversations = new Conversations(parts.home, (input) => this.append(input))
     this.turns = new Turns((input) => this.append(input), parts.trouble)
+    this.selfUpdate = new SelfUpdate(selfUpdateOf(this, parts.selfUpdate))
     this.previews = new Previews({
       domain: () => this.previewsAt(),
       urlOf: (host) => previewUrl(this.link?.originNow ?? null, host),
@@ -1034,6 +1100,7 @@ export class Server {
         lock,
         trouble,
         report: opts.report ?? noReporter(),
+        ...(opts.selfUpdate ? { selfUpdate: opts.selfUpdate } : {}),
       })
       for (const message of said)
         await journal.append({ type: 'warning', actor: 'system', detail: { message } })
@@ -1529,6 +1596,8 @@ export class Server {
       people: () => this.users,
       // The server's own settings, where its user's Tade runs: the window's rows and one write.
       settings: (user) => this.settingsHeld.get(user) ?? null,
+      // Settings › Updates: the server updating itself and starting again (`self-update.ts`).
+      updates: this.selfUpdate,
       // A row's history: the `config_changed` lines of the journal that user's Tade reads (`journalFor`).
       settingLines: (user) =>
         this.journal.read({
@@ -1760,6 +1829,85 @@ export class Server {
     this.settingsHeld.set(user, settings)
     return () => {
       if (this.settingsHeld.get(user) === settings) this.settingsHeld.delete(user)
+    }
+  }
+
+  /**
+   * A user's own Tade says what it runs in the server's own process — its
+   * terminals, an agent not in a box — which a restart would end
+   * (`self-update.ts`). Answers the way to let go.
+   */
+  holdInterrupts(user: string, what: () => Interrupted[]): () => void {
+    this.interruptsHeld.set(user, what)
+    return () => {
+      if (this.interruptsHeld.get(user) === what) this.interruptsHeld.delete(user)
+    }
+  }
+
+  /**
+   * What a restart of the server would interrupt now: every orchestrator's
+   * turn in flight, every tool a boxed agent waits on here, and what each
+   * user's Tade runs in this process. Agents in boxes are on the nodes, and
+   * keep working.
+   */
+  interrupts(): Interrupted[] {
+    const out: Interrupted[] = []
+    for (const conversation of this.turns.busy()) {
+      const user = conversation.slice('orchestrator:'.length)
+      out.push({ kind: 'turn', what: `${this.called(user)}’s Tade, mid-answer` })
+    }
+    for (const call of this.nodes.calling())
+      out.push({ kind: 'call', what: `${call.task}’s ${call.tool}, which its agent waits on` })
+    for (const [user, what] of this.interruptsHeld) {
+      try {
+        out.push(...what())
+      } catch (cause) {
+        out.push({
+          kind: 'agent',
+          what: `whatever ${this.called(user)}’s Tade runs here (${words(cause)})`,
+        })
+      }
+    }
+    return out
+  }
+
+  /** What a person is called, as Records calls them. */
+  private called(user: string): string {
+    const person = this.people.users.find((one) => one.id === user)
+    return person?.name ?? (person?.role === 'owner' ? 'the owner' : user)
+  }
+
+  /** Words said in a person's conversation with their Tade, by the server; everybody's where nobody is named. */
+  private async tellPeople(text: string, to?: string): Promise<void> {
+    const users = to === undefined ? this.users.users.map((one) => one.id) : [to]
+    for (const user of users)
+      await this.conversations
+        .reply(`orchestrator:${user}` as ConversationId, text, {
+          author: 'system',
+          for: user,
+          surface: 'server',
+        })
+        .catch((cause: unknown) =>
+          this.trouble(`what the server said to ${user} was not written down: ${words(cause)}`),
+        )
+  }
+
+  /** What `selfUpdateOf` reaches of a server: the parts of it a self-update speaks through. */
+  selfUpdateParts() {
+    return {
+      append: (input: EventInput) => this.append(input),
+      lastLine: async () =>
+        (
+          await this.journal.range({
+            where: { types: ['server_updated'] },
+            order: 'desc',
+            limit: 1,
+          })
+        )[0] ?? null,
+      interrupts: () => this.interrupts(),
+      tell: (text: string, to?: string) => this.tellPeople(text, to),
+      nameOf: (user: string) => this.called(user),
+      trouble: this.trouble,
     }
   }
 

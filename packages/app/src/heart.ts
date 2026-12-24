@@ -72,7 +72,7 @@ import { Stucks } from './wire/stuck.ts'
 import { AccountSwaps } from './wire/swaps.ts'
 import { TaskRequests } from './wire/task-requests.ts'
 import { TurnsEnded } from './wire/turns-ended.ts'
-import { laneForUpdates, Updates, type UpdateTools } from './wire/updates.ts'
+import { laneForUpdates, type ServerUpdating, Updates, type UpdateTools } from './wire/updates.ts'
 import { AgentWaitsWire } from './wire/waits.ts'
 import { Away, type AwayDeps } from './wire/web.ts'
 import { talkingThrough } from './wire/web-asking.ts'
@@ -1177,6 +1177,22 @@ export class Heart {
     return this.facelessUpdates().tools()
   }
 
+  /** The server this Tade runs in, where it updates itself (`holdServerUpdates`); null elsewhere. */
+  private serverUpdating: ServerUpdating | null = null
+
+  /**
+   * A Tade Server's held Tade hands over the server's own updating
+   * (`server-tade.ts`): `tade_updates_run` and `tade_reload` then update and
+   * restart the server rather than being refused for want of a screen.
+   * Answers the way to let go.
+   */
+  holdServerUpdates(updating: ServerUpdating): () => void {
+    this.serverUpdating = updating
+    return () => {
+      if (this.serverUpdating === updating) this.serverUpdating = null
+    }
+  }
+
   /** Updates with no screen: what is installed and current, and a run a phone asked for. */
   private facelessUpdates(): Updates {
     this.updates ??= new Updates(this.wire, {
@@ -1199,6 +1215,7 @@ export class Heart {
       news: (said) => this.orchestrator.note(said),
       ownCode: () => ({ changed: this.ownCode.owed(), startedOn: this.ownCode.startedOn() }),
       ownNode: () => this.ownNode.replaced(),
+      server: () => this.serverUpdating,
     })
     return this.updates
   }

@@ -682,6 +682,20 @@ export const EventType = z.enum([
   /** A node drained, or taken back into use (`node`, `draining`): a drained node takes no new box. */
   'node_drained',
   /**
+   * A Tade Server updated itself (`@tade/server`'s `self-update.ts`), asked by
+   * its owner or an admin from the desk or their orchestrator: who (`by`), the
+   * exact command read off how it was installed (`command`), the version before
+   * and after (`from`, `to`), whether it ended well (`ok`, `code`), and the
+   * last of what it printed (`output`, bounded and with every key taken out).
+   */
+  'server_updated',
+  /**
+   * A Tade Server asked its service to start it again (`self-update.ts`): who
+   * (`by`), why (`why`: `update`, `asked`), and what the restart was said to
+   * interrupt (`interrupts`). Written once the restart was taken.
+   */
+  'server_restarted',
+  /**
    * A project's environment built on a node (`tade/1`'s `prepare`, design
    * §14.2): its hash (`environment`), whether its tests passed and it was kept
    * (`ok`), where it stopped where it did not (`failed`: `install <n>`,
@@ -1429,6 +1443,8 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   node_lost: 'notable',
   node_back: 'routine',
   node_drained: 'routine',
+  server_updated: 'notable',
+  server_restarted: 'notable',
   environment_built: 'notable',
   blueprint_proposed: 'notable',
   blueprint_applied: 'notable',

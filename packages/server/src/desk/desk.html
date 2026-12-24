@@ -231,6 +231,8 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--focus); out
 .ask-card .k svg.i { width: 15px; height: 15px; }
 .ask-card pre { margin: 0; background: var(--code); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; font: 13px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .ask-card .why { font-size: 13.5px; color: var(--dim); }
+/* What an update printed (Settings › Updates): its own scroll, never the page's. */
+pre.update-out { margin: var(--s2) 0 0; background: var(--code); border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px; font: 12.5px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 360px; overflow: auto; }
 .ask-card .acts { display: flex; gap: 8px; flex-wrap: wrap; }
 .ask-card.fail { box-shadow: inset 3px 0 0 var(--st-fail); }
 .ask-card.fail .k { color: var(--st-fail); }

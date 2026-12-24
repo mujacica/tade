@@ -306,6 +306,8 @@ export class Nodes implements Lanes {
    */
   private readonly answering: { answer: AnswerTool; owns: ((task: string) => boolean) | null }[] =
     []
+  /** The tools boxed agents wait on now, by call: what a restart of the server would cut off (`calling`). */
+  private readonly callsOpen = new Map<string, { task: string; tool: string }>()
   private readonly joining = new Set<(device: string) => void>()
   /** Each claimer, and whose Tade it answers for: null for the owner's (`claim`). */
   private readonly claimers = new Map<Claimer, string | null>()
@@ -524,6 +526,8 @@ export class Nodes implements Lanes {
         ok: false,
         text: `this server was never told that ${call.run} runs on ${call.lane}, so it runs no tool for it`,
       }
+    const open = `${device}:${call.run}:${call.callId}`
+    this.callsOpen.set(open, { task: call.task, tool: call.tool })
     try {
       // Whose Tade answers is asked inside: a task file nobody could read is a failed call in words.
       const answering = this.answererOf(call.task)
@@ -532,7 +536,14 @@ export class Nodes implements Lanes {
       return { ok: true, text: await answering(call, signal) }
     } catch (cause) {
       return { ok: false, text: cause instanceof Error ? cause.message : String(cause) }
+    } finally {
+      this.callsOpen.delete(open)
     }
+  }
+
+  /** The tools boxed agents are waiting on the server for now, each with its task. */
+  calling(): { task: string; tool: string }[] {
+    return [...this.callsOpen.values()]
   }
 
   /** The node a device is, while it is linked; null where it is not. */
