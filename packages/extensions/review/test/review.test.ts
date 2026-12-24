@@ -78,6 +78,10 @@ beforeEach(() => forget())
 extensionConformance(() => reviewExtension, { env, settings: {} })
 
 describe('what is open', () => {
+  it('gives the forge 45 seconds before keeping the last good rows with a timeout', () => {
+    expect(reviewExtension.lists?.find((list) => list.id === 'open')?.timeoutMs).toBe(45_000)
+  })
+
   it('lists what is ours and what waits on us, from one poll', async () => {
     const { host: loading, replay } = load()
     const host = await loading

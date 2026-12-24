@@ -278,6 +278,8 @@ export const reviewExtension: TadeExtension = {
       id: 'open',
       title: 'REVIEWS',
       every: '60s',
+      // The forge can be slow; the window keeps the last good rows while it asks.
+      timeoutMs: 45_000,
       // The `who` setting decides what is polled; these decide what of it is
       // shown, so the first one is everything that was polled.
       filters: [

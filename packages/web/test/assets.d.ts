@@ -787,6 +787,7 @@ declare module '*/assets/next/trees.js' {
     held(): Body | null
     reading(): boolean
     failed(): boolean
+    goodAt(): number
     open(tree: Tree, asked?: Record<string, unknown>): void
     close(): void
     again(): void
