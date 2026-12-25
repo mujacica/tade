@@ -4,6 +4,7 @@ import { SEER_IS_SENTRYS, taskDir, watchedFrom, watchSchedule } from '@tade/core
 import { ExtensionHost } from '@tade/extensions-core'
 import { readTaskFile, type Workbench } from '@tade/workbench'
 import { describe, expect, it } from 'vitest'
+import { RAIL } from '../../src/layout.ts'
 import type { Wiring } from '../../src/wire/context.ts'
 import type { Schedules } from '../../src/wire/schedules.ts'
 import {
@@ -99,7 +100,7 @@ describe('the window, and what it watches', () => {
   it('turns a watch on from the Extensions panel, puts what it finds to the orchestrator once, and says when it cannot look', async () => {
     // The side at the 30 columns a 120-column window gave it before the
     // default became 43 (`DEFAULTS.sidebarWidth`): what is read below is the
-    // side's first 32 columns, and its heading in the room a narrow side leaves.
+    // side itself, and its heading in the room a narrow side leaves.
     writeFileSync(join(home, 'window.json'), JSON.stringify({ focused: null, sidebarWidth: 30 }))
     terminal.columns = 120
     terminal.rows = 50
@@ -357,11 +358,20 @@ describe('the window, and what it watches', () => {
     // The reason on its own row down the side, in words, with a `×` to say you
     // have read it. Down the side, and not the transcript line saying the same
     // thing: the whole point is a warning that stops being drawn.
-    const side = () => screenOf(terminal.written).map((one) => one.slice(0, 32))
+    // Read the sidebar itself, not a fixed slice of the whole row: the Inbox
+    // rail appears when work waits and moves the heading seven columns right.
+    // Rows without a sidebar divider are the strip or transcript, not the side.
+    const sideRow = (line: string) => {
+      const from = /[│┃]/.test(line[RAIL.boxes] ?? '') ? RAIL.boxes + 1 : 0
+      const edge = line.slice(from).search(/[│┃]/)
+      return { from, text: edge < 0 ? '' : line.slice(from, from + edge) }
+    }
+    const side = () => screenOf(terminal.written).map((line) => sideRow(line).text)
     const said = () => side().findIndex((one) => one.includes('the radar is down'))
     await until('the reason down the side', () => said() >= 0)
     const at = said()
-    click((side()[at] ?? '').indexOf('×'), at)
+    const { from, text } = sideRow(screenOf(terminal.written)[at] ?? '')
+    click(from + text.indexOf('×'), at)
     // Hushed, the reason goes and the mark does not: the watch still cannot
     // look, and the heading still counts it.
     await until('hushed', () => said() < 0)
