@@ -311,6 +311,37 @@ describe('the cloud install test', () => {
     })
   })
 
+  it('says to give the machine back by hand where the cloud would not take it, and is not green', async () => {
+    const vm = new ScriptedVm({ keep: 'the cloud said 503' })
+    const machine = await machineWith()
+    const { opts, said } = base(vm, machine.reach)
+    const outcome = await cloudTest(opts)
+    expect(outcome.ok).toBe(false)
+    expect(outcome.returned).toBe(false)
+    expect(outcome.steps.at(-1)).toMatchObject({
+      step: 'give the machine back',
+      ok: false,
+      said: 'the cloud said 503',
+    })
+    expect(said).toContain('  GIVE IT BACK BY HAND: tade-cloud-test-abc (the cloud said 503)')
+    expect([...vm.machines.values()].map((one) => one.name)).toEqual(['tade-cloud-test-abc'])
+  })
+
+  it('counts the machine as still lent where the cloud cannot say what is lent', async () => {
+    const vm = new ScriptedVm({ unlisted: 'the cloud said 500' })
+    const machine = await machineWith()
+    const { opts, said } = base(vm, machine.reach)
+    const outcome = await cloudTest(opts)
+    expect(outcome.steps[0]).toMatchObject({
+      step: 'give back what an earlier run left',
+      ok: false,
+    })
+    expect(outcome.steps.at(-1)).toMatchObject({ step: 'give the machine back', ok: true })
+    expect(said).toContain('  could not list what is lent: the cloud said 500')
+    expect(outcome.returned).toBe(false)
+    expect(outcome.ok).toBe(false)
+  })
+
   it('gives back what an earlier run left lent, and only what is old enough', async () => {
     const now = 10 * LEFT_OVER_MS
     const old = {

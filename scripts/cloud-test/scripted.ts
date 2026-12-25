@@ -8,6 +8,10 @@ export interface ScriptedOptions {
   refuse?: string
   /** Make one that never comes up, so `create` runs out of time. */
   neverRunning?: boolean
+  /** Refuse to take a machine back, with this, so it stays lent (and billed). */
+  keep?: string
+  /** Refuse to say what is lent, with this. */
+  unlisted?: string
   /** Machines already lent, as an earlier run left them. */
   lent?: Machine[]
   now?: () => number
@@ -48,11 +52,13 @@ export class ScriptedVm implements CloudVm {
   }
 
   async destroy(machine: Machine): Promise<void> {
+    if (this.opts.keep) throw new Error(this.opts.keep)
     this.destroyed.push(machine.id)
     this.machines.delete(machine.id)
   }
 
   async lent(): Promise<Machine[]> {
+    if (this.opts.unlisted) throw new Error(this.opts.unlisted)
     return [...this.machines.values()]
   }
 
