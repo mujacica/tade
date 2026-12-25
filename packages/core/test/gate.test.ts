@@ -13,6 +13,7 @@ import {
 } from '../src/gate.ts'
 import type { Workspace } from '../src/model.ts'
 import { type Queued, type QueueFacts, queueStateOf } from '../src/queue.ts'
+import { describeWork, summariseWork } from '../src/summary.ts'
 import { noAgentWaits, waitStep, wakesDue } from '../src/waits.ts'
 
 // A gate on finished work, held as part of the task it judges: while it checks
@@ -135,6 +136,20 @@ describe('a gate on a finished task', () => {
     expect(one?.[1]).toMatchObject({ state: 'merged' })
     const judged = withGates(ws, gatesFrom([red('shop/plans', T0)]), T0 + 1).projects[0]?.tasks
     expect(judged?.[0]).toMatchObject({ state: 'blocked', reason: /done-gate red · 1 done/ })
+  })
+
+  it('says a red verdict in what its task has been doing until a person settles it', () => {
+    const lines = [done('shop/plans', T0), red('shop/plans', T0 + 1)]
+    expect(describeWork(summariseWork(lines, 'shop/plans', T0 + 2), T0 + 2)).toContain(
+      '- not done: fits a phone — no phone row',
+    )
+    const settled = [
+      ...lines,
+      line('gate_settled', 'shop/plans', T0 + 3, { how: 'overruled', said: 'fine' }),
+    ]
+    expect(describeWork(summariseWork(settled, 'shop/plans', T0 + 4), T0 + 4)).not.toContain(
+      'done-gate found',
+    )
   })
 
   it('says its verdict in the thread as a line per point and the shots', () => {

@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { readRuns, rollup } from '@tade/checks-core'
 import { ConfigSchema, extensionEnabled, type TadeEvent } from '@tade/core'
@@ -321,6 +321,23 @@ describe('the gate’s record', () => {
     expect(standingOf(lines, 'shop/not-ui', now)).toBe('done')
     expect(standingOf(lines, 'shop/lost', now)).toBe('queued')
     expect(standingOf(lines, 'shop/edge', now)).toBe('running')
+    // Finished again after the gate was done with it: new, for the budget to decide.
+    expect(standingOf(lines, 'shop/not-ui', now, now - 900)).toBe('done')
+    expect(standingOf(lines, 'shop/not-ui', now, now - 700)).toBe('new')
+    const sent: Line[] = [
+      ...lines.slice(0, 3),
+      {
+        kind: 'settled',
+        at: now,
+        task: 'shop/a',
+        run: 'a1',
+        how: 'sent back',
+        said: '',
+        by: 'you',
+      },
+    ]
+    expect(standingOf(sent, 'shop/a', now + 1, now - 1)).toBe('done')
+    expect(standingOf(sent, 'shop/a', now + 2, now + 1)).toBe('new')
   })
 
   it('counts starts per task and per day, and reads the newest finish and one run’s overrules', () => {
@@ -1006,7 +1023,15 @@ describe('a run, from a finished task to the check row and the Inbox', () => {
       { task: w.task },
       { caller: { kind: 'agent', task: w.task, project: 'shop', cwd: w.repo.root } },
     )
-    expect(status.text).toMatch(/1 overruled/)
+    expect(status.text).toMatch(/1 overruled · overruled/)
+    // A folder an older Tade kept inside the task's went with it, and is said gone.
+    rmSync(lastFinished(await readRecord(w.home), w.task)?.folder ?? '', { recursive: true })
+    const gone = await host.call(
+      'done_gate_status',
+      { task: w.task },
+      { caller: { kind: 'orchestrator' } },
+    )
+    expect(gone.text).toMatch(/\(gone with its task\)/)
   })
 
   it('sends a red task back to its own agent with the points, once, and looks again when it finishes again', async () => {
