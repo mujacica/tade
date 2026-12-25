@@ -24,10 +24,20 @@ function scripted(count: number, record = 'R') {
     count,
     record,
     asked,
+    /** What an older read answers instead of a page: refused, or thrown, as a server or link may. */
+    older: 'page' as 'page' | 'refused' | 'thrown',
+    /** The most events a page carries, as a page cut to the frame's bytes is (`fitPage`). */
+    most: Number.POSITIVE_INFINITY,
     read(query: string): PlaceRead {
       asked.push(query)
       const ask = new URLSearchParams(query)
-      const limit = Number(ask.get('limit') ?? 100)
+      if (ask.get('before') !== null && server.older === 'thrown') {
+        throw new Error('next did not answer in time')
+      }
+      if (ask.get('before') !== null && server.older === 'refused') {
+        return { body: null, refused: 'next is not linked right now' }
+      }
+      const limit = Math.min(Number(ask.get('limit') ?? 100), server.most)
       const before = ask.get('before')
       const wrong = ask.get('record') !== null && ask.get('record') !== server.record
       const end = wrong ? 0 : before === null ? server.count + 1 : Number(before)
@@ -104,7 +114,7 @@ function looking(server: ReturnType<typeof scripted>) {
   const later = (ms: number) => {
     now += ms
   }
-  return { look, earlier, held, later, reads, drawn: () => drawn }
+  return { look, earlier, held, later, reads, drawn: () => drawn, state: () => state }
 }
 
 const range = (from: number, to: number) =>
@@ -166,6 +176,59 @@ describe('an agent on a server, scrolled back through its history there', () => 
     pane.later(HISTORY_EVERY_MS)
     await pane.look()
     expect(pane.held()).toEqual(range(1, 30))
+  })
+})
+
+describe('an agent’s history there, from a server that cuts, refuses and fails', () => {
+  it('pages back through pages cut short by what a frame carries, to the start', async () => {
+    const server = scripted(100)
+    server.most = 30
+    const pane = looking(server)
+    await pane.look()
+    expect(pane.held()).toEqual(range(71, 100))
+    for (let pages = 0; pages < 3; pages++) await pane.earlier()
+    expect(pane.held()).toEqual(range(1, 100))
+    // A gap past a cut page is read back page by page all the same.
+    server.count = 200
+    pane.later(HISTORY_EVERY_MS)
+    await pane.look()
+    expect(pane.held()).toEqual(range(1, 200))
+  })
+
+  it('keeps what is held where an older page is refused or fails, and says a failure', async () => {
+    const server = scripted(300)
+    const pane = looking(server)
+    await pane.look()
+    server.older = 'refused'
+    await pane.earlier()
+    expect(pane.held()).toEqual(range(201, 300))
+    server.older = 'thrown'
+    await pane.earlier()
+    expect(pane.held()).toEqual(range(201, 300))
+    expect(JSON.stringify(pane.state())).toContain('its older history was not read')
+    server.older = 'page'
+    await pane.earlier()
+    expect(pane.held()).toEqual(range(101, 300))
+  })
+
+  it('starts again from the newest where a gap cannot be read back, never drawn as if it touched', async () => {
+    const server = scripted(120)
+    const pane = looking(server)
+    await pane.look()
+    await pane.earlier()
+    server.count = 400
+    server.older = 'refused'
+    pane.later(HISTORY_EVERY_MS)
+    await pane.look()
+    expect(pane.held()).toEqual(range(301, 400))
+    // And a newest read that fails leaves what is held standing.
+    server.older = 'page'
+    pane.later(HISTORY_EVERY_MS)
+    const read = server.read
+    server.read = () => ({ body: null, refused: 'next is not linked right now' })
+    await pane.look()
+    expect(pane.held()).toEqual(range(301, 400))
+    server.read = read
   })
 })
 
