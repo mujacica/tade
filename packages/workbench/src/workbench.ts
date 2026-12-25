@@ -3205,9 +3205,17 @@ export class Workbench {
    * remember, and work it forgot would go with the box; and the proxy's rule
    * is for the forge, where a review is, never for the project's own copy.
    * The fetch needs no credential, and only ever **fast-forwards**: what the
-   * repository has on the branch that the box's does not is never lost to it.
+   * repository has on the branch that the box's does not is never lost to it
+   * — unless nothing on it is its own (`ownCommit`): an agent that moved its
+   * branch onto another (`git reset --keep` onto a review's branch) left the
+   * repository's copy at its base, main's commit.
+   *
+   * Says what could not be done, which is also written down as a warning, or
+   * null where it was brought back or there was nothing to bring: a push or a
+   * review reads the repository's branch next, and what it would read there
+   * is not the agent's work where this says something.
    */
-  bringBack(task: string): Promise<void> {
+  bringBack(task: string): Promise<string | null> {
     const next = (this.bringing.get(task) ?? Promise.resolve()).then(() => this.bringingBack(task))
     // The next waits for this one however it ends: a failure is its own caller's to hear.
     this.bringing.set(
@@ -3217,7 +3225,7 @@ export class Workbench {
     return next
   }
 
-  private async bringingBack(task: string): Promise<void> {
+  private async bringingBack(task: string): Promise<string | null> {
     let why: string | null
     try {
       why = await this.fetchFromBox(task)
@@ -3228,12 +3236,14 @@ export class Workbench {
     // minutes for one stuck task — and again once it was brought back between.
     if (!why) {
       this.leftSaid.delete(task)
-      return
+      return null
     }
-    if (this.leftSaid.get(task) === why) return
+    // Written down once, and still said to whoever asked each time.
+    if (this.leftSaid.get(task) === why) return why
     // A journal that will not take it is a rejection: reported where nobody awaits it (`watchProcess`).
     await this.log.append({ type: 'warning', task, detail: { message: why } })
     this.leftSaid.set(task, why)
+    return why
   }
 
   /** `bringBack`'s fetch: null where it was brought back or there is nothing to bring, and otherwise why not. */

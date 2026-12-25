@@ -119,6 +119,77 @@ describe('a boxed task whose file says it shares the checkout', () => {
     expect(own.text).not.toMatch(/src\/other\.ts/)
   })
 
+  // tade/when-a-gvisor-exec-runs-past-its put its branch onto a review's
+  // (`git reset --keep`), cut from an older main than the base its file
+  // recorded, and committed its fix there: where it left main held that
+  // review's commits too, read as its own.
+  it('is read from the branch it was put onto, where it was moved off the base its file recorded', async () => {
+    const repo = mkrepo()
+    runGit(repo.root, 'checkout', '-q', '-b', 'tade/other')
+    repo.commit('the review it is put onto', { 'src/other.ts': 'exec("other " + id)\n' })
+    runGit(repo.root, 'checkout', '-q', 'main')
+    repo.commit('main moves on', { 'src/main.ts': 'main\n' })
+    const worktree = repo.addTask('add-refunds', {
+      project: 'shop',
+      rawTaskYaml: stringify({
+        id: 'shop/add-refunds',
+        project: 'shop',
+        intent_spoken: 'add refunds',
+        created: '2026-09-11T09:14:22Z',
+        base: repo.head(),
+        workspace: 'checkout',
+        parked: false,
+      }),
+    })
+    runGit(repo.root, 'worktree', 'remove', '--force', worktree)
+    const box = join(tmp('tade-box-'), 'w')
+    runGit(repo.root, 'clone', '-q', '--no-hardlinks', '-b', 'tade/add-refunds', repo.root, box)
+    runGit(box, 'fetch', '-q', 'origin', 'tade/other')
+    runGit(box, 'reset', '-q', '--keep', 'FETCH_HEAD')
+    repo.commit('refund by id', { 'src/refund.ts': 'exec("refund " + id)\n' }, box)
+    const loaded = await host({
+      home: repo.home,
+      projects: { shop: { root: repo.root } },
+      env: { TYPESAFE_API_KEY: 'k' },
+      fetch: typesafe({ shell_injection: 0.93 }),
+    })
+    const tade = {
+      bringBack: async () => {
+        runGit(repo.root, 'fetch', '-q', box, '+tade/add-refunds:tade/add-refunds')
+        return null
+      },
+    } as unknown as ExtensionWorkbench
+    const caller = { kind: 'agent', task: 'shop/add-refunds', project: 'shop', cwd: box } as const
+    const own = await loaded.call('jev_review', {}, { caller, tade })
+    expect(own.text).toMatch(/\*\*shop\/add-refunds\*\* — 1 file\(s\)/)
+    expect(own.text).not.toMatch(/src\/other\.ts/)
+  })
+
+  it('is not read where its work could not be brought out of its box, and says why', async () => {
+    const repo = mkrepo()
+    const worktree = repo.addTask('add-refunds', { project: 'shop', intent: 'add refunds' })
+    repo.commit('refund by id', { 'src/refund.ts': 'exec("refund " + id)\n' }, worktree)
+    runGit(repo.root, 'worktree', 'remove', '--force', worktree)
+    const loaded = await host({
+      home: repo.home,
+      projects: { shop: { root: repo.root } },
+      env: { TYPESAFE_API_KEY: 'k' },
+      fetch: typesafe({ shell_injection: 0.93 }),
+    })
+    const why =
+      "shop/add-refunds's work in its box was not brought back: rejected (non-fast-forward)"
+    const tade = { bringBack: async () => why } as unknown as ExtensionWorkbench
+    const caller = {
+      kind: 'agent',
+      task: 'shop/add-refunds',
+      project: 'shop',
+      cwd: tmp('tade-box-'),
+    } as const
+    await expect(loaded.call('jev_review', {}, { caller, tade })).rejects.toThrow(
+      `${why}. So it was not read`,
+    )
+  })
+
   it('still has nothing to read where it has no branch of its own', async () => {
     const repo = mkrepo()
     const dir = join(repo.home, 'projects', 'shop', 'tasks', 'tidy')

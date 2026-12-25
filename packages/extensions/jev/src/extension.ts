@@ -544,7 +544,11 @@ export const jevExtension: TadeExtension = {
         // Its branch reaches that only as a turn ends (`bringBack`), and an
         // agent asks before it says it is finished — mid-turn, with what it
         // just committed still in its box — so it is brought back first.
-        if (root === null && asked === mine && mine) await ctx.tade?.bringBack?.(mine)
+        // What could not be brought is not read in its place: the branch here
+        // is then not its work, and a review of it is a review of something else.
+        const left =
+          root === null && asked === mine && mine ? await ctx.tade?.bringBack?.(mine) : null
+        if (left) throw new Error(`${left}. So it was not read`)
         const bounded = new Set<string>()
         // A task no worktree here has checked out — a boxed agent's, whose
         // work is only ever a branch in the project's repository — is read

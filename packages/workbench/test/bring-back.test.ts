@@ -215,6 +215,34 @@ describe('a boxed agent’s work', () => {
     expect((await warnings())[0]).toContain(`its box has no branch ${BRANCH}`)
   })
 
+  it('says what it could not bring back, to whoever asked as well as in the journal', async () => {
+    commitInBox('one.txt')
+    await client.bringBack(TASK)
+    runGit(box, 'commit', '-q', '--amend', '-m', 'rewritten')
+    const why = await client.bringBack(TASK)
+    expect(why).toContain(`It is still in its box, at ${box}`)
+    // Written down once, and still said to whoever asks again.
+    expect(await client.bringBack(TASK)).toBe(why)
+    expect(await warnings()).toEqual([why])
+  })
+
+  it('moves the task’s own worktree off a commit held elsewhere, and never loses a change made there', async () => {
+    writeFileSync(join(repo.root, 'main.txt'), 'main\n')
+    runGit(repo.root, 'add', 'main.txt')
+    runGit(repo.root, 'commit', '-q', '-m', 'main moves on')
+    const worktree = join(tmp('tade-wt-'), 'fix')
+    runGit(repo.root, 'worktree', 'add', '-q', '-b', BRANCH, worktree)
+    const fix = commitInBox('fix.txt')
+    // A change nobody committed there, to a file moving the branch would take, stays.
+    writeFileSync(join(worktree, 'main.txt'), 'mine\n')
+    expect(await client.bringBack(TASK)).toContain('not brought back')
+    expect(readFileSync(join(worktree, 'main.txt'), 'utf8')).toBe('mine\n')
+    writeFileSync(join(worktree, 'main.txt'), 'main\n')
+    expect(await client.bringBack(TASK)).toBeNull()
+    expect(runGit(worktree, 'rev-parse', 'HEAD').trim()).toBe(fix)
+    expect(runGit(worktree, 'status', '--porcelain')).toBe('')
+  })
+
   it('moves the task’s own worktree forward where its branch is checked out there', async () => {
     const worktree = join(tmp('tade-wt-'), 'fix')
     runGit(repo.root, 'worktree', 'add', '-q', '-b', BRANCH, worktree)

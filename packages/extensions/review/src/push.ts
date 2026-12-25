@@ -70,9 +70,13 @@ export async function pushAsTheApp(
   const push = await where.forge.appPush(where.repo)
   if (!push) return null
   const branch = branchOfTask(task)
-  // Its work out of its box first, where it has one: what is pushed is what it did.
+  // Its work out of its box first, where it has one: what is pushed is what it
+  // did. Where it could not be brought, the repository's branch is whatever
+  // it was before — main's commit, for an agent that moved its branch onto
+  // another — and pushing that as its work is how a review came to hold main.
   const tade = 'tade' in ctx ? ctx.tade : null
-  await tade?.bringBack?.(task)
+  const left = await tade?.bringBack?.(task)
+  if (left) throw new Error(`${left}. So ${branchOfTask(task)} was not pushed`)
   const root = where.project.root
   const ref = `refs/heads/${branch}`
   const at = await ctx.exec('git', ['-C', root, 'rev-parse', '--verify', '--quiet', ref], {
