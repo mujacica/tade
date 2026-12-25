@@ -2,7 +2,7 @@ import { matchActions, parseCommand } from '../commands.ts'
 import { sameTarget, type Target } from '../hits.ts'
 import { elsewhereOf, machineAlone, selectAgent } from '../machines.ts'
 import type { ExtensionViewPanel } from '../panels/extensions/setup.ts'
-import { type MenuSubject, menuPanel } from '../panels/menu/state.ts'
+import { type MenuSubject, menuGone, menuPanel } from '../panels/menu/state.ts'
 import type { PanelOutcome } from '../panels/outcome.ts'
 import { UPDATES } from '../panels/settings/state.ts'
 import type { PromptPanel } from '../panels/small/state.ts'
@@ -199,7 +199,7 @@ export class Router {
     if (panel.kind === 'menu') {
       // The menu goes first: what it leads to may open a panel of its own, and
       // one drawn under a menu that is still there is a panel nobody can see.
-      this.wire.put({ ...this.wire.state, panel: null })
+      this.wire.put({ ...this.wire.state, panel: menuGone(panel).panel })
       this.wire.draw()
       // The control that opened it is held down until what was chosen has answered.
       const chosen = menuOf(this.deps.subjects(), panel.subject.kind)

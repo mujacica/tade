@@ -34,7 +34,7 @@ import {
 } from './panels/extensions/state.ts'
 import type { InlineRow } from './panels/file/inline.ts'
 import { type FilePanel, fileClick, fileDismiss, fileKey } from './panels/file/state.ts'
-import { type MenuItem, type MenuPanel, menuClick, menuKey } from './panels/menu/state.ts'
+import { type MenuItem, type MenuPanel, menuClick, menuGone, menuKey } from './panels/menu/state.ts'
 import { type ModelChoice, type ModelPanel, modelClick, modelKey } from './panels/models/state.ts'
 import { close, type PanelOutcome, stay } from './panels/outcome.ts'
 import { type OpenProjectPanel, type OpenRow, openClick, openKey } from './panels/project/state.ts'
@@ -293,6 +293,7 @@ export function panelDismiss(panel: Panel, inputs: PanelInputs = {}): PanelOutco
   // lose, so it is dismissed the way its own Done button is: what is in the
   // field is saved, and the page goes when that has happened.
   if (panel.kind === 'settings') return settingsClick(panel, DONE, inputs)
+  if (panel.kind === 'menu') return menuGone(panel)
   return close
 }
 

@@ -1,8 +1,9 @@
 import { OWN_SIGN_IN_SHORT, signsInAs, THINKING_LEVELS, windowUsed } from '@tade/core/pure'
 import type { WorkerCapabilities } from '@tade/harnesses-core'
 import { type Offer, offer } from '@tade/harnesses-core/offer'
+import type { Panel } from '../../panels.ts'
 import type { StartSizeChoice } from '../../start-size.ts'
-import { close, type PanelOutcome, stay } from '../outcome.ts'
+import { type PanelOutcome, stay } from '../outcome.ts'
 import type { AccountShown } from '../settings/accounts.ts'
 
 // What can be done with the thing you right-clicked, as a list to pick from.
@@ -106,7 +107,15 @@ export interface MenuPanel {
    */
   anchor: { row: number; col: number; control?: true } | null
   busy: false
+  /** The panel it was opened in place of, put back however it closes (`menuGone`). */
+  back?: Panel
 }
+
+/** A menu closing: back to the panel it replaced, where it had one. */
+export const menuGone = (panel: MenuPanel): PanelOutcome => ({
+  panel: panel.back ?? null,
+  submit: false,
+})
 
 /** What a menu offers. Unavailable items stay listed, with the reason. */
 export interface MenuItem {
@@ -783,7 +792,7 @@ export function menuKey(
   key: string | undefined,
   items: readonly MenuItem[],
 ): PanelOutcome {
-  if (key === 'escape') return close
+  if (key === 'escape') return menuGone(panel)
   const usable = items.map((item, at) => ({ item, at })).filter(({ item }) => !item.off)
   if (key === 'down' || key === 'tab' || key === 'up' || key === 'shift+tab') {
     const here = usable.findIndex(({ at }) => at === panel.index)
