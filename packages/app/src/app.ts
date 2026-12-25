@@ -497,6 +497,15 @@ export class App {
       ask: (words, about) => this.orchestrator.ask(words, about),
       listening: () => this.orchestrator.started,
       remember: (words) => this.keyboard.remember(words),
+      // The door Send all on a page goes through, so both open a stopped agent alike.
+      tell: (task, message) => this.agents.tellReopening(task, message, null),
+      reopens: (task, verb) =>
+        this.away
+          .taskRows()
+          .some(
+            (row) =>
+              row.id === task && row.can.some((one) => one.verb === verb && one.how === 'reopen'),
+          ),
     })
     this.mouse = new Mouse(this.wire, {
       stopped: () => this.stopped,

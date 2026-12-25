@@ -1,10 +1,19 @@
-import { Moved, NotOffered, NotThere, noFacts, type ReviewCall, taskRev } from '@tade/web'
+import {
+  Moved,
+  NotOffered,
+  NotThere,
+  noFacts,
+  type ReviewCall,
+  type TaskFacts,
+  taskRev,
+} from '@tade/web'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { mkrepo, type Repo } from '../../../../test/fixtures/mkrepo.ts'
 import type { Steering } from '../../src/away.ts'
 import { forAgent } from '../../src/comments.ts'
 import { reviewActing, withHunks } from '../../src/wire/web-review.ts'
 import type { TreesHeld } from '../../src/wire/web-trees.ts'
+import { agentDoor, type DoorSaid, type DoorWorld, doorWorld, heardLine } from './agent-door.ts'
 import { configOf, held as nothingHeld } from './trees-held.ts'
 
 // Send all on a page: every comment on a task's change said to its agent as
@@ -18,11 +27,16 @@ let held: TreesHeld
 /** The task's own tree, made by `begin` after what it branches from is committed. */
 let tree: string | null
 let told: { task: string; message: string }[]
-let facts = { ...noFacts(), agents: 1, lane: 'running' as const, starts: 1 }
+let facts: TaskFacts = { ...noFacts(), agents: 1, lane: 'running', starts: 1 }
 let steering: Steering
 let refuse: Error | null
+/** The journal and lanes the door decides by (`agent-door.ts`), and what it took. */
+let world: DoorWorld
+let reopened: DoorSaid[]
 
 beforeEach(() => {
+  world = doorWorld({ worktrees: new Set([TASK]) })
+  reopened = []
   repo = mkrepo()
   told = []
   facts = { ...noFacts(), agents: 1, lane: 'running', starts: 1 }
@@ -55,7 +69,10 @@ const acting = () =>
         if (refuse !== null) throw refuse
         told.push({ task, message })
       },
+      lanes: () => [{ id: `${TASK}/agent`, alive: facts.lane === 'running' }],
+      events: async () => [],
     },
+    lifecycle: { agents: () => agentDoor(world, reopened) as never },
   })
 const call = (comments: ReviewCall['comments'], over: Partial<ReviewCall> = {}): ReviewCall => ({
   task: TASK,
@@ -142,8 +159,56 @@ describe('comments sent from a page', () => {
     )
     refuse = new Error('the agent stopped')
     await expect(acting().review(call(one), FROM)).rejects.toBeInstanceOf(Moved)
-    facts = { ...facts, agents: 0 }
-    await expect(acting().review(call(one), FROM)).rejects.toBeInstanceOf(NotOffered)
     expect(told).toHaveLength(1)
+  })
+
+  it('never start an agent that was never told anything: nothing is opened and nothing goes', async () => {
+    repo.commit('start', { 'totals.ts': 'one\n' })
+    begin()
+    const one = [line({ line: 1 })]
+    facts = { ...facts, agents: 0, lane: 'stopped' }
+    steering = { how: null, why: 'no agent is running on it' }
+    await expect(acting().review(call(one), FROM)).rejects.toThrow('never told anything')
+    // Started with nothing said is not told either.
+    world.heard.push(heardLine('run_started', TASK, { adapter: 'durable' }))
+    await expect(acting().review(call(one), FROM)).rejects.toBeInstanceOf(NotOffered)
+    expect(reopened).toEqual([])
+    expect(told).toEqual([])
+  })
+
+  it('open nothing where the window does not know where it works, or it is being opened', async () => {
+    repo.commit('start', { 'totals.ts': 'one\n' })
+    begin()
+    const one = [line({ line: 1 })]
+    facts = { ...facts, agents: 0, lane: 'stopped' }
+    steering = { how: null, why: 'no agent is running on it' }
+    world.heard.push(heardLine('turn_started', TASK))
+    world.worktrees.clear()
+    await expect(acting().review(call(one), FROM)).rejects.toBeInstanceOf(NotThere)
+    world.worktrees.add(TASK)
+    world.opening.add(TASK)
+    await expect(acting().review(call(one), FROM)).rejects.toBeInstanceOf(Moved)
+    expect(reopened).toEqual([])
+  })
+
+  it('open a stopped agent that was told before again, with them as its message', async () => {
+    repo.commit('start', { 'totals.ts': 'one\n' })
+    begin()
+    const one = [line({ line: 1 })]
+    // Its run finished and its lane stopped, which still counts as one signal.
+    facts = { ...facts, agents: 1, finished: true, lane: 'stopped' }
+    steering = { how: null, why: 'no agent is running on it' }
+    world.heard.push(heardLine('run_started', TASK, { adapter: 'durable', told: true }))
+    const got = await acting().review(call(one), FROM)
+    expect(got.said).toBe('opened its agent where it left off, and sent it 1 comment')
+    expect(reopened).toEqual([
+      {
+        task: TASK,
+        message: forAgent(await withHunks({ held }, call(one)), TASK, 'desk'),
+        by: `device ${FROM.device}`,
+        came: 'reopened',
+      },
+    ])
+    expect(told).toEqual([])
   })
 })

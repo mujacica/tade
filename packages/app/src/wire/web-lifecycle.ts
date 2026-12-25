@@ -60,6 +60,16 @@ export interface AgentDoors {
    * being opened already. Throws anything else.
    */
   reopenExactly(task: string, by: string, size?: TaskSize): Promise<'opened' | 'busy' | 'nowhere'>
+  /**
+   * Tell its agent what a person sent it, opening a stopped one again where it
+   * left off first — only one that was told something before (`untold`).
+   * Throws anything else.
+   */
+  tellReopening(
+    task: string,
+    message: string,
+    by: string | null,
+  ): Promise<'told' | 'reopened' | 'untold' | 'nowhere' | 'busy'>
   /** `+ New agent` in a person's own words, once however often one press arrives (`asked`). */
   startAsked(req: {
     project: string

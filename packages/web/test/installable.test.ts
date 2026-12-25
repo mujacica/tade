@@ -507,6 +507,11 @@ describe('the real folder', () => {
     // `draftsBar`) and its sheet keeps only what is its own, 687 bytes back;
     // what is left is the six pieces' own code, all of it read on demand
     // already, so nothing more can be put off: 117,419 bytes measured.
+    // The same bound held through Send all opening a stopped agent again
+    // (merged with main, 2026-12-25, asked for by the person): the sentence that
+    // says so before the press, once in `draftsBar` (`tree-line.js`'s `reopens`),
+    // which a document's comments share, 86 bytes; the first visit takes none of
+    // it. 117,505 bytes measured.
     expect(after).toBeLessThan(115 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     expect(type).toBeLessThan(84 * 1024)

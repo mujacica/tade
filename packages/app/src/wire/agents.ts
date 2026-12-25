@@ -15,7 +15,13 @@ import {
 } from '@tade/core'
 import type { ExtensionWorkbench } from '@tade/extensions-core'
 import { slugify } from '@tade/voice-core'
-import { type LaneRecord, lostChats, reopenChat, type Workbench } from '@tade/workbench'
+import {
+  type LaneRecord,
+  lostChats,
+  reopenChat,
+  toldAnything,
+  type Workbench,
+} from '@tade/workbench'
 import { Pool } from '@tade/workbench/pool'
 import { setTaskStartSize } from '@tade/workbench/tasks'
 import { acknowledge } from '../flash.ts'
@@ -1274,6 +1280,53 @@ export class Agents implements Subject {
     }
     this.wire.draw()
     return 'opened'
+  }
+
+  /**
+   * Tell a task's agent what a person sent it — their comments on its change or
+   * on its document — and where it has stopped, finished work included, open it
+   * again where it left off and tell it then: the conversation is the work so
+   * far, so it is `reopenAgent` and then the words, as a wake (`waits.ts`) or a
+   * watch's finding (`proposals.ts`) opens one, never a start carrying them as
+   * its first instruction.
+   *
+   * **Only an agent that was told something before** (`toldAnything`, read off
+   * the journal at the act): one never told anything would take the comments
+   * for what to do and start the work, which is a start's to do — that is
+   * `untold`, and nothing is opened. `nowhere` where the window does not know
+   * where it works, `busy` where it is being opened already. A person sent
+   * them, from wherever they are, so the limit does not refuse it; `by` is the
+   * device, or null for this window's own keyboard. Throws what the doors throw.
+   */
+  async tellReopening(
+    task: string,
+    message: string,
+    by: string | null,
+  ): Promise<'told' | 'reopened' | 'untold' | 'nowhere' | 'busy'> {
+    const client = this.wire.opts.client
+    if (client.runs().some((run) => run.task === task)) {
+      await client.steerAgent(task, message)
+      return 'told'
+    }
+    const heard = await client.events({ types: ['run_started', 'turn_started'], task })
+    if (!toldAnything(heard)) return 'untold'
+    const worktree = this.wire.live?.worktreeOf(task)
+    if (!worktree) return 'nowhere'
+    if (this.opening.has(task)) return 'busy'
+    this.opening.add(task)
+    try {
+      const lane = await client.reopenAgent({ task: task as never, cwd: worktree, pastLimit: true })
+      await client.steerAgent(task, message)
+      await this.wire.live?.refresh()
+      const past = lane.over ? `, ${pastLimitSays(projectOf(task), lane.over, 'opened')}` : ''
+      // Said where you look, so it never happens silently: from away, by whom.
+      const who = by === null ? 'opened' : `${by} opened`
+      notify(this.wire, `${who} ${task} where it left off, to tell it what was sent${past}`)
+    } finally {
+      this.opening.delete(task)
+    }
+    this.wire.draw()
+    return 'reopened'
   }
 
   private async started(task: string): Promise<boolean> {

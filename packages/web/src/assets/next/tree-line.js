@@ -12,6 +12,10 @@ import { button } from './make.js'
 import { dialogOf } from './over.js'
 import { boxesOf, boxName } from './unsent.js'
 
+/** That Send all opens a stopped agent again where it left off (`reopen`), said before the press. */
+export const reopens = ({ agent, how }) =>
+  how === 'reopen' ? `${agent} has stopped: Send all opens it again where it left off.` : ''
+
 /** `REVIEW_MOST`, `BOUNDS.review` and `BOUNDS.said`. */
 export const REVIEW_MOST = 50
 export const REVIEW_WORDS_MOST = 8_000
@@ -333,7 +337,7 @@ export function draftsBar(ctx, boxes, of) {
     send.disabled = sending || over !== null
     const said = !at.can
       ? `It cannot be sent them now${at.why === '' ? '' : `: ${at.why}`}.`
-      : (over ?? '')
+      : over || reopens({ agent: at.row.name, how: at.how })
     textIn(why, said)
     why.hidden = said === '' || comments.length === 0
     textIn(came, left.said)
@@ -349,7 +353,7 @@ export function draftsBar(ctx, boxes, of) {
       if (next === null) at = null
       else {
         const can = standing(next.row, of.verb, ctx.session())
-        at = { ...next, can: can.kind === 'yes', why: can.why }
+        at = { ...next, can: can.kind === 'yes', why: can.why, how: can.how }
       }
       if ((at === null ? null : of.under(at)) !== was) left = { said: '', bad: false }
       draw()

@@ -121,6 +121,8 @@ export interface PanelContext {
     total: number
     /** The file is a document a task produced: a comment is on a passage of it. */
     passages?: boolean
+    /** Send opens an agent again where it left off: one they go to has stopped (`sendSays`). */
+    reopens?: boolean
   } | null
   /** Who a comment can go to: Tade, then the agent whose change it is, then the rest. */
   commentTo?: readonly CommentChoice[]

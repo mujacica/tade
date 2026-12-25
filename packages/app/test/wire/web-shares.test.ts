@@ -103,6 +103,23 @@ describe('a reader’s comments', () => {
     expect(half.store.byId(id)?.waiting).toEqual([])
   })
 
+  it('never open a stopped agent again, even one Send all would: only the owner’s own comments do', async () => {
+    // Its agent finished and stopped after being told what to do: the task the
+    // owner's Send all opens again (`Agents.tellReopening`). What a reader wrote
+    // has no such door — `SharesDeps` has `steer` and nothing that opens one —
+    // so the person's press finds nothing running, and nothing goes.
+    written('plan.md')
+    const half = sharing()
+    const made = await sharesAnswer({ press: 'make', ...what }, '', half, '')
+    const id = made.made?.id ?? ''
+    const comment = await half.store.comment(id, { name: '', passage: '', words: 'Reopen it.' })
+    how = null
+    const refused = await sharesAnswer({ press: 'send', id, upTo: comment?.id ?? '' }, '', half, '')
+    expect(refused.cannot).toContain('Nothing was sent')
+    expect(told).toEqual([])
+    expect(half.store.byId(id)?.waiting).toHaveLength(1)
+  })
+
   it('are quoted whole, a name and a passage included', () => {
     const said = forGuests(
       [

@@ -2,6 +2,7 @@ import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { type GuestComment, SHARE_COMMENTS_MOST, type Share } from '@tade/core'
 import { afterEach, describe, expect, it } from 'vitest'
+import type { WebActing } from '../src/acting.ts'
 import type { DocumentPiece, WebDocuments } from '../src/documents.ts'
 import { type Asking, allowed, type Guarding } from '../src/guard.ts'
 import { CSRF_HEADER, SHARE_HEADER } from '../src/request.ts'
@@ -16,7 +17,17 @@ import {
   type WebSharing,
 } from '../src/shared.ts'
 import { NOTHING, type WebTrees } from '../src/trees.ts'
-import { type Answer, ask, BASE, closeAll, pair, type Running, said, start } from './harness.ts'
+import {
+  type Answer,
+  actingStub,
+  ask,
+  BASE,
+  closeAll,
+  pair,
+  type Running,
+  said,
+  start,
+} from './harness.ts'
 
 // A reader's door (`shared.ts`): one thing shared by a link, read and commented
 // on by somebody who never paired, and nothing else — and the person's own
@@ -70,7 +81,7 @@ interface Setup {
   clock: { now: number }
 }
 
-async function setup(): Promise<Setup> {
+async function setup(acting?: WebActing): Promise<Setup> {
   const clock = { now: Date.parse('2026-12-24T10:00:00Z') }
   const standing = { enabled: true, days: 7, comments: true }
   const sent: Setup['sent'] = []
@@ -93,7 +104,13 @@ async function setup(): Promise<Setup> {
   )
   const { mkdir } = await import('node:fs/promises')
   await mkdir(home, { recursive: true })
-  const one = await start({}, { home, documents, trees, owned: { sharing: sharing(home) } })
+  const one = await start(acting === undefined ? {} : { acting: true }, {
+    home,
+    documents,
+    trees,
+    owned: { sharing: sharing(home) },
+    ...(acting === undefined ? {} : { acting }),
+  })
   return { one, store, sent, standing, clock }
 }
 
@@ -241,6 +258,31 @@ describe('a reader', () => {
       body: '{}',
     })
     expect(act.status).toBe(401)
+  })
+
+  it('never reaches Send all, which may open a stopped agent again: only the owner’s device does', async () => {
+    const reached: string[] = []
+    const reach = (verb: string) => async () => {
+      reached.push(verb)
+      return { did: true, rev: '', said: '' }
+    }
+    const set = await setup(
+      actingStub({ review: reach('review'), annotate: reach('annotate'), steer: reach('steer') }),
+    )
+    const { token } = await made(set)
+    for (const verb of ['review', 'annotate', 'steer']) {
+      const sent = await asReader(set.one, `/api/act/${verb}`, token, {
+        method: 'POST',
+        headers: {
+          [SHARE_HEADER]: token,
+          origin: set.one.origin,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ task: TASK, was: 'x', key: 'k'.repeat(16), rev: 1 }),
+      })
+      expect(sent.status, verb).toBe(401)
+    }
+    expect(reached).toEqual([])
   })
 
   it('is out once the link is revoked, expires, or shares are turned off', async () => {
