@@ -255,38 +255,42 @@ function lineDialog(ctx) {
 }
 
 /**
- * One agent's comments on its work, over the screen: each where it is, with a
- * press to take it out, and Send all (`review`) where it may be told something
- * now. Sent, they are cleared.
+ * Drafts kept over a screen for one agent, with a press to take each out and
+ * Send all as one act (`of.verb`) where it may be told something now; sent,
+ * they are cleared. A change's line comments are one (`review`), a document's
+ * passages another (`doc-comments.js`'s `annotate`). `of`: `under(at)`, the
+ * name they are kept under; `place(one)`, what is drawn of where one is;
+ * `asked(comments, at)`, `{ typed, names, over }`; `loose`, whether a browser
+ * that keeps nothing is said.
  */
-function commentsBar(ctx, boxes) {
+export function draftsBar(ctx, boxes, of) {
   const node = el('section', { class: 'wcomments', attrs: { 'aria-label': 'Your comments' } })
   const head = el('p', { class: 'wcomments-head' })
   const list = el('ol', { class: 'wcomments-list' })
   const send = button('', { kind: 'main', does: () => void sent() })
   const why = el('p', { class: 'quiet' })
+  const loosely = el('p', { class: 'quiet', text: NOT_KEPT, attrs: { role: 'status' } })
   const came = el('p', { class: 'came', attrs: { role: 'status' } })
-  into(node, head, list, into(el('div', { class: 'wline-foot' }), send, why), came)
+  into(node, head, list, loosely, into(el('div', { class: 'wline-foot' }), send, why), came)
   node.hidden = true
   let at = null
   let sending = false
   let left = { said: '', bad: false }
 
-  const all = () => (at === null ? [] : boxes.under(commentsName(at.row.key)).map(commentOf))
+  const all = () => (at === null ? [] : boxes.under(of.under(at)).map(commentOf))
 
   async function sent() {
     if (at?.can !== true || sending) return
     const comments = all()
-    const review = reviewOf(comments)
-    if (review.comments.length === 0 || review.over !== null) return
+    const asked = of.asked(comments, at)
+    if (asked.names.length === 0 || asked.over !== null) return
     sending = true
     left = { said: 'Sending…', bad: false }
     draw()
-    const { row } = at
-    const got = await press(ctx, row, 'review', { comments: review.comments })
+    const got = await press(ctx, at.row, of.verb, asked.typed)
     sending = false
     // Only what was sent is cleared: one added while it went stays.
-    const went = new Set(review.names)
+    const went = new Set(asked.names)
     if (got.ok)
       for (const one of comments)
         if (went.has(one.name) && boxes.words(one.name) === one.words) boxes.keep(one.name, '')
@@ -305,11 +309,13 @@ function commentsBar(ctx, boxes) {
       comments.length === 0 ? '' : `${comments.length} ${many} for ${at.row.name}, not sent yet`,
     )
     head.hidden = comments.length === 0
+    // A browser that keeps nothing has them while the page is open, and asks before it closes.
+    loosely.hidden = !of.loose || !boxes.isLoose(of.under(at))
     list.replaceChildren(
       ...comments.map((one) =>
         into(
           el('li'),
-          el('code', { class: 'wline-at', text: one.at.replace(/: $/, '') }),
+          of.place(one),
           el('p', { class: 'say-text', text: one.words.trim() }),
           button('Take it out', {
             does: () => {
@@ -321,7 +327,7 @@ function commentsBar(ctx, boxes) {
         ),
       ),
     )
-    const { over } = reviewOf(comments)
+    const { over } = of.asked(comments, at)
     textIn(send.querySelector('.btn-words'), `Send all to ${at.row.name}`)
     send.hidden = !at.can || comments.length === 0
     send.disabled = sending || over !== null
@@ -337,21 +343,33 @@ function commentsBar(ctx, boxes) {
 
   return {
     node,
-    /** Whose work is open: its row and whether it may be told something now, or null. */
-    update(row) {
-      const was = at?.row.key
-      if (row === null || row?.task === undefined) at = null
+    /** Whose drafts are open: `{ row, ... }` of the agent whose they are, or null. */
+    update(next) {
+      const was = at === null ? null : of.under(at)
+      if (next === null) at = null
       else {
-        const can = standing(row, 'review', ctx.session())
-        at = { row, can: can.kind === 'yes', why: can.why }
+        const can = standing(next.row, of.verb, ctx.session())
+        at = { ...next, can: can.kind === 'yes', why: can.why }
       }
-      if (at?.row.key !== was) left = { said: '', bad: false }
+      if ((at === null ? null : of.under(at)) !== was) left = { said: '', bad: false }
       draw()
     },
-    /** Which lines have a comment, by their name. */
+    /** Which have a draft, by their name. */
     names: () => new Set(all().map((one) => one.name)),
   }
 }
+
+/** One agent's comments on its work, over the screen: sent as one `review`. */
+const commentsBar = (ctx, boxes) =>
+  draftsBar(ctx, boxes, {
+    verb: 'review',
+    under: (at) => commentsName(at.row.key),
+    place: (one) => el('code', { class: 'wline-at', text: one.at.replace(/: $/, '') }),
+    asked: (comments) => {
+      const review = reviewOf(comments)
+      return { typed: { comments: review.comments }, names: review.names, over: review.over }
+    },
+  })
 
 /** The lines of one screen. `ctx.tell(row, words)` puts words in that agent's box. */
 export function linesOf(ctx) {
@@ -364,7 +382,7 @@ export function linesOf(ctx) {
     /** The comments on one agent's work, kept over its screens. */
     bar: bar.node,
     /** Whose work the screen is of, where it is an agent's: `row` or null. */
-    comments: (row) => bar.update(row),
+    comments: (row) => bar.update(row?.task === undefined ? null : { row }),
     /** Lines were drawn in `node`, of the file at `path`: to be told to `who.row`, or to nobody. */
     see(node, path, who) {
       let one = held.get(node)

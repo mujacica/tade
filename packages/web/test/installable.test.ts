@@ -502,7 +502,12 @@ describe('the real folder', () => {
     // stays under its bound; P4 had left 394 bytes, and every comment out of
     // P6's files saves about 1 KiB, so the bound was raised rather than the
     // feature cut: 118,006 bytes measured.
-    expect(after).toBeLessThan(116 * 1024)
+    // 115 KiB once the stack landed on main as one merge (2026-12-25): a
+    // document's comments draw a change's own drafts bar (`tree-line.js`'s
+    // `draftsBar`) and its sheet keeps only what is its own, 687 bytes back;
+    // what is left is the six pieces' own code, all of it read on demand
+    // already, so nothing more can be put off: 117,419 bytes measured.
+    expect(after).toBeLessThan(115 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     expect(type).toBeLessThan(84 * 1024)
   })
@@ -625,6 +630,9 @@ describe('the real folder', () => {
     // by the person): the presses above, about 2.2 KiB, and a reader's own page
     // (`share.html`, `.js`, `.css`), about 3.6 KiB, which a link needs behind it
     // to be a share at all: 419,975 bytes measured, 889 below it.
-    expect(wire).toBeLessThan(411 * 1024)
+    // 410 KiB with the stack landed as one merge (2026-12-25): the drafts bar
+    // shared (above), 764 bytes back; the reader's page and the presses are
+    // what a share is: 419,553 bytes measured, 287 below it.
+    expect(wire).toBeLessThan(410 * 1024)
   })
 })
