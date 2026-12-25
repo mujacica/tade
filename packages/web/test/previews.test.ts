@@ -8,7 +8,15 @@ import { appendDevice } from '../src/devices.ts'
 import { FALLBACK_ROOTS } from '../src/fields.ts'
 import type { Asking } from '../src/guard.ts'
 import { NETWORK_TLS_DIR } from '../src/network-tls.ts'
-import { type DoorFacts, PROXIED, previewDoor, tailnetAddress } from '../src/preview-origins.ts'
+import {
+  type DoorFacts,
+  GRANT_MS,
+  PREVIEW_ORIGINS_MOST,
+  PREVIEW_SESSION_MS,
+  PROXIED,
+  previewDoor,
+  tailnetAddress,
+} from '../src/preview-origins.ts'
 import {
   ENTER_PATH,
   previewAt,
@@ -111,10 +119,14 @@ async function devServer(
 }
 
 /** A listener with acting on and one agent listening on `ports`, which a test may change. */
-async function serving(ports: number[], over: { acting?: boolean; unlocked?: () => boolean } = {}) {
+async function serving(
+  ports: number[],
+  over: { acting?: boolean; unlocked?: () => boolean; now?: () => number } = {},
+) {
   return start(
     { acting: over.acting ?? true },
     {
+      ...(over.now === undefined ? {} : { now: over.now }),
       acting: actingStub(over.unlocked === undefined ? {} : { unlocked: over.unlocked }),
       owned: { previews: { portsOf: (task) => (task === TASK ? ports : []) } },
     },
@@ -672,6 +684,60 @@ describe('a preview, at an origin of its own', () => {
     ).toBe(404)
     expect((await upgradeOn(one, '/api/stream', { cookie })).status).toBe(404)
     expect(dev.seen.length).toBe(before)
+  })
+
+  it('spends no grant followed after GRANT_MS, and lets no cookie in past PREVIEW_SESSION_MS', async () => {
+    const dev = await devServer()
+    let ahead = 0
+    const one = await serving([dev.port], { now: () => Date.now() + ahead })
+    const { cookie } = await pair(one)
+    const path = `/p/parcel-api/refill-limiter/${dev.port}/`
+    const sent = await ask(one, path, { headers: { cookie, 'sec-fetch-mode': 'navigate' } })
+    const location = new URL(sent.headers.location ?? '')
+    ahead = GRANT_MS + 1
+    const late = await ask(at(one, location.origin), `${location.pathname}${location.search}`)
+    expect(late.status).toBe(302)
+    expect(late.headers.location).toBe(`${one.origin}${path}`)
+    expect(late.headers['set-cookie']).toBeUndefined()
+    // Entered in time, the cookie holds for its term and not a moment past it.
+    const opened = await entered(one, cookie, '', dev.port)
+    expect((await ask(opened.preview, '/', { headers: { cookie: opened.cookie } })).status).toBe(
+      200,
+    )
+    ahead += PREVIEW_SESSION_MS + 1
+    expect((await ask(opened.preview, '/', { headers: { cookie: opened.cookie } })).status).toBe(
+      401,
+    )
+    expect(dev.seen).toHaveLength(1)
+  })
+
+  it('carries no WebSocket to a port its agent stopped listening on, and closes the origin', async () => {
+    const dev = await devServer()
+    const ports = [dev.port]
+    const one = await serving(ports)
+    const { cookie } = await pair(one)
+    const opened = await entered(one, cookie, '', dev.port)
+    ports.length = 0
+    expect((await upgradeOn(opened.preview, '/hmr', { cookie: opened.cookie })).status).toBe(404)
+    expect(dev.seen).toEqual([])
+    await expect(ask(opened.preview, '/', { headers: { cookie: opened.cookie } })).rejects.toThrow()
+  })
+
+  it(`keeps at most ${PREVIEW_ORIGINS_MOST} origins open, closing the one used longest ago`, async () => {
+    // Ports nothing listens on: an origin opens on the grant, before anything is carried.
+    const ports = Array.from({ length: PREVIEW_ORIGINS_MOST + 1 }, (_, n) => 61_000 + n)
+    const one = await serving(ports)
+    const { cookie } = await pair(one)
+    const origins: string[] = []
+    for (const port of ports) {
+      const sent = await ask(one, `/p/parcel-api/refill-limiter/${port}/`, { headers: { cookie } })
+      expect(sent.status).toBe(302)
+      origins.push(new URL(sent.headers.location ?? '').origin)
+    }
+    expect(new Set(origins).size).toBe(ports.length)
+    // The first is closed; the newest still answers (asking it to enter again).
+    await expect(ask(at(one, origins[0] ?? ''), '/')).rejects.toThrow()
+    expect((await ask(at(one, origins.at(-1) ?? ''), '/')).status).toBe(401)
   })
 
   it('ends every WebSocket it carries, and its origin, when the away view closes', async () => {
