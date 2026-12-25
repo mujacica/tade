@@ -365,9 +365,11 @@ describe('the window, and what it watches', () => {
     // Hushed, the reason goes and the mark does not: the watch still cannot
     // look, and the heading still counts it.
     await until('hushed', () => said() < 0)
-    expect(side().some((one) => /! Rain/.test(one))).toBe(true)
+    // Waited for, not read once: the frame that drops the reason need not be the
+    // one that has drawn the heading again (red on CI's ubuntu shard 2 at 5887c5212).
+    await until('still marked', () => side().some((one) => /! Rain/.test(one)))
     // And the heading still counts it, in the room a narrow side leaves for it.
-    expect(side().some((one) => /AUTOMATIONS.*!1/.test(one))).toBe(true)
+    await until('still counted', () => side().some((one) => /AUTOMATIONS.*!1/.test(one)))
   })
 
   it('writes a standing watch once, and never again over somebody removing it', async () => {
