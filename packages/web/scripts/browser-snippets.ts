@@ -259,6 +259,9 @@ export function DUO_SHAPE(
     const hit = document.elementFromPoint(x, y)
     if (hit === null || hit === one || one.contains(hit) || hit.contains(one)) continue
     if (hit.closest('label') !== null && hit.closest('label').contains(one)) continue
+    // Newest floats over a conversation's last lines on purpose (phone.css): what is
+    // under it scrolls, and one turn of the wheel brings it out from under.
+    if (hit.closest('.latest') !== null && one.closest('.talk-scroll, .work-scroll') !== null) continue
     note(covered, named(one) + ' under ' + named(hit))
   }
   const main = document.querySelector('main')

@@ -405,7 +405,8 @@ async function keyboard(
         above !== null &&
         latest.bottom <= above.top &&
         latest.position === 'absolute' &&
-        Math.abs((latest.left + latest.right) / 2 - size.width / 2) <= 2,
+        // Centred over the conversation, which the right rail leaves narrower than the screen.
+        Math.abs((latest.left + latest.right) / 2 - (above.left + above.right) / 2) <= 2,
       `${latest?.top}–${latest?.bottom}, composer at ${above?.top}`,
     )
     if (shots !== null) await page.screenshot({ path: join(shots, 'keyboard-newest.png') })
@@ -1421,7 +1422,8 @@ async function turned(made: Engine, origin: string, state: object): Promise<void
       note(
         `${way.name} top lane`,
         way.name,
-        seen.brand && seen.top === way.width > 720 && !seen.pill,
+        // A touch screen keeps the project tabs along the top at every size (`frame.css`).
+        seen.brand && seen.top && !seen.pill,
         `drawer ${seen.brand}, project tabs ${seen.top}, pill ${seen.pill}`,
       )
       note(
