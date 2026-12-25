@@ -439,6 +439,10 @@ describe('an agent’s screen', () => {
     await page.open('refill-limiter')
     expect(page.node.querySelectorAll('.ti').length).toBeGreaterThan(8)
     expect(made).toHaveLength(1)
+    // One state: its pill says what it is doing, the same words as the line over its box.
+    const pill = page.saidIn('.head-state')
+    expect(pill).toMatch(/ · \d/)
+    expect(page.saidIn('.ti-doing')).toContain(pill)
     expect(made[0]?.path).toContain('/api/agent/parcel-api/refill-limiter/work/stream?')
     made[0]?.on.get('work')?.({
       data: JSON.stringify({
