@@ -2,7 +2,8 @@ import { z } from 'zod'
 import { refusedName } from './domain.ts'
 import { publicName } from './public-listener.ts'
 
-// What a Tade Server's boxes may reach beyond what their own route gives them.
+// What a Tade Server's boxes may reach and consume beyond their own route and
+// their provider's defaults.
 //
 // A box's one way out is its node's egress proxy, and a tunnel through it is
 // refused unless its `host:port` is on that box's allow-list
@@ -51,7 +52,7 @@ const Tunnel = z
 
 /**
  * `boxes` in the config: what a server's boxes may reach beside their route's
- * own. Read only by a Tade Server, at each box's start.
+ * own, and the resources each new one gets. Read only by a Tade Server.
  */
 export const BoxesConfigSchema = z
   .strictObject({
@@ -62,6 +63,28 @@ export const BoxesConfigSchema = z
      * the list it was started with, so a change reaches the next box started.
      */
     allow: z.array(Tunnel).max(TUNNELS_MOST).default([]),
+    /**
+     * CPU and memory every new agent box on this server gets, read at its start
+     * and sent as `BoxStart.limits`; a box keeps the limits it started with.
+     * Memory is in gibibytes, as a blueprint's `limits.memory` is. The defaults
+     * match the providers' own (`DEFAULT_LIMITS`). On ipax, which raises every
+     * agent box to four CPUs and 8 GiB, the server's `config.yaml` says:
+     *
+     * ```yaml
+     * boxes:
+     *   limits: { cpus: 4, memory: 8 }
+     * ```
+     *
+     * gVisor still sets `MemorySwapMax=0`: past its memory a box is ended, never
+     * pushed into the machine's swap.
+     */
+    limits: z
+      .strictObject({
+        cpus: z.number().positive().max(256).default(2),
+        /** Memory, in gibibytes. */
+        memory: z.number().positive().max(1024).default(6),
+      })
+      .prefault({}),
     /**
      * The name a server's previews are served under (design §14.3 #9): a
      * preview of a port in a box is at `https://<id>.<previews>/`, its own

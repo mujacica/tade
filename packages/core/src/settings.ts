@@ -352,6 +352,33 @@ export function settingsOf(
           keywords: ['box', 'boxes', 'egress', 'proxy', 'tunnel', 'allowlist', 'github', 'npm'],
         },
         {
+          // Read at each new agent box's start (`server-tade.ts`); a box keeps
+          // the limits it started with. `never` with the rest of `boxes`: one box's
+          // share of the machine is everybody's to decide, not a model's.
+          path: 'boxes.limits.cpus',
+          title: 'CPUs for each server box',
+          means:
+            'the CPU quota of each new agent box on a Tade Server; ipax sets boxes.limits.cpus: 4 beside boxes.limits.memory: 8. A box keeps the limits it started with',
+          short: 'CPUs each new agent box may use; a running box keeps its own',
+          value: String(config.boxes.limits.cpus),
+          fallback: '2',
+          type: { kind: 'number', unit: 'CPUs' },
+          live: true,
+          keywords: ['box', 'boxes', 'cpu', 'cpus', 'quota', 'limit', 'resources', 'ipax'],
+        },
+        {
+          path: 'boxes.limits.memory',
+          title: 'Memory for each server box',
+          means:
+            'the memory of each new agent box on a Tade Server, in GiB; ipax sets boxes.limits.memory: 8 beside boxes.limits.cpus: 4. gVisor swap stays off, and a box keeps the limits it started with',
+          short: 'GiB each new agent box may use; gVisor swap stays off',
+          value: String(config.boxes.limits.memory),
+          fallback: '6',
+          type: { kind: 'number', unit: 'GiB' },
+          live: true,
+          keywords: ['box', 'boxes', 'memory', 'ram', 'gib', 'limit', 'resources', 'swap', 'ipax'],
+        },
+        {
           // A Tade Server's (`boxes.ts`): read at every preview's opening and
           // request, so it holds at once. `never` to the orchestrator with the
           // rest of `boxes`: it changes where Tade serves what a box made.

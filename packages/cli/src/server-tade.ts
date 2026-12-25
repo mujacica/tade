@@ -244,11 +244,14 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
   let projectsNow = config.projects
   // Whether a hosted node may take a box, and its month's budget: the owner's, as last read.
   let burstNow = config.boxes.burst
+  // The CPU and memory each new agent box gets, read by the same look as its tunnels.
+  let boxLimitsNow = config.boxes.limits
   const allowNow = async (): Promise<readonly string[]> => {
     const now = await loadConfig(configPath)
     if (now.ok) {
       projectsNow = now.config.projects
       burstNow = now.config.boxes.burst
+      boxLimitsNow = now.config.boxes.limits
     }
     return (now.ok ? now.config : config).boxes.allow
   }
@@ -310,6 +313,10 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
             : null
           if (made?.warning) trouble(made.warning)
           const allow = await allowNow()
+          const limits = {
+            cpus: boxLimitsNow.cpus,
+            memoryBytes: Math.round(boxLimitsNow.memory * 1024 ** 3),
+          }
           // Its project's environment where one passed its tests at the commit it
           // starts from (design §14.2); a box made plain otherwise, which is said.
           const project = agent.task.split('/')[0] ?? ''
@@ -332,6 +339,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
             ...(agent.told ? { told: agent.told } : {}),
             ...(made ? { repo: made.repo } : {}),
             ...(allow.length ? { allow } : {}),
+            limits,
             ...(agent.budgetUsd !== undefined ? { budgetUsd: agent.budgetUsd } : {}),
             ...(agent.capMinutes !== undefined ? { capMinutes: agent.capMinutes } : {}),
             ...(agent.calls !== undefined ? { calls: agent.calls } : {}),

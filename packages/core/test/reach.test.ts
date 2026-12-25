@@ -471,6 +471,8 @@ describe('the shape of the rule', () => {
       'boxes.budgets.turn_usd',
       'boxes.burst.allowed',
       'boxes.burst.month_usd',
+      'boxes.limits.cpus',
+      'boxes.limits.memory',
       'boxes.previews',
       'machine.name',
       'orchestrator.learn_you',

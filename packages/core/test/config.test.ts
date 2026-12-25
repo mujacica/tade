@@ -468,6 +468,19 @@ projects:
     }
   })
 
+  it('gives each server box 2 CPUs and 6 GiB until a person writes other limits', () => {
+    const none = parseConfig('')
+    expect(none.ok && none.config.boxes.limits).toEqual({ cpus: 2, memory: 6 })
+    const written = parseConfig('boxes:\n  limits: { cpus: 4, memory: 8 }\n')
+    expect(written.ok && written.config.boxes.limits).toEqual({ cpus: 4, memory: 8 })
+    for (const key of ['cpus', 'memory'] as const) {
+      const bad = parseConfig(`boxes:\n  limits: { ${key}: 0 }\n`)
+      expect(bad.ok).toBe(false)
+      if (bad.ok) return
+      expect(bad.issues[0]?.path).toBe(`boxes.limits.${key}`)
+    }
+  })
+
   it('holds a server’s boxes to $40 a person a day and $600 a month until a person writes others', () => {
     const none = parseConfig('')
     expect(none.ok && none.config.boxes.budgets).toEqual({

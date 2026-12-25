@@ -257,10 +257,11 @@ const NEVER: readonly (readonly [string, string])[] = [
     'a backup is every key and every word Tade keeps, sent where it names — where it goes and the password that opens it are a person’s',
   ],
   // What a server's boxes may tunnel to beside their route's own
-  // (`boxes.allow`): what every agent there may reach.
+  // (`boxes.allow`) and may consume (`boxes.limits`): what every agent there
+  // may reach, and how much of the machine each may take.
   [
     'boxes',
-    'what a box may reach is what every agent on the server may reach, and a page I read does not get to open a way out',
+    'what a box may reach or consume is what every agent on the server may reach or consume, and a page I read does not get to open a way out or take the machine’s resources',
   ],
   // What this machine is called (`machine.name`), which is whose its lines,
   // notes and backups are said to be: the record's own.

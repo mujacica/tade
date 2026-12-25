@@ -189,6 +189,24 @@ describe('what there is to change', () => {
     expect(() => config({ boxes: { allow: ['https://github.com'] } })).toThrow()
   })
 
+  it('sets the CPU and memory each new agent box gets, with gVisor swap still off', () => {
+    const cpus = find('boxes.limits.cpus')
+    const memory = find('boxes.limits.memory')
+    expect(cpus.value).toBe('2')
+    expect(cpus.fallback).toBe('2')
+    expect(memory.value).toBe('6')
+    expect(memory.fallback).toBe('6')
+    expect(memory.means).toContain('gVisor swap stays off')
+    const file: Record<string, unknown> = {}
+    applySetting(file, cpus.path, parseSetting(cpus, '4'))
+    applySetting(file, memory.path, parseSetting(memory, '8'))
+    expect(config(file).boxes.limits).toEqual({ cpus: 4, memory: 8 })
+    expect(find('boxes.limits.cpus', file).value).toBe('4')
+    expect(find('boxes.limits.memory', file).value).toBe('8')
+    expect(parseSetting(cpus, '0')).toBeUndefined()
+    expect(parseSetting(memory, '0')).toBeUndefined()
+  })
+
   it('lets a person allow a server’s boxes to burst, and say what it may cost a month', () => {
     // Set only by editing config.yaml before they had rows. Off and nought by
     // default: bursting spends money your own machines would not.

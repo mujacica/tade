@@ -146,6 +146,8 @@ export interface AgentStart {
   approvals?: 'bypass' | 'policy'
   /** Tunnels its box may open beside its route's own (`boxes.allow`); none unless said. */
   allow?: readonly string[]
+  /** CPU and memory its box gets (`boxes.limits`); the provider's defaults unless said. */
+  limits?: BoxStart['limits']
   /**
    * What Tade tells it and lends it — its agent prompt, and the tools it may
    * call (`call`) — composed once its box says where it works, which is what
@@ -1232,6 +1234,7 @@ export class Nodes implements Lanes {
       ...(agent.approvals ? { approvals: agent.approvals } : {}),
       // Only where there is one, so a node older than the field is asked nothing it would refuse.
       ...(agent.allow?.length ? { allow: [...agent.allow] } : {}),
+      ...(agent.limits ? { limits: agent.limits } : {}),
       ...(agent.repo ? { repo: agent.repo } : {}),
       ...(agent.budgetUsd !== undefined ? { budgetUsd: agent.budgetUsd } : {}),
       ...(agent.capMinutes !== undefined ? { capMinutes: agent.capMinutes } : {}),
