@@ -49,6 +49,10 @@ import { ToolHost } from '../src/tool-host.ts'
 const live = process.env.TADE_LIVE === '1'
 const describeLive = live ? describe.concurrent : describe.skip
 
+function liveModel(env: NodeJS.ProcessEnv = process.env): string {
+  return env.TADE_LIVE_MODEL ?? 'claude-opus-5-5'
+}
+
 /** What the window would have been asked to do, recorded rather than done. */
 interface Asked {
   queue: Array<Record<string, unknown>>
@@ -170,7 +174,7 @@ async function ask(
     join(home, 'config.yaml'),
     `projects:\n  app:\n    root: ${repo.root}\n  site:\n    root: ${
       site.root
-    }\norchestrator:\n  model: ${process.env.TADE_LIVE_MODEL ?? 'claude-opus-5'}\n  personality: ${personality}\n  learn_you: ${personality === 'you'}\n`,
+    }\norchestrator:\n  model: ${liveModel()}\n  personality: ${personality}\n  learn_you: ${personality === 'you'}\n`,
   )
   if (personality === 'you') {
     mkdirSync(dirname(youProfilePath(home)), { recursive: true })
@@ -615,6 +619,13 @@ describe('the cases put to every personality', () => {
   })
 })
 
+describe('the model the live test uses', () => {
+  it('defaults to the available Claude model and honors the environment override', () => {
+    expect(liveModel({})).toBe('claude-opus-5-5')
+    expect(liveModel({ TADE_LIVE_MODEL: 'claude-opus-5' })).toBe('claude-opus-5')
+  })
+})
+
 const TURN = 240_000
 
 describeLive('against a real model', () => {
@@ -664,11 +675,7 @@ describeLive('against a real model', () => {
     mkdirSync(dirname(RECEIPT), { recursive: true })
     writeFileSync(
       RECEIPT,
-      `${JSON.stringify(
-        { at, commit, cases: passed, model: process.env.TADE_LIVE_MODEL ?? 'claude-opus-5' },
-        null,
-        2,
-      )}\n`,
+      `${JSON.stringify({ at, commit, cases: passed, model: liveModel() }, null, 2)}\n`,
     )
   })
 })
