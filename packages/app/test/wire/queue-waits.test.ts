@@ -25,13 +25,19 @@ describe('picking what queued work waits on', () => {
     // beside it says the same name ("app/behind is held: …"), and `find` reads
     // the frame bottom up, so whenever that line was drawn before the click the
     // right-click landed on it, opened no menu, and the test timed out.
+    // Put the column back onto the whole row: `sidebar()` strips the machine
+    // rail, and a click at its relative column lands on the rail once it appears.
     const inList = () => {
-      const lines = sidebar().split('\n')
-      const row = lines.findIndex((line) => line.includes(task))
-      return row < 0 ? null : { row, col: lines[row]?.indexOf(task) ?? 0 }
+      const side = sidebar().split('\n')
+      const row = side.findIndex((line) => line.includes(task))
+      if (row < 0) return null
+      const text = side[row] ?? ''
+      const from = (screenOf(terminal.written)[row] ?? '').indexOf(text)
+      return from < 0 ? null : { row, col: from + text.indexOf(task) }
     }
     await until(`${task} in the queue`, () => inList() !== null)
-    const row = inList() ?? find(task)
+    const row = inList()
+    if (row === null) throw new Error(`${task} left the queue before its menu was opened`)
     terminal.press(`\x1b[<2;${row.col + 2};${row.row + 1}M`)
     terminal.press(`\x1b[<2;${row.col + 2};${row.row + 1}m`)
     await until('its menu', () => onScreen('Wait on…'))
