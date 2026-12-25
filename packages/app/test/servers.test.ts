@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { linkLine, listedThere } from '../src/machines.ts'
 import {
+  agentScreen,
   copyFold,
   foldLines,
   NOT_LISTED_THERE,
@@ -477,11 +478,95 @@ describe('an agent on a server, opened', () => {
     expect([gone.said.size, gone.saidAbove.size]).toEqual([0, 0])
   })
 
-  it('says why there is nothing to show rather than drawing an empty pane', () => {
+  it('says why there is nothing to show, and never that nothing was said', () => {
     const live = serverScreen(held([line('task_created', 'shop/refund')]), 'shop/refund')
     expect(live.lines).toEqual([])
-    expect(live.why).toBe('nothing has been said in its conversation yet')
+    expect(live.why).toBe(
+      'no words were said to it on next’s surfaces; its own are in its terminal and its history',
+    )
     const down = serverScreen(held([], { link: 'down' }), 'shop/refund')
-    expect(down.why).toBe('nothing of its conversation was read before next went')
+    expect(down.why).toBe(
+      'nothing said to it on next’s surfaces was read before next went; its own words are in its terminal and its history',
+    )
+    for (const why of [live.why, down.why]) expect(why).not.toMatch(/nothing has been said/i)
+  })
+})
+
+describe('an agent on a server, opened with no terminal here', () => {
+  const words = (said: string) => ({ words: said, more: 0, text: 0 })
+  const page = (events: unknown[], more: Record<string, unknown> = {}) =>
+    JSON.stringify({ v: 1, harness: 'durable', record: 'R', events, earlier: null, ...more })
+  const history = page([
+    { n: 1, at: '2026-12-25T10:00:00.000Z', taken: 0, kind: 'sent', text: words('fix the refund') },
+    { n: 2, at: '2026-12-25T10:00:05.000Z', taken: 0, kind: 'reply', text: words('on it\nnow') },
+    {
+      n: 3,
+      at: '2026-12-25T10:00:06.000Z',
+      taken: 0,
+      kind: 'call',
+      tool: 'Bash',
+      brief: 'pnpm test',
+      input: words('{}'),
+      words: { name: 'Bash', did: 'Ran pnpm test', doing: 'Running', kind: 'run', arg: '' },
+    },
+    { n: 4, at: '2026-12-25T10:00:09.000Z', taken: 0, kind: 'result', ok: false, text: words('x') },
+  ])
+
+  it('draws its history there, as a local agent’s is drawn, rather than its surfaces’ words', () => {
+    const one = held([line('task_created', 'shop/refund')])
+    const screen = agentScreen(one, 'shop/refund', { body: history, refused: null })
+    expect(screen.why).toBeNull()
+    expect(screen.lines).toEqual([
+      '› told it',
+      '  fix the refund',
+      '',
+      'it said',
+      '  on it',
+      '  now',
+      '',
+      '● Ran pnpm test',
+      '  ⎿ it failed',
+      '',
+    ])
+    expect(screen.at).toBe(Date.parse('2026-12-25T10:00:09.000Z'))
+    // The same read hands back the same screen, so the pane is kept from the last frame.
+    const read = { body: history, refused: null }
+    expect(agentScreen(one, 'shop/refund', read)).toBe(agentScreen(one, 'shop/refund', read))
+    // A page that is not the whole history says older is there.
+    const later = agentScreen(one, 'shop/refund', { body: page([], { earlier: 4 }), refused: null })
+    expect(later.lines).toEqual([])
+    const older = page(JSON.parse(history).events, { earlier: 1 })
+    expect(agentScreen(one, 'shop/refund', { body: older, refused: null }).lines[0]).toBe(
+      '… older history there is not drawn here',
+    )
+  })
+
+  it('draws its surfaces’ words where its history has none, and says why the history did not draw', () => {
+    const said = held([
+      line('said', 'shop/refund', {
+        message: {
+          conversation: 'agent:shop/refund',
+          role: 'person',
+          author: 'u_1',
+          surface: 'desk',
+          text: 'look at the refund',
+        },
+      }),
+    ])
+    const off = { body: page([], { why: 'off' }), refused: null }
+    expect(agentScreen(said, 'shop/refund', off)).toBe(serverScreen(said, 'shop/refund'))
+    const quiet = held([line('task_created', 'shop/refund')])
+    expect(agentScreen(quiet, 'shop/refund', off).why).toBe(
+      'its history there was not read (that Tade does not read agents’ own records), and no words were said to it on the server’s surfaces',
+    )
+    expect(
+      agentScreen(quiet, 'shop/refund', { body: null, refused: 'next is not linked right now' })
+        .why,
+    ).toContain('(next is not linked right now)')
+    expect(agentScreen(quiet, 'shop/refund', { body: 'not json', refused: null }).why).toContain(
+      'not a history this window reads',
+    )
+    // Not asked yet: its surfaces' words, as before.
+    expect(agentScreen(quiet, 'shop/refund', null)).toBe(serverScreen(quiet, 'shop/refund'))
   })
 })

@@ -178,9 +178,9 @@ describe('a project on a linked server, stood in', () => {
         ...read,
         lines: [],
         above: 0,
-        why: 'nothing has been said in its conversation yet',
+        why: 'its history there was not read (it has nothing in it yet)',
       }),
-    ).toBe('Nothing has been said in its conversation yet.')
+    ).toBe('Its history there was not read (it has nothing in it yet).')
   })
 
   it('is nothing to stand in where you stand here', () => {

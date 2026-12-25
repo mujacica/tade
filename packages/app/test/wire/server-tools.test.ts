@@ -208,6 +208,54 @@ describe('the orchestrator’s tools for a linked server', () => {
     expect(talked).toContain('orchestrator: shop/refund is on it')
   })
 
+  it('reads an agent’s own history there, where the server answers a page of it', async () => {
+    const src = source([IPAX])
+    const asked: { server: string; ask: unknown }[] = []
+    const page = JSON.stringify({
+      v: 1,
+      harness: 'durable',
+      record: 'R',
+      events: [
+        { n: 7, at: at(6), taken: 0, kind: 'sent', text: { words: 'fix it', more: 0, text: 0 } },
+        {
+          n: 8,
+          at: at(7),
+          taken: 0,
+          kind: 'reply',
+          text: { words: 'found it in the retry loop', more: 0, text: 0 },
+        },
+      ],
+      earlier: null,
+      why: null,
+    })
+    src.read = async (server, ask) => {
+      asked.push({ server, ask })
+      return { body: page, refused: null }
+    }
+    const said = await tools(src).conversation({ server: 'ipax', task: 'shop/refund', most: 40 })
+    expect(asked).toEqual([
+      { server: 'ipax', ask: { name: 'work', task: 'shop/refund', n: null, query: 'limit=100' } },
+    ])
+    expect(said).toContain('its history there')
+    expect(said).toContain('found it in the retry loop')
+    expect(said).not.toContain('the double charge is in the webhook retry')
+
+    // A history with nothing in it: the surfaces' words, never "nothing has been said".
+    src.read = async () => ({ body: JSON.stringify({ events: [], why: 'off' }), refused: null })
+    const fallback = await tools(src).conversation({
+      server: 'ipax',
+      task: 'shop/refund',
+      most: 40,
+    })
+    expect(fallback).toContain('the double charge is in the webhook retry')
+    expect(fallback).toContain('said to it on the server’s surfaces')
+    const quiet: ServerHeld = { ...IPAX, lines: IPAX.lines.slice(0, 2) }
+    const none = tools(Object.assign(source([quiet]), { read: src.read }))
+    const why = await none.conversation({ server: 'ipax', task: 'shop/refund', most: 40 })
+    expect(why).toContain('its history there was not read')
+    expect(why).not.toMatch(/nothing has been said/i)
+  })
+
   it('steers, starts and queues work there on the person’s words, as the verbs the window presses', async () => {
     const src = source([IPAX])
     const t = tools(src, 'Tell the refund agent on ipax to add a test', 'start ship on ipax')

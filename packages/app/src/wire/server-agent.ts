@@ -19,7 +19,7 @@ import { doneTasks, leaveLine, notice, type ScheduleView, showQueue } from '../m
 import type { MenuItem } from '../panels/menu/state.ts'
 import { closeDonePanel, confirmRemovePanel, promptPanel } from '../panels/small/state.ts'
 import { QUEUE_SCOPES } from '../queue-view.ts'
-import { notSentThere, type ServerTerminal } from '../servers.ts'
+import { notSentThere, type PlaceRead, type ServerTerminal } from '../servers.ts'
 import { orchestratorTabOf } from '../talk-tab.ts'
 import {
   paneOf,
@@ -53,10 +53,14 @@ import { askStartSize } from './start-size.ts'
 // here, in a lane of this machine's, to its lane there — the command is `tade
 // server attach` over `tade/1` (`serverTerminal`), kept and run again by
 // `server-terminals.ts` — so its pane draws what its harness draws, through
-// the same lane view as an agent here. Its conversation as the server
-// streamed it (`serverScreen`) is drawn only until that terminal runs, or
-// where that server has no terminals (no node holds its lanes), where enter
-// is the line that steers it. Drawing the conversation in its place showed an
+// the same lane view as an agent here. Until that terminal runs, or where
+// that server has no terminals (no node holds its lanes), where enter is the
+// line that steers it, the pane draws its history there — the newest page of
+// its own record (`serverHistory`, the `work` read), as a local agent's is —
+// and only where that has nothing, the words said to it on the server's
+// surfaces (`serverScreen`): the `tasks` stream never carries an agent's own
+// words, so drawing it alone showed a working agent as having said nothing
+// (25 Dec 2026). Drawing the conversation in place of its terminal showed an
 // agent's opening as raw markdown with nothing after it (13 Dec 2026).
 //
 // **Everything else is a verb** (`ServerSource.act`): an agent's menu, a
@@ -69,12 +73,24 @@ import { askStartSize } from './start-size.ts'
 // sends nothing of — an agent's thinking or harness — is refused in words
 // (`notSentThere`).
 
+/** How often the history of the agent there in front is asked again while no terminal is it. */
+export const HISTORY_EVERY_MS = 5_000
+
 /** What looking at, typing into and acting on an agent on a server needs. */
 export interface ServerAgentDeps {
   /** The machines as folded now: the linked servers. */
   machines(): Machines
-  /** An agent on a linked server, as its conversation was read (`servers.ts`); null where it is no server. */
-  serverScreen(machine: string, task: string): RemoteScreen | null
+  /**
+   * An agent on a linked server as its pane draws it with no terminal here: its
+   * history there as `read` (`agentScreen`), else the words said to it on that
+   * server's surfaces. Null where it is no server.
+   */
+  serverScreen(machine: string, task: string, read: PlaceRead | null): RemoteScreen | null
+  /**
+   * Its history there, the newest page (`ServerSource.read`'s `work`): what
+   * that server answered, never thrown. Null where nothing here reads one.
+   */
+  serverHistory?(machine: string, task: string): Promise<PlaceRead> | null
   /** One verb asked of a linked server (`server-acts.ts`): what it answered, or thrown with why. */
   serverAct(machine: string, verb: string, body: Record<string, unknown>): Promise<string>
   /**
@@ -143,6 +159,11 @@ export class ServerAgents implements Subject, ThereDoor {
   private readonly terminals: ServerTerminals
   /** The agents there a terminal here is being opened to, by server and task, and where each goes once it runs. */
   private readonly opening = new Map<string, { put: (id: string) => void }>()
+  /** The newest history read of an agent there, by server and task. */
+  private history: { key: string; read: PlaceRead } | null = null
+  /** What history was last asked for, and when. */
+  private historyAsked: { key: string; at: number } | null = null
+  private historyAsking = false
 
   constructor(wire: Wiring, deps: ServerAgentDeps) {
     this.wire = wire
@@ -153,8 +174,46 @@ export class ServerAgents implements Subject, ThereDoor {
   facts(): Partial<Frame> {
     const looked = this.looked()
     if (looked === null) return {}
-    const served = this.deps.serverScreen(looked.machine.name, looked.place.agent)
+    const machine = looked.machine.name
+    const task = looked.place.agent
+    // Its history is asked only while no terminal here is drawn in its place.
+    const place = looked.place
+    if (place.lane === undefined && place.tab === undefined && looked.machine.link === 'live') {
+      this.askHistory(machine, task)
+    }
+    const key = `${machine}\0${task}`
+    const read = this.history?.key === key ? this.history.read : null
+    const served = this.deps.serverScreen(machine, task, read)
     return served === null ? {} : { remoteScreen: served }
+  }
+
+  /**
+   * Its history there asked for, one ask at a time: at once when another agent
+   * is looked at, and again every `HISTORY_EVERY_MS` while the same one is.
+   * A read that failed is kept as what it said, so the pane says why.
+   */
+  private askHistory(machine: string, task: string): void {
+    const key = `${machine}\0${task}`
+    const now = this.wire.now()
+    if (this.historyAsking) return
+    if (this.historyAsked?.key === key && now - this.historyAsked.at < HISTORY_EVERY_MS) return
+    const asking = this.deps.serverHistory?.(machine, task) ?? null
+    this.historyAsked = { key, at: now }
+    if (asking === null) return
+    this.historyAsking = true
+    asking
+      .then(
+        (read) => {
+          this.history = { key, read }
+        },
+        (err: unknown) => {
+          this.history = { key, read: { body: null, refused: why(err) } }
+        },
+      )
+      .finally(() => {
+        this.historyAsking = false
+        this.wire.draw()
+      })
   }
 
   /** How a linked server's link stands moved: a terminal to it that lost its link may be run again. */

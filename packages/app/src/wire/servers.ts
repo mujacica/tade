@@ -26,14 +26,16 @@ import { type AppState, notice } from '../model.ts'
 import { type MenuItem, projectsMenuItems, remoteProjectMenuItems } from '../panels/menu/state.ts'
 import { forgetServerPanel } from '../panels/small/state.ts'
 import {
+  agentScreen,
   forgotSays,
+  HISTORY_QUERY,
   type PeekAskThere,
   type PeekThere,
+  type PlaceRead,
   type ServerHeld,
   type ServerSource,
   type ServerTerminal,
   serverMachine,
-  serverScreen,
 } from '../servers.ts'
 import { showTalk, talkTab } from '../talk-tab.ts'
 import { refOf } from '../there.ts'
@@ -237,10 +239,21 @@ export class Servers implements Subject {
     }
   }
 
-  /** An agent on a linked server, opened on its conversation as its tasks were read: null where there is none. */
-  serverScreen(machine: string, task: string): RemoteScreen | null {
+  /**
+   * An agent on a linked server, opened with no terminal here: its history
+   * there as `read`, else the words said to it on that server's surfaces.
+   * Null where there is no such server.
+   */
+  serverScreen(machine: string, task: string, read: PlaceRead | null = null): RemoteScreen | null {
     const held = this.deps.linkedServers?.held().find((one) => one.name === machine)
-    return held === undefined ? null : serverScreen(held, task)
+    return held === undefined ? null : agentScreen(held, task, read)
+  }
+
+  /** The newest page of an agent's history on a linked server: null where nothing here reads one. */
+  serverHistory(machine: string, task: string): Promise<PlaceRead> | null {
+    const source = this.deps.linkedServers
+    if (!source?.read || !this.isServer(machine)) return null
+    return source.read(machine, { name: 'work', task, n: null, query: HISTORY_QUERY })
   }
 
   /** Whether a machine is a linked server, whose verbs are asked over `tade/1` (`server-acts.ts`). */
@@ -714,7 +727,8 @@ export function serversFor(
       (servers) =>
         new ServerAgents(wire, {
           machines: () => servers.machines(),
-          serverScreen: (machine, task) => servers.serverScreen(machine, task),
+          serverScreen: (machine, task, read) => servers.serverScreen(machine, task, read),
+          serverHistory: (machine, task) => servers.serverHistory(machine, task),
           serverTerminal: (machine, lane) => servers.serverTerminal(machine, lane),
           serverAct: (machine, verb, body) => servers.serverAct(machine, verb, body),
           serverNote: (machine, project, words) => servers.serverNote(machine, project, words),

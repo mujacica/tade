@@ -1081,15 +1081,173 @@ function screenOf(held: ServerHeld, task: string): RemoteScreen {
       lines: [],
       at: null,
       above: 0,
+      // Never "nothing has been said": the `tasks` stream carries only words
+      // said to it on the server's surfaces, and an agent's own words are in
+      // its terminal and its history, which this fold never sees.
       why:
         held.link === 'live'
-          ? 'nothing has been said in its conversation yet'
-          : `nothing of its conversation was read before ${held.name} went`,
+          ? `no words were said to it on ${held.name}’s surfaces; its own are in its terminal and its history`
+          : `nothing said to it on ${held.name}’s surfaces was read before ${held.name} went; its own words are in its terminal and its history`,
     }
   }
   const shown = rows.slice(-SCREEN_MOST.lines)
   const above = (held.earlier?.saidAbove.get(task) ?? 0) + rows.length - shown.length
   return { task, lines: shown, at, above, why: null }
+}
+
+/**
+ * The query an agent's history on a server is asked with (`ServerSource.read`,
+ * `work`): its newest page, as many events as a page usually holds.
+ */
+export const HISTORY_QUERY = 'limit=100'
+
+/**
+ * An agent on a server, opened where no terminal here is it: its own history
+ * there (`ServerSource.read`'s `work` page, the agent's Pi Durable record) as
+ * the screen, as a local agent's history is drawn — what it was told, what it
+ * said, what it ran — or, where that history has nothing to draw, the words
+ * said to it on the server's surfaces (`serverScreen`), with why the history
+ * did not draw. Pure, and the same object for the same held value and read.
+ */
+export function agentScreen(held: ServerHeld, task: string, read: PlaceRead | null): RemoteScreen {
+  const surfaces = serverScreen(held, task)
+  if (read === null) return surfaces
+  const of = AGENT_SCREENS.get(read) ?? new WeakMap<RemoteScreen, RemoteScreen>()
+  AGENT_SCREENS.set(read, of)
+  const was = of.get(surfaces)
+  if (was !== undefined) return was
+  const screen = agentScreenOf(surfaces, task, read)
+  of.set(surfaces, screen)
+  return screen
+}
+
+const AGENT_SCREENS = new WeakMap<PlaceRead, WeakMap<RemoteScreen, RemoteScreen>>()
+
+function agentScreenOf(surfaces: RemoteScreen, task: string, read: PlaceRead): RemoteScreen {
+  const page = read.body === null ? null : historyOf(read.body)
+  if (page !== null && page.rows.length > 0) {
+    const shown = page.rows.slice(-SCREEN_MOST.lines)
+    const above = page.rows.length - shown.length
+    return {
+      task,
+      lines: page.earlier ? [OLDER_ROW, ...shown] : shown,
+      at: page.at,
+      above,
+      why: null,
+    }
+  }
+  if (surfaces.lines.length > 0) return surfaces
+  const unread =
+    read.refused !== null
+      ? text(read.refused, SCREEN_MOST.width)
+      : page === null
+        ? 'what it answered was not a history this window reads'
+        : page.why !== null
+          ? page.why
+          : 'it has nothing in it yet'
+  return {
+    ...surfaces,
+    why: `its history there was not read (${unread}), and no words were said to it on the server’s surfaces`,
+  }
+}
+
+/** Said above a history page that is not its whole: older events are there to page back to. */
+const OLDER_ROW = '… older history there is not drawn here'
+
+/** Why a `work` page has nothing, in this window's words. */
+const HISTORY_WHYS: Record<string, string> = {
+  none: 'no agent has run there yet',
+  off: 'that Tade does not read agents’ own records',
+  busy: 'too much is being read there at once',
+  unread: 'its record could not be read just now',
+}
+
+/**
+ * A `work` page (`@tade/web`'s `WorkPageOut`) as rows: null for a body that is
+ * not one — a server's words are read, never trusted to have a shape.
+ */
+function historyOf(
+  body: string,
+): { rows: string[]; at: number | null; earlier: boolean; why: string | null } | null {
+  const page = parsedOr(body)
+  if (typeof page !== 'object' || page === null) return null
+  const { events, earlier, why } = page as Record<string, unknown>
+  if (!Array.isArray(events)) return null
+  const rows: string[] = []
+  let at: number | null = null
+  for (const event of events) {
+    if (typeof event !== 'object' || event === null) continue
+    const one = event as Record<string, unknown>
+    const when = typeof one.at === 'string' ? Date.parse(one.at) : Number.NaN
+    if (Number.isFinite(when)) at = when
+    rows.push(...historyRows(one))
+  }
+  return {
+    rows,
+    at,
+    earlier: typeof earlier === 'number',
+    why: typeof why === 'string' ? (HISTORY_WHYS[why] ?? text(why, NAME_MOST)) : null,
+  }
+}
+
+/**
+ * A body parsed, or null where it is not JSON: the caller says so in the
+ * pane's words (`agentScreenOf`: "not a history this window reads").
+ */
+function parsedOr(body: string): unknown {
+  try {
+    return JSON.parse(body)
+  } catch (err) {
+    if (err instanceof SyntaxError) return null
+    throw err
+  }
+}
+
+/** One event of an agent's history as its screen draws it: a heading, its words, a gap. */
+function historyRows(event: Record<string, unknown>): string[] {
+  const block = (head: string, words: string) => [
+    head,
+    ...words.split('\n').map((row) => `  ${cut(row, SCREEN_MOST.width)}`),
+    '',
+  ]
+  switch (event.kind) {
+    case 'sent':
+      return block('› told it', workWords(event.text))
+    case 'reply':
+      return block('it said', workWords(event.text))
+    case 'call': {
+      const did = (event.words as { did?: unknown } | undefined)?.did
+      const brief = typeof event.brief === 'string' ? event.brief : ''
+      const tool = typeof event.tool === 'string' ? event.tool : 'a tool'
+      const said = typeof did === 'string' && did !== '' ? did : brief ? `${tool}: ${brief}` : tool
+      return [`● ${cut(printable(said), SCREEN_MOST.width)}`]
+    }
+    case 'result':
+      // What a command printed is its terminal's to show: here, only that it failed.
+      return event.ok === false ? ['  ⎿ it failed', ''] : []
+    case 'question': {
+      const asks = Array.isArray(event.asks) ? event.asks : []
+      const words = asks.map((one) => workWords((one as { ask?: unknown }).ask)).join('\n')
+      return block('it asked', words)
+    }
+    case 'turn':
+      return event.state === 'failed' || event.state === 'stopped'
+        ? [`its turn ${event.state === 'failed' ? 'failed' : 'was stopped'}`, '']
+        : []
+    case 'note':
+      return block('note', workWords(event.text))
+    default:
+      return []
+  }
+}
+
+/** Words of a `work` event (`WorkText`) as text: `…` where the rest was not sent. */
+function workWords(value: unknown): string {
+  if (typeof value !== 'object' || value === null) return ''
+  const { words, more } = value as { words?: unknown; more?: unknown }
+  if (typeof words !== 'string') return ''
+  const kept = printableLines(words).trim()
+  return typeof more === 'number' && more > 0 ? `${kept}…` : kept
 }
 
 /** One message as an agent's screen draws it: who said it and where, its words, and a gap. */

@@ -1,7 +1,14 @@
 import { needsOf, needsProblem, printable } from '@tade/core/pure'
 import { theirLine } from '@tade/workbench'
 import type { Machine, Machines } from '../machines.ts'
-import { type ServerHeld, type ServerSource, serverMachine, serverScreen } from '../servers.ts'
+import {
+  agentScreen,
+  HISTORY_QUERY,
+  type PlaceRead,
+  type ServerHeld,
+  type ServerSource,
+  serverMachine,
+} from '../servers.ts'
 import { actOnServer, addOnServer, pressKey } from './server-acts.ts'
 
 // What the orchestrator's linked-server tools do (`tools-servers.ts`,
@@ -43,6 +50,37 @@ export interface ServerToolsDeps {
   answerMs?: number
   /** How often its conversation is looked at while waiting. */
   pollMs?: number
+}
+
+/** How long an agent's history there is waited on before its surfaces' words are said instead. */
+const HISTORY_MS = 10_000
+
+/**
+ * The newest page of an agent's history on a server, as that server answered:
+ * null where this source reads none; a read that failed or took too long is
+ * what it said, never thrown.
+ */
+async function historyThere(
+  source: ServerSource,
+  held: ServerHeld,
+  task: string,
+): Promise<PlaceRead | null> {
+  if (!source.read) return null
+  if (held.link !== 'live') return { body: null, refused: `${held.name} is not linked right now` }
+  const late: PlaceRead = { body: null, refused: `${held.name} did not answer in time` }
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      source.read(held.name, { name: 'work', task, n: null, query: HISTORY_QUERY }),
+      new Promise<PlaceRead>((done) => {
+        timer = setTimeout(() => done(late), HISTORY_MS)
+      }),
+    ])
+  } catch (err) {
+    return { body: null, refused: err instanceof Error ? err.message : String(err) }
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 /** How long `say` waits for the orchestrator there to answer. */
@@ -94,12 +132,17 @@ export function serverTools(deps: ServerToolsDeps): ServerTools {
     conversation: async (req) => {
       const held = pick(req.server)
       if (req.task !== null) {
-        const screen = serverScreen(held, req.task)
+        // Its own history there (its record, the `work` read), as the pane
+        // draws it; the words said to it on the server's surfaces only where
+        // that has nothing.
+        const read = await historyThere(source(), held, req.task)
+        const screen = agentScreen(held, req.task, read)
         if (screen.why !== null) return `${held.name}, ${req.task}: ${screen.why}`
+        const fromHistory = read !== null && screen !== agentScreen(held, req.task, null)
         return [
-          `${held.name}, ${req.task} — its conversation there, newest last${
-            screen.above > 0 ? ` (${screen.above} rows above not shown)` : ''
-          }:`,
+          `${held.name}, ${req.task} — ${
+            fromHistory ? 'its history there' : 'what was said to it on the server’s surfaces'
+          }, newest last${screen.above > 0 ? ` (${screen.above} rows above not shown)` : ''}:`,
           ...screen.lines.slice(-req.most * 3),
         ].join('\n')
       }
