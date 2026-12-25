@@ -1,6 +1,7 @@
 import { spawn as spawnChild, spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { PassThrough } from 'node:stream'
 import { fileURLToPath } from 'node:url'
 import { type IPty, spawn } from '@lydell/node-pty'
 import type { LaneId, TaskId } from '@tade/core'
@@ -9,6 +10,7 @@ import { heldBy, lockHome, Workbench } from '@tade/workbench'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { endDurableHost } from '../../../test/fixtures/durable.ts'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
+import { attachToLane } from '../src/attach.ts'
 
 const bin = fileURLToPath(new URL('../src/bin.ts', import.meta.url))
 
@@ -178,4 +180,39 @@ describe('tade attach', () => {
       await window.release()
     }
   }, 30_000)
+})
+
+describe('the attach hint', () => {
+  it('is said only when the attach is interactive', async () => {
+    const hint = '[attached — press Ctrl-\\ twice to detach]'
+    for (const interactive of [true, false]) {
+      const errors: string[] = []
+      const stdin = Object.assign(new PassThrough(), {
+        isTTY: interactive,
+        setRawMode: () => {},
+      })
+      const stdout = Object.assign(new PassThrough(), { isTTY: interactive })
+      const client = {
+        watch: async (
+          _lane: LaneId,
+          _onData: (chunk: Uint8Array) => void,
+          opts: { onExit: (exit: { code: number | null }) => void },
+        ) => {
+          setImmediate(() => opts.onExit({ code: 0 }))
+          return { snapshot: '', cols: 80, rows: 24, stop: () => {} }
+        },
+        resize: async () => {},
+      } as unknown as Workbench
+      await attachToLane(
+        client,
+        'app/t/agent' as LaneId,
+        { out: () => {}, err: (line) => errors.push(line) },
+        {
+          stdin: stdin as unknown as NodeJS.ReadStream,
+          stdout: stdout as unknown as NodeJS.WriteStream,
+        },
+      )
+      expect(errors.includes(hint), String(interactive)).toBe(interactive)
+    }
+  })
 })

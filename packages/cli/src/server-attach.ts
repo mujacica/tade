@@ -28,6 +28,16 @@ export interface Ended {
   lost: boolean
 }
 
+/**
+ * What an agent's own lane is asked once it is attached: ctrl+L, which its
+ * Pi Durable view answers by clearing the terminal and printing its whole
+ * conversation again from its own record — what a lane opened on a local
+ * agent shows. Without it the screen is the node's replay of raw bytes, the
+ * newest 256 KiB of the live area drawn over and over, and the conversation
+ * above it is gone (ipax, 23 Dec: "older history is not loaded").
+ */
+export const REPRINT = 0x0c
+
 /** How long the server may take to answer before it is said it did not. */
 export const READY_MS = 20_000
 
@@ -55,7 +65,13 @@ export async function attachLane(
   lane: string,
   mode: 'watch' | 'take',
   io: AttachIo,
-  opts: { within?: number; server?: string; stop?: Promise<string> } = {},
+  opts: {
+    within?: number
+    server?: string
+    stop?: Promise<string>
+    /** Ask its view to print its conversation again once attached (`REPRINT`): an agent's own lane. */
+    reprint?: boolean
+  } = {},
 ): Promise<Ended> {
   const within = opts.within ?? READY_MS
   const named = opts.server ?? 'the server'
@@ -99,6 +115,8 @@ export async function attachLane(
       if (now) terminal.resize(now.cols, now.rows)
     }
     size()
+    // Sized first, so what it prints again is laid out at this terminal's width.
+    if (opts.reprint === true && mode === 'take') terminal.write(new Uint8Array([REPRINT]))
     undo.push(io.resized(size))
     undo.push(
       io.typed((bytes) => {

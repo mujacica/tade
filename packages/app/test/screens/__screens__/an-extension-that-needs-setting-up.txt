@@ -11,19 +11,19 @@
  ▸ S│                            ▕│   project:read, event:read, event:write), or log in with sentry-cli           █│    
  ▸ A│ ◐ Sentry                 ! ▕│                                                                               █│    
  ▾ C│                            ▕│ Not read: extensions.sentry.orgg                                              █│    
-  M │ ✗ standup                ! ▕│                                                                               █│    
+  M │ ○ Done-gate                ▕│                                                                               █│    
   A │                            ▕│   Set up…     Turn off                                                        █│    
-  M │ ● GitHub                   ▕│                                                                               █│    
+  M │ ✗ standup                ! ▕│                                                                               █│    
     │                            ▕│ HOW IT IS USED                                                                █│    
- ▾ F│ ○ release-notes            ▕│ · Says what is breaking in production (sentry_issues, sentry_issue,           █│    
+ ▾ F│ ● GitHub                   ▕│ · Says what is breaking in production (sentry_issues, sentry_issue,           █│    
    ▾│                            ▕│   sentry_trace).                                                              ▕│    
-    │ · Written by Tade        1 ▕│ · Turns an error into work (sentry_fix): an agent with the stack already in   ▕│    
+    │ ○ release-notes            ▕│ · Turns an error into work (sentry_fix): an agent with the stack already in   ▕│    
     │                            ▕│   hand.                                                                       ▕│    
-   ▸│ · MCP servers            4 ▕│ · Lets new errors find you: proposes a fix for each new or returning issue.   ▕│    
+   ▸│ · Written by Tade        1 ▕│ · Lets new errors find you: proposes a fix for each new or returning issue.   ▕│    
     │                            ▕│ · Says something back — resolve, ignore, assign — only when you asked for     ▕│    
-━   │ · Agents' own            2 ▕│   it.                                                                         ▕│   ━
+━   │ · MCP servers            4 ▕│   it.                                                                         ▕│   ━
     │                            ▕│ · The token is kept in `config.yaml`, which any agent you run can read.       ▕│    
-    │                            ▕│                                                                               ▕│   ▕
+    │ · Agents' own            2 ▕│                                                                               ▕│   ▕
     │                            ▕│ TOOLS                                                                         ▕│   ▕
     │                            ▕│                                                                                │   ▕
     │                            ▕│ tab moves · ↑↓ reads · enter presses                                   Done    │   ▕

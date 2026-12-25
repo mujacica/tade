@@ -68,6 +68,11 @@ export interface ExtensionView {
   tools: readonly ExtensionToolView[]
   /** What it can do from here, when it is ready. */
   actions: { id: string; title: string }[]
+  /**
+   * The command that installs what it is missing, while it needs setting up
+   * and says one: a button, whose line is typed in a terminal in front of you.
+   */
+  install?: { title: string; command: string } | null
   /** What it can be given, and what each is set to now. */
   options: readonly ExtensionOptionView[]
   /** Settings it was given and does not read. */
@@ -416,6 +421,9 @@ export function extensionControls(
   const view = views.find((one) => one.name === chosen)
   if (!view) return []
   const controls: string[] = []
+  // What it is missing, installed in a terminal in front of you: first, as
+  // the one thing that makes it work.
+  if (view.state === 'needs setup' && view.install) controls.push(`fix:${view.name}`)
   if (view.configurable && view.state !== 'broken' && view.state !== 'off')
     controls.push(`setup:${view.name}`)
   if (view.state === 'ready')
@@ -774,6 +782,7 @@ export function extensionRow(
       for: tool.for,
     })),
     actions: one.actions.map((action) => ({ id: action.id, title: action.title })),
+    ...(one.state === 'needs setup' && one.install ? { install: one.install } : {}),
     options: about.options,
     unknownSettings: one.unknownSettings,
     configurable: about.configurable,

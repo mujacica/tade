@@ -315,6 +315,22 @@ describe('livenessTableFrom', () => {
     ).rejects.toThrow('closed')
   })
 
+  it('carries why a task is stuck, and lists it even with no lane', async () => {
+    const why = 'Tade stopped its model calls: this task has made 400 model calls'
+    const stucks = () => new Map([['app/stuck', why]])
+    const probe = livenessFrom({ ...work, stucks } as never)
+    expect(await probe.stuck?.('app/stuck')).toBe(why)
+    expect(await probe.stuck?.('app/refunds')).toBeNull()
+
+    // No lane or run names app/stuck: its stuck reason is what keeps it in the table.
+    const table = await livenessTableFrom({ ...work, stucks } as never)
+    expect(table['app/stuck']).toEqual({ lanes: [], records: [], stuck: why })
+    expect(table['app/refunds']).not.toHaveProperty('stuck')
+    const read = livenessOf(JSON.parse(JSON.stringify(table)))
+    expect(await read.stuck?.('app/stuck')).toBe(why)
+    expect(await read.stuck?.('app/refunds')).toBeNull()
+  })
+
   it('is an empty table, never a throw, when the workbench cannot answer', async () => {
     const broken = {
       lanes: () => {

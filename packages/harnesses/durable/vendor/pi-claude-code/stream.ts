@@ -136,6 +136,9 @@ function comparableContent(content: AssistantMessage["content"]): unknown[] {
  * offered and the name as written is not, so a brokered server's own `mcp_pi_<tool>` is never taken.
  * It also writes the prefix twice (`mcp__pi__mcp__pi__read`), so one taken off left `mcp__pi__read`,
  * which Pi does not have either: each further prefix comes off until an offered tool is left.
+ * And it puts a brokered server's prefix in front of another tool (`mcp_unsampled_jev_review` for
+ * `jev_review`, beside the offered `mcp_unsampled_meter_get`): the prefix comes off only where some
+ * offered tool has it and what is left is offered, so an unknown server's name is still refused.
  */
 const MISSPELT_PREFIX = /^mcp_{1,2}pi_{1,2}/;
 
@@ -147,7 +150,19 @@ export function piToolName(nativeName: string, offered?: ReadonlySet<string>): s
     rest = rest.replace(MISSPELT_PREFIX, "");
     if (offered.has(rest)) return rest;
   }
-  return name;
+  return underServerPrefix(rest, offered) ?? name;
+}
+
+/** The offered tool `name` names after a brokered server's prefix some other offered tool has. */
+function underServerPrefix(name: string, offered: ReadonlySet<string>): string | undefined {
+  if (!name.startsWith("mcp_")) return undefined;
+  for (let at = name.indexOf("_", 5); at > 0; at = name.indexOf("_", at + 1)) {
+    const prefix = name.slice(0, at + 1);
+    const tool = name.slice(at + 1);
+    if (!offered.has(tool)) continue;
+    for (const other of offered) if (other.startsWith(prefix)) return tool;
+  }
+  return undefined;
 }
 
 function nativeContent(content: NativeContentBlock[], offered?: ReadonlySet<string>): AssistantMessage["content"] {

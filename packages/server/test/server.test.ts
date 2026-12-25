@@ -291,6 +291,35 @@ describe('writing', () => {
     await node.close()
   })
 
+  // On ipax, 24 Dec, roam-search was refused at its call cap on its node and nowhere else, so its
+  // every turn failing read as a broken conversation for hours.
+  it('hears a node’s first refusal at a cap or a budget as its own, never its retries', async () => {
+    const s = await server()
+    const node = await Journal.open({
+      dir: join(tmp('tade-node-'), 'journal'),
+      index: makeScriptedIndex(),
+    })
+    const refused = (detail: Record<string, unknown>) =>
+      node.append({ type: 'egress_refused', task: 'tade/roam', actor: 'agent:tade/roam', detail })
+    const capped = { why: 'give up', cap: 'calls', reached: 400, limit: 400 }
+    await refused(capped)
+    await refused({ ...capped, times: 30 })
+    await refused({ why: 'budget', level: 'task', spentUsd: 10.1, limitUsd: 10 })
+    const given = (await new FeedServer(node).give({
+      node: 'ipax',
+      epoch: { id: 'dddddddddddddddd', at: '2027-01-01T00:00:00.000Z' },
+      after: 0,
+      h: CHAIN_START,
+    })) as Given
+    await s.take(given)
+    const heard = await s.journal.read({ types: ['egress_refused'] })
+    expect(heard.map((one) => one.detail)).toEqual([
+      { ...capped, node: 'ipax' },
+      { why: 'budget', level: 'task', spentUsd: 10.1, limitUsd: 10, node: 'ipax' },
+    ])
+    await node.close()
+  })
+
   // On ipax five boxed agents read as working for a day: their turns, the
   // question one asked and the `task_done` another said were only in the
   // node's copy, so neither a person's Tade nor the queue behind them heard —

@@ -1,6 +1,6 @@
 import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { GuestComment, Share } from '@tade/core'
+import { type GuestComment, SHARE_COMMENTS_MOST, type Share } from '@tade/core'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { WebActing } from '../src/acting.ts'
 import type { DocumentPiece, WebDocuments } from '../src/documents.ts'
@@ -342,6 +342,28 @@ describe('a reader’s comment', () => {
     await asOwner(set.one, { press: 'dismiss', id, upTo })
     expect(set.store.byId(id)?.waiting.map((one) => one.words)).toEqual(['two'])
     expect(set.sent).toEqual([])
+  })
+
+  it(`slows a reader down past ${SHARE_COMMENTS_MOST} waiting, and keeps none of the rest`, async () => {
+    const set = await setup()
+    const { token, id } = await made(set)
+    for (let n = 0; n < SHARE_COMMENTS_MOST; n++)
+      expect((await comment(set.one, token, { words: `c${n}` })).status).toBe(200)
+    const over = await comment(set.one, token, { words: 'one too many' })
+    expect(over.status).toBe(429)
+    expect(set.store.byId(id)?.waiting).toHaveLength(SHARE_COMMENTS_MOST)
+  })
+
+  it('says a link that is gone is gone, to a press that would narrow or revoke it', async () => {
+    const set = await setup()
+    const { id } = await made(set)
+    await asOwner(set.one, { press: 'revoke', id })
+    expect((await asOwner(set.one, { press: 'revoke', id })).cannot).toContain(
+      'expired or was revoked',
+    )
+    expect((await asOwner(set.one, { press: 'set', id, comments: false })).cannot).toContain(
+      'expired or was revoked',
+    )
   })
 
   it('is refused on a read-only link, across sites, without an Origin, or as a form', async () => {

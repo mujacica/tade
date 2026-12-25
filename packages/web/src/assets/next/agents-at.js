@@ -43,6 +43,29 @@ export function agentsAtKeep(place, was) {
   return at
 }
 
+// Back and a gone agent are its own project's Agents list on the same machine,
+// whatever address opened it (`desk-agents-at.test.ts`).
+const agentIn = (place) => /^([^/:]+)\/[^/]+$/.exec(place.task ?? '')
+const listTo = (place) => {
+  const agent = agentIn(place)
+  if (agent === null && place.view !== 'agents') return null
+  return {
+    ...place,
+    view: 'agents',
+    project: agent?.[1] ?? place.project,
+    task: null,
+    item: null,
+  }
+}
+
+export const backToList = (place) =>
+  place.task !== null && (place.view === 'agents' || agentIn(place) !== null)
+
+export function goneTo(place, open, had) {
+  if (!had || open !== null || !/^(ask:.+|[^/:]+\/[^/]+)$/.test(place.task ?? '')) return null
+  return listTo(place) ?? { ...place, task: null, item: null }
+}
+
 /** One page's hold of it: `at` for the link, `seen` after a paint, `back` for the press. */
 export function agentsAtHeld() {
   let held = agentsAtKept()
@@ -51,6 +74,9 @@ export function agentsAtHeld() {
     seen(place, here = true) {
       if (here) held = agentsAtKeep(place, held)
     },
-    back: (fallback) => (held === null ? fallback : placeOf(held.slice(DESK.length))),
+    back: (fallback, from) =>
+      held === null || from?.task != null || from?.view === 'agents'
+        ? fallback
+        : placeOf(held.slice(DESK.length)),
   }
 }

@@ -90,6 +90,8 @@ export interface BoxedStart {
   budgetUsd?: number
   /** The minutes its agent may work before the proxy refuses its calls (`GIVE_UP`). */
   capMinutes?: number
+  /** The model calls its agent may make in its whole life, where a person raised the cap (`TaskFile.calls`). */
+  calls?: number
   /**
    * The labels the node it goes on must carry (`TaskFile.needs`): the
    * router's `Want.labels`. A start no node meets throws the router's sentence.
@@ -143,13 +145,18 @@ export interface BoxedAgents {
    * come back to (`reopen`) rather than told its instruction a second time.
    */
   holds?(task: string): Promise<boolean>
-  /** Words said to a task's agent, into its turn. */
-  steer?(task: string, message: string): Promise<void>
+  /** Words said to a task's agent, into its turn; `now`, read at once (`steerAgent`). */
+  steer?(task: string, message: string, opts?: { now?: boolean }): Promise<void>
   /**
    * What a task's running agent may now spend in its whole life, handed to
    * its box's proxy (design §12.4's "+$10"). Throws where nothing holds its box.
    */
   budget?(task: string, budgetUsd: number): Promise<void>
+  /**
+   * How many model calls a task's running agent may make in its whole life, handed to its box's
+   * proxy (`calls_raised`). Throws where nothing holds its box.
+   */
+  calls?(task: string, calls: number): Promise<void>
   /** A task's agent as its node last told it; null where none told. */
   doingOf?(task: string): BoxedDoing | null
   /** Every boxed agent as its node last told it. */
@@ -166,6 +173,16 @@ export interface BoxedAgents {
    * inside and out — as whatever holds the box says; null where nothing does.
    */
   workdirOf?(task: string): Promise<string | null>
+  /**
+   * One page of a boxed agent's own work, read where its record is — on the
+   * node beside its box — as the JSON of a `WorkPage`: how its older history
+   * is paged on a master whose disk holds none of it. Absent where whatever
+   * holds the boxes reads none; it then says so rather than an empty page.
+   */
+  work?(
+    task: string,
+    ask: { record: string | null; before: number | null; after: number | null; limit: number },
+  ): Promise<string>
   /**
    * A task's branch carried out of its box as a git bundle of the commits
    * `have` lacks, into `file`, where its box's checkout is on another machine

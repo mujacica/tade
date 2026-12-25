@@ -12,6 +12,9 @@ const FOUND_PAGE = 20
 const BUSY_MS = 1_000
 const BUSY_TRIES = 5
 
+/** Wait this long. */
+const waited = (ms) => new Promise((done) => setTimeout(done, ms))
+
 /** Whose line it is, in Find. */
 const NAMED = { asked: 'You', tool: 'Step' }
 
@@ -46,7 +49,7 @@ export function finderOf(on) {
       for (let tries = 0; ; tries += 1) {
         const got = await ask('GET', `/api/chat/find?${query}`, undefined, quit.signal)
         if (got.body?.why !== 'busy' || tries === BUSY_TRIES || quit.signal.aborted) return got
-        await new Promise((done) => setTimeout(done, BUSY_MS))
+        await waited(BUSY_MS)
       }
     }
     async function more() {
@@ -123,44 +126,54 @@ export function finderOf(on) {
   }
 
   // What agents said comes before it, read with this file rather than the page (`withAgents`).
-  return { search: withAgents(ask, search, good), busy: () => finding !== null }
+  return { search: withAgents(ask, search), busy: () => finding !== null }
 }
 
-/**
- * Find's deep look, with what agents said (`/api/said`) before it: each opens its agent's own. One
- * `good` refuses failed the look — never nothing found — and Try again asks again (`lookedSaid`'s
- * words: the first visit has no room for more). A line's key keeps task and number apart.
- */
-export function withAgents(ask, search, good) {
+/** Find's deep look, with what agents said (`/api/said`) before it: each opens its agent's own. */
+export function withAgents(ask, search) {
   return (typed, heard) => {
     const quit = new AbortController()
     let agents = []
-    let said = { rows: [] }
-    let bad
+    let said = { rows: [], going: true, done: false, failed: false, to: null }
+    /** `asking`, `done`, `more` (not all read in) or `failed`. */
+    let now
     const tell = () =>
       quit.signal.aborted ||
       heard({
         ...said,
         rows: [...agents, ...said.rows],
-        ...(bad && { done: false, failed: true }),
+        going: said.going || now === 'asking',
+        done: said.done && now === 'done',
+        failed: said.failed || now === 'failed',
+        agents: now === 'failed',
       })
-    const look = () =>
+    const look = () => {
+      now = 'asking'
+      tell()
       ask('GET', `/api/said?q=${encodeURIComponent(typed)}`, undefined, quit.signal).then((got) => {
-        bad = !good(got)
-        agents = (got.body?.found ?? agents).map((row) => ({
+        const body = got.status === 200 ? got.body : null
+        agents = (body?.found ?? agents).map((row) => ({
           ...row,
           key: `${row.task}:${row.n}`,
           name: row.task,
           group: 'Said',
           looked: typed,
         }))
+        now = !body || /unread|busy/.test(body.why) ? 'failed' : body.behind > 0 ? 'more' : 'done'
         tell()
       })
+    }
     look()
-    const inner = search(typed, (now) => {
-      said = now
+    const inner = search(typed, (next) => {
+      said = next
       tell()
     })
-    return { more: () => inner.more(bad && look()), stop: () => quit.abort(inner.stop()) }
+    return {
+      more() {
+        if (now === 'failed' || now === 'more') look()
+        inner.more()
+      },
+      stop: () => quit.abort(inner.stop()),
+    }
   }
 }

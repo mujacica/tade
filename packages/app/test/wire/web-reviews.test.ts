@@ -18,6 +18,7 @@ const KEY = 's3cret-key-value-1234'
 let now: number
 let asked: string[]
 let fails: string | null
+let problem: string | null
 let detail: ReviewDetail & { account?: Account }
 let patch: Patch
 let settings: Record<string, unknown>
@@ -37,6 +38,7 @@ beforeEach(() => {
   now = 0
   asked = []
   fails = null
+  problem = null
   settings = { review: { merge: 'when green and approved' } }
   detail = {
     ref: { repo: 'acme/app', number: 412, host: 'github.com' },
@@ -107,6 +109,7 @@ const reads = () =>
       if (fails !== null) throw new Error(fails)
       if (tool === 'review_list') {
         return {
+          ...(problem === null ? {} : { problem }),
           data: [
             { ...detail, project: 'app' },
             { ...detail, project: null, title: 'elsewhere' },
@@ -141,6 +144,15 @@ describe('the list', () => {
     const got = await reads().reviews({ project: 'app' })
     expect(got.why).toContain('gh is not signed in')
     expect(got.why).not.toContain(KEY)
+  })
+
+  it('turns a problem beside data into why, never an empty good list', async () => {
+    problem = `gh is not signed in ${KEY}`
+    const got = await reads().reviews({ project: 'app' })
+    expect(got.why).toContain('gh is not signed in')
+    expect(got.why).not.toContain(KEY)
+    expect(got.reviews).toEqual([])
+    expect(JSON.stringify(got)).not.toContain(KEY)
   })
 })
 

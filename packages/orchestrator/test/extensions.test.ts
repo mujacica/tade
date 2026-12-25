@@ -150,6 +150,26 @@ describe('an agent an extension starts', () => {
     // What `prepare` wrote is in that tree and in nobody else's.
     expect(existsSync(join(apart.worktree, 'bumped.txt'))).toBe(true)
     expect(existsSync(join(repo.root, 'bumped.txt'))).toBe(false)
+
+    // Telling an agent that has stopped tells nobody, and says so.
+    expect(await window.tell?.('shop/fix-shop-1a', 'a second look found something')).toBe(false)
+    expect(await window.tell?.('shop/nobody', 'hello')).toBe(false)
+    // A question for the person's Inbox, asked twice under one id, is one item.
+    const question = {
+      id: 'done-gate:r1',
+      task: 'shop/fix-shop-1a',
+      question: 'the done-gate found 1 looks wrong',
+      options: ['Leave it'],
+    }
+    await window.ask?.(question)
+    await window.ask?.(question)
+    const asked = await tade.log.read({ types: ['question_asked'] })
+    expect(asked.filter((one) => one.detail.id === 'done-gate:r1')).toHaveLength(1)
+    expect(asked.find((one) => one.detail.id === 'done-gate:r1')?.detail).toMatchObject({
+      to: 'person',
+      by: 'tade',
+      options: ['Leave it'],
+    })
   }, 60_000)
 
   it('ships the built-in extensions and says which still need setup', async () => {
@@ -157,6 +177,7 @@ describe('an agent an extension starts', () => {
     expect(BUILTIN_EXTENSIONS.map((one) => one.name)).toEqual([
       'checks',
       'deps',
+      'done-gate',
       'jev',
       'models',
       'review',
@@ -174,6 +195,8 @@ describe('an agent an extension starts', () => {
     expect(host.list().map((one) => [one.name, one.state])).toEqual([
       ['checks', 'ready'],
       ['deps', 'ready'],
+      // Off until somebody turns it on: every run spends their plan.
+      ['done-gate', 'off'],
       ['jev', 'needs setup'],
       ['models', 'ready'],
       // No `gh` and no token in this environment: it says what to do and
@@ -211,6 +234,8 @@ describe('an agent an extension starts', () => {
     expect(Object.fromEntries(about)).toEqual({
       'deps.vulnerabilities': 'repository',
       'deps.updates': 'repository',
+      // It reads this machine's journal and work, and shoots it here.
+      'done-gate.finished': 'machine',
       // A judge reaches a model somewhere else, and reads this machine's agents.
       'jev.review': 'machine',
       'jev.circles': 'machine',

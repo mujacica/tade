@@ -264,7 +264,7 @@ export function placeSourceConformance(name: string, make: (world: PlaceWorld) =
     it('counts a badge by the Inbox’s rule, and says null where nothing was heard', () => {
       const [, ipax, , old] = make(threePlaces()).source.places()
       expect(ipax?.inbox).toBe(2)
-      expect(ipax?.inbox).toBe(inboxThere(true, ipax?.projects ?? []))
+      expect(ipax?.inbox).toBe(inboxThere(true, ipax?.projects ?? [], ipax?.asked ?? []))
       expect(old?.inbox).toBeNull()
     })
 

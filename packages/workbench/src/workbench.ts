@@ -78,6 +78,7 @@ import {
   type SetupEnded,
   type SinceSaid,
   type StartCondition,
+  type Stuck,
   signInChosen,
   signsInAs,
   sinceLastLook,
@@ -139,6 +140,7 @@ import {
   type WorkerModel,
   WorkerNotFoundError,
   WorkerRefusedError,
+  type WorkPage,
 } from '@tade/harnesses-core'
 import { git, readCommits } from '@tade/status'
 import type { Reporter } from '@tade/telemetry'
@@ -161,6 +163,7 @@ import { answerAgentTool } from './agent-tools.ts'
 import { type WorkSource, workCan, workOptions } from './agent-work.ts'
 import { recordAuthored } from './authored.ts'
 import { budgetOf, raiseBudget } from './box-budget.ts'
+import { raiseCalls } from './box-calls.ts'
 import {
   type BoxedAgents,
   type BoxedDoing,
@@ -193,6 +196,7 @@ import { finishedAlready } from './done-once.ts'
 import { chooseDriver, troubleSaid } from './driver-choice.ts'
 import { EventLog, type EventStore } from './events.ts'
 import { type FoundWork, fireAgentSchedule, makeFoundWork } from './found.ts'
+import { FRESH_READ_MS, freshWords, withinMs } from './fresh.ts'
 import {
   accountKey,
   adapterKey,
@@ -246,6 +250,7 @@ import {
   RECORD_FROM_BOX_TOOL,
 } from './shown-from-box.ts'
 import { continueRun as continueAgent } from './sleep.ts'
+import { Stucks } from './stucks.ts'
 import { balanceAccounts, type RunningAgent, swappedHere } from './swaps.ts'
 import { DiskSweeper, type Swept } from './sweep.ts'
 import {
@@ -547,6 +552,8 @@ export class Workbench {
   private stopRemembering: Unsubscribe | null = null
   /** Which agents are in a `tade_wait` (`open-waits.ts`), kept from `rememberWaits` on. */
   private readonly openWaits = new OpenWaits()
+  /** Where each task's agent stands against Tade's caps and its own conversation (`stucks.ts`). */
+  private readonly stuckFacts = new Stucks()
   private readonly bumps: TaskBumps
   private readonly stopBumpWakes: Unsubscribe | null
   private readonly stoppingAgents = new Set<string>()
@@ -619,6 +626,8 @@ export class Workbench {
   private readonly stoppingBoxes = new Set<string>()
   /** Each boxed task's last bringing back, which the next waits for (`bringBack`): one a task. */
   private readonly bringing = new Map<string, Promise<void>>()
+  /** Each boxed task's last word on why its work was not brought back, said once until it changes (`bringingBack`). */
+  private readonly leftSaid = new Map<string, string>()
   /** Each account being removed, which a second removal joins (`removeAccount`): one an account. */
   private readonly removingAccounts = new Map<string, Promise<void>>()
   /** This machine's labels, once a task needed one (`needsUnmet`). */
@@ -971,6 +980,14 @@ export class Workbench {
           type: 'warning',
           detail: {
             message: `which agents are waiting (tade_wait) was not read back, so one that waits reads waiting for you until it is woken: ${err instanceof Error ? err.message : String(err)}`,
+          },
+        }),
+      )
+      await workbench.rememberStucks().catch((err: unknown) =>
+        log.append({
+          type: 'warning',
+          detail: {
+            message: `which agents are stopped at a cap or cannot resume was not read back, so status says neither until one happens again: ${err instanceof Error ? err.message : String(err)}`,
           },
         }),
       )
@@ -1506,6 +1523,24 @@ export class Workbench {
    */
   async rememberWaits(): Promise<void> {
     await this.openWaits.open(this.log)
+  }
+
+  /**
+   * Read back where each agent stands against Tade's caps and its own conversation, and keep each
+   * line written from now on (`stucks.ts`): what `stucks` answers the look with.
+   */
+  async rememberStucks(): Promise<void> {
+    await this.stuckFacts.open(this.log)
+  }
+
+  /** Every task whose agent cannot get on though its lane looks fine, and why (`stuckFrom`). */
+  stucks(): ReadonlyMap<string, string> {
+    return this.stuckFacts.reasons()
+  }
+
+  /** Where one task's agent stands: fine, held to a cap, or a conversation that will not resume. */
+  stuckOf(task: string): Stuck {
+    return this.stuckFacts.of(task)
   }
 
   /** What a task's agent said it waits for with `tade_wait`, still open; undefined for nothing. */
@@ -2694,6 +2729,80 @@ export class Workbench {
   }
 
   /**
+   * "Start fresh": a task's agent started again in a new conversation, on the same task, branch
+   * and work, for a saved conversation that cannot be resumed (`stuckFrom`). Its agent is stopped,
+   * its old conversation set aside whole by its harness (`setAside`, never deleted; a server's box
+   * keeps it in the box, which a stop takes, so there it is the stop), and it is started told why,
+   * what the task is for, what is committed on its branch and the last words the old one can still
+   * give (`freshWords`). `fresh` on the journal says what was done and who asked (`by`); throws
+   * why not, with nothing started.
+   */
+  async startFresh(
+    req: { task: string; cwd: string; why: string; by: string; pastLimit?: boolean },
+    how: 'started' | 'offered' = 'offered',
+  ): Promise<LaneRecord & { over?: PastLimit }> {
+    const file = await readTaskFile(this.home, req.task)
+    if (file === null) throw new Error(`there is no task ${req.task}`)
+    // Its last words, read before anything is set aside: after, there is nothing to read. One that
+    // could not be read is said in the brief as nothing read back, and here, why.
+    const items = await withinMs(
+      this.agentHistory(req.task, { limit: 40 }).then((page) => page.items),
+      FRESH_READ_MS,
+    ).catch(async (err: unknown) => {
+      await this.log.append({
+        type: 'warning',
+        task: req.task,
+        detail: {
+          message: `its last words could not be read for its fresh start: ${err instanceof Error ? err.message : String(err)}`,
+        },
+      })
+      return []
+    })
+    await this.stopAgent(req.task)
+    let kept: string | null = null
+    if (!this.boxed) {
+      const adapter = this.adapterFor(await this.harnessOf(req.task))
+      if (!adapter.setAside)
+        throw new Error(`${req.task}'s harness cannot start it over without its conversation`)
+      kept = await adapter.setAside(req.task as TaskId)
+    }
+    const prompt = await freshWords({
+      intent: file.intent_spoken,
+      why: req.why,
+      cwd: req.cwd,
+      base: file.base,
+      items,
+    })
+    const lane = await this.startAgent({
+      task: req.task as TaskId,
+      cwd: req.cwd,
+      prompt,
+      ...(req.pastLimit ? { pastLimit: true } : {}),
+    })
+    await this.log.append({
+      type: 'conversation_unresumable',
+      task: req.task,
+      detail: { fresh: how, why: req.why, by: req.by, ...(kept ? { kept } : {}) },
+    })
+    return lane
+  }
+
+  /**
+   * A person letting a task's agent make `RAISE_CALLS` more model calls past the give-up cap,
+   * handed to its running box and kept in its task file (`box-calls.ts`), and written down with
+   * who asked (`calls_raised`). Throws why not.
+   */
+  async raiseCalls(task: string, by: string): Promise<{ calls: number; running: boolean }> {
+    const raised = await raiseCalls(this.home, this.boxed, task)
+    await this.log.append({
+      type: 'calls_raised',
+      task,
+      detail: { calls: raised.calls, by, running: raised.running },
+    })
+    return raised
+  }
+
+  /**
    * Why no agent can start here now, where none can: a server's boxes with no
    * node linked to make them on (`BoxedAgents.nowhere`). Null on a machine
    * whose agents run in its own lanes.
@@ -2984,7 +3093,9 @@ export class Workbench {
     // the boxes asks what it is told once the box is made and before its
     // harness is launched, so this is the one moment between the two.
     const { setup } = repo ? await boxSetup(this.config, project, req.cwd) : {}
-    const needs = needsOf((await readTaskFile(this.home, req.task))?.needs)
+    const file = await readTaskFile(this.home, req.task)
+    const needs = needsOf(file?.needs)
+    const calls = file?.calls
     const where = await boxed.start({
       task: req.task,
       harness,
@@ -3002,6 +3113,8 @@ export class Workbench {
       budgetUsd: taskBudgetUsd({ kind, budget }),
       // And how long it may work, by its kind (design §12.6).
       capMinutes: GIVE_UP.minutes[kind ?? 'change'],
+      // And how many calls, where a person raised it past the give-up cap (`raiseCalls`).
+      ...(calls !== undefined ? { calls } : {}),
     })
     const at = Date.now()
     this.inBoxes.set(req.task, boxedHandle(req.task, where.lane, harness, at))
@@ -3111,8 +3224,16 @@ export class Workbench {
     } catch (cause) {
       why = `${task}'s work in its box was not brought back: ${cause instanceof Error ? cause.message : String(cause)}`
     }
+    // Said once, not after every turn it stays so — nine identical lines in two
+    // minutes for one stuck task — and again once it was brought back between.
+    if (!why) {
+      this.leftSaid.delete(task)
+      return
+    }
+    if (this.leftSaid.get(task) === why) return
     // A journal that will not take it is a rejection: reported where nobody awaits it (`watchProcess`).
-    if (why) await this.log.append({ type: 'warning', task, detail: { message: why } })
+    await this.log.append({ type: 'warning', task, detail: { message: why } })
+    this.leftSaid.set(task, why)
   }
 
   /** `bringBack`'s fetch: null where it was brought back or there is nothing to bring, and otherwise why not. */
@@ -3160,7 +3281,17 @@ export class Workbench {
    * `fetchFromBox`'s fetch of the task's branch from `from` — the box's own
    * `.git`, or a bundle carried from a node on another machine — into the
    * task's worktree where the branch is checked out there, or the repository's
-   * branch, only ever as a fast-forward.
+   * branch, as a fast-forward, or where it is not one, only where nothing would
+   * be lost by it (`ownCommit`).
+   *
+   * **An agent may move its branch onto other work** — `git reset --keep` onto
+   * a review's branch it was told to build on — and then what its box has is
+   * no fast-forward of the branch Tade made at the task's base, which nothing
+   * but that base is on. Only fast-forwarding refused every turn's work, and
+   * the box went with it still inside (TADE-1W). So the branch here follows
+   * the box's wherever every commit on it is on another branch, tag or remote
+   * as well: nothing is lost by it. A commit on it nowhere else is never
+   * dropped, and that is said.
    */
   private async fetchInto(
     repo: string,
@@ -3168,26 +3299,64 @@ export class Workbench {
     from: string,
     left: (why: string) => string,
   ): Promise<string | null> {
-    const fetch = ['fetch', '--quiet', '--no-tags', '--no-recurse-submodules']
     const said = (ran: { stderr: string }) => ran.stderr.trim().split('\n').slice(-2).join(' ')
     const at = await checkedOutAt(repo, branch)
     if (at === 'main')
       return left(
         `${branch} is checked out in ${repo} itself, which Tade does not change under anybody: check out another branch there, and it is brought back after its next turn`,
       )
-    if (at) {
-      // The task's own worktree holds the branch: moved forward there, so its files follow.
-      const fetched = await git(at, [...fetch, from, `refs/heads/${branch}`], BRING_MS)
-      if (!fetched.ok) return left(said(fetched) || 'git could not fetch it')
-      const moved = await git(at, ['merge', '--ff-only', '--quiet', 'FETCH_HEAD'], BRING_MS)
-      return moved.ok ? null : left(said(moved) || 'it is not a fast-forward of what is there')
-    }
+    const ref = `refs/heads/${branch}`
+    const where = at ?? repo
+    // What the box's branch is at, then its commits fetched in without naming anything after them.
+    const listed = await git(where, ['ls-remote', '--', from, ref], BRING_MS)
+    if (!listed.ok) return left(said(listed) || 'git could not read it')
+    const tip = listed.stdout.trim().split(/\s/)[0] ?? ''
+    // Its agent deleted or renamed it: whatever it did is still in its box, and that is said.
+    if (!tip) return left(`its box has no branch ${branch}`)
     const fetched = await git(
-      repo,
-      [...fetch, '--no-write-fetch-head', from, `refs/heads/${branch}:refs/heads/${branch}`],
+      where,
+      [
+        'fetch',
+        '--quiet',
+        '--no-tags',
+        '--no-recurse-submodules',
+        '--no-write-fetch-head',
+        '--',
+        from,
+        ref,
+      ],
       BRING_MS,
     )
-    return fetched.ok ? null : left(said(fetched) || 'git could not fetch it')
+    if (!fetched.ok) return left(said(fetched) || 'git could not fetch it')
+    const here = await git(where, ['rev-parse', '--verify', '-q', `${ref}^{commit}`])
+    const was = here.ok ? here.stdout.trim() : null
+    if (was === tip) return null
+    const forward = was ? (await git(where, ['merge-base', '--is-ancestor', was, tip])).ok : true
+    if (!forward) {
+      const own = await ownCommit(where, branch)
+      if (own)
+        return left(
+          `what its box has is not a fast-forward of ${branch} here, which has ${own.slice(0, 9)} and no other branch does, so it is left as it is`,
+        )
+    }
+    if (at) {
+      // The task's own worktree holds the branch: moved there, so its files follow, and what is
+      // uncommitted there is kept or the move refused (`--keep`).
+      const moved = forward
+        ? await git(at, ['merge', '--ff-only', '--quiet', tip], BRING_MS)
+        : await git(at, ['reset', '--quiet', '--keep', tip], BRING_MS)
+      return moved.ok ? null : left(said(moved) || `${at} could not be moved to it`)
+    }
+    // Only from what it was a moment ago: anything that moved it since wins, and that is said.
+    const moved = await git(repo, [
+      'update-ref',
+      '-m',
+      'tade: brought back from its box',
+      ref,
+      tip,
+      was ?? '',
+    ])
+    return moved.ok ? null : left(said(moved) || `${branch} could not be moved to it`)
   }
 
   /**
@@ -3550,6 +3719,23 @@ export class Workbench {
       everyMs: adapter.capabilities.work.everyMs,
       can: workCan(adapter),
     }
+  }
+
+  /**
+   * One page of a boxed agent's own work, read where its record is — on the
+   * node beside its box (`BoxedAgents.work`) — or null for a task whose agent
+   * is not in a box this workbench started, whose record is here. Throws, in
+   * words, where its node cannot be asked: never an empty page, which would
+   * read as an agent that said nothing.
+   */
+  async boxedWork(
+    task: string,
+    ask: { record: string | null; before: number | null; after: number | null; limit: number },
+  ): Promise<WorkPage | null> {
+    if (!this.inBoxes.has(task)) return null
+    const work = this.boxed?.work
+    if (!work) throw new Error(`${task}'s agent is in a box, and nothing here reads its work there`)
+    return JSON.parse(await work.call(this.boxed, task, ask)) as WorkPage
   }
 
   /**
@@ -3996,17 +4182,20 @@ export class Workbench {
    * the turn. Failing that — an agent adopted from a window that has since
    * closed, whose extension has nowhere to reconnect yet — type it at the
    * terminal, which is what you would do yourself.
+   *
+   * `now`: read now rather than at the turn's next boundary — its turn is
+   * stopped and the words start the next one, where its harness can do that.
    */
-  async steerAgent(task: string, message: string): Promise<void> {
+  async steerAgent(task: string, message: string, opts: { now?: boolean } = {}): Promise<void> {
     if (this.boxed) {
       // Through the node holding its box, whose supervision says it into its turn.
       if (!this.boxed.steer) throw new Error(`steering ${task}'s agent in its box ${NOT_FROM_HERE}`)
-      return this.boxed.steer(task, message)
+      return this.boxed.steer(task, message, opts.now ? { now: true } : {})
     }
     const lane = `${task}/agent` as LaneId
     if (!this.registry.get(lane)?.alive) throw new Error(`no agent running on ${task}`)
     try {
-      await this.workers.steer(lane as RunId, message)
+      await this.workers.steer(lane as RunId, message, opts.now ? { now: true } : {})
     } catch (err) {
       // Words its harness would not type are not typed past it either.
       if (err instanceof WorkerRefusedError) throw err
@@ -4974,6 +5163,7 @@ export class Workbench {
     await step(() => this.scratches.close())
     await step(() => this.sweeper.close())
     this.stopRemembering?.()
+    this.stuckFacts.close()
     this.openWaits.close()
     await step(() => this.log.close())
     await step(() => this.lock.release())
@@ -5002,6 +5192,29 @@ export type { LaneId, LaneRecord, SpawnRequest }
  */
 /** How long bringing a boxed agent's work back may take: a fetch on one machine. */
 const BRING_MS = 120_000
+
+/**
+ * A commit on `branch` that no other branch, tag or remote of the repository has:
+ * what moving it anywhere but forward would lose. Null where it has none.
+ * Where git could not say, its tip, which is kept as if it were one.
+ */
+async function ownCommit(where: string, branch: string): Promise<string | null> {
+  const ref = `refs/heads/${branch}`
+  const listed = await git(where, [
+    'rev-list',
+    '-n',
+    '1',
+    ref,
+    '--not',
+    // Read against `refs/heads/` by `--branches`, so the branch's name and not its ref.
+    `--exclude=${branch}`,
+    '--branches',
+    '--tags',
+    '--remotes',
+  ])
+  if (!listed.ok) return (await git(where, ['rev-parse', ref])).stdout.trim() || ref
+  return listed.stdout.trim() || null
+}
 
 /**
  * Where a branch is checked out in a repository: `main` for its own working

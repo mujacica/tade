@@ -166,6 +166,7 @@ const DEEP_MS = 300
 export function lookedSaid(far) {
   if (far === null) return ''
   const to = far.to === null ? '' : ` Back to ${dateSaid(far.to)}.`
+  if (far.agents) return 'What agents said could not be read just now.'
   if (far.failed) return `The conversation could not be read further back.${to}`
   if (far.done) return 'That is the whole conversation.'
   return `${far.going ? 'Looking through the conversation…' : 'There is more of the conversation.'}${to}`

@@ -1,4 +1,4 @@
-import { pastedText } from '../input.ts'
+import { pastedText } from '@tade/input'
 import type { Panel } from '../panels.ts'
 
 // What a press does to a panel, and the two answers every panel gives.

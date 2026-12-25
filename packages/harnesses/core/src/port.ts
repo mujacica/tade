@@ -480,9 +480,15 @@ export const WorkerCommand = z.discriminatedUnion('type', [
   }),
   /**
    * Deliver into the running turn. `id` asks for a `received`, then a
-   * `delivered`, from a side that says it gives them.
+   * `delivered`, from a side that says it gives them. `now`: stop the turn
+   * and say it at once, rather than at the turn's next boundary.
    */
-  z.object({ type: z.literal('steer'), message: z.string(), id: z.string().optional() }),
+  z.object({
+    type: z.literal('steer'),
+    message: z.string(),
+    id: z.string().optional(),
+    now: z.boolean().optional(),
+  }),
   /** Deliver once the current turn finishes; `id` as for `steer`. */
   z.object({ type: z.literal('queue'), message: z.string(), id: z.string().optional() }),
   z.object({ type: z.literal('abort') }),
@@ -1125,6 +1131,14 @@ export interface WorkerAdapter {
    */
   forgetRecord(task: TaskId, how?: { archive: boolean }): Promise<boolean>
   /**
+   * Set a task's saved conversation aside so its next start opens a new one: kept whole beside
+   * the others, readable and never deleted, under a name of its own (what it answers), while the
+   * task keeps its branch and work. What "Start fresh" is, for a conversation that cannot be
+   * resumed. Null where there was none to set aside. Absent where the harness keeps its own
+   * conversations and cannot start a task over without them.
+   */
+  setAside?(task: TaskId): Promise<string | null>
+  /**
    * Every conversation of a removed task this harness keeps archived, for the
    * disk sweep to let go of by age and size. Absent where it archives none.
    */
@@ -1174,8 +1188,12 @@ export interface WorkerAdapter {
     images?: readonly WorkerImage[],
     opts?: { whenBusy?: 'steer' | 'queue' },
   ): Promise<void>
-  /** Deliver a message into the current turn. */
-  steer(run: RunId, message: string): Promise<void>
+  /**
+   * Deliver a message into the current turn. `now`: stop the turn and say it
+   * at once, so it is read now rather than at the turn's next boundary — a
+   * harness that cannot steer past a boundary takes it as a plain steer.
+   */
+  steer(run: RunId, message: string, opts?: { now?: boolean }): Promise<void>
   /** Deliver a message after the current turn finishes. */
   queue(run: RunId, message: string): Promise<void>
   /**

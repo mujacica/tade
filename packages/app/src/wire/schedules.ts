@@ -355,6 +355,8 @@ export class Schedules implements Subject {
     by: string,
     said = '',
   ): Promise<string> {
+    // Whether it can look is asked again, so what is said about it is true now.
+    await this.wire.opts.extensions?.askReady(watch.split('.')[0])
     const offer = this.wire.opts.extensions?.watches().find((one) => one.id === watch)
     if (!offer) throw new Error(`there is no watch called ${watch}`)
     const already = this.watching(watch, project)
@@ -835,6 +837,7 @@ export class Schedules implements Subject {
     let waits = ''
     if (req.watch !== undefined) {
       const host = this.wire.opts.extensions
+      await host?.askReady(req.watch.split('.')[0])
       const offer = host?.watches().find((one) => one.id === req.watch)
       const refused = host
         ? host.watchProblem(req.watch, req.input ?? {})

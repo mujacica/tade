@@ -1,10 +1,10 @@
 import { mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { stripTerminalSequences } from '@earendil-works/pi-tui'
+import { offsetOf, placeOf } from '@tade/input'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { colourWith } from '../src/highlight.ts'
-import { offsetOf, placeOf } from '../src/input.ts'
 import { COLOUR, contrast, PLAIN, READABLE, type Rgb, skinFor } from '../src/skin.ts'
 import {
   caretAt,

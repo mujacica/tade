@@ -138,8 +138,11 @@ describe('the window, starting and ending agents', () => {
     terminal.written = ''
     terminal.press(`\x1b[<2;${task.col + 2};${task.row + 1}M`)
     terminal.press(`\x1b[<2;${task.col + 2};${task.row + 1}m`)
-    await until('the menu', () => terminal.written.includes('Remove agent'))
-    expect(terminal.written).toContain('Copy branch name')
+    // Its last entries (Remove agent) are under a scroll on a terminal this short:
+    // the menu scrolls, and never cuts what it lists.
+    await until('the menu', () => terminal.written.includes('Copy branch name'))
+    expect(terminal.written).toContain('Copy link')
+    expect(terminal.written).toContain('Share its changes')
   })
 
   // Through the window's clipboard like every other copy, so a suite never
@@ -178,6 +181,31 @@ describe('the window, starting and ending agents', () => {
     expect(done).toMatchObject({ task: 'app/refunds', detail: { by: 'you' } })
     await until('finished on screen', () =>
       screenOf(terminal.written).some((row) => row.includes('✓ refunds')),
+    )
+  })
+
+  it('starts an agent fresh from its menu, as a person asked, and says so', async () => {
+    // The workbench's own `startFresh` is held by `start-fresh.test.ts`; this is the press.
+    const asked: Parameters<Workbench['startFresh']>[0][] = []
+    client.startFresh = async (req) => {
+      asked.push(req)
+      return {} as Awaited<ReturnType<Workbench['startFresh']>>
+    }
+    await start()
+    await until('the first frame', () => terminal.written.includes('refunds'))
+    const task = find(' refunds')
+    terminal.press(`\x1b[<2;${task.col + 2};${task.row + 1}M`)
+    terminal.press(`\x1b[<2;${task.col + 2};${task.row + 1}m`)
+    await until('the menu', () => terminal.written.includes('Start fresh'))
+    // No server's box holds it here, so there is no cap to raise, and the menu says why.
+    expect(terminal.written).toContain('no cap here')
+    const item = find('Start fresh')
+    click(item.col + 1, item.row)
+    await until('it asked', () => asked.length === 1)
+    expect(asked[0]).toMatchObject({ task: 'app/refunds', by: 'you', pastLimit: true })
+    expect(asked[0]?.cwd).toContain('refunds')
+    await until('it said so', () =>
+      screenOf(terminal.written).some((row) => row.includes('fresh conversation')),
     )
   })
 

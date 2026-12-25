@@ -47,6 +47,25 @@ export interface MachineDetail {
   machines?: readonly MachineLabelled[]
   /** Why it did not say its machines, where it was asked and would not. */
   machinesSaid?: string
+  /**
+   * The questions put with `tade_ask` waiting on the person there, as its own
+   * Tade's Inbox fold has them (`glance`'s `asked`), oldest first. Absent
+   * where it has not said (an older server, no glance yet), which is not *none*.
+   */
+  asked?: readonly AskedThere[]
+}
+
+/** One question waiting on the person on another machine: answered there by its id. */
+export interface AskedThere {
+  id: string
+  question: string
+  options: readonly string[]
+  recommended: number | null
+  project: string
+  /** Its task's id there, or null for one about nobody's task. */
+  task: string | null
+  /** When it began waiting, in this machine's clock; null where that machine did not say. */
+  since: number | null
 }
 
 /** A machine's schedules, as it last sent them; none before it did. */

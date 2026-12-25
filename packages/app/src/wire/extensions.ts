@@ -32,11 +32,12 @@ import {
 import { extensionsScrollable } from '../panels/extensions/view.ts'
 import type { Skin } from '../skin.ts'
 import { sinceOf } from '../spend.ts'
-import { fromThinker, ran, said } from '../transcript.ts'
+import { fromThinker, problem, ran, said, tadeDid } from '../transcript.ts'
 import { type WindowWrite, writeApplied, writeRecorded } from './config-written.ts'
 import {
   type Actions,
   configPathOf,
+  notify,
   type Subject,
   type Submits,
   tilde,
@@ -91,6 +92,11 @@ export interface ExtensionsDeps {
   reveal(path: string, folder: boolean): Promise<void>
   /** Installing something an extension needs, in a terminal you can watch. */
   watchCommand(kind: 'install', line: string): Promise<void>
+  /** The same, and how it ended, read off what the terminal printed (`Machine.runWatched`). */
+  runWatched(
+    name: string,
+    line: string,
+  ): Promise<{ ended: 'ok' | 'failed' | 'closed' | 'waited' | 'none'; lines: string[] }>
   /**
    * The watches, which are schedules: which way a press turns one, what it
    * takes and what is watching are theirs to say — this page
@@ -99,6 +105,8 @@ export interface ExtensionsDeps {
   watches: Pick<Schedules, 'toggleWatch' | 'watching'>
   /** A line as a voice would say it, for an answer that had no said form of its own. */
   spoken(text: string): string
+  /** Tell the orchestrator, with the next thing somebody says. */
+  news?(said: string): void
 }
 
 /** An extension's page as the window is holding it: what it said, and what it declared. */
@@ -309,6 +317,9 @@ export class Extensions implements Subject {
 
   /** The Extensions page is opening: read what is on it again, from the top. */
   async reread(): Promise<void> {
+    // Whether each is ready, asked again: a program installed since the window
+    // opened — by hand, or by its install button — is a setup no longer missing.
+    await this.wire.opts.extensions?.askReady()
     this.harnessPieces = (await this.wire.opts.harnessExtensions?.().catch(() => [])) ?? []
     this.readServers()
     // What each one can be given is asked once, on the way in, rather than on
@@ -542,6 +553,13 @@ export class Extensions implements Subject {
           await this.deps.watchCommand('install', line)
           return
         }
+        // What an extension is missing, installed by the one command it
+        // declares, typed in a terminal in front of you; then how it ended,
+        // and whether it is ready now, asked of it again.
+        case 'fix':
+          this.wire.put({ ...this.wire.state, panel: null })
+          await this.installFor(name)
+          return
         // The door of a server whose only sign-in is a browser flow: the
         // browser is opened at the authorization address, and the callback
         // finishes the sign-in while this waits. The config it wrote is taken
@@ -602,6 +620,56 @@ export class Extensions implements Subject {
     } catch (err) {
       stay(why(err))
     }
+  }
+
+  /**
+   * Run an extension's install command where somebody can watch it, and say
+   * what came of it: how the command ended, and what the extension says about
+   * itself once asked again, in the conversation and the strip and told to
+   * the orchestrator — never by putting the page back over the terminal it ran
+   * in, minutes later. Its page reads the state it is in now when next opened.
+   */
+  async installFor(name: string): Promise<string | null> {
+    const host = this.wire.opts.extensions
+    const install = host?.list().find((one) => one.name === name)?.install
+    if (!host || !install) return null
+    const title = host.list().find((one) => one.name === name)?.title ?? name
+    const went = await this.deps.runWatched(`install ${name}`, install.command)
+    await host.askReady(name)
+    this.askAgain()
+    const now = host.list().find((one) => one.name === name)
+    const after =
+      now?.state === 'ready'
+        ? `${title} is ready.`
+        : now?.problem
+          ? `${title} still needs setting up: ${now.problem}`
+          : ''
+    const how =
+      went.ended === 'ok'
+        ? `${install.title} finished.`
+        : went.ended === 'failed'
+          ? `${install.title} failed${went.lines.length > 0 ? `: ${went.lines.join(' · ')}` : ''}. The whole of what it printed is in the install ${name} terminal.`
+          : went.ended === 'closed'
+            ? `${install.title} stopped: its terminal was closed before it finished.`
+            : went.ended === 'waited'
+              ? `${install.title} is still running in the install ${name} terminal.`
+              : null
+    if (how === null) return null
+    const said = `${how} ${after}`.trim()
+    const good = went.ended === 'ok' && now?.state === 'ready'
+    const transcript = this.wire.state.transcript
+    this.wire.put(
+      withTranscript(
+        this.wire.state,
+        good
+          ? tadeDid(transcript, said, this.wire.now())
+          : problem(transcript, said, this.wire.now()),
+      ),
+    )
+    notify(this.wire, said)
+    this.deps.news?.(said)
+    this.wire.draw()
+    return said
   }
 
   /**

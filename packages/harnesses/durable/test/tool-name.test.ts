@@ -27,6 +27,17 @@ describe('piToolName', () => {
     expect(piToolName('mcp__pi__mcp__pi__nothing', tools)).toBe('mcp__pi__nothing')
   })
 
+  it("resolves one offered server's prefix in front of another offered tool to that tool", () => {
+    // A model once called `mcp_unsampled_jev_review`: Tade's `jev_review` under the prefix of
+    // the brokered `unsampled` server whose tools it was also offered.
+    const tools = new Set(['jev_review', 'mcp_unsampled_meter_get', 'mcp_my_server_list'])
+    expect(piToolName('mcp__pi__mcp_unsampled_jev_review', tools)).toBe('jev_review')
+    expect(piToolName('mcp_my_server_jev_review', tools)).toBe('jev_review')
+    // Only a prefix some offered tool has: an unknown server's is left for Pi to refuse.
+    expect(piToolName('mcp_linear_jev_review', tools)).toBe('mcp_linear_jev_review')
+    expect(piToolName('mcp_unsampled_nothing', tools)).toBe('mcp_unsampled_nothing')
+  })
+
   it('never takes a name that is itself offered for a misspelling', () => {
     // A brokered server called `pi` names its tools `mcp_pi_<tool>`.
     expect(piToolName('mcp_pi_search', offered)).toBe('mcp_pi_search')

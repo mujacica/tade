@@ -34,7 +34,7 @@ import {
   withStatus,
 } from './draw.ts'
 import { Decision, gateExtension } from './gate.ts'
-import { healingExtension, statusFaults } from './heal.ts'
+import { healingExtension, statusFaults, toolNames } from './heal.ts'
 import { Inbox } from './inbox.ts'
 import { readLaunch } from './launch.ts'
 import { Link } from './link.ts'
@@ -135,6 +135,7 @@ function fromStore<T>(what: string, read: () => T, none: T): T {
 
 // What was said before, out of its store, so a lane opened again reads as it did, under the banner.
 const history = fromStore('its conversation back', () => replayInStore(launch.store, 400), [])
+term.remember(history.flatMap((line) => (line.type === 'sent' ? [line.text] : [])))
 term.screen = withBanner(replayed(term.screen, history), {
   harness: BANNER_SAYS,
   task: process.env[WORKER_ENV.task] || null,
@@ -289,7 +290,8 @@ const inbox = new Inbox(
 function obey(command: WorkerCommand): void {
   switch (command.type) {
     case 'steer':
-      inbox.say(command.message, 'steer', command.id)
+      if (command.now) inbox.now(command.message, command.id)
+      else inbox.say(command.message, 'steer', command.id)
       return
     case 'queue':
       inbox.say(command.message, 'followUp', command.id)
@@ -379,6 +381,7 @@ function heard(call: WatchCall<unknown>): void {
   const view = call.value as { docs: Readonly<Record<string, unknown>> }
   const step = watcher.step(call.value as never)
   for (const text of step.sent) show({ kind: 'you', text })
+  term.remember(step.sent)
   for (const said of step.said) say(said)
   // Whether what Tade said is in the conversation now: told as it lands.
   void inbox.look()
@@ -507,6 +510,11 @@ term.listen({
     link?.send({ type: 'typed_in_lane', run: RUN, at: Date.now(), words: text })
     inbox.say(text, 'steer')
   },
+  now(text) {
+    show({ kind: 'typed', text })
+    link?.send({ type: 'typed_in_lane', run: RUN, at: Date.now(), words: text })
+    inbox.now(text)
+  },
   stop() {
     void root?.abort(context).catch((err: Error) => trouble('could not stop the turn', err))
   },
@@ -516,7 +524,9 @@ async function open(): Promise<void> {
   const cwd = process.cwd()
   const registry = createRegistry()
   registry.install(createCodingTools({ images: await pictureProcessor() }))
-  registry.install(healingExtension({ cwd, processor: ownProcessor }))
+  registry.install(
+    healingExtension({ cwd, processor: ownProcessor, tools: () => toolNames(registry) }),
+  )
   statusFaults(say)
   registry.install(promptExtension(promptParts(cwd, launch.skills)))
   registry.install(tadeExtension(tadeSpecs(listed(process.env[WORKER_ENV.tools])), door))

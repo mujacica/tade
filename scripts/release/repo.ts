@@ -175,6 +175,49 @@ export function liveTrouble(receipt: string, head: string): string | null {
 }
 
 /**
+ * What uncommitted changes in the checkout mean for a release, out of
+ * `git status --porcelain=v1 --untracked-files=no`: `refuse` when one of the
+ * files the release itself writes (`writes`) has changes of somebody's, and
+ * `told` for the rest, which a release goes out beside.
+ *
+ * It used to refuse any of them, to keep a release commit from sweeping up
+ * somebody else's work — which in a checkout agents share meant a release
+ * could not be cut while any agent was mid-change, and 0.6.0 was cut by hand.
+ * The commit names its paths (`git commit --only -- CHANGELOG.md package.json`),
+ * so nothing else can go in with it, and what publishes is the tag's own tree
+ * packed again by the workflow. What still cannot be shared is the two files
+ * it overwrites: stamping a version over somebody's half-done package.json
+ * would commit their half. Pure, given the porcelain, so the refusal is tested.
+ */
+export function dirtyTrouble(
+  porcelain: string,
+  writes: readonly string[],
+): { refuse: string | null; told: string | null } {
+  const lines = porcelain.split('\n').filter((line) => line !== '')
+  const paths = (line: string): string[] =>
+    line
+      .slice(3)
+      .split(' -> ')
+      .map((path) => path.replace(/^"(.*)"$/, '$1'))
+  const mine = lines.filter((line) => paths(line).some((path) => writes.includes(path)))
+  const theirs = lines.filter((line) => !mine.includes(line))
+  const listed = (some: string[]): string => some.map((line) => `    ${line}`).join('\n')
+  return {
+    refuse:
+      mine.length === 0
+        ? null
+        : `${writes.join(' and ')} have changes that are not committed, and a release\n` +
+          '  writes over them and commits them:\n' +
+          listed(mine),
+    told:
+      theirs.length === 0
+        ? null
+        : 'left out of the release commit, which names its paths; the tarball staged here has\n' +
+          `  them, and the one published is packed again from the tag:\n${listed(theirs)}`,
+  }
+}
+
+/**
  * Where a green run of the cloud install test left its evidence (design
  * §10.3, §10.6): beside the live test's, in Tade's home, never the checkout.
  */

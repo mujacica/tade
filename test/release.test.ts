@@ -15,7 +15,13 @@ import { deskClient } from '../packages/server/src/desk.ts'
 import { assetFor, readAssets, WORKER_FILE } from '../packages/web/src/assets.ts'
 import { shellOf } from '../packages/web/src/installable.ts'
 import { changelogFor, NOTES_LIMIT, notesFor } from '../scripts/release/changelog.ts'
-import { LIVE_RUN, liveTrouble, manifests, PUBLISHED } from '../scripts/release/repo.ts'
+import {
+  dirtyTrouble,
+  LIVE_RUN,
+  liveTrouble,
+  manifests,
+  PUBLISHED,
+} from '../scripts/release/repo.ts'
 import { exportsFor, notShipped, rewrite, stage } from '../scripts/release/stage.ts'
 
 // What has to be true of the thing a stranger installs.
@@ -524,6 +530,31 @@ describe('the release workflow', () => {
     const named = [...runs.matchAll(/\bnode (scripts\/[\w/.-]+)/g)].map((match) => match[1] ?? '')
     expect(named.length).toBeGreaterThan(0)
     for (const script of named) expect(existsSync(join(ROOT, script)), script).toBe(true)
+  })
+})
+
+describe('a release in a checkout agents share', () => {
+  const writes = ['CHANGELOG.md', 'package.json']
+
+  it("goes out beside somebody else's uncommitted work, and says what it left out", () => {
+    // 0.6.0 had to be cut by hand: another agent had a file changed, and any
+    // change at all refused the release, though its commit names its paths.
+    const dirty = dirtyTrouble(' M packages/app/package.json\nM  packages/core/src/x.ts', writes)
+    expect(dirty.refuse).toBeNull()
+    expect(dirty.told).toContain('packages/app/package.json')
+    expect(dirty.told).toContain('packages/core/src/x.ts')
+  })
+
+  it('refuses when a file it writes over has changes of somebody else', () => {
+    const dirty = dirtyTrouble(' M package.json\n M packages/app/package.json', writes)
+    expect(dirty.refuse).toContain('package.json')
+    expect(dirty.refuse).not.toContain('packages/app')
+    expect(dirty.told).toContain('packages/app/package.json')
+    expect(dirtyTrouble('R  CHANGELOG.md -> OLD.md', writes).refuse).toContain('CHANGELOG.md')
+  })
+
+  it('says nothing about a clean checkout', () => {
+    expect(dirtyTrouble('', writes)).toEqual({ refuse: null, told: null })
   })
 })
 
