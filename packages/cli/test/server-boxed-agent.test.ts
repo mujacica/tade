@@ -464,7 +464,11 @@ describe.each(['none', 'gvisor'])('a boxed agent on the server, in a %s box', (p
     }
     expect(older).toBeNull()
     expect(new Set(over).size).toBe(over.length)
-    expect(over).toEqual(seen)
+    // The agent may still be writing (its answered call's last events), so the laptop's newest
+    // page can hold events written after `seen` was read: what `seen` held comes first, every
+    // one of it, and anything after is newer — as `all` is compared above.
+    expect(over.slice(0, seen.length)).toEqual(seen)
+    expect(over).toEqual([...over].sort((a, b) => a - b))
     // A task whose agent is not in a box here reads its record here: none from a node.
     expect(
       await tade.client.boxedWork(`${PROJECT}/not-boxed`, {
