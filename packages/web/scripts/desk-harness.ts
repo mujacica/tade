@@ -7,6 +7,7 @@ import {
   CUT_ALLOWED,
   cutFound,
   type Finding,
+  INSTALL,
   insetsAsVars,
   said,
 } from '../test/browser-plan.ts'
@@ -18,7 +19,6 @@ import { AXE, CUT, DUO_SHAPE } from './browser-snippets.ts'
 // bands, and what is measured of a page at each.
 
 export const SCRATCH = fileURLToPath(new URL('../../../node_modules/.cache/', import.meta.url))
-const PLAYWRIGHT = process.env.TADE_PLAYWRIGHT ?? 'playwright'
 export const shots = (() => {
   const at = process.argv.indexOf('--shots')
   return at === -1 ? null : (process.argv[at + 1] ?? null)
@@ -93,7 +93,9 @@ export interface Engine {
 /** A browser, or null with the reason written down where there is none here. */
 export async function engine(args: readonly string[] = []): Promise<Engine | null> {
   try {
-    const loaded = (await import(PLAYWRIGHT)) as {
+    const loaded = (await import(
+      process.env.TADE_PLAYWRIGHT ?? import.meta.resolve('playwright')
+    )) as {
       chromium: { launch(opts: object): Promise<Engine> }
     }
     const path = process.env.TADE_BROWSER
@@ -105,7 +107,8 @@ export async function engine(args: readonly string[] = []): Promise<Engine | nul
       ...(path === undefined ? {} : { executablePath: path }),
     })
   } catch (problem) {
-    findings.push({ check: 'desk', where: '—', verdict: 'unrun', said: said(problem) })
+    const why = `${said(problem)}\nFrom packages/web, run: ${INSTALL}`
+    findings.push({ check: 'desk', where: '—', verdict: 'unrun', said: why })
     return null
   }
 }
@@ -181,9 +184,9 @@ export async function uncut(page: Page, where: string): Promise<void> {
 }
 
 /**
- * `axe-core`'s own source, to run inside the page, or why there is none. It is
- * not in this repository's lockfile, as Playwright is not: `TADE_AXE` is where
- * it is, or it is found beside Playwright's own install line (`INSTALL`).
+ * `axe-core`'s own source, to run inside the page, or why there is none. It
+ * resolves from @tade/web's pinned dev dependencies; `TADE_AXE` overrides that
+ * resolution, and any other version is refused with the install line (`INSTALL`).
  */
 const axe = (async (): Promise<{ source: string } | { why: string }> => {
   const own = process.env.TADE_AXE

@@ -42,8 +42,9 @@ import {
 // Like every browser check here it is run by hand, never in CI, and says
 // `unrun` with the reason where there is no browser:
 //
-//   TADE_PLAYWRIGHT=/path/to/node_modules/playwright/index.mjs \
-//   TADE_BROWSER=/path/to/chrome node packages/web/scripts/browser-desk.ts --shots DIR
+//   cd packages/web && pnpm exec playwright install chromium
+//   node scripts/browser-desk.ts --shots DIR
+// TADE_PLAYWRIGHT and TADE_BROWSER override the package and browser used.
 
 const LOOKS = [
   { name: 'you', path: '/' },

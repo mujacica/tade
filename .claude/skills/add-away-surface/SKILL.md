@@ -1065,9 +1065,10 @@ phone, naming the machine; pressing the same button again does it too, for a key
 the other half and need a real browser:
 
 ```
-pnpm add -D -w playwright@1.64.1 axe-core@4.14.0 && pnpm exec playwright install chromium
-node packages/web/scripts/browser-desk.ts --shots /tmp/desk
-node packages/web/scripts/browser-desk-door.ts   # pairing, this Mac and a phone at .local, old addresses, no connection
+cd packages/web
+pnpm install && pnpm exec playwright install chromium
+node scripts/browser-desk.ts --shots /tmp/desk
+node scripts/browser-desk-door.ts   # pairing, this Mac and a phone at .local, old addresses, no connection
 ```
 
 **A passkey on a certificate the browser does not trust, as real browsers did it (17 Dec).** Only
@@ -1080,19 +1081,19 @@ browser's own, never a cancel, and points at /ca only at a `.local` name. The do
 `studio.local` through a CONNECT proxy (`homeNetwork`), so a socket's peer is loopback as a Mac's is.
 
 Eight of them, one per group of screens, over `desk-harness.ts`. Never in a shared checkout: from a
-clone. `TADE_AXE` names an axe-core that is elsewhere.
+clone. `TADE_PLAYWRIGHT` and `TADE_AXE` name copies elsewhere.
 
-**The versions are exact** (`AXE_CORE`, `PLAYWRIGHT_AT` in `test/browser-plan.ts`): neither is in the
-lockfile, so the install would decide the verdict — axe-core 4.14.0 turned one unchanged run into 93
-failures — and under any other axe-core the script refuses with the pinned install line and exits 2.
-Moving the pin is a deliberate act: change it there and here, and run the harness under the new one.
+**The versions are exact** (`AXE_CORE`, `PLAYWRIGHT_AT` in `test/browser-plan.ts` and `@tade/web`'s
+dev dependencies, held together by `test/browser.test.ts`): an unpinned install would decide the
+verdict — axe-core 4.14.0 turned one unchanged run into 93 failures — and under any other axe-core
+the script refuses with the pinned install line and exits 2. Moving a pin is a deliberate act:
+change it in both places and run the harness under the new one.
 
 Each draws its screens at eight sizes (the Duo's among them), light and dark, and checks that nothing
 is cut or off the side, that a finger can hit every control, that nothing is under a camera band, and axe.
-**Neither is in the lockfile**, because
-Playwright's install pulls hundreds of megabytes of browser onto every machine, and this repository
-holds the line that `pnpm install` runs two scripts and installs nothing else. **With no browser it
-reports `unrun` with the reason and exits 2** — never a pass. That property is what
+Both are dev dependencies of `@tade/web` only, so neither ships in what Away serves. Chromium is a
+separate install, with the command above. **With no browser it reports `unrun` with the reason and
+the install command, and exits 2** — never a pass. That property is what
 `test/browser.test.ts` holds, offline, and it is the one that matters: an a11y harness that silently
 found nothing and went green is worse than none.
 
