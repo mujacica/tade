@@ -85,7 +85,11 @@ export class Links implements Subject {
     }
     this.offered = { share, there: got.there }
     const title = `Share with somebody on ${got.there.server}`
-    this.wire.put({ ...this.wire.state, panel: menuPanel({ kind: 'share-with', share }, title) })
+    // Opened in place of the panel Share was pressed on — the file viewer —
+    // which it puts back however it closes, where it was.
+    const back = this.wire.state.panel ?? undefined
+    const menu = { ...menuPanel({ kind: 'share-with', share }, title), back }
+    this.wire.put({ ...this.wire.state, panel: menu })
     this.wire.draw()
   }
 

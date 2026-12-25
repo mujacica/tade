@@ -5,6 +5,8 @@ import { ConfigSchema, type TadeEvent, taskDocumentsDir } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import { type AppState, initialState } from '../../src/model.ts'
 import { filePanel } from '../../src/panels/file/state.ts'
+import { type Panel, panelDismiss, panelKey } from '../../src/panels.ts'
+import { Router } from '../../src/wire/actions.ts'
 import type { Wiring } from '../../src/wire/context.ts'
 import { Files } from '../../src/wire/files.ts'
 import { Links } from '../../src/wire/links.ts'
@@ -93,8 +95,14 @@ async function world(server: string | null = null) {
     path,
     notice: () => state.notice,
     panel: () => state.panel,
+    put: (panel: Panel) => {
+      state = { ...state, panel }
+    },
   }
 }
+
+/** The wiring a `Links` was made over, for a `Router` to share it. */
+const wireOf = (links: Links): Wiring => (links as unknown as { wire: Wiring }).wire
 
 describe('Share on a task’s document in the window', () => {
   it('makes a link to that document and copies it, in one press', async () => {
@@ -160,6 +168,23 @@ describe('Share with somebody on the linked Tade Server, in the window', () => {
       label: 'Ana',
       off: 'has it until 2026-12-31',
     })
+  })
+
+  it('puts the file viewer back where it was once the menu closes, by a pick, Esc or a click behind', async () => {
+    for (const how of ['pick', 'escape', 'behind'] as const) {
+      const { files, links, path, panel, put } = await world('ipax')
+      const viewer = { ...filePanel(path, null, true), scroll: 7 }
+      put(viewer)
+      await files.submits().file?.(viewer, 'share')
+      const open = panel()
+      if (open?.kind !== 'menu') throw new Error('no menu of the server’s people')
+      const router = new Router(wireOf(links), { subjects: () => [links, files] } as never)
+      const items = links.menus()['share-with']?.items(open.subject as never) ?? []
+      if (how === 'pick') await router.submitPanel(open, 'person:u_2')
+      else if (how === 'escape') router.applyPanel(panelKey(open, 'escape', '', { items }))
+      else router.applyPanel(panelDismiss(open))
+      expect(panel(), how).toEqual(viewer)
+    }
   })
 
   it('is the link alone with no such server linked', async () => {
