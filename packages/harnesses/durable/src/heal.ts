@@ -2,7 +2,14 @@ import { readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { resolve } from 'node:path'
 import type { Context } from '@earendil-works/chord/context'
-import { AgentDoc, defineExtension, hook, ToolTask } from '@earendil-works/pi-durable'
+import {
+  AgentDoc,
+  defineExtension,
+  hook,
+  LiveDoc,
+  type RegistryReader,
+  ToolTask,
+} from '@earendil-works/pi-durable'
 import {
   DEFAULT_IMAGE_LIMITS,
   type ImageLimits,
@@ -70,6 +77,8 @@ export interface HealDeps {
   processor: () => Promise<ImageProcessor>
   /** The picture's type from its bytes, or undefined where it is not one (`pictureType`). */
   imageType?: (bytes: Uint8Array) => string | undefined
+  /** The names of the tools installed, as the request offers them (`strayCall`); none where not given. */
+  tools?: () => readonly string[]
 }
 
 /** What kind of picture these bytes are, by their first bytes, or undefined for anything else. */
@@ -189,6 +198,85 @@ function within<T>(work: Promise<T>, ms: number): Promise<T> {
   ]).finally(() => clearTimeout(timer))
 }
 
+/**
+ * A call to a tool its request never offered, whose name looks like no tool that is — `python3`
+ * for `bash` — is the model's slip, which Pi Durable rightly refuses `tool_unavailable`; counted
+ * as a harness fault it is noise in the proposals. So it is said to the model as `tool_unoffered`,
+ * which no harness fault reads (`faultOf`), with the tools it does have. A name that looks like a
+ * misspelt offered tool (`looksLikeOffered`) stays a fault: three of the first four were that, and
+ * each was fixed in `piToolName`. Whether the request offered it is Pi Durable's own record (the
+ * call's `unoffered` slot), never read off the words; a tool that is offered and did not resolve
+ * is the harness's and is left alone. Undefined where there is nothing to change.
+ */
+export function strayCall(
+  call: { name: string; parent?: unknown },
+  result: HealedResult,
+  unoffered: boolean,
+  tools: readonly string[],
+): HealedResult | undefined {
+  if (call.parent !== undefined || !unoffered || result.isError !== true) return undefined
+  const list = result.diagnostics ?? []
+  if (!list.some((one) => one.severity === 'error' && one.code === 'tool_unavailable'))
+    return undefined
+  if (looksLikeOffered(call.name, tools)) return undefined
+  const use = tools.includes('bash')
+    ? ` To run a program such as ${call.name}, call bash with the command.`
+    : ''
+  const some = tools.slice(0, LISTED).join(', ') + (tools.length > LISTED ? ', …' : '')
+  const message = `Tool ${call.name} was never offered to you, so nothing ran.${use} Your tools include: ${some}.`
+  return {
+    ...result,
+    diagnostics: list.map((one) =>
+      one.severity === 'error' && one.code === 'tool_unavailable'
+        ? { severity: 'error' as const, code: 'tool_unoffered', message }
+        : one,
+    ),
+  }
+}
+
+/** Tools a stray call's message names. */
+const LISTED = 12
+
+/** The names of the tools a registry holds that a model may call, each once, in install order. */
+export function toolNames(registry: RegistryReader): string[] {
+  const names = registry
+    .snapshot()
+    .tools()
+    .filter(({ tool }) => tool.callers === undefined || tool.callers.includes('model'))
+    .map(({ tool }) => tool.name)
+  return [...new Set(names)]
+}
+
+/**
+ * Whether a name the request never offered looks like one it did: a brokered prefix (`mcp_…`),
+ * an offered name inside it or it inside one, the same letters in another case, or a name a
+ * letter or two from one. Such a slip is the harness's to resolve (`piToolName`), so it is counted.
+ */
+export function looksLikeOffered(name: string, tools: readonly string[]): boolean {
+  const said = name.toLowerCase()
+  if (said.startsWith('mcp_')) return true
+  return tools.some((tool) => {
+    const one = tool.toLowerCase()
+    if (one.length >= 4 && said.length >= 4 && (said.includes(one) || one.includes(said)))
+      return true
+    return said === one || (Math.min(said.length, one.length) >= 4 && distance(said, one) <= 2)
+  })
+}
+
+/** Levenshtein distance between two short names. */
+function distance(a: string, b: string): number {
+  let row = Array.from({ length: b.length + 1 }, (_, at) => at)
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i]
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1
+      next.push(Math.min((row[j] ?? 0) + 1, (next[j - 1] ?? 0) + 1, (row[j - 1] ?? 0) + cost))
+    }
+    row = next
+  }
+  return row[b.length] ?? 0
+}
+
 /** The remedies as one Pi Durable extension, installed after the coding tools. */
 export function healingExtension(deps: HealDeps) {
   return defineExtension({
@@ -196,6 +284,17 @@ export function healingExtension(deps: HealDeps) {
     hooks: [
       hook(ToolTask, {
         async afterTool(call, result, api, context: Context) {
+          if (result.isError === true && call.parent === undefined) {
+            const live = await api.snapshot(LiveDoc, api.conversationId, context)
+            const slot = live?.tools?.find((one) => one.callId === call.id)
+            const stray = strayCall(
+              call,
+              result as HealedResult,
+              slot?.unoffered === true,
+              deps.tools?.() ?? [],
+            )
+            if (stray) return stray as never
+          }
           if (call.name !== 'read' || result.isError !== true) return undefined
           const ref = (await api.snapshot(AgentDoc, api.conversationId, context))?.model
           const model = ref ? api.models.getModel(ref.provider, ref.modelId) : undefined

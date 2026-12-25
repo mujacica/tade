@@ -193,6 +193,8 @@ export function summariseWork(
       case 'box_resumed':
       case 'node_back':
       case 'node_drained':
+      case 'server_updated':
+      case 'server_restarted':
         break
       case 'node_lost':
         summary.notable.push(

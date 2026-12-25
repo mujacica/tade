@@ -1,8 +1,9 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { type Arming, loadConfig, printable, type TadeEvent, titlesOf } from '@tade/core'
+import { type Arming, agentBack, loadConfig, printable, type TadeEvent, titlesOf } from '@tade/core'
 import { machineWatch } from '@tade/extension-resources'
 import type { ExtensionWorkbench } from '@tade/extensions-core'
 import type { WebSharing } from '@tade/web'
+import { placeCollections } from './away-there.ts'
 import {
   type FaceCapabilities,
   type FaceOwn,
@@ -13,11 +14,11 @@ import {
   sharedFrom,
 } from './faces.ts'
 import { colourWith } from './highlight.ts'
-import { agentEnded, eventNews } from './inbox.ts'
+import { agentEnded, eventNews, stillUp } from './inbox.ts'
 import type { LayoutPrefs } from './layout.ts'
 import { pickAtOf, shareAtOf } from './link-at.ts'
 import { Live } from './live.ts'
-import { withoutHidden } from './machines.ts'
+import { keptThere, withoutHidden } from './machines.ts'
 import {
   type AppState,
   initialState,
@@ -70,10 +71,11 @@ import { type ServerTools, serverTools } from './wire/server-tools.ts'
 import { type Servers, serversFor } from './wire/servers.ts'
 import { Settings, type SettingsDeps, type SettingTools } from './wire/settings.ts'
 import { Stalls } from './wire/stalls.ts'
+import { Stucks } from './wire/stuck.ts'
 import { AccountSwaps } from './wire/swaps.ts'
 import { TaskRequests } from './wire/task-requests.ts'
 import { TurnsEnded } from './wire/turns-ended.ts'
-import { laneForUpdates, Updates, type UpdateTools } from './wire/updates.ts'
+import { laneForUpdates, type ServerUpdating, Updates, type UpdateTools } from './wire/updates.ts'
 import { AgentWaitsWire } from './wire/waits.ts'
 import { Away, type AwayDeps } from './wire/web.ts'
 import { talkingThrough } from './wire/web-asking.ts'
@@ -450,6 +452,11 @@ export class Heart {
   readonly stalls: Stalls
   /** Agents that ended a turn reaching nobody, told with their last words (`turn-ended.ts`). */
   readonly turnsEnded: TurnsEnded
+  /**
+   * Agents whose saved conversation cannot be resumed, started fresh once by themselves, and agents
+   * Tade itself stopped at a cap, said with what lifts it (`wire/stuck.ts`).
+   */
+  readonly stucks: Stucks
   /** Agents that wait instead of polling, woken when what they wait for happens (`tade_wait`). */
   readonly waits: AgentWaitsWire
   /**
@@ -613,6 +620,19 @@ export class Heart {
     this.batches = new Batches(this.wire, () => this.told)
     this.stalls = new Stalls(this.wire, { comingBack: () => this.agents.comingBack() })
     this.turnsEnded = new TurnsEnded(this.wire, () => this.told)
+    this.stucks = new Stucks(this.wire, {
+      orchestrator: () => this.told,
+      of: (task) => this.wire.opts.client.stuckOf(task),
+      startFresh: async (task, why) => {
+        const cwd = this.wire.live?.worktreeOf(task)
+        if (!cwd) throw new Error(`the window does not know where ${task} works`)
+        await this.wire.opts.client.startFresh(
+          { task, cwd, why, by: 'tade', pastLimit: true },
+          'started',
+        )
+        await this.wire.live?.refresh()
+      },
+    })
     this.waits = new AgentWaitsWire(this.wire)
     this.saidReading = opts.said ?? saidThrough(this.wire, opts.work)
     // The workbench answers agents' tools and the orchestrator's: it searches through this.
@@ -694,10 +714,12 @@ export class Heart {
       decideProposal: (req) => this.queue.tools().decide(req),
       note: (text) => this.told.note(text),
       tell: (text) => this.told.tell(text),
-      steer: (task, message) => this.wire.opts.client.steerAgent(task, message),
+      steer: (task, message, opts) => this.wire.opts.client.steerAgent(task, message, opts),
       // Read on the beat, by when the servers are here; less what is hidden here.
       machines: () => withoutHidden(this.servers.machines(), this.wire.state.there),
       there: () => face.agents.there(),
+      // A question a linked server put, answered from here and recorded there as the person's.
+      actThere: (machine, verb, body) => this.servers.placeAct(machine, verb, body),
       known: () => knownHere(this.wire, this.wire.opts.config),
       copyLink: (of) => this.links.copy(of),
     })
@@ -713,7 +735,18 @@ export class Heart {
         here: () => ({ name: hereName(), inbox: this.decisions.count() }),
         machines: () => this.servers.machines(),
         act: (machine, verb, body) => this.servers.placeAct(machine, verb, body),
+        read: (machine, ask) =>
+          this.wire.opts.linkedServers?.read?.(machine, ask) ??
+          Promise.resolve({
+            body: null,
+            refused: 'this window reads no linked Tade Server’s work',
+          }),
       }),
+      // Another place, chosen on the rail: drawn as this machine is, from what it said.
+      placeParts: (place) => {
+        const held = this.wire.opts.linkedServers?.held().find((one) => one.name === place)
+        return held === undefined ? null : placeCollections(held, this.now())
+      },
       earlier: () => this.earlier.more(),
       theirs: () => this.earlier.said(),
       said: () => this.saidReading,
@@ -815,7 +848,8 @@ export class Heart {
   /** The only writer, for the face as for the work; what was said goes to `said`, if anything hears. */
   put(next: AppState): void {
     const was = this.current.transcript.entries
-    this.current = next
+    // Where you stand on another machine is kept in its view, whichever door moved it.
+    this.current = keptThere(next)
     if (this.said) for (const line of saidSince(was, next.transcript.entries)) this.said(line)
   }
 
@@ -894,7 +928,7 @@ export class Heart {
 
   /** A write as an attached face: where it looks stays its own, and the facts are every face's. */
   private putAs(guest: Guest, next: AppState): void {
-    guest.own = ownOf(next)
+    guest.own = ownOf(keptThere(next))
     this.put(sharedFrom(next, this.current))
   }
 
@@ -994,6 +1028,7 @@ export class Heart {
         void this.batches.beat()
         this.stalls.beat(this.now())
         this.turnsEnded.beat(this.now())
+        this.stucks.beat()
         this.waits.beat(this.now())
         this.swaps.beat(this.now())
         this.disk.beat()
@@ -1044,6 +1079,10 @@ export class Heart {
     })
     this.looked = live
     void live.looked.then(() => this.agents.reopenLost())
+    // Every task stuck as the window opens was acted on by whoever was there: not healed again.
+    void live.looked.then(() => {
+      for (const task of this.wire.opts.client.stucks().keys()) this.stucks.seen(task)
+    })
     // Only where a person turned it on: off, nothing is constructed and no socket exists.
     await this.away.open()
     return live
@@ -1062,14 +1101,18 @@ export class Heart {
    */
   private heard(event: TadeEvent): void {
     this.turnsEnded.heard(event)
+    this.stucks.heard(event)
     this.waits.heard(event)
     this.faults.heard(event)
     const told = this.closing.heard(event) || tellNow(this.wire, this.told, event)
     const news = told ? null : eventNews(event, () => knownHere(this.wire, this.wire.opts.config))
     if (news) this.orchestrator.note(news)
+    // Gone only where its lane is: an agent whose lane is alive again — reopened before this line
+    // was heard, as roam-search was 24s after its close on ipax — is not told gone (`stillUp`).
     const ended = agentEnded(event)
-    if (ended) this.orchestrator.noteEnded(ended)
-    if (event.type === 'run_started' && event.task) this.orchestrator.noteStarted(event.task)
+    if (ended && !stillUp(this.wire.opts.client, ended.task)) this.orchestrator.noteEnded(ended)
+    // Up again — a run, or a box started or come back to — and so not gone (`agentBack`).
+    if (agentBack(event) && event.task) this.orchestrator.noteStarted(event.task)
   }
 
   /**
@@ -1203,6 +1246,22 @@ export class Heart {
     return this.facelessUpdates().tools()
   }
 
+  /** The server this Tade runs in, where it updates itself (`holdServerUpdates`); null elsewhere. */
+  private serverUpdating: ServerUpdating | null = null
+
+  /**
+   * A Tade Server's held Tade hands over the server's own updating
+   * (`server-tade.ts`): `tade_updates_run` and `tade_reload` then update and
+   * restart the server rather than being refused for want of a screen.
+   * Answers the way to let go.
+   */
+  holdServerUpdates(updating: ServerUpdating): () => void {
+    this.serverUpdating = updating
+    return () => {
+      if (this.serverUpdating === updating) this.serverUpdating = null
+    }
+  }
+
   /** Updates with no screen: what is installed and current, and a run a phone asked for. */
   private facelessUpdates(): Updates {
     this.updates ??= new Updates(this.wire, {
@@ -1225,6 +1284,7 @@ export class Heart {
       news: (said) => this.orchestrator.note(said),
       ownCode: () => ({ changed: this.ownCode.owed(), startedOn: this.ownCode.startedOn() }),
       ownNode: () => this.ownNode.replaced(),
+      server: () => this.serverUpdating,
     })
     return this.updates
   }

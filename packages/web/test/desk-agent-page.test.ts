@@ -706,6 +706,74 @@ describe('a message to it', () => {
     expect(new Set(keys).size).toBe(3)
   })
 
+  it('walks what this agent was sent with ↑ and ↓, and back to what was typed', async () => {
+    const page = pane({ [WORKING]: deskWork() })
+    await page.open('refill-limiter')
+    const key = (name: string, over: object = {}) =>
+      page.input.dispatchEvent(Object.assign(new StillEvent('keydown'), { key: name, ...over }))
+    await page.send('use the other one')
+    page.input.value = 'half'
+    page.input.dispatchEvent(new StillEvent('input'))
+    Object.assign(page.input, { selectionStart: 0, selectionEnd: 0 })
+    // Newest first: what was sent from here, then what its record says it was sent.
+    key('ArrowUp')
+    expect(page.input.value).toBe('use the other one')
+    key('ArrowUp')
+    expect(page.input.value).toBe('Go on')
+    key('ArrowUp')
+    expect(page.input.value).toBe('Can you keep the change small?')
+    key('ArrowDown')
+    key('ArrowDown')
+    expect(page.input.value).toBe('use the other one')
+    key('ArrowDown')
+    expect(page.input.value).toBe('half')
+    // ctrl+r searches it, and enter sends what it found.
+    key('r', { ctrlKey: true })
+    for (const letter of 'small') key(letter)
+    expect(page.input.value).toBe('Can you keep the change small?')
+    expect(page.saidIn('.said-search')).toContain('search: small')
+    key('Enter')
+    await settled()
+    expect(page.posts().at(-1)?.body).toMatchObject({ said: 'Can you keep the change small?' })
+    // Another agent's box never offers what this one was sent.
+    await page.open('camera-crash')
+    page.input.value = ''
+    key('ArrowUp')
+    expect(page.input.value).not.toBe('use the other one')
+  })
+
+  it('sends it to be read now on ctrl+enter or ctrl+s, as its lane in the window does', async () => {
+    const page = pane({ [WORKING]: deskWork() })
+    await page.open('refill-limiter')
+    const key = (name: string, over: object = {}) =>
+      page.input.dispatchEvent(Object.assign(new StillEvent('keydown'), { key: name, ...over }))
+    const typed = (words: string) => {
+      page.input.value = words
+      page.input.dispatchEvent(new StillEvent('input'))
+    }
+    typed('stop that')
+    key('Enter', { ctrlKey: true })
+    await settled()
+    expect(page.posts().at(-1)?.body).toMatchObject({ said: 'stop that', now: true })
+    typed('and this')
+    key('s', { ctrlKey: true })
+    await settled()
+    expect(page.posts().at(-1)?.body).toMatchObject({ said: 'and this', now: true })
+    // Enter, at the turn's next boundary: no `now`.
+    await page.send('then that')
+    expect(page.posts().at(-1)?.body).not.toHaveProperty('now')
+  })
+
+  it('says its keys where somebody asks: on its send press and to a screen reader', async () => {
+    const page = pane({ [WORKING]: deskWork() })
+    await page.open('refill-limiter')
+    const send = page.node.querySelector('.dock button[type="submit"]') as StillElement
+    expect(send.getAttribute('title')).toBe(
+      'Send (Enter) · read it now, stopping its turn (Ctrl+Enter or Ctrl+S) · new line (Shift+Enter)',
+    )
+    expect(page.input.getAttribute('aria-keyshortcuts')).toBe('Enter Control+Enter Control+S')
+  })
+
   it('is kept for each agent, and one too long is never sent', async () => {
     const page = pane({ [WORKING]: deskWork() })
     await page.open('refill-limiter')

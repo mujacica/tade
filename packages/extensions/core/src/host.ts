@@ -24,6 +24,7 @@ import type {
   ExecResult,
   ExtensionAction,
   ExtensionContext,
+  ExtensionInstall,
   ExtensionSetting,
   ExtensionWorkbench,
   JsonSchema,
@@ -96,6 +97,11 @@ export interface LoadedExtension {
   problem: string | null
   tools: { name: string; description: string; for: readonly Audience[] }[]
   actions: readonly ExtensionAction[]
+  /**
+   * The command that installs what it is missing, while it needs setting up
+   * and says one (`TadeExtension.install`); null otherwise.
+   */
+  install?: ExtensionInstall | null
   /** Keys under `extensions.<name>` it does not read: a typo, most likely. */
   unknownSettings: string[]
 }
@@ -264,16 +270,30 @@ export interface ListSection {
   /** Which filter these rows are for. */
   filter: string
   rows: readonly ListRow[]
-  /** Why there are no rows, when something is wrong. Never a throw. */
+  /** Why the rows are stale or absent, when something is wrong. Never a throw. */
   problem: string | null
+  /** When these rows last answered well; null before the first good answer. */
+  goodAt: number | null
   /**
    * Whether its list can say what one of its rows is in full, so a click knows
    * before it asks. The list's own declaration — `summary` being there — and
    * never anything sniffed from a row.
    */
   summarises: boolean
-  /** When it was last asked, so the window can say how fresh it is. */
+  /** When it was last asked, which is what its polling interval is measured from. */
   at: number
+}
+
+/** A failed ask keeps the last good answer for the same list and filter, if there was one. */
+function failedList(
+  base: Omit<ListSection, 'rows' | 'problem' | 'goodAt'>,
+  known: ListSection | undefined,
+  problem: string,
+): ListSection {
+  if (known === undefined || known.goodAt === null) {
+    return { ...base, rows: [], problem, goodAt: null }
+  }
+  return { ...base, rows: known.rows, problem, goodAt: known.goodAt }
 }
 
 /** A list is asked for on its own clock; a slow one is left with what it had. */
@@ -321,7 +341,7 @@ export class ExtensionHost {
   private readonly entries: Entry[]
   private readonly opts: HostOptions
   private readonly listeners = new Set<(run: ExtensionRun) => void>()
-  /** The last answer from each sidebar section, so drawing costs nothing. */
+  /** The last answer from each sidebar section and filter, so drawing costs nothing. */
   private readonly listed = new Map<string, ListSection>()
   /** Brokered ones whose server was turned off since the window opened, and what each is now. */
   private readonly serversOff = new Map<string, string>()
@@ -453,6 +473,7 @@ export class ExtensionHost {
           for: tool.for,
         })),
         actions: extension?.actions ?? [],
+        install: null,
         unknownSettings: extension ? unknownSettings(extension, settings) : [],
       }
       if (!extension) {
@@ -500,6 +521,7 @@ export class ExtensionHost {
       unknownSettings: unknownSettings(extension, settings),
       state: 'ready' as ExtensionState,
       problem: null,
+      install: null,
     }
     // A brokered one was only ever handed over because a person turned its server on: one switch,
     // and it is `mcp.servers.<name>.enabled`, which is `useServers`'s to read. Asking a second
@@ -508,9 +530,11 @@ export class ExtensionHost {
     const off =
       entry.loaded.source === 'mcp'
         ? this.serversOff.get(extension.name)
-        : extensionEnabled(settings, entry.loaded.source)
+        : extensionEnabled(settings, entry.loaded.source, extension.offByDefault === true)
           ? undefined
-          : 'turned off'
+          : settings.enabled === false || extension.offByDefault !== true
+            ? 'turned off'
+            : 'not turned on'
     if (off) {
       entry.loaded = { ...base, state: 'off', problem: off }
       return
@@ -524,7 +548,31 @@ export class ExtensionHost {
       `${extension.name} did not say whether it is ready, so it is treated as not`,
       stopAt(undefined),
     ).catch((err: unknown) => why(err))
-    entry.loaded = needs ? { ...base, state: 'needs setup', problem: needs } : base
+    entry.loaded = needs
+      ? {
+          ...base,
+          state: 'needs setup',
+          problem: needs,
+          install: safely(() => extension.install?.(entry.ctx) ?? null, null),
+        }
+      : base
+  }
+
+  /**
+   * Ask whether it is ready again, with the settings it already has: what
+   * `ready()` reads is files on this machine, and a program installed since —
+   * by its install button or by hand — is a setup that is no longer missing.
+   * Only what was ready or needed setting up moves: off, broken and not
+   * imported are each a start away. Asked before a look, after an install and
+   * when the page or the orchestrator reads it, never on a clock.
+   */
+  async askReady(name?: string): Promise<void> {
+    for (const entry of this.entries) {
+      if (name !== undefined && entry.extension.name !== name) continue
+      if (!entry.imported) continue
+      if (entry.loaded.state !== 'ready' && entry.loaded.state !== 'needs setup') continue
+      await this.evaluate(entry, entry.ctx.settings)
+    }
   }
 
   /**
@@ -746,8 +794,8 @@ export class ExtensionHost {
    * status, the rows, the tools and the brief share one poll, and drawing
    * never asks anybody anything.
    *
-   * Never throws. A list that fails, hangs or is not ready is a section with
-   * a problem on it, which the window draws as one quiet row.
+   * Never throws. A list that fails, hangs or is not ready keeps its last good
+   * rows beside the problem, marked as of when those rows answered.
    */
   async lists(
     tade: ExtensionWorkbench,
@@ -760,9 +808,10 @@ export class ExtensionHost {
         const id = `${entry.extension.name}.${list.id}`
         const filters = list.filters ?? []
         const filter = options.filters?.[id] ?? filters[0]?.id ?? ''
-        const known = this.listed.get(id)
+        const key = `${id}\u0000${filter}`
+        const known = this.listed.get(key)
         const every = everyMs(list.every)
-        const fresh = known !== undefined && known.filter === filter && now - known.at < every
+        const fresh = known !== undefined && now - known.at < every
         if (fresh) {
           out.push({
             ...known,
@@ -775,20 +824,29 @@ export class ExtensionHost {
           continue
         }
         const problem = notReady(entry)
+        const base = {
+          id,
+          extension: entry.extension.name,
+          title: list.title,
+          filters,
+          filter,
+          summarises: list.summary !== undefined,
+          at: now,
+        }
         const asked: ListSection = problem
-          ? {
+          ? failedList(base, known, problem)
+          : await this.askList(
+              entry,
+              list.title,
               id,
-              extension: entry.extension.name,
-              title: list.title,
               filters,
               filter,
-              rows: [],
-              problem,
-              summarises: list.summary !== undefined,
-              at: now,
-            }
-          : await this.askList(entry, list.title, id, filters, filter, tade, now, options.timeoutMs)
-        this.listed.set(id, asked)
+              known,
+              tade,
+              now,
+              options.timeoutMs,
+            )
+        this.listed.set(key, asked)
         out.push(asked)
       }
     }
@@ -834,6 +892,7 @@ export class ExtensionHost {
     id: string,
     filters: readonly { id: string; title: string }[],
     filter: string,
+    known: ListSection | undefined,
     tade: ExtensionWorkbench,
     now: number,
     timeoutMs?: number,
@@ -848,20 +907,25 @@ export class ExtensionHost {
       summarises: list?.summary !== undefined,
       at: now,
     }
-    if (!list) return { ...base, rows: [], problem: 'it is gone' }
+    if (!list) return { ...base, rows: [], problem: 'it is gone', goodAt: null }
     const controller = new AbortController()
     try {
       const rows = await inTime(
         Promise.resolve().then(() =>
           list.rows({ ...entry.ctx, tade: asExtension(tade, entry.extension.name) }, filter),
         ),
-        timeoutMs ?? LIST_TIMEOUT_MS,
+        timeoutMs ?? list.timeoutMs ?? LIST_TIMEOUT_MS,
         `${id} did not answer in time`,
         controller,
       )
-      return { ...base, rows: [...rows], problem: null }
+      return {
+        ...base,
+        rows: [...rows],
+        problem: null,
+        goodAt: (this.opts.now ?? Date.now)(),
+      }
     } catch (err) {
-      return { ...base, rows: [], problem: why(err) }
+      return failedList(base, known, why(err))
     }
   }
 
@@ -1053,6 +1117,10 @@ export class ExtensionHost {
       rang?: readonly string[]
     },
   ): Promise<Looked> {
+    // Asked again first: a program installed since the last answer is a watch
+    // that can look now, and one gone is a look that would fail for a reason.
+    const called = this.watchCalled(id)
+    if (!('problem' in called)) await this.askReady(called.entry.extension.name)
     const one = this.watchingWith(id, request)
     const { since, turnedOn } = request
     const rang = request.rang === undefined ? {} : { rang: request.rang }
@@ -1563,6 +1631,8 @@ function asExtension(tade: ExtensionWorkbench, name: string): ExtensionWorkbench
     ...(tade.ciWaiting ? { ciWaiting: tade.ciWaiting.bind(tade) } : {}),
     ...(tade.ciSettled ? { ciSettled: tade.ciSettled.bind(tade) } : {}),
     ...(tade.inBox ? { inBox: tade.inBox.bind(tade) } : {}),
+    ...(tade.tell ? { tell: tade.tell.bind(tade) } : {}),
+    ...(tade.ask ? { ask: tade.ask.bind(tade) } : {}),
   }
 }
 

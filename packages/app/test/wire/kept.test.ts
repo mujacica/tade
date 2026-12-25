@@ -138,7 +138,7 @@ describe('the schedules the SMART QUEUE shows', () => {
 })
 
 describe('the lists extensions keep down the side', () => {
-  const section = (titles: string[]): ListSection => ({
+  const section = (titles: string[], over: Partial<ListSection> = {}): ListSection => ({
     id: 'review.mine',
     extension: 'review',
     title: 'REVIEWS',
@@ -146,8 +146,10 @@ describe('the lists extensions keep down the side', () => {
     filter: '',
     rows: titles.map((title, at) => ({ id: String(at), title })),
     problem: null,
+    goodAt: null,
     summarises: false,
     at: 0,
+    ...over,
   })
 
   it('are made once an answer, and again the moment the extensions answer again', async () => {
@@ -184,6 +186,56 @@ describe('the lists extensions keep down the side', () => {
     await asked()
     expect(subject.facts().lists?.[0]?.rows.map((row) => row.title)).toEqual([
       '#418 fix the double charge',
+      '#419 a second review',
+    ])
+  })
+
+  it('keeps the last frame readable while a slow ask is under way', async () => {
+    let now = 0
+    let asks = 0
+    let drawn = 0
+    let release = () => {}
+    let answer = [section(['#418 fix the double charge'], { goodAt: 123 })]
+    const host = {
+      statuses: async () => [],
+      lists: async () => {
+        asks += 1
+        if (asks > 1) {
+          await new Promise<void>((resolve) => {
+            release = resolve
+          })
+        }
+        return answer
+      },
+      list: () => [],
+    }
+    const wire = {
+      opts: { extensions: host, extensionWorkbench: {} },
+      state: initialState(),
+      now: () => now,
+      draw: () => {
+        drawn += 1
+      },
+    }
+    const subject = new Extensions(wire as never, {} as never)
+    subject.askExtensions()
+    await expect.poll(() => drawn).toBe(1)
+    const first = subject.facts().lists
+    expect(first?.[0]?.goodAt).toBe(123)
+
+    now += 5_000
+    answer = [section(['#419 a second review'], { goodAt: now })]
+    subject.askExtensions()
+    await expect.poll(() => asks).toBe(2)
+    // Drawing answers from the last answer; it never awaits the ask under way.
+    expect(subject.facts().lists).toBe(first)
+    expect(subject.facts().lists?.[0]?.rows.map((row) => row.title)).toEqual([
+      '#418 fix the double charge',
+    ])
+
+    release()
+    await expect.poll(() => drawn).toBe(2)
+    expect(subject.facts().lists?.[0]?.rows.map((row) => row.title)).toEqual([
       '#419 a second review',
     ])
   })

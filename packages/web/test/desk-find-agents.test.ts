@@ -21,35 +21,20 @@ const FOUND = {
   why: null,
 }
 
-/** The page's own `good` (`talk.js`): a 200 in this version that read what it was asked. */
-const good = (got: { status: number; body: unknown }) => {
-  const body = got.body as { v?: number; why?: string } | null
-  return got.status === 200 && body?.v === 1 && body.why !== 'unread' && body.why !== 'busy'
-}
-
-type Heard = {
-  rows: { key: string; name?: string; looked?: string }[]
-  done: boolean
-  failed?: boolean
-  going?: boolean
-  to?: string | null
-}
-
-function looking(...answers: { status: number; body: unknown }[]) {
+function looking(answer: { status: number; body: unknown }) {
   const asked: string[] = []
-  const heard: Heard[] = []
+  const heard: { rows: { key: string; name?: string; looked?: string }[]; done: boolean }[] = []
   let told: (said: unknown) => void = () => {}
   const stops: string[] = []
   const deep = withAgents(
     async (_method, path) => {
       asked.push(path)
-      return answers.length > 1 ? (answers.shift() as (typeof answers)[number]) : answers[0]
+      return answer
     },
     (_typed, tell) => {
       told = tell
       return { more: () => stops.push('more'), stop: () => stops.push('stop') }
     },
-    good,
   )
   return { asked, heard, stops, deep, tell: (said: unknown) => told(said) }
 }
@@ -92,65 +77,65 @@ describe('Find looking through what agents said', () => {
   })
 })
 
-describe('Find when what agents said could not be searched', () => {
-  const ALL_READ = { rows: [], going: false, done: true, failed: false, to: null }
-
-  for (const [why, answer] of [
-    ['no answer at all', { status: 0, body: null }],
-    ['an error', { status: 500, body: { error: 'broke' } }],
-    ['records unread', { status: 200, body: { ...FOUND, found: [], why: 'unread' } }],
-    ['records busy', { status: 200, body: { ...FOUND, found: [], why: 'busy' } }],
-  ] as const) {
-    it(`says it could not be read, never nothing found, for ${why}, and Try again asks again`, async () => {
-      const it = looking(answer, { status: 200, body: FOUND })
-      const look = it.deep('the token', (said) => it.heard.push(said as Heard))
-      it.tell(ALL_READ)
-      await Promise.resolve()
-      await Promise.resolve()
-      const far = it.heard.at(-1) as Heard
-      expect(far).toMatchObject({ rows: [], done: false, failed: true })
-      expect(lookedSaid({ to: null, going: false, failed: false, ...far })).toBe(
-        'The conversation could not be read further back.',
-      )
-      // Try again: agents are asked again, and the conversation with Tade too.
+// A look at agents that could not be had is said, never drawn as nothing found: the fake answers
+// as the page's `ask` (`ask.js`) does — status 0 for a network failure, a refusal's status with
+// its error body, and a 200 whose `why` says the records could not be read or were busy.
+describe('Find saying what agents said could not be read', () => {
+  const DONE = { going: false, done: true, failed: false, to: null }
+  const unread = { ...FOUND, found: [], why: 'unread' }
+  for (const [what, failed] of [
+    ['the network fails', { status: 0, body: null }],
+    ['the machine refuses', { status: 500, body: { error: 'internal', said: 'broke' } }],
+    ['agents are unread', { status: 200, body: unread }],
+    ['agents are busy', { status: 200, body: { ...unread, why: 'busy' } }],
+  ] as const)
+    it(`says so where ${what}, and Try again asks again`, async () => {
+      const answers: { status: number; body: unknown }[] = [failed, { status: 200, body: FOUND }]
+      const asked: string[] = []
+      const heard: Record<string, unknown>[] = []
+      const inner: string[] = []
+      let told: (said: unknown) => void = () => {}
+      const look = withAgents(
+        async (_method, path) => {
+          asked.push(path)
+          return answers[asked.length - 1] ?? { status: 0, body: null }
+        },
+        (_typed, tell) => {
+          told = tell
+          return { more: () => inner.push('more'), stop: () => inner.push('stop') }
+        },
+      )('token', (said) => heard.push(said as Record<string, unknown>))
+      // Still looking while agents are asked, even once Tade's conversation is looked through.
+      told({ rows: [], ...DONE })
+      expect(heard.at(-1)).toMatchObject({ going: true, done: false })
+      await new Promise((done) => setTimeout(done, 0))
+      expect(heard.at(-1)).toMatchObject({ failed: true, agents: true, done: false, rows: [] })
+      expect(lookedSaid(heard.at(-1) as never)).toBe('What agents said could not be read just now.')
       look.more()
-      expect(it.asked).toEqual(['/api/said?q=the%20token', '/api/said?q=the%20token'])
-      expect(it.stops).toEqual(['more'])
-      await Promise.resolve()
-      await Promise.resolve()
-      expect(it.heard.at(-1)).toMatchObject({
-        done: true,
+      await new Promise((done) => setTimeout(done, 0))
+      expect(asked).toHaveLength(2)
+      expect(inner).toEqual(['more'])
+      expect(heard.at(-1)).toMatchObject({
         failed: false,
+        done: true,
         rows: [{ key: 'shop/refunds:7' }],
       })
     })
-  }
-
-  it('asks nothing again where agents answered', async () => {
-    const it = looking({ status: 200, body: FOUND })
-    const look = it.deep('the token', (said) => it.heard.push(said as Heard))
-    await Promise.resolve()
-    await Promise.resolve()
-    look.more()
-    expect(it.asked).toHaveLength(1)
-  })
 
   it('keeps two agents’ lines apart whose task and number would run together', async () => {
     const line = FOUND.found[0]
-    const it = looking({
-      status: 200,
-      body: {
-        ...FOUND,
-        found: [
-          { ...line, task: 'p/a', n: 12 },
-          { ...line, task: 'p/a1', n: 2 },
-        ],
-      },
-    })
-    it.deep('the token', (said) => it.heard.push(said as Heard))
+    const two = {
+      ...FOUND,
+      found: [
+        { ...line, task: 'p/a', n: 12 },
+        { ...line, task: 'p/a1', n: 2 },
+      ],
+    }
+    const it = looking({ status: 200, body: two })
+    it.deep('the token', (said) => it.heard.push(said))
     await Promise.resolve()
     await Promise.resolve()
-    const keys = (it.heard.at(-1) as Heard).rows.map((row) => row.key)
+    const keys = (it.heard.at(-1)?.rows ?? []).map((row) => row.key)
     expect(new Set(keys).size).toBe(2)
   })
 })

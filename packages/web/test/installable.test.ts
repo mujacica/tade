@@ -282,6 +282,7 @@ describe('the real folder', () => {
       'next/question-sheet.js',
       'next/queue-graph.js',
       'next/queue-part.js',
+      'next/server-screen.js',
       'next/settings-groups.js',
       'next/settings-home.js',
       'next/setup-board.js',
@@ -428,12 +429,11 @@ describe('the real folder', () => {
     // are not settings (`MORE`) for about 0.35 KiB, the old index's styles left
     // `plain.css`, and Settings' own sheet is read with it (`settings.css`).
     // 132.7 KiB measured.
-    // Still 133 KiB with shares (roam P6, 2026-12-24): a reader's comments are
-    // a row and a card's two presses on the Inbox (`inbox.js`, `inbox-press.js`),
-    // and the rest is read on a press; roam P4 and P5 merged had gone past the
-    // bound, and P5's look through what agents said moved to Find's own file
-    // (`talk-find.js`). 132.99 KiB measured.
-    expect(wire).toBeLessThan(133 * 1024)
+    // 135 KiB until both boxes went back through what was said on ↑, ↓ and
+    // ctrl+r, as the window's lines do (2026-12-24, asked for by the person):
+    // a generated copy of `@tade/core`'s `said-history.ts` and its keys
+    // (`said-history.js`, `said-keys.js`), about 2.8 KiB; 134.2 KiB measured.
+    expect(wire).toBeLessThan(135 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a
     // queue (`queue-graph.js`, 4.7 KB) did the same day, 51 KB until
@@ -472,27 +472,46 @@ describe('the real folder', () => {
     // read later; the first visit takes only its buttons (`make.js`'s
     // `linkButton`, which reads the rest on the press): about 0.12 KiB there.
     // 107.6 KiB measured.
-    // 109 KiB with Review on Away (roam P2, 2026-12-23): a change side by side
-    // on a wide screen (`splitRows`, `tree-files.js`) and Send all as one
-    // `review` act read back from the drafts (`tree-line.js`), about 1 KiB, all
-    // of it read when a change is opened; the first visit takes only the pair's
-    // few lines of `tree.css`. 108.4 KiB measured.
-    // 112 KiB with comments on documents (roam P4, 2026-12-24): a passage of a
-    // document selected and commented on, kept as a draft and sent to the task
-    // that wrote it as one `annotate` (`doc-comments.js`, `doc-comments.css`),
-    // about 3.9 KiB, read when a document is first opened; the first visit takes
-    // only the few lines of `docs-pane.js` that read it, and stays under its
-    // bound. 111.4 KiB measured.
-    // 114 KiB with shares (roam P6, 2026-12-24): Share and what it made, read on
-    // its press (`shares.js`, `.css`), Settings › Shares (`plain-own.js`) and
-    // an Inbox card's Send to agent and Dismiss, about 2.1 KiB — and Find's look
-    // through what agents said (roam P5's `withAgents`) read with Find's own
-    // file (`talk-find.js`) rather than the page, so the first visit, which
-    // P4 and P5 together had taken past its bound, is back under it. 113.9 KiB measured.
-    // 115 KiB with Send all opening a stopped agent again (2026-12-24, asked for by
-    // the person): the sentence that says so before the press, once in
-    // `tree-line.js` and read from there by `doc-comments.js`, about 0.1 KiB;
-    // the first visit takes none of it. 114.1 KiB measured.
+    // 108 KiB with a Tade Server's own screens in Away (`server-screen.js`, read
+    // when one is first opened; the screens are the server's own files, never
+    // this folder's): about 1.1 KiB, 107.7 KiB measured on 2026-12-24.
+    // 109 KiB with ↑, ↓ and ctrl+r in an agent's box (`pane.js`, `agent-work.js`):
+    // 108.0 KiB measured on 2026-12-24.
+    // 110 KiB with both at once, merged (roam P1 with main, 2026-12-24): P1's
+    // Copy link (`link-copy.js`, `tree-findings.js`, about 0.9 KiB) and main's
+    // server screens (`server-screen.js`, about 1.1 KiB) came in under separate
+    // bounds; together 108.87 KiB measured, 0.13 KiB below 109.
+    // The same bound held through Review on Away (roam P2, merged with P1 and
+    // main, 2026-12-24): a change side by side on a wide screen (`splitRows`,
+    // `tree-files.js`) and Send all as one `review` act read back from the drafts
+    // (`tree-line.js`), about 0.75 KiB, all of it read when a change is opened;
+    // the first visit takes only the pair's few lines of `tree.css`. 109.62 KiB
+    // measured.
+    // 113 KiB with comments on documents (roam P4, merged with P3, 2026-12-24,
+    // asked for by the person): a passage of a document selected and commented
+    // on, kept as a draft and sent to the task that wrote it as one `annotate`
+    // (`doc-comments.js`, `doc-comments.css`, 4,266 bytes compressed), read when
+    // a document is first opened; the first visit takes only the few lines of
+    // `docs-pane.js` that read it, and stays under its bound. It did not fit
+    // under 110 even with every comment out (about 0.9 KiB of it), so the bound
+    // was raised rather than the feature cut: 115,318 bytes measured.
+    // 116 KiB with shares (roam P6, merged with P4 and P5, 2026-12-24, asked for
+    // by the person): Share and what it made, read on its press (`shares.js`,
+    // `.css`), Settings › Shares (`plain-own.js`) and an Inbox card's Send to
+    // agent and Dismiss, about 2.2 KiB, none of it on the first visit, which
+    // stays under its bound; P4 had left 394 bytes, and every comment out of
+    // P6's files saves about 1 KiB, so the bound was raised rather than the
+    // feature cut: 118,006 bytes measured.
+    // 115 KiB once the stack landed on main as one merge (2026-12-25): a
+    // document's comments draw a change's own drafts bar (`tree-line.js`'s
+    // `draftsBar`) and its sheet keeps only what is its own, 687 bytes back;
+    // what is left is the six pieces' own code, all of it read on demand
+    // already, so nothing more can be put off: 117,419 bytes measured.
+    // The same bound held through Send all opening a stopped agent again
+    // (merged with main, 2026-12-25, asked for by the person): the sentence that
+    // says so before the press, once in `draftsBar` (`tree-line.js`'s `reopens`),
+    // which a document's comments share, 86 bytes; the first visit takes none of
+    // it. 117,505 bytes measured.
     expect(after).toBeLessThan(115 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     expect(type).toBeLessThan(84 * 1024)
@@ -599,12 +618,26 @@ describe('the real folder', () => {
     // 395 KiB with Settings' five groups (above): about 1 KiB, 394.6 KiB measured.
     // 396 KiB to leave the phone update banners (4dfc14d22) headroom: 404,477
     // bytes measured, 1,027 below the bound rather than 3.
-    // 397 KiB with Review on Away (roam P2, above): about 1 KiB, 396.7 KiB measured.
-    // 401 KiB with comments on documents (roam P4, above): about 3.9 KiB, 400.1 KiB measured.
-    // 407 KiB with shares (roam P6, 2026-12-24): Share's press and what it made
-    // (`shares.js`, `.css`), Settings › Shares (`plain-own.js`) and a reader's
-    // own page (`share.html`, `.js`, `.css`), about 5.7 KiB, none of it on the
-    // Desk's first visit: 406.1 KiB measured.
-    expect(wire).toBeLessThan(407 * 1024)
+    // 397 KiB with a Tade Server's own screens in Away (`server-screen.js`, read
+    // when one is opened; the screens themselves are the server's, never this
+    // folder's): 405,507 bytes measured on 2026-12-24, asked for by the person.
+    // 400 KiB with ↑, ↓ and ctrl+r in both boxes (above): 408,045 bytes measured.
+    // 401 KiB with roam P1 merged with main (2026-12-24): P1's Copy link
+    // (`link-copy.js`, `tree-findings.js`, `make.js`'s `linkButton`, about 0.9 KiB)
+    // beside main's server screens (`server-screen.js`, about 1.1 KiB): 409,361
+    // bytes measured, 239 below 400 KiB, so a KiB of headroom as at 396.
+    // The same bound held through Review on Away (roam P2, above): 410,239 bytes
+    // measured, 385 below it.
+    // 405 KiB with comments on documents (roam P4, above, 2026-12-24): 4,266
+    // bytes compressed, read only when a document is opened; 413,721 bytes
+    // measured, 999 below it.
+    // 411 KiB with shares (roam P6, merged with P4 and P5, 2026-12-24, asked for
+    // by the person): the presses above, about 2.2 KiB, and a reader's own page
+    // (`share.html`, `.js`, `.css`), about 3.6 KiB, which a link needs behind it
+    // to be a share at all: 419,975 bytes measured, 889 below it.
+    // 410 KiB with the stack landed as one merge (2026-12-25): the drafts bar
+    // shared (above), 764 bytes back; the reader's page and the presses are
+    // what a share is: 419,553 bytes measured, 287 below it.
+    expect(wire).toBeLessThan(410 * 1024)
   })
 })

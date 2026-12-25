@@ -531,6 +531,23 @@ describe('task and run RPC', () => {
     expect(client.lane('app/refunds/agent' as never)?.alive).toBe(false)
   }, 60_000)
 
+  it('passes a steer to be read now to its supervisor with `now`, and a plain one without', async () => {
+    const task = await client.createTask({ project: 'app', slug: 'refunds', intent: INTENT })
+    await client.startAgent({ task: task.id, cwd: task.worktree, prompt: '' })
+    // Only the supervisor is stood in for: what reaches it is the question.
+    const steered = vi.spyOn(client.workers, 'steer').mockResolvedValue()
+    try {
+      await client.steerAgent(task.id, 'stop that', { now: true })
+      await client.steerAgent(task.id, 'and then this')
+      expect(steered.mock.calls).toEqual([
+        ['app/refunds/agent', 'stop that', { now: true }],
+        ['app/refunds/agent', 'and then this', {}],
+      ])
+    } finally {
+      vi.restoreAllMocks()
+    }
+  }, 60_000)
+
   it('tells a worktree agent to open a review and a checkout agent nothing of the kind', async () => {
     // What a project with nothing configured gets, which is the person's own
     // answer: a worktree is a branch of the agent's own that nobody else is on,

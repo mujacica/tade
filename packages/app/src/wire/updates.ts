@@ -111,6 +111,27 @@ export interface UpdatesDeps {
    * with nothing to start Tade again is refused (`NO_WINDOW`). Absent, a window.
    */
   faceless?: true
+  /**
+   * A Tade Server's held Tade: the server it runs in updates and restarts
+   * itself (`ServerUpdating`), so `tade_updates_run` and `tade_reload` go
+   * there rather than being refused for want of a screen. Null elsewhere.
+   */
+  server?: () => ServerUpdating | null
+}
+
+/**
+ * How a Tade Server's held Tade updates the server it runs in
+ * (`@tade/server`'s `self-update.ts`, handed over by `server-tade.ts`). Each
+ * throws a refusal in words — one run at a time, owner and admin only, the
+ * one command read off the install — which the server decides, not this.
+ */
+export interface ServerUpdating {
+  /** What the desk's Settings › Updates says, for `tade_updates`. */
+  state(): Promise<unknown>
+  /** Run the install's own command, then start the server again onto it: what was started, in words. */
+  update(): Promise<string>
+  /** Start the server again, said to everyone using it first: in words. */
+  restart(): Promise<string>
 }
 
 /** What `tade_reload` answers as the reload starts, and what carries on. */
@@ -145,6 +166,10 @@ export interface UpdateTools {
 export class Updates implements Subject {
   private readonly wire: Wiring
   private readonly deps: UpdatesDeps
+  /** The server this Tade runs in, where it updates itself; null elsewhere. */
+  private serverHere(): ServerUpdating | null {
+    return this.deps.server?.() ?? null
+  }
   /**
    * What was last read: which of the programs Tade runs are here, and — once
    * somebody or the clock asked — what is current. Null until something has
@@ -542,9 +567,12 @@ export class Updates implements Subject {
       read: async (check) => {
         if (check) await this.ask()
         else if (!this.look) this.look = await this.read(false)
+        const server = this.serverHere()
         return JSON.stringify(
           {
             ...this.look,
+            // The server this Tade runs in, which updates itself: its version, newest, command and last run.
+            ...(server ? { server: await server.state().catch((err: unknown) => why(err)) } : {}),
             updating: this.going
               ? {
                   steps: this.going.steps.map((step) => step.title),
@@ -559,6 +587,17 @@ export class Updates implements Subject {
         )
       },
       run: async (req) => {
+        const server = this.serverHere()
+        if (server) {
+          await this.asked(req.said, updateNamedBy, UPDATE_REACH.because, 'an update')
+          // A server updates Tade itself, by the one command its install says; nothing else here.
+          const other = req.which.filter((one) => one.toLowerCase() !== 'tade')
+          if (other.length > 0)
+            throw new Error(
+              `A Tade Server updates only Tade itself, by the command its install says: ${other.join(', ')} ${other.length === 1 ? 'is' : 'are'} not updated from here.`,
+            )
+          return server.update()
+        }
         if (this.deps.faceless) throw new Error(RUN_NEEDS_A_SCREEN)
         await this.asked(req.said, updateNamedBy, UPDATE_REACH.because, 'an update')
         if (this.going) {
@@ -589,6 +628,9 @@ export class Updates implements Subject {
       },
       reload: async (req) => {
         await this.asked(req.said, reloadNamedBy, RELOAD_REACH.because, 'a reload')
+        // On a server, a reload is the server starting itself again, said to everyone first.
+        const server = this.serverHere()
+        if (server) return server.restart()
         const stops = this.deps.reloadStops()
         const arm = this.deps.arm?.()
         const reload = this.wire.opts.reloadWindow

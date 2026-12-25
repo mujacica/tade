@@ -1,8 +1,8 @@
 // First, so code is coloured before any scenario here is built (`colours.ts`).
 import '../colours.ts'
+import { offsetOf } from '@tade/input'
 import type { LineComment } from '../../../src/comments.ts'
 import { type ParsedDiff, parseDiff } from '../../../src/diff.ts'
-import { offsetOf } from '../../../src/input.ts'
 import { initialState, toggleSection, withProjects } from '../../../src/model.ts'
 import type { CommentChoice } from '../../../src/panels/comment.ts'
 import { diffPanel } from '../../../src/panels/diff/state.ts'

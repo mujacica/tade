@@ -5,13 +5,11 @@
 // `annotate`. Nothing is sent by selecting or by keeping: only by Send all.
 // Read when a document is first opened (`docs-pane.js`), not with the page.
 
-import { classOn, el, into, textIn } from '../dom.js'
-import { press, standing } from './acts.js'
-import { NOT_KEPT } from './composer.js'
+import { el, into, textIn } from '../dom.js'
 import { button } from './make.js'
 import { dialogOf } from './over.js'
 import { shareButton } from './shares.js'
-import { reopens } from './tree-line.js'
+import { draftsBar } from './tree-line.js'
 import { boxesOf, boxName } from './unsent.js'
 
 /** `REVIEW_MOST`, `BOUNDS.said` and `ANNOTATE_MOST`. */
@@ -81,12 +79,9 @@ export function docComments(ctx, parts) {
   }
   let at = null
   let picked = ''
-  let sending = false
-  let left = { said: '', bad: false }
   let letGo = null
 
   const boxes = boxesOf(ctx, () => draw())
-  const all = () => (at === null ? [] : boxes.under(passagesName(at.key, at.name)).map(commentOf))
 
   // ── the press over a selection ───────────────────────────────────────────
   const pick = button('Comment on this passage', { kind: 'main', does: () => open(picked) })
@@ -119,7 +114,7 @@ export function docComments(ctx, parts) {
   const head = el('div', { class: 'over-head' })
   const title = el('h2')
   into(head, title, button('Close', { kind: 'sheet-close', does: () => dialog.close() }))
-  const form = el('form', { class: 'dcom-in' })
+  const form = el('form', { class: 'wline-in' })
   const quote = el('blockquote', { class: 'dcom-quote' })
   const long = el('p', { class: 'came is-bad', attrs: { role: 'status' } })
   const input = el('textarea', { attrs: { rows: '3', 'aria-label': 'What to say about it' } })
@@ -129,7 +124,7 @@ export function docComments(ctx, parts) {
     class: 'quiet',
     text: 'Kept here until you send all of them, together, to the agent that wrote it.',
   })
-  into(form, quote, long, input, into(el('div', { class: 'dcom-foot' }), keep, said))
+  into(form, quote, long, input, into(el('div', { class: 'wline-foot' }), keep, said))
   into(dialog, head, form)
   into(pane, dialog)
   let writing = null
@@ -158,77 +153,24 @@ export function docComments(ctx, parts) {
     draw()
   })
 
-  // ── the list over the document, and Send all ─────────────────────────────
-  const bar = el('section', { class: 'dcom', attrs: { 'aria-label': 'Your comments' } })
-  const top = el('p', { class: 'dcom-head' })
-  const list = el('ol', { class: 'dcom-list' })
-  const send = button('', { kind: 'main', does: () => void sent() })
-  const why = el('p', { class: 'quiet' })
-  const loosely = el('p', { class: 'quiet', text: NOT_KEPT, attrs: { role: 'status' } })
-  const came = el('p', { class: 'came', attrs: { role: 'status' } })
-  into(bar, top, list, loosely, into(el('div', { class: 'dcom-foot' }), send, why), came)
-  bar.hidden = true
-  col.insertBefore(bar, pages)
-
-  async function sent() {
-    if (at?.can !== true || sending) return
-    const comments = all()
-    const asked = annotateOf(comments)
-    if (asked.passages.length === 0 || asked.over !== null) return
-    sending = true
-    left = { said: 'Sending…', bad: false }
-    draw()
-    const typed = { name: at.name, written: at.written, passages: asked.passages }
-    const got = await press(ctx, at.row, 'annotate', typed)
-    sending = false
-    // Only what was sent is cleared: one added while it went stays.
-    const went = new Set(asked.names)
-    if (got.ok)
-      for (const one of comments)
-        if (went.has(one.name) && boxes.words(one.name) === one.words) boxes.keep(one.name, '')
-    left = { said: got.said, bad: !got.ok }
-    draw()
-  }
+  // ── the list over the document, and Send all: a change's comments' own bar ─
+  const bar = draftsBar(ctx, boxes, {
+    verb: 'annotate',
+    loose: true,
+    under: (on) => passagesName(on.key, on.name),
+    place: (one) => el('blockquote', { class: 'dcom-quote', text: one.at }),
+    asked: (comments, on) => {
+      const asked = annotateOf(comments.map((one) => ({ ...one, passage: one.at })))
+      const typed = { name: on.name, written: on.written, passages: asked.passages }
+      return { typed, names: asked.names, over: asked.over }
+    },
+  })
+  bar.node.classList.add('dcom')
+  col.insertBefore(bar.node, pages)
 
   function draw() {
     shown()
-    const comments = all()
-    bar.hidden = at === null || (comments.length === 0 && left.said === '')
-    if (bar.hidden) return
-    const many = comments.length === 1 ? 'comment' : 'comments'
-    textIn(
-      top,
-      comments.length === 0 ? '' : `${comments.length} ${many} for ${at.agent}, not sent yet`,
-    )
-    top.hidden = comments.length === 0
-    // A browser that keeps nothing has them while the page is open, and asks before it closes.
-    loosely.hidden = !boxes.isLoose(passagesName(at.key, at.name))
-    list.replaceChildren(
-      ...comments.map((one) =>
-        into(
-          el('li'),
-          el('blockquote', { class: 'dcom-quote', text: one.passage }),
-          el('p', { class: 'dcom-words', text: one.words.trim() }),
-          button('Take it out', {
-            does: () => {
-              boxes.keep(one.name, '')
-              draw()
-            },
-          }),
-        ),
-      ),
-    )
-    const { over } = annotateOf(comments)
-    textIn(send.querySelector('.btn-words'), `Send all to ${at.agent}`)
-    send.hidden = !at.can || comments.length === 0
-    send.disabled = sending || over !== null
-    const no = !at.can ? `It cannot be sent them now${at.why === '' ? '' : `: ${at.why}`}.` : ''
-    const reason = no || over || reopens(at)
-    textIn(why, reason)
-    why.hidden = reason === '' || comments.length === 0
-    textIn(came, left.said)
-    classOn(came, 'is-bad', left.bad)
-    came.hidden = left.said === ''
+    bar.update(at)
   }
 
   // Share, beside Copy link: a link anybody reads the document by, made and
@@ -251,22 +193,15 @@ export function docComments(ctx, parts) {
       const own = row === null ? undefined : view.rows.find((one) => one.id === row.of.task)
       if (row === null || own?.kind !== 'task' || doc === null) at = null
       else {
-        const can = standing(own, 'annotate', ctx.session())
         at = {
           row: own,
           key: own.key,
           name: row.of.name,
           agent: own.name,
           written: Date.parse(doc.at) || 0,
-          can: can.kind === 'yes',
-          why: can.why,
-          how: can.how,
         }
       }
-      if ((at === null ? null : `${at.key}\u001f${at.name}`) !== was) {
-        left = { said: '', bad: false }
-        if (dialog.open) dialog.close()
-      }
+      if ((at === null ? null : `${at.key}\u001f${at.name}`) !== was && dialog.open) dialog.close()
       draw()
     },
   }

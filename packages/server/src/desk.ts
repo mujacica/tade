@@ -11,6 +11,7 @@ import type { SaidHit } from '@tade/journal-index-core'
 import { LinkAsk } from '@tade/protocol/frames'
 import { bodyOf, type Device, type LinkServer, send } from '@tade/protocol/serve'
 import { deskTokens } from '@tade/web/desk-tokens'
+import { linkedTokenIn } from '@tade/web/linked-door'
 import { Challenges } from '@tade/web/passkeys'
 import type { PlaceSource } from '@tade/web/places'
 import { saidWordsIn } from '@tade/web/said-find'
@@ -55,6 +56,7 @@ import {
   seenIn,
   taskOfDeskPath,
 } from './desk-tasks.ts'
+import { updatesRead, updatesWrite } from './desk-updates.ts'
 import type { EnvironmentState } from './environments.ts'
 import { IDENTITY, type People, type Role, USER_ID, userDir, usersDir } from './home.ts'
 import { MCP_CALLBACK, routeMcpCallback } from './mcp-oauth.ts'
@@ -62,6 +64,7 @@ import { keysPath, readNodeKeys } from './node-keys.ts'
 import type { FleetNode, LostNode } from './nodes.ts'
 import { OwnerLinks } from './owner-link.ts'
 import { retired } from './retired.ts'
+import type { SelfUpdate } from './self-update.ts'
 import {
   type DeskSettings,
   deskGroups,
@@ -133,6 +136,10 @@ const require = createRequire(import.meta.url)
 
 /** The desk's modules beside `desk.js`: the Inbox, Projects and a project's screen, History, Settings, the guided Setup, Shared, and a sign-in to a subscription Setup and You share. */
 const DESK_MODULES = new Set([
+  // The server's own screens inside Away at this server's `/` (`away-screens.js`),
+  // and the sign-in that opens it (`sign-in.js`).
+  'away-screens.js',
+  'sign-in.js',
   'for-you.js',
   'for-you-view.js',
   'intake.js',
@@ -149,6 +156,8 @@ const DESK_MODULES = new Set([
   'rail-view.js',
   'settings.js',
   'settings-view.js',
+  'updates.js',
+  'updates-view.js',
   'shown-view.js',
   'setup-flow.js',
   'shares.js',
@@ -296,6 +305,11 @@ export interface DeskOptions {
   link: () => LinkServer
   clock?: () => number
   /**
+   * Whether a Tade serves Away at this server's `/` now (`Server.holdAway`):
+   * its sign-in is then served at `/pair`, Away's one way in. Absent is no.
+   */
+  away?: () => boolean
+  /**
    * How long a browser's passkey login lasts, read at every session:
    * `surfaces.web.passkey_hours` of the server's config, never under its floor
    * (`passkeyHoursOf`). Twelve hours where not given.
@@ -334,6 +348,8 @@ export interface DeskOptions {
    * where it is not.
    */
   settings?: (user: string) => HeldSettings | null
+  /** Settings › Updates (`desk-updates.ts`): the server updating and restarting itself. None, and it does not. */
+  updates?: SelfUpdate
   /**
    * The journal's `config_changed` lines that are `user`'s, oldest first: what
    * a row's history (`/v1/settings?history=<path>`, `deskHistory`) is folded
@@ -681,6 +697,7 @@ export class Desk {
       if (path === '/v1/settings')
         return this.settingsRead(req, res, url.searchParams.get('models') === '1')
       if (path === '/v1/me') return this.me(req, res)
+      if (path === '/v1/updates') return this.updatesAsked(req, res, null)
       if (path === '/v1/places') return this.placesRead(req, res)
       if (path === '/v1/people') return this.peopleRead(req, res)
       if (path === '/v1/intake') return this.intakeAsked(req, res, path)
@@ -859,6 +876,8 @@ export class Desk {
     }
 
     if (path === '/v1/settings') return this.settingsWrite(req, res)
+    const updates = /^\/v1\/updates\/(check|update|restart)$/.exec(path)
+    if (updates) return this.updatesAsked(req, res, updates[1] as string)
     if (path === '/v1/intake/act' || path === '/v1/intake/sources')
       return this.intakeAsked(req, res, path)
     if (path.startsWith('/v1/grants/')) return this.grantsAsked(req, res, path, url)
@@ -897,14 +916,34 @@ export class Desk {
     return true
   }
 
-  /** The user a desk request's bearer session is, or null. */
+  /**
+   * The user a desk request's session is, or null: its bearer, or — Away at
+   * this server's `/` asking a server screen's route (`linked-door.ts`) — the
+   * same tade/1 session in its cookie. A cookie is taken only where the
+   * browser itself says the request is this origin's own (`Sec-Fetch-Site`),
+   * and on a mutation only with this origin's exact `Origin`, so no other site
+   * can spend it, as Away's own guard asks of its routes.
+   */
   private signedIn(req: IncomingMessage): string | null {
     const header = req.headers.authorization ?? ''
-    const token = /^Bearer ([A-Za-z0-9_-]{32,128})$/.exec(header)?.[1]
+    const token = /^Bearer ([A-Za-z0-9_-]{32,128})$/.exec(header)?.[1] ?? this.cookied(req)
     if (!token) return null
     const user = this.opts.link().sessionOf(token)?.device.user ?? null
     // A session outlives nobody's use of the server: one taken off is signed in nowhere.
     return user !== null && this.active(user) ? user : null
+  }
+
+  /** The session Away's cookie carries, where this origin's own page sent it; null otherwise. */
+  private cookied(req: IncomingMessage): string | null {
+    const token = linkedTokenIn(req.headers.cookie ?? null)
+    if (token === null) return null
+    if (req.headers['sec-fetch-site'] !== 'same-origin') return null
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      const origin = req.headers.origin
+      const own = this.opts.link().originNow
+      if (origin === undefined || origin !== own) return null
+    }
+    return token
   }
 
   private setupOk(given: unknown): boolean {
@@ -915,6 +954,20 @@ export class Desk {
 
   /** The desk's pages and scripts, and the devices a signed-in desk lists. */
   private async page(path: string, res: ServerResponse): Promise<boolean> {
+    // Signing in to Away at this server's `/` (`sign-in.js`): where an Away page
+    // with no session goes, so one login — the server's passkey — opens it.
+    if (path === '/pair' && this.opts.away?.() === true) {
+      res.writeHead(200, {
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': 'no-store',
+        'content-security-policy':
+          "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'",
+        'x-content-type-options': 'nosniff',
+        'referrer-policy': 'no-referrer',
+      })
+      res.end(SIGN_IN_PAGE)
+      return true
+    }
     // An away view this address served before: its worker removed, its pages led here.
     if (retired(path, res)) return true
     if (
@@ -953,7 +1006,12 @@ export class Desk {
       script(res, served)
       return true
     }
-    const style = path === DESK_TOKENS ? await deskTokensStyle() : await deskStyle(path)
+    const style =
+      path === DESK_TOKENS
+        ? await deskTokensStyle()
+        : path === AWAY_SCREENS_STYLE
+          ? await awayScreensStyle()
+          : await deskStyle(path)
     if (style !== null) {
       res.writeHead(200, {
         'content-type': 'text/css; charset=utf-8',
@@ -978,6 +1036,28 @@ export class Desk {
       return true
     }
     return false
+  }
+
+  /**
+   * Settings › Updates (`desk-updates.ts`): read with `act` null, else one of
+   * its presses. Whoever may change the server's settings, signed in.
+   */
+  private async updatesAsked(
+    req: IncomingMessage,
+    res: ServerResponse,
+    act: string | null,
+  ): Promise<true> {
+    const user = this.signedIn(req)
+    if (user === null) return deny(res, 401, 'not signed in')
+    const ctx = {
+      user,
+      mayManage: this.mayAct(user, 'settings'),
+      updates: this.opts.updates ?? null,
+    }
+    const answered =
+      act === null ? await updatesRead(ctx) : await updatesWrite(ctx, act, await bodyOf(req))
+    send(res, answered.status, answered.body)
+    return true
   }
 
   /** A signed-in desk's server settings, grouped as the window's page groups them. */
@@ -1602,6 +1682,64 @@ export async function deskScript(path: string): Promise<string | null> {
 export const DESK_TOKENS = '/desk/tokens.css'
 
 /** The away view's tokens, with its fonts at the desk's `/desk/fonts/`. */
+/**
+ * Away's sign-in at a server's own address (`desk/sign-in.js`): Away's own
+ * sheets, so it is Away's page, and the server's script, which ends in the cookie.
+ */
+const SIGN_IN_PAGE = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sign in · Tade</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/assets/icon-192.png">
+<link rel="stylesheet" href="/assets/next/desk.css">
+<link rel="stylesheet" href="/assets/next/pair.css">
+<script type="module" src="/desk/sign-in.js"></script>
+</head>
+<body><main class="outside"><h1>Opening Tade…</h1></main></body>
+</html>
+`
+
+/** Where the desk's own rules are served for its screens inside Away (`away-screens.js`). */
+export const AWAY_SCREENS_STYLE = '/desk/away-screens.css'
+
+/**
+ * The desk's own rules, for its screens inside Away: the `<style>` of
+ * `desk.html`, with what is the desk page's alone left out — its page rules
+ * (`PAGE_RULE`), the sidebar, the tab bar and the More sheet — and the rest in
+ * `@scope (.server-box)`, so Away's own page is never restyled by it.
+ */
+export async function awayScreensStyle(): Promise<string> {
+  const html = await readFile(join(DESK_DIR, 'desk.html'), 'utf8')
+  const css = /<style>([\s\S]*?)<\/style>/.exec(html)?.[1] ?? ''
+  return `${scopedTo(css, '.server-box', DESK_PAGE_ONLY)}${IN_AWAY}`
+}
+
+/**
+ * The desk's views name their columns as Away names its own (`.list`,
+ * `.pane`), so Away's page rules — which hide its list off the Inbox and
+ * place both in its grid — would hide theirs. Inside `.server-box` the desk's
+ * layout is its own: its list and pane shown, in its own split, filling the
+ * screen's column; on a phone, one at a time as the desk drew them.
+ */
+const IN_AWAY = `
+.server-box { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.server-box > :not(dialog, svg) { flex: 1; min-height: 0; }
+.server-box .split > .list,
+.server-box .split > .pane { display: flex; grid-area: auto; flex-direction: column; min-height: 0; overflow: auto; background: none; }
+.server-box .split { grid-template-columns: minmax(260px, 360px) minmax(0, 1fr); height: 100%; }
+@media (max-width: 720px) {
+  .server-box .split { grid-template-columns: minmax(0, 1fr); }
+  .server-box .split:not(.picked) > .pane, .server-box .split.picked > .list { display: none; }
+}
+`
+
+/** The desk page's own frame, which its screens inside Away have no use for. */
+const DESK_PAGE_ONLY =
+  /^(main\b|\.side\b|\.side-|\.nav\b|\.nav-|\.state\b|\.tabbar\b|#more\b|\.inbox-arrived|\.inbox-reminded)/
+
 export async function deskTokensStyle(): Promise<string> {
   return deskTokens(await readFile(join(awayAssets(), 'next', 'desk.css'), 'utf8'), {
     fonts: '/desk/fonts/',
@@ -1628,6 +1766,15 @@ const PAGE_RULE =
  * the rest in `@scope (.place-work)`, which an `@keyframes` cannot be in.
  */
 export function scopedStyle(css: string): string {
+  return scopedTo(css, '.place-work')
+}
+
+/**
+ * A stylesheet's rules inside `@scope (<root>)`: its page rules and whatever
+ * `leave` names left out, its `@keyframes` kept outside, where a scope cannot
+ * hold one. `@media` and `@container` blocks are kept whole, inside it.
+ */
+export function scopedTo(css: string, root: string, leave: RegExp | null = null): string {
   const kept: string[] = []
   const frames: string[] = []
   let at = 0
@@ -1646,10 +1793,10 @@ export function scopedStyle(css: string): string {
       .replace(/\/\*[\s\S]*?\*\//g, '')
       .trim()
     if (head.startsWith('@keyframes')) frames.push(rule)
-    else if (!PAGE_RULE.test(head)) kept.push(rule)
+    else if (!PAGE_RULE.test(head) && (leave === null || !leave.test(head))) kept.push(rule)
     at = end + 1
   }
-  return `${frames.join('\n')}\n@scope (.place-work) {\n${kept.join('\n')}\n}\n`
+  return `${frames.join('\n')}\n@scope (${root}) {\n${kept.join('\n')}\n}\n`
 }
 
 /** `/desk/waiting.js`: core's group words, as a module the desk's browser imports. */

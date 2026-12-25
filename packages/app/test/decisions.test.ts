@@ -354,8 +354,33 @@ describe('the main pane', () => {
     const text = drawn.rows.map(plain)
     const first = text.findIndex((row) => row.includes('first line of an answer'))
     expect(text[first + 1]).toContain('a second, after shift+enter')
-    expect(text[first + 2]).toContain('enter sends · shift+enter new line')
+    // Told to its agent, the answer may be read now, as the lane's own box says: the longest
+    // form that fits the card, and here that is the shorter one.
+    expect(text[first + 2]).toContain('enter sends · ctrl+enter now')
     expect(text.join('\n')).not.toContain(BOX_SAYS.answer)
+    const wide = renderDecision(
+      { ...frameOf([asked]), inboxBox },
+      asked,
+      200,
+      30,
+      COLOUR,
+      NO_POINTER,
+    ).rows.map(plain)
+    expect(wide.join('\n')).toContain(
+      'enter sends · ctrl+enter or ctrl+s now · shift+enter new line',
+    )
+    // With no agent to tell, there is no now to offer.
+    const orchestrators = { ...asked, task: null }
+    const theirs = renderDecision(
+      { ...frameOf([orchestrators]), inboxBox },
+      orchestrators,
+      90,
+      30,
+      COLOUR,
+      NO_POINTER,
+    ).rows.map(plain)
+    expect(theirs.join('\n')).toContain('enter sends · shift+enter new line')
+    expect(theirs.join('\n')).not.toContain('ctrl+enter')
   })
 
   it('offers a box that hands anything but a question or a document to Tade', () => {

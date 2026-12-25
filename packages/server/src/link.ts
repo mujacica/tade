@@ -239,6 +239,8 @@ export class ServerBackend implements LinkBackend {
       shares: this.opts.hub !== undefined,
       // And its person hands one to somebody here from it, where shares are handed to people.
       picks: this.opts.hub !== undefined && this.opts.picks !== undefined,
+      // And of the server's own agents' work, which its own Tade answers.
+      work: true,
       why: terminal ? {} : { terminal: nodes ? NO_NODE : NO_LANES },
     }
   }

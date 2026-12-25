@@ -601,6 +601,8 @@ export function menuItems(
     finished?: { by: string } | null
     /** Its dev servers' ports, as the look found them (`devServerPorts`): an Open preview each. */
     servers?: readonly number[] | undefined
+    /** Whether its model calls are held to a cap a person can raise: only a server's boxes are. */
+    capped?: boolean
   },
   changed: number,
   offers?: AgentOffers | null,
@@ -622,6 +624,11 @@ export function menuItems(
       ...(running ? { off: 'running' } : {}),
     },
     { id: 'stop', label: 'Stop agent', ...(running ? {} : { off: 'not running' }) },
+    // A new conversation on the same task and branch, its old one kept whole (`startFresh`):
+    // the answer to a saved conversation that will not resume, running or not.
+    { id: 'fresh', label: 'Start fresh' },
+    // Past the give-up cap, on a person's word (`raiseCalls`): only where a box holds it to one.
+    { id: 'calls', label: 'Raise call cap', ...(task.capped ? {} : { off: 'no cap here' }) },
     // Whatever its rule, a person can say it is done: what waits on it starts.
     {
       id: 'mark-done',

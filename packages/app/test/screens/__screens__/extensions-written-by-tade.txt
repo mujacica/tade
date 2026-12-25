@@ -11,19 +11,19 @@
  ▸ S│                            ▕│                                                                               ▕│    
  ▸ A│ ◐ Sentry                 ! ▕│                                                                               ▕│    
  ▾ C│                            ▕│                                                                               ▕│    
-  M │ ✗ standup                ! ▕│                                                                               ▕│    
+  M │ ○ Done-gate                ▕│                                                                               ▕│    
   A │                            ▕│                                                                               ▕│    
-  M │ ● GitHub                   ▕│                                                                               ▕│    
+  M │ ✗ standup                ! ▕│                                                                               ▕│    
     │                            ▕│                                                                               ▕│    
- ▾ F│ ○ release-notes            ▕│                                                                               ▕│    
+ ▾ F│ ● GitHub                   ▕│                                                                               ▕│    
    ▾│                            ▕│                                                                               ▕│    
-    │▌· Written by Tade        1 ▕│                                                                               ▕│    
+    │ ○ release-notes            ▕│                                                                               ▕│    
+    │                            ▕│                                                                               ▕│    
+   ▸│▌· Written by Tade        1 ▕│                                                                               ▕│    
     │▌                           ▕│                                                                               ▕│    
-   ▸│ · MCP servers            4 ▕│                                                                               ▕│    
+━   │ · MCP servers            4 ▕│                                                                               ▕│   ━
     │                            ▕│                                                                               ▕│    
-━   │ · Agents' own            2 ▕│                                                                               ▕│   ━
-    │                            ▕│                                                                               ▕│    
-    │                            ▕│                                                                               ▕│   ▕
+    │ · Agents' own            2 ▕│                                                                               ▕│   ▕
     │                            ▕│                                                                               ▕│   ▕
     │                            ▕│                                                                                │   ▕
     │                            ▕│ tab moves · ↑↓ reads · enter presses                                   Done    │   ▕

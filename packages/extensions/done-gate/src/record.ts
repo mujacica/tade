@@ -1,0 +1,135 @@
+import { appendFile, mkdir, readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+
+// What the gate did, kept in Tade's home beside nothing else: which finished
+// tasks it queued, started, finished or skipped, what each run came to and
+// cost, and what a person overruled. One line each, appended, a bad line
+// skipped. It is the gate's own record in the way `jev/reviews.jsonl` is
+// Jev's: the one thing it cannot ask again, and what the budget is counted
+// from — a fold over these lines, never a tally held in memory.
+
+export interface Queued {
+  kind: 'queued'
+  at: number
+  task: string
+  project: string
+}
+export interface Started {
+  kind: 'started'
+  at: number
+  task: string
+  run: string
+}
+export interface Finished {
+  kind: 'finished'
+  at: number
+  task: string
+  run: string
+  /** The check row's state and summary, as written. */
+  state: string
+  summary: string
+  /** What the checker said it cost at list price, on the plan: never money billed. */
+  usd: number | null
+  folder: string
+}
+export interface Skipped {
+  kind: 'skipped'
+  at: number
+  task: string
+  /** Why, in a clause a person reads. */
+  why: string
+  /** `not ui` is decided for good; the rest may be tried again on a later look. */
+  final: boolean
+}
+export interface Overruled {
+  kind: 'overruled'
+  at: number
+  task: string
+  run: string
+  point: string
+  said: string
+  by: string
+}
+export type Line = Queued | Started | Finished | Skipped | Overruled
+
+export const recordPath = (home: string): string => join(home, 'done-gate', 'runs.jsonl')
+
+export async function readRecord(home: string): Promise<Line[]> {
+  let text: string
+  try {
+    text = await readFile(recordPath(home), 'utf8')
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return []
+    throw err
+  }
+  const out: Line[] = []
+  for (const line of text.split('\n')) {
+    if (!line.trim()) continue
+    try {
+      const one = JSON.parse(line) as Line
+      if (typeof one?.kind === 'string' && typeof one.task === 'string') out.push(one)
+    } catch (err) {
+      if (!(err instanceof SyntaxError)) throw err
+    }
+  }
+  return out
+}
+
+export async function writeLine(home: string, line: Line): Promise<void> {
+  await mkdir(join(home, 'done-gate'), { recursive: true })
+  await appendFile(recordPath(home), `${JSON.stringify(line)}\n`, { mode: 0o600 })
+}
+
+/** How long a run may have been started without finishing before it is taken as lost: a window that closed under it. */
+export const LOST_MS = 30 * 60_000
+
+/** Where one task stands with the gate, folded out of the record. */
+export function standingOf(
+  lines: readonly Line[],
+  task: string,
+  now: number,
+): 'new' | 'queued' | 'running' | 'done' {
+  let state: 'new' | 'queued' | 'running' | 'done' = 'new'
+  let startedAt = 0
+  for (const line of lines) {
+    if (line.task !== task) continue
+    if (line.kind === 'queued') state = state === 'new' ? 'queued' : state
+    else if (line.kind === 'started') {
+      state = 'running'
+      startedAt = line.at
+    } else if (line.kind === 'finished') state = 'done'
+    else if (line.kind === 'skipped') state = line.final ? 'done' : 'queued'
+  }
+  // Started and never finished, long ago: the window that ran it closed. It
+  // waits again, and the budget (which counts starts) says whether it runs.
+  if (state === 'running' && now - startedAt > LOST_MS) return 'queued'
+  return state
+}
+
+/** Runs started for one task. */
+export function startsFor(lines: readonly Line[], task: string): number {
+  return lines.filter((line) => line.kind === 'started' && line.task === task).length
+}
+
+/** Runs started since a moment. */
+export function startsSince(lines: readonly Line[], since: number): number {
+  return lines.filter((line) => line.kind === 'started' && line.at >= since).length
+}
+
+/** The newest finished run of a task, or null. */
+export function lastFinished(lines: readonly Line[], task: string): Finished | null {
+  return (
+    lines.findLast((line): line is Finished => line.kind === 'finished' && line.task === task) ??
+    null
+  )
+}
+
+/** The points of one run a person overruled, with their sentences. */
+export function overrulesOf(
+  lines: readonly Line[],
+  run: string,
+): { point: string; said: string }[] {
+  return lines
+    .filter((line): line is Overruled => line.kind === 'overruled' && line.run === run)
+    .map((line) => ({ point: line.point, said: line.said }))
+}

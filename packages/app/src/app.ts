@@ -462,6 +462,8 @@ export class App {
       openLink: (url) => this.files.openLink(url),
       reveal: (path, folder) => this.files.reveal(path, folder),
       watchCommand: (kind, line) => this.machine.watchCommand(kind, line),
+      runWatched: (name, line) => this.machine.runWatched(name, line),
+      news: (said) => this.orchestrator.note(said),
       watches: this.schedules,
       spoken: (text) => spokenLine(text),
     })

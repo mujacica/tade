@@ -24,7 +24,7 @@ import { createClaudeCodeProvider } from '../vendor/pi-claude-code/provider.ts'
 import { BoxEnvServer } from './box-env.ts'
 import { boxedFallback, boxedModel, boxedOf, boxedTools, lentModels } from './boxed.ts'
 import { reread } from './catalog.ts'
-import { healingExtension, statusFaults } from './heal.ts'
+import { healingExtension, statusFaults, toolNames } from './heal.ts'
 import { readLaunch } from './launch.ts'
 import { CLAUDE_CODE, type ModelRef, refName, refusalMove, wanted } from './models.ts'
 import { loadModules, modulesExtension } from './modules.ts'
@@ -260,18 +260,21 @@ async function configure(model: ModelRef, thinking: string | null): Promise<void
 function obey(command: WorkerCommand): void {
   switch (command.type) {
     case 'steer':
-    case 'queue':
-      void root
-        ?.submit(
-          {
-            type: 'input',
-            content: command.message,
-            whenBusy: command.type === 'steer' ? 'steer' : 'followUp',
-          },
-          context,
-        )
+    case 'queue': {
+      const one = root
+      if (!one) return
+      const input = {
+        type: 'input',
+        content: command.message,
+        whenBusy: command.type === 'steer' ? 'steer' : 'followUp',
+      } as const
+      // Read now: the turn stopped first, as `Inbox.now` does in a lane.
+      const first = command.type === 'steer' && command.now ? one.abort(context) : Promise.resolve()
+      void first
+        .then(() => one.submit(input, context))
         .catch((err) => trouble('could not say that to it', err))
       return
+    }
     case 'abort':
       // A turn stopped, never the conversation: the process and its store stay as they are.
       void root?.abort(context).catch((err) => trouble('could not stop the turn', err))
@@ -362,7 +365,9 @@ async function open(): Promise<void> {
     registry.install(boxedTools(await pictureProcessor()))
   } else if (!launch.withoutOwnTools) {
     registry.install(createCodingTools({ images: await pictureProcessor() }))
-    registry.install(healingExtension({ cwd, processor: ownProcessor }))
+    registry.install(
+      healingExtension({ cwd, processor: ownProcessor, tools: () => toolNames(registry) }),
+    )
   }
   statusFaults(say)
   const loaded = await loadModules(launch.modules, {

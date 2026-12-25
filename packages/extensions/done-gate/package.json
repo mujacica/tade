@@ -1,0 +1,21 @@
+{
+  "name": "@tade/extension-done-gate",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@tade/checks-core": "workspace:*",
+    "@tade/core": "workspace:*",
+    "@tade/extension-jev": "workspace:*",
+    "@tade/extensions-core": "workspace:*",
+    "@tade/judges-core": "workspace:*",
+    "@tade/workbench": "workspace:*"
+  },
+  "devDependencies": {
+    "@tade/judge-scripted": "workspace:*"
+  }
+}

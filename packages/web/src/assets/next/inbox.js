@@ -124,7 +124,13 @@ export function foldedRows(rows, inbox, keyOf) {
     }
   }
   const out = rows.map((row) => {
-    if (row.kind === 'ask' || row.kind === 'review') return row
+    // A review that waits on you and is no task's (`review-rows.js`) is the
+    // page's own read of the forge, never an item of the machine's fold: the
+    // window lists it under REVIEWS and on its strip, never in DECISIONS, so it
+    // is in no group here either (`folded: null`) and stays on a project's
+    // overview and its Reviews screen. One list, the fold's, on both.
+    if (row.kind === 'review') return { ...row, folded: null, waiting: null }
+    if (row.kind === 'ask') return row
     const one = row.kind === 'doc' ? byDoc.get(row.id) : byTask.get(row.id)
     const folded = { ...row, folded: one?.group ?? null, waiting: one ?? null }
     // A document somebody asked a question about is one item: the question
@@ -187,8 +193,8 @@ export const titleOf = (words) => (words ?? '').replace(/\s+/g, ' ').trim()
 
 /**
  * What waits on the person at every other place on the rail, as Inbox rows:
- * each agent there that asks or failed — the two its tile counts
- * (`inboxThere`), so a tile and the Inbox never disagree. Each wears its
+ * each agent there that asks or failed — beside its questions, which this
+ * machine's fold carries — so a tile (`inboxThere`) and the Inbox agree. Each wears its
  * machine (`machine`, `mono`) and carries the place and the agent as that
  * place said them (`there`), which is all a press there needs (`thereActs`).
  * `places` is the rail's; this machine's own are the page's other rows.
@@ -200,6 +206,8 @@ export function thereRows(places, keyOf, monoOf) {
     for (const project of place.projects)
       for (const agent of project.agents) {
         if (agent.mark !== 'needs-you' && agent.mark !== 'failed') continue
+        // One that asked a question is that question, in this machine's fold (`forAway`).
+        if (place.asked?.some((one) => one.task === agent.task)) continue
         const at = agent.movedAt === null ? Number.NaN : Date.parse(agent.movedAt)
         out.push({
           kind: 'there',

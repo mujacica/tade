@@ -1257,7 +1257,8 @@ function registerLinked(server: Command, io: Io, setExit: (code: number) => void
               if (input.isTTY) input.setRawMode(on)
             },
           },
-          { server: linked.name, stop },
+          // An agent's own lane prints its whole conversation again once attached (`REPRINT`).
+          { server: linked.name, stop, reprint: lane.endsWith('/agent') },
         )
         io.err(`\r\n${lane} on ${linked.name}: ${ended.why}`)
         // The link going is not the lane ending: the window runs it again once it is back.

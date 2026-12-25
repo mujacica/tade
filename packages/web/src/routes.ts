@@ -746,6 +746,28 @@ export const PREVIEW: Route = {
 }
 
 /**
+ * **A Tade Server's own login, and nobody else's** (`linked-door.ts`): the one
+ * door that sets the cookie carrying its tade/1 session, minted from a fresh
+ * proof inside its passkey login by the server's own `mintSession`, and the
+ * one that ends it. Built only where a server hands its door over
+ * (`routesFor`'s `linked`), so a laptop's Away has no path to either.
+ * `opens` on the mint, because it is the request that makes the session and so
+ * presents none, as pairing is; every cross-site layer still applies.
+ */
+export const LINKED: readonly Route[] = [
+  {
+    method: 'POST',
+    path: '/api/session',
+    name: 'linked session',
+    needs: 'read',
+    mutates: true,
+    public: true,
+    opens: true,
+  },
+  { method: 'POST', path: '/api/session/end', name: 'linked end', needs: 'read', mutates: true },
+]
+
+/**
  * The table this listener answers from, which is a fact about the config.
  *
  * Built once, when the server is made, which is why turning any of the
@@ -755,12 +777,19 @@ export const PREVIEW: Route = {
  * ever take authority away. Asymmetric in the safe
  * direction, and each setting's own words say so.
  */
-export function routesFor(surface: Surface, sharing = false): readonly Route[] {
+export function routesFor(
+  surface: Surface,
+  doors: { readonly sharing?: boolean; readonly linked?: boolean } = {},
+): readonly Route[] {
+  const linked = doors.linked === true
   return [
-    ...ROUTES,
+    // **A server's Away has one way in, the server's own login**: no pairing
+    // page and no pairing route, so no code minted anywhere opens it.
+    ...(linked ? ROUTES.filter((one) => one.name !== 'pair' && one.name !== 'pair page') : ROUTES),
+    ...(linked ? LINKED : []),
     // A reader's door is built only where shares are on (`shares.enabled`), and
     // read again at every request (`WebSharing.standing`): off is now.
-    ...(sharing ? SHARED : []),
+    ...(doors.sharing === true ? SHARED : []),
     ...(surface.acting ? [...ACTS, ...SHELL, PREVIEW] : []),
     ...(surface.talking ? ASKS : []),
     ...(surface.pushing ? PUSHES : []),

@@ -17,7 +17,7 @@
       │                                          █│    Neither yet: register it on a scratch repository first, so t█│    tests failed at 4f2a91c: refunds.tes…  
       │ ▾ PROPOSALS AND REQUESTS  1              █│    delivery proves the doorbell without touching acme/checkout.█│                                           
       │                                          █│    Then wait for the doorbell there.                           █│                                           
-      │   ◇ ledger-retry                    3h   ▕│   ───────────────────── enter sends · shift+enter new line ─   █│                                           
+      │   ◇ ledger-retry                    3h   ▕│   ──── enter sends · ctrl+enter now · shift+enter new line ─   █│                                           
       │     checkout                             ▕│                                                                ▕│                                           
       │                                          ▕│    Open agent    Hand to Tade    Later                         ▕│                                           
       │ ▾ RED CHECKS  1                          ▕│                                                                ▕│                                           

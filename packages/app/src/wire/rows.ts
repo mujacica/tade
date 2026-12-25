@@ -37,6 +37,7 @@ export function listsShown(sections: readonly ListSection[]): NonNullable<Frame[
     id: section.id,
     title: printable(section.title),
     problem: section.problem === null ? null : printable(section.problem),
+    ...(section.goodAt === null ? {} : { goodAt: section.goodAt }),
     summarises: section.summarises,
     rows: section.rows.map((row) => ({
       section: section.id,

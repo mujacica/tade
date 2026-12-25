@@ -622,7 +622,14 @@ export function plainScreen(ctx, shell) {
     const onHome = settings && place.at === '' && wanted === ''
     classOn(shell.col, 'is-settings', settings)
     classOn(shell.col, 'is-home', onHome)
-    home.update({ tabs: page.tabs, chips: page.chips, typed: wanted, on: settings, home: onHome })
+    home.update({
+      tabs: page.tabs,
+      chips: page.chips,
+      typed: wanted,
+      on: settings,
+      home: onHome,
+      isServer: ctx.session()?.server === true,
+    })
     navIn(tabs, settings ? [] : page.tabs)
     navIn(by, page.by)
     up.hidden = !settings || (page.up ?? null) === null

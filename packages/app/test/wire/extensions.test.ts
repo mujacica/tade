@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { type Config, ConfigSchema } from '@tade/core'
 import { sentryExtension } from '@tade/extension-sentry'
@@ -8,6 +8,7 @@ import type { Workbench } from '@tade/workbench'
 import { recordConfigChanges } from '@tade/workbench/config-changes'
 import { describe, expect, it } from 'vitest'
 import { parse, stringify } from 'yaml'
+import type { AppState } from '../../src/model.ts'
 import type { McpServerShown } from '../../src/panels/extensions/state.ts'
 import { type FakeTerminal, type Repo, screenOf, until, windowUnderTest } from './harness.ts'
 
@@ -507,6 +508,49 @@ describe('the window, and its extensions', () => {
       screenOf(terminal.written).some((row) => row.includes('Dry over app today.')),
     )
     expect(screenOf(terminal.written).some((row) => row.includes('✓ weather now · app'))).toBe(true)
+  })
+
+  it('installs what an extension is missing in a terminal in front of you, then says it is ready', async () => {
+    terminal.columns = 120
+    terminal.rows = 40
+    // What it is missing is a file a real shell makes: the install command is
+    // typed and run, and `ready()` reads the file it wrote.
+    const marker = join(home, 'forecast-installed')
+    const extensions = await ExtensionHost.load({
+      builtin: [
+        {
+          name: 'weather',
+          title: 'Weather',
+          description: 'Whether it is raining where a project lives.',
+          ready: () => (existsSync(marker) ? null : 'the forecast program is not installed'),
+          install: () =>
+            existsSync(marker) ? null : { title: 'Install forecast', command: `touch '${marker}'` },
+        },
+      ],
+      config: { extensions: {}, projects: { app: { root: repo.root } } },
+      home,
+    })
+    const window = await start({ extensions })
+    await until('the footer', () =>
+      screenOf(terminal.written).some((row) => row.includes('Extensions')),
+    )
+    const button = find('Extensions ]')
+    click(button.col + 2, button.row)
+    await until('the install button', () => terminal.written.includes('Install forecast'))
+    const install = find('Install forecast')
+    click(install.col + 1, install.row)
+    // Ready, asked again once the command said it ended — nothing restarted.
+    await until('ready, asked again', () => extensions.list()[0]?.state === 'ready')
+    expect(existsSync(marker)).toBe(true)
+    expect(extensions.list()[0]).toMatchObject({ install: null })
+    // Said in the conversation, under the terminal it ran in, which stays in front.
+    const said = () =>
+      JSON.stringify(
+        (window as unknown as { wire: { state: AppState } }).wire.state.transcript.entries,
+      )
+    await until('what came of it, in the conversation', () =>
+      said().includes('Install forecast finished. Weather is ready.'),
+    )
   })
 
   it('turns an extension off, and sets one up from the guide it gives', async () => {

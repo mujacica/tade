@@ -3,6 +3,7 @@ import {
   type Asked,
   answeredFrom,
   askedIn,
+  askedOpen,
   DOCUMENT_EVENTS,
   documentOf,
   documentsIn,
@@ -17,20 +18,34 @@ import {
 import { modelQuestion } from '@tade/core/model-suggestions'
 import { theirLine, type Workbench } from '@tade/workbench'
 
-// The `ToolHost` methods behind `tade_ask`, `tade_answer` and `tade_inbox`
-// (`tools-inbox.ts`): a question written down, one answered and its asker
-// told, and what is open. Their own file for `host-documents.ts`' reason.
+// The `ToolHost` methods behind `tade_ask`, `tade_answer`, `tade_ask_withdraw`
+// and `tade_inbox` (`tools-inbox.ts`): a question written down, one answered
+// and its asker told, one of its own taken back, and what is open. Their own
+// file for `host-documents.ts`' reason.
 //
 // **Every question is a line**, and what is open is the fold over them
 // (`askedIn`) — never a list kept here. Who answered is written on the
 // answer, and the orchestrator's answer is always `by: orchestrator`: what the
 // person decides arrives as their own press or their own words, never as a
 // tool argument claiming to be theirs.
+//
+// **Taking a question back is not answering it** (`inbox/withdraw`). On ipax
+// the orchestrator's own stale questions sat in the person's Inbox for days:
+// nothing refused `tade_answer` on them, but answering its own question would
+// have written an answer to an item the trace counts as the person's, and
+// there was no other way to close one. A withdrawal needs a reason, writes
+// `question_withdrawn` and no answer at all, and is refused for an agent's
+// question it passed on — that one is still somebody's to answer.
 
 type Handler = (params: Record<string, unknown>) => Promise<string>
 
 /** The lines a question is folded from: asked, answered, and answered in its agent's lane. */
-const LINES = ['question_asked', 'question_answered', 'person_answered'] as const
+const LINES = [
+  'question_asked',
+  'question_answered',
+  'question_withdrawn',
+  'person_answered',
+] as const
 
 /**
  * The lines the fold an `about` is resolved against reads: questions,
@@ -172,6 +187,7 @@ export function inboxMethods(
         const one = (await questions()).find((each) => each.id === pass)
         if (!one) throw new Error(`there is no question ${pass}: tade_inbox lists the open ones`)
         if (one.answered) throw new Error(`${pass} was answered already: ${one.answered.answer}`)
+        if (one.withdrawn) throw new Error(`${pass} was withdrawn: ${one.withdrawn.why}`)
         if (one.to === 'person') throw new Error(`${pass} is the person’s already`)
         const document =
           one.about !== null || (one.by === 'agent' && one.task !== null)
@@ -238,6 +254,7 @@ export function inboxMethods(
       if (one.answered) {
         throw new Error(`${id} was answered already, by ${one.answered.by}: ${one.answered.answer}`)
       }
+      if (one.withdrawn) throw new Error(`${id} was withdrawn: ${one.withdrawn.why}`)
       const picked =
         typeof p.picked === 'number' && p.picked >= 0 && p.picked < one.options.length
           ? Math.floor(p.picked)
@@ -245,6 +262,13 @@ export function inboxMethods(
       // Their line, where this carries out what they said: checked, never taken on trust.
       const said =
         typeof p.said === 'string' && p.said.trim() ? await theirLine(tade, p.said, 'answer') : null
+      // Its own question to the person, with no words of theirs: an answer here
+      // would be its own decision written onto an item that was theirs.
+      if (said === null && one.by === 'orchestrator' && one.to === 'person') {
+        throw new Error(
+          `${id} is your own question to the person: answer it only with their words in said, or take it back with tade_ask_withdraw and a reason if it no longer needs them`,
+        )
+      }
       await tade.log.append({
         type: 'question_answered',
         task: one.task,
@@ -264,6 +288,36 @@ export function inboxMethods(
         return `Answered ${id} and written down as yours, but ${one.task}'s agent could not be told (${err instanceof Error ? err.message : String(err)}): tell it with tade_steer.`
       }
     },
+    'inbox/withdraw': async (p) => {
+      const id = String(p.id ?? '').trim()
+      const reason = String(p.reason ?? '').trim()
+      if (!reason) {
+        throw new Error(
+          'say why it no longer needs them, in a sentence: it is written down as the reason it left their Inbox',
+        )
+      }
+      const one = (await questions()).find((each) => each.id === id)
+      if (!one) throw new Error(`there is no question ${id}: tade_inbox lists the open ones`)
+      if (modelQuestion(id))
+        throw new Error('Only the person can answer a model comparison in their Inbox.')
+      if (one.answered) {
+        throw new Error(`${id} was answered already, by ${one.answered.by}: ${one.answered.answer}`)
+      }
+      if (one.withdrawn) throw new Error(`${id} was withdrawn already: ${one.withdrawn.why}`)
+      if (one.by !== 'orchestrator') {
+        throw new Error(
+          one.to === 'person'
+            ? `${id} is ${one.task ?? 'an'} agent's question you passed on to the person: it is theirs to answer, never yours to take back`
+            : `${id} is ${one.task ?? 'an'} agent's question to you: answer it with tade_answer, or pass it on with tade_ask`,
+        )
+      }
+      await tade.log.append({
+        type: 'question_withdrawn',
+        task: one.task,
+        detail: { id, withdrawing: reason.slice(0, 600) },
+      })
+      return `Withdrew ${id}: it has left the person’s Inbox, with your reason in the journal. Nothing was answered for them; if it still needs them later, ask again.`
+    },
     'inbox/list': async () => {
       const lines: TadeEvent[] = await tade.events({
         types: [
@@ -275,7 +329,7 @@ export function inboxMethods(
         ],
       })
       const at = now()
-      const open = askedIn(lines).filter((one) => one.answered === null)
+      const open = askedIn(lines).filter(askedOpen)
       const yours = open.filter((one) => one.to === 'orchestrator')
       const theirs = open.filter((one) => one.to === 'person')
       const answered = answeredFrom(lines, at - 86_400_000).slice(0, 10)

@@ -97,6 +97,8 @@ export interface ToolAnswer {
   links?: readonly Link[]
   /** The same answer as data, for a caller that is a program. */
   data?: unknown
+  /** Why a list's data is incomplete or stale. A tool failure itself throws. */
+  problem?: string
 }
 
 export interface ExtensionTool {
@@ -263,6 +265,18 @@ export interface ExtensionSetup {
   guide: readonly string[]
   fields?: readonly SetupField[]
   links?: readonly Link[]
+}
+
+/**
+ * The one command that puts on this machine what an extension is missing, for
+ * a button beside its setup. Never run behind anybody's back: the window types
+ * it into a terminal put in front of somebody, as an update is.
+ */
+export interface ExtensionInstall {
+  /** As the button says it: "Install Playwright". */
+  title: string
+  /** Exactly what is typed, shown before it is pressed. */
+  command: string
 }
 
 /**
@@ -442,6 +456,24 @@ export interface ExtensionWorkbench {
    * a window with no boxes may leave it out.
    */
   inBox?(task: string): Promise<BoxShell | null>
+  /**
+   * Say a few words to a task's agent where it is running, as Tade's own and
+   * never the person's: false where no agent is there to read them. Material
+   * for the agent, never an order; a window with no agents may leave it out.
+   */
+  tell?(task: string, words: string): Promise<boolean>
+  /**
+   * Put a question in the person's Inbox (`question_asked`, `by: tade`): an
+   * id that stays the same for the same thing, so asking twice is one item.
+   * Their answer goes to the orchestrator, never back to the extension, so
+   * nothing an extension asks can act on the answer by itself.
+   */
+  ask?(question: {
+    id: string
+    task: string | null
+    question: string
+    options: readonly string[]
+  }): Promise<void>
 }
 
 /** One task waiting on CI, as `ExtensionWorkbench.ciWaiting` answers. */
@@ -590,9 +622,14 @@ export interface ExtensionList {
   title: string
   /** How often it may be asked again, at the most: `60s`. The window never asks faster. */
   every: string
+  /** How long one ask may take before the last good rows are kept, with the problem. */
+  timeoutMs?: number
   /** Filters the section offers, the first being the default. */
   filters?: readonly { id: string; title: string }[]
-  /** Rows, from the extension's own cache. Never throws: a problem is a row saying so. */
+  /**
+   * Rows, from the extension's own cache. A thrown reason is a failed ask: the
+   * host keeps the last good rows beside it rather than replacing them.
+   */
   rows(ctx: WindowContext, filter: string): Promise<readonly ListRow[]>
   /**
    * One of those rows in full, by its `id`, for the window that opens when it
@@ -747,6 +784,11 @@ export interface TadeExtension {
    * where whoever is choosing it reads them.
    */
   workflow?: readonly string[]
+  /**
+   * One of Tade's own that is off until somebody turns it on, as one of yours
+   * is: for one that spends the person's plan or money each time it runs.
+   */
+  offByDefault?: boolean
   /** Its own folder, for the harness pieces it ships. */
   root?: string
   settings?: readonly ExtensionSetting[]
@@ -755,6 +797,12 @@ export interface TadeExtension {
    * a program to install. Null when it can. Never throws.
    */
   ready?(ctx: ExtensionContext): Promise<string | null> | string | null
+  /**
+   * Where what `ready()` says is missing is a program a command installs: that
+   * command, offered as a button while it needs setting up. Null when what is
+   * missing is not something a command fixes. Files looked at, never the network.
+   */
+  install?(ctx: ExtensionContext): ExtensionInstall | null
   tools?: readonly ExtensionTool[]
   actions?: readonly ExtensionAction[]
   /** Work it can watch for, on a clock. Offered; nothing is watched until someone turns one on. */

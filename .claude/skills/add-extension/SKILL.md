@@ -26,7 +26,9 @@ tools registered by Tade's own pi extensions, which call back to Tade. What only
   `enabled: true`, and one that is off is *never imported* — it is listed by its folder name and
   the first comment line of its file, and nothing in it runs. Turning one on takes effect the next
   time Tade starts (`tade extensions enable <name>`, Extensions, or the setup wizard's last
-  question); the host says so rather than loading it mid-session. `extensionEnabled` in
+  question); the host says so rather than loading it mid-session. One of Tade's own that spends
+  the person's plan or money every time it runs says `offByDefault: true` and is off until turned
+  on, as one of yours is (`done-gate`). `extensionEnabled` in
   `packages/core` is the one rule, and `--safe` overrides all of it.
 - **One of yours calls itself what its folder is called**, or it is listed as broken: the folder is
   what is turned on and what `extensions.<name>` configures, so two names would mean setting it up
@@ -60,7 +62,13 @@ tools registered by Tade's own pi extensions, which call back to Tade. What only
   because a check proposed by a judge changes how a project checks itself. It may only ever **hold**
   — there is no value that hurries work a watch would otherwise have made.
 - **`ready()` never touches the network** — it runs before the window opens. Return what to do
-  ("set $SENTRY_AUTH_TOKEN…"), not that something failed.
+  ("set $SENTRY_AUTH_TOKEN…"), not that something failed. It reads files, so it is **asked
+  again** (`askReady`) before every look, when the Extensions page or `tade_watches` reads it, and
+  after an install — a program installed by hand stops being reported missing without a restart.
+- **What a command installs is a button, not a sentence to copy** (`install()`): while it needs
+  setting up, return the one pinned command; the window types it in a terminal in front of the
+  person (`Machine.runWatched`), reads how it ended and asks `ready()` again. Null where no command
+  fixes it (a sign-in). The done-gate's runner is the example.
 - **Say how it is used, in `workflow`.** A few lines for a person, each one way it is actually
   reached for, in the order somebody would meet them — shown on its page in Extensions, unedited.
   `description` is one sentence and `orchestrator()` / `agents()` are written for models; this is
@@ -109,9 +117,10 @@ tools registered by Tade's own pi extensions, which call back to Tade. What only
   whole utterance and run with no model. Anything looser is the orchestrator's, through the tool's
   description. Give the answer a `said` sentence, because the markdown is not for speaking.
 - **A list is a section in the sidebar** (`lists`): an id, a heading, how often it may be asked
-  again (`every`, never oftener than 30s), and `rows(ctx, filter)` reading the extension's own
-  cache. It never throws — a problem is one quiet row saying why — a section with no rows and no
-  problem is not drawn at all, and the window never asks it from a draw.
+  again (`every`, never oftener than 30s), an optional `timeoutMs`, and `rows(ctx, filter)` reading
+  the extension's own cache. A throw is a failed ask, one quiet row when there are no earlier rows.
+  A failed ask keeps the last good rows for that filter, marked as of then with the problem; a
+  section with no rows and no problem is not drawn at all, and the window never asks it from a draw.
 - **A row is drawn as two rows, and which half a thing goes in is the contract.** `label` is what it
   is called on its own (`#412`) and `title` the rest, kept apart so nothing has to split a drawn
   string back up; `marks` are what it **is** and sit beside the name; `figures` are what it

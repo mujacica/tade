@@ -1,4 +1,5 @@
-import { orchestratorAccount, ownSignInName } from '@tade/core'
+import { randomBytes } from 'node:crypto'
+import { type LaneId, orchestratorAccount, ownSignInName } from '@tade/core'
 import type { AccountView } from '@tade/workbench'
 import type { Frame } from '../frame.ts'
 import { type PayRead, payerOf, payFactsOf } from '../panels/models/state.ts'
@@ -7,6 +8,7 @@ import { ACCOUNTS, settingsPanel } from '../panels/settings/state.ts'
 import { promptPanel } from '../panels/small/state.ts'
 import type { Ui } from '../screen.ts'
 import { talkingTo } from '../talk-tab.ts'
+import { endedIn, failureLines, typedFor } from '../updates.ts'
 import { type Actions, notify, type Prompts, type Subject, type Wiring, why } from './context.ts'
 
 // Who Tade runs as — each harness's own accounts, and how each provider is paid
@@ -45,6 +47,9 @@ function credentialLabel(kind: 'signed-in' | 'api-key' | 'env-key' | undefined):
   if (kind === 'env-key') return 'env API key'
   return null
 }
+
+/** How long a watched install may run before Tade stops waiting and says it is still going. */
+const WATCHED_MS = 30 * 60_000
 
 export class Machine implements Subject {
   private readonly wire: Wiring
@@ -278,6 +283,64 @@ export class Machine implements Subject {
       this.wire.note(err)
     }
     this.wire.draw()
+  }
+
+  /**
+   * Run a command where somebody can watch it, as `watchCommand` does, and
+   * read how it ended off what the terminal printed — the tagged ending an
+   * update is read by (`typedFor`, `endedIn`). `none` where there was no
+   * terminal to run it in, and it was said; `closed` where the terminal went
+   * first; `waited` past the deadline, still running in front of them.
+   */
+  async runWatched(
+    name: string,
+    command: string,
+    limitMs = WATCHED_MS,
+  ): Promise<{ ended: 'ok' | 'failed' | 'closed' | 'waited' | 'none'; lines: string[] }> {
+    const id = await this.watched(name)
+    if (!id) {
+      notify(this.wire, `Run it yourself: ${command}`)
+      this.wire.draw()
+      return { ended: 'none', lines: [] }
+    }
+    const client = this.wire.opts.client
+    const nonce = randomBytes(4).toString('hex')
+    let printed = ''
+    let settle: (ended: 'ok' | 'failed' | 'closed') => void = () => {}
+    const ending = new Promise<'ok' | 'failed' | 'closed'>((resolve) => {
+      settle = resolve
+    })
+    // Watched before a key is typed, so an ending printed at once is not missed.
+    const watching = await client.watch(
+      id as LaneId,
+      (chunk) => {
+        printed = (printed + Buffer.from(chunk).toString('utf8')).slice(-4_096)
+        const ended = endedIn(printed, nonce)
+        if (ended) settle(ended)
+      },
+      { lines: 1, onExit: () => settle('closed') },
+    )
+    let timer: NodeJS.Timeout | undefined
+    try {
+      await client.runInTerminal(id, typedFor(command, nonce))
+      const ended = await Promise.race([
+        ending,
+        new Promise<'waited'>((resolve) => {
+          timer = setTimeout(() => resolve('waited'), limitMs)
+          timer.unref?.()
+        }),
+      ])
+      if (ended !== 'failed') return { ended, lines: [] }
+      // What it printed, for the reason: a terminal that cannot be read says so.
+      const lines = await client.readTerminal(id, 200).then(
+        (screen) => failureLines(screen, nonce),
+        (err: unknown) => [`its terminal could not be read back: ${why(err)}`],
+      )
+      return { ended, lines }
+    } finally {
+      if (timer) clearTimeout(timer)
+      watching.stop()
+    }
   }
 
   /**
