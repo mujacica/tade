@@ -637,6 +637,29 @@ describe('WorkerSupervisor', () => {
     expect(fine?.detail).not.toHaveProperty('why')
   })
 
+  it('writes the problem a turn reported when its end has no reason, and never leaves an error unexplained', async () => {
+    const { log, adapter } = await setup('bypass')
+    close = () => log.close()
+    const reasons = [
+      'Tade: this task has worked 240 minutes, and 240 is where Tade stops one. Commit and push what you have, say where you got to and what is left, and stop.',
+      'model_error: provider answered 503',
+    ]
+    for (const [index, reason] of reasons.entries()) {
+      adapter.emit('r1', { type: 'turn_started' })
+      adapter.emit('r1', { type: 'problem', text: reason })
+      adapter.emit('r1', { type: 'turn_done', status: 'error' })
+      await until(async () => (await logged(log, 'turn_done')).length === index + 1)
+    }
+    // A new turn does not inherit the last turn's problem; one with no words says so itself.
+    adapter.emit('r1', { type: 'turn_started' })
+    adapter.emit('r1', { type: 'turn_done', status: 'error' })
+    await until(async () => (await logged(log, 'turn_done')).length === 3)
+    expect((await logged(log, 'turn_done')).map((one) => one.detail.why)).toEqual([
+      ...reasons,
+      'no reason given',
+    ])
+  })
+
   it('keeps a turn’s error to one bounded line', () => {
     const said = turnWhy(`boom ${'a'.repeat(1_000)}\n  more`, '/Users/someone')
     expect(said.length).toBe(TURN_WHY_MOST)

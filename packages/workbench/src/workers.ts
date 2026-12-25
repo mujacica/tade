@@ -304,6 +304,8 @@ export class WorkerSupervisor {
   private readonly turns = new Map<string, 'running' | 'idle'>()
   /** By run: a turn begun and not ended — `turns` stays `running` through one. */
   private readonly inTurn = new Set<string>()
+  /** By run: the latest problem its harness said in the turn, for an end that gives no reason. */
+  private readonly problems = new Map<string, string>()
   /**
    * By run: what it left running past its turn, as a harness that can say
    * (`capabilities.background`) last said — absent for one that cannot, which
@@ -743,6 +745,7 @@ export class WorkerSupervisor {
     const spent = [...this.heldUsage.keys()].flatMap((run) => this.takeUsage(run))
     this.runs.clear()
     this.turns.clear()
+    this.problems.clear()
     this.pendingApprovals.clear()
     await this.writeUsage(spent)
     for (const adapter of Object.values(this.adapters)) await adapter.detach()
@@ -810,6 +813,7 @@ export class WorkerSupervisor {
     this.runs.delete(run)
     this.turns.delete(run)
     this.inTurn.delete(run)
+    this.problems.delete(run)
     this.background.delete(run)
     this.upInLane.delete(run)
   }
@@ -930,11 +934,13 @@ export class WorkerSupervisor {
         return
       case 'turn_done': {
         const spent = this.takeUsage(run)
+        const reason =
+          signal.reason || (signal.status === 'error' ? this.problems.get(run) : undefined)
         this.inTurn.delete(run)
+        this.problems.delete(run)
         // A question is never left up past its turn.
         this.upInLane.delete(run)
-        if (signal.signedOut || (signal.reason && externalProblem(signal.reason)))
-          this.doing.outside(run)
+        if (signal.signedOut || (reason && externalProblem(reason))) this.doing.outside(run)
         const infrastructure = this.doing.ended(run, { at: signal.at, status: signal.status })
         this.timing.done(run, { status: signal.status, at: signal.at })
         // In the same tick as the turn's usage, so a `failed` told just after
@@ -949,10 +955,10 @@ export class WorkerSupervisor {
               status: signal.status,
               at: signal.at,
               ...(infrastructure ? { infrastructure } : {}),
-              // Why it failed, as its provider said: without it a turn that errors every time is
-              // undiagnosable from the journal (`turnWhy`).
-              ...(signal.status === 'error' && signal.reason
-                ? { why: turnWhy(signal.reason, homedir()) }
+              // Why it failed, as its provider or the problem just before its end said. An error
+              // with no words says that, rather than looking like one whose cause was recorded.
+              ...(signal.status === 'error'
+                ? { why: turnWhy(reason || 'no reason given', homedir()) }
                 : {}),
             },
           }),
@@ -969,7 +975,10 @@ export class WorkerSupervisor {
       case 'turn_started': {
         // pi says this again when its socket reconnects mid-turn: one turn.
         const began = !this.inTurn.has(run)
-        if (began) this.upInLane.delete(run)
+        if (began) {
+          this.upInLane.delete(run)
+          this.problems.delete(run)
+        }
         // Seen from its start, so whether it got anywhere can be said at its end.
         if (began) this.doing.started(run)
         this.inTurn.add(run)
@@ -1194,6 +1203,11 @@ export class WorkerSupervisor {
             healed: signal.healed === true,
           },
         })
+        return
+      case 'problem':
+        // The durable harness says a model's error here as well as on `turn_done`; an older or
+        // different shape may put the words only here. Keep them for the end of this turn.
+        this.problems.set(run, signal.text)
         return
       default:
         // Streamed messages are noise in the journal; tool calls are recorded
