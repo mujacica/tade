@@ -82,6 +82,47 @@ export interface Check {
    * so no rollup can read one passing as the suite passing.
    */
   related?: boolean
+  /**
+   * What CI does before it in the same place and leaves for it — a toolchain
+   * put on the path, a variable set for every later command, a folder kept
+   * between runs — run first, in order, by a runner that can (`before.ts`).
+   * Absent where nothing before it leaves anything it could need, which is
+   * nearly every check. One the runner cannot do here keeps its `skip`, and is
+   * said in the check's log rather than run.
+   */
+  prepare?: readonly Preparation[]
+}
+
+/**
+ * One thing done before a check so that it finds what CI's earlier commands
+ * left: a command whose exports later commands see, or a folder kept between
+ * runs under a key (`keep`). Read out of the project's own CI, never written.
+ */
+export interface Preparation {
+  /** Unique in a reading, so two checks of one run share one doing of it. */
+  key: string
+  /** What it is called where it was read, for the log. */
+  name: string
+  /** Its id where it was read, which later conditions and keys ask about. */
+  id?: string
+  /** A command line, run through `shell`. */
+  run?: string
+  /** `bash` or `sh`; the runner's default where absent. */
+  shell?: string
+  /** The folder it runs in, relative to the project's root. */
+  cwd?: string
+  /** Literal variables it is handed. */
+  env?: Readonly<Record<string, string>>
+  /** A folder kept between runs: restored where its key was kept, kept once what it guards has run. */
+  keep?: { paths: string; key: string }
+  /** A condition left to be answered when it runs, as it was written. */
+  only?: string
+  /** The event a run here stands for, for a condition that asks. */
+  event?: string
+  /** Its limit. */
+  minutes: number
+  /** Why it is not done here: said in the log, never run. */
+  skip?: string
 }
 
 export type CheckState =
@@ -398,5 +439,11 @@ export interface RunnerOptions {
    * project's setup as a worktree's is read (`@tade/core`'s `prepare.ts`).
    */
   setup?: { command: string; ms: number }
+  /**
+   * Where what a check's preparations keep between runs goes (`before.ts`):
+   * the folders kept under a key and the runner's temp folder. Tade's home,
+   * never the project; a temp folder of its own where unsaid.
+   */
+  keep?: string
   now?: () => number
 }

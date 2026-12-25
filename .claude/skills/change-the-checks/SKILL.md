@@ -278,6 +278,14 @@ and that record.
   are GitHub's and GitLab's words and appear only inside an implementation; on screen a person
   reads their own by declaration (`Runner.words`). Branch on `capabilities` — `containers`,
   `services`, `matrix`, `secrets`, `cancel`, `fidelity` — never on `runner.id`.
+- **What CI does before a check is done before it here** (`Check.prepare`, `before.ts`, the local
+  runner's `prepare.ts`). A step whose command writes `$GITHUB_ENV` or `$GITHUB_PATH`, the earlier
+  steps it names (`steps.<id>.…`), an `actions/cache` and the step that fills it on a miss are
+  facts the file states, so they are run first — once a run, in a shell with those files — and
+  what they wrote reaches every later step and the check; a cache is kept under Tade's home by its
+  key (`RunnerOptions.keep`), never in the project. A step that needs a secret, any other action,
+  or a condition or key that asks what only CI knows is **not run and said in the check's log**;
+  one that fails makes the check red, naming it. These steps are still in `unread`, not checks.
 - **A matrix is one check, run once, here.** The reading must never turn a 2×OS matrix into two
   checks. So an `env:` value that is nothing but a key the job's `strategy.matrix` states
   (`VITEST_SHARD: ${{ matrix.shard }}/4`) is the row this run does not have, not a runner-only step

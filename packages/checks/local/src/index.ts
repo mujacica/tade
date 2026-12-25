@@ -26,6 +26,7 @@ import { type GivesWay, givesWay, loweredLine, machineLabel } from '@tade/core'
 import { awakeAt, startAwake } from './awake.ts'
 import { type GroupCpu, groupCpu } from './cpu.ts'
 import { type SpaceLeft, spaceLeft, watchDisk } from './disk.ts'
+import { makePreparer, type Preparer } from './prepare.ts'
 import { type SleptBetween, sleptBetween } from './slept.ts'
 import { stop } from './stop.ts'
 
@@ -142,6 +143,12 @@ export function makeLocalRunner(options: LocalRunnerOptions = {}): Runner {
 
       const done = new Map<string, CheckLog>()
       const queue = [...checks]
+      // What CI does before a check in its job (`Check.prepare`), once a run.
+      const preparer = makePreparer({
+        root: project.root,
+        keep: options.keep ?? join(tmpdir(), 'tade-prepared'),
+        env: { ...process.env, ...ctx.env },
+      })
       for (const check of queue) {
         ctx.onRun({
           id: `${ctx.commit.slice(0, 7)}:${check.id}:here:queued`,
@@ -204,6 +211,7 @@ export function makeLocalRunner(options: LocalRunnerOptions = {}): Runner {
         const ran = await Promise.all(
           batch.map((check) =>
             one(check, project, ctx, {
+              preparer,
               now,
               host,
               tailKept,
@@ -218,6 +226,7 @@ export function makeLocalRunner(options: LocalRunnerOptions = {}): Runner {
         )
         for (const run of ran) done.set(run.check, run)
       }
+      await preparer.close()
       return [...done.values()]
     },
   }
@@ -229,6 +238,7 @@ async function one(
   project: ProjectRef,
   ctx: RunContext,
   opts: {
+    preparer: Preparer
     now: () => number
     host: string
     tailKept: number
@@ -253,6 +263,35 @@ async function one(
   }
   ctx.onRun({ ...base, state: 'running', finishedAt: null, code: null, summary: null })
 
+  // What CI does before it, done first and said in its log, so it finds the
+  // toolchain and the variables the steps before it leave on the runner.
+  const before: string[] = []
+  const prepared = await opts.preparer.before(
+    check,
+    (text) => {
+      before.push(text)
+      ctx.onOutput(check.id, text)
+    },
+    ctx.signal,
+  )
+  if (prepared.failed !== null || ctx.signal.aborted) {
+    const kept = keepTail(opts.tailKept)
+    for (const text of before) kept.add(text)
+    const why = ctx.signal.aborted
+      ? null
+      : `${prepared.failed}, which CI runs before it, failed here`
+    const run: CheckLog = {
+      ...base,
+      state: ctx.signal.aborted ? 'cancelled' : 'failed',
+      finishedAt: new Date(opts.now()).toISOString(),
+      code: null,
+      summary: why,
+      tail: kept.text(),
+    }
+    ctx.onRun(run)
+    return run
+  }
+
   // A shell, because a check is a command line as a person writes it
   // ("pnpm exec vitest run"), not an argument vector. Still one, lowered:
   // `loweredLine` hands back the same line when nothing is giving way, so the
@@ -263,9 +302,16 @@ async function one(
     cwd,
     detached: true,
     stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, ...ctx.env, CI: process.env.CI ?? '', TADE_CHECK: check.id },
+    env: {
+      ...process.env,
+      ...ctx.env,
+      ...prepared.env,
+      CI: process.env.CI ?? '',
+      TADE_CHECK: check.id,
+    },
   })
   const kept = keepTail(opts.tailKept)
+  for (const text of before) kept.add(text)
   // The disks it writes to: where it runs, and the temp folder it was handed.
   const disk = watchDisk(opts.left, [cwd, ctx.env?.TMPDIR ?? tmpdir()])
   const keep = (chunk: string) => {

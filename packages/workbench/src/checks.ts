@@ -1,4 +1,4 @@
-import { resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import {
   type Check,
   type CheckLog,
@@ -29,6 +29,7 @@ import {
   checksFor,
   expandHome,
   overrideFor,
+  projectDir,
   readingOf,
   recordsDir,
   runsBefore,
@@ -301,7 +302,12 @@ export async function runProjectChecks(opts: {
           shell: opts.shell,
           ...(await boxSetup(opts.config, opts.project, opts.worktree)),
         })
-      : makeRunner('local', { parallel: rule.parallel, giveWay: opts.config.agents.give_way }))
+      : makeRunner('local', {
+          parallel: rule.parallel,
+          giveWay: opts.config.agents.give_way,
+          // What a check's preparations keep between runs: Tade's, never the project's.
+          keep: join(projectDir(opts.tadeHome, opts.project), 'prepared'),
+        }))
   return runChecks({
     runner,
     project: { name: opts.project, root: opts.runIn ?? opts.worktree },

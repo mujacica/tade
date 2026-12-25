@@ -2,7 +2,7 @@ import { readdir, readFile, stat } from 'node:fs/promises'
 import { join, posix } from 'node:path'
 import { parse as parseYaml } from 'yaml'
 import { idFor } from './identity.ts'
-import type { Check } from './port.ts'
+import type { Check, Preparation } from './port.ts'
 
 // What a project's CI already says it checks.
 //
@@ -198,6 +198,7 @@ export async function readWorkflows(root: string): Promise<Reading | null> {
       root,
       asObject(raw?.jobs),
       runDirOf(raw),
+      shellOf(raw),
       at,
       event,
       checks,
@@ -215,6 +216,7 @@ async function readJobs(
   root: string,
   jobs: Record<string, unknown> | null,
   workflowDir: string | null,
+  workflowShell: string | null,
   at: string,
   event: ChangeEvent | null,
   checks: Check[],
@@ -259,6 +261,7 @@ async function readJobs(
       root,
       Array.isArray(job?.steps) ? job.steps : [],
       runDirOf(job) ?? workflowDir,
+      shellOf(job) ?? workflowShell,
       where,
       event,
       checks,
@@ -277,6 +280,7 @@ async function readSteps(
   root: string,
   steps: readonly unknown[],
   jobDir: string | null,
+  jobShell: string | null,
   where: string,
   event: ChangeEvent | null,
   checks: Check[],
@@ -286,6 +290,10 @@ async function readSteps(
   jobEnv: { needs: boolean; rows: readonly string[]; matrix: ReadonlySet<string> },
   jobMinutes: number,
 ): Promise<void> {
+  // What the steps before a check leave for it (`before.ts`): run first by a
+  // runner that can, rather than read as checks of their own.
+  const preparing = preparesIn(steps, event)
+  const prepared: Preparation[] = []
   // The folders an earlier action in this job made — a second repository
   // checked out beside this one, an artifact downloaded — which this checkout
   // does not have, or has only as whatever a run here last left in them.
@@ -293,7 +301,7 @@ async function readSteps(
   // An artifact another job of the run uploaded, once one is downloaded: every
   // step after it may be reading it, and this checkout has nothing of it.
   let fetched: string | null = null
-  for (const entry of steps) {
+  for (const [index, entry] of steps.entries()) {
     const step = asObject(entry)
     const name = typeof step?.name === 'string' ? step.name.trim() : ''
     const said = name ? `${where} › ${name}` : where
@@ -303,6 +311,32 @@ async function readSteps(
     const when = step?.if === undefined ? true : holdsOn(step.if, event)
     if (when === false) {
       unread.push(`${said} ${neverOn(step?.if, event)}`)
+      continue
+    }
+    if (preparing.has(index)) {
+      const uses = typeof step?.uses === 'string' ? step.uses : ''
+      const preparation = await preparationOf(root, step, {
+        key: `${where} #${index + 1}`,
+        name: name || uses || run.split('\n')[0] || 'step',
+        dir: typeof step?.['working-directory'] === 'string' ? step['working-directory'] : jobDir,
+        shell: jobShell,
+        event,
+        jobCannot,
+        minutes: minutesOf(step, jobMinutes),
+        made,
+      })
+      prepared.push(preparation)
+      unread.push(
+        preparation.keep
+          ? `${said} is the action ${uses}, whose folder is kept here, under Tade's home, for the steps after it`
+          : uses
+            ? `${said} is the action ${uses}, which only the runner can run`
+            : `${said} prepares what the steps after it read, so it runs before each of them`,
+      )
+      if (uses) {
+        for (const path of pathsOf(asObject(step?.with)?.path)) made.push({ path, by: uses })
+        if (DOWNLOADS_ARTIFACT.test(uses)) fetched ??= uses
+      }
       continue
     }
     if (!run) {
@@ -363,7 +397,152 @@ async function readSteps(
       from: where,
       ...(cwd ? { cwd } : {}),
       ...(cannot ? { skip: cannot } : {}),
+      ...(prepared.length > 0 ? { prepare: [...prepared] } : {}),
     })
+  }
+}
+
+// What a check needs done before it, read the way the runner does it.
+//
+// On the runner every step of a job sees what the ones before it left: the
+// variables written to `$GITHUB_ENV`, the folders written to `$GITHUB_PATH`,
+// the answers written to `$GITHUB_OUTPUT` and a folder `actions/cache` put
+// back. A check run here without them is red for a reason that is not the
+// code's — `blood: command not found` — so the steps that leave them are run
+// first (`Check.prepare`), each once a run, and their exports handed on.
+//
+// Which steps is a fact the file states, never a guess from a step's name: a
+// step whose command writes `$GITHUB_ENV` or `$GITHUB_PATH`, every earlier
+// step it names (`steps.<id>.…`, in its `if:`, command, `env:` or `with:`),
+// and, for a kept folder among those, the step that fills it when it was not
+// kept (`if: steps.<cache>.outputs.cache-hit != 'true'`). Nothing else: an
+// install that leaves nothing for a later step stays what it was, a step that
+// prepares the machine and is named in `unread`.
+
+/** `$GITHUB_ENV` or `$GITHUB_PATH`, written: the step leaves something every later one sees. */
+const EXPORTS = /\bGITHUB_(?:ENV|PATH)\b/
+
+/** `actions/cache` (and its `restore` half), or anybody's fork of it. */
+const CACHES = /(^|\/)cache(\/restore)?@/
+
+/** The ids of earlier steps a step names, `steps.<id>.…`, anywhere in it. */
+function namedSteps(step: Record<string, unknown> | null): Set<string> {
+  const text = JSON.stringify([step?.if ?? '', step?.run ?? '', step?.env ?? {}, step?.with ?? {}])
+  const out = new Set<string>()
+  for (const match of text.matchAll(/\bsteps\.([A-Za-z_][\w-]*)\./g)) out.add(match[1] ?? '')
+  return out
+}
+
+/** The indexes of the steps in a job that prepare what a later step reads. */
+function preparesIn(steps: readonly unknown[], event: ChangeEvent | null): Set<number> {
+  const out = new Set<number>()
+  const idAt = (i: number): string | null => {
+    const id = asObject(steps[i])?.id
+    return typeof id === 'string' ? id : null
+  }
+  const add = (i: number) => {
+    if (out.has(i)) return
+    const step = asObject(steps[i])
+    if (step?.if !== undefined && holdsOn(step.if, event) === false) return
+    out.add(i)
+    for (const name of namedSteps(step)) {
+      for (let j = i - 1; j >= 0; j--) {
+        if (idAt(j) === name) {
+          add(j)
+          break
+        }
+      }
+    }
+    // A kept folder: the step that fills it when it was not kept, which is
+    // what the step that read it expects to find there.
+    const uses = typeof step?.uses === 'string' ? step.uses : ''
+    const id = idAt(i)
+    if (id && CACHES.test(uses)) {
+      for (let j = i + 1; j < steps.length; j++) {
+        const later = asObject(steps[j])
+        if (typeof later?.run === 'string' && /cache-hit/.test(JSON.stringify(later.if ?? ''))) {
+          if (namedSteps({ if: later.if }).has(id)) add(j)
+        }
+      }
+    }
+  }
+  // The last step that leaves something for every later one: nothing after it
+  // is anything a check could need of the steps before it.
+  let last = -1
+  steps.forEach((entry, i) => {
+    const run = asObject(entry)?.run
+    if (typeof run === 'string' && EXPORTS.test(run)) last = i
+  })
+  for (let i = 0; i <= last; i++) {
+    const step = asObject(steps[i])
+    const run = step?.run
+    if (typeof run === 'string' && EXPORTS.test(run)) add(i)
+    // An action before it is done if it is the cache, and otherwise said in
+    // the check's log as not done here, so nobody reads its absence as an
+    // oversight.
+    else if (typeof step?.uses === 'string') add(i)
+  }
+  for (const i of [...out]) if (i > last) out.delete(i)
+  return out
+}
+
+/** A step as something to do before a check, or why it is not done here. */
+async function preparationOf(
+  root: string,
+  step: Record<string, unknown> | null,
+  at: {
+    key: string
+    name: string
+    dir: string | null
+    shell: string | null
+    event: ChangeEvent | null
+    jobCannot: string | null
+    minutes: number
+    made: readonly { path: string; by: string }[]
+  },
+): Promise<Preparation> {
+  const run = typeof step?.run === 'string' ? step.run.trim() : ''
+  const uses = typeof step?.uses === 'string' ? step.uses : ''
+  const id = typeof step?.id === 'string' ? step.id : null
+  const shell = typeof step?.shell === 'string' && step.shell.trim() ? step.shell.trim() : at.shell
+  const env: Record<string, string> = {}
+  for (const [name, value] of Object.entries(asObject(step?.env) ?? {})) {
+    env[name] = typeof value === 'string' ? value : JSON.stringify(value ?? '')
+  }
+  const dir = typeof at.dir === 'string' && at.dir.trim() ? at.dir.trim() : null
+  const cwd = dir && !/\$\{\{/.test(dir) ? inside(dir) : null
+  const withs = asObject(step?.with)
+  const keep =
+    uses && CACHES.test(uses) && typeof withs?.path === 'string' && typeof withs?.key === 'string'
+      ? { paths: withs.path, key: withs.key }
+      : undefined
+  const skip =
+    at.jobCannot ??
+    (/\bsecrets\./.test(JSON.stringify(step ?? {}))
+      ? 'it needs a secret, which Tade never holds'
+      : uses && !keep
+        ? `it is the action ${uses}, which only the runner can run`
+        : !uses && !run
+          ? 'it has nothing to run'
+          : shell && !/^(bash|sh)\b/.test(shell)
+            ? `it runs in ${shell.split(/\s/)[0]}, which Tade does not run steps in`
+            : dir
+              ? await placeOf(root, dir, at.made)
+              : null)
+  const only = step?.if === undefined ? undefined : conditionText(step.if)
+  return {
+    key: at.key,
+    name: at.name,
+    ...(id ? { id } : {}),
+    ...(run ? { run } : {}),
+    ...(shell ? { shell: shell.split(/\s/)[0] as string } : {}),
+    ...(cwd ? { cwd } : {}),
+    ...(Object.keys(env).length > 0 ? { env } : {}),
+    ...(keep ? { keep } : {}),
+    ...(only !== undefined ? { only } : {}),
+    ...(at.event ? { event: at.event } : {}),
+    minutes: at.minutes,
+    ...(skip ? { skip } : {}),
   }
 }
 
@@ -565,6 +744,12 @@ function notRunOn(jobs: Record<string, unknown>, event: ChangeEvent | null): Map
 function runDirOf(raw: Record<string, unknown> | null): string | null {
   const dir = asObject(asObject(raw?.defaults)?.run)?.['working-directory']
   return typeof dir === 'string' && dir.trim() ? dir.trim() : null
+}
+
+/** `defaults.run.shell`, for a workflow or a job. */
+function shellOf(raw: Record<string, unknown> | null): string | null {
+  const shell = asObject(asObject(raw?.defaults)?.run)?.shell
+  return typeof shell === 'string' && shell.trim() ? shell.trim() : null
 }
 
 /** A folder relative to the checkout, without `./` or a trailing `/`; null for the root itself or anywhere outside it. */
