@@ -345,6 +345,12 @@ describe('the window’s half', () => {
     expect(troubles).toEqual([])
   })
 
+  it('falls back to the local source when no box holds the task', async () => {
+    const { work, jobs } = asking({ boxed: async () => null })
+    expect(await work.page('shop/refunds', wanted, never)).toBe('{"made":"there"}')
+    expect(jobs).toEqual([{ source: SOURCE, cleaning, kind: 'page', wanted }])
+  })
+
   it('says why there is nothing, and what went wrong at the machine', async () => {
     const all = async (over: Partial<AgentsWork>, signal = never) => {
       const { work, troubles } = asking(over)
