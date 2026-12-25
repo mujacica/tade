@@ -95,7 +95,13 @@ import { shownRoute } from './shown.ts'
 import { localNode, SignIns } from './sign-in.ts'
 import { listen, type Parked, type Queued } from './socket.ts'
 import { decideStart, type StartAsk } from './start-gate.ts'
-import { type Review, SURFACE_TYPES, Surfaces, TURN_SURFACE_TYPES } from './surfaces.ts'
+import {
+  INBOX_TYPES,
+  type Review,
+  SURFACE_TYPES,
+  Surfaces,
+  TURN_SURFACE_TYPES,
+} from './surfaces.ts'
 import { Team } from './team.ts'
 import { peopleAsk } from './team-asks.ts'
 import { Turns } from './turns.ts'
@@ -1202,6 +1208,12 @@ export class Server {
       server.surfaces.remember(
         (
           await journal.range({ where: { types: SURFACE_TYPES }, order: 'desc', limit: 5_000 })
+        ).reverse(),
+      )
+      // Which proposals kept on the desk have a question open in the owner's Inbox.
+      server.surfaces.remember(
+        (
+          await journal.range({ where: { types: INBOX_TYPES }, order: 'desc', limit: 2_000 })
         ).reverse(),
       )
       // Which threads a turn left drawn working, if it stopped mid-turn: idle once it is over.

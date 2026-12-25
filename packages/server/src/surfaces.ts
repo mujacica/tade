@@ -5,6 +5,7 @@ import type { TadeEvent } from '@tade/core/events'
 import { judgedSays } from '@tade/core/gate'
 import { agentless, TASK_KINDS, type TaskKind } from '@tade/core/model'
 import { spendFrom } from '@tade/core/spend'
+import { SURFACE_QUESTION } from '@tade/core/surface-questions'
 import {
   type Connection,
   type ConversationRef,
@@ -413,6 +414,13 @@ export const SURFACE_TYPES = [
 ] as const
 
 /**
+ * The Inbox's questions and what ended them, read back apart from
+ * `SURFACE_TYPES`, since every agent's `tade_ask` is one too and would crowd
+ * a plan message out: which proposal kept on the desk is open in the Inbox.
+ */
+export const INBOX_TYPES = ['question_asked', 'question_answered', 'question_withdrawn'] as const
+
+/**
  * The lines that say which conversations a turn left drawn working, read back
  * apart from `SURFACE_TYPES` so the many `said` lines never crowd a plan
  * message out of what is remembered.
@@ -469,6 +477,15 @@ export class Surfaces {
   private readonly behalf = new Map<string, string>()
   /** Whose-account questions put to the owner, by the identity they ask about: asked once each. */
   private readonly identityAsked = new Map<string, string>()
+  /**
+   * The Inbox's questions putting a proposal kept on the desk to the owner
+   * (`askInInbox`), by the question's id: the proposal's id. The Inbox every
+   * surface draws is a fold over `question_asked` lines, so a proposal the
+   * desk alone holds is in no Inbox the owner opens until one is written.
+   */
+  private readonly inboxAsked = new Map<string, string>()
+  /** Those of them answered, or closed, already. */
+  private readonly inboxAnswered = new Set<string>()
   /** The platforms whose presses are known to reach the server (`capabilities.presses`). */
   private readonly pressesSeen = new Set<string>()
   /** The platforms that refused a mark: said once, not again. */
@@ -517,6 +534,19 @@ export class Surfaces {
       }
       if (event.type === 'orchestrator_turn' && d.busy === false && event.for)
         this.working.delete(event.for)
+      if (
+        event.type === 'question_asked' &&
+        typeof d.id === 'string' &&
+        d.id.startsWith(SURFACE_QUESTION) &&
+        typeof d.proposal === 'string'
+      )
+        this.inboxAsked.set(d.id, d.proposal)
+      if (
+        (event.type === 'question_answered' || event.type === 'question_withdrawn') &&
+        typeof d.id === 'string' &&
+        this.inboxAsked.has(d.id)
+      )
+        this.inboxAnswered.add(d.id)
       if (at === null) continue
       if (event.type === 'surface_held' && typeof d.key === 'string') {
         const held = heldOf(event, at, event.for ?? this.ownerOf())
@@ -604,6 +634,98 @@ export class Surfaces {
     else if (this.proposals.get(id)?.desk) this.proposals.delete(id)
   }
 
+  /** Whether a proposal has a question open in the owner's Inbox. */
+  private openInInbox(id: string): boolean {
+    for (const [question, of] of this.inboxAsked)
+      if (of === id && !this.inboxAnswered.has(question)) return true
+    return false
+  }
+
+  /**
+   * A proposal kept on the desk alone, put in the owner's Inbox as a question
+   * (`question_asked`, by Tade, to the person): what the window's Inbox, a
+   * paired device's and the server's own Tade all fold, so the owner finds it
+   * wherever they look. Their name and where, never their words, which Tade
+   * does not write down. Its answer is heard as a line (`fromInbox`).
+   */
+  private async askInInbox(id: string, proposal: Proposal): Promise<void> {
+    if (proposal.decided || this.openInInbox(id)) return
+    const question = `${SURFACE_QUESTION}${createHash('sha256')
+      .update(`${id}\n${this.clock()}`)
+      .digest('hex')
+      .slice(0, 24)}`
+    this.inboxAsked.set(question, id)
+    const platform = PLATFORM_SAID[proposal.at.integration] ?? proposal.at.integration
+    const who = proposal.name?.replace(/\s+/g, ' ').trim() || 'somebody nobody here is linked to'
+    const where = `${proposal.workspace ? ` in ${proposal.workspace}` : ''} on ${platform}`
+    const says =
+      proposal.kind === 'identity'
+        ? `Is ${who}${where} you? They spoke to Tade there, and nobody in that workspace is linked to this Tade Server yet. Yes links that ${platform} account to you and answers what they said as yours; Not me treats them as somebody else.`
+        : `${who}${where} asked Tade for something, and is linked to nobody on this Tade Server. Take it on to answer them as your own turn, or decline it. What they said is on ${platform}, and on your server's desk.`
+    await this.opts
+      .append({
+        type: 'question_asked',
+        actor: `integration:${proposal.at.integration}`,
+        for: this.ownerOf(),
+        urgency: 'blocking',
+        detail: {
+          id: question,
+          question: says,
+          options: proposal.kind === 'identity' ? [...INBOX_ANSWERS] : [...REQUEST_ANSWERS],
+          recommended: null,
+          to: 'person',
+          by: 'tade',
+          proposal: id,
+        },
+      })
+      .catch((cause: unknown) => {
+        this.inboxAsked.delete(question)
+        this.warn(
+          `what waits on the owner from ${platform} was not put in their Inbox, so it is on the desk alone: ${words(cause)}`,
+        )
+      })
+  }
+
+  /**
+   * The owner answered a proposal's question in an Inbox — the window's, a
+   * paired device's, or the server's own Tade's: decided as their press on the
+   * desk is. One whose answer cannot be read, or came to nothing, is asked again.
+   */
+  private async fromInbox(event: TadeEvent): Promise<void> {
+    const question = typeof event.detail.id === 'string' ? event.detail.id : ''
+    const id = this.inboxAsked.get(question)
+    if (id === undefined || this.inboxAnswered.has(question)) return
+    this.inboxAnswered.add(question)
+    const proposal = this.proposals.get(id)
+    if (!proposal || proposal.decided) return
+    const yes = inboxYes(event.detail.picked, event.detail.answer)
+    const platform = PLATFORM_SAID[proposal.at.integration] ?? proposal.at.integration
+    if (yes === null) {
+      this.warn(
+        `the answer in the Inbox to what waits on the owner from ${platform} said neither yes nor no, so it is asked again`,
+      )
+      return this.askInInbox(id, proposal)
+    }
+    const integration = this.integrations.get(proposal.at.integration)
+    if (!integration) {
+      this.warn(
+        `${proposal.at.integration} is not connected to this server now, so the answer in the Inbox waits on the desk until it is`,
+      )
+      return
+    }
+    const why = await this.settle(integration, id, yes, {
+      at: null,
+      id: keyOf('inbox', question),
+      user: this.ownerOf(),
+    })
+    if (why === null) return
+    this.warn(
+      `the answer in the Inbox to what waits on the owner from ${platform} came to nothing: ${why}`,
+    )
+    const still = this.proposals.get(id)
+    if (still && !still.decided) await this.askInInbox(id, still)
+  }
+
   /** Keep a proposal waiting, and only the newest: one past these is answered as forgotten. */
   private keepProposal(id: string, proposal: Proposal): void {
     this.proposals.set(id, proposal)
@@ -659,8 +781,13 @@ export class Surfaces {
         'blueprint_proposed',
         'blueprint_applied',
         'blueprint_dismissed',
+        'question_answered',
       ],
     )
+    // Kept on the desk before this start with no question open in the Inbox
+    // (a server from before there was one, or one whose answer came to nothing): asked there now.
+    for (const [id, one] of [...this.proposals])
+      if (!one.decided && one.desk && !this.openInInbox(id)) void this.askInInbox(id, one)
     this.undo = this.opts.doings((task, now) => this.heardDoing(task, now))
     this.quiet = setInterval(() => void this.stillGoing(), QUIET_LOOK_MS)
     this.quiet.unref?.()
@@ -1441,6 +1568,8 @@ export class Surfaces {
         ...(person.workspace ? { workspace: person.workspace } : {}),
       },
     )
+    // In the owner's Inbox too, wherever they open it: the desk alone is a page nobody is told to look at.
+    await this.askInInbox(envelope.id, proposal)
     const platform = PLATFORM_SAID[integration.name] ?? integration.name
     const first = person.name?.split(/\s+/)[0]
     await this.queue(envelope.at, 'that who they are waits on the owner', () =>
@@ -1450,7 +1579,7 @@ export class Surfaces {
         {
           text: [
             `${first ? `Hi ${first} — ` : ''}I don’t know this ${platform} account yet, so I’ve asked the owner of this Tade Server to confirm who you are. Nothing starts until they do.`,
-            'If that’s you, open your Tade Server’s desk and answer it in the Inbox — I’ll pick this up from there.',
+            whereToAnswer(this.opts.origin()),
           ].join('\n'),
         },
         { user: this.ownerOf() },
@@ -1691,6 +1820,8 @@ export class Surfaces {
         desk: true,
       })
       await this.outbox(held, { gave_up: true, desk: true, proposed: held.asked })
+      const kept = this.proposals.get(held.key.slice(PROPOSED.length))
+      if (kept) await this.askInInbox(held.key.slice(PROPOSED.length), kept)
       return
     }
     this.warn(
@@ -2031,6 +2162,29 @@ export class Surfaces {
    */
   private async answeredOnDesk(proposal: Proposal, id: string, answer: string): Promise<void> {
     if (!proposal.desk) return
+    // Answered on the desk or by a press: its question leaves the Inbox, said by whom.
+    for (const [question, of] of this.inboxAsked) {
+      if (of !== id || this.inboxAnswered.has(question)) continue
+      this.inboxAnswered.add(question)
+      await this.opts
+        .append({
+          type: 'question_answered',
+          actor: `integration:${proposal.at.integration}`,
+          for: this.ownerOf(),
+          detail: {
+            id: question,
+            answer:
+              answer === 'gone'
+                ? 'What was asked is gone'
+                : INBOX_ANSWERS[answer === 'yes' ? 0 : 1],
+            picked: answer === 'gone' ? null : answer === 'yes' ? 0 : 1,
+            by: answer === 'gone' ? 'rule' : 'person',
+          },
+        })
+        .catch((cause: unknown) =>
+          this.warn(`a question answered on the desk stays in the Inbox: ${words(cause)}`),
+        )
+    }
     await this.outbox(
       {
         kind: 'proposal',
@@ -2419,6 +2573,10 @@ export class Surfaces {
   // --- what the journal says ---
 
   private heardLine(event: TadeEvent): void {
+    if (event.type === 'question_answered') {
+      void this.fromInbox(event)
+      return
+    }
     if (
       event.type === 'blueprint_proposed' ||
       event.type === 'blueprint_applied' ||
@@ -2852,6 +3010,34 @@ function sharedUnknown(integration: Integration, cause: unknown): string {
 
 /** What a proposal's own key, and its answers' keys, begin with. */
 const PROPOSED = 'propose:'
+
+/** A whose-account question's options in the Inbox: yes first, as the desk draws them. */
+const INBOX_ANSWERS = ['Yes, it’s me', 'Not me'] as const
+/** A request's, for one kept on the desk alone. */
+const REQUEST_ANSWERS = ['Take it on', 'Decline'] as const
+
+/**
+ * Whether an Inbox answer is yes (the first option), no (the second), or
+ * neither: an answer typed in words is read only where it plainly says one.
+ */
+export function inboxYes(picked: unknown, answer: unknown): boolean | null {
+  if (picked === 0) return true
+  if (picked === 1) return false
+  const said = typeof answer === 'string' ? answer.trim().toLowerCase().replace(/[’']/g, '') : ''
+  if (/^(yes|y|yep|yeah|its me|that(s| is) me|me|take it on)\b/.test(said)) return true
+  if (/^(no|n|nope|not me|decline)\b/.test(said)) return false
+  return null
+}
+
+/**
+ * Where whoever spoke goes to answer a whose-account question, if it is them:
+ * the desk's own address where it has one, and the Inbox on it.
+ */
+export function whereToAnswer(origin: string | null): string {
+  return origin
+    ? `If that’s you, open your Tade Server’s desk at ${origin} and answer it in the Inbox (or in the Inbox of Tade on your computer) — I’ll pick this up from there.`
+    : 'If that’s you, open your Tade Server’s desk and answer it in the Inbox (or in the Inbox of Tade on your computer) — I’ll pick this up from there.'
+}
 
 /** How many proposals are kept waiting at once. */
 const PROPOSALS_MOST = 500

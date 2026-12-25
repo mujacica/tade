@@ -35,6 +35,7 @@ import {
   waitingItems,
 } from '@tade/core'
 import { modelQuestion } from '@tade/core/model-suggestions'
+import { surfaceQuestion } from '@tade/core/surface-questions'
 import {
   cleanText,
   documentRev,
@@ -1483,6 +1484,9 @@ export class Decisions implements Subject {
       task: item.task,
       detail: { id, answer, picked: n, by },
     })
+    // Their Tade Server's own question: the server links the account or takes the request on
+    // as it hears this line, so the orchestrator is not handed it to act on a second time.
+    if (surfaceQuestion(id)) return `Tade Server: ${answer}`
     const said = `The person answered "${item.says}" from the Inbox: ${answer}.`
     const asker = askedIn(this.events()).find((one) => one.id === id)
     if (asker?.by === 'agent' && asker.about === null && item.task) {

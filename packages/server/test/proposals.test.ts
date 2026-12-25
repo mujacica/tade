@@ -6,7 +6,14 @@ import type { ConversationId } from '@tade/protocol/frames'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { Server } from '../src/server.ts'
-import { forThread, SURFACE_TYPES, Surfaces } from '../src/surfaces.ts'
+import {
+  forThread,
+  INBOX_TYPES,
+  inboxYes,
+  SURFACE_TYPES,
+  Surfaces,
+  whereToAnswer,
+} from '../src/surfaces.ts'
 
 /**
  * Each wait here is on the thing it reads, with a deadline a loaded machine
@@ -116,6 +123,11 @@ async function setUp(
     again.remember(
       (
         await s.journal.range({ where: { types: SURFACE_TYPES }, order: 'desc', limit: 5_000 })
+      ).reverse(),
+    )
+    again.remember(
+      (
+        await s.journal.range({ where: { types: INBOX_TYPES }, order: 'desc', limit: 2_000 })
       ).reverse(),
     )
     again.start()
@@ -646,6 +658,155 @@ describe('the person who connected it, speaking to it', () => {
     await surfaces.add(second)
     await until('linked', () => s.users.users[0]?.linked?.includes('scripted-two:P7'))
     expect(second.calls).toContain('lookup')
+  })
+})
+
+describe('the person who connected it, answered in the Inbox', () => {
+  /** The open question the surfaces put in the owner's Inbox, as every Inbox folds it. */
+  const inboxQuestions = async (s: Server) => {
+    const asked = await lines(s, 'question_asked')
+    const answered = new Set((await lines(s, 'question_answered')).map((one) => one.detail.id))
+    return asked.filter((one) => !answered.has(one.detail.id))
+  }
+
+  it('is a question in the owner’s Inbox, not the desk alone, and the reply says where the desk is', async () => {
+    const { s, surfaces, platform } = await setUp({ linked: false, linking: true })
+    const at = platform.direct('@Tade hello', 'P1')
+    await until('told it waits on the owner', () => platform.shown(at).length === 1)
+    const [question] = await until('in the Inbox', async () => {
+      const open = await inboxQuestions(s)
+      return open.length > 0 ? open : null
+    })
+    expect(question?.for).toBe('u_1')
+    expect(question?.detail).toMatchObject({
+      to: 'person',
+      by: 'tade',
+      options: ['Yes, it’s me', 'Not me'],
+      proposal: surfaces.waiting('u_1')[0]?.id,
+    })
+    expect(String(question?.detail.question)).toContain(
+      'Is The person in Scripted on Scripted you?',
+    )
+    // Their words are never written down: only the platform has them.
+    expect(String(question?.detail.question)).not.toContain('hello')
+    expect(platform.shown(at)[0]?.text).toContain('answer it in the Inbox')
+    // Saying more meanwhile puts nothing in the Inbox twice.
+    platform.reply(at, 'are you there?', 'P1', true)
+    await surfaces.settled()
+    expect(await inboxQuestions(s)).toHaveLength(1)
+  })
+
+  it('answered yes there, links the account to the owner and answers what they said in the thread', async () => {
+    const { s, surfaces, platform } = await setUp({ linked: false, linking: true })
+    const at = platform.direct('@Tade hello', 'P1')
+    const [question] = await until('in the Inbox', async () => {
+      const open = await inboxQuestions(s)
+      return open.length > 0 ? open : null
+    })
+    // Pressed on a paired device, as the window's Inbox over the link writes it.
+    await s.append({
+      type: 'question_answered',
+      for: 'u_1',
+      detail: { id: question!.detail.id, answer: 'Yes, it’s me', picked: 0, by: 'device d1' },
+    })
+    await until('linked', () => s.users.users[0]?.linked?.includes('scripted:P1'))
+    const [said] = await until('their own turn', async () => {
+      const all = await lines(s, 'said')
+      return all.length > 0 ? all : null
+    })
+    expect(said?.detail.text).toBe('@Tade hello')
+    await until('answered in the thread', () =>
+      platform.shown(at).some((one) => one.text.startsWith('Heard')),
+    )
+    await surfaces.settled()
+    expect(platform.shown(at)[0]?.text).toContain('this account is yours')
+    expect(surfaces.waiting('u_1')).toEqual([])
+    // Answered once: the surfaces write no second answer of their own.
+    expect(await lines(s, 'question_answered')).toHaveLength(1)
+    // Now linked, what they say next starts directly, with nothing asked.
+    platform.direct('and again', 'P1')
+    await until('a second turn', async () => (await lines(s, 'said')).length === 2)
+    expect(await lines(s, 'question_asked')).toHaveLength(1)
+  })
+
+  it('answered no there, is somebody else', async () => {
+    const { s, surfaces, platform } = await setUp({ linked: false, linking: true })
+    platform.direct('deploy everything', 'P2')
+    const [question] = await until('in the Inbox', async () => {
+      const open = await inboxQuestions(s)
+      return open.length > 0 ? open : null
+    })
+    await s.append({
+      type: 'question_answered',
+      for: 'u_1',
+      detail: { id: question!.detail.id, answer: 'Not me', picked: 1, by: 'you' },
+    })
+    await until('a proposal', () => surfaces.waiting('u_1')[0]?.kind === 'request')
+    expect(s.users.users[0]?.linked ?? []).toEqual([])
+    expect(await lines(s, 'said')).toEqual([])
+  })
+
+  it('answered on the desk instead, leaves the Inbox too', async () => {
+    const { s, surfaces, platform } = await setUp({ linked: false, linking: true })
+    platform.direct('hello', 'P1')
+    await until('in the Inbox', async () => (await inboxQuestions(s)).length === 1)
+    const [waiting] = surfaces.waiting('u_1')
+    expect(await surfaces.answer('u_1', waiting!.id, true)).toBeNull()
+    expect(s.users.users[0]?.linked).toEqual(['scripted:P1'])
+    expect(await inboxQuestions(s)).toEqual([])
+    const [answer] = await lines(s, 'question_answered')
+    expect(answer?.detail).toMatchObject({ picked: 0, by: 'person' })
+  })
+
+  it('after a restart, is not asked twice, and a yes there reads what they said again and answers it', async () => {
+    const { s, platform, restart } = await setUp({ linked: false, linking: true })
+    const at = platform.direct('hello', 'P1')
+    await until('in the Inbox', async () => (await inboxQuestions(s)).length === 1)
+    const again = await restart()
+    await again.settled()
+    expect(await lines(s, 'question_asked')).toHaveLength(1)
+    const [question] = await inboxQuestions(s)
+    await s.append({
+      type: 'question_answered',
+      for: 'u_1',
+      detail: { id: question!.detail.id, answer: 'yes', picked: null, by: 'you' },
+    })
+    await until('linked', () => s.users.users[0]?.linked?.includes('scripted:P1'))
+    await until('answered in the thread', () =>
+      platform.shown(at).some((one) => one.text.startsWith('Heard')),
+    )
+  })
+
+  it('kept on the desk by a server from before there was an Inbox question, is asked there at the next start', async () => {
+    const { s, platform, restart } = await setUp({ linked: false, linking: true })
+    platform.direct('hello', 'P1')
+    await until('in the Inbox', async () => (await inboxQuestions(s)).length === 1)
+    // As 0.6.3 left it on ipax: the desk's proposal, and no question in any Inbox.
+    const [first] = await lines(s, 'question_asked')
+    await s.append({
+      type: 'question_withdrawn',
+      for: 'u_1',
+      detail: { id: first!.detail.id, withdrawing: 'as an older server never asked it' },
+    })
+    const again = await restart()
+    await again.settled()
+    await until('asked again', async () => (await lines(s, 'question_asked')).length === 2)
+  })
+
+  it('reads an answer typed in words only where it plainly says yes or no', () => {
+    expect(inboxYes(0, '')).toBe(true)
+    expect(inboxYes(1, '')).toBe(false)
+    expect(inboxYes(null, 'Yes, it’s me')).toBe(true)
+    expect(inboxYes(null, "that's me")).toBe(true)
+    expect(inboxYes(null, 'Not me')).toBe(false)
+    expect(inboxYes(null, 'who is this?')).toBeNull()
+  })
+
+  it('names the desk’s address where it has one', () => {
+    expect(whereToAnswer('https://tade.example.test')).toContain(
+      'desk at https://tade.example.test and answer it in the Inbox',
+    )
+    expect(whereToAnswer(null)).toContain('desk and answer it in the Inbox')
   })
 })
 

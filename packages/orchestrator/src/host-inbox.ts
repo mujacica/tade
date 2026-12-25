@@ -16,6 +16,7 @@ import {
   waitingItems,
 } from '@tade/core'
 import { modelQuestion } from '@tade/core/model-suggestions'
+import { surfaceQuestion } from '@tade/core/surface-questions'
 import { theirLine, type Workbench } from '@tade/workbench'
 
 // The `ToolHost` methods behind `tade_ask`, `tade_answer`, `tade_ask_withdraw`
@@ -251,6 +252,11 @@ export function inboxMethods(
       if (!one) throw new Error(`there is no question ${id}: tade_inbox lists the open ones`)
       if (modelQuestion(id))
         throw new Error('Only the person can answer a model comparison in their Inbox.')
+      // Whose an account is, or what a stranger may have: a link to the owner is theirs alone.
+      if (surfaceQuestion(id))
+        throw new Error(
+          'Only the person can answer this in their Inbox: it links an account to them, or takes on what somebody not linked asked.',
+        )
       if (one.answered) {
         throw new Error(`${id} was answered already, by ${one.answered.by}: ${one.answered.answer}`)
       }
@@ -300,6 +306,10 @@ export function inboxMethods(
       if (!one) throw new Error(`there is no question ${id}: tade_inbox lists the open ones`)
       if (modelQuestion(id))
         throw new Error('Only the person can answer a model comparison in their Inbox.')
+      if (surfaceQuestion(id))
+        throw new Error(
+          'Only the person can answer this in their Inbox: it is their Tade Server asking them.',
+        )
       if (one.answered) {
         throw new Error(`${id} was answered already, by ${one.answered.by}: ${one.answered.answer}`)
       }
