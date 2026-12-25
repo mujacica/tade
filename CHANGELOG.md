@@ -5,6 +5,45 @@ Every change to Tade, newest first, in the words whoever made it wrote. Generate
 explains the reasoning in the body, and a tool that reshaped them into `feat:` and `fix:` would
 say less than the history already does.
 
+## [0.6.2](https://github.com/mujacica/tade/compare/v0.6.1...v0.6.2) — 2026-12-25
+
+- Keep status shortcuts to bare questions ([`11c5d39`](https://github.com/mujacica/tade/commit/11c5d395abb8fa8eea21f17c11fc6111051aa0be))
+- The Automations test waits for the hushed watch's mark and count, rather than reading them off one frame ([`5a89f1b`](https://github.com/mujacica/tade/commit/5a89f1b06d3518fb0d6d68d3c9c4ee86f4e9db7d))
+- A task's removal says who asked and through which door ([`29d3573`](https://github.com/mujacica/tade/commit/29d3573776cf41289984193ed0e54d8b5228559c))
+- browser-desk-talk.ts ends green again: Newest may float over the lines it scrolls, it is centred on the conversation, and a touch screen keeps its project tabs ([`4f27671`](https://github.com/mujacica/tade/commit/4f27671ee7d171f5d814795daadffaed8848da08))
+- Away's browser checks reach their end: the menu's picks are found, Live clears the home indicator, and a pane pushed over the Inbox carries the top heading ([`8697c9b`](https://github.com/mujacica/tade/commit/8697c9bd3ee232421674a4ae815079b2af845fb7))
+- Test durable agent commands and log dropped decisions ([`a1c517d`](https://github.com/mujacica/tade/commit/a1c517dc3edc7a6c024027eb4341401e98aae67d))
+- Knowledge git's deadline and output cap are held by a test that asks whether git's grandchild is gone ([`9bfc23a`](https://github.com/mujacica/tade/commit/9bfc23a8006b258b0333bdd25becb85b2049ac56))
+- Test a verdict the window cannot write on its task: the run stands and says so ([`c058445`](https://github.com/mujacica/tade/commit/c058445bb3e4ac33846e9e5ec6bf4fa0fbf8ad72))
+- Test which projects a gate holds, its red line in a task's summary, and a folder gone with its task ([`dc2897a`](https://github.com/mujacica/tade/commit/dc2897acda7951c4d29706b95b4e03e3f529236d))
+- Erasure drops a torn thread line that names the erased person, and says how many ([`af6f96b`](https://github.com/mujacica/tade/commit/af6f96b5343d4bdaf6504c5940861be7429c3d4c))
+- The done-gate holds the task it judges, and its evidence outlives the task ([`d0d3993`](https://github.com/mujacica/tade/commit/d0d39939004df34282f2a692510a69431afe8f8d))
+- The scripted server in a server agent's history test cuts, refuses and fails, as a real one does ([`9def0ee`](https://github.com/mujacica/tade/commit/9def0ee092b3b3997292e8167440d3a8ee35d79b))
+- An agent on a server scrolls back through its history there, as one here does ([`7c0fb51`](https://github.com/mujacica/tade/commit/7c0fb5160e6b58c398630f01a603bf7d4c17e24e))
+- A terminal's refusal and closing carry a code, so the laptop tells 'node dropped' and 'no node yet' apart without comparing words ([`e750257`](https://github.com/mujacica/tade/commit/e750257a598c9300500f52b2eaba2bb5317b9bad))
+- Add server box CPU and memory limits ([`98d0783`](https://github.com/mujacica/tade/commit/98d0783227b06361c70bb71bb49f62e738c3bd1c))
+- Checks run what CI does before them, and carry its env and PATH ([`44b5d60`](https://github.com/mujacica/tade/commit/44b5d60f4266c75fde673b41802b1438cb210e64))
+- Pin the Away browser harness dependencies ([`bc8cace`](https://github.com/mujacica/tade/commit/bc8cace1cdf08dab343d69ccc1537cd671c5ce0a))
+- Cover the local work read when no box holds the task ([`20ef9e8`](https://github.com/mujacica/tade/commit/20ef9e8eece384d222cfd9907283b60abba7064f))
+- A server restarting leaves its terminals lost, and opens them again once it is back ([`83021c2`](https://github.com/mujacica/tade/commit/83021c28b225272d5b2f218783eaaac83df16f5a))
+- Read a boxed agent's history through the server work door ([`a56d982`](https://github.com/mujacica/tade/commit/a56d98200392fe0a175becc1e17d24ae6f1584a4))
+- An agent on a server with no terminal here is drawn from its history there ([`73a60a1`](https://github.com/mujacica/tade/commit/73a60a14fb4a258df81d5d1116565d6920a2c109))
+- Record why every errored turn ended ([`eb0ce95`](https://github.com/mujacica/tade/commit/eb0ce95261c02cf57c97c557c6113f39c6af3594))
+- Away on a phone keeps the home indicator clear under a composer, and Newest is a thumb high ([`a756152`](https://github.com/mujacica/tade/commit/a756152b7e998f42c1762f33e3777e377d6216ca))
+- Default the live test to the available Claude model ([`94d1930`](https://github.com/mujacica/tade/commit/94d1930210e094aaa7f62b685ee8a0707c391937))
+- Test a relayed read: its three names, the queries it refuses, and the cuts that fit a frame ([`a92c014`](https://github.com/mujacica/tade/commit/a92c014f4cfac2b54bc9161470ce4f284675dcd4))
+- Make the automations test follow the sidebar ([`988c514`](https://github.com/mujacica/tade/commit/988c514be8ff0ee9f4e46ca6f5e6e74a7645e2c3))
+- Pi Durable and Chord move to 1.11.0, with the pi packages they need ([`583a8cf`](https://github.com/mujacica/tade/commit/583a8cf13876a6f0334c594949f01f987e52de89))
+- Give linked-servers' waits a liveness deadline, not vitest's one second ([`a4d646d`](https://github.com/mujacica/tade/commit/a4d646d8089e88469003b5dff8b176c6ffa6d133))
+- Away's on-demand and precache bounds take a share handed to a person on a linked server: 116 and 411 KiB ([`847985b`](https://github.com/mujacica/tade/commit/847985bf1fade6fab75578c52ce5994a36326440))
+- Send asks reopens' own half at the act, off Live's look, not the away rows ([`59e3511`](https://github.com/mujacica/tade/commit/59e35114819fade052153741529445836ac1ea66))
+- The window's Send and a share's Send to agent refuse what Send all refuses ([`8f12648`](https://github.com/mujacica/tade/commit/8f12648270c632100a0d95cdbbf49355ca12e1c0))
+- Share's people menu puts the file viewer back where it was, however it closes ([`23f72d4`](https://github.com/mujacica/tade/commit/23f72d447e268a7ee8657d605c996d671833b48c))
+- A share reader's comments, sent on by the owner's Send to agent, open a stopped agent again ([`410e1a2`](https://github.com/mujacica/tade/commit/410e1a23b88a166128976946ce06e479ae7be054))
+- Shares from the laptop: pick a person on the linked Tade Server from its own Share sheet ([`2ba119b`](https://github.com/mujacica/tade/commit/2ba119b56f135fa7510b2e9011b3d312910428c8))
+- Send all's tests: the Agents door's stand-in decides by the real door's rules ([`841a35a`](https://github.com/mujacica/tade/commit/841a35a64b785df11beb960e2b00b4719e3fb532))
+- Send all opens a stopped agent again where it left off, with the comments as its message ([`4ae3772`](https://github.com/mujacica/tade/commit/4ae3772027a395ef67e87c47e8e0a4827070ccf0))
+
 ## [0.6.1](https://github.com/mujacica/tade/compare/v0.6.0...v0.6.1) — 2026-12-25
 
 - Away's first visit may weigh up to 256 KiB, raised from 229 at the person's word ([`946c482`](https://github.com/mujacica/tade/commit/946c482194a7b4e99f2d93576fca5291eb7dfeb2))
