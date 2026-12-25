@@ -1,5 +1,7 @@
 import { join } from 'node:path'
-import { makeDeviceKey } from '@tade/protocol/keys'
+import { NO_NODE } from '@tade/core/queue'
+import { LinkClient } from '@tade/protocol/client'
+import { makeDeviceKey, signWith } from '@tade/protocol/keys'
 import { clientOf, keepLinked, listLinked } from '@tade/protocol/linked'
 import { askToLink, pollOnce } from '@tade/protocol/linking'
 import { SCRIPTED_LANE, ScriptedServer } from '@tade/protocol/scripted'
@@ -29,6 +31,11 @@ async function linked(): Promise<{
     up = false
   }
   stops.push(stopServer)
+  return { server, ...(await laptopOn(server)), stopServer }
+}
+
+/** A laptop linked to `server`, its link up. */
+async function laptopOn(server: ScriptedServer): Promise<{ client: ReturnType<typeof clientOf> }> {
   const home = tmp('tade-server-attach-')
   const key = makeDeviceKey()
   const given = await askToLink({
@@ -52,7 +59,7 @@ async function linked(): Promise<{
   const client = clientOf(one!)
   stops.push(() => client.close())
   client.connect()
-  return { server, client, stopServer }
+  return { client }
 }
 
 /** A terminal that is a test's: what it was shown, how it was set, and keys pressed on it. */
@@ -163,6 +170,75 @@ describe('a lane on a linked server, in this terminal', () => {
     // The lane there is untouched: only the link went, so it is to be opened again.
     expect(await ended).toEqual({ why: 'the link dropped', lost: true })
     expect(io.rawness).toEqual([true, false])
+  })
+
+  // ipax, 25 Dec: both terminals to its agents exited 0 the second it
+  // restarted, and were never opened again. Its node had linked before the
+  // laptop, so closing it ended the node's socket first, and every lane the
+  // node carried was said to have closed just before the laptop's own
+  // `bye('closing')`: a lane that ended, not a link that dropped.
+  it('ends lost where the server says bye closing under a lane its node carries, and opens again once it is back', async () => {
+    const server = new ScriptedServer()
+    // Its lanes are its node's, as a Tade Server's agents are.
+    server.backend.terminal = async (_asker, lane, mode, bytes, ended) => {
+      const [node] = server.backend.nodes.values()
+      return node ? node.attach(lane, mode, bytes, ended) : NO_NODE
+    }
+    await server.start()
+    stops.push(() => server.stop())
+    const opened: string[] = []
+    // How long the node waits to dial again: slower than the laptop after the restart, as on ipax.
+    let nodeWait = 50
+    const keys = makeDeviceKey()
+    const asked = await askToLink({
+      url: server.url,
+      key: keys.publicKey,
+      label: 'node',
+      kind: 'node',
+    })
+    await server.link.claim(asked.user_code)!.finish(true)
+    const polled = await pollOnce(server.url, asked.device_code)
+    if (!('linked' in polled)) throw new Error('not linked')
+    const node = new LinkClient({
+      url: server.url,
+      device: polled.linked.device,
+      sign: (text) => signWith(keys.privateKey, text),
+      backoff: () => nodeWait,
+      node: {
+        ask: async () => {
+          throw new Error('nothing asked here')
+        },
+        attach: async (lane, _mode, bytes) => {
+          opened.push(lane)
+          queueMicrotask(() => bytes(new TextEncoder().encode(`box lane ${opened.length}\r\n`)))
+          return { write: () => {}, resize: () => {}, close: () => {} }
+        },
+      },
+    })
+    stops.push(() => node.close())
+    node.connect()
+    await vi.waitFor(() => expect(server.backend.nodes.size).toBe(1))
+    // The laptop after the node, as it is on a server that has been up a while.
+    const { client } = await laptopOn(server)
+
+    const io = fakeIo()
+    const ended = attachLane(client, 'pay/fix/agent', 'take', io)
+    await vi.waitFor(() => expect(io.shown).toContain('box lane 1'))
+    nodeWait = 1_500
+    await server.restart()
+    expect(await ended).toEqual({ why: 'the node’s link dropped', lost: true })
+    expect(io.rawness).toEqual([true, false])
+
+    // Back, and the laptop linked before the node: opened again at once, as the
+    // window does, it waits for the node rather than ending refused.
+    await client.ready()
+    expect(server.backend.nodes.size).toBe(0)
+    const again = fakeIo()
+    const reopened = attachLane(client, 'pay/fix/agent', 'take', again)
+    await vi.waitFor(() => expect(again.shown).toContain('box lane 2'), { timeout: 5_000 })
+    expect(opened).toEqual(['pay/fix/agent', 'pay/fix/agent'])
+    again.press(String.fromCharCode(LET_GO))
+    expect(await reopened).toEqual({ why: 'let go', lost: false })
   })
 
   it('throws why where the lane is not there, never putting the terminal in raw mode', async () => {

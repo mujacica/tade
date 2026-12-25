@@ -15,6 +15,7 @@ import {
   NO_TURNS,
   NO_VIEWS,
   NO_WORK_HERE,
+  NODE_DROPPED,
   SESSION_REFUSED,
 } from './client.ts'
 import {
@@ -1219,11 +1220,11 @@ class Peer {
     // A node gone: every question it had not answered fails, and every lane it carried ends.
     for (const one of this.asking.values()) one.reject(new Error('the node’s link dropped'))
     this.asking.clear()
-    for (const done of this.attaching.values()) done('the node’s link dropped')
+    for (const done of this.attaching.values()) done(NODE_DROPPED)
     this.attaching.clear()
     for (const lane of this.nodeLanes.values()) {
       letGo(lane)
-      lane.ended('the node’s link dropped')
+      lane.ended(NODE_DROPPED)
     }
     this.nodeLanes.clear()
     // And every tool it had called is given up, as its `uncall` gives one up:

@@ -1,3 +1,4 @@
+import { NO_NODE } from '@tade/core/queue'
 import type { LinkClient, Terminal } from '@tade/protocol/client'
 
 // `tade server attach` (design §8.4: "a server agent opens as a lane … and `t`
@@ -41,6 +42,34 @@ export const REPRINT = 0x0c
 /** How long the server may take to answer before it is said it did not. */
 export const READY_MS = 20_000
 
+/** How often a lane is asked for again while its server has no node to carry it. */
+export const NODE_AGAIN_MS = 500
+
+/**
+ * The lane opened, asked for again until `by` while the server says no node is
+ * linked. A server back from a restart is linked to this machine before its
+ * node has dialled in again, and the window reopens a terminal the moment its
+ * server is linked (`server-terminals.ts`): refused then, it ended as an
+ * error and stayed shut, though its box ran on.
+ */
+async function openWhenCarried(
+  client: LinkClient,
+  lane: string,
+  mode: 'watch' | 'take',
+  reader: Parameters<LinkClient['open']>[2],
+  by: number,
+): Promise<Terminal> {
+  for (;;) {
+    try {
+      return await client.open(lane, mode, reader)
+    } catch (err) {
+      const nodeless = err instanceof Error && err.message === NO_NODE
+      if (!nodeless || Date.now() + NODE_AGAIN_MS > by) throw err
+    }
+    await new Promise((resolve) => setTimeout(resolve, NODE_AGAIN_MS))
+  }
+}
+
 /** The terminal this runs in, as much of it as attaching needs. */
 export interface AttachIo {
   /** What is typed: handed on to the lane with `take`, and read for ctrl+] either way. */
@@ -75,6 +104,7 @@ export async function attachLane(
 ): Promise<Ended> {
   const within = opts.within ?? READY_MS
   const named = opts.server ?? 'the server'
+  const by = Date.now() + within
   let timer: ReturnType<typeof setTimeout> | undefined
   const late = new Promise<'late'>((resolve) => {
     timer = setTimeout(() => resolve('late'), within)
@@ -93,13 +123,15 @@ export async function attachLane(
   const ended = new Promise<Ended>((resolve) => {
     end = (why, lost = false) => resolve({ why, lost })
   })
-  const terminal: Terminal = await client.open(lane, mode, {
-    bytes: (data) => io.show(data),
-    closed: (why, dropped) => {
+  const reader = {
+    bytes: (data: Uint8Array) => io.show(data),
+    closed: (why: string, dropped?: boolean) => {
       closedThere = true
       end(why, dropped === true)
     },
-  })
+  }
+  const terminal: Terminal = await openWhenCarried(client, lane, mode, reader, by)
+
   const undo: Array<() => void> = []
   let restored = false
   const restore = () => {

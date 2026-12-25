@@ -131,6 +131,12 @@ export const NO_SHARES = 'this server keeps no machine’s shares and relays no 
  * this file imports types only, and held equal by `test/linked.test.ts`.
  */
 export const SHARES_FRAME_MOST = 50
+/**
+ * Why a server closes a terminal whose node's link dropped under it: a link
+ * going, not the lane ending, which the device reads as such (`closed`).
+ */
+export const NODE_DROPPED = 'the node’s link dropped'
+
 /** Why an agent's work on a server is not read from here: it is older than the `work` read. */
 export const NO_WORK_HERE =
   'that Tade Server is older than this machine and sends none of its agents’ history: update it to 0.6.0'
@@ -1193,7 +1199,11 @@ export class LinkClient {
       case 'closed': {
         const reader = this.terminals.get(frame.channel)
         this.terminals.delete(frame.channel)
-        reader?.closed?.(frame.why)
+        // A lane its node stopped carrying has not ended: its box runs on, and
+        // it is opened again once the link is back. A server closing ended its
+        // node's socket before this device's, and so said this to every
+        // terminal just before its `bye` (ipax, 25 Dec).
+        reader?.closed?.(frame.why, frame.why === NODE_DROPPED || undefined)
         return
       }
       case 'bye':
