@@ -1,5 +1,5 @@
 import { NO_NODE } from '@tade/core/queue'
-import type { LinkClient, Terminal } from '@tade/protocol/client'
+import { type LinkClient, type Terminal, TerminalRefused } from '@tade/protocol/client'
 
 // `tade server attach` (design §8.4: "a server agent opens as a lane … and `t`
 // attaches its terminal"): this terminal, as a lane on a linked server — its
@@ -63,11 +63,20 @@ async function openWhenCarried(
     try {
       return await client.open(lane, mode, reader)
     } catch (err) {
-      const nodeless = err instanceof Error && err.message === NO_NODE
+      const nodeless = noNodeYet(err)
       if (!nodeless || Date.now() + NODE_AGAIN_MS > by) throw err
     }
     await new Promise((resolve) => setTimeout(resolve, NODE_AGAIN_MS))
   }
+}
+
+/**
+ * Whether a refusal was for want of a node: by its code, and only from a
+ * server older than codes, which sends none, by its words (`NO_NODE`).
+ */
+function noNodeYet(err: unknown): boolean {
+  if (err instanceof TerminalRefused && err.code !== undefined) return err.code === 'no_node'
+  return err instanceof Error && err.message === NO_NODE
 }
 
 /** The terminal this runs in, as much of it as attaching needs. */

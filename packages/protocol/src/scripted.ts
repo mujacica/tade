@@ -544,8 +544,8 @@ export class ScriptedBackend implements LinkBackend {
     lane: string,
     mode: 'watch' | 'take',
     bytes: (data: Uint8Array) => void,
-    ended: (why: string) => void,
-  ): Promise<import('./serve.ts').TerminalSide | string> {
+    ended: import('./serve.ts').Ended,
+  ): Promise<import('./serve.ts').TerminalSide | string | import('./serve.ts').Refusal> {
     if (lane !== SCRIPTED_LANE) return `there is no lane ${lane}`
     queueMicrotask(() => bytes(new TextEncoder().encode(`$ ${mode}ing ${lane}\r\n`)))
     let open = true

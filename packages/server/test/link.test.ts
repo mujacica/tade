@@ -3,7 +3,7 @@ import { request } from 'node:http'
 import { connect } from 'node:net'
 import { join } from 'node:path'
 import { taskDir } from '@tade/core/home'
-import { LinkClient, LOGIN_LAPSED, SESSION_REFUSED } from '@tade/protocol/client'
+import { LinkClient, LOGIN_LAPSED, SESSION_REFUSED, TerminalRefused } from '@tade/protocol/client'
 import { serverConformance, startSizesFor } from '@tade/protocol/conformance'
 import { sessionProof } from '@tade/protocol/frames'
 import { makeDeviceKey, signWith } from '@tade/protocol/keys'
@@ -840,6 +840,36 @@ describe('Tade Server’s link', () => {
       await new Promise((resolve) => setTimeout(resolve, 10))
     }
     expect(typed).toEqual(['ls\r'])
+    await client.close()
+  })
+})
+
+describe('a terminal with no node yet, on a Tade Server', () => {
+  it('refuses it coded no_node to a device that reads codes, and in words alone to one that does not', async () => {
+    const home = tmp('tade-server-link-')
+    const server = await openServer(home)
+    const url = `http://127.0.0.1:${server.port}`
+    const person = new Person(url)
+    await person.makePasskey(home)
+    const key = makeDeviceKey()
+    const given = await askToLink({ url, key: key.publicKey, label: 'laptop', kind: 'local' })
+    await person.approve(given.user_code)
+    const polled = await pollOnce(url, given.device_code)
+    if (!('linked' in polled)) throw new Error('not linked')
+    const client = new LinkClient({
+      url,
+      device: polled.linked.device,
+      sign: (text) => signWith(key.privateKey, text),
+    })
+    client.connect()
+    await client.ready()
+    expect(client.welcome?.caps.terminal).toBe(false)
+    const refused = await client.open('pay/fix-refund/agent', 'take', { bytes: () => {} }).then(
+      () => null,
+      (error: unknown) => error,
+    )
+    expect(refused).toBeInstanceOf(TerminalRefused)
+    expect(refused).toMatchObject({ code: 'no_node' })
     await client.close()
   })
 })

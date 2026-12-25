@@ -275,6 +275,12 @@ export const CAPABILITIES = [
    * Only a client that knows the frames asks them, so a hello need not say it.
    */
   'tools',
+  /**
+   * A device that says it in its hello reads a `code` on `refused` and
+   * `closed` (`REASONS`): a server sends one to no other, so an older device
+   * is never handed a field it does not know. Its words stay, for people.
+   */
+  'reasons',
 ] as const
 export type Capability = (typeof CAPABILITIES)[number]
 
@@ -292,6 +298,18 @@ function known<V extends z.ZodType>(value: V) {
     return kept
   })
 }
+/**
+ * Why a terminal was refused or closed, where a client decides by it rather
+ * than by the words: `node_dropped`, the link of the node carrying the lane
+ * went (the lane very likely runs on, and is opened again once it is back);
+ * `no_node`, no node is linked to carry it yet (asked again shortly). Only to
+ * a device whose hello said `reasons`; one that reads none falls back to the
+ * words, as an older server sends no code.
+ */
+export const REASONS = ['node_dropped', 'no_node'] as const
+export type Reason = (typeof REASONS)[number]
+const Code = z.enum(REASONS)
+
 const Caps = known(z.boolean())
 const Why = known(z.string().min(1).max(300))
 
@@ -666,7 +684,12 @@ export const ServerFrame = z.discriminatedUnion('t', [
   /** The cursor was of another epoch: forget what the stream held; it starts again from its start. */
   z.strictObject({ t: z.literal('resync'), sub: Id, epoch: z.string() }),
   /** A `sub`, `say`, `interrupt`, `look`, `glance`, `peek`, `tools`, `use`, `open`, `give` or `call` that was not done, and why, in words. */
-  z.strictObject({ t: z.literal('refused'), id: Id, why: z.string().min(1).max(300) }),
+  z.strictObject({
+    t: z.literal('refused'),
+    id: Id,
+    why: z.string().min(1).max(300),
+    code: Code.optional(),
+  }),
   /** A say was taken: the journal's line for it, or the first answer again. */
   z.strictObject({ t: z.literal('said'), id: Id, at: Cursor, again: z.boolean() }),
   /** The turn an `interrupt` named was stopped: its end follows on the conversation's stream. */
@@ -726,6 +749,7 @@ export const ServerFrame = z.discriminatedUnion('t', [
     t: z.literal('closed'),
     channel: z.int().min(1).max(255),
     why: z.string().max(300),
+    code: Code.optional(),
   }),
   /** The socket is ending, and why. */
   z.strictObject({ t: z.literal('bye'), why: z.enum(BYES) }),

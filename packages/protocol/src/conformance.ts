@@ -956,6 +956,25 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       await raw.next('refused', (frame) => frame.id === 't2')
     })
 
+    it('puts a code on a refused terminal only for a device that says it reads one', async () => {
+      // An older device reads a strict `refused` with a field it does not know
+      // as malformed, so it is never sent one; a newer one decides by the code.
+      const device = await linkDevice(server)
+      const session = await sessionOf(server, device)
+      const { raw: older } = await socket(session)
+      older.send({ t: 'open', id: 'r1', lane: 'no/such/lane', mode: 'watch' })
+      const plain = await older.next('refused', (frame) => frame.id === 'r1')
+      expect(plain.why).toBeTruthy()
+      expect('code' in plain).toBe(false)
+      const { raw: newer, welcome } = await socket(session, { streams: true, reasons: true })
+      newer.send({ t: 'open', id: 'r2', lane: 'no/such/lane', mode: 'watch' })
+      const coded = await newer.next('refused', (frame) => frame.id === 'r2')
+      expect(coded.why).toBe(plain.why)
+      // A lane that is not there is no node missing: only a server with no node says so.
+      if (welcome.caps.terminal) expect(coded.code).toBeUndefined()
+      else if (coded.code !== undefined) expect(coded.code).toBe('no_node')
+    })
+
     it('asks only a device linked as a node, and carries a lane’s terminal at it both ways', async () => {
       const plain = await linkDevice(server)
       const { welcome: notNode } = await socket(await sessionOf(server, plain))
@@ -1103,11 +1122,24 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       const fifth = await raw.next('reach', (frame) => frame.port === 9)
       raw.send({ t: 'attached', channel: fifth.channel, refused: 'nothing listens on port 9' })
       expect(await nobody).toBe('nothing listens on port 9')
+      // And a lane it still carries ends coded as its link going, not the lane ending.
+      let dropped: { why: string; code: string | undefined } | null = null
+      const carried = node.attach(
+        'demo/carried/agent',
+        'watch',
+        () => {},
+        (why, code) => (dropped = { why, code }),
+      )
+      const sixth = await raw.next('attach', (frame) => frame.lane === 'demo/carried/agent')
+      raw.send({ t: 'attached', channel: sixth.channel, refused: null })
+      expect(typeof (await carried)).not.toBe('string')
       // And a node gone fails what it was asked and had not answered.
       const pending = node.ask('boxes', {})
       await raw.next('ask')
       raw.close()
       await expect(pending).rejects.toThrow(/dropped/)
+      await until(() => dropped !== null, 'the carried lane ending')
+      expect(dropped).toMatchObject({ code: 'node_dropped' })
     })
 
     it('takes a batch of a node’s own journal, and nobody else’s', async () => {
@@ -2128,6 +2160,41 @@ export function clientConformance(name: string, make: ClientMaker): void {
       await until(() => shown.includes('echo hi'), 'the echo')
       expect(server.backend.typed).toContain('echo hi')
       terminal.close()
+    })
+
+    it('reads a lane closed as its node’s link dropping by the code, and by the words only without one', async () => {
+      const real = server.backend.terminal.bind(server.backend)
+      const endings: Array<{ why: string; code?: 'node_dropped' }> = [
+        // A server that codes it: whatever its words say.
+        { why: 'the box’s carrier went away', code: 'node_dropped' },
+        // An older server, which codes nothing: only its words say so.
+        { why: 'the node’s link dropped' },
+        // And words alone that are not those are a lane that ended.
+        { why: 'the agent exited' },
+      ]
+      server.backend.terminal = async (_asker, _lane, _mode, _bytes, ended) => {
+        const ending = endings.shift()!
+        queueMicrotask(() => ended(ending.why, ending.code))
+        return { write: () => {}, resize: () => {}, close: () => {} }
+      }
+      try {
+        await linked()
+        const heard: Array<[string, boolean | undefined]> = []
+        for (let n = 0; n < 3; n++) {
+          await client.open(SCRIPTED_LANE, 'watch', {
+            bytes: () => {},
+            closed: (why, dropped) => heard.push([why, dropped]),
+          })
+          await until(() => heard.length > n, 'the lane closing')
+        }
+        expect(heard).toEqual([
+          ['the box’s carrier went away', true],
+          ['the node’s link dropped', true],
+          ['the agent exited', undefined],
+        ])
+      } finally {
+        server.backend.terminal = real
+      }
     })
 
     it('as a node, answers what the server asks and carries a lane both ways', async () => {

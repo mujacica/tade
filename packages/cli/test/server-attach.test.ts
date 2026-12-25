@@ -241,6 +241,42 @@ describe('a lane on a linked server, in this terminal', () => {
     expect(await reopened).toEqual({ why: 'let go', lost: false })
   })
 
+  // A server says it has no node yet by a code; one older than codes only in
+  // its words, which are read as the code then and never where a code is.
+  it.each([
+    [
+      'by its code, whatever its words',
+      { why: 'nothing carries lanes here at the moment', code: 'no_node' as const },
+    ],
+    ['by its words, from a server older than codes', NO_NODE],
+  ])('waits for a node the server says it has not got yet, %s', async (_how, refusal) => {
+    const { server, client } = await linked()
+    const real = server.backend.terminal.bind(server.backend)
+    let refusals = 2
+    server.backend.terminal = async (...args) => (refusals-- > 0 ? refusal : real(...args))
+    const io = fakeIo()
+    const ended = attachLane(client, SCRIPTED_LANE, 'take', io)
+    await vi.waitFor(() => expect(io.shown).toContain(`$ takeing ${SCRIPTED_LANE}`), {
+      timeout: 5_000,
+    })
+    expect(refusals).toBeLessThan(0)
+    io.press(String.fromCharCode(LET_GO))
+    expect(await ended).toEqual({ why: 'let go', lost: false })
+  })
+
+  it('does not wait where the code says otherwise, though the words are the no-node ones', async () => {
+    const { server, client } = await linked()
+    let asked = 0
+    server.backend.terminal = async () => {
+      asked++
+      return { why: NO_NODE, code: 'node_dropped' as const }
+    }
+    await expect(
+      attachLane(client, SCRIPTED_LANE, 'take', fakeIo(), { within: 2_000 }),
+    ).rejects.toThrow(NO_NODE)
+    expect(asked).toBe(1)
+  })
+
   it('throws why where the lane is not there, never putting the terminal in raw mode', async () => {
     const { client } = await linked()
     const io = fakeIo()

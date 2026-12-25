@@ -40,6 +40,7 @@ import {
   NONCE_MS,
   type Outcome,
   PROTOCOL,
+  type Reason,
   SESSION_MS,
   type ServerFrame,
   SessionAsk,
@@ -162,6 +163,18 @@ export interface TerminalSide {
 }
 
 /**
+ * A terminal refused with a code a client decides by (`REASONS`), beside the
+ * words people read: a plain string is a refusal with words alone.
+ */
+export interface Refusal {
+  why: string
+  code: Reason
+}
+
+/** A lane closing, and the code a client decides by where there is one (`REASONS`). */
+export type Ended = (why: string, code?: Reason) => void
+
+/**
  * A node, as the server holds it while its socket is open (`node.ts`): its
  * verbs asked and answered, and its lanes' terminals carried both ways.
  */
@@ -185,7 +198,7 @@ export interface NodeSession {
     lane: string,
     mode: 'watch' | 'take',
     bytes: (data: Uint8Array) => void,
-    ended: (why: string) => void,
+    ended: Ended,
     ms?: number,
   ): Promise<TerminalSide | string>
   /**
@@ -285,6 +298,8 @@ export interface BackendCapabilities {
   picks?: boolean
   /** A sentence for each it lacks (R3). */
   why: Partial<Record<Capability, string>>
+  /** Why it lacks one, as a code a client decides by where there is one (`REASONS`). */
+  codes?: Partial<Record<Capability, Reason>>
 }
 
 export interface LinkBackend {
@@ -372,14 +387,17 @@ export interface LinkBackend {
     verb: string,
     body: unknown,
   ): Promise<{ outcome: Outcome | null; again: boolean; refused: string | null }>
-  /** A lane's terminal; `bytes` is handed what it shows. A string is why not. */
+  /**
+   * A lane's terminal; `bytes` is handed what it shows. A string is why not,
+   * and a `Refusal` why not with a code a client decides by.
+   */
   terminal(
     asker: Asker,
     lane: string,
     mode: 'watch' | 'take',
     bytes: (data: Uint8Array) => void,
-    ended: (why: string) => void,
-  ): Promise<TerminalSide | string>
+    ended: Ended,
+  ): Promise<TerminalSide | string | Refusal>
   /**
    * A node dialled in and was welcomed as one: what the backend asks of it
    * from now on, until the function it hands back is called — the socket
@@ -1115,6 +1133,7 @@ export class LinkServer {
           shares: frame.caps.shares === true,
           startSizes: frame.caps.startSizes === true,
           asks: frame.caps.asks === true,
+          reasons: frame.caps.reasons === true,
         })
       }
       if (frame.t === 'hello') return peer.bye('malformed')
@@ -1181,6 +1200,8 @@ class Peer {
   private readsStartSizes = false
   /** Older clients read the questions on a strict `glanced` frame as malformed (`asks`). */
   private readsAsks = false
+  /** Older clients read a `code` on a strict `refused` or `closed` frame as malformed (`reasons`). */
+  private readsReasons = false
   /** Verbs relayed down to this socket's local Tade and not yet answered, by the frame's id. */
   private readonly relaying = new Map<
     string,
@@ -1244,7 +1265,7 @@ class Peer {
     this.attaching.clear()
     for (const lane of this.nodeLanes.values()) {
       letGo(lane)
-      lane.ended(NODE_DROPPED)
+      lane.ended(NODE_DROPPED, 'node_dropped')
     }
     this.nodeLanes.clear()
     // And every tool it had called is given up, as its `uncall` gives one up:
@@ -1284,6 +1305,7 @@ class Peer {
       shares?: boolean
       startSizes?: boolean
       asks?: boolean
+      reasons?: boolean
     } = {
       place: false,
       tells: false,
@@ -1298,6 +1320,7 @@ class Peer {
     this.offersShares = offers.shares === true
     this.readsStartSizes = offers.startSizes === true
     this.readsAsks = offers.asks === true
+    this.readsReasons = offers.reasons === true
     const caps = this.backend.capabilities
     this.expireAt(until)
     this.out({
@@ -1673,7 +1696,7 @@ class Peer {
     opening: (channel: number) => Extract<ServerFrame, { t: 'attach' | 'reach' }>,
     what: string,
     bytes: (data: Uint8Array) => void,
-    ended: (why: string) => void,
+    ended: Ended,
     ms: number,
   ): Promise<TerminalSide | string> {
     if (this.ended) return 'the node’s link dropped'
@@ -2213,19 +2236,26 @@ class Peer {
     this.following.set(id, followed)
   }
 
+  /** A code, for a device whose hello said it reads one (`reasons`); nothing for any other. */
+  private coded(code: Reason | undefined): { code?: Reason } {
+    return code !== undefined && this.readsReasons ? { code } : {}
+  }
+
   private async open(id: string, lane: string, mode: 'watch' | 'take'): Promise<void> {
-    if (!this.backend.capabilities.terminal)
+    const caps = this.backend.capabilities
+    if (!caps.terminal)
       return this.out({
         t: 'refused',
         id,
-        why: this.backend.capabilities.why.terminal ?? 'no terminals here',
+        why: caps.why.terminal ?? 'no terminals here',
+        ...this.coded(caps.codes?.terminal),
       })
     const channel = this.freeChannel()
     if (channel === null) return this.out({ t: 'refused', id, why: 'too many terminals open' })
     // What the lane shows before it is handed over — its screen so far — is
     // held until the device has been told the channel, then sent in order.
     let early: Uint8Array[] | null = []
-    let endedEarly: string | null = null
+    let endedEarly: { why: string; code?: Reason } | null = null
     const send = (data: Uint8Array) => {
       if (this.ws.readyState === this.ws.OPEN) this.ws.send(withChannel(channel, data))
     }
@@ -2239,28 +2269,32 @@ class Peer {
           if (early) return void early.push(Uint8Array.from(data))
           if (this.lanes.has(channel)) send(data)
         },
-        (why) => {
+        (why, code) => {
           if (early) {
-            endedEarly ??= why
+            endedEarly ??= { why, ...(code !== undefined ? { code } : {}) }
             return
           }
           if (!this.lanes.delete(channel)) return
-          this.out({ t: 'closed', channel, why })
+          this.out({ t: 'closed', channel, why, ...this.coded(code) })
         },
       )
       .finally(() => this.reserved.delete(channel))
     if (this.ended) {
-      if (typeof side !== 'string') side.close()
+      if (typeof side !== 'string' && !('code' in side)) side.close()
       return
     }
     if (typeof side === 'string') return this.out({ t: 'refused', id, why: side })
+    if ('code' in side)
+      return this.out({ t: 'refused', id, why: side.why, ...this.coded(side.code) })
     this.lanes.set(channel, { side, mode })
     this.out({ t: 'opened', id, channel, lane, mode })
     const held = early
     early = null
     for (const data of held) send(data)
-    if (endedEarly !== null && this.lanes.delete(channel))
-      this.out({ t: 'closed', channel, why: endedEarly })
+    if (endedEarly !== null && this.lanes.delete(channel)) {
+      const { why, code } = endedEarly
+      this.out({ t: 'closed', channel, why, ...this.coded(code) })
+    }
   }
 
   /** Bytes typed into a lane — only one this socket took — or a lane a node carries, showing. */
@@ -2283,7 +2317,7 @@ class Peer {
  */
 interface NodeLane {
   bytes: (data: Uint8Array) => void
-  ended: (why: string) => void
+  ended: Ended
   held: boolean
   /** Pieces handed to the socket that it has not yet written. */
   unsent: number

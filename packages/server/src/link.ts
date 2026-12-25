@@ -28,9 +28,11 @@ import type {
   Asker,
   BackendCapabilities,
   DeviceLine,
+  Ended,
   Following,
   LinkBackend,
   NodeSession,
+  Refusal,
   TerminalSide,
 } from '@tade/protocol/serve'
 import type { ProjectStanding } from '@tade/protocol/standing'
@@ -70,7 +72,7 @@ export interface Lanes {
     lane: string,
     mode: 'watch' | 'take',
     bytes: (data: Uint8Array) => void,
-    ended: (why: string) => void,
+    ended: Ended,
   ): Promise<TerminalSide | string>
 }
 
@@ -242,6 +244,8 @@ export class ServerBackend implements LinkBackend {
       // And of the server's own agents' work, which its own Tade answers.
       work: true,
       why: terminal ? {} : { terminal: nodes ? NO_NODE : NO_LANES },
+      // No node yet is a wait, which a device decides by the code and not the words.
+      ...(!terminal && nodes ? { codes: { terminal: 'no_node' as const } } : {}),
     }
   }
 
@@ -458,8 +462,10 @@ export class ServerBackend implements LinkBackend {
     lane: string,
     mode: 'watch' | 'take',
     bytes: (data: Uint8Array) => void,
-    ended: (why: string) => void,
-  ): Promise<TerminalSide | string> {
+    ended: Ended,
+  ): Promise<TerminalSide | string | Refusal> {
+    if (!this.opts.lanes && this.opts.nodes?.linked.length === 0)
+      return { why: NO_NODE, code: 'no_node' }
     const lanes = this.opts.lanes ?? this.opts.nodes
     if (!lanes) return NO_LANES
     return lanes.open(lane, mode, bytes, ended)

@@ -5,6 +5,7 @@ import type {
   Cursor,
   Item,
   Outcome,
+  Reason,
   ServerFrame,
   Session,
 } from './frames.ts'
@@ -352,6 +353,29 @@ interface Pending {
   frame: ClientFrame
   resolve: (frame: ServerFrame) => void
   reject: (error: Error) => void
+}
+
+/**
+ * A terminal the server would not open: its words, and the code a client
+ * decides by (`REASONS`) — absent where the server is older than codes, or
+ * the refusal has none.
+ */
+export class TerminalRefused extends Error {
+  readonly code: Reason | undefined
+  constructor(why: string, code?: Reason) {
+    super(why)
+    this.name = 'TerminalRefused'
+    this.code = code
+  }
+}
+
+/**
+ * Whether a lane was closed because its node's link dropped: by the frame's
+ * code, and only from a server older than codes, which sends none, by its
+ * words (`NODE_DROPPED`).
+ */
+export function nodeDropped(frame: { why: string; code?: Reason }): boolean {
+  return frame.code !== undefined ? frame.code === 'node_dropped' : frame.why === NODE_DROPPED
 }
 
 /** Why a link stopped for good. */
@@ -795,7 +819,7 @@ export class LinkClient {
         },
         resolve: (answer) => {
           clearTimeout(timer)
-          if (answer.t === 'refused') return reject(new Error(answer.why))
+          if (answer.t === 'refused') return reject(new TerminalRefused(answer.why, answer.code))
           if (answer.t !== 'opened') return reject(new Error(`the server answered ${answer.t}`))
           const channel = answer.channel
           this.terminals.set(channel, reader)
@@ -994,6 +1018,8 @@ export class LinkClient {
           startSizes: true,
           // It reads a glance's open questions (`Glance.asked`).
           asks: true,
+          // It reads a `code` on `refused` and `closed` (`REASONS`).
+          reasons: true,
           ...(this.opts.caps ?? { streams: true, says: true, acts: true, terminal: true }),
           ...(this.opts.node ? { node: true } : {}),
           ...(this.opts.place ? { hub: true } : {}),
@@ -1241,7 +1267,7 @@ export class LinkClient {
         // it is opened again once the link is back. A server closing ended its
         // node's socket before this device's, and so said this to every
         // terminal just before its `bye` (ipax, 25 Dec).
-        reader?.closed?.(frame.why, frame.why === NODE_DROPPED || undefined)
+        reader?.closed?.(frame.why, nodeDropped(frame) || undefined)
         return
       }
       case 'bye':
