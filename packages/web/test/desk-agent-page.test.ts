@@ -612,7 +612,9 @@ describe('an agent’s screen', () => {
     vi.advanceTimersByTime(3_000)
     await settled()
     expect(page.node.querySelector('.tlist')?.textContent).toContain('Told in words')
-    expect(page.saidIn('.work-quiet')).toContain('not told step by step')
+    // Said in what is known of it, never a standing row over its box.
+    expect(page.saidIn('.work-quiet')).toBe('')
+    expect(page.saidIn('.about-notes')).toContain('not told step by step')
     expect(page.saidIn('.about-notes')).toContain('it says nothing of its own work.')
     // There is nothing to search through.
     page.it.search()

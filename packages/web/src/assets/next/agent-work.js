@@ -58,6 +58,8 @@ export function agentWork(ctx, on) {
   let failed = false
   let reading = false
   let drawnTo = -1
+  /** What it is doing, as last drawn: its pill says it (`pane.js`'s `pillIn`). */
+  let doing = null
   let due = false
   /** What was made of one agent's record, and whose: `of` is that row's key. */
   let made = { items: [], todo: [], asked: null, of: null }
@@ -284,8 +286,8 @@ export function agentWork(ctx, on) {
       ...topOf(told, events),
       ...shown,
     ]
-    if (!held.more() && row.group === 'work')
-      out.push({ key: 'doing', kind: 'doing', ...doingNow(head, events) })
+    doing = !held.more() && row.group === 'work' ? doingNow(head, events) : null
+    if (doing !== null) out.push({ key: 'doing', kind: 'doing', ...doing })
     // What came since the reader went up is said on the press that goes there.
     const end = events.at(-1)?.n ?? -1
     if (drawnTo < 0 || items.pinned()) drawnTo = end
@@ -324,13 +326,11 @@ export function agentWork(ctx, on) {
     const lines = []
     const why = feed.why()
     if (!feed.read() && why === null && events.length === 0) lines.push('Reading what was said…')
-    else if (why !== null && !(told && events.length > 0 && !PASSES.includes(why)))
+    // What stays true of this Tade is said in what is known of it (`cannot`), never a row here.
+    else if (why !== null && why !== 'off' && !(told && events.length > 0 && !PASSES.includes(why)))
       lines.push(feed.meta().said ?? WHY[why] ?? WHY.unread)
-    else if (feed.read() && events.length === 0) lines.push('Nothing has been said yet.')
-    if (told && events.length > 0)
-      lines.push(
-        `Its work is not told step by step here${cannotSaid(feed.meta().can).length > 0 ? ': see Not shown' : ''}. This is what was said.`,
-      )
+    else if (feed.read() && events.length === 0 && why === null)
+      lines.push('Nothing has been said yet.')
     textIn(quiet, lines.join(' '))
     quiet.hidden = lines.length === 0
   }
@@ -357,6 +357,7 @@ export function agentWork(ctx, on) {
         failed = false
         reading = false
         drawnTo = -1
+        doing = null
         ends = undefined
         find.reset()
         items.update([])
@@ -373,8 +374,18 @@ export function agentWork(ctx, on) {
     askedView: () => drawing(),
     /** The question its record ends in, '' for none, nothing where that cannot be told. */
     ends: () => ends,
-    /** What is not told of it, each a sentence. */
-    cannot: () => (feed === null ? [] : cannotSaid(feed.meta().can)),
+    /** What is not told of it, each a sentence: in what is known of it, never a row of its own. */
+    cannot() {
+      if (feed === null) return []
+      const told = untold() && (plain?.events.length ?? 0) > 0
+      return [
+        ...(feed.why() === 'off' ? [feed.meta().said ?? WHY.off] : []),
+        ...(told ? ['Its work is not told step by step here. This is what was said.'] : []),
+        ...cannotSaid(feed.meta().can),
+      ]
+    },
+    /** What it is doing now, where it is working and that is drawn; null otherwise. */
+    doing: () => (row !== null && made.of === row.key ? doing : null),
     /** How many secrets were taken out of what is here. */
     taken: () => (feed?.held.all() ?? []).reduce((sum, one) => sum + (one.taken ?? 0), 0),
     search: (words) => {

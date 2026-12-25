@@ -682,6 +682,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
 
   /** What follows from the work having been read: what is not told, and what it waits on. */
   function aroundIn() {
+    pillIn(statePill, row, row.kind === 'task' ? work.doing() : null)
     dock.foot(Date.now())
     decide.update()
     seat()
@@ -730,7 +731,6 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
       }
       if (row !== null) {
         textIn(title, row.name)
-        pillIn(statePill, row)
         textIn(sub, row.project)
         // The persona it was told as, a quiet mark beside its project: never a
         // banner, and nothing to dismiss (`TaskFile.persona`).
@@ -886,11 +886,11 @@ const PILL_TONES = {
   done: 'is-done',
 }
 
-/** Its state in a word, on its tone (`MARK_WORDS`), or nothing for a row with none. */
-export function pillIn(node, row) {
+/** Its state in a word, on its tone (`MARK_WORDS`), or what it is doing now; nothing for none. */
+export function pillIn(node, row, doing = null) {
   const group = rowMark(row)
   const word = MARK_WORDS[group] ?? ''
-  textIn(node, word === '' ? '' : word.charAt(0).toUpperCase() + word.slice(1))
+  textIn(node, doing?.what ?? (word === '' ? '' : word.charAt(0).toUpperCase() + word.slice(1)))
   node.className = `pill head-state ${PILL_TONES[group] ?? ''}`.trim()
 }
 
