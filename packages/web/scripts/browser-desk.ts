@@ -1086,7 +1086,8 @@ async function timed(made: Engine, origin: string, state: object): Promise<void>
     // nothing open read `agent-head.js` and its sheet (`desk-pane-later.test.ts`): 228 KB.
     // It reached 254 KiB after more Away features shipped. Deferring the reading
     // pane and the agent work it draws brought it back under this same limit.
-    Number(bytes) < 229 * 1024,
+    // Raised to 256 KiB on 2026-12-25, asked for by the person, at 238,287 bytes.
+    Number(bytes) < 256 * 1024,
     `${Math.round(Number(bytes) / 1024)} KB of files`,
   )
   await context.close()
