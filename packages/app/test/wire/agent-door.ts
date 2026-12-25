@@ -1,7 +1,6 @@
 import type { TadeEvent } from '@tade/core'
 import { toldAnything } from '@tade/workbench'
-import { type AbleFacts, ableOn, notSteerable } from '../../src/away.ts'
-import { sendRefused } from '../../src/wire/comments.ts'
+import { type AbleFacts, anotherActs } from '../../src/away.ts'
 import type { AgentDoors } from '../../src/wire/web-lifecycle.ts'
 
 // A stand-in for `Agents.tellReopening` that is never kinder than it: it
@@ -75,28 +74,17 @@ export function wouldReopen(world: DoorWorld, task: string): boolean {
 }
 
 /**
- * Send all's own answer over `world` (`sendRefused`): each task's row as the
- * window builds it, by `ableOn` — running or stopped, told before or not, as
- * the journal says — with what the test says of it beside (`queue`, `origin`,
- * `parked`, `finished`). The rule is the real one; only the facts are written.
+ * What the window's Send asks before the door (`sendRefused`), over `world`:
+ * nothing of one running, which is told and not opened; of one stopped, the
+ * real rule (`anotherActs`, the half of `reopens` the door does not ask) over
+ * what the test says of its task beside the journal.
  */
-export function refusedOver(world: DoorWorld, over: Partial<AbleFacts> = {}) {
-  return (task: string, verb: 'review' | 'annotate'): string | null => {
-    const heard = world.heard.filter((one) => one.task === task)
-    const running = world.running.has(task)
-    const ran = running || heard.some((one) => one.type === 'run_started')
-    const facts: AbleFacts = {
-      parked: false,
-      origin: 'you',
-      approval: false,
-      agents: ran ? 1 : 0,
-      finished: false,
-      queue: '',
-      steering: running ? { how: 'now', why: '' } : notSteerable(),
-      lane: running ? 'running' : ran ? 'stopped' : 'none',
-      told: toldAnything(heard),
-      ...over,
-    }
-    return sendRefused([{ id: task, ...ableOn(facts) }], task, verb)
-  }
+export function refusedOver(
+  world: DoorWorld,
+  over: Partial<Pick<AbleFacts, 'queue' | 'origin' | 'parked' | 'finished'>> = {},
+) {
+  return (task: string): string | null =>
+    world.running.has(task)
+      ? null
+      : anotherActs({ queue: '', origin: 'you', parked: false, finished: false, ...over })
 }

@@ -37,8 +37,8 @@ export interface SharesDeps {
   running: (task: string) => boolean
   /** The owner's own Send's door: told while it runs, a stopped one opened again first. */
   tellReopening: AgentDoors['tellReopening']
-  /** Why the owner's Send may not go to its agent, as Send all is drawn (`sendRefused`), or null. */
-  refused: (task: string, verb: 'review' | 'annotate') => string | null
+  /** Why the owner's Send may not open its stopped agent though it was told (`sendRefused`), or null. */
+  refused: (task: string) => string | null
   /** Where a new link opens while a linked Tade Server keeps the shares (`shareAtOf`); null for none. */
   at?: () => string | null
   /** The linked Tade Server whose people a share may be handed to (`pickAtOf`); null for none. */
@@ -75,7 +75,7 @@ export function sharingFor(store: ShareStore, deps: SharesDeps): WebSharing {
       const task = share.what.task
       const how = deps.steering(task)
       if (how.how === null && deps.running(task)) return `Nothing was sent: ${how.why}.`
-      const refused = deps.refused(task, share.what.document === null ? 'review' : 'annotate')
+      const refused = deps.refused(task)
       if (refused !== null) return `Nothing was sent: ${refused}.`
       const by = device === '' ? null : `device ${device}`
       try {

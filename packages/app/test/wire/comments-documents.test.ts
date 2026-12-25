@@ -186,10 +186,6 @@ describe('comments on a document, in the window', () => {
     })
   }
 
-  it('go nowhere Tade lists no row for, since nothing can say they may', () => {
-    expect(sendRefused([], 'app/gone', 'annotate')).toBe('Tade does not list app/gone now')
-  })
-
   it('keep them where the window does not know where it works, or it is being opened', async () => {
     const world = stopped(heardLine('turn_started', 'app/plan'))
     world.worktrees.clear()
@@ -207,5 +203,53 @@ describe('comments on a document, in the window', () => {
     expect(opening.comments.count(reviewOf(DOC))).toBe(1)
     expect(JSON.stringify(opening.state())).toContain('being opened already')
     expect([...nowhere.said, ...opening.said]).toEqual([])
+  })
+})
+
+describe('what Send asks before it opens an agent', () => {
+  /** The window as `sendRefused` reads it: runs now, and Live's last look at one task. */
+  function looked(
+    task: { by?: string; parked?: boolean } | null,
+    running = false,
+    done = false,
+    queued = false,
+  ) {
+    const tasks = task === null ? [] : [{ id: 'app/plan', ...task }]
+    const item = { task: 'app/plan', project: 'app', parked: false, start: { after: [] } }
+    return {
+      opts: { client: { runs: () => (running ? [{ task: 'app/plan' }] : []) } },
+      live: {
+        world: { projects: [{ tasks }] },
+        queued: queued ? [item] : [],
+        queueFacts: () => ({
+          tasks: new Map(),
+          finished: new Map(done ? [['app/plan', {}]] : []),
+          events: [],
+          now: 0,
+          reality: new Map(),
+        }),
+      },
+    } as unknown as Parameters<typeof sendRefused>[0]
+  }
+
+  it('refuses queued work, whose own Start now starts it', () => {
+    expect(sendRefused(looked({}, false, false, true), 'app/plan')).toContain('it is queued work')
+    expect(sendRefused(looked({}), 'app/plan')).toBeNull()
+  })
+
+  it('refuses a request from outside nobody approved, until it is finished', () => {
+    const outside = { by: 'intake:github', parked: true }
+    expect(sendRefused(looked(outside), 'app/plan')).toContain('came from outside this machine')
+    expect(sendRefused(looked(outside, false, true), 'app/plan')).toBeNull()
+    expect(sendRefused(looked({ by: 'intake:github' }), 'app/plan')).toBeNull()
+    expect(sendRefused(looked({ parked: true }), 'app/plan')).toBeNull()
+  })
+
+  it('asks nothing of one running, which is told and not opened', () => {
+    expect(sendRefused(looked({ by: 'intake:github', parked: true }, true), 'app/plan')).toBeNull()
+  })
+
+  it('refuses one Tade has not looked at, since nothing can say it may', () => {
+    expect(sendRefused(looked(null), 'app/plan')).toBe('Tade has not looked at app/plan yet')
   })
 })

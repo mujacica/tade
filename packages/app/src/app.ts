@@ -497,7 +497,7 @@ export class App {
       remember: (words) => this.keyboard.remember(words),
       // The door Send all on a page goes through, so both open a stopped agent alike.
       tell: (task, message) => this.agents.tellReopening(task, message, null),
-      refused: (task, verb) => sendRefused(this.away.taskRows(), task, verb),
+      refused: (task) => sendRefused(this.wire, task),
       reopens: (task, verb) =>
         this.away
           .taskRows()

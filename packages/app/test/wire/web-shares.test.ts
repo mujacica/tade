@@ -78,7 +78,7 @@ function sharing() {
           : { how, why: '' },
     running: (task) => world.running.has(task),
     tellReopening: agentDoor(world, told).tellReopening,
-    refused: (task, verb) => refusedOver(world, facts)(task, verb),
+    refused: (task) => refusedOver(world, facts)(task),
   })
 }
 
