@@ -56,7 +56,7 @@ export function ticketOf(hash) {
 /** The same, taken out of the address bar as it is read, whatever it was. */
 function ticketIn() {
   const hash = location.hash
-  if (hash !== '') history.replaceState(null, '', location.pathname)
+  if (hash !== '') history.replaceState(null, '', `${location.pathname}${location.search}`)
   return ticketOf(hash)
 }
 
@@ -233,6 +233,13 @@ export async function inHere(ask, agent) {
   return answer.status === 201
 }
 
+/**
+ * The Desk at the place the address asked for before pairing was (`boot.js`'s
+ * `unpaired` carries its query here), so a link opened by a browser that was
+ * not in yet lands where it pointed. Always this page's own origin.
+ */
+const desk = () => `/${location.search}`
+
 /** The page at `/pair`, started. */
 export async function startPairing() {
   const ask = asker({ session: null })
@@ -246,7 +253,7 @@ export async function startPairing() {
     outsideOf(standing.status) === 'unpaired' &&
     (await inHere(ask, globalThis.navigator?.userAgent))
   ) {
-    location.replace('/')
+    location.replace(desk())
     return
   }
   const page = pairPage({
@@ -254,7 +261,7 @@ export async function startPairing() {
     ticket,
     agent: globalThis.navigator?.userAgent,
     coarse: globalThis.matchMedia?.('(pointer: coarse)').matches,
-    enter: () => location.replace('/'),
+    enter: () => location.replace(desk()),
     again: () => location.replace('/pair'),
   })
   document.body.replaceChildren(page.node)

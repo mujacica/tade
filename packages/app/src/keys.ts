@@ -239,6 +239,8 @@ export const INBOX_KEYS = {
   thread: 'Y',
   /** Take back the answer still being sent; once it has gone, hand it to Tade to undo. */
   undo: 'u',
+  /** Copy its link: its address, at the linked Server's where there is one. */
+  link: 'c',
 } as const
 export type InboxKey = keyof typeof INBOX_KEYS
 

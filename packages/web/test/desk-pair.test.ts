@@ -182,7 +182,7 @@ describe('the page, started', () => {
     const addresses: string[] = []
     const put = (name: string, value: unknown) =>
       Object.defineProperty(globalThis, name, { value, configurable: true, writable: true })
-    put('location', { pathname: '/pair', hash, replace() {} })
+    put('location', { pathname: '/pair', search: '', hash, replace() {} })
     put('history', { replaceState: (_: unknown, __: string, to: string) => addresses.push(to) })
     put('self', { isSecureContext: false })
     put('navigator', { userAgent: IPHONE })

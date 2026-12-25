@@ -18,11 +18,14 @@ import type { WebOpened } from './opened.ts'
 import type { Streams } from './peers.ts'
 import type { PlaceSource } from './places.ts'
 import type { WebPlain } from './plain.ts'
+import type { WebPreviews } from './previews.ts'
 import type { WebPushing } from './pushing.ts'
 import type { Reach } from './reach.ts'
 import type { WebReading } from './reading.ts'
 import type { WebRestarting } from './restarted.ts'
+import type { WebSaid } from './said-find.ts'
 import type { WebSentPicture } from './sent-picture.ts'
+import type { WebSharing } from './shared.ts'
 import type { WebShellActing, WebShells } from './shells.ts'
 import type { WebSigningIn } from './signing-in.ts'
 import type { Listener, Surface } from './surface.ts'
@@ -248,6 +251,11 @@ export interface ServerOptions {
    */
   finding?: WebFinding
   /**
+   * What agents said, found across every agent's conversation out of the index of what was said
+   * (`said-find.ts`). Absent, Find searches the conversation with Tade alone.
+   */
+  said?: WebSaid
+  /**
    * One agent's own words and work, read out of its record on a thread of its
    * own (`work.ts`). Absent, every answer says this Tade does not read them.
    */
@@ -258,6 +266,13 @@ export interface ServerOptions {
   opened?: WebOpened
   /** The plain screens: settings, usage, notes and the like (`plain.ts`). Absent, none is read. */
   plain?: WebPlain
+  /**
+   * Which ports each agent's dev servers listen on, as the window last looked
+   * (`previews.ts`): the only ports a preview is carried to. Absent — a Tade
+   * Server's held Tade, a test — there is none, and every preview is the
+   * `404` of an agent that listens on nothing.
+   */
+  previews?: WebPreviews
   /** This machine's terminals, read (`shells.ts`). Absent, there are none to show. */
   shells?: WebShells
   /** The one act on them. Absent, or with acting off, there is no such route. */
@@ -283,6 +298,12 @@ export interface ServerOptions {
    * every connect route is the `404` of a path nobody wired.
    */
   connecting?: WebConnecting
+  /**
+   * Shares (`shared.ts`): the links this machine made, the person's look and
+   * presses on them, and a reader's door to each. Absent, there is no reader's
+   * route and `/api/shares` is the `404` of a path nobody wired.
+   */
+  sharing?: WebSharing
   /** The tickets the pairing panel minted. */
   tickets: Tickets
   /**

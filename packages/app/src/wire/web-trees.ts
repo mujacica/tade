@@ -225,7 +225,7 @@ async function changes(held: TreesHeld, wanted: TreeWanted<'changes'>): Promise<
 }
 
 /** The commit a tree's changes are measured from: where it branched, or its last one. */
-async function measuredFrom({ root, head }: Tree): Promise<string> {
+export async function measuredFrom({ root, head }: Tree): Promise<string> {
   const since = head.base ? await git(root, ['merge-base', 'HEAD', head.base]) : null
   return since?.ok ? since.stdout.trim() : 'HEAD'
 }
@@ -300,7 +300,7 @@ async function commit(
 }
 
 /** What every diff a page is sent is asked for with: git's own, and nothing a checkout names. */
-const PLAIN = ['--no-color', '--no-ext-diff', '--no-textconv', '-U3']
+export const PLAIN = ['--no-color', '--no-ext-diff', '--no-textconv', '-U3']
 
 async function diff(held: TreesHeld, wanted: TreeWanted<'diff'>): Promise<TreePiece> {
   const tree = await treeAt(held, wanted)

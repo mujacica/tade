@@ -116,7 +116,12 @@ export interface PanelContext {
    * The comments kept on the review a diff panel is showing: those on the file
    * in front of you, and how many there are in all — which is what Send sends.
    */
-  comments?: { here: readonly LineComment[]; total: number } | null
+  comments?: {
+    here: readonly LineComment[]
+    total: number
+    /** The file is a document a task produced: a comment is on a passage of it. */
+    passages?: boolean
+  } | null
   /** Who a comment can go to: Tade, then the agent whose change it is, then the rest. */
   commentTo?: readonly CommentChoice[]
   /** Models an agent can be started on. */
@@ -271,6 +276,11 @@ export interface PanelContext {
   /** The records the public name needs, drawn under its row in Settings; null where nothing looks. */
   domain: DomainView | null
   /**
+   * The live links this machine handed out (`@tade/core`'s `shares.ts`), drawn
+   * under Settings › Shares' switch with a Revoke each; absent where none are kept.
+   */
+  shares?: readonly SharesShown[] | null
+  /**
    * Where the guided pages that connect a source answer, drawn on Settings ›
    * Intake; null where nothing serves them to ask, which is `--safe`.
    */
@@ -343,4 +353,15 @@ export function drawPanel(panel: Panel, ctx: PanelContext): PanelDrawing {
     case 'evaluations':
       return { panel: evaluations(panel, ctx), popups: [] }
   }
+}
+
+/** One live link as Settings › Shares lists it. */
+export interface SharesShown {
+  id: string
+  title: string
+  /** Days it still opens anything, rounded down; nought is under a day. */
+  daysLeft: number
+  comments: boolean
+  /** A reader's comments waiting in the Inbox. */
+  waiting: number
 }

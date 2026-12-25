@@ -85,6 +85,8 @@ export interface Asking {
   token: string | null
   /** The cookie header, verbatim. */
   cookie: string | null
+  /** A share's token, out of its own header (`SHARE_HEADER`); absent or null for none. */
+  share?: string | null
   /**
    * Whether the connection itself was TLS.
    *
@@ -112,9 +114,13 @@ export interface Asking {
   listener: Listener
 }
 
-/** What the guard concluded: the session's device, or a refusal. */
+/**
+ * What the guard concluded: the session's device, or a refusal. A reader's
+ * request (`reading`) has no device and names the one share it may read.
+ */
 export type Verdict =
-  { ok: true; device: string; origin: Origin } | { ok: false; refusal: Refusal; why: string }
+  | { ok: true; device: string; origin: Origin; share?: string }
+  | { ok: false; refusal: Refusal; why: string }
 
 /** What a guard needs to know beyond the request itself. */
 export interface Guarding {
@@ -141,6 +147,12 @@ export interface Guarding {
    * what a press on this machine's own door is asked in place of a session.
    */
   ticketed?: boolean
+  /**
+   * The live share the request's token opens (`SHARE_HEADER`), looked up by
+   * the server at this request for a reader's route alone: null where the
+   * token opens nothing — expired, revoked, never made, or shares turned off.
+   */
+  share?: { id: string; comments: boolean } | null
 }
 
 /** A session, as the guard reads one. Minting and storing it is `sessions.ts`. */
@@ -429,6 +441,8 @@ export function allowed(asking: Asking, route: Route, guarding: Guarding): Verdi
   // person's own: asked before anything that would say the path exists, so
   // nobody at all still meets the `404`, and a device is then asked
   // everything below an act of its is, whatever the route needs.
+  // **A reader's door** (`shared.ts`): no session and no device, one share.
+  if (route.shares === true) return reading(asking, route, origin, host, guarding)
   const away = route.here === true && !thisMachine(origin)
   if (away && guarding.session === null) {
     return no('no_such', `${route.name} is answered on this machine alone`)
@@ -451,7 +465,20 @@ export function allowed(asking: Asking, route: Route, guarding: Guarding): Verdi
   // — `same-origin` is what the browser sends, so the check is exact there and
   // catches the same-site subdomain case `Origin` cannot see.
   const navigation = (route.public === true || route.connects === 'page') && !route.mutates
-  if (!navigation && asking.site !== null && asking.site !== '' && asking.site !== 'same-origin') {
+  // **A preview is this origin's, or a typed address's** (`none`, which only the
+  // browser's own bar, a bookmark or the home screen sends): never another
+  // site's, and never a sibling's — `same-site` is a page on another port of
+  // this very name, which `SameSite=Strict` lets the cookie go with: a
+  // preview's own origin is one (`preview-origins.ts`), and must not open one
+  // agent's dev server from another's.
+  const typed = route.previews === true && asking.site === 'none'
+  if (
+    !navigation &&
+    !typed &&
+    asking.site !== null &&
+    asking.site !== '' &&
+    asking.site !== 'same-origin'
+  ) {
     return no('bad_origin', `Sec-Fetch-Site said ${quoted(asking.site)}`)
   }
 
@@ -517,7 +544,9 @@ export function allowed(asking: Asking, route: Route, guarding: Guarding): Verdi
   const acts = route.needs !== 'read' || away
   const what = route.needs === 'read' ? route.name : route.needs
   const read =
-    route.connects === 'page' ? { ...origin, scheme: readScheme(asking, host, guarding) } : origin
+    route.connects === 'page' || route.previews === true
+      ? { ...origin, scheme: readScheme(asking, host, guarding) }
+      : origin
   // **Paired in the clear, it never acts** (`Device.clear`): its credential
   // crossed a network anybody on it could read, and the origin it is asked
   // from now does not make that cookie a secret again.
@@ -544,7 +573,9 @@ export function allowed(asking: Asking, route: Route, guarding: Guarding): Verdi
     return no('unproven', `${route.name} from ${origin.host} with no passkey login lately`)
   }
 
-  return { ok: true, device: session.device, origin }
+  // A preview's page is served over the scheme it was read over, which a
+  // navigation's missing `Origin` cannot say (`readScheme`).
+  return { ok: true, device: session.device, origin: route.previews === true ? read : origin }
 }
 
 /**
@@ -586,6 +617,48 @@ function connecting(asking: Asking, route: Route, origin: Origin, ticketed: bool
     }
   }
   return { ok: true, device: '', origin }
+}
+
+/**
+ * A reader's request: the one door that opens **one thing and nothing else**.
+ *
+ * Every one is a `fetch` the reader's page makes, so `Sec-Fetch-Site` is
+ * `same-origin` wherever a browser sent it, and the comment — the one that
+ * writes — is asked an exact `Origin` and JSON as every mutation is. In place
+ * of a session, the share its token opens, looked up at this request: none is
+ * the `404` of a path nobody built, so a dead link and a made-up one look the
+ * same. A read-only link is `locked` for the comment. Nothing here is a
+ * device: no session, token, passkey or trusted origin is asked or given, and
+ * the verdict names the share and no device, so nothing past the reader's own
+ * routes can be reached by it — those are the only routes that read `share`.
+ */
+function reading(
+  asking: Asking,
+  route: Route,
+  origin: Origin,
+  host: string,
+  guarding: Guarding,
+): Verdict {
+  const share = guarding.share ?? null
+  if (asking.site !== null && asking.site !== '' && asking.site !== 'same-origin') {
+    return no('bad_origin', `Sec-Fetch-Site said ${quoted(asking.site)}`)
+  }
+  if (route.mutates) {
+    if (asking.origin === null) return no('bad_origin', 'a comment with no Origin header')
+    if (
+      !originMatches(asking.origin, asking.host ?? '', schemesFor(asking, host, guarding.surface))
+    ) {
+      return no('bad_origin', `origin offered: ${quoted(asking.origin)}`)
+    }
+    if (!isJson(asking.contentType)) {
+      return no('bad_origin', `content type offered: ${quoted(asking.contentType)}`)
+    }
+  }
+  if (share === null) return no('no_such', `${route.name} with a token that opens no share`)
+  if (route.mutates && !share.comments) {
+    return no('locked', `${route.name} on a share that is read-only`)
+  }
+  return { ok: true, device: '', origin, share: share.id }
 }
 
 /** The scheme a request with no `Origin` was made over: the best this listener could have served it as. */

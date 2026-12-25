@@ -23,6 +23,7 @@ import {
   partInLocalTime,
   reloadPart,
   reloadWarning,
+  sharesPage,
   toldOf,
 } from './plain-own.js'
 import { settingsHome } from './settings-home.js'
@@ -176,6 +177,10 @@ export function plainScreen(ctx, shell) {
         ctx.store?.()?.places ?? [],
       )
     },
+    async shares() {
+      const answer = await ctx.ask('POST', '/api/shares', {})
+      return answer.status === 200 ? sharesPage(answer.body, ctx.now()) : bad(answer)
+    },
     async devices() {
       const [answer, state] = await Promise.all([
         ctx.ask('POST', '/api/away', {}),
@@ -250,7 +255,9 @@ export function plainScreen(ctx, shell) {
     if (!wrong) open = null
     page = accounts
       ? accountsPage(answer.body)
-      : ownDevices(answer.body, await pushState(ctx.shell()))
+      : place.view === 'shares'
+        ? sharesPage(answer.body, ctx.now())
+        : ownDevices(answer.body, await pushState(ctx.shell()))
     shown = page.parts
     draw()
   }

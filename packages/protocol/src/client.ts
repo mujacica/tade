@@ -22,7 +22,15 @@ import type {
 } from './node.ts'
 import type { PeekAsk, PeekNow } from './peek.ts'
 // Types only, like every import here: `place.ts` is zod, and the desk's browser loads this file alone.
-import type { PlaceHandler, PlaceReport, ReadAsk, Readed, Relayed, Viewed } from './place.ts'
+import type {
+  PlaceHandler,
+  PlaceReport,
+  PlaceShare,
+  ReadAsk,
+  Readed,
+  Relayed,
+  Viewed,
+} from './place.ts'
 import type { ProjectStanding } from './standing.ts'
 
 /**
@@ -115,6 +123,14 @@ export const READ_ANSWER_MOST = 56 * 1024
 /** Why another place's halves are not read where a server's welcome does not say `reads`. */
 export const NO_READS = 'this server relays no read of another machine’s agents’ work'
 
+/** Why a place's shares are not kept on a server whose welcome does not say `shares`. */
+export const NO_SHARES = 'this server keeps no machine’s shares and relays no reader to one'
+
+/**
+ * The most shares one `shares` frame carries: `place.ts`'s `SHARES_PER_FRAME`, said again because
+ * this file imports types only, and held equal by `test/linked.test.ts`.
+ */
+export const SHARES_FRAME_MOST = 50
 /** Why an agent's work on a server is not read from here: it is older than the `work` read. */
 export const NO_WORK_HERE =
   'that Tade Server is older than this machine and sends none of its agents’ history: update it to 0.6.0'
@@ -697,6 +713,22 @@ export class LinkClient {
     this.raw({ t: 'report', place: report })
   }
 
+  /**
+   * This local Tade's live shares, whole, put on a server that keeps them
+   * (`shares` in its welcome): in as many frames as it takes, each but the
+   * last saying `more`, so the server holds the list the last one ends.
+   * Nothing while not linked, or to a server that keeps none.
+   */
+  sharePlace(shares: readonly PlaceShare[]): void {
+    if (this.state !== 'open' || this.welcomed?.caps.shares !== true) return
+    let at = 0
+    do {
+      const part = shares.slice(at, at + SHARES_FRAME_MOST)
+      at += SHARES_FRAME_MOST
+      this.raw({ t: 'shares', shares: part, more: at < shares.length })
+    } while (at < shares.length)
+  }
+
   /** Watch a lane's terminal, or take its keyboard. */
   open(lane: string, mode: 'watch' | 'take', reader: TerminalReader): Promise<Terminal> {
     if (this.state !== 'open')
@@ -925,6 +957,7 @@ export class LinkClient {
           ...(this.opts.place?.tell ? { tells: true } : {}),
           ...(this.opts.place?.view ? { views: true } : {}),
           ...(this.opts.place?.read ? { reads: true } : {}),
+          ...(this.opts.place?.share ? { shares: true } : {}),
         },
         why: this.opts.why ?? {},
       })
@@ -1203,6 +1236,9 @@ export class LinkClient {
       case 'read':
         void this.readDown(frame)
         return
+      case 'share':
+        void this.sharedDown(frame)
+        return
     }
   }
 
@@ -1275,6 +1311,36 @@ export class LinkClient {
     if (!read) return answer({ body: null, refused: 'this device answers its server no read' })
     try {
       const readed = await read(frame.ask, frame.by)
+      // Past a frame is refused here, in words, rather than sent and read there as malformed.
+      answer(
+        readed.body !== null &&
+          new TextEncoder().encode(JSON.stringify(readed.body)).length > READ_ANSWER_MOST
+          ? { body: null, refused: 'that answer is too long to carry; ask for less of it' }
+          : readed,
+      )
+    } catch (cause) {
+      answer({ body: null, refused: words(cause) })
+    }
+  }
+
+  /**
+   * A reader's read of one of this local Tade's shares its server relayed
+   * down: answered by its own place with what its reader's door answers for
+   * that share alone. A device that keeps no shares there says why.
+   */
+  private async sharedDown(frame: Extract<ServerFrame, { t: 'share' }>): Promise<void> {
+    const share = this.opts.place?.share
+    const answer = (readed: Readed) =>
+      this.raw({
+        t: 'shared',
+        id: frame.id,
+        body: readed.body,
+        refused: readed.refused === null ? null : readed.refused.trim().slice(0, 300) || 'not said',
+      })
+    if (!share)
+      return answer({ body: null, refused: 'this device shares nothing through its server' })
+    try {
+      const readed = await share(frame.ask, frame.by)
       // Past a frame is refused here, in words, rather than sent and read there as malformed.
       answer(
         readed.body !== null &&
@@ -1520,6 +1586,9 @@ export class LinkClient {
       void Promise.resolve().then(() =>
         linked({
           report: (report) => this.reportPlace(report),
+          ...(frame.caps.shares === true
+            ? { shares: (shares: readonly PlaceShare[]) => this.sharePlace(shares) }
+            : {}),
           tells: frame.caps.tells === true,
           machines: frame.caps.machines === true,
         }),

@@ -12,7 +12,7 @@
  ▸ A│                        │ ▲ Pi and most shells search history with ctrl+r.           │                       █│    
  ▾ C│▌ Reaching you          │   While Tade holds it, your agents never see it.           │chine ▾   ↻ on restart █│    
   M │▌   away off · muted    │                                                            │                       █│    
-  A │▌                       │ Suggested:    ctrl   +   space      F5      ctrl   +   t   │        ● ↻ on restart █│    
+  A │▌                       │ Suggested:    ctrl   +   space      F5      ctrl   +   t   │        ● ↻ on restart ▕│    
   M │  Projects              │ Not a key that types a character.                          │                       ▕│    
     │    2 differ from machin│                                                            │                       ▕│    
  ▾ F│                        │                        Try another     Use ctrl+r anyway   │                       ▕│    

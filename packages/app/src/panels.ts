@@ -156,10 +156,17 @@ export interface PanelInputs {
   diffRows?: readonly InlineRow[] | null
   /** What git said about the file the patch reader is on: which lines are lines, and which hunks. */
   patch?: ParsedDiff | null
+  /** The patch reader is drawn side by side, so its view counts rows of pairs (`sides.ts`). */
+  sides?: boolean
   /** The comments kept on the file a diff panel is showing, for writing on a line again. */
   comments?: readonly LineComment[]
   /** How many comments the review holds in all: what Send sends. */
   drafted?: number
+  /**
+   * The file is a document a task produced: a comment is on a passage of it —
+   * what is selected, or the line — and goes to the task that wrote it.
+   */
+  passages?: boolean
   /** Who a comment can go to, in the order tab goes through them. */
   commentTo?: readonly CommentChoice[]
   /** The project's branches, for switching. */

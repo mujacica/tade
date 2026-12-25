@@ -14,7 +14,16 @@ import {
   ToolCall,
 } from './node.ts'
 import { PeekAsk, PeekNow } from './peek.ts'
-import { PlaceReport, PlaceView, READ_MOST, ReadAsk, TELL_MOST } from './place.ts'
+import {
+  PlaceReport,
+  PlaceShare,
+  PlaceView,
+  READ_MOST,
+  ReadAsk,
+  SHARES_PER_FRAME,
+  ShareAsk,
+  TELL_MOST,
+} from './place.ts'
 import { ProjectName, ProjectStanding } from './standing.ts'
 
 // `tade/1`, defined once (design §8.4): the frames a server and every client —
@@ -230,6 +239,13 @@ export const CAPABILITIES = [
    * device's `read` of a place on its rail down to it.
    */
   'reads',
+  /**
+   * A local Tade's shares kept on its server (`place.ts`'s `shares`): a place
+   * that says it in its hello puts its live shares up and answers a reader's
+   * read of one (`share`); a server that says it in its welcome keeps them and
+   * relays a reader's read down. Only between a place and its server.
+   */
+  'shares',
   /**
    * It takes a node's `pause` and `resume` on a channel the node carries, and
    * holds back what it writes there meanwhile — so a node sends them only to
@@ -524,6 +540,29 @@ export const ClientFrame = z.discriminatedUnion('t', [
     refused: z.string().min(1).max(300).nullable(),
   }),
   /**
+   * A local Tade's live shares, put on its server (`place.ts`'s `shares`):
+   * whole, in as many frames as it takes, each but the last saying `more`.
+   * The server keeps the list the last one ends. Only from a device welcomed
+   * with `hub` whose hello said `shares`; nothing answers it.
+   */
+  z.strictObject({
+    t: z.literal('shares'),
+    shares: z.array(PlaceShare).max(SHARES_PER_FRAME),
+    more: z.boolean(),
+  }),
+  /**
+   * A local Tade's answer to a reader's read of one of its shares its server
+   * relayed down (`share`): what its own reader's door answers for that share,
+   * as JSON cut to a frame, or why not in its words. Only from a device
+   * welcomed with `hub` whose hello said `shares`.
+   */
+  z.strictObject({
+    t: z.literal('shared'),
+    id: Id,
+    body: z.string().max(READ_MOST).nullable(),
+    refused: z.string().min(1).max(300).nullable(),
+  }),
+  /**
    * Send nothing more on this channel until `resume`: what the node carries
    * it to takes it slower than the server sends — a preview's upload into a
    * box's port — and what the node is sent meanwhile it holds in memory.
@@ -771,6 +810,19 @@ export const ServerFrame = z.discriminatedUnion('t', [
     t: z.literal('read'),
     id: Id,
     ask: ReadAsk,
+    by: z.string().min(1).max(64),
+  }),
+  /**
+   * One read of one of this local Tade's shares, relayed down for a reader at
+   * the server; `by` is `link` for whoever holds the link, or the person on
+   * the server it was shared with. Only to a place whose hello said `shares`.
+   * It answers `shared` of the same id with what its own reader's door
+   * answers for that share alone.
+   */
+  z.strictObject({
+    t: z.literal('share'),
+    id: Id,
+    ask: ShareAsk,
     by: z.string().min(1).max(64),
   }),
 ])

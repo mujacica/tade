@@ -121,7 +121,10 @@ export function paneLater(ctx) {
     },
     allow: () => pane?.allow(),
     deny: () => pane?.deny(),
-    search: () => pane?.search(),
+    search(words) {
+      if (words === undefined) return pane?.search()
+      load().then((made) => requestAnimationFrame(() => made?.search(words)))
+    },
     menu: () => pane?.menu(),
     type() {
       if (pane !== null) pane.type()

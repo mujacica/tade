@@ -207,8 +207,9 @@ const ctx = {
   signedOut: () => signedOut(),
   rowPress: (row) => rowPress(ctx, row, () => pane.type()),
   openSaid: (one) => {
-    ctx.screen('tade')
-    void one.open()
+    if (one.task !== undefined) go({ ...HOME, task: one.task }, 'push')
+    else ctx.screen('tade')
+    void (one.task !== undefined ? pane.search(one.looked) : one.open())
   },
   // An agent's work is followed on a stream on this machine; another's is asked again.
   get streams() {
@@ -407,9 +408,7 @@ const live = () => standing() === 'live'
  * on the Inbox, what waits is on the card (`inbox-held.js`), and with nothing
  * waiting the pane says where things stand (`standingOf` in `machine-screen.js`).
  */
-function opened() {
-  return openedIn(rows, place)
-}
+const opened = () => openedIn(rows, place)
 
 /**
  * The document that is open: an undecided one is a row like any other, and any
@@ -811,7 +810,7 @@ function outside(lead, under, href, word) {
 
 function unpaired() {
   forgetUnsent()
-  location.replace('/pair')
+  location.replace(`/pair${location.search}`)
 }
 
 /** Off this machine's door with no login that holds: the passkey and nothing else (`login.js`). */

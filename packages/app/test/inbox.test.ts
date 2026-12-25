@@ -266,6 +266,30 @@ describe('news for the orchestrator', () => {
     expect(lines.at(-1)).toBe('where are we')
   })
 
+  it('ends a line about a task with its link, where there is one to give', () => {
+    const linkOf = (task: string) =>
+      task === 'app/docs' ? 'https://tade.example.com/t/app/docs' : null
+    let news = addNews([], 'app/docs finished (its agent said so)', 1)
+    news = addNews(news, 'app/other failed', 2)
+    news = addNews(news, 'Who each sign-in is could not be asked', 3)
+    const lines = withNews('where are we', news, clock, undefined, null, linkOf).split('\n')
+    expect(lines[1]).toBe(
+      '- t1 app/docs finished (its agent said so) (https://tade.example.com/t/app/docs)',
+    )
+    expect(lines[2]).toBe('- t2 app/other failed')
+    expect(lines[3]).toBe('- t3 Who each sign-in is could not be asked')
+    // One agent gone is about one task; a batch is about several, and links none.
+    const gone = withNews(
+      'x',
+      addEnded([], { task: 'app/docs', why: 'stopped', knows: 1 }, 4),
+      clock,
+      undefined,
+      null,
+      linkOf,
+    )
+    expect(gone).toContain('(https://tade.example.com/t/app/docs)')
+  })
+
   it('keeps a thing said twice in a row once, and only the latest few', () => {
     let news = addNews([], 'app/reload failed', 1)
     news = addNews(news, 'app/reload failed', 2)

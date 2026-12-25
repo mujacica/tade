@@ -247,7 +247,11 @@ describe('the real folder', () => {
     const desk = [...assets.keys()].filter(
       (name) => name.startsWith('next/') && name.endsWith('.js'),
     )
-    const later = new Set(desk.filter((name) => !first.has(name) && name !== 'next/pair.js'))
+    const later = new Set(
+      desk.filter(
+        (name) => !first.has(name) && name !== 'next/pair.js' && name !== 'next/share.js',
+      ),
+    )
     expect([...later].sort()).toEqual([
       'next/agent-action-list.js',
       'next/agent-feed.js',
@@ -261,9 +265,13 @@ describe('the real folder', () => {
       'next/agent-row.js',
       'next/agent-work.js',
       'next/asking.js',
+      // Only loaded when a document is first opened (`docs-pane.js`).
+      'next/doc-comments.js',
       // Only loaded when a path is opened (`file-links.js`).
       'next/file-view.js',
       'next/findable.js',
+      // Only loaded when Copy link is pressed, or with what draws it.
+      'next/link-copy.js',
       'next/machine-screen.js',
       'next/pane.js',
       // Only loaded when a picture is opened whole.
@@ -278,6 +286,8 @@ describe('the real folder', () => {
       'next/settings-groups.js',
       'next/settings-home.js',
       'next/setup-board.js',
+      // What Share made, read on its press or an Inbox card's (`shares.js`).
+      'next/shares.js',
       'next/shell-grid.js',
       'next/shell-screen.js',
       'next/shells.js',
@@ -311,22 +321,27 @@ describe('the real folder', () => {
         (found) => found[1] ?? '',
       ),
     )
+    // Pairing's and a reader's pages (`share.html`) are pages of their own, never the Desk's.
+    const OWN_PAGE = /(?:pair|share)\./
     const unlinked = (name: string) =>
-      name.endsWith('.css') && !linked.has(name) && !/pair\./.test(name)
+      name.endsWith('.css') && !linked.has(name) && !OWN_PAGE.test(name)
     expect([...assets.keys()].filter((name) => name.startsWith('next/') && unlinked(name))).toEqual(
       [
         'next/agent-head.css',
         'next/agent.css',
+        'next/doc-comments.css',
         'next/file-view.css',
         'next/picture-view.css',
         'next/settings.css',
+        // What Share made, linked by `shares.js` on its press.
+        'next/shares.css',
       ],
     )
     let wire = 0
     let after = 0
     let type = 0
     for (const [name, one] of assets) {
-      if (!name.startsWith('next/') || /pair\./.test(name)) continue
+      if (!name.startsWith('next/') || OWN_PAGE.test(name)) continue
       const bytes = brotliCompressSync(one.bytes).length
       if (name.endsWith('.woff2')) type += one.bytes.length
       else if (later.has(name) || unlinked(name)) after += bytes
@@ -451,12 +466,43 @@ describe('the real folder', () => {
     // card and fold, one setting's page and its own sheet, read when Settings
     // is opened (`settings-home.js`, `plain-screen.js`, `settings.css`): about
     // 0.8 KiB, 106.7 KiB measured.
+    // 108 KiB with Copy link (roam P1, 2026-12-23, asked for by the person):
+    // the address written again for the page (`link-copy.js`), a finding's own
+    // link and the one its address names (`tree-findings.js`), about 0.9 KiB,
+    // read later; the first visit takes only its buttons (`make.js`'s
+    // `linkButton`, which reads the rest on the press): about 0.12 KiB there.
+    // 107.6 KiB measured.
     // 108 KiB with a Tade Server's own screens in Away (`server-screen.js`, read
     // when one is first opened; the screens are the server's own files, never
     // this folder's): about 1.1 KiB, 107.7 KiB measured on 2026-12-24.
     // 109 KiB with ↑, ↓ and ctrl+r in an agent's box (`pane.js`, `agent-work.js`):
     // 108.0 KiB measured on 2026-12-24.
-    expect(after).toBeLessThan(109 * 1024)
+    // 110 KiB with both at once, merged (roam P1 with main, 2026-12-24): P1's
+    // Copy link (`link-copy.js`, `tree-findings.js`, about 0.9 KiB) and main's
+    // server screens (`server-screen.js`, about 1.1 KiB) came in under separate
+    // bounds; together 108.87 KiB measured, 0.13 KiB below 109.
+    // The same bound held through Review on Away (roam P2, merged with P1 and
+    // main, 2026-12-24): a change side by side on a wide screen (`splitRows`,
+    // `tree-files.js`) and Send all as one `review` act read back from the drafts
+    // (`tree-line.js`), about 0.75 KiB, all of it read when a change is opened;
+    // the first visit takes only the pair's few lines of `tree.css`. 109.62 KiB
+    // measured.
+    // 113 KiB with comments on documents (roam P4, merged with P3, 2026-12-24,
+    // asked for by the person): a passage of a document selected and commented
+    // on, kept as a draft and sent to the task that wrote it as one `annotate`
+    // (`doc-comments.js`, `doc-comments.css`, 4,266 bytes compressed), read when
+    // a document is first opened; the first visit takes only the few lines of
+    // `docs-pane.js` that read it, and stays under its bound. It did not fit
+    // under 110 even with every comment out (about 0.9 KiB of it), so the bound
+    // was raised rather than the feature cut: 115,318 bytes measured.
+    // 116 KiB with shares (roam P6, merged with P4 and P5, 2026-12-24, asked for
+    // by the person): Share and what it made, read on its press (`shares.js`,
+    // `.css`), Settings › Shares (`plain-own.js`) and an Inbox card's Send to
+    // agent and Dismiss, about 2.2 KiB, none of it on the first visit, which
+    // stays under its bound; P4 had left 394 bytes, and every comment out of
+    // P6's files saves about 1 KiB, so the bound was raised rather than the
+    // feature cut: 118,006 bytes measured.
+    expect(after).toBeLessThan(116 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     expect(type).toBeLessThan(84 * 1024)
   })
@@ -566,6 +612,19 @@ describe('the real folder', () => {
     // when one is opened; the screens themselves are the server's, never this
     // folder's): 405,507 bytes measured on 2026-12-24, asked for by the person.
     // 400 KiB with ↑, ↓ and ctrl+r in both boxes (above): 408,045 bytes measured.
-    expect(wire).toBeLessThan(400 * 1024)
+    // 401 KiB with roam P1 merged with main (2026-12-24): P1's Copy link
+    // (`link-copy.js`, `tree-findings.js`, `make.js`'s `linkButton`, about 0.9 KiB)
+    // beside main's server screens (`server-screen.js`, about 1.1 KiB): 409,361
+    // bytes measured, 239 below 400 KiB, so a KiB of headroom as at 396.
+    // The same bound held through Review on Away (roam P2, above): 410,239 bytes
+    // measured, 385 below it.
+    // 405 KiB with comments on documents (roam P4, above, 2026-12-24): 4,266
+    // bytes compressed, read only when a document is opened; 413,721 bytes
+    // measured, 999 below it.
+    // 411 KiB with shares (roam P6, merged with P4 and P5, 2026-12-24, asked for
+    // by the person): the presses above, about 2.2 KiB, and a reader's own page
+    // (`share.html`, `.js`, `.css`), about 3.6 KiB, which a link needs behind it
+    // to be a share at all: 419,975 bytes measured, 889 below it.
+    expect(wire).toBeLessThan(411 * 1024)
   })
 })

@@ -3,6 +3,7 @@ import {
   atOnceIn,
   type Config,
   chatTaskOf,
+  devServerUrl,
   documentSize,
   documentsIn,
   expandHome,
@@ -29,7 +30,7 @@ import {
   whichProject,
   withTasks,
 } from '../model.ts'
-import { type AgentOffers, menuItems, queueMenuItems } from '../panels/menu/state.ts'
+import { type AgentOffers, menuItems, previewPortOf, queueMenuItems } from '../panels/menu/state.ts'
 import {
   type CloseDonePanel,
   type ConfirmRemovePanel,
@@ -108,6 +109,12 @@ export interface AgentsDeps {
   changeQueue(task: string, change: string): Promise<void>
   /** Put text on the clipboard: true when it got there. */
   copyToClipboard(text: string): Promise<boolean>
+  /** Its address on the clipboard, and said (`wire/links.ts`). */
+  copyLink(task: string): Promise<void>
+  /** Share its changes: a link made and copied in one press (`Links.share`). Absent, not offered. */
+  share?(task: string): Promise<void>
+  /** A page opened in this machine's browser: an agent's dev server, from its menu. */
+  openLink(url: string): Promise<void>
   /** What an agent runs on is its own subject (`wire/routes.ts`), and its menu offers three of those. */
   routes(): AgentRoutes
   /** Where a row of another machine's goes (`there.ts`); null where the window links nothing. */
@@ -392,6 +399,12 @@ export class Agents implements Subject {
       await this.deps.changeQueue(task, item.slice('queue-'.length))
       return
     }
+    // Its dev server, on this machine where it listens: no proxy between.
+    const port = previewPortOf(item)
+    if (port !== null) {
+      await this.deps.openLink(devServerUrl(port))
+      return
+    }
     switch (item) {
       case 'open': {
         this.show(task)
@@ -461,6 +474,12 @@ export class Agents implements Subject {
       case 'account':
         await this.deps.routes().openAccount(task)
         return
+      case 'copy-link':
+        await this.deps.copyLink(task)
+        break
+      case 'share':
+        await this.deps.share?.(task)
+        break
       case 'copy-branch':
         if (facts) {
           const copied = await this.deps.copyToClipboard(facts.branch)

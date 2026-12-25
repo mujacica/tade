@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { MANIFEST } from '../src/files.ts'
 import { Journal, JournalClosedError, type JournalOptions } from '../src/journal.ts'
-import { DEFAULT_INDEX, openIndex } from '../src/registry.ts'
+import { DEFAULT_INDEX, DEFAULT_SAID_INDEX, openIndex, openSaidIndex } from '../src/registry.ts'
 
 const opened: Journal[] = []
 afterEach(async () => {
@@ -539,6 +539,13 @@ describe('the registry', () => {
     expect(index.name).toBe('sqlite')
     await index.close()
     expect(() => openIndex('postgres', { path: 'x' })).toThrow(/there is sqlite/)
+  })
+
+  it('opens an index of what was said by name, and names the ones there are for one it does not know', async () => {
+    const said = openSaidIndex(DEFAULT_SAID_INDEX, { path: join(tmp('tade-journal-'), 'said.db') })
+    expect(said.name).toBe('sqlite')
+    await said.close()
+    expect(() => openSaidIndex('postgres', { path: 'x' })).toThrow(/there is sqlite/)
   })
 
   it('a fresh chain starts where every chain does', async () => {

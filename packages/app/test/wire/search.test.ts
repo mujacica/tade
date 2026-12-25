@@ -200,21 +200,28 @@ describe('the window, finding things', () => {
     const work = {
       ask: async (job: { kind: string; words?: readonly string[] }) => {
         asked.push(job.kind)
-        asking = false
+        // Its lane is listed again for the second look, and no longer once that is asked.
+        asking = asked.length === 1
         if (job.kind === 'said') {
           expect(job.words).toEqual(['lighthouse'])
+          // The first look reads only some of the record into the index, and says so: search
+          // looks again for the same words, and that look finds what was said.
+          const first = asked.filter((one) => one === 'said').length === 1
           return JSON.stringify({
-            found: [
-              {
-                task: 'app/refunds',
-                n: 8193,
-                at: '2026-12-15T10:20:00.000Z',
-                kind: 'reply',
-                tool: null,
-                said: 'The lighthouse keeps the refund idempotent.',
-              },
-            ],
+            found: first
+              ? []
+              : [
+                  {
+                    task: 'app/refunds',
+                    n: 8193,
+                    at: '2026-12-15T10:20:00.000Z',
+                    kind: 'reply',
+                    tool: null,
+                    said: 'The lighthouse keeps the refund idempotent.',
+                  },
+                ],
             unread: [],
+            behind: first ? ['app/refunds'] : [],
           })
         }
         const text = (words: string) => ({ words, more: 0, text: 0 })
@@ -278,7 +285,7 @@ describe('the window, finding things', () => {
     terminal.press('\r')
     await until('read in place', () => shown().includes('Go to the agent'))
     await until('with what came before it', () => shown().includes('why twice?'))
-    expect(asked).toEqual(['said', 'around'])
+    expect(asked).toEqual(['said', 'said', 'around'])
   })
 
   it('looks in a shared checkout once, however many agents work in it', async () => {

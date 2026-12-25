@@ -491,6 +491,7 @@ export class Keyboard implements Subject {
       tick: `${DECISIONS_ACTIONS.tick}${card}`,
       thread: `${DECISIONS_ACTIONS.thread}${card}`,
       undo: DECISIONS_ACTIONS.undo,
+      link: `${DECISIONS_ACTIONS.link}${card}`,
     }
     const does = what === null ? undefined : action[what]
     if (does !== undefined) {

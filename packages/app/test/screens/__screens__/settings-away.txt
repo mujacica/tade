@@ -12,7 +12,7 @@
  ▸ A│                            ▕│                                                                               █│    
  ▾ C│▌ Reaching you            ● ▕│ Speech to text           whisper · base.en · on this machine ▾   ↻ on restart █│    
   M │▌   away off · muted        ▕│                                                                               █│    
-  A │▌                           ▕│ Microphone               MacBook Pro Microphone                ● ↻ on restart █│    
+  A │▌                           ▕│ Microphone               MacBook Pro Microphone                ● ↻ on restart ▕│    
   M │  Projects              ▲ 1 ▕│                         ▁▁▁▁▁▁▁▁▁▁▁▁▁▁    Test                                ▕│    
     │    2 differ from machine   ▕│                                                                               ▕│    
  ▾ F│                            ▕│ Muted                   ────████ on                                           ▕│    

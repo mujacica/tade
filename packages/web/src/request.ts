@@ -1,4 +1,5 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import type { Duplex } from 'node:stream'
 import { type Refusal, refuse } from './errors.ts'
 import type { Asking } from './guard.ts'
 import { isRelayed, peerOf } from './proxied.ts'
@@ -31,20 +32,41 @@ import type { Listener } from './surface.ts'
 export function serverFor(
   listener: Listener,
   handle: (req: IncomingMessage, res: ServerResponse, listener: Listener) => Promise<void>,
+  upgrade?: Upgrade,
 ): Server {
   const server = createServer((req, res) => {
     void handle(req, res, listener)
   })
   server.headersTimeout = 10_000
   server.requestTimeout = 30_000
+  if (upgrade !== undefined) {
+    server.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) =>
+      upgrade(req, socket, head, listener),
+    )
+  }
   return server
 }
+
+/**
+ * A request that asked to change what its connection is: a WebSocket, which
+ * the away view carries none of — an agent's dev server's is carried at its
+ * own origin (`preview-origins.ts`). The listener is the server's, as it is
+ * for every other request.
+ */
+export type Upgrade = (
+  req: IncomingMessage,
+  socket: Duplex,
+  head: Buffer,
+  listener: Listener,
+) => void
 
 /** The largest body any route will read. A steer message, later; nothing now. */
 export const BODY_MAX = 64 * 1024
 
 /** The header the token travels in, which an HTML form cannot set. */
 export const CSRF_HEADER = 'x-tade-csrf'
+/** Where a reader's page carries its link's token (`shared.ts`): a header a form cannot set. */
+export const SHARE_HEADER = 'x-tade-share'
 
 /**
  * A request, as the guard needs to see it.
@@ -68,6 +90,7 @@ export function askingOf(req: IncomingMessage, listener: Listener): Asking {
     site: header(req, 'sec-fetch-site'),
     contentType: header(req, 'content-type'),
     token: header(req, CSRF_HEADER),
+    share: header(req, SHARE_HEADER),
     cookie: header(req, 'cookie'),
     tls: socket.encrypted === true,
     // The PROXY header's address where the public listener read one off the

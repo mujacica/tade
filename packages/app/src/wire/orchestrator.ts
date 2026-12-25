@@ -130,6 +130,8 @@ export interface OrchestratorDeps {
   moved?: () => void
   /** "Nobody is here", said above Tade's own words on a turn it starts (`nobodyHere`), or null. */
   nobodyHere?: () => string | null
+  /** The link to a task here, or null (`Links.here`): ended on news about it (`withNews`). */
+  linkOf?: (task: string) => string | null
   /**
    * The person's line has gone to Tade, from this keyboard (`device` null) or
    * their own device: what Inbox items handed over with it are written down
@@ -268,6 +270,12 @@ export class Orchestrator implements Subject {
   attached(): readonly string[] {
     return this.answering
   }
+
+  /** The link to a task that is one here, for the news about it; null for anything else. */
+  private readonly linkOf = (task: string): string | null =>
+    this.wire.state.panes.some((pane) => pane.task === task)
+      ? (this.deps.linkOf?.(task) ?? null)
+      : null
 
   /** Something happened it has not heard yet: it goes with the next thing you say. */
   note(text: string): void {
@@ -618,7 +626,7 @@ export class Orchestrator implements Subject {
     const here = this.hereNow()
     const there = this.machinesNow()
     const above = [here, there, about].filter(Boolean).join('\n\n') || null
-    const message = withNews(text, this.newsWaiting, clockOf, THEIR_WORDS, above)
+    const message = withNews(text, this.newsWaiting, clockOf, THEIR_WORDS, above, this.linkOf)
     this.newsWaiting = []
     try {
       return await this.thinker.ask(message, images)
@@ -957,7 +965,7 @@ export class Orchestrator implements Subject {
     // own words from a device of theirs, lately, are somebody here too.
     const lately = this.theirsAt !== null && this.wire.now() - this.theirsAt < AWAY_MS
     const above = lately ? null : (this.deps.nobodyHere?.() ?? null)
-    const message = withNews(text, this.newsWaiting, clockOf, TADE_WORDS, above)
+    const message = withNews(text, this.newsWaiting, clockOf, TADE_WORDS, above, this.linkOf)
     const carried = this.newsWaiting
     this.newsWaiting = []
     try {

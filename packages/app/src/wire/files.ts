@@ -15,6 +15,7 @@ import { acknowledge } from '../flash.ts'
 import type { Frame } from '../frame.ts'
 import { selectAgent } from '../machines.ts'
 import { atOffset, shownName, toggleFolder, viewLane } from '../model.ts'
+import { twoSides } from '../panels/diff/sides.ts'
 import { type DiffPanel, diffPanel } from '../panels/diff/state.ts'
 import { diffBody } from '../panels/diff/view.ts'
 import {
@@ -50,6 +51,7 @@ import { Here } from './here.ts'
 import { launch } from './launch.ts'
 import { shellBeside } from './shell-lane.ts'
 import { Viewed } from './viewed.ts'
+import { documentName, documentsHeld } from './web-documents.ts'
 
 // The file you have open, the diff beside it, and the branch underneath.
 //
@@ -87,6 +89,8 @@ export interface FilesDeps {
   copySelection(text: string): Promise<void>
   /** A comment kept, or every comment sent: the comments' own (`wire/comments.ts`). */
   comment(panel: FilePanel | DiffPanel, choice: string): Promise<void>
+  /** Share a task's document: a link made and copied in one press (`Links.share`). */
+  share?(task: string, document: string): Promise<void>
 }
 
 export class Files implements Subject {
@@ -138,7 +142,11 @@ export class Files implements Subject {
       branches: this.branchRows,
       ...(panel?.kind === 'file' ? { diffRows: this.viewed.rows(panel.edit) } : {}),
       ...(panel?.kind === 'diff'
-        ? { patch: this.diff, body: diffBody(this.deps.size().columns, this.deps.size().rows) }
+        ? {
+            patch: this.diff,
+            body: diffBody(this.deps.size().columns, this.deps.size().rows),
+            sides: twoSides(this.deps.size().columns),
+          }
         : {}),
       ...(file ? { body: file.rows, columns: file.columns } : {}),
     }
@@ -233,6 +241,10 @@ export class Files implements Subject {
           return
         }
         if (choice === 'copy-path') await this.deps.copy(panel.path)
+        if (choice === 'share') {
+          const document = this.documentAt(panel.path)
+          if (document !== null) await this.deps.share?.(document.task, document.name)
+        }
       },
       diff: async (panel, choice) => {
         const path = panel.files[panel.file]
@@ -819,12 +831,41 @@ export class Files implements Subject {
       return { task: panel.task, path, diff: this.diff }
     }
     if (panel?.kind !== 'file') return null
+    const document = this.documentAt(panel.path)
+    // A document a task produced: comments on it are on its passages, and go to that task.
+    if (document !== null) return { task: document.task, path: panel.path, diff: null, document }
     const task = this.viewed.about()
     const root = (task ? this.wire.live?.worktreeOf(task) : null) ?? this.hereOnDisk()
     const inside = root ? relative(root, panel.path) : ''
     const path =
       inside === '' || inside.startsWith('..') || isAbsolute(inside) ? panel.path : inside
     return { task: task ?? '', path, diff: this.viewed.diff() }
+  }
+
+  /** The last answer `documentAt` gave, by the path and the journal's lines it was read from. */
+  private documentSeen: {
+    path: string
+    events: unknown
+    size: number
+    found: { task: string; name: string } | null
+  } | null = null
+
+  /**
+   * Which task's document a file is, by the journal's own lines (the path a
+   * task handed it over at), or null where it is none. Asked every frame a file
+   * is open, so answered again only once the path or the lines are others.
+   */
+  private documentAt(path: string): { task: string; name: string } | null {
+    const events = this.wire.live?.queueFacts().events ?? null
+    const seen = this.documentSeen
+    const size = events?.length ?? 0
+    if (seen?.path === path && seen.events === events && seen.size === size) return seen.found
+    const home = this.wire.opts.home
+    const one =
+      events === null ? undefined : documentsHeld(events).findLast((each) => each.path === path)
+    const found = one === undefined ? null : { task: one.task, name: documentName(home, one) }
+    this.documentSeen = { path, events, size, found }
+    return found
   }
 
   /** How many lines the viewer has to scroll through, as it is showing the file now. */

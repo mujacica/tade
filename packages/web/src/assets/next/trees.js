@@ -280,6 +280,31 @@ function step(at, side) {
   return at[side] - 1
 }
 
+/** A diff's rows side by side: `{ old, now }`, or `{ whole }` across both. */
+export function splitRows(rows) {
+  const out = []
+  let gone = []
+  let come = []
+  const flush = () => {
+    for (let n = 0; n < Math.max(gone.length, come.length); n++)
+      out.push({ old: gone[n] ?? null, now: come[n] ?? null })
+    gone = []
+    come = []
+  }
+  for (const row of rows) {
+    if (row.kind === 'del') {
+      if (come.length > 0) flush()
+      gone.push(row)
+    } else if (row.kind === 'add') come.push(row)
+    else {
+      flush()
+      out.push(row.kind === 'same' ? { old: row, now: row } : { whole: row })
+    }
+  }
+  flush()
+  return out
+}
+
 /** What a diff says above its first lines that its row does not already: how it is stored. */
 function headSaid(line) {
   if (line.startsWith('Binary files')) return 'It is not text, so git shows no lines of it.'

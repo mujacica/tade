@@ -221,6 +221,13 @@ function changesPart(ctx, checks) {
   into(aside, el('h3', { text: 'Checks' }), into(top, stand.node, run.node), list, all)
   const head = el('p', { class: 'changes-said' })
   const ask = el('a', { class: 'btn', text: 'Ask for a change' })
+  // Share from the changes: a link that opens them — changes are what is shared from here.
+  let sharing = null
+  const made = el('div', { class: 'share-made', attrs: { role: 'region', 'aria-label': 'Shared' } })
+  made.hidden = true
+  const share = button('Share', {
+    does: () => sharing && import('./shares.js').then((m) => m.share(ctx, sharing, made)),
+  })
   const none = noneLine(changes)
   const files = filesPart(ctx, () => changes.more(changes.held()?.files.length ?? 0))
   const raised = findingsPart(ctx)
@@ -230,7 +237,8 @@ function changesPart(ctx, checks) {
     out,
     aside,
     raised.node,
-    into(el('div', { class: 'stand-row' }), head, ask),
+    into(el('div', { class: 'stand-row' }), head, ask, share),
+    made,
     none.node,
   )
   into(node, files.node)
@@ -302,6 +310,9 @@ function changesPart(ctx, checks) {
       head.hidden = head.textContent === ''
       ask.hidden = row === null
       ask.setAttribute('href', pathOf({ ...HOME, task: tree.of }))
+      // Changes are what is shared from here, on by default; a project's own checkout is no task's.
+      share.hidden = tree.of === ''
+      sharing = tree.of === '' ? null : { task: tree.of, document: null, changes: true }
       files.update({
         tree,
         kind: 'diff',

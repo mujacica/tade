@@ -11,9 +11,14 @@ import {
   linesSaid,
   opensFirst,
   pieceReader,
+  splitRows,
   tagSaid,
   whySaid,
 } from './trees.js'
+
+/** Where a change is side by side; one column on a phone. */
+export const WIDE = '(min-width: 1101px)'
+const wide = () => globalThis.matchMedia?.(WIDE)?.matches === true
 
 /** One line of a diff: its numbers for the eye, its sign and its words for everyone. */
 function diffLine(row) {
@@ -22,8 +27,11 @@ function diffLine(row) {
     return into(node, el('span', { text: row.words === '' ? `Line ${row.line}` : row.words }))
   }
   if (row.kind === 'note') return into(node, el('span', { text: row.words }))
+  return lineIn(node, row, row.kind === 'del' ? row.old : row.now, true)
+}
+
+function lineIn(node, row, n, pressed) {
   const sign = { add: '+', del: '−', same: ' ' }[row.kind]
-  const n = row.kind === 'del' ? row.old : row.now
   into(
     node,
     el('span', {
@@ -34,29 +42,62 @@ function diffLine(row) {
     el('span', { class: 'dl-s', text: sign }),
     el('code', { text: row.words }),
   )
-  if (n !== null) node.tadeLine = { line: n, removed: row.kind === 'del', words: row.words }
+  if (pressed && n !== null)
+    node.tadeLine = { line: n, removed: row.kind === 'del', words: row.words }
   return node
 }
 
-/** Pieces of one diff, or of one file, under each other with their line numbers carried on. */
-function diffOf(rowsOf = diffRows, klass = 'diff') {
+/** What was there beside what is; a line nobody changed is pressed on its right alone. */
+function pairLine(pair) {
+  if (pair.whole !== undefined) return diffLine(pair.whole)
+  const node = el('div', { class: 'dlp' })
+  const half = (row, side) => {
+    if (row === null) return el('div', { class: 'dl is-none', attrs: { 'aria-hidden': 'true' } })
+    return lineIn(
+      el('div', { class: `dl is-${row.kind}` }),
+      row,
+      row[side],
+      side === 'now' || row.kind === 'del',
+    )
+  }
+  return into(node, half(pair.old, 'old'), half(pair.now, 'now'))
+}
+
+/**
+ * Pieces of one diff, or of one file, under each other with their line numbers
+ * carried on; a change (`sides`) side by side on a wide screen, drawn whole
+ * again as a piece comes, since a pair may stand across two.
+ */
+function diffOf(rowsOf = diffRows, klass = 'diff', sides = false) {
   const node = el('div', { class: klass })
   let drawn = []
+  let rows = []
+  let split = false
   let at = freshDiff()
   return {
     node,
     update(pieces) {
       const same = drawn.every((one, n) => pieces[n] === one)
+      const now = sides && wide()
       if (!same || drawn.length > pieces.length) {
         node.replaceChildren()
         drawn = []
+        rows = []
         at = freshDiff()
       }
+      const came = []
       for (const piece of pieces.slice(drawn.length)) {
-        node.append(...rowsOf(piece.words, at).map(diffLine))
+        came.push(...rowsOf(piece.words, at))
         drawn.push(piece)
-        node.tadeDrawn = {}
       }
+      if (came.length === 0 && now === split && node.firstChild !== null) return
+      rows.push(...came)
+      if (now) node.replaceChildren(...splitRows(rows).map(pairLine))
+      else if (split || node.firstChild === null) node.replaceChildren(...rows.map(diffLine))
+      else node.append(...came.map(diffLine))
+      split = now
+      classOn(node, 'is-split', now)
+      node.tadeDrawn = {}
     },
   }
 }
@@ -115,6 +156,9 @@ export function filesPart(ctx, more) {
   let view = null
   let key = null
   const pressed = new Map()
+  globalThis.matchMedia?.(WIDE)?.addEventListener?.('change', () => {
+    if (view !== null) draw()
+  })
   /** Which were opened by themselves, worked out once for each change. */
   let first = new Set()
 
@@ -141,7 +185,7 @@ export function filesPart(ctx, more) {
   function opened(one) {
     if (one.reader !== null) return
     one.reader = pieceReader(ctx, () => bodyIn(one))
-    one.diff = diffOf()
+    one.diff = diffOf(diffRows, 'diff', true)
     one.foot = pieceFoot(one.reader, 'Nothing in it changed that git shows as lines.')
     const changed = el('div', { class: 'file-changed', attrs: { role: 'status' } })
     into(

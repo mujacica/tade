@@ -728,6 +728,8 @@ declare module '*/assets/next/plain.js' {
 
 declare module '*/assets/next/plain-own.js' {
   export const ACCOUNTS_ASKED: Record<string, string>
+  export function leftSaid(until: string, now: number): string
+  export function sharesPage(answer: unknown, now: number): any
   // The same parts the machine sends for the others, with a door in each press.
   export function accountsPage(answer: unknown): any
   export function reloadPart(stops: number, armed?: boolean): any
@@ -750,7 +752,26 @@ declare module '*/assets/next/tree-line.js' {
     words: string,
   ): string
   export function commentsName(key: string): string
-  export function commentsSaid(comments: readonly { at: string; words: string }[]): string
+  export const REVIEW_MOST: number
+  export const REVIEW_WORDS_MOST: number
+  export const COMMENT_MOST: number
+  export interface ReviewLine {
+    path: string
+    line: number
+    side: 'new' | 'old'
+    commit: string
+    words: string
+  }
+  export function placeOf(at: string): Omit<ReviewLine, 'words'> | null
+  export function reviewOf(comments: readonly { name?: string; at: string; words: string }[]): {
+    comments: ReviewLine[]
+    names: (string | undefined)[]
+    over: string | null
+  }
+}
+
+declare module '*/assets/next/tree-files.js' {
+  export const WIDE: string
 }
 
 declare module '*/assets/next/tree-edit.js' {
@@ -815,10 +836,17 @@ declare module '*/assets/next/trees.js' {
     now: number | null
   }
   export function freshDiff(): DiffAt
-  export function diffRows(
-    words: string,
-    at: DiffAt,
-  ): { kind: string; old: number | null; now: number | null; words: string; line?: number }[]
+  export function diffRows(words: string, at: DiffAt): DiffRow[]
+  export interface DiffRow {
+    kind: string
+    old: number | null
+    now: number | null
+    words: string
+    line?: number
+  }
+  export function splitRows(
+    rows: readonly DiffRow[],
+  ): ({ old: DiffRow | null; now: DiffRow | null } | { whole: DiffRow })[]
   export function tagSaid(file: Body): string
   export function linesSaid(n: number | null, sign: string): string
   export function changesSaid(page: Body): string
@@ -1352,6 +1380,8 @@ declare module '*/assets/next/over.js' {
     done: boolean
     failed: boolean
     to: string | null
+    /** What agents said could not be read (`withAgents`). */
+    agents?: boolean
   }
   export function lookedSaid(far: Looked | null): string
   export function dateSaid(at: string, now?: number): string
@@ -1498,6 +1528,7 @@ declare module '*/assets/next/inbox.js' {
   export function kindOf(row: Row): { glyph: string; tone: string; said: string }
   export function agentOf(row: Row): string
   export function askedOf(row: Row): string
+  export function briefOf(row: Row): string
   export const LATER_CHOICES: readonly { when: string; word: string }[]
   export function laterWhen(until: number | null, now: number): string
   export function itemRev(rev: string): string
@@ -2306,6 +2337,29 @@ declare module '*/assets/next/talk-row.js' {
   }
 }
 
+declare module '*/assets/next/link-copy.js' {
+  export type Addressed =
+    | { kind: 'task'; task: string }
+    | { kind: 'document'; task: string; name: string }
+    | { kind: 'inbox'; key: string }
+    | { kind: 'finding'; key: string }
+  export function addressOf(of: Addressed): string
+  export function linkOf(
+    store: { you?: { link?: { base: string; m: string | null } } } | null,
+    of: Addressed,
+    origin?: string,
+  ): string
+  export function itemOf(row: {
+    id: string | null
+    key: string
+    waiting?: { key: string } | null
+  }): Addressed
+  export function copyLink(
+    ctx: { store(): unknown; announce(said: string): void },
+    of: Addressed,
+  ): Promise<void>
+}
+
 declare module '*/assets/next/docs.js' {
   export function docPath(kind: string, asked: Record<string, string>): string
   export function decidedSaid(doc: unknown, now: number): string
@@ -2620,6 +2674,51 @@ declare module '*/assets/next/file-links.js' {
     text: string,
     roots: readonly { at: string; documents: boolean }[],
   ): { from: number; to: number; path: string }[]
+}
+
+declare module '*/assets/next/doc-comments.js' {
+  export const PASSAGES_MOST: number
+  export const PASSAGE_MOST: number
+  export const ANNOTATE_MOST: number
+  export function passageOf(text: string): string
+  export function passagesName(key: string, name: string): string
+  export interface KeptPassage {
+    name: string
+    passage: string
+    words: string
+  }
+  export function commentOf(kept: { name: string; words: string }): KeptPassage
+  export function annotateOf(comments: readonly KeptPassage[]): {
+    passages: { passage: string; words: string }[]
+    names: string[]
+    over: string | null
+  }
+  export function docComments(
+    ctx: unknown,
+    parts: { pages: unknown; col: unknown; scroll: unknown; node: unknown },
+  ): { update(row: unknown, view?: unknown, doc?: unknown): void }
+}
+
+declare module '*/assets/next/talk-find.js' {
+  export function withAgents(
+    ask: (method: string, path: string, body?: unknown, signal?: AbortSignal) => Promise<any>,
+    search: (typed: string, heard: (said: any) => void) => { more(): void; stop(): void },
+  ): (typed: string, heard: (said: any) => void) => { more(): void; stop(): void }
+}
+
+declare module '*/assets/next/share.js' {
+  export function tokenOf(hash: string | null | undefined): string | null
+  export function refusalSaid(status: number, why?: string): string
+  export function diffLines(words: string): { line: string; kind: string }[]
+}
+
+declare module '*/assets/next/shares.js' {
+  export function linkHere(link: string, origin?: string): string
+  export function guestPress(
+    ctx: unknown,
+    row: Record<string, any>,
+    at: number,
+  ): Promise<{ ok: boolean; said: string }>
 }
 
 declare module '*/assets/next/machine-at.js' {

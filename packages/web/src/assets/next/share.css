@@ -1,0 +1,84 @@
+/* What somebody shared, read by somebody who never paired (`share.html`). One
+   column at a readable width; the document never scrolls sideways — a diff's
+   long line scrolls in its own box. */
+
+body {
+  overflow: auto;
+}
+
+.shared {
+  max-width: 46rem;
+  margin: 0 auto;
+  padding: var(--s5) var(--s4) 4rem;
+  display: grid;
+  gap: var(--s5);
+}
+
+.shared-head h1 {
+  margin: var(--s1) 0;
+  font-size: var(--fs5);
+  overflow-wrap: anywhere;
+}
+
+.shared-files {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--s2);
+}
+
+.shared-files details > summary {
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.shared-diff {
+  margin: var(--s2) 0 0;
+  padding: var(--s2);
+  overflow-x: auto;
+  font-family: var(--mono);
+  font-size: var(--fs2);
+  line-height: 1.45;
+  white-space: pre;
+  border-radius: var(--r);
+  background: var(--code);
+}
+
+.shared-diff .is-add {
+  color: var(--st-done);
+}
+
+.shared-diff .is-del {
+  color: var(--st-fail);
+}
+
+.shared-say {
+  display: grid;
+  gap: var(--s3);
+}
+
+.shared-say label {
+  display: grid;
+  gap: var(--s1);
+}
+
+.shared-say input,
+.shared-say textarea {
+  font: inherit;
+  padding: var(--s2);
+  border-radius: var(--r);
+  border: 1px solid var(--line2);
+  background: transparent;
+  color: inherit;
+}
+
+.shared-passage {
+  margin: 0;
+  padding-left: var(--s3);
+  border-left: 3px solid var(--line2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 8rem;
+  overflow-y: auto;
+}

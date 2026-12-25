@@ -106,3 +106,5 @@ export function makeScriptedIndex(): ScriptedIndex {
     },
   }
 }
+
+export { makeScriptedSaidIndex, type ScriptedSaidIndex } from './said.ts'

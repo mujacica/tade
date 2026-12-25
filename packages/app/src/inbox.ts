@@ -730,6 +730,12 @@ export function withNews(
   heading = THEIR_WORDS,
   /** `whereYouAre`, for the turn being asked. Null when there is nothing to say. */
   where: string | null = null,
+  /**
+   * The link to a task here (roam P1, `wire/links.ts`), or null where it is
+   * no task here or nothing would answer one: a line that begins with a task's
+   * id ends with its link, so what the orchestrator says about it can carry it.
+   */
+  linkOf: (task: string) => string | null = () => null,
 ): string {
   if (news.length === 0 && !where) return message
   const ended = news.flatMap((one) => (one.ended ? [one.ended] : []))
@@ -739,10 +745,16 @@ export function withNews(
   const lines: string[] = []
   news.forEach((one, at) => {
     if (one.ended && at !== collapse) return
-    lines.push(`- ${clock(one.at)} ${one.ended ? endedNews(ended) : one.text}`)
+    const text = one.ended ? endedNews(ended) : one.text
+    const task = one.ended && ended.length > 1 ? null : TASK_AT_HEAD.exec(text)?.[1]
+    const link = task ? linkOf(task) : null
+    lines.push(`- ${clock(one.at)} ${text}${link ? ` (${link})` : ''}`)
   })
   const said = news.length > 0 ? ['Since you last heard from Tade:', ...lines, ''] : []
   return [...said, ...(where ? [where, ''] : []), heading, message].join('\n')
 }
+
+/** A task's id at the head of a line of news: `<project>/<task>`, as its line names it. */
+const TASK_AT_HEAD = /^([A-Za-z0-9][\w.-]*\/[\w.-]*[\w-])(?=[\s:'’,]|$)/
 
 export { TADE_WORDS, unwrapped } from './headings.ts'

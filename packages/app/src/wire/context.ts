@@ -40,6 +40,7 @@ import type { Hold } from './awake.ts'
 import type { MachineNetwork } from './network.ts'
 import { Outbox } from './outbox.ts'
 import type { RecordDoor } from './record-door.ts'
+import type { SaidReading } from './said.ts'
 import type { PlainFace } from './web-plain.ts'
 import type { WorkDoor } from './work-door.ts'
 
@@ -289,6 +290,12 @@ export interface AppOptions {
    * paired device reads of an agent's words and work. Without it, that is said.
    */
   work?: WorkDoor
+  /**
+   * What agents said, searched another way than reading their records here: a
+   * Tade Server's one index of every conversation, inside what this Tade's
+   * person may see. Absent, it is searched through `work` (`wire/said.ts`).
+   */
+  said?: SaidReading
   /**
    * What one harness offers to run, asked of that harness: never a list
    * gathered across them, because no harness could run one. The workbench

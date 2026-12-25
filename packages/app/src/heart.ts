@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { type Arming, agentBack, loadConfig, printable, type TadeEvent, titlesOf } from '@tade/core'
 import { machineWatch } from '@tade/extension-resources'
 import type { ExtensionWorkbench } from '@tade/extensions-core'
+import type { WebSharing } from '@tade/web'
 import { placeCollections } from './away-there.ts'
 import {
   type FaceCapabilities,
@@ -15,6 +16,7 @@ import {
 import { colourWith } from './highlight.ts'
 import { agentEnded, eventNews, stillUp } from './inbox.ts'
 import type { LayoutPrefs } from './layout.ts'
+import { shareAtOf } from './link-at.ts'
 import { Live } from './live.ts'
 import { keptThere, withoutHidden } from './machines.ts'
 import {
@@ -54,6 +56,7 @@ import { requireHighlighter } from './wire/highlighter.ts'
 import { type HereFigures, hereFiguresFor } from './wire/host-figures.ts'
 import { Intake } from './wire/intake.ts'
 import { Inventories, type InventoryTools } from './wire/inventory.ts'
+import { Links } from './wire/links.ts'
 import { Orchestrator, type OrchestratorDeps } from './wire/orchestrator.ts'
 import { OwnCode } from './wire/own-code.ts'
 import { nodeGoneSays, OwnNode } from './wire/own-node.ts'
@@ -76,7 +79,9 @@ import { laneForUpdates, type ServerUpdating, Updates, type UpdateTools } from '
 import { AgentWaitsWire } from './wire/waits.ts'
 import { Away, type AwayDeps } from './wire/web.ts'
 import { talkingThrough } from './wire/web-asking.ts'
+import { steeringFor } from './wire/web-beat.ts'
 import { knownHere } from './wire/web-lanes.ts'
+import { revokeShare, shareStoreFor, sharesShown, sharingFor } from './wire/web-shares.ts'
 import { reloadStopsOf } from './wire/window.ts'
 
 // The part of the window that runs with no screen: the beat, and on it the
@@ -115,7 +120,10 @@ import { reloadStopsOf } from './wire/window.ts'
 /** The Settings page's half: what the accounts, models, sounds and clipboard of a screen answer. */
 export type SettingsFace = Omit<SettingsDeps, 'tellThinking' | 'moveThinker' | 'away' | 'ask'>
 /** An agent's menu and the line you type on: what a press in front of somebody reaches. */
-export type AgentsFace = Omit<AgentsDeps, 'useConfig' | 'changeQueue' | 'closesWhenDone'>
+export type AgentsFace = Omit<
+  AgentsDeps,
+  'useConfig' | 'changeQueue' | 'closesWhenDone' | 'copyLink'
+>
 /** Where the window was, written down as a project opens or closes. */
 export type ProjectsFace = Pick<ProjectsDeps, 'rememberWindow'>
 /** The conversation's screen: where it is scrolled, what is said aloud, the line it was typed on. */
@@ -328,6 +336,7 @@ export function screenless(heart: () => Beating): Face {
       prefill: () => {},
       openChanges: async () => false,
       openPlace: nothing,
+      openLink: nothing,
       copyToClipboard: async () => false,
       routes: () => ({ offersFor: () => null, openModels: nothing, openAccount: nothing }),
       there: () => null,
@@ -489,6 +498,8 @@ export class Heart {
    * side's list, this machine's tile on the rail, and what is handed to Tade.
    */
   readonly decisions: Decisions
+  /** Shares (`wire/web-shares.ts`): one store, read by the away view's reader's door and the Inbox. */
+  readonly sharing: WebSharing
   /** Whether Tade's own checkout moved under it since it started, where it runs from one (`own-code.ts`). */
   readonly ownCode: OwnCode
   /** Whether the Node Tade runs on is still on disk, or was upgraded under it (`own-node.ts`). */
@@ -503,6 +514,11 @@ export class Heart {
    * reads them.
    */
   readonly servers: Servers
+  /**
+   * Where a link handed out here goes, and Copy link (roam P1): the linked
+   * Server's address where there is one, else this machine's away view.
+   */
+  readonly links: Links
   /** Each project's branch kept in step with origin (`project-sync.ts`). */
   readonly sync: ProjectSync
   /** What this machine has, and what each of the person's others said it has (`inventory.ts`). */
@@ -549,12 +565,19 @@ export class Heart {
         face.settings.silence()
       },
       away: () => this.away,
+      // Settings › Shares' live links, made later in this constructor and read when drawn.
+      shares: () => ({
+        shown: () => sharesShown(this.sharing, this.wire.now()),
+        revoke: (id) => revokeShare(this.sharing, id),
+      }),
       ask: (said) => this.orchestrator.say(said),
     })
     this.orchestrator = new Orchestrator(this.wire, {
       ...face.orchestrator,
       useConfig: (config) => this.settings.use(config),
       nobodyHere: () => this.away.nobodyHere(),
+      // News about a task ends with its link, so what the orchestrator says can carry it.
+      linkOf: (task) => this.links.here({ kind: 'task', task }),
       // What the person handed from the Inbox goes with their words, and comes
       // back when the turn that heard them leaves it unsettled.
       sent: (said, device, keys) => this.decisions.handedWith(said, device, keys),
@@ -611,7 +634,7 @@ export class Heart {
       },
     })
     this.waits = new AgentWaitsWire(this.wire)
-    this.saidReading = saidThrough(this.wire, opts.work)
+    this.saidReading = opts.said ?? saidThrough(this.wire, opts.work)
     // The workbench answers agents' tools and the orchestrator's: it searches through this.
     opts.client.useSaid?.(this.saidReading?.search ?? null)
     this.swaps = new AccountSwaps(this.wire, () => this.orchestrator.followSwap())
@@ -624,8 +647,17 @@ export class Heart {
       writeSetting: (path, value) => this.settings.write(path, value),
       openSettings: (page, find, project) => this.settings.open(page, find, project),
     })
+    // Read at the press, by when the servers and the away view are both here.
+    this.links = new Links(this.wire, {
+      servers: () => this.servers.linked(),
+      away: () => this.away.address(),
+      copy: (text) => face.agents.copyToClipboard(text),
+      sharing: () => this.sharing,
+    })
     this.agents = new Agents(this.wire, {
       ...face.agents,
+      copyLink: (task) => this.links.copy({ kind: 'task', task }),
+      share: (task) => this.links.share({ task, document: null, changes: true }),
       useConfig: (config) => this.settings.use(config),
       changeQueue: (task, change) => this.queue.change(task, change),
       closesWhenDone: (task) => this.closing.owes(task),
@@ -653,7 +685,26 @@ export class Heart {
       news: (words) => this.told.note(words),
     })
     this.ownCode = new OwnCode(this.opts.checkout ?? null)
+    const shares = shareStoreFor({
+      home: this.wire.opts.home,
+      now: () => this.wire.now(),
+      warn: (message) => this.wire.note(new Error(message)),
+    })
+    // A reader's comment, or a press on a link: whatever draws the Inbox and Shares draws again.
+    shares.onChange(() => this.wire.draw())
+    void shares.open().then(() => this.wire.draw())
+    this.sharing = sharingFor(shares, {
+      home: this.wire.opts.home,
+      config: () => this.wire.opts.config,
+      events: () => this.wire.live?.queueFacts().events ?? null,
+      known: (task) => this.away.taskRevOf(task) !== null,
+      steering: (task) => steeringFor(this.wire.opts.client, task),
+      steer: (task, message) => this.wire.opts.client.steerAgent(task, message),
+      // A linked Tade Server that keeps this machine's shares is where a new link opens.
+      at: () => shareAtOf(this.servers.linked()),
+    })
     this.decisions = new Decisions(this.wire, {
+      sharing: this.sharing,
       rows: () => this.away.taskRows(),
       acting: () => this.away.serverActing(),
       revOf: (task) => this.away.taskRevOf(task),
@@ -667,8 +718,10 @@ export class Heart {
       // A question a linked server put, answered from here and recorded there as the person's.
       actThere: (machine, verb, body) => this.servers.placeAct(machine, verb, body),
       known: () => knownHere(this.wire, this.wire.opts.config),
+      copyLink: (of) => this.links.copy(of),
     })
     this.away = new Away(this.wire, {
+      sharing: this.sharing,
       host: () => this.hereFigures.now(),
       labels: () => this.inventory.labels(),
       // The machine rail (R1): this machine, then each Tade Server it is linked
@@ -693,8 +746,14 @@ export class Heart {
       },
       earlier: () => this.earlier.more(),
       theirs: () => this.earlier.said(),
+      said: () => this.saidReading,
       inbox: (known) => this.decisions.forAway(known),
       reloadOwed: () => this.facelessUpdates().facts().updates?.reload === true,
+      // Where a link copied on a page goes, where that is a linked Server's.
+      link: () => {
+        const at = this.links.at()
+        return at?.server == null ? null : { base: at.base, m: at.machine }
+      },
       ...face.away,
       plain: {
         // With no screen, the Desk's Updates page is this heart's own: an
@@ -753,7 +812,14 @@ export class Heart {
       accounts: this.accounts,
     })
     // What a linked server found stuck is told the orchestrator here too.
-    this.servers = serversFor(this.wire, face.servers, (words) => this.told.note(words))
+    this.servers = serversFor(
+      this.wire,
+      {
+        ...face.servers,
+        copyLink: (server, task) => this.links.copy({ kind: 'task', task }, server),
+      },
+      (words) => this.told.note(words),
+    )
   }
 
   /**

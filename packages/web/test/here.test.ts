@@ -444,7 +444,12 @@ describe('the pairing page, on this machine', () => {
       [401, []],
     ] as const) {
       const to: string[] = []
-      put('location', { pathname: '/pair', hash: '', replace: (at: string) => to.push(at) })
+      put('location', {
+        pathname: '/pair',
+        search: '',
+        hash: '',
+        replace: (at: string) => to.push(at),
+      })
       put('fetch', async (path: string, init: { method: string }) => ({
         status: init.method === 'POST' && path === '/api/pair' ? pair : 401,
         json: async () => null,
@@ -453,6 +458,20 @@ describe('the pairing page, on this machine', () => {
       expect(to, String(pair)).toEqual(went)
       if (pair === 401) expect(drawn.body.textContent).toContain('Pair this device')
     }
+    // Sent here from a link (`/t/<task>`, led to `/?t=…` and then here), it goes back there.
+    const to: string[] = []
+    put('location', {
+      pathname: '/pair',
+      search: '?t=tade/fix',
+      hash: '',
+      replace: (at: string) => to.push(at),
+    })
+    put('fetch', async (path: string, init: { method: string }) => ({
+      status: init.method === 'POST' && path === '/api/pair' ? 201 : 401,
+      json: async () => null,
+    }))
+    await startPairing()
+    expect(to).toEqual(['/?t=tade/fix'])
   })
 })
 

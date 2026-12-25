@@ -597,6 +597,7 @@ export interface Frame {
       | 'chats'
       | 'waits'
       | 'saidView'
+      | 'shares'
       | 'written'
       | 'setup'
       | 'extensionView'

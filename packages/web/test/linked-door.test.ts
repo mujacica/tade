@@ -87,7 +87,7 @@ async function loggedIn(one: Running) {
 describe('the door a Tade Server’s own login comes in by', () => {
   it('is no path at all on a machine that hands over no door', async () => {
     expect(routesFor(BASE).some((one) => one.path === '/api/session')).toBe(false)
-    expect(routesFor(BASE, true).some((one) => one.path === '/api/session')).toBe(true)
+    expect(routesFor(BASE, { linked: true }).some((one) => one.path === '/api/session')).toBe(true)
     const one = await start()
     const answer = await ask(one, '/api/session', {
       method: 'POST',

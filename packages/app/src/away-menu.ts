@@ -1,5 +1,5 @@
 import { type MenuChoiceIn, type MenuItemIn, RAISE_USD } from '@tade/web'
-import type { AgentOffers, MenuItem } from './panels/menu/state.ts'
+import { type AgentOffers, type MenuItem, previewPortOf } from './panels/menu/state.ts'
 
 // One agent's menu for a device: the window's own `menuItems`, each item told
 // what a press on it does from away.
@@ -115,15 +115,25 @@ function itemOf(item: MenuItem, extras: MenuExtras): MenuItemIn {
   const queue = QUEUE[item.id]
   if (queue !== undefined)
     return { ...base, act: { kind: 'verb', verb: 'queue', with: { change: queue } } }
+  // Its dev server, carried to this device by the away view itself (`previews.ts`).
+  const port = previewPortOf(item.id)
+  if (port !== null) return { ...base, act: { kind: 'page', does: 'preview', port } }
   switch (item.id) {
     case 'open':
       // On a phone, opening it is its page: its screen, timeline and controls.
       return { ...base, note: null, act: { kind: 'page', does: 'open' } }
     case 'copy-branch':
       return { ...base, act: { kind: 'page', does: 'copy-branch' } }
+    case 'copy-link':
+      // The page copies its own: the Server's address where one is linked (`you.link`).
+      return { ...base, act: { kind: 'page', does: 'copy-link' } }
     case 'changes':
       // Its own screen on a phone: every file and its diff, on `lanes`.
       return { ...base, act: { kind: 'page', does: 'changes' } }
+    case 'share':
+      // One press makes the link and copies it, as Share on its changes does
+      // (`shares.js`); a page that does not know `share` opens its changes.
+      return { ...base, act: { kind: 'page', does: 'share' } }
     case 'editor':
       // Its files on a phone, where each is opened and edited in the page (`save`).
       return { ...base, act: { kind: 'page', does: 'files' } }

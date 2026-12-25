@@ -346,6 +346,16 @@ describe('what it caches, and what it will not', () => {
     expect(await worker.ask('https://machine.example/api/stream')).toBeNull()
     expect(await worker.ask('https://machine.example/api/devices')).toBeNull()
     expect(await worker.ask('https://machine.example/api/act/park', { method: 'POST' })).toBeNull()
+    // A task's change, read to review it: source, and never a copy on the phone.
+    expect(
+      await worker.ask('https://machine.example/api/tree/changes?project=a&task=a/b'),
+    ).toBeNull()
+    expect(
+      await worker.ask('https://machine.example/api/tree/diff?project=a&task=a/b&path=x.ts'),
+    ).toBeNull()
+    expect(
+      await worker.ask('https://machine.example/api/act/review', { method: 'POST' }),
+    ).toBeNull()
     expect(await worker.ask('https://elsewhere.example/assets/boot.js')).toBeNull()
     expect(
       await worker.ask('https://machine.example/assets/next/desk.css', { method: 'POST' }),
@@ -353,6 +363,21 @@ describe('what it caches, and what it will not', () => {
     // And nothing anywhere put one in a cache.
     for (const cache of caches.all.values()) {
       for (const at of cache.held.keys()) expect(at.startsWith('/api')).toBe(false)
+    }
+  })
+
+  it('leaves an agent’s dev server to the machine, never the Desk in its place', async () => {
+    // A preview (`previews.ts`) is the dev server's page: not answered, so a
+    // port that went is the machine's own answer and never a Desk at `/p/…`.
+    const { shell, caches } = machineServing(FIRST)
+    const worker = run(shell, caches)
+    await worker.install()
+    const alone = run(shell, caches, true)
+    for (const path of ['/p/a/b/5173/', '/p/a/b/5173/assets/next/desk.css', '/p/a/b/5173/sw.js']) {
+      const at = `https://machine.example${path}`
+      expect(await worker.ask(at, { mode: 'navigate' }), path).toBeNull()
+      expect(await alone.ask(at, { mode: 'navigate' }), path).toBeNull()
+      expect(await worker.ask(at), path).toBeNull()
     }
   })
 

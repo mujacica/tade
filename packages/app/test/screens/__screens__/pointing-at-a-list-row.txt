@@ -15,12 +15,12 @@
   │  Run as account…            ▕│    +48 █│                                                                            
   │  Open in editor             ▕│ +12 −4 █│  ▸ Read src/webhooks.ts                                                    
   │  Copy branch name           ▕│        ▕│  ▸ Edit src/webhooks.ts  +12 −4                                            
- ▾│─────────────────────────────▕│        ▕│  ▸ bash npm i stripe@15                                                    
-  │  Park                       ▕│        ▕│  ╭─ wants approval ─────────────────────────────────────────────╮          
-  │  Remove agent…              ▕│        ▕│  │ bash  npm i stripe@15                                        │          
-  ╰──────────────────────────────╯        ▕│  │   Allow once     Deny                                        │          
-   ▸ test/                                ▕│  ╰──────────────────────────────────────────────────────────────╯          
-     package.json                         ▕│                                                                            
+ ▾│  Copy link                  ▕│        ▕│  ▸ bash npm i stripe@15                                                    
+  │  Share its changes          ▕│        ▕│  ╭─ wants approval ─────────────────────────────────────────────╮          
+  │─────────────────────────────▕│        ▕│  │ bash  npm i stripe@15                                        │          
+  │  Park                       ▕│        ▕│  │   Allow once     Deny                                        │          
+  │  Remove agent…              ▕│        ▕│  ╰──────────────────────────────────────────────────────────────╯          
+  ╰──────────────────────────────╯        ▕│                                                                            
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

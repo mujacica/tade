@@ -149,6 +149,7 @@ serverConformance('scripted', async () => {
     places: {
       held: (device) => server.backend.places.get(device) ?? null,
       reported: (device) => server.backend.placeReports.get(device),
+      shares: (device) => server.backend.placeShareLists.get(device),
     },
     agentTools: {
       answerWith: (answer) => {

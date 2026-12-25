@@ -30,6 +30,7 @@ import { mountRail } from '/desk/rail-view.js'
 import { recordsScreen } from '/desk/records-view.js'
 import { settingsScreen } from '/desk/settings-view.js'
 import { setupScreens } from '/desk/setup-view.js'
+import { sharesScreen } from '/desk/shares-view.js'
 import { shownCard } from '/desk/shown-view.js'
 
 const main = document.getElementById('main')
@@ -1003,6 +1004,8 @@ async function deskPage(start = 'tade', task = null, returned = null) {
     ago: (at) => agoOf(at),
     // The laptop chosen is in the address (`?m=`), so a reload and a shared link keep it.
     initial: place.machine,
+    // And the agent a link named on it (`/t/<task>?m=`, led here as `?a=`), opened there once.
+    agent: new URLSearchParams(location.search).get('a') || null,
     moved: (id) => {
       place = { ...place, machine: id === 'here' ? null : id }
       const path = view === 'agents' ? location.pathname : '/'
@@ -1133,6 +1136,21 @@ async function deskPage(start = 'tade', task = null, returned = null) {
   // --- Records (`records-view.js`): the audit, Keeping, and Export & erase, for whoever manages the server ---
 
   const records = recordsScreen({ h, authed, confirm: confirmAct })
+
+  // --- Shared (`shares-view.js`): what somebody here handed you, and your laptops' shares to hand on ---
+
+  const shares = sharesScreen({
+    h,
+    authed,
+    // Its row is shown once something is shared with you or by you: nobody else needs it.
+    counted: (withYou, mine) => {
+      for (const at of document.querySelectorAll('[data-view="shared"], [data-more="shared"]'))
+        at.hidden = withYou === 0 && mine === 0
+      for (const at of document.querySelectorAll('[data-count="shared"]'))
+        at.textContent = withYou > 0 ? String(withYou) : ''
+    },
+  })
+  shares.peek()
 
   // --- People and You (`people-view.js`): who uses the server, for whoever may change it; and yourself ---
 
@@ -1287,7 +1305,9 @@ async function deskPage(start = 'tade', task = null, returned = null) {
                         ? records.open()
                         : view === 'people'
                           ? people.open()
-                          : you.open()),
+                          : view === 'shared'
+                            ? shares.open()
+                            : you.open()),
     )
     if (view === 'tade' || view === 'agents') drawSplit()
   }

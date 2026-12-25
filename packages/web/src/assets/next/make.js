@@ -54,6 +54,11 @@ export function topHeading(node, alone) {
   else node.removeAttribute('aria-level')
 }
 
+export const linkButton = (ctx, of) =>
+  button('Copy link', {
+    does: () => of() && import('./link-copy.js').then((m) => m.copyLink(ctx, of())),
+  })
+
 /** A button with words, and a key beside them where one does the same. */
 export function button(words, opts = {}) {
   const node = el('button', {

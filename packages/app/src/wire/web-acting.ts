@@ -19,10 +19,12 @@ import {
 import { type IntakeDoors, NoTaskFile, ParkMovedOn } from '@tade/workbench'
 import type { Steering } from '../away.ts'
 import type { AgentActing } from './web-agent.ts'
+import type { AnnotateActing } from './web-annotate.ts'
 import type { FinishActing } from './web-finish.ts'
 import type { LifecycleActing, LifecycleDeps } from './web-lifecycle.ts'
 import type { PlainActing } from './web-plain-acts.ts'
 import type { QueueActing } from './web-queue.ts'
+import type { ReviewActing } from './web-review.ts'
 import type { SaveActing } from './web-save.ts'
 
 // The window's end of acting: what a verb actually does.
@@ -59,6 +61,8 @@ import type { SaveActing } from './web-save.ts'
 // | `park` | `setParked`'s compare-and-set, under `aloneOn`, against the file |
 // | `answer` | the supervisor holds the request by id; a decision for one that has gone throws |
 // | `steer` | the registry answers whether a lane is alive; a dead one is refused, never typed at |
+// | `review` | `steer`'s door, after git is asked again for each hunk (`web-review.ts`) |
+// | `annotate` | `steer`'s door, after the journal is asked again for the document's writing (`web-annotate.ts`) |
 // | `queue` | nothing, and nothing is needed: every choice folds to the same answer twice |
 // | `done` | the journal, read here: a second `task_done` is refused rather than appended |
 // | `stop` | the registry's own lane and the journal's count of starts, read at the act, one at a time per task (`web-lifecycle.ts`) |
@@ -164,6 +168,8 @@ export function webActing(
   | 'decide'
   | keyof FinishActing
   | keyof SaveActing
+  | keyof ReviewActing
+  | keyof AnnotateActing
   | keyof PlainActing
   | keyof PressActing
 > {

@@ -15,8 +15,14 @@ import {
 } from '../src/finding.ts'
 import { COMPANIONS, CSP } from '../src/headers.ts'
 import { AnsweredPageSchema } from '../src/inbox-out.ts'
-import { ChatPageSchema, ChatPlaceSchema, FoundPageSchema } from '../src/protocol.ts'
+import {
+  ChatPageSchema,
+  ChatPlaceSchema,
+  FoundPageSchema,
+  SaidPageSchema,
+} from '../src/protocol.ts'
 import { BODY_MAX, CSRF_HEADER, pathOf, queryOf } from '../src/request.ts'
+import { NOTHING_SAID, SAID_WORDS, type WebSaid } from '../src/said-find.ts'
 import type { Told } from '../src/server.ts'
 import { webServer } from '../src/server.ts'
 import { listenerAt, listenOn } from '../src/surface.ts'
@@ -140,6 +146,21 @@ describe('what an unauthenticated request can get', () => {
     )
     for (const leak of ['tade/', 'checkout', 'blocked', '$', 'usd'])
       expect(answer.text.toLowerCase(), leak).not.toContain(leak)
+  })
+
+  it('is an address led to the Desk’s own place for it, out of its path alone', async () => {
+    const one = await start()
+    for (const [path, to] of [
+      ['/t/tade/fix', '/?t=tade/fix'],
+      ['/i/held%3Atade%2Ffix', '/?i=tade/fix'],
+      ['/d/tade/plan/notes%2Fone.md', '/?t=doc:tade/plan:notes/one.md'],
+      ['/t/nothing', '/'],
+    ]) {
+      const answer = await ask(one, path ?? '', { headers: { 'sec-fetch-site': 'none' } })
+      expect(answer.status, path).toBe(302)
+      expect(answer.headers.location, path).toBe(to)
+      expect(answer.text, path).toBe('')
+    }
   })
 
   it('is the assets, and no data is in them either', async () => {
@@ -560,6 +581,58 @@ describe('finding something in the conversation', () => {
     await here
     req.destroy()
     await gone
+  })
+})
+
+describe('finding what agents said, across their conversations', () => {
+  const made = () => {
+    const asked: (readonly string[])[] = []
+    const agents: WebSaid = {
+      find: async (words) => {
+        asked.push(words)
+        return {
+          ...NOTHING_SAID(null),
+          found: [
+            {
+              task: 'shop/refunds',
+              n: 41,
+              at: '2026-10-08T14:00:01.000Z',
+              kind: 'reply',
+              said: 'the refresh token expires hourly',
+            },
+          ],
+          behind: 1,
+        }
+      },
+    }
+    return { asked, agents }
+  }
+  const opened = async (path: string, agents?: WebSaid) => {
+    const one = await start({}, agents === undefined ? {} : { owned: { said: agents } })
+    const paired = await pair(one)
+    return said(await ask(one, path, { headers: { cookie: paired.cookie } }))
+  }
+
+  it('hands the window the words, each once, and answers what it found', async () => {
+    const { asked, agents } = made()
+    const got = SaidPageSchema.parse(
+      await opened('/api/said?q=Refresh%20%20TOKEN%20refresh', agents),
+    )
+    expect(got).toMatchObject({ behind: 1, why: null })
+    expect(got.found[0]).toMatchObject({ task: 'shop/refunds', n: 41, kind: 'reply' })
+    expect(asked).toEqual([['refresh', 'token']])
+  })
+
+  it('asks the window nothing for no words or too many, and is off where it cannot search', async () => {
+    const { asked, agents } = made()
+    for (const query of ['', 'q=', 'q=%20%20', `q=${'x'.repeat(SAID_WORDS + 1)}`]) {
+      expect(await opened(`/api/said?${query}`, agents), query).toMatchObject({
+        found: [],
+        why: null,
+      })
+    }
+    expect(asked).toEqual([])
+    expect(await opened('/api/said?q=token')).toMatchObject({ found: [], why: 'off' })
   })
 })
 

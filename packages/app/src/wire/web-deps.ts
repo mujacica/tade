@@ -1,5 +1,6 @@
-import type { FootIn, Host, InboxIn, PlaceSource, WebAccounts } from '@tade/web'
+import type { FootIn, Host, InboxIn, PlaceSource, WebAccounts, WebSharing } from '@tade/web'
 import type { Waking } from './doorbell.ts'
+import type { SaidReading } from './said.ts'
 import type { Settings } from './settings.ts'
 import type { Talking } from './web-asking.ts'
 import type { AwayHeld, FactoryHeld } from './web-beat.ts'
@@ -28,6 +29,12 @@ export interface AwayDeps {
   /** Whether the window owes a reload, from the same fold as its strip (`Updates.facts`). */
   reloadOwed?: () => boolean
   /**
+   * Where a link copied on the page goes, where it is a linked Tade Server's
+   * (`Links.at`): its address and this machine's id there. Null or absent, the
+   * page hands out its own address.
+   */
+  link?: () => { base: string; m: string | null } | null
+  /**
    * What the extensions keep in the window's foot (`Frame.statuses`): Jev's
    * reviews and their cost, the machine's resources. Cleaned in the projection
    * with the keys known here (`footOut`). Absent, a page's foot says none.
@@ -52,6 +59,11 @@ export interface AwayDeps {
    * grouped by. Absent, the page groups its own rows as an older Tade's does.
    */
   inbox?: (known: readonly string[]) => InboxIn
+  /**
+   * Shares (`web-shares.ts`): the links this machine made, and a reader's door
+   * to each. Absent — a Tade Server's held Tade — the away view has neither.
+   */
+  sharing?: WebSharing
   /** What the approve/deny keys do when no device is waiting to be let in. */
   decided(allow: boolean): void | Promise<void>
   /** Said in the strip, where somebody who was not looking at the panel sees it. */
@@ -79,6 +91,12 @@ export interface AwayDeps {
   earlier?: () => Promise<boolean>
   /** What the person is known to have said (`Earlier.said`), to tell their lines from Tade's. */
   theirs?: () => Promise<ReadonlySet<string>>
+  /**
+   * What agents said, searched out of the index of what was said (`wire/said.ts`): Find's
+   * "Search the conversations" on a page. Absent or null, it searches the conversation with
+   * Tade alone.
+   */
+  said?: () => SaidReading | null
   /**
    * The factory floor, as the subject that folds the inbox already holds it.
    *

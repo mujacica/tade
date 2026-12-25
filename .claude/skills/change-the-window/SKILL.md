@@ -918,7 +918,14 @@ a shell with `vim` open in it is the same situation as an agent that draws its o
     kept per review in memory and sent together. **The hunk is an agent's text**, so Tade is handed
     it above `THEIR_WORDS` (`ask`'s `about`) and only the words go under it and into `said`, where
     `namedBy` reads authority. What could not be delivered stays kept and is said. The away view
-    draws no diff, so it has no comments: a diff is a reading of its own (`add-away-surface`).
+    sends its own as one `review` act, which the window says with the same `forAgent`
+    (`add-away-surface`).
+  - **A document a task produced is commented on by passage** (`Files.documentAt`, by the path the
+    journal says it was handed over at, gives `Shown.document`): what is selected — or the line —
+    is the passage (`selectedPassage`), the box says its first words (`commentWhere`), and every
+    comment on it goes to the task that wrote it, kept apart from that task's change (`reviewOf`),
+    and sent as one message quoting each passage (`forDocument`). Laid out, `c` says to show the
+    source (`ON_THE_SOURCE`): formatted Markdown has no line to select.
   - **It is never on with `formatted`**, for `asking`'s reason: laid-out Markdown has no line of the
     file to mark. Each turns the other off, so `showsDiff` is the one answer everything else reads,
     and the heading pins its own controls before the path, which gives way (`shownPath`) — a heading
@@ -1359,10 +1366,13 @@ the window's.
   they pasted it and it is still in the box above, where the answer is the half nobody could have
   known.
 - **What agents said and did is a group of its own, and never what a command printed** (`AGENTS SAID`,
-  `wire/said.ts`): what each was told, said, thought, ran and asked, out of its own record through
-  `WorkerAdapter.findWork`, on the thread agents' records are read on (`work-door.ts`) — a store is
-  SQLite, read synchronously — a moment after typing stops, and cleaned there as the away view
-  cleans (`workFound`). Output is long and where secrets turn up, so `FOUND_KINDS` leaves results out
+  `wire/said.ts`): what each was told, said, thought and asked, read into the index of what was
+  said (`<home>/said.db`, `work-said.ts`; the `add-journal-index` recipe) on the thread agents'
+  records are read on (`work-door.ts`) — a store is SQLite, read synchronously — a moment after
+  typing stops, cleaned there as the away view cleans (`workSaid`) before it is held, each record
+  from where it was last read to and for at most `READ_MS` an ask; what is not all read in yet is
+  `behind`, and search looks again for the same words. A thread that cannot open the index searches
+  each record whole (`findWork`, `workFound`), calls included, and says why once. Output is long and where secrets turn up, so `FOUND_KINDS` leaves results out
   at the store and the row it opens (`panels/said`) says only whether a call worked. The same search
   is an agent's `tade_search_said` (its own project only, `@tade/workbench`'s `said.ts`) and the
   orchestrator's, both through the workbench's `said`, which the window fills in.

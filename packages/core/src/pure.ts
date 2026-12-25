@@ -10,6 +10,7 @@
 // file of its own beside it (`produces-path.ts`, `host-names.ts`,
 // `feed-lines.ts`, `settings-shown.ts`, …), never imported here by a back door.
 
+export * from './addresses.ts'
 export * from './borrows.ts'
 export * from './budget.ts'
 export * from './calibration.ts'
@@ -51,6 +52,7 @@ export * from './settings-groups.ts'
 export * from './settings-history.ts'
 export * from './settings-search.ts'
 export * from './settings-shown.ts'
+export * from './shares.ts'
 export * from './spend.ts'
 export * from './state.ts'
 export * from './tade-mark.ts'

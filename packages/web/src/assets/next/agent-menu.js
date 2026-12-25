@@ -7,6 +7,7 @@ import { actionList } from './agent-action-list.js'
 import { removeQuestion } from './agent-lifecycle.js'
 import { handedFrom, handing, handSaid, handTo, wantSaid } from './hand.js'
 import { askInTime, readSaid } from './in-time.js'
+import { copyLink } from './link-copy.js'
 import { button, confirmAct } from './make.js'
 import { dialogOf } from './over.js'
 import { HOME, pathOf, treePlace } from './place.js'
@@ -21,14 +22,21 @@ const STYLE = {
   park: [0, 'pause'],
   queue: [0, 'queue'],
   changes: [1, 'diff'],
+  share: [1, 'send'],
   files: [1, 'file'],
   'copy-branch': [1, 'copy'],
+  'copy-link': [1, 'copy'],
+  preview: [1, 'forward'],
   rename: [2, 'edit'],
   model: [2, 'settings'],
   thinking: [2, 'thought'],
   account: [2, 'person'],
   remove: [3, 'close'],
 }
+
+/** Where a task's dev server on `port` opens: `/p/<project>/<task>/<port>/`. */
+export const previewOf = (task, port) =>
+  `/p/${task.split('/').map(encodeURIComponent).join('/')}/${port}/`
 
 /** `on`: `report(said, verb, row, ok)` once the machine answers. */
 export function agentMenuOf(ctx, on) {
@@ -161,6 +169,11 @@ export function agentMenuOf(ctx, on) {
       case 'choose':
         return { ...line, pick: () => choosing(row, item) }
       case 'page':
+        // Its dev server, in a tab of its own (`previews.ts`): the Desk stays where it was.
+        if (act.does === 'preview') return { ...line, href: previewOf(row.id, act.port), out: true }
+        if (act.does === 'share') return { ...line, pick: () => void sharing(row, label) }
+        if (act.does === 'copy-link')
+          return { ...line, pick: () => void copyLink(ctx, { kind: 'task', task: row.id }) }
         return act.does === 'copy-branch'
           ? { ...line, pick: () => void copied(row.task?.branch ?? '') }
           : {
@@ -219,6 +232,15 @@ export function agentMenuOf(ctx, on) {
     body.replaceChildren(...nodes)
     openedFor(row, `Remove ${row.name}?`)
     cancel.focus()
+  }
+
+  /** Share: one press makes a link to its changes and copies it, drawn here (`shares.js`). */
+  async function sharing(row, label) {
+    const made = el('div', { class: 'share-made' })
+    body.replaceChildren(made)
+    openedFor(row, label)
+    const { share } = await import('./shares.js')
+    await share(ctx, { task: row.id, document: null, changes: true }, made)
   }
 
   /** A page that is not over https has no clipboard at all. */

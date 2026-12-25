@@ -128,6 +128,66 @@ describe('the linked servers the window reads', () => {
     expect(agent?.title).toBe('A long one')
   })
 
+  it('puts this machine’s shares on a server that keeps them, again as they move, and answers its readers', async () => {
+    const server = new ScriptedServer()
+    await server.start()
+    stops.push(() => server.stop())
+    const home = tmp('tade-linked-servers-')
+    await linkedTo(server, home, 'next')
+    const source = linkedServers(home)
+    stops.push(() => source.close())
+    const share = (n: number) => ({
+      id: n.toString(16).padStart(16, '0'),
+      digest: 'a'.repeat(64),
+      task: 'shop/cart',
+      document: 'plan.md',
+      changes: false,
+      comments: true,
+      at: '2026-12-16T09:00:00.000Z',
+      until: '2026-12-23T09:00:00.000Z',
+    })
+    let held = [share(1)]
+    let moved: () => void = () => {}
+    const asked: { share: string; by: string }[] = []
+    source.offer?.({
+      report: () => null,
+      act: async () => ({ outcome: null, again: false, refused: 'no verbs here' }),
+      tell: async () => ({ outcome: null, again: false, refused: 'no words here' }),
+      view: async () => ({ agent: null, refused: 'no look here' }),
+      read: async () => ({ body: null, refused: 'no read here' }),
+      shares: () => held,
+      onShares: (told) => {
+        moved = told
+        return () => {
+          moved = () => {}
+        }
+      },
+      share: async (_server, ask, by) => {
+        asked.push({ share: ask.share, by })
+        return { body: '{"words":"# Plan"}', refused: null }
+      },
+    })
+    source.open(() => {})
+    await vi.waitFor(() => expect(source.held()[0]?.link).toBe('live'))
+    // On the link: what it shares, whole, and the server's welcome said it keeps them.
+    expect(source.held()[0]?.keepsShares).toBe(true)
+    const device = [...server.backend.places.keys()][0] as string
+    await vi.waitFor(() => expect(server.backend.placeShareLists.get(device)).toEqual([share(1)]))
+    // And again the moment one moves here.
+    held = [share(1), share(2)]
+    moved()
+    await vi.waitFor(() => expect(server.backend.placeShareLists.get(device)).toHaveLength(2))
+    // A reader's read, relayed down, is this machine's to answer.
+    const session = server.backend.places.get(device)
+    expect(
+      await session?.share?.(
+        { share: share(2).id, name: 'shared document', query: '', comment: null },
+        'link',
+      ),
+    ).toEqual({ body: '{"words":"# Plan"}', refused: null })
+    expect(asked).toEqual([{ share: share(2).id, by: 'link' }])
+  })
+
   it('acts on a task there with the `was` its lines sent', async () => {
     const server = new ScriptedServer()
     await server.start()

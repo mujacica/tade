@@ -253,6 +253,7 @@ export class App {
           prefill: (line) => this.keyboard.prefill(line),
           openChanges: (task) => this.files.openChanges(task),
           openPlace: (target) => this.files.openPlace(target),
+          openLink: (url) => this.files.openLink(url),
           copyToClipboard: (text) => this.toClipboard(text),
           routes: () => this.routes,
           there: () => this.servers.there(),
@@ -335,6 +336,7 @@ export class App {
     this.heart.decisions.reads = (path) => this.files.openFile(path)
     this.search = new Search(this.wire, {
       settings: () => this.settings.rows(),
+      copyLink: (of, server) => this.heart.links.copy(of, server),
       openFile: (path, line) => this.files.openFile(path, line),
       openFind: (id, query, index) => this.lanes.openFind(id, query, index),
       clicked: (target) => this.mouse.clicked(target),
@@ -488,6 +490,7 @@ export class App {
       selectedInFile: () => this.mouse.fileSelectionText(),
       copySelection: (text) => copySpanSaying(this.wire, text, (data) => this.terminal.write(data)),
       comment: (panel, choice) => this.comments.submit(panel, choice),
+      share: (task, document) => this.heart.links.share({ task, document, changes: false }),
     })
     this.comments = new Comments(this.wire, {
       shown: () => this.files.shown(),

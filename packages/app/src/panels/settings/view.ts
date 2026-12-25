@@ -15,7 +15,7 @@ import { type Hit, sameTarget, type Target } from '../../hits.ts'
 import { blank, box, NO_POINTER, type Pointer, Row } from '../../ui.ts'
 import { awayLines } from '../away/view.ts'
 import { cap, padTo, sideWidth, withFocus, wrapTo } from '../cells.ts'
-import type { PanelContext, PanelDrawing } from '../context.ts'
+import type { PanelContext, PanelDrawing, SharesShown } from '../context.ts'
 import { BAR, beside, column, type Line, panelSize, TWO_PANE, tabRow } from '../frame.ts'
 import { accountActions } from './accounts.ts'
 import { bumpLines } from './bumps.ts'
@@ -690,6 +690,11 @@ export function settings(panel: SettingsPanel, ctx: PanelContext): PanelDrawing 
     if (setting.path === 'surfaces.web.enabled' && away && (away.listening || away.problem)) {
       body.push(...awayLines(away, ctx, form), blank(form))
     }
+    // And under shares' switch, every live link with a Revoke each: what was
+    // handed out is decided where the switch is (`sharesLines`).
+    if (setting.path === 'shares.enabled' && ctx.shares) {
+      body.push(...sharesLines(ctx.shares, ctx, form), blank(form))
+    }
     // And under the public name, the records it needs — the look `tade host
     // domain` prints, on the same ground, for the same reason.
     if (setting.path === 'surfaces.web.public' && ctx.domain) {
@@ -872,4 +877,26 @@ function otherItem(
   })
   out.push(whole(row.build()), whole(new Row(form, skin).marker(focused, target).build()))
   return out
+}
+
+/** Every live link, newest first: what it opens, how long it lasts, and a Revoke. */
+function sharesLines(shares: readonly SharesShown[], ctx: PanelContext, width: number): Line[] {
+  const { skin, pointer } = ctx
+  if (shares.length === 0) {
+    return [
+      new Row(width, skin, pointer).space(3).text('Nothing is shared now.', skin.hint).build(),
+    ]
+  }
+  return [...shares].reverse().map((one) => {
+    const left = one.daysLeft < 1 ? 'under a day' : `${one.daysLeft}d`
+    const said = `${left} · ${one.comments ? 'read and comment' : 'read only'}${one.waiting > 0 ? ` · ${one.waiting} waiting` : ''}`
+    return new Row(width, skin, pointer)
+      .space(3)
+      .text(cap(one.title, Math.max(8, width - said.length - 16)))
+      .text(`  ${said}`, skin.hint)
+      .right((r) => {
+        r.button('Revoke', { kind: 'control', id: `share-revoke:${one.id}` }).space()
+      })
+      .build()
+  })
 }

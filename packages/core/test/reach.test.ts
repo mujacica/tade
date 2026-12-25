@@ -1,5 +1,6 @@
 import {
   ConfigSchema,
+  changeReach,
   namedBy,
   reloadNamedBy,
   rowToAdd,
@@ -418,6 +419,8 @@ describe('the shape of the rule', () => {
       'prices',
       'projects',
       'queue',
+      // `never` for widening, `asked` for narrowing (`changeReach`): somebody outside reading the work.
+      'shares',
       'surfaces',
       'telemetry',
       'transcripts',
@@ -471,6 +474,10 @@ describe('the shape of the rule', () => {
       'orchestrator.learn_you',
       'projects.app.prepare.command',
       'projects.app.prepare.deadline_minutes',
+      // Shares, by their path: only a change that narrows one is `asked` (`changeReach`).
+      'shares.comments',
+      'shares.days',
+      'shares.enabled',
       'surfaces.web.push_key',
     ])
     // The rest — and it is most of them — needs the person's own words.
@@ -991,5 +998,36 @@ describe('what counts as the person’s own words', () => {
       'go with B',
     ])
     expect(words.pressed).toEqual(['an option the asker wrote'])
+  })
+})
+
+describe('how far the arm reaches into shares', () => {
+  it('never widens one: on, readers who comment, or links that last longer', () => {
+    expect(changeReach('shares.enabled', 'false', 'true').reach).toBe('never')
+    expect(changeReach('shares.comments', 'false', 'true').reach).toBe('never')
+    expect(changeReach('shares.days', '7', '30').reach).toBe('never')
+    // What cannot be read is never taken as a narrowing.
+    expect(changeReach('shares.enabled', 'false', 'maybe').reach).toBe('never')
+    expect(changeReach('shares.days', '7', 'lots').reach).toBe('never')
+  })
+
+  it('narrows one on the person’s words, with its own sentence', () => {
+    for (const [path, was, value] of [
+      ['shares.enabled', 'true', 'false'],
+      ['shares.comments', 'true', 'false'],
+      ['shares.days', '7', '3'],
+      ['shares.days', '', '1'],
+    ] as const) {
+      const reaches = changeReach(path, was, value)
+      expect(reaches.reach, path).toBe('asked')
+      expect(reaches.because, path).toContain('takes readers away')
+    }
+  })
+
+  it('leaves every other setting as settingReach answers it', () => {
+    expect(changeReach('surfaces.web.acting', 'true', 'false')).toEqual(
+      settingReach('surfaces.web.acting'),
+    )
+    expect(changeReach('machine.name', 'a', 'b').reach).toBe('never')
   })
 })

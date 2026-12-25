@@ -1,0 +1,478 @@
+import { readFile, stat } from 'node:fs/promises'
+import { join } from 'node:path'
+import type { GuestComment, Share } from '@tade/core'
+import { afterEach, describe, expect, it } from 'vitest'
+import type { DocumentPiece, WebDocuments } from '../src/documents.ts'
+import { type Asking, allowed, type Guarding } from '../src/guard.ts'
+import { CSRF_HEADER, SHARE_HEADER } from '../src/request.ts'
+import { routeFor } from '../src/routes.ts'
+import { SHARES_FILE, ShareStore } from '../src/share-store.ts'
+import {
+  carryShared,
+  SHARED,
+  type SharesAnswer,
+  shareBase,
+  sharesAnswer,
+  type WebSharing,
+} from '../src/shared.ts'
+import { NOTHING, type WebTrees } from '../src/trees.ts'
+import { type Answer, ask, BASE, closeAll, pair, type Running, said, start } from './harness.ts'
+
+// A reader's door (`shared.ts`): one thing shared by a link, read and commented
+// on by somebody who never paired, and nothing else — and the person's own
+// presses that make, narrow and revoke it, and send a reader's comments on.
+
+afterEach(closeAll)
+
+const DAY = 24 * 60 * 60 * 1000
+const TASK = 'app/fix-login'
+
+/** The document, with a row whose words are the person's and never the reader's. */
+const documents: WebDocuments = {
+  list: async () => ({ documents: [], all: 0, waiting: 0, from: 0, why: null }),
+  piece: async (wanted): Promise<DocumentPiece> => ({
+    row: { asked: { words: 'private question' } } as unknown as DocumentPiece['row'],
+    words: `# Plan for ${wanted.task}/${wanted.name}\n`,
+    from: wanted.from,
+    next: null,
+    bytes: 20,
+    file: 'f1',
+    why: null,
+  }),
+  picture: async () => ({ type: '', data: '', why: 'none' }),
+}
+
+const asked: string[] = []
+const trees: WebTrees = {
+  read: (async (kind: string, wanted: Record<string, unknown>) => {
+    asked.push(`${kind} ${String(wanted.task)} ${String(wanted.path ?? '')}`)
+    if (kind === 'changes') {
+      return {
+        tree: { project: 'app', task: TASK, shared: false, branch: 'secret', base: '', head: 'h' },
+        files: [{ path: 'src/a.ts', was: '', what: 'changed', added: 2, removed: 1 }],
+        all: 1,
+        added: 2,
+        removed: 1,
+        from: 0,
+        why: null,
+      }
+    }
+    if (kind === 'diff') return { ...NOTHING.diff(null), words: '+new\n-old\n', mark: 'm' }
+    return NOTHING[kind as 'folder'](null)
+  }) as WebTrees['read'],
+}
+
+interface Setup {
+  one: Running
+  store: ShareStore
+  sent: { share: Share; comments: readonly GuestComment[] }[]
+  standing: { enabled: boolean; days: number; comments: boolean }
+  clock: { now: number }
+}
+
+async function setup(): Promise<Setup> {
+  const clock = { now: Date.parse('2026-12-24T10:00:00Z') }
+  const standing = { enabled: true, days: 7, comments: true }
+  const sent: Setup['sent'] = []
+  let store = null as unknown as ShareStore
+  const sharing = (home: string): WebSharing => {
+    store = new ShareStore({ home, now: () => clock.now })
+    return {
+      store,
+      standing: () => standing,
+      shareable: async (what) => (what.task === TASK ? null : `${what.task} is not here`),
+      send: async (share, comments) => {
+        sent.push({ share, comments })
+        return null
+      },
+    }
+  }
+  const home = join(
+    process.env.TMPDIR ?? '/tmp',
+    `tade-shared-${process.pid}-${Math.random().toString(36).slice(2)}`,
+  )
+  const { mkdir } = await import('node:fs/promises')
+  await mkdir(home, { recursive: true })
+  const one = await start({}, { home, documents, trees, owned: { sharing: sharing(home) } })
+  return { one, store, sent, standing, clock }
+}
+
+async function asOwner(one: Running, body: unknown): Promise<SharesAnswer> {
+  const made = await pair(one)
+  const answer = await ask(one, '/api/shares', {
+    method: 'POST',
+    headers: {
+      origin: one.origin,
+      cookie: made.cookie,
+      'content-type': 'application/json',
+      [CSRF_HEADER]: made.csrf,
+    },
+    body: JSON.stringify(body),
+  })
+  expect(answer.status, answer.text).toBe(200)
+  return said(answer) as unknown as SharesAnswer
+}
+
+const MAKE = { press: 'make', project: 'app', task: TASK, document: 'plan.md', changes: true }
+
+async function made(set: Setup, over: object = {}): Promise<{ token: string; id: string }> {
+  const answer = await asOwner(set.one, { ...MAKE, ...over })
+  expect(answer.cannot).toBeNull()
+  const link = answer.made?.link ?? ''
+  expect(link.startsWith('/s#')).toBe(true)
+  return { token: link.slice('/s#'.length), id: answer.made?.id ?? '' }
+}
+
+function asReader(one: Running, path: string, token: string | null, over = {}): Promise<Answer> {
+  return ask(one, path, { headers: token === null ? {} : { [SHARE_HEADER]: token }, ...over })
+}
+
+function comment(one: Running, token: string, body: unknown, headers = {}): Promise<Answer> {
+  return ask(one, '/api/shared/comment', {
+    method: 'POST',
+    headers: {
+      [SHARE_HEADER]: token,
+      origin: one.origin,
+      'content-type': 'application/json',
+      ...headers,
+    },
+    body: JSON.stringify(body),
+  })
+}
+
+describe('making one', () => {
+  it('is one press from the person’s own device, read and comment by default, for a week', async () => {
+    const set = await setup()
+    const answer = await asOwner(set.one, MAKE)
+    expect(answer.made?.link).toMatch(/^\/s#[A-Za-z0-9_-]{32}$/)
+    expect(answer.shares).toHaveLength(1)
+    const row = answer.shares[0]
+    expect(row?.comments).toBe(true)
+    expect(Date.parse(row?.until ?? '') - Date.parse(row?.at ?? '')).toBe(7 * DAY)
+    expect(row?.by).toMatch(/^device /)
+    // The token is never kept: only its digest is in the file, which nobody else may read.
+    const file = await readFile(join(set.one.home, SHARES_FILE), 'utf8')
+    expect(file).not.toContain(answer.made?.link.slice(3) ?? 'x')
+    expect((await stat(join(set.one.home, SHARES_FILE))).mode & 0o777).toBe(0o600)
+  })
+
+  it('is refused in words where shares are off, or for what is not this machine’s', async () => {
+    const set = await setup()
+    expect((await asOwner(set.one, { ...MAKE, task: 'app/other' })).cannot).toContain('not here')
+    set.standing.enabled = false
+    expect((await asOwner(set.one, MAKE)).cannot).toContain('turned off')
+  })
+
+  it('refuses a body that shares nothing, or a task of another project', async () => {
+    const set = await setup()
+    const one = await pair(set.one)
+    for (const body of [
+      { ...MAKE, document: null, changes: false },
+      { ...MAKE, project: 'web' },
+      { ...MAKE, document: '../x' },
+    ]) {
+      const answer = await ask(set.one, '/api/shares', {
+        method: 'POST',
+        headers: {
+          origin: set.one.origin,
+          cookie: one.cookie,
+          'content-type': 'application/json',
+          [CSRF_HEADER]: one.csrf,
+        },
+        body: JSON.stringify(body),
+      })
+      expect(answer.status, JSON.stringify(body)).toBe(400)
+    }
+  })
+
+  it('puts the public name in front of a link, where there is one', () => {
+    expect(shareBase({ publicName: null })).toBe('')
+    expect(shareBase({ publicName: 'tade.example.com' })).toBe('https://tade.example.com')
+  })
+})
+
+describe('a reader', () => {
+  it('reads what was shared, and none of the person’s words or where it lives', async () => {
+    const set = await setup()
+    const { token } = await made(set)
+    const share = await asReader(set.one, '/api/shared', token)
+    expect(share.status).toBe(200)
+    expect(said(share)).toMatchObject({
+      title: 'plan.md and fix-login’s changes',
+      task: 'fix-login',
+      comments: true,
+    })
+    const doc = await asReader(set.one, '/api/shared/document', token)
+    expect(said(doc).words).toBe(`# Plan for ${TASK}/plan.md\n`)
+    expect(doc.text).not.toContain('private question')
+    const changes = await asReader(set.one, '/api/shared/changes', token)
+    expect(said(changes).files).toHaveLength(1)
+    expect(changes.text).not.toContain('secret')
+    const diff = await asReader(set.one, '/api/shared/diff?path=src%2Fa.ts', token)
+    expect(said(diff).words).toBe('+new\n-old\n')
+  })
+
+  it('opens one thing and nothing else', async () => {
+    const set = await setup()
+    const { token } = await made(set, { changes: false })
+    // A path the task's change does not list, and a change that was not shared.
+    const other = await setup()
+    const both = await made(other)
+    expect(
+      (await asReader(other.one, '/api/shared/diff?path=etc%2Fpasswd', both.token)).status,
+    ).toBe(404)
+    expect((await asReader(set.one, '/api/shared/changes', token)).status).toBe(404)
+    expect((await asReader(set.one, '/api/shared/diff?path=src%2Fa.ts', token)).status).toBe(404)
+    // A query naming another task is no field of a reader's ask.
+    expect(
+      (await asReader(set.one, '/api/shared/document?task=app%2Fother&name=x.md', token)).status,
+    ).toBe(400)
+    // A token is no session: every device's route is still the door it always was.
+    for (const path of ['/api/snapshot', '/api/documents', '/api/tree/file?project=app&path=a']) {
+      expect((await asReader(set.one, path, token)).status, path).toBe(401)
+    }
+    const act = await asReader(set.one, '/api/shares', token, {
+      method: 'POST',
+      headers: {
+        [SHARE_HEADER]: token,
+        origin: set.one.origin,
+        'content-type': 'application/json',
+      },
+      body: '{}',
+    })
+    expect(act.status).toBe(401)
+  })
+
+  it('is out once the link is revoked, expires, or shares are turned off', async () => {
+    const set = await setup()
+    const { token, id } = await made(set)
+    expect((await asReader(set.one, '/api/shared', token)).status).toBe(200)
+    set.standing.enabled = false
+    expect((await asReader(set.one, '/api/shared', token)).status).toBe(404)
+    set.standing.enabled = true
+    set.clock.now += 7 * DAY
+    expect((await asReader(set.one, '/api/shared', token)).status).toBe(404)
+    set.clock.now -= 7 * DAY
+    await asOwner(set.one, { press: 'revoke', id })
+    expect((await asReader(set.one, '/api/shared', token)).status).toBe(404)
+  })
+
+  it('without a token, or with one nobody made, meets the 404 of nothing', async () => {
+    const set = await setup()
+    await made(set)
+    expect((await asReader(set.one, '/api/shared', null)).status).toBe(404)
+    expect((await asReader(set.one, '/api/shared', 'x'.repeat(32))).status).toBe(404)
+  })
+
+  it('gets the page with no session, and nothing of the work in it', async () => {
+    const set = await setup()
+    const page = await ask(set.one, '/s')
+    expect(page.status).toBe(200)
+    expect(page.text).toContain('share.js')
+    expect(page.text).not.toContain('fix-login')
+  })
+})
+
+describe('a reader’s comment', () => {
+  it('waits for the person, and reaches an agent only by their press', async () => {
+    const set = await setup()
+    const { token, id } = await made(set)
+    const sent = await comment(set.one, token, { name: 'Ana', passage: 'step', words: 'Why?' })
+    expect(sent.status, sent.text).toBe(200)
+    expect(set.store.byId(id)?.waiting.map((one) => one.words)).toEqual(['Why?'])
+    expect(set.sent).toEqual([])
+    expect(set.one.told.some((line) => line.type === 'web_did' && line.task === TASK)).toBe(true)
+    const upTo = set.store.byId(id)?.waiting[0]?.id ?? ''
+    const after = await asOwner(set.one, { press: 'send', id, upTo })
+    expect(after.cannot).toBeNull()
+    expect(set.sent.map((one) => one.comments.map((c) => c.words))).toEqual([['Why?']])
+    expect(set.store.byId(id)?.waiting).toEqual([])
+    // Again, for the same comments: already gone.
+    expect((await asOwner(set.one, { press: 'dismiss', id, upTo })).cannot).toContain('already')
+  })
+
+  it('is dismissed up to what the person was shown, and a later one stays', async () => {
+    const set = await setup()
+    const { token, id } = await made(set)
+    await comment(set.one, token, { words: 'one' })
+    const upTo = set.store.byId(id)?.waiting[0]?.id ?? ''
+    await comment(set.one, token, { words: 'two' })
+    await asOwner(set.one, { press: 'dismiss', id, upTo })
+    expect(set.store.byId(id)?.waiting.map((one) => one.words)).toEqual(['two'])
+    expect(set.sent).toEqual([])
+  })
+
+  it('is refused on a read-only link, across sites, without an Origin, or as a form', async () => {
+    const set = await setup()
+    const { token, id } = await made(set)
+    expect(
+      (await comment(set.one, token, { words: 'x' }, { 'sec-fetch-site': 'cross-site' })).status,
+    ).toBe(403)
+    expect(
+      (await comment(set.one, token, { words: 'x' }, { origin: 'http://evil.example' })).status,
+    ).toBe(403)
+    expect(
+      (await comment(set.one, token, { words: 'x' }, { 'content-type': 'text/plain' })).status,
+    ).toBe(403)
+    expect((await comment(set.one, token, { words: '' })).status).toBe(400)
+    await asOwner(set.one, { press: 'set', id, comments: false })
+    const locked = await comment(set.one, token, { words: 'x' })
+    expect(locked.status).toBe(403)
+    expect(set.store.byId(id)?.waiting).toEqual([])
+    // Still read.
+    expect((await asReader(set.one, '/api/shared', token)).status).toBe(200)
+  })
+})
+
+describe('the reader’s door in the guard', () => {
+  const route = (method: string, path: string) => {
+    const found = routeFor(method, path, SHARED)
+    if (found === null) throw new Error(path)
+    return found.route
+  }
+  const asking = (over: Partial<Asking> = {}): Asking => ({
+    method: 'GET',
+    path: '/api/shared',
+    host: '127.0.0.1:4100',
+    origin: null,
+    site: 'same-origin',
+    contentType: null,
+    token: null,
+    cookie: null,
+    tls: false,
+    from: '127.0.0.1',
+    listener: 'loopback',
+    ...over,
+  })
+  const guarding = (share: Guarding['share']): Guarding => ({
+    surface: BASE,
+    bound: ['127.0.0.1:4100'],
+    session: null,
+    now: 0,
+    share,
+  })
+
+  it('names one share and no device', () => {
+    const verdict = allowed(
+      asking(),
+      route('GET', '/api/shared'),
+      guarding({ id: 'a', comments: true }),
+    )
+    expect(verdict).toMatchObject({ ok: true, device: '', share: 'a' })
+  })
+
+  it('lets nothing through for a token that opens nothing, or a rebinding host', () => {
+    expect(allowed(asking(), route('GET', '/api/shared'), guarding(null))).toMatchObject({
+      ok: false,
+      refusal: { error: 'no_such' },
+    })
+    const rebinding = asking({ host: 'evil.example' })
+    expect(
+      allowed(rebinding, route('GET', '/api/shared'), guarding({ id: 'a', comments: true })).ok,
+    ).toBe(false)
+  })
+
+  it('asks a comment for its Origin and JSON, and every request where the browser says it is from', () => {
+    const share = guarding({ id: 'a', comments: true })
+    const comment = route('POST', '/api/shared/comment')
+    const post = (over: Partial<Asking>) =>
+      allowed(asking({ method: 'POST', path: '/api/shared/comment', ...over }), comment, share)
+    expect(post({ contentType: 'application/json' })).toMatchObject({
+      ok: false,
+      refusal: { error: 'bad_origin' },
+    })
+    expect(post({ origin: 'http://127.0.0.1:4100', contentType: 'text/plain' }).ok).toBe(false)
+    expect(post({ origin: 'http://127.0.0.1:9999', contentType: 'application/json' }).ok).toBe(
+      false,
+    )
+    expect(allowed(asking({ site: 'same-site' }), route('GET', '/api/shared'), share).ok).toBe(
+      false,
+    )
+  })
+
+  it('locks the comment on a read-only share', () => {
+    const post = asking({
+      method: 'POST',
+      path: '/api/shared/comment',
+      origin: 'http://127.0.0.1:4100',
+      contentType: 'application/json',
+    })
+    expect(
+      allowed(post, route('POST', '/api/shared/comment'), guarding({ id: 'a', comments: false })),
+    ).toMatchObject({ ok: false, refusal: { error: 'locked' } })
+    expect(
+      allowed(post, route('POST', '/api/shared/comment'), guarding({ id: 'a', comments: true })).ok,
+    ).toBe(true)
+  })
+})
+
+describe('what is refused past the door', () => {
+  it('reads no document from a link that shares only a change', async () => {
+    const set = await setup()
+    const { token } = await made(set, { document: null })
+    expect((await asReader(set.one, '/api/shared/document', token)).status).toBe(404)
+    expect((await asReader(set.one, '/api/shared/changes?from=x', token)).status).toBe(400)
+    expect((await asReader(set.one, '/api/shared/diff', token)).status).toBe(400)
+    expect((await asReader(set.one, '/api/shared/document?from=x', token)).status).toBe(400)
+  })
+
+  it('answers a route name it was never given with nothing', async () => {
+    const set = await setup()
+    const { id } = await made(set)
+    const share = set.store.byId(id)
+    if (share === null) throw new Error('no share')
+    const said = await carryShared('shared everything', {
+      share,
+      store: set.store,
+      documents,
+      trees,
+      query: new URLSearchParams(),
+      req: undefined as never,
+      commented: () => {},
+    })
+    expect(said).toMatchObject({ refusal: { error: 'no_such' } })
+  })
+
+  it('says a link was not made where there are as many as there may be', async () => {
+    const set = await setup()
+    const sharing: WebSharing = {
+      store: set.store,
+      standing: () => set.standing,
+      shareable: async () => null,
+      send: async () => null,
+    }
+    const full = { made: false as const, why: 'full' as const }
+    set.store.make = async () => full
+    const answer = await sharesAnswer(
+      { press: 'make', project: 'app', task: TASK, document: 'plan.md', changes: false },
+      '',
+      sharing,
+      '',
+    )
+    expect(answer.made).toBeNull()
+    expect(answer.cannot).toContain('live links already')
+    expect(
+      (await sharesAnswer({ press: 'set', id: 'f'.repeat(16), comments: true }, '', sharing, ''))
+        .cannot,
+    ).toContain('expired')
+  })
+
+  it('is the 404 of a path nobody wired where shares are not handed over', async () => {
+    const one = await start()
+    const phone = await pair(one)
+    const answer = await ask(one, '/api/shares', {
+      method: 'POST',
+      headers: {
+        origin: one.origin,
+        cookie: phone.cookie,
+        'content-type': 'application/json',
+        [CSRF_HEADER]: phone.csrf,
+      },
+      body: '{}',
+    })
+    expect(answer.status).toBe(404)
+    expect(
+      (await ask(one, '/api/shared', { headers: { [SHARE_HEADER]: 'a'.repeat(32) } })).status,
+    ).toBe(404)
+  })
+})

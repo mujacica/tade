@@ -7,6 +7,7 @@ import {
 } from '@tade/core'
 import { SAYINGS } from './asked.ts'
 import { PUSHINGS } from './pushed.ts'
+import { SHARED } from './shared.ts'
 import type { Scope, Surface } from './surface.ts'
 import { VERBS } from './verbs.ts'
 
@@ -147,10 +148,32 @@ export interface Route {
   /** Whether its document may ask for the microphone: the Desk's alone, for a spoken message. */
   hears?: true
   /**
+   * Whether it is an address (`@tade/core`'s `addresses.ts`): a task, a
+   * document, an Inbox item or a finding, answered by leading the browser to
+   * the Desk's own place for it (`addresses.ts` here). Public and the same for
+   * everybody: the answer is made out of the path alone, reads nothing, and
+   * the Desk it leads to asks its routes for everything it draws.
+   */
+  leads?: true
+  /**
+   * Whether it is an agent's dev server, carried (`previews.ts`): every method
+   * and a WebSocket, to a port that agent's lanes listen on, for the person's
+   * own device alone. Not a mutation in the guard's sense — a dev server's
+   * form posts are its own — but asked what acting is (`needs`), and its
+   * `Sec-Fetch-Site` is this origin's or a typed address's, never another's.
+   */
+  previews?: true
+  /**
    * The document this path is answered with, a file under `assets/`: the Desk's
    * or pairing's. Public and the same bytes for everybody.
    */
   page?: string
+  /**
+   * Whether it is a reader's (`shared.ts`): answered with no session, for the
+   * one live share whose token its request carries (`SHARE_HEADER`), and for
+   * nothing else — the guard's `reading` layer.
+   */
+  shares?: true
 }
 
 /** A path answered with a document: one `GET`, public, carrying no data. */
@@ -162,6 +185,18 @@ function pageAt(path: string, name: string, page: string): Route {
 const deskAt = (path: string, name: string): Route => ({
   ...pageAt(path, name, 'next/index.html'),
   hears: true,
+})
+
+/** An address, led to the Desk: one `GET`, public, owning what is under it, carrying no data. */
+const addressAt = (path: string, name: string): Route => ({
+  method: 'GET',
+  path,
+  name,
+  needs: 'read',
+  mutates: false,
+  public: true,
+  under: true,
+  leads: true,
 })
 
 export const ROUTES: readonly Route[] = [
@@ -183,6 +218,16 @@ export const ROUTES: readonly Route[] = [
   // Where the full view was, as its links and bookmarks were written: `/draw/?agent=…`.
   deskAt('/draw', 'full view before'),
   deskAt('/draw/', 'full view, its own address'),
+  // **An address for everything**: `/t/<project>/<task>`, `/d/<project>/<task>/<name>`,
+  // `/i/<inbox key>` and `/f/<finding key>`, each led to the Desk's own place
+  // for it. They own what is under them, as the files do, because an Inbox key,
+  // a finding key and a document under a folder each hold `/` once decoded; what
+  // the rest is is read by `addressedBy`, which names nothing for a path that
+  // is not one, and nothing is looked up by it here.
+  addressAt('/t', 'task address'),
+  addressAt('/d', 'document address'),
+  addressAt('/i', 'inbox address'),
+  addressAt('/f', 'finding address'),
   // The service worker, at the root because that is what decides its scope: a
   // worker is only allowed to control paths under the folder it was served
   // from, so one served out of `/assets/` could never answer for `/`. Public
@@ -254,6 +299,10 @@ export const ROUTES: readonly Route[] = [
   // devices. Nothing is held and nothing about the work changes.
   { method: 'GET', path: '/api/chat/find', name: 'chat find', needs: 'read', mutates: false },
   { method: 'GET', path: '/api/chat/page', name: 'chat page', needs: 'read', mutates: false },
+  // **What agents said, found across every agent's conversation** (`said-find.ts`): out of the
+  // index of what was said, cleaned before it was kept, never what a tool printed. Nothing about
+  // the work changes.
+  { method: 'GET', path: '/api/said', name: 'said find', needs: 'read', mutates: false },
   // **One agent, read while somebody is looking at it.** A `GET`, like every
   // other read, and it changes nothing about the work: what asking does is
   // tell the window that a device is still looking, which is what keeps it
@@ -581,6 +630,17 @@ export const MACHINE: readonly Route[] = [
     mutates: true,
     here: true,
   },
+  // Shares (`shared.ts`): a look, a link made, made read-only, revoked, and a
+  // reader's comments sent to the task's agent or put away. Who may read this
+  // machine's work from outside is the machine's own, like who may pair.
+  {
+    method: 'POST',
+    path: '/api/shares',
+    name: 'shares',
+    needs: 'read',
+    mutates: true,
+    here: true,
+  },
 ]
 
 /**
@@ -667,15 +727,24 @@ export const SHELL: readonly Route[] = [
 ]
 
 /**
- * The table this listener answers from, which is a fact about the config.
- *
- * Built once, when the server is made, which is why turning any of the
- * capabilities **on** waits for a restart and turning one **off** does not:
- * the table is the strongest half of each gate and the live re-read
- * (`WebActing.unlocked`, `WebAsking.unlocked`) is the half that can only
- * ever take authority away. Asymmetric in the safe
- * direction, and each setting's own words say so.
+ * An agent's dev server, opened (`previews.ts`): `/p/<project>/<task>/<port>/…`
+ * sends a browser on to that preview's own origin with a one-time grant
+ * (`preview-origins.ts`), and serves nothing of the dev server's itself. Built
+ * only where acting is on, since a dev server takes posts as well as giving
+ * pages, and asked what acting asks (`steer`); never public, so no link, code or
+ * share opens one. Matched by `previewRouteFor` (`previews.ts`) rather than
+ * `routeFor`, whatever the method, so one nobody opens a page with is a `404`.
  */
+export const PREVIEW: Route = {
+  method: 'GET',
+  path: '/p',
+  name: 'preview',
+  needs: 'steer',
+  mutates: false,
+  under: true,
+  previews: true,
+}
+
 /**
  * **A Tade Server's own login, and nobody else's** (`linked-door.ts`): the one
  * door that sets the cookie carrying its tade/1 session, minted from a fresh
@@ -698,13 +767,30 @@ export const LINKED: readonly Route[] = [
   { method: 'POST', path: '/api/session/end', name: 'linked end', needs: 'read', mutates: true },
 ]
 
-export function routesFor(surface: Surface, linked = false): readonly Route[] {
+/**
+ * The table this listener answers from, which is a fact about the config.
+ *
+ * Built once, when the server is made, which is why turning any of the
+ * capabilities **on** waits for a restart and turning one **off** does not:
+ * the table is the strongest half of each gate and the live re-read
+ * (`WebActing.unlocked`, `WebAsking.unlocked`) is the half that can only
+ * ever take authority away. Asymmetric in the safe
+ * direction, and each setting's own words say so.
+ */
+export function routesFor(
+  surface: Surface,
+  doors: { readonly sharing?: boolean; readonly linked?: boolean } = {},
+): readonly Route[] {
+  const linked = doors.linked === true
   return [
     // **A server's Away has one way in, the server's own login**: no pairing
     // page and no pairing route, so no code minted anywhere opens it.
     ...(linked ? ROUTES.filter((one) => one.name !== 'pair' && one.name !== 'pair page') : ROUTES),
     ...(linked ? LINKED : []),
-    ...(surface.acting ? [...ACTS, ...SHELL] : []),
+    // A reader's door is built only where shares are on (`shares.enabled`), and
+    // read again at every request (`WebSharing.standing`): off is now.
+    ...(doors.sharing === true ? SHARED : []),
+    ...(surface.acting ? [...ACTS, ...SHELL, PREVIEW] : []),
     ...(surface.talking ? ASKS : []),
     ...(surface.pushing ? PUSHES : []),
     ...MACHINE,

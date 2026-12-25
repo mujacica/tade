@@ -239,6 +239,9 @@ importers:
       '@tade/input':
         specifier: workspace:*
         version: link:../input
+      '@tade/journal-index-core':
+        specifier: workspace:*
+        version: link:../journal-index/core
       '@tade/status':
         specifier: workspace:*
         version: link:../status
@@ -285,6 +288,9 @@ importers:
       '@tade/extension-sentry':
         specifier: workspace:*
         version: link:../extensions/sentry
+      '@tade/journal-index-scripted':
+        specifier: workspace:*
+        version: link:../journal-index/scripted
       '@tade/mcp-core':
         specifier: workspace:*
         version: link:../mcp/core
@@ -370,6 +376,9 @@ importers:
       '@tade/harnesses-durable':
         specifier: workspace:*
         version: link:../harnesses/durable
+      '@tade/journal':
+        specifier: workspace:*
+        version: link:../journal
       '@tade/judges-core':
         specifier: workspace:*
         version: link:../judges/core

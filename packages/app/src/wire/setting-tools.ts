@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import {
   accountToAdd,
   CREDENTIAL_BECAUSE,
+  changeReach,
   credentialAt,
   type DeclaredReaches,
   LINES_LOOKED_BACK,
@@ -177,7 +178,8 @@ export async function askedSetting(
   // held to the same reach and words (`rowToAdd`, `accountToAdd`).
   const setting =
     rowOf(page, path) ?? rowToAdd(wire.opts.config, path) ?? accountToAdd(wire.opts.config, path)
-  const { reach, because } = settingReach(path, reachesOf(wire))
+  // A change, not a path: narrowing a share is `asked`, widening one never (`changeReach`).
+  const { reach, because } = changeReach(path, setting?.value ?? '', req.value, reachesOf(wire))
   if (reach === 'never') {
     if (credentialAt(path)) {
       throw new Error(

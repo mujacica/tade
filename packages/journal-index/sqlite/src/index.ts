@@ -384,3 +384,5 @@ class SqliteIndex implements JournalIndex {
     })
   }
 }
+
+export { ftsQuery, openSqliteSaidIndex, type SqliteSaidOptions } from './said.ts'

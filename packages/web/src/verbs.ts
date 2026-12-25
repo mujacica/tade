@@ -1,6 +1,7 @@
 import { LABEL, LABELS_MOST, TaskId, TaskSize, THINKING_LEVELS } from '@tade/core'
 import { z } from 'zod'
 import {
+  ANNOTATE_MOST,
   BOUNDS,
   DECISIONS,
   type From,
@@ -10,6 +11,7 @@ import {
   QUEUE_ASKS,
   type QueueAsk,
   RAISE_USD,
+  REVIEW_MOST,
   type WebActing,
 } from './acting.ts'
 import type { Scope } from './surface.ts'
@@ -112,6 +114,62 @@ const SteerBody = z.strictObject({
   said: authored(BOUNDS.said),
   now: z.boolean().optional(),
 })
+
+/**
+ * One comment on a line of a change: the file as git names it inside the
+ * task's tree (`TreePath` — read for its hunk at the act, never written), the
+ * line and its side, the commit it was on or nothing, and the words. No hunk
+ * and no line of source: the window reads git's again.
+ */
+const ReviewLineBody = z.strictObject({
+  path: TreePath,
+  line: z.int().positive().max(9_999_999),
+  side: z.enum(['new', 'old']),
+  commit: z.union([z.literal(''), z.string().regex(/^[0-9a-f]{7,40}$/)]),
+  words: authored(BOUNDS.said),
+})
+
+const ReviewBody = z
+  .strictObject({ ...Every, comments: z.array(ReviewLineBody).min(1).max(REVIEW_MOST) })
+  .refine((body) => body.comments.reduce((all, one) => all + one.words.length, 0) <= BOUNDS.review)
+  // One comment a line, as the window keeps them (`withComment`): two on one are one changed.
+  .refine(
+    (body) =>
+      new Set(
+        body.comments.map((one) => JSON.stringify([one.path, one.line, one.side, one.commit])),
+      ).size === body.comments.length,
+  )
+
+/**
+ * One comment on a passage of a document: what was selected, as the page drew
+ * it, and the words. Nothing in it is a path or a line of a file: the document
+ * is named once, beside them, and only compared with what the journal says.
+ */
+const PassageBody = z.strictObject({
+  // No control character but a tab and a line's end, as a comment on a review:
+  // a selection has none, and none can be seen on a screen.
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: they are what is refused.
+  passage: authored(BOUNDS.said).refine((text) => !/[\0-\x08\x0b-\x1f\x7f]/.test(text)),
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: they are what is refused.
+  words: authored(BOUNDS.said).refine((text) => !/[\0-\x08\x0b-\x1f\x7f]/.test(text)),
+})
+
+const AnnotateBody = z
+  .strictObject({
+    ...Every,
+    /** Compared with the documents the journal says this task wrote, and never opened by it. */
+    name: z.string().min(1).max(300),
+    /** The writing the page showed (`DocumentIn.at`), compared at the act. */
+    written: z.int().nonnegative(),
+    passages: z.array(PassageBody).min(1).max(REVIEW_MOST),
+  })
+  .refine(
+    (body) =>
+      body.passages.reduce((all, one) => all + one.passage.length + one.words.length, 0) <=
+      ANNOTATE_MOST,
+  )
+  // One comment a passage, as the page keeps them: two on one are one changed.
+  .refine((body) => new Set(body.passages.map((one) => one.passage)).size === body.passages.length)
 
 const QueueBody = z
   .strictObject({ ...Every, change: z.enum(QUEUE_ASKS), size: TaskSize.optional() })
@@ -305,6 +363,15 @@ const SaveBody = z
   .refine((body) => body.task === '' || projectOf(body.task) === body.project)
   .refine((body) => /^[0-9a-f]{40}$/.test(body.was))
 
+/**
+ * What a body carrying every comment on a change may come to on the wire: each
+ * path as long as one may be, every word of them escaped, and the rest.
+ */
+export const REVIEW_BODY_MOST = REVIEW_MOST * 2_000 * 2 + BOUNDS.review * 6 + 16 * 1024
+
+/** What a body carrying every comment on a document's passages may come to: all of it escaped, and the rest. */
+export const ANNOTATE_BODY_MOST = ANNOTATE_MOST * 6 + 16 * 1024
+
 /** What a body carrying all of a file may come to on the wire: every byte escaped, and the rest. */
 export const SAVE_BODY_MOST = SOURCE_MOST * 6 + 16 * 1024
 
@@ -494,6 +561,84 @@ export const STEER: Verb = {
           ),
       },
     }
+  },
+}
+
+/**
+ * Every comment written on the lines of a task's change, sent to its agent as
+ * one message: the Desk's Send all.
+ *
+ * `steer`, and refused wherever `steer` is: it is a message into a
+ * conversation that is already running, and never one that starts work. What
+ * it carries is **where** each comment is and the person's words — no hunk and
+ * no source. The window reads git's answer for each file again at the act and
+ * says it with `@tade/app`'s `comments.ts`, the very words its own Send uses,
+ * so a hunk an agent is shown as its own work is git's and never a device's.
+ *
+ * The comments are the payload, as JSON so no words can read as another field;
+ * the journal says how many, and never what.
+ */
+export const REVIEW: Verb = {
+  name: 'review',
+  needs: 'steer',
+  about: 'send the comments written on the lines of a task’s change to its agent, as one message',
+  on: 'task',
+  most: REVIEW_BODY_MOST,
+  read(body) {
+    const got = ReviewBody.safeParse(body)
+    if (!got.success) return { ok: false }
+    const { task, was, comments } = got.data
+    const lines = comments.map(({ path, line, side, commit, words }) => ({
+      path,
+      line,
+      side,
+      commit,
+      words,
+    }))
+    const count = `${lines.length} comment${lines.length === 1 ? '' : 's'}`
+    return onTaskOf(
+      'review',
+      got.data,
+      `comments=${JSON.stringify(lines.map((one) => [one.path, one.line, one.side, one.commit, one.words]))}`,
+      `sent its agent ${count} on its change`,
+      (acting, from) => acting.review({ task, was, comments: lines }, from),
+    )
+  },
+}
+
+/**
+ * Every comment written on the passages of a document, sent to the task that
+ * wrote it as one message: the document pane's Send all.
+ *
+ * `steer`, and refused wherever `steer` is, as `review` is: a message into a
+ * conversation already running, never one that starts work. What it carries
+ * is the document's name, the writing the page showed, and each passage as the
+ * person selected it with their words: the window finds the document in the
+ * journal again, refuses one written since, and says all of it with
+ * `@tade/app`'s `comments.ts` (`forDocument`), the window's own Send's words.
+ *
+ * The comments are the payload, as JSON so no words can read as another field.
+ */
+export const ANNOTATE: Verb = {
+  name: 'annotate',
+  needs: 'steer',
+  about:
+    'send the comments written on the passages of a document to the task that wrote it, as one message',
+  on: 'task',
+  most: ANNOTATE_BODY_MOST,
+  read(body) {
+    const got = AnnotateBody.safeParse(body)
+    if (!got.success) return { ok: false }
+    const { task, was, name, written } = got.data
+    const passages = got.data.passages.map(({ passage, words }) => ({ passage, words }))
+    const count = `${passages.length} comment${passages.length === 1 ? '' : 's'}`
+    return onTaskOf(
+      'annotate',
+      got.data,
+      `name=${name}\nwritten=${written}\npassages=${JSON.stringify(passages.map((one) => [one.passage, one.words]))}`,
+      `sent its agent ${count} on its document`,
+      (acting, from) => acting.annotate({ task, was, name, written, passages }, from),
+    )
   },
 }
 
@@ -1199,7 +1344,7 @@ export const SAVE: Verb = {
 /**
  * The verbs there are, and the whole of what a paired device may ever do.
  *
- * Twenty-two, and the order is the order they arrived in rather than a ranking:
+ * The order is the order they arrived in rather than a ranking:
  * park went first because it was the smallest act that proved the path, the
  * next four are the scope matrix filled in, then an agent stopped and a
  * project closed, the next five are the rest of the window's own agent
@@ -1209,28 +1354,40 @@ export const SAVE: Verb = {
  * and a schedule paused, then what is decided of a document, and the last four
  * are how work is finished: its checks run, a red one overruled for a reason that
  * is written down, a review merged where the merge setting allows it, and a
- * comment written on one. What they have in common is
+ * comment written on one; then a file saved, and the comments on a change's
+ * lines sent to its agent (`review`), and the comments on a document's
+ * passages to the task that wrote it (`annotate`). What they have in common is
  * the shape the first one established — a target, the state it expects, and a
  * method on `WebActing` — and what they have in common is also the limit:
- * **none of them takes a command, a credential or a setting**, one alone takes
- * a path — `save`, a file inside a project's tree, all of whose bytes the page
- * was shown and whose blob is its `was` — and
+ * **none of them takes a command, a credential or a setting**, two take a
+ * path — `save`, a file inside a project's tree, all of whose bytes the page
+ * was shown and whose blob is its `was`, and `review`, the files inside a
+ * task's tree its comments are on, which are read for git's hunk and never
+ * written — and
  * none starts an agent on words a device sent: `add` makes queued work of them,
  * which the queue's own rule starts. A model or an account is a *name* out of
  * what the machine itself offered, asked again at the act. There is no push and no
  * grant, because there is no method here one could be called through. What a
  * check runs is what the project says, and none of it is in a body.
  *
- * One in the matrix is deliberately not here, for a reason that is not
- * "nobody got to it":
- *
- * - **a diff, a review's text, a lane's output.** Each ships source or an
- *   agent's bytes to a phone and to a browser cache; that is a *reading*
- *   with its own threat model (`fields.ts`'s `NEVER_A_FIELD`), not a verb:
- *   a file is written from away only as all of it, by `save`. What a person
- *   says to an agent goes through `steer` or through Tade, and the keys they
- *   type into an agent's own screen go the way a terminal's do: the shells'
- *   route (`shells.ts`), never a verb.
+ * **A diff is a reading and stays one; what a person says about its lines is
+ * a verb.** A diff, a review's text and a lane's output each ship source or an
+ * agent's bytes to a phone and to a browser cache, so each is a *reading* with
+ * its own threat model (`fields.ts`'s `NEVER_A_FIELD`): a task's change is
+ * `trees.ts`'s `changes` and `diff`, asked when its screen is opened, sent
+ * `no-store`, kept by no service worker, and never a row's field; a lane's is
+ * `screen.ts`. This used to be argued as the reason there was no verb for
+ * comments on a diff, and the page sent them as one `steer` it had written
+ * itself — words about a hunk with no hunk, formatted by a page instead of by
+ * the rule the window's own Send follows. The argument never covered that:
+ * what crosses *to* the machine is where each comment is and the person's
+ * words, which is no source at all. So `review` carries exactly that, and the
+ * window reads git's hunk again at the act and says all of it with
+ * `comments.ts` as one message, the hunk as git's drawing and the words as
+ * theirs. A file is still written from away only as all of it, by `save`. What
+ * a person says to an agent goes through `steer`, `review` or Tade, and the
+ * keys they type into an agent's own screen go the way a terminal's do: the
+ * shells' route (`shells.ts`), never a verb.
  *
  * **Stopping an agent used to be another**, because it was not a hold and
  * not undoable by the same verb. It is here now beside `start`, which
@@ -1264,6 +1421,8 @@ export const VERBS: readonly Verb[] = [
   MERGE,
   COMMENT,
   SAVE,
+  REVIEW,
+  ANNOTATE,
   ...MACHINE_VERBS,
   ...PRESS_VERBS,
 ]

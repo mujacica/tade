@@ -3,13 +3,19 @@ import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   type AgentOut,
+  carrySharedThere,
   chatRev,
   type From,
   hidePathsIn,
+  type SharedThereAsk,
   type Snapshot,
+  sharesPut,
   type Told,
   type WebActing,
   type WebAsking,
+  type WebDocuments,
+  type WebSharing,
+  type WebTrees,
   type WebWorkFinding,
 } from '@tade/web'
 import { readHere } from '@tade/web/reads'
@@ -50,6 +56,15 @@ import type { PlaceOffer } from '../servers.ts'
 // work half a paired phone's page asks (`workHalf`), cleaned by `workOut` on
 // the thread that reads records, and cut to a frame. So the server's desk
 // draws an agent of this machine with the work view this machine's Desk draws.
+//
+// **What this machine shares is kept on the server too** (`shares`, the server
+// half of shares): its live shares put up whole (`sharesPut`) on every link
+// and whenever one moves, so a link made while linked opens at the server's
+// address. A reader there — a link's, or a person it was handed to — is
+// answered by **this machine's own reader's door, for that share alone**
+// (`carrySharedThere`): the share looked up here by its id, live and with
+// shares on, and never the server's copy believed. A comment is kept here and
+// waits in this machine's Inbox, as one left at its own door does.
 
 /** How long a relayed read is waited on here: inside the server's own `READ_MS`. */
 export const READ_HERE_MS = 12_000
@@ -101,6 +116,15 @@ export interface PlaceDeps {
   work?: () => WebWorkFinding | undefined
   /** How long a read may take before nobody waits for it: a server's own wait, less the trip. */
   readMs?: number
+  /**
+   * This machine's shares and the halves its reader's door reads them with,
+   * where it keeps any (`Away`'s): read when asked, never kept.
+   */
+  sharing?: () => {
+    sharing: WebSharing
+    documents: WebDocuments | undefined
+    trees: WebTrees | undefined
+  } | null
   /** One line in the journal, said in the strip if it would not go in (`toldTo`). */
   log: (told: Told) => Promise<void>
   /** This window's lifetime, which each receipt is stamped with. */
@@ -188,6 +212,53 @@ export function placeOfferFor(deps: PlaceDeps): PlaceOffer {
         return { body: null, refused: 'this machine could not read that agent’s work just now' }
       }
     },
+    ...(deps.sharing === undefined
+      ? {}
+      : {
+          shares: () => {
+            const held = deps.sharing?.() ?? null
+            return held === null ? [] : sharesPut(held.sharing)
+          },
+          onShares: (moved: () => void) =>
+            deps.sharing?.()?.sharing.store.onChange(moved) ?? (() => {}),
+          share: async (server: string, ask: SharedThereAsk, by: string) => {
+            const held = deps.sharing?.() ?? null
+            if (held === null) return { body: null, refused: 'no_such' }
+            try {
+              return await carrySharedThere(
+                ask,
+                {
+                  store: held.sharing.store,
+                  documents: held.documents,
+                  trees: held.trees,
+                  enabled: held.sharing.standing().enabled,
+                  // Kept, and said in the journal as one left at this machine's own door is.
+                  commented: (one) =>
+                    void deps.log({
+                      type: 'web_did',
+                      task: one.what.task,
+                      detail: {
+                        device: by,
+                        tool: 'shared comment',
+                        state: 'kept',
+                        share: one.id,
+                        via: server,
+                      },
+                    }),
+                },
+                READ_HERE_MOST,
+              )
+            } catch (error) {
+              void deps.log({
+                type: 'warning',
+                detail: {
+                  message: `a reader ${server} relayed could not be answered: ${String(error)}`,
+                },
+              })
+              return { body: null, refused: 'this machine could not read that just now' }
+            }
+          },
+        }),
     tell: async (server, text, key, by) => {
       const device = relayedId(server, by)
       const said = `said ${text.length} characters to Tade`

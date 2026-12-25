@@ -1,0 +1,125 @@
+import { type Config, type ShareWhat, shareTitle, type TadeEvent } from '@tade/core'
+import { ShareStore, sharesAnswer, type WebSharing } from '@tade/web'
+import type { Steering } from '../away.ts'
+import { forGuests } from '../comments.ts'
+import type { SharesShown } from '../panels/context.ts'
+import { documentName, documentsHeld } from './web-documents.ts'
+
+// The window's end of shares (`@tade/web`'s `shared.ts`): what is set now,
+// whether a task or its document may be shared, and a reader's comments sent
+// to the task's agent once the person pressed Send to agent.
+//
+// **One store, the window's** (`ShareStore`, `<home>/shares.jsonl`): the away
+// view's reader's door reads it, the Desk's and the window's presses write it,
+// and a line written tells whoever draws the Inbox and the Shares list
+// (`onChange`), so nothing is read again on a timer.
+//
+// **A reader's words reach an agent only by the person's press**, said by
+// `comments.ts`'s `forGuests` — quoted, every word, as material — through
+// `steer`'s door: an agent running on the task whose harness can take a
+// message, or nothing goes and the comments stay in the Inbox.
+
+export interface SharesDeps {
+  home: string
+  config: () => Config
+  /** The journal as the window holds it; null before it has read one. */
+  events: () => readonly TadeEvent[] | null
+  /** Whether this window has the task among its rows now. */
+  known: (task: string) => boolean
+  steering: (task: string) => Steering
+  steer: (task: string, message: string) => Promise<void>
+  /** Where a new link opens while a linked Tade Server keeps the shares (`shareAtOf`); null for none. */
+  at?: () => string | null
+  now?: () => number
+  warn?: (message: string) => void
+}
+
+export function shareStoreFor(deps: Pick<SharesDeps, 'home' | 'now' | 'warn'>): ShareStore {
+  return new ShareStore({
+    home: deps.home,
+    ...(deps.now === undefined ? {} : { now: deps.now }),
+    ...(deps.warn === undefined ? {} : { warn: deps.warn }),
+  })
+}
+
+export function sharingFor(store: ShareStore, deps: SharesDeps): WebSharing {
+  return {
+    store,
+    standing: () => {
+      const shares = deps.config().shares
+      return { enabled: shares.enabled, days: shares.days, comments: shares.comments }
+    },
+    shareable: async (what) => shareable(deps, what),
+    ...(deps.at === undefined ? {} : { at: deps.at }),
+    send: async (share, comments) => {
+      const how = deps.steering(share.what.task)
+      if (how.how === null) return `Nothing was sent: ${how.why}.`
+      try {
+        await deps.steer(share.what.task, forGuests(comments, shareTitle(share.what)))
+      } catch (err) {
+        return `Nothing was sent: ${err instanceof Error ? err.message : String(err)}`
+      }
+      return null
+    },
+  }
+}
+
+/** Why one task's document or change cannot be shared now, or null. */
+function shareable(deps: SharesDeps, what: ShareWhat): string | null {
+  if (!deps.known(what.task)) return `${what.task} is not one of this machine’s tasks now.`
+  if (what.document === null) return null
+  const events = deps.events()
+  if (events === null) return 'Tade has not read its documents yet: try again in a moment.'
+  const one = documentsHeld(events).findLast(
+    (doc) => doc.task === what.task && documentName(deps.home, doc) === what.document,
+  )
+  if (one === undefined) return `${what.task} has no document called ${what.document}.`
+  if (one.state !== 'written') return `${what.document} has no file to share.`
+  return null
+}
+
+/** The live links as Settings › Shares lists them (`sharesLines`). */
+export function sharesShown(sharing: WebSharing, now: number): SharesShown[] {
+  return sharing.store.live().map((one) => ({
+    id: one.id,
+    title: shareTitle(one.what),
+    daysLeft: Math.floor((one.until - now) / DAY_MS),
+    comments: one.comments,
+    waiting: one.waiting.length,
+  }))
+}
+
+/** A Revoke pressed in the window: why not, or null once it opens nothing. */
+export async function revokeShare(sharing: WebSharing, id: string): Promise<string | null> {
+  return (await sharesAnswer({ press: 'revoke', id }, '', sharing, '')).cannot
+}
+
+/**
+ * Share pressed in the window: a link made at the linked Tade Server that
+ * keeps this machine's shares, else at this machine's away view, and handed
+ * back with how long it lasts, or why there is none. `at` is where the away
+ * view answers — a reader needs somewhere to open it.
+ */
+export async function shareHere(
+  sharing: WebSharing,
+  what: { task: string; document: string | null; changes: boolean },
+  at: string | null,
+): Promise<{ link: string; said: string } | { cannot: string }> {
+  // A linked Tade Server that keeps the shares opens the link from anywhere; else the away view.
+  const there = sharing.at?.() ?? null
+  if (there === null && at === null) {
+    return {
+      cannot:
+        'A reader opens a link through the away view, which is off: turn it on in Settings › Away, or link a Tade Server, then Share again.',
+    }
+  }
+  const base = there ?? new URL(at as string).origin
+  const project = what.task.slice(0, what.task.indexOf('/'))
+  const done = await sharesAnswer({ press: 'make', project, ...what }, '', sharing, base)
+  if (done.made === null) return { cannot: done.cannot ?? 'No link was made.' }
+  const row = done.shares.find((one) => one.id === done.made?.id)
+  const how = row?.comments === false ? 'read only' : 'read and comment'
+  return { link: done.made.link, said: `${done.days} days, ${how}` }
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000

@@ -105,7 +105,11 @@ export function cardActsOf(ctx, row) {
   // A document question without options still gets Tade's Accept/Reject
   // buttons; docActs answers that question with the same press.
   const documentButtons = row.kind === 'doc' && question !== null && question.options.length === 0
-  if (row.kind === 'persona') {
+  if (row.kind === 'guest') {
+    // Send to agent, Dismiss: the machine's own press (`shares.js`).
+    for (const [at, word] of row.waiting.options.entries())
+      add(word, () => import('./shares.js').then((m) => m.guestPress(ctx, row, at)), !at)
+  } else if (row.kind === 'persona') {
     if (steers) {
       add('Use it', () => answerOn(ctx, 'persona', row, { decision: 'use' }), true)
       add('Leave', () => answerOn(ctx, 'persona', row, { decision: 'leave' }))

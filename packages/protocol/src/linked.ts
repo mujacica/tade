@@ -8,6 +8,7 @@ import {
   fitPlaceView,
   type PlaceHandler,
   type ReadAsk,
+  type ShareAsk,
   withoutLabels,
   withoutWaiting,
 } from './place.ts'
@@ -117,12 +118,14 @@ const PLACE_REPORT_MOST = 64 * 1024 - 512
  */
 function fittedPlace(place: PlaceHandler): PlaceHandler {
   if (!place.linked && !place.view) return place
-  const { tell, view, read } = place
+  const { tell, view, read, share } = place
   return {
     act: (verb, body, by, owner) => place.act(verb, body, by, owner),
     ...(tell ? { tell: (text: string, key: string, by: string) => tell(text, key, by) } : {}),
     // A read is cut to a frame where it is made (`@tade/web`'s `reads.ts`) and refused past one by the client.
     ...(read ? { read: (ask: ReadAsk, by: string) => read(ask, by) } : {}),
+    // A reader's read of a share is cut to a frame where it is made, and refused past one by the client.
+    ...(share ? { share: (ask: ShareAsk, by: string) => share(ask, by) } : {}),
     // A look answered here is cut to a frame, oldest turns and top rows first, and counted.
     ...(view
       ? {
@@ -144,6 +147,7 @@ function fittedPlace(place: PlaceHandler): PlaceHandler {
             fitPlaceReport(up.machines === true ? waits : withoutLabels(waits), PLACE_REPORT_MOST),
           )
         },
+        ...(up.shares === undefined ? {} : { shares: up.shares }),
         ...(up.tells === undefined ? {} : { tells: up.tells }),
         ...(up.machines === undefined ? {} : { machines: up.machines }),
       }),

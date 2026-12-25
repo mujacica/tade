@@ -226,6 +226,8 @@ async function menuFor(
       lane: running ? (lane?.id ?? `${task}/agent`) : null,
       state: pane?.state ?? 'unknown',
       finished: pane?.finished ?? (finished === null ? null : { by: '' }),
+      // Carried only by a local Tade's own listener (`previews` in `web.ts`).
+      servers: client.scope === null ? pane?.servers : undefined,
       capped: client.boxes,
     },
     wire.live?.changes(task).length ?? 0,

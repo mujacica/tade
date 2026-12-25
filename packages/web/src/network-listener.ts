@@ -3,6 +3,7 @@ import { createServer as createSecure } from 'node:https'
 import { Duplex } from 'node:stream'
 import type { NetworkTls } from './certificates.ts'
 import { HEADER_MS, peerIs } from './proxied.ts'
+import type { Upgrade } from './request.ts'
 import type { Listener, Network } from './surface.ts'
 
 // The home network's door (`surfaces.web.network`): **one port that answers
@@ -44,10 +45,21 @@ export function caUrlOf(at: string): string {
 }
 
 /** One server for the network port: https for the away view, http for the certificate. */
-export function networkServer(handle: Handle, tls: NetworkTls, network: Network): Server {
+export function networkServer(
+  handle: Handle,
+  tls: NetworkTls,
+  network: Network,
+  upgrade?: Upgrade,
+): Server {
   const secure = createSecure({ key: tls.key, cert: tls.cert }, (req, res) => {
     void handle(req, res, 'public')
   })
+  // A WebSocket is the https half's alone: plain http answers nothing of the away view's.
+  if (upgrade !== undefined) {
+    secure.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) =>
+      upgrade(req, socket, head, 'public'),
+    )
+  }
   secure.headersTimeout = 10_000
   secure.requestTimeout = 30_000
   const plain = createServer((req, res) => answerPlain(req, res, tls, network))

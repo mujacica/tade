@@ -1,6 +1,15 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { AgentOut, Snapshot, Told, WebActing, WebAsking } from '@tade/web'
+import {
+  type AgentOut,
+  ShareStore,
+  type Snapshot,
+  type Told,
+  type WebActing,
+  type WebAsking,
+  type WebDocuments,
+  type WebSharing,
+} from '@tade/web'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { placeOfferFor, relayedHome, relayedId } from '../../src/wire/web-place.ts'
@@ -148,6 +157,96 @@ describe('this machine as a place', () => {
     })
     // Its receipts are its own, beside the away view's, never in them.
     expect(await readFile(join(relayedHome(home), 'web-acts.jsonl'), 'utf8')).toContain('park')
+  })
+
+  it('puts its shares on its server and answers a reader there by its own door, for that share alone', async () => {
+    const home = tmp('tade-web-place-')
+    const told: Told[] = []
+    const store = new ShareStore({ home, now: () => 1_000 })
+    const made = await store.make({
+      what: { project: 'shop', task: 'shop/a', document: 'plan.md', changes: false },
+      comments: true,
+      days: 7,
+      by: 'you',
+    })
+    if (!made.made) throw new Error('no share')
+    const sharing: WebSharing = {
+      store,
+      standing: () => ({ enabled: true, days: 7, comments: true }),
+      shareable: async () => null,
+      send: async () => null,
+    }
+    const documents = {
+      list: async () => ({ documents: [], all: 0, waiting: 0, from: 0, why: null }),
+      piece: async () => ({
+        row: null,
+        words: '# Plan',
+        from: 0,
+        next: null,
+        bytes: 6,
+        file: 'f',
+        why: null,
+      }),
+      picture: async () => ({ type: '', data: '', why: 'none' }),
+    } as unknown as WebDocuments
+    const offer = placeOfferFor({
+      home,
+      name: () => 'laptop',
+      own: () => null,
+      acting: () => acting([]),
+      asking: () => {
+        throw new Error('nothing was said')
+      },
+      agent: () => {
+        throw new Error('nothing was looked at')
+      },
+      sharing: () => ({ sharing, documents, trees: undefined }),
+      log: async (line) => {
+        told.push(line)
+      },
+      epoch: 'e1',
+      now: () => 1_000,
+    })
+    expect(offer.shares?.().map((one) => one.id)).toEqual([made.share.id])
+    let moved = 0
+    const stop = offer.onShares?.(() => moved++)
+    await store.set(made.share.id, false)
+    expect(moved).toBe(1)
+    stop?.()
+    await store.set(made.share.id, true)
+    expect(moved).toBe(1)
+    const read = {
+      share: made.share.id,
+      name: 'shared document' as const,
+      query: 'from=0',
+      comment: null,
+    }
+    const doc = await offer.share?.('ipax', read, 'link')
+    expect(JSON.parse(doc?.body ?? '{}').words).toBe('# Plan')
+    // What is not shared is not read: its change, and anything of another share.
+    expect(await offer.share?.('ipax', { ...read, name: 'shared changes' }, 'link')).toEqual({
+      body: null,
+      refused: 'no_such',
+    })
+    expect(await offer.share?.('ipax', { ...read, share: '0'.repeat(16) }, 'link')).toEqual({
+      body: null,
+      refused: 'no_such',
+    })
+    // A comment waits here, said in the journal with the server it came through and never its words.
+    const comment = { name: 'Ana', passage: '', words: 'Ship it.' }
+    expect(
+      await offer.share?.('ipax', { ...read, name: 'shared comment', comment }, 'u_2'),
+    ).toEqual({
+      body: '{"kept":true}',
+      refused: null,
+    })
+    expect(store.byId(made.share.id)?.waiting.map((one) => one.words)).toEqual(['Ship it.'])
+    expect(told.at(-1)).toMatchObject({
+      type: 'web_did',
+      task: 'shop/a',
+      detail: { device: 'u_2', tool: 'shared comment', state: 'kept', via: 'ipax' },
+    })
+    expect(JSON.stringify(told)).not.toContain('Ship it.')
   })
 
   it('says a refusal in words and writes that down too', async () => {

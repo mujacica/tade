@@ -54,7 +54,7 @@ export const GROUPS: readonly SettingsGroupShown[] = [
     id: 'reaching-you',
     title: 'Reaching you',
     question: 'how does Tade get your attention, here and away?',
-    holds: ['voice', 'away'],
+    holds: ['voice', 'away', 'shares'],
   },
   {
     id: 'projects',

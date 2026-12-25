@@ -1,10 +1,10 @@
 // What the automatic review (Jev) raised about a change, read only: each question,
 // what its agent answered, and the verdict. An answer is the agent's to give and
-// a verdict somebody else's, so nothing here is pressed. No probability is drawn:
-// it is not a reason.
+// a verdict somebody else's, so nothing here answers or judges one; the one press
+// copies its address. No probability is drawn: it is not a reason.
 
 import { el, into, keyed, textIn } from '../dom.js'
-import { button, markIn, markOf } from './make.js'
+import { button, linkButton, markIn, markOf } from './make.js'
 import { HOME, pathOf, treePlace } from './place.js'
 import { answerSaid, listReader, raisedSaid, readingSaid, verdictSaid } from './trees.js'
 
@@ -18,6 +18,8 @@ const groupOf = (one) =>
 
 /** `whole` is where a task's are drawn with the way to its whole project's. */
 export function findingsPart(ctx, whole = true) {
+  // The one an address named after its `#` (`/f/<key>`), shown once.
+  const linked = globalThis.location?.hash.slice(1)
   const node = el('section', { class: 'findings' })
   const reader = listReader(ctx, 'findings', 'findings', () => ctx.paint())
   const title = el('h3', { text: 'Automatic review' })
@@ -61,10 +63,17 @@ export function findingsPart(ctx, whole = true) {
             el('span', { class: 'finding-answer' }),
             el('span', { class: 'q2' }),
           )
-          return into(el('li', { class: 'ck finding' }), markOf('idle'), words)
+          const link = linkButton(ctx, () => ({ kind: 'finding', key: link.tadeKey }))
+          link.classList.add('bare')
+          return into(el('li', { class: 'ck finding' }), markOf('idle'), words, link)
         },
         (item, one) => {
-          const [mark, words] = item.children
+          const [mark, words, link] = item.children
+          link.tadeKey = one.key
+          if (linked === encodeURIComponent(one.key) && !item.classList.contains('is-linked')) {
+            item.classList.add('is-linked')
+            item.scrollIntoView?.({ block: 'center' })
+          }
           markIn(mark, groupOf(one))
           textIn(mark.firstChild, '')
           const [asked, where, answer, verdict] = words.children

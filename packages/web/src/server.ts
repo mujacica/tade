@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import { networkInterfaces } from 'node:os'
-import { AWAY_REQUEST_SAID, publicSocket, routesOf } from '@tade/core'
+import type { Duplex } from 'node:stream'
+import { AWAY_REQUEST_SAID, addressPath, publicSocket, routesOf } from '@tade/core'
 import { accountsHere } from './accounts.ts'
 import { carryOut, type Did } from './acted.ts'
 import { activityHere, activityWanted } from './activity.ts'
+import { deskAt } from './addresses.ts'
 import { type MenuStanding, menuHere } from './agent-menu.ts'
 import { answerHere } from './answering.ts'
 import { carryAsk } from './asked.ts'
@@ -55,7 +57,7 @@ import {
   linkedStanding,
   linkedTokenIn,
 } from './linked-door.ts'
-import { listenAll, listenPublic } from './listeners.ts'
+import { listenAll, listenPublic, NETWORK_AT } from './listeners.ts'
 import { carryLooking } from './looking.ts'
 import { machineRoots } from './machine-roots.ts'
 import { caUrlOf } from './network-listener.ts'
@@ -68,6 +70,8 @@ import { passkeyStanding } from './passkeys.ts'
 import { type Sink, Streams } from './peers.ts'
 import { HERE, PLACE_ID } from './places.ts'
 import { isPlain, plainNone, plainWanted } from './plain.ts'
+import { PreviewOrigins, previewBack, previewDoor } from './preview-origins.ts'
+import { navigates, type PreviewAt, previewAt, previewRouteFor, refuseUpgrade } from './previews.ts'
 import { carryPush } from './pushed.ts'
 import { projectionKey } from './reach.ts'
 import { Receipts } from './receipts.ts'
@@ -75,6 +79,7 @@ import { followAssets, isServerCode, SETTLE_MS, serverDir, watchFolder } from '.
 import { askingOf, goneSignal, header, pathOf, queryOf, readBody, wentAway } from './request.ts'
 import { restartHere } from './restarted.ts'
 import { type Route, routeFor, routesFor } from './routes.ts'
+import { saidHere } from './said-find.ts'
 import { sentPictureHere, sentPictureWanted } from './sent-picture.ts'
 import {
   CONFIRM_MS,
@@ -92,6 +97,7 @@ import {
   renewedCookie,
   sessionOf,
 } from './sessions.ts'
+import { carryShared, shareBase, sharesHere } from './shared.ts'
 import { followShell } from './shell-follow.ts'
 import { carryShell, shellBefore, shellCursor, shellNamed } from './shells.ts'
 import { signInHere } from './signing-in.ts'
@@ -185,7 +191,10 @@ export function webServer(opts: ServerOptions): WebServer {
   // is a restart (there is no route until there is), and turning it off is
   // read at every act (`acting.unlocked()`). Asymmetric in the direction that
   // takes authority away.
-  const table = routesFor(opts.surface, opts.linked !== undefined)
+  const table = routesFor(opts.surface, {
+    sharing: opts.sharing !== undefined,
+    linked: opts.linked !== undefined,
+  })
   // Receipts exist whether or not anything can act, so that a window whose
   // setting was turned off still *reads* what the last one did — a repeat of a
   // key from before is then an answer out of the record rather than a `404`
@@ -228,6 +237,24 @@ export function webServer(opts: ServerOptions): WebServer {
   const passkeys = new Passkeys({ home: opts.home, surface: opts.surface, now, tell })
   // The one-time words a connect press mints, in this window's memory alone.
   const states = new ConnectStates()
+  // The home network's certificate, once `listen` has made or read it: a preview there is served with it.
+  let heldTls: NetworkTls | null = null
+  // Each preview's own origin (`preview-origins.ts`): nothing of a dev server's is served here.
+  const previewOrigins = new PreviewOrigins({
+    home: opts.home,
+    surface: opts.surface,
+    now,
+    ports: (task) => opts.previews?.portsOf(task) ?? [],
+    unlocked: () => opts.acting?.unlocked() === true,
+    tls: () => heldTls,
+    warn,
+  })
+  // **No WebSocket is the away view's own**: a preview's is carried at its own
+  // origin, so an upgrade here is the `404` of a path nobody built.
+  const upgrading = (_req: IncomingMessage, socket: Duplex) => {
+    socket.on('error', () => socket.destroy())
+    refuseUpgrade(socket, 404, 'Not found.')
+  }
 
   async function handle(req: IncomingMessage, res: Res, listener: Listener): Promise<void> {
     const request = randomUUID()
@@ -253,33 +280,22 @@ export function webServer(opts: ServerOptions): WebServer {
     }
   }
 
-  async function route(
-    req: IncomingMessage,
-    res: Res,
-    request: string,
+  /**
+   * What the guard says of one request to one route, with what it was asked
+   * with: the device list where a session is needed, the addresses, the
+   * session.
+   */
+  async function admit(
+    asking: Asking,
+    route: Route,
     listener: Listener,
-  ): Promise<void> {
-    if (stopping) return answer(res, refuse('closing'))
-
-    const asking = askingOf(req, listener)
-    // A path with a query on it is routed by its path: no route reads a query
-    // parameter at all, which is the rule that keeps a ticket out of one.
-    const path = pathOf(req.url ?? '/')
-    if (path === null) return answer(res, refuse('malformed'))
-
-    const found = routeFor(req.method ?? 'GET', path, table)
-    if (found === null) {
-      // **One answer for four different things**, deliberately: a path nothing
-      // was ever built at, a path that exists under another method, a
-      // capability that is turned off, and a file that is not there. All
-      // `404`. A `405` would say "that path exists"; a `403 locked` with the
-      // name of a setting would say "there is a diff route and it is called
-      // this" — both to whoever is probing, who is the only one asking. The
-      // person who needs to know reads what is on in their own snapshot,
-      // which they already have.
-      return answer(res, refuse('no_such'))
-    }
-
+  ): Promise<{
+    verdict: Verdict
+    guarding: Guarding
+    devices: { devices: readonly Device[]; skipped: number }
+    linkedToken: string | null
+    linkedNow: ReturnType<typeof linkedAsAway>
+  }> {
     // **The device list is read only where a session is needed.** A public
     // route has no session to look up, so the shell and the two files it pulls
     // cost no disk read at all — which matters because they are the one thing
@@ -303,8 +319,9 @@ export function webServer(opts: ServerOptions): WebServer {
     const needed =
       linkedNow === null &&
       !(
-        found.route.public === true ||
-        found.route.connects === 'back' ||
+        route.public === true ||
+        route.shares === true ||
+        route.connects === 'back' ||
         !mayBeSession(asking.cookie)
       )
     let devices = NO_DEVICES
@@ -351,18 +368,63 @@ export function webServer(opts: ServerOptions): WebServer {
       // (`connect-tickets.ts`): read for a press alone, and only where a token
       // in a ticket's shape was offered.
       ticketed:
-        found.route.connects === 'press' &&
-        (await connectTicketHolds(opts.home, asking.token, now())),
+        route.connects === 'press' && (await connectTicketHolds(opts.home, asking.token, now())),
+      // A reader's route alone: the live share its token opens, asked now (`shared.ts`).
+      ...(route.shares === true ? { share: await shareOf(asking.share ?? null) } : {}),
     }
 
     // **A list that could not be read lets nothing through**, and says which it
     // is: `no_session` would be a claim about a file nobody read. What the guard
     // refused for any other reason it still refuses for that one.
-    const guarded = allowed(asking, found.route, guarding)
+    const guarded = allowed(asking, route, guarding)
     const verdict: Verdict =
       unread && (guarded.ok || guarded.refusal.error === 'no_session')
         ? { ok: false, refusal: refuseUnread(), why: LIST_UNREAD }
         : guarded
+    return { verdict, guarding, devices, linkedToken, linkedNow }
+  }
+
+  /** The live share a reader's token opens, with shares on now; null for none. */
+  async function shareOf(token: string | null): Promise<{ id: string; comments: boolean } | null> {
+    const sharing = opts.sharing
+    if (sharing === undefined || !sharing.standing().enabled) return null
+    await sharing.store.open()
+    const share = sharing.store.byToken(token)
+    return share === null ? null : { id: share.id, comments: share.comments }
+  }
+
+  async function route(
+    req: IncomingMessage,
+    res: Res,
+    request: string,
+    listener: Listener,
+  ): Promise<void> {
+    if (stopping) return answer(res, refuse('closing'))
+
+    const asking = askingOf(req, listener)
+    // A path with a query on it is routed by its path: no route reads a query
+    // parameter at all, which is the rule that keeps a ticket out of one.
+    const path = pathOf(req.url ?? '/')
+    if (path === null) return answer(res, refuse('malformed'))
+
+    const found = previewRouteFor(path, table) ?? routeFor(req.method ?? 'GET', path, table)
+    if (found === null) {
+      // **One answer for four different things**, deliberately: a path nothing
+      // was ever built at, a path that exists under another method, a
+      // capability that is turned off, and a file that is not there. All
+      // `404`. A `405` would say "that path exists"; a `403 locked` with the
+      // name of a setting would say "there is a diff route and it is called
+      // this" — both to whoever is probing, who is the only one asking. The
+      // person who needs to know reads what is on in their own snapshot,
+      // which they already have.
+      return answer(res, refuse('no_such'))
+    }
+
+    const { verdict, guarding, devices, linkedToken, linkedNow } = await admit(
+      asking,
+      found.route,
+      listener,
+    )
     if (!verdict.ok) {
       said(asking, found.route, verdict.why)
       // **A verb or a message refused at the door is written down too.** Everything else
@@ -399,6 +461,19 @@ export function webServer(opts: ServerOptions): WebServer {
         res.end()
         return
       }
+      // **A preview opened where it cannot be** — no session, no login yet,
+      // a link followed from elsewhere — is led to its agent on the Desk,
+      // which asks for whatever is missing and has the press that opens it.
+      // Made out of the path alone, like an address.
+      const at = found.route.previews === true ? previewAt(req.url ?? '/') : null
+      if (at !== null && navigates(req)) {
+        res.writeHead(302, {
+          ...headersFor('api', 'text/plain; charset=utf-8'),
+          location: deskAt(addressPath({ kind: 'task', task: at.task })),
+        })
+        res.end()
+        return
+      }
       return answer(res, verdict.refusal)
     }
 
@@ -421,6 +496,17 @@ export function webServer(opts: ServerOptions): WebServer {
     // `404`, which is deliberate — `/assets/sw.js` is not a thing to register.
     if (found.route.name === 'worker') {
       if (!(await files.worker(req, res))) answer(res, refuse('no_such'))
+      return
+    }
+    // **An address** (`addresses.ts`): led to the Desk's own place for it,
+    // made out of the path alone. The Desk there is behind the doors it is
+    // always behind, so this answer opens nothing by itself.
+    if (found.route.leads === true) {
+      res.writeHead(302, {
+        ...headersFor('api', 'text/plain; charset=utf-8'),
+        location: deskAt(path),
+      })
+      res.end()
       return
     }
     if (found.route.public === true && !found.route.mutates) {
@@ -447,6 +533,9 @@ export function webServer(opts: ServerOptions): WebServer {
         json: (body, status) => json(res, body, status),
       })
     }
+
+    // **A reader**, past its door: the one share it opens, and nothing else (`shared.ts`).
+    if (found.route.shares === true) return readShared(req, res, found.route, verdict.share)
 
     // The server's own login: minted here from a fresh proof, or ended.
     if (found.route.name === 'linked session' || found.route.name === 'linked end')
@@ -488,6 +577,10 @@ export function webServer(opts: ServerOptions): WebServer {
           ? renamed(asking.cookie, verdict.origin, device.until - used)
           : renewedCookie(asking.cookie, verdict.origin, opts.surface, until - used)
     if (moved !== null) res.setHeader('set-cookie', moved)
+
+    if (found.route.previews === true) {
+      return preview(req, res, asking, found.route, verdict.origin, device)
+    }
 
     const at: At = { req, origin: verdict.origin, request }
     // What a door that reads its own body comes to: its answer, or its refusal.
@@ -603,6 +696,8 @@ export function webServer(opts: ServerOptions): WebServer {
         return json(res, await findHere(queryOf(req.url ?? '/'), opts.finding, goneSignal(res)))
       case 'chat page':
         return json(res, await placeHere(queryOf(req.url ?? '/'), opts.finding, goneSignal(res)))
+      case 'said find':
+        return json(res, await saidHere(queryOf(req.url ?? '/'), opts.said, goneSignal(res)))
       case 'agent menu':
         return json(res, await menuHere(found.params, reachOf(device), menuStanding(), opts))
       case 'talk answer':
@@ -651,6 +746,16 @@ export function webServer(opts: ServerOptions): WebServer {
         return carried(await accountsHere(req, device, opts.accounts))
       case 'away':
         return carried(await awayThereHere(req, device.id, opts.awayThere))
+      case 'shares':
+        return carried(
+          await sharesHere(
+            req,
+            device.id,
+            opts.sharing,
+            // A linked Tade Server keeps the share where it does: the link opens there.
+            opts.sharing?.at?.() ?? shareBase(opts.surface),
+          ),
+        )
       case 'passkey challenge':
       case 'passkey answer': {
         const said = await passkeys.carry(found.route.name, at, device, asking.origin ?? '')
@@ -665,6 +770,97 @@ export function webServer(opts: ServerOptions): WebServer {
         }
         return answer(res, refuse('no_such'))
     }
+  }
+
+  /** A reader's route, for the share the guard found live: what it opens, and nothing else. */
+  async function readShared(
+    req: IncomingMessage,
+    res: Res,
+    route: Route,
+    id: string | undefined,
+  ): Promise<void> {
+    const sharing = opts.sharing
+    const share = id === undefined ? null : (sharing?.store.byId(id) ?? null)
+    if (sharing === undefined || share === null) return answer(res, refuse('no_such'))
+    const said = await carryShared(route.name, {
+      share,
+      store: sharing.store,
+      documents: opts.documents,
+      trees: opts.trees,
+      query: queryOf(req.url ?? '/'),
+      req,
+      commented: (one) =>
+        tell({
+          type: 'web_did',
+          task: one.what.task,
+          detail: { device: '', tool: 'shared comment', state: 'kept', share: one.id },
+        }),
+    })
+    return 'refusal' in said ? answer(res, said.refusal) : json(res, said.body)
+  }
+
+  /**
+   * Where an admitted preview goes, or why nowhere: a port that agent's lanes
+   * listen on a page from, as the window last looked, and no other.
+   */
+  function previewTo(url: string): { at: PreviewAt } | { refusal: string } {
+    const at = previewAt(url)
+    if (at === null) return { refusal: 'that is not an agent and a port' }
+    const ports = opts.previews?.portsOf(at.task) ?? []
+    if (!ports.includes(at.port)) {
+      return { refusal: `${at.task} does not listen on port ${at.port} for a page` }
+    }
+    return { at }
+  }
+
+  /**
+   * A preview opened at the away view's address for it: sent on to that
+   * preview's own origin with a one-time grant (`preview-origins.ts`), or told
+   * why not. Nothing of the dev server's is ever served here.
+   */
+  async function preview(
+    req: IncomingMessage,
+    res: Res,
+    asking: Asking,
+    route: Route,
+    origin: Origin,
+    device: Device,
+  ): Promise<void> {
+    // A page is opened by a navigation: nothing posts to, or fetches from, this address.
+    if ((req.method ?? 'GET') !== 'GET') return answer(res, refuse('no_such'))
+    if (opts.acting?.unlocked() !== true) return answer(res, refuse('locked'))
+    const to = previewTo(req.url ?? '/')
+    if ('refusal' in to) {
+      said(asking, route, to.refusal)
+      return answer(res, refuse('no_such'))
+    }
+    const door = previewDoor(asking, {
+      surface: opts.surface,
+      interfaces: (opts.interfaces ?? networkInterfaces)(),
+      networkAt: opts.networkAt ?? NETWORK_AT,
+      local: req.socket.localAddress,
+    })
+    const away = `${origin.scheme}://${asking.host ?? ''}`
+    const entered =
+      'refusal' in door
+        ? door
+        : await previewOrigins.enter({
+            task: to.at.task,
+            port: to.at.port,
+            rest: to.at.rest,
+            device: device.id,
+            from: origin,
+            door,
+            back: previewBack(away, to.at.task, to.at.port),
+          })
+    if (typeof entered !== 'string') {
+      said(asking, route, entered.refusal)
+      res.writeHead(403, headersFor('api', 'text/plain; charset=utf-8'))
+      res.end(entered.refusal)
+      return
+    }
+    res.writeHead(302, { ...headersFor('api', 'text/plain; charset=utf-8'), location: entered })
+    res.end()
   }
 
   /**
@@ -1300,7 +1496,7 @@ export function webServer(opts: ServerOptions): WebServer {
       if (publicAt !== null) return true
       if (stopping || publicTrouble === null || servers.length === 0) return false
       const socket = opts.publicSocket ?? publicSocket()
-      const up = await listenPublic(handle, socket, (said) => warn(said, socket))
+      const up = await listenPublic(handle, socket, (said) => warn(said, socket), upgrading)
       if (stopping) {
         if (typeof up !== 'string') up.close()
         return false
@@ -1350,6 +1546,7 @@ export function webServer(opts: ServerOptions): WebServer {
           )
         }
       }
+      heldTls = tls
       const up = await listenAll(
         opts.surface,
         handle,
@@ -1357,6 +1554,7 @@ export function webServer(opts: ServerOptions): WebServer {
         warn,
         tls,
         opts.networkAt,
+        upgrading,
       )
       servers.push(...up.servers)
       bound.push(...up.bound)
@@ -1416,6 +1614,7 @@ export function webServer(opts: ServerOptions): WebServer {
       // awaited: there is no acknowledgement worth waiting for from a phone in
       // a drawer, and `App.stop()` may not hang on one.
       streams.closeAll('closing')
+      await previewOrigins.close()
       await Promise.all(
         servers.map(
           (server) =>

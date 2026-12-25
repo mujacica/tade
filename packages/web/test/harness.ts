@@ -73,6 +73,8 @@ export function actingStub(over: Partial<WebActing> = {}): WebActing {
     merge: no('merge'),
     comment: no('comment'),
     save: no('save'),
+    review: no('review'),
+    annotate: no('annotate'),
     set: no('set'),
     note: no('note'),
     tool: no('tool'),
@@ -252,12 +254,15 @@ export async function start(
       | 'answers'
       | 'earlier'
       | 'finding'
+      | 'said'
       | 'asking'
       | 'saidPicture'
       | 'sentPicture'
       | 'shells'
       | 'shellActs'
       | 'voice'
+      | 'previews'
+      | 'sharing'
       | 'linked'
     >
     /** The window's half of the connect pages, for a test of connecting a source. */

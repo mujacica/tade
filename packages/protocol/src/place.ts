@@ -47,6 +47,22 @@ import { MACHINE_LABELS_MOST, MachineLabel } from './machines.ts'
 // (`READS`) and its route's query, answered with the JSON that route answers
 // a paired phone there, made and cleaned there and cut to a frame — so the
 // server's desk draws an agent there with this machine's own work view.
+//
+// **What it shares is kept on its server, and read through it** (`shares` up,
+// `share` down, answered `shared`), only between a place whose hello said
+// `shares` and a server whose welcome says it: the laptop puts its live
+// shares up whole — what each opens and its link's digest, never the token,
+// which never leaves it — on every link and whenever one moves, in as many
+// frames as it takes (`SHARES_PER_FRAME`). The server keeps them past the
+// link, so a link at its address names something while the laptop sleeps,
+// and holds them to the window's own rules again: `PLACE_SHARES_MOST` live,
+// `PLACE_SHARE_DAYS_MOST` at the most. A reader there — whoever holds the
+// link, or a person on the server it was shared with — reads the document
+// and the change by one of a closed table of names (`SHARE_READS`), relayed
+// down and answered by the laptop's own reader's door for that share alone,
+// so **a share opens one thing, and nothing it reaches carries an agent's
+// power**: no verb, no word to a model, no terminal. A reader's comment goes
+// down the same way and waits in the laptop's Inbox.
 
 /** A revision a verb echoes as `was`: opaque, and only ever compared. */
 const Rev = z.string().min(1).max(64)
@@ -225,6 +241,12 @@ export interface PlaceSession {
    * hello did not say `reads`, which is never asked one.
    */
   read?(ask: ReadAsk, by: string, ms?: number): Promise<Readed>
+  /**
+   * One read of one of that laptop's shares (`share`), for a reader at the
+   * server: what its own reader's door answers for that share alone. Rejects
+   * as `act` does. Absent for a place whose hello did not say `shares`.
+   */
+  share?(ask: ShareAsk, by: string, ms?: number): Promise<Readed>
 }
 
 /** The most of the words one `tell` carries: the away view's own `ASK_BOUND`. */
@@ -427,9 +449,104 @@ export interface Readed {
   refused: string | null
 }
 
+/** The most live shares a place keeps on its server: the window's own `SHARES_MOST`. */
+export const PLACE_SHARES_MOST = 200
+
+/** How long a share lasts where nothing says, in days: the window's own `SHARE_DAYS`. */
+export const PLACE_SHARE_DAYS = 7
+
+/** The longest a share may last, in days: the window's own `SHARE_DAYS_MOST`. */
+export const PLACE_SHARE_DAYS_MOST = 30
+
+/** The most shares one `shares` frame carries: a place's whole list is as many frames as it takes. */
+export const SHARES_PER_FRAME = 50
+
+/** A share's id, as the window's store mints one. */
+const ShareId = z.string().regex(/^[0-9a-f]{16}$/)
+
+/**
+ * One live share of a place's, as its server keeps it: what it opens, who may
+ * comment, how long it lasts, and the sha256 of its link's token — never the
+ * token, which never leaves the place that made it.
+ */
+export const PlaceShare = z.strictObject({
+  id: ShareId,
+  /** The sha256 of its link's token, hex: what a reader's token is looked up by. */
+  digest: z.string().regex(/^[0-9a-f]{64}$/),
+  /** `<project>/<task>`, as every surface names a task. */
+  task: z.string().regex(/^[a-z0-9][a-z0-9-]{0,199}\/[a-z0-9][a-z0-9._-]{0,199}$/),
+  /** A document's name inside its task's folder, or null where none is shared. */
+  document: z.string().min(1).max(300).nullable(),
+  changes: z.boolean(),
+  /** Whether its readers may comment. */
+  comments: z.boolean(),
+  at: When,
+  until: When,
+})
+export type PlaceShare = z.infer<typeof PlaceShare>
+
+/**
+ * What a reader at the server may ask of one share, by name: the reader's
+ * door's own routes (`@tade/web`'s `shared.ts`) less the one the server
+ * answers from what it keeps (what the share is). Nothing names a task, a
+ * document or a path outside the share: the place answers for the share alone.
+ */
+export const SHARE_READS = [
+  'shared document',
+  'shared changes',
+  'shared diff',
+  'shared comment',
+] as const
+export type ShareReadName = (typeof SHARE_READS)[number]
+
+/** The most of a reader's name, and of a comment and its passage: the window's own. */
+export const SHARE_NAME_MOST = 60
+export const SHARE_COMMENT_MOST = 4_000
+
+/** One read of a share asked of the place that made it, relayed down for a reader. */
+export const ShareAsk = z.strictObject({
+  share: ShareId,
+  name: z.enum(SHARE_READS),
+  /** The route's query, as the reader's page sent it. */
+  query: z.string().max(READ_QUERY_MOST),
+  /** What a reader said (`shared comment`); null for every read. */
+  comment: z
+    .strictObject({
+      name: z.string().max(SHARE_NAME_MOST),
+      passage: z.string().max(SHARE_COMMENT_MOST),
+      words: z.string().min(1).max(SHARE_COMMENT_MOST),
+    })
+    .nullable(),
+})
+export type ShareAsk = z.infer<typeof ShareAsk>
+
+/** How long a server waits on a place's answer to a reader: a read, so never long. */
+export const SHARE_MS = 15_000
+
+/**
+ * The words a place refuses a reader's read with where its reader's door
+ * refused it (`@tade/web`'s `carrySharedThere`): no such share live there, a
+ * read-only one, too many comments waiting, or an ask it could not read. Any
+ * other words are the place's trouble, said as they came.
+ */
+export const SHARE_REFUSED = ['no_such', 'locked', 'slow_down', 'malformed'] as const
+
+/**
+ * Who a read of a share is for, as the server says it down: `link` for
+ * whoever holds the link, or the id of the person on the server it was shared
+ * with. Material for the place's own record, never a device it trusts.
+ */
+export const SHARE_BY_LINK = 'link'
+
 /** What a local Tade says to its server unasked, while it is linked as a place. */
 export interface PlaceUplink {
   report(report: PlaceReport): void
+  /**
+   * Its live shares, whole, put on the server: present only where the
+   * server's welcome says `shares`, which keeps them and relays a reader's
+   * read of one down. Sent again on every link, and whenever one moves.
+   */
+  shares?(shares: readonly PlaceShare[]): void
   /**
    * Whether the server's welcome says `tells`: it relays words down and reads
    * what an agent waits on in a report. Where not, a report goes without it
@@ -474,6 +591,13 @@ export interface PlaceHandler {
    * here and cut to a frame. Nothing done or kept. With one, the hello says `reads`.
    */
   read?(ask: ReadAsk, by: string): Promise<Readed>
+  /**
+   * One read of one of its own shares its server relayed down for a reader
+   * (`share`): what its own reader's door answers for that share alone, as
+   * JSON cut to a frame, or why not. `by` is `SHARE_BY_LINK` or the person on
+   * the server it was shared with. With one, the hello says `shares`.
+   */
+  share?(ask: ShareAsk, by: string): Promise<Readed>
 }
 
 /** A report as a server whose welcome does not say `machines` reads one: without its labels. */

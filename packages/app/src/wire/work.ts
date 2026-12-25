@@ -1,4 +1,5 @@
 import type { WorkAsk, WorkEvent, WorkFind, WorkPage, WorkThread } from '@tade/harnesses-core'
+import type { SaidIndex } from '@tade/journal-index-core'
 import {
   noFound,
   noPiece,
@@ -27,6 +28,7 @@ import {
   workText,
 } from '@tade/web'
 import type { SaidAnswer, SaidFound, WorkSource } from '@tade/workbench'
+import { saidIndexed } from './work-said.ts'
 
 // Reading agents' own words and work, for pages on paired devices.
 //
@@ -77,6 +79,11 @@ type SaidJob = {
   sources: readonly OnWork[]
   words: readonly string[]
   limit: number
+  /**
+   * The index of what was said to read the records into and search (`work-said.ts`), by its
+   * file; null, or a thread that cannot open one, and each record is searched whole instead.
+   */
+  index: string | null
 }
 
 /** One event of an agent's record with what came either side of it, cleaned: a search's line read in place. */
@@ -95,6 +102,8 @@ export interface WorkReading {
   /** The last text read in pieces, so that each piece is not the whole cleaned again. */
   text: { key: string; whole: string | null } | null
   kept: WorkKept
+  /** The index of what was said at a file, kept open; absent, or why it cannot be had. */
+  said?(path: string): SaidIndex | Error
 }
 
 /** How many events one look while following asks for. */
@@ -293,14 +302,33 @@ async function followed(
   }
 }
 
-/** What a search across agents found, newest first, and the agents whose record could not be read. */
-export type SaidOut = Pick<SaidAnswer, 'found' | 'unread'>
+/**
+ * What a search across agents found, newest first, the agents whose record could not be read, and
+ * those whose record is not all in the index of what was said yet.
+ */
+export type SaidOut = Pick<SaidAnswer, 'found' | 'unread' | 'behind'> & {
+  /** Why the index of what was said could not be had, and each record was searched whole. */
+  trouble?: string
+}
 
 /**
  * Each agent's record searched for the words (`findWork`), each event cleaned and held to the
  * words again after cleaning (`workFound`), so nothing a cleaning takes out is what was found.
  */
 async function saidIn(
+  job: SaidJob,
+  reading: WorkReading,
+  stopped: () => boolean,
+): Promise<SaidOut> {
+  const index = job.index === null ? null : (reading.said?.(job.index) ?? null)
+  if (index !== null && !(index instanceof Error))
+    return await saidIndexed(index, job, reading, stopped)
+  const whole = await saidWhole(job, reading, stopped)
+  return index instanceof Error ? { ...whole, trouble: index.message } : whole
+}
+
+/** Each record searched whole for the words, as before there was an index. */
+async function saidWhole(
   job: SaidJob,
   reading: WorkReading,
   stopped: () => boolean,

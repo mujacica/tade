@@ -317,6 +317,7 @@ serverConformance('Tade Server', async () => {
     places: {
       held: (device) => server.hubNow?.sessionOf(device) ?? null,
       reported: (device) => server.hubNow?.reportOf(device),
+      shares: (device) => server.hubNow?.sharesKept(device),
     },
     agentTools: {
       answerWith: (answer) => {

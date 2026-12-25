@@ -3,6 +3,7 @@ import {
   anchorOf,
   byDestination,
   forAgent,
+  forDocument,
   forTade,
   HUNK_REACH,
   hunkFor,
@@ -147,6 +148,39 @@ describe('what an agent is told', () => {
   it('and the conversation shows what was sent to Tade by line', () => {
     expect(saidOf([comment(), comment({ line: 12, words: 'and c?' })])).toBe(
       'src/pay.ts:11 · why three?\nsrc/pay.ts:12 · and c?',
+    )
+  })
+})
+
+describe('comments on a document’s passages', () => {
+  it('keep one comment a passage: two that start on one line are two', () => {
+    const on = (passage: string, words = 'w') =>
+      comment({ path: '/home/t/plan.md', line: 3, hunk: [], passage, document: 'plan.md', words })
+    let kept = withComment([], on('Use SQLite'))
+    kept = withComment(kept, on('Use SQLite for the index'))
+    expect(kept).toHaveLength(2)
+    kept = withComment(kept, on('Use SQLite', 'changed'))
+    expect(kept.map((one) => [one.passage, one.words])).toEqual([
+      ['Use SQLite for the index', 'w'],
+      ['Use SQLite', 'changed'],
+    ])
+    expect(withComment(kept, on('Use SQLite', '  '))).toHaveLength(1)
+  })
+
+  it('tell the task that wrote it each passage quoted, the line where known, and the words as written', () => {
+    const text = forDocument(
+      [
+        { passage: 'Use SQLite.', line: 12, words: '  Why not Postgres?' },
+        { passage: 'Two weeks.\n\nMaybe three.', words: 'Too long' },
+      ],
+      'plan.md',
+    )
+    expect(text).toContain('your document plan.md commented on 2 passages of it in Tade’s window')
+    expect(text).toContain('Line 12:\n> Use SQLite.\n\n  Why not Postgres?')
+    // A blank line in a passage stays in its quote, and the words come after it.
+    expect(text).toContain('\n\n> Two weeks.\n>\n> Maybe three.\n\nToo long')
+    expect(forDocument([{ passage: 'a', words: 'b' }], 'x.md', 'desk')).toContain(
+      'commented on a passage of it on Tade’s Desk',
     )
   })
 })

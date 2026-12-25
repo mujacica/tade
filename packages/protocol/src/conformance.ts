@@ -31,9 +31,12 @@ import {
   type PlaceHandler,
   type PlaceReport,
   type PlaceSession,
+  type PlaceShare,
   type PlaceUplink,
   type PlaceView,
   READ_MOST,
+  SHARE_BY_LINK,
+  type ShareAsk,
 } from './place.ts'
 import { SCRIPTED_LANE, ScriptedServer } from './scripted.ts'
 import type { NodeSession } from './serve.ts'
@@ -86,6 +89,12 @@ export interface ServerUnderTest {
   places?: {
     held(device: string): PlaceSession | null
     reported(device: string): PlaceReport | undefined
+    /**
+     * What that Tade last put up of its shares, whole, past its link
+     * (undefined for nothing). Absent on a server that keeps no shares, which
+     * must then say so in its welcome rather than relay a reader.
+     */
+    shares?(device: string): readonly PlaceShare[] | undefined
   }
   /**
    * The tools a node's agents call, answered as the test says, and what the
@@ -407,6 +416,21 @@ export function placeReportOf(name: string): PlaceReport {
       { who: 'person', text: 'how is the cart going?', cut: 0, at: '2026-12-16T09:10:00.000Z' },
     ],
     talkMore: 0,
+  }
+}
+
+/** One live share of a place's, as it would put it up: a task's document, for a week from now. */
+export function placeShareOf(n: number, task = 'shop/a'): PlaceShare {
+  const at = Date.now()
+  return {
+    id: n.toString(16).padStart(16, '0'),
+    digest: createHash('sha256').update(`token ${n}`).digest('hex'),
+    task,
+    document: 'plan.md',
+    changes: n % 2 === 0,
+    comments: true,
+    at: new Date(at).toISOString(),
+    until: new Date(at + 7 * 24 * 60 * 60_000).toISOString(),
   }
 }
 
@@ -1576,6 +1600,98 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect((await there.next('readed', (frame) => frame.id === 'd4')).refused).toBeTruthy()
     })
 
+    it('keeps the shares a place puts up, whole, and relays a reader’s read of one down to it alone', async () => {
+      const hello = async (held: Held, caps: { hub?: true; shares?: true }) => {
+        const raw = new Raw(server.url)
+        sockets.push(raw)
+        await raw.opened()
+        raw.send({
+          t: 'hello',
+          v: PROTOCOL,
+          session: await sessionOf(server, held),
+          caps: { streams: true, ...caps },
+          why: {},
+        })
+        return { raw, welcome: await raw.next('welcome') }
+      }
+      const { raw: there, welcome: place } = await hello(await linkDevice(server), {
+        hub: true,
+        shares: true,
+      })
+      const places = server.places
+      if (!places?.shares || place.caps.shares !== true) {
+        // A server that keeps no shares says so, and is put none.
+        expect(place.caps.shares).not.toBe(true)
+        expect(place.why.shares).toBeTruthy()
+        return
+      }
+      const shares = places.shares
+      // A phone is no place: it reads a share as anybody does, never as one kept for it.
+      const { welcome: phone } = await hello(await linkDevice(server, 'phone'), { shares: true })
+      expect(phone.caps.shares).not.toBe(true)
+      // A place whose hello did not say it is kept none and asked nothing: an older one would end on the frame.
+      const { raw: olderRaw, welcome: older } = await hello(await linkDevice(server), { hub: true })
+      expect(older.caps.shares).toBe(false)
+      expect(older.why.shares).toBeTruthy()
+      await until(() => places.held(older.device) != null, 'the older place held')
+      expect(places.held(older.device)?.share).toBeUndefined()
+      olderRaw.send({ t: 'shares', shares: [placeShareOf(9)], more: false })
+      // The whole list, in as many frames as it takes: kept only once the last one says no more.
+      const list = Array.from({ length: 60 }, (_, n) => placeShareOf(n + 1))
+      there.send({ t: 'shares', shares: list.slice(0, 50), more: true })
+      there.send({ t: 'shares', shares: list.slice(50), more: false })
+      await until(() => shares(place.device)?.length === 60, 'the whole list kept')
+      expect(shares(place.device)).toEqual(list)
+      expect(shares(older.device)).toBeUndefined()
+      // A list put up again replaces the last one: a revoked share is simply not in it.
+      there.send({ t: 'shares', shares: list.slice(0, 2), more: false })
+      await until(() => shares(place.device)?.length === 2, 'the shorter list kept')
+      expect(shares(place.device)).toEqual(list.slice(0, 2))
+      // A reader's read, carried down for that share alone, and that Tade's own JSON back whole.
+      await until(() => places.held(place.device)?.share !== undefined, 'the place held')
+      const session = places.held(place.device) as PlaceSession
+      const reading = (ask: ShareAsk, by: string, ms?: number) => {
+        if (!session.share) throw new Error('no share on the session')
+        return session.share(ask, by, ms)
+      }
+      const ask: ShareAsk = {
+        share: list[0]!.id,
+        name: 'shared document',
+        query: 'from=0',
+        comment: null,
+      }
+      const read = reading(ask, SHARE_BY_LINK)
+      const down = await there.next('share')
+      expect(down).toMatchObject({ ask, by: SHARE_BY_LINK })
+      const body = JSON.stringify({ words: '# Plan', from: 0, next: null })
+      // An answer to nothing it was asked is nothing, and the socket stays up.
+      there.send({ t: 'shared', id: 'nobody', body: null, refused: 'odd' })
+      there.send({ t: 'shared', id: down.id, body, refused: null })
+      expect(await read).toEqual({ body, refused: null })
+      // A comment goes down the same way, for the person it was shared with, and a refusal comes back in its words.
+      const comment: ShareAsk = {
+        ...ask,
+        name: 'shared comment',
+        query: '',
+        comment: { name: 'Ana', passage: '', words: 'Looks right.' },
+      }
+      const commenting = reading(comment, 'u_2')
+      const second = await there.next('share', (frame) => frame.ask.name === 'shared comment')
+      expect(second).toMatchObject({ ask: comment, by: 'u_2' })
+      there.send({ t: 'shared', id: second.id, body: null, refused: 'that share is read-only' })
+      expect(await commenting).toEqual({ body: null, refused: 'that share is read-only' })
+      // One that never answers is not waited on for ever.
+      const silent = reading(ask, SHARE_BY_LINK, 200)
+      await there.next('share')
+      await expect(silent).rejects.toThrow(/did not answer/)
+      await expect(silent).rejects.not.toBeInstanceOf(NotRelayed)
+      // Its shares outlive its link, and nothing more is relayed to it.
+      there.close()
+      await until(() => places.held(place.device) === null, 'the place let go of')
+      expect(shares(place.device)).toEqual(list.slice(0, 2))
+      await expect(reading(ask, SHARE_BY_LINK)).rejects.toBeInstanceOf(NotRelayed)
+    })
+
     it('ends every socket of a revoked device, and mints it no session again', async () => {
       const device = await linkDevice(server)
       const { raw, welcome } = await socket(await sessionOf(server, device))
@@ -2394,6 +2510,75 @@ export function clientConformance(name: string, make: ClientMaker): void {
       expect(read.at(-1)?.by).not.toBe('phone-1')
       expect((await client.read('nowhere', ask('shop/a'))).body).toBeNull()
       await there.close()
+    })
+
+    it('as a place, puts its shares up whole and answers a reader’s read of one', async () => {
+      const asked: { ask: ShareAsk; by: string }[] = []
+      let up: PlaceUplink | null = null
+      const { device } = await linked(undefined, {
+        linked: (given) => {
+          up = given
+        },
+        act: async () => ({ outcome: null, again: false, refused: 'no verbs here' }),
+        share: async (ask, by) => {
+          asked.push({ ask, by })
+          if (ask.share === placeShareOf(2).id) return { body: null, refused: 'revoked here' }
+          if (ask.share === placeShareOf(3).id) throw new Error('it broke here')
+          if (ask.share === placeShareOf(4).id)
+            return { body: 'x'.repeat(READ_MOST + 1), refused: null }
+          return { body: `{"share":${JSON.stringify(ask.share)}}`, refused: null }
+        },
+      })
+      await until(() => up !== null, 'told it is a place')
+      const uplink = up as unknown as PlaceUplink
+      if (!uplink.shares) throw new Error('a server that keeps shares gave no way to put them up')
+      // More than one frame's worth, put up whole and kept whole.
+      const list = Array.from({ length: 120 }, (_, n) => placeShareOf(n + 1))
+      uplink.shares(list)
+      await until(
+        () => server.backend.placeShareLists.get(device)?.length === 120,
+        'the whole list kept',
+      )
+      expect(server.backend.placeShareLists.get(device)).toEqual(list)
+      // None at all is a list too: everything revoked.
+      uplink.shares([])
+      await until(() => server.backend.placeShareLists.get(device)?.length === 0, 'none kept')
+      await until(() => server.backend.places.get(device)?.share !== undefined, 'the place held')
+      const session = server.backend.places.get(device)
+      if (!session?.share) throw new Error('the server holds no place that answers a reader')
+      const ask = (n: number): ShareAsk => ({
+        share: placeShareOf(n).id,
+        name: 'shared changes',
+        query: 'from=0',
+        comment: null,
+      })
+      expect(await session.share(ask(1), SHARE_BY_LINK)).toEqual({
+        body: `{"share":${JSON.stringify(placeShareOf(1).id)}}`,
+        refused: null,
+      })
+      expect(asked).toEqual([{ ask: ask(1), by: SHARE_BY_LINK }])
+      expect(await session.share(ask(2), 'u_2')).toEqual({ body: null, refused: 'revoked here' })
+      // What it threw is a refusal in its words, never a dropped link.
+      expect(await session.share(ask(3), SHARE_BY_LINK)).toEqual({
+        body: null,
+        refused: 'it broke here',
+      })
+      // Too long for one frame is refused there, never sent to be refused as malformed here.
+      expect((await session.share(ask(4), SHARE_BY_LINK)).body).toBeNull()
+      expect(client.status).toBe('open')
+    })
+
+    it('a place that shares nothing through its server is asked no reader’s read', async () => {
+      let up: PlaceUplink | null = null
+      const { device } = await linked(undefined, {
+        linked: (given) => {
+          up = given
+        },
+        act: async () => ({ outcome: null, again: false, refused: 'no verbs here' }),
+      })
+      await until(() => server.backend.places.has(device) && up !== null, 'the place held')
+      expect(server.backend.places.get(device)?.share).toBeUndefined()
+      expect((up as unknown as PlaceUplink).shares).toBeUndefined()
     })
 
     it('a place that shows no agent is asked for none', async () => {

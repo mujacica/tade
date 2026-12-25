@@ -200,9 +200,12 @@ export function ableOn(task: AbleFacts): { can: Can[]; cannot: Cannot[] } {
   if (task.approval) yes('answer')
   else no('answer', 'nothing is waiting on an answer')
 
-  if (task.agents === 0) no('steer', notSteerable().why)
-  else if (task.steering.how === null) no('steer', task.steering.why)
-  else yes('steer', task.steering.how)
+  // Comments on its change or its document go as one message to it, so by the same rule.
+  for (const verb of ['steer', 'review', 'annotate'] as const) {
+    if (task.agents === 0) no(verb, notSteerable().why)
+    else if (task.steering.how === null) no(verb, task.steering.why)
+    else yes(verb, task.steering.how)
+  }
 
   if (task.queue === '') no('queue', 'it is not queued work')
   else yes('queue')

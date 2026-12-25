@@ -574,6 +574,16 @@ export function agentOffers(harness: string, capabilities: WorkerCapabilities): 
   }
 }
 
+/** The first part of an Open preview item's id; the port is the rest. */
+export const PREVIEW_ITEM = 'preview:'
+
+/** The port an Open preview item opens, or null where the item is not one. */
+export function previewPortOf(item: string): number | null {
+  if (!item.startsWith(PREVIEW_ITEM)) return null
+  const port = Number(item.slice(PREVIEW_ITEM.length))
+  return Number.isInteger(port) && port > 0 && port <= 65_535 ? port : null
+}
+
 /**
  * A task's menu, from what is true of it now. Nothing is hidden for being
  * unavailable — a menu that changes shape is one you re-read every time — so
@@ -584,6 +594,8 @@ export function menuItems(
     lane: string | null
     state: string
     finished?: { by: string } | null
+    /** Its dev servers' ports, as the look found them (`devServerPorts`): an Open preview each. */
+    servers?: readonly number[] | undefined
     /** Whether its model calls are held to a cap a person can raise: only a server's boxes are. */
     capped?: boolean
   },
@@ -645,6 +657,19 @@ export function menuItems(
     },
     { id: 'editor', label: 'Open in editor' },
     { id: 'copy-branch', label: 'Copy branch name' },
+    // Its address (`/t/<task>`), at the linked Server's where there is one (`links.ts`).
+    { id: 'copy-link', label: 'Copy link' },
+    // A link anybody can read its changes by, made and copied in one press (`Links.share`).
+    { id: 'share', label: 'Share its changes' },
+    // Its dev server's page, one item a port: here at `localhost`, from away
+    // carried to the person's own device (`@tade/web`'s `previews.ts`).
+    ...(task.servers ?? []).map(
+      (port): MenuItem => ({
+        id: `${PREVIEW_ITEM}${port}`,
+        label: 'Open preview',
+        note: `:${port}`,
+      }),
+    ),
     {
       id: 'park',
       label: task.state === 'parked' ? 'Pick up again' : 'Park',

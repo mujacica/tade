@@ -142,6 +142,8 @@ export function forYouScreens({
   /** The History's answer (`/v1/history`), null before the first, and why it could not be read. */
   let history = null
   let historySaid = null
+  /** What was said in past conversations with the words found (`/v1/said`): none while none are typed. */
+  let saidFound = []
   let finding = null
   // Made once and kept across drawing, so typing in it is never interrupted.
   const findBox = h('input', {
@@ -162,6 +164,11 @@ export function forYouScreens({
     try {
       history = await authed.get(historyPath(place()))
       historySaid = history === null ? 'The finished work could not be read.' : null
+      const find = place().find
+      saidFound =
+        find === ''
+          ? []
+          : ((await authed.get(`/v1/said?q=${encodeURIComponent(find)}`))?.found ?? [])
     } catch (error) {
       // The server could not be reached: said in its own words, never drawn as "nothing finished".
       history = null
@@ -1468,6 +1475,20 @@ export function forYouScreens({
     })
   }
 
+  /** Something said in a past conversation: whose conversation, when, and the words found; a task's opens it. */
+  function saidRow(one) {
+    return row({
+      key: `said:${one.conversation}#${one.n}`,
+      glyph: '“',
+      tone: 'idle',
+      title: one.task === null ? 'You and Tade' : nameOf(one.task),
+      age: one.at === null ? '' : agoOf(one.at),
+      line: one.said,
+      meta: one.task === null ? [] : [projectPill(one.task.slice(0, one.task.indexOf('/')))],
+      ...(one.task === null ? {} : { choose: () => openTask(one.task) }),
+    })
+  }
+
   /** One finished task in the pane: when and how it finished, and what was done. */
   function finishedPane(one) {
     return [
@@ -1549,6 +1570,21 @@ export function forYouScreens({
           )
         : null,
       ...finished.map(finishedRow),
+      ...(saidFound.length === 0
+        ? []
+        : [
+            h(
+              'section',
+              { 'data-group': 'said' },
+              h(
+                'div',
+                { class: 'group' },
+                'Said in conversations',
+                h('span', { class: 'n' }, String(saidFound.length)),
+              ),
+              ...saidFound.map(saidRow),
+            ),
+          ]),
       history !== null && history.more > 0
         ? h('p', { class: 'note' }, `${history.more} older not shown: narrow it to find them.`)
         : null,

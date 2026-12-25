@@ -26,7 +26,7 @@ import {
   upNextOf,
 } from './inbox.js'
 import { cardActsOf, handDraft, laterOf } from './inbox-press.js'
-import { button } from './make.js'
+import { button, linkButton } from './make.js'
 import { HOME, pathOf, placeOf } from './place.js'
 import { agoSaid, STEER_MOST } from './words.js'
 
@@ -111,7 +111,8 @@ export function inboxCardOf(ctx, opts) {
   const later = button('Later', {
     does: () => (view?.row?.waiting?.later ? leave('back') : laterUp(!choosing)),
   })
-  into(doors, main, open, hand, later)
+  const link = linkButton(ctx, () => view?.row && view)
+  into(doors, main, open, hand, later, link)
   // Later's choices, under its door while it is up: a press each, or its number.
   const whens = el('div', { class: 'icard-later', attrs: { role: 'group', 'aria-label': 'Later' } })
   for (const [n, one] of LATER_CHOICES.entries()) {

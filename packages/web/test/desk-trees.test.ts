@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StillDocument, type StillElement, StillEvent } from '../scripts/still-dom.ts'
-import { BOUNDS } from '../src/acting.ts'
+import { BOUNDS, REVIEW_MOST } from '../src/acting.ts'
 import { everyRow, keyOf } from '../src/assets/next/folds.js'
 import { HOME, onTree, pathOf, placeOf, treePlace } from '../src/assets/next/place.js'
 import { REVIEWS_MS, reviewRows } from '../src/assets/next/review-rows.js'
@@ -11,7 +11,15 @@ import {
   saveBody,
   unsavedWhy,
 } from '../src/assets/next/tree-edit.js'
-import { commentsSaid, lineSaid } from '../src/assets/next/tree-line.js'
+import { WIDE } from '../src/assets/next/tree-files.js'
+import {
+  placeOf as commentPlaceOf,
+  COMMENT_MOST as LINE_COMMENT_MOST,
+  lineSaid,
+  REVIEW_MOST as PAGE_REVIEW_MOST,
+  REVIEW_WORDS_MOST,
+  reviewOf,
+} from '../src/assets/next/tree-line.js'
 import { mergeBand } from '../src/assets/next/tree-reviews.js'
 import { COMMENT_MOST, cameOf, unsentWhy } from '../src/assets/next/tree-say.js'
 import {
@@ -33,6 +41,7 @@ import {
   reviewGroup,
   reviewSaid,
   sameTree,
+  splitRows,
   standSaid,
   TREE_SAID,
   tagSaid,
@@ -41,11 +50,10 @@ import {
   treePath,
   whySaid,
 } from '../src/assets/next/trees.js'
-import { STEER_MOST } from '../src/assets/next/words.js'
 import { applySnapshot, emptyStore } from '../src/assets/store.js'
 import { projector } from '../src/reading.ts'
 import { blobOf, NOTHING, SOURCE_MOST, TREE_PAGES, TREE_WHYS } from '../src/trees.ts'
-import { COMMENT, SAVE, STEER } from '../src/verbs.ts'
+import { COMMENT, REVIEW, SAVE } from '../src/verbs.ts'
 import {
   CHECKS,
   HEAD,
@@ -273,6 +281,30 @@ describe('what the page works out', () => {
       ['same', 6, 6, ''],
       ['note', null, null, 'No newline at end of file'],
     ])
+  })
+
+  it('sets a change side by side: what was taken out beside what took its place', () => {
+    const rows = diffRows(
+      '@@ -1,6 +1,6 @@ top\n one\n-two\n-three\n+2\n four\n+five\n-six\n+6\n\\ No newline at end of file\n',
+      freshDiff(),
+    )
+    const said = splitRows(rows).map((one) =>
+      'whole' in one
+        ? [one.whole.kind]
+        : [one.old?.kind ?? '', one.old?.old ?? null, one.now?.kind ?? '', one.now?.now ?? null],
+    )
+    expect(said).toEqual([
+      ['at'],
+      ['same', 1, 'same', 1],
+      ['del', 2, 'add', 2],
+      ['del', 3, '', null],
+      ['same', 4, 'same', 3],
+      // Put in, then taken out: two changes, never one paired backwards.
+      ['', null, 'add', 4],
+      ['del', 5, 'add', 5],
+      ['note'],
+    ])
+    expect(splitRows([])).toEqual([])
   })
 
   it('says no number after a line whose sign was taken out with a key', () => {
@@ -834,7 +866,7 @@ describe('the changes screen', () => {
 describe('what the automatic review raised', () => {
   const said = (all: ReturnType<typeof page>) => all.one('.findings-said')?.textContent ?? ''
 
-  it('is beside the checks: the question, its agent’s answer, the verdict, and no press', async () => {
+  it('is beside the checks: the question, its agent’s answer, the verdict, and no press but its link', async () => {
     const all = page()
     await all.at()
     const rows = all.all('.tree-changes .finding')
@@ -845,7 +877,9 @@ describe('what the automatic review raised', () => {
     expect(rows[2]?.textContent).toContain('it is real')
     expect(said(all)).toContain('It read 5 files')
     expect(all.one('.tree-changes .findings')?.textContent).not.toMatch(/0\.\d|%/)
-    expect(rows.flatMap((one) => [...one.querySelectorAll('button')])).toHaveLength(0)
+    // Nothing answers or judges it here: the one press on a row copies its address.
+    const presses = rows.flatMap((one) => [...one.querySelectorAll('button')])
+    expect(presses.map((one) => one.textContent)).toEqual(['Copy link', 'Copy link', 'Copy link'])
     all.press('Show 1 more')
     await all.at()
     const last = all.all('.tree-changes .finding')[3]
@@ -2056,7 +2090,7 @@ describe('comments on lines, sent to the agent', () => {
   }
   const bar = (all: ReturnType<typeof page>) => all.one('.wcomments')
 
-  it('are kept on their lines, with nothing told and nothing sent, until all go as one message', async () => {
+  it('are drafts on their lines, with nothing told and nothing sent, until Send all sends them as one', async () => {
     const all = page()
     await all.at()
     const lines = picks(all)
@@ -2069,26 +2103,20 @@ describe('comments on lines, sent to the agent', () => {
     expect(bar(all)?.textContent).toContain('2 comments for')
     expect(all.all('.dl.is-said')).toHaveLength(2)
     const path = all.all('.file-fold code')[0]?.textContent
-    const n = (line: StillElement | undefined) => line?.querySelector('.dl-n')?.textContent
-    all.press('Send them to')
+    const n = (line: StillElement | undefined) => Number(line?.querySelector('.dl-n')?.textContent)
+    const side = (line: StillElement | undefined) =>
+      line?.classList.contains('is-del') ? 'old' : 'new'
+    all.press('Send all to')
     await settled()
     await all.at()
+    // One act, and it carries where each is and the words: never a line of the change.
     expect(all.posts).toHaveLength(1)
-    expect(all.posts[0]?.path).toBe('/api/act/steer')
-    const said = all.posts[0]?.body.said
-    expect(said).toBe(
-      commentsSaid([
-        {
-          at: `${path}:${n(lines[0])}${lines[0]?.classList.contains('is-del') ? ' (removed)' : ''}: `,
-          words: 'Why this?',
-        },
-        {
-          at: `${path}:${n(lines[2])}${lines[2]?.classList.contains('is-del') ? ' (removed)' : ''}: `,
-          words: 'And this',
-        },
-      ]),
-    )
-    expect(STEER.read(all.posts[0]?.body).ok).toBe(true)
+    expect(all.posts[0]?.path).toBe('/api/act/review')
+    expect(all.posts[0]?.body.comments).toEqual([
+      { path, line: n(lines[0]), side: side(lines[0]), commit: '', words: 'Why this?' },
+      { path, line: n(lines[2]), side: side(lines[2]), commit: '', words: 'And this' },
+    ])
+    expect(REVIEW.read(all.posts[0]?.body).ok).toBe(true)
     // Sent, they are gone, and what came of it is said.
     expect(all.all('.dl.is-said')).toEqual([])
     expect(bar(all)?.textContent).toContain('done.')
@@ -2103,7 +2131,7 @@ describe('comments on lines, sent to the agent', () => {
     comment(all, lines[1], 'Two')
     await all.at()
     all.answers({ status: 409, body: { error: 'stale', rev: 'x' } })
-    all.press('Send them to')
+    all.press('Send all to')
     await settled()
     await all.at()
     expect(bar(all)?.textContent).toContain('2 comments for')
@@ -2116,16 +2144,97 @@ describe('comments on lines, sent to the agent', () => {
     expect(dialog(all).textContent).toContain('Your comment here: Two')
   })
 
-  it('come back when the page opens again, and are never one message longer than one may be', async () => {
+  it('come back when the page opens again, and never go past what one review may carry', async () => {
     const first = page()
     await first.at()
-    comment(first, picks(first)[0], 'x'.repeat(STEER_MOST))
+    comment(first, picks(first)[0], 'x'.repeat(LINE_COMMENT_MOST + 1))
     const again = page()
     await again.at()
     await again.at()
     expect(bar(again)?.textContent).toContain('1 comment for')
-    expect(bar(again)?.textContent).toMatch(/characters too long for one message/)
-    const send = again.all('button').find((one) => one.textContent.startsWith('Send them to'))
+    expect(bar(again)?.textContent).toMatch(/:12 is 1 characters too long\./)
+    const send = again.all('button').find((one) => one.textContent.startsWith('Send all to'))
     expect(send?.disabled).toBe(true)
+  })
+
+  it('are read back to where they are, and held to the bounds the machine holds', () => {
+    expect([PAGE_REVIEW_MOST, REVIEW_WORDS_MOST, LINE_COMMENT_MOST]).toEqual([
+      REVIEW_MOST,
+      BOUNDS.review,
+      BOUNDS.said,
+    ])
+    const at = (of: Parameters<typeof lineSaid>[0]) => lineSaid(of, '')
+    expect(commentPlaceOf(at({ path: 'src/a:b.ts', line: 12 }))).toEqual({
+      path: 'src/a:b.ts',
+      line: 12,
+      side: 'new',
+      commit: '',
+    })
+    const sha = 'abcdef0123456789abcdef0123456789abcdef01'
+    expect(commentPlaceOf(at({ path: 'x.ts', line: 3, removed: true, sha }))).toEqual({
+      path: 'x.ts',
+      line: 3,
+      side: 'old',
+      commit: sha.slice(0, 7),
+    })
+    expect(commentPlaceOf('not a place')).toBeNull()
+    const many = Array.from({ length: REVIEW_MOST + 1 }, (_, n) => ({
+      at: at({ path: 'x.ts', line: n + 1 }),
+      words: 'w',
+    }))
+    expect(reviewOf(many).over).toMatch(/^1 comments too many/)
+    expect(reviewOf(many.slice(0, REVIEW_MOST)).over).toBeNull()
+    const wordy = Array.from({ length: 5 }, (_, n) => ({
+      at: at({ path: 'x.ts', line: n + 1 }),
+      words: 'w'.repeat(BOUNDS.said),
+    }))
+    expect(reviewOf(wordy).over).toMatch(/^2000 characters too long: say less/)
+    // What the page would send is a body the machine takes.
+    const body = {
+      task: TASK,
+      was: 'p0',
+      key: 'abcdefgh12345678',
+      rev: 0,
+      comments: reviewOf(many.slice(0, 3)).comments,
+    }
+    expect(REVIEW.read(body).ok).toBe(true)
+  })
+})
+
+describe('a change on a wide screen', () => {
+  const kept = Reflect.get(globalThis, 'matchMedia')
+  let wide = true
+  let turned: (() => void)[] = []
+  beforeEach(() => {
+    wide = true
+    turned = []
+    Reflect.set(globalThis, 'matchMedia', (query: string) => ({
+      matches: query === WIDE && wide,
+      addEventListener: (_: string, hear: () => void) => turned.push(hear),
+    }))
+  })
+  afterEach(() => Reflect.set(globalThis, 'matchMedia', kept))
+
+  it('is side by side, each line pressed once, and one column again on a phone', async () => {
+    const all = page()
+    await all.at()
+    expect(all.all('.diff.is-split').length).toBeGreaterThan(0)
+    expect(all.all('.dlp').length).toBeGreaterThan(0)
+    // A line nobody changed is drawn on both sides and pressed only where it is now.
+    const pressed = all.all('.dl[role="option"]')
+    const lines = pressed.map((one) => `${one.classList.contains('is-del')}:${one.textContent}`)
+    expect(new Set(lines).size).toBe(lines.length)
+    for (const one of all.all('.dlp')) {
+      const [left, right] = one.children
+      if (left?.classList.contains('is-same')) expect(left.getAttribute('role')).toBeNull()
+      if (right?.classList.contains('is-same')) expect(right.getAttribute('role')).toBe('option')
+    }
+    // Turned narrow, the same change is one column.
+    wide = false
+    for (const hear of turned) hear()
+    await all.at()
+    expect(all.all('.diff.is-split')).toEqual([])
+    expect(all.all('.dlp')).toEqual([])
+    expect(all.all('.diff .dl[role="option"]').length).toBeGreaterThan(0)
   })
 })

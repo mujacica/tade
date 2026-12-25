@@ -1,12 +1,15 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { addressPath, linkTo } from '@tade/core/addresses'
 import { until } from '@tade/integrations-core/conformance'
+import type { ConversationId } from '@tade/protocol/frames'
 import { makeDeviceKey } from '@tade/protocol/keys'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { SoftAuthenticator } from '../../web/test/authenticator.ts'
 import {
   type DoneLine,
+  deskOfAddress,
   HISTORY_SHOWN,
   historyAskOf,
   historyOf,
@@ -93,6 +96,51 @@ describe('a task’s page on the desk', () => {
     expect(await page.text()).toContain('<script type="module" src="/desk/desk.js">')
     for (const none of ['/desk/tasks/', '/desk/tasks/api', '/desk/tasks/%E0%A4%A/x'])
       expect((await fetch(`${url}${none}`)).status, none).toBe(404)
+  })
+})
+
+describe('an address for everything, on the desk', () => {
+  const at = (path: string, m: string | null = null) => deskOfAddress(path, m)
+
+  it('leads a task, a document and a finding about a task to that task’s page', () => {
+    expect(at(addressPath({ kind: 'task', task: 'api/fix' }))).toBe('/desk/tasks/api/fix')
+    expect(at(addressPath({ kind: 'document', task: 'api/plan', name: 'a/b.md' }))).toBe(
+      '/desk/tasks/api/plan',
+    )
+    expect(at(addressPath({ kind: 'finding', key: 'api/fix:test_missing@abc' }))).toBe(
+      '/desk/tasks/api/fix',
+    )
+    expect(at(addressPath({ kind: 'finding', key: 'api:main:q@abc' }))).toBe('/?v=project&name=api')
+    expect(at(addressPath({ kind: 'inbox', key: 'held:api/fix' }))).toBe('/')
+  })
+
+  it('opens a laptop’s own work on that laptop’s tile, its agent there', () => {
+    const link = new URL(
+      linkTo('https://next.tade.example', { kind: 'task', task: 'api/fix' }, 'dev_1'),
+    )
+    expect(at(link.pathname, link.searchParams.get('m'))).toBe('/?a=api/fix&m=dev_1')
+    expect(at(addressPath({ kind: 'inbox', key: 'red:api/fix' }), 'dev_1')).toBe('/?m=dev_1')
+    // A machine the rail could not name is no machine.
+    expect(at(addressPath({ kind: 'inbox', key: 'red:api/fix' }), '../x')).toBe('/')
+  })
+
+  it('is no address at all for a path that names nothing', () => {
+    for (const path of ['/t/api', '/x/api/fix', '/desk/tasks/api/fix', '/t/%E0%A4%A/x'])
+      expect(at(path), path).toBeNull()
+  })
+
+  it('is led to by the server, before anybody signs in', async () => {
+    const server = await Server.open({
+      home: tmp('tade-server-desk-address-'),
+      socket: false,
+      journal: { batch: { events: 64, ms: 1 } },
+      link: { port: 0 },
+    })
+    running.push(server)
+    const url = `http://127.0.0.1:${server.port}`
+    const led = await fetch(linkTo(url, { kind: 'task', task: 'api/fix' }), { redirect: 'manual' })
+    expect(led.status).toBe(302)
+    expect(led.headers.get('location')).toBe('/desk/tasks/api/fix')
   })
 })
 
@@ -297,5 +345,30 @@ describe('the history of finished work', () => {
 
     expect((await history('', null)).status).toBe(401)
     expect((await history('', 'x'.repeat(40))).status).toBe(401)
+
+    // Past conversations, found by their words as the signed-in person may see them.
+    await server.conversations.say('agent:pay/fix-refunds' as ConversationId, 'round the refund', {
+      user: 'u_1',
+      surface: 'desk',
+      key: 'said-refund',
+    })
+    const said = async (search: string, as: string | null = token) => {
+      const got = await fetch(`${url}/v1/said${search}`, {
+        headers: as ? { authorization: `Bearer ${as}` } : {},
+      })
+      // biome-ignore lint/suspicious/noExplicitAny: a JSON answer, read field by field
+      return { status: got.status, json: (await got.json()) as any }
+    }
+    const refund = await until('the line said, found', async () => {
+      const got = await said('?q=REFUND')
+      return got.json.found?.length === 1 ? got : null
+    })
+    expect(refund.json).toMatchObject({
+      found: [{ conversation: 'agent:pay/fix-refunds', task: 'pay/fix-refunds', kind: 'sent' }],
+      why: null,
+    })
+    expect(refund.json.found[0].said).toBe('round the refund')
+    expect((await said('?q=')).json).toEqual({ found: [], why: null })
+    expect((await said('?q=refund', null)).status).toBe(401)
   })
 })

@@ -783,7 +783,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
     deny: () => decide.no(),
     type: () => dock.focus(),
     put: (key, words) => dock.put(key, words),
-    search: () => work.search(),
+    search: (words) => work.search(words),
     cleanup: (rows) => cleanupAgents(ctx, rows, (key) => boxes.forget(boxName(key))),
     rowMenu: (one, href, from, edge) => menu.open(one, from, { href, edge }),
     rowQuick: (one, action, from) => void menu.quick(one, action, from),

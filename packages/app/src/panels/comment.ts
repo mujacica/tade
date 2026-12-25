@@ -117,5 +117,15 @@ export function commentBar(
     .build()
 }
 
+/**
+ * Where the box says a comment is: its line, or on a document the passage —
+ * its first words, cut short, since the box is one row.
+ */
+export function commentWhere(box: Pick<Composing, 'line' | 'text'>, passage: boolean): string {
+  if (!passage) return `On line ${box.line}`
+  const words = box.text.replace(/\s+/g, ' ').trim()
+  return `On “${[...words].length > 24 ? `${[...words].slice(0, 23).join('')}…` : words}”`
+}
+
 /** The mark down the side of a line a comment is kept on. */
 export const COMMENTED = '•'

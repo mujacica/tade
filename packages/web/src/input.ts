@@ -811,4 +811,6 @@ export interface SnapshotInput {
   inbox?: InboxIn
   /** Whether the window owes this device a reload; a drawing hint, re-checked at the act. */
   reloadOwed?: boolean
+  /** Where a link copied on the page goes: the linked Tade Server's (`You.link`). Absent for none. */
+  link?: { base: string; m: string | null }
 }

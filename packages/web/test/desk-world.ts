@@ -35,7 +35,10 @@ const PROJECTS = [
   'orbit-infra',
 ]
 
-const YES = ['park', 'steer', 'done', 'stop'].map((verb) => ({ verb, how: 'now' as const }))
+const YES = ['park', 'steer', 'review', 'annotate', 'done', 'stop'].map((verb) => ({
+  verb,
+  how: 'now' as const,
+}))
 
 function work(project: string, name: string, minutes: number, over: Partial<TaskIn> = {}): TaskIn {
   return task({

@@ -9,7 +9,7 @@ import { decidedSaid, docPath, readerOf, startsOf, wroteSaid } from './docs.js'
 import { nameOf } from './folds.js'
 import { handedFrom } from './hand.js'
 import { handLineOf } from './hand-line.js'
-import { button, foldable, sureButton, topHeading } from './make.js'
+import { button, foldable, linkButton, sureButton, topHeading } from './make.js'
 import { opensPicture } from './picture-open.js'
 import { HOME, pathOf } from './place.js'
 import { whySaid } from './words.js'
@@ -43,7 +43,8 @@ export function docsPaneOf(ctx) {
   const acts = el('div', { class: 'acts' })
   const agent = el('a', { class: 'btn', text: 'Open its agent' })
   const all = el('a', { class: 'btn to-all', text: 'All documents' })
-  into(acts, agent, all)
+  const link = linkButton(ctx, () => doc() && { ...doc(), kind: 'document' })
+  into(acts, agent, link, all)
   into(head, back, title, sub, acts)
   const scroll = el('div', {
     class: 'scroll',
@@ -70,6 +71,18 @@ export function docsPaneOf(ctx) {
   let row = null
   let view = null
   let drawn = null
+  // Comments on its passages, read when one is first opened (`doc-comments.js`).
+  let notes = null
+  let unnoted = ''
+  const noted = () => {
+    notes ??= import('./doc-comments.js')
+      .then((one) => one.docComments(ctx, { pages, col, scroll, node }))
+      // Said with who wrote it; the document reads the same without them.
+      .catch((err) => {
+        unnoted = `comments could not be read here (${err?.message ?? err})`
+      })
+    void notes.then((one) => one?.update(row, view, row && doc()))
+  }
   const reader = readerOf(ctx, () => {
     if (row === null) return
     // One the machine has no record of is gone: its list, as a gone agent is (`goneTo`).
@@ -420,10 +433,11 @@ export function docsPaneOf(ctx) {
     agent.hidden = !known
     agent.setAttribute('href', pathOf({ ...view.place, task: row.of.task }))
     all.setAttribute('href', pathOf({ ...HOME, view: 'docs' }))
-    textIn(meta, is === null ? '' : parts([wroteSaid(is, view.now)]))
+    textIn(meta, is === null ? '' : parts([wroteSaid(is, view.now), unnoted]))
     meta.hidden = is === null
     wordsIn()
     decide.update()
+    noted()
     // With its own words in, whether there is room for the next.
     near()
   }
@@ -438,6 +452,7 @@ export function docsPaneOf(ctx) {
       node.hidden = row === null
       topHeading(title, next.alone)
       if (row === null) {
+        notes?.then((one) => one?.update(null))
         if (was !== null) reader.close()
         drawn = null
         return

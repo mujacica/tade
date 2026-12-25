@@ -4,6 +4,7 @@ import { homedir } from 'node:os'
 import {
   type Arming,
   type Config,
+  devServerPorts,
   expandHome,
   machineLabel,
   nobodyHere,
@@ -71,6 +72,7 @@ import {
   type WebEarlier,
   type WebFinding,
   type WebHooks,
+  type WebPreviews,
   type WebReading,
   type WebRestarting,
   type WebSentPicture,
@@ -134,6 +136,7 @@ import {
   localOf,
   mintPairing,
   type PanelFacts,
+  remoteOf,
 } from './web-panel.ts'
 import { placeOfferFor, READ_HERE_MOST, READ_HERE_MS, relayedId } from './web-place.ts'
 import { plainWired } from './web-plain.ts'
@@ -141,6 +144,7 @@ import { pressDoorsFor } from './web-presses.ts'
 import { PublicHealth } from './web-public.ts'
 import { pushFor, type WebPush } from './web-push.ts'
 import { restartingFrom } from './web-restart.ts'
+import { saidFor } from './web-said.ts'
 import { sentPictures } from './web-sent-pictures.ts'
 import { letGoOfRevoked, revokeEvery, revokeOne, type Sessions } from './web-sessions.ts'
 import { Shells } from './web-shells.ts'
@@ -360,6 +364,19 @@ export class Away implements Subject {
       agent: (server, by, task, seen) => this.relayedLook(server, by, task, seen),
       // Read when asked, never kept: the half a paired phone's page reads work with.
       work: () => this.workHalf().work,
+      // This machine's shares, kept on the server too, and the halves its reader's door reads with.
+      ...(this.deps.sharing === undefined || this.wire.opts.client.scope !== null
+        ? {}
+        : {
+            sharing: () =>
+              this.deps.sharing === undefined
+                ? null
+                : {
+                    sharing: this.deps.sharing,
+                    documents: this.documentsHalf().documents,
+                    trees: this.treesHalf().trees,
+                  },
+          }),
       log: this.log,
       epoch: this.offEpoch,
       now: () => this.wire.now(),
@@ -691,7 +708,7 @@ export class Away implements Subject {
       // and open what they can read from them (`web-opened.ts`). A Tade
       // Server's held Tade (`scope`) is read by a team: there they stay hidden.
       ...(this.wire.opts.client.scope === null
-        ? { pathsShown: homedir(), opened: this.openedHalf() }
+        ? { pathsShown: homedir(), opened: this.openedHalf(), previews: this.previewsHalf() }
         : {}),
       readingFor: (reach) => this.readingFor(reach),
       confirm: (ask) => this.confirm(ask),
@@ -723,8 +740,16 @@ export class Away implements Subject {
       earlier: this.earlierHalf(),
       activity: this.activityHalf(),
       ...this.findingHalf(),
+      said: saidFor({
+        reading: () => this.deps.said?.() ?? null,
+        trouble: (err) => this.wire.note(err),
+      }),
       ...this.workHalf(),
       ...this.documentsHalf(),
+      // Shares: the person's own devices make and revoke them, and a reader's door opens one.
+      ...(this.deps.sharing === undefined || this.wire.opts.client.scope !== null
+        ? {}
+        : { sharing: this.deps.sharing }),
       ...this.shellsHalf(),
       voice: this.voiceHalf(),
       trees: trees.trees,
@@ -1188,6 +1213,16 @@ export class Away implements Subject {
   }
 
   /** The strip's chip (`Frame.remote`): what is listening, and how many devices are reading. */
+  /**
+   * Where this machine's away view answers a link handed out here
+   * (`wire/links.ts`): the phone's https door where there is one, else this
+   * laptop's own, as the panel draws them; null while nothing listens.
+   */
+  address(): string | null {
+    const facts = this.panelFacts()
+    return remoteOf(facts)?.url ?? localOf(facts)?.url ?? null
+  }
+
   facts(): Partial<Frame> {
     const on = this.server !== null && this.server.bound.length > 0
     this.readers = on ? this.streams.listening().length : 0
@@ -1578,6 +1613,27 @@ export class Away implements Subject {
   }
 
   /** This machine's terminals, and the one act on them (`web-shells.ts`). */
+  /**
+   * Which ports each agent's dev servers listen on, out of the world the
+   * window last looked at (`previews.ts`): the very ports its row offers an
+   * Open preview for, and no other. Asked at each request, never kept.
+   */
+  private previewsHalf(): WebPreviews {
+    return {
+      portsOf: (task) => {
+        for (const project of this.wire.live?.world?.projects ?? []) {
+          const found = project.tasks.find((one) => one.id === task)
+          if (found !== undefined)
+            return devServerPorts(
+              found.lanes.flatMap((lane) => lane.ports ?? []),
+              found.port,
+            )
+        }
+        return []
+      },
+    }
+  }
+
   private shellsHalf(): { shells: Shells; shellActs: Shells } {
     const { client } = this.wire.opts
     const shells = new Shells({
@@ -1744,6 +1800,8 @@ export class Away implements Subject {
     return {
       ...parts,
       reloadOwed: this.deps.reloadOwed?.() ?? false,
+      // Where a link copied on a page goes, where that is a linked Tade Server's.
+      ...linkOf(this.deps.link?.() ?? null),
       // **Raised here and nowhere else**, because whether this device may send a message is a fact
       // about *this* device and the collections are built once for everybody. `mine` arrives
       // `false` from `talkIn`, so a wiring change that forgot this line leaves every phone reading
@@ -1899,3 +1957,6 @@ export class Away implements Subject {
     return this.wire.opts.config
   }
 }
+
+/** A link's place on the snapshot: there only where a Server is linked. */
+const linkOf = (at: { base: string; m: string | null } | null) => (at === null ? {} : { link: at })

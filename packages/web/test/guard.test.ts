@@ -348,6 +348,7 @@ describe('reading a conversation further back', () => {
     { route: route('chat'), path: '/api/chat?before=2026-10-08T14:00:00.000Z%230' },
     { route: route('chat find'), path: '/api/chat/find?q=disk' },
     { route: route('chat page'), path: '/api/chat/page?page=4096' },
+    { route: route('said find'), path: '/api/said?q=token' },
   ]
 
   it('is answered with a session, from the page itself', () => {

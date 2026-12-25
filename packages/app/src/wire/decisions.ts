@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import {
+  type Addressed,
   type Answered,
   answeredFrom,
   answeredSince,
@@ -7,6 +8,7 @@ import {
   type Document,
   documentOf,
   followedOf,
+  GUEST_KEY,
   type InboxAttention,
   type InboxAttentionLevel,
   type InboxPulse,
@@ -26,6 +28,7 @@ import {
   TaskSize,
   WAITING_GROUPS,
   type Waiting,
+  waitingAddressed,
   waitingCounts,
   waitingDocuments,
   waitingItems,
@@ -47,8 +50,10 @@ import {
   type QuestionCall,
   questionRev,
   type SeenCall,
+  sharesAnswer,
   type TaskIn,
   type WebActing,
+  type WebSharing,
 } from '@tade/web'
 import { triageDocument } from '@tade/workbench'
 import { decidePersona } from '@tade/workbench/persona-proposals'
@@ -154,6 +159,14 @@ export interface DecisionsDeps {
   readBrief?(one: Document): Promise<string | null>
   /** Every credential value the window knows, for cleaning that read. */
   known?(): readonly string[]
+  /** An item's address on the clipboard, and said (`wire/links.ts`). */
+  copyLink?(of: Addressed): Promise<void>
+  /**
+   * Shares (`web-shares.ts`): each live one whose reader left comments is one
+   * item, and Send to agent or Dismiss is answered through the same half the
+   * Desk's press reaches. Absent, there are none.
+   */
+  sharing?: WebSharing
 }
 
 export class Decisions implements Subject {
@@ -170,8 +183,11 @@ export class Decisions implements Subject {
     events: readonly TadeEvent[]
     size: number
     minute: number
+    shares: number
     waiting: Waiting[]
   } | null = null
+  /** How many times a share's line was written: a reader's comment folds the list again. */
+  private sharesSeen = 0
   /** This machine's items and the linked machines', as last put together. */
   private both: { here: Waiting[]; machines: Machines | undefined; listed: Waiting[] } | null = null
   /** Items Hand put on the line to Tade, waiting for the person's words to go with them. */
@@ -211,6 +227,9 @@ export class Decisions implements Subject {
     this.deps = deps
     this.briefReader =
       deps.readBrief ?? ((one) => readDocumentBrief(wire.opts.home, one, deps.known?.() ?? []))
+    deps.sharing?.store.onChange(() => {
+      this.sharesSeen += 1
+    })
   }
 
   private events(): readonly TadeEvent[] {
@@ -262,7 +281,8 @@ export class Decisions implements Subject {
       kept.rows === rows &&
       kept.events === events &&
       kept.size === events.length &&
-      kept.minute === minute
+      kept.minute === minute &&
+      kept.shares === this.sharesSeen
     ) {
       return kept.waiting
     }
@@ -278,9 +298,10 @@ export class Decisions implements Subject {
       seen: inboxSeenIn(events),
       handed: inboxHandedIn(events),
       later: inboxLaterIn(events),
+      guests: this.deps.sharing?.store.live() ?? [],
       now: this.wire.now(),
     })
-    this.kept = { rows, events, size: events.length, minute, waiting }
+    this.kept = { rows, events, size: events.length, minute, shares: this.sharesSeen, waiting }
     return waiting
   }
 
@@ -716,6 +737,14 @@ export class Decisions implements Subject {
         })
       },
       [DECISIONS_ACTIONS.untick]: () => put({ ticked: [] }),
+      // Its address — a document's own, else the item's — and never another machine's here.
+      [DECISIONS_ACTIONS.link]: (key) => {
+        const item = this.item(key)
+        if (item === undefined || key.startsWith('there:')) return
+        const named = (task: string, path: string) =>
+          documentName(this.wire.opts.home, { task, path })
+        void this.deps.copyLink?.(waitingAddressed(item, named))
+      },
       [DECISIONS_ACTIONS.open]: (key) => {
         const item = this.item(key)
         // A document's card opens the document: its agent is the doors' Open agent.
@@ -1129,6 +1158,18 @@ export class Decisions implements Subject {
         )
       }
       return this.decideDocument(item, decision, '')
+    }
+    // A reader's comments on something shared: sent to the task's agent, or put
+    // away, up to the last one this card was drawn with (`rev`).
+    if (item.kind === 'guest') {
+      const sharing = this.deps.sharing
+      if (sharing === undefined) throw new Error('shares are not kept here')
+      const id = item.key.slice(GUEST_KEY.length)
+      const press = n === 0 ? 'send' : 'dismiss'
+      const done = await sharesAnswer({ press, id, upTo: item.rev }, '', sharing, '')
+      if (done.cannot !== null) throw new Error(done.cannot)
+      this.kept = null
+      return press === 'send' ? `${task}: the reader’s comments were sent` : 'Dismissed.'
     }
     // A persona the orchestrator proposed: used or left, from here, as a person's word.
     if (item.key.startsWith(PERSONA_KEY)) {

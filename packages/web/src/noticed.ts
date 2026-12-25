@@ -1,4 +1,5 @@
 import { type AttentionSettings, inQuietHours, type TaskState } from '@tade/core'
+import { addressPath } from '@tade/core/addresses'
 import { hostOf } from './guard.ts'
 import type { TaskIn } from './input.ts'
 import { loopbackHost } from './surface.ts'
@@ -41,7 +42,8 @@ import { loopbackHost } from './surface.ts'
 // payload carries a count and a word Tade wrote — never a project, a task id,
 // a title, a branch, an approval's summary, a note, a line of a conversation
 // or a character of anybody's code. With details turned on it carries the
-// **name of the work** and nothing else.
+// **name of the work** and, where it names one, that work's address
+// (`Notice.opens`), and nothing else.
 //
 // One notification per beat per device, coalesced, which is both the honest
 // shape and the anti-spam rule: four things happening at once is one buzz
@@ -228,11 +230,12 @@ export type Noticed =
 /**
  * A notification, as the machine decides it.
  *
- * Three fields and no more: there is no icon path, no deep link, no data and
- * no action. A payload with a project's page in it would be a notification
- * that opens a deep link — which is a project and a task in something a push
- * service keeps, and the page already opens where it was last left. The one
- * address that does go is the page's root, and only as Declarative Web Push
+ * Three fields, and a fourth only where it names the work: no icon path, no
+ * data and no action. **Its address goes only with its name** (`opens`, roam
+ * P1's `/t/<task>`): with details on and one piece of work named, a tap opens
+ * that piece of work — a project and a task in something a push service keeps,
+ * which is what turning details on says (`PUSH_SAYS_NOTHING`). Otherwise the
+ * one address that goes is the page's root, and only as Declarative Web Push
  * requires one (`payloadOf`).
  */
 export interface Notice {
@@ -249,6 +252,11 @@ export interface Notice {
    * push service keeps.
    */
   tag: string
+  /**
+   * The path a tap opens, from the page's root: the address of the one piece
+   * of work the body names. Absent wherever the body names none.
+   */
+  opens?: string
 }
 
 /** The one tag, and the one title. Tade's own words, and not configurable. */
@@ -286,9 +294,15 @@ export function noticeFor(changes: readonly Change[], noticing: Noticing): Notic
   // already been sent is silence rather than a notification saying nothing new.
   const fresh = changes.filter((change) => !noticing.already.has(keyOf(change)))
   if (fresh.length === 0) return { send: false, why: 'already sent' }
+  const named = namedIn(fresh, noticing.details)
   return {
     send: true,
-    notice: { title: NOTICE_TITLE, body: bodyOf(fresh, noticing.details), tag: NOTICE_TAG },
+    notice: {
+      title: NOTICE_TITLE,
+      body: bodyOf(fresh, noticing.details),
+      tag: NOTICE_TAG,
+      ...(named === null ? {} : { opens: addressPath({ kind: 'task', task: named.task }) }),
+    },
     keys: fresh.map(keyOf),
   }
 }
@@ -325,13 +339,26 @@ function bodyOf(changes: readonly Change[], details: boolean): string {
   const others = changes.length - mine.length
   const also = others === 0 ? '' : `, and ${others} other${others === 1 ? '' : 's'}`
   if (mine.length === 1) {
-    const one = mine[0]
-    const named = details && one !== undefined && one.title !== '' ? `${one.title} ` : ''
+    const one = namedIn(changes, details)
+    const named = one === null ? '' : `${one.title} `
     // `Work wants your answer` with the setting off; `api-v2 wants your
     // answer` with a title and the setting on.
     return `${named === '' ? 'Work ' : named}${says.one}${also}`
   }
   return `${says.many(mine.length)}${also}`
+}
+
+/**
+ * The one change a notification names, or null: details on, and one piece of
+ * work of the worst kind there with a name. Its body says that name and a tap
+ * opens it; nothing else ever names one.
+ */
+function namedIn(changes: readonly Change[], details: boolean): Change | null {
+  if (!details) return null
+  const worst = HAPPENINGS.find((what) => changes.some((change) => change.what === what))
+  const mine = changes.filter((change) => change.what === worst)
+  const one = mine[0]
+  return mine.length === 1 && one !== undefined && one.title !== '' ? one : null
 }
 
 /**
@@ -360,11 +387,16 @@ export function rootOf(host: string): string {
  * compatibility: Chrome, Firefox and Safari before 18.4 hand the message to the
  * worker as data, and a message a phone cannot read as declarative is handed
  * to the worker too (the specification's fallback), where `sw.js` reads the
- * top three as it always did. `navigate` is required, and is the root, never a
- * project's page: what a notification says is `PUSH_SAYS_NOTHING`'s.
+ * top three as it always did. `navigate` is required, and is the root, or the
+ * one piece of work's address where details named it: what a notification says
+ * is `PUSH_SAYS_NOTHING`'s.
  */
 export function payloadOf(notice: Notice, opens: string | null): Record<string, unknown> {
   const plain = { title: notice.title, body: notice.body, tag: notice.tag }
-  if (opens === null) return plain
-  return { ...plain, web_push: 8030, notification: { ...plain, navigate: opens, silent: false } }
+  // The work's own address, where the notice names it: `sw.js` reads `open`.
+  const top = notice.opens === undefined ? plain : { ...plain, open: notice.opens }
+  if (opens === null) return top
+  const navigate =
+    notice.opens === undefined ? opens : `${opens.replace(/\/+$/, '')}${notice.opens}`
+  return { ...top, web_push: 8030, notification: { ...plain, navigate, silent: false } }
 }

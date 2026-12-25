@@ -26,7 +26,7 @@ export function positionOf(anchor, width, height, viewport) {
 }
 
 /** A disabled item is still readable with the arrow keys, including why it is off. */
-function actionRow({ label, glyph, value, off, danger, href, pick }, close) {
+function actionRow({ label, glyph, value, off, danger, href, out, pick }, close) {
   const note = [value, off].filter(Boolean).join(' · ')
   const line = el(href && !off ? 'a' : 'button', {
     class: `action-row${danger ? ' is-danger' : ''}`,
@@ -34,6 +34,7 @@ function actionRow({ label, glyph, value, off, danger, href, pick }, close) {
       role: 'menuitem',
       tabindex: '-1',
       ...(href && !off ? { href } : { type: 'button' }),
+      ...(href && !off && out ? { target: '_blank', rel: 'noopener noreferrer' } : {}),
       ...(off ? { 'aria-disabled': 'true' } : {}),
       title: note || undefined,
     },
