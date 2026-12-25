@@ -697,9 +697,13 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   flex-basis: 100%;
   border: 0;
 }
+/* The name keeps room for a few words of itself and is cut to one line, never
+   broken a letter a line: a wide neighbour (the to-do line, the run line) wraps
+   onto a row of its own instead (`.wtop.is-line` wraps), and the work keeps the
+   rest. Held by `browser-desk-agent.ts`'s `head` look. */
 .is-line > .about {
   flex: 1 1 0;
-  min-width: 0;
+  min-width: min(100%, 12rem);
   border: 0;
 }
 .is-line > .about > summary {
@@ -708,16 +712,19 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
 }
 .is-line .about-name {
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow: hidden;
 }
 .is-line .about-name h2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow-wrap: normal;
   font-size: var(--fs3);
   line-height: 19px;
 }
 .is-line.is-long .about-name h2 {
   font-size: var(--fs2);
   line-height: 16px;
-  word-break: break-all;
 }
 .is-line .state {
   gap: var(--s1);
@@ -728,8 +735,14 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   display: block;
 }
 .is-line > .todo {
+  flex: 0 1 auto;
+  min-width: 0;
   padding: 0;
   border: 0;
+}
+/* On the line only how far it is; the list it opens says what it does now. */
+.is-line .todo-now {
+  display: none;
 }
 .is-line > .todo > summary {
   min-width: 52px;
@@ -835,17 +848,24 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   margin-left: 0;
   order: 0;
 }
-/* One line: name, state, tabs; model, context, presses. The name gives way first. */
+/* One line: name, state, tabs; model, context, presses. The name gives way first,
+   and only to an ellipsis: what does not fit beside it (the tabs, the run line,
+   the presses) wraps onto a row of its own rather than squeezing it to nothing,
+   a letter a line, with Stop pushed out of the pane — a touch screen with the
+   agents beside it is that narrow. Held by `browser-desk-agent.ts`'s `head` look. */
 .wtop .mh {
   container-type: inline-size;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
+  row-gap: 0;
   min-height: 48px;
   padding-top: 0;
   padding-bottom: 0;
 }
 .wtop .mh h2 {
-  flex: 0 1 auto;
-  min-width: 0;
+  /* Counted as 8rem when the row is laid out, so it is cut to that before
+     anything wraps, and grows into whatever room the row has left. */
+  flex: 1 1 8rem;
+  min-width: min(8rem, 100%);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -885,7 +905,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
 .wtop:not(.is-line) > .about > summary {
   display: none;
 }
-@container (max-width: 1100px) {
+@container (max-width: 1240px) {
   .wtop .mh .macct,
   .wtop .mh .sub {
     display: none;

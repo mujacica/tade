@@ -292,10 +292,12 @@ describe('the compact agent header', () => {
     },
   )
 
-  it('hides the Working strip and keeps the head to one line in the sheets', () => {
+  it('hides the Working strip and keeps the name to one line in the sheets', () => {
     const agent = read('agent.css').replace(/\/\*[\s\S]*?\*\//g, '')
     expect(agent).toMatch(/\.wtop:not\(\.is-line\) > \.about > summary \{\s*display: none/)
-    expect(agent).toMatch(/\.wtop \.mh \{[^}]*flex-wrap: nowrap/)
+    // What does not fit beside the name wraps under it, never squeezes it (`mobile-layout.test.ts`).
+    expect(agent).toMatch(/\.wtop \.mh \{[^}]*flex-wrap: wrap/)
+    expect(agent).toMatch(/\.wtop \.mh h2 \{[^}]*white-space: nowrap/)
     expect(agent).toMatch(/\.wtop \.mh h2 \{[^}]*text-overflow: ellipsis/)
     const phoneSheet = read('agent-head.css')
     expect(phoneSheet).not.toContain('> .mtabs {')

@@ -482,6 +482,76 @@ async function looked(
   await context.close()
 }
 
+/**
+ * The sizes an agent's head was drawn a letter a line at (26 Dec, a landscape
+ * tablet with the agents beside it): with the list open, the pane is as narrow
+ * as a phone's, and the head is one line or the line over the work.
+ */
+const HEADS = [
+  { name: 'tablet-side', width: 1000, height: 703, touch: true, insets: [0, 0, 0, 0] },
+  { name: 'tablet-side-low', width: 1000, height: 667, touch: true, insets: [0, 0, 0, 0] },
+  { name: 'ipad-side', width: 1180, height: 820, touch: true, insets: [0, 0, 0, 0] },
+  { name: 'ipad', width: 820, height: 1180, touch: true, insets: [0, 0, 0, 0] },
+  { name: 'ipad-mini', width: 768, height: 1024, touch: true, insets: [0, 0, 0, 0] },
+  { name: 'ipad-pro', width: 834, height: 1194, touch: true, insets: [0, 0, 0, 0] },
+  { name: 'phone-max-side', width: 932, height: 430, touch: true, insets: [0, 59, 21, 59] },
+  ...SIZES,
+] as const
+
+/** The title's lines, the head's height, and whether Stop and the work are where they should be. */
+const HEAD = `(() => {
+  const pane = document.querySelector('.pane');
+  const title = [...pane.querySelectorAll('h2')].find((one) => one.checkVisibility());
+  const line = parseFloat(getComputedStyle(title).lineHeight);
+  const t = title.getBoundingClientRect();
+  const top = pane.querySelector('.wtop');
+  const head = top.classList.contains('is-line') ? top : pane.querySelector('.mh');
+  const stop = [...pane.querySelectorAll('.head-primary, .acts .btn')].find((one) => one.checkVisibility());
+  const s = stop?.getBoundingClientRect();
+  const p = pane.getBoundingClientRect();
+  const over = s !== undefined && s.left < t.right && t.left < s.right && s.top < t.bottom && t.top < s.bottom;
+  return {
+    lines: Math.round(t.height / line),
+    wide: Math.round(t.width),
+    head: Math.round(head.getBoundingClientRect().height),
+    work: Math.round(pane.querySelector('.work').getBoundingClientRect().height),
+    stop: s === undefined ? 'none' : over ? 'over the title' : s.right > p.right + 1 ? 'outside the pane' : 'clear',
+  };
+})()`
+
+/** One line of title, a head of at most three rows, Stop clear of it, and the work under it. */
+async function headed(made: Engine, origin: string, state: object): Promise<void> {
+  for (const size of HEADS) {
+    world()
+    const where = `head @ ${size.name}`
+    const context = await contextOf(made, size as Size, true, state)
+    try {
+      const page = await context.newPage()
+      // The agents beside it, as they are wherever there is room for them.
+      await page.goto(`${origin}/?v=agents&t=${WORKING}`)
+      await page.waitForSelector('.pane .mh:not([hidden])', { timeout: 8_000 })
+      await page.waitForTimeout(500)
+      const m = (await page.evaluate(HEAD)) as {
+        lines: number
+        wide: number
+        head: number
+        work: number
+        stop: string
+      }
+      const ok =
+        m.lines === 1 && m.wide >= 48 && m.head <= 160 && m.work >= 120 && m.stop === 'clear'
+      note('head', where, ok, JSON.stringify(m))
+      if (shots !== null) {
+        await mkdir(shots, { recursive: true })
+        await page.screenshot({ path: join(shots, `head-${size.name}.png`) })
+      }
+    } catch (problem) {
+      note('head', where, false, said(problem))
+    }
+    await context.close()
+  }
+}
+
 /** Every press has a name, and every id is one thing's. */
 async function named(page: Page, where: string): Promise<void> {
   const bad = (await page.evaluate(
@@ -1045,6 +1115,8 @@ async function run(): Promise<void> {
   const { server, origin, tickets } = await serve(home)
   try {
     const state = await paired(made, origin, tickets)
+    await headed(made, origin, state)
+    if (process.argv.includes('--head-only')) return
     const only = process.argv.includes('--quick') ? [SIZES[0], SIZES[6]] : SIZES
     for (const size of only)
       for (const dark of [true, false]) await looked(made, origin, state, size, dark)

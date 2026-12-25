@@ -97,6 +97,10 @@ export const CUT_ALLOWED: readonly Cut[] = [
   { selector: '.agent-bar.is-compact .mh h2', how: 'ellipsis', mark: null },
   // An agent's name on its one line over the work: the same title, shortened first.
   { selector: '.wtop .mh h2', how: 'ellipsis', mark: null },
+  // The same name on the line over the work of a low screen (`is-line`), which
+  // drew it a letter a line where the press beside it was wide (26 Dec): it opens
+  // what is known of the agent, under its whole name.
+  { selector: '.is-line .about-name h2', how: 'ellipsis', mark: null },
 ]
 
 /** What `CUT` found: each element drawn cut, each rule asking to, and the folds with their mark. */
