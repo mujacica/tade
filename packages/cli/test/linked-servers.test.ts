@@ -24,6 +24,12 @@ import { LOST } from '../src/server-attach.ts'
 // command that takes it.
 
 const stops: (() => Promise<void>)[] = []
+
+// Every wait here is on a real socket or a copy on disk: about a tenth of a
+// second on an idle machine, and several seconds beside a full suite, where
+// vitest's own one-second deadline failed a different pair of these on most
+// runs. What it bounds is liveness, not speed (see `testTimeout`).
+const until = <T>(check: () => T | Promise<T>): Promise<T> => vi.waitFor(check, { timeout: 20_000 })
 afterEach(async () => {
   for (const stop of stops.splice(0).reverse()) await stop()
 })
@@ -63,7 +69,7 @@ describe('the linked servers the window reads', () => {
     stops.push(() => source.close())
     let told = 0
     source.open(() => told++)
-    await vi.waitFor(() => {
+    await until(() => {
       const [one] = source.held()
       expect(one?.link).toBe('live')
       expect(one?.lines.map((line) => line.task)).toEqual(['demo/one', 'demo/two'])
@@ -73,7 +79,7 @@ describe('the linked servers the window reads', () => {
     expect(source.held()).toBe(first)
 
     server.backend.happen('demo/two')
-    await vi.waitFor(() => expect(source.held()[0]?.lines).toHaveLength(3))
+    await until(() => expect(source.held()[0]?.lines).toHaveLength(3))
     const machine = serverMachine(source.held()[0]!)
     expect(machine.projects.map((one) => one.agents.map((agent) => agent.id))).toEqual([
       ['demo/one', 'demo/two'],
@@ -87,8 +93,8 @@ describe('the linked servers the window reads', () => {
     const again = linkedServers(home)
     stops.push(() => again.close())
     again.open(() => {})
-    await vi.waitFor(() => expect(again.held()[0]?.lines).toHaveLength(3))
-    await vi.waitFor(() => expect(again.held()[0]?.link).not.toBe('live'))
+    await until(() => expect(again.held()[0]?.lines).toHaveLength(3))
+    await until(() => expect(again.held()[0]?.link).not.toBe('live'))
   })
 
   it('still draws an agent whose box line is older than the lines it holds, from its copy', async () => {
@@ -121,7 +127,7 @@ describe('the linked servers the window reads', () => {
     const source = linkedServers(home)
     stops.push(() => source.close())
     source.open(() => {})
-    await vi.waitFor(() => expect(source.held()[0]?.lines).toHaveLength(MOST_LINES))
+    await until(() => expect(source.held()[0]?.lines).toHaveLength(MOST_LINES))
     const agent = serverMachine(source.held()[0]!).projects[0]?.agents[0]
     expect(agent?.id).toBe('tade/long')
     expect(agent?.mark).toBe('working')
@@ -168,15 +174,15 @@ describe('the linked servers the window reads', () => {
       },
     })
     source.open(() => {})
-    await vi.waitFor(() => expect(source.held()[0]?.link).toBe('live'))
+    await until(() => expect(source.held()[0]?.link).toBe('live'))
     // On the link: what it shares, whole, and the server's welcome said it keeps them.
     expect(source.held()[0]?.keepsShares).toBe(true)
     const device = [...server.backend.places.keys()][0] as string
-    await vi.waitFor(() => expect(server.backend.placeShareLists.get(device)).toEqual([share(1)]))
+    await until(() => expect(server.backend.placeShareLists.get(device)).toEqual([share(1)]))
     // And again the moment one moves here.
     held = [share(1), share(2)]
     moved()
-    await vi.waitFor(() => expect(server.backend.placeShareLists.get(device)).toHaveLength(2))
+    await until(() => expect(server.backend.placeShareLists.get(device)).toHaveLength(2))
     // A reader's read, relayed down, is this machine's to answer.
     const session = server.backend.places.get(device)
     expect(
@@ -211,8 +217,8 @@ describe('the linked servers the window reads', () => {
     const source = linkedServers(home)
     stops.push(() => source.close())
     source.open(() => {})
-    await vi.waitFor(() => expect(source.held()[0]?.link).toBe('live'))
-    await vi.waitFor(() => expect(source.held()[0]?.lines).toHaveLength(2))
+    await until(() => expect(source.held()[0]?.link).toBe('live'))
+    await until(() => expect(source.held()[0]?.lines).toHaveLength(2))
     const deps = { source }
     const agent = () => {
       const machine = serverMachine(source.held()[0]!)
@@ -234,7 +240,7 @@ describe('the linked servers the window reads', () => {
     expect(parked).toBe('next: parked')
     expect(server.backend.tasks.get('demo/one')?.parked).toBe(true)
     // What it answered is the next press's `was`, until a newer line says where it stands.
-    await vi.waitFor(() => expect(agent().one.rev).toBe('r2'))
+    await until(() => expect(agent().one.rev).toBe('r2'))
 
     // A press against an old picture is the server's to refuse, in its words.
     await expect(
@@ -299,8 +305,8 @@ describe('the linked servers the window reads', () => {
     const source = linkedServers(here)
     stops.push(() => source.close())
     source.open(() => {})
-    await vi.waitFor(() => expect(source.held()[0]?.link).toBe('live'))
-    await vi.waitFor(() => expect(source.held()[0]?.lines).toHaveLength(1))
+    await until(() => expect(source.held()[0]?.link).toBe('live'))
+    await until(() => expect(source.held()[0]?.lines).toHaveLength(1))
     const machine = serverMachine(source.held()[0]!)
     const [pay] = machine.projects
     const fix = pay?.agents[0]
@@ -375,12 +381,12 @@ describe('the linked servers the window reads', () => {
     })
     stops.push(() => source.close())
     source.open(() => {})
-    await vi.waitFor(() => expect(source.held()[0]?.link).toBe('live'))
+    await until(() => expect(source.held()[0]?.link).toBe('live'))
     expect(source.held()[0]?.talk).toEqual([])
 
     await source.say('next', 'what is running?', 'say-once-key-1')
     await source.say('next', 'what is running?', 'say-once-key-1')
-    await vi.waitFor(() =>
+    await until(() =>
       expect(source.held()[0]?.talk?.map((one) => one.message?.text)).toEqual([
         'what is running?',
         'heard: what is running?',
@@ -406,8 +412,8 @@ describe('the linked servers the window reads', () => {
     const again = linkedServers(home)
     stops.push(() => again.close())
     again.open(() => {})
-    await vi.waitFor(() => expect(again.held()[0]?.talk).toHaveLength(2))
-    await vi.waitFor(() => expect(again.held()[0]?.link).not.toBe('live'))
+    await until(() => expect(again.held()[0]?.talk).toHaveLength(2))
+    await until(() => expect(again.held()[0]?.link).not.toBe('live'))
     await expect(again.say('next', 'still there?', 'say-once-key-2')).rejects.toThrow(
       'next is not linked right now',
     )
@@ -426,12 +432,12 @@ describe('the linked servers the window reads', () => {
     const source = linkedServers(home)
     stops.push(() => source.close())
     source.open(() => {})
-    await vi.waitFor(() => expect(source.held()[0]?.link).toBe('live'))
+    await until(() => expect(source.held()[0]?.link).toBe('live'))
     expect(source.held()[0]?.turn).toBeNull()
 
     server.backend.thinking = true
     await source.say('next', 'think about the refunds', 'turn-key-0001')
-    await vi.waitFor(() => expect(source.held()[0]?.turn?.busy).toBe(true))
+    await until(() => expect(source.held()[0]?.turn?.busy).toBe(true))
     const turn = source.held()[0]!.turn!
     // The tab draws it thinking, and names the turn a stop is for.
     expect(serverMachine(source.held()[0]!).talk).toMatchObject({ busy: true, rev: `${turn.seq}` })
@@ -441,7 +447,7 @@ describe('the linked servers the window reads', () => {
     ])
     await expect(source.interrupt('next', turn.seq + 1)).rejects.toThrow(/another/)
     await source.interrupt('next', turn.seq)
-    await vi.waitFor(() => expect(source.held()[0]?.turn?.busy).toBe(false))
+    await until(() => expect(source.held()[0]?.turn?.busy).toBe(false))
     expect(serverMachine(source.held()[0]!).talk?.busy).toBe(false)
     await expect(source.interrupt('elsewhere', 1)).rejects.toThrow('not a linked server here')
 
@@ -452,7 +458,7 @@ describe('the linked servers the window reads', () => {
     const again = linkedServers(home)
     stops.push(() => again.close())
     again.open(() => {})
-    await vi.waitFor(() => expect(again.held()[0]?.turn).toMatchObject({ busy: false }))
+    await until(() => expect(again.held()[0]?.turn).toMatchObject({ busy: false }))
     await expect(again.interrupt('next', turn.seq)).rejects.toThrow('next is not linked right now')
   })
 
@@ -496,7 +502,7 @@ describe('the linked servers the window reads', () => {
     const source = linkedServers(home)
     stops.push(() => source.close())
     source.open(() => {})
-    await vi.waitFor(() => expect(source.held()[0]?.standing?.get('demo')?.queued).toHaveLength(1))
+    await until(() => expect(source.held()[0]?.standing?.get('demo')?.queued).toHaveLength(1))
     const machine = serverMachine(source.held()[0]!)
     const two = machine.projects[0]?.agents.find((agent) => agent.id === 'demo/two')
     expect(two).toMatchObject({
@@ -521,13 +527,13 @@ describe('the linked servers the window reads', () => {
       schedules: [{ ...server.backend.standings.get('demo')!.schedules[0]!, paused: true }],
     })
     server.backend.happen('demo/one')
-    await vi.waitFor(() =>
+    await until(() =>
       expect(serverMachine(source.held()[0]!).detail.schedules?.[0]?.paused).toBe(true),
     )
     // Where it no longer says, nothing of it is drawn as standing.
     server.backend.standings.delete('demo')
     server.backend.happen('demo/one')
-    await vi.waitFor(() => expect(source.held()[0]?.standing?.has('demo')).toBe(false))
+    await until(() => expect(source.held()[0]?.standing?.has('demo')).toBe(false))
     expect(serverMachine(source.held()[0]!).projects[0]?.agents.every((one) => !one.queued)).toBe(
       true,
     )
@@ -559,10 +565,8 @@ describe('the linked servers the window reads', () => {
     // Nothing is kept until the person approves it at the desk.
     expect(await readLinked(serverDir(home, '127'))).toBeNull()
     await server.link.claim(asked?.code ?? '')!.finish(true)
-    await vi.waitFor(async () => expect(await readLinked(serverDir(home, '127'))).not.toBeNull(), {
-      timeout: 20_000,
-    })
-    await vi.waitFor(() => expect(source.held().map((one) => one.name)).toContain('127'))
+    await until(async () => expect(await readLinked(serverDir(home, '127'))).not.toBeNull())
+    await until(() => expect(source.held().map((one) => one.name)).toContain('127'))
     // And asked again, it is linked already.
     await expect(source.link?.(server.url, 'laptop')).rejects.toThrow(
       /linked to a server called 127/,
@@ -577,7 +581,7 @@ describe('the linked servers the window reads', () => {
     })
     stops.push(() => source.close())
     source.open(() => {})
-    await vi.waitFor(() =>
+    await until(() =>
       expect(source.held()[0]?.said).toContain('device.json does not say which server'),
     )
   })
@@ -592,7 +596,7 @@ describe('the linked servers the window reads', () => {
     const source = linkedServers(home)
     stops.push(() => source.close())
     source.open(() => {})
-    await vi.waitFor(() => expect(source.held().map((one) => one.link)).toEqual(['live', 'live']))
+    await until(() => expect(source.held().map((one) => one.link)).toEqual(['live', 'live']))
     const was = (await readLinked(join(home, 'servers', 'next')))!.device
 
     const forgot = await source.forget('next')
