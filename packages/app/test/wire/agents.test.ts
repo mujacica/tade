@@ -366,6 +366,9 @@ describe('the window, starting and ending agents', () => {
         (event) => event.task === 'app/refunds',
       ),
     )
+    // And its line says a person removed it here, not a sweep.
+    const [gone] = await client.events({ types: ['task_removed'], task: 'app/refunds' })
+    expect(gone?.detail).toMatchObject({ by: 'you', why: 'removed in the window' })
     await until('the list without it', () =>
       screenOf(terminal.written)
         .slice(0, 12)

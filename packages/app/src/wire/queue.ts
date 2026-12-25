@@ -143,6 +143,8 @@ export interface QueueTools {
     /** For `start` by the orchestrator: the person's words asking for it, which take it past `max_parallel`. */
     said?: string
     by?: 'you' | 'orchestrator'
+    /** For `remove`: what it was removed for, written on `task_removed` beside `by`. */
+    why?: string
   }): Promise<string>
   plan(plan: Plan): Promise<string>
   schedule(req: ScheduleRequest): Promise<string>
@@ -647,7 +649,7 @@ export class Queue implements Subject {
             `dependents says what becomes of what waited on work being removed, so it goes with remove, not ${req.change}`,
           )
         }
-        if (req.change === 'remove') return this.remove(req.task, req.by, req.dependents)
+        if (req.change === 'remove') return this.remove(req.task, req.by, req.dependents, req.why)
         if (!change) {
           throw new Error(
             `${req.change} is not something to do to queued work: ${[...QUEUE_CHANGES, 'remove'].join(', ')}`,
@@ -855,7 +857,7 @@ export class Queue implements Subject {
     try {
       const { item, trouble } = await this.queuedNow(task)
       if (item === null) throw new Error(trouble ?? `${task} is not queued any more`)
-      return await this.remove(task, 'you')
+      return await this.remove(task, 'you', 'hold', 'queued work removed from a device')
     } finally {
       this.handing.delete(task)
     }
@@ -872,6 +874,7 @@ export class Queue implements Subject {
     task: string | undefined,
     by?: 'you' | 'orchestrator',
     dependents: 'hold' | 'inherit' = 'hold',
+    why = 'queued work removed',
   ): Promise<string> {
     if (!task) throw new Error('remove is for one piece of work: say which')
     const facts = this.wire.live?.factsOf(task)
@@ -893,6 +896,8 @@ export class Queue implements Subject {
           branch: facts.branch,
           task,
           force: true,
+          by: by ?? 'orchestrator',
+          why,
         })
         if (!result.removed) throw new Error(result.reason)
         live?.removed([task])

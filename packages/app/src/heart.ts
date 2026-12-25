@@ -1247,7 +1247,10 @@ export class Heart {
       }),
     )
     const going = tasks.filter((task) => !kept.has(task))
-    const answers = going.length > 0 ? await this.agents.removeAll(going) : []
+    const answers =
+      going.length > 0
+        ? await this.agents.removeAll(going, { by: 'orchestrator', why: 'tade_run_cleanup' })
+        : []
     const went = new Map(going.map((task, i) => [task, answers[i] ?? null]))
     return tasks.map((task) => kept.get(task) ?? went.get(task) ?? null)
   }

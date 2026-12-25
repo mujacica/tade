@@ -301,6 +301,11 @@ describe('the heart, with no screen', () => {
     expect(answer).toMatch(/^kept: /)
     expect(existsSync(worktree)).toBe(true)
     expect(await client.events({ types: ['task_removed'] })).toEqual([])
+    // What nothing holds goes, and its line says the orchestrator's cleanup took it.
+    const [went] = await one.removeAgents(['app/other'])
+    expect(went).toBeNull()
+    const [gone] = await client.events({ types: ['task_removed'], task: 'app/other' })
+    expect(gone?.detail).toMatchObject({ by: 'orchestrator', why: 'tade_run_cleanup' })
   }, 30_000)
 
   it('keeps a project in step with origin by itself, and writes it down', async () => {

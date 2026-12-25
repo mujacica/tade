@@ -537,6 +537,17 @@ describe('the window, and what a schedule or a watch puts to the orchestrator', 
     expect(came.map((one) => one.status)).toEqual(['rejected', 'fulfilled'])
   })
 
+  it('says on the removal that a decision of leave took the work away, and whose it was', async () => {
+    // On 25 Dec parked leftovers went with no tool call beside them that said
+    // so: a `task_removed` reading `forced` and nothing else.
+    const window = await start({ thinker: { ask: async () => 'ok', tell: async () => {} } })
+    await until('the first frame', () => terminal.written.includes('refunds'))
+    const task = await parked('one')
+    await window.queueTools().decide({ task, decision: 'leave', because: 'not worth it' })
+    const [gone] = await client.events({ types: ['task_removed'], task })
+    expect(gone?.detail).toMatchObject({ by: 'orchestrator', why: 'proposal decided leave' })
+  })
+
   it('leaves work from outside this machine parked for the person, and never puts it to the orchestrator', async () => {
     const config = ConfigSchema.parse({
       projects: { app: { root: repo.root } },

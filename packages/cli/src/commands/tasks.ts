@@ -173,6 +173,8 @@ export function registerTasks(program: Command, io: Io, setExit: (code: number) 
           worktree: found.worktree,
           branch: found.branch,
           ...(opts.force ? { force: true } : {}),
+          by: 'cli',
+          why: 'tade task remove',
         })
         if (result.removed) {
           io.out(`${id} removed`)

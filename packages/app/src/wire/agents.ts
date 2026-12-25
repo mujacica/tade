@@ -73,6 +73,18 @@ import { askStartSize, sizeItems, taskStartSizes } from './start-size.ts'
  */
 const REMOVING_AT_ONCE = 4
 
+/**
+ * Who asked for a removal and through which door, written on its `task_removed`
+ * line: on 25 Dec finished tasks went in batches and the journal could not say
+ * whether a person, the orchestrator or a device had asked.
+ */
+export interface Removing {
+  by: string
+  why: string
+}
+
+const REMOVED_HERE: Removing = { by: 'you', why: 'removed in the window' }
+
 // The agents: making one, opening one again, stopping it, answering it, and
 // taking it away. What one *runs on* is `wire/routes.ts`, which its own menu
 // reaches through three deps — the two are one question only where that menu
@@ -622,7 +634,7 @@ export class Agents implements Subject {
       this.wire.state.panel.task === panel.task
     )
       this.wire.put({ ...this.wire.state, panel: null })
-    const [error] = await this.removeAll([panel.task])
+    const [error] = await this.removeAll([panel.task], REMOVED_HERE)
     if (error) {
       notify(this.wire, error)
       this.wire.draw()
@@ -641,7 +653,7 @@ export class Agents implements Subject {
       return open?.kind === 'confirm-remove' && open.task === panel.task
     }
     const opened = asked()
-    const error = await this.removeOne(panel.task, (checking) => {
+    const error = await this.removeOne(panel.task, REMOVED_HERE, (checking) => {
       if (asked()) this.wire.put({ ...this.wire.state, panel: { ...panel, busy: true, checking } })
       else notify(this.wire, checking)
       this.wire.draw()
@@ -674,7 +686,7 @@ export class Agents implements Subject {
    * on every device, as a press here is.
    */
   async removeExactly(task: string, by: string): Promise<void> {
-    const [error] = await this.removeAll([task])
+    const [error] = await this.removeAll([task], { by, why: 'removed from a device' })
     if (error) throw new Error(error)
     notify(this.wire, `${by} removed ${task} — its worktree and branch with it`)
     this.wire.draw()
@@ -691,12 +703,12 @@ export class Agents implements Subject {
    * whole look at status. What must still be one at a time is the workbench's
    * to say — git's removals in one repository (`takeAway`).
    */
-  removeAll(tasks: readonly string[]): Promise<(string | null)[]> {
+  removeAll(tasks: readonly string[], how: Removing): Promise<(string | null)[]> {
     const live = this.wire.live
     live?.hide(tasks)
     this.hidden(tasks.length)
     const one = async (task: string): Promise<string | null> => {
-      const error = await this.removals.run(() => this.removeOne(task)).catch(why)
+      const error = await this.removals.run(() => this.removeOne(task, how)).catch(why)
       if (error) live?.unhide([task])
       else live?.removed([task])
       this.hidden(-1)
@@ -732,7 +744,11 @@ export class Agents implements Subject {
    * Stop one agent and take its task off the list, its worktree and branch
    * with it. Says what stopped it from happening, or nothing when it did.
    */
-  private async removeOne(task: string, checking?: (said: string) => void): Promise<string | null> {
+  private async removeOne(
+    task: string,
+    how: Removing,
+    checking?: (said: string) => void,
+  ): Promise<string | null> {
     const door = this.doorFor(task)
     if (door) return door.remove(task, checking)
     const facts = this.wire.live?.factsOf(task)
@@ -753,6 +769,8 @@ export class Agents implements Subject {
         branch: facts.branch,
         task,
         force: true,
+        by: how.by,
+        why: how.why,
       })
       return result.removed ? null : result.reason
     } catch (err) {
@@ -792,10 +810,12 @@ export class Agents implements Subject {
     this.wire.put({ ...this.wire.state, panel: null })
     const here = panel.tasks.filter((task) => !isThere(task))
     const errors = new Map<string, string | null>()
-    const went = this.removeAll(here).then((answers) => {
+    const how = { by: 'you', why: 'closed the finished agents in the window' }
+    const went = this.removeAll(here, how).then((answers) => {
       for (const [i, task] of here.entries()) errors.set(task, answers[i] ?? null)
     })
-    for (const task of panel.tasks.filter(isThere)) errors.set(task, await this.removeOne(task))
+    for (const task of panel.tasks.filter(isThere))
+      errors.set(task, await this.removeOne(task, how))
     await went
     const failed: string[] = []
     for (const task of panel.tasks) {

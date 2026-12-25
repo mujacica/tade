@@ -523,6 +523,13 @@ export interface RemoveTaskRequest {
   /** The task's id: whose folder to take away, and what says it shares the checkout. */
   task?: string
   force?: boolean
+  /**
+   * Who asked (`you`, `orchestrator`, a device, `cli`) and through what, written on
+   * `task_removed`: on 25 Dec nobody could tell from the journal which of the five
+   * doors a removal came through.
+   */
+  by?: string
+  why?: string
 }
 
 export class Workbench {
@@ -2569,7 +2576,14 @@ export class Workbench {
       await this.log.append({
         type: 'task_removed',
         ...(req.task ? { task: req.task } : {}),
-        detail: { branch: req.branch, worktree: req.worktree, forced: req.force === true, ...lost },
+        detail: {
+          branch: req.branch,
+          worktree: req.worktree,
+          forced: req.force === true,
+          ...(req.by ? { by: req.by } : {}),
+          ...(req.why ? { why: req.why } : {}),
+          ...lost,
+        },
       })
       // Nobody waits on either: what came of each is a line of the journal.
       // Archiving a conversation was most of a removal — 0.1 to 5 s of the

@@ -452,6 +452,32 @@ describe('task and run RPC', () => {
     expect((await client.events({ types: ['task_removed'] })).length).toBe(1)
   })
 
+  it('writes who removed a task, and through what, on its line', async () => {
+    // On 25 Dec finished tasks went in batches, every line `forced`, and nothing
+    // on them said whether a person, the orchestrator or a device had asked.
+    const task = await client.createTask({
+      project: 'app',
+      slug: 'refunds',
+      intent: INTENT,
+      workspace: 'worktree',
+    })
+    await client.removeTask({
+      root: repo.root,
+      worktree: task.worktree,
+      branch: task.branch,
+      task: task.id,
+      force: true,
+      by: 'orchestrator',
+      why: 'proposal decided leave',
+    })
+    const [gone] = await client.events({ types: ['task_removed'] })
+    expect(gone?.detail).toMatchObject({
+      forced: true,
+      by: 'orchestrator',
+      why: 'proposal decided leave',
+    })
+  })
+
   it('refuses to remove work nobody has merged', async () => {
     const task = await client.createTask({
       project: 'app',

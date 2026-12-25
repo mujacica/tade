@@ -386,6 +386,7 @@ export interface ProposalQueue {
     change: string
     after?: readonly { task: string; why: string }[]
     by?: 'you' | 'orchestrator'
+    why?: string
   }): Promise<string>
   advance(): Promise<string[]>
 }
@@ -515,10 +516,20 @@ async function decideAlone(
         ? `${message}\n\nWhat was found is in your context file, under "${added.heading}".`
         : message,
     )
-    await queue.change({ task: req.task, change: 'remove', by: queueBy })
+    await queue.change({
+      task: req.task,
+      change: 'remove',
+      by: queueBy,
+      why: `proposal decided steer, on ${on}`,
+    })
     answer = `${on}'s agent is told, and ${req.task} is dropped`
   } else {
-    await queue.change({ task: req.task, change: 'remove', by: queueBy })
+    await queue.change({
+      task: req.task,
+      change: 'remove',
+      by: queueBy,
+      why: 'proposal decided leave',
+    })
     answer = `${req.task} is dropped: nothing started`
   }
   await client.log.append({
