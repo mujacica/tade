@@ -3351,7 +3351,10 @@ export class Workbench {
     }
     if (at) {
       // The task's own worktree holds the branch: moved there, so its files follow, and what is
-      // uncommitted there is kept or the move refused (`--keep`).
+      // uncommitted there is kept or the move refused (`--keep`). The index is read again first:
+      // a file written back to what is committed only looks changed to a stale index, and
+      // `--keep` refuses on that look ("not uptodate") where nothing would be lost.
+      if (!forward) await git(at, ['update-index', '-q', '--refresh'], BRING_MS)
       const moved = forward
         ? await git(at, ['merge', '--ff-only', '--quiet', tip], BRING_MS)
         : await git(at, ['reset', '--quiet', '--keep', tip], BRING_MS)
