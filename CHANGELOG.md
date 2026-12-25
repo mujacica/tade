@@ -5,6 +5,12 @@ Every change to Tade, newest first, in the words whoever made it wrote. Generate
 explains the reasoning in the body, and a tool that reshaped them into `feat:` and `fix:` would
 say less than the history already does.
 
+## [0.6.3](https://github.com/mujacica/tade/compare/v0.6.2...v0.6.3) — 2026-12-25
+
+- A preparing step's look that failed is thrown, not read as nothing: $GITHUB_ENV unreadable, a kept store sealed ([`8b0a03f`](https://github.com/mujacica/tade/commit/8b0a03fd729b0a61f2273c2c3bc45214c89345f0))
+- What CI does before a check is held step by step: what cannot be done here, hashFiles, a half-kept folder, a stopped step ([`98404bc`](https://github.com/mujacica/tade/commit/98404bcc0b8e84388d6db36312e7aedd08395d01))
+- The boxed agent's laptop pages may end past what the master read: an agent still writing adds newer events after them ([`958a137`](https://github.com/mujacica/tade/commit/958a13754279fa0add96ebb5ea610c4b91f522a4))
+
 ## [0.6.2](https://github.com/mujacica/tade/compare/v0.6.1...v0.6.2) — 2026-12-25
 
 - Keep status shortcuts to bare questions ([`11c5d39`](https://github.com/mujacica/tade/commit/11c5d395abb8fa8eea21f17c11fc6111051aa0be))
