@@ -4,10 +4,9 @@ import {
   visibleWidth,
 } from '@earendil-works/pi-tui/dist/utils.js'
 import { printable } from '@tade/core/pure'
-import { compositeTuiLine } from '../../composite.ts'
+import { compositeTuiLine, onLine, type Place, placeOf } from '@tade/input'
 import { fileText } from '../../highlight.ts'
 import type { Hit } from '../../hits.ts'
-import { onLine, type Place, placeOf } from '../../input.ts'
 import { marksAlong } from '../../scrollbar.ts'
 import type { Skin } from '../../skin.ts'
 import { blank, box, type Drawn, fit as fitRow, Row } from '../../ui.ts'

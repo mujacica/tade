@@ -17,6 +17,7 @@ import {
   wantedInstead,
 } from '../src/settings.ts'
 import { DEVICE_MAY } from '../src/settings-away.ts'
+import { SHARE_DAYS, SHARE_DAYS_MOST } from '../src/shares.ts'
 
 // The settings worth putting in front of somebody, and what writing one back
 // does to the file they wrote by hand.
@@ -986,5 +987,23 @@ describe('the Intake page', () => {
     expect(about).toContain('Tade Server')
     expect(about).toContain('webhook')
     expect(about).not.toMatch(/no listener|no inbound port/)
+  })
+})
+
+describe('Shares, as a person changes them', () => {
+  it('draws what a new link is made with, and its defaults where nothing is set', () => {
+    expect(find('shares.enabled').value).toBe('true')
+    expect(find('shares.days').value).toBe(String(SHARE_DAYS))
+    expect(find('shares.comments').value).toBe('true')
+    const set = { shares: { enabled: false, days: 3, comments: false } }
+    expect(find('shares.enabled', set).value).toBe('false')
+    expect(find('shares.days', set).value).toBe('3')
+    expect(find('shares.comments', set).value).toBe('false')
+  })
+
+  it(`never takes a link past ${SHARE_DAYS_MOST} days, or under one`, () => {
+    expect(() => config({ shares: { days: SHARE_DAYS_MOST + 1 } })).toThrow()
+    expect(() => config({ shares: { days: 0 } })).toThrow()
+    expect(find('shares.days').means).toContain(String(SHARE_DAYS_MOST))
   })
 })

@@ -14,6 +14,7 @@ import {
   CLOUD,
   CLOUD_SKIPPED,
   cloudTrouble,
+  dirtyTrouble,
   git,
   LIVE,
   liveTrouble,
@@ -113,18 +114,14 @@ function refusals(opts: Options): string[] {
   const branch = git(['rev-parse', '--abbrev-ref', 'HEAD'])
   if (branch !== 'main') wrong.push(`on ${branch}, and a release is cut from main`)
   // v1 rather than v2: this is read by somebody, and `1 .M N... 100644 …` is
-  // a line nobody can see a path in.
-  const dirty = git(['status', '--porcelain=v1', '--untracked-files=no'])
-  if (dirty !== '')
-    wrong.push(
-      'there are changes that are not committed. A release commits the changelog and the\n' +
-        '  version and nothing else, and in a shared checkout it must not sweep up somebody\n' +
-        "  else's work:\n" +
-        dirty
-          .split('\n')
-          .map((line) => `    ${line}`)
-          .join('\n'),
-    )
+  // a line nobody can see a path in. Only the two files the release writes
+  // refuse it; the rest is somebody else's and is said (`dirtyTrouble`).
+  const dirty = dirtyTrouble(git(['status', '--porcelain=v1', '--untracked-files=no']), [
+    CHANGELOG,
+    'package.json',
+  ])
+  if (dirty.refuse !== null) wrong.push(dirty.refuse)
+  if (dirty.told !== null) say(`Not committed here, and not in the release:\n${dirty.told}\n`)
   // Best effort: a machine with no network still gets to cut a release, it
   // just does not get told that it is behind.
   const fetched = spawnSync('git', ['fetch', '--quiet', 'origin', 'main'], { cwd: ROOT })

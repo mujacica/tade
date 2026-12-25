@@ -631,6 +631,7 @@ export function listing(
   devices: readonly Device[],
   shell: Keeping,
   passkey: PasskeyStanding,
+  linked = false,
 ): Record<string, unknown> {
   return {
     shell,
@@ -639,7 +640,12 @@ export function listing(
       label: me.label,
       clear: me.clear,
       csrf: me.csrf,
-      until: new Date(me.until).toISOString(),
+      // A Tade Server's own device (`linked-door.ts`) is told no end: its login is
+      // the server's passkey, renewed at its sign-in, never by pairing again, so
+      // the page's "pair this device again" bar (`endingBar`) is not its to draw.
+      until: linked ? null : new Date(me.until).toISOString(),
+      // A Tade Server's own page (`linked-door.ts`): its screens are offered (`server-screen.js`).
+      ...(linked ? { server: true } : {}),
       // Whether this door asks for a passkey login, and where this device's
       // stands: a drawing hint like `clear`, decided again at every request.
       passkey,

@@ -699,6 +699,33 @@ describe('the extensions page at any width', () => {
     expect(extensionControls('mcp-hosted', [...EXTENSIONS, off])).not.toContain('connect:hosted')
   })
 
+  it('offers the install an extension needs as its first button, and not once it is ready', () => {
+    const missing: ExtensionView = {
+      ...jev,
+      name: 'done-gate',
+      title: 'Done-gate',
+      state: 'needs setup',
+      problem: 'the pinned Playwright MCP is not installed: press Install Playwright',
+      configurable: true,
+      install: { title: 'Install Playwright', command: 'npm install --prefix /r @playwright/mcp' },
+    }
+    const over = { extensions: [...EXTENSIONS, missing] }
+    const said = wholePage(extensionsPanel('done-gate'), over)
+    expect(said).toContain('Install Playwright')
+    // The keyboard lands on it first: it is the one thing that makes it work.
+    expect(extensionControls('done-gate', over.extensions)[0]).toBe('fix:done-gate')
+    const drawn = drawnAt(extensionsPanel('done-gate'), over)
+    expect(
+      drawn.hits.some((hit) => hit.target.kind === 'control' && hit.target.id === 'fix:done-gate'),
+    ).toBe(true)
+    // Ready, there is nothing to install and no button for it.
+    const ready: ExtensionView = { ...missing, state: 'ready', problem: null }
+    expect(extensionControls('done-gate', [...EXTENSIONS, ready])).not.toContain('fix:done-gate')
+    expect(
+      wholePage(extensionsPanel('done-gate'), { extensions: [...EXTENSIONS, ready] }),
+    ).not.toContain('Install Playwright')
+  })
+
   it('says of a server that is off that it was never connected, and nothing else', () => {
     const over = { extensions: [...EXTENSIONS, SERVER_OFF] }
     const said = wholePage(extensionsPanel('mcp-postgres'), over)

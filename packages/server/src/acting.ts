@@ -56,6 +56,10 @@ import { connectMcpSignIn, type McpSignIn, mcpSignIns } from './mcp-oauth.ts'
 export const NOT_ON_THE_SERVER_YET =
   'the server cannot do that yet: your Tade on it is not running, and until it is only park and connect are done here'
 
+/** What a read of the server's own agents' work answers while no Tade of the asker's holds it. */
+export const NO_READS_YET =
+  'your Tade on the server is not running, so nothing of its agents’ work can be read yet'
+
 /** A task's revision on the server: the away view's own rule, over what the server holds of it. */
 export async function serverTaskRev(home: string, task: string): Promise<string | null> {
   const file = await readTaskFile(home, task)
@@ -486,6 +490,14 @@ export class ServerActs {
     place: string,
     ask: ReadAsk,
   ): Promise<Readed> {
+    // The server's own place: its agents' work, read by the asker's own Tade
+    // holding it, as its away view's own route answers a paired phone — what a
+    // linked laptop pages an agent here with, older history and all.
+    if (place === HERE) {
+      const reads = this.readsHere.get(asker.user)
+      if (reads === undefined) return { body: null, refused: NO_READS_YET }
+      return reads(ask, asker.device)
+    }
     const places = this.places?.(asker.user) ?? null
     const listed =
       places !== null &&
@@ -517,6 +529,21 @@ export class ServerActs {
     return verb.ownerOnly === true && !this.owner(user)
       ? 'only the owner may reload Tade from Away'
       : null
+  }
+
+  /** Each user's own Tade's reads of its own agents' work, while it holds the server (`holdReads`). */
+  private readonly readsHere = new Map<string, (ask: ReadAsk, by: string) => Promise<Readed>>()
+
+  /**
+   * A user's Tade answers reads of its own agents' work (`read` naming this
+   * place): its away view's own halves (`readHere`), the same a laptop's away
+   * view answers for itself. The function handed back lets go.
+   */
+  holdReads(user: string, reads: (ask: ReadAsk, by: string) => Promise<Readed>): () => void {
+    this.readsHere.set(user, reads)
+    return () => {
+      if (this.readsHere.get(user) === reads) this.readsHere.delete(user)
+    }
   }
 
   /** Each user's own Tade's verbs, and where its tasks stand, while it holds the server (`hold`). */

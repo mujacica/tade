@@ -20,9 +20,27 @@ export interface Reach {
    * minute.
    */
   device: string
+  /**
+   * The place on the rail it reads (`places.ts`): this machine where absent,
+   * else another place's own projection, made here from what it said. One
+   * device reading two places reads two projections, each with its revisions.
+   */
+  place?: string
 }
 
-/** The reading of one device, by its id. */
-export function reachFor(device: string): Reach {
-  return { device }
+/** The reading of one device, by its id: of this machine, or of the place named. */
+export function reachFor(device: string, place?: string): Reach {
+  return place === undefined || place === HERE_PLACE ? { device } : { device, place }
+}
+
+/** This machine's place on the rail (`places.ts`' `HERE`), said again here to import nothing. */
+const HERE_PLACE = 'here'
+
+/**
+ * What one projection is kept under: the device alone for this machine, as it
+ * always was, and the device with the place for another's — so its revisions,
+ * its ring of deltas and the pages following it are that place's alone.
+ */
+export function projectionKey(reach: Reach): string {
+  return reach.place === undefined ? reach.device : `${reach.device}@${reach.place}`
 }

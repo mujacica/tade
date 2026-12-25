@@ -169,6 +169,27 @@ describe('telling an agent something', () => {
     expect(JSON.stringify(did.at(-1)?.detail)).not.toContain('migration')
   })
 
+  it('carries `now` to its agent when the words are to be read now, and a plain steer without it', async () => {
+    const one = await ready()
+    one.running(one.task)
+    await one.refresh()
+
+    const now = await act(one.port, 'steer', { ...every(one), said: 'stop that', now: true })
+    expect(now.status).toBe(200)
+    // The same words without it, under a key of their own, are a plain steer.
+    await one.refresh()
+    const plain = await act(one.port, 'steer', {
+      ...every(one),
+      key: 'second-key-0002',
+      said: 'stop that',
+    })
+    expect(plain.status).toBe(200)
+    expect(one.told).toEqual([
+      { task: one.task, said: 'stop that', now: true },
+      { task: one.task, said: 'stop that' },
+    ])
+  })
+
   it('refuses where no agent is running, rather than typing at a lane', async () => {
     // **The line that keeps `steer` from becoming a way to start work.**
     // `steerAgent` falls back to typing at the lane when a channel has gone,

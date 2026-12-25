@@ -23,6 +23,42 @@ import type { HereView } from './viewed.ts'
 // when that was (`asOf`), never as nothing: an empty tile reads as "nothing is
 // running there" about a machine whose agents may be working perfectly well.
 //
+// ## One page for every machine, whoever you came in as
+//
+// Choosing a place on the rail swaps the **whole** page to it: its project
+// tabs, agents, queue, automations, Work, Inbox, notes and chats. It is drawn
+// by the very components this machine's own is, from the very shapes, because
+// a place is read as a `Snapshot` (`protocol.ts`) and its halves by the same
+// routes' answers. So there is no second, poorer view of another machine, and
+// none can drift from this one.
+//
+// A place is three things, the same whoever serves it:
+//
+// - **its projection** — a `Snapshot`, streamed as snapshot and deltas;
+// - **its reads** — an agent, its work and history, a tree, a plain page, by
+//   the away view's own routes and answered with their JSON;
+// - **its acts** — the away view's verbs, run by that machine's own table,
+//   `was` check and receipts, with its own `can`/`cannot` on every row.
+//
+// Who serves it is the only difference, and it is a difference of door:
+//
+// - **This machine** serves its own: the window's projection and halves.
+// - **A Tade Server reached over a machine link** (`links`, R1) is served by
+//   the laptop on its behalf: the projection made here from what its `tade/1`
+//   streams, looks, glances and peeks say (`placeSnapshot`), its reads carried
+//   by `read` and `view`, its acts by `act` — each over the laptop's device
+//   key, the link the person made.
+// - **The same Tade Server reached directly**, at its own address, with the
+//   person's passkey login, serves the same three from its held Tade: the
+//   projection is that Tade's own away view's (`Away.own`), its reads its
+//   routes, its acts its acting half. The page is the same page; only the login
+//   differs — a machine link from a laptop, a person's passkey on the server.
+//
+// So a place's page is addressed `?m=<place>` and every read and act names the
+// place (`place` on a body, `/api/place/<place>/…` for a read), and the page
+// never asks which of the three it is talking to. Choosing a machine never
+// clears the one left: each keeps its own selection on this device.
+//
 // Pure: no `node:` import, so the page's words and the window's fold both
 // read it. Every implementation passes `conformance-places.ts`.
 
@@ -141,6 +177,26 @@ export interface Place {
   talkMore?: number
   /** How many of its projects the place did not send. Absent where it did not say. */
   projectsMore?: number
+  /**
+   * The questions its own orchestrator put with `tade_ask`, waiting on the
+   * person there, oldest first: answered there by the `question` verb carried
+   * with `place`. Absent where it has not said (an older server), never none.
+   */
+  asked?: readonly PlaceAsked[]
+}
+
+/** One question waiting on the person at another place, as that place's Inbox fold has it. */
+export interface PlaceAsked {
+  /** Its id there: what a `question` names. */
+  id: string
+  question: string
+  options: readonly string[]
+  recommended: number | null
+  project: string
+  /** Its task's id there, or null for one about nobody's task. */
+  task: string | null
+  /** When it began waiting, in this machine's clock; null where that place did not say. */
+  since: number | null
 }
 
 /** One line of the person's conversation with another place's orchestrator: theirs, or its. */
@@ -288,15 +344,25 @@ export function bodyPlace(body: unknown): { place: string; rest: unknown } {
 export const PLACE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
 
 /**
- * What waits on the person at a place, out of the agents it listed: what asks
- * and what failed — the two of the Inbox's groups another place's agents
- * carry (`assets/next/inbox.js`). Null where it has said nothing.
+ * What waits on the person at a place: the questions its orchestrator put,
+ * and of the agents it listed what asks and what failed — the Inbox's rows
+ * for another place (`assets/next/inbox.js`'s `thereRows`), so its tile and
+ * its rows count the same. Null where it has said nothing.
  */
-export function inboxThere(heard: boolean, projects: readonly PlaceProject[]): number | null {
+export function inboxThere(
+  heard: boolean,
+  projects: readonly PlaceProject[],
+  asked: readonly PlaceAsked[] = [],
+): number | null {
   if (!heard) return null
-  let n = 0
+  // An agent that asked a question is that question, never a second item
+  // beside it (`thereRows`, the window's `waitingItemsThere`).
+  const askedOn = new Set(asked.flatMap((one) => (one.task === null ? [] : [one.task])))
+  let n = asked.length
   for (const project of projects)
-    for (const agent of project.agents)
-      if (agent.mark === 'needs-you' || agent.mark === 'failed') n++
+    for (const agent of project.agents) {
+      if (agent.mark === 'failed') n++
+      else if (agent.mark === 'needs-you' && !askedOn.has(agent.task)) n++
+    }
   return n
 }

@@ -13,6 +13,7 @@ import type { WebEarlier } from './earlier.ts'
 import type { MachineRoots } from './fields.ts'
 import type { WebFinding } from './finding.ts'
 import type { WebSaidPicture } from './handed.ts'
+import type { LinkedDoor } from './linked-door.ts'
 import type { WebOpened } from './opened.ts'
 import type { Streams } from './peers.ts'
 import type { PlaceSource } from './places.ts'
@@ -128,6 +129,12 @@ export interface ServerOptions {
    * window implements this and keeps a projector per device.
    */
   readingFor: (reach: Reach) => WebReading
+  /**
+   * A Tade Server's own door (`linked-door.ts`): its devices come in by their
+   * tade/1 session, carried in a cookie that `/api/session` mints and only it.
+   * Absent — a local Tade's listener — there is no such door and no such path.
+   */
+  linked?: LinkedDoor
   /**
    * Watch the page's own files, read them again once they settle and tell
    * open pages (`reloading.ts`). The window's own listener asks for it; a

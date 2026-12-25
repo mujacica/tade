@@ -261,7 +261,8 @@ describe('a command that is not shown whole', () => {
       /if \(shownWhole\(row\.task\)\)\s*add\('Allow once', \(\) => press\(ctx, row, 'answer'/,
     )
     // Every other press is sent by `deliver`, but a comment's, which tells apart what came of it itself.
-    expect(holding(/\/api\/act\//)).toEqual(['acts.js', 'tree-say.js'])
+    // `ask.js` only names the route to put the chosen machine on its body (`placed`).
+    expect(holding(/\/api\/act\//)).toEqual(['acts.js', 'ask.js', 'tree-say.js'])
     expect(readFileSync(join(desk, 'plain-screen.js'), 'utf8')).not.toContain("answer'")
     expect(readFileSync(join(desk, 'work-acts.js'), 'utf8')).not.toContain("answer'")
     expect(readFileSync(join(desk, 'tree-say.js'), 'utf8')).not.toContain("answer'")

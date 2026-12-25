@@ -266,6 +266,12 @@ export const TaskFile = z.object({
    * calls past it (design §12.4). Raised by a person, never by its agent.
    */
   budget: z.number().positive().max(1_000).optional(),
+  /**
+   * How many model calls its agent may make in its whole life, where it is not the give-up cap's
+   * (`GIVE_UP.calls`): a server's egress proxy refuses its calls past it. Raised by a person, never
+   * by its agent (`raiseCalls`).
+   */
+  calls: z.int().positive().max(100_000).optional(),
   /** How it counts as finished; `said` unless chosen. */
   done: z.enum(DONE_RULES).optional(),
   /**

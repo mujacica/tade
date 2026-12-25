@@ -187,11 +187,13 @@ staged tree could be wrong on a stranger's machine, which is the one place nobod
 | `… is imported by a file that ships and no package depends on it` | declare it in the dependencies of the package that imports it |
 | `… is declared as ^1 and ^2` | one published package can hold one range; make the workspace agree first |
 
-`pnpm release` also refuses before it starts (`refusals`): not on `main`, uncommitted changes,
-behind `origin/main`, a tag that already exists, or no live-test or cloud-test receipt for this commit. Each is
-said in full rather than one at a time. The uncommitted-changes one matters most here — agents share
-this checkout, and a release must carry the changelog and the version and nobody else's work, which
-is why the commit names its paths (`git commit --only`) and is never `-a`. Being behind is best effort: a machine
+`pnpm release` also refuses before it starts (`refusals`): not on `main`, uncommitted changes to
+`CHANGELOG.md` or `package.json`, behind `origin/main`, a tag that already exists, or no live-test or
+cloud-test receipt for this commit. Each is said in full rather than one at a time. Other uncommitted
+files are said and **not** refused (`dirtyTrouble`) — agents share this checkout, so one always has
+something half-done, and 0.6.0 had to be cut by hand when any change refused. A release carries the
+changelog and the version and nobody else's work because the commit names its paths
+(`git commit --only`) and is never `-a`; the two files it writes over are the only ones it cannot share. Being behind is best effort: a machine
 with no network still gets to cut a release, it just does not get told.
 
 ## The cloud install test is the second, and refused the same way

@@ -50,11 +50,17 @@ export function extensionPath(root: string, name: string): string | null {
  * otherwise, so a tool Tade wrote for itself is listed, readable and inert
  * until a human turns it on. That is the rail that used to be a directory
  * nobody loaded from.
+ *
+ * One of Tade's own that spends something of the person's every time it runs
+ * — the done-gate, a model on their plan at every finished UI task — declares
+ * `offByDefault` (`TadeExtension.offByDefault`), and is then off until
+ * somebody turns it on, exactly as one of yours is.
  */
 export function extensionEnabled(
   settings: Readonly<Record<string, unknown>> | undefined,
   source: 'built-in' | 'yours',
+  offByDefault = false,
 ): boolean {
   const said = settings?.enabled
-  return source === 'built-in' ? said !== false : said === true
+  return source === 'built-in' && !offByDefault ? said !== false : said === true
 }

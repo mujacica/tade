@@ -234,6 +234,9 @@ export function extensionBody(
   // What can be done from here, in the order `extensionControls` walks them:
   // what it is for first, and turning it off at the end.
   const items: { id: string; label: string; look?: 'attention' | 'danger' | 'primary' }[] = []
+  if (view.state === 'needs setup' && view.install) {
+    items.push({ id: `fix:${view.name}`, label: printable(view.install.title), look: 'primary' })
+  }
   if (view.configurable && view.state !== 'broken' && view.state !== 'off') {
     items.push({
       id: `setup:${view.name}`,

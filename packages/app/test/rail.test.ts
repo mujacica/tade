@@ -7,6 +7,8 @@ import { keyOutcome } from '../src/keymap.ts'
 import { afterLeader } from '../src/keys.ts'
 import { RAIL, railShown, railToggled, railWidthOf, resolveLayout } from '../src/layout.ts'
 import {
+  goElsewhere,
+  keptThere,
   type Machine,
   machineAlone,
   NO_DETAIL,
@@ -532,6 +534,77 @@ describe('standing on a machine from its box', () => {
     expect(there.elsewhere?.project).toBe('tade')
     expect(standOn(there, 'vps', machines)).toBe(there)
     expect(standOn(there, null, machines).machine).toBeNull()
+  })
+
+  // Amir, 23 Dec: an agent opened on the laptop and another on the server, and
+  // switching back and forth left neither selected. Each machine keeps its own.
+  it('comes back to the agent each machine had open, switching back and forth', () => {
+    const machines = linked(
+      server('vps', {
+        projects: [
+          {
+            name: 'tade',
+            title: null,
+            more: 0,
+            rev: 'p1',
+            can: [],
+            cannot: [],
+            agents: [agent('door', 'working'), agent('asking', 'needs-you')],
+          },
+          {
+            name: 'web',
+            title: null,
+            more: 0,
+            rev: 'p2',
+            can: [],
+            cannot: [],
+            agents: [{ ...agent('page', 'idle'), id: 'web/page' }],
+          },
+        ],
+      }),
+    ).machines
+    // What the heart does with every write (`keptThere`).
+    const step = (state: AppState) => keptThere(state)
+    const here = step(
+      focusTask(
+        world([{ task: 'search/index', state: 'working', lane: 'search/index/agent' }]),
+        'search/index',
+      ),
+    )
+    expect(here.focused).toBe('search/index')
+    // To the server, and an agent opened in its second project.
+    const there = step(
+      goElsewhere(step(standOn(here, 'vps', machines)), {
+        machine: 'vps',
+        project: 'web',
+        agent: 'web/page',
+      }),
+    )
+    expect(there.elsewhere).toMatchObject({ project: 'web', agent: 'web/page' })
+    // Back to the laptop: its agent, as it was.
+    const back = step(standOn(there, null, machines))
+    expect(back.machine).toBeNull()
+    expect(back.focused).toBe('search/index')
+    expect(back.project).toBe('search')
+    // To the server again: its agent, as it was.
+    const again = step(standOn(back, 'vps', machines))
+    expect(again.machine).toBe('vps')
+    expect(again.elsewhere).toMatchObject({ project: 'web', agent: 'web/page' })
+    // An agent gone there since falls back to its project, then to the first.
+    const gone = linked(
+      server('vps', {
+        projects: [
+          ...(machines.remotes[0]?.projects.slice(0, 1) ?? []),
+          { ...(machines.remotes[0]?.projects[1] as Machine['projects'][number]), agents: [] },
+        ],
+      }),
+    ).machines
+    expect(step(standOn(back, 'vps', gone)).elsewhere).toEqual({ machine: 'vps', project: 'web' })
+    const noProject = linked(server('vps')).machines
+    expect(step(standOn(back, 'vps', noProject)).elsewhere).toEqual({
+      machine: 'vps',
+      project: 'tade',
+    })
   })
 
   it('stands on a server with no project to stand in on the machine itself, and nowhere unlinked', () => {

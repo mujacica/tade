@@ -278,6 +278,8 @@ export const reviewExtension: TadeExtension = {
       id: 'open',
       title: 'REVIEWS',
       every: '60s',
+      // The forge can be slow; the window keeps the last good rows while it asks.
+      timeoutMs: 45_000,
       // The `who` setting decides what is polled; these decide what of it is
       // shown, so the first one is everything that was polled.
       filters: [
@@ -287,12 +289,10 @@ export const reviewExtension: TadeExtension = {
       ],
       async rows(ctx, filter): Promise<readonly ListRow[]> {
         const seen = await snapshot(ctx)
-        if (seen.problem && seen.reviews.length === 0) {
-          // A forge that cannot be reached is one quiet row saying why, never
-          // a throw and never an empty section that looks like good news.
-          return [
-            { id: 'problem', title: seen.problem, marks: [{ text: 'not read', tone: 'bad' }] },
-          ]
+        if (seen.problem !== null) {
+          // A problem row would look like a good answer to the host and replace
+          // the last good rows. A throw keeps them beside the reason instead.
+          throw new Error(seen.problem)
         }
         const wanted = seen.reviews.filter((review) =>
           filter === 'mine' ? review.mine : filter === 'waiting' ? review.waitingOnYou : true,
@@ -440,6 +440,7 @@ export const reviewExtension: TadeExtension = {
                   .slice(0, 3)
                   .map((review) => saidShortly(review, seen.words))
                   .join('; ')}`,
+          ...(seen.problem === null ? {} : { problem: seen.problem }),
           data: rows,
           links: rows.slice(0, 8).map((review) => ({ title: review.title, url: review.url })),
         }

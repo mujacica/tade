@@ -1,4 +1,10 @@
-import type { Glance, GlanceQueued, GlanceTask, QueueStateNow } from '@tade/protocol/glance'
+import type {
+  Glance,
+  GlanceAsked,
+  GlanceQueued,
+  GlanceTask,
+  QueueStateNow,
+} from '@tade/protocol/glance'
 import { GLANCE_WORDS } from '@tade/protocol/glance'
 import type { QueueRow, Snapshot, TaskRow } from '@tade/web/protocol'
 
@@ -93,6 +99,35 @@ function queuedOf(row: QueueRow): GlanceQueued {
   }
 }
 
+/** A question's id as the protocol carries one: anything else is not offered. */
+const ASKED_ID = /^[A-Za-z0-9_.:-]{1,80}$/
+
+/**
+ * The questions put with `tade_ask` that wait on the person, out of the fold
+ * the snapshot carries (`inbox`, `waitingItems`, cleaned there): each item
+ * the person owns with an open question on it, oldest first. A question with
+ * Tade, or left for later, is not waiting on them now.
+ */
+function askedOf(snapshot: Snapshot): GlanceAsked[] {
+  const out: GlanceAsked[] = []
+  for (const one of snapshot.inbox?.waiting ?? []) {
+    if (one.asked === null || one.owner !== 'person' || !ASKED_ID.test(one.asked)) continue
+    out.push({
+      id: one.asked,
+      question: cut(one.says?.words ?? '', GLANCE_WORDS),
+      options: one.options.slice(0, 20).map((option) => cut(option, 300)),
+      recommended:
+        one.recommended !== null && one.recommended < Math.min(one.options.length, 20)
+          ? one.recommended
+          : null,
+      project: cut(one.project, 200),
+      task: one.task === null ? null : cut(one.task, 300),
+      since: one.since === null ? null : new Date(one.since).toISOString(),
+    })
+  }
+  return out.sort((a, b) => (a.since ?? '').localeCompare(b.since ?? ''))
+}
+
 /** The glance a snapshot of the away view's own projection says; why not, where there is none. */
 export function glanceOf(snapshot: Snapshot | null): Glance | string {
   if (snapshot === null) return NOT_LOOKED_YET
@@ -133,5 +168,7 @@ export function glanceOf(snapshot: Snapshot | null): Glance | string {
     tasksMore: 0,
     queue,
     queueMore: 0,
+    asked: askedOf(snapshot),
+    askedMore: 0,
   }
 }

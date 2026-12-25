@@ -434,6 +434,11 @@ export class ServerAgents implements Subject, ThereDoor {
       }
       case 'stop':
         return this.on(id, 'stop', { confirm: true })
+      // `tade/1`'s own: `start` in a new conversation, and `budget` past the call cap.
+      case 'fresh':
+        return this.on(id, 'start', { fresh: true })
+      case 'calls':
+        return this.on(id, 'budget', { calls: true })
       case 'mark-done':
         return this.on(id, 'done', { confirm: true })
       case 'park':

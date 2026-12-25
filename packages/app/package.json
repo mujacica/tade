@@ -9,9 +9,10 @@
     "./*": "./src/*.ts"
   },
   "dependencies": {
-    "@earendil-works/pi-tui": "1.10.0",
+    "@earendil-works/pi-tui": "1.11.0",
     "highlight.js": "11.13.0",
     "@tade/core": "workspace:*",
+    "@tade/input": "workspace:*",
     "@tade/checks-core": "workspace:*",
     "@tade/workbench": "workspace:*",
     "@tade/status": "workspace:*",
@@ -30,6 +31,7 @@
     "@tade/drivers-core": "workspace:*",
     "@tade/extension-checks": "workspace:*",
     "@tade/extension-deps": "workspace:*",
+    "@tade/extension-done-gate": "workspace:*",
     "@tade/extension-jev": "workspace:*",
     "@tade/extension-resources": "workspace:*",
     "@tade/extension-sentry": "workspace:*",

@@ -24,6 +24,7 @@ import {
 } from '@tade/core'
 import { checksExtension } from '@tade/extension-checks'
 import { depsExtension } from '@tade/extension-deps'
+import { doneGateExtension } from '@tade/extension-done-gate'
 import { jevExtension } from '@tade/extension-jev'
 import { mcpSkillPaths } from '@tade/extension-mcp-skills'
 import { modelAdvisor } from '@tade/extension-models'
@@ -237,6 +238,8 @@ async function recordMove(
 export const BUILTIN_EXTENSIONS: readonly TadeExtension[] = [
   checksExtension,
   depsExtension,
+  // Off until somebody turns it on (`offByDefault`): every run spends their plan.
+  doneGateExtension,
   jevExtension,
   modelAdvisor(),
   reviewExtension,
@@ -433,6 +436,28 @@ export function extensionWorkbench(
     ciWaiting: (project) => tade.ciWaiting(project),
     ciSettled: async (task, ci) => {
       await tade.ciSettled(task, ci)
+    },
+    async tell(task, words) {
+      // Only an agent running here is told; one that has gone has nobody to read it.
+      if (!tade.lanes().some((lane) => lane.id === `${task}/agent` && lane.alive)) return false
+      await tade.steerAgent(task, words)
+      return true
+    },
+    async ask(question) {
+      // One item for one thing: asked again under the same id is not asked twice.
+      const asked = await tade.log.read({ types: ['question_asked'] })
+      if (asked.some((line) => line.detail.id === question.id)) return
+      await tade.log.append({
+        type: 'question_asked',
+        task: question.task,
+        detail: {
+          id: question.id,
+          question: question.question,
+          ...(question.options.length > 0 ? { options: [...question.options] } : {}),
+          to: 'person',
+          by: 'tade',
+        },
+      })
     },
     async startAgent(request) {
       const base = branchSlug(request.title)

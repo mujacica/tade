@@ -1,8 +1,8 @@
 import { Markdown, type MarkdownTheme } from '@earendil-works/pi-tui/dist/components/markdown.js'
 import { visibleWidth } from '@earendil-works/pi-tui/dist/utils.js'
 import { printableLines } from '@tade/core/pure'
+import { placeOf, type Span, wordStep } from '@tade/input'
 import { highlight, type Tints, tintsOf } from './highlight.ts'
-import { placeOf, type Span, wordStep } from './input.ts'
 import { extensionOf } from './paths.ts'
 import { QUIET } from './skin.ts'
 

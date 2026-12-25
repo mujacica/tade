@@ -91,7 +91,6 @@ export async function attachToLane(
   // Paint what the lane looks like right now, then follow along live.
   stdout.write(`${watching.snapshot}\n`)
   if (interactive) {
-    io.err('[attached — press Ctrl-\\ twice to detach]')
     try {
       stdin.setRawMode(true)
     } catch {
@@ -105,6 +104,9 @@ export async function attachToLane(
   process.on('exit', restore)
   stdin.resume()
   stdin.on('data', onData)
+  // Said only once raw mode is on and keys are read: said before, a Ctrl-\
+  // typed on seeing it reaches a cooked terminal as SIGQUIT and kills this.
+  if (interactive) io.err('[attached — press Ctrl-\\ twice to detach]')
 
   const code = await finished
   restore()

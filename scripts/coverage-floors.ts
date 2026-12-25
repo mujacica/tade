@@ -113,6 +113,10 @@ export const FLOOR: Record<string, number> = {
   'packages/journal-index/scripted': 99,
   'packages/journal-index/sqlite': 96,
   'packages/journal': 95,
+  // The text you type and select — the orchestrator's line, the file viewer,
+  // a durable agent's box — moved out of packages/app whole; what is left is
+  // `clipboard.ts`, which starts the system's clipboard tool.
+  'packages/input': 93,
   'packages/server': 91,
   // The knowledge layer (server phase 3): its mirrors, graph, pages, search,
   // `knowledge.git` and the two-way sync, each driven against real git and a
@@ -208,6 +212,10 @@ export const FLOOR: Record<string, number> = {
   // most apps actually get. What is left is the half a hand-edited spool file
   // reaches.
   'packages/extensions/intake': 95,
+  // New on 24 Dec at 91.0. What is left is a real run of Impeccable's engine
+  // and Claude Code, neither of which a test installs or signs in to: both are
+  // stood in for at the program's edge (a script on PATH, a missing binary).
+  'packages/extensions/done-gate': 89,
   // Both CI runners read 97.1 after the model and routing changes.
   'packages/extensions/models': 96,
   'packages/extensions/deps': 94,
@@ -305,10 +313,9 @@ export const UNSEEN: Record<string, string> = {
   // whose exit codes and stdio are the thing under test, and is invisible from
   // inside a worker. What stays measured is the CLI's modules: `native.ts`,
   // `node.ts`, `io.ts`, `version.ts`, `telemetry.ts`, `program.ts`,
-  // `commands/voice.ts` and `commands/setup-machine.ts` are all imported
-  // directly by a test.
+  // `commands/voice.ts`, `commands/setup-machine.ts` and `attach.ts` are all
+  // imported directly by a test.
   'packages/cli/src/bin.ts': 'the binary',
-  'packages/cli/src/attach.ts': 'puts a real terminal in raw mode',
   'packages/cli/src/format.ts': 'prints for `tade status`, which its test runs as a process',
   'packages/cli/src/with-workbench.ts': 'wraps a command in an open workbench',
   'packages/cli/src/commands/app.ts': 'a command of the binary',
@@ -400,8 +407,6 @@ export const UNSEEN: Record<string, string> = {
  * unseen.
  */
 export const LOADED: Record<string, number> = {
-  // Imported by `commands/lanes.ts` and `commands/setup.ts`: their top level.
-  'packages/cli/src/attach.ts': 0,
   // Its handler too, as far as its first statement: `program.test.ts` runs
   // `tade app` with the window's module made to fail as it loads, to hold that
   // failure to `bin.ts`'s sentence, and nothing past that import runs.
