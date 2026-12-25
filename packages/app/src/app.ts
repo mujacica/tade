@@ -569,6 +569,7 @@ export class App {
       this.images,
       this.away,
       this.heart.decisions,
+      this.heart.links,
     ]
     this.router = new Router(this.wire, {
       subjects: () => this.subjects,

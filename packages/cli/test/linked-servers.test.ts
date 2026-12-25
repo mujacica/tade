@@ -186,6 +186,20 @@ describe('the linked servers the window reads', () => {
       ),
     ).toEqual({ body: '{"words":"# Plan"}', refused: null })
     expect(asked).toEqual([{ share: share(2).id, by: 'link' }])
+    // And its people, for a share of this machine's, asked for and one of them picked.
+    expect(source.held()[0]?.takesPicks).toBe(true)
+    server.backend.people.push({ id: 'u_2', name: 'Ana' })
+    const name = source.held()[0]?.name ?? ''
+    const look = await source.people?.(name, { share: share(2).id, to: null })
+    expect(look?.people).toEqual([{ id: 'u_2', name: 'Ana' }])
+    const picked = await source.people?.(name, { share: share(2).id, to: 'u_2' })
+    expect(picked?.said).toBe('Shared with Ana.')
+    expect(server.backend.picked).toEqual([
+      { device, share: share(2).id, to: 'u_2', until: share(2).until },
+    ])
+    await expect(source.people?.('elsewhere', { share: share(2).id, to: null })).rejects.toThrow(
+      /not a linked server/,
+    )
   })
 
   it('acts on a task there with the `was` its lines sent', async () => {

@@ -23,7 +23,9 @@ import type {
 import type { PeekAsk, PeekNow } from './peek.ts'
 // Types only, like every import here: `place.ts` is zod, and the desk's browser loads this file alone.
 import type {
+  PickAsk,
   PlaceHandler,
+  PlacePeople,
   PlaceReport,
   PlaceShare,
   ReadAsk,
@@ -125,6 +127,15 @@ export const NO_READS = 'this server relays no read of another machine’s agent
 
 /** Why a place's shares are not kept on a server whose welcome does not say `shares`. */
 export const NO_SHARES = 'this server keeps no machine’s shares and relays no reader to one'
+
+/** Why a place is told none of the server's people where its welcome does not say `picks`. */
+export const NO_PICKS = 'this server hands no machine’s shares to its people'
+
+/**
+ * How long a place waits on its server's people: `place.ts`'s `PICK_MS`, said again because this
+ * file imports types only, and held equal by `test/place-shares.test.ts`.
+ */
+export const PICKS_WAIT_MS = 15_000
 
 /**
  * The most shares one `shares` frame carries: `place.ts`'s `SHARES_PER_FRAME`, said again because
@@ -735,6 +746,32 @@ export class LinkClient {
     } while (at < shares.length)
   }
 
+  /**
+   * The server's people for one of this local Tade's own shares, or one of
+   * them picked for it (`pick`, answered `people`): rejects with the server's
+   * words, without asking a server whose welcome does not say `picks`, and
+   * past `ms` — given up then, so it is never sent again on a new socket.
+   */
+  async pickPlace(ask: PickAsk, ms = PICKS_WAIT_MS): Promise<PlacePeople> {
+    const welcome = this.welcomed
+    if (this.state !== 'open' || welcome?.caps.picks !== true)
+      throw new Error(welcome?.why.picks ?? NO_PICKS)
+    const id = this.id('p')
+    const timer = setTimeout(() => {
+      const one = this.pending.get(id)
+      this.pending.delete(id)
+      one?.reject(new Error(`the server did not answer within ${Math.round(ms / 1000)}s`))
+    }, ms)
+    try {
+      const answer = await this.request({ t: 'pick', id, ask })
+      if (answer.t === 'people') return answer.people
+      if (answer.t === 'refused') throw new Error(answer.why)
+      throw new Error(`the server answered a pick with ${answer.t}`)
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
   /** Watch a lane's terminal, or take its keyboard. */
   open(lane: string, mode: 'watch' | 'take', reader: TerminalReader): Promise<Terminal> {
     if (this.state !== 'open')
@@ -1173,6 +1210,7 @@ export class LinkClient {
       case 'told':
       case 'viewed':
       case 'readed':
+      case 'people':
         this.answered(frame.id, frame)
         return
       case 'opened':
@@ -1598,6 +1636,9 @@ export class LinkClient {
           report: (report) => this.reportPlace(report),
           ...(frame.caps.shares === true
             ? { shares: (shares: readonly PlaceShare[]) => this.sharePlace(shares) }
+            : {}),
+          ...(frame.caps.picks === true
+            ? { picks: (ask: PickAsk, ms?: number) => this.pickPlace(ask, ms) }
             : {}),
           tells: frame.caps.tells === true,
           machines: frame.caps.machines === true,

@@ -5,7 +5,16 @@ import type { LentTool, LentUse, LentUsed } from './lent.ts'
 import type { MachineSaid } from './machines.ts'
 import type { Called, FeedBatch, FeedTaken, LaneDoing, ToolCall } from './node.ts'
 import type { PeekAsk, PeekNow } from './peek.ts'
-import type { PlaceReport, PlaceSession, PlaceShare, ReadAsk, Readed, Viewed } from './place.ts'
+import type {
+  PickAsk,
+  PlacePeople,
+  PlaceReport,
+  PlaceSession,
+  PlaceShare,
+  ReadAsk,
+  Readed,
+  Viewed,
+} from './place.ts'
 import {
   type Asker,
   type DeviceLine,
@@ -56,6 +65,7 @@ export class ScriptedBackend implements LinkBackend {
     views: true,
     reads: true,
     shares: true,
+    picks: true,
     why: {},
   }
   /** Where each project stands past its tasks, as a test sets it: what `look` answers. */
@@ -89,6 +99,12 @@ export class ScriptedBackend implements LinkBackend {
   readonly placeReports = new Map<string, PlaceReport>()
   /** What each place shares, as it last put the whole list up, by device, past its link. */
   readonly placeShareLists = new Map<string, readonly PlaceShare[]>()
+  /** The people using the server, as a test sets them: who a place's share may be handed to. */
+  readonly people: { id: string; name: string }[] = []
+  /** Each share a place handed to a person (`pick`), by device, share and person. */
+  readonly picked: { device: string; share: string; to: string; until: string }[] = []
+  /** Where set, every `pick` is refused in these words, as a server that cannot say would. */
+  refusesPicks: string | null = null
   private epochId = randomBytes(6).toString('hex')
   private readonly lines: Item[] = []
   private readonly deviceLines: DeviceLine[] = []
@@ -443,6 +459,38 @@ export class ScriptedBackend implements LinkBackend {
   /** What a place shares, whole, kept past its link: the plainest keeping, as it came. */
   placeShares(place: { device: string }, shares: readonly PlaceShare[]): void {
     this.placeShareLists.set(place.device, [...shares])
+  }
+
+  /**
+   * A place's `pick`, by the plainest rules a server's desk picks by: only a
+   * share that place put up, only to somebody using the server who is not
+   * its own person, once; for as long as the share lasts.
+   */
+  async placePicks(place: { device: string; user: string }, ask: PickAsk): Promise<PlacePeople> {
+    if (this.refusesPicks !== null) throw new Error(this.refusesPicks)
+    const share = this.placeShareLists.get(place.device)?.find((one) => one.id === ask.share)
+    const people = this.people.filter((one) => one.id !== place.user)
+    const person = people.find((one) => one.id === ask.to)
+    const given = () =>
+      this.picked
+        .filter((one) => one.device === place.device && one.share === ask.share)
+        .map((one) => ({
+          to: one.to,
+          name: this.people.find((who) => who.id === one.to)?.name ?? one.to,
+          until: one.until,
+        }))
+    let said: string | null = null
+    if (ask.to !== null) {
+      if (share === undefined) said = 'That share has expired or was revoked.'
+      else if (ask.to === place.user) said = 'That is you: a share is handed to somebody else.'
+      else if (person === undefined) said = 'That person does not use this server now.'
+      else if (given().some((one) => one.to === ask.to)) said = 'It is shared with them already.'
+      else {
+        this.picked.push({ device: place.device, share: share.id, to: ask.to, until: share.until })
+        said = `Shared with ${person.name}.`
+      }
+    }
+    return { people, more: 0, given: given(), said }
   }
 
   /**

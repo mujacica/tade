@@ -364,6 +364,15 @@ export const SharesAskSchema = z.union([
     .refine((ask) => ask.document !== null || ask.changes),
   z.strictObject({ press: z.literal('set'), id: Id, comments: z.boolean() }),
   z.strictObject({ press: z.literal('revoke'), id: Id }),
+  // The linked Tade Server's people for a share (`to` null), or one of them picked for it.
+  z.strictObject({
+    press: z.literal('people'),
+    id: Id,
+    to: z
+      .string()
+      .regex(/^u_[a-z0-9]{1,32}$/)
+      .nullable(),
+  }),
   // A reader's comments up to the last one the person was shown: sent to the
   // task's agent as one message, or put away. A comment that came after is left.
   z.strictObject({ press: z.enum(['send', 'dismiss']), id: Id, upTo: z.string().max(40) }),
@@ -394,6 +403,10 @@ export interface SharesAnswer {
   shares: ShareRow[]
   /** The link a press just made, its fragment and all; on that answer alone. */
   made: { id: string; link: string } | null
+  /** The linked Tade Server whose people a share may be handed to, or null: links alone. */
+  picks: string | null
+  /** That server's people for one share, on a `people` press's answer alone. */
+  there: SharePeople | null
   /** Why the press did nothing, in Tade's words, or null. */
   cannot: string | null
 }
@@ -413,6 +426,31 @@ export interface WebSharing {
    * anywhere while this machine is linked; null, or absent, where none does.
    */
   at?(): string | null
+  /**
+   * The linked Tade Server whose people a share here may be handed to (its
+   * welcome said `picks`), or null, or absent: the Share sheet offers links alone.
+   */
+  picksAt?(): string | null
+  /**
+   * That server's people for share `id` — whom it is handed to and who it may
+   * be — or `to` picked for it, as a pick on its desk is made. Rejects with
+   * why in words.
+   */
+  people?(id: string, to: string | null): Promise<Omit<SharePeople, 'server'>>
+}
+
+/**
+ * A linked Tade Server's people for one share here, as the Share sheet draws
+ * them (`@tade/protocol`'s `PlacePeople`): everybody using it but you, the
+ * first of them and how many more, whom the share is handed to and until
+ * when, and what a pick came to in the server's words.
+ */
+export interface SharePeople {
+  server: string
+  people: readonly { id: string; name: string }[]
+  more: number
+  given: readonly { to: string; name: string; until: string }[]
+  said: string | null
 }
 
 const CANNOT = {
@@ -420,6 +458,7 @@ const CANNOT = {
   full: `There are ${SHARES_MOST} live links already: revoke one in Settings › Shares first.`,
   gone: 'That link has expired or was revoked.',
   moved: 'Those comments were already sent or dismissed.',
+  nobody: 'No Tade Server that hands shares to its people is linked.',
 } as const
 
 export function shareRow(share: Share): ShareRow {
@@ -469,7 +508,9 @@ export async function sharesAnswer(
   const standing = sharing.standing()
   const by = device === '' ? 'you' : `device ${device}`
   let made: SharesAnswer['made'] = null
+  let there: SharePeople | null = null
   let cannot: string | null = null
+  const picks = sharing.picksAt?.() ?? null
   if ('press' in ask) {
     if (ask.press === 'make') {
       const what = {
@@ -494,6 +535,16 @@ export async function sharesAnswer(
       if (!(await store.set(ask.id, ask.comments))) cannot = CANNOT.gone
     } else if (ask.press === 'revoke') {
       if (!(await store.revoke(ask.id, by))) cannot = CANNOT.gone
+    } else if (ask.press === 'people') {
+      if (store.byId(ask.id) === null) cannot = CANNOT.gone
+      else if (picks === null || sharing.people === undefined) cannot = CANNOT.nobody
+      else
+        try {
+          there = { server: picks, ...(await sharing.people(ask.id, ask.to)) }
+        } catch (error) {
+          const why = error instanceof Error ? error.message : String(error)
+          cannot = `${picks} did not answer: ${why}`.slice(0, 300)
+        }
     } else {
       const share = store.byId(ask.id)
       const upTo = share?.waiting.findIndex((one) => one.id === ask.upTo) ?? -1
@@ -512,6 +563,8 @@ export async function sharesAnswer(
     most: SHARES_MOST,
     shares: store.live().map(shareRow),
     made,
+    picks,
+    there,
     cannot,
   }
 }

@@ -318,6 +318,15 @@ serverConformance('Tade Server', async () => {
       held: (device) => server.hubNow?.sessionOf(device) ?? null,
       reported: (device) => server.hubNow?.reportOf(device),
       shares: (device) => server.hubNow?.sharesKept(device),
+      picks: {
+        // Somebody else on the server: a team, and a member who took their invite.
+        person: async (name) => {
+          if (server.team.mode !== 'team') await server.team.setMode('u_1', 'team')
+          const invited = await server.team.invite('u_1', { role: 'member', name })
+          return (await server.team.accept(invited.secret)).id
+        },
+        sharedWith: async (user) => (await server.shareDoor.withYou(user)).map((one) => one.task),
+      },
     },
     agentTools: {
       answerWith: (answer) => {

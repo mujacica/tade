@@ -86,6 +86,11 @@ export interface ServerHeld {
    */
   keepsShares?: boolean
   /**
+   * Whether it hands this machine's shares to its people (its welcome said
+   * `picks`), so the Share sheet offers them. Absent where that is not known.
+   */
+  takesPicks?: boolean
+  /**
    * This machine's device there: the id its desk names this machine by on
    * its rail (`?m=`), so a link to work here handed out at its address
    * (`wire/links.ts`) opens this machine's. Absent where that is not known.
@@ -384,6 +389,13 @@ export interface ServerSource {
    */
   peek(server: string, ask: PeekAskThere): Promise<PeekThere>
   /**
+   * The people of a server that hands this machine's shares to them, for one
+   * share here — whom it is handed to and who it may be — or one of them
+   * picked for it (`to`), as a pick on that server's desk is made
+   * (`@tade/protocol`'s `pick`). Rejects with why in words.
+   */
+  people?(server: string, ask: PeopleAsk): Promise<PeopleThere>
+  /**
    * One read of an agent's work on the server named, by name and its route's
    * query (`@tade/protocol`'s `read` naming the server's own place, `work`):
    * the JSON its away view's own route answers, older history and all. Answers
@@ -449,6 +461,24 @@ export interface PlaceOffer {
    * `by` is `link`, or the person on the server it was handed to.
    */
   share?(server: string, ask: SharedThereAsk, by: string): Promise<PlaceRead>
+}
+
+/** What a Share sheet asks a server of one share here: a look (`to` null), or that person picked. */
+export interface PeopleAsk {
+  share: string
+  to: string | null
+}
+
+/**
+ * A server's people for one share here (`@tade/protocol`'s `PlacePeople`):
+ * everybody using it but this machine's person, the first of them and how
+ * many more, whom the share is handed to and until when, and what a pick came to.
+ */
+export interface PeopleThere {
+  people: readonly { id: string; name: string }[]
+  more: number
+  given: readonly { to: string; name: string; until: string }[]
+  said: string | null
 }
 
 /** What a read of this machine's own halves came to, as the server is answered. */

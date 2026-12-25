@@ -148,6 +148,7 @@ function fittedPlace(place: PlaceHandler): PlaceHandler {
           )
         },
         ...(up.shares === undefined ? {} : { shares: up.shares }),
+        ...(up.picks === undefined ? {} : { picks: up.picks }),
         ...(up.tells === undefined ? {} : { tells: up.tells }),
         ...(up.machines === undefined ? {} : { machines: up.machines }),
       }),

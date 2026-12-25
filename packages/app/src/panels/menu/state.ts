@@ -33,6 +33,11 @@ export type MenuSubject =
   | { kind: 'note'; at: string; text: string }
   /** How hard an agent thinks: `current` as it last said, or what new agents are given. */
   | { kind: 'thinking'; task: string; current: string | null }
+  /**
+   * Who on the linked Tade Server a share just made here is handed to
+   * (`wire/links.ts`): `share` is its id in this machine's store.
+   */
+  | { kind: 'share-with'; share: string }
   /** A schedule in the SMART QUEUE. */
   | { kind: 'schedule'; id: string }
   | { kind: 'schedule-size'; id: string; choices: readonly StartSizeChoice[] }

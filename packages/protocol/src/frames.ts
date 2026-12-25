@@ -15,6 +15,8 @@ import {
 } from './node.ts'
 import { PeekAsk, PeekNow } from './peek.ts'
 import {
+  PickAsk,
+  PlacePeople,
   PlaceReport,
   PlaceShare,
   PlaceView,
@@ -246,6 +248,14 @@ export const CAPABILITIES = [
    * relays a reader's read down. Only between a place and its server.
    */
   'shares',
+  /**
+   * A local Tade's person hands one of its shares to somebody on its server
+   * (`place.ts`'s `pick`): a server that says it in its welcome answers a
+   * place's `pick` with its people (`people`), and makes a pick asked for as
+   * its desk makes one. Only a client that knows the frame asks it, so a hello
+   * need not say it.
+   */
+  'picks',
   /**
    * It takes a node's `pause` and `resume` on a channel the node carries, and
    * holds back what it writes there meanwhile — so a node sends them only to
@@ -563,6 +573,12 @@ export const ClientFrame = z.discriminatedUnion('t', [
     refused: z.string().min(1).max(300).nullable(),
   }),
   /**
+   * The server's people for one of this local Tade's own shares, or one of
+   * them picked for it (`place.ts`'s `pick`): answered by `people`, or
+   * `refused` in words. Only from a device welcomed with `hub` and `picks`.
+   */
+  z.strictObject({ t: z.literal('pick'), id: Id, ask: PickAsk }),
+  /**
    * Send nothing more on this channel until `resume`: what the node carries
    * it to takes it slower than the server sends — a preview's upload into a
    * box's port — and what the node is sent meanwhile it holds in memory.
@@ -661,6 +677,8 @@ export const ServerFrame = z.discriminatedUnion('t', [
   z.strictObject({ t: z.literal('glanced'), id: Id, glance: Glance }),
   /** What each machine is labelled with, as a `machines` asked. */
   z.strictObject({ t: z.literal('machined'), id: Id, machines: MachinesNow }),
+  /** The server's people for one of a place's shares, and what a pick came to, as a `pick` asked. */
+  z.strictObject({ t: z.literal('people'), id: Id, people: PlacePeople }),
   /** The tools the server lends, as a `tools` asked. */
   z.strictObject({ t: z.literal('tooled'), id: Id, tools: LentTools }),
   /** What a lent tool's call came to, as a `use` asked. */

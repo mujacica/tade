@@ -63,6 +63,14 @@ import { MACHINE_LABELS_MOST, MachineLabel } from './machines.ts'
 // so **a share opens one thing, and nothing it reaches carries an agent's
 // power**: no verb, no word to a model, no terminal. A reader's comment goes
 // down the same way and waits in the laptop's Inbox.
+//
+// **Its person hands one to somebody on the server from the laptop too**
+// (`pick` up, answered `people` down), only to a server whose welcome says
+// `picks`: the server's people for that share — everybody using the server
+// but the laptop's own person, and whom it is handed to — or one of them
+// picked, by the very rules a pick on the server's desk is made by, so it
+// shows in their Shared with you the same. Only ever one of that laptop's own
+// shares, as its person: the server reads the person off the device.
 
 /** A revision a verb echoes as `was`: opaque, and only ever compared. */
 const Rev = z.string().min(1).max(64)
@@ -538,6 +546,44 @@ export const SHARE_REFUSED = ['no_such', 'locked', 'slow_down', 'malformed'] as 
  */
 export const SHARE_BY_LINK = 'link'
 
+/** The most people one `people` frame names: the rest are counted (`PlacePeople.more`). */
+export const PLACE_PEOPLE_MOST = 100
+
+/** How long a place waits on its server's people: a look, so never long. */
+export const PICK_MS = 15_000
+
+/** A person on the server, as it names one. */
+const PersonId = z.string().regex(/^u_[a-z0-9]{1,32}$/)
+
+// A name is one line on a screen: no control character at all.
+// biome-ignore lint/suspicious/noControlCharactersInRegex: they are what is refused.
+const ONE_LINE = /^[^\0-\x1f\x7f]+$/
+const PersonName = z.string().min(1).max(SHARE_NAME_MOST).regex(ONE_LINE)
+
+/**
+ * What a place asks of its server about one of its own shares (`pick`): who it
+ * is handed to and who it may be (`to` null), or that person picked for it —
+ * exactly as its owner's pick on the server's desk, by the server's own rules.
+ */
+export const PickAsk = z.strictObject({ share: ShareId, to: PersonId.nullable() })
+export type PickAsk = z.infer<typeof PickAsk>
+
+/**
+ * The server's people, as a place's `pick` is answered (`people`): everybody
+ * using the server but the place's own person, by id and name, the first
+ * `PLACE_PEOPLE_MOST` and how many more; whom that share is handed to now and
+ * until when; and what a pick came to, in the server's words.
+ */
+export const PlacePeople = z.strictObject({
+  people: z.array(z.strictObject({ id: PersonId, name: PersonName })).max(PLACE_PEOPLE_MOST),
+  more: z.int().nonnegative(),
+  given: z
+    .array(z.strictObject({ to: PersonId, name: PersonName, until: When }))
+    .max(PLACE_PEOPLE_MOST),
+  said: z.string().min(1).max(300).nullable(),
+})
+export type PlacePeople = z.infer<typeof PlacePeople>
+
 /** What a local Tade says to its server unasked, while it is linked as a place. */
 export interface PlaceUplink {
   report(report: PlaceReport): void
@@ -547,6 +593,12 @@ export interface PlaceUplink {
    * read of one down. Sent again on every link, and whenever one moves.
    */
   shares?(shares: readonly PlaceShare[]): void
+  /**
+   * The server's people for one of its own shares, or one of them picked for
+   * it (`pick`, answered `people`): present only where the server's welcome
+   * says `picks`. Rejects with the server's words, or past `ms`.
+   */
+  picks?(ask: PickAsk, ms?: number): Promise<PlacePeople>
   /**
    * Whether the server's welcome says `tells`: it relays words down and reads
    * what an agent waits on in a report. Where not, a report goes without it

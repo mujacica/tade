@@ -1399,7 +1399,13 @@ first.** What breaks quietly:
   using the server (`POST /v1/shares`, `SHARE_DAYS` unless said, `SHARE_DAYS_MOST` at the most, never
   past the share, `SHARES_MOST` live picks a person) and it shows in that person's **Shared with
   you** (`desk/shares-view.js`, its sidebar row shown only once something is shared), read through
-  their own session (`POST /v1/shared/read`, their name on a comment, never one typed). **A share
+  their own session (`POST /v1/shared/read`, their name on a comment, never one typed). **A
+  laptop's own Share sheet picks too** (`pick` up, answered `people`, under `picks`): that server's
+  people for one of the laptop's shares and whom it is handed to, or one picked — the desk's very
+  pick as the device's person (`ShareDoor.placePicks`) — asked only once the sheet is up (the
+  Desk's `shares.js` `people`, `{ press: 'people' }` on `/api/shares`; the window's `share-with`
+  menu in `wire/links.ts`), and only of the server a link opens at (`pickAtOf`); with none linked,
+  the sheet is links alone. **A share
   opens one thing and carries no agent's power**: no route there names a task, a document or a path,
   and none reaches a verb, a model, a terminal or a session, whatever the reader's role. A comment
   waits in the laptop's Inbox. Reads of one share are `SHARE_READS_A_MINUTE` at the most. Tests:
