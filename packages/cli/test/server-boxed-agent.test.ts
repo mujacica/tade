@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { type AddressInfo, createServer } from 'node:net'
 import { join } from 'node:path'
+import type { TadeEvent } from '@tade/core'
 import { withStore } from '@tade/harnesses-durable/store-read'
 import { NodeAgent, nodeHandler, openProvider } from '@tade/node'
 import { LinkClient } from '@tade/protocol/client'
@@ -89,6 +90,16 @@ async function until(what: string, check: () => boolean | Promise<boolean>, ms =
     if (Date.now() > end) throw new Error(`timed out waiting for ${what}`)
     await new Promise((resolve) => setTimeout(resolve, 25))
   }
+}
+
+/** The next event heard, with its subscription gone once it arrives. */
+function nextEvent<T>(listen: (hear: (event: T) => void) => () => void): Promise<T> {
+  let hear!: (event: T) => void
+  const arrived = new Promise<T>((resolve) => {
+    hear = resolve
+  })
+  const off = listen(hear)
+  return arrived.finally(off)
 }
 
 /**
@@ -243,6 +254,17 @@ describe.each(['none', 'gvisor'])('a boxed agent on the server, in a %s box', (p
 
     // Queued, and started by the queue's rule, in a box on the node.
     const task = `${PROJECT}/boxed`
+    const masterEvent = (type: TadeEvent['type']) =>
+      nextEvent<TadeEvent>((hear) => tade.client.subscribe(hear, { task, types: [type] }))
+    const nodeEvent = (type: TadeEvent['type'], after = node.seq) =>
+      nextEvent<TadeEvent>((hear) =>
+        node.onWritten((event) => {
+          if (event.seq > after && event.task === task && event.type === type) hear(event)
+        }),
+      )
+    // A tool's answer reaches the next model request before its turn's last events are stored.
+    // Read history and transcripts only after the turn steered here has ended on the node.
+    const turnEnded = () => nodeEvent('turn_done')
     await tade.client.createTask({
       project: PROJECT,
       slug: 'boxed',
@@ -397,10 +419,12 @@ describe.each(['none', 'gvisor'])('a boxed agent on the server, in a %s box', (p
     // written down a moment before the call parks, and words said before then are words, not its
     // answer.
     await did('its question waiting', () => waitingIn(join(nodeHome, 's')))
+    const answerEnded = turnEnded()
     await tade.client.steerAgent(task, 'blue')
     await did('its question answered', () =>
       answered('tade_ask').some((one) => one.includes('blue')),
     )
+    await answerEnded
 
     // Its history, read where its record is — on the node beside its box — newest
     // first and then page by page back to its start, as a local agent's is: every
@@ -464,10 +488,7 @@ describe.each(['none', 'gvisor'])('a boxed agent on the server, in a %s box', (p
     }
     expect(older).toBeNull()
     expect(new Set(over).size).toBe(over.length)
-    // The agent may still be writing (its answered call's last events), so the laptop's newest
-    // page can hold events written after `seen` was read: what `seen` held comes first, every
-    // one of it, and anything after is newer — as `all` is compared above.
-    expect(over.slice(0, seen.length)).toEqual(seen)
+    expect(over).toEqual(seen)
     expect(over).toEqual([...over].sort((a, b) => a - b))
     // A task whose agent is not in a box here reads its record here: none from a node.
     expect(
@@ -480,10 +501,12 @@ describe.each(['none', 'gvisor'])('a boxed agent on the server, in a %s box', (p
     ).toBeNull()
 
     // A commit on its branch, in its checkout.
+    const commitEnded = turnEnded()
     await tade.client.steerAgent(task, 'commit')
     await did('its commit', () =>
       answered('bash').some((one) => /committed:[0-9a-f]{40}/.test(one)),
     )
+    await commitEnded
     const log = execFileSync('git', ['-C', workdir!, 'log', '--format=%s by %an', 'tade/boxed'], {
       encoding: 'utf8',
     })
@@ -502,7 +525,8 @@ describe.each(['none', 'gvisor'])('a boxed agent on the server, in a %s box', (p
         return null
       }
     }
-    await until('its branch in the project’s repository', () => branchHere() === committed)
+    expect(await tade.client.bringBack(task)).toBeNull()
+    expect(branchHere()).toBe(committed)
 
     // A second task waits for the room the first holds.
     await tade.client.createTask({
@@ -516,12 +540,13 @@ describe.each(['none', 'gvisor'])('a boxed agent on the server, in a %s box', (p
     expect(node.held().some((one) => one.task === `${PROJECT}/next`)).toBe(false)
 
     // It says it is finished: the room frees, and the next task is started in it.
+    const finishEnded = turnEnded()
+    const taskDone = masterEvent('task_done')
     await tade.client.steerAgent(task, 'finish')
     await did('its tade_done answered', () => answered('tade_done').length > 0)
-    await until(
-      'its task done',
-      async () => (await tade.client.events({ types: ['task_done'], task })).length > 0,
-    )
+    await taskDone
+    await finishEnded
+    expect((await tade.client.events({ types: ['task_done'], task })).length).toBeGreaterThan(0)
     await until('the next task in the room', async () => {
       await tade.heart.queueTools().advance()
       return node.held().some((one) => one.task === `${PROJECT}/next`)
@@ -539,14 +564,16 @@ describe.each(['none', 'gvisor'])('a boxed agent on the server, in a %s box', (p
       .split('\n')
       .filter((one) => one !== '')
     expect(lanes).toHaveLength(1)
+    const runEnded = masterEvent('run_exited')
+    const nodeRunEnded = nodeEvent('run_exited')
     process.kill(Number(lanes[0]), 'SIGHUP')
-    await until('its run ended', () => !tade.client.runs().some((run) => run.task === task))
+    await runEnded
+    expect(tade.client.runs().some((run) => run.task === task)).toBe(false)
     // And ended on the node, by the supervisor there, before it is come back to under the same run:
     // words for the new one must not be swept up by the old one's end.
-    await until('its run ended on the node', () =>
-      linesIn(join(nodeHome, 'journal')).some(
-        (one) => one.type === 'run_exited' && one.task === task,
-      ),
+    await nodeRunEnded
+    expect(await node.read(['run_exited'])).toEqual(
+      expect.arrayContaining([expect.objectContaining({ task })]),
     )
     expect(node.held().some((one) => one.box === box.box)).toBe(true)
 
@@ -563,10 +590,12 @@ describe.each(['none', 'gvisor'])('a boxed agent on the server, in a %s box', (p
     const reopened = await tade.client.events({ types: ['box_reopened'], task })
     expect(reopened).toHaveLength(1)
     expect(reopened[0]?.detail).toMatchObject({ node: expect.any(String), box: box.box })
+    const againEnded = turnEnded()
     await tade.client.steerAgent(task, 'call probe_echo {"words":"again"}')
     await did('the extension’s tool answered again', () =>
       answered('probe_echo').includes('probe heard again as agent'),
     )
+    await againEnded
     // What it was told before it stopped is still in its conversation, and it works where it did.
     const again = JSON.stringify(model.requests.slice(before).findLast(fromBoxed)?.messages)
     expect(again).toContain('hello box')
