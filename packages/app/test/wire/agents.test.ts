@@ -138,8 +138,11 @@ describe('the window, starting and ending agents', () => {
     terminal.written = ''
     terminal.press(`\x1b[<2;${task.col + 2};${task.row + 1}M`)
     terminal.press(`\x1b[<2;${task.col + 2};${task.row + 1}m`)
-    await until('the menu', () => terminal.written.includes('Remove agent'))
-    expect(terminal.written).toContain('Copy branch name')
+    // Its last entries (Remove agent) are under a scroll on a terminal this short:
+    // the menu scrolls, and never cuts what it lists.
+    await until('the menu', () => terminal.written.includes('Copy branch name'))
+    expect(terminal.written).toContain('Copy link')
+    expect(terminal.written).toContain('Share its changes')
   })
 
   // Through the window's clipboard like every other copy, so a suite never
