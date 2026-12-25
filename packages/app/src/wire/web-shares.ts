@@ -3,7 +3,9 @@ import { type SharePeople, ShareStore, sharesAnswer, type WebSharing } from '@ta
 import type { Steering } from '../away.ts'
 import { forGuests } from '../comments.ts'
 import type { SharesShown } from '../panels/context.ts'
+import { notToldSays } from './comments.ts'
 import { documentName, documentsHeld } from './web-documents.ts'
+import type { AgentDoors } from './web-lifecycle.ts'
 
 // The window's end of shares (`@tade/web`'s `shared.ts`): what is set now,
 // whether a task or its document may be shared, and a reader's comments sent
@@ -16,8 +18,11 @@ import { documentName, documentsHeld } from './web-documents.ts'
 //
 // **A reader's words reach an agent only by the person's press**, said by
 // `comments.ts`'s `forGuests` — quoted, every word, as material — through
-// `steer`'s door: an agent running on the task whose harness can take a
-// message, or nothing goes and the comments stay in the Inbox.
+// the door the owner's own Send goes through (`Agents.tellReopening`): told
+// while it runs and its harness takes a message, and where it has stopped,
+// opened again where it left off — only one told something before. Otherwise
+// nothing goes and the comments stay in the Inbox. A reader's door has no
+// `send` (`shared.ts`), so what a reader wrote opens nothing by itself.
 
 export interface SharesDeps {
   home: string
@@ -27,7 +32,10 @@ export interface SharesDeps {
   /** Whether this window has the task among its rows now. */
   known: (task: string) => boolean
   steering: (task: string) => Steering
-  steer: (task: string, message: string) => Promise<void>
+  /** Whether the task has a run now: one whose harness takes no message is not opened, and nothing goes. */
+  running: (task: string) => boolean
+  /** The owner's own Send's door: told while it runs, a stopped one opened again first. */
+  tellReopening: AgentDoors['tellReopening']
   /** Where a new link opens while a linked Tade Server keeps the shares (`shareAtOf`); null for none. */
   at?: () => string | null
   /** The linked Tade Server whose people a share may be handed to (`pickAtOf`); null for none. */
@@ -59,11 +67,15 @@ export function sharingFor(store: ShareStore, deps: SharesDeps): WebSharing {
     shareable: async (what) => shareable(deps, what),
     ...(deps.at === undefined ? {} : { at: deps.at }),
     ...peopleOf(deps),
-    send: async (share, comments) => {
-      const how = deps.steering(share.what.task)
-      if (how.how === null) return `Nothing was sent: ${how.why}.`
+    // Reached only by the owner's press: the window's (`device` empty) or a paired device's.
+    send: async (share, comments, device) => {
+      const task = share.what.task
+      const how = deps.steering(task)
+      if (how.how === null && deps.running(task)) return `Nothing was sent: ${how.why}.`
+      const by = device === '' ? null : `device ${device}`
       try {
-        await deps.steer(share.what.task, forGuests(comments, shareTitle(share.what)))
+        const came = await deps.tellReopening(task, forGuests(comments, shareTitle(share.what)), by)
+        if (came !== 'told' && came !== 'reopened') return `Nothing was sent: ${notToldSays(came)}.`
       } catch (err) {
         return `Nothing was sent: ${err instanceof Error ? err.message : String(err)}`
       }

@@ -312,8 +312,8 @@ export class Comments implements Subject {
 
 const NONE: readonly LineComment[] = []
 
-/** Why an agent that has stopped was not opened again to be told. */
-function notToldSays(came: 'untold' | 'nowhere' | 'busy'): string {
+/** Why an agent that has stopped was not opened again to be told: Send's, and a share's Send to agent. */
+export function notToldSays(came: 'untold' | 'nowhere' | 'busy'): string {
   if (came === 'untold') return NEVER_TOLD
   if (came === 'nowhere') return 'where it works is not known'
   return 'it is being opened already'

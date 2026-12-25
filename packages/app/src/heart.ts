@@ -679,7 +679,9 @@ export class Heart {
       events: () => this.wire.live?.queueFacts().events ?? null,
       known: (task) => this.away.taskRevOf(task) !== null,
       steering: (task) => steeringFor(this.wire.opts.client, task),
-      steer: (task, message) => this.wire.opts.client.steerAgent(task, message),
+      running: (task) => this.wire.opts.client.runs().some((run) => run.task === task),
+      // The owner's Send to agent opens a stopped agent as their own Send does.
+      tellReopening: (task, message, by) => this.agents.tellReopening(task, message, by),
       // A linked Tade Server that keeps this machine's shares is where a new link opens.
       at: () => shareAtOf(this.servers.linked()),
       // And whose people there a share may be handed to, over `tade/1` (`pick`).
