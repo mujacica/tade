@@ -868,10 +868,16 @@ export const LINES_LOOKED_BACK = 40
 
 /**
  * Every line a person's words are written on: typed or spoken (`said`), an
- * answer they typed in the Inbox (`question_answered`), and a document they
- * decided there in words (`document_triaged`). What `theirWords` reads.
+ * answer they typed in the Inbox (`question_answered`), a document they
+ * decided there in words (`document_triaged`), and an answer typed into an
+ * agent's own lane (`person_answered`). What `theirWords` reads.
  */
-export const THEIR_WORDS_TYPES = ['said', 'question_answered', 'document_triaged'] as const
+export const THEIR_WORDS_TYPES = [
+  'said',
+  'question_answered',
+  'document_triaged',
+  'person_answered',
+] as const
 
 /** A journal line, as far as `theirWords` reads one. */
 interface WordsLine {
@@ -888,9 +894,14 @@ interface WordsLine {
  * their words exactly as a line typed in the window is. A pressed option is
  * not: its text was written by whoever asked, an agent among them, and an
  * agent's text naming a setting is the way around `namedBy` it exists to stop.
- * `pressed` is kept only so a refusal can say to type the answer instead. An
+ * `pressed` is kept so a refusal can say to type the answer instead, and so an
+ * act that only asks whether the person chose it (`theirLine`) can count it. An
  * answer the orchestrator recorded (`by: 'orchestrator'`) quotes a `said` line
  * already, and is not counted twice.
+ *
+ * An answer typed into an agent's lane is theirs where the harness heard it
+ * typed (`how: 'lane'`); one an agent only says the person gave (`how:
+ * 'agent'`) is that agent's word, and never counted.
  */
 export function theirWords(lines: readonly WordsLine[]): { said: string[]; pressed: string[] } {
   const said: string[] = []
@@ -910,6 +921,9 @@ export function theirWords(lines: readonly WordsLine[]): { said: string[]; press
     } else if (line.type === 'document_triaged') {
       const words = text(detail.said)
       if (words && detail.by === 'person' && detail.via === 'inbox') said.push(words)
+    } else if (line.type === 'person_answered') {
+      const words = text(detail.words)
+      if (words && detail.how === 'lane') said.push(words)
     }
   }
   return { said, pressed }

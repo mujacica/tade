@@ -990,12 +990,16 @@ describe('what counts as the person’s own words', () => {
       asked({ id: 'd', answer: 'answered by the orchestrator', by: 'orchestrator' }),
       { type: 'document_triaged', detail: { by: 'person', via: 'inbox', said: 'go with B' } },
       { type: 'document_triaged', detail: { by: 'orchestrator', said: 'quoted again' } },
+      // Typed into an agent's lane: theirs where the harness heard it, never an agent's say-so.
+      { type: 'person_answered', detail: { words: 'heard in the lane', how: 'lane' } },
+      { type: 'person_answered', detail: { words: 'an agent says so', how: 'agent' } },
     ])
     expect(words.said).toEqual([
       'typed in the window',
       'typed in the Inbox',
       'typed on the phone',
       'go with B',
+      'heard in the lane',
     ])
     expect(words.pressed).toEqual(['an option the asker wrote'])
   })

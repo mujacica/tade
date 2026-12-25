@@ -3,6 +3,7 @@ import type { EventType, TadeEvent } from '../src/events.ts'
 import {
   actedOnSays,
   approvedFrom,
+  approvesDocument,
   compactedSays,
   documentsIn,
   documentsToCompact,
@@ -606,5 +607,17 @@ describe('a document handed over before its task finished', () => {
     expect(
       actedOnSays({ triaged: { by: 'orchestrator', decided: 'B', at: at(2), approved: true } }),
     ).toBe('orchestrator read it and approved it: B')
+  })
+
+  it('reads an Inbox answer as an approval only when nothing in it holds one back', () => {
+    // The options a question about Vein's design offered, 2026-12-25.
+    expect(approvesDocument('Approve and start E1')).toBe(true)
+    expect(approvesDocument("Approve, but don't start yet")).toBe(false)
+    expect(approvesDocument('Approve, but don’t start yet')).toBe(false)
+    expect(approvesDocument('Change something first')).toBe(false)
+    for (const yes of ['Yes', 'yes, go ahead', 'Accept', 'Approved.', 'LGTM', 'ship it'])
+      expect(approvesDocument(yes), yes).toBe(true)
+    for (const no of ['No', 'Reject', 'Not yet', 'yes but change the name', 'Approve later', 'B'])
+      expect(approvesDocument(no), no).toBe(false)
   })
 })

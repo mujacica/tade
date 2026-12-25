@@ -4,6 +4,7 @@ import {
   type Answered,
   answeredFrom,
   answeredSince,
+  approvesDocument,
   askedIn,
   type Document,
   documentOf,
@@ -1245,6 +1246,10 @@ export class Decisions implements Subject {
       (each) => each.task === doc.task && each.path === doc.path,
     )
     if (one === undefined || one.triaged !== null) return ''
+    // An answer that approves it approves it (`approvesDocument`): work queued
+    // to wait on that approval starts on it, with no second step and no line
+    // of theirs to type again.
+    const approved = approvesDocument(words)
     try {
       await triageDocument(
         { log: this.wire.opts.client.log },
@@ -1255,9 +1260,12 @@ export class Decisions implements Subject {
           said: words,
           by: 'person',
           via: 'answer',
+          ...(approved ? { approved: true } : {}),
         },
       )
-      return ` That decides the document ${doc.task} produced, ${doc.path}: it is recorded already, so do not record it with tade_document_triage again — carry it out.`
+      return approved
+        ? ` That approves the document ${doc.task} produced, ${doc.path}: it is recorded already as their approval, and work queued to wait on it starts on it — do not record it with tade_document_triage again, carry out the rest.`
+        : ` That decides the document ${doc.task} produced, ${doc.path}: it is recorded already, so do not record it with tade_document_triage again — carry it out. Where it approves the document after all, record that with approved and their answer as said: their Inbox answer counts as their words.`
     } catch (err) {
       notify(
         this.wire,

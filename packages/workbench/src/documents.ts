@@ -17,8 +17,10 @@ import {
   producesProblem,
   projectDir,
   type TadeEvent,
+  THEIR_WORDS_TYPES,
   taskDir,
   taskDocumentsDir,
+  theirWords,
   type Wait,
 } from '@tade/core'
 import { oneAtATime } from './one-at-a-time.ts'
@@ -173,6 +175,16 @@ async function triageAlone(deps: DocumentDeps, req: TriageRequest): Promise<Docu
  * one of the last lines they said (`LINES_LOOKED_BACK`): "yes, go with B" is
  * theirs when they said "Yes, go with B — and keep it small".
  *
+ * **A line of theirs is anything the person themselves put into words**
+ * (`theirWords`): typed or spoken to Tade, typed in the Inbox — in the window
+ * or on a paired device — or typed into an agent's own lane where its harness
+ * heard it typed. An Inbox option they pressed counts too: it is what they
+ * chose, and here the question is only whether they chose it (a setting asks
+ * more, and `namedBy` never reads a press). What never counts is an answer the
+ * orchestrator recorded itself (`by: 'orchestrator'`) or anything an agent
+ * says the person said: those are somebody else's words about them. What the
+ * person said: "If I approve a thing in inbox you are to accept it".
+ *
  * `what` is the act it is quoted for — retiring a note asks the same question
  * (`notes.ts`) — and `missing` the refusal when nothing was quoted at all. With
  * `since`, only a line said after that moment counts.
@@ -181,22 +193,20 @@ export async function theirLine(
   deps: Pick<DocumentDeps, 'log'>,
   quoted: string,
   what = 'approval',
-  missing = 'an approval is the person’s: pass the line of theirs that approves it, word for word, as said — and where they have not said one, ask them',
+  missing = 'an approval is the person’s: pass the line of theirs that approves it, word for word, as said — their Inbox answer counts — and where they have not said one, ask them',
   since: number | null = null,
 ): Promise<string> {
   const plain = (text: string) => text.toLowerCase().replace(/\s+/g, ' ').trim()
   const want = plain(quoted)
   if (!want) throw new Error(missing)
-  const lines = await deps.log.read({ types: ['said'], limit: LINES_LOOKED_BACK }).catch(() => [])
-  const theirs = lines.flatMap((event) =>
-    typeof event.detail.text === 'string' && (since === null || Date.parse(event.ts) > since)
-      ? [event.detail.text]
-      : [],
-  )
-  const line = theirs.find((one) => plain(one).includes(want))
+  const lines = await deps.log
+    .read({ types: [...THEIR_WORDS_TYPES], limit: LINES_LOOKED_BACK })
+    .catch(() => [])
+  const words = theirWords(lines.filter((event) => since === null || Date.parse(event.ts) > since))
+  const line = [...words.said, ...words.pressed].find((one) => plain(one).includes(want))
   if (!line) {
     throw new Error(
-      `nothing the person has said lately is "${quoted.trim()}", so this is not their ${what}: ask them, and pass their own words`,
+      `nothing the person has said lately, here or in their Inbox, is "${quoted.trim()}", so this is not their ${what}: ask them, and pass their own words`,
     )
   }
   return line

@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import {
+  approvedFrom,
   documentsIn,
   type EventInput,
   producesPath,
@@ -19,6 +20,7 @@ import {
   followsProblem,
   lookForGoneDocuments,
   settleDocuments,
+  theirLine,
   triageDocument,
 } from '../src/documents.ts'
 
@@ -277,5 +279,90 @@ describe('the documents folder', () => {
     writeFileSync(join(dir, 'R.md'), 'half\n')
     expect(await documentOf(home, 'app/live')).toBe(join(dir, 'R.md'))
     expect(await documentOf(home, 'app/nothing')).toBe(null)
+  })
+})
+
+describe('a line of the person’s, wherever they put it into words', () => {
+  // "If I approve a thing in inbox you are to accept it" (2026-12-25): an
+  // Inbox answer of theirs was refused as `said`, and they had to type it again.
+  let lines: TadeEvent[]
+  const log = {
+    read: async () => [...lines],
+    append: async (input: EventInput) => {
+      const line: TadeEvent = {
+        seq: lines.length + 1,
+        ts: new Date(Date.UTC(2026, 11, 25, 9) + lines.length * 1000).toISOString(),
+        type: input.type,
+        urgency: 'notable',
+        task: input.task ?? null,
+        lane: null,
+        run: null,
+        detail: input.detail ?? {},
+      }
+      lines.push(line)
+      return line
+    },
+  }
+  const answered = (detail: Record<string, unknown>) =>
+    log.append({ type: 'question_answered', task: 'bloode/engine-design', detail })
+  beforeEach(() => {
+    lines = []
+  })
+
+  it('takes their Inbox answer, pressed or typed, here or on their phone, as theirs', async () => {
+    await answered({ id: 'q1', answer: 'Approve and start E1', picked: 0, by: 'you' })
+    await answered({ id: 'q2', answer: 'go with the smaller one', picked: null, by: 'device d1' })
+    expect(await theirLine({ log }, 'approve and start E1', 'start')).toBe('Approve and start E1')
+    expect(await theirLine({ log }, 'Go with the smaller one', 'decision')).toBe(
+      'go with the smaller one',
+    )
+  })
+
+  it('takes what their agent’s harness heard them type in its lane, and not what an agent says they said', async () => {
+    await log.append({
+      type: 'person_answered',
+      task: 'app/plan',
+      detail: { words: 'ship the plan as it is', how: 'lane' },
+    })
+    await log.append({
+      type: 'person_answered',
+      task: 'app/other',
+      detail: { words: 'approve everything', how: 'agent' },
+    })
+    expect(await theirLine({ log }, 'ship the plan')).toBe('ship the plan as it is')
+    await expect(theirLine({ log }, 'approve everything')).rejects.toThrow(
+      'nothing the person has said lately',
+    )
+  })
+
+  it('never takes an answer the orchestrator recorded itself, or an agent’s', async () => {
+    await answered({ id: 'q1', answer: 'Approve it', picked: 0, by: 'orchestrator' })
+    await answered({ id: 'q2', answer: 'Start it now', by: 'agent' })
+    await expect(theirLine({ log }, 'approve it')).rejects.toThrow(
+      'nothing the person has said lately',
+    )
+    await expect(theirLine({ log }, 'start it now', 'start')).rejects.toThrow('is not their start')
+  })
+
+  it('lets the orchestrator approve a document on their Inbox answer', async () => {
+    const path = '/nowhere/projects/bloode/documents/engine-design/engine-design.md'
+    await log.append({
+      type: 'task_done',
+      task: 'bloode/engine-design',
+      detail: { by: 'agent', produces: path, bytes: 15 },
+    })
+    await answered({ id: 'q1', answer: 'Approve and start E1', picked: 0, by: 'you' })
+    await triageDocument(
+      { log },
+      {
+        task: 'bloode/engine-design',
+        path,
+        decided: 'approved: start E1',
+        by: 'orchestrator',
+        approved: true,
+        said: 'Approve and start E1',
+      },
+    )
+    expect(approvedFrom(lines).get('bloode/engine-design')?.approved).toBe(true)
   })
 })

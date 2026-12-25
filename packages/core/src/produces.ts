@@ -438,6 +438,31 @@ export function documentsIn(events: readonly TadeEvent[]): Document[] {
   return [...out.values()]
 }
 
+/** Words an answer that approves begins with. */
+const APPROVING =
+  /^(?:approve|approved|accept|accepted|yes|yep|yeah|go ahead|ship it|lgtm|sounds good|do it)\b/
+/** Words that hold an approval back, or make it something else: never read as one. */
+const HOLDING =
+  /\b(?:not|no|don'?t|doesn'?t|wait|hold|later|yet|but|except|unless|change|first|before|reject|rejected|instead)\b/
+
+/**
+ * Whether the person's answer to a question about a document approves it: what
+ * makes an Inbox answer start the work waiting on that approval with no second
+ * step (`settleDocument`). The person said: "If I approve a thing in inbox you
+ * are to accept it".
+ *
+ * Their answer, pressed or typed, by the words it is in: it begins with an
+ * approving word ("Approve and start E1", "Yes", "Accept") and nothing in it
+ * holds the approval back or turns it into something else ("Approve, but don't
+ * start yet", "Yes, change the name first"). A rule and not a judge, and it may
+ * only err towards not approving: an answer it does not read as one is still
+ * recorded as their decision, and the orchestrator approves it on their line.
+ */
+export function approvesDocument(answer: string): boolean {
+  const words = answer.toLowerCase().replace(/[’`]/g, "'").replace(/\s+/g, ' ').trim()
+  return APPROVING.test(words) && !HOLDING.test(words)
+}
+
 /**
  * The tasks whose document the person has approved, and how: what queued work
  * that waits on an approval (`after` with `approved`) waits for.

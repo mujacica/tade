@@ -2,7 +2,13 @@ import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { answeredFrom, type Document, type EventInput, type TadeEvent } from '@tade/core'
+import {
+  answeredFrom,
+  approvedFrom,
+  type Document,
+  type EventInput,
+  type TadeEvent,
+} from '@tade/core'
 import { itemRev, Moved, type PlaceActed, type WebActing } from '@tade/web'
 import { describe, expect, it, vi } from 'vitest'
 import { blocked, task } from '../../../web/test/fixtures.ts'
@@ -805,6 +811,47 @@ describe('a document and the question about it', () => {
     expect(w.told[0]).toContain('do not record it with tade_document_triage again')
     // Nothing went through the document's own door: one decision, written once.
     expect(w.answered).toEqual([])
+  })
+
+  it('approves the document when the option pressed approves it, so work waiting on that starts', async () => {
+    // "If I approve a thing in inbox you are to accept it" (2026-12-25).
+    const vein = line(2, 'question_asked', {
+      id: 'q9',
+      question: 'Approve it and start the first milestone?',
+      options: ['Approve and start E1', "Approve, but don't start yet", 'Change something first'],
+      recommended: 0,
+      to: 'person',
+      by: 'orchestrator',
+      about: 'doc:unsampled/cheaper',
+    })
+    const w = windowWith([], [ready, vein])
+    const item = w.decisions.waiting()[0]!
+    await w.decisions.actions()[DECISIONS_ACTIONS.pick]?.(`0 ${item.key}`)
+    expect(triaged(w)[0]?.detail).toMatchObject({
+      by: 'person',
+      approved: true,
+      said: 'Approve and start E1',
+      via: 'answer',
+    })
+    const journal = [
+      ready,
+      vein,
+      ...w.appended.map(
+        (one, at) =>
+          ({ ...ready, seq: 100 + at, ts: new Date(NOW).toISOString(), ...one }) as TadeEvent,
+      ),
+    ]
+    expect(approvedFrom(journal).get('unsampled/cheaper')?.approved).toBe(true)
+    expect(w.told[0]).toContain('That approves the document')
+    expect(w.told[0]).toContain('starts on it')
+
+    // An option that holds it back decides it, and approves nothing.
+    const held = windowWith([], [ready, vein])
+    await held.decisions
+      .actions()
+      [DECISIONS_ACTIONS.pick]?.(`1 ${held.decisions.waiting()[0]!.key}`)
+    expect(triaged(held)[0]?.detail).not.toHaveProperty('approved')
+    expect(held.told[0]).toContain('their Inbox answer counts as their words')
   })
 
   it('answering moves the machine, project and agent together, behind the next card', async () => {
