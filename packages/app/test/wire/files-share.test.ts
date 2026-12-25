@@ -59,7 +59,8 @@ async function world(server: string | null = null) {
     events: () => events,
     known: (task) => task === TASK,
     steering: () => ({ how: null, why: 'not here' }),
-    steer: async () => {},
+    running: () => false,
+    tellReopening: async () => 'untold',
     picksAt: () => server,
     people: async (at, ask) => {
       asked.push({ at, ...ask })
