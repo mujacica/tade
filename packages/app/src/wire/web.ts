@@ -1714,13 +1714,20 @@ export class Away implements Subject {
         trouble: (task, err) =>
           this.wire.note(new Error(`the away view could not read ${task}'s work: ${err.message}`)),
         // A boxed agent's record is on its node, which a Tade Server's held Tade asks.
-        boxed: (task, ask) =>
-          this.wire.opts.client.boxedWork?.(task, {
+        boxed: async (task, ask) => {
+          const client = this.wire.opts.client
+          const read = await client.boxedWork?.(task, {
             record: ask.record,
             before: ask.before,
             after: ask.after,
             limit: ask.limit,
-          }) ?? Promise.resolve(null),
+          })
+          if (read === null || read === undefined) return null
+          const source = await client.boxedWorkSource(task)
+          if (source === null)
+            throw new Error(`${task}'s boxed agent ended while its work was being read`)
+          return { read, source }
+        },
       }),
     }
   }

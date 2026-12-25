@@ -27,7 +27,7 @@ import {
   workPiece,
   workText,
 } from '@tade/web'
-import type { SaidAnswer, SaidFound, WorkSource } from '@tade/workbench'
+import type { SaidAnswer, SaidFound, WorkPageSource, WorkSource } from '@tade/workbench'
 import { saidIndexed } from './work-said.ts'
 
 // Reading agents' own words and work, for pages on paired devices.
@@ -48,16 +48,21 @@ export interface WorkAdapter {
   findWork?(task: string, cwd: string, ask: WorkFind): Promise<WorkEvent[]>
 }
 
-interface OnWork {
-  source: WorkSource
+interface OnPage {
+  source: WorkPageSource
   cleaning: WorkCleaning
+}
+interface OnWork extends OnPage {
+  source: WorkSource
 }
 /**
  * `read`: the page already read where the record is — a boxed agent's, on its
  * node (`BoxedAgents.work`) — handed here only to be cleaned and fitted, by
  * the same rule as one read here. Absent, the record here is read.
  */
-type PageJob = OnWork & { kind: 'page'; wanted: WorkWanted; read?: WorkPage }
+type PageJob =
+  | (OnWork & { kind: 'page'; wanted: WorkWanted; read?: undefined })
+  | (OnPage & { kind: 'page'; wanted: WorkWanted; read: WorkPage })
 type PieceJob = OnWork & { kind: 'piece'; wanted: WorkTextWanted }
 type FindJob = OnWork & { kind: 'find'; wanted: WorkFindWanted }
 type FollowJob = OnWork & {
@@ -118,8 +123,12 @@ export async function runWorkJob(
   if (job.kind !== 'picture' && job.cleaning.roots !== undefined) {
     usePathRoots(job.cleaning.roots)
   }
+  if (job.kind === 'page') {
+    // A page already read on a node needs no adapter here: the master's disk holds no such record.
+    if (job.read !== undefined) return pageOf(job, null, reading)
+    return pageOf(job, reading.adapter(job.source), reading)
+  }
   const adapter = reading.adapter(job.source)
-  if (job.kind === 'page') return pageOf(job, adapter, reading)
   if (job.kind === 'piece') return JSON.stringify(await pieceOf(job, adapter, reading))
   if (job.kind === 'picture') return JSON.stringify(await pictureOf(job, adapter))
   if (job.kind === 'find') return JSON.stringify(await foundIn(job, adapter, reading, stopped))
@@ -128,9 +137,14 @@ export async function runWorkJob(
 }
 
 /** A `WorkPageOut`, with the JSON of its events put in as they were made. */
-async function pageOf(job: PageJob, adapter: WorkAdapter, reading: WorkReading): Promise<string> {
+async function pageOf(
+  job: PageJob,
+  adapter: WorkAdapter | null,
+  reading: WorkReading,
+): Promise<string> {
   const { source, wanted, cleaning } = job
-  const page = job.read ?? (await adapter.work(source.task, source.cwd, wanted))
+  const page =
+    job.read !== undefined ? job.read : await adapter!.work(job.source.task, job.source.cwd, wanted)
   const from = wanted.after === null ? 'newest' : 'oldest'
   const { json, kept } = workFitting(
     page.events,
@@ -151,9 +165,11 @@ async function pageOf(job: PageJob, adapter: WorkAdapter, reading: WorkReading):
     earlier: cut && from === 'newest' ? (kept[0]?.n ?? page.earlier) : page.earlier,
     next: cut && from === 'oldest' ? (kept.at(-1)?.n ?? page.next) : page.next,
     more: page.more || (cut && from === 'oldest'),
-    threads: newest
-      ? threadsOut(await adapter.workThreads(source.task, source.cwd), cleaning)
-      : null,
+    // A node's page carries no helper list; the master's adapter must not be asked for one.
+    threads:
+      newest && job.read === undefined
+        ? threadsOut(await adapter!.workThreads(job.source.task, job.source.cwd), cleaning)
+        : null,
     why: null,
   }
   const { events: _none, ...rest } = out
@@ -161,7 +177,7 @@ async function pageOf(job: PageJob, adapter: WorkAdapter, reading: WorkReading):
 }
 
 /** Which record events are of, and what they are cleaned of: another key is another event. */
-function ofRecord({ source, cleaning }: OnWork, thread: string | null, record: string): string {
+function ofRecord({ source, cleaning }: OnPage, thread: string | null, record: string): string {
   return JSON.stringify([source.task, source.harness, thread, record, cleaning])
 }
 

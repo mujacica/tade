@@ -12,7 +12,7 @@ import {
   type WorkWanted,
   type WorkWhy,
 } from '@tade/web'
-import type { WorkSource } from '@tade/workbench'
+import type { WorkPageSource, WorkSource } from '@tade/workbench'
 import type { WorkJob } from './work.ts'
 import { WorkBusy, type WorkDoor } from './work-door.ts'
 
@@ -33,13 +33,28 @@ export interface AgentsWork {
   /** A record that could not be read, said at the machine. */
   trouble(task: string, err: Error): void
   /**
-   * A boxed agent's page, read where its record is (`Workbench.boxedWork`):
-   * null where its record is here. Absent, every record is read here.
+   * A boxed agent's page, read where its record is (`Workbench.boxedWork`), and the source its
+   * cleaning uses: null where its record is here. Absent, every record is read here.
    */
-  boxed?(task: string, ask: WorkWanted): Promise<WorkPage | null>
+  boxed?(task: string, ask: WorkWanted): Promise<{ read: WorkPage; source: WorkPageSource } | null>
 }
 
 export function workFor(one: AgentsWork): WebWorkFinding {
+  const cleaningFor = (task: string): WorkCleaning => ({
+    known: [...one.known()],
+    places: one.places(task),
+    roots: one.roots ?? pathRoots(),
+  })
+  const wrong = <T>(
+    task: string,
+    signal: AbortSignal,
+    instead: (why: WorkWhy) => T,
+    err: unknown,
+  ): T => {
+    if (err instanceof WorkBusy) return instead('busy')
+    if (!signal.aborted) one.trouble(task, err instanceof Error ? err : new Error(String(err)))
+    return instead('unread')
+  }
   /** Ask the thread, and say what went wrong where it did. */
   const asked = async <T>(
     task: string,
@@ -50,35 +65,37 @@ export function workFor(one: AgentsWork): WebWorkFinding {
     try {
       const source = await one.source(task)
       if (source === null) return instead('none')
-      const cleaning = {
-        known: [...one.known()],
-        places: one.places(task),
-        roots: one.roots ?? pathRoots(),
-      }
-      return (await one.door.ask(job({ source, cleaning }), signal)) as T
+      return (await one.door.ask(job({ source, cleaning: cleaningFor(task) }), signal)) as T
     } catch (err) {
-      if (err instanceof WorkBusy) return instead('busy')
-      if (!signal.aborted) one.trouble(task, err instanceof Error ? err : new Error(String(err)))
-      return instead('unread')
+      return wrong(task, signal, instead, err)
     }
   }
   return {
     page: async (task, wanted, signal) => {
       // A boxed agent's record is on its node: read there, cleaned here by the same rule.
-      let read: WorkPage | null = null
       if (one.boxed && wanted.thread === null) {
         try {
-          read = await one.boxed(task, wanted)
+          const boxed = await one.boxed(task, wanted)
+          if (boxed !== null)
+            return (await one.door.ask(
+              {
+                source: boxed.source,
+                cleaning: cleaningFor(task),
+                kind: 'page',
+                wanted,
+                read: boxed.read,
+              },
+              signal,
+            )) as string
         } catch (err) {
-          one.trouble(task, err instanceof Error ? err : new Error(String(err)))
-          return JSON.stringify(noWork('unread'))
+          return wrong(task, signal, (why) => JSON.stringify(noWork(why)), err)
         }
       }
       return asked(
         task,
         signal,
         (why) => JSON.stringify(noWork(why)),
-        (on) => ({ ...on, kind: 'page', wanted, ...(read === null ? {} : { read }) }),
+        (on) => ({ ...on, kind: 'page', wanted }),
       )
     },
     piece: (task, wanted, signal) =>

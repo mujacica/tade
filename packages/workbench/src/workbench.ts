@@ -160,7 +160,7 @@ import {
   wasTold,
 } from './accounts.ts'
 import { answerAgentTool } from './agent-tools.ts'
-import { type WorkSource, workCan, workOptions } from './agent-work.ts'
+import { type WorkPageSource, type WorkSource, workCan, workOptions } from './agent-work.ts'
 import { recordAuthored } from './authored.ts'
 import { budgetOf, raiseBudget } from './box-budget.ts'
 import { raiseCalls } from './box-calls.ts'
@@ -3722,16 +3722,32 @@ export class Workbench {
     const lane = this.registry.get(`${task}/agent` as LaneId)
     if (lane?.kind !== 'agent') return null
     const harness = lane.harness ?? (await this.harnessOf(task))
+    return this.workSourceFor(task, harness, lane.spec.cwd)
+  }
+
+  private async workSourceFor(task: string, harness: string, cwd: string): Promise<WorkSource> {
     const account = await this.accountOf(task, harness)
     const adapter = this.adapterFor(harness, account)
     return {
       harness,
       task,
-      cwd: lane.spec.cwd,
+      cwd,
       options: workOptions(this.harnessOptions, account ? this.accountFor(account) : null),
       everyMs: adapter.capabilities.work.everyMs,
       can: workCan(adapter),
     }
+  }
+
+  /**
+   * The harness and capabilities a page already read on a boxed agent's node is cleaned and
+   * answered with; null where its record is here. Metadata for that page, not a record on the master.
+   */
+  async boxedWorkSource(task: string): Promise<WorkPageSource | null> {
+    const boxed = this.inBoxes.get(task)
+    if (!boxed) return null
+    const harness = boxed.harness ?? (await this.harnessOf(task))
+    const account = await this.accountOf(task, harness)
+    return { harness, task, can: workCan(this.adapterFor(harness, account)) }
   }
 
   /**

@@ -444,13 +444,17 @@ describe.each(['none', 'gvisor'])('a boxed agent on the server, in a %s box', (p
     const read = async (query: string) => {
       const readed = await laptop.read('here', { name: 'work', task, n: null, query })
       expect(readed.refused).toBeNull()
-      return JSON.parse(readed.body ?? '{}') as {
+      const body = JSON.parse(readed.body ?? '{}') as {
         events: { n: number }[]
         earlier: number | null
         record: string
+        why: string | null
       }
+      expect(body.why).toBeNull()
+      return body
     }
     const top = await read('limit=2')
+    expect(top.events.length).toBeGreaterThan(0)
     const over: number[] = top.events.map((one) => one.n)
     let older = top.earlier
     for (let pages = 0; older !== null && pages < 200; pages++) {
@@ -460,7 +464,7 @@ describe.each(['none', 'gvisor'])('a boxed agent on the server, in a %s box', (p
     }
     expect(older).toBeNull()
     expect(new Set(over).size).toBe(over.length)
-    expect(over).toEqual(seen.slice(0, over.length))
+    expect(over).toEqual(seen)
     // A task whose agent is not in a box here reads its record here: none from a node.
     expect(
       await tade.client.boxedWork(`${PROJECT}/not-boxed`, {

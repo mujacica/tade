@@ -17,16 +17,20 @@ export type WorkOptions = Pick<
   'runDir' | 'socketDir' | 'approvals' | 'sessionsRoot' | 'home'
 > & { account?: HarnessAccount }
 
-/** An agent's record, as whoever reads it needs to know it. */
-export interface WorkSource {
+/** What a page's cleaning and answer need, including one already read on another machine. */
+export interface WorkPageSource {
   harness: string
   task: string
+  /** What its harness can give, each with why not where it cannot. */
+  can: Record<WorkCan, string | null>
+}
+
+/** An agent's record here, as whoever reads it needs to know it. */
+export interface WorkSource extends WorkPageSource {
   cwd: string
   options: WorkOptions
   /** How often it may be looked at while somebody follows it. */
   everyMs: number
-  /** What its harness can give, each with why not where it cannot. */
-  can: Record<WorkCan, string | null>
 }
 
 /**

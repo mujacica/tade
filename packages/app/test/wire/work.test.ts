@@ -125,6 +125,39 @@ describe('a page of an agent’s work', () => {
     expect(await one.page({ thread: 'a1' })).toMatchObject({ threads: null, record: '' })
   })
 
+  it('cleans a page read in a box without reading the master’s record or helpers', async () => {
+    const boxed = record(say('a'), say(`key ${KEY}`))
+    const read = await workIn(
+      boxed.file,
+      { thread: null, record: null, before: null, after: null, limit: 100 },
+      READER,
+    )
+    let adapters = 0
+    const reading: WorkReading = {
+      ...boxed.reading,
+      adapter: () => {
+        adapters += 1
+        throw new Error('the master record was read')
+      },
+    }
+    const page = JSON.parse(
+      (await runWorkJob(
+        {
+          source: { harness: SOURCE.harness, task: 'shop/boxed', can: SOURCE.can },
+          cleaning,
+          kind: 'page',
+          wanted: { thread: null, record: null, before: null, after: null, limit: 100 },
+          read,
+        },
+        reading,
+        () => false,
+      )) as string,
+    ) as WorkPageOut
+    expect(words(page.events)).toEqual(['a', 'key …'])
+    expect(page).toMatchObject({ harness: 'pi', why: null, threads: null })
+    expect(adapters).toBe(0)
+  })
+
   it('reaches every event of a long record once, from either end, however few fit in one', async () => {
     // Forty events of thirty thousand characters each are more than one page holds.
     const said = Array.from({ length: 200 }, (_, n) => `${n} ${'word '.repeat(6_000)}`)
@@ -296,6 +329,20 @@ describe('the window’s half', () => {
     ])
     // It is all data, so it crosses to a thread as it is.
     expect(structuredClone(jobs)).toEqual(jobs)
+  })
+
+  it('uses the source a boxed page came with, and its cleaning', async () => {
+    const source = { harness: SOURCE.harness, task: 'shop/boxed', can: SOURCE.can }
+    const read = { record: 'R', reset: false, events: [], earlier: null, next: -1, more: false }
+    const { work, jobs, troubles } = asking({
+      source: async () => {
+        throw new Error('the local source was asked')
+      },
+      boxed: async () => ({ read, source }),
+    })
+    expect(await work.page('shop/boxed', wanted, never)).toBe('{"made":"there"}')
+    expect(jobs).toEqual([{ source, cleaning, kind: 'page', wanted, read }])
+    expect(troubles).toEqual([])
   })
 
   it('says why there is nothing, and what went wrong at the machine', async () => {

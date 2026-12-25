@@ -41,6 +41,7 @@ import { NotOffered } from '@tade/web'
 import { Workbench } from '@tade/workbench'
 import type { BoxedAgents, BoxedDoing } from '@tade/workbench/boxed'
 import { parse } from 'yaml'
+import { agentsWork } from './agents-work.ts'
 import { changeAsYou, parkAsYou } from './change-queued.ts'
 import { type Orchestrating, orchestrating } from './orchestrating.ts'
 import { closeAll } from './quitting.ts'
@@ -435,9 +436,11 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
   })
   forExtensions = extensionWorkbench(client)
   const looking = makeCollector('child')
+  const work = agentsWork()
   const conversation = `orchestrator:${user}` as ConversationId
   let surface = 'server'
   const closings: { name: string; close: () => Promise<unknown> }[] = []
+  closings.push({ name: 'the reading of agents’ records', close: async () => work.close() })
   const closeEverything = () =>
     closeAll({
       together: [
@@ -579,6 +582,8 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         cwd: home,
         // What agents said, out of the server's one index, inside what this person may see.
         said: saidOnServer(server, user),
+        // And agents' own records read, for the pages that follow one.
+        work,
         status: looking,
         extensions,
         extensionWorkbench: forExtensions,
