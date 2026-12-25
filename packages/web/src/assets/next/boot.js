@@ -23,7 +23,7 @@ import { untouched } from '../switch.js'
 import { forgetUnsent } from '../unsent.js'
 import { agentsSideOf, agentsView, projectNow, projectTabsOf, tabsView } from './agents.js'
 import { agentsAtHeld, backToList, goneTo } from './agents-at.js'
-import { layoutOn, SPLIT } from './aside.js'
+import { layoutOn, overInbox, SPLIT } from './aside.js'
 import { asker, sentence, stream } from './ask.js'
 import { copyBarOf } from './copy-hidden.js'
 import { docsPaneOf } from './docs-pane.js'
@@ -558,7 +558,7 @@ function draw() {
   if (screen) screens.update({ store: held.store, rows, place, now, alone })
   else screens.rest()
   if (!screen && !pane.node.hidden)
-    pane.update({ row: open, now, none: noPaneSaid(), alone: alone && !split() })
+    pane.update({ row: open, now, none: noPaneSaid(), alone: (alone && !split()) || overInbox() })
   if (pane.node.hidden) pane.rest()
   docs.update({ row: held.store.had ? read : null, rows, place, now, alone })
   talk.update({ store: held.store, rows, now, on: onTalk(), alone })

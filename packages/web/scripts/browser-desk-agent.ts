@@ -814,7 +814,7 @@ async function sent(made: Engine, origin: string, state: object): Promise<void> 
   const pick = (words: string) => {
     const label = JSON.stringify(words)
     return page.click(
-      `.agent-actions .action-label:text-is(${label}), .wmenu[open] .btn:text-is(${label})`,
+      `.agent-actions .action-label:text-is(${label}), .wmenu[open] .btn .btn-words:text-is(${label})`,
     )
   }
   await pick('Thinking')

@@ -881,9 +881,11 @@ body.on-inbox:not(.pushed):has(> .empty-pane:not([hidden])) > :is(.empty-pane, .
 /* A thumb's size on a touch screen, at every width (`browser-desk.ts` presses them all). */
 @media (pointer: coarse) {
   /* The figures' thumb-high row reaches into the home indicator's band rather
-     than standing on top of all of it: only the indicator itself is kept clear. */
+     than standing on top of all of it: only the indicator itself is kept clear.
+     Its words, centred in the 44px row, end where the band starts: 13px kept and
+     13.5px under a 17px line is the whole inset (`browser-desk-agent.ts`'s insets). */
   body {
-    --h-foot: max(44px, 30px + var(--sab));
+    --h-foot: max(44px, 31px + var(--sab));
   }
   .footbar {
     padding-bottom: max(0px, var(--sab) - var(--home-indicator));
