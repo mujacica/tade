@@ -72,6 +72,40 @@ describe('a turn that ended', () => {
     expect(quietTurns(after, settled)).toEqual([])
   })
 
+  it('is not said of a later turn on a task already finished', () => {
+    const turns = fold([
+      line('run_started', T - 90_000),
+      line('turn_started', T - 80_000),
+      line('task_done', T - 70_000, { by: 'agent' }),
+      line('turn_done', T - 60_000, { status: 'ok' }),
+      line('turn_started', T - 50_000),
+      line('turn_done', T, { status: 'ok' }),
+    ])
+    expect(quietTurns(turns, settled)).toEqual([])
+  })
+
+  it('is still said of a quiet turn on a task not finished', () => {
+    const turns = fold([
+      line('run_started', T - 60_000),
+      line('turn_started', T - 50_000),
+      line('turn_done', T, { status: 'ok' }),
+    ])
+    expect(quietTurns(turns, settled)).toHaveLength(1)
+  })
+
+  it('is said of a quiet turn after finished work is reopened', () => {
+    const turns = fold([
+      line('run_started', T - 90_000),
+      line('turn_started', T - 80_000),
+      line('task_done', T - 70_000, { by: 'agent' }),
+      line('turn_done', T - 60_000, { status: 'ok' }),
+      line('run_started', T - 40_000),
+      line('turn_started', T - 30_000),
+      line('turn_done', T, { status: 'ok' }),
+    ])
+    expect(quietTurns(turns, settled)).toHaveLength(1)
+  })
+
   it('reached somebody when it asked, or handed over a document with a question', () => {
     const asked = fold([
       line('turn_started', T - 50_000),
