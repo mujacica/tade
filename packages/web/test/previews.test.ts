@@ -686,6 +686,40 @@ describe('a preview, at an origin of its own', () => {
     expect(dev.seen.length).toBe(before)
   })
 
+  it('hands back the dev server’s own answer where it will not upgrade, and closes the socket', async () => {
+    const dev = await devServer()
+    // This dev server answers every upgrade with a refusal of its own.
+    const server = upstreams.at(-1) as Server
+    server.removeAllListeners('upgrade')
+    server.on('upgrade', (_req: IncomingMessage, socket: Duplex) => {
+      tunnels.push(socket)
+      socket.end(
+        'HTTP/1.1 426 Upgrade Required\r\nContent-Type: text/plain\r\nContent-Length: 4\r\nConnection: close\r\n\r\nnope',
+      )
+    })
+    const one = await serving([dev.port])
+    const { cookie } = await pair(one)
+    const opened = await entered(one, cookie, '', dev.port)
+    const up = await upgradeOn(opened.preview, '/hmr', { cookie: opened.cookie })
+    expect(up.status).toBe(426)
+    expect(up.text).toBe('nope')
+  })
+
+  it('refuses an upgrade in words where nothing answers on the port any more', async () => {
+    const dev = await devServer()
+    const gone = dev.port
+    const one = await serving([gone])
+    const { cookie } = await pair(one)
+    const opened = await entered(one, cookie, '', gone)
+    await new Promise<void>((done) => {
+      const server = upstreams.pop() as Server
+      server.close(() => done())
+    })
+    const up = await upgradeOn(opened.preview, '/hmr', { cookie: opened.cookie })
+    expect(up.status).toBe(502)
+    expect(up.text).toContain(`Nothing answers on port ${gone}`)
+  })
+
   it('spends no grant followed after GRANT_MS, and lets no cookie in past PREVIEW_SESSION_MS', async () => {
     const dev = await devServer()
     let ahead = 0

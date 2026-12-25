@@ -264,6 +264,7 @@ export async function start(
       | 'previews'
       | 'sharing'
       | 'linked'
+      | 'places'
     >
     /** The window's half of the connect pages, for a test of connecting a source. */
     connecting?: ServerOptions['connecting']
