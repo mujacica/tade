@@ -968,6 +968,7 @@ export class Server {
         segments: redacted.segments,
         ...(redacted.chain ? { chain: redacted.chain } : {}),
         messages: files.messages,
+        torn: files.torn,
         tasks: files.tasks,
         folder: files.folder,
         devices,

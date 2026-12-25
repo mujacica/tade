@@ -125,6 +125,26 @@ it('writes out everything of one person’s, and erases them only once they are 
   expect(JSON.stringify(audit)).not.toContain(SECRET)
 })
 
+it('drops a torn thread line of theirs no reader could read, says so, and leaves anybody else’s', async () => {
+  const { home, server, bea } = await team()
+  const dir = taskDir(home, 'pay/rotate')
+  const whole = readFileSync(join(dir, 'thread.jsonl'), 'utf8')
+  // A crash mid-append leaves a line cut short: Bea's, and one of the owner's.
+  const hers = JSON.stringify({ n: 3, at: 'x', author: bea, surface: 'slack', text: SECRET })
+  const owners = JSON.stringify({ n: 4, at: 'x', author: 'u_1', surface: 'slack', text: 'mine' })
+  writeFileSync(
+    join(dir, 'thread.jsonl'),
+    `${whole}${hers.slice(0, -10)}\n${owners.slice(0, -3)}\n`,
+  )
+  await server.team.disable('u_1', bea)
+  const erased = await server.erase('u_1', bea)
+  expect(erased).toMatchObject({ messages: 1, torn: 1 })
+  const after = readFileSync(join(dir, 'thread.jsonl'), 'utf8')
+  expect(after).not.toContain(SECRET.slice(0, 20))
+  expect(after).toContain('on it')
+  expect(after).toContain(owners.slice(0, -3))
+})
+
 it('says the new epoch to whoever asks after an erasure, not the one it opened with', async () => {
   const { home, server, bea } = await team(true)
   const before = await ask(socketPath(home), { op: 'hello' })
