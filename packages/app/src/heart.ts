@@ -35,6 +35,7 @@ import { agentMenuDoors } from './wire/agent-doors.ts'
 import { Agents, type AgentsDeps } from './wire/agents.ts'
 import { Batches } from './wire/batches.ts'
 import { CloseWhenDone } from './wire/close-when-done.ts'
+import { sendRefused } from './wire/comments.ts'
 import {
   type AppOptions,
   clockOf,
@@ -682,6 +683,7 @@ export class Heart {
       running: (task) => this.wire.opts.client.runs().some((run) => run.task === task),
       // The owner's Send to agent opens a stopped agent as their own Send does.
       tellReopening: (task, message, by) => this.agents.tellReopening(task, message, by),
+      refused: (task, verb) => sendRefused(this.away.taskRows(), task, verb),
       // A linked Tade Server that keeps this machine's shares is where a new link opens.
       at: () => shareAtOf(this.servers.linked()),
       // And whose people there a share may be handed to, over `tade/1` (`pick`).

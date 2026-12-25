@@ -20,7 +20,8 @@ import type { AgentDoors } from './web-lifecycle.ts'
 // `comments.ts`'s `forGuests` — quoted, every word, as material — through
 // the door the owner's own Send goes through (`Agents.tellReopening`): told
 // while it runs and its harness takes a message, and where it has stopped,
-// opened again where it left off — only one told something before. Otherwise
+// opened again where it left off — only one told something before, and only
+// where Send all could (`sendRefused`). Otherwise
 // nothing goes and the comments stay in the Inbox. A reader's door has no
 // `send` (`shared.ts`), so what a reader wrote opens nothing by itself.
 
@@ -36,6 +37,8 @@ export interface SharesDeps {
   running: (task: string) => boolean
   /** The owner's own Send's door: told while it runs, a stopped one opened again first. */
   tellReopening: AgentDoors['tellReopening']
+  /** Why the owner's Send may not go to its agent, as Send all is drawn (`sendRefused`), or null. */
+  refused: (task: string, verb: 'review' | 'annotate') => string | null
   /** Where a new link opens while a linked Tade Server keeps the shares (`shareAtOf`); null for none. */
   at?: () => string | null
   /** The linked Tade Server whose people a share may be handed to (`pickAtOf`); null for none. */
@@ -72,6 +75,8 @@ export function sharingFor(store: ShareStore, deps: SharesDeps): WebSharing {
       const task = share.what.task
       const how = deps.steering(task)
       if (how.how === null && deps.running(task)) return `Nothing was sent: ${how.why}.`
+      const refused = deps.refused(task, share.what.document === null ? 'review' : 'annotate')
+      if (refused !== null) return `Nothing was sent: ${refused}.`
       const by = device === '' ? null : `device ${device}`
       try {
         const came = await deps.tellReopening(task, forGuests(comments, shareTitle(share.what)), by)

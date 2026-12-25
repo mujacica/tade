@@ -1,3 +1,4 @@
+import type { TaskIn } from '@tade/web'
 import { NEVER_TOLD } from '../away.ts'
 import {
   byDestination,
@@ -76,6 +77,8 @@ export interface CommentsDeps {
    * off first, if it was told something before (`Agents.tellReopening`).
    */
   tell(task: string, message: string): Promise<'told' | 'reopened' | 'untold' | 'nowhere' | 'busy'>
+  /** Why Send may not go to this task's agent, as Send all is drawn (`sendRefused`), or null. */
+  refused(task: string, verb: 'review' | 'annotate'): string | null
   /**
    * Whether sending to this task's agent opens it again: the page's own answer
    * (`ableOn`'s `reopen`), so the window and the Desk say the same. Absent, never.
@@ -234,6 +237,13 @@ export class Comments implements Subject {
               })),
               name,
             )
+      // Send all's own answer, so Send never opens what another act starts.
+      const refused = this.deps.refused(agent, name === undefined ? 'review' : 'annotate')
+      if (refused !== null) {
+        left.push(...group.comments)
+        notify(this.wire, `${this.nameOf(agent)} was not told ${count}: ${refused}`)
+        continue
+      }
       try {
         const came = await this.deps.tell(agent, message)
         if (came === 'told' || came === 'reopened') {
@@ -311,6 +321,24 @@ export class Comments implements Subject {
 }
 
 const NONE: readonly LineComment[] = []
+
+/**
+ * Why Send — the window's, or a share's Send to agent — may not go to this
+ * task's agent: its row's own `cannot` (`ableOn`, which asks `reopens` of a
+ * stopped one), the answer the page's Send all is drawn by. So none of them
+ * opens what is another act's to start — queued work, or a request from
+ * outside nobody approved — and `toldAnything` at the door is not all that
+ * stands in the way. Null where it may go; a task with no row is not one.
+ */
+export function sendRefused(
+  rows: readonly Pick<TaskIn, 'id' | 'cannot'>[],
+  task: string,
+  verb: 'review' | 'annotate',
+): string | null {
+  const row = rows.find((one) => one.id === task)
+  if (row === undefined) return `Tade does not list ${task} now`
+  return row.cannot.find((one) => one.verb === verb)?.why ?? null
+}
 
 /** Why an agent that has stopped was not opened again to be told: Send's, and a share's Send to agent. */
 export function notToldSays(came: 'untold' | 'nowhere' | 'busy'): string {

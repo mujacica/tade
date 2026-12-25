@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { ConfigSchema, type TadeEvent, taskDocumentsDir } from '@tade/core'
 import { carrySharedThere, sharesAnswer } from '@tade/web'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { NEVER_TOLD } from '../../src/away.ts'
+import { type AbleFacts, NEVER_TOLD } from '../../src/away.ts'
 import { forGuests } from '../../src/comments.ts'
 import {
   revokeShare,
@@ -13,7 +13,14 @@ import {
   sharesShown,
   sharingFor,
 } from '../../src/wire/web-shares.ts'
-import { agentDoor, type DoorSaid, type DoorWorld, doorWorld, heardLine } from './agent-door.ts'
+import {
+  agentDoor,
+  type DoorSaid,
+  type DoorWorld,
+  doorWorld,
+  heardLine,
+  refusedOver,
+} from './agent-door.ts'
 
 // The window's end of shares: what may be shared, a reader's comments sent on
 // only by the person's press, the window's own Share and Revoke.
@@ -25,6 +32,8 @@ let lines: TadeEvent[]
 let told: DoorSaid[]
 let world: DoorWorld
 let how: 'now' | null
+/** What the task's row says beside its journal: queued work, a request from outside. */
+let facts: Partial<AbleFacts>
 let config = ConfigSchema.parse({})
 
 beforeEach(async () => {
@@ -38,6 +47,7 @@ beforeEach(async () => {
     heard: [heardLine('run_started', TASK, { adapter: 'durable', told: true })],
   })
   how = 'now'
+  facts = {}
   config = ConfigSchema.parse({})
 })
 
@@ -68,6 +78,7 @@ function sharing() {
           : { how, why: '' },
     running: (task) => world.running.has(task),
     tellReopening: agentDoor(world, told).tellReopening,
+    refused: (task, verb) => refusedOver(world, facts)(task, verb),
   })
 }
 
@@ -168,6 +179,30 @@ describe('a reader’s comments', () => {
     expect(half.store.byId(id)?.waiting).toHaveLength(1)
   })
 
+  // What Send all refuses (`reopens`), the owner's Send to agent refuses too:
+  // the door alone would open both, since each agent was told before.
+  for (const [what, over, says] of [
+    ['queued work, whose own Start now starts it', { queue: 'waiting' }, 'it is queued work'],
+    [
+      'a request from outside nobody approved',
+      { origin: 'intake', parked: true },
+      'it came from outside this machine',
+    ],
+  ] as const) {
+    it(`never open a stopped agent on ${what}, and keep the comments`, async () => {
+      written('plan.md')
+      const half = sharing()
+      const { id, upTo } = await commented(half, 'Reopen it.')
+      world.running.clear()
+      facts = over
+      const refused = await sharesAnswer({ press: 'send', id, upTo }, '', half, '')
+      expect(refused.cannot).toContain(says)
+      expect(told).toEqual([])
+      expect(world.running.has(TASK)).toBe(false)
+      expect(half.store.byId(id)?.waiting).toHaveLength(1)
+    })
+  }
+
   it('are quoted whole, a name and a passage included', () => {
     const said = forGuests(
       [
@@ -203,6 +238,7 @@ describe('Share and Revoke in the window', () => {
       steering: () => ({ how: 'now', why: '' }),
       running: () => true,
       tellReopening: async () => 'told',
+      refused: () => null,
       at: () => 'https://tade.example.com',
     })
     const made = await shareHere(half, what, null)
@@ -224,6 +260,7 @@ describe('Share and Revoke in the window', () => {
       steering: () => ({ how: 'now', why: '' }),
       running: () => true,
       tellReopening: async () => 'told',
+      refused: () => null,
       picksAt: () => server,
       people: async (at, ask) => {
         asked.push(`${at} ${ask.share} ${ask.to}`)
