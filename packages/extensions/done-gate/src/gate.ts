@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { type CheckLog, writeRun } from '@tade/checks-core'
-import { recordsDir, taskDir } from '@tade/core'
+import { projectDir, recordsDir, taskFolder } from '@tade/core'
 import type { ExtensionContext } from '@tade/extensions-core'
 import { askOf, askWords } from './ask.ts'
 import { addedLines } from './changes.ts'
@@ -12,7 +12,7 @@ import { journalLines } from './journal.ts'
 import { PER_RUN_USD } from './plan.ts'
 import { type Finished, writeLine } from './record.ts'
 import { PLAYWRIGHT_AT, previewOf, runnerDir, shoot } from './shots.ts'
-import { checkOf, noteFor, type Point } from './verdict.ts'
+import { checkOf, noteFor, type Point, wanting } from './verdict.ts'
 
 // One run of the gate on one finished task, start to end: the ask out of the
 // journal, the shots, the detector, the checker, Jev's copy questions, and
@@ -42,11 +42,23 @@ export interface GateRun {
   run: string
   /** Say a few words to the task's agent, where one is there; false where none was. */
   tell?: (task: string, words: string) => Promise<boolean>
+  /** Say what the run came to on the task's own lines (`ExtensionWorkbench.gate`), where it can be said. */
+  judged?: (said: {
+    state: string
+    summary: string
+    points: readonly string[]
+    shots: string | null
+  }) => Promise<void>
 }
 
-/** The folder a run's evidence is kept in: beside the task, in Tade's home. */
+/**
+ * The folder a run's evidence is kept in: in Tade's home, under its project
+ * and beside its tasks' folders, never inside one. A task's folder goes when the
+ * task is removed, and on 25 Dec one went — its shots with it — while the
+ * verdict they were the evidence for still waited in the person's Inbox.
+ */
 export function runFolder(home: string, task: string, run: string): string {
-  return join(taskDir(home, task), 'done-gate', run)
+  return join(projectDir(home, task.split('/')[0] ?? ''), 'done-gate', taskFolder(task), run)
 }
 
 const numberOf = (value: unknown, fallback: number): number =>
@@ -150,6 +162,23 @@ export async function runGate(
     folder,
   }
   await writeLine(ctx.home, finished)
+  // On the task itself, after the record: what holds it, and what its thread says.
+  await gate
+    .judged?.({
+      state: said.state,
+      summary: said.summary,
+      points: pointLines(points ?? []),
+      shots: phoneOrFolder(folder, shots.shots),
+    })
+    .catch((err: unknown) =>
+      writeLine(ctx.home, {
+        kind: 'skipped',
+        at: ctx.now(),
+        task: gate.task,
+        why: `its verdict could not be said on the task: ${String(err)}`,
+        final: true,
+      }),
+    )
   if (points && gate.tell && ctx.settings.tell !== false && said.state === 'failed') {
     await gate.tell(gate.task, noteFor(gate.task, points, folder)).catch((err: unknown) => {
       // Not told is not lost: the Inbox has it either way. Said in the record.
@@ -163,6 +192,17 @@ export async function runGate(
     })
   }
   return finished
+}
+
+/** Each point that wants somebody, as a short line for the task's thread. */
+function pointLines(points: readonly Point[]): string[] {
+  return wanting(points).map((one) => `${one.grade}: ${one.point || one.id} — ${one.evidence}`)
+}
+
+/** The phone shot where there is one, else the run's folder: what the thread links. */
+function phoneOrFolder(folder: string, shots: readonly { file: string; size: string }[]): string {
+  const phone = shots.find((one) => one.size === 'phone')
+  return phone ? join(folder, 'shots', phone.file) : folder
 }
 
 /**

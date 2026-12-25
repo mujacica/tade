@@ -172,6 +172,90 @@ describe('an agent an extension starts', () => {
     })
   }, 60_000)
 
+  it('writes a gate on the task it judges, and sends a red task back to its own agent or, removed, to one made again from its record', async () => {
+    const repo = mkrepo()
+    repo.commit('first')
+    const home = tmp('wx-gate-')
+    writeFileSync(
+      join(home, 'config.yaml'),
+      `projects:\n  shop:\n    root: ${repo.root}\n    workspace: worktree\n`,
+    )
+    const host = await ExtensionHost.load({
+      builtin: [],
+      config: { extensions: {}, projects: { shop: { root: repo.root } } },
+      home,
+    })
+    let window: ReturnType<typeof extensionWorkbench> | null = null
+    tade = await Workbench.open({ home, extensions: workbenchExtensions(host, home, () => window) })
+    const started: string[] = []
+    window = extensionWorkbench(tade, (task) => started.push(task))
+    const made = await window.startAgent({
+      project: 'shop',
+      title: 'plans page',
+      prompt: 'Order the plans.',
+    })
+    await tade.stopAgent(made.task)
+
+    // On the task itself: a look begun, a red verdict, and who settled it.
+    await window.gate?.(made.task, {
+      kind: 'checking',
+      run: 'r1',
+      why: 'UI',
+      until: 1,
+      gate: 'done-gate',
+    })
+    await window.gate?.(made.task, {
+      kind: 'judged',
+      run: 'r1',
+      state: 'failed',
+      summary: '1 not done',
+      points: ['not done: fits a phone — clipped'],
+      shots: '/shots',
+      gate: 'done-gate',
+    })
+    const lines = await tade.log.read({ task: made.task, types: ['gate_checking', 'gate_judged'] })
+    expect(lines.map((one) => [one.type, one.detail.gate, one.detail.run])).toEqual([
+      ['gate_checking', 'done-gate', 'r1'],
+      ['gate_judged', 'done-gate', 'r1'],
+    ])
+    expect(lines[1]?.detail).toMatchObject({ points: ['not done: fits a phone — clipped'] })
+
+    // Still there: its own agent, opened again with the points.
+    const back = await window.sendBack?.(made.task, 'Fix: fits a phone.')
+    expect(back).toEqual({ task: made.task, again: false })
+    expect(started.at(-1)).toBe(made.task)
+    await tade.stopAgent(made.task)
+
+    // Removed anyway, worktree and all, its branch left behind: made again
+    // from its record, on that branch, told what it was asked.
+    repo.git('-C', made.worktree, 'commit', '--allow-empty', '-m', 'half the work')
+    const branch = repo.git('-C', made.worktree, 'rev-parse', '--abbrev-ref', 'HEAD').trim()
+    const removed = await tade.removeTask({
+      root: repo.root,
+      worktree: made.worktree,
+      branch: '',
+      task: made.task,
+      force: true,
+    })
+    expect(removed.removed).toBe(true)
+    const again = await window.sendBack?.(made.task, 'Fix: fits a phone.')
+    expect(again).toEqual({ task: `${made.task}-again`, again: true })
+    expect(started.at(-1)).toBe(`${made.task}-again`)
+    const context = readFileSync(join(taskDir(home, `${made.task}-again`), 'context.md'), 'utf8')
+    expect(context).toContain(`${made.task} finished and was removed`)
+    expect(context).toContain(`It begins from ${branch}`)
+    expect(context).toContain('Order the plans.')
+    const [created] = await tade.log.read({ task: `${made.task}-again`, types: ['task_created'] })
+    expect(created?.detail).toMatchObject({
+      intent_spoken: 'Order the plans.',
+      by: 'extension:done-gate',
+    })
+    const head = repo.git('rev-parse', branch).trim()
+    expect(created?.detail.base).toBe(head)
+    await tade.stopAgent(`${made.task}-again`)
+    await expect(window.sendBack?.('shop/never-was', 'x')).rejects.toThrow(/no record/)
+  }, 60_000)
+
   it('ships the built-in extensions and says which still need setup', async () => {
     // Intake is a Tade Server's (design §16): no local Tade loads it.
     expect(BUILTIN_EXTENSIONS.map((one) => one.name)).toEqual([

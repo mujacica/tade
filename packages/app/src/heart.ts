@@ -1,7 +1,15 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { type Arming, agentBack, loadConfig, printable, type TadeEvent, titlesOf } from '@tade/core'
+import {
+  type Arming,
+  agentBack,
+  keptFromCleanup,
+  loadConfig,
+  printable,
+  type TadeEvent,
+  titlesOf,
+} from '@tade/core'
 import { machineWatch } from '@tade/extension-resources'
-import type { ExtensionWorkbench } from '@tade/extensions-core'
+import { type ExtensionWorkbench, gatedOf } from '@tade/extensions-core'
 import type { WebSharing } from '@tade/web'
 import { placeCollections } from './away-there.ts'
 import {
@@ -52,6 +60,7 @@ import { Decisions } from './wire/decisions.ts'
 import { DiskWatch } from './wire/disk.ts'
 import { Earlier } from './wire/earlier.ts'
 import { Faults } from './wire/faults.ts'
+import { heldFindings } from './wire/findings.ts'
 import { type Tellable, tellNow, tellOrKeep } from './wire/handed.ts'
 import { requireHighlighter } from './wire/highlighter.ts'
 import { type HereFigures, hereFiguresFor } from './wire/host-figures.ts'
@@ -634,7 +643,7 @@ export class Heart {
         await this.wire.live?.refresh()
       },
     })
-    this.waits = new AgentWaitsWire(this.wire)
+    this.waits = new AgentWaitsWire(this.wire, (project) => this.gated()(project))
     this.saidReading = opts.said ?? saidThrough(this.wire, opts.work)
     // The workbench answers agents' tools and the orchestrator's: it searches through this.
     opts.client.useSaid?.(this.saidReading?.search ?? null)
@@ -662,6 +671,7 @@ export class Heart {
       useConfig: (config) => this.settings.use(config),
       changeQueue: (task, change) => this.queue.change(task, change),
       closesWhenDone: (task) => this.closing.owes(task),
+      keptFromSweep: (task) => this.keptFromSweep(task),
     })
     // `tade serve` hands its extensions' window in at the start, the window later.
     if (opts.extensionWorkbench) this.useExtensionWorkbench(opts.extensionWorkbench)
@@ -1015,6 +1025,8 @@ export class Heart {
       ...(this.opts.keyReadings ? { keyReadings: this.opts.keyReadings } : {}),
       // The look's one sample is what Tade is using, too: no `ps` of the watch's own.
       onProcesses: ({ at, rows }) => machineWatch.offer(at, rows),
+      // Which projects' finished tasks wait on a gate's word, as what is on says now.
+      gated: (project) => this.gated()(project),
       onTasks: (tasks, moved) => {
         this.put(withTasks(this.current, tasks))
         // Every other face takes the beat as well: a focus on an agent that has
@@ -1207,9 +1219,46 @@ export class Heart {
     return this.schedules.tools()
   }
 
-  /** Remove a batch of agents through the same hidden, parallel path as the window. */
-  removeAgents(tasks: readonly string[]): Promise<readonly (string | null)[]> {
-    return this.agents.removeAll(tasks)
+  /** The answer `gatedOf` gave, and when: asked per line folded, so worked out at most once a second. */
+  private gatedAt: { at: number; of: (project: string) => string | null } | null = null
+
+  /** Which gate holds each project's finished tasks, as the watches and schedules on now say. */
+  private gated(): (project: string) => string | null {
+    const now = this.now()
+    if (this.gatedAt && now - this.gatedAt.at < 1_000) return this.gatedAt.of
+    const of = gatedOf(
+      this.wire.opts.extensions?.watches() ?? [],
+      this.wire.opts.client.schedules(),
+    )
+    this.gatedAt = { at: now, of }
+    return of
+  }
+
+  /**
+   * Remove a batch of agents through the same hidden, parallel path as the
+   * window: `tade_run_cleanup`, a sweep by state, so a task something is still
+   * open for is kept and its answer says why (`keptFromCleanup`).
+   */
+  async removeAgents(tasks: readonly string[]): Promise<readonly (string | null)[]> {
+    const kept = new Map(
+      tasks.flatMap((task) => {
+        const why = this.keptFromSweep(task)
+        return why ? [[task, `kept: ${why}`] as const] : []
+      }),
+    )
+    const going = tasks.filter((task) => !kept.has(task))
+    const answers = going.length > 0 ? await this.agents.removeAll(going) : []
+    const went = new Map(going.map((task, i) => [task, answers[i] ?? null]))
+    return tasks.map((task) => kept.get(task) ?? went.get(task) ?? null)
+  }
+
+  /** Why a sweep of finished or idle agents keeps this one, or null: what is open for it here. */
+  keptFromSweep(task: string): string | null {
+    return keptFromCleanup(task, {
+      inbox: this.decisions.waiting(),
+      gated: this.wire.live?.queueFacts().gated ?? new Set(),
+      findings: heldFindings(this.wire) ?? [],
+    })
   }
 
   /** What the orchestrator's settings and project tools do, answered here. */

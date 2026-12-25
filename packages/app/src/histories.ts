@@ -2,6 +2,7 @@ import {
   AT_WORK_READS,
   CLOSE_READS,
   DOCUMENT_EVENTS,
+  GATE_READS,
   INTAKE_EVENTS,
   OVERRIDE_TOOL,
   type ReadableEventType,
@@ -117,6 +118,8 @@ export const TOLD_READS = [
   'turn_done',
   ...CLOSE_READS,
   ...SETTLED_READS,
+  // Whether a gate holds a finished task (`gatesFrom`): what counts as finished hangs on it.
+  ...GATE_READS,
 ] as const
 
 /**

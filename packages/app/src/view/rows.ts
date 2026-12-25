@@ -192,6 +192,8 @@ export function doing(pane: AgentPane): string {
   const reason = printable(pane.reason ?? '')
   switch (markOf(pane)) {
     case 'working':
+      // Being checked by a gate is its own word, never "working" on top of it.
+      if (reason.startsWith('checking · ')) return reason
       return reason && reason !== 'agent running' ? `working · ${reason}` : 'working'
     case 'idle':
       return 'idle · waiting for you'

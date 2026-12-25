@@ -445,6 +445,15 @@ export interface ExtensionWatch {
    */
   wokenBy?: WatchWokenBy
   /**
+   * It is a gate on finished work (`@tade/core`'s `gate.ts`): while it is on in
+   * a project and can look, a task there that finishes waits for its word
+   * before it counts as finished. Declared, never sniffed: the window reads
+   * this, never the watch's name. Its look must then say on every finished
+   * task what it made of it (`ExtensionWorkbench.gate`), or each waits out
+   * `GATE_PENDING_MS` for nothing.
+   */
+  gates?: boolean
+  /**
    * Whether one finding is still worth starting work on, asked at the moment
    * the queue would start it.
    *

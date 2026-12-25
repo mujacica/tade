@@ -161,6 +161,23 @@ export const EventType = z.enum([
    */
   'review_settled',
   /**
+   * A gate on finished work began a look at a task (`gate.ts`): `gate`, `run`,
+   * `why`, `until` — when a look that never ends stops holding. Written on the
+   * task it judges, which counts as not finished while it checks.
+   */
+  'gate_checking',
+  /**
+   * What a gate's look came to: `gate`, `run`, `state` (the check row's),
+   * `summary`, `points` (a short line each), `shots` (outside the task's
+   * folder). Only `failed` holds the task from counting as finished.
+   */
+  'gate_judged',
+  /**
+   * A person settled a gate's red verdict: `gate`, `run`, `how` (`overruled` or
+   * `sent back`), `by`. The task counts as finished again, or is worked again.
+   */
+  'gate_settled',
+  /**
    * A finished agent's lane was closed by `close_when_done`: `done_by`, who
    * finished it; `setting`, the key that said to, or `boxed` for a server's
    * box, which goes with its task whatever the key says; `lost`, that its process had
@@ -1294,6 +1311,11 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   task_done: 'notable',
   // Routine: what it means is the `task_done` the rule writes after it.
   review_settled: 'routine',
+  // Notable: the task reads as being checked, and nothing waiting on it starts.
+  gate_checking: 'notable',
+  // Notable: what it found is said in the task's thread; the Inbox item is its own line.
+  gate_judged: 'notable',
+  gate_settled: 'notable',
   // Notable: an agent ending, by rule, with nobody having pressed anything.
   agent_closed: 'notable',
   // Blocking: an agent has stopped until the person decides. One that hands a

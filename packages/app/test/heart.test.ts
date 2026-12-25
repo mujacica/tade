@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -276,6 +276,33 @@ describe('the heart, with no screen', () => {
   // the server off the way the Extensions page's own switch does — then and
   // there, not at a restart — and the orchestrator is started again on what it
   // can still call.
+  it('keeps, in a cleanup of finished agents, a task its Inbox still has a question about', async () => {
+    // On 25 Dec a finished task went, folder and shots and all, six minutes
+    // after the done-gate's red verdict on it was put to the person.
+    const worktree = repo.addTask('plans', { project: 'app', intent: 'order the plans' })
+    repo.addTask('other', { project: 'app', intent: 'something else' })
+    const one = await alone()
+    await client.log.append({ type: 'task_done', task: 'app/plans', detail: { by: 'agent' } })
+    await client.log.append({
+      type: 'question_asked',
+      task: 'app/plans',
+      detail: {
+        id: 'done-gate:r1',
+        question: 'app/plans: the done-gate found 1 not done',
+        options: ['Send it back to the agent', 'Overrule it', 'Leave it'],
+        to: 'person',
+        by: 'tade',
+      },
+    })
+    await one.live?.refresh()
+    expect(one.keptFromSweep('app/plans')).toMatch(/Inbox item open: app\/plans: the done-gate/)
+    expect(one.keptFromSweep('app/other')).toBeNull()
+    const [answer] = await one.removeAgents(['app/plans'])
+    expect(answer).toMatch(/^kept: /)
+    expect(existsSync(worktree)).toBe(true)
+    expect(await client.events({ types: ['task_removed'] })).toEqual([])
+  }, 30_000)
+
   it('keeps a project in step with origin by itself, and writes it down', async () => {
     // Origin is a clone a commit ahead, as a push from anywhere else leaves it.
     const there = join(tmp('tade-there-'), 'repo')

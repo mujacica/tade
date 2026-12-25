@@ -40,7 +40,14 @@ export interface Queued {
 export interface QueueFacts {
   /** What status says each task is now. A task it does not list has gone. */
   tasks: ReadonlyMap<string, { state: TaskState; reason: string }>
+  /** What counts as finished: `task_done`, less what a gate holds (`heldFinished`). */
   finished: ReadonlyMap<string, Finished>
+  /**
+   * The tasks a gate holds from counting as finished (`gate.ts`): what waits on
+   * one waits, and its agent having stopped is no trouble, since it said it
+   * was done and is waiting on its verdict, not gone wrong.
+   */
+  gated?: ReadonlySet<string>
   /** The journal: what was removed, stopped, failed, paused or started anyway. */
   events: readonly TadeEvent[]
   now: number
@@ -630,7 +637,7 @@ function standing(item: Queued, given: QueueFacts, tree: boolean): QueueState {
     const finished = facts.finished.has(task)
     const unapproved = dep.approved === true && !approved?.has(task)
     if (finished && !unapproved) continue
-    if (!finished) {
+    if (!finished && !facts.gated?.has(task)) {
       const trouble = troubleWith(task, facts, choices.answeredAt)
       if (trouble) return { kind: 'held', on: dep.task, because: trouble }
     }

@@ -1,0 +1,254 @@
+import type { Finished } from './done.ts'
+import type { TadeEvent } from './events.ts'
+import type { Workspace } from './model.ts'
+
+// A gate on a finished task: a second look somebody turned on (the done-gate),
+// held as part of the task it judges rather than as work of its own.
+//
+// Running it as a task of its own was the other way, and it is not smaller:
+// a second task does nothing to keep the first from counting as finished, so
+// what waits on the first starts under a red verdict, which is the thing this
+// is for. So the gate writes its standing on the task itself: `gate_checking`
+// when it starts a look, `gate_judged` with what it came to, `gate_settled`
+// when a person overrules it or sends it back. While it checks, and while its
+// verdict is red and nobody has settled it, the task does **not** count as
+// finished: it reads as being checked or as waiting on its verdict, nothing
+// waiting on it starts, a `tade_wait` on it is not woken, and no cleanup of
+// finished work takes it. `task_done` stays written — the agent did say so —
+// and the hold is a fold beside `finishedFrom`, never a line taken back.
+//
+// A project whose gate is on holds a task from its `task_done` until the gate
+// has said something about it (`gated`): the look starts seconds later, and in
+// those seconds the queue would otherwise start what waits on it.
+//
+// It can only ever hold: nothing a gate writes finishes, approves or unholds
+// anything, a verdict that is not red holds nothing, and every hold that waits
+// on a look ends at its `until`, so a gate that never looks holds nothing for long.
+//
+// Pure: lines in, standings out, `now` handed in.
+
+/** The lines the fold reads: the gate's own, what clears one, and what begins one in a gated project. */
+export const GATE_READS = [
+  'gate_checking',
+  'gate_judged',
+  'gate_settled',
+  'task_done',
+  'run_started',
+  'task_created',
+  'task_removed',
+] as const
+
+/** How long a finished task in a gated project waits for its gate's first word before it counts as finished anyway. */
+export const GATE_PENDING_MS = 10 * 60_000
+
+/** Where one task stands with a gate, while it holds it. */
+export interface GateStanding {
+  /** The gate, by its extension's name: `done-gate`. */
+  gate: string
+  /** The run it is about, as the gate names it; empty while it has not looked yet. */
+  run: string
+  /**
+   * `reopened`: sent back, or its agent started again on it after a look —
+   * not finished until it says so again, whatever its older `task_done` says.
+   */
+  kind: 'checking' | 'red' | 'reopened'
+  /** When it began standing so. */
+  at: number
+  /** For `checking`: when a look that never ended stops holding; null for a verdict. */
+  until: number | null
+  /** For `checking`, why it looks; for `red`, what it found, as a tally. */
+  says: string
+  /** For `red`: each point that wants somebody, a short line each. */
+  points: readonly string[]
+  /** For `red`: where its shots and whole verdict are, outside the task's folder. */
+  shots: string | null
+}
+
+/** Which gate looks at each project's finished tasks, by project; absent is none. */
+export type Gated = (project: string) => string | null
+
+const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '')
+const timeOf = (event: TadeEvent): number => {
+  const at = Date.parse(event.ts)
+  return Number.isFinite(at) ? at : 0
+}
+
+/** Take one line in. A line it does not read changes nothing, so anything may be handed to it. */
+export function gateStep(
+  gates: Map<string, GateStanding>,
+  event: TadeEvent,
+  gated: Gated = () => null,
+): void {
+  const task = event.task
+  if (!task) return
+  switch (event.type) {
+    case 'task_done': {
+      // Finished again: whatever sent it back is answered.
+      if (gates.get(task)?.kind === 'reopened') gates.delete(task)
+      const gate = gated(task.split('/')[0] ?? '')
+      if (!gate) return
+      const at = timeOf(event)
+      gates.set(task, {
+        gate,
+        run: '',
+        kind: 'checking',
+        at,
+        until: at + GATE_PENDING_MS,
+        says: 'waiting for it to look',
+        points: [],
+        shots: null,
+      })
+      return
+    }
+    case 'gate_checking': {
+      const until = Number(event.detail.until)
+      gates.set(task, {
+        gate: text(event.detail.gate) || 'a gate',
+        run: text(event.detail.run),
+        kind: 'checking',
+        at: timeOf(event),
+        until: Number.isFinite(until) ? until : null,
+        says: text(event.detail.why),
+        points: [],
+        shots: null,
+      })
+      return
+    }
+    case 'gate_judged': {
+      // Only red holds: nothing found, a look that could not see or work that
+      // was not looked at is no reason to keep work from counting as finished.
+      if (event.detail.state !== 'failed') {
+        gates.delete(task)
+        return
+      }
+      gates.set(task, {
+        gate: text(event.detail.gate) || 'a gate',
+        run: text(event.detail.run),
+        kind: 'red',
+        at: timeOf(event),
+        until: null,
+        says: text(event.detail.summary),
+        points: Array.isArray(event.detail.points) ? event.detail.points.map(text) : [],
+        shots: text(event.detail.shots) || null,
+      })
+      return
+    }
+    // Overruled, it counts as finished again. Sent back, or its agent started
+    // again after a look, it is work again until it finishes again.
+    case 'gate_settled':
+    case 'run_started': {
+      const was = gates.get(task)
+      if (!was) return
+      if (event.type === 'gate_settled' && event.detail.how !== 'sent back') {
+        gates.delete(task)
+        return
+      }
+      gates.set(task, { ...was, kind: 'reopened', at: timeOf(event), until: null, points: [] })
+      return
+    }
+    case 'task_created':
+    case 'task_removed':
+      gates.delete(task)
+      return
+    default:
+      return
+  }
+}
+
+/** Every task a gate stands on, out of the journal's lines. */
+export function gatesFrom(
+  events: readonly TadeEvent[],
+  gated: Gated = () => null,
+): Map<string, GateStanding> {
+  const gates = new Map<string, GateStanding>()
+  for (const event of events) gateStep(gates, event, gated)
+  return gates
+}
+
+/** Whether a standing holds the task from counting as finished now. */
+export function gateHolds(one: GateStanding | undefined, now: number): boolean {
+  if (!one) return false
+  if (one.kind === 'red' || one.kind === 'reopened') return true
+  return one.until === null || now < one.until
+}
+
+/**
+ * The finished tasks, less those a gate holds now: what the queue, the marks,
+ * `tade status` and every cleanup read as finished. The raw map is still what
+ * decides whether a done rule has been met, so a held task is never finished
+ * a second time.
+ */
+export function heldFinished<T>(
+  finished: ReadonlyMap<string, T>,
+  gates: ReadonlyMap<string, GateStanding>,
+  now: number,
+): ReadonlyMap<string, T> {
+  // The same map where nothing holds, which is nearly always: it is read every frame.
+  const held = [...gates].filter(([task, one]) => finished.has(task) && gateHolds(one, now))
+  if (held.length === 0) return finished
+  const out = new Map(finished)
+  for (const [task] of held) out.delete(task)
+  return out
+}
+
+/** What a task reads as while a gate holds it, in a few words for its row. */
+export function gateSays(one: GateStanding): string {
+  if (one.kind === 'reopened') return `sent back on the ${one.gate}’s points`
+  if (one.kind === 'checking') return `checking · ${one.gate}${one.says ? `: ${one.says}` : ''}`
+  return `${one.gate} red · ${one.says || 'it found something'} · overrule it or send it back`
+}
+
+/**
+ * The tasks as status saw them, with what a gate holds said on each: being
+ * checked reads `working` (something is at work on it), a red verdict reads
+ * `blocked` (it waits on a person), each with the gate's words as its reason.
+ * Like a lane nobody can hear (`unheard`), it is what the look could not see
+ * and the journal can; a merge, which nothing takes back, and a park are left
+ * as they are.
+ */
+export function withGates(
+  ws: Workspace,
+  gates: ReadonlyMap<string, GateStanding>,
+  now: number,
+): Workspace {
+  if (gates.size === 0) return ws
+  return {
+    ...ws,
+    projects: ws.projects.map((project) => ({
+      ...project,
+      tasks: project.tasks.map((task) => {
+        const one = gates.get(task.id)
+        if (!one || one.kind === 'reopened' || !gateHolds(one, now)) return task
+        if (task.state === 'merged' || task.state === 'parked' || task.state === 'working') {
+          return task
+        }
+        return {
+          ...task,
+          state: one.kind === 'checking' ? ('working' as const) : ('blocked' as const),
+          reason: gateSays(one),
+        }
+      }),
+    })),
+  }
+}
+
+/** What a gate's verdict reads as in its task's thread: the tally, a short line per point, and where the shots are. */
+export function judgedSays(event: TadeEvent): string {
+  const gate = text(event.detail.gate) || 'a gate'
+  const summary = text(event.detail.summary) || 'its verdict'
+  const points = Array.isArray(event.detail.points) ? event.detail.points.map(text) : []
+  const shots = text(event.detail.shots)
+  return [
+    `The ${gate} found ${summary}.`,
+    ...points.map((one) => `- ${one}`),
+    ...(shots ? [`Shots: ${shots}`] : []),
+  ].join('\n')
+}
+
+/** The newest verdict line a gate wrote on a task, out of its lines, or null. */
+export function lastJudged(events: readonly TadeEvent[], task: string): TadeEvent | null {
+  return events.findLast((one) => one.type === 'gate_judged' && one.task === task) ?? null
+}
+
+/** Finished as `Finished` says it: the type `heldFinished` is mostly handed. */
+export type { Finished }

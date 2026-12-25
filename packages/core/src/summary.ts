@@ -1,4 +1,5 @@
 import type { TadeEvent } from './events.ts'
+import { judgedSays } from './gate.ts'
 import { ago } from './history.ts'
 import { leftoversIn } from './leftovers.ts'
 import type { TaskState } from './model.ts'
@@ -68,6 +69,8 @@ export interface WorkSummary {
   moved: string | null
   /** That its agent was closed once it had finished (`agent_closed`), which an agent gone does not say. */
   closed: boolean
+  /** A gate's red verdict on its finished work that nobody has settled (`gate_judged`), as its lines say. */
+  gate?: string | null
   /**
    * That the person last answered it in its own lane rather than through the
    * orchestrator (`person_answered`), which nothing else would say: a turn
@@ -288,6 +291,13 @@ export function summariseWork(
       case 'task_taken':
         summary.moved = `It came from ${String(event.detail.from ?? 'another machine')}, where it was ${String(event.detail.was ?? 'a task of its own')}.`
         break
+      // A gate's verdict on its finished work, in its thread: a short line per point and the shots.
+      case 'gate_judged':
+        summary.gate = event.detail.state === 'failed' ? judgedSays(event) : null
+        break
+      case 'gate_settled':
+        summary.gate = null
+        break
       case 'task_handing':
         // Let go of, it says why in a whole sentence of its own.
         summary.moved =
@@ -337,6 +347,7 @@ export function describeWork(summary: WorkSummary, now: number): string {
     sentences.push('Its agent was closed once it had finished; it can be opened again.')
   if (summary.answered) sentences.push('The person answered it in its own lane.')
   if (summary.waiting) sentences.push(`It is waiting on ${summary.waiting}.`)
+  if (summary.gate) sentences.push(summary.gate)
   if (summary.left.length > 0) {
     const things = summary.left.length === 1 ? 'something' : `${summary.left.length} things`
     sentences.push(

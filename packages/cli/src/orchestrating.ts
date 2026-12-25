@@ -11,6 +11,8 @@ import {
   type FreshLook,
   type FreshStart,
   finishedFrom,
+  GATE_READS,
+  gatesFrom,
   historyFrom,
   keepYou,
   LOCAL,
@@ -26,6 +28,7 @@ import {
   TOLD_EVENTS,
   type ToldPrint,
   tadeHome,
+  withGates,
   type YouPerson,
 } from '@tade/core'
 import type { ExtensionHost, ExtensionWorkbench } from '@tade/extensions-core'
@@ -208,7 +211,19 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
     // A tool fails by throwing: a look that could not be had is said, never
     // answered with a workspace that has nothing in it.
     if (!answer.known) throw new Error(answer.why)
-    return answer.workspace
+    // What a gate holds reads as being checked or waiting on its verdict, never
+    // as done; a journal that could not be read holds nothing, and is said.
+    const read = await client.log.read({ types: [...GATE_READS] }).then(
+      (lines) => ({ gates: gatesFrom(lines), why: null }),
+      (err: unknown) => ({ gates: new Map(), why: String(err) }),
+    )
+    const ws = withGates(answer.workspace, read.gates, Date.now())
+    return read.why === null
+      ? ws
+      : {
+          ...ws,
+          warnings: [...ws.warnings, `which tasks a gate holds could not be read: ${read.why}`],
+        }
   }
 
   // Held so it can be stopped on the way out, whenever it finishes coming up.

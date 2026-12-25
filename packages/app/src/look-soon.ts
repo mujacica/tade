@@ -18,6 +18,10 @@ export const LOOKS_AT: ReadonlySet<EventType> = new Set<EventType>([
   'task_moved',
   'task_taken',
   'task_done',
+  // A gate began a look, judged, or was settled: the task reads differently.
+  'gate_checking',
+  'gate_judged',
+  'gate_settled',
   'state_change',
   'agent_closed',
   'queue_started',

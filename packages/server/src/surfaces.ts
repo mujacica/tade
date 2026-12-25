@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { estimateFrom, estimateSays, taskCostsFrom } from '@tade/core/estimate'
 import type { EventInput } from '@tade/core/event-input'
 import type { TadeEvent } from '@tade/core/events'
+import { judgedSays } from '@tade/core/gate'
 import { agentless, TASK_KINDS, type TaskKind } from '@tade/core/model'
 import { spendFrom } from '@tade/core/spend'
 import {
@@ -2514,6 +2515,21 @@ export class Surfaces {
     if (event.type === 'task_done') {
       if (task.standing !== 'stopped') this.markTask(task, 'done')
       void this.finished(task, event)
+    }
+    // A gate's red verdict on it, in its own thread: the tally, a line per point, the shots.
+    if (event.type === 'gate_judged' && event.detail.state === 'failed') {
+      const run = typeof event.detail.run === 'string' ? event.detail.run : String(event.seq)
+      void this.queue(task.at, `the done-gate's verdict on ${task.task}`, () =>
+        this.say(
+          task.at,
+          `gate:${task.task}:${run}`,
+          { text: `🔎 ${judgedSays(event)}` },
+          {
+            user: task.user,
+            task: task.task,
+          },
+        ),
+      )
     }
   }
 

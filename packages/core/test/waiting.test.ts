@@ -223,6 +223,32 @@ describe('documents and proposals', () => {
     expect(waitingCounts(theirs)).toEqual({ total: 1, unseen: 1 })
   })
 
+  it('makes a gate’s red verdict and the stop it holds its task at one item, with the gate’s options', () => {
+    const verdict = event('question_asked', 'shop/plans', {
+      id: 'done-gate:r1',
+      question: 'shop/plans: the done-gate found 1 not done',
+      options: ['Send it back to the agent', 'Overrule it', 'Leave it'],
+      to: 'person',
+      by: 'tade',
+      about: 'blocked:shop/plans',
+    })
+    const held = task({
+      task: 'shop/plans',
+      mark: 'needs-you',
+      reason: 'done-gate red · 1 not done',
+    })
+    const items = fold([verdict], [held])
+    expect(items).toHaveLength(1)
+    expect(items[0]).toMatchObject({
+      key: 'blocked:shop/plans',
+      task: 'shop/plans',
+      owner: 'person',
+      says: 'shop/plans: the done-gate found 1 not done',
+      options: ['Send it back to the agent', 'Overrule it', 'Leave it'],
+      asked: 'done-gate:r1',
+    })
+  })
+
   it('makes a document and the question about it one item, however its `about` names it', () => {
     const path = '/h/.tade/projects/unsampled/documents/cheaper/options.md'
     const ready = event(

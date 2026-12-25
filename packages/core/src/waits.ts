@@ -1,4 +1,5 @@
 import type { TadeEvent } from './events.ts'
+import { GATE_READS, type Gated, type GateStanding, gateHolds, gateStep } from './gate.ts'
 import type { AgentSignal } from './model.ts'
 
 // An agent that waits instead of polling (`tade_wait`).
@@ -54,14 +55,14 @@ export const WAKE_SETTLE_MS = 15_000
 
 /** The lines the fold reads. */
 export const WAIT_READS = [
+  // `task_done` and `task_removed` among them.
+  ...GATE_READS,
   'agent_waiting',
   'agent_woken',
   'check_ran',
   'watch_found',
   'review_settled',
   'ci_settled',
-  'task_done',
-  'task_removed',
   'person_answered',
   'question_answered',
   'document_triaged',
@@ -99,9 +100,18 @@ export interface AgentWaiting {
 export interface AgentWaits {
   tasks: Map<string, AgentWaiting>
   finished: Map<string, number>
+  /** Where each finished task stands with a gate (`gate.ts`): a wait on one held is not woken. */
+  gates: Map<string, GateStanding>
+  /** Which projects' finished tasks wait on a gate's word, where the reader knows. */
+  gated?: Gated
 }
 
-export const noAgentWaits = (): AgentWaits => ({ tasks: new Map(), finished: new Map() })
+export const noAgentWaits = (gated?: Gated): AgentWaits => ({
+  tasks: new Map(),
+  finished: new Map(),
+  gates: new Map(),
+  ...(gated ? { gated } : {}),
+})
 
 /** A wait that is due, and why. */
 export interface AgentWake {
@@ -143,6 +153,7 @@ function checkTask(event: TadeEvent): string | null {
 export function waitStep(waits: AgentWaits, event: TadeEvent): void {
   const task = event.task
   const at = timeOf(event)
+  gateStep(waits.gates, event, waits.gated)
   switch (event.type) {
     case 'agent_waiting': {
       if (!task || !isKind(event.detail.for)) return
@@ -316,7 +327,8 @@ export function wakesDue(waits: AgentWaits, now: number): AgentWake[] {
     }
     if (wait.kind === 'task' && wait.on) {
       const done = waits.finished.get(wait.on)
-      if (done !== undefined && done >= wait.at) {
+      // Held by a gate, it has not finished yet: the wait is woken once that is settled.
+      if (done !== undefined && done >= wait.at && !gateHolds(waits.gates.get(wait.on), now)) {
         out.push({ wait, by: 'task', says: `${wait.on} finished`, told: false })
         continue
       }

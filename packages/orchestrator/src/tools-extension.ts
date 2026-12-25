@@ -543,7 +543,7 @@ export function orchestratorTools(
 
   tool(
     'tade_run_cleanup',
-    'Remove agents that match a state filter: idle (not actively working), done (finished: the journal says so, by tade_done, its done rule or a person — never an agent that only stopped), failed, or all (any non-working agent). Their tasks go too, with any worktree and branch of their own; a shared checkout stays. They disappear from the list at once and are removed a few at a time. Use when the human asks to clean up finished or failed agents.',
+    'Remove agents that match a state filter: idle (not actively working), done (finished: the journal says so, by tade_done, its done rule or a person — never an agent that only stopped), failed, or all (any non-working agent). Their tasks go too, with any worktree and branch of their own; a shared checkout stays. They disappear from the list at once and are removed a few at a time. A task something is still open for — an Inbox item about it, a done-gate verdict nobody settled, a judge’s finding its agent has not answered — is kept, and the answer says which and why: removing it would take away what that item is about. Use when the human asks to clean up finished or failed agents.',
     object({ filter: string('which agents to remove: idle, done, failed, or all') }, ['filter']),
     async (p) => {
       const filter = String(p.filter).toLowerCase()
@@ -575,9 +575,18 @@ export function orchestratorTools(
         | null
       )[]
       const removed = toRemove.filter((_, i) => answers[i] === null)
-      const failed = answers.flatMap((error, i) => (error ? [`${toRemove[i]}: ${error}`] : []))
-      if (removed.length === 0) throw new Error(`Could not remove any agents: ${failed.join('; ')}`)
-      return `Removed ${removed.length} agent${removed.length === 1 ? '' : 's'}: ${removed.join(', ')}${failed.length === 0 ? '' : `\nCould not remove ${failed.length}: ${failed.join('; ')}`}`
+      // Kept on purpose is not a failure: something is still open for it.
+      const kept = answers.flatMap((error, i) =>
+        error?.startsWith('kept: ') ? [`${toRemove[i]} (${error.slice('kept: '.length)})`] : [],
+      )
+      const failed = answers.flatMap((error, i) =>
+        error && !error.startsWith('kept: ') ? [`${toRemove[i]}: ${error}`] : [],
+      )
+      const keptSaid = kept.length === 0 ? '' : `\nKept ${kept.length}: ${kept.join('; ')}`
+      if (removed.length === 0 && failed.length > 0)
+        throw new Error(`Could not remove any agents: ${failed.join('; ')}${keptSaid}`)
+      if (removed.length === 0) return `Removed none.${keptSaid}`
+      return `Removed ${removed.length} agent${removed.length === 1 ? '' : 's'}: ${removed.join(', ')}${keptSaid}${failed.length === 0 ? '' : `\nCould not remove ${failed.length}: ${failed.join('; ')}`}`
     },
   )
 

@@ -1,0 +1,234 @@
+import { describe, expect, it } from 'vitest'
+import { keptFromCleanup } from '../src/cleanup-kept.ts'
+import { finishedFrom } from '../src/done.ts'
+import type { EventType, TadeEvent } from '../src/events.ts'
+import {
+  GATE_PENDING_MS,
+  gateHolds,
+  gateSays,
+  gatesFrom,
+  heldFinished,
+  judgedSays,
+  withGates,
+} from '../src/gate.ts'
+import type { Workspace } from '../src/model.ts'
+import { type Queued, type QueueFacts, queueStateOf } from '../src/queue.ts'
+import { noAgentWaits, waitStep, wakesDue } from '../src/waits.ts'
+
+// A gate on finished work, held as part of the task it judges: while it checks
+// and while its verdict is red, the task does not count as finished anywhere —
+// the queue, a wait on it, status, a cleanup — and a person settles it.
+
+const T0 = Date.parse('2026-12-25T09:00:00Z')
+let seq = 0
+function line(
+  type: EventType,
+  task: string,
+  at: number,
+  detail: Record<string, unknown> = {},
+): TadeEvent {
+  seq++
+  return {
+    seq,
+    ts: new Date(at).toISOString(),
+    type,
+    urgency: 'notable',
+    task,
+    lane: null,
+    run: null,
+    detail,
+  }
+}
+
+const done = (task: string, at: number) => line('task_done', task, at, { by: 'agent' })
+const checking = (task: string, at: number) =>
+  line('gate_checking', task, at, {
+    gate: 'done-gate',
+    run: 'r1',
+    why: 'it changed 2 UI files',
+    until: at + 30 * 60_000,
+  })
+const red = (task: string, at: number) =>
+  line('gate_judged', task, at, {
+    gate: 'done-gate',
+    run: 'r1',
+    state: 'failed',
+    summary: '1 done, 1 not done',
+    points: ['not done: fits a phone — no phone row'],
+    shots: '/home/projects/shop/done-gate/plans/r1/shots/phone.png',
+  })
+
+describe('a gate on a finished task', () => {
+  it('holds it from counting as finished while it checks, and lets go at a look that never ended', () => {
+    const lines = [done('shop/plans', T0), checking('shop/plans', T0 + 1_000)]
+    const gates = gatesFrom(lines)
+    const finished = finishedFrom(lines)
+    expect([...heldFinished(finished, gates, T0 + 2_000).keys()]).toEqual([])
+    expect(gateSays(gates.get('shop/plans')!)).toBe('checking · done-gate: it changed 2 UI files')
+    // The window closed under the look: past its `until` it holds nothing.
+    expect([...heldFinished(finished, gates, T0 + 31 * 60_000).keys()]).toEqual(['shop/plans'])
+  })
+
+  it('holds a red verdict until a person overrules it, and only red holds', () => {
+    const base = [done('shop/plans', T0), checking('shop/plans', T0 + 1), red('shop/plans', T0 + 2)]
+    const finished = finishedFrom(base)
+    const later = T0 + 7 * 86_400_000
+    // Red: held for as long as nobody settles it, whatever the clock says.
+    expect(heldFinished(finished, gatesFrom(base), later).has('shop/plans')).toBe(false)
+    const overruled = [
+      ...base,
+      line('gate_settled', 'shop/plans', T0 + 3, { how: 'overruled', said: 'on purpose' }),
+    ]
+    expect(heldFinished(finished, gatesFrom(overruled), later).has('shop/plans')).toBe(true)
+    // Nothing found, or a look that could not see: no reason to hold anything.
+    for (const state of ['skipped', 'cancelled']) {
+      const looked = [
+        ...base.slice(0, 2),
+        line('gate_judged', 'shop/plans', T0 + 2, { state, summary: 'x' }),
+      ]
+      expect(heldFinished(finished, gatesFrom(looked), later).has('shop/plans')).toBe(true)
+    }
+  })
+
+  it('reads a task sent back as work again until it finishes again', () => {
+    const sent = [
+      done('shop/plans', T0),
+      red('shop/plans', T0 + 1),
+      line('gate_settled', 'shop/plans', T0 + 2, { how: 'sent back', said: '' }),
+      line('run_started', 'shop/plans', T0 + 3),
+    ]
+    const gates = gatesFrom(sent)
+    expect(gateHolds(gates.get('shop/plans'), T0 + 10)).toBe(true)
+    expect(heldFinished(finishedFrom(sent), gates, T0 + 10).has('shop/plans')).toBe(false)
+    const again = [...sent, done('shop/plans', T0 + 4)]
+    expect(heldFinished(finishedFrom(again), gatesFrom(again), T0 + 10).has('shop/plans')).toBe(
+      true,
+    )
+  })
+
+  it('holds a finished task in a gated project from its task_done until the gate first says something', () => {
+    const gated = (project: string) => (project === 'shop' ? 'done-gate' : null)
+    const lines = [done('shop/plans', T0), done('other/x', T0)]
+    const gates = gatesFrom(lines, gated)
+    const finished = finishedFrom(lines)
+    expect([...heldFinished(finished, gates, T0 + 1_000).keys()]).toEqual(['other/x'])
+    // A gate that never looks holds nothing for long.
+    expect(heldFinished(finished, gates, T0 + GATE_PENDING_MS).has('shop/plans')).toBe(true)
+    // Its word that it will not look lets go at once.
+    const skipped = [
+      ...lines,
+      line('gate_judged', 'shop/plans', T0 + 5, { state: 'skipped', summary: 'not looked at' }),
+    ]
+    expect(heldFinished(finished, gatesFrom(skipped, gated), T0 + 10).has('shop/plans')).toBe(true)
+  })
+
+  it('says what holds a task on its row: checking reads as working, red as waiting on a person', () => {
+    const task = (state: string) => ({ id: 'shop/plans', state, reason: 'agent idle' })
+    const ws = {
+      projects: [{ name: 'shop', tasks: [task('review'), { ...task('merged'), id: 'shop/m' }] }],
+      warnings: [],
+    } as unknown as Workspace
+    const checked = gatesFrom([checking('shop/plans', T0), checking('shop/m', T0)])
+    const one = withGates(ws, checked, T0 + 1).projects[0]?.tasks
+    expect(one?.[0]).toMatchObject({ state: 'working', reason: /^checking · done-gate/ })
+    // A merge, which nothing takes back, is left as it is.
+    expect(one?.[1]).toMatchObject({ state: 'merged' })
+    const judged = withGates(ws, gatesFrom([red('shop/plans', T0)]), T0 + 1).projects[0]?.tasks
+    expect(judged?.[0]).toMatchObject({ state: 'blocked', reason: /done-gate red · 1 done/ })
+  })
+
+  it('says its verdict in the thread as a line per point and the shots', () => {
+    expect(judgedSays(red('shop/plans', T0))).toBe(
+      [
+        'The done-gate found 1 done, 1 not done.',
+        '- not done: fits a phone — no phone row',
+        'Shots: /home/projects/shop/done-gate/plans/r1/shots/phone.png',
+      ].join('\n'),
+    )
+  })
+})
+
+describe('what waits on a task a gate holds', () => {
+  const waiter: Queued = {
+    task: 'shop/next',
+    project: 'shop',
+    parked: false,
+    start: { after: [{ task: 'shop/plans', why: 'builds on it' }], touches: [] },
+  } as unknown as Queued
+
+  it('stays queued, and is not held as though its dependency went wrong', () => {
+    const lines = [done('shop/plans', T0), red('shop/plans', T0 + 1)]
+    const raw = finishedFrom(lines)
+    const finished = heldFinished(raw, gatesFrom(lines), T0 + 2)
+    const facts: QueueFacts = {
+      tasks: new Map([['shop/plans', { state: 'review', reason: 'agent stopped' }]]),
+      finished,
+      gated: new Set(['shop/plans']),
+      events: [line('run_exited', 'shop/plans', T0, { stopped: true }), ...lines],
+      now: T0 + 2,
+    }
+    expect(queueStateOf(waiter, facts)).toEqual({ kind: 'waiting', on: ['shop/plans'] })
+    // Overruled, it is finished, and what waits on it is ready.
+    expect(queueStateOf(waiter, { ...facts, finished: raw, gated: new Set() })).toEqual({
+      kind: 'ready',
+    })
+  })
+
+  it('a tade_wait on it is not woken until the gate is settled', () => {
+    const waits = noAgentWaits()
+    waitStep(
+      waits,
+      line('agent_waiting', 'shop/next', T0, {
+        id: 'w1',
+        for: 'task',
+        on: 'shop/plans',
+        what: 'x',
+      }),
+    )
+    waitStep(waits, done('shop/plans', T0 + 1))
+    waitStep(waits, checking('shop/plans', T0 + 2))
+    expect(wakesDue(waits, T0 + 3)).toEqual([])
+    waitStep(waits, line('gate_judged', 'shop/plans', T0 + 4, { state: 'skipped' }))
+    expect(wakesDue(waits, T0 + 5).map((one) => one.by)).toEqual(['task'])
+  })
+})
+
+describe('a cleanup of finished agents', () => {
+  const nothing = { inbox: [], gated: new Set<string>(), findings: [] }
+
+  it('keeps a task while anything is still open for it, and says which', () => {
+    expect(keptFromCleanup('shop/a', nothing)).toBeNull()
+    expect(keptFromCleanup('shop/a', { ...nothing, gated: new Set(['shop/a']) })).toMatch(
+      /done-gate verdict/,
+    )
+    expect(
+      keptFromCleanup('shop/a', {
+        ...nothing,
+        inbox: [{ task: 'shop/a', says: 'shop/a: the done-gate found 1 not done\n- more' }],
+      }),
+    ).toBe('it has an Inbox item open: shop/a: the done-gate found 1 not done')
+    const finding = {
+      tasks: ['shop/a'],
+      question: 'swallowed_error',
+      stillThere: true,
+      account: null,
+      verdict: null,
+    }
+    expect(keptFromCleanup('shop/a', { ...nothing, findings: [finding] })).toMatch(
+      /swallowed_error/,
+    )
+    // Accounted for, judged, or gone from the code: nothing waits on its agent.
+    for (const settled of [
+      { account: { did: 'fixed' } },
+      { verdict: { was: 'confirmed' } },
+      { stillThere: false },
+    ]) {
+      expect(
+        keptFromCleanup('shop/a', { ...nothing, findings: [{ ...finding, ...settled }] }),
+      ).toBeNull()
+    }
+    expect(
+      keptFromCleanup('shop/a', { ...nothing, inbox: [{ task: 'shop/b', says: 'other' }] }),
+    ).toBeNull()
+  })
+})

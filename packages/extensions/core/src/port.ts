@@ -475,8 +475,67 @@ export interface ExtensionWorkbench {
     task: string | null
     question: string
     options: readonly string[]
+    /**
+     * The Inbox item it is about, by its key (`blocked:<task>`), so the two are
+     * one item: a gate's red verdict and the stop it holds the task at.
+     */
+    about?: string
   }): Promise<void>
+  /**
+   * Say where a finished task stands with a gate this extension keeps on it
+   * (`@tade/core`'s `gate.ts`), on the task's own journal lines: a look begun,
+   * or what it came to. Only ever a hold — while it checks, and while its
+   * verdict is red and nobody has settled it, the task does not count as
+   * finished — and filled in with the extension's name by Tade. A window with
+   * no journal may leave it out.
+   */
+  gate?(task: string, said: GateSaid): Promise<void>
+  /**
+   * Put a finished task's agent back to work with these words, as Tade's: its
+   * own agent, opened again on its own conversation where the task is still
+   * there. Where the task was removed, a new one is made from its record —
+   * what it was asked, its branch where that is still there, these words —
+   * and started, its name the old one's with `-again`. Answers which task it
+   * is now. A window with no agents may leave it out.
+   */
+  sendBack?(task: string, words: string): Promise<{ task: string; again: boolean }>
 }
+
+/** What a gate says about one finished task (`ExtensionWorkbench.gate`). */
+export type GateSaid =
+  | {
+      kind: 'checking'
+      run: string
+      /** Why it looks, in a clause: "it changed 3 UI files". */
+      why: string
+      /** When the look stops holding if it never ends: a window that closed under it. */
+      until: number
+      /** Filled in by Tade with the extension's name; anything given is replaced. */
+      gate?: string
+    }
+  | {
+      kind: 'judged'
+      run: string
+      /** The check row's state: only `failed` holds the task. */
+      state: string
+      summary: string
+      /** Each point that wants somebody, a short line each. */
+      points: readonly string[]
+      /** Where the shots and the whole verdict are, outside the task's folder; null for none. */
+      shots: string | null
+      gate?: string
+    }
+  | {
+      /** A person overruled its red verdict, or sent the task back: it holds no more. */
+      kind: 'settled'
+      run: string
+      how: 'overruled' | 'sent back'
+      /** Their words, as they said them. */
+      said: string
+      /** Who asked: `orchestrator`, `you`, an agent's task. */
+      by: string
+      gate?: string
+    }
 
 /** One task waiting on CI, as `ExtensionWorkbench.ciWaiting` answers. */
 export interface CiWaiting {

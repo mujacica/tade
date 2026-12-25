@@ -13,6 +13,11 @@ import {
   effortsIn,
   type Finished,
   finishedFrom,
+  type Gated,
+  type GateStanding,
+  gateStep,
+  gatesFrom,
+  heldFinished,
   historyFrom,
   type KeyReading,
   type KeySpend,
@@ -42,6 +47,7 @@ import {
   type WorkHistory,
   type WorkSummary,
   type Workspace,
+  withGates,
   workedFrom,
   workspaceFor,
 } from '@tade/core'
@@ -176,6 +182,11 @@ export interface LiveOptions {
    * Tade is using to be read off the same sample (`Watch.offer`).
    */
   onProcesses?: (processes: Processes) => void
+  /**
+   * Which gate holds a project's finished tasks, as what is on now says
+   * (`gatedOf`); none where nothing gates. Asked as each line is folded.
+   */
+  gated?: Gated
 }
 
 /** A harness's whole-session total as the same `Spend` shape the journal fold answers. */
@@ -367,6 +378,10 @@ export class Live {
   private readonly began = new StateSince()
   /** Which tasks have finished, from the whole journal: the last 500 events forget. */
   private finished = new Map<string, Finished>()
+  /** Where each finished task stands with a gate (`gate.ts`), from the same whole-journal lines. */
+  private gates = new Map<string, GateStanding>()
+  /** The last look with what a gate holds said on its tasks (`withGates`): what `world` is. */
+  private gatedSeen: Workspace | null = null
   /** Whose agent is owed closing, from the whole journal: `close_when_done`'s to read. */
   private closes = new Map<string, CloseFacts>()
   /** Which tasks' agents have ended a turn since they last started. */
@@ -483,6 +498,7 @@ export class Live {
     this.spentByTask = null
     this.spendMoved = new Set()
     this.finished = finishedFrom(read.told)
+    this.gates = gatesFrom(read.told, this.gatedBy)
     this.closes = closeFactsFrom(read.told)
     this.worked = workedFrom(read.told)
     this.settled = settledFrom(read.told)
@@ -522,9 +538,21 @@ export class Live {
     void this.refresh()
   }
 
-  /** What the last look said, whole, or null before there has been one. */
+  /** What the last look said, whole, or null before there has been one: a gate's hold said on its tasks. */
   get world(): Workspace | null {
-    return this.seen
+    return this.gatedSeen ?? this.seen
+  }
+
+  /** Which gate holds a project's finished tasks, as the window says now. */
+  private readonly gatedBy: Gated = (project) => this.opts.gated?.(project) ?? null
+
+  /**
+   * What counts as finished now: `task_done`, less what a gate holds
+   * (`heldFinished`). The raw fold still decides whether a done rule is met,
+   * so a held task is never finished twice.
+   */
+  private held(): ReadonlyMap<string, Finished> {
+    return heldFinished(this.finished, this.gates, this.now())
   }
 
   /** The approvals waiting, as it found them. Their ids, which the drawing drops. */
@@ -583,7 +611,7 @@ export class Live {
         state: task.state,
         ...(task.effort ? { effort: task.effort } : {}),
       })),
-      new Set(this.finished.keys()),
+      new Set(this.held().keys()),
     )
   }
 
@@ -614,9 +642,12 @@ export class Live {
   /** Everything the queue's rules read, as of now. */
   queueFacts(): QueueFacts {
     const nowhere = this.opts.client.agentsNowhere()
+    const finished = this.held()
     return {
       tasks: this.states,
-      finished: this.finished,
+      finished,
+      // Held by a gate: what waits on one waits, and is held by nothing else.
+      gated: new Set([...this.finished.keys()].filter((task) => !finished.has(task))),
       events: this.queueEvents,
       now: this.now(),
       reality: this.realities,
@@ -657,7 +688,7 @@ export class Live {
     // machine held the wrong one and read the wrong tree for the other.
     const workspace = workspaceFor(this.opts.config, project)
     // The tasks as the last look listed them, each with its own workspace.
-    const facts = { tasks: this.upstreams, finished: this.finished }
+    const facts = { tasks: this.upstreams, finished: this.held() }
     const at = atWorkFrom(this.queueEvents, project, facts)
     const working = [...at.keys()].sort()
     const bare: Reality = { workspace, working, dirty: [], committed: [] }
@@ -1413,9 +1444,12 @@ export class Live {
       // approvals and lanes: never an empty world. Before any look, `unknown` stays.
       if (!answer.known) this.opts.onWarning?.(answer.why)
       else if (answer.processes) this.opts.onProcesses?.(answer.processes)
-      const workspace = answer.known ? answer.workspace : this.seen
-      if (!workspace) return
-      this.seen = workspace
+      const seen = answer.known ? answer.workspace : this.seen
+      if (!seen) return
+      this.seen = seen
+      // What a gate holds, said on its tasks: being checked, or waiting on its verdict.
+      const workspace = withGates(seen, this.gates, this.now())
+      this.gatedSeen = workspace
       this.approvals = pending
       for (const project of workspace.projects) {
         for (const task of project.tasks) {
@@ -1513,7 +1547,7 @@ export class Live {
         workspace,
         pending,
         lanes,
-        this.finished,
+        this.held(),
         queued,
         this.opts.client.unheard?.() ?? new Map(),
       )
@@ -1606,6 +1640,7 @@ export class Live {
       for (const [task, done] of finishedFrom([event])) this.finished.set(task, done)
       this.runVersion++
     }
+    gateStep(this.gates, event, this.gatedBy)
     closeStep(this.closes, event)
     for (const task of settledFrom([event])) this.settled.add(task)
     if (event.task && event.type === 'run_started') {

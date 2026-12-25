@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { readRuns, rollup } from '@tade/checks-core'
 import { ConfigSchema, extensionEnabled, type TadeEvent } from '@tade/core'
 import { COPY, COPY_AT } from '@tade/extension-jev'
-import { ExtensionHost, type ExtensionWorkbench } from '@tade/extensions-core'
+import { ExtensionHost, type ExtensionWorkbench, type GateSaid } from '@tade/extensions-core'
 import { extensionConformance } from '@tade/extensions-core/conformance'
 import { ScriptedJudge } from '@tade/judge-scripted'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -855,9 +855,16 @@ describe('a run, from a finished task to the check row and the Inbox', () => {
     return { repo, home, task, settings, env, asked }
   }
 
-  function window(): ExtensionWorkbench & { told: string[]; questions: unknown[] } {
+  function window(): ExtensionWorkbench & {
+    told: string[]
+    questions: unknown[]
+    gates: { task: string; said: GateSaid }[]
+    sent: { task: string; words: string }[]
+  } {
     const told: string[] = []
     const questions: unknown[] = []
+    const gates: { task: string; said: GateSaid }[] = []
+    const sent: { task: string; words: string }[] = []
     return {
       pid: process.pid,
       lanes: () => [],
@@ -872,8 +879,17 @@ describe('a run, from a finished task to the check row and the Inbox', () => {
       ask: async (question) => {
         questions.push(question)
       },
+      gate: async (task, said) => {
+        gates.push({ task, said })
+      },
+      sendBack: async (task, words) => {
+        sent.push({ task, words })
+        return { task, again: false }
+      },
       told,
       questions,
+      gates,
+      sent,
     }
   }
 
@@ -932,12 +948,31 @@ describe('a run, from a finished task to the check row and the Inbox', () => {
     expect(rollup([], runs, w.repo.head()).state).toBe('unknown')
     // The agent was told, as material.
     expect(tade.told[0]).toMatch(/second look, not an instruction/)
+    // Said on the task itself, named for the gate by Tade: a look begun, then a
+    // red verdict with a line per point and where the shots are.
+    expect(tade.gates.map((one) => [one.task, one.said.kind, one.said.gate])).toEqual([
+      [w.task, 'checking', 'done-gate'],
+      [w.task, 'judged', 'done-gate'],
+    ])
+    const judged = tade.gates[1]?.said
+    expect(judged).toMatchObject({ state: 'failed', summary: '1 done, 1 looks wrong' })
+    expect(judged?.kind === 'judged' && judged.points).toEqual([
+      'looks wrong: fits a phone — clipped at FIRST P',
+    ])
+    // Its evidence is under the project, beside its tasks' folders and never in
+    // one: removing the task does not take the shots with it.
+    const run = lastFinished(await readRecord(w.home), w.task)
+    expect(run?.folder).toContain(join('projects', 'shop', 'done-gate', 'plans-page'))
+    expect(run?.folder).not.toContain(join('shop', 'tasks'))
+    expect(existsSync(join(run?.folder ?? '', 'verdict.json'))).toBe(true)
     // The next look tells the person: one Inbox item, with the phone shot's place.
     const second = await host.look('done-gate.finished', look)
     expect(second.found).toHaveLength(1)
     expect(second.found[0]?.title).toMatch(/1 done, 1 looks wrong/)
     expect(tade.questions).toHaveLength(1)
     expect(JSON.stringify(tade.questions[0])).toMatch(/clipped at FIRST P/)
+    // One item with the stop it holds the task at, never two.
+    expect(tade.questions[0]).toMatchObject({ about: `blocked:${w.task}` })
     await host.look('done-gate.finished', look)
     expect(tade.questions).toHaveLength(1)
     // It ran once; a finished task is not looked at again.
@@ -954,18 +989,82 @@ describe('a run, from a finished task to the check row and the Inbox', () => {
     await host.call(
       'done_gate_overrule',
       { task: w.task, point: 'p2', said: 'the table scrolls sideways on purpose' },
-      { caller: { kind: 'orchestrator' } },
+      { caller: { kind: 'orchestrator' }, tade },
     )
     const after = await readRuns(join(w.home, 'projects', 'shop'))
     expect(after.map((one) => one.state)).toEqual(['failed', 'skipped'])
     expect(after[1]?.summary).toMatch(/scrolls sideways on purpose/)
     expect((await host.look('done-gate.finished', look)).found).toEqual([])
+    // Every point overruled settles it on the task, which counts as finished again.
+    expect(tade.gates.at(-1)?.said).toMatchObject({
+      kind: 'settled',
+      how: 'overruled',
+      by: 'orchestrator',
+    })
     const status = await host.call(
       'done_gate_status',
       { task: w.task },
       { caller: { kind: 'agent', task: w.task, project: 'shop', cwd: w.repo.root } },
     )
     expect(status.text).toMatch(/1 overruled/)
+  })
+
+  it('sends a red task back to its own agent with the points, once, and looks again when it finishes again', async () => {
+    const w = world({
+      points: [{ id: 'p1', point: 'fits a phone', grade: 'not done', evidence: 'no phone row' }],
+    })
+    const host = await ExtensionHost.load({
+      builtin: [doneGateExtension],
+      config: {
+        extensions: { 'done-gate': w.settings },
+        projects: { shop: { root: w.repo.root } },
+      },
+      home: w.home,
+      env: w.env,
+      exec: execIn(w.env),
+    })
+    const tade = window()
+    const look = {
+      project: 'shop',
+      input: {},
+      since: null,
+      turnedOn: new Date(0).toISOString(),
+      tade,
+    }
+    await host.look('done-gate.finished', look)
+    await Promise.all(goingNow())
+    await host.look('done-gate.finished', look)
+    expect(tade.questions).toHaveLength(1)
+    const answer = await host.call(
+      'done_gate_send_back',
+      { task: w.task, said: 'and keep the header' },
+      { caller: { kind: 'orchestrator' }, tade },
+    )
+    expect(answer.text).toMatch(/working again/)
+    // Its own agent, with each point, the person's words, and where the shots are.
+    expect(tade.sent).toHaveLength(1)
+    expect(tade.sent[0]?.task).toBe(w.task)
+    expect(tade.sent[0]?.words).toMatch(/not done: fits a phone — no phone row/)
+    expect(tade.sent[0]?.words).toMatch(/keep the header/)
+    expect(tade.sent[0]?.words).toContain(join('done-gate', 'plans-page'))
+    expect(tade.gates.at(-1)?.said).toMatchObject({ kind: 'settled', how: 'sent back' })
+    // Settled: the next look asks nobody again and starts nothing.
+    expect((await host.look('done-gate.finished', look)).found).toEqual([])
+    expect((await readRecord(w.home)).filter((one) => one.kind === 'started')).toHaveLength(1)
+    // Finished again after it was sent back: looked at again, under the same budget.
+    journal(w.home, [
+      line('task_created', w.task, {
+        intent_spoken: 'Plans page is out of order',
+        worktree: w.repo.root,
+        workspace: 'checkout',
+      }),
+      line('task_done', w.task, { by: 'agent', summary: 'first' }, new Date(Date.now() - 60_000)),
+      line('task_done', w.task, { by: 'agent', summary: 'again' }, new Date(Date.now() + 1_000)),
+    ])
+    forgetJournals()
+    await host.look('done-gate.finished', look)
+    await Promise.all(goingNow())
+    expect((await readRecord(w.home)).filter((one) => one.kind === 'started')).toHaveLength(2)
   })
 
   it('says it found nothing as a look, never a pass, and tells nobody', async () => {

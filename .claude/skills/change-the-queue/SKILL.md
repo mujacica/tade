@@ -64,6 +64,15 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
   A report that could not be told keeps the lane open, is said once and is tried again. A finished
   task with nothing committed reads `failed` once its lane has gone, so anything reading `failed`
   asks `finished` too (`taskNews`, `reopenStopped`).
+- **A gate on finished work holds the task it judges, and only holds** (`core/src/gate.ts`): a
+  watch that declares `gates` (the done-gate) writes `gate_checking`, `gate_judged` and
+  `gate_settled` on the task through `ExtensionWorkbench.gate`. While it checks, and while its
+  verdict is red and nobody settled it, `heldFinished` takes the task out of what counts as
+  finished — the queue (`QueueFacts.gated` waits, never holds), a `tade_wait` on it, status and the
+  window's rows (`withGates`), `tade_run_cleanup` and `X` (`keptFromCleanup`, which also keeps a task
+  with an open Inbox item or an unanswered finding). The raw `finishedFrom` still decides whether
+  a done rule was met, so a held task is never finished twice; every hold waiting on a look ends at
+  its `until`. Its evidence is under the project (`runFolder`), never in the task's folder.
 - **A task is finished when the journal says so** (`task_done`), and the rule is the task's own:
   `done` in its task file — `said`, `idle`, `committed`, `merged`, `settled`, `manual` (`DONE_RULES` and
   `DONE_RULE_MEANS` in `core/src/model.ts`) — chosen by whoever made the task. Its agent says it

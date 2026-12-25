@@ -125,6 +125,8 @@ export interface AgentsDeps {
   routes(): AgentRoutes
   /** Where a row of another machine's goes (`there.ts`); null where the window links nothing. */
   there(): ThereDoor | null
+  /** Why closing finished agents keeps this one (`keptFromCleanup`), or null; absent keeps none. */
+  keptFromSweep?(task: string): string | null
 }
 
 /** What its harness lets a person ask of an agent, and the two pickers. */
@@ -233,11 +235,19 @@ export class Agents implements Subject {
       },
       'close-done': () => {
         // Nothing finished is nothing to clean up: said, rather than an empty
-        // question nobody can answer.
-        const done = doneTasks(this.wire.state)
+        // question nobody can answer. One something is still open for — an
+        // Inbox item, a judge's finding — stays (`keptFromCleanup`).
+        const finished = doneTasks(this.wire.state)
+        const done = finished.filter((pane) => this.deps.keptFromSweep?.(pane.task) == null)
         this.wire.put(
           done.length === 0
-            ? notice(this.wire.state, 'no agent here has finished yet', this.wire.now())
+            ? notice(
+                this.wire.state,
+                finished.length === 0
+                  ? 'no agent here has finished yet'
+                  : 'every finished agent here still has something open for it',
+                this.wire.now(),
+              )
             : {
                 ...this.wire.state,
                 // The ones carrying a document nobody has read, named before

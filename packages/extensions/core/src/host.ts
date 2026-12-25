@@ -1020,6 +1020,7 @@ export class ExtensionHost {
         problem: notReady(entry),
         ...(watch.doorbell === undefined ? {} : { doorbell: watch.doorbell }),
         ...(watch.wokenBy === undefined ? {} : { wokenBy: watch.wokenBy }),
+        ...(watch.gates === true ? { gates: true } : {}),
       })),
     )
   }
@@ -1094,7 +1095,11 @@ export class ExtensionHost {
     if ('problem' in called) throw new Error(called.problem)
     const problem = notReady(called.entry)
     if (problem) throw new Error(problem)
-    return watchingWith(called.entry.ctx, called.watch, request, WATCH_TIMEOUT_MS)
+    // Marked as its own, as every other surface hands it the window: what it starts and the gate it keeps.
+    const tade = request.tade
+      ? asExtension(request.tade, called.entry.extension.name)
+      : request.tade
+    return watchingWith(called.entry.ctx, called.watch, { ...request, tade }, WATCH_TIMEOUT_MS)
   }
 
   /**
@@ -1633,6 +1638,11 @@ function asExtension(tade: ExtensionWorkbench, name: string): ExtensionWorkbench
     ...(tade.inBox ? { inBox: tade.inBox.bind(tade) } : {}),
     ...(tade.tell ? { tell: tade.tell.bind(tade) } : {}),
     ...(tade.ask ? { ask: tade.ask.bind(tade) } : {}),
+    // Whose gate it is is Tade's to say, never the extension's.
+    ...(tade.gate
+      ? { gate: (task, said) => tade.gate?.(task, { ...said, gate: name }) ?? Promise.resolve() }
+      : {}),
+    ...(tade.sendBack ? { sendBack: tade.sendBack.bind(tade) } : {}),
   }
 }
 
