@@ -742,9 +742,12 @@ class GvisorBox implements Sandbox {
     if (argv.length === 0) throw new Error('there is no program to run')
     keepLogsSmall(this.dir)
     const deadline = options.timeoutMs
-    // The deadline is kept inside the box, by `timeout`, which ends the whole
-    // process group there: ending only `runsc exec` out here would leave what
-    // it started running in the box.
+    // The deadline is kept inside the box, by `timeout`: ending only `runsc
+    // exec` out here would leave what it started running in the box. It is the
+    // machine's own `timeout` (`/usr` is bound in), and only GNU's ends the
+    // program's whole process group; uutils' (0.10, Ubuntu's coreutils) ends
+    // the program alone, and what that started runs on in the box. A stop that
+    // reaches all of it is `execStoppable`'s.
     const inner =
       deadline === undefined
         ? [...argv]
