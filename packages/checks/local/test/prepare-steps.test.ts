@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Check, Preparation } from '@tade/checks-core'
@@ -161,6 +162,41 @@ describe('a step before a check', () => {
     const { env, failed } = await run([step({ run: 'rm "$GITHUB_ENV"' })])
     expect(failed).toBeNull()
     expect(env).toEqual({})
+  })
+
+  it('throws, rather than reading it as nothing, where $GITHUB_ENV cannot be read back', async () => {
+    const p = preparer()
+    await expect(
+      p.it.before(
+        check([step({ name: 'folder', run: 'rm "$GITHUB_ENV" && mkdir "$GITHUB_ENV"' })]),
+        () => {},
+        new AbortController().signal,
+      ),
+    ).rejects.toThrow(/EISDIR/)
+    await p.it.close()
+  })
+
+  it('throws, rather than calling it not kept, where what was kept cannot be looked at', async () => {
+    const p = preparer()
+    const store = join(
+      p.keep,
+      'kept',
+      createHash('sha256').update('sealed').digest('hex').slice(0, 32),
+    )
+    mkdirSync(store, { recursive: true })
+    chmodSync(store, 0o000)
+    try {
+      await expect(
+        p.it.before(
+          check([step({ name: 'cache', keep: { paths: 'out', key: 'sealed' } })]),
+          () => {},
+          new AbortController().signal,
+        ),
+      ).rejects.toThrow(/EACCES/)
+    } finally {
+      chmodSync(store, 0o755)
+      await p.it.close()
+    }
   })
 
   it('fails the check when a step is stopped, and when it runs out of time', async () => {
