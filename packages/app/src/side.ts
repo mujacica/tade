@@ -166,7 +166,7 @@ export function seenThere(
       : null
   const seenFrame: Frame = {
     ...frame,
-    ...(read === null ? {} : { screen: screenText(read), paneScreen: undefined }),
+    ...(read === null ? {} : screenOf(read, state.paneScroll)),
     looking: side === null ? true : side.looking,
     spend: frame.spend
       ? { ...frame.spend, byTask: side?.spent ?? {} }
@@ -244,14 +244,48 @@ function seenOnMachine(
  * under how many older ones are not drawn, or — where it has none — why, so an
  * empty screen says its reason rather than being a blank pane.
  */
-function screenText(read: RemoteScreen): string {
+function screenLines(read: RemoteScreen): readonly string[] {
   if (read.lines.length === 0) {
-    return read.why === null ? '' : `${read.why.charAt(0).toUpperCase()}${read.why.slice(1)}.`
+    return read.why === null ? [''] : [`${read.why.charAt(0).toUpperCase()}${read.why.slice(1)}.`]
   }
-  if (read.above <= 0) return read.lines.join('\n')
+  if (read.above <= 0) return read.lines
   const rows = read.above === 1 ? '1 earlier row is' : `${read.above} earlier rows are`
-  return [`… ${rows} not drawn`, ...read.lines].join('\n')
+  return [`… ${rows} not drawn`, ...read.lines]
 }
+
+/** More rows than any pane is tall: what of a screen read over the link is handed to the drawing. */
+const ROOM = 500
+
+/**
+ * A screen read over the link as the pane draws a lane: its text cut to end
+ * `back` rows above its newest, as a lane here is cut out of the lines held of
+ * it (`wire/held.ts`), and a view of it as deep as all its rows — so the bar
+ * beside it and the wheel over it move through every row, as a local agent's.
+ * It has no cursor (a column of -1 is no cell) and the window scrolls it.
+ * The same object for the same screen and offset.
+ */
+function screenOf(read: RemoteScreen, back: number): Pick<Frame, 'screen' | 'paneScreen'> {
+  const of = SCREENS.get(read) ?? new Map<number, Pick<Frame, 'screen' | 'paneScreen'>>()
+  SCREENS.set(read, of)
+  const was = of.get(back)
+  if (was !== undefined) return was
+  const lines = screenLines(read)
+  const end = Math.max(0, lines.length - Math.max(0, back))
+  const cut = lines.slice(Math.max(0, end - ROOM), end)
+  const made = {
+    screen: cut.join('\n'),
+    paneScreen: {
+      lines: lines.length,
+      cursor: { back: 0, column: -1 },
+      scrolling: 'window' as const,
+    },
+  }
+  if (of.size > 64) of.clear()
+  of.set(back, made)
+  return made
+}
+
+const SCREENS = new WeakMap<RemoteScreen, Map<number, Pick<Frame, 'screen' | 'paneScreen'>>>()
 
 // What is derived here is drawn every frame, and a region is kept from the
 // last frame only where what it read is the same (`view/last-frame.ts`): a

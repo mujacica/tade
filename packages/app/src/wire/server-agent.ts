@@ -19,6 +19,15 @@ import { doneTasks, leaveLine, notice, type ScheduleView, showQueue } from '../m
 import type { MenuItem } from '../panels/menu/state.ts'
 import { closeDonePanel, confirmRemovePanel, promptPanel } from '../panels/small/state.ts'
 import { QUEUE_SCOPES } from '../queue-view.ts'
+import {
+  type HistoryHeld,
+  type HistoryPage,
+  joined,
+  olderQuery,
+  pageOf,
+  withNewest,
+  withOlder,
+} from '../server-history.ts'
 import { notSentThere, type PlaceRead, type ServerTerminal } from '../servers.ts'
 import { orchestratorTabOf } from '../talk-tab.ts'
 import {
@@ -58,9 +67,13 @@ import { askStartSize } from './start-size.ts'
 // line that steers it, the pane draws its history there — the newest page of
 // its own record (`serverHistory`, the `work` read), as a local agent's is —
 // and only where that has nothing, the words said to it on the server's
-// surfaces (`serverScreen`): the `tasks` stream never carries an agent's own
-// words, so drawing it alone showed a working agent as having said nothing
-// (25 Dec 2026). Drawing the conversation in place of its terminal showed an
+// surfaces (`serverScreen`). It scrolls back as a local agent's does: the
+// pages read are held together by their events' numbers
+// (`server-history.ts`), the newest asked again every `HISTORY_EVERY_MS` and
+// what an agent did past a page meanwhile read back so nothing is skipped,
+// and the wheel at the top reads the page before (`remote-earlier`). The
+// `tasks` stream never carries an agent's own words, so drawing it alone
+// showed a working agent as having said nothing (25 Dec 2026). Drawing the conversation in place of its terminal showed an
 // agent's opening as raw markdown with nothing after it (13 Dec 2026).
 //
 // **Everything else is a verb** (`ServerSource.act`): an agent's menu, a
@@ -76,6 +89,9 @@ import { askStartSize } from './start-size.ts'
 /** How often the history of the agent there in front is asked again while no terminal is it. */
 export const HISTORY_EVERY_MS = 5_000
 
+/** The most pages read back at once to meet what is held: past them, the newest starts again. */
+const GAP_PAGES = 10
+
 /** What looking at, typing into and acting on an agent on a server needs. */
 export interface ServerAgentDeps {
   /** The machines as folded now: the linked servers. */
@@ -87,10 +103,11 @@ export interface ServerAgentDeps {
    */
   serverScreen(machine: string, task: string, read: PlaceRead | null): RemoteScreen | null
   /**
-   * Its history there, the newest page (`ServerSource.read`'s `work`): what
-   * that server answered, never thrown. Null where nothing here reads one.
+   * Its history there (`ServerSource.read`'s `work`): the newest page, or the
+   * page `query` asks for (`olderQuery`); what that server answered, never
+   * thrown. Null where nothing here reads one.
    */
-  serverHistory?(machine: string, task: string): Promise<PlaceRead> | null
+  serverHistory?(machine: string, task: string, query?: string): Promise<PlaceRead> | null
   /** One verb asked of a linked server (`server-acts.ts`): what it answered, or thrown with why. */
   serverAct(machine: string, verb: string, body: Record<string, unknown>): Promise<string>
   /**
@@ -159,11 +176,17 @@ export class ServerAgents implements Subject, ThereDoor {
   private readonly terminals: ServerTerminals
   /** The agents there a terminal here is being opened to, by server and task, and where each goes once it runs. */
   private readonly opening = new Map<string, { put: (id: string) => void }>()
-  /** The newest history read of an agent there, by server and task. */
-  private history: { key: string; read: PlaceRead } | null = null
+  /**
+   * The history of the agent there in front, by server and task: the pages
+   * read of it held together, or — where nothing was a page — what the last
+   * read said, so the pane says why.
+   */
+  private history: { key: string; held: HistoryHeld | null; read: PlaceRead } | null = null
   /** What history was last asked for, and when. */
   private historyAsked: { key: string; at: number } | null = null
   private historyAsking = false
+  /** An older page being read in, for that key. */
+  private olderAsking: string | null = null
 
   constructor(wire: Wiring, deps: ServerAgentDeps) {
     this.wire = wire
@@ -182,7 +205,8 @@ export class ServerAgents implements Subject, ThereDoor {
       this.askHistory(machine, task)
     }
     const key = `${machine}\0${task}`
-    const read = this.history?.key === key ? this.history.read : null
+    const history = this.history?.key === key ? this.history : null
+    const read = history === null ? null : (history.held?.read ?? history.read)
     const served = this.deps.serverScreen(machine, task, read)
     return served === null ? {} : { remoteScreen: served }
   }
@@ -201,19 +225,89 @@ export class ServerAgents implements Subject, ThereDoor {
     this.historyAsked = { key, at: now }
     if (asking === null) return
     this.historyAsking = true
-    asking
-      .then(
-        (read) => {
-          this.history = { key, read }
-        },
-        (err: unknown) => {
-          this.history = { key, read: { body: null, refused: why(err) } }
-        },
-      )
+    this.newest(machine, task, key, asking)
+      .catch((err: unknown) => this.keep(key, null, { body: null, refused: why(err) }))
       .finally(() => {
         this.historyAsking = false
         this.wire.draw()
       })
+  }
+
+  /**
+   * The newest page, put with what is held of that agent (`withNewest`): where
+   * the agent did more than a page since, what is between is read back page
+   * by page until the two meet — and past `GAP_PAGES`, the newest starts
+   * again, never drawn as if it touched what is held.
+   */
+  private async newest(
+    machine: string,
+    task: string,
+    key: string,
+    asking: Promise<PlaceRead>,
+  ): Promise<void> {
+    const read = await asking
+    let page = pageOf(read.body)
+    // Not a page: what it said, unless a history is already held, which stands.
+    if (page === null) return this.keep(key, null, read)
+    for (let pages = 0; ; pages++) {
+      const was = this.history?.key === key ? this.history.held : null
+      const { held, gap } = withNewest(was, page)
+      if (gap === null) return this.keep(key, held, read)
+      const older = pages < GAP_PAGES ? await this.older(machine, task, page.record, gap) : null
+      if (older === null) return this.keep(key, withNewest(null, page).held, read)
+      page = joined(older, page)
+    }
+  }
+
+  /** The page before `earlier` in `record`, or null where it was none. */
+  private async older(
+    machine: string,
+    task: string,
+    record: string,
+    earlier: number,
+  ): Promise<HistoryPage | null> {
+    const asking = this.deps.serverHistory?.(machine, task, olderQuery(record, earlier)) ?? null
+    if (asking === null) return null
+    return pageOf((await asking).body)
+  }
+
+  /**
+   * What a read came to, kept for its key: pages held, or what was said where
+   * none was a page — which never takes the place of a history held of the
+   * same agent, so a read that failed leaves what was read standing.
+   */
+  private keep(key: string, held: HistoryHeld | null, read: PlaceRead): void {
+    const was = this.history?.key === key ? this.history : null
+    if (held === null && was?.held) return
+    this.history = { key, held, read }
+  }
+
+  /**
+   * The wheel at the top of the history of the agent there in front: the page
+   * before what is held read in above it (`withOlder`), one at a time, and
+   * nothing where it is all held or a terminal here is drawn in its place.
+   */
+  private async earlier(): Promise<void> {
+    const looked = this.looked()
+    if (looked === null || looked.place.lane !== undefined || looked.place.tab !== undefined) return
+    const machine = looked.machine.name
+    const task = looked.place.agent
+    const key = `${machine}\0${task}`
+    const held = this.history?.key === key ? this.history.held : null
+    if (held === null || held.earlier === null || this.olderAsking === key) return
+    this.olderAsking = key
+    try {
+      const page = await this.older(machine, task, held.record, held.earlier)
+      const now = this.history?.key === key ? this.history : null
+      if (page === null || now?.held == null) return
+      const more = withOlder(now.held, page)
+      if (more !== now.held) this.history = { ...now, held: more }
+    } catch (err) {
+      notify(this.wire, `${task} on ${machine}: its older history was not read (${why(err)})`)
+    } finally {
+      if (this.olderAsking === key) this.olderAsking = null
+      this.wire.draw()
+    }
   }
 
   /** How a linked server's link stands moved: a terminal to it that lost its link may be run again. */
@@ -234,6 +328,8 @@ export class ServerAgents implements Subject, ThereDoor {
       // Its ACTIONS tab: its checkout's checks, as the server's look said them.
       'remote-actions:': (task) => this.actionsTab(task),
       'remote-attach': () => this.attach(),
+      // The wheel at the top of its history there: the page before, read in.
+      'remote-earlier': () => this.earlier(),
     }
   }
 

@@ -251,11 +251,14 @@ export class Servers implements Subject {
     return held === undefined ? null : agentScreen(held, task, read)
   }
 
-  /** The newest page of an agent's history on a linked server: null where nothing here reads one. */
-  serverHistory(machine: string, task: string): Promise<PlaceRead> | null {
+  /**
+   * A page of an agent's history on a linked server — the newest, or the one
+   * `query` asks for (`olderQuery`): null where nothing here reads one.
+   */
+  serverHistory(machine: string, task: string, query = HISTORY_QUERY): Promise<PlaceRead> | null {
     const source = this.deps.linkedServers
     if (!source?.read || !this.isServer(machine)) return null
-    return source.read(machine, { name: 'work', task, n: null, query: HISTORY_QUERY })
+    return source.read(machine, { name: 'work', task, n: null, query })
   }
 
   /** Whether a machine is a linked server, whose verbs are asked over `tade/1` (`server-acts.ts`). */
@@ -742,7 +745,7 @@ export function serversFor(
         new ServerAgents(wire, {
           machines: () => servers.machines(),
           serverScreen: (machine, task, read) => servers.serverScreen(machine, task, read),
-          serverHistory: (machine, task) => servers.serverHistory(machine, task),
+          serverHistory: (machine, task, query) => servers.serverHistory(machine, task, query),
           serverTerminal: (machine, lane) => servers.serverTerminal(machine, lane),
           serverAct: (machine, verb, body) => servers.serverAct(machine, verb, body),
           serverNote: (machine, project, words) => servers.serverNote(machine, project, words),

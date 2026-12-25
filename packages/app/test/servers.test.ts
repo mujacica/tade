@@ -537,7 +537,7 @@ describe('an agent on a server, opened with no terminal here', () => {
     expect(later.lines).toEqual([])
     const older = page(JSON.parse(history).events, { earlier: 1 })
     expect(agentScreen(one, 'shop/refund', { body: older, refused: null }).lines[0]).toBe(
-      '… older history there is not drawn here',
+      '… older history there: scroll up to read it',
     )
   })
 

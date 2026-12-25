@@ -1154,15 +1154,16 @@ export function agentScreen(held: ServerHeld, task: string, read: PlaceRead | nu
 const AGENT_SCREENS = new WeakMap<PlaceRead, WeakMap<RemoteScreen, RemoteScreen>>()
 
 function agentScreenOf(surfaces: RemoteScreen, task: string, read: PlaceRead): RemoteScreen {
-  const page = read.body === null ? null : historyOf(read.body)
+  const page = historyOfRead(read)
   if (page !== null && page.rows.length > 0) {
-    const shown = page.rows.slice(-SCREEN_MOST.lines)
-    const above = page.rows.length - shown.length
+    // Every row of what was read: the pane scrolls through them as a local
+    // agent's, and older pages are read in at their top (`server-history.ts`)
+    // until there are none, where the row saying so goes.
     return {
       task,
-      lines: page.earlier ? [OLDER_ROW, ...shown] : shown,
+      lines: page.earlier ? [page.full ? FULL_ROW : OLDER_ROW, ...page.rows] : page.rows,
       at: page.at,
-      above,
+      above: 0,
       why: null,
     }
   }
@@ -1181,8 +1182,24 @@ function agentScreenOf(surfaces: RemoteScreen, task: string, read: PlaceRead): R
   }
 }
 
-/** Said above a history page that is not its whole: older events are there to page back to. */
-const OLDER_ROW = '… older history there is not drawn here'
+/**
+ * A read's page as rows, once per read: the history held can be thousands of
+ * events, and the surfaces' words it is drawn beside change with every line.
+ */
+function historyOfRead(read: PlaceRead): ReturnType<typeof historyOf> {
+  if (read.body === null) return null
+  if (HISTORIES.has(read)) return HISTORIES.get(read) ?? null
+  const page = historyOf(read.body)
+  HISTORIES.set(read, page)
+  return page
+}
+
+const HISTORIES = new WeakMap<PlaceRead, ReturnType<typeof historyOf>>()
+
+/** Said above a history that is not its whole: older events are there, read in by scrolling up. */
+export const OLDER_ROW = '… older history there: scroll up to read it'
+/** Said above a history held as far back as this window keeps: older events are there, not read in. */
+export const FULL_ROW = '… older history there is not read in here'
 
 /** Why a `work` page has nothing, in this window's words. */
 const HISTORY_WHYS: Record<string, string> = {
@@ -1196,12 +1213,16 @@ const HISTORY_WHYS: Record<string, string> = {
  * A `work` page (`@tade/web`'s `WorkPageOut`) as rows: null for a body that is
  * not one — a server's words are read, never trusted to have a shape.
  */
-function historyOf(
-  body: string,
-): { rows: string[]; at: number | null; earlier: boolean; why: string | null } | null {
+function historyOf(body: string): {
+  rows: string[]
+  at: number | null
+  earlier: boolean
+  full: boolean
+  why: string | null
+} | null {
   const page = parsedOr(body)
   if (typeof page !== 'object' || page === null) return null
-  const { events, earlier, why } = page as Record<string, unknown>
+  const { events, earlier, full, why } = page as Record<string, unknown>
   if (!Array.isArray(events)) return null
   const rows: string[] = []
   let at: number | null = null
@@ -1216,6 +1237,7 @@ function historyOf(
     rows,
     at,
     earlier: typeof earlier === 'number',
+    full: full === true,
     why: typeof why === 'string' ? (HISTORY_WHYS[why] ?? text(why, NAME_MOST)) : null,
   }
 }

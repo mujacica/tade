@@ -321,6 +321,13 @@ export class Mouse {
         this.deps.run('transcript-earlier')
       }
     }
+    // The same at the top of an agent's history on a server, drawn with no
+    // terminal here: the page before is read in (`ServerAgents.earlier`).
+    if (event.area === 'pane' && event.rows < 0 && historyThere(moved)) {
+      if (offsetOf(moved, 'pane', event.reach.total, event.reach.shown) === 0) {
+        this.deps.run('remote-earlier')
+      }
+    }
     if (moved === this.wire.state) return false
     this.wire.put(moved)
     if (event.area === 'pane' || event.area === 'terminal') {
@@ -866,4 +873,10 @@ export class Mouse {
       height: Math.max(6, this.deps.size().rows),
     })
   }
+}
+
+/** Whether the pane is an agent on a server drawn from its history there: no terminal here is it. */
+function historyThere(state: AppState): boolean {
+  const place = state.focused === null ? elsewhereOf(state) : null
+  return place?.agent !== undefined && place.lane === undefined && place.tab === undefined
 }

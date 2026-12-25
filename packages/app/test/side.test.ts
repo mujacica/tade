@@ -183,6 +183,37 @@ describe('a project on a linked server, stood in', () => {
     ).toBe('Its history there was not read (it has nothing in it yet).')
   })
 
+  it('scrolls an agent’s screen read over the link as a lane here: cut by how far back, as deep as all its rows', () => {
+    const held: ServerHeld = {
+      name: 'vps',
+      link: 'live',
+      said: null,
+      asOf: NOW,
+      lines: [
+        { seq: 1, ts: new Date(NOW).toISOString(), type: 'task_created', task: TASK, detail: {} },
+      ],
+    }
+    const at = goElsewhere(withProjects(initialState(), ['checkout']), {
+      machine: 'vps',
+      project: 'tade',
+      agent: TASK,
+    })
+    const machines = { here: 'this Mac', remotes: [serverMachine(held)] }
+    const lines = Array.from({ length: 300 }, (_, n) => `row ${n}`)
+    const remoteScreen = { task: TASK, at: null, lines, above: 0, why: null }
+    const seen = (paneScroll: number) =>
+      seenThere({ ...at, paneScroll }, frame({ machines, remoteScreen }))?.frame
+    const newest = seen(0)
+    expect(newest?.paneScreen?.lines).toBe(300)
+    expect(newest?.paneScreen?.scrolling).toBe('window')
+    expect(newest?.screen.split('\n').at(-1)).toBe('row 299')
+    const back = seen(40)
+    expect(back?.screen.split('\n').at(-1)).toBe('row 259')
+    expect(back?.paneScreen?.lines).toBe(300)
+    // The same screen and offset hand back the same objects, so the pane is kept from the last frame.
+    expect(seen(40)?.screen).toBe(back?.screen)
+  })
+
   it('is nothing to stand in where you stand here', () => {
     expect(seenThere(withProjects(initialState(), ['checkout']), frame())).toBeNull()
   })
