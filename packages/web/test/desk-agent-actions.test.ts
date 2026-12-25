@@ -53,7 +53,11 @@ afterEach(() => vi.unstubAllGlobals())
 const key = (node: StillElement, name: string) =>
   node.dispatchEvent(Object.assign(new StillEvent('keydown'), { key: name, target: node }))
 
-function face(items: MenuItemIn[], phone = false) {
+function face(
+  items: MenuItemIn[],
+  phone = false,
+  shares: (body: Record<string, unknown>) => object = () => SHARED,
+) {
   const doc = new StillDocument()
   const make = doc.createElement.bind(doc)
   doc.createElement = (tag) =>
@@ -83,7 +87,7 @@ function face(items: MenuItemIn[], phone = false) {
     ask: async (method: string, path: string, body: Record<string, unknown>) => {
       if (method === 'POST') {
         sent.push({ path, body })
-        if (path === '/api/shares') return { status: 200, body: SHARED }
+        if (path === '/api/shares') return { status: 200, body: shares(body) }
         return { status: 200, body: { said: 'done' } }
       }
       if (path.endsWith('/menu')) return { status: 200, body: { items } }
@@ -321,6 +325,69 @@ describe('Away agent actions', () => {
     // Put away, the menu goes with it rather than staying open on nothing.
     page.dialog.querySelector('[aria-label="Put this away"]')?.click()
     expect(page.dialog).toBeNull()
+  }
+
+  it('hands what Share made to somebody on the linked server, its people asked for once it is up', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'setTimeout', 'clearTimeout', 'clearInterval'] })
+    try {
+      await handsItToSomebody()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  async function handsItToSomebody() {
+    const until = new Date(NOW + 7 * 86_400_000).toISOString()
+    const given: { to: string; name: string; until: string }[] = []
+    const people = [
+      { id: 'u_2', name: 'Ana' },
+      { id: 'u_3', name: 'Bo' },
+    ]
+    const page = face(
+      [verb('share', 'Share its changes', { kind: 'page', does: 'share' })],
+      false,
+      (body) => {
+        if (body.press !== 'people') return { ...SHARED, picks: 'ipax', there: null }
+        if (body.to === 'u_2') given.push({ to: 'u_2', name: 'Ana', until })
+        const said = body.to === null ? null : 'Shared with Ana.'
+        return {
+          ...SHARED,
+          made: null,
+          picks: 'ipax',
+          there: { server: 'ipax', people, more: 3, given: [...given], said },
+        }
+      },
+    )
+    vi.stubGlobal('location', { origin: 'https://m.local' })
+    vi.stubGlobal('navigator', { clipboard: { writeText: async () => {} } })
+    await page.open(source)
+    await page.menu()
+    await page.pick('Share its changes')
+    await vi.waitFor(async () => {
+      await page.settle()
+      expect(page.dialog.querySelector('.share-people select')).not.toBeNull()
+    })
+    // Asked for once the sheet is up, for the share just made: nobody has it yet.
+    expect(page.sent.at(-1)).toEqual({
+      path: '/api/shares',
+      body: { press: 'people', id: SHARED.made.id, to: null },
+    })
+    const row = page.dialog.querySelector('.share-people') as StillElement
+    expect(row.querySelector('.share-said')?.textContent).toBe('On ipax · 3 more on its desk')
+    const pick = row.querySelector('select') as StillElement
+    expect(pick.querySelectorAll('option').map((one) => one.textContent)).toEqual(['Ana', 'Bo'])
+    expect(pick.getAttribute('aria-label')).toBe('Share with somebody on ipax')
+    pick.value = 'u_2'
+    ;(row.querySelector('button') as StillElement).click()
+    await vi.waitFor(async () => {
+      await page.settle()
+      expect(row.querySelector('.share-said')?.textContent).toBe(
+        'Shared with Ana. · 3 more on its desk',
+      )
+    })
+    expect(page.sent.at(-1)?.body).toEqual({ press: 'people', id: SHARED.made.id, to: 'u_2' })
+    // Who has it is no longer offered.
+    expect(row.querySelectorAll('option').map((one) => one.textContent)).toEqual(['Bo'])
   }
 
   it('opens from a row with the arrow keys, wraps across sections, and dismisses without acting', async () => {

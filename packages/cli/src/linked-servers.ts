@@ -145,6 +145,8 @@ interface One {
   unlentWhy?: string | null
   /** Whether its last welcome said it keeps this machine's shares (`shares`). */
   keepsShares?: boolean
+  /** Whether its last welcome said it hands this machine's shares to its people (`picks`). */
+  takesPicks?: boolean
   client: LinkClient | null
   close: () => Promise<void>
 }
@@ -412,7 +414,10 @@ export function linkedServers(
       onState: (state, why) => {
         one.link = LINK_OF[state] ?? 'down'
         one.said = state === 'open' ? null : (why ?? one.said)
-        if (state === 'open') one.keepsShares = client.welcome?.caps.shares === true
+        if (state === 'open') {
+          one.keepsShares = client.welcome?.caps.shares === true
+          one.takesPicks = client.welcome?.caps.picks === true
+        }
         if (state === 'open') {
           one.asOf = now()
           lookAll()
@@ -610,6 +615,7 @@ export function linkedServers(
           said: one.said,
           asOf: one.asOf,
           ...(one.keepsShares === undefined ? {} : { keepsShares: one.keepsShares }),
+          ...(one.takesPicks === undefined ? {} : { takesPicks: one.takesPicks }),
           lines: [...one.lines],
           ...(one.earlier.tasks.size > 0 ? { earlier: copyFold(one.earlier) } : {}),
           told: new Map(one.told),
@@ -660,6 +666,12 @@ export function linkedServers(
       if (!one?.client) throw new Error(`${name} is not a linked server here`)
       if (one.link !== 'live') throw new Error(`${name} is not linked right now`)
       return one.client.peek({ ...ask, open: ask.open === null ? null : [...ask.open] })
+    },
+    async people(name, ask) {
+      const one = all.find((server) => server.name === name)
+      if (!one?.client) throw new Error(`${name} is not a linked server here`)
+      if (one.link !== 'live') throw new Error(`${name} is not linked right now`)
+      return one.client.pickPlace({ share: ask.share, to: ask.to })
     },
     async forget(name): Promise<ServerForgot> {
       const one = all.find((server) => server.name === name)

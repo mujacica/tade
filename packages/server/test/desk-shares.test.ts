@@ -333,6 +333,8 @@ describe('the share door', () => {
     return {
       hub,
       picks,
+      shares,
+      people,
       devices,
       there,
       ask,
@@ -538,6 +540,72 @@ describe('the share door', () => {
     // Nobody else's Shared with you shows it, and none of hers is anybody's to hand on.
     expect((await d.ask('GET', '/v1/shares', d.as(BO))).json?.withYou).toEqual([])
     expect((await d.ask('GET', '/v1/shares', d.as(ANA))).json?.mine).toEqual([])
+  })
+
+  it('hands a share to a person picked on the laptop’s own Share sheet exactly as one picked on the desk', async () => {
+    const d = await door()
+    const mac = { device: 'mac', user: OWNER }
+    // A look: everybody here but the laptop's own person, and nobody given it yet.
+    expect(await d.shares.placePicks(mac, { share: shareOf(1).id, to: null })).toEqual({
+      people: [
+        { id: ANA, name: 'Ana' },
+        { id: BO, name: 'Bo' },
+      ],
+      more: 0,
+      given: [],
+      said: null,
+    })
+    const picked = await d.shares.placePicks(mac, { share: shareOf(1).id, to: ANA })
+    expect(picked.said).toBe('Shared with Ana.')
+    expect(picked.given).toEqual([
+      { to: ANA, name: 'Ana', until: new Date(NOW + 6 * DAY).toISOString() },
+    ])
+    // The same share handed to Bo on the desk: the two picks, and what each reads, are alike.
+    await d.ask('POST', '/v1/shares', d.as(OWNER), {
+      press: 'pick',
+      place: 'mac',
+      share: shareOf(1).id,
+      to: BO,
+    })
+    const [fromLaptop, fromDesk] = d.picks.live()
+    expect({ ...fromLaptop, id: '', to: '' }).toEqual({ ...fromDesk, id: '', to: '' })
+    const hers = (await d.ask('GET', '/v1/shares', d.as(ANA))).json?.withYou as { pick: string }[]
+    const his = (await d.ask('GET', '/v1/shares', d.as(BO))).json?.withYou as { pick: string }[]
+    expect(hers).toHaveLength(1)
+    expect({ ...hers[0], pick: '' }).toEqual({ ...his[0], pick: '' })
+    expect(await d.shares.withYou(ANA)).toEqual(hers)
+    // Read-only on the laptop is read-only for whoever it is handed to.
+    await d.shares.placePicks(mac, { share: shareOf(2).id, to: ANA })
+    expect(d.picks.live().find((one) => one.share === shareOf(2).id)?.comments).toBe(false)
+    // Twice is said; a share of somebody else's laptop is none of theirs to hand on.
+    expect((await d.shares.placePicks(mac, { share: shareOf(1).id, to: ANA })).said).toBe(
+      PICK_CANNOT.twice,
+    )
+    const hers2 = { device: 'mac', user: ANA }
+    expect((await d.shares.placePicks(hers2, { share: shareOf(1).id, to: BO })).said).toBe(
+      PICK_CANNOT.gone,
+    )
+    // Linked as somebody who no longer uses the server: refused in words, nothing handed on.
+    await expect(
+      d.shares.placePicks({ device: 'mac', user: 'u_9' }, { share: shareOf(1).id, to: ANA }),
+    ).rejects.toThrow(/does not use this server/)
+    expect(d.picks.live()).toHaveLength(3)
+  })
+
+  it('tells a laptop a person’s name as one line, and their id where they have none', async () => {
+    const d = await door()
+    d.people.push(
+      { id: 'u_4', role: 'member', name: 'Cy\nrus' },
+      { id: 'u_5', role: 'member', name: '  ' },
+    )
+    const look = await d.shares.placePicks(
+      { device: 'mac', user: OWNER },
+      { share: shareOf(1).id, to: null },
+    )
+    expect(look.people.slice(-2)).toEqual([
+      { id: 'u_4', name: 'Cy rus' },
+      { id: 'u_5', name: 'u_5' },
+    ])
   })
 
   it('lets nobody hand on a share from a laptop that is not theirs, or to somebody who does not use the server', async () => {

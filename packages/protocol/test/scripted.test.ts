@@ -137,6 +137,24 @@ serverConformance('scripted', async () => {
       held: (device) => server.backend.places.get(device) ?? null,
       reported: (device) => server.backend.placeReports.get(device),
       shares: (device) => server.backend.placeShareLists.get(device),
+      picks: {
+        person: async (name) => {
+          const id = `u_${server.backend.people.length + 2}`
+          server.backend.people.push({ id, name })
+          return id
+        },
+        // What a person was handed, by its task's own name: the plainest Shared with you.
+        sharedWith: async (user) =>
+          server.backend.picked
+            .filter((one) => one.to === user)
+            .map((one) => {
+              const task =
+                [...server.backend.placeShareLists.get(one.device)!].find(
+                  (share) => share.id === one.share,
+                )?.task ?? ''
+              return task.slice(task.indexOf('/') + 1)
+            }),
+      },
     },
     agentTools: {
       answerWith: (answer) => {

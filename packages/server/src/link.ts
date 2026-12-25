@@ -16,7 +16,14 @@ import type {
   ToolCall,
 } from '@tade/protocol/node'
 import type { PeekAsk, PeekNow } from '@tade/protocol/peek'
-import type { PlaceReport, PlaceSession, PlaceShare, ReadAsk } from '@tade/protocol/place'
+import type {
+  PickAsk,
+  PlacePeople,
+  PlaceReport,
+  PlaceSession,
+  PlaceShare,
+  ReadAsk,
+} from '@tade/protocol/place'
 import type {
   Asker,
   BackendCapabilities,
@@ -163,6 +170,11 @@ export interface ServerBackendOptions {
   }) => { close(): void }
   conversations: Conversations
   acts: ServerActs
+  /**
+   * A laptop's own Share sheet: its share handed to a person here as its
+   * desk hands one (`ShareDoor.placePicks`). Absent, no place is told the people.
+   */
+  picks?: (place: { device: string; user: string }, ask: PickAsk) => Promise<PlacePeople>
   /** Whether `user` may see `project` now (`mayRead` over `people.yaml`); every project where not given. */
   sees?: (user: string, project: string) => boolean
   /** What runs lanes, where it is not the server's nodes: a test's. */
@@ -225,6 +237,8 @@ export class ServerBackend implements LinkBackend {
       reads: this.opts.hub !== undefined,
       // And a laptop's shares are kept, and a reader's read of one goes down, wherever the rail is.
       shares: this.opts.hub !== undefined,
+      // And its person hands one to somebody here from it, where shares are handed to people.
+      picks: this.opts.hub !== undefined && this.opts.picks !== undefined,
       why: terminal ? {} : { terminal: nodes ? NO_NODE : NO_LANES },
     }
   }
@@ -269,6 +283,15 @@ export class ServerBackend implements LinkBackend {
     shares: readonly PlaceShare[],
   ): void {
     this.opts.hub?.sharesPut(place, shares)
+  }
+
+  /** The people one of such a Tade's shares may be handed to, or one of them picked, as its desk picks. */
+  async placePicks(
+    place: { device: string; name: string; user: string },
+    ask: PickAsk,
+  ): Promise<PlacePeople> {
+    if (!this.opts.picks) throw new Error('this server hands no machine’s shares to its people')
+    return this.opts.picks(place, ask)
   }
 
   noted?: LinkBackend['noted']

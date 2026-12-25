@@ -1,5 +1,5 @@
 import { type Config, type ShareWhat, shareTitle, type TadeEvent } from '@tade/core'
-import { ShareStore, sharesAnswer, type WebSharing } from '@tade/web'
+import { type SharePeople, ShareStore, sharesAnswer, type WebSharing } from '@tade/web'
 import type { Steering } from '../away.ts'
 import { forGuests } from '../comments.ts'
 import type { SharesShown } from '../panels/context.ts'
@@ -30,6 +30,13 @@ export interface SharesDeps {
   steer: (task: string, message: string) => Promise<void>
   /** Where a new link opens while a linked Tade Server keeps the shares (`shareAtOf`); null for none. */
   at?: () => string | null
+  /** The linked Tade Server whose people a share may be handed to (`pickAtOf`); null for none. */
+  picksAt?: () => string | null
+  /** That server's people for one share here, or one of them picked for it (`Servers.serverPeople`). */
+  people?: (
+    server: string,
+    ask: { share: string; to: string | null },
+  ) => Promise<Omit<SharePeople, 'server'>>
   now?: () => number
   warn?: (message: string) => void
 }
@@ -51,6 +58,7 @@ export function sharingFor(store: ShareStore, deps: SharesDeps): WebSharing {
     },
     shareable: async (what) => shareable(deps, what),
     ...(deps.at === undefined ? {} : { at: deps.at }),
+    ...peopleOf(deps),
     send: async (share, comments) => {
       const how = deps.steering(share.what.task)
       if (how.how === null) return `Nothing was sent: ${how.why}.`
@@ -60,6 +68,22 @@ export function sharingFor(store: ShareStore, deps: SharesDeps): WebSharing {
         return `Nothing was sent: ${err instanceof Error ? err.message : String(err)}`
       }
       return null
+    },
+  }
+}
+
+/** Who a share may be handed to on the linked Tade Server that keeps it, where one is wired. */
+function peopleOf(deps: SharesDeps): Pick<WebSharing, 'picksAt' | 'people'> {
+  const { picksAt, people } = deps
+  if (picksAt === undefined || people === undefined) return {}
+  return {
+    picksAt,
+    people: async (share, to) => {
+      // Asked again at the press: the server it was drawn for may have gone.
+      const server = picksAt()
+      if (server === null)
+        throw new Error('no Tade Server that hands shares to its people is linked')
+      return people(server, { share, to })
     },
   }
 }
@@ -104,7 +128,7 @@ export async function shareHere(
   sharing: WebSharing,
   what: { task: string; document: string | null; changes: boolean },
   at: string | null,
-): Promise<{ link: string; said: string } | { cannot: string }> {
+): Promise<{ id: string; link: string; said: string } | { cannot: string }> {
   // A linked Tade Server that keeps the shares opens the link from anywhere; else the away view.
   const there = sharing.at?.() ?? null
   if (there === null && at === null) {
@@ -119,7 +143,7 @@ export async function shareHere(
   if (done.made === null) return { cannot: done.cannot ?? 'No link was made.' }
   const row = done.shares.find((one) => one.id === done.made?.id)
   const how = row?.comments === false ? 'read only' : 'read and comment'
-  return { link: done.made.link, said: `${done.days} days, ${how}` }
+  return { id: done.made.id, link: done.made.link, said: `${done.days} days, ${how}` }
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000

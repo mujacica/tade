@@ -356,6 +356,8 @@ export class Server {
   private acts: ServerActs | null = null
   /** The local Tades linked here as places on their owners' rails (`hub.ts`), once devices are listened for. */
   private hub: Hub | null = null
+  /** Shares: a laptop's links opened here, and one handed to a person here (`desk-shares.ts`). */
+  shareDoor!: ShareDoor
   /** What the machine this server runs on is labelled with, looked at every so often (`machine-labels.ts`). */
   private readonly ownLabels = new OwnLabels()
   /** The API and the MCP server (`api.ts`), once it listens for devices. */
@@ -1253,6 +1255,8 @@ export class Server {
       ...(opts.lanes ? { lanes: opts.lanes } : {}),
       nodes: this.nodes,
       hub,
+      // A laptop's own Share sheet picks somebody here through the very door the desk does.
+      picks: (place, ask) => this.shareDoor.placePicks(place, ask),
       machines: (user) => this.machinesFor(user),
       lent: this.lent,
       // A node's journal, given over tade/1: held as its feed, as the local socket hands one in.
@@ -1337,6 +1341,7 @@ export class Server {
       origin: () => this.link?.originNow ?? '',
       clock,
     })
+    this.shareDoor = shares
     // The API and the MCP server (design §6.1, §14.2): a device's session acts
     // as its person, through the very verbs, conversations and reads the desk uses.
     const api = new Api({

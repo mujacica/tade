@@ -8,6 +8,7 @@ import {
   NO_LOOKS,
   NO_MACHINES,
   NO_PEEKS,
+  NO_PICKS,
   NO_READS,
   NO_SHARES,
   NO_TELLS,
@@ -66,7 +67,10 @@ import { fitCalled } from './packed.ts'
 import type { PeekAsk, PeekNow } from './peek.ts'
 import {
   NotRelayed,
+  type PickAsk,
+  PLACE_PEOPLE_MOST,
   PLACE_SHARES_MOST,
+  type PlacePeople,
   type PlaceReport,
   type PlaceSession,
   type PlaceShare,
@@ -199,6 +203,7 @@ export {
   NO_LOOKS,
   NO_MACHINES,
   NO_PEEKS,
+  NO_PICKS,
   NO_READS,
   NO_SHARES,
   NO_TELLS,
@@ -266,6 +271,11 @@ export interface BackendCapabilities {
    * with one whose hello said `shares`.
    */
   shares?: boolean
+  /**
+   * Whether, as a hub that keeps shares, it answers a place's `pick` with its
+   * people and makes a pick asked for (`LinkBackend.placePicks`).
+   */
+  picks?: boolean
   /** A sentence for each it lacks (R3). */
   why: Partial<Record<Capability, string>>
 }
@@ -423,6 +433,16 @@ export interface LinkBackend {
     place: { device: string; name: string; user: string },
     shares: readonly PlaceShare[],
   ): void
+  /**
+   * The server's people for one of such a Tade's own shares, or one of them
+   * picked for it by the rules its desk picks by (`place.ts`'s `PickAsk`):
+   * as `place.user`, and only ever a share of that device's. Rejects with why
+   * in words. Only where `capabilities.picks`, for a place that keeps shares here.
+   */
+  placePicks?(
+    place: { device: string; name: string; user: string },
+    ask: PickAsk,
+  ): Promise<PlacePeople>
   /**
    * The asker's own words for the orchestrator of a place on their rail,
    * relayed down to it as theirs, once per key: that Tade's answer, or a
@@ -1264,6 +1284,7 @@ class Peer {
         views: this.relaysViews,
         reads: this.relaysReads,
         shares: this.keepsShares,
+        picks: this.takesPicks,
         holds: true,
       },
       why: {
@@ -1287,6 +1308,7 @@ class Peer {
         ...(this.relaysViews ? {} : { views: NO_VIEWS }),
         ...(this.relaysReads ? {} : { reads: NO_READS }),
         ...(this.keepsShares ? {} : { shares: NO_SHARES }),
+        ...(this.takesPicks ? {} : { picks: caps.why.picks ?? NO_PICKS }),
         // A backend that cannot say a project's checkout says so, whatever it wrote (R3).
         ...(caps.peeks === true && this.backend.peek !== undefined ? {} : { peeks: NO_PEEKS }),
         ...(caps.machines === true && this.backend.machines !== undefined
@@ -1389,6 +1411,19 @@ class Peer {
       this.offersShares &&
       this.backend.capabilities.shares === true &&
       this.backend.placeShares !== undefined
+    )
+  }
+
+  /**
+   * Whether this socket's place is answered its server's people and may pick
+   * one for a share of its own (`picks`): a place that keeps its shares here,
+   * at a backend that answers it.
+   */
+  private get takesPicks(): boolean {
+    return (
+      this.keepsShares &&
+      this.backend.capabilities.picks === true &&
+      this.backend.placePicks !== undefined
     )
   }
 
@@ -1886,6 +1921,37 @@ class Peer {
           whole,
         )
         return
+      }
+      case 'pick': {
+        // Only a place that keeps its shares here, and only ever as its own person.
+        if (!this.takesPicks || !this.backend.placePicks)
+          return this.out({
+            t: 'refused',
+            id: frame.id,
+            why: this.isPlace ? (caps(this.backend).picks ?? NO_PICKS) : 'only a linked Tade picks',
+          })
+        const device = this.device as Device
+        let people: PlacePeople
+        try {
+          people = await this.backend.placePicks(
+            { device: device.id, name: device.label, user: device.user },
+            frame.ask,
+          )
+        } catch (cause) {
+          const why = cause instanceof Error ? cause.message : String(cause)
+          return this.out({ t: 'refused', id: frame.id, why: why.slice(0, 300) || 'not said' })
+        }
+        // Never past what a frame may carry: the rest of the people counted, not dropped.
+        return this.out({
+          t: 'people',
+          id: frame.id,
+          people: {
+            ...people,
+            people: people.people.slice(0, PLACE_PEOPLE_MOST),
+            more: people.more + Math.max(0, people.people.length - PLACE_PEOPLE_MOST),
+            given: people.given.slice(0, PLACE_PEOPLE_MOST),
+          },
+        })
       }
       case 'shared': {
         // Only an answer to a reader's read relayed down this very socket: another id is nothing here.

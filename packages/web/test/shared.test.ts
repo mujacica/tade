@@ -208,6 +208,125 @@ describe('making one', () => {
   })
 })
 
+describe('handing one to somebody on a linked Tade Server', () => {
+  async function people(server: string | null, refuses: string | null = null) {
+    const home = join(
+      process.env.TMPDIR ?? '/tmp',
+      `tade-shared-people-${process.pid}-${Math.random().toString(36).slice(2)}`,
+    )
+    const { mkdir } = await import('node:fs/promises')
+    await mkdir(home, { recursive: true })
+    const store = new ShareStore({ home, now: () => Date.parse('2026-12-24T10:00:00Z') })
+    const asked: { id: string; to: string | null }[] = []
+    const sharing: WebSharing = {
+      store,
+      standing: () => ({ enabled: true, days: 7, comments: true }),
+      shareable: async () => null,
+      send: async () => null,
+      picksAt: () => server,
+      people: async (id, to) => {
+        asked.push({ id, to })
+        if (refuses !== null) throw new Error(refuses)
+        return {
+          people: [{ id: 'u_2', name: 'Ana' }],
+          more: 0,
+          given: to === null ? [] : [{ to, name: 'Ana', until: '2026-12-31T10:00:00.000Z' }],
+          said: to === null ? null : 'Shared with Ana.',
+        }
+      },
+    }
+    const made = await sharesAnswer(
+      { press: 'make', project: 'app', task: TASK, document: 'plan.md', changes: false },
+      '',
+      sharing,
+      '',
+    )
+    return { sharing, asked, made, id: made.made?.id ?? '' }
+  }
+
+  it('says on every answer where its people may be picked, and asks them only on a press', async () => {
+    const one = await people('ipax')
+    expect(one.made.picks).toBe('ipax')
+    expect(one.made.there).toBeNull()
+    expect(one.asked).toEqual([])
+    const look = await sharesAnswer({ press: 'people', id: one.id, to: null }, '', one.sharing, '')
+    expect(look.there).toEqual({
+      server: 'ipax',
+      people: [{ id: 'u_2', name: 'Ana' }],
+      more: 0,
+      given: [],
+      said: null,
+    })
+    const picked = await sharesAnswer(
+      { press: 'people', id: one.id, to: 'u_2' },
+      '',
+      one.sharing,
+      '',
+    )
+    expect(picked.there?.said).toBe('Shared with Ana.')
+    expect(one.asked).toEqual([
+      { id: one.id, to: null },
+      { id: one.id, to: 'u_2' },
+    ])
+  })
+
+  it('is links alone with no such server, and says why a press found nobody to ask', async () => {
+    const none = await people(null)
+    expect(none.made.picks).toBeNull()
+    const answer = await sharesAnswer(
+      { press: 'people', id: none.id, to: 'u_2' },
+      '',
+      none.sharing,
+      '',
+    )
+    expect(answer.there).toBeNull()
+    expect(answer.cannot).toContain('No Tade Server')
+    expect(none.asked).toEqual([])
+    // A share that is gone is said, and the server is never asked about it.
+    const one = await people('ipax')
+    const gone = await sharesAnswer(
+      { press: 'people', id: '0'.repeat(16), to: null },
+      '',
+      one.sharing,
+      '',
+    )
+    expect(gone.cannot).toContain('expired or was revoked')
+    expect(one.asked).toEqual([])
+    // What the server said back is said, in its words.
+    const down = await people('ipax', 'ipax is not linked right now')
+    const refused = await sharesAnswer(
+      { press: 'people', id: down.id, to: null },
+      '',
+      down.sharing,
+      '',
+    )
+    expect(refused.cannot).toBe('ipax did not answer: ipax is not linked right now')
+  })
+
+  it('takes a person on the server by their id alone', async () => {
+    const set = await setup()
+    const { id } = await made(set)
+    const owner = await pair(set.one)
+    for (const to of ['Ana', '../u_2', 'u_2; drop']) {
+      const answer = await ask(set.one, '/api/shares', {
+        method: 'POST',
+        headers: {
+          origin: set.one.origin,
+          cookie: owner.cookie,
+          'content-type': 'application/json',
+          [CSRF_HEADER]: owner.csrf,
+        },
+        body: JSON.stringify({ press: 'people', id, to }),
+      })
+      expect(answer.status, to).toBe(400)
+    }
+    // Where this machine hands shares to nobody, a press says so rather than failing.
+    expect((await asOwner(set.one, { press: 'people', id, to: 'u_2' })).cannot).toContain(
+      'No Tade Server',
+    )
+  })
+})
+
 describe('a reader', () => {
   it('reads what was shared, and none of the person’s words or where it lives', async () => {
     const set = await setup()

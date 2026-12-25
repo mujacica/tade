@@ -29,6 +29,8 @@ import {
   forgotSays,
   type PeekAskThere,
   type PeekThere,
+  type PeopleAsk,
+  type PeopleThere,
   type ServerHeld,
   type ServerSource,
   type ServerTerminal,
@@ -331,6 +333,18 @@ export class Servers implements Subject {
     const source = this.deps.linkedServers
     if (!source || !this.isServer(machine)) return null
     return source.peek(machine, ask)
+  }
+
+  /**
+   * A linked server's people for one share here, or one of them picked for it
+   * (`pick`): rejects with why where that server hands this machine's shares
+   * to nobody, or is not one.
+   */
+  serverPeople(machine: string, ask: PeopleAsk): Promise<PeopleThere> {
+    const source = this.deps.linkedServers
+    if (!source?.people || !this.isServer(machine))
+      return Promise.reject(new Error(`${machine} hands no share of this machine to its people`))
+    return source.people(machine, ask)
   }
 
   /** What an agent there may be asked from here: looked at, typed into, told, stopped, parked. */

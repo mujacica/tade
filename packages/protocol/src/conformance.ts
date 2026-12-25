@@ -95,6 +95,17 @@ export interface ServerUnderTest {
      * must then say so in its welcome rather than relay a reader.
      */
     shares?(device: string): readonly PlaceShare[] | undefined
+    /**
+     * Its people, for a place's `pick`: somebody using the server who is not
+     * the person the suite's devices are linked as, made now with this name,
+     * and the tasks (their own names) of what that person's Shared with you
+     * lists. Absent on a server that hands no place's share to its people,
+     * which must then say so in its welcome rather than answer a `pick`.
+     */
+    picks?: {
+      person(name: string): Promise<string>
+      sharedWith(user: string): Promise<readonly string[]>
+    }
   }
   /**
    * The tools a node's agents call, answered as the test says, and what the
@@ -1637,6 +1648,82 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       await expect(reading(ask, SHARE_BY_LINK)).rejects.toBeInstanceOf(NotRelayed)
     })
 
+    it('answers a place its people for a share of its own, and lands a pick in that person’s Shared with you', async () => {
+      const hello = async (held: Held, caps: { hub?: true; shares?: true }) => {
+        const raw = new Raw(server.url)
+        sockets.push(raw)
+        await raw.opened()
+        raw.send({
+          t: 'hello',
+          v: PROTOCOL,
+          session: await sessionOf(server, held),
+          caps: { streams: true, ...caps },
+          why: {},
+        })
+        return { raw, welcome: await raw.next('welcome') }
+      }
+      const { raw: there, welcome: place } = await hello(await linkDevice(server), {
+        hub: true,
+        shares: true,
+      })
+      const places = server.places
+      if (!places?.picks || !places.shares || place.caps.picks !== true) {
+        // A server that hands no place's share to its people says so, and answers a pick in words.
+        expect(place.caps.picks).not.toBe(true)
+        expect(place.why.picks).toBeTruthy()
+        there.send({ t: 'pick', id: 'p0', ask: { share: placeShareOf(1).id, to: null } })
+        expect((await there.next('refused', (frame) => frame.id === 'p0')).why).toBeTruthy()
+        return
+      }
+      const { person, sharedWith } = places.picks
+      const shares = places.shares
+      const ana = await person('Ana')
+      const share = placeShareOf(1)
+      there.send({ t: 'shares', shares: [share], more: false })
+      await until(() => shares(place.device)?.length === 1, 'the share kept')
+      // A look: everybody using the server but its own person, and nobody given it yet.
+      there.send({ t: 'pick', id: 'p1', ask: { share: share.id, to: null } })
+      const look = (await there.next('people', (frame) => frame.id === 'p1')).people
+      expect(look.people).toContainEqual({ id: ana, name: 'Ana' })
+      expect(look.given).toEqual([])
+      expect(look.said).toBeNull()
+      expect(await sharedWith(ana)).toEqual([])
+      // A pick lands where that person reads what is handed to them, as one on the desk does.
+      there.send({ t: 'pick', id: 'p2', ask: { share: share.id, to: ana } })
+      const picked = (await there.next('people', (frame) => frame.id === 'p2')).people
+      expect(picked.said).toBeTruthy()
+      expect(picked.given).toEqual([{ to: ana, name: 'Ana', until: expect.any(String) }])
+      expect(await sharedWith(ana)).toEqual([share.task.slice(share.task.indexOf('/') + 1)])
+      // Twice is said, and is still once.
+      there.send({ t: 'pick', id: 'p3', ask: { share: share.id, to: ana } })
+      const twice = (await there.next('people', (frame) => frame.id === 'p3')).people
+      expect(twice.said).not.toBe(picked.said)
+      expect(twice.given).toHaveLength(1)
+      // A share it does not keep, or somebody who does not use the server, is said and given nothing.
+      there.send({ t: 'pick', id: 'p4', ask: { share: placeShareOf(2).id, to: ana } })
+      const gone = (await there.next('people', (frame) => frame.id === 'p4')).people
+      expect(gone.said).toBeTruthy()
+      expect(gone.given).toEqual([])
+      there.send({ t: 'pick', id: 'p5', ask: { share: share.id, to: 'u_nobody' } })
+      const nobody = (await there.next('people', (frame) => frame.id === 'p5')).people
+      expect(nobody.said).toBeTruthy()
+      expect(nobody.given).toHaveLength(1)
+      expect(await sharedWith(ana)).toHaveLength(1)
+      // A phone, and a place that keeps no shares here, are refused in words, and stay up.
+      const { raw: phone } = await hello(await linkDevice(server, 'phone'), {})
+      phone.send({ t: 'pick', id: 'p6', ask: { share: share.id, to: ana } })
+      expect((await phone.next('refused', (frame) => frame.id === 'p6')).why).toBeTruthy()
+      const { raw: older, welcome: olderWelcome } = await hello(await linkDevice(server), {
+        hub: true,
+      })
+      expect(olderWelcome.caps.picks).not.toBe(true)
+      older.send({ t: 'pick', id: 'p7', ask: { share: share.id, to: ana } })
+      expect((await older.next('refused', (frame) => frame.id === 'p7')).why).toBeTruthy()
+      expect(phone.closed).toBeNull()
+      expect(older.closed).toBeNull()
+      expect(await sharedWith(ana)).toHaveLength(1)
+    })
+
     it('ends every socket of a revoked device, and mints it no session again', async () => {
       const device = await linkDevice(server)
       const { raw, welcome } = await socket(await sessionOf(server, device))
@@ -2513,6 +2600,41 @@ export function clientConformance(name: string, make: ClientMaker): void {
       expect(client.status).toBe('open')
     })
 
+    it('as a place, is told its server’s people for a share of its own, and picks one', async () => {
+      let up: PlaceUplink | null = null
+      server.backend.people.push({ id: 'u_1', name: 'Me' }, { id: 'u_2', name: 'Ana' })
+      const { device } = await linked(undefined, {
+        linked: (given) => {
+          up = given
+        },
+        act: async () => ({ outcome: null, again: false, refused: 'no verbs here' }),
+        share: async () => ({ body: null, refused: 'no_such' }),
+      })
+      await until(() => up !== null, 'told it is a place')
+      const uplink = up as unknown as PlaceUplink
+      if (!uplink.shares || !uplink.picks)
+        throw new Error('a server that hands shares to its people gave no way to ask')
+      const share = placeShareOf(1)
+      uplink.shares([share])
+      await until(() => server.backend.placeShareLists.get(device)?.length === 1, 'the share kept')
+      const look = await uplink.picks({ share: share.id, to: null })
+      expect(look.people.map((one) => one.name)).toContain('Ana')
+      expect(look.people.map((one) => one.name)).not.toContain('Me')
+      expect(look.given).toEqual([])
+      const picked = await uplink.picks({ share: share.id, to: 'u_2' })
+      expect(picked.said).toBe('Shared with Ana.')
+      expect(picked.given).toEqual([{ to: 'u_2', name: 'Ana', until: share.until }])
+      expect(server.backend.picked).toEqual([
+        { device, share: share.id, to: 'u_2', until: share.until },
+      ])
+      // The server's refusal is a rejection in its words, and the link stays up.
+      server.backend.refusesPicks = 'the person’s Tade is not running'
+      await expect(uplink.picks({ share: share.id, to: null })).rejects.toThrow(
+        'the person’s Tade is not running',
+      )
+      expect(client.status).toBe('open')
+    })
+
     it('a place that shares nothing through its server is asked no reader’s read', async () => {
       let up: PlaceUplink | null = null
       const { device } = await linked(undefined, {
@@ -2524,6 +2646,8 @@ export function clientConformance(name: string, make: ClientMaker): void {
       await until(() => server.backend.places.has(device) && up !== null, 'the place held')
       expect(server.backend.places.get(device)?.share).toBeUndefined()
       expect((up as unknown as PlaceUplink).shares).toBeUndefined()
+      // Nor is it told the server's people: it keeps no share there to hand to them.
+      expect((up as unknown as PlaceUplink).picks).toBeUndefined()
     })
 
     it('a place that shows no agent is asked for none', async () => {

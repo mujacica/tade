@@ -159,6 +159,35 @@ describe('Share and Revoke in the window', () => {
     const made = await shareHere(half, what, null)
     if ('cannot' in made) throw new Error(made.cannot)
     expect(made.link).toMatch(/^https:\/\/tade\.example\.com\/s#[A-Za-z0-9_-]{32}$/)
+    expect(made.id).toBe(store.live()[0]?.id)
+  })
+
+  it('asks the people of the Server it was drawn for again at the press, and never one that went', async () => {
+    written('plan.md')
+    const store = shareStoreFor({ home, now: () => NOW })
+    let server: string | null = 'ipax'
+    const asked: string[] = []
+    const half = sharingFor(store, {
+      home,
+      config: () => config,
+      events: () => lines,
+      known: (task) => task === TASK,
+      steering: () => ({ how: 'now', why: '' }),
+      steer: async () => {},
+      picksAt: () => server,
+      people: async (at, ask) => {
+        asked.push(`${at} ${ask.share} ${ask.to}`)
+        return { people: [], more: 0, given: [], said: null }
+      },
+    })
+    expect(half.picksAt?.()).toBe('ipax')
+    await half.people?.('0123456789abcdef', 'u_2')
+    expect(asked).toEqual(['ipax 0123456789abcdef u_2'])
+    server = null
+    await expect(half.people?.('0123456789abcdef', null)).rejects.toThrow(/no Tade Server/)
+    expect(asked).toHaveLength(1)
+    // Where none is wired, a share has no people to offer at all.
+    expect(sharing().people).toBeUndefined()
   })
 
   it('makes a link at the away view’s own origin, says how long it lasts, and revokes it', async () => {
