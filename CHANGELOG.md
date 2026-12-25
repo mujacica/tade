@@ -5,6 +5,14 @@ Every change to Tade, newest first, in the words whoever made it wrote. Generate
 explains the reasoning in the body, and a tool that reshaped them into `feat:` and `fix:` would
 say less than the history already does.
 
+## [0.6.4](https://github.com/mujacica/tade/compare/v0.6.3...v0.6.4) — 2026-12-25
+
+- A Slack mention from an unlinked account puts its question in the owner's Inbox, and the answer there links it and answers the thread ([`6add908`](https://github.com/mujacica/tade/commit/6add90814be9000f61982e2b896ac295eb6666c1))
+- Fix queue wait menu clicks beside the machine rail ([`7b27492`](https://github.com/mujacica/tade/commit/7b27492add0998003cb1a88a536e0da583ff0674))
+- Fix finished tasks reported as unfinished ([`eed94fe`](https://github.com/mujacica/tade/commit/eed94fe0e89e142f20623071cf1e79c2ef316e28))
+- Away's agent head keeps its name to one line on a tablet with the agents beside it ([`35d5fb3`](https://github.com/mujacica/tade/commit/35d5fb34ff07f5c751d92fef9fe631d93c62d2c3))
+- Wait for boxed agent turns before reading history ([`e982b42`](https://github.com/mujacica/tade/commit/e982b42e977d067b24b66973faeb47173bb57742))
+
 ## [0.6.3](https://github.com/mujacica/tade/compare/v0.6.2...v0.6.3) — 2026-12-25
 
 - A preparing step's look that failed is thrown, not read as nothing: $GITHUB_ENV unreadable, a kept store sealed ([`8b0a03f`](https://github.com/mujacica/tade/commit/8b0a03fd729b0a61f2273c2c3bc45214c89345f0))
