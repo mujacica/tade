@@ -512,7 +512,13 @@ describe('the real folder', () => {
     // says so before the press, once in `draftsBar` (`tree-line.js`'s `reopens`),
     // which a document's comments share, 86 bytes; the first visit takes none of
     // it. 117,505 bytes measured.
-    expect(after).toBeLessThan(115 * 1024)
+    // 116 KiB with a share handed to a person on a linked Tade Server from
+    // Share's own sheet (2026-12-25, asked for by the person): their names and
+    // its Share press (`shares.js`'s `people`, `shares.css`), about 0.3 KiB, read
+    // on Share's press; the first visit takes none of it. Its comments are not
+    // on the wire (`lean`) and brotli already folds its sheet's repeated rules,
+    // so trimming saved 2 bytes of the 58 it was over: 117,818 bytes measured.
+    expect(after).toBeLessThan(116 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     expect(type).toBeLessThan(84 * 1024)
   })
@@ -638,6 +644,8 @@ describe('the real folder', () => {
     // 410 KiB with the stack landed as one merge (2026-12-25): the drafts bar
     // shared (above), 764 bytes back; the reader's page and the presses are
     // what a share is: 419,553 bytes measured, 287 below it.
-    expect(wire).toBeLessThan(410 * 1024)
+    // 411 KiB with a share handed to a person on a linked Tade Server (above),
+    // about 0.3 KiB read on Share's press: 419,999 bytes measured, 159 over 410.
+    expect(wire).toBeLessThan(411 * 1024)
   })
 })
