@@ -1141,10 +1141,18 @@ describe('a run, from a finished task to the check row and the Inbox', () => {
         uiFiles: [],
         base: null,
         run: 'r2',
+        // The window refusing to write it on the task: the run still stands, and says so.
+        judged: async () => {
+          throw new Error('the journal is closed')
+        },
       },
     )
     expect(finished).toMatchObject({ state: 'cancelled' })
     expect(finished.summary).toMatch(/error_max_budget_usd/)
+    expect((await readRecord(w.home)).at(-1)).toMatchObject({
+      kind: 'skipped',
+      why: expect.stringMatching(/could not be said on the task: Error: the journal is closed/),
+    })
   })
 
   it('leaves a finished task that changed no UI, and skips politely when the plan is near its limit', async () => {
