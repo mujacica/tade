@@ -17,7 +17,7 @@ import type { Agents } from './wire/agents.ts'
 import { Awake, caffeineHold } from './wire/awake.ts'
 import { Checks } from './wire/checks.ts'
 import { Colours } from './wire/colours.ts'
-import { Comments } from './wire/comments.ts'
+import { Comments, sendRefused } from './wire/comments.ts'
 import {
   type AppOptions,
   copySaying,
@@ -499,6 +499,7 @@ export class App {
       remember: (words) => this.keyboard.remember(words),
       // The door Send all on a page goes through, so both open a stopped agent alike.
       tell: (task, message) => this.agents.tellReopening(task, message, null),
+      refused: (task) => sendRefused(this.wire, task),
       reopens: (task, verb) =>
         this.away
           .taskRows()

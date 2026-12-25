@@ -1,4 +1,5 @@
-import { NEVER_TOLD } from '../away.ts'
+import { queueStateOf, taskOrigin } from '@tade/core'
+import { anotherActs, NEVER_TOLD } from '../away.ts'
 import {
   byDestination,
   forAgent,
@@ -76,6 +77,8 @@ export interface CommentsDeps {
    * off first, if it was told something before (`Agents.tellReopening`).
    */
   tell(task: string, message: string): Promise<'told' | 'reopened' | 'untold' | 'nowhere' | 'busy'>
+  /** Why Send may not open this task's stopped agent though it was told before (`sendRefused`), or null. */
+  refused(task: string): string | null
   /**
    * Whether sending to this task's agent opens it again: the page's own answer
    * (`ableOn`'s `reopen`), so the window and the Desk say the same. Absent, never.
@@ -234,6 +237,13 @@ export class Comments implements Subject {
               })),
               name,
             )
+      // `reopens`, as Send all is drawn by: never open what another act starts.
+      const refused = this.deps.refused(agent)
+      if (refused !== null) {
+        left.push(...group.comments)
+        notify(this.wire, `${this.nameOf(agent)} was not told ${count}: ${refused}`)
+        continue
+      }
       try {
         const came = await this.deps.tell(agent, message)
         if (came === 'told' || came === 'reopened') {
@@ -311,6 +321,29 @@ export class Comments implements Subject {
 }
 
 const NONE: readonly LineComment[] = []
+
+/**
+ * Why Send — the window's, or a share's Send to agent — may not open this
+ * task's stopped agent, though it was told before: what is another act's to
+ * start (`anotherActs`, the half of `reopens` the door's `toldAnything` does
+ * not ask), over the facts Send all's row is built from, out of Live's last
+ * look. Null where it may go, and for one running, which is told and not
+ * opened; a task Tade has not looked at is refused, since nothing can say.
+ */
+export function sendRefused(wire: Pick<Wiring, 'opts' | 'live'>, task: string): string | null {
+  if (wire.opts.client.runs().some((run) => run.task === task)) return null
+  const live = wire.live
+  const one = live?.world?.projects.flatMap((project) => project.tasks).find((t) => t.id === task)
+  if (!live || !one) return `Tade has not looked at ${task} yet`
+  const facts = live.queueFacts()
+  const queued = live.queued.find((item) => item.task === task)
+  return anotherActs({
+    queue: queued ? queueStateOf(queued, facts).kind : '',
+    origin: taskOrigin(one.by).kind,
+    parked: one.parked === true,
+    finished: facts.finished.has(task),
+  })
+}
 
 /** Why an agent that has stopped was not opened again to be told: Send's, and a share's Send to agent. */
 export function notToldSays(came: 'untold' | 'nowhere' | 'busy'): string {

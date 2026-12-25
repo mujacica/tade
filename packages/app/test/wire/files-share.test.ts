@@ -63,6 +63,7 @@ async function world(server: string | null = null) {
     steering: () => ({ how: null, why: 'not here' }),
     running: () => false,
     tellReopening: async () => 'untold',
+    refused: () => null,
     picksAt: () => server,
     people: async (at, ask) => {
       asked.push({ at, ...ask })

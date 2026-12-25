@@ -1,5 +1,6 @@
 import type { TadeEvent } from '@tade/core'
 import { toldAnything } from '@tade/workbench'
+import { type AbleFacts, anotherActs } from '../../src/away.ts'
 import type { AgentDoors } from '../../src/wire/web-lifecycle.ts'
 
 // A stand-in for `Agents.tellReopening` that is never kinder than it: it
@@ -70,4 +71,20 @@ export function wouldReopen(world: DoorWorld, task: string): boolean {
     (one) => one.task === task && (one.type === 'run_started' || one.type === 'turn_started'),
   )
   return !world.running.has(task) && toldAnything(heard) && world.worktrees.has(task)
+}
+
+/**
+ * What the window's Send asks before the door (`sendRefused`), over `world`:
+ * nothing of one running, which is told and not opened; of one stopped, the
+ * real rule (`anotherActs`, the half of `reopens` the door does not ask) over
+ * what the test says of its task beside the journal.
+ */
+export function refusedOver(
+  world: DoorWorld,
+  over: Partial<Pick<AbleFacts, 'queue' | 'origin' | 'parked' | 'finished'>> = {},
+) {
+  return (task: string): string | null =>
+    world.running.has(task)
+      ? null
+      : anotherActs({ queue: '', origin: 'you', parked: false, finished: false, ...over })
 }

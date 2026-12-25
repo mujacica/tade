@@ -289,6 +289,18 @@ export function reopens(
 ): string | null {
   if (task.lane === 'running') return 'its agent is running'
   if (task.told !== true) return NEVER_TOLD
+  return anotherActs(task)
+}
+
+/**
+ * Why opening a stopped agent that was told before is another act's, or null:
+ * queued work's, whose own Start now starts it, or approving a request from
+ * outside. The half of `reopens` the door's `toldAnything` does not ask, so
+ * the window's Send and a share's ask it at the act (`wire/comments.ts`).
+ */
+export function anotherActs(
+  task: Pick<AbleFacts, 'queue' | 'origin' | 'parked' | 'finished'>,
+): string | null {
   if (task.queue !== '') return 'it is queued work: Start now in its queue starts it'
   if (task.origin === 'intake' && task.parked && !task.finished) {
     return 'it came from outside this machine: approving it is its own act, with its own checks'
