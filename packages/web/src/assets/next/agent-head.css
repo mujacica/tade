@@ -601,10 +601,11 @@
     align-items: center;
     justify-content: center;
     width: auto;
-    height: 24px;
+    min-width: var(--tap);
+    height: var(--tap);
     min-height: 0;
     margin: 0;
-    padding: 2px var(--s2);
+    padding: 0 var(--s3);
     transform: translateX(-50%);
     border-radius: 999px;
     font-size: var(--fs1);

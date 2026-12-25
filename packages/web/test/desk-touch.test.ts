@@ -55,6 +55,8 @@ const HAS = new Set([
   '.composer',
   '.footbar',
   '.has-aside',
+  '.latest',
+  '.work',
 ])
 
 /** What a desk's sheet is read for besides: the machine rail's own parts. */
@@ -104,8 +106,18 @@ describe('a touch screen', () => {
       '.still-html.f:not(.keyboard-up) :is(.list, .side){padding-bottom: var(--sab)}',
     )
     expect(sheet).toContain(
-      '.still-html.f:not(.keyboard-up) :is(.tade .talk-dock, .pane > .dock){padding-bottom: max(var(--s2), var(--sab) - var(--s2))}',
+      '.still-html.f:not(.keyboard-up) :is(.tade .talk-dock, .pane > .dock){padding-bottom: max(var(--s2), var(--sab))}',
     )
+  })
+
+  // Newest floats over the last lines on a phone, Tade's and an agent's, and is
+  // pressed like anything else: browser-desk-agent.ts measured it 66.5×24.
+  it('gives Newest a thumb on a phone', () => {
+    const sheet = sheetFor({ width: 390, height: 844, pointer: 'coarse', scope: 'f' }, HAS)
+    for (const selector of ['.tade > .latest', '.work > .latest']) {
+      expect(lastOf(sheet, selector, 'height')).toBe('var(--tap)')
+      expect(lastOf(sheet, selector, 'min-width')).toBe('var(--tap)')
+    }
   })
 
   it('on its side, inside an agent, gives it the top bar and the strip', () => {

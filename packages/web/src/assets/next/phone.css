@@ -199,7 +199,7 @@
     padding-bottom: var(--sab);
   }
   :root:not(.keyboard-up) :is(.tade .talk-dock, .pane > .dock) {
-    padding-bottom: max(var(--s2), var(--sab) - var(--s2));
+    padding-bottom: max(var(--s2), var(--sab));
   }
   /* The Inbox's own heading says it: the top keeps the projects to go to. */
   .top > .top-inbox {
@@ -279,7 +279,8 @@
   }
 
   /* Newest floats over the last lines. Absolute positioning takes no row;
-     --dock-h is measured from the composer, including any attachments. */
+     --dock-h is measured from the composer, including any attachments. It is
+     a thumb high: a press at 24px is one a finger misses (`browser-desk.ts`). */
   .tade > .latest {
     position: absolute;
     left: 50%;
@@ -291,10 +292,11 @@
     justify-content: center;
     align-self: center;
     width: auto;
-    height: 24px;
+    min-width: var(--tap);
+    height: var(--tap);
     min-height: 0;
     margin: 0;
-    padding: 2px var(--s2);
+    padding: 0 var(--s3);
     transform: translateX(-50%);
     border-radius: 999px;
     font-size: var(--fs1);

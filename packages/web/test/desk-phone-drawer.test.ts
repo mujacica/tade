@@ -288,12 +288,12 @@ describe('the phone composer rules', () => {
     expect(stop.getAttribute('aria-label')).toBe('Stop')
   })
 
-  it('makes Newest a short centred overlay that takes no row', () => {
+  it('makes Newest a centred overlay a thumb high that takes no row', () => {
     const latest = rule('.tade > .latest')
     expect(latest).toContain('position: absolute')
     expect(latest).toContain('left: 50%')
     expect(latest).toContain('transform: translateX(-50%)')
-    expect(latest).toContain('height: 24px')
+    expect(latest).toContain('height: var(--tap)')
     expect(latest).toContain('bottom: calc(var(--dock-h, 64px) + var(--s2))')
     expect(rule('.tade > .latest[hidden]')).toContain('display: none !important')
   })
