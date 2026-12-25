@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import config from '../vitest.config.ts'
 import { FLOOR, packageOf } from './coverage-floors.ts'
 import { gate, packageSources, REPORT_NAME } from './coverage-report.ts'
-import { EVERYTHING, STANDS_ASIDE, standsAside, tookFrom } from './related-aside.ts'
+import { EVERYTHING, STANDS_ASIDE, standsAside, TOOK_RECORD, tookOf } from './related-aside.ts'
 import { Graph, workspaceAt } from './related-graph.ts'
 import { testsReading } from './related-reads.ts'
 
@@ -61,18 +61,25 @@ import { testsReading } from './related-reads.ts'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 
-/** What each test took when it last ran here: vitest's results cache, unreadable or absent read as none. */
+/** The text of a file of the repository, or undefined where it cannot be read. */
+function readHere(file: string): string | undefined {
+  try {
+    return readFileSync(join(ROOT, file), 'utf8')
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * What each test took when it last ran: vitest's results cache here, or the
+ * committed record where there is none (`tookOf`); unreadable or absent read
+ * as none.
+ */
 function tookHere(): Map<string, number> {
   const texts = globSync('node_modules/.vite/vitest/*/results.json', { cwd: ROOT }).flatMap(
-    (file) => {
-      try {
-        return [readFileSync(join(ROOT, file), 'utf8')]
-      } catch {
-        return []
-      }
-    },
+    (file) => readHere(file) ?? [],
   )
-  return tookFrom(texts)
+  return tookOf(texts, readHere(TOOK_RECORD))
 }
 
 function git(args: readonly string[]): string {

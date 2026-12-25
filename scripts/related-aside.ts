@@ -22,6 +22,19 @@
 // so the related run held the batch's tree for over half an hour. What each
 // file took is vitest's own record of its last run (`tookFrom`), and where
 // there is none the files are counted alone, as they always were.
+//
+// A fresh checkout has no such record, and an agent's box is always a fresh
+// checkout, so there the time rule never weighed anything: at a550d1da a change
+// to the server's `server.ts` reached 131 of 1,310 test files, a tenth — ~70
+// of them spawn the CLI, which reaches 1,341 files — and in a box those and the
+// package coverage's 75 more ran 37 minutes, the 131 nine tenths of it, with
+// the tests timing each other out. So where vitest has
+// recorded nothing here, the record a full run wrote and somebody committed is
+// read instead (`TOOK_RECORD`, `pnpm coverage --took`): another machine's
+// times, but a share of a suite is a ratio, and the files are as unlike there.
+
+import { relative, sep } from 'node:path'
+import type { JsonReport } from './shards.ts'
 
 /** automake's and meson's "skipped", which Tade reads as a related run that stood aside (`stoodAside`). */
 export { STANDS_ASIDE } from '../packages/checks/core/src/related.ts'
@@ -130,6 +143,53 @@ export function tookFrom(texts: readonly string[]): Map<string, number> {
         if (typeof ms === 'number' && Number.isFinite(ms) && ms >= 0) took.set(path, ms)
       }
     }
+  }
+  return took
+}
+
+/** Where the committed record of what each test file took is, from the repository root. */
+export const TOOK_RECORD = 'scripts/related-took.json'
+
+/**
+ * What the related run weighs by: vitest's results cache here where it has
+ * any, and otherwise the committed record — never the two mixed, since they
+ * are two machines' clocks.
+ */
+export function tookOf(cache: readonly string[], record: string | undefined): Map<string, number> {
+  const here = tookFrom(cache)
+  return here.size > 0 ? here : tookFromRecord(record)
+}
+
+/**
+ * The record a full run writes (`{ [path]: ms }`, sorted by path, whole
+ * milliseconds, so it diffs line by line): every file the report timed. A file
+ * with no times is left out rather than written as nought.
+ */
+export function tookRecord(report: JsonReport, root: string): string {
+  const rows: Array<[string, number]> = []
+  for (const file of report.testResults ?? []) {
+    if (typeof file.name !== 'string' || typeof file.startTime !== 'number') continue
+    if (typeof file.endTime !== 'number') continue
+    const ms = Math.round(file.endTime - file.startTime)
+    const path = relative(root, file.name).split(sep).join('/')
+    if (Number.isFinite(ms) && ms >= 0 && path !== '') rows.push([path, ms])
+  }
+  rows.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+  return `${JSON.stringify(Object.fromEntries(rows), null, 2)}\n`
+}
+
+/** The committed record read back: anything not in its shape is no record, never a guess. */
+export function tookFromRecord(text: string | undefined): Map<string, number> {
+  const took = new Map<string, number>()
+  let json: unknown
+  try {
+    json = JSON.parse(text ?? '')
+  } catch {
+    return took
+  }
+  if (typeof json !== 'object' || json === null || Array.isArray(json)) return took
+  for (const [path, ms] of Object.entries(json)) {
+    if (typeof ms === 'number' && Number.isFinite(ms) && ms >= 0) took.set(path, ms)
   }
   return took
 }
