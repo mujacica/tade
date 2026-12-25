@@ -2,6 +2,8 @@ import {
   ConfigSchema,
   changeReach,
   namedBy,
+  orchestratorPresses,
+  pressNames,
   reloadNamedBy,
   rowToAdd,
   settingFound,
@@ -1002,6 +1004,45 @@ describe('what counts as the person’s own words', () => {
       'heard in the lane',
     ])
     expect(words.pressed).toEqual(['an option the asker wrote'])
+  })
+
+  it('counts a press for a setting only on the orchestrator’s own question naming its path or title', () => {
+    const question = (detail: Record<string, unknown>) => ({ type: 'question_asked', detail })
+    const row = { path: 'workers.routes.mistral.model', title: 'mistral route model' }
+    const presses = orchestratorPresses(
+      [
+        question({ id: 'own', question: 'Which mistral route model?', by: 'orchestrator' }),
+        // An agent's question keeps its first `by` when the orchestrator passes it on.
+        question({ id: 'agent', question: 'Set workers.routes.mistral.model?', by: 'agent' }),
+        question({ id: 'agent', to: 'person', by: 'orchestrator', passing: 'yours' }),
+        question({ id: 'plain', question: 'Which one?', by: 'orchestrator' }),
+      ],
+      [
+        asked({ id: 'own', answer: 'flash', picked: 0, by: 'you' }),
+        asked({ id: 'agent', answer: 'workers.routes.mistral.model', picked: 0, by: 'you' }),
+        asked({ id: 'plain', answer: 'the mistral route model', picked: 1, by: 'device d1' }),
+        // Typed, or answered by the orchestrator: not a press of theirs.
+        asked({ id: 'plain', answer: 'workers.routes.mistral.model', by: 'you' }),
+        asked({ id: 'own', answer: 'mistral route model', picked: 0, by: 'orchestrator' }),
+      ],
+    )
+    expect(presses).toEqual([
+      { question: 'Which mistral route model?', option: 'flash' },
+      { question: 'Which one?', option: 'the mistral route model' },
+    ])
+    expect(pressNames(row, presses.slice(0, 1))).not.toBeNull()
+    expect(pressNames(row, presses.slice(1))).not.toBeNull()
+    // The agent's question named the path, and its press still counts for nothing.
+    expect(
+      pressNames(
+        row,
+        orchestratorPresses(
+          [question({ id: 'agent', question: 'Set workers.routes.mistral.model?', by: 'agent' })],
+          [asked({ id: 'agent', answer: 'yes', picked: 0, by: 'you' })],
+        ),
+      ),
+    ).toBeNull()
+    expect(pressNames(row, [{ question: 'Which one?', option: 'flash' }])).toBeNull()
   })
 })
 

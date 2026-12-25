@@ -8,8 +8,10 @@ import {
   LINES_LOOKED_BACK,
   modelChosen,
   namedBy,
+  orchestratorPresses,
   ownProviderMoved,
   pairsText,
+  pressNames,
   providerBeside,
   readPairs,
   rowToAdd,
@@ -374,7 +376,7 @@ async function namedOrRefused(
   entries: readonly string[] = [],
 ): Promise<void> {
   const { said, pressed } = await wordsLately(wire, LINES_LOOKED_BACK)
-  if (!namedBy(setting, said, entries)) {
+  if (!namedBy(setting, said, entries) && !(await pressedOnOurs(wire, setting))) {
     // An extension's own setting says why it waits for their words, and where
     // else a person changes it: its own page as well as Settings.
     const why = because ? ` It changes when they ask: ${because}.` : ''
@@ -391,6 +393,21 @@ async function namedOrRefused(
       `Nothing they have said names ${setting.title}, so I will not change it.${why} Ask them plainly — "${spokenAs(setting)}" said back to you is enough — or tell them it is ${where} and \`tade config\`.`,
     )
   }
+}
+
+/**
+ * Whether the person lately pressed an Inbox option on a question the
+ * orchestrator asked itself — never one an agent asked and it passed on — whose
+ * question or option names this setting by its path or title (`pressNames`).
+ */
+async function pressedOnOurs(wire: Wiring, setting: Setting): Promise<boolean> {
+  const { client } = wire.opts
+  // A failed read throws: the change is refused saying why, never passed as nothing pressed.
+  const [asked, answers] = await Promise.all([
+    client.events({ types: ['question_asked'] }),
+    client.events({ types: ['question_answered'], limit: LINES_LOOKED_BACK }),
+  ])
+  return pressNames(setting, orchestratorPresses(asked, answers)) !== null
 }
 
 /** The row `tade_orchestrator_model` writes, with `orchestrator.provider` beside it. */

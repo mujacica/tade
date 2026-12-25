@@ -419,15 +419,34 @@ describe('the orchestrator, configuring Tade', () => {
     ])
   })
 
-  it('takes an answer they typed in the Inbox as their words, and never an option they pressed', async () => {
+  it('takes an answer they typed in the Inbox as their words, and never an option they pressed on an agent’s question', async () => {
     const config = await tools()
     /** A question put to them, and their answer to it, as the Inbox writes both. */
-    const answered = async (id: string, answer: string, how: { picked?: number; by?: string }) => {
-      await client.log.append({
-        type: 'question_asked',
-        task: null,
-        detail: { id, question: 'which model for small tasks?', to: 'person', by: 'orchestrator' },
-      })
+    const answered = async (
+      id: string,
+      answer: string,
+      how: { picked?: number; by?: string; asker?: 'agent' | 'orchestrator' },
+    ) => {
+      const question = 'which model for small tasks?'
+      if (how.asker === 'agent') {
+        // An agent's question, passed on to them by the orchestrator under its id.
+        await client.log.append({
+          type: 'question_asked',
+          task: null,
+          detail: { id, question, to: 'orchestrator', by: 'agent' },
+        })
+        await client.log.append({
+          type: 'question_asked',
+          task: null,
+          detail: { id, to: 'person', by: 'orchestrator', passing: 'yours to pick' },
+        })
+      } else {
+        await client.log.append({
+          type: 'question_asked',
+          task: null,
+          detail: { id, question, to: 'person', by: 'orchestrator' },
+        })
+      }
       await client.log.append({
         type: 'question_answered',
         task: null,
@@ -449,11 +468,43 @@ describe('the orchestrator, configuring Tade', () => {
     // Something else typed in the Inbox names nothing here.
     await answered('q1', 'not yet, ask me tomorrow', {})
     await expect(config.change(change)).rejects.toThrow(/Nothing they have said names/)
-    // An option is the asker's words, pressed: it names nothing, and says to type it.
-    await answered('q2', words, { picked: 0 })
+    // An option an agent wrote is the asker's words, pressed: it names nothing, and says to type it.
+    await answered('q2', words, { picked: 0, asker: 'agent' })
     await expect(config.change(change)).rejects.toThrow(/option they pressed.*type the answer/)
     // Typed in the Inbox, it is theirs exactly as a line in the window is.
     await answered('q3', words, { by: 'device d1' })
+    expect(await config.change(change)).toContain('Saved')
+    expect(client.config.workers.routes.mistral?.model).toBe('openrouter/mistralai/mistral-5-flash')
+  })
+
+  it('takes an option they pressed on the orchestrator’s own question when it names the setting', async () => {
+    const config = await tools()
+    const change = {
+      path: 'workers.routes.mistral.model',
+      value: 'openrouter/mistralai/mistral-5-flash',
+      said: 'openrouter/mistralai/mistral-5-flash',
+    }
+    const pressed = async (id: string, question: string, option: string) => {
+      await client.log.append({
+        type: 'question_asked',
+        task: null,
+        detail: { id, question, options: [option, 'Leave it'], to: 'person', by: 'orchestrator' },
+      })
+      await client.log.append({
+        type: 'question_answered',
+        task: null,
+        detail: { id, answer: option, picked: 0, by: 'you' },
+      })
+    }
+    // Pressed, on a question of the orchestrator's that names no setting: nothing.
+    await pressed('q1', 'which one for the quick work?', 'openrouter/mistralai/mistral-5-flash')
+    await expect(config.change(change)).rejects.toThrow(/Nothing they have said names/)
+    // The orchestrator's question names the row by its path: the press is theirs.
+    await pressed(
+      'q2',
+      'Set workers.routes.mistral.model to which model?',
+      'openrouter/mistralai/mistral-5-flash',
+    )
     expect(await config.change(change)).toContain('Saved')
     expect(client.config.workers.routes.mistral?.model).toBe('openrouter/mistralai/mistral-5-flash')
   })

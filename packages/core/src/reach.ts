@@ -928,3 +928,64 @@ export function theirWords(lines: readonly WordsLine[]): { said: string[]; press
   }
   return { said, pressed }
 }
+
+/** An Inbox option the person pressed on a question the orchestrator itself asked. */
+export interface OrchestratorPress {
+  question: string
+  option: string
+}
+
+/**
+ * The options the person pressed (`question_answered` with `picked`, by them in
+ * the window or on a paired device) on questions the orchestrator asked itself —
+ * those whose first `question_asked` line is `by: 'orchestrator'`. One an agent
+ * asked keeps `by: 'agent'` on its first line however the orchestrator passes
+ * it on, so an agent's words never get in here (`pressNames`).
+ */
+export function orchestratorPresses(
+  asked: readonly WordsLine[],
+  answers: readonly WordsLine[],
+): OrchestratorPress[] {
+  const first = new Map<string, Record<string, unknown>>()
+  for (const line of asked) {
+    const id = line.type === 'question_asked' ? line.detail.id : null
+    if (typeof id === 'string' && !first.has(id)) first.set(id, line.detail)
+  }
+  const presses: OrchestratorPress[] = []
+  for (const line of answers) {
+    if (line.type !== 'question_answered') continue
+    const { id, by, answer, picked } = line.detail
+    if (typeof id !== 'string' || typeof answer !== 'string' || !answer.trim()) continue
+    if (typeof picked !== 'number') continue
+    if (!(by === 'you' || (typeof by === 'string' && by.startsWith('device ')))) continue
+    const question = first.get(id)
+    if (question?.by !== 'orchestrator') continue
+    presses.push({
+      question: typeof question.question === 'string' ? question.question : '',
+      option: answer,
+    })
+  }
+  return presses
+}
+
+/**
+ * Whether a press on the orchestrator's own question names this setting: its
+ * question or the option names the setting's path or its title, as written.
+ * Narrower than `namedBy` on purpose — a press is a choice among words somebody
+ * else wrote, so only the row itself, by path or title, counts.
+ */
+export function pressNames(
+  setting: Pick<Setting, 'path' | 'title'>,
+  presses: readonly OrchestratorPress[],
+): OrchestratorPress | null {
+  const names = [setting.path, setting.title]
+    .map((one) => one.trim().toLowerCase())
+    .filter((one) => one !== '')
+  return (
+    presses.find((press) =>
+      [press.question, press.option].some((text) =>
+        names.some((name) => saidIn(text.toLowerCase(), name)),
+      ),
+    ) ?? null
+  )
+}
