@@ -95,6 +95,8 @@ export const CUT_ALLOWED: readonly Cut[] = [
   // The phone's compact agent title: the whole name is its title and the
   // heading of its menu, while the strip keeps every action one finger away.
   { selector: '.agent-bar.is-compact .mh h2', how: 'ellipsis', mark: null },
+  // An agent's name on its one line over the work: the same title, shortened first.
+  { selector: '.wtop .mh h2', how: 'ellipsis', mark: null },
 ]
 
 /** What `CUT` found: each element drawn cut, each rule asking to, and the folds with their mark. */

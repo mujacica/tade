@@ -302,18 +302,6 @@
   body.on-agent .agent-bar.is-compact {
     padding-top: calc(var(--s1) + var(--sat));
   }
-  .agent-bar.is-compact > .mh,
-  .agent-bar.is-compact > .mtabs,
-  .agent-bar.is-compact > .mtabs > .mruns,
-  .agent-bar.is-compact > .mh > .acts,
-  .agent-bar.is-compact > .mh > .mtools {
-    display: contents;
-  }
-  .agent-bar.is-compact > .mh[hidden],
-  .agent-bar.is-compact > .mtabs[hidden],
-  .agent-bar.is-compact > .mtabs > .mruns[hidden] {
-    display: none;
-  }
   .agent-bar.is-compact .agent-machine {
     order: -2;
     display: inline-flex;
@@ -392,21 +380,6 @@
   .agent-bar.is-compact .about-toggle.is-open .ic {
     transform: rotate(180deg);
   }
-  .agent-bar.is-compact .mtabs > .tree-tab {
-    order: 5;
-    flex: none;
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
-    padding: 0 var(--s2);
-    border-bottom-width: 2px;
-    font-size: var(--fs1);
-    white-space: nowrap;
-  }
-  .agent-bar.is-compact .mruns > :is(.run-pick, .ctx, .macct) {
-    order: 6;
-    flex: none;
-  }
   .wtop:not(.is-line) > .about {
     display: none;
   }
@@ -426,30 +399,6 @@
   }
   .wtop:not(.is-line) > .head-came {
     padding: var(--s1) var(--s4);
-    font-size: var(--fs1);
-  }
-}
-
-/* This sheet arrives after agent.css, so the phone strip's vitals rules live
-   here too: the base .mruns display must not put a second flex row back. */
-@media (max-width: 720px) {
-  .agent-bar.is-compact .mruns {
-    display: contents;
-  }
-  .agent-bar.is-compact .mruns[hidden] {
-    display: none;
-  }
-  .agent-bar.is-compact .mruns .run-pick {
-    min-height: 44px;
-    padding: 0 var(--s2);
-    font: var(--fs1) / 1 var(--mono);
-  }
-  .agent-bar.is-compact .ctx-meter {
-    display: none;
-  }
-  .agent-bar.is-compact .macct {
-    padding: 0 var(--s2);
-    border-left: 0;
     font-size: var(--fs1);
   }
 }
@@ -531,9 +480,22 @@
   .agent-bar.is-compact :is(.head-state, .sub, .persona-mark) {
     display: none;
   }
-  .agent-bar.is-compact .mruns,
-  .agent-bar.is-compact > .mtabs > .mruns {
+  /* One row: its tabs are in its menu, its context a bar beside the name. */
+  .agent-bar.is-compact .mtabs,
+  .agent-bar.is-compact .mruns > :not(.ctx),
+  .agent-bar.is-compact .ctx-said {
     display: none;
+  }
+  .agent-bar.is-compact .mruns:not([hidden]) {
+    order: 1;
+    flex: none;
+    margin: 0;
+  }
+  .agent-bar.is-compact .ctx {
+    padding: 0;
+  }
+  .agent-bar.is-compact .ctx-meter {
+    width: 20px;
   }
   .agent-bar.is-compact > .mh > .mtools {
     order: 1;
@@ -558,32 +520,6 @@
   }
   .agent-bar.is-compact .agent-machine .btn-words {
     display: none;
-  }
-  .agent-bar.is-compact > .mtabs {
-    display: flex;
-    flex: none;
-    align-items: center;
-    gap: var(--s1);
-    width: 100%;
-    min-width: 0;
-    padding: 0;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    scrollbar-width: none;
-    border-top: 1px solid var(--line);
-  }
-  .agent-bar.is-compact > .mtabs::-webkit-scrollbar {
-    display: none;
-  }
-  .agent-bar.is-compact .mtabs > .tree-tab {
-    order: initial;
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    min-height: 44px;
-    padding: 0 var(--s2);
-    font-size: var(--fs1);
-    white-space: nowrap;
   }
 
   .pane > .dock {
@@ -687,8 +623,5 @@
 @media (max-width: 720px) and (max-height: 520px) {
   .pane .composer textarea {
     max-height: 64px;
-  }
-  .keyboard-up .agent-bar > .mtabs {
-    display: none;
   }
 }

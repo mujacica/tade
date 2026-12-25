@@ -75,19 +75,17 @@ describe('the phone agent header and Stop', () => {
   it('puts the name above its vitals and opens the drawer from the mark', () => {
     const over = document.createElement('div')
     const head = document.createElement('header')
-    const tabs = document.createElement('nav')
     const about = document.createElement('details')
     const tools = document.createElement('div')
     const title = document.createElement('h2')
     head.append(title)
-    over.append(head, tabs)
+    over.append(head)
     let opened = 0
     const row = { name: 'refill-limiter', task: task() }
     const mobile = mobileHeaderOf({
       ctx: { openSheet: () => (opened += 1) },
       over,
       head,
-      tabs,
       about,
       tools,
       title,
@@ -156,10 +154,11 @@ describe('the agent phone stylesheet', () => {
     expect(rule('.agent-bar .agent-vitals')).toContain('white-space: nowrap')
   })
 
-  it('aligns the header controls and keeps the tabs in their own scrolling row', () => {
+  it('aligns the header controls on one row, with no second row of tabs', () => {
     expect(rule('.agent-bar.is-compact > .mh')).toContain('align-items: center')
     expect(rule('.agent-bar.is-compact > .mh')).toContain('flex-wrap: nowrap')
-    expect(rule('.agent-bar.is-compact > .mtabs')).toContain('overflow-x: auto')
+    expect(rule('.agent-bar.is-compact > .mtabs')).toBe('')
+    expect(css).toMatch(/\.agent-bar\.is-compact \.mtabs,[^{]*\{\s*display: none/)
   })
 
   it('puts an icon-only Stop beside Send and tightens both message boxes', () => {

@@ -1883,11 +1883,11 @@ declare module '*/assets/next/agent-head.js' {
   }
   export function footOf(task: any, now: number): string
   export function phoneVitalsOf(task: any, now: number): string
+  export function aboutOn(pill: unknown, about: unknown): void
   export function mobileHeaderOf(parts: {
     ctx: unknown
     over: unknown
     head: unknown
-    tabs: unknown
     about: unknown
     tools: unknown
     title: unknown

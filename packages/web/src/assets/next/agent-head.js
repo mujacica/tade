@@ -201,7 +201,7 @@ function lastLine(words) {
   )
 }
 
-/** Beside its tabs: model and thinking, each a press onto its list where offered, context and sign-in. */
+/** On the head's line, after its tabs: model and thinking, each a press onto its list where offered, context and sign-in. */
 export function runsOf(on) {
   const node = el('div', { class: 'mruns' })
   const pick = (title, does) => {
@@ -404,12 +404,23 @@ function blockIn(node, part, view) {
   stepIn(step, call, view)
 }
 
+/** Its state's pill opens and closes what is known of it, and says which. */
+export function aboutOn(pill, about) {
+  pill.setAttribute('type', 'button')
+  pill.setAttribute('title', 'What is known of it')
+  pill.setAttribute('aria-expanded', 'false')
+  pill.disabled = false
+  pill.addEventListener('click', () => {
+    about.open = !about.open
+  })
+  about.addEventListener('toggle', () => pill.setAttribute('aria-expanded', String(about.open)))
+}
+
 /** The phone's compact header, loaded with the rest of an agent's head. */
 export function mobileHeaderOf({
   ctx,
   over,
   head,
-  tabs,
   about,
   tools,
   title,
@@ -449,7 +460,8 @@ export function mobileHeaderOf({
   head.prepend(machine)
   const bar = el('div', { class: 'agent-bar is-compact' })
   over.prepend(bar)
-  into(bar, head, tabs)
+  // Its tabs are on the head's own line (`pane.js`), so the bar is that line alone.
+  into(bar, head)
   return {
     aboutToggle,
     seat(low) {

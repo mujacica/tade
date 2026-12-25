@@ -293,7 +293,17 @@ const LOOKS: {
     },
   },
   { name: 'agent-todo', path: WORKING, does: (page) => press(page, '.todo > summary') },
-  { name: 'agent-about', path: WORKING, does: (page) => press(page, '.about > summary') },
+  // What is known of it opens from its state on a laptop, and its chevron on a phone.
+  {
+    name: 'agent-about',
+    path: WORKING,
+    does: async (page) => {
+      await page.evaluate(
+        `[...document.querySelectorAll('.head-state, .about-toggle')].find((one) => one.checkVisibility())?.click()`,
+      )
+      await page.waitForTimeout(250)
+    },
+  },
   { name: 'agent-asks', path: ASKS },
   { name: 'agent-approve', path: APPROVE },
   {

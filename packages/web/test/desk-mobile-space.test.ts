@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { StillDocument, type StillElement, StillEvent } from '../scripts/still-dom.ts'
 import { everyRow } from '../src/assets/next/folds.js'
@@ -11,6 +12,9 @@ import { projector } from '../src/reading.ts'
 import { deskTalk } from './desk-talk-world.ts'
 import { deskInput } from './desk-world.ts'
 import { NOW, reach } from './fixtures.ts'
+
+const read = (name: string) =>
+  readFileSync(new URL(`../src/assets/next/${name}`, import.meta.url), 'utf8')
 
 const KEPT = [
   'document',
@@ -254,10 +258,48 @@ describe('the compact agent header', () => {
     const bar = pane.node.querySelector('.agent-bar') as StillElement
     expect(bar).not.toBeNull()
     expect(bar.querySelector('.mh')).not.toBeNull()
-    expect(bar.querySelector('.mtabs')).not.toBeNull()
+    expect(bar.querySelector('.mh > .mtabs')).not.toBeNull()
     expect(bar.querySelector('.about-toggle')).not.toBeNull()
     expect(pane.node.querySelector('.head-primary')).not.toBeNull()
     expect(document.body.classList.contains('on-agent')).toBe(true)
+  })
+
+  it.each([true, false])(
+    'is one row over the work, with no Working strip under it (phone %s)',
+    async (small) => {
+      phone = small
+      const pane = await agentPane()
+      const head = pane.node.querySelector('.mh') as StillElement
+      // Its tabs and its model, thinking and context are on the head's own line.
+      expect(head.querySelector('.mh > .mtabs')).not.toBeNull()
+      expect(head.querySelector('.mh > .mruns')).not.toBeNull()
+      const over = pane.node.querySelector('.wtop') as StillElement
+      const rows = over.children.filter(
+        (one) =>
+          !one.hidden && !one.classList.contains('about') && !one.classList.contains('head-came'),
+      )
+      // The bar holds the head alone (on a laptop it is `display: contents`).
+      expect(rows.map((one) => one.className)).toEqual(['agent-bar is-compact'])
+      expect(rows[0]?.children.map((one) => one.className)).toEqual(['mh'])
+      // What the strip opened opens from its state instead, and closes again.
+      const about = pane.node.querySelector('.about') as StillElement
+      const state = head.querySelector('.head-state') as StillElement
+      expect(state.tagName.toLowerCase()).toBe('button')
+      state.click()
+      expect(about.open).toBe(true)
+      about.dispatchEvent(new StillEvent('toggle'))
+      expect(state.getAttribute('aria-expanded')).toBe('true')
+    },
+  )
+
+  it('hides the Working strip and keeps the head to one line in the sheets', () => {
+    const agent = read('agent.css').replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(agent).toMatch(/\.wtop:not\(\.is-line\) > \.about > summary \{\s*display: none/)
+    expect(agent).toMatch(/\.wtop \.mh \{[^}]*flex-wrap: nowrap/)
+    expect(agent).toMatch(/\.wtop \.mh h2 \{[^}]*text-overflow: ellipsis/)
+    const phoneSheet = read('agent-head.css')
+    expect(phoneSheet).not.toContain('> .mtabs {')
+    expect(phoneSheet).toMatch(/\.agent-bar\.is-compact \.mtabs,/)
   })
 
   it('folds Machines into the strip without a scroll listener', async () => {

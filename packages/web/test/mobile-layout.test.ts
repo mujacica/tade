@@ -74,8 +74,9 @@ describe('phone space at iPhone and Android widths', () => {
     expect(sheet).toContain('.f .agent-bar.is-compact .agent-machine')
     expect(sheet).toContain('overflow-x: auto')
     expect(sheet).toContain('.f .agent-bar.is-compact .head-primary.is-stop .ic')
-    expect(sheet).toContain('.f .agent-bar.is-compact .mtabs > .tree-tab')
-    expect(sheet).toContain('.f .agent-bar.is-compact .mruns')
+    // One row: its tabs are in its menu, and of its vitals only the context bar stays.
+    expect(sheet).toContain('.f .agent-bar.is-compact .mtabs,')
+    expect(sheet).toContain('.f .agent-bar.is-compact .mruns > :not(.ctx)')
     expect(sheet).toContain('.f [data-sheet-gesture]::before')
     expect(sheet).toContain('.tade > .latest')
     expect(sheet).toContain('max-height: min(')

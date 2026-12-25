@@ -827,10 +827,6 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
 /* An agent's head: its name, the one press for the state it is in, and the
    search and the menu. Where to look is a row of tabs under it, never beside
    what stops or finishes it. */
-.wtop .mh h2 {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
 .wtop .mh .acts {
   flex-basis: auto;
   padding-left: 0;
@@ -839,12 +835,79 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   margin-left: 0;
   order: 0;
 }
+/* One line: name, state, tabs; model, context, presses. The name gives way first. */
+.wtop .mh {
+  container-type: inline-size;
+  flex-wrap: nowrap;
+  min-height: 48px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.wtop .mh h2 {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  font-size: var(--fs3);
+}
+.wtop .mh :is(.head-state, .persona-mark, .sub, .mtabs, .acts, .mtools) {
+  flex: none;
+}
+.wtop .mh .sub {
+  margin-right: 0;
+}
 .mtabs {
-  padding: 0 var(--s4);
+  align-self: stretch;
+  flex-wrap: nowrap;
+  padding: 0;
+  border: 0;
+}
+.mtabs > .tree-tab {
+  display: inline-flex;
+  align-items: center;
+  border-bottom-width: 2px;
 }
 .mtabs[hidden],
-.is-line .mtabs {
+.is-line :is(.mtabs, .mruns) {
   display: none;
+}
+.wtop .mh .mruns {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+.head-state[aria-expanded="true"] {
+  box-shadow: inset 0 0 0 1px var(--line2);
+}
+.wtop:not(.is-line) > .about:not([open]),
+.wtop:not(.is-line) > .about > summary {
+  display: none;
+}
+@container (max-width: 1100px) {
+  .wtop .mh .macct,
+  .wtop .mh .sub {
+    display: none;
+  }
+}
+@container (max-width: 860px) {
+  .wtop .mh .ctx-said {
+    display: none;
+  }
+}
+/* Its model and thinking are in its menu too. */
+@container (max-width: 760px) {
+  .wtop .mh .run-pick {
+    display: none;
+  }
+}
+@media (pointer: coarse) {
+  .wtop .mh .head-state {
+    min-height: var(--tap);
+    background: none;
+    box-shadow: none;
+  }
 }
 /* A phone on its side while it asks: the answers come before the line saying
    words go through Tade, which the box's placeholder says too (`is-via`). */

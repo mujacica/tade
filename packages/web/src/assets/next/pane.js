@@ -63,8 +63,8 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
     does: () => ctx.back(),
   })
   const title = el('h2')
-  // Its state in a word, on its tone: the one thing the head says of it.
-  const statePill = el('span', { class: 'pill head-state' })
+  // Its state in a word, on its tone, and the press onto what is known of it (`aboutOn`).
+  const statePill = el('button', { class: 'pill head-state', attrs: { disabled: '' } })
   const sub = el('span', { class: 'sub' })
   // The persona it runs as: a quiet mark, never a banner (`TaskFile.persona`).
   const persona = el('span', { class: 'persona-mark' })
@@ -102,7 +102,8 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
     })
     if (made === null) return
     if (mobile === null) {
-      mobile = made.mobileHeaderOf({ ctx, over, head, tabs, about, tools, title, row: () => row })
+      mobile = made.mobileHeaderOf({ ctx, over, head, about, tools, title, row: () => row })
+      made.aboutOn(statePill, about)
       // Said now, not at the next paint: a page opened on an agent and one turned
       // into it are drawn the same (`on-agent`), whichever came first.
       mobile.update({ agent: row?.kind === 'task' && !row.queued })
@@ -113,12 +114,12 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
         model: (from) => menu.open(row, from, { own: ownActs(), at: 'model' }),
         thinking: (from) => menu.open(row, from, { own: ownActs(), at: 'thinking' }),
       })
-      tabs.append(runs.node)
+      acts.before(runs.node)
     }
     runs.update(task)
   }
   into(tools, search, more)
-  into(head, back, title, statePill, persona, sub, acts, tools)
+  into(head, back, title, statePill, persona, sub, tabs, acts, tools)
 
   /** A queued task or a request, which has no work to show. */
   const scroll = el('div', {
@@ -584,7 +585,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
   function ownActs() {
     const list = row === null ? [] : listed()
     const line = over.classList.contains('is-line')
-    const links = [...(line ? [terminal, changes] : []), timeline]
+    const links = [...(line || phoneNow() ? [terminal, changes] : []), timeline]
       .filter((one) => !one.hidden && row?.kind === 'task')
       .map((one) => ({ word: one.textContent, href: one.getAttribute('href') }))
     const find = { word: 'Search this conversation', does: () => work.search() }
@@ -627,8 +628,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
   }
   const headSaid = el('p', { class: 'came head-came', attrs: { role: 'status' } })
   headSaid.hidden = true
-  head.after(tabs)
-  tabs.after(headSaid)
+  head.after(headSaid)
   /** What came of the last press on this one that went to Tade. */
   const handLine = handLineOf(ctx)
   handLine.node.classList.add('head-came')
