@@ -424,7 +424,11 @@ export class Agent {
         return
       case 'decision': {
         const taskId = this.parked.get(command.requestId)
-        if (!taskId || !this.harness) return
+        if (!taskId || !this.harness) {
+          const why = !taskId ? 'the call is not held by this agent' : 'the harness is not open'
+          this.opts.log(`dropped decision for call ${command.requestId}: ${why}`)
+          return
+        }
         this.parked.delete(command.requestId)
         const value = { allow: command.allow, reason: command.reason }
         void this.harness
