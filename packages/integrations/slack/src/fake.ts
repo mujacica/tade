@@ -77,6 +77,7 @@ const STATUSES = new Set(['active', 'processing', 'suspended', 'closed'])
 const WRITES = new Set([
   'conversations.open',
   'chat.postMessage',
+  'chat.postEphemeral',
   'chat.update',
   'agents.sessions.setStatus',
   'reactions.add',
@@ -158,6 +159,8 @@ export class FakeSlack {
    * some away, as an app made before they were added lacks them.
    */
   scopes: string[] = [...BOT_SCOPES]
+  /** Codes Sign in with Slack handed back, each spent once by `openid.connect.token`. */
+  private readonly openIds = new Map<string, { client: string; user: string; nonce: string }>()
   /** Codes Allow handed back, each spent once by `oauth.v2.access`. */
   private readonly codes = new Map<string, { client: string; user: string }>()
   readonly signing = randomBytes(16).toString('hex')
@@ -178,6 +181,19 @@ export class FakeSlack {
   ])
   /** Methods to answer 429 the next n times, with this `Retry-After`. */
   readonly limit = new Map<string, { times: number; retryAfter: number }>()
+  /**
+   * What was shown to one person alone (`chat.postEphemeral`), oldest first: Slack keeps no
+   * copy anybody else can read, and neither does `messages`.
+   */
+  readonly ephemerals: {
+    channel: string
+    user: string
+    thread?: string
+    text: string
+    buttons: FakeMessage['buttons']
+  }[] = []
+  /** Channels the app is not in: `chat.postEphemeral` there is refused `not_in_channel`. */
+  readonly notIn = new Set<string>()
   /** Channels shared with another organisation (Slack Connect): `conversations.info`'s `is_ext_shared`. */
   readonly sharedChannels = new Set<string>()
   /**
@@ -268,6 +284,16 @@ export class FakeSlack {
   allow(client: string, user = PERSON): string {
     const code = `${randomBytes(4).toString('hex')}.${randomBytes(8).toString('hex')}`
     this.codes.set(code, { client, user })
+    return code
+  }
+
+  /**
+   * A person signing in with Slack (OpenID) to an app made here, with the nonce the sign-in
+   * was begun with: the code Slack would send the browser back with.
+   */
+  signIn(client: string, nonce: string, user = PERSON): string {
+    const code = `oid.${randomBytes(8).toString('hex')}`
+    this.openIds.set(code, { client, user, nonce })
     return code
   }
 
@@ -776,6 +802,32 @@ export class FakeSlack {
         authed_user: { id: allowed.user },
       })
     }
+    // Sign in with Slack's code (`signIn`), traded for an id_token naming who signed in.
+    if (method === 'openid.connect.token') {
+      const made = this.made.find((one) => one.client === str('client_id'))
+      if (!made || made.secret !== str('client_secret')) return fail('invalid_client_id')
+      const signed = this.openIds.get(str('code'))
+      if (!signed || signed.client !== made.client) return fail('invalid_code')
+      this.openIds.delete(str('code'))
+      const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url')
+      const claims = {
+        iss: 'https://slack.com',
+        aud: made.client,
+        exp: Math.floor(Date.now() / 1000) + 3_600,
+        nonce: signed.nonce,
+        'https://slack.com/team_id': this.users.get(signed.user)?.team ?? TEAM,
+        'https://slack.com/user_id': signed.user,
+        email: this.users.get(signed.user)?.email,
+        email_verified: true,
+      }
+      return answer(200, {
+        ok: true,
+        access_token: `xoxp-openid-${randomBytes(6).toString('hex')}`,
+        token_type: 'Bearer',
+        // Unsigned (`alg: none`): the fake proves shapes, never Slack's keys.
+        id_token: `${part({ alg: 'none' })}.${part(claims)}.`,
+      })
+    }
     // A configuration token renewed by its refresh token, which is spent: the next one comes with it.
     if (method === 'tooling.tokens.rotate') {
       if (!this.refreshes.delete(str('refresh_token'))) return fail('invalid_refresh_token')
@@ -924,6 +976,22 @@ export class FakeSlack {
             ...(m.thread_ts ? { thread_ts: m.thread_ts } : {}),
           },
         })
+      }
+      case 'chat.postEphemeral': {
+        const channel = str('channel')
+        if (!this.messages.has(channel)) return fail('channel_not_found')
+        if (this.notIn.has(channel)) return fail('not_in_channel')
+        if (!this.users.has(str('user'))) return fail('user_not_found')
+        if (!str('text') && blocks.length === 0) return fail('no_text')
+        const thread = str('thread_ts')
+        this.ephemerals.push({
+          channel,
+          user: str('user'),
+          ...(thread ? { thread } : {}),
+          text: str('text'),
+          buttons: buttonsOf(),
+        })
+        return answer(200, { ok: true, message_ts: this.ts() })
       }
       case 'chat.update': {
         const list = this.messages.get(str('channel'))
@@ -1187,6 +1255,15 @@ export async function slackFarEnd(
     again: async () => fake.again(),
     shown: async (at) => fake.shownIn(at),
     progress: async (at) => fake.progressIn(at),
+    shownTo: async (at, person) => {
+      const user = person.slice(person.indexOf(':') + 1)
+      return fake.ephemerals
+        .filter(
+          (one) =>
+            one.channel === at.place && one.user === user && (one.thread ?? '') === at.thread,
+        )
+        .map((one) => one.text)
+    },
     refuseNext: (word) => fake.refuseNext(word),
     close: async () => {
       await fake.stop()

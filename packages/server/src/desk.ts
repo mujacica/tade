@@ -17,6 +17,7 @@ import type { PlaceSource } from '@tade/web/places'
 import { saidWordsIn } from '@tade/web/said-find'
 import { ALGORITHMS, type Credential, userIdOf, verifyMade, verifyProved } from '@tade/web/webauthn'
 import type { Audited, AuditKind } from './audit.ts'
+import type { Connect } from './connect.ts'
 import { couldRead, type GrantsRouteContext, grantsRead, grantsWrite } from './desk-grants.ts'
 import {
   type Answered,
@@ -164,6 +165,8 @@ const DESK_MODULES = new Set([
   'shares-view.js',
   'setup-view.js',
   'sign-in-view.js',
+  // An account's link button (`/link#t=…`), read only on that page.
+  'link-account.js',
 ])
 
 /**
@@ -463,6 +466,12 @@ export interface DeskOptions {
   environment?: (project: string) => Promise<EnvironmentState>
   /** A project's failed environment built again now, as `by` (`Environments.again`), Boxes & nodes' Build again. None, and none is kept. */
   rebuild?: (project: string, by: string) => Promise<void>
+  /**
+   * Signing in to a service just in time (`connect.ts`): the link page's button read, the
+   * person sent to the provider, and the provider's return. None, and the page says the
+   * server signs nobody in that way.
+   */
+  connect?: Pick<Connect, 'about' | 'begin' | 'confirm' | 'back'>
   /** Told of what happened, for the journal. */
   noted?: (what: {
     type: 'web_paired' | 'web_denied' | 'web_proved'
@@ -691,6 +700,11 @@ export class Desk {
       if (path.startsWith(`${MCP_CALLBACK}/`)) {
         return routeMcpCallback(req, res, url, { home: this.opts.home })
       }
+      // A link button's page asks what it is about (`connect.ts`): nothing secret, nothing spent.
+      if (path === '/v1/link') return this.linkAbout(res, url.searchParams.get('t'))
+      // Where a service sends the browser back from signing in just in time.
+      const back = /^\/link\/([a-z][a-z0-9-]{0,39})\/back$/.exec(path)
+      if (back) return this.linkBack(res, back[1] as string, url)
       if (path === '/v1/devices') return this.devices(req, res)
       if (path === '/v1/settings' && url.searchParams.has('history'))
         return this.settingHistory(req, res, url.searchParams.get('history') ?? '')
@@ -724,6 +738,21 @@ export class Desk {
     }
     if (method !== 'POST') return false
     const link = this.opts.link()
+
+    if (path === '/v1/link/begin' || path === '/v1/link/confirm') {
+      const user = this.signedIn(req)
+      if (user === null) return deny(res, 401, 'not signed in')
+      const connect = this.opts.connect
+      if (!connect) return deny(res, 409, 'this server signs nobody in to a service that way')
+      const body = await bodyOf(req)
+      try {
+        if (path === '/v1/link/begin') send(res, 200, { go: await connect.begin(body?.t, user) })
+        else send(res, 201, { linked: await connect.confirm(body?.t, user) })
+      } catch (cause) {
+        return deny(res, 409, cause instanceof Error ? cause.message : String(cause))
+      }
+      return true
+    }
 
     if (path === '/v1/proposals/answer') {
       const user = this.signedIn(req)
@@ -903,6 +932,45 @@ export class Desk {
       return true
     }
     return false
+  }
+
+  /** What a link button is about, for its page; 404 for one that ran out, was used or never was. */
+  private async linkAbout(res: ServerResponse, secret: string | null): Promise<true> {
+    const about = (await this.opts.connect?.about(secret)) ?? null
+    if (about === null) return deny(res, 404, 'this button has run out or was used')
+    send(res, 200, about)
+    return true
+  }
+
+  /**
+   * A service sent the browser back from a sign-in: finished, and the browser led to the link
+   * page to say how it went — `#done=` what was linked, `#t=` the button again where the service
+   * would not confirm it (it links on the passkey then), `#failed=` why nothing was. No session
+   * travels on a redirect: the state the service carries back says whose sign-in it was.
+   */
+  private async linkBack(res: ServerResponse, provider: string, url: URL): Promise<true> {
+    const connect = this.opts.connect
+    let to: string
+    try {
+      if (!connect) throw new Error('this server signs nobody in to a service that way')
+      const came = await connect.back(provider, {
+        code: url.searchParams.get('code'),
+        state: url.searchParams.get('state'),
+        error: url.searchParams.get('error'),
+      })
+      if ('again' in came) to = `${came.again}&why=${encodeURIComponent(came.why)}`
+      else
+        to = `/link#done=${encodeURIComponent(came.label)}${came.confirmed ? '' : '&unconfirmed=1'}${came.already ? '&already=1' : ''}`
+    } catch (cause) {
+      to = `/link#failed=${encodeURIComponent(cause instanceof Error ? cause.message : String(cause))}`
+    }
+    res.writeHead(302, {
+      location: to,
+      'cache-control': 'no-store',
+      'referrer-policy': 'no-referrer',
+    })
+    res.end()
+    return true
   }
 
   /**

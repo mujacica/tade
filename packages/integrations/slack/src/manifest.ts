@@ -48,6 +48,13 @@ export const BOT_EVENTS = [
   'channel_unshared',
 ] as const
 
+/**
+ * Sign in with Slack's user scopes (OpenID Connect): what the link page proves a Slack account
+ * is the person's with (`/hooks/slack/openid`, the server's `link-slack.ts`). Asked in their own
+ * flow, never beside the bot's: Slack refuses the two mixed.
+ */
+export const OPENID_SCOPES = ['openid', 'email', 'profile'] as const
+
 /** The bot scopes, each for what it is used for. */
 export const BOT_SCOPES = [
   'assistant:write', // an agent app: agents.sessions.*
@@ -104,8 +111,16 @@ export function slackManifest(opts: ManifestOptions): Record<string, unknown> {
     // Where Slack sends the browser back after Allow (`/hooks/slack/oauth`), so
     // the server keeps the bot token itself and links whoever allowed it.
     oauth_config: {
-      ...(http ? { redirect_urls: [`${opts.origin}/hooks/slack/oauth`] } : {}),
-      scopes: { bot: [...BOT_SCOPES] },
+      // And where Sign in with Slack sends it back (`/link/slack/back`), for the link page.
+      ...(opts.origin
+        ? {
+            redirect_urls: [
+              ...(http ? [`${opts.origin}/hooks/slack/oauth`] : []),
+              `${opts.origin}/link/slack/back`,
+            ],
+          }
+        : {}),
+      scopes: { bot: [...BOT_SCOPES], user: [...OPENID_SCOPES] },
     },
     settings: {
       event_subscriptions: { ...at('/hooks/slack'), bot_events: [...BOT_EVENTS] },

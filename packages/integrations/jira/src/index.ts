@@ -11,7 +11,7 @@ import type {
   Receipt,
   Said,
 } from '@tade/integrations-core'
-import { sameConversation } from '@tade/integrations-core'
+import { IntegrationRefused, sameConversation } from '@tade/integrations-core'
 import { buttonsOf, documentOf } from './adf.ts'
 import { JiraApi, type JiraApiOptions, type Json, NotFound, obj } from './api.ts'
 import { assignedEnvelope, commentEnvelope, deliveryEnvelope, type Here } from './events.ts'
@@ -133,6 +133,7 @@ export class JiraIntegration implements Integration {
       commands: false,
       reread: true,
       tell: false,
+      privately: false,
       lookup: false,
       marks: false,
       presses: 'with-messages',
@@ -148,6 +149,8 @@ export class JiraIntegration implements Integration {
         idle: 'Jira draws how an issue’s work stands by its status, which Tade moves to in progress when it picks the work up and leaves to people after that',
         commands:
           'Jira has no commands an app can take: everything said to Tade there is a comment, a mention or an assignment',
+        privately:
+          'a Jira comment is read by everybody who can see its issue: a sign-in button goes to the desk instead',
         tell: 'Jira has no place for one person alone: a comment is on an issue, where everybody who can see the issue reads it',
         lookup:
           'finding a Jira account by its address is not built: the account Tade comments as is the one connected',
@@ -227,6 +230,8 @@ export class JiraIntegration implements Integration {
   }
 
   say(at: ConversationRef, said: Said, key: string): Promise<Receipt> {
+    if (said.only !== undefined)
+      return Promise.reject(new IntegrationRefused('jira', 'say', 'not_private'))
     return this.once(key, async () => {
       await this.self()
       const { links, options } = buttonsOf(said.buttons)

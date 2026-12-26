@@ -86,6 +86,11 @@ export interface FarEnd {
    * with a `url`), where it keeps them apart from messages.
    */
   links?(at: ConversationRef): Promise<readonly { label: string; url: string }[]>
+  /**
+   * What one person alone was shown in a conversation (`Said.only`), oldest first, by its
+   * text; a far end whose integration has no `privately` leaves this out.
+   */
+  shownTo?(at: ConversationRef, person: string): Promise<string[]>
   /** The next thing Tade says is refused with this word. */
   refuseNext(word: string): void
   close(): Promise<void>
@@ -147,6 +152,7 @@ export function testIntegration(name: string, make: () => Promise<FarEnd>): void
         commands: caps.commands,
         reread: caps.reread,
         tell: caps.tell,
+        privately: caps.privately,
         edit: caps.edit,
         idle: caps.idle,
         tickets: caps.tickets,
@@ -383,6 +389,30 @@ export function testIntegration(name: string, make: () => Promise<FarEnd>): void
         'tell-1-edit',
       )
       expect(await far.shown(told.at)).toHaveLength(1)
+    })
+
+    it('shows something to one person alone in a conversation, never to everybody in it', async () => {
+      const { far, heard } = await begin()
+      const { at } = await conversation(far, heard)
+      const said = {
+        text: 'Link your account to go on.',
+        buttons: [
+          { action: 'link', label: 'Link', value: 'link', url: 'https://tade.example/link#t=x' },
+        ],
+        only: far.person,
+      }
+      if (!far.integration.capabilities.privately) {
+        expect(far.integration.capabilities.why.privately).toMatch(/\S/)
+        await expect(far.integration.say(at, said, 'only-0')).rejects.toThrow()
+        expect(await far.shown(at)).toEqual([])
+        return
+      }
+      const receipt = await far.integration.say(at, said, 'only-1')
+      expect(await far.integration.say(at, said, 'only-1')).toEqual(receipt)
+      // Nothing everybody in the conversation sees, and only its person was shown it.
+      expect(await far.shown(at)).toEqual([])
+      expect(await far.shownTo?.(at, far.person)).toEqual(['Link your account to go on.'])
+      expect(await far.shownTo?.(at, far.stranger)).toEqual([])
     })
 
     it('throws a refusal in the platform’s own word, whatever the word is', async () => {

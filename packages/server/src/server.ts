@@ -11,6 +11,7 @@ import type { EventType, TadeEvent } from '@tade/core/events'
 import { HOOK_SOURCES, type HookSource } from '@tade/core/hooks'
 import { OwnLabels } from '@tade/core/machine-labels'
 import { refusalOf } from '@tade/core/refused'
+import { findSecret } from '@tade/core/secrets'
 import { SLACK_TOKENS } from '@tade/core/slack-tokens'
 import { capOf } from '@tade/core/stuck'
 import {
@@ -50,6 +51,7 @@ import { parseDocument } from 'yaml'
 import { ServerActs, type Standing, signInDoor } from './acting.ts'
 import { API_PREFIX, Api, type HeldTasks } from './api.ts'
 import { AUDIT_KINDS, AUDITED, type Audited, type AuditKind, audited } from './audit.ts'
+import { Connect } from './connect.ts'
 import { CONVERSATION_TYPES, Conversations } from './conversations.ts'
 import { Desk } from './desk.ts'
 import type { HeldInbox } from './desk-intake.ts'
@@ -78,7 +80,9 @@ import {
 import { Hub } from './hub.ts'
 import { Lending, type NodeAsk } from './lending.ts'
 import { LentTools } from './lent-tools.ts'
+import './link-slack.ts'
 import { type Lanes, ServerBackend } from './link.ts'
+import { type LinkProvider, providersFor } from './link-providers.ts'
 import { Looks } from './looks.ts'
 import { Nodes } from './nodes.ts'
 import { ServerNotes } from './notes.ts'
@@ -288,6 +292,11 @@ export interface ServerOptions {
   clock?: () => number
   version?: string
   /**
+   * The services a person signs in to just in time (`connect.ts`): providers to use in place
+   * of the registry's own, by name — a test's, against a fake — and how they fetch.
+   */
+  links?: { providers?: readonly LinkProvider[]; fetch?: typeof fetch }
+  /**
    * Where what could not even be written down is said: the journal refusing a
    * warning about the journal. Standard error unless said, which is the log
    * `tade server run` writes and systemd keeps.
@@ -489,6 +498,8 @@ export class Server {
    * over the integrations handed to it (`surfaces.add`, design §8.1).
    */
   readonly surfaces: Surfaces
+  /** Signing people in to a service just in time, with a button, then carrying on (`connect.ts`). */
+  readonly connect: Connect
   /**
    * Its projects' environments (design §14.2): blueprints proposed and
    * applied, built on a node, named in every box start that can use one.
@@ -581,6 +592,7 @@ export class Server {
     trouble: (message: string) => void
     report: Reporter
     selfUpdate?: Partial<SelfUpdateOptions>
+    links?: ServerOptions['links']
   }) {
     this.home = parts.home
     this.identityNow = parts.identity
@@ -654,7 +666,32 @@ export class Server {
           })
         ).reverse(),
     })
+    // Asking for a sign-in just in time (`connect.ts`): the providers made from what the config
+    // keeps now, read when a button is minted or pressed, never held from a start.
+    const links = parts.links
+    this.connect = new Connect({
+      providers: () =>
+        providersFor(
+          {
+            origin: () => this.link?.originNow ?? null,
+            secret: (path) => this.secretAt(path),
+            fetch: links?.fetch ?? fetch,
+          },
+          links?.providers ?? [],
+        ),
+      origin: () => this.link?.originNow ?? null,
+      people: () => this.people,
+      active: (user) => this.team.user(user) !== null,
+      mode: () => this.identityNow.mode,
+      link: (user, identity, by, how) => this.team.link(user, identity, by, how),
+      trouble: parts.trouble,
+    })
+    this.connect.resumers.set('message', async (resume, user) => {
+      if (resume.kind === 'message') await this.surfaces.linked(resume.id, user)
+    })
     this.surfaces = new Surfaces({
+      // A first speaker nobody linked is offered a private Link-your-account button (`connect.ts`).
+      linkButton: (provider, whose, resume) => this.connect.button(provider, whose, resume),
       append: (input) => this.append(input),
       subscribe: (listener, types) => this.journal.subscribe(listener, { types: [...types] }),
       conversations: this.conversations,
@@ -1057,6 +1094,28 @@ export class Server {
    * server with no config serves no previews and keeps the default login; one
    * it cannot read is said.
    */
+  /**
+   * A credential the config keeps at a setting path, the environment first (`findSecret`), or
+   * null: what a sign-in provider reads its client id and secret by, at the moment it asks.
+   */
+  private async secretAt(path: string): Promise<string | null> {
+    const loaded = await loadConfig(join(this.home, 'config.yaml'))
+    if (!loaded.ok) return null
+    const parts = path.split('.')
+    const key = parts.pop() as string
+    let settings: unknown = loaded.config
+    for (const part of parts) settings = (settings as Record<string, unknown> | undefined)?.[part]
+    const variables = Object.values(SLACK_TOKENS).find((one) => one.key === key)?.env ?? []
+    const found = findSecret({
+      settings: settings as Record<string, unknown> | undefined,
+      key,
+      env: process.env,
+      variables: [...variables],
+    })
+    const value = found?.value.trim() ?? ''
+    return value === '' ? null : value
+  }
+
   private configNow(): { previews: string; passkeyHours: number } {
     const path = join(this.home, 'config.yaml')
     let mtime: number
@@ -1176,6 +1235,7 @@ export class Server {
         trouble,
         report: opts.report ?? noReporter(),
         ...(opts.selfUpdate ? { selfUpdate: opts.selfUpdate } : {}),
+        ...(opts.links ? { links: opts.links } : {}),
       })
       for (const message of said)
         await journal.append({ type: 'warning', actor: 'system', detail: { message } })
@@ -1758,6 +1818,8 @@ export class Server {
       },
       environment: (project) => this.environments.stateOf(project),
       rebuild: (project, by) => this.environments.again(project, by),
+      // The link page's button, the sign-in it starts and the service's return (`connect.ts`).
+      connect: this.connect,
       noted: (what) => note(what.type, what.detail),
     })
     this.desk = desk

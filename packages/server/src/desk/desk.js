@@ -13,7 +13,8 @@
 // for one more press in the `confirm` sheet instead.
 //
 // Three pages: `/setup#k=…` makes the owner's passkey (wizard step 1),
-// `/link#CODE` approves a device's code, and everything else is the desk —
+// `/link#CODE` approves a device's code (`/link#t=…` is an account's link button,
+// `link-account.js`), and everything else is the desk —
 // `/desk/tasks/<project>/<task>` (what a boxed commit's `Tade-Session:` names)
 // the desk opened on that task's agent.
 
@@ -1503,6 +1504,11 @@ if (page === '/setup/github/made' || page === '/setup/github/installed') void gi
 else if (page === '/hooks/slack/oauth') void slackBack()
 else if (page === '/hooks/openrouter/oauth') void openrouterBack()
 else if (page === '/setup') void setupPage()
+else if (page === '/link' && /^#(t|done|failed)=/.test(location.hash))
+  // An account's link button (`link-account.js`), read only on that page: `#t=`, not a device code.
+  void import('/desk/link-account.js').then(({ accountLinkPage }) =>
+    accountLinkPage({ h, show, post, held, sessionOf, signIn: signInPage }),
+  )
 else if (page === '/link') void linkPage()
 else if (page === '/join') {
   // Taking an invitation up, handed the desk's own ways to post, sign in and confirm.

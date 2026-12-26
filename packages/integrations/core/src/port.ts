@@ -149,6 +149,15 @@ export interface Said {
    * rest show the text.
    */
   mention?: string
+  /**
+   * Shown to this one person alone, by their platform id (`ExternalAuthor.id`),
+   * in the conversation `at` names: a sign-in button only its person may press
+   * (Slack's ephemeral message). Never said to everybody there instead: a
+   * platform that cannot (`capabilities.privately`) throws, and the caller
+   * tells them alone (`tell`) or not at all. Not kept as the conversation's,
+   * so it is never edited in place (`replaces` is ignored beside it).
+   */
+  only?: string
 }
 
 /** A question Tade puts on a platform, answered by a press or by a reply in its thread. */
@@ -267,6 +276,12 @@ export interface IntegrationCapabilities {
    * connected it is found there, by the address the server has for them.
    */
   lookup: boolean
+  /**
+   * It can show something in a conversation to one person alone (`Said.only`:
+   * Slack's ephemeral message), falling back to that person's own DM where the
+   * place will not take it. Without it, a `say` with `only` throws.
+   */
+  privately: boolean
   /** It can mark a person's own message as the work goes (`mark`: Slack's reactions). */
   marks: boolean
   /**

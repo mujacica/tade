@@ -129,6 +129,9 @@ export const SHARED_FOR_MS = 60_000
 /** The events that say a channel was shared with another organisation, or stopped being. */
 const SHARING = new Set(['channel_shared', 'channel_unshared'])
 
+/** Slack's words for a private message the place would not take: it goes to their DM instead. */
+const NOT_THERE = new Set(['channel_not_found', 'not_in_channel', 'user_not_in_channel'])
+
 /** Slack's words for a reaction already on, already off, or on a message gone: nothing to do. */
 const DONE_ALREADY = new Set(['already_reacted', 'no_reaction', 'message_not_found'])
 
@@ -189,6 +192,7 @@ export class SlackIntegration implements Integration {
       commands: true,
       reread: true,
       tell: true,
+      privately: true,
       lookup: true,
       marks: true,
       // Over HTTP a press goes to the Interactivity URL, which is set apart from
@@ -406,6 +410,7 @@ export class SlackIntegration implements Integration {
   say(at: ConversationRef, said: Said, key: string): Promise<Receipt> {
     const before = this.keys.get(key)
     if (before) return before
+    if (said.only !== undefined) return this.privately(at, { ...said, only: said.only }, key)
     // Somebody to tell (`Said.mention`) is named first, as Slack mentions them: `<@U…>`.
     const named = said.mention?.slice(said.mention.indexOf(':') + 1).match(/^[A-Z0-9]+$/i)?.[0]
     const text = `${named ? `<@${named}> ` : ''}${slackText(said.text)}`
@@ -427,6 +432,45 @@ export class SlackIntegration implements Integration {
         throw cause
       },
     )
+    this.keys.set(key, made)
+    return made
+  }
+
+  /**
+   * Shown to one person alone in a conversation (`chat.postEphemeral`, `chat:write`): only
+   * they see it, until they leave the conversation, and it is never kept as Slack's, so it
+   * is not edited. Where Slack will not post it there — the app is not in the channel, or
+   * the person is not (`channel_not_found`, `not_in_channel`, `user_not_in_channel`) — it
+   * goes to their DM with the app instead (`tell`), as Junior's `deliverPrivateMessage`
+   * does at getsentry/junior@f6836eb.
+   */
+  private privately(
+    at: ConversationRef,
+    said: Said & { only: string },
+    key: string,
+  ): Promise<Receipt> {
+    const user = said.only.slice(said.only.indexOf(':') + 1)
+    const text = slackText(said.text)
+    const made = (async (): Promise<Receipt> => {
+      try {
+        const body = await this.api.call('chat.postEphemeral', this.opts.bot, {
+          channel: at.place,
+          user,
+          ...(at.thread === '' ? {} : { thread_ts: at.thread }),
+          text: topText(text),
+          blocks: blocksOf(text, said.buttons) ?? [],
+        })
+        return { at, external: String(body.message_ts ?? ''), key }
+      } catch (cause) {
+        if (!(cause instanceof IntegrationRefused) || !NOT_THERE.has(cause.said)) throw cause
+        this.keys.delete(key)
+        const { only: _only, ...rest } = said
+        return this.tell(said.only, rest, key)
+      }
+    })().catch((cause: unknown) => {
+      if (this.keys.get(key) === made) this.keys.delete(key)
+      throw cause
+    })
     this.keys.set(key, made)
     return made
   }

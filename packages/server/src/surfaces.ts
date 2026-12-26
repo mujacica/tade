@@ -382,6 +382,22 @@ export interface SurfacesOptions {
     apply(project: string, id: string, was: string, by: string, surface: string): Promise<unknown>
     dismiss(project: string, id: string, by: string): Promise<unknown>
   }
+  /**
+   * The link page's address for a private Link-your-account button (`Connect.button`), for
+   * somebody nobody here is linked to, carrying their held message on once they link
+   * (`Surfaces.linked`): null where none can be made — no address, or no provider by the
+   * platform's name — and nobody is offered one, as before there were buttons.
+   */
+  linkButton?(
+    provider: string,
+    whose: { identity: string; name: string | null; workspace: string | null },
+    resume: { kind: 'message'; id: string },
+  ): string | null
+  /**
+   * How long a first speaker's held message waits for them to press it before the owner is
+   * asked instead (`LINK_FALLBACK_MS`): in case the card was missed.
+   */
+  linkFallbackMs?: number
   trouble(message: string): void
   clock?: () => number
   /** How a try again is waited, for a test that counts rather than sleeps; it ends early on `signal`. */
@@ -475,6 +491,25 @@ export class Surfaces {
    * proposal taken on): only what it writes for them goes there (`forThread`).
    */
   private readonly behalf = new Map<string, string>()
+  /**
+   * Messages held for their author to link their account (a Link-your-account card out), by
+   * the platform's id for the message: answered as theirs once they link (`linked`), or put
+   * to the owner as before once `linkFallbackMs` passes with nobody pressing.
+   */
+  private readonly heldForLink = new Map<
+    string,
+    {
+      integration: Integration
+      envelope: Extract<Envelope, { kind: 'message' }>
+      mode: Mode
+      timer: ReturnType<typeof setTimeout>
+      /** The quiet line said for everybody, edited once they link. */
+      waiting: Receipt | null
+      first: string | null
+    }
+  >()
+  /** Identities with a card out, by the message it holds: what they say meanwhile waits behind it. */
+  private readonly linkOut = new Map<string, string>()
   /** Whose-account questions put to the owner, by the identity they ask about: asked once each. */
   private readonly identityAsked = new Map<string, string>()
   /**
@@ -950,6 +985,8 @@ export class Surfaces {
 
   async close(): Promise<void> {
     this.closing.abort()
+    for (const one of this.heldForLink.values()) clearTimeout(one.timer)
+    this.heldForLink.clear()
     if (this.quiet) clearInterval(this.quiet)
     this.quiet = null
     this.unsubscribe?.()
@@ -1482,10 +1519,181 @@ export class Surfaces {
     envelope: Extract<Envelope, { kind: 'message' }>,
     mode: Mode,
   ): Promise<void> {
+    if (await this.offerLinkCard(integration, envelope, mode)) return
+    return this.unlinkedAsBefore(integration, envelope, mode)
+  }
+
+  /** Somebody nobody linked, with no card out for them: the owner asked, a proposal, or how to link. */
+  private async unlinkedAsBefore(
+    integration: Integration,
+    envelope: Extract<Envelope, { kind: 'message' }>,
+    mode: Mode,
+  ): Promise<void> {
     if (await this.mayBeTheOwner(integration, envelope)) return
     if (mode === 'personal') return this.propose(integration, envelope)
     this.tellHowToLink(integration, envelope)
     if (mode === 'team') void this.offerByEmail(integration, envelope)
+  }
+
+  /**
+   * The first time somebody nobody here is linked to speaks to Tade (account-linking design
+   * §4.1): their message held and marked, a private Link-your-account card shown to them alone
+   * (`Said.only`; their DM where the platform has nothing private, `tell`), and one quiet line
+   * for everybody else, who cannot see the card. Their link answers the message as theirs
+   * (`linked`); with nobody pressing for `linkFallbackMs`, it is put to the owner as before.
+   * In personal mode only where nobody in their workspace is linked yet, since then they may be
+   * the owner: anybody else's request is a proposal, as it was. False where no card was shown,
+   * and the caller goes on as before there were cards.
+   */
+  private async offerLinkCard(
+    integration: Integration,
+    envelope: Extract<Envelope, { kind: 'message' }>,
+    mode: Mode,
+  ): Promise<boolean> {
+    const identity = `${integration.name}:${envelope.author.id}`
+    const out = this.linkOut.get(identity)
+    if (out !== undefined && this.heldForLink.has(out)) {
+      // A card is out: what they say meanwhile waits behind it, marked.
+      this.setMark(envelope.at, envelope.external, 'needs_you')
+      return true
+    }
+    if (!this.opts.linkButton || this.notTheirs.has(identity)) return false
+    if (mode === 'personal' && this.anybodyLinkedIn(integration.name, envelope.author.id))
+      return false
+    if (!integration.capabilities.privately && !integration.capabilities.tell) return false
+    let person: Awaited<ReturnType<Integration['who']>>
+    try {
+      person = await integration.who(envelope.author.id)
+    } catch (cause) {
+      this.warn(
+        `who ${envelope.author.id} is on ${integration.name} could not be asked, so they were not offered a link button: ${words(cause)}`,
+      )
+      return false
+    }
+    if (person === null || person.outside) return false
+    const url = this.opts.linkButton(
+      integration.name,
+      { identity, name: person.name, workspace: person.workspace ?? null },
+      { kind: 'message', id: envelope.id },
+    )
+    if (url === null) return false
+    const platform = PLATFORM_SAID[integration.name] ?? integration.name
+    const card = {
+      text: [
+        `*Link your ${platform} account to Tade.* I only work for people on this Tade Server, so I need to know who you are first. This links only your account.`,
+        'What you asked will be answered as soon as you have.',
+      ].join('\n'),
+      buttons: [
+        {
+          action: 'link',
+          label: 'Link your account',
+          value: 'link',
+          url,
+          style: 'primary' as const,
+        },
+      ],
+    }
+    try {
+      if (integration.capabilities.privately)
+        await integration.say(
+          envelope.at,
+          { ...card, only: envelope.author.id },
+          `linkcard:${envelope.id}`,
+        )
+      else await integration.tell(envelope.author.id, card, `linkcard:${envelope.id}`)
+    } catch (cause) {
+      this.warn(
+        `a Link-your-account button could not be shown on ${integration.name}, so the owner is asked about them instead: ${words(cause)}`,
+      )
+      return false
+    }
+    const first = person.name?.split(/\s+/)[0] ?? null
+    const timer = setTimeout(
+      () => void this.linkLapsed(envelope.id),
+      this.opts.linkFallbackMs ?? LINK_FALLBACK_MS,
+    )
+    timer.unref?.()
+    this.heldForLink.set(envelope.id, { integration, envelope, mode, timer, waiting: null, first })
+    this.linkOut.set(identity, envelope.id)
+    this.talking.add(surfaceOf(envelope.at))
+    this.setMark(envelope.at, envelope.external, 'needs_you')
+    void this.queue(envelope.at, 'that it waits for them to link their account', async () => {
+      const waiting = await this.say(
+        envelope.at,
+        `linkwait:${envelope.id}`,
+        {
+          text: `Waiting for ${first ?? 'them'} to link their account to this Tade Server before I answer.`,
+        },
+        { user: this.ownerOf() },
+      )
+      const held = this.heldForLink.get(envelope.id)
+      if (held) held.waiting = waiting
+    })
+    return true
+  }
+
+  /**
+   * Nobody pressed a Link-your-account card in time: the owner is asked about them as before
+   * (`mayBeTheOwner`), or their request proposed, or they are told how to link. The card stays
+   * good until it runs out, and a link after this answers them as well.
+   */
+  private async linkLapsed(id: string): Promise<void> {
+    const held = this.heldForLink.get(id)
+    if (!held) return
+    this.heldForLink.delete(id)
+    const identity = `${held.integration.name}:${held.envelope.author.id}`
+    if (this.linkOut.get(identity) === id) this.linkOut.delete(identity)
+    const mode = this.opts.mode?.() ?? 'personal'
+    if (whoIs(this.opts.people(), held.integration.name, held.envelope.author.id, mode) !== null)
+      return
+    await this.unlinkedAsBefore(held.integration, held.envelope, mode)
+  }
+
+  /**
+   * Somebody pressed their Link-your-account card and linked (`Connect`): what they asked while
+   * it was held is answered as theirs, as if they had been linked when they said it, and the
+   * quiet line says so. A question about them already in the owner's Inbox is closed as yes.
+   */
+  async linked(id: string, user: string): Promise<void> {
+    const held = this.heldForLink.get(id)
+    const proposal = this.proposals.get(id)
+    let integration: Integration | undefined
+    let envelope: Extract<Envelope, { kind: 'message' }> | null = null
+    if (held) {
+      clearTimeout(held.timer)
+      this.heldForLink.delete(id)
+      integration = held.integration
+      envelope = held.envelope
+    } else if (proposal && !proposal.decided && proposal.kind === 'identity' && proposal.envelope) {
+      integration = this.integrations.get(proposal.at.integration)
+      envelope = proposal.envelope
+    }
+    if (!integration || envelope === null) return
+    const identity = `${integration.name}:${envelope.author.id}`
+    if (this.linkOut.get(identity) === id) this.linkOut.delete(identity)
+    this.identityAsked.delete(identity)
+    if (proposal && !proposal.decided) {
+      proposal.decided = true
+      await this.answeredOnDesk(proposal, id, 'yes')
+      this.proposals.delete(id)
+    }
+    const waiting = held?.waiting ?? null
+    if (waiting)
+      void this.queue(waiting.at, 'that they are linked', () =>
+        this.say(
+          waiting.at,
+          `linkwait:${id}:linked`,
+          {
+            text: `${held?.first ? `Thanks, ${held.first} — ` : ''}your account is linked to this Tade Server now. On it.`,
+            replaces: waiting,
+          },
+          { user },
+        ),
+      )
+    const text = envelope.about
+      ? [envelope.text, envelope.about].filter((one) => one.trim() !== '').join('\n\n')
+      : envelope.text
+    this.turn(user, integration, envelope, text, `${integration.name}:${envelope.id}`)
   }
 
   /** The workspace part of a platform's id for somebody (`T0123` of `T0123:U0456`), or '' for none. */
@@ -3010,6 +3218,12 @@ function sharedUnknown(integration: Integration, cause: unknown): string {
 
 /** What a proposal's own key, and its answers' keys, begin with. */
 const PROPOSED = 'propose:'
+
+/**
+ * How long a first speaker's held message waits on their Link-your-account card before the
+ * owner is asked instead: what design §4.1.5 calls the fallback for an owner who missed it.
+ */
+export const LINK_FALLBACK_MS = 10 * 60_000
 
 /** A whose-account question's options in the Inbox: yes first, as the desk draws them. */
 const INBOX_ANSWERS = ['Yes, it’s me', 'Not me'] as const

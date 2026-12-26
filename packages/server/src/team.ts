@@ -140,12 +140,18 @@ export class Team {
     return this.serial(() => this.enableNow(by, user))
   }
 
+  /**
+   * `how` is said on the journal's line (`detail.how`): `button` for one proved both ends on the
+   * link page, `button-unconfirmed` where the platform's end was the person's word alone, or the
+   * service's name for a sign-in to it (`github`, `linear`).
+   */
   link(
     user: string,
     identity: string,
     actor: 'system' | string = 'system',
+    how?: string,
   ): Promise<{ already: boolean }> {
-    return this.serial(() => this.linkNow(user, identity, actor))
+    return this.serial(() => this.linkNow(user, identity, actor, how))
   }
 
   unlink(by: string, user: string, identity: string): Promise<void> {
@@ -363,6 +369,7 @@ export class Team {
     user: string,
     identity: string,
     actor: 'system' | string = 'system',
+    how?: string,
   ): Promise<{ already: boolean }> {
     const linked = await linkIdentity(this.opts.home, this.opts.people(), user, identity)
     this.opts.setPeople(linked.people)
@@ -372,7 +379,11 @@ export class Team {
         type: 'identity_linked',
         actor,
         for: user,
-        detail: { integration: identity.slice(0, colon), external: identity.slice(colon + 1) },
+        detail: {
+          integration: identity.slice(0, colon),
+          external: identity.slice(colon + 1),
+          ...(how ? { how } : {}),
+        },
       })
       for (const [who, offers] of this.offered)
         this.offered.set(
@@ -411,7 +422,7 @@ export class Team {
     const user = this.codes.take(code, this.clock())
     if (user === null || this.user(user) === null)
       throw new Error('that link code has lapsed, was used, or was never given here')
-    const linked = await this.linkNow(user, identity, user)
+    const linked = await this.linkNow(user, identity, user, 'code')
     return linked.already
       ? 'This account was linked to you already.'
       : 'This account is linked to you on this Tade Server now: what you say here is yours.'

@@ -12,6 +12,7 @@ import type {
   Receipt,
   Said,
 } from '@tade/integrations-core'
+import { IntegrationRefused } from '@tade/integrations-core'
 import { LinearApi, type LinearApiOptions, type LinearAuth } from './api.ts'
 import { sessionEnvelope } from './events.ts'
 
@@ -163,6 +164,7 @@ export class LinearIntegration implements Integration {
       commands: false,
       reread: false,
       tell: false,
+      privately: false,
       lookup: false,
       marks: false,
       presses: 'with-messages',
@@ -179,6 +181,8 @@ export class LinearIntegration implements Integration {
       // A plan or a link (`agentSessionUpdate`) is not an activity, so it does not count.
       staleAfter: 30 * 60_000,
       why: {
+        privately:
+          'Linear shows everything said in an agent session to everybody who can see its issue: a sign-in button goes to the desk instead',
         edit: 'Linear’s agent activities cannot be changed once said: a task’s plan is the session’s own plan, and its links the session’s links',
         idle: 'Linear works out how a session stands from what was last said in it — a question is waiting, an answer is done — and has no state of its own to set',
         identity:
@@ -305,6 +309,8 @@ export class LinearIntegration implements Integration {
   mayHaveSaid(): void {}
 
   say(at: ConversationRef, said: Said, key: string): Promise<Receipt> {
+    if (said.only !== undefined)
+      return Promise.reject(new IntegrationRefused('linear', 'say', 'not_private'))
     return this.once(key, async () => {
       if (said.replaces) {
         // Nothing is said in its place: only what Linear draws of its own changes.

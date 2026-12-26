@@ -703,9 +703,14 @@ describe('the manifest', () => {
     expect(http).toMatchObject({
       // Back after Allow to the server, which keeps the bot token and links who allowed it.
       oauth_config: {
-        redirect_urls: ['https://tade.example/hooks/slack/oauth'],
+        // And back from Sign in with Slack to the link page, in a flow of its own.
+        redirect_urls: [
+          'https://tade.example/hooks/slack/oauth',
+          'https://tade.example/link/slack/back',
+        ],
         scopes: {
           bot: expect.arrayContaining(['users:read.email', 'reactions:write', 'im:write']),
+          user: ['openid', 'email', 'profile'],
         },
       },
       settings: {
