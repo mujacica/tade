@@ -63,6 +63,16 @@ export const LINK_PATH = '/v1/link'
  */
 export const LEAVE_PATH = '/v1/devices/leave'
 
+/**
+ * `POST`, with the device's own session as `Authorization: Bearer`: one act
+ * (`ActOnce`) without the socket, answered as `acted` is but for its id. For
+ * a notification's action, which a phone runs for a few seconds in the
+ * background: it mints a session (`/v1/sessions`), sends this once, and is
+ * gone. The same verb, key and `was` a socket's `act` carries, so a repeat of
+ * its key is the first answer and a stale `was` is refused by its target.
+ */
+export const ACT_PATH = '/v1/act'
+
 /** Where a node joins with a one-time token (`JoinAsk`). */
 export const JOIN_PATH = '/v1/devices/join'
 
@@ -931,3 +941,18 @@ export const SessionAsk = z.strictObject({
 })
 export const Session = z.strictObject({ token: z.string().min(32).max(128), until: z.string() })
 export type Session = z.infer<typeof Session>
+
+/** `POST /v1/act`'s body: one of the away view's verbs, as a socket's `act` carries it. */
+export const ActOnce = z.strictObject({
+  verb: z.string().min(1).max(32),
+  body: z.unknown(),
+})
+export type ActOnce = z.infer<typeof ActOnce>
+
+/** What `POST /v1/act` answers: `acted`, without an id. */
+export const ActedOnce = z.strictObject({
+  outcome: z.strictObject({ did: z.boolean(), rev: z.string(), said: z.string() }).nullable(),
+  again: z.boolean(),
+  refused: z.string().min(1).max(300).nullable(),
+})
+export type ActedOnce = z.infer<typeof ActedOnce>

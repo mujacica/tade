@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import type { EventFilter, TadeEvent } from '@tade/core'
 import { type Item, MAX_FRAME, type StreamOf } from '@tade/protocol/frames'
 import { fitGlance, type Glance } from '@tade/protocol/glance'
+import { publicKeyOf } from '@tade/protocol/keys'
 import {
   type Asker,
   type BackendCapabilities,
@@ -47,11 +48,8 @@ import { glanceOf } from './away-glance.ts'
 //   device is enrolled as the person's own (`u_1`, one person per laptop).
 // - **A session is bound to its door** (`DoorAt.bound`): on this machine's own
 //   (`here`) nothing more is asked, as the guard says of every route; anywhere
-//   else it lasts only while the device's login does (`loginUntil`), and a
-//   device with no login there mints none (guard layer 8). Which login stands
-//   in for a passkey — a Face ID–locked device key — is the next task's
-//   (`tade/enclave-key-sessions`); until it lands, a `tade/1` device is this
-//   machine's door's alone, and says so when refused elsewhere.
+//   else the signature is the login (guard layer 8), and only a phone's
+//   Face ID–locked device key may sign one (`standsIn`, decided 26 Dec).
 //
 // **A `tade/1` device is a device of Away's** while it is linked
 // (`awayDevice`): the window's device list has it, so its words arm as a paired
@@ -95,6 +93,12 @@ export interface JournalDoor {
 
 export interface AwayLinkDeps {
   home: string
+  /**
+   * How long a login off this machine's door lasts (`Surface.passkeyMs`),
+   * read at every session: what a phone's enclave key signs in for, as a
+   * passkey's proof would. Nought is no login, and no session minted away.
+   */
+  passkeyMs: () => number
   /** The journal's epoch: this machine's, which a fold or a restore begins again (`machine-file.ts`). */
   epoch: () => string
   journal: JournalDoor
@@ -493,7 +497,7 @@ export class AwayLink {
       doorOf: (req) => {
         const at = (req as { linkAt?: LinkAt }).linkAt
         if (at === undefined) return { origin: 'http://127.0.0.1', bound: 'nowhere' }
-        return doorAt(at)
+        return doorAt(at, deps.passkeyMs(), clock)
       },
       // A guesser at the code is held to pairing's own allowance, per network;
       // a device polling with its unguessable secret never spends it.
@@ -532,6 +536,19 @@ export class AwayLink {
       take: (req, socket, head, door) => {
         ;(req as { linkAt?: LinkAt }).linkAt = door
         this.server.take(req, socket, head)
+      },
+      // A native client's session on Away's own routes (`bearerSession`):
+      // the protocol's, at the door it was minted at and nowhere else, and
+      // proved when it was minted — the signature its enclave key gave.
+      sessionOf: (token, door) => {
+        const held = this.server.sessionOf(token)
+        if (held === null || held.bound !== boundAt(door)) return null
+        const { user, id, kind, label } = held.device
+        return {
+          device: { ...awayDevice({ user, device: id, kind }), label },
+          proved: held.at,
+          until: held.until,
+        }
       },
     }
   }
@@ -584,17 +601,46 @@ export class AwayLink {
  * The door one request is at, as the protocol binds a session to it.
  *
  * **This machine's own door asks nothing more**, so a session minted there is
- * bound to it alone. Anywhere else a session needs a login this machine does
- * not ask yet: none is minted until one is built — the device is told its
- * login lapsed (`SESSION_REFUSED.login`) — rather than a key that signs
- * standing in for a passkey nobody decided it could.
+ * bound to it alone. **Anywhere else the signature is the login** (guard
+ * layer 8, decided 26 Dec: "a Face ID–locked device key may stand in for the
+ * passkey re-check"): a session minted there lasts `passkey_hours` from the
+ * signature that minted it, as a passkey's proof does, and only a key that
+ * may stand in signs one (`standsIn`) — every other device is told its login
+ * lapsed (`SESSION_REFUSED.login`), as one with no passkey is.
+ *
+ * What makes the signature a login is the phone's: its key is made in the
+ * Secure Enclave, released only by Face ID for each signature, and never
+ * leaves it. Nothing a request carries proves that, so what this machine holds
+ * to is the rest of it: **the key was bound at the Approve pressed at this
+ * machine** — the first pairing's proof, where the desk's passkey stands on a
+ * Server — and it is the only key that device ever signs with; none is added
+ * or swapped from away, and revoking the device ends its sessions and its key.
  */
-export function doorAt(at: LinkAt): DoorAt {
+export function doorAt(at: LinkAt, passkeyMs: number, clock: () => number): DoorAt {
   const here = thisMachine(at.origin)
+  if (here) return { origin: at.at, bound: boundAt(at), said: at }
   return {
     origin: at.at,
-    bound: here ? `here ${at.at}` : `away ${at.at}`,
-    ...(here ? {} : { loginUntil: () => 0 }),
+    bound: boundAt(at),
+    loginUntil: (device) => (passkeyMs > 0 && standsIn(device) ? clock() + passkeyMs : 0),
+    lasting: 'login',
     said: at,
   }
+}
+
+/** What a session minted at a door is bound to: one is welcomed only there (`DoorAt.bound`). */
+export function boundAt(at: LinkAt): string {
+  return `${thisMachine(at.origin) ? 'here' : 'away'} ${at.at}`
+}
+
+/**
+ * Whether a device's key may stand in for the passkey off this machine's
+ * door: **a phone's P-256 key**, which is what the Secure Enclave makes and
+ * Tade Mobile links with. A laptop's or a node's Ed25519 key lives in a file
+ * an agent can read, so its signature is no login; it is this machine's door's.
+ */
+export function standsIn(device: Pick<Device, 'kind' | 'key' | 'revoked'>): boolean {
+  if (device.revoked || device.kind !== 'phone') return false
+  const key = publicKeyOf(device.key)
+  return key.ok && key.key.asymmetricKeyType === 'ec'
 }

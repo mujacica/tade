@@ -9,6 +9,7 @@ import {
   SESSION_REFUSED,
 } from './client.ts'
 import {
+  ACT_PATH,
   BYE_CODE,
   type Capability,
   type ClientFrame,
@@ -929,6 +930,34 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(stale.outcome?.did).toBe(false)
       raw.send({ t: 'act', id: 'a4', verb: 'park', body: { ...body, key: key(), nonsense: 1 } })
       expect((await raw.next('acted', (frame) => frame.id === 'a4')).refused).toBeTruthy()
+    })
+
+    it('runs one act without the socket, for its session alone, once per key', async () => {
+      const device = await linkDevice(server)
+      const token = await sessionOf(server, device)
+      const { task, was } = await server.parkable()
+      const ask = { verb: 'park', body: { task, was, key: key(), rev: 0, parked: true } }
+      // No session, or one that is not, acts on nothing.
+      expect((await post(server.url, ACT_PATH, ask)).status).toBe(401)
+      const forged = { authorization: `Bearer ${'x'.repeat(43)}` }
+      expect((await post(server.url, ACT_PATH, ask, forged)).status).toBe(401)
+      const bearer = { authorization: `Bearer ${token}` }
+      expect((await post(server.url, ACT_PATH, { verb: 'park' }, bearer)).status).toBe(400)
+      const first = await post(server.url, ACT_PATH, ask, bearer)
+      expect(first.status).toBe(200)
+      if (first.json.outcome === null) {
+        // A server that does not act says why, as its welcome does.
+        expect(first.json.refused).toBeTruthy()
+        return
+      }
+      expect(first.json).toMatchObject({ again: false, refused: null, outcome: { did: true } })
+      // The same key again, as a notification's action retried: the first answer.
+      const again = await post(server.url, ACT_PATH, ask, bearer)
+      expect(again.json).toMatchObject({ again: true, outcome: first.json.outcome })
+      // A revoked device's session acts on nothing.
+      await server.revoke(device.id)
+      const ask2 = { ...ask, body: { ...ask.body, key: key(), parked: false } }
+      expect((await post(server.url, ACT_PATH, ask2, bearer)).status).toBe(401)
     })
 
     it('opens a terminal to watch, and types only into one it took', async () => {

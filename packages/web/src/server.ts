@@ -94,6 +94,7 @@ import {
   type WebServer,
 } from './serving.ts'
 import {
+  bearerIn,
   clearCookie,
   mayBeSession,
   renamed,
@@ -323,6 +324,7 @@ export function webServer(opts: ServerOptions): WebServer {
     asking: Asking,
     route: Route,
     listener: Listener,
+    authorization: string | null = null,
   ): Promise<{
     verdict: Verdict
     guarding: Guarding
@@ -344,13 +346,20 @@ export function webServer(opts: ServerOptions): WebServer {
     // A Tade Server's own device, by its tade/1 session in its cookie
     // (`linked-door.ts`): asked of the server's sessions at every request, so a
     // revoke or a lapse is seen on the next one.
-    const linkedToken = opts.linked === undefined ? null : linkedTokenIn(asking.cookie)
+    // **A native client's `Authorization: Bearer`** (`bearerIn`): the `tade/1`
+    // session its device key minted, at the door this request came in at
+    // (`linkDoor`), and never a cookie — a request that carries the header is
+    // read for no cookie at all, so the two can never be mixed in one.
+    const bearer = asking.bearer === true
+    const linkedToken = opts.linked === undefined || bearer ? null : linkedTokenIn(asking.cookie)
     const linkedHeld = linkedToken === null ? null : (opts.linked?.sessionOf(linkedToken) ?? null)
-    const linkedNow =
-      linkedToken === null || linkedHeld === null
+    const linkedNow = bearer
+      ? bearerNow(asking, listener, authorization)
+      : linkedToken === null || linkedHeld === null
         ? null
         : linkedAsAway(linkedToken, linkedHeld, asking.host ?? '', now())
     const needed =
+      !bearer &&
       linkedNow === null &&
       !(
         route.public === true ||
@@ -394,9 +403,11 @@ export function webServer(opts: ServerOptions): WebServer {
       session:
         host === null
           ? null
-          : (sessionOf(asking.cookie, devices.devices, asking.host ?? '', now()) ??
-            linkedNow?.session ??
-            null),
+          : bearer
+            ? (linkedNow?.session ?? null)
+            : (sessionOf(asking.cookie, devices.devices, asking.host ?? '', now()) ??
+              linkedNow?.session ??
+              null),
       now: now(),
       // What a press on this machine's own door carries in place of a session
       // (`connect-tickets.ts`): read for a press alone, and only where a token
@@ -416,6 +427,33 @@ export function webServer(opts: ServerOptions): WebServer {
         ? { ok: false, refusal: refuseUnread(), why: LIST_UNREAD }
         : guarded
     return { verdict, guarding, devices, linkedToken, linkedNow }
+  }
+
+  /**
+   * A native client's session as the guard reads one (`WebLink.sessionOf`),
+   * or null: no `tade/1` here, a header that is not a session, a door the
+   * protocol would not take this request at, or a session it does not hold
+   * at that door. **Proved when its device key signed it** — the login off
+   * this machine's door, which `proven` measures against `passkey_hours` —
+   * and no CSRF value, which a header nothing attaches by itself needs none of.
+   */
+  function bearerNow(
+    asking: Asking,
+    listener: Listener,
+    authorization: string | null,
+  ): ReturnType<typeof linkedAsAway> {
+    const token = bearerIn(authorization)
+    const link = opts.link
+    if (token === null || link?.sessionOf === undefined) return null
+    const door = linkDoor(asking, doorGuarding(listener), false)
+    if (!door.ok) return null
+    const held = link.sessionOf(token, { at: door.at, origin: door.origin })
+    if (held === null || held.until <= now()) return null
+    const host = asking.host ?? ''
+    return {
+      session: { device: held.device.id, host, csrf: '', proved: held.proved, clear: false },
+      device: { ...held.device, host, until: held.until },
+    }
   }
 
   /** The live share a reader's token opens, with shares on now; null for none. */
@@ -472,6 +510,7 @@ export function webServer(opts: ServerOptions): WebServer {
       asking,
       found.route,
       listener,
+      header(req, 'authorization'),
     )
     if (!verdict.ok) {
       said(asking, found.route, verdict.why)
@@ -811,7 +850,8 @@ export function webServer(opts: ServerOptions): WebServer {
       }
       default:
         if (found.route.shells === true) return shellAct(res, device, at)
-        if (found.route.verb !== undefined) return act(res, found.route, device, at)
+        if (found.route.verb !== undefined)
+          return act(res, found.route, device, at, asking.bearer === true)
         if (found.route.says !== undefined) return say(res, found.route.says, device, at)
         if (found.route.notifies !== undefined) {
           return notify(res, found.route.notifies, device, at)
@@ -1266,7 +1306,13 @@ export function webServer(opts: ServerOptions): WebServer {
    * like every other capability that is not here — and the same holds for each
    * door below and its own half.
    */
-  async function act(res: Res, route: Route, device: Device, at: At): Promise<void> {
+  async function act(
+    res: Res,
+    route: Route,
+    device: Device,
+    at: At,
+    native = false,
+  ): Promise<void> {
     const half = opts.acting
     if (half === undefined) return answer(res, refuse('no_such'))
     const acting = wholeOnly(half, () => opts.readingFor(reachOf(device)).snapshot())
@@ -1274,13 +1320,18 @@ export function webServer(opts: ServerOptions): WebServer {
     return door(
       res,
       at,
-      (body) =>
-        carryOut(route, body, {
+      (body) => {
+        const given = standing(device, at, () => acting.unlocked())
+        return carryOut(route, body, {
           acting,
           // A verb naming another place on the rail is carried there (`places.ts`).
           ...(opts.places ? { places: opts.places } : {}),
-          ...standing(device, at, () => acting.unlocked()),
-        }),
+          ...given,
+          // A native client draws no projection of this machine's: its `was`
+          // decides, as a `tade/1` device's does (`linkAct`).
+          ...(native ? { rev: revOn(body, given.rev) } : {}),
+        })
+      },
       ({ task, ...detail }) => ({ type: 'web_did', ...(task === '' ? {} : { task }), detail }),
       route.most,
     )

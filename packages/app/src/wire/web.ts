@@ -1460,6 +1460,8 @@ export class Away implements Subject {
     try {
       return await AwayLink.open({
         home: this.wire.opts.home,
+        // A login off this machine's door, signed by a phone's enclave key, lasts what a passkey's would.
+        passkeyMs: () => this.surface().passkeyMs,
         epoch: () => client.machine.epoch.id,
         journal: {
           read: (filter) => client.events(filter),

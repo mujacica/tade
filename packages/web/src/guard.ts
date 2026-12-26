@@ -56,6 +56,20 @@ import {
 //    needs a proof younger than `passkey_hours` (`proven`), so a device that
 //    has not proven itself — or a session copied off a phone — reads nothing
 //    and does nothing, and once it has, it is the terminal until that runs out.
+//    **A phone's Face ID–locked device key is that proof too** (decided 26
+//    Dec): a `tade/1` session it signed is proved when it was signed, for that
+//    device alone (`away-link.ts`'s `doorAt`).
+//
+// **A native client's session rides `Authorization: Bearer`** (`bearerIn`,
+// `sessions.ts`), the `tade/1` session its device key minted, and it is asked
+// every layer above but the two that exist because a browser sends a cookie
+// it did not choose to: an `Origin` may be absent (a native client sends
+// none; a browser's must still match), and the CSRF token is not asked —
+// nothing attaches an `Authorization` header on its own, and no page can set
+// one cross-site without a preflight nothing here answers, so the header is
+// its own proof of intent. In return it reaches a verb and nothing else
+// (`bearerOnly`): no page, stream, sign-out or passkey ceremony is a native
+// client's, and a request carrying the header is never read for a cookie.
 //
 // A webhook delivery is never this listener's: it is a Tade Server's (design
 // §16), whose own door checks its signature. The pages that connect a source
@@ -85,6 +99,11 @@ export interface Asking {
   token: string | null
   /** The cookie header, verbatim. */
   cookie: string | null
+  /**
+   * Whether the request carried an `Authorization` header at all: its session
+   * is then a native client's (`bearerIn`) and never a cookie's. Absent is no.
+   */
+  bearer?: boolean
   /** A share's token, out of its own header (`SHARE_HEADER`); absent or null for none. */
   share?: string | null
   /**
@@ -432,7 +451,14 @@ export function allowed(asking: Asking, route: Route, guarding: Guarding): Verdi
   }
   const host = hostOf(asking.host ?? '')
   if (host === null) return no('bad_origin', `host offered: ${quoted(asking.host)}`)
-  const origin = originOf(asking, host, guarding)
+  // A native client says no `Origin`, so its scheme is the best this listener
+  // could have served it as (`readScheme`): `https` at the public name, whose
+  // proxy ends TLS before this socket, as a `tade/1` request's is (`linkDoor`).
+  const stated = originOf(asking, host, guarding)
+  const origin =
+    asking.bearer === true && asking.origin === null
+      ? { ...stated, scheme: readScheme(asking, host, guarding) }
+      : stated
   // **A route for this machine alone is a path nobody built anywhere else**,
   // so it is the `404` an absent path is and never a `403` that says it exists.
   // Asked of the listener and the `Host` both (`thisMachine`): the proxy's
@@ -483,10 +509,12 @@ export function allowed(asking: Asking, route: Route, guarding: Guarding): Verdi
   }
 
   if (route.mutates) {
-    if (asking.origin === null) {
+    // A native client's verb sends no `Origin`; a browser always does, and is held to it.
+    if (asking.origin === null && !(asking.bearer === true && route.verb !== undefined)) {
       return no('bad_origin', 'a mutation with no Origin header')
     }
     if (
+      asking.origin !== null &&
       !originMatches(asking.origin, asking.host ?? '', schemesFor(asking, host, guarding.surface))
     ) {
       return no('bad_origin', `origin offered: ${quoted(asking.origin)}`)
@@ -529,7 +557,10 @@ export function allowed(asking: Asking, route: Route, guarding: Guarding): Verdi
     return no('no_session', `session was minted for ${quoted(session.host)}`)
   }
 
-  if (route.mutates && !tokenMatches(asking.token, session.csrf)) {
+  if (asking.bearer === true && route.verb === undefined) {
+    return no('no_session', `${route.name} with a bearer session, which acts by a verb alone`)
+  }
+  if (asking.bearer !== true && route.mutates && !tokenMatches(asking.token, session.csrf)) {
     return no('bad_origin', 'the session token was missing or wrong')
   }
 

@@ -20,6 +20,9 @@ import {
   SESSION_REFUSED,
 } from './client.ts'
 import {
+  ACT_PATH,
+  type ActedOnce,
+  ActOnce,
   BYE_CODE,
   type Bye,
   type Capability,
@@ -263,6 +266,13 @@ export interface DoorAt {
   bound: string
   /** Until when a device may hold a session minted here, where this door decides it (`loginUntil`). */
   loginUntil?: (device: Device) => number | null
+  /**
+   * `login`: a session `/v1/sessions` mints here lasts as long as the login
+   * it was minted in, not `SESSION_MS` — a door where the signature itself is
+   * the login (a laptop's Away off its own door, where a Face ID–locked device
+   * key stands in for the passkey), so the person is not asked again hourly.
+   */
+  lasting?: 'login'
   /** What the door decided, carried on every `Asker` of a socket opened here. */
   said?: unknown
 }
@@ -660,7 +670,7 @@ export class LinkServer {
   private readonly nonces = new Map<string, Map<string, number>>()
   private readonly sessions = new Map<
     string,
-    { device: string; user: string; until: number; bound: string }
+    { device: string; user: string; at: number; until: number; bound: string }
   >()
   /**
    * When each device's last session was refused for its signature, until it is given one: what
@@ -901,12 +911,18 @@ export class LinkServer {
     return true
   }
 
-  /** Who a session token is, still; null where it is not one. For the backend's own routes. */
-  sessionOf(token: string): { device: Device; until: number } | null {
+  /**
+   * Who a session token is, still; null where it is not one. For the backend's
+   * own routes. `bound` is the door it was minted at (`DoorAt.bound`): an
+   * embedder that takes a session at a door of its own asks it is that one.
+   */
+  sessionOf(token: string): { device: Device; at: number; until: number; bound: string } | null {
     const session = this.sessions.get(digest(token))
     if (!session || this.clock() >= session.until) return null
     const device = this.byId.get(session.device)
-    return device && !device.revoked ? { device, until: session.until } : null
+    return device && !device.revoked
+      ? { device, at: session.at, until: session.until, bound: session.bound }
+      : null
   }
 
   /** End every socket and stop listening. */
@@ -937,6 +953,9 @@ export class LinkServer {
     this.sessions.set(digest(token), {
       device: device.id,
       user: device.user,
+      // When it was minted: off a laptop's own door, the moment the device
+      // proved itself, which its login is measured from (`proven`).
+      at: this.clock(),
       until,
       bound: door.bound,
     })
@@ -980,6 +999,7 @@ export class LinkServer {
     if (post && path === '/v1/sessions/challenge') return this.challenge(req, res)
     if (post && path === '/v1/sessions') return this.session(req, res)
     if (post && path === LEAVE_PATH) return this.leave(req, res)
+    if (post && path === ACT_PATH) return this.actOnce(req, res)
     if (this.opts.route && (await this.opts.route(req, res, url))) return
     send(res, 404, { why: 'no such route' })
   }
@@ -1104,7 +1124,8 @@ export class LinkServer {
   }
 
   private async session(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const minted = this.mintFrom(await bodyOf(req), 'session', this.door(req))
+    const door = this.door(req)
+    const minted = this.mintFrom(await bodyOf(req), door.lasting ?? 'session', door)
     if ('refused' in minted) return send(res, minted.status, { why: minted.refused })
     send(res, 201, { token: minted.token, until: new Date(minted.until).toISOString() })
   }
@@ -1168,6 +1189,39 @@ export class LinkServer {
     if (held === null) return send(res, 401, { why: 'no_session' })
     await this.revoke(held.device.id)
     send(res, 200, { left: held.device.id })
+  }
+
+  /**
+   * One act without the socket (`ACT_PATH`): a notification's action. Its
+   * session is the whole of who it is, held to the door it was minted at as
+   * a socket's `hello` is, so one minted where nothing more is asked is never
+   * an act where a login is; then the backend's own `act`, exactly as a
+   * socket's — the same verb table, key and `was` — with the door's word on
+   * its `Asker`. Nothing about it is a second way in: what may not open a
+   * socket here may not act here either.
+   */
+  private async actOnce(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const body = await bodyOf(req)
+    const token = /^Bearer (\S+)$/.exec(req.headers.authorization ?? '')?.[1]
+    const held = token === undefined ? null : this.sessionOf(token)
+    const door = this.door(req)
+    if (held === null || held.bound !== door.bound) return send(res, 401, { why: 'no_session' })
+    const parsed = ActOnce.safeParse(body)
+    if (!parsed.success) return send(res, 400, { why: 'malformed' })
+    const asker: Asker = {
+      user: held.device.user,
+      device: held.device.id,
+      kind: held.device.kind,
+      ...(door.said === undefined ? {} : { door: door.said }),
+    }
+    const acted: ActedOnce = this.backend.capabilities.acts
+      ? await this.backend.act(asker, parsed.data.verb, parsed.data.body)
+      : {
+          outcome: null,
+          again: false,
+          refused: this.backend.capabilities.why.acts ?? 'no acts here',
+        }
+    send(res, 200, acted)
   }
 
   // --- the socket ---

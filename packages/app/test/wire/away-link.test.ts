@@ -195,6 +195,58 @@ describe('tade/1 at a laptop’s Away: what only a laptop’s door is', () => {
     expect(minted.status).toBe(401)
   })
 
+  it('takes a native client’s bearer session for a verb, a one-shot act, and nothing after a revoke', async () => {
+    const one = await laptop()
+    const url = `http://127.0.0.1:${one.port}`
+    const { device, token } = await linked(one, url)
+    await one.refresh()
+    const park = (key: string, parked: boolean) => ({
+      task: one.task,
+      was: revOf(one, one.task),
+      key,
+      rev: 0,
+      parked,
+    })
+    const bearer = { authorization: `Bearer ${token}` }
+    // A verb on Away's own route: no cookie, no Origin, no CSRF token.
+    const acted = await post(url, '/api/act/park', park('bearerkey0000001', true), bearer)
+    expect(acted.status).toBe(200)
+    expect(acted.json).toMatchObject({ did: true })
+    const did = await waitFor(one.client, 'web_did')
+    expect(did.at(-1)?.detail).toMatchObject({ device, tool: 'park', why: 'done' })
+    // A read is no bearer session's: it acts by a verb alone.
+    const read = await fetch(new URL('/api/snapshot', url), { headers: bearer })
+    expect(read.status).toBe(401)
+    // A token that is not one is no session.
+    const forged = { authorization: `Bearer ${'x'.repeat(43)}` }
+    expect((await post(url, '/api/act/park', park('bearerkey0000002', false), forged)).status).toBe(
+      401,
+    )
+    // The one-shot act a notification's action sends, on the protocol's own path.
+    await one.refresh()
+    const once = await post(
+      url,
+      '/v1/act',
+      { verb: 'park', body: park('bearerkey0000003', false) },
+      bearer,
+    )
+    expect(once.status).toBe(200)
+    expect(once.json).toMatchObject({ refused: null, outcome: { did: true } })
+    // Revoked at the machine: its session acts on nothing, either way.
+    await revoke(one, device)
+    await one.refresh()
+    expect((await post(url, '/api/act/park', park('bearerkey0000004', true), bearer)).status).toBe(
+      401,
+    )
+    const after = await post(
+      url,
+      '/v1/act',
+      { verb: 'park', body: park('bearerkey0000005', true) },
+      bearer,
+    )
+    expect(after.status).toBe(401)
+  })
+
   it('serves nothing of the protocol once Away stops, and keeps its devices for the next', async () => {
     const one = await laptop()
     const url = `http://127.0.0.1:${one.port}`
@@ -246,11 +298,12 @@ async function post(
   url: string,
   path: string,
   body: unknown,
+  headers: Record<string, string> = {},
   // biome-ignore lint/suspicious/noExplicitAny: a JSON answer, read field by field as the test reads it
 ): Promise<{ status: number; json: any }> {
   const answer = await fetch(new URL(path, url), {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', ...headers },
     body: JSON.stringify(body),
   })
   return { status: answer.status, json: await answer.json().catch(() => null) }

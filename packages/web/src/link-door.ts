@@ -51,10 +51,10 @@ import { type Origin, thisMachine, trusted } from './surface.ts'
 //    approved from away.
 // 7. **The login, off this machine's door** (guard layer 8): a session
 //    minted at a public door lasts only while the device's login does
-//    (`loginUntil`). No login stands in for a passkey there yet — a Face
-//    ID–locked device key is the next task's (`tade/enclave-key-sessions`) —
-//    so until it does a session is minted on this machine's own door alone,
-//    and elsewhere a device is told its login lapsed (`away-link.ts`'s `doorAt`).
+//    (`loginUntil`), and the login there is a phone's Face ID–locked device
+//    key signing it (decided 26 Dec): `passkey_hours` from that signature, for
+//    that device alone. Any other device is told its login lapsed
+//    (`away-link.ts`'s `doorAt`, `standsIn`).
 //
 // What a device may do once in is what every paired device may: the verbs,
 // talking, its streams — each re-asked at the act exactly as a page's are
@@ -67,6 +67,7 @@ export const LINK_PATHS: ReadonlySet<string> = new Set([
   '/v1/sessions/challenge',
   '/v1/sessions',
   '/v1/devices/leave',
+  '/v1/act',
 ])
 
 /** Whether this path is the protocol's, at this listener: its routes, or its socket. */

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { LINK_PATH, PROTOCOL, type ServerFrame, sessionProof } from '../src/frames.ts'
+import { ACT_PATH, LINK_PATH, PROTOCOL, type ServerFrame, sessionProof } from '../src/frames.ts'
 import { makeDeviceKey, signWith } from '../src/keys.ts'
 import { askToLink, pollOnce } from '../src/linking.ts'
 import { ScriptedBackend } from '../src/scripted.ts'
@@ -128,6 +128,49 @@ describe('a server reached at more than one door', () => {
     expect(refused.status).toBe(401)
     expect(refused.json.why).toBe('login_lapsed')
     expect((await sessionAt(device, 'here')).status).toBe(201)
+  })
+
+  it('lasts a session as long as its login where the door says the signature is the login', async () => {
+    const device = await link()
+    const login = Date.now() + 12 * 3_600_000
+    doors.away = { ...DOORS.away!, loginUntil: () => login, lasting: 'login' }
+    const minted = await sessionAt(device, 'away')
+    expect(minted.status).toBe(201)
+    expect(Date.parse(minted.json.until as string)).toBe(login)
+    // A door that does not say so keeps the hour, inside its login.
+    doors.away = { ...DOORS.away!, loginUntil: () => login }
+    const hour = Date.parse((await sessionAt(device, 'away')).json.until as string)
+    expect(hour).toBeLessThan(login)
+  })
+
+  it('takes one act without the socket only at the door its session was minted at', async () => {
+    const device = await link()
+    const here = (await sessionAt(device, 'here')).json.token as string
+    const seen: unknown[] = []
+    const act = backend.act.bind(backend)
+    backend.act = (asker, ...rest) => {
+      seen.push(asker.door)
+      return act(asker, ...rest)
+    }
+    const once = (door: string) =>
+      fetch(new URL(ACT_PATH, url), {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${here}`,
+          [DOOR]: door,
+        },
+        body: JSON.stringify({
+          verb: 'park',
+          body: { task: 'demo/one', was: 'r1', key: 'k-doors-1', rev: 0, parked: true },
+        }),
+      })
+    expect((await once('away')).status).toBe(401)
+    expect(seen).toEqual([])
+    const acted = await once('here')
+    expect(acted.status).toBe(200)
+    expect(await acted.json()).toMatchObject({ refused: null, outcome: { did: true } })
+    expect(seen).toEqual([{ door: 'here' }])
   })
 
   it('carries what the door decided on the asker of every socket opened there', async () => {

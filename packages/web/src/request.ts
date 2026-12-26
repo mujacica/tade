@@ -92,6 +92,9 @@ export function askingOf(req: IncomingMessage, listener: Listener): Asking {
     token: header(req, CSRF_HEADER),
     share: header(req, SHARE_HEADER),
     cookie: header(req, 'cookie'),
+    // Present at all, even repeated or malformed: a request that says it is a
+    // native client's is never read as a browser's cookie (`bearerIn`).
+    bearer: req.headers.authorization !== undefined,
     tls: socket.encrypted === true,
     // The PROXY header's address where the public listener read one off the
     // connection (`proxied.ts`): Caddy's own socket has no peer address at all.

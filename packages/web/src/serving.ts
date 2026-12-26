@@ -364,6 +364,24 @@ export interface WebLink {
   answer(req: IncomingMessage, res: ServerResponse, door: LinkAt): Promise<void>
   /** Take the socket, at the door the guard placed it at. */
   take(req: IncomingMessage, socket: Duplex, head: Buffer, door: LinkAt): void
+  /**
+   * Who a native client's `Authorization: Bearer` session is (`bearerIn`), at
+   * the door this request came in at, or null: not one, run out, its device
+   * revoked, or minted at another door. Asked at every request, so a revoke
+   * is seen on the next one. `proved` is when its device key signed it in —
+   * what the guard measures the login off this machine's door from.
+   */
+  sessionOf?(token: string, door: LinkAt): LinkSession | null
+}
+
+/** A native client's session, as the protocol's server holds it (`WebLink.sessionOf`). */
+export interface LinkSession {
+  /** Its device, as one of Away's own. */
+  device: Device
+  /** When the device's key signed the session in. */
+  proved: number
+  /** When it ends: never past its login. */
+  until: number
 }
 
 /** Where a `tade/1` request came in, as the door decided it (`linkDoor`). */
