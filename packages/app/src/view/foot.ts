@@ -9,10 +9,10 @@ import {
   printable,
   resetsIn,
 } from '@tade/core/pure'
-import type { Frame } from '../frame.ts'
+import type { Frame, LaneView } from '../frame.ts'
 import { type Hit, pointingIn, rowHit, sameTarget, shift, type Target } from '../hits.ts'
 import { linkedRow } from '../links.ts'
-import { type AppState, activeTerminal, terminalsOf } from '../model.ts'
+import { type AppState, activeTerminal, markGlyph, terminalsOf } from '../model.ts'
 import type { HeldLines } from '../scroll.ts'
 import { BAR } from '../scrollbar.ts'
 import type { Regions } from '../selection.ts'
@@ -20,7 +20,15 @@ import type { Look, Skin } from '../skin.ts'
 import { nextPlanSlot, planSlotShown } from '../spend.ts'
 import { type Drawn, fit, type Pointer, Row, stack } from '../ui.ts'
 import { widthOf } from '../width.ts'
-import { blockAt, laneRegion, pointedIn, screenRows, scrolledBar, typingIn } from './lane.ts'
+import {
+  blockAt,
+  cursorDrawn,
+  laneRegion,
+  pointedIn,
+  screenRows,
+  scrolledBar,
+  typingIn,
+} from './lane.ts'
 import { chosenView, type MachineView } from './machine-view.ts'
 import { gutterBeside } from './rows.ts'
 import { dollars, shortened, shortModel, tokens } from './text.ts'
@@ -140,6 +148,9 @@ export function bottomTabs(
   skin: Skin,
   pointer: Pointer,
   machines: readonly MachineView[],
+  /** The terminal in front's screen, as read, and the moment drawn for: what its tab's mark turns by. */
+  terminalView: LaneView | null = null,
+  now = 0,
 ): { text: string; hits: Hit[] } {
   const edge: Target = { kind: 'divider', edge: 'bottom' }
   const lit = state.resizing === 'bottom' || sameTarget(state.hover, edge)
@@ -202,9 +213,19 @@ export function bottomTabs(
     // these tabs sit in a row you sweep along, and columns taken on hover
     // would slide every tab after them out from under the pointer.
     // Named by whoever opened it, the orchestrator among them: drawn as text.
+    // A command running in it turns the same mark a working agent's does,
+    // inside the block as the orchestrator's does, and goes at its prompt.
+    // Only the terminal in front is read, so only its tab can say.
+    const running = on && terminalBusy(terminalView)
+    const name = printable(terminal.name)
     row
       .space()
-      .tab(printable(terminal.name), target, on, pointingIn(state.hover, [target, menu, close]))
+      .tab(
+        running ? `${name} ${markGlyph('working', now)}` : name,
+        target,
+        on,
+        pointingIn(state.hover, [target, menu, close]),
+      )
     row.icon('×', close, 'danger').icon('≡', menu)
   }
   // A menu rather than the act it used to be: the lower pane holds two kinds
@@ -240,6 +261,11 @@ export function bottomTabs(
   const built = row.build()
   // Under everything: the rule itself, which is what a drag takes hold of.
   return { text: built.text, hits: [rowHit(0, width, edge), ...built.hits] }
+}
+
+/** A command is running in the terminal read as `view`, as its driver found. */
+export function terminalBusy(view: LaneView | null | undefined): boolean {
+  return view?.busy === true
 }
 
 /**
@@ -353,8 +379,12 @@ export function terminalBody(opts: {
       // taken aside, which is what puts them back last and so on top.
       for (let i = 0; i < screen.rows; i++) hits.push(rowHit(i, width, target))
     }
-    // The block where what you type lands, where this is where it goes.
-    if (view && opts.state && typingIn(opts.state) === 'terminal') {
+    // Where what you type lands, drawn as the program asked for its cursor:
+    // solid where the keys go here, and hollow while they are elsewhere, as a
+    // terminal draws one in a window that is not in front — never while a
+    // panel or the line has them, which is nobody typing at a terminal at all.
+    const typing = opts.state ? typingIn(opts.state) : null
+    if (view && opts.state && (typing === 'terminal' || typing === 'pane')) {
       const paint = rows.map((text) => ({ text, hits: [] }))
       blockAt(
         paint,
@@ -362,6 +392,7 @@ export function terminalBody(opts: {
         view.cursor.column,
         width,
         skin,
+        cursorDrawn(view, typing === 'terminal'),
       )
       rows.splice(0, rows.length, ...paint.map((row) => row.text))
     }

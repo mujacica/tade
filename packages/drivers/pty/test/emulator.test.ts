@@ -118,6 +118,7 @@ describe('the emulators', () => {
       cursor: { back: -1, column: 0 },
       scrolling: 'window',
       pointing: 'nobody',
+      cursorStyle: { shown: true, shape: 'block', blinks: false },
     })
   })
 
@@ -376,6 +377,61 @@ describe('the emulators', () => {
     const frame = await at.frame(7)
     expect(frame.seq).toBe(12)
     expect(frame.rows).toBe('one\ntwo')
+  })
+
+  // A program that asks its terminal something waits for the answer, so it is
+  // answered — but only by the screen that heard the question. One opened again
+  // from what the lane printed before is reading questions the emulators that
+  // died already answered, and answering them again is typing into the program.
+  it('answer what a program asks, and never again for a screen opened from what it printed', async () => {
+    const at = emulators()
+    at.open(1)
+    at.print(1, `hello${ESC}[6n${ESC}[c`)
+    await at.look(1)
+    const replies = () => at.reports.filter((r) => r.is === 'reply')
+    expect(replies()).toEqual([
+      { is: 'reply', key: 1, data: `${ESC}[1;6R`, binary: false },
+      { is: 'reply', key: 1, data: `${ESC}[?1;2c`, binary: false },
+    ])
+    at.take({
+      do: 'open',
+      key: 2,
+      cols: 80,
+      rows: 24,
+      scrollback: 100,
+      seq: 3,
+      seed: `old${ESC}[6n`,
+    })
+    await at.look(2)
+    expect(replies().filter((r) => r.key === 2)).toEqual([])
+    at.print(2, `${ESC}[6n`)
+    await at.look(2)
+    expect(replies().filter((r) => r.key === 2)).toEqual([
+      { is: 'reply', key: 2, data: `${ESC}[1;4R`, binary: false },
+    ])
+  })
+
+  it('carry how the cursor is drawn and whether a command runs beside the screen', async () => {
+    const at = emulators()
+    at.open(1)
+    expect((await at.look(1)).view).toMatchObject({
+      cursorStyle: { shown: true, shape: 'block', blinks: false },
+    })
+    expect((await at.look(1)).view).not.toHaveProperty('busy')
+    // Prompt marks alone say nothing about commands: no shell said one started.
+    at.print(1, `${ESC}]133;A\x07$ ${ESC}]133;B\x07`)
+    expect((await at.look(1)).view).not.toHaveProperty('busy')
+    at.print(1, `${ESC}[?25l${ESC}[3 q${ESC}]133;C\x07`)
+    expect((await at.look(1)).view).toMatchObject({
+      cursorStyle: { shown: false, shape: 'underline', blinks: true },
+      busy: true,
+    })
+    // A hard reset is a fresh terminal's cursor; the next prompt ends the command.
+    at.print(1, `${ESC}c${ESC}]133;A\x07`)
+    expect((await at.look(1)).view).toMatchObject({
+      cursorStyle: { shown: true, shape: 'block', blinks: false },
+      busy: false,
+    })
   })
 
   it('say what they hold', async () => {

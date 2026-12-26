@@ -1,4 +1,5 @@
 import { sliceByColumn, stripTerminalSequences } from '@earendil-works/pi-tui/dist/utils.js'
+import type { CursorStyle } from '@tade/drivers-core'
 import { compositeTuiLine } from '@tade/input'
 import type { Frame, LaneView } from '../frame.ts'
 import type { Hit } from '../hits.ts'
@@ -34,16 +35,44 @@ export function blockAt(
   column: number,
   width: number,
   skin: Skin,
+  drawn: CursorDrawn = SOLID,
 ): void {
   const on = rows[row]
-  if (!on || row < 0 || column < 0 || column >= width) return
+  if (!drawn.style.shown || !on || row < 0 || column < 0 || column >= width) return
   const under = stripTerminalSequences(sliceByColumn(on.text, column, 1, true))
   // A cell holding half of a wide character is not a cell a block fits in.
   if (widthOf(under) > 1) return
+  const cell = under === '' ? ' ' : under
   rows[row] = {
     ...on,
-    text: compositeTuiLine(on.text, skin.cursor(under === '' ? ' ' : under), column, 1, width),
+    text: compositeTuiLine(
+      on.text,
+      skin.laneCursor(cell, drawn.style.shape, drawn.style.blinks, drawn.focused),
+      column,
+      1,
+      width,
+    ),
   }
+}
+
+/**
+ * How a lane's cursor is drawn: as its program asked (`LaneView.cursorStyle`),
+ * and whether the keys go there — a cursor where they do not is hollow, and
+ * never blinks.
+ */
+export interface CursorDrawn {
+  style: CursorStyle
+  focused: boolean
+}
+
+/** Every terminal's cursor before its program says otherwise: a steady block, shown. */
+export const STEADY_BLOCK: CursorStyle = { shown: true, shape: 'block', blinks: false }
+
+const SOLID: CursorDrawn = { style: STEADY_BLOCK, focused: true }
+
+/** How the cursor of a lane read as `view` is drawn, the keys there or not. */
+export function cursorDrawn(view: LaneView | null | undefined, focused: boolean): CursorDrawn {
+  return { style: view?.cursorStyle ?? STEADY_BLOCK, focused }
 }
 
 /**
@@ -257,6 +286,7 @@ export function laneLines(
    */
   linkers: Frame['linkers'] | null,
   cursor: LaneView['cursor'] | null = null,
+  drawn: CursorDrawn = SOLID,
 ): {
   rows: { text: string; hits: Hit[] }[]
   /** Blank rows above the first line drawn, which an agent's screen is pushed down by. */
@@ -287,6 +317,6 @@ export function laneLines(
     )
   }
   while (out.length < rows) out.push(blank(width))
-  if (cursor) blockAt(out, last - cursor.back, cursor.column, width, skin)
+  if (cursor) blockAt(out, last - cursor.back, cursor.column, width, skin, drawn)
   return { rows: out, pad, seen, dropped: lines.length - seen.length }
 }

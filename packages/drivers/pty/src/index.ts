@@ -142,6 +142,13 @@ interface Lane {
   /** Whether the window last said it has the keyboard: told again the moment the program asks. */
   keyboard: boolean | null
   /**
+   * What the kernel calls the program the lane started, read when it first
+   * printed — before it can have started anything of its own. Not the spec's
+   * command: `/bin/sh` is `bash` on macOS, and a login shell's name has a dash.
+   * Null until then, or where the pty could not say.
+   */
+  own: string | null
+  /**
    * The tail of the last chunk, so a sequence cut in half by where the read
    * happened to end is still read. Missing one is not a scroll that goes
    * nowhere: it is a report in the wrong encoding, which is characters typed
@@ -341,6 +348,7 @@ export class PtyDriver implements WorkspaceDriver {
       fullScreen: false,
       focus: false,
       keyboard: null,
+      own: null,
       tail: '',
       sent: 0,
       frame: null,
@@ -375,6 +383,7 @@ export class PtyDriver implements WorkspaceDriver {
     const took = (data: string) => {
       if (lane.closed) return
       const at = Date.now()
+      if (lane.handle.lastOutputAt === null) lane.own = foreground(lane)
       lane.handle.lastOutputAt = at
       lane.encoding = encodingAfter(lane.tail + data, lane.encoding)
       lane.bracketed = bracketedAfter(lane.tail + data, lane.bracketed)
@@ -536,7 +545,7 @@ export class PtyDriver implements WorkspaceDriver {
     // last reading that could, never none.
     const known = lane.view?.screen
     if (!known) throw cannotTell(id)
-    return { ...known, cursor: { ...known.cursor } }
+    return withBusy(lane, known)
   }
 
   async piece(id: LaneId, opts: PieceOptions): Promise<Piece> {
@@ -552,7 +561,7 @@ export class PtyDriver implements WorkspaceDriver {
     if (lane.closed) throw new LaneClosedError(id)
     const piece = report?.is === 'piece' ? report.piece : null
     if (!piece) throw cannotTell(id)
-    return piece
+    return { ...piece, screen: withBusy(lane, piece.screen) }
   }
 
   async wheel(id: LaneId, turn: WheelTurn): Promise<void> {
@@ -831,6 +840,20 @@ export class PtyDriver implements WorkspaceDriver {
       return
     }
     const lane = this.keyed.get(report.key)
+    if (report.is === 'reply') {
+      // The terminal's answer to what its program asked, in the order asked,
+      // behind anything typed before it: a program waiting on one — gh's
+      // hidden prompt asks where the cursor is — takes no keys until it has it.
+      if (lane && !lane.closed)
+        void this.write(
+          lane.handle.id,
+          Buffer.from(report.data, report.binary ? 'latin1' : 'utf8'),
+        ).catch((err: unknown) => {
+          // A lane that closed meanwhile has nobody left to answer.
+          if (!lane.closed) this.opts.trouble?.(err instanceof Error ? err : new Error(String(err)))
+        })
+      return
+    }
     if (report.is === 'view') {
       if (lane && report.view) saw(lane, report.seq, report.view)
       this.asks.get(report.ask)?.(report)
@@ -953,6 +976,52 @@ function answers(frame: Asked, asked: Asked): boolean {
  */
 function covers(frame: Asked, asked: Asked): boolean {
   return frame.styled === asked.styled && frame.lines >= asked.lines
+}
+
+/**
+ * A screen as the emulators measured it, and whether a command is running in
+ * it: the shell's word where it marks its commands, and otherwise whether
+ * something other than what the lane started has the foreground.
+ */
+function withBusy(lane: Lane, known: LaneScreen): LaneScreen {
+  const busy = known.busy ?? foregroundBusy(lane)
+  return {
+    ...known,
+    cursor: { ...known.cursor },
+    ...(known.cursorStyle ? { cursorStyle: { ...known.cursorStyle } } : {}),
+    ...(busy === undefined ? {} : { busy }),
+  }
+}
+
+/**
+ * Whether a program other than the one the lane started has its terminal's
+ * foreground — a shell running a command — or undefined where the pty cannot
+ * say. Asked of the kernel (`tcgetpgrp`, which node-pty reads as `process`),
+ * never guessed from output: a command that prints nothing is still running.
+ */
+function foregroundBusy(lane: Lane): boolean | undefined {
+  if (!lane.handle.alive) return false
+  const now = foreground(lane)
+  if (now === null) return undefined
+  // Either name is the lane's own program: what the kernel called it when it
+  // first printed, and what it was started as. Both, because each misses one
+  // case — `/bin/sh` is `bash` on macOS, and a login shell whose profile
+  // prints from a command of its own first printed under that command's name.
+  return now !== lane.own && now !== programName(lane.handle.spec.command)
+}
+
+/** A program's name as the process table has it: no folder, and no login shell's dash. */
+function programName(command: string): string {
+  return (command.split('/').pop() ?? command).replace(/^-/, '')
+}
+
+/**
+ * The name of the program in the foreground of a lane's terminal, or null where
+ * the pty cannot say. node-pty answers from the kernel, and with the file it
+ * started where the kernel would not say, so this does not throw.
+ */
+function foreground(lane: Lane): string | null {
+  return lane.pty.process || null
 }
 
 function saw(lane: Lane, seq: number, screen: LaneScreen): void {

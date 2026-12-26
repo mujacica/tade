@@ -1,6 +1,6 @@
 import { QUIET_PACE, untilMarkTurns } from '@tade/core/tade-mark'
 import type { Frame } from './frame.ts'
-import { type AppState, markOf, SPIN_MS } from './model.ts'
+import { type AppState, activeTerminal, markOf, SPIN_MS } from './model.ts'
 import { onATurn } from './transcript.ts'
 import { emptyShown } from './view/empty.ts'
 
@@ -18,14 +18,15 @@ import { emptyShown } from './view/empty.ts'
  * and whether the pane is the empty one (`emptyShown`) with its mark free to
  * turn.
  */
-export type Shown = Pick<Frame, 'actions' | 'waiting' | 'schedules' | 'reduceMotion'>
+export type Shown = Pick<Frame, 'actions' | 'waiting' | 'schedules' | 'reduceMotion' | 'terminal'>
 
 /**
  * Whether anything on screen turns: the orchestrator on a turn, one of its
  * tools running, another machine's on a turn, or an agent working in any
  * project and not stalled — every project's tab
  * wears its agents' marks, and the right of the top row counts all of them —
- * and, from the frame, a check running on the ACTIONS page.
+ * and, from the frame, a check running on the ACTIONS page or a command in
+ * the terminal in front.
  *
  * Left out, it moved only when something else drew: a running check's
  * spinner and its tenths of a second stood still for as long as nothing else
@@ -40,6 +41,8 @@ export function turning(state: AppState, shown: Shown = {}): boolean {
   if (state.panes.some((pane) => markOf(pane) === 'working' && pane.stalled !== true)) return true
   // Another machine's orchestrator on a turn turns on its tab, in front or not.
   if (state.talkBusy.length > 0) return true
+  // A command running in the terminal in front turns the mark on its tab.
+  if (activeTerminal(state) && shown.terminal?.view?.busy === true) return true
   const actions = shown.actions
   return Boolean(
     actions && (actions.running || actions.checks.some((one) => one.state === 'running')),

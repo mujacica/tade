@@ -52,7 +52,15 @@ export function renderStrip(
     left.text(tail, skin.chrome)
     bar = left.build().text
   } else {
-    const tabs = bottomTabs(state, width, skin, pointer, machineViews(state, frame))
+    const tabs = bottomTabs(
+      state,
+      width,
+      skin,
+      pointer,
+      machineViews(state, frame),
+      activeTerminal(state) ? (frame.terminal?.view ?? null) : null,
+      frame.now ?? 0,
+    )
     bar = tabs.text
     barHits = tabs.hits
   }

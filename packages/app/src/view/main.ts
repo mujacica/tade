@@ -24,6 +24,7 @@ import { renderDecision, renderTicked } from './decisions.ts'
 import { renderEmpty } from './empty.ts'
 import {
   carded,
+  cursorDrawn,
   laneLines,
   paneRegion,
   pointedIn,
@@ -370,8 +371,10 @@ export function renderMain(
       // offering it, and on such a lane the program's own meaning for that
       // cell is the one that counts.
       pointed ? null : frame.linkers,
-      // The block where what you type lands, on the lane the keyboard is on.
+      // The block where what you type lands, on the lane the keyboard is on,
+      // drawn as its program asked — hidden where it hid it.
       lane && typingIn(state) === 'pane' ? lane.cursor : null,
+      cursorDrawn(lane, true),
     )
     rows.push(...drawn.rows)
     regions = paneRegion(state, frame, {

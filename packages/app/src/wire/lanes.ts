@@ -67,7 +67,11 @@ function same(a: LaneView | null, b: LaneView | null): boolean {
     a.cursor.back === b.cursor.back &&
     a.cursor.column === b.cursor.column &&
     a.scrolling === b.scrolling &&
-    a.pointing === b.pointing
+    a.pointing === b.pointing &&
+    a.busy === b.busy &&
+    a.cursorStyle?.shown === b.cursorStyle?.shown &&
+    a.cursorStyle?.shape === b.cursorStyle?.shape &&
+    a.cursorStyle?.blinks === b.cursorStyle?.blinks
   )
 }
 

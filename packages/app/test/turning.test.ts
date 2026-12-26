@@ -1,7 +1,7 @@
 import { QUIET_PACE } from '@tade/core/tade-mark'
 import { describe, expect, it } from 'vitest'
 import type { ActionsView, CheckView } from '../src/frame.ts'
-import { initialState, SPIN_MS, spinner, withTasks } from '../src/model.ts'
+import { initialState, SPIN_MS, spinner, withTasks, withTerminals } from '../src/model.ts'
 import { turnedSince, turning, untilMarkMoves, untilTurns } from '../src/turning.ts'
 
 // What makes a look a frame: something on screen turning, and having turned
@@ -204,3 +204,24 @@ function page(over: Partial<ActionsView> = {}): ActionsView {
     ...over,
   }
 }
+
+describe('a command running in the terminal in front', () => {
+  const terminal = (busy: boolean) => ({
+    terminal: { screen: '$ sleep 9', view: { lines: 1, cursor: { back: 0, column: 9 }, busy } },
+  })
+  const front = {
+    ...withTerminals(initialState(), [{ id: 'app/terminals/1', project: 'app', name: 'x' }]),
+    project: 'app',
+    bottom: 'app/terminals/1',
+  }
+
+  it('turns the mark on its tab, and stops at its prompt', () => {
+    expect(turning(front, terminal(true))).toBe(true)
+    expect(turnedSince(front, 0, SPIN_MS, terminal(true))).toBe(true)
+    expect(turning(front, terminal(false))).toBe(false)
+  })
+
+  it('turns nothing once its tab is not in front: its screen is not being read', () => {
+    expect(turning({ ...front, bottom: 'orchestrator' }, terminal(true))).toBe(false)
+  })
+})

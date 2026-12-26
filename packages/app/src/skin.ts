@@ -118,6 +118,20 @@ export interface Skin {
    */
   cursor(text: string): string
   /**
+   * A lane's own cursor, drawn as its program asked: a block laid under the
+   * cell, or the cell underlined, or — a bar, which no cell can draw at its
+   * left edge — the cell's letter in the cursor's colour with a thin line
+   * under it. Blinking is the terminal's own (SGR 5), so it costs no frames.
+   * Where the window does not have the keys, a hollow cursor: the letter kept
+   * and only an outline's worth of colour, steady. One cell either way.
+   */
+  laneCursor(
+    text: string,
+    shape: 'block' | 'underline' | 'bar',
+    blinks: boolean,
+    focused: boolean,
+  ): string
+  /**
    * A span of text a find turned up: the one you are on, and the rest. Exactly
    * the columns it was given either way — a match is laid over the line it is
    * in, and a line that changes width tears the file it is in.
@@ -742,6 +756,20 @@ function painted(p: Palette): Skin {
         ? text
         : `\x1b]8;;${url}\x07${text}\x1b]8;;\x07`,
     cursor: paint(`${bg(GREY.bright)}${fg(inkOn(GREY.bright))}`),
+    laneCursor: (text, shape, blinks, focused) => {
+      // Not where the keys go: the cell on the grey of the rules, steady — the
+      // nearest a cell comes to a terminal's hollow box — so it says where
+      // typing would land and no more.
+      if (!focused) return paint(bg(GREY.chrome))(text)
+      const blink = blinks ? `${ESC}5m` : ''
+      if (shape === 'block')
+        return paint(`${bg(GREY.bright)}${fg(inkOn(GREY.bright))}${blink}`)(text)
+      // A bar or an underline on a cell with nothing in it is drawn as one,
+      // since there is no letter to keep.
+      if (text.trim() === '')
+        return paint(`${fg(GREY.bright)}${blink}`)(shape === 'bar' ? '▏' : '▁')
+      return paint(`${fg(GREY.bright)}${ESC}4m${blink}`)(text)
+    },
     found: (text, on) =>
       paint(
         on
@@ -899,6 +927,18 @@ export const PLAIN: Skin = {
   // Without colour nothing can be laid under a letter, so only an empty cell
   // can show the cursor — which is where it is nine times in ten.
   cursor: (text) => (text.trim() === '' ? '█' : text),
+  // The same: only an empty cell can show one, in the shape asked for, and a
+  // cursor where the keys are not is an outline of one.
+  laneCursor: (text, shape, _blinks, focused) =>
+    text.trim() !== ''
+      ? text
+      : !focused
+        ? '▯'
+        : shape === 'bar'
+          ? '▏'
+          : shape === 'underline'
+            ? '_'
+            : '█',
   // A match is left as it was, for the same reason: the bar says how many
   // there are and which one you are on, and the line it is on is marked.
   found: (text) => text,

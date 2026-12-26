@@ -9,7 +9,7 @@ import type {
   WorkflowPlace,
 } from '@tade/core'
 import type { Answered, InboxPulse, Waiting } from '@tade/core/pure'
-import type { LanePointing, LaneScrolling } from '@tade/drivers-core'
+import type { CursorStyle, LanePointing, LaneScrolling } from '@tade/drivers-core'
 import type { JudgeReplayFact } from '@tade/extensions-core'
 import type { EvalsView } from './evaluations.ts'
 import type { FileEntry } from './files.ts'
@@ -70,6 +70,14 @@ export interface LaneView {
    * that is what every lane was until one asked.
    */
   pointing?: LanePointing
+  /**
+   * How its program wants the cursor drawn: shown or hidden, a block, an
+   * underline or a bar, blinking or not. Absent where nothing has said, which
+   * is a steady block, shown.
+   */
+  cursorStyle?: CursorStyle
+  /** A command is running in it, as the driver found. Absent where it cannot say. */
+  busy?: boolean
 }
 
 /** A short word or figure with its own colour, as the window is handed one. */
