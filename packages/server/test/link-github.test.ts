@@ -28,13 +28,15 @@ afterEach(async () => {
 async function fakeServices() {
   const asked: { path: string; body: string; auth: string }[] = []
   const login = { github: 'bea-gh', linear: { org: 'org-1', user: 'usr-9' } }
+  /** Whether Linear's GraphQL answers the next query with `errors`, as it does for a token it will not take. */
+  const linear = { refuseQuery: false }
   const http: HttpServer = createServer((req, res) => {
     let body = ''
     req.on('data', (chunk) => (body += chunk))
     req.on('end', () => {
       asked.push({ path: req.url ?? '', body, auth: String(req.headers.authorization ?? '') })
-      const send = (value: unknown) => {
-        res.writeHead(200, { 'content-type': 'application/json' })
+      const send = (value: unknown, status = 200) => {
+        res.writeHead(status, { 'content-type': 'application/json' })
         res.end(JSON.stringify(value))
       }
       if (req.url === '/github/token')
@@ -47,11 +49,27 @@ async function fakeServices() {
         return req.headers.authorization === 'Bearer ghu_short'
           ? send({ login: login.github, id: 7 })
           : send({})
-      if (req.url === '/linear/token') return send({ access_token: 'lin_user' })
+      // A code Linear did not hand out is refused as Linear refuses one: 400, `invalid_grant`.
+      if (req.url === '/linear/token')
+        return new URLSearchParams(body).get('code') === 'good'
+          ? send({ access_token: 'lin_user', token_type: 'Bearer' })
+          : send(
+              { error: 'invalid_grant', error_description: 'The authorization code is invalid' },
+              400,
+            )
       if (req.url === '/linear/graphql')
-        return send({
-          data: { viewer: { id: login.linear.user, organization: { id: login.linear.org } } },
-        })
+        return linear.refuseQuery || req.headers.authorization !== 'Bearer lin_user'
+          ? send({
+              errors: [
+                {
+                  message: 'Authentication required, not authenticated',
+                  extensions: { code: 'AUTHENTICATION_ERROR' },
+                },
+              ],
+            })
+          : send({
+              data: { viewer: { id: login.linear.user, organization: { id: login.linear.org } } },
+            })
       res.writeHead(404).end()
     })
   })
@@ -59,7 +77,7 @@ async function fakeServices() {
   const address = http.address()
   const base = `http://127.0.0.1:${typeof address === 'object' && address ? address.port : 0}`
   open.push({ close: () => new Promise((resolve) => http.close(resolve)) })
-  return { base, asked, login }
+  return { base, asked, login, linear }
 }
 
 const keys: Record<string, string> = {
@@ -133,7 +151,7 @@ describe('Connect Linear', () => {
     expect(url.searchParams.get('scope')).toBe('read')
     expect(
       await linear.finish({
-        code: 'c',
+        code: 'good',
         state: 's2',
         nonce: 'n',
         back,
@@ -142,6 +160,100 @@ describe('Connect Linear', () => {
       }),
     ).toEqual({ identity: 'linear:org-1:usr-9', confirmed: true })
     expect(asked.at(-1)?.auth).toBe('Bearer lin_user')
+  })
+
+  it('refuses a code Linear did not hand out, and a viewer Linear would not name, in Linear’s words', async () => {
+    const { base, linear: service } = await fakeServices()
+    const linear = linearConnect(ctxOf(), {
+      token: `${base}/linear/token`,
+      api: `${base}/linear/graphql`,
+    })
+    const ask = { state: 's3', nonce: 'n', back, for: { user: 'u_2' }, user: 'u_2' }
+    await expect(linear.finish({ ...ask, code: 'stale' })).rejects.toThrow(
+      'Linear answered HTTP 400: invalid_grant',
+    )
+    service.refuseQuery = true
+    await expect(linear.finish({ ...ask, code: 'good' })).rejects.toThrow(
+      'Linear would not say who signed in: Authentication required, not authenticated',
+    )
+  })
+})
+
+describe('a refused Linear sign-in, end to end', () => {
+  /** A server offering Connect Linear against the fake, Bea a member on it, and a Connect button minted for her. */
+  async function linearServer() {
+    const services = await fakeServices()
+    const home = tmp('tade-connect-linear-')
+    const configPath = join(home, 'config.yaml')
+    for (const [path, value] of Object.entries(keys)) writeSetting(configPath, path, value)
+    const s: Server = await Server.open({
+      home,
+      socket: false,
+      journal: { batch: { events: 64, ms: 1 } },
+      link: { port: 0 },
+      links: {
+        providers: [
+          linearConnect(
+            {
+              origin: () => s.linked?.originNow ?? null,
+              secret: async (path) => keys[path] ?? null,
+              fetch,
+            },
+            { token: `${services.base}/linear/token`, api: `${services.base}/linear/graphql` },
+          ),
+        ],
+      },
+    })
+    open.push(s)
+    await s.team.setMode('u_1', 'team')
+    const bea = await s.team.accept(
+      (await s.team.invite('u_1', { role: 'member', name: 'Bea' })).secret,
+      { name: 'Bea' },
+    )
+    const local = await s.linked!.enrol(bea.id, {
+      key: makeDeviceKey().publicKey,
+      label: 'Bea’s script',
+      kind: 'local',
+    })
+    const token = s.linked!.sessionFor(local.id).token
+    const url = s.connect.button('linear', { user: bea.id }, { kind: 'none' }) ?? ''
+    const secret = /#t=(lk_[A-Za-z0-9_-]+)$/.exec(url)?.[1] ?? ''
+    /** Bea presses on, and Linear sends her browser back with this code: where she is left. */
+    const signIn = async (code: string) => {
+      const begun = (await fetch(`http://127.0.0.1:${s.port}/v1/link/begin`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+        body: JSON.stringify({ t: secret }),
+      }).then((r) => r.json())) as { go?: string; why?: string }
+      const state = new URL(begun.go ?? 'x:').searchParams.get('state') ?? ''
+      const back = await fetch(
+        `http://127.0.0.1:${s.port}/link/linear/back?${new URLSearchParams({ code, state })}`,
+        { redirect: 'manual' },
+      )
+      return back.headers.get('location') ?? ''
+    }
+    return { s, bea, signIn, services }
+  }
+
+  it('links nothing when Linear refuses the code, and leaves the person on a plain error', async () => {
+    const { s, bea, signIn } = await linearServer()
+    const to = await signIn('stale')
+    expect(to).toMatch(/^\/link#failed=/)
+    expect(decodeURIComponent(to)).toContain('Linear answered HTTP 400: invalid_grant')
+    expect(s.team.user(bea.id)?.linked ?? []).toEqual([])
+    expect(
+      (await s.journal.read({ types: ['identity_linked'] })).filter((one) => one.for === bea.id),
+    ).toEqual([])
+  })
+
+  it('links nothing when Linear will not name who signed in', async () => {
+    const { s, bea, signIn, services } = await linearServer()
+    services.linear.refuseQuery = true
+    const to = await signIn('good')
+    expect(decodeURIComponent(to)).toContain(
+      'Linear would not say who signed in: Authentication required, not authenticated',
+    )
+    expect(s.team.user(bea.id)?.linked ?? []).toEqual([])
   })
 })
 

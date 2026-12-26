@@ -187,6 +187,13 @@ export function linearConnect(ctx: ProviderContext, urls: ServiceUrls = {}): Lin
         },
         'Linear',
       )
+      // GraphQL answers 200 with `errors` for a query it would not answer: said in Linear's words.
+      if (Array.isArray(asked.errors) && asked.errors.length > 0) {
+        const first = asked.errors[0] as { message?: unknown } | undefined
+        throw new Error(
+          `Linear would not say who signed in: ${typeof first?.message === 'string' ? first.message : 'no reason given'}`,
+        )
+      }
       const viewer = (
         asked.data as { viewer?: { id?: unknown; organization?: { id?: unknown } } } | undefined
       )?.viewer
