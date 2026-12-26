@@ -4,9 +4,10 @@ import { ConfigSchema, type TaskId } from '@tade/core'
 import { Speaker } from '@tade/voice-tts'
 import { Workbench } from '@tade/workbench'
 import type { PendingApproval } from '@tade/workbench/workers'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { mkrepo, tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { App } from '../../src/app.ts'
+import { RENDER_CEILING_MS } from '../../src/pace.ts'
 import {
   BEAT_MS,
   FakeTerminal,
@@ -226,37 +227,73 @@ describe('the window, starting and ending agents', () => {
         at: 1,
       },
     ]
-    let looks = 0
+    // Settle on what was drawn or looked at, never a real-time poll a loaded
+    // runner can miss. Only the render hold is faked; git and the workbench
+    // still answer in real time.
+    const draws = new Set<() => void>()
+    const write = terminal.write.bind(terminal)
+    terminal.write = (data) => {
+      write(data)
+      for (const check of [...draws]) check()
+    }
+    const drawn = (ok: () => boolean) =>
+      new Promise<void>((resolve) => {
+        const check = () => {
+          if (!ok()) return
+          draws.delete(check)
+          resolve()
+        }
+        draws.add(check)
+        check()
+      })
+    const settled = () => vi.advanceTimersByTimeAsync(RENDER_CEILING_MS)
+    let answered = false
+    let looked = () => {}
+    const look = new Promise<void>((resolve) => {
+      looked = resolve
+    })
     let land = () => {}
     client.pendingApprovals = ((task?: string) => {
-      if (task === undefined) looks++
+      if (task === undefined && answered) looked()
       return pending.filter((one) => task === undefined || one.task === task)
     }) as typeof client.pendingApprovals
     // Held until the test lets it land, and still waiting on the workbench till then.
-    client.decideApproval = (() =>
-      new Promise<void>((resolve) => {
+    client.decideApproval = (() => {
+      answered = true
+      return new Promise<void>((resolve) => {
         land = () => {
           pending.length = 0
           resolve()
         }
-      })) as typeof client.decideApproval
+      })
+    }) as typeof client.decideApproval
+    const card = drawn(() => screenOf(terminal.written).some((row) => row.includes('Allow once')))
     await start()
-    await until('the card', () =>
-      screenOf(terminal.written).some((row) => row.includes('Allow once')),
-    )
-    const allow = find('Allow once')
-    click(allow.col + 1, allow.row)
-    await until('the card gone', () =>
-      screenOf(terminal.written).every((row) => !row.includes('Allow once')),
-    )
-    // A look that still finds it waiting, then a second press drawn over it.
-    const seen = looks
-    await until('a look while it is answered', () => looks > seen)
-    terminal.press('a')
-    await until('the second press told', () => terminal.written.includes('already answered'))
-    expect(screenOf(terminal.written).every((row) => !row.includes('Allow once'))).toBe(true)
-    land()
-    await until('approved', () => terminal.written.includes('approved: rm -rf dist'))
+    await card
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const allow = find('Allow once')
+      const gone = drawn(() =>
+        screenOf(terminal.written).every((row) => !row.includes('Allow once')),
+      )
+      click(allow.col + 1, allow.row)
+      await settled()
+      await gone
+      // A look that still finds it waiting, then a second press drawn over it.
+      await look
+      const told = drawn(() => terminal.written.includes('already answered'))
+      terminal.press('a')
+      await settled()
+      await told
+      expect(screenOf(terminal.written).every((row) => !row.includes('Allow once'))).toBe(true)
+      const approved = drawn(() => terminal.written.includes('approved: rm -rf dist'))
+      land()
+      await settled()
+      await approved
+    } finally {
+      land()
+      vi.useRealTimers()
+    }
   })
 
   it('answers the allow key only while its card is drawn, says why otherwise, and still denies', async () => {
