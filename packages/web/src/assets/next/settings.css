@@ -158,6 +158,19 @@
   color: var(--ink);
   font-weight: 700;
 }
+/* A thumb's size on a touch screen (`browser-desk.ts`'s targets). */
+@media (pointer: coarse) {
+  .set-screens a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--tap);
+    min-width: var(--tap);
+  }
+  .theme-presses .pick-press {
+    min-height: var(--tap);
+    min-width: var(--tap);
+  }
+}
 
 /* A page of Settings: where it is inside of, its name, then its parts. */
 .set-up {

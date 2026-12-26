@@ -197,3 +197,23 @@ export function askFormOf(on) {
     },
   }
 }
+
+/**
+ * A command, breakable after its separators and nowhere else where it has one:
+ * a path or a dotted name wraps at `/` `.` `_` `=`, never mid-word, and a flag's
+ * `-` stays with its name. `<wbr>` adds no character, so it copies as it was.
+ */
+export function commandIn(node, text) {
+  if (node.dataset.text === text) return node
+  node.dataset.text = text
+  node.textContent = ''
+  for (const part of text.split(/(?<=[/._=,:])(?=[^\s/._=,:])/)) {
+    if (node.lastChild !== null) node.append(document.createElement('wbr'))
+    // A line may end after a hyphen: a flag's own is held to the name after it.
+    for (const [at, bit] of part.split(/((?<=^|\s)-+[^\s/._=,:-]+)/).entries()) {
+      if (bit === '') continue
+      node.append(at % 2 === 1 ? el('span', { class: 'flag', text: bit }) : bit)
+    }
+  }
+  return node
+}

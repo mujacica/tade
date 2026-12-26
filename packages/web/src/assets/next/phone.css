@@ -195,10 +195,18 @@
 /* The phone has no foot: what is at the bottom keeps the home indicator clear
    itself, inside its own padding (`max`), never a band of the body under it. */
 @media (max-width: 720px) {
-  :root:not(.keyboard-up) :is(.list, .side) {
+  :root:not(.keyboard-up) .list {
     padding-bottom: var(--sab);
   }
-  :root:not(.keyboard-up) :is(.tade .talk-dock, .pane > .dock) {
+  /* What scrolls ends above the band, so a row mid-scroll is never under it
+     (`browser-desk.ts`'s insets); the side paints the band in its own ground. */
+  :root:not(.keyboard-up) :is(.side, .screen:not(:has(> .dock)) > .scroll) {
+    margin-bottom: var(--sab);
+  }
+  :root:not(.keyboard-up) .side {
+    box-shadow: 0 var(--sab) var(--side);
+  }
+  :root:not(.keyboard-up) :is(.tade .talk-dock, .pane > .dock, .screen > .dock) {
     padding-bottom: max(var(--s2), var(--sab));
   }
   /* The Inbox's own heading says it: the top keeps the projects to go to. */

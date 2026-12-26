@@ -419,6 +419,9 @@ async function run(): Promise<void> {
             await spoken(page, where)
             if (size.name === 'phone' && look.name === 'machine') await agentRows(page, where)
             if (look.name === 'very-long-end') await scrolledUp(page, size, where)
+            if (look.name === 'approve' || look.name === 'question') await told(page, where)
+            if (look.name === 'long-command') await wrapped(page, where)
+            if (size.touch) await tabWhole(page, where)
             if (dark) await measured(page, size, where)
             // axe holds every word to 4.5:1 in both themes (`uncut`); the edge of a
             // button or a box is not words, and is held to its own 3:1 here.
@@ -557,6 +560,83 @@ async function scrolledUp(page: Page, size: Size, where: string): Promise<void> 
     at.top >= at.head && at.last <= at.foot + 0.5 && at.last <= at.room,
     `the last line ends at ${Math.round(at.last)}, its box at ${Math.round(at.foot)}, the band begins at ${at.room}`,
   )
+}
+
+/**
+ * An agent that asks has its conversation drawn above what it asks, as it opens:
+ * a harness that tells it in words was asked only at the interval's first beat,
+ * and a phone drew an empty band there until then (`agent-work.js`).
+ */
+async function told(page: Page, where: string): Promise<void> {
+  const rows = Number(
+    await page.evaluate(
+      `[...document.querySelectorAll('.work .tlist > *')].filter((one) => one.textContent.trim() !== '').length`,
+    ),
+  )
+  note('told', where, rows > 0, `${rows} rows of its conversation above what it asks`)
+}
+
+/**
+ * A long command wraps where it can, never mid-word: each line ends at a space,
+ * after a separator (\`/ . _ = , : -\`), or where its own line ends, and no line
+ * is a flag's dash alone.
+ */
+async function wrapped(page: Page, where: string): Promise<void> {
+  const bad = (await page.evaluate(`(() => {
+    const one = document.querySelector('.decide .cmdline')
+    if (one === null) return ['no command drawn']
+    const chars = []
+    const walker = document.createTreeWalker(one, NodeFilter.SHOW_TEXT)
+    for (let text = walker.nextNode(); text !== null; text = walker.nextNode()) {
+      for (let at = 0; at < text.nodeValue.length; at++) {
+        const range = document.createRange()
+        range.setStart(text, at)
+        range.setEnd(text, at + 1)
+        const box = [...range.getClientRects()].find((r) => r.width > 0)
+        chars.push({ c: text.nodeValue[at], top: box === undefined ? null : Math.round(box.top) })
+      }
+    }
+    const lines = []
+    let line = ''
+    let top = null
+    for (const one of chars) {
+      if (one.c === '\\n') { lines.push({ text: line, hard: true }); line = ''; top = null; continue }
+      if (one.top === null) continue
+      if (top !== null && one.top > top + 2) { lines.push({ text: line, hard: false }); line = '' }
+      top = one.top
+      line += one.c
+    }
+    lines.push({ text: line, hard: true })
+    const out = []
+    for (const [at, one] of lines.entries()) {
+      if (/^\\s*-+\\s*$/.test(one.text)) out.push('a dash alone: ' + JSON.stringify(one.text))
+      const next = lines[at + 1]
+      if (one.hard || next === undefined) continue
+      const end = one.text.at(-1) ?? ''
+      if (!/[\\s/._=,:-]/.test(end) && !/^\\s/.test(next.text)) out.push('mid-word: ' + JSON.stringify(one.text.slice(-12) + ' / ' + next.text.slice(0, 12)))
+    }
+    return out
+  })()`)) as string[]
+  note(
+    'wrapped',
+    where,
+    bad.length === 0,
+    bad.slice(0, 3).join('; ') || 'every line ends at a break point',
+  )
+}
+
+/** The project tab that is chosen is whole in its row, never cut by the row's edge. */
+async function tabWhole(page: Page, where: string): Promise<void> {
+  const cut = (await page.evaluate(`(() => {
+    const tab = document.querySelector('.ptabs-row .ptab.on')
+    if (tab === null || tab.getClientRects().length === 0) return null
+    const row = tab.parentElement.getBoundingClientRect()
+    const r = tab.getBoundingClientRect()
+    return r.left < row.left - 0.5 || r.right > row.right + 0.5
+      ? tab.textContent + ' at ' + Math.round(r.left) + '…' + Math.round(r.right) + ' in ' + Math.round(row.left) + '…' + Math.round(row.right)
+      : ''
+  })()`)) as string | null
+  if (cut !== null) note('tab', where, cut === '', cut || 'the chosen project is whole in its row')
 }
 
 /** The insets check itself: what is drawn under a band is said, and what nobody sees is not. */

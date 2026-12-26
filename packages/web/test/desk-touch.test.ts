@@ -102,11 +102,14 @@ describe('a touch screen', () => {
   it('keeps the home indicator clear without the bottom tabs, unless the keyboard is up', () => {
     const sheet = sheetFor({ width: 390, height: 844, pointer: 'coarse', scope: 'f' }, HAS)
     expect(lastOf(sheet, '.still-body', 'padding-bottom')).toBeNull()
+    expect(sheet).toContain('.still-html.f:not(.keyboard-up) .list{padding-bottom: var(--sab)}')
+    // What scrolls ends above the band, so a row mid-scroll is never under it
+    // (browser-desk.ts measured the side's Work and Projects' rows there).
     expect(sheet).toContain(
-      '.still-html.f:not(.keyboard-up) :is(.list, .side){padding-bottom: var(--sab)}',
+      '.still-html.f:not(.keyboard-up) :is(.side, .screen:not(:has(> .dock)) > .scroll){margin-bottom: var(--sab)}',
     )
     expect(sheet).toContain(
-      '.still-html.f:not(.keyboard-up) :is(.tade .talk-dock, .pane > .dock){padding-bottom: max(var(--s2), var(--sab))}',
+      '.still-html.f:not(.keyboard-up) :is(.tade .talk-dock, .pane > .dock, .screen > .dock){padding-bottom: max(var(--s2), var(--sab))}',
     )
   })
 

@@ -67,6 +67,10 @@
   white-space: pre-wrap;
   overflow: auto;
 }
+/* It breaks after its separators (`pane.js`'s `commandIn`), and a flag's dash stays with its name. */
+.decide .cmdline .flag {
+  white-space: nowrap;
+}
 @media (pointer: coarse) {
   .facts dd a {
     display: inline-flex;

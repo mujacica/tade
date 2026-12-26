@@ -205,6 +205,7 @@ export function projectTabsOf() {
   const node = el('nav', { class: 'ptabs', attrs: { 'aria-label': 'Projects' } })
   const list = el('div', { class: 'ptabs-row' })
   node.append(list)
+  let shown
   return {
     node,
     update(tabs) {
@@ -234,6 +235,12 @@ export function projectTabsOf() {
           if (link.getAttribute('href') !== one.href) link.setAttribute('href', one.href)
         },
       )
+      // The chosen one is whole in the row, once each time it is chosen: the
+      // row's edge never cuts it, and a row scrolled by hand is left alone.
+      const on = list.querySelector('.on')
+      if (on === shown) return
+      shown = on
+      requestAnimationFrame(() => on?.scrollIntoView({ block: 'nearest', inline: 'nearest' }))
     },
   }
 }

@@ -152,6 +152,8 @@ export function agentWork(ctx, on) {
       typeof feed.meta().can.messages === 'string')
 
   let asking = false
+  /** The opening `look()` was asked for this agent. */
+  let firstLook = -1
   async function look() {
     if (asking || !looked() || !untold()) return
     asking = true
@@ -260,6 +262,12 @@ export function agentWork(ctx, on) {
       return
     }
     const told = untold()
+    // Told rather than recorded: asked for as it opens, not at the interval's next
+    // beat, which left an empty band where its conversation goes (`browser-desk.ts`).
+    if (told && plain === null && firstLook !== opened) {
+      firstLook = opened
+      void look()
+    }
     const { held } = feed
     if (items.pinned() && !held.more()) held.trim(HELD)
     const events = told ? (plain?.events ?? []) : held.all()

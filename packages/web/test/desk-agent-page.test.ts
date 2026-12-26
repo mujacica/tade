@@ -613,6 +613,9 @@ describe('an agent’s screen', () => {
         : null,
     )
     await page.open('refill-limiter')
+    // As it opens, not at the interval's first beat: a phone drew an empty band there.
+    await settled()
+    expect(page.node.querySelector('.tlist')?.textContent).toContain('Told in words')
     vi.advanceTimersByTime(3_000)
     await settled()
     expect(page.node.querySelector('.tlist')?.textContent).toContain('Told in words')

@@ -15,7 +15,7 @@ import { agentMenuOf } from './agent-menu.js'
 import { dockRoomOn, phoneNow, seatStop } from './agent-phone.js'
 import { menuTrigger } from './agent-row-actions.js'
 import { agentWork } from './agent-work.js'
-import { askFormOf, isOne, pressable } from './asking.js'
+import { askFormOf, commandIn, isOne, pressable } from './asking.js'
 import { NOT_KEPT } from './composer.js'
 import { GROUPS, MARK_WORDS, rowMark } from './folds.js'
 import { handedFrom, handing, handSaid, handTo, wantSaid } from './hand.js'
@@ -331,7 +331,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
             : 'Its plan waits for you',
       )
       cmd.hidden = command === null
-      textIn(cmd, command?.text ?? '')
+      commandIn(cmd, command?.text ?? '')
       const notes = []
       if (approval !== null && command === null)
         notes.push(`Tade was told the tool, ${approval.tool}, and not what it would do.`)
