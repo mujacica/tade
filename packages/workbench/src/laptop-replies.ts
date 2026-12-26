@@ -27,7 +27,7 @@ interface Pointer {
 
 interface ReplyLine {
   raw: string
-  /** Null for a torn or unknown line, which is left rather than guessed at. */
+  /** Null for a torn or unknown line, which no reader can serve and compaction drops. */
   n: number | null
 }
 
@@ -57,22 +57,23 @@ export async function compactLaptopReplies(journalPath: string): Promise<Compact
   }
 
   // Only a line a remaining pointer names can still be served. Of those, the
-  // newest N are kept; every other reply line and every pointer to a line not
-  // kept go in the same pass, so the stream never points into a hole.
+  // newest N are kept; every other reply line, every torn line no reader can
+  // parse, and every pointer to a line not kept go in the same pass, so the
+  // stream never points into a hole and the file has a strict bound.
   const pointed = new Set(pointers.map((one) => one.n))
   const candidates = messages
     .filter((one): one is ReplyLine & { n: number } => one.n !== null && pointed.has(one.n))
     .sort((a, b) => a.n - b.n)
   const kept = new Set(candidates.slice(-LAPTOP_REPLIES_KEEP).map((one) => one.n))
   const droppedPointers = pointers.filter((one) => !kept.has(one.n))
-  const droppedMessages = messages.filter((one) => one.n !== null && !kept.has(one.n))
+  const droppedMessages = messages.filter((one) => one.n === null || !kept.has(one.n))
   if (droppedPointers.length === 0 && droppedMessages.length === 0) return null
 
   const gone: IndexedRow[] = droppedPointers.map((one) => ({ seq: one.seq, type: 'said_back' }))
   const droppedSeq = new Set(droppedPointers.map((one) => one.seq))
   const journalTmp = `${journalPath}.compacting`
   const repliesTmp = `${path}.compacting`
-  const keptMessages = messages.filter((one) => one.n === null || kept.has(one.n))
+  const keptMessages = messages.filter((one) => one.n !== null && kept.has(one.n))
   const changesJournal = droppedPointers.length > 0
   let bytesAfter = before.size
   let journalRenamed = false
@@ -89,17 +90,19 @@ export async function compactLaptopReplies(journalPath: string): Promise<Compact
     await rename(repliesTmp, path)
   } catch (cause) {
     // Cleanup gets the original error first if it also fails; neither failure
-    // replaces the other on the way out.
-    const cleanup = await Promise.all([
+    // replaces the other on the way out. Wait for both removals even when one
+    // fails, so no temp file is left running after the error is reported.
+    const cleanup = await Promise.allSettled([
       rm(journalTmp, { force: true }),
       rm(repliesTmp, { force: true }),
-    ]).then(
-      () => undefined,
-      (also: unknown) => also,
-    )
+    ])
+      .then((results) =>
+        results.flatMap((one) => (one.status === 'rejected' ? [one.reason as unknown] : [])),
+      )
+      .catch((also: unknown) => [also])
     if (!journalRenamed) {
-      if (cleanup !== undefined) {
-        throw new AggregateError([cause, cleanup], 'compaction and its cleanup both failed')
+      if (cleanup.length > 0) {
+        throw new AggregateError([cause, ...cleanup], 'compaction and its cleanup both failed')
       }
       throw cause
     }
@@ -107,7 +110,7 @@ export async function compactLaptopReplies(journalPath: string): Promise<Compact
       read,
       dropped: droppedPointers.length,
       laptopReplies: droppedMessages.length,
-      warning: `the laptop's orchestrator reply file was not compacted; its old words remain beside the new journal pointers: ${String(cause)}${cleanup === undefined ? '' : `; a temporary file also remained: ${String(cleanup)}`}`,
+      warning: `the laptop's orchestrator reply file was not compacted; its old words remain beside the new journal pointers: ${String(cause)}${cleanup.length === 0 ? '' : `; a temporary file also remained: ${cleanup.map(String).join('; ')}`}`,
       restated: [],
       folded: 0,
       merged: [],
