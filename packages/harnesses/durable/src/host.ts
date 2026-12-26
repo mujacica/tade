@@ -208,6 +208,7 @@ const server = createServer((socket) => {
         })
         tell(socket, { type: 'holding', runs })
       } else if (message.type === 'typed') agent?.typed(message.text, message.now === true)
+      else if (message.type === 'hurry') agent?.hurry()
       else if (message.type === 'stop') agent?.stop()
     }
   })

@@ -515,6 +515,9 @@ term.listen({
     link?.send({ type: 'typed_in_lane', run: RUN, at: Date.now(), words: text })
     inbox.now(text)
   },
+  hurry() {
+    inbox.hurry()
+  },
   stop() {
     void root?.abort(context).catch((err: Error) => trouble('could not stop the turn', err))
   },

@@ -299,6 +299,11 @@ export class Agent {
     else this.inbox.say(words, how, id)
   }
 
+  /** ctrl+enter on a lane's empty line: what it was sent and has not read yet, read now. */
+  hurry(): void {
+    if (this.inbox.hurry()) this.routeEpoch++
+  }
+
   /** Escape on a lane. */
   stop(): void {
     this.routeEpoch++

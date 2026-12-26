@@ -86,11 +86,30 @@ export class Inbox {
     else this.pending = key
   }
 
-  /** The turn stopped, and `one` said before everything else owed (`now`). */
-  private first(root: Conversation, key: string, one: Owed): void {
+  /**
+   * ctrl+enter with nothing typed: what is owed and still waiting for the turn's next boundary is
+   * read now, as if it had been said with ctrl+enter. Each is taken back and the turn stopped, as
+   * `now` does, then said again in the order it came — once: what the agent has placed already
+   * stays where it is, and where nothing is still waiting the turn is left alone. Not open yet,
+   * the oldest is said first and the turn stopped by `open`. False where nothing is owed.
+   */
+  hurry(): boolean {
+    const oldest = this.owed.keys().next()
+    if (oldest.done) return false
+    if (!this.root) this.pending ??= oldest.value
+    else this.first(this.root, null, null)
+    return true
+  }
+
+  /**
+   * The turn stopped, and `one` said before everything else owed (`now`). With no `one`
+   * (`hurry`), the turn is stopped only where something owed was still waiting to be placed.
+   */
+  private first(root: Conversation, key: string | null, one: Owed | null): void {
     const rest = [...this.owed].filter(([k]) => k !== key)
     this.saying = this.saying.then(async () => {
       const taken: [string, Owed][] = []
+      let withdrew = false
       for (const [k, v] of rest) {
         const submission = v.submission
         if (!submission || this.owed.get(k) !== v) continue
@@ -102,17 +121,22 @@ export class Inbox {
         } catch (err) {
           this.says.unsure?.((err as Error).message)
         }
-        if (took === 'aborted') v.again++
+        if (took === 'aborted') {
+          v.again++
+          withdrew = true
+        }
         // Placed already, or settled: `check` says which.
         else v.submission = submission
       }
+      // Nothing was still waiting: the agent has it all, and its turn goes on.
+      if (!one && !withdrew) return
       try {
         await root.abort(this.context)
       } catch (err) {
         // Said anyway, as a steer into the turn that would not stop.
         this.says.unsure?.(`could not stop the turn: ${(err as Error).message}`)
       }
-      await this.submit(root, key, one)
+      if (key && one) await this.submit(root, key, one)
       for (const [k, v] of rest) if (!v.submission) taken.push([k, v])
       for (const [k, v] of taken) await this.submit(root, k, v)
     })

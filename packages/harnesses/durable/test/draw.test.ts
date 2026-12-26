@@ -608,6 +608,23 @@ describe('the banner, the box and the line under it', () => {
     expect(over(120, idle)).not.toContain('now')
   })
 
+  it('says ctrl+enter sends the words not read yet now, while the box is empty and they wait', () => {
+    const working: Screen = { ...play([]), thinking: 0, typed: NOTHING_TYPED }
+    const over = (width: number, screen: Screen) =>
+      plainOf(frame(screen, width, 40, plain, 0).live).find((line) => line.startsWith('─')) ?? ''
+    const one = drawn(working, { kind: 'typed', text: 'just push' })
+    expect(over(120, one)).toMatch(/ ctrl\+enter sends the waiting message now · esc stops ─$/)
+    const two = drawn(one, { kind: 'sending', text: 'and from Tade' })
+    expect(over(120, two)).toMatch(/ ctrl\+enter sends the 2 waiting messages now · esc stops ─$/)
+    expect(over(40, two)).toMatch(/ ctrl\+enter sends them now ─$/)
+    // Something typed: the key sends that, as it always did.
+    const typed = { rows: ['x'], cursor: { row: 0, col: 1 }, above: 0, below: 0 }
+    expect(over(80, { ...one, typed })).toMatch(/ enter sends · ctrl\+enter now · /)
+    // Read, nothing waits: the usual keys.
+    const read = drawn(one, { kind: 'you', text: 'just push' })
+    expect(over(120, read)).not.toContain('waiting')
+  })
+
   it('says what was said before is a key away while the box is empty, as the orchestrator does', () => {
     const idle: Screen = { ...play([]), typed: NOTHING_TYPED }
     const over = (width: number) =>
