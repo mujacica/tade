@@ -315,7 +315,17 @@ describe('the main pane', () => {
       kind: 'file',
       path: '/h/.tade/projects/unsampled/documents/cheaper/options.md',
     })
-    expect(text.some((row) => /Read it {4}Open agent {4}Hand to Tade/.test(row))).toBe(true)
+    const doors = text.findIndex((row) => /Read it {4}Open agent {4}Hand to Tade/.test(row))
+    expect(doors).toBeGreaterThanOrEqual(0)
+    const targets = drawn.hits.filter((hit) => hit.row === doors).map((hit) => hit.target)
+    expect(targets).toContainEqual({
+      kind: 'action',
+      name: `${DECISIONS_ACTIONS.agent}${doc.key}`,
+    })
+    expect(targets).not.toContainEqual({
+      kind: 'action',
+      name: `${DECISIONS_ACTIONS.open}${doc.key}`,
+    })
   })
 
   it('draws a box for their own words under the answers, one row while nothing is typed', () => {

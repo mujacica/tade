@@ -107,7 +107,9 @@ export const DECISIONS_ACTIONS = {
   sayNow: 'decision-say-now:',
   /** The answer box pressed: the keyboard comes to it. */
   box: 'decision-box',
-  /** Followed by the item's key: its agent, in front. */
+  /** Followed by the item's key: its agent, in front, even from a document's card. */
+  agent: 'decision-agent:',
+  /** Followed by the item's key: its document where it has one, else its agent. */
   open: 'decision-open:',
   /**
    * The chosen one handed to Tade: the line to the orchestrator opened, with
@@ -748,7 +750,7 @@ function cardRows(
     line.right((r) => r.text(tail, skin.hint, undo).space())
     rows.push(line.build())
   }
-  const open: Target = { kind: 'action', name: `${DECISIONS_ACTIONS.open}${item.key}` }
+  const openAgent: Target = { kind: 'action', name: `${DECISIONS_ACTIONS.agent}${item.key}` }
   const hand: Target = { kind: 'action', name: DECISIONS_ACTIONS.hand }
   const later: Target = { kind: 'action', name: DECISIONS_ACTIONS.later }
   // Where it came from, first: the project, then the agent; where it is in the
@@ -886,7 +888,7 @@ function cardRows(
   }
   const doors = new Row(width, skin, pointer).space(3)
   if (doc !== null && machine === null) doors.chip('Read it', read).space(2)
-  if (item.task) doors.chip('Open agent', open).space(2)
+  if (item.task) doors.chip('Open agent', openAgent).space(2)
   if (machine === null) doors.chip('Hand to Tade', hand).space(2)
   doors.chip('Later', later, frame.inboxMode === 'later' ? 'primary' : 'rest')
   rows.push(doors.build())

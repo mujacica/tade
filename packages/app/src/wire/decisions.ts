@@ -715,8 +715,15 @@ export class Decisions implements Subject {
       this.wire.put({ ...this.wire.state, ...next })
       this.wire.draw()
     }
+    const openAgent = (key: string): void => {
+      const task = this.item(key)?.task
+      if (!task) return
+      showAgent(this.wire, task, this.deps.there?.() ?? null)
+      put({ side: 'agents' })
+    }
     return {
       [DECISIONS_ACTIONS.agents]: () => put({ side: 'agents', scroll: 0 }),
+      [DECISIONS_ACTIONS.agent]: openAgent,
       [DECISIONS_ACTIONS.decisions]: () => {
         const first = this.listed().find((one) => one.owner === 'person')
         put({
@@ -760,11 +767,7 @@ export class Decisions implements Subject {
             return
           }
         }
-        const task = item?.task
-        if (!task) return
-        showAgent(this.wire, task, this.deps.there?.() ?? null)
-        this.wire.put({ ...this.wire.state, side: 'agents' })
-        this.wire.draw()
+        openAgent(key)
       },
       [DECISIONS_ACTIONS.hand]: () => this.hand(),
       // Later: its choices up on the card, picked by number; pressed again, put away.

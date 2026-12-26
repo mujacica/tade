@@ -1462,7 +1462,7 @@ describe('the card’s keys and Later', () => {
     })
   })
 
-  it('reads the document with o where it is about one, and opens its agent where not', async () => {
+  it('opens a document card’s agent with its door, and still reads the document with o', async () => {
     const home = await mkdtemp(join(tmpdir(), 'tade-open-'))
     const path = join(home, 'plan.md')
     await writeFile(path, '# the plan\n')
@@ -1473,10 +1473,24 @@ describe('the card’s keys and Later', () => {
       detail: { produces: path, asked: 'A or B?', waits: true },
     }
     const w = windowWith([], [ready], home)
+    w.set(
+      withTasks(withProjects(initialState(), ['sentry']), [
+        { task: 'sentry/other', state: 'working' },
+        { task: 'sentry/plan', state: 'blocked' },
+      ]),
+    )
     const read: string[] = []
     w.decisions.reads = (one) => read.push(one)
-    const [item] = w.decisions.waiting()
-    w.decisions.actions()[DECISIONS_ACTIONS.open]?.(item?.key ?? '')
+    const item = w.decisions.waiting()[0]!
+
+    w.decisions.actions()[DECISIONS_ACTIONS.agent]?.(item.key)
+    expect(read).toEqual([])
+    expect(w.state.side).toBe('agents')
+    expect(w.state.project).toBe('sentry')
+    expect(w.state.focused).toBe('sentry/plan')
+
+    w.set({ side: 'decisions', decision: item.key })
+    w.decisions.actions()[DECISIONS_ACTIONS.open]?.(item.key)
     expect(read).toEqual([path])
   })
 })
