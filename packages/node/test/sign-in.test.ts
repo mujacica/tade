@@ -153,6 +153,29 @@ afterAll(async () => {
   rmSync(dir, { recursive: true, force: true })
 })
 
+/**
+ * Until the node's journal says its proxy refused `host`, told by the line
+ * being written rather than polled: the fake asks for its tunnels as it starts,
+ * a node process that took over a second to get there on a machine running
+ * suites beside it, which is all a poll's default ceiling waits.
+ */
+async function refusedOn(node: NodeAgent, host: string): Promise<void> {
+  const said = (line: { type: string; detail: unknown }) =>
+    line.type === 'egress_refused' && JSON.stringify(line.detail).includes(host)
+  let stop = () => {}
+  const seen = new Promise<void>((resolve) => {
+    stop = node.onWritten((line) => {
+      if (said(line)) resolve()
+    })
+  })
+  try {
+    if ((await node.read(['egress_refused'])).some(said)) return
+    await seen
+  } finally {
+    stop()
+  }
+}
+
 async function opened(
   name: string,
   opts: {
@@ -196,9 +219,7 @@ describe('signing in to a subscription in a box', () => {
       expect(begun.link).toBe('https://claude.ai/oauth/authorize?code=true&client_id=fake&state=s1')
       expect(begun.id).toMatch(/^signin-[0-9a-f]{12}$/)
       // Its way out reaches the vendor and nowhere else.
-      await expect
-        .poll(async () => JSON.stringify(await node.read(['egress_refused'])))
-        .toContain('evil.example.net')
+      await refusedOn(node, 'evil.example.net')
       expect(JSON.stringify(await node.read(['egress_refused']))).not.toContain(
         'console.anthropic.com',
       )
@@ -207,8 +228,12 @@ describe('signing in to a subscription in a box', () => {
       expect(node.signInState(begun.id)).toMatchObject({ stage: 'waiting', within: null })
       const finishing = node.signInCode(begun.id, CODE)
       // Each stage as it is seen: the program took the code, and has the token's wait to answer in.
+      // Polled, because a stage is the node's to move and nothing says it moved;
+      // the fake shows it took the code once it has read it, which a loaded
+      // machine made longer than a poll's default second. Bounded well inside
+      // the token's minute, so `checking` is still what it says.
       await expect
-        .poll(() => node.signInState(begun.id), { interval: 20 })
+        .poll(() => node.signInState(begun.id), { interval: 20, timeout: 30_000 })
         .toMatchObject({ stage: 'checking', within: 60_000 })
       const done = await finishing
       // The answer names where it is kept, never the token; the node holds the token.

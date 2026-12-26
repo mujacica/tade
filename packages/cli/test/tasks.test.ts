@@ -11,13 +11,25 @@ import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 
 const bin = fileURLToPath(new URL('../src/bin.ts', import.meta.url))
 
-async function until(what: () => Promise<boolean>, ms = 20_000): Promise<void> {
-  const end = Date.now() + ms
-  while (!(await what())) {
-    if (Date.now() > end) throw new Error('it never happened')
-    await new Promise((resolve) => setTimeout(resolve, 100))
-  }
+/**
+ * Until what another process does is so, asked again after each answer: the
+ * test's own timeout is the ceiling, because a deadline of its own here was a
+ * second clock that a loaded machine ran out while the agent host was still
+ * letting go.
+ */
+async function until(what: () => Promise<boolean>): Promise<void> {
+  while (!(await what())) await new Promise((resolve) => setTimeout(resolve, 100))
 }
+
+/**
+ * How long a test that starts the real binary — and, starting an agent, its
+ * agent host — may take: each start is a node loading the whole CLI, about a
+ * second here and over ten on a machine running suites and agents beside it,
+ * which ran these past their old thirty and sixty seconds with nothing wrong.
+ * The suite's own ceiling (`vitest.config.ts`), where a test is stuck rather
+ * than slow.
+ */
+const SPAWNS_MS = 180_000
 const INTENT = 'the refund flow double-charges when the webhook retries'
 
 // The CLI is spawned for real rather than called in-process: each invocation
@@ -91,24 +103,28 @@ describe('tade task and run commands', () => {
     expect(r.stderr).toContain('invalid task id')
   })
 
-  it('starts an agent that is still there for the next command', async () => {
-    expect((await tade('task', 'create', 'app/refunds', '--intent', INTENT)).code).toBe(0)
+  it(
+    'starts an agent that is still there for the next command',
+    async () => {
+      expect((await tade('task', 'create', 'app/refunds', '--intent', INTENT)).code).toBe(0)
 
-    const started = await tade('run', 'start', 'app/refunds')
-    expect(started.code).toBe(0)
-    expect(started.stdout).toContain('app/refunds/agent  started')
-    // It says how to go and look at it, which is the whole idea.
-    expect(started.stdout).toContain('tade attach app/refunds/agent')
+      const started = await tade('run', 'start', 'app/refunds')
+      expect(started.code).toBe(0)
+      expect(started.stdout).toContain('app/refunds/agent  started')
+      // It says how to go and look at it, which is the whole idea.
+      expect(started.stdout).toContain('tade attach app/refunds/agent')
 
-    // A different process entirely, the lane that started it gone with its
-    // own, and the agent is still working: its agent host holds it.
-    const listed = await tade('run', 'list')
-    expect(listed.stdout).toContain('app/refunds/agent')
+      // A different process entirely, the lane that started it gone with its
+      // own, and the agent is still working: its agent host holds it.
+      const listed = await tade('run', 'list')
+      expect(listed.stdout).toContain('app/refunds/agent')
 
-    expect((await tade('run', 'stop', 'app/refunds')).stdout).toBe('app/refunds stopped')
-    // Ended on the host, not just forgotten here: it lets go of it as it closes.
-    await until(async () => (await tade('run', 'list')).stdout === 'no agents running')
-  }, 60_000)
+      expect((await tade('run', 'stop', 'app/refunds')).stdout).toBe('app/refunds stopped')
+      // Ended on the host, not just forgotten here: it lets go of it as it closes.
+      await until(async () => (await tade('run', 'list')).stdout === 'no agents running')
+    },
+    SPAWNS_MS,
+  )
 
   it('refuses to start an agent for a task that does not exist', async () => {
     const r = await tade('run', 'start', 'app/ghost')
@@ -150,36 +166,40 @@ describe('tade task and run commands', () => {
     }
   })
 
-  it('hands a task to the window holding the home, which makes it and answers', async () => {
-    // A window — `tade serve`, on a server — holds the home, and takes what a
-    // terminal asked for on its beat, as the heart does (`wire/task-requests.ts`).
-    const window = await Workbench.open({ home })
-    try {
-      let exited = false
-      const running = tade('task', 'create', 'app/hello', '--intent', INTENT, '--start').then(
-        (r) => {
-          exited = true
-          return r
-        },
-      )
-      while (!exited) {
-        await takeTaskRequests(home, (request) => window.createTask(request))
-        await new Promise((resolve) => setTimeout(resolve, 50))
+  it(
+    'hands a task to the window holding the home, which makes it and answers',
+    async () => {
+      // A window — `tade serve`, on a server — holds the home, and takes what a
+      // terminal asked for on its beat, as the heart does (`wire/task-requests.ts`).
+      const window = await Workbench.open({ home })
+      try {
+        let exited = false
+        const running = tade('task', 'create', 'app/hello', '--intent', INTENT, '--start').then(
+          (r) => {
+            exited = true
+            return r
+          },
+        )
+        while (!exited) {
+          await takeTaskRequests(home, (request) => window.createTask(request))
+          await new Promise((resolve) => setTimeout(resolve, 50))
+        }
+        const r = await running
+        expect(r.stderr).toBe('')
+        expect(r.code).toBe(0)
+        expect(r.stdout).toMatch(/^app\/hello\s+tade\/hello\s+\S+/)
+        expect(r.stdout).toContain('queued, ready now')
+        // Written down by the window, which numbers the journal, as yours.
+        const [created] = await window.events({ types: ['task_created'] })
+        expect(created?.task).toBe('app/hello')
+        expect(created?.detail).toMatchObject({ intent_spoken: INTENT, by: 'you' })
+        expect((await readTaskFile(home, 'app/hello'))?.start).toBeDefined()
+      } finally {
+        await window.close()
       }
-      const r = await running
-      expect(r.stderr).toBe('')
-      expect(r.code).toBe(0)
-      expect(r.stdout).toMatch(/^app\/hello\s+tade\/hello\s+\S+/)
-      expect(r.stdout).toContain('queued, ready now')
-      // Written down by the window, which numbers the journal, as yours.
-      const [created] = await window.events({ types: ['task_created'] })
-      expect(created?.task).toBe('app/hello')
-      expect(created?.detail).toMatchObject({ intent_spoken: INTENT, by: 'you' })
-      expect((await readTaskFile(home, 'app/hello'))?.start).toBeDefined()
-    } finally {
-      await window.close()
-    }
-  }, 30_000)
+    },
+    SPAWNS_MS,
+  )
 
   it('reads what happened without taking the workbench', async () => {
     expect((await tade('task', 'create', 'app/refunds', '--intent', INTENT)).code).toBe(0)
