@@ -82,6 +82,8 @@ const WRITES = new Set([
   'agents.sessions.setStatus',
   'reactions.add',
   'reactions.remove',
+  // The App Home, which Slack refuses as any write: ratelimited, not_enabled (no Home tab), …
+  'views.publish',
 ])
 
 /**
