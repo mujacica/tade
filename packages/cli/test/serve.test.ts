@@ -229,13 +229,17 @@ it('answers Tool servers and a Connect URL for an oauth server turned on after i
     expect(read.status).toBe(200)
     return (await read.json()) as PlainPage
   }
-  let connect: PlainPress | undefined
-  await until('the turned-on server offers Connect', async () => {
-    const page = await readPage()
-    const row = page.parts.flatMap((part) => part.rows).find((one) => one.key === 'hosted')
-    connect = row?.presses.find((one) => one.words === 'Connect')
-    return connect !== undefined
-  })
+  // Wait for the fold's own event before asking for the page. Polling the page
+  // every 50ms rebuilds the rows and reads the sign-in store each time, which
+  // can starve the beat that takes the terminal's change on a loaded runner.
+  // This line is written after takeConfig has used the new config, so one read
+  // now is the answer rather than another race with the beat.
+  await until('the turned-on server was taken', () =>
+    serving.err().includes('hosted was turned on from a terminal'),
+  )
+  const page = await readPage()
+  const row = page.parts.flatMap((part) => part.rows).find((one) => one.key === 'hosted')
+  const connect: PlainPress | undefined = row?.presses.find((one) => one.words === 'Connect')
   if (!connect) throw new Error('Connect was not offered')
   const answered = await fetch(`http://${phone.host}/api/act/connect`, {
     method: 'POST',

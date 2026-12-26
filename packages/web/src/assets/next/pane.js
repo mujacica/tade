@@ -8,6 +8,7 @@ import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { money, shortClockOf } from '../figures.js'
 import { checkMark, originSaid, queueSaid, reviewMark, toolNamed } from '../glyphs.js'
 import { icon } from '../icons.js'
+import { primaryOf } from '../pane-primary.js'
 import { maybes, press, standing, sureOf } from './acts.js'
 import { agentHead } from './agent-head-later.js'
 import { cleanupAgents, historyOnly, paneActs } from './agent-lifecycle.js'
@@ -808,35 +809,6 @@ const toWhom = (row, then) => {
 /** What fits after `Message ` in a phone's box at its width. */
 const PLACEHOLDER_ROOM = 22
 
-/**
- * The one press an agent's head offers for the state it is in, or none: Stop
- * while it works, Start when it can open, or Done when its turn is over. A
- * question is answered where it asks; the rest is in the menu.
- */
-export function primaryOf(row, list) {
-  if (row === null) return null
-  const want = PRIMARY[row.group] ?? []
-  for (const verb of want) {
-    const one = list.find((each) =>
-      verb === 'queue-start'
-        ? each.verb === 'queue' && each.typed.change === 'start'
-        : each.verb === verb,
-    )
-    if (one !== undefined) return one
-  }
-  return null
-}
-
-const PRIMARY = {
-  work: ['stop'],
-  idle: ['done'],
-  review: ['done'],
-  fail: ['start', 'done'],
-  done: ['start'],
-  queue: ['queue-start', 'start'],
-  off: ['start'],
-}
-
 /** What its work has changed, on the screen for that. */
 const changesOf = (row) => pathOf(treePlace(HOME, { project: row.project, of: row.id }, 'changes'))
 
@@ -947,3 +919,5 @@ export function factsOf(row, now) {
   add('Made', `${agoSaid(Date.parse(task.createdAt), now)} ago`.replace('now ago', 'just now'))
   return list
 }
+
+export { primaryOf }
