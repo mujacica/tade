@@ -29,11 +29,15 @@ function replies(home: string): { n: number; text: string }[] {
   return text.split('\n').map((line) => JSON.parse(line) as { n: number; text: string })
 }
 
-async function journal(home: string): Promise<EventLog> {
+async function journal(
+  home: string,
+  over: { maxBytes?: number; indexed?: boolean } = {},
+): Promise<EventLog> {
+  const path = join(home, 'events.jsonl')
   const log = await EventLog.open({
-    path: join(home, 'events.jsonl'),
-    indexPath: null,
-    journal: { maxBytes: 16 * 1_048_576 },
+    path,
+    indexPath: over.indexed === true ? `${path}.db` : null,
+    journal: { maxBytes: over.maxBytes ?? 16 * 1_048_576 },
   })
   open.push(log)
   return log
@@ -141,6 +145,41 @@ describe('a laptop’s orchestrator reply file', () => {
     expect(next?.detail.n).toBe(KEEP + 15)
     const after = await backlog(backend)
     expect(after.find((one) => one.seq === next?.seq)?.message?.text).toBe('reply after compaction')
+  })
+
+  it('keeps the real index and stream right when both compaction passes run', async () => {
+    const home = tmp('tade-away-reply-two-passes-')
+    await ensureMachine(home, Date.parse('2026-12-26T00:00:00Z'))
+    let log = await journal(home, { indexed: true })
+    const backend = awayBackend(home, log)
+    for (let n = 0; n < KEEP + 14; n++) await backend.reply(`reply ${n}`, [])
+    for (let n = 0; n < 20; n++) {
+      await log.append({
+        type: 'output',
+        task: null,
+        detail: { bytes: 2048, pad: 'x'.repeat(2048) },
+      })
+    }
+    await close(log)
+
+    // The tiny ceiling makes the ordinary pass drop every output sample. The
+    // reply pass then bounds the copy, and their combined result must take
+    // both kinds of row out of the index the first open built.
+    log = await journal(home, { indexed: true, maxBytes: 1024 })
+    expect(await log.read({ types: ['output'] })).toEqual([])
+    expect(replies(home)).toHaveLength(KEEP)
+    const pointers = await log.read({ types: ['said_back'] })
+    expect(pointers).toHaveLength(KEEP)
+    expect(log.index?.count()).toBe((await log.read()).length)
+
+    const carried = (await backlog(awayBackend(home, log))).filter(
+      (one) => one.type === 'said_back',
+    )
+    expect(carried).toHaveLength(pointers.length)
+    for (const pointer of pointers) {
+      const item = carried.find((one) => one.seq === pointer.seq)
+      expect(item?.message?.text).toBe(`reply ${(pointer.detail.n as number) - 1}`)
+    }
   })
 
   it('drops words whose pointer the journal no longer holds', async () => {
