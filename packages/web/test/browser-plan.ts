@@ -168,7 +168,7 @@ export const MANUAL: readonly string[] = [
  * is refused when it differs, because its rules *are* the verdict; Playwright
  * only drives the browser, so its version is pinned but not checked.
  */
-export const AXE_CORE = '4.14.0'
+export const AXE_CORE = '4.14.1'
 export const PLAYWRIGHT_AT = '1.64.1'
 export const INSTALL = 'pnpm install && pnpm exec playwright install chromium'
 
