@@ -3,7 +3,7 @@
 // back, what followed an answer, and the `later` verb's body — the window's
 // DECISIONS (`view/decisions.ts`, `wire/decisions.ts`) drawn the same way.
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StillDocument, type StillElement } from '../scripts/still-dom.ts'
 import type { Row } from '../src/assets/next/folds.js'
 import {
@@ -176,6 +176,7 @@ describe('the card’s keys and Later, on the page', () => {
   }
 
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     Object.defineProperty(globalThis, 'document', {
       value: new StillDocument(),
       configurable: true,
@@ -185,6 +186,7 @@ describe('the card’s keys and Later, on the page', () => {
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     Object.defineProperty(globalThis, 'document', {
       value: was.document,
       configurable: true,
@@ -216,9 +218,11 @@ describe('the card’s keys and Later, on the page', () => {
     })
     card.update({ row, queue, now: NOW, machine: '' })
     const node = card.node as StillElement
-    const settled = () => new Promise((done) => setTimeout(done, 0))
+    const settled = () => vi.advanceTimersByTimeAsync(0)
+    // Advance the hold and let its async send settle, never sleep past the test timeout.
+    const sent = () => vi.advanceTimersByTimeAsync(UNDO_MS)
     const foot = () => (node.querySelector('.icard-keys') as StillElement).textContent
-    return { card, node, posted, settled, foot, stepped, skipped }
+    return { card, node, posted, settled, sent, foot, stepped, skipped }
   }
 
   it('takes Tade’s recommendation with y, and says the keys at its foot', async () => {
@@ -228,7 +232,7 @@ describe('the card’s keys and Later, on the page', () => {
     )
     at.card.recommended()
     // Held before it is sent, as the window's card holds it.
-    await new Promise((done) => setTimeout(done, UNDO_MS + 50))
+    await at.sent()
     expect(at.posted).toEqual([
       ['/api/act/question', expect.objectContaining({ id: 'q1', picked: 1 })],
     ])
@@ -244,7 +248,7 @@ describe('the card’s keys and Later, on the page', () => {
     expect(did.textContent).toContain('sending')
     expect(at.card.holding()).toBe(true)
     at.card.undo()
-    await new Promise((done) => setTimeout(done, UNDO_MS + 50))
+    await at.sent()
     expect(at.posted).toEqual([])
     expect(at.stepped).toEqual(['asked:q1'])
     expect(at.card.holding()).toBe(false)
@@ -253,7 +257,7 @@ describe('the card’s keys and Later, on the page', () => {
   it('sends it once the hold is over, says what was done, and Undo then is Tade’s to do', async () => {
     const at = await cardWith()
     at.card.pick(1)
-    await new Promise((done) => setTimeout(done, UNDO_MS + 50))
+    await at.sent()
     expect(at.posted).toEqual([
       ['/api/act/question', expect.objectContaining({ id: 'q1', picked: 1 })],
     ])
@@ -297,7 +301,7 @@ describe('the card’s keys and Later, on the page', () => {
     await at.settled()
     expect(at.posted).toEqual([])
     expect(at.skipped).toEqual(['asked:q2'])
-    await new Promise((done) => setTimeout(done, UNDO_MS + 50))
+    await at.sent()
     expect(at.posted.map(([path, body]) => [path, body.id, body.picked])).toEqual([
       ['/api/act/question', 'q1', 1],
       ['/api/act/question', 'q2', 0],
