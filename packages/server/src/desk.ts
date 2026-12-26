@@ -471,7 +471,7 @@ export interface DeskOptions {
    * person sent to the provider, and the provider's return. None, and the page says the
    * server signs nobody in that way.
    */
-  connect?: Pick<Connect, 'about' | 'begin' | 'confirm' | 'back'>
+  connect?: Pick<Connect, 'about' | 'begin' | 'confirm' | 'back' | 'offered' | 'button'>
   /** Told of what happened, for the journal. */
   noted?: (what: {
     type: 'web_paired' | 'web_denied' | 'web_proved'
@@ -1436,9 +1436,11 @@ export class Desk {
   }
 
   /** What a signed-in person sees of themselves. */
-  private me(req: IncomingMessage, res: ServerResponse): true {
+  private async me(req: IncomingMessage, res: ServerResponse): Promise<true> {
     const user = this.signedIn(req)
     if (user === null) return deny(res, 401, 'not signed in')
+    // The services a Connect button on You › Accounts can sign them in to now (`connect.ts`).
+    const connect = (await this.opts.connect?.offered()) ?? []
     const team = this.opts.team
     const person = team?.user(user) ?? null
     send(res, 200, {
@@ -1448,6 +1450,7 @@ export class Desk {
       linked: person?.linked ?? [],
       offers: (team?.offers(user) ?? []).map((one) => ({ identity: one.identity, name: one.name })),
       mode: team?.mode ?? 'personal',
+      connect,
       may: {
         invite: this.mayAct(user, 'invite'),
         manage: this.mayAct(user, 'manage'),
@@ -1507,6 +1510,15 @@ export class Desk {
           return deny(res, 400, 'an answer names the account, and says yes or no')
         const done = await team.confirm(user, body.identity, body.yes)
         send(res, 200, { identity: body.identity, linked: body.yes, ...done })
+        return true
+      }
+      if (path === '/v1/me/connect') {
+        // A Connect button for themselves, begun on the desk: nothing waits on it.
+        const provider = typeof body?.provider === 'string' ? body.provider : ''
+        const url = this.opts.connect?.button(provider, { user }, { kind: 'none' }) ?? null
+        if (url === null)
+          return deny(res, 409, `this server cannot sign anybody in to ${provider} now`)
+        send(res, 200, { go: url })
         return true
       }
       if (path === '/v1/me/unlink') {

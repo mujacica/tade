@@ -113,6 +113,14 @@ export const intakeExtension: TadeExtension = {
       means: GITHUB_APP.key.means,
     },
     { key: GITHUB_APP.slug.key, kind: 'string', means: GITHUB_APP.slug.means },
+    // Its OAuth client, which a person on a Tade Server signs in to GitHub with (Connect GitHub).
+    { key: GITHUB_APP.clientId.key, kind: 'string', means: GITHUB_APP.clientId.means },
+    {
+      key: GITHUB_APP.clientSecret.key,
+      kind: 'secret',
+      env: [GITHUB_APP.clientSecret.env],
+      means: GITHUB_APP.clientSecret.means,
+    },
     // Tade Server's Linear agent app, kept beside the webhook secret its
     // deliveries are checked with: the server reads them (`integration-keys.ts`).
     { key: LINEAR_AGENT.clientId.key, kind: 'string', means: LINEAR_AGENT.clientId.means },

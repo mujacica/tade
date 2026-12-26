@@ -91,6 +91,11 @@ export interface AppWant {
    * and answers on them, and hears a branch pushed. Unsaid, it only ever reads.
    */
   writes?: boolean
+  /**
+   * Where the forge sends a person back once they signed in with the app to link their account
+   * (Connect GitHub, a Tade Server's `/link/github/back`). Unsaid, nobody signs in with it.
+   */
+  signedIn?: string
 }
 
 /**
@@ -138,6 +143,9 @@ export interface MadeApp {
   url: string
   key: string
   hookSecret: string | null
+  /** Its OAuth client, where the forge handed one over: what a person signs in to it with. */
+  clientId?: string | null
+  clientSecret?: string | null
 }
 
 /** Where an app is installed, as the app reads it. */

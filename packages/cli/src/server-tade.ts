@@ -277,6 +277,10 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
           }
         })
       : () => {}
+  // A start the gate refused for want of a sign-in (`start-gate.ts`), kept until that sign-in is
+  // done and the server asks this Tade to start it again (`holdStarts`), when the gate is asked
+  // anew. In memory: after a restart the next try is refused again, and a fresh button sent.
+  const refusedStarts = new Map<string, Parameters<BoxedAgents['start']>[0]>()
   const client = await Workbench.open({
     home,
     held: {
@@ -296,7 +300,11 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
           const refused = await server.startRefused(user, agent.task, async () =>
             agent.repo ? rightsAt(agent.repo, { config, env: process.env }) : null,
           )
-          if (refused !== null) throw new Error(refused)
+          if (refused !== null) {
+            refusedStarts.set(agent.task, agent)
+            throw new Error(refused)
+          }
+          refusedStarts.delete(agent.task)
           // By the GitHub App's bot, with the person who asked as co-author,
           // where it pushes (§8.3): as people.yaml keeps them now.
           const asker = server.users.users.find((one) => one.id === user)
@@ -444,12 +452,27 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     ...(opts.harnesses ? { harnesses: opts.harnesses } : {}),
   })
   forExtensions = extensionWorkbench(client)
+  // Once its sign-in is done, a refused start is made again through the workbench, as it was
+  // asked — its opening instruction, its model — and the gate is asked anew on the way.
+  const unstarted = server.holdStarts(user, async (task) => {
+    const agent = refusedStarts.get(task)
+    if (!agent) throw new Error(`${task} was not waiting to start here: ask for it again`)
+    const [made] = await client.log.read({ task, types: ['task_created'] })
+    const cwd = typeof made?.detail.worktree === 'string' ? made.detail.worktree : home
+    await client.startAgent({
+      task: task as TaskId,
+      cwd,
+      prompt: agent.prompt,
+      ...(agent.model ? { model: { id: agent.model } } : {}),
+    })
+  })
   const looking = makeCollector('child')
   const work = agentsWork()
   const conversation = `orchestrator:${user}` as ConversationId
   let surface = 'server'
   const closings: { name: string; close: () => Promise<unknown> }[] = []
   closings.push({ name: 'the reading of agents’ records', close: async () => work.close() })
+  closings.push({ name: 'its starts after a sign-in', close: async () => unstarted() })
   const closeEverything = () =>
     closeAll({
       together: [

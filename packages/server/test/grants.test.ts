@@ -140,6 +140,9 @@ describe('the start gate', () => {
       repo: repo('acme/pay'),
     })
     expect(none.refused).toMatch(/no GitHub account linked/)
+    // A sign-in answers it: the server turns this into a Connect GitHub button.
+    expect(none.needs).toBe('github')
+    expect(none.line?.detail).toMatchObject({ needs: 'github', started: false })
     const lost = await decideStart({
       ...base,
       user: 'u_3',

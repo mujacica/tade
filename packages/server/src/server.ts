@@ -80,6 +80,7 @@ import {
 import { Hub } from './hub.ts'
 import { Lending, type NodeAsk } from './lending.ts'
 import { LentTools } from './lent-tools.ts'
+import './link-github.ts'
 import './link-slack.ts'
 import { type Lanes, ServerBackend } from './link.ts'
 import { type LinkProvider, providersFor } from './link-providers.ts'
@@ -689,6 +690,13 @@ export class Server {
     this.connect.resumers.set('message', async (resume, user) => {
       if (resume.kind === 'message') await this.surfaces.linked(resume.id, user)
     })
+    // A task its gate refused for want of this sign-in: started again by its user's Tade.
+    this.connect.resumers.set('task', async (resume, user) => {
+      if (resume.kind !== 'task') return
+      const start = this.starters.get(user)
+      if (!start) throw new Error(`${user}’s Tade is not running to start ${resume.task} again`)
+      await start(resume.task)
+    })
     this.surfaces = new Surfaces({
       // A first speaker nobody linked is offered a private Link-your-account button (`connect.ts`).
       linkButton: (provider, whose, resume) => this.connect.button(provider, whose, resume),
@@ -854,7 +862,49 @@ export class Server {
       repo,
     })
     if (decided.line) await this.append(decided.line)
+    // A refusal a sign-in answers is a Connect button for that person, on the thread the task
+    // was begun in, and the task waits for it (`connect.ts`): their link asks the gate again.
+    if (decided.refused !== null && decided.needs)
+      await this.askToConnect(decided.needs, user, task, decided.refused)
     return decided.refused
+  }
+
+  /**
+   * Who starts a task again once the sign-in its gate asked for is done: each user's own Tade,
+   * while it holds the server (`holdStarts`). None, and the person is told to ask again.
+   */
+  private readonly starters = new Map<string, (task: string) => Promise<void>>()
+
+  /** A user's Tade starting their tasks again once a sign-in answers the gate; the way to let go. */
+  holdStarts(user: string, start: (task: string) => Promise<void>): () => void {
+    this.starters.set(user, start)
+    return () => {
+      if (this.starters.get(user) === start) this.starters.delete(user)
+    }
+  }
+
+  /**
+   * A Connect button for `user`, carrying `task` on once they sign in: shown to them alone on
+   * the thread the task was begun in (`Surfaces.askToConnect`), or in the owner's own words
+   * where it was begun nowhere a platform holds. A provider the server cannot sign anybody in
+   * to is said to the owner as what to set up, never shown as a button that cannot work.
+   */
+  private async askToConnect(provider: string, user: string, task: string, why: string) {
+    const ready = await this.connect.ready(provider)
+    if (ready !== null) {
+      await this.append({
+        type: 'warning',
+        actor: 'system',
+        for: this.owner,
+        detail: {
+          message: `${user} was refused ${task} for want of a sign-in to ${provider}, which this server cannot offer: ${ready}`,
+        },
+      })
+      return
+    }
+    const url = this.connect.button(provider, { user }, { kind: 'task', task })
+    if (url === null) return
+    await this.surfaces.askToConnect(task, user, url, provider, why)
   }
 
   /**

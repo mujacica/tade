@@ -96,6 +96,30 @@ export class Connect {
     return linkPageUrl(origin, secret)
   }
 
+  /** Null where the server can sign somebody in to this provider now; what to set up otherwise. */
+  async ready(provider: string): Promise<string | null> {
+    const one = this.opts.providers().get(provider)
+    if (!one) return `nothing here signs anybody in to ${provider}`
+    return one.ready().catch((cause: unknown) => String(cause))
+  }
+
+  /** The providers a person can sign in to from the desk now, by name: what You › Accounts offers. */
+  async offered(): Promise<string[]> {
+    const out: string[] = []
+    for (const [name, one] of this.opts.providers()) {
+      if (one.kind !== 'identity' || name === 'slack') continue
+      // One that could not say is not offered, and why is said rather than passed over.
+      const why = await one.ready().catch((cause: unknown) => {
+        this.opts.trouble(
+          `whether ${name} can sign anybody in could not be asked: ${String(cause)}`,
+        )
+        return 'unknown'
+      })
+      if (why === null) out.push(name)
+    }
+    return out
+  }
+
   /** A refusal some code threw, as the button for it: null where none can be made. */
   buttonFor(needs: NeedsSignIn): string | null {
     return this.button(needs.provider, needs.for, needs.resume)

@@ -44,6 +44,20 @@ export const GITHUB_APP = {
     means:
       'the GitHub App’s name in its addresses (github.com/apps/<slug>), for the page that installs it — written by Connect GitHub (/connect)',
   },
+  /** Its OAuth client id: a name, which signs nothing. Kept for Connect GitHub on a Tade Server. */
+  clientId: {
+    key: 'github_app_client_id',
+    env: 'TADE_GITHUB_CLIENT_ID',
+    means:
+      'the GitHub App’s client id, which a person on a Tade Server signs in to GitHub with to link their account (Connect GitHub) — written when the server made the app; read by Tade Server alone',
+  },
+  /** Its OAuth client secret, which a sign-in's code is traded with; only the server reads it. */
+  clientSecret: {
+    key: 'github_app_client_secret',
+    env: 'TADE_GITHUB_CLIENT_SECRET',
+    means:
+      'the GitHub App’s client secret, which the code of a person’s Connect GitHub sign-in is traded with to read who they are — written when the server made the app, or generated on GitHub and kept on Setup › GitHub; read by Tade Server alone',
+  },
 } as const
 
 /** One app as a forge is handed it: where it was made, its id, its private key, and its name where kept. */

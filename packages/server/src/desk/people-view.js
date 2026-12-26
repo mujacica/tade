@@ -19,6 +19,7 @@ import {
   deviceLine,
   filtersOf,
   initialsOf,
+  PLATFORMS,
   personLine,
   ROLE_WORDS,
   reachLine,
@@ -733,37 +734,54 @@ export function youScreen({ h, icon, authed, confirm, device, here, go }) {
       )
       return
     }
+    // An account a Connect button can sign them in to (`connect.ts`): one press, nothing to say back.
+    const connectable = (one) =>
+      (me.connect ?? []).find((id) => one.platform === PLATFORMS.find((p) => p.id === id)?.word)
     const accounts = accountsOf(me.linked).map((one) =>
       kv(
         h,
         one.platform,
         one.identity ? one.account : 'Not linked',
-        one.identity
+        !one.identity && connectable(one)
           ? h(
               'button',
               {
                 type: 'button',
-                class: 'bare small',
-                onclick: () =>
-                  press(
-                    '/v1/me/unlink',
-                    { identity: one.identity },
-                    {
-                      title: `Unlink ${one.identity}?`,
-                      from: one.identity,
-                      to: 'Not linked',
-                      bullets: [
-                        'What you say there no longer reaches your Tade.',
-                        'To link it again, take a new link code here and say it there.',
-                      ],
-                      yes: 'Unlink it',
-                      no: 'Keep it',
-                    },
-                  ),
+                class: 'quiet small',
+                'data-act': 'connect',
+                onclick: async () => {
+                  const done = await authed.post('/v1/me/connect', { provider: connectable(one) })
+                  if (done.status === 200) location.href = done.json.go
+                },
               },
-              'Unlink',
+              `Connect ${one.platform}`,
             )
-          : null,
+          : one.identity
+            ? h(
+                'button',
+                {
+                  type: 'button',
+                  class: 'bare small',
+                  onclick: () =>
+                    press(
+                      '/v1/me/unlink',
+                      { identity: one.identity },
+                      {
+                        title: `Unlink ${one.identity}?`,
+                        from: one.identity,
+                        to: 'Not linked',
+                        bullets: [
+                          'What you say there no longer reaches your Tade.',
+                          'To link it again, take a new link code here and say it there.',
+                        ],
+                        yes: 'Unlink it',
+                        no: 'Keep it',
+                      },
+                    ),
+                },
+                'Unlink',
+              )
+            : null,
       ),
     )
     const offers = me.offers.map((offer) =>
@@ -867,7 +885,7 @@ export function youScreen({ h, icon, authed, confirm, device, here, go }) {
         'A link code',
         code
           ? `link ${code.code} · works once, until ${new Date(code.until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
-          : 'Say it to Tade on Slack or Linear, or comment /tade with it on GitHub. It works once, for fifteen minutes.',
+          : 'Say it to Tade on Slack or Linear. It works once, for fifteen minutes. GitHub is linked by Connect GitHub above.',
         h(
           'button',
           {

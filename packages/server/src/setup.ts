@@ -893,6 +893,7 @@ export class Setup {
         hook: publicName ? `${home}/hooks/github` : null,
         made: `${home}/setup/github/made`,
         installed: `${home}/setup/github/installed`,
+        signedIn: `${home}/link/github/back`,
         state,
         name: `Tade (${new URL(home).hostname.split('.')[0] ?? 'server'})`,
         // A server's App writes (design §8.3): its reviews go out as its bot,
@@ -1513,6 +1514,10 @@ export class Setup {
       await this.keep(at(GITHUB_APP.key.key), made.key, true, user)
       await this.keep(at(GITHUB_APP.slug.key), made.slug, false, user)
       await this.keep(at(HOOK_SECRETS.github.key), made.hookSecret ?? undefined, true, user)
+      // Its OAuth client, which Connect GitHub signs people in with (`link-github.ts`).
+      if (made.clientId) await this.keep(at(GITHUB_APP.clientId.key), made.clientId, false, user)
+      if (made.clientSecret)
+        await this.keep(at(GITHUB_APP.clientSecret.key), made.clientSecret, true, user)
       await this.keep(at(GITHUB_APP.id.key), made.id, false, user)
     } catch (err) {
       throw new Error(

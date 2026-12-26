@@ -1696,6 +1696,65 @@ export class Surfaces {
     this.turn(user, integration, envelope, text, `${integration.name}:${envelope.id}`)
   }
 
+  /**
+   * A sign-in some code found missing for a task (`NeedsSignIn`, design §4.7): a Connect button
+   * shown to its user alone on the thread the task was begun in — their DM where the platform
+   * has nothing private — and one quiet line there for everybody else. The task waits; their
+   * sign-in starts it again (`Connect`'s `task` resumer). False where the task was begun on no
+   * platform this holds, or the user is nobody there: the caller's refusal is all they hear.
+   */
+  async askToConnect(
+    task: string,
+    user: string,
+    url: string,
+    provider: string,
+    why: string,
+  ): Promise<boolean> {
+    const attached = this.tasks.get(task)
+    const at = attached?.at ?? this.askedBy.get(user)?.at ?? this.turnAsked.get(user)?.at
+    if (!at) return false
+    const integration = this.integrations.get(at.integration)
+    const person = this.linkedOn(user, at.integration)
+    if (!integration || person === null) return false
+    const service = PROVIDER_SAID[provider] ?? provider
+    const card = {
+      text: [
+        `*Connect ${service} to go on.* ${why[0]?.toUpperCase() ?? ''}${why.slice(1)}.`,
+        `This connects only your ${service} account, and I read only who you are there. \`${task}\` starts as soon as you have.`,
+      ].join('\n'),
+      buttons: [
+        {
+          action: 'link',
+          label: `Connect ${service}`,
+          value: 'link',
+          url,
+          style: 'primary' as const,
+        },
+      ],
+    }
+    const key = `connect:${provider}:${task}:${this.clock()}`
+    try {
+      if (integration.capabilities.privately)
+        await integration.say(at, { ...card, only: person }, key)
+      else if (integration.capabilities.tell) await integration.tell(person, card, key)
+      else return false
+    } catch (cause) {
+      this.warn(
+        `a Connect ${service} button could not be shown on ${integration.name}: ${words(cause)}`,
+      )
+      return false
+    }
+    void this.queue(at, `that ${task} waits on a sign-in`, () =>
+      this.say(
+        at,
+        `connectwait:${provider}:${task}`,
+        { text: `\`${task}\` waits for ${this.nameOf(user)} to connect ${service}.` },
+        { user, task },
+      ),
+    )
+    return true
+  }
+
   /** The workspace part of a platform's id for somebody (`T0123` of `T0123:U0456`), or '' for none. */
   private static workspaceOf(author: string): string {
     const colon = author.indexOf(':')
@@ -3141,6 +3200,14 @@ const OWNER_REPLIES =
 const BEHALF = ':propose:'
 
 /** How each platform is called in a sentence to a person. */
+/** How each sign-in provider is named in a sentence. */
+const PROVIDER_SAID: Readonly<Record<string, string>> = {
+  github: 'GitHub',
+  linear: 'Linear',
+  slack: 'Slack',
+  jira: 'Jira',
+}
+
 const PLATFORM_SAID: Readonly<Record<string, string>> = {
   scripted: 'Scripted',
   slack: 'Slack',

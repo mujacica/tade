@@ -141,6 +141,9 @@ export function appFormAt(host: string, want: AppWant): AppForm {
     // back to says what came of it: there is no setup beyond that to send them
     // to on every later change.
     setup_on_update: false,
+    // Where Connect GitHub's sign-in comes back to (the server's `link-github.ts`); installing
+    // asks for no sign-in of its own.
+    ...(want.signedIn ? { callback_urls: [want.signedIn], request_oauth_on_install: false } : {}),
     public: false,
     default_permissions: Object.fromEntries(asks.map((one) => [one.permission, one.access])),
     default_events: want.hook === null ? [] : [...events],
@@ -237,5 +240,10 @@ export function madeFrom(body: unknown, host: string): MadeApp {
       typeof one.webhook_secret === 'string' && one.webhook_secret !== ''
         ? one.webhook_secret
         : null,
+    // GitHub's conversion hands over the App's OAuth client beside its key: kept, so a person
+    // can sign in with it to link their GitHub account (Connect GitHub), never thrown away.
+    clientId: typeof one.client_id === 'string' && one.client_id !== '' ? one.client_id : null,
+    clientSecret:
+      typeof one.client_secret === 'string' && one.client_secret !== '' ? one.client_secret : null,
   }
 }
