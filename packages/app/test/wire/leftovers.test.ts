@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { taskDir, undecidedProposals } from '@tade/core'
 import { readTaskFile, reportLeftovers, type Workbench } from '@tade/workbench'
 import { describe, expect, it } from 'vitest'
+import type { ThinkerEvent } from '../../src/transcript.ts'
 import { type FakeTerminal, SPAWNING_MS, screenOf, until, windowUnderTest } from './harness.ts'
 
 // What an agent found and did not fix, from the moment its report is written
@@ -155,6 +156,54 @@ describe('the window, and what an agent left', () => {
       by: 'orchestrator',
     })
     expect(undecidedProposals(await client.events({}))).toEqual([])
+  })
+
+  it('tells the orchestrator again what it left undecided, after its conversation is summarised', async () => {
+    terminal.columns = 120
+    terminal.rows = 60
+    const told: string[] = []
+    const listeners: Array<(event: ThinkerEvent) => void> = []
+    await start({
+      thinker: {
+        ask: async () => 'ok',
+        tell: async (text: string) => {
+          told.push(text)
+        },
+        onEvent: (listener) => {
+          listeners.push(listener)
+          return () => {}
+        },
+        busy: () => false,
+      },
+    })
+    await until('the first frame', () => terminal.written.includes('refunds'))
+    await reportLeftovers(client, {
+      run: 'r1',
+      task: 'app/refunds',
+      input: { items: [item('the ledger rounds half down', 'src/ledger.ts:88')] },
+    })
+    await until('the orchestrator told once', () =>
+      told.some((text) => text.includes('The agent on app/refunds reported')),
+    )
+    await until('it is undecided in the journal', async () =>
+      undecidedProposals(await client.events({})).some(
+        (one) => one.task === 'app/the-ledger-rounds-half-down',
+      ),
+    )
+    // The message that put it there is folded into a summary: it is said again, undecided.
+    const before = told.length
+    for (const listener of listeners) listener({ type: 'compacted' })
+    await until('it said again after the compaction', () =>
+      told
+        .slice(before)
+        .some(
+          (text) =>
+            text.includes('Your conversation was just summarised') &&
+            text.includes('app/the-ledger-rounds-half-down: the ledger rounds half down') &&
+            text.includes('tade_proposal_decide'),
+        ),
+    )
+    expect((await readTaskFile(home, 'app/the-ledger-rounds-half-down'))?.parked).toBe(true)
   })
 
   it('keeps what an agent left as news, said on screen, when no orchestrator can be told', async () => {

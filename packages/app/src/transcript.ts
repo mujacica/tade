@@ -133,6 +133,8 @@ export type ThinkerEvent =
   /** The turn ended on this tool having said nothing after it. */
   | { type: 'quiet'; tool: string }
   | { type: 'idle' }
+  /** Its conversation was summarised: nothing drawn, and what waits on it is said again. */
+  | { type: 'compacted' }
   | { type: 'failed'; reason: string }
   | { type: 'error'; reason: string }
   /** Something wrong with it that is not a turn's, said whole: tools it started without. */
@@ -598,6 +600,8 @@ export function fromThinker(transcript: Transcript, event: ThinkerEvent, at: num
       // Still thinking: pi may be retrying, and `idle` says when it is not.
       return push(settleStreaming(transcript), { kind: 'problem', text, at })
     }
+    case 'compacted':
+      return transcript
     case 'problem':
       // Its own sentence, and not "could not answer": the turn may well have
       // answered — without the tools it would have answered with.

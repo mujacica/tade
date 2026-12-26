@@ -27,6 +27,7 @@ import {
   orchestratorAccount,
   orchestratorRoute,
   readFreshStarts,
+  THEIR_WORDS,
   unheardNotes,
   wentQuiet,
   whoOf,
@@ -248,6 +249,8 @@ export type OrchestratorEvent =
    */
   | { type: 'quiet'; tool: string }
   | { type: 'idle' }
+  /** Its conversation was summarised, asked or by its harness: what was put to it may be gone from it. */
+  | { type: 'compacted' }
   | { type: 'failed'; reason: string }
   /** A turn the model could not finish — a refused request — while the harness keeps running. */
   | { type: 'error'; reason: string }
@@ -514,6 +517,59 @@ export function orchestratorAnswer(
   }
 }
 
+/**
+ * One message of the person's that no reply has come after yet: their words
+ * as they said them, when, and from which device of theirs (null for this
+ * keyboard). `spokenSince` is set by the first words the conversation says
+ * after them, and an `idle` with it set is the reply having come.
+ */
+export interface Unanswered {
+  words: string
+  at: number
+  device: string | null
+  spokenSince: boolean
+  /**
+   * Whole messages still to pass before one can be a reply: one, for words
+   * steered in while the model was already writing — that message was begun
+   * before it read them.
+   */
+  skip?: number
+}
+
+/** The clock of a moment, as a person reads it: `10:47`. */
+function clockAt(at: number): string {
+  return new Date(at).toTimeString().slice(0, 5)
+}
+
+/**
+ * The person's unanswered words, said again after its conversation was
+ * summarised: verbatim, oldest first, and above whatever goes with them, so a
+ * summary can never be where the last of them went.
+ */
+export function unansweredSays(
+  list: readonly Pick<Unanswered, 'words' | 'at' | 'device'>[],
+): string {
+  return [
+    'Still unanswered — the person said these to you and no reply of yours has come after them. Your conversation was summarised since, so here they are again in their own words, oldest first: answer or act on each.',
+    ...list.map(
+      (one) =>
+        `- ${clockAt(one.at)}${one.device ? ` from their device ${one.device}` : ''}: "${one.words}"`,
+    ),
+  ].join('\n')
+}
+
+/** What Tade told it while the person's words went first, as the one message it goes as. */
+export function heldSays(texts: readonly string[]): string {
+  if (texts.length === 1) return texts[0] ?? ''
+  return [
+    `Tade held these ${texts.length} messages back while the person's words went first, and sends them together now:`,
+    ...texts,
+  ].join('\n\n— — —\n\n')
+}
+
+/** What a reminder of the person's unanswered words carries under it: nothing new of Tade's. */
+const REMINDED = 'Nothing else is new: Tade is only saying their words again.'
+
 /** How words from away are sent, where not as a paired device's are. */
 export interface FromAway {
   /** The whole message as it goes, made as its turn begins; Tade's line above the words and their heading unless given. */
@@ -611,6 +667,23 @@ export class Orchestrator {
   /** When it started: its own notes since are in its conversation already (`unheardNotes`). */
   private since = 0
   private onHeard: ((notes: readonly string[]) => void) | null = null
+  /**
+   * The person's words not answered yet (`Unanswered`): kept verbatim until a
+   * turn that heard them has said something and ended, and said again after
+   * every compaction until then. A summary folded three of them away on
+   * 26 December, and nothing ever acted on them.
+   */
+  private unanswered: Unanswered[] = []
+  /** A compaction happened since the unanswered words were last said in full: the next prompt says them. */
+  private unansweredOwed = false
+  /** A reminder of them is on its way (`remindUnanswered`), so two compactions send one. */
+  private reminding = false
+  /** How many of the person's messages are waiting to be said: Tade's own wait behind them (`held`). */
+  private personWaiting = 0
+  /** What Tade told it while the person's words went first (`personFirst`), sent after them as one message. */
+  private held: string[] = []
+  /** That message is on its way. */
+  private flushing = false
 
   private constructor(adapter: WorkerAdapter) {
     this.adapter = adapter
@@ -712,6 +785,15 @@ export class Orchestrator {
     orchestrator.written = going ? orchestrator.heard : heardIn(opts.heardBefore ?? [])
     orchestrator.since = since
     orchestrator.onHeard = opts.onHeard ?? null
+    // What the person said to the one this takes over from and was never
+    // answered: said again, verbatim, with the first thing said to this one.
+    orchestrator.unanswered = (opts.after?.unansweredWords ?? []).map((one) => ({
+      ...one,
+      spokenSince: false,
+    }))
+    orchestrator.unansweredOwed = orchestrator.unanswered.length > 0
+    // And what Tade held back behind their words there: sent here once nothing goes first.
+    orchestrator.held = [...(opts.after?.heldBack ?? [])]
     for (const note of notes) orchestrator.known.set(noteKey(note), note)
     // Taken out of the options, which nothing below may hold on to: they name
     // the orchestrator this one is started after and the journals it was told
@@ -738,6 +820,7 @@ export class Orchestrator {
         signal.text.trim() !== ''
       ) {
         orchestrator.quietOn = null
+        if (signal.type === 'message') orchestrator.spoke()
       } else if (signal.type === 'turn_done' && signal.status !== 'ok') {
         orchestrator.quietOn = null
       }
@@ -784,6 +867,10 @@ export class Orchestrator {
         // while a call from the turn is still in the air.
         orchestrator.leased = null
         orchestrator.working = false
+        // Nothing is queued at an `idle`, so every word of theirs said before it
+        // was heard: one this turn spoke after is answered.
+        orchestrator.unanswered = orchestrator.unanswered.filter((one) => !one.spokenSince)
+        if (orchestrator.unanswered.length === 0) orchestrator.unansweredOwed = false
         // The turn is over, so this is the last moment anything can notice it
         // ended on a tool call and said nothing. Said before `idle`, because
         // `idle` is what stops the spinner and the reason has to be on screen
@@ -794,6 +881,7 @@ export class Orchestrator {
         for (const listener of orchestrator.idleListeners) listener()
         emit({ type: 'idle' })
         orchestrator.free()
+        orchestrator.flushHeld()
       } else if (signal.type === 'failed') {
         orchestrator.leased = null
         orchestrator.working = false
@@ -822,6 +910,11 @@ export class Orchestrator {
         // said again with the next message, as after `compact()`.
         orchestrator.heard = []
         orchestrator.heardSaid()
+        // One `compact()` asked for says so itself, once it is over.
+        if (orchestrator.compacting === null) {
+          orchestrator.summarised()
+          emit({ type: 'compacted' })
+        }
       } else if (signal.type === 'usage') {
         const { type: _type, run: _run, at: _at, ...usage } = signal
         onUsage?.({
@@ -873,6 +966,7 @@ export class Orchestrator {
     // has looked at what the binary here takes.
     const held = going && adapter.capabilities.pins ? heldIn(opts.toldBefore ?? []) : told
     orchestrator.holding = { told, stale: changedFrom(held, told), known: held !== null }
+    orchestrator.flushHeld()
     return orchestrator
   }
 
@@ -947,6 +1041,9 @@ export class Orchestrator {
     const carried = this.carried
     this.briefing = null
     this.carried = null
+    const owed =
+      this.unansweredOwed && this.unanswered.length > 0 ? unansweredSays(this.unanswered) : null
+    this.unansweredOwed = false
     const before = this.heard
     const notes = this.notesNow()
     // Taken as heard before it is sent, so a prompt said meanwhile does not
@@ -955,13 +1052,14 @@ export class Orchestrator {
     try {
       await this.adapter.prompt(
         ORCHESTRATOR_RUN,
-        this.framing(text, [carried, briefing, notes.text]),
+        this.framing(text, [carried, briefing, owed, notes.text]),
         images,
         opts,
       )
     } catch (error) {
       this.briefing ??= briefing
       this.carried ??= carried
+      if (owed) this.unansweredOwed = true
       if (this.heard === notes.heard) this.heard = before
       throw error
     }
@@ -973,6 +1071,143 @@ export class Orchestrator {
     const waited = this.freed
     this.freed = []
     for (const go of waited) go()
+  }
+
+  /** Something it did, to everyone listening. */
+  private emitEvent(event: OrchestratorEvent): void {
+    for (const listener of this.eventListeners) listener(event)
+  }
+
+  /**
+   * The person's own words, kept verbatim until a reply has come after them
+   * (`unanswered`). Out of the message as it went: under their heading where
+   * Tade's own lines are above them, and whole where nothing is.
+   */
+  private heardFromPerson(
+    message: string,
+    device: string | null,
+    midTurn: boolean,
+  ): Unanswered | null {
+    const heading = `${THEIR_WORDS}\n`
+    const at = message.lastIndexOf(heading)
+    const words = (at >= 0 ? message.slice(at + heading.length) : message).trim()
+    if (!words) return null
+    // Steered into a turn whose model is writing rather than waiting on a tool:
+    // the message it is on was begun before it read these.
+    const skip = midTurn && this.quietOn === null ? 1 : 0
+    const one: Unanswered = { words, at: Date.now(), device, spokenSince: false, skip }
+    this.unanswered.push(one)
+    return one
+  }
+
+  /** Words that never reached it are nobody's to answer. */
+  private unheard(one: Unanswered | null): void {
+    if (one) this.unanswered = this.unanswered.filter((each) => each !== one)
+  }
+
+  /** It said a whole message: a reply to the person's words it had read, and what Tade held may go. */
+  private spoke(): void {
+    for (const one of this.unanswered) {
+      if ((one.skip ?? 0) > 0) one.skip = (one.skip ?? 0) - 1
+      else one.spokenSince = true
+    }
+    this.flushHeld()
+  }
+
+  /** What Tade held back behind the person's words and has not sent, for the one taking over (`after`). */
+  get heldBack(): readonly string[] {
+    return this.held
+  }
+
+  /** The person's unanswered words, as `Orchestrator.start` hands them to the one taking over (`after`). */
+  get unansweredWords(): readonly Pick<Unanswered, 'words' | 'at' | 'device'>[] {
+    return this.unanswered.map(({ words, at, device }) => ({ words, at, device }))
+  }
+
+  /**
+   * Whether the person's words go first: some wait to be said, or were said
+   * into the turn in flight and nothing has been said back yet. What Tade
+   * tells it meanwhile is held (`held`) and sent after them as one message —
+   * told as follow-ups, each kept the turn going, and a device's words waiting
+   * for its `idle` waited behind all of them.
+   */
+  private get personFirst(): boolean {
+    return (
+      this.personWaiting > 0 || (this.working && this.unanswered.some((one) => !one.spokenSince))
+    )
+  }
+
+  /** What Tade held while the person went first, sent as one message once they no longer do. */
+  private flushHeld(): void {
+    if (this.held.length === 0 || this.personFirst || this.gone || this.flushing) return
+    const texts = this.held
+    this.held = []
+    this.flushing = true
+    void (async () => {
+      try {
+        await this.afterCompacting()
+        await this.opened()
+        const was = this.working
+        this.working = true
+        try {
+          await this.say(heldSays(texts), [], { whenBusy: 'queue' })
+        } catch (err) {
+          this.working = was
+          throw err
+        }
+      } catch (err) {
+        // Never dropped: kept, and sent at the next chance, which an `idle` is.
+        this.held = [...texts, ...this.held]
+        this.emitEvent({
+          type: 'problem',
+          text: `What Tade held back while the person's words went first could not be sent yet, and is kept for the next chance: ${err instanceof Error ? err.message : String(err)}`,
+        })
+      } finally {
+        this.flushing = false
+      }
+    })()
+  }
+
+  /**
+   * Its conversation was summarised: the person's unanswered words are said
+   * again, verbatim — steered into the turn in flight, or as a turn of their
+   * own — once any compaction is over. Never throws: a reminder that could not
+   * be sent is said where the conversation is drawn, and the words stay owed.
+   */
+  private summarised(): void {
+    if (this.unanswered.length === 0) return
+    this.unansweredOwed = true
+    if (this.reminding) return
+    this.reminding = true
+    void this.remind()
+      .catch((err: unknown) =>
+        this.emitEvent({
+          type: 'error',
+          reason: `the person's unanswered words could not be said to it again after its conversation was summarised: ${err instanceof Error ? err.message : String(err)}`,
+        }),
+      )
+      .finally(() => {
+        this.reminding = false
+      })
+  }
+
+  private async remind(): Promise<void> {
+    await this.afterCompacting()
+    // Said already, with whatever went to it meanwhile.
+    if (!this.unansweredOwed || this.unanswered.length === 0) return
+    // Never into a narrowed device's turn: said after it, as a turn of their own.
+    while (this.leased?.how === 'remote' && !this.gone) await this.turnOver()
+    if (this.gone) throw new Error(`The orchestrator is not running: ${this.gone}`)
+    if (!this.unansweredOwed) return
+    const was = this.working
+    this.working = true
+    try {
+      await this.say(REMINDED, [], was ? { whenBusy: 'steer' } : undefined)
+    } catch (err) {
+      this.working = was
+      if (!was) this.free()
+      throw err
+    }
   }
 
   /** Settled the next time the turn in flight is over (`free`). */
@@ -1101,6 +1336,10 @@ export class Orchestrator {
         // again with the next message.
         this.heard = []
         this.heardSaid()
+        // Nor the person's words in theirs, nor what was put to it: the first
+        // is said again here, the second by whoever put it (`compacted`).
+        this.summarised()
+        this.emitEvent({ type: 'compacted' })
       } finally {
         this.working = false
         this.compacting = null
@@ -1126,10 +1365,26 @@ export class Orchestrator {
   /** Say something, with pictures if there are any. Replies arrive through `onMessage`. */
   async ask(text: string, images: readonly WorkerImage[] = []): Promise<void> {
     if (this.gone) throw new Error(`The orchestrator is not running: ${this.gone}`)
-    await this.afterCompacting()
-    await this.opened()
-    this.working = true
-    await this.say(text, images)
+    // The person's words: mid-turn they are steered into the turn, which its
+    // harness reads at its next step, and what Tade tells it meanwhile waits
+    // behind them (`personFirst`).
+    this.personWaiting += 1
+    try {
+      await this.afterCompacting()
+      await this.opened()
+      // Kept before it is sent, so a reply quicker than the send is counted.
+      const heard = this.heardFromPerson(text, null, this.working)
+      this.working = true
+      try {
+        await this.say(text, images)
+      } catch (err) {
+        this.unheard(heard)
+        throw err
+      }
+    } finally {
+      this.personWaiting -= 1
+      this.flushHeld()
+    }
   }
 
   /**
@@ -1214,6 +1469,7 @@ export class Orchestrator {
       )
     }
     if (arm.how === 'local') throw new Error('a turn asked for from away is never a local arm')
+    if (this.steerable(arm)) return this.steerFrom(text, arm, images, began, as)
     if (this.inFlight || this.waiting) return this.queued(text, arm, images, began, as)
     try {
       await this.sendFrom(text, arm, images, began, as)
@@ -1231,6 +1487,62 @@ export class Orchestrator {
     return this.leased !== null || this.working
   }
 
+  /**
+   * Whether a device's words may go into the turn in flight rather than wait
+   * for it to be over: the person's own (`theirs`), into a turn that is not a
+   * compaction and not a narrowed device's, with nothing of a device's
+   * waiting ahead of them. Their reach is the keyboard's, so a turn of the
+   * keyboard's or of Tade's own reaches no further for having them in it —
+   * and waiting for its `idle` was how they waited behind ten minutes of
+   * someone else's tool calls on 26 December.
+   */
+  private steerable(arm: Arm): boolean {
+    return (
+      arm.how === 'owner' &&
+      arm.theirs === true &&
+      this.working &&
+      this.compacting === null &&
+      this.waiting === null &&
+      this.leased?.how !== 'remote'
+    )
+  }
+
+  /**
+   * The person's own words from a device, steered into the turn in flight:
+   * its harness hands them to the model at its next step, ahead of anything
+   * queued after the turn, the way `tade_steer` reaches an agent. The lease
+   * stays the turn's: the device reaches what the keyboard does.
+   */
+  private async steerFrom(
+    text: string,
+    arm: Arm,
+    images: readonly WorkerImage[],
+    began: (() => void) | undefined,
+    as: FromAway,
+  ): Promise<void> {
+    this.personWaiting += 1
+    const was = this.working
+    let heard: Unanswered | null = null
+    try {
+      began?.()
+      await as.ready?.()
+      heard = this.heardFromPerson(text, arm.how === 'local' ? null : arm.device, this.working)
+      this.working = true
+      await this.say(
+        as.message?.() ?? [cameFromAway(arm), '', wordsHeading(arm), text].join('\n'),
+        images,
+        { whenBusy: 'steer' },
+      )
+    } catch (err) {
+      this.unheard(heard)
+      this.working = was
+      throw err
+    } finally {
+      this.personWaiting -= 1
+      this.flushHeld()
+    }
+  }
+
   /** A device's words put behind the ones already waiting (`waiting`). */
   private queued(
     text: string,
@@ -1240,9 +1552,18 @@ export class Orchestrator {
     as: FromAway,
   ): void {
     const ahead = this.waiting
+    const theirs = arm.how === 'owner' && arm.theirs === true
+    if (theirs) this.personWaiting += 1
     const going = (async () => {
-      if (ahead) await Promise.allSettled([ahead])
-      await this.behind(text, arm, images, began, as)
+      try {
+        if (ahead) await Promise.allSettled([ahead])
+        await this.behind(text, arm, images, began, as)
+      } finally {
+        if (theirs) {
+          this.personWaiting -= 1
+          this.flushHeld()
+        }
+      }
     })()
     this.waiting = going
     void going.finally(() => {
@@ -1294,10 +1615,19 @@ export class Orchestrator {
     began?.()
     try {
       await as.ready?.()
-      await this.say(
-        as.message?.() ?? [cameFromAway(arm), '', wordsHeading(arm), text].join('\n'),
-        images,
-      )
+      const heard =
+        arm.how === 'owner' && arm.theirs === true
+          ? this.heardFromPerson(text, arm.device, false)
+          : null
+      try {
+        await this.say(
+          as.message?.() ?? [cameFromAway(arm), '', wordsHeading(arm), text].join('\n'),
+          images,
+        )
+      } catch (err) {
+        this.unheard(heard)
+        throw err
+      }
     } catch (error) {
       // It never started, so nothing is in flight and the host must not stay
       // narrowed: a lease nothing will ever release is an orchestrator whose
@@ -1315,6 +1645,13 @@ export class Orchestrator {
    */
   async tell(text: string): Promise<void> {
     if (this.gone) throw new Error(`The orchestrator is not running: ${this.gone}`)
+    // Behind the person's words, and with everything else held meanwhile, as
+    // one message (`flushHeld`): taken now, so whoever told it is not kept
+    // waiting on somebody else's turn.
+    if (this.personFirst) {
+      this.held.push(text)
+      return
+    }
     await this.afterCompacting()
     await this.opened()
     this.working = true
@@ -1387,8 +1724,14 @@ export class Orchestrator {
     images: readonly WorkerImage[] = [],
   ): Promise<string> {
     // Listened for only once a compaction is over: whatever it does is not
-    // this answer, and its end is not this answer's end.
-    await this.afterCompacting()
+    // this answer, and its end is not this answer's end. The person's words
+    // all the while, so nothing of Tade's goes ahead of them (`personFirst`).
+    this.personWaiting += 1
+    try {
+      await this.afterCompacting()
+    } finally {
+      this.personWaiting -= 1
+    }
     const parts: string[] = []
     const errors: string[] = []
     // The tool a turn that said nothing ended on. A list, like the two above,

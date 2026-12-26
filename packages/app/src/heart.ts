@@ -85,6 +85,7 @@ import { Stucks } from './wire/stuck.ts'
 import { AccountSwaps } from './wire/swaps.ts'
 import { TaskRequests } from './wire/task-requests.ts'
 import { TurnsEnded } from './wire/turns-ended.ts'
+import { Undecided } from './wire/undecided.ts'
 import { laneForUpdates, type ServerUpdating, Updates, type UpdateTools } from './wire/updates.ts'
 import { AgentWaitsWire } from './wire/waits.ts'
 import { Away, type AwayDeps } from './wire/web.ts'
@@ -508,6 +509,8 @@ export class Heart {
    * side's list, this machine's tile on the rail, and what is handed to Tade.
    */
   readonly decisions: Decisions
+  /** What waits on the orchestrator, told it again until decided (`undecided.ts`). */
+  private readonly undecided: Undecided
   /** Shares (`wire/web-shares.ts`): one store, read by the away view's reader's door and the Inbox. */
   readonly sharing: WebSharing
   /** Whether Tade's own checkout moved under it since it started, where it runs from one (`own-code.ts`). */
@@ -592,6 +595,7 @@ export class Heart {
       // back when the turn that heard them leaves it unsettled.
       sent: (said, device, keys) => this.decisions.handedWith(said, device, keys),
       turned: (over) => this.decisions.turned(over),
+      compacted: () => this.undecided.compacted(),
       moved: () => {
         this.away.talkMoved()
         this.turnMoved()
@@ -736,6 +740,11 @@ export class Heart {
       actThere: (machine, verb, body) => this.servers.placeAct(machine, verb, body),
       known: () => knownHere(this.wire, this.wire.opts.config),
       copyLink: (of) => this.links.copy(of),
+    })
+    this.undecided = new Undecided(this.wire, {
+      waiting: () => this.decisions.waiting(),
+      orchestrator: () => this.told,
+      busy: () => this.orchestrator.busy(),
     })
     this.away = new Away(this.wire, {
       sharing: this.sharing,
@@ -1049,6 +1058,7 @@ export class Heart {
         this.swaps.beat(this.now())
         this.disk.beat()
         this.faults.beat(this.now())
+        this.undecided.beat(this.now())
         void this.sync.beat()
         this.inventory.beat()
         this.away.beat()

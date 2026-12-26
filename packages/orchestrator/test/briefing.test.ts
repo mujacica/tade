@@ -144,6 +144,40 @@ describe('what the orchestrator opens knowing', () => {
     expect(said).not.toContain('- tade/check-macos-c: check')
   })
 
+  it('lists an agent’s question put to it and a persona it was offered, while each waits on it', () => {
+    const said = composeBriefing({
+      now: NOW,
+      events: [
+        event(
+          'question_asked',
+          'tade/mobile',
+          { id: 'q1', question: 'TestFlight to you only?', by: 'agent', to: 'orchestrator' },
+          30,
+        ),
+        event(
+          'question_asked',
+          'tade/web',
+          { id: 'q2', question: 'Which colour?', by: 'agent', to: 'person' },
+          30,
+        ),
+        event(
+          'question_asked',
+          'tade/api',
+          { id: 'q3', question: 'Retry on 502?', by: 'agent', to: 'orchestrator' },
+          30,
+        ),
+        event('question_answered', 'tade/api', { id: 'q3', answer: 'yes' }, 20),
+        event('persona_proposed', null, { name: 'reviewer', title: 'A careful reviewer' }, 15),
+      ],
+    })
+    expect(said).toContain('- q1 (tade/mobile): TestFlight to you only? (30m ago)')
+    // The person's to answer, or answered already: not waiting on it.
+    expect(said).not.toContain('Which colour?')
+    expect(said).not.toContain('Retry on 502?')
+    expect(said).toContain('tade_persona_decide')
+    expect(said).toContain('- reviewer: A careful reviewer (15m ago)')
+  })
+
   it('says again what an agent left that nobody decided, however long ago, with who left it and where', () => {
     const left = event(
       'leftovers_reported',

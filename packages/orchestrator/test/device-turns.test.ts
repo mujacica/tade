@@ -16,6 +16,11 @@ function harness(): FakeAdapter {
   return adapter
 }
 
+// A device that is not the person's own (`theirs`) — what waits for the turn
+// before it. The person's own words go into the turn in flight instead
+// (`person-first.test.ts`).
+const phone = { how: 'owner', device: 'phone' } as const
+
 describe('a device’s words around a turn of its own', () => {
   const started: Orchestrator[] = []
   afterEach(async () => {
@@ -80,7 +85,6 @@ describe('a device’s words around a turn of its own', () => {
         refuse = reject
       })
     }
-    const phone = { how: 'owner', device: 'phone', theirs: true } as const
     const first = one.askFrom('stop the api agent', phone)
     await vi.waitFor(() => expect(adapter.prompted).toHaveLength(1))
     // Said while the first prompt is in the air: taken at once, and waiting.
@@ -92,8 +96,6 @@ describe('a device’s words around a turn of its own', () => {
     await vi.waitFor(() => expect(adapter.prompted).toHaveLength(2))
     expect(adapter.prompted[1]?.message).toContain('and the web one')
   })
-
-  const phone = { how: 'owner', device: 'phone', theirs: true } as const
 
   it('takes a paired device’s words while a turn of this machine’s own is running, and sends them as a turn of their own after it', async () => {
     const adapter = harness()

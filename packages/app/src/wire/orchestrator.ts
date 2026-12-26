@@ -144,6 +144,8 @@ export interface OrchestratorDeps {
    * comes back (`Decisions.turned`).
    */
   turned?: (over: boolean) => void
+  /** Its conversation was summarised: what waits on it is told again (`Undecided.compacted`). */
+  compacted?: () => void
 }
 
 export class Orchestrator implements Subject {
@@ -334,6 +336,10 @@ export class Orchestrator implements Subject {
         if (event.type === 'idle' && this.answeringDevice) {
           this.answering = []
           this.answeringDevice = false
+        }
+        if (event.type === 'compacted') {
+          this.deps.compacted?.()
+          return
         }
         this.deps.turned?.(
           event.type === 'idle' || event.type === 'failed' || event.type === 'exited',
