@@ -346,9 +346,14 @@ class NoneBox implements Sandbox {
   async destroy(): Promise<void> {
     for (const term of [...this.terminals]) term.close()
     await endStartedIn(this.info.user.home)
-    await rm(this.dir, { recursive: true, force: true })
+    await removeFolder(this.dir)
   }
 }
+
+const END_GRACE_MS = 250
+const END_KILL_MS = 5_000
+const REMOVE_RETRY_MS = 1_000
+const END_POLL_MS = 20
 
 /**
  * Every process still running that a box started, ended: "gone, with
@@ -360,42 +365,101 @@ class NoneBox implements Sandbox {
  * of process groups kept in memory would not be. Linux's `/proc`; where there
  * is none, `ps` (`startedInByPs`); where neither can say, nothing here can find
  * them, and that is said rather than passed.
+ *
+ * They are told to end first, and waited for: a process can write in its box
+ * as it closes, and removing the folder underneath it can fail with ENOTEMPTY.
+ * One that ignores the request is killed after a bounded grace period, then
+ * waited for again rather than left running beside a removed folder.
  */
 export async function endStartedIn(
   home: string,
   proc = '/proc',
   ps: readonly string[] = ['ps'],
 ): Promise<void> {
-  let pids: string[]
+  let pids = await startedIn(home, proc, ps)
+  if (pids.length === 0) return
+  for (const pid of pids) end(pid, 'SIGTERM')
+
+  const grace = Date.now() + END_GRACE_MS
+  while (Date.now() < grace) {
+    await sleep(END_POLL_MS)
+    pids = await startedIn(home, proc, ps)
+    if (pids.length === 0) return
+  }
+  for (const pid of pids) end(pid, 'SIGKILL')
+
+  const killed = Date.now() + END_KILL_MS
+  while (pids.length > 0) {
+    if (Date.now() >= killed)
+      throw new Error(`what the box at ${home} left running did not end after SIGKILL`)
+    await sleep(END_POLL_MS)
+    pids = await startedIn(home, proc, ps)
+    for (const pid of pids) end(pid, 'SIGKILL')
+  }
+}
+
+/** The processes whose environment names this box's home, by the machine's own process list. */
+async function startedIn(home: string, proc: string, ps: readonly string[]): Promise<number[]> {
+  let names: string[]
   try {
-    pids = (await readdir(proc)).filter((name) => /^\d+$/.test(name))
+    names = (await readdir(proc)).filter((name) => /^\d+$/.test(name))
   } catch (cause) {
     if (!isMissing(cause)) throw cause
-    for (const pid of await startedInByPs(home, ps, proc)) end(pid)
-    return
+    return (await startedInByPs(home, ps, proc)).filter(running)
   }
   const mark = Buffer.from(`\0HOME=${home}\0`)
-  for (const pid of pids) {
-    if (Number(pid) === process.pid) continue
+  const found: number[] = []
+  for (const name of names) {
+    const pid = Number(name)
+    if (pid === process.pid) continue
     let environ: Buffer
     try {
-      environ = await readFile(join(proc, pid, 'environ'))
+      environ = await readFile(join(proc, name, 'environ'))
     } catch (cause) {
       // Gone since the folder was read, or somebody else's process: neither is this box's.
       if (isMissing(cause, true) || (cause as NodeJS.ErrnoException).code === 'ESRCH') continue
       throw cause
     }
-    if (!Buffer.concat([Buffer.from('\0'), environ]).includes(mark)) continue
-    end(Number(pid))
+    if (Buffer.concat([Buffer.from('\0'), environ]).includes(mark)) found.push(pid)
+  }
+  return found.filter(running)
+}
+
+/** Whether a pid is still a process, rather than a stale entry in a process listing. */
+function running(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (cause) {
+    return (cause as NodeJS.ErrnoException).code === 'EPERM'
   }
 }
 
-function end(pid: number): void {
+function end(pid: number, signal: NodeJS.Signals): void {
   try {
-    process.kill(pid, 'SIGKILL')
+    process.kill(pid, signal)
   } catch (cause) {
     if ((cause as NodeJS.ErrnoException).code !== 'ESRCH') throw cause
   }
+}
+
+/** Remove a box after its writers are gone, allowing a final write to race the first removal. */
+async function removeFolder(dir: string): Promise<void> {
+  const deadline = Date.now() + REMOVE_RETRY_MS
+  for (;;) {
+    try {
+      await rm(dir, { recursive: true, force: true })
+      return
+    } catch (cause) {
+      if ((cause as NodeJS.ErrnoException).code !== 'ENOTEMPTY' || Date.now() >= deadline)
+        throw cause
+      await sleep(END_POLL_MS)
+    }
+  }
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
 /**

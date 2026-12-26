@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process'
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -12,8 +13,22 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { narrowKept, Unsupported } from '@tade/sandboxes-core'
-import { afterAll, describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it, vi } from 'vitest'
 import { endStartedIn, NoneProvider } from '../src/index.ts'
+
+const removal = vi.hoisted(() => ({ at: '', refuse: false, refusals: 0 }))
+vi.mock('node:fs/promises', async (original) => {
+  const fs = await original<typeof import('node:fs/promises')>()
+  const rm = async (...args: Parameters<typeof fs.rm>) => {
+    if (removal.refuse && String(args[0]) === removal.at) {
+      removal.refuse = false
+      removal.refusals += 1
+      throw Object.assign(new Error('a final write raced removal'), { code: 'ENOTEMPTY' })
+    }
+    return fs.rm(...args)
+  }
+  return { ...fs, rm, default: { ...fs, rm } }
+})
 
 // What the shared suite does not ask of a provider with no boundary: where its
 // folder is not there yet, cannot be read, or is asked about a box it never made.
@@ -112,6 +127,70 @@ describe('boxes that contain nothing', () => {
     const box = await provider.create({ id: 'w', task: 'suite/none', env: {}, egress: null })
     await expect(box.write('../../escaped.txt', 'x')).rejects.toThrow(/outside the box’s folder/)
     await box.destroy()
+  })
+
+  it('waits for a writer to end before taking its folder away', async () => {
+    const root = join(base, 'destroy-writer')
+    mkdirSync(root, { recursive: true })
+    const provider = new NoneProvider({ root: join(root, 'boxes') })
+    const box = await provider.create({ id: 'writer', task: 'suite/none', env: {}, egress: null })
+    const mark = join(root, 'sigterm')
+    const program = box.program([
+      process.execPath,
+      '-e',
+      `const fs = require('node:fs')
+       const path = require('node:path')
+       const [dir, mark] = process.argv.slice(1)
+       let n = 0
+       process.on('SIGTERM', () => fs.writeFileSync(mark, 'yes'))
+       const writing = setInterval(() => {
+         if (n === 100) { clearInterval(writing); return }
+         fs.mkdirSync(dir, { recursive: true })
+         fs.writeFileSync(path.join(dir, String(n++)), 'x')
+       }, 5)
+       process.stdout.write('ready')
+       setInterval(() => {}, 1000)`,
+      box.info.workdir,
+      mark,
+    ])
+    const writer = spawn(program.command, program.args, {
+      cwd: program.cwd,
+      env: program.env,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    })
+    const exited = new Promise<void>((resolve) => writer.once('exit', () => resolve()))
+    try {
+      await new Promise<void>((resolve) => writer.stdout?.once('data', () => resolve()))
+      await box.destroy()
+      await exited
+      // It ignored SIGTERM and kept writing, so destroy had to wait, then kill it.
+      expect(existsSync(mark)).toBe(true)
+      expect(writer.signalCode).toBe('SIGKILL')
+      expect(await provider.list()).toEqual([])
+    } finally {
+      writer.kill('SIGKILL')
+      await exited
+      await box.destroy().catch(() => {})
+    }
+  })
+
+  it('retries a removal that raced a final write', async () => {
+    const root = join(base, 'remove-retry')
+    const provider = new NoneProvider({ root: join(root, 'boxes') })
+    const box = await provider.create({ id: 'retry', task: 'suite/none', env: {}, egress: null })
+    removal.at = join(root, 'boxes', 'retry')
+    removal.refusals = 0
+    removal.refuse = true
+    try {
+      // The first removal sees the ENOTEMPTY a final write can cause; the next must finish.
+      await box.destroy()
+      expect(removal.refusals).toBe(1)
+      expect(await provider.list()).toEqual([])
+    } finally {
+      removal.refuse = false
+      removal.at = ''
+      await box.destroy().catch(() => {})
+    }
   })
 
   it('cannot pause or resume, and say why', async () => {
@@ -224,7 +303,7 @@ describe('ending what a box left running', () => {
         { mode: 0o755 },
       )
       await endStartedIn(home, join(base, 'no-proc'), [ps])
-      expect(await ended).toBe('SIGKILL')
+      expect(await ended).toBe('SIGTERM')
       // Its arguments name the home; its environment does not.
       expect(other.exitCode).toBeNull()
       expect(() => process.kill(other.pid as number, 0)).not.toThrow()
@@ -239,6 +318,25 @@ describe('ending what a box left running', () => {
     started('4194305', `PATH=/usr/bin\0HOME=${home}\0`)
     started('4194306', `HOME=${home}-not\0`)
     await expect(endStartedIn(home, proc)).resolves.toBeUndefined()
+  })
+
+  it('says when a process does not end after SIGKILL', async () => {
+    const own = join(base, 'proc-stuck')
+    mkdirSync(join(own, '4194305'), { recursive: true })
+    writeFileSync(join(own, '4194305', 'environ'), `HOME=${home}\0`)
+    // A listing that never loses its pid, with signals and the clock controlled,
+    // makes the bounded failure deterministic without a process that cannot die.
+    const kill = vi.spyOn(process, 'kill').mockImplementation(() => true)
+    vi.useFakeTimers()
+    try {
+      const ending = endStartedIn(home, own)
+      const refused = expect(ending).rejects.toThrow(/did not end after SIGKILL/)
+      for (let at = 0; at < 6_000; at += 20) await vi.advanceTimersByTimeAsync(20)
+      await refused
+    } finally {
+      vi.useRealTimers()
+      kill.mockRestore()
+    }
   })
 
   it('says a process of the box’s it could not end', async (ctx) => {
