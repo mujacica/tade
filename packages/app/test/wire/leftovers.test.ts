@@ -24,7 +24,7 @@ describe('the window, and what an agent left', () => {
   let terminal: FakeTerminal
   let client: Workbench
   let home: string
-  const { start } = windowUnderTest((wired) => {
+  const { start, click, find } = windowUnderTest((wired) => {
     terminal = wired.terminal
     client = wired.client
     home = wired.home
@@ -189,6 +189,22 @@ describe('the window, and what an agent left', () => {
       undecidedProposals(await client.events({})).some(
         (one) => one.task === 'app/the-ledger-rounds-half-down',
       ),
+    )
+    // And in the window's own Inbox, which is what a compaction says again: the
+    // journal is ahead of the window's fold by up to a beat, and a compaction
+    // inside that beat had nothing to say (`Undecided.compacted`).
+    const line = find('Ask Tade anything')
+    click(line.col, line.row)
+    await until('the line open', () =>
+      screenOf(terminal.written).some((row) => row.includes('enter sends')),
+    )
+    for (const char of '/decisions') terminal.press(char)
+    await until('what was typed', () =>
+      screenOf(terminal.written).some((row) => row.includes('/decisions')),
+    )
+    terminal.press('\r')
+    await until('it waits on the orchestrator in the Inbox', () =>
+      screenOf(terminal.written).some((row) => row.includes('WITH TADE')),
     )
     // The message that put it there is folded into a summary: it is said again, undecided.
     const before = told.length

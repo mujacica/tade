@@ -256,6 +256,41 @@ describe('boxes that contain nothing', () => {
   })
 })
 
+/**
+ * What `endStartedIn` comes to where every pid it signals stays listed: its
+ * signals answered by nobody (and written down in `signals`), its clock the
+ * test's. The clock moves only while the call is still out, a poll at a time,
+ * and never past it: each poll reads the folder for real, which no fake clock
+ * moves, so a fixed run of the clock outran a slow machine's reads and left
+ * the next poll's sleep set past the last tick, never to fire.
+ */
+async function endsOnAFakeClock(
+  ending: () => Promise<void>,
+  signals: string[] = [],
+): Promise<void> {
+  const kill = vi.spyOn(process, 'kill').mockImplementation((_pid, signal) => {
+    if (signal !== 0) signals.push(String(signal))
+    return true
+  })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] })
+  try {
+    let out = true
+    const settled = ending().finally(() => {
+      out = false
+    })
+    settled.catch(() => {})
+    while (out) {
+      await vi.advanceTimersByTimeAsync(20)
+      // A turn of real time for the folder's reads, the only thing the clock cannot move.
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+    return await settled
+  } finally {
+    vi.useRealTimers()
+    kill.mockRestore()
+  }
+}
+
 describe('ending what a box left running', () => {
   const proc = join(base, 'proc')
   const home = '/boxes/one/home'
@@ -326,17 +361,30 @@ describe('ending what a box left running', () => {
     writeFileSync(join(own, '4194305', 'environ'), `HOME=${home}\0`)
     // A listing that never loses its pid, with signals and the clock controlled,
     // makes the bounded failure deterministic without a process that cannot die.
-    const kill = vi.spyOn(process, 'kill').mockImplementation(() => true)
-    vi.useFakeTimers()
-    try {
-      const ending = endStartedIn(home, own)
-      const refused = expect(ending).rejects.toThrow(/did not end after SIGKILL/)
-      for (let at = 0; at < 6_000; at += 20) await vi.advanceTimersByTimeAsync(20)
-      await refused
-    } finally {
-      vi.useRealTimers()
-      kill.mockRestore()
-    }
+    await expect(endsOnAFakeClock(() => endStartedIn(home, own))).rejects.toThrow(
+      /did not end after SIGKILL: 4194305$/,
+    )
+  })
+
+  it('gives up on a process in uninterruptible sleep at the same bound, and says its state', async () => {
+    const own = join(base, 'proc-d')
+    mkdirSync(join(own, '4194305'), { recursive: true })
+    writeFileSync(join(own, '4194305', 'environ'), `HOME=${home}\0`)
+    // A command may hold a parenthesis of its own: the state is after the last.
+    writeFileSync(join(own, '4194305', 'stat'), '4194305 (node (relay)) D 1 1 1 0 -1\n')
+    await expect(endsOnAFakeClock(() => endStartedIn(home, own))).rejects.toThrow(
+      /did not end after SIGKILL: 4194305 \(in uninterruptible sleep, D\)$/,
+    )
+  })
+
+  it('waits for no zombie: it has ended, and is its parent’s to reap', async () => {
+    const own = join(base, 'proc-z')
+    mkdirSync(join(own, '4194305'), { recursive: true })
+    writeFileSync(join(own, '4194305', 'environ'), `HOME=${home}\0`)
+    writeFileSync(join(own, '4194305', 'stat'), '4194305 (node) Z 1 1 1 0 -1\n')
+    const signals: string[] = []
+    await expect(endsOnAFakeClock(() => endStartedIn(home, own), signals)).resolves.toBeUndefined()
+    expect(signals).toEqual([])
   })
 
   it('says a process of the box’s it could not end', async (ctx) => {

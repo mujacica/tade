@@ -369,7 +369,12 @@ const END_POLL_MS = 20
  * They are told to end first, and waited for: a process can write in its box
  * as it closes, and removing the folder underneath it can fail with ENOTEMPTY.
  * One that ignores the request is killed after a bounded grace period, then
- * waited for again rather than left running beside a removed folder.
+ * waited for again rather than left running beside a removed folder — up to
+ * `END_KILL_MS`, past which what is still there is said by pid and, where
+ * `/proc` says it, its state: one in uninterruptible sleep (`D`) cannot take
+ * a SIGKILL until the kernel lets it go, and nothing here can make it. A
+ * zombie (`Z`) has ended — it runs nothing and writes nothing, and is its
+ * parent's to reap — so it is not waited for at all.
  */
 export async function endStartedIn(
   home: string,
@@ -390,12 +395,39 @@ export async function endStartedIn(
 
   const killed = Date.now() + END_KILL_MS
   while (pids.length > 0) {
-    if (Date.now() >= killed)
-      throw new Error(`what the box at ${home} left running did not end after SIGKILL`)
+    if (Date.now() >= killed) {
+      const left = await Promise.all(
+        pids.map(async (pid) => {
+          const state = await stateOf(proc, pid)
+          return state === 'D' ? `${pid} (in uninterruptible sleep, D)` : String(pid)
+        }),
+      )
+      throw new Error(
+        `what the box at ${home} left running did not end after SIGKILL: ${left.join(', ')}`,
+      )
+    }
     await sleep(END_POLL_MS)
     pids = await startedIn(home, proc, ps)
     for (const pid of pids) end(pid, 'SIGKILL')
   }
+}
+
+/**
+ * A process's state letter, as `/proc/<pid>/stat` says it after the command's
+ * closing parenthesis (which a command may itself contain, so the last one),
+ * or null where there is no such file to read — no `/proc`, or gone since,
+ * as `startedIn` passes over an environment it cannot read. Anything else is
+ * thrown, as there.
+ */
+async function stateOf(proc: string, pid: number): Promise<string | null> {
+  let stat: string
+  try {
+    stat = await readFile(join(proc, String(pid), 'stat'), 'utf8')
+  } catch (cause) {
+    if (isMissing(cause, true) || (cause as NodeJS.ErrnoException).code === 'ESRCH') return null
+    throw cause
+  }
+  return /^\s*(\S)/.exec(stat.slice(stat.lastIndexOf(')') + 1))?.[1] ?? null
 }
 
 /** The processes whose environment names this box's home, by the machine's own process list. */
@@ -420,7 +452,10 @@ async function startedIn(home: string, proc: string, ps: readonly string[]): Pro
       if (isMissing(cause, true) || (cause as NodeJS.ErrnoException).code === 'ESRCH') continue
       throw cause
     }
-    if (Buffer.concat([Buffer.from('\0'), environ]).includes(mark)) found.push(pid)
+    if (!Buffer.concat([Buffer.from('\0'), environ]).includes(mark)) continue
+    // Ended, though its parent has not reaped it yet: nothing left to end or wait for.
+    if ((await stateOf(proc, pid)) === 'Z') continue
+    found.push(pid)
   }
   return found.filter(running)
 }
