@@ -16,6 +16,7 @@ import {
   finishedIn,
   goingNow,
   INSTALL_TITLE,
+  sentBack,
   watchesProject,
 } from '../src/extension.ts'
 import { CHECK, runGate } from '../src/gate.ts'
@@ -1090,6 +1091,66 @@ describe('a run, from a finished task to the check row and the Inbox', () => {
     await host.look('done-gate.finished', look)
     await Promise.all(goingNow())
     expect((await readRecord(w.home)).filter((one) => one.kind === 'started')).toHaveLength(2)
+  })
+
+  it('settles a send back to an agent still running, and looks again past the day’s cap', async () => {
+    const w = world({
+      points: [{ id: 'p1', point: 'fits a phone', grade: 'not done', evidence: 'no phone row' }],
+    })
+    const host = await ExtensionHost.load({
+      builtin: [doneGateExtension],
+      config: {
+        // One run a day: the first look uses it up.
+        extensions: { 'done-gate': { ...w.settings, per_day: 1 } },
+        projects: { shop: { root: w.repo.root } },
+      },
+      home: w.home,
+      env: w.env,
+      exec: execIn(w.env),
+    })
+    const tade = window()
+    // Its agent is still running: the window tells it rather than starting one.
+    tade.sendBack = async (task, words) => {
+      tade.sent.push({ task, words })
+      return { task, again: false, steered: true }
+    }
+    const look = {
+      project: 'shop',
+      input: {},
+      since: null,
+      turnedOn: new Date(0).toISOString(),
+      tade,
+    }
+    await host.look('done-gate.finished', look)
+    await Promise.all(goingNow())
+    await host.look('done-gate.finished', look)
+    const answer = await host.call(
+      'done_gate_send_back',
+      { task: w.task },
+      { caller: { kind: 'orchestrator' }, tade },
+    )
+    expect(answer.text).toMatch(/still running, so it was told/)
+    // Settled as sent back: out of the Inbox and out of waiting on its verdict.
+    expect(tade.gates.at(-1)?.said).toMatchObject({ kind: 'settled', how: 'sent back' })
+    expect((await host.look('done-gate.finished', look)).found).toEqual([])
+    // It says it has finished again with the day's one run spent: looked at
+    // anyway, the look the person asked for, never left held and red.
+    journal(w.home, [
+      line('task_created', w.task, {
+        intent_spoken: 'Plans page is out of order',
+        worktree: w.repo.root,
+        workspace: 'checkout',
+      }),
+      line('task_done', w.task, { by: 'agent', summary: 'first' }, new Date(Date.now() - 60_000)),
+      line('task_done', w.task, { by: 'agent', summary: 'again' }, new Date(Date.now() + 1_000)),
+    ])
+    forgetJournals()
+    const again = await host.look('done-gate.finished', look)
+    expect(again.said ?? '').not.toMatch(/per_day/)
+    await Promise.all(goingNow())
+    expect((await readRecord(w.home)).filter((one) => one.kind === 'started')).toHaveLength(2)
+    // Looked at again, it is under the day's cap like any other from then on.
+    expect(sentBack(await readRecord(w.home), w.task)).toBe(false)
   })
 
   it('says it found nothing as a look, never a pass, and tells nobody', async () => {

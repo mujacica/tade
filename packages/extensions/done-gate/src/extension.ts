@@ -21,6 +21,7 @@ import { journalLines } from './journal.ts'
 import { dayStart, heldBy, PER_DAY, PER_TASK, WINDOW_AT, windowsFor } from './plan.ts'
 import {
   type Finished,
+  type Line,
   LOST_MS,
   lastFinished,
   overrulesOf,
@@ -205,7 +206,9 @@ async function look(
       forTask: startsFor(fresh, task),
       perTask,
       today: startsSince(fresh, dayStart(now)),
-      perDay,
+      // A person sent it back: its look again is the one they asked for, so
+      // the day's cap does not leave it unlooked (per_task still bounds it).
+      perDay: sentBack(fresh, task) ? Number.POSITIVE_INFINITY : perDay,
     })
     if (held) {
       // Per task is for good; the day and the window come round again, and
@@ -249,6 +252,14 @@ async function look(
     )
   }
   return held && found.length === 0 ? { found, said: `waiting: ${held}` } : { found }
+}
+
+/** Whether a task's newest run was settled by sending it back, so what it finishes now is the look the person asked for. */
+export function sentBack(record: readonly Line[], task: string): boolean {
+  const last = record.findLast(
+    (line) => line.task === task && (line.kind === 'started' || line.kind === 'settled'),
+  )
+  return last?.kind === 'settled' && last.how === 'sent back'
 }
 
 /** A run's red verdict settled by a person: written in the gate's record and on the task, which holds no more. */
@@ -547,7 +558,7 @@ export const doneGateExtension: TadeExtension = {
     {
       name: 'done_gate_send_back',
       description:
-        'Send a task the done-gate graded red back to its agent with the gate\'s points: its own agent, opened again on its own conversation. Where the task was removed anyway, it is made again from its record — what it was asked, its branch where that is still there — under its name with -again, and started. Only when a person asked: "Send it back to the agent" in the Inbox is that. Add their own words in said when they gave some beyond pressing it.',
+        'Send a task the done-gate graded red back to its agent with the gate\'s points: its own agent, opened again on its own conversation, or told them where it is still running. Either way the verdict is settled as sent back, and the gate looks again when it says it has finished. Where the task was removed anyway, it is made again from its record — what it was asked, its branch where that is still there — under its name with -again, and started. Only when a person asked: "Send it back to the agent" in the Inbox is that. Add their own words in said when they gave some beyond pressing it.',
       parameters: object(
         {
           task: string('the task, as project/name'),
@@ -583,7 +594,9 @@ export const doneGateExtension: TadeExtension = {
         return {
           text: sent.again
             ? `${task} had been removed, so it was made again as ${sent.task} from its record and started with the gate's points.`
-            : `${task}'s agent is working again on the gate's points.`,
+            : sent.steered
+              ? `${task}'s agent was still running, so it was told the gate's points. The verdict is settled as sent back; the gate looks again when it says it has finished.`
+              : `${task}'s agent is working again on the gate's points.`,
           said: `Sent back to ${sent.task}.`,
         }
       },

@@ -49,6 +49,8 @@ function windowWith(
     /** The projects open here; every one where not said. */
     projects?: readonly string[]
     finished?: readonly string[]
+    /** The tasks a gate holds (`QueueFacts.gated`). */
+    gated?: readonly string[]
     looked?: boolean
     readBrief?: (one: Document) => Promise<string | null>
     /** How long an answer is held; 0, sent at once, unless a test is about the hold. */
@@ -107,6 +109,7 @@ function windowWith(
       queueFacts: () => ({
         events,
         finished: new Map((linked.finished ?? []).map((one) => [one, {}])),
+        gated: new Set(linked.gated ?? []),
       }),
       hasLooked: linked.looked ?? false,
       events: [],
@@ -1354,6 +1357,27 @@ describe('handed to Tade', () => {
       type: 'inbox_back',
       detail: { keys: ['asked:q1'] },
     })
+  })
+
+  it('never gives back what a gate holds: Tade is told again, and the person is not', async () => {
+    // A done-gate red on a task, handed over: the 26 Dec item that came back three times.
+    const red = task({
+      id: 'shop/plans',
+      project: 'shop',
+      state: 'blocked',
+      reason: { kind: 'clause', said: 'done-gate red · 1 looks wrong' },
+    })
+    const w = windowWith([red], [], '/nowhere', { gated: ['shop/plans'] })
+    expect(w.decisions.waiting().map((one) => one.key)).toEqual(['blocked:shop/plans'])
+    w.decisions.handedWith('send it back', 'abc', ['blocked:shop/plans'])
+    await settle()
+    w.decisions.turned(false)
+    w.decisions.turned(true)
+    await settle()
+    await settle()
+    expect(w.appended.map((one) => one.type)).toEqual(['inbox_handed'])
+    expect(w.told.at(-1)).toMatch(/shop\/plans, held by a gate.*stays with you, not them/)
+    // That it stays Tade's in the fold is core's (`waiting.test.ts`, a gate's red).
   })
 
   it('gives nothing back that the turn settled', async () => {

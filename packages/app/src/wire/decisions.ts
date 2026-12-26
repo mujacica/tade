@@ -301,6 +301,7 @@ export class Decisions implements Subject {
       handed: inboxHandedIn(events),
       later: inboxLaterIn(events),
       guests: this.deps.sharing?.store.live() ?? [],
+      gated: this.wire.live?.queueFacts().gated ?? new Set(),
       now: this.wire.now(),
     })
     this.kept = { rows, events, size: events.length, minute, shares: this.sharesSeen, waiting }
@@ -683,9 +684,26 @@ export class Decisions implements Subject {
     this.withTade = null
     void this.wire.live
       ?.refresh()
-      .then(() => {
-        const still = new Set(this.waiting().map((one) => one.key))
-        const back = held.keys.filter((key) => still.has(key))
+      .then(async () => {
+        const waiting = new Map(this.waiting().map((one) => [one.key, one]))
+        const gated = this.wire.live?.queueFacts().gated ?? new Set<string>()
+        const left = held.keys.filter((key) => waiting.has(key))
+        // On a task a gate holds it is never given back: what Tade failed to
+        // do is Tade's to deal with, so it is told again, and the item stays
+        // with it until the gate is settled (`waitingItems`' `gated`).
+        const kept = left.filter((key) => {
+          const task = waiting.get(key)?.task
+          return task !== null && task !== undefined && gated.has(task)
+        })
+        const back = left.filter((key) => !kept.includes(key))
+        if (kept.length > 0) {
+          const tasks = kept.map((key) => waiting.get(key)?.task ?? key).join(', ')
+          await this.deps
+            .tell(
+              `The person handed you ${tasks}, held by a gate, and your turn ended without settling it. It stays with you, not them: settle it on their words (done_gate_send_back or done_gate_overrule), or say plainly what stops you.`,
+            )
+            .catch((err: unknown) => notify(this.wire, `Could not tell Tade: ${why(err)}`))
+        }
         if (back.length === 0) return
         return this.wire.opts.client.log
           .append({

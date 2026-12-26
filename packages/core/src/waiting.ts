@@ -545,6 +545,15 @@ export function waitingItems(input: {
   later?: ReadonlyMap<string, LaterStanding>
   /** A bounded piece of each document, keyed as its Waiting key, when read locally. */
   documentText?: ReadonlyMap<string, string>
+  /**
+   * The tasks a gate holds (`gatesFrom`, `QueueFacts.gated`). An item on one
+   * that the person answered or handed to Tade is Tade's until the gate is
+   * settled, and never back with them unsettled: on 26 Dec a done-gate red
+   * came back three times after it was answered and handed over, because the
+   * tool that should have settled it failed — a failure that is Tade's to
+   * deal with, not the person's to answer again.
+   */
+  gated?: ReadonlySet<string>
   now: number
 }): Waiting[] {
   const items: Omit<
@@ -698,6 +707,23 @@ export function waitingItems(input: {
       recommended: asked.recommended,
     })
   }
+  // Answered by somebody other than Tade, about an item on a task a gate
+  // holds: that item is Tade's to settle from then on (`gated`).
+  const gated = input.gated ?? new Set<string>()
+  // Only the newest question about an item counts: a gate red again asks again.
+  const newestAbout = new Map<string, Asked>()
+  for (const asked of input.asked ?? []) {
+    if (!asked.about || asked.withdrawn) continue
+    const target = aboutIn(items, asked.about)
+    if (!target?.task || !gated.has(target.task)) continue
+    const was = newestAbout.get(target.key)
+    if (!was || asked.at >= was.at) newestAbout.set(target.key, asked)
+  }
+  const answeredAbout = new Set(
+    [...newestAbout]
+      .filter(([, one]) => one.answered !== null && one.answered.by !== 'orchestrator')
+      .map(([key]) => key),
+  )
   const seen = input.seen ?? new Set<string>()
   const handed = input.handed ?? new Map<string, HandedStanding>()
   const later = input.later ?? new Map<string, LaterStanding>()
@@ -711,10 +737,15 @@ export function waitingItems(input: {
       const hand = [handed.get(item.key), askedId ? handed.get(`asked:${askedId}`) : undefined]
         .filter((one): one is HandedStanding => one !== undefined && one.at >= (item.since ?? 0))
         .sort((a, b) => b.at - a.at)[0]
-      const backAt = hand
-        ? (hand.back ?? (input.now - hand.at > HANDED_MOST_MS ? hand.at + HANDED_MOST_MS : null))
-        : null
-      const withTade = hand !== undefined && backAt === null
+      // On a task a gate holds, nothing handed comes back unsettled: it stays
+      // Tade's until the gate is settled, whatever Tade failed to do meanwhile.
+      const held = item.task !== null && gated.has(item.task)
+      const backAt =
+        hand && !held
+          ? (hand.back ?? (input.now - hand.at > HANDED_MOST_MS ? hand.at + HANDED_MOST_MS : null))
+          : null
+      const settling = held && answeredAbout.has(item.key)
+      const withTade = (hand !== undefined && backAt === null) || settling
       // Left for later since it began waiting, and after any hand: nobody's
       // until its time, or until what it asks changes; then back, marked.
       const left = later.get(item.key)
@@ -745,7 +776,7 @@ export function waitingItems(input: {
       // Its time came, or what it asks changed: the person's again, and new.
       const returned = leaving !== undefined && owner === 'person' && !away
       if (returned) whole.rev = `${whole.rev}:later:${leaving.at}`
-      const held: WaitingOwner = away ? 'later' : owner
+      const holder: WaitingOwner = away ? 'later' : owner
       // A document somebody asked a question about is a question first: it
       // needs you, with its document attached; one nobody asked about is read
       // and decided under its own heading.
@@ -770,8 +801,8 @@ export function waitingItems(input: {
       return {
         ...whole,
         brief,
-        owner: held,
-        group: questioned && held === 'person' ? 'asks' : groupOf(item.kind, held),
+        owner: holder,
+        group: questioned && holder === 'person' ? 'asks' : groupOf(item.kind, holder),
         asked: askedId,
         seen: seen.has(seenMark(whole)),
         handed: withTade && hand ? { at: hand.at, said: hand.said } : null,

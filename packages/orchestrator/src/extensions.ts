@@ -509,13 +509,24 @@ export function extensionWorkbench(
  * means. A task the person removed anyway is made again from its record — what
  * it was asked, on the branch it left where that is still there — under its
  * name with `-again`, since a task's name is never used twice (`guardName`).
+ *
+ * An agent still running on it is told rather than started: starting a second
+ * one in its worktree is refused (`launchAgent`), and on 26 Dec that refusal
+ * left a red verdict nobody could settle while the agent fixed it anyway.
  */
 export async function sendBack(
   tade: Workbench,
   task: string,
   words: string,
   onStarted?: (task: string) => void,
-): Promise<{ task: string; again: boolean }> {
+): Promise<{ task: string; again: boolean; steered?: boolean }> {
+  const running =
+    tade.lanes().some((lane) => lane.id === `${task}/agent` && lane.alive) ||
+    tade.boxedDoings().some((one) => one.task === task)
+  if (running) {
+    await tade.steerAgent(task, words)
+    return { task, again: false, steered: true }
+  }
   const lines = await tade.log.read({ task, types: ['task_created', 'task_removed'] })
   const made = lines.find((one) => one.type === 'task_created')
   const removed = lines.findLast((one) => one.type !== 'task_created')?.type === 'task_removed'

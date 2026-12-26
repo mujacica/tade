@@ -495,10 +495,14 @@ export interface ExtensionWorkbench {
    * own agent, opened again on its own conversation where the task is still
    * there. Where the task was removed, a new one is made from its record —
    * what it was asked, its branch where that is still there, these words —
-   * and started, its name the old one's with `-again`. Answers which task it
-   * is now. A window with no agents may leave it out.
+   * and started, its name the old one's with `-again`. An agent still running
+   * on it is told the words instead (`steered`), never refused. Answers which
+   * task it is now. A window with no agents may leave it out.
    */
-  sendBack?(task: string, words: string): Promise<{ task: string; again: boolean }>
+  sendBack?(
+    task: string,
+    words: string,
+  ): Promise<{ task: string; again: boolean; steered?: boolean }>
 }
 
 /** What a gate says about one finished task (`ExtensionWorkbench.gate`). */

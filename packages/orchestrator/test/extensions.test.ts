@@ -194,6 +194,12 @@ describe('an agent an extension starts', () => {
       title: 'plans page',
       prompt: 'Order the plans.',
     })
+    // Sent back while its agent still runs: told the points, never refused for
+    // already having an agent (26 Dec), and no second agent is started.
+    const before = started.length
+    const told = await window.sendBack?.(made.task, 'Fix: the words on the screen.')
+    expect(told).toEqual({ task: made.task, again: false, steered: true })
+    expect(started).toHaveLength(before)
     await tade.stopAgent(made.task)
 
     // On the task itself: a look begun, a red verdict, and who settled it.
