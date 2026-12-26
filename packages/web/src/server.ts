@@ -1488,6 +1488,29 @@ export function webServer(opts: ServerOptions): WebServer {
     return linkSaid(answered)
   }
 
+  /**
+   * A `tade/1` device's stop for the turn in flight (`away-link.ts`): `carryAsk`'s
+   * `stop`, as a page's — the same setting, origin and receipts, and the same
+   * `web_asked` line. It is pressed on a turn the device saw begin, so the
+   * revision it assumes is a busy conversation; one that ended since is `gone`.
+   */
+  async function linkStop(device: Device, door: LinkAt): Promise<LinkCarried> {
+    const asking = opts.asking
+    if (asking === undefined || !opts.surface.talking) {
+      return { outcome: null, again: false, refused: NO_TALKING }
+    }
+    await readReceipts()
+    const at = { origin: door.origin, request: randomUUID() }
+    const given = standing(device, at, () => asking.unlocked())
+    const answered = await carryAsk(
+      'stop',
+      { was: chatRev({ busy: true }), key: randomUUID(), rev: given.rev },
+      { asking, ...given },
+    )
+    linkTold(at.request, answered, ({ task: _task, ...detail }) => ({ type: 'web_asked', detail }))
+    return linkSaid(answered)
+  }
+
   /** What a `tade/1` carry writes down: what a page's would (`carried`), with no answer to write. */
   function linkTold(request: string, answered: Carried, line: (did: Did) => Told): void {
     if (answered.warning !== null) {
@@ -1709,6 +1732,7 @@ export function webServer(opts: ServerOptions): WebServer {
     handle,
     linkAct,
     linkAsk,
+    linkStop,
     async listen(): Promise<readonly string[]> {
       if (!opts.surface.enabled) return []
       const found = await files.read()

@@ -1,6 +1,3 @@
-import { type FileEntry, type Listed, marksFrom, treeOf } from '@tade/app/files'
-import type { Change, Frame, NoteShown } from '@tade/app/frame'
-import { diffFrom, withUntracked } from '@tade/app/reality'
 import type { Shell } from '@tade/checks-core'
 import {
   type ChangeNow,
@@ -12,10 +9,14 @@ import {
   type PeekNow,
   type WhereNow,
 } from '@tade/protocol/peek'
-import { noProject } from './server-standing.ts'
+import { type FileEntry, type Listed, marksFrom, treeOf } from '../files.ts'
+import type { Change, Frame, NoteShown } from '../frame.ts'
+import { diffFrom, withUntracked } from '../reality.ts'
+import { noProject } from './standing-said.ts'
 
-// What a project's checkout and notes hold, as a Tade Server's own Tade says it
-// over `tade/1` (`peek`, `@tade/protocol`'s `peek.ts`): CHANGES, FILES, GIT and
+// What a project's checkout and notes hold, as a Tade says it over `tade/1` —
+// a Tade Server's own Tade, and a laptop's Away (`away-link.ts`) — (`peek`,
+// `@tade/protocol`'s `peek.ts`): CHANGES, FILES, GIT and
 // NOTES for the agent in front of a window there, or the project's own
 // checkout with none — **by the rule this Tade's own side follows** (`hereOf`
 // over its `Live`, `here`), so a window elsewhere draws what one here would.

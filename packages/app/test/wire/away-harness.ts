@@ -12,6 +12,7 @@ import {
   type Queued,
   type QueueState,
   type TadeEvent,
+  type TaskSize,
   taskDir,
   type Workspace,
   writeSetting,
@@ -32,6 +33,7 @@ import { copyRepo, mkrepo, tmp } from '../../../../test/fixtures/mkrepo.ts'
 import type { ActionsView } from '../../src/frame.ts'
 import type { Live } from '../../src/live.ts'
 import { type AppState, initialState, withTasks } from '../../src/model.ts'
+import { notesShown } from '../../src/notes-shown.ts'
 import { awayPanel } from '../../src/panels/away/state.ts'
 import { NEVER_RAN } from '../../src/schedule-fold.ts'
 import type { Transcript } from '../../src/transcript.ts'
@@ -208,10 +210,12 @@ export interface MachineOptions {
   intake?: boolean
   /** Talking to Tade on, as `surfaces.web.orchestrator` turns it on. */
   talking?: boolean
+  /** The model each size starts on (`workers.sizes`), where a test reads a start's sizes. */
+  sizes?: Partial<Record<TaskSize, string>>
   /** The conversation the window holds, where a test needs lines in it. */
   transcript?: Transcript
-  /** Whether a turn is in flight, and whose. */
-  busy?: boolean
+  /** Whether a turn is in flight, and whose: asked each time where it is a function. */
+  busy?: boolean | (() => boolean)
   whose?: string
   /** What `askRemote` does, where a test wants it to fail or to record the arm. */
   ask?: (said: string, arm: Arm) => Promise<void>
@@ -299,6 +303,7 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
         },
         ...(over.intake === true ? { intake: INTAKE } : {}),
       },
+      ...(over.sizes === undefined ? {} : { workers: { sizes: over.sizes } }),
     })
   const watched: string[] = [first.id]
   const agents = new Map<string, string>()
@@ -366,7 +371,8 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
       events,
       now: Date.now(),
     }),
-    notes: () => [],
+    // The workbench's own notes, as `Live.notes` reads them: what a peek says of a project.
+    notes: (project: string | null) => notesShown(client.recallAll(), project),
     plans: [],
     titles: {},
     tasks: [],
@@ -374,6 +380,12 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
     spendSince: null,
     talk: null,
     worktreeOf: () => repo.root,
+    // What a peek reads of a checkout, as `Live` answers before it has looked: nothing yet.
+    files: () => null,
+    marksAt: () => ({}),
+    branchAt: () => null,
+    changesAt: () => null,
+    baseOf: () => null,
     // What an agent's menu reads, as `Live` answers it for a task in the
     // project's own checkout: its branch, no changes counted, and nothing it
     // said it runs on.
@@ -488,7 +500,7 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
     talk: {
       arm: () =>
         over.busy === true ? { how: 'remote', device: DEVICE, projects: null, may: [] } : LOCAL,
-      busy: () => over.busy === true,
+      busy: () => (typeof over.busy === 'function' ? over.busy() : over.busy === true),
       whose: () => over.whose ?? '',
       askRemote: async (text: string, arm: Arm, files: readonly string[] = []) => {
         armed.push(arm)

@@ -6,7 +6,7 @@ import type { Shell } from '@tade/checks-core'
 import { RUN_OUTPUT_MOST } from '@tade/protocol/node'
 import { type PeekAsk, PeekNow } from '@tade/protocol/peek'
 import { describe, expect, it } from 'vitest'
-import { gitEnv, mkrepo } from '../../../test/fixtures/mkrepo.ts'
+import { gitEnv, mkrepo } from '../../../../test/fixtures/mkrepo.ts'
 import {
   BOX_LOOK_MS,
   boxLookLine,
@@ -15,7 +15,7 @@ import {
   type PeekDoors,
   peeker,
   peekOf,
-} from '../src/server-peek.ts'
+} from '../../src/wire/peek-said.ts'
 
 // What a project's checkout and notes hold, as a Tade Server's own Tade says
 // it over `tade/1` (`peek`): the project's own checkout by its own side's rule,

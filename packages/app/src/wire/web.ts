@@ -99,13 +99,16 @@ import { scheduleViews } from '../queue.ts'
 import type { PlaceOffer, ServerSource } from '../servers.ts'
 import { apiKeyRows } from '../spend.ts'
 import { shortModel } from '../view/text.ts'
-import { AwayLink, type LinkAsking } from './away-link.ts'
+import { AwayLink, LAPTOP_USER, type LinkAsking } from './away-link.ts'
 import { type Actions, notify, type Subject, type Submits, type Wiring, why } from './context.ts'
 import { hooksFor } from './doorbell.ts'
 import { evaluationsAnswer } from './evaluations.ts'
+import { hereOf } from './here.ts'
+import { peeker } from './peek-said.ts'
 import { hereName } from './places.ts'
 import { startAlone } from './queue.ts'
 import type { RecordDoor } from './record-door.ts'
+import { standingOf, startSizesOf } from './standing-said.ts'
 import { vocabulary } from './voice.ts'
 import { armingFor, type Paired, seenFrom, webAsking } from './web-asking.ts'
 import { awayThereFrom } from './web-away-there.ts'
@@ -257,6 +260,12 @@ export class Away implements Subject {
   private link: AwayLink | null = null
   /** A device asking for a `tade/1` code, waiting on the person here: one at a time, as pairing. */
   private linking: LinkAsking | null = null
+  /**
+   * Whether the newest turn line `tade/1` was told says a turn is in flight
+   * (`turnLine`), null before it was read; and the lines, one after another.
+   */
+  private turnTold: boolean | null = null
+  private turnTail: Promise<unknown> = Promise.resolve()
   /**
    * When the machine came up, or null where it could not be read.
    *
@@ -682,6 +691,8 @@ export class Away implements Subject {
     // `tade/1` at this listener: opened before it is built, so the first
     // request finds it, and over the devices already linked here.
     this.link = await this.openLink()
+    // Where the turn stands now: one the journal left open is ended in words.
+    this.turnLine(null)
     const server = this.build(surface, {})
     this.server = server
     const bound = await server.listen()
@@ -919,6 +930,10 @@ export class Away implements Subject {
     this.linking = null
     if (link !== null) {
       for (const id of link.devices().map((one) => one.id)) this.forget(id)
+      // A turn still open is ended in words, so no device draws one nobody says the end of.
+      this.turnLine('this machine’s Away stopped', true)
+      await this.turnTail
+      this.turnTold = null
       await link.close()
     }
     if (this.partsDue !== null) clearTimeout(this.partsDue)
@@ -1030,6 +1045,7 @@ export class Away implements Subject {
    * nobody asking this is one look at the streams.
    */
   talkMoved(): void {
+    this.turnLine(null)
     if (this.partsDue !== null || this.server === null) return
     if (!this.streams.partial) {
       this.parts.clear()
@@ -1448,6 +1464,45 @@ export class Away implements Subject {
   }
 
   /**
+   * The orchestrator's turn, as `tade/1` says it on the person's conversation
+   * (`TURN_TYPE`): a line as a turn begins and as it ends, written only while
+   * the protocol is open here and only where it changed, so a device draws it
+   * thinking and its `interrupt` names the line it began with. A turn the
+   * journal left open — Tade closed mid-turn — is ended in words when it is
+   * next read; `closing` ends one still open as the protocol stops.
+   */
+  private turnLine(why: string | null, closing = false): void {
+    if (this.link === null && !closing) return
+    const client = this.wire.opts.client
+    const conversation = `orchestrator:${LAPTOP_USER}`
+    this.turnTail = this.turnTail
+      .then(async () => {
+        const line = (busy: boolean, ended: string | null) =>
+          client.log.append({
+            type: 'orchestrator_turn',
+            actor: conversation,
+            task: null,
+            detail: { conversation, busy, ...(ended === null ? {} : { why: ended }) },
+          })
+        if (this.turnTold === null) {
+          const [newest] = await client.events({ types: ['orchestrator_turn'], limit: 1 })
+          // A turn the journal left open is nobody's now: ended, so no stop names it.
+          if (newest?.detail.busy === true) await line(false, 'Tade closed during the turn')
+          this.turnTold = false
+        }
+        const busy = closing ? false : this.deps.talk.busy()
+        if (busy === this.turnTold) return
+        await line(busy, busy ? null : why)
+        this.turnTold = busy
+      })
+      .catch((err: unknown) =>
+        this.deps.news(
+          `that the orchestrator's turn moved was not written down for tade/1: ${err instanceof Error ? err.message : String(err)}`,
+        ),
+      )
+  }
+
+  /**
    * `tade/1` at this machine's listener (`away-link.ts`), over this window's
    * journal, Away's own carries and its projection. Null on a Tade Server's
    * held Tade, whose server speaks the protocol at its own address, and where
@@ -1469,6 +1524,44 @@ export class Away implements Subject {
         },
         server: () => this.server,
         own: () => this.own(),
+        // Where a project stands, and what its checkout holds, by the readers a
+        // Tade Server's own Tade answers with, over this window's own doors.
+        look: (project) =>
+          standingOf(this.standingDoors(), project, () =>
+            startSizesOf(
+              project,
+              this.own()?.tasks ?? [],
+              this.wire.live?.queueFacts().events ?? [],
+              this.wire.opts.home,
+              this.config(),
+            ),
+          ),
+        peek: peeker({
+          projects: () => Object.keys(this.config().projects),
+          here: (ask) => {
+            const live = this.wire.live
+            const root = this.config().projects[ask.project]?.root
+            if (!live) return null
+            return hereOf(
+              {
+                panes: this.wire.state.panes,
+                focused: ask.task,
+                project: ask.project,
+                expanded: ask.open ?? [],
+              },
+              live,
+              root ? expandHome(root) : null,
+              { files: ask.open !== null },
+            )
+          },
+          notes: (project) => this.wire.live?.notes(project) ?? [],
+          // A laptop's agents work in its own checkouts and worktrees, read here.
+          boxes: false,
+          inBox: async () => null,
+          baseOf: (task) => this.wire.live?.baseOf(task) ?? null,
+          links: (task) => this.wire.live?.factsOf(task)?.links ?? [],
+          now: () => this.wire.now(),
+        }),
         asked: (code, ask) => this.askLink(code, ask),
         noted: (what) => {
           if (what.type === 'refused') return

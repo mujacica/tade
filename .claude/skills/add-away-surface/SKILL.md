@@ -1180,7 +1180,7 @@ first.** What breaks quietly:
 - **Where a project stands past its tasks is asked, not streamed** (`look` → `looked`,
   `protocol/src/standing.ts`): its queued work, schedules and its checkout's checks, each with the
   revision its verb compares (`queuedRev`, `clockRev`/`timerRev`, the checks page's `rev`), read by
-  the server's Tade (`cli/src/server-standing.ts` over `Away.standingDoors`) and held per user
+  the server's Tade (`app/src/wire/standing-said.ts` over `Away.standingDoors`) and held per user
   (`packages/server/src/looks.ts`), cut to a frame by `fitStanding`. The CLI's source asks when the
   link opens, on a line about the project, after a press on it and every `LOOK_EVERY_MS`, since a
   schedule's change is on no task's line; a project it no longer answers for is absent, never empty.
@@ -1204,7 +1204,7 @@ first.** What breaks quietly:
   `putRight` stops the old box), and asks from somebody linked to nobody.
 - **What a project's checkout and notes hold is asked too** (`peek` → `peeked`,
   `protocol/src/peek.ts`): CHANGES, FILES, GIT and NOTES for the agent in front there, or the project's
-  own checkout, read by the server's Tade with its own side's rule (`hereOf`, `cli/src/server-peek.ts`)
+  own checkout, read by the server's Tade with its own side's rule (`hereOf`, `app/src/wire/peek-said.ts`)
   and held per user beside its look (`Looks.holdPeek`), checked against the schema and cut to a frame
   by `fitPeek`. **A boxed agent's checkout is read in its box** — one line through `Workbench.inBox`,
   everything quoted, kept `BOX_LOOK_MS` — and its side is never asked about it, since git run on a

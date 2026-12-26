@@ -34,10 +34,15 @@ async function revoke(one: Machine, device: string): Promise<void> {
 }
 
 /** A machine with acting and talking on, listening, and a question waiting on the person. */
-async function laptop(): Promise<Machine> {
+async function laptop(
+  over: { busy?: () => boolean; stop?: () => Promise<boolean> } = {},
+): Promise<Machine> {
   const one = await machine({
     talking: true,
     writesSaid: true,
+    ...over,
+    // The sizes a start may take, as the protocol's suite reads them off a look.
+    sizes: { small: 'server-flash', medium: 'server-sol', large: 'server-opus' },
     inbox: () => ({
       waiting: [
         {
@@ -65,7 +70,18 @@ async function laptop(): Promise<Machine> {
 }
 
 serverConformance('a laptop’s Away', async () => {
-  const one = await laptop()
+  // The orchestrator, once it is thinking: what is said to it begins a turn
+  // that only a stop ends, each said as the window's subject says it moved.
+  let thinks = false
+  let busy = false
+  const one = await laptop({
+    busy: () => busy,
+    stop: async () => {
+      busy = false
+      one.away.talkMoved()
+      return true
+    },
+  })
   const url = `http://127.0.0.1:${one.port}`
   return {
     url,
@@ -99,6 +115,32 @@ serverConformance('a laptop’s Away', async () => {
       one.waiting(one.task, 'req-1')
       await one.refresh()
       return one.task
+    },
+    thinking: async () => {
+      thinks = true
+      one.client.subscribe(
+        () => {
+          if (!thinks || busy) return
+          busy = true
+          one.away.talkMoved()
+        },
+        { types: ['said'] },
+      )
+    },
+    // Queued work in app, and a task that has not started yet, with the size it would start on.
+    standing: async () => {
+      // The task every machine here begins with has its lane, so only the new one has a start to size.
+      one.lane(one.task, true)
+      await one.client.createTask({ project: 'app', slug: 'next', intent: 'next', size: 'large' })
+      one.watch('app/next')
+      one.queued('app/next')
+      await one.refresh()
+      return 'app'
+    },
+    // A note about app: what its checkout and notes say.
+    peeking: async () => {
+      one.client.remember('refunds go out on fridays', 'app', 'you')
+      return 'app'
     },
     close: async () => {
       await closeAll()
@@ -256,6 +298,37 @@ describe('tade/1 at a laptop’s Away: what only a laptop’s door is', () => {
     const asked = await post(url, '/v1/sessions/challenge', { device })
     expect(asked.status).toBe(200)
     rmSync(join(one.home, LINK_DEVICES_FILE))
+  })
+
+  it('ends in words a turn left open, and one still open as Away stops, so no stop names it', async () => {
+    let busy = false
+    const one = await laptop({ busy: () => busy })
+    const turns = async () =>
+      (await one.client.events({ types: ['orchestrator_turn'] })).map((one) => one.detail)
+    busy = true
+    one.away.talkMoved()
+    await waitFor(one.client, 'orchestrator_turn')
+    await one.away.stop()
+    expect(await turns()).toEqual([
+      { conversation: 'orchestrator:u_1', busy: true },
+      { conversation: 'orchestrator:u_1', busy: false, why: 'this machine’s Away stopped' },
+    ])
+    // Tade closed mid-turn: its line is the newest, and opening Away again ends it.
+    await one.client.log.append({
+      type: 'orchestrator_turn',
+      task: null,
+      detail: { conversation: 'orchestrator:u_1', busy: true },
+    })
+    busy = false
+    await one.away.open()
+    const deadline = Date.now() + 5_000
+    while ((await turns()).length < 4 && Date.now() < deadline)
+      await new Promise((done) => setTimeout(done, 10))
+    expect((await turns()).at(-1)).toEqual({
+      conversation: 'orchestrator:u_1',
+      busy: false,
+      why: 'Tade closed during the turn',
+    })
   })
 })
 

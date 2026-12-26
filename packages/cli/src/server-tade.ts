@@ -2,6 +2,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Heart, Said } from '@tade/app/heart'
 import { hereOf } from '@tade/app/wire/here'
+import { peeker } from '@tade/app/wire/peek-said'
+import { standingOf, startSizesOf } from '@tade/app/wire/standing-said'
 import { serverWhole } from '@tade/app/wire/web-plain-whole'
 import {
   type Arm,
@@ -51,10 +53,8 @@ import { asTheApp, rightsAt } from './server-github.ts'
 import { glanceOf } from './server-glance.ts'
 import { heldIntake } from './server-intake.ts'
 import { serverKnowledge } from './server-knowledge.ts'
-import { peeker } from './server-peek.ts'
 import { reviewOfTask } from './server-reviews.ts'
 import { saidOnServer } from './server-said.ts'
-import { standingOf, startSizesOf } from './server-standing.ts'
 
 // Your Tade, on a server (design §4): today's whole Tade with no screen — the
 // heart (`@tade/app/heart`) over a workbench, the orchestrator and its tools —
@@ -824,7 +824,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     const unglanced = server.glances.hold(user, async () => glanceOf(heart.away.own()))
     // And what a project's checkout and notes hold for the agent in front of a
     // window there — CHANGES, FILES, GIT and NOTES — by this Tade's own side's
-    // rule (`hereOf`), an agent's checkout read in its box (`server-peek.ts`).
+    // rule (`hereOf`), an agent's checkout read in its box (`peek-said.ts`).
     const unpeeked = server.looks.holdPeek(
       user,
       peeker({

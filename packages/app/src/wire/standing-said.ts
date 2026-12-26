@@ -1,6 +1,3 @@
-import { sizesForTask } from '@tade/app/wire/start-size'
-import type { StandingDoors } from '@tade/app/wire/web'
-import { queuedRev, timerRev } from '@tade/app/wire/web-plain-work'
 import { agentStarted, type Config, type QueueState, type TadeEvent } from '@tade/core'
 import { MAX_FRAME } from '@tade/protocol/frames'
 import {
@@ -18,9 +15,13 @@ import { cleanText } from '@tade/web'
 import { clockRev } from '@tade/web/desk'
 import type { TaskRow } from '@tade/web/protocol'
 import { type ChecksPage, TREE_WHYS } from '@tade/web/trees'
+import { sizesForTask } from './start-size.ts'
+import type { StandingDoors } from './web.ts'
+import { queuedRev, timerRev } from './web-plain-work.ts'
 
-// Where one project stands past its tasks, as a Tade Server's own Tade says it
-// over `tade/1` (`look`, `@tade/protocol`'s `standing.ts`): its queued work,
+// Where one project stands past its tasks, as a Tade says it over `tade/1` —
+// a Tade Server's own Tade, and a laptop's Away (`away-link.ts`) — (`look`,
+// `@tade/protocol`'s `standing.ts`): its queued work,
 // its schedules and its own checkout's checks, each with the very revision the
 // away view's verbs compare `was` against — `queuedRev` for `retell`,
 // `clockRev` for `clock`, `timerRev` for `timer`, the checks page's `rev` for
@@ -33,7 +34,7 @@ const ROOM = MAX_FRAME - 1024
 
 /** Why a look about a project this Tade does not have is not answered. */
 export const noProject = (project: string): string =>
-  `there is no project called ${project} in your Tade on the server`
+  `there is no project called ${project} in this Tade`
 
 export async function standingOf(
   doors: StandingDoors,

@@ -1,9 +1,17 @@
 import { appendFile, open, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { EventFilter, TadeEvent } from '@tade/core'
-import { type Item, MAX_FRAME, type StreamOf } from '@tade/protocol/frames'
+import {
+  type ConversationId,
+  type Item,
+  MAX_FRAME,
+  type StreamOf,
+  TURN_TYPE,
+  turnOf,
+} from '@tade/protocol/frames'
 import { fitGlance, type Glance } from '@tade/protocol/glance'
 import { publicKeyOf } from '@tade/protocol/keys'
+import { fitPeek, type PeekAsk, PeekNow } from '@tade/protocol/peek'
 import {
   type Asker,
   type BackendCapabilities,
@@ -14,6 +22,7 @@ import {
   type LinkBackend,
   LinkServer,
 } from '@tade/protocol/serve'
+import type { ProjectStanding } from '@tade/protocol/standing'
 import {
   type Device as AwayDevice,
   isRelayed,
@@ -56,10 +65,17 @@ import { glanceOf } from './away-glance.ts'
 // phone's do and the AWAY panel lists and revokes it, and revoking it there
 // ends its sockets (`revoke`).
 //
-// What it does not offer, it says in words (R3): terminals (a lane is drawn on
-// a page here, `shells`), nodes and places (a laptop is not a hub), a project's
-// standing and checkout (`look`, `peek`), and the turn's stop (`interrupt`),
-// which a page does by `stop` and this does not yet carry.
+// **A project's standing and checkout** (`look`, `peek`) are read by the very
+// readers a Tade Server's own Tade answers with (`standing-said.ts`,
+// `peek-said.ts`), over this window's own doors. **The turn** is a line on the
+// person's conversation as it begins and ends (`TURN_TYPE`, written by Away as
+// the orchestrator moves, `turnLine`), and `interrupt` names the line it began
+// with, carried as a page's `stop` (`WebServer.linkStop`).
+//
+// What it does not offer, it says in words (R3): terminals, because a lane's
+// raw bytes never leave this machine — its Away page is sent the drawn screen
+// with every key and credential taken out (`shells.ts`) — and nodes and places
+// (a laptop is not a hub).
 
 /** The person a laptop's devices are enrolled as: a laptop has one. */
 export const LAPTOP_USER = 'u_1'
@@ -77,13 +93,34 @@ export const LAPTOP_CAPABILITIES: BackendCapabilities = {
   acts: true,
   terminal: false,
   glances: true,
+  turns: true,
+  looks: true,
+  peeks: true,
   why: {
-    terminal: 'a laptop’s lanes are typed into on its Away page, not over tade/1',
-    looks: 'this machine says where its projects stand on its Away page',
-    peeks: 'this machine says what a checkout holds on its Away page',
-    turns: 'stopping a turn from away is the Away page’s, not tade/1’s, on a laptop',
+    terminal:
+      'a laptop sends no lane’s raw bytes off the machine: its Away page draws the screen, with every key and credential taken out',
   },
 }
+
+/** What this backend offers: the laptop's, less a look or a peek nobody wired. */
+function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
+  return {
+    ...LAPTOP_CAPABILITIES,
+    looks: deps.look !== undefined,
+    peeks: deps.peek !== undefined,
+    why: {
+      ...LAPTOP_CAPABILITIES.why,
+      ...(deps.look === undefined ? { looks: NOT_LOOKED } : {}),
+      ...(deps.peek === undefined ? { peeks: NOT_PEEKED } : {}),
+    },
+  }
+}
+
+const NOT_LOOKED = 'this machine says where its projects stand on its Away page'
+const NOT_PEEKED = 'this machine says what a checkout holds on its Away page'
+
+/** What a frame may carry of one peek: room left for the frame's own words. */
+const PEEK_ROOM = MAX_FRAME - 1024
 
 /** What the backend reads of this machine's journal: the window's own store. */
 export interface JournalDoor {
@@ -106,6 +143,10 @@ export interface AwayLinkDeps {
   server: () => WebServer | null
   /** This machine's projection as Away holds it, for a glance; null before the window has looked. */
   own: () => Snapshot | null
+  /** Where one of this machine's projects stands past its tasks (`standing-said.ts`), or why not. */
+  look?: (project: string) => Promise<ProjectStanding | string>
+  /** What one of its projects' checkouts and notes hold (`peek-said.ts`), or why not. */
+  peek?: (ask: PeekAsk) => Promise<PeekNow | string>
   /**
    * A device asked for a code: the person at this machine is asked, and the
    * answer comes back through `approve`. Its label is the device's own words.
@@ -128,12 +169,13 @@ export interface AwayLinkDeps {
  */
 export class AwayBackend implements LinkBackend {
   readonly name = 'laptop'
-  readonly capabilities = LAPTOP_CAPABILITIES
+  readonly capabilities: BackendCapabilities
   private readonly deps: AwayLinkDeps
   readonly noted?: LinkBackend['noted']
 
   constructor(deps: AwayLinkDeps) {
     this.deps = deps
+    this.capabilities = capabilitiesOf(deps)
     if (deps.noted) this.noted = deps.noted
   }
 
@@ -231,6 +273,66 @@ export class AwayBackend implements LinkBackend {
         : { seq, again: carried.again }
     } finally {
       heard.stop()
+    }
+  }
+
+  /**
+   * A device's stop for the turn begun at the line `turn`: only the one in
+   * flight now, by the newest turn line, so a press on a turn that ended — or
+   * on one before the turn now — stops nothing. Null where it stopped.
+   */
+  async interrupt(
+    asker: Asker,
+    conversation: ConversationId,
+    turn: number,
+  ): Promise<string | null> {
+    if (conversation !== `orchestrator:${asker.user}`)
+      return 'a conversation with somebody else’s orchestrator is theirs alone'
+    const [newest] = await this.deps.journal.read({ types: [TURN_TYPE], limit: 1 })
+    if (newest === undefined || turnOf(newest)?.busy !== true) return 'nothing is in flight to stop'
+    if (newest.seq !== turn) return 'that turn is over, and another has begun'
+    const server = this.deps.server()
+    const door = doorOf(asker)
+    if (server === null || door === null) return 'this machine’s Away is not listening'
+    const carried = await server.linkStop(awayDevice(asker), door)
+    if (carried.refused !== null) return carried.refused
+    if (carried.outcome?.did !== true) return carried.outcome?.said || 'not stopped'
+    return null
+  }
+
+  async look(_asker: Asker, project: string): Promise<ProjectStanding | string> {
+    if (this.deps.look === undefined) return NOT_LOOKED
+    try {
+      const looked = await this.deps.look(project)
+      if (typeof looked !== 'string' && looked.project !== project)
+        return `${project} was not what it answered about`
+      return looked
+    } catch (err) {
+      return `it could not say where ${project} stands: ${(err as Error).message}`.slice(0, 300)
+    }
+  }
+
+  async peek(_asker: Asker, ask: PeekAsk): Promise<PeekNow | string> {
+    if (this.deps.peek === undefined) return NOT_PEEKED
+    try {
+      const peeked = await this.deps.peek(ask)
+      if (typeof peeked === 'string') return peeked
+      if (peeked.project !== ask.project || peeked.task !== ask.task)
+        return `${ask.task ?? ask.project} was not what it answered about`
+      // Read against the schema before it is sent: a frame a client cannot
+      // parse ends its socket, which is worse than a peek said in words.
+      const fitted = PeekNow.safeParse(fitPeek(peeked, PEEK_ROOM))
+      if (fitted.success) return fitted.data
+      const issue = fitted.error.issues[0]
+      return `it could not say what ${ask.project}’s checkout holds: ${issue?.path.join('.') ?? ''} ${issue?.message ?? ''}`.slice(
+        0,
+        300,
+      )
+    } catch (err) {
+      return `it could not say what ${ask.project}’s checkout holds: ${(err as Error).message}`.slice(
+        0,
+        300,
+      )
     }
   }
 
@@ -359,7 +461,10 @@ export function laptopReading(
       }
       // What was said to Tade, by the person here or on a device of theirs.
       // Tade's own answers are its record's, read on the Away page's Talk.
-      return { where: { types: ['said'] }, keep: () => true }
+      if (stream.kind === 'conversations') return { where: { types: ['said'] }, keep: () => true }
+      // And on the conversation itself, its turns as they begin and end
+      // (`TURN_TYPE`), which carry no message, as a server's stream does.
+      return { where: { types: ['said', TURN_TYPE] }, keep: () => true }
     }
   }
 }
