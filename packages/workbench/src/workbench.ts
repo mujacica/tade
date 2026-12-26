@@ -590,6 +590,11 @@ export class Workbench {
   private readonly harnesses: Readonly<Record<string, (opts: HarnessOptions) => WorkerAdapter>>
   private readonly openedAt = Date.now()
   private closing: Promise<void> | null = null
+  /** When each agent's view was opened again after ending under a working agent (`laneEnded`). */
+  private readonly viewsReopened = new Map<string, number[]>()
+  /** Views lost and not yet said, said together (`viewLost`). */
+  private readonly viewsLost: string[] = []
+  private viewsLostTimer: NodeJS.Timeout | null = null
   private readonly extensions: WorkbenchExtensions | null
   /** A route's provider and model that disagree, said once a window (`modelFor`). */
   private readonly disagreeing = new Set<string>()
@@ -1141,19 +1146,128 @@ export class Workbench {
     // said after the lane was closed for a restart under the same id — moving
     // an agent to another account — is not the new run's (`RunState.start`).
     const start = this.workers.startOf(lane as unknown as RunId) ?? undefined
-    const ended = (code: number | null) =>
-      void this.workers.gone(lane as unknown as RunId, code, start)
+    const ended = (code: number | null, signal: number | null) =>
+      // A throw here is reported as unawaited (`watchProcess`), which is where it belongs.
+      void this.laneEnded(lane, code, signal, start)
     // A short-lived agent can exit while spawn is still saving its lane.
     // Use the exit the registry saw instead of subscribing to a dead lane.
     const record = this.registry.get(lane)
     if (record && !record.alive) {
-      ended(record.exitCode)
+      ended(record.exitCode, null)
       return
     }
-    const stop = this.registry.onExit(lane, ({ code }) => {
+    const stop = this.registry.onExit(lane, ({ code, signal }) => {
       stop()
-      ended(code)
+      ended(code, signal)
     })
+  }
+
+  /**
+   * An agent's lane ended. Where its harness holds the agent itself (`held`) and still does, only
+   * the view ended: the agent works on, so its view is opened again and nothing is stopped.
+   * Anything else is the agent's end (`WorkerSupervisor.gone`).
+   *
+   * Ending it there says `stop` to the harness, which for an agent host is "end this agent". At
+   * 05:08 on 26 Dec a test guard in another project SIGKILLed every `node` on the machine that was
+   * not its own ancestor: 64 views, and not the host. Each view's exit was taken for its agent's,
+   * so Tade itself ended all 64 agents mid-turn in their host, which then had nothing to hold.
+   */
+  private async laneEnded(
+    lane: LaneId,
+    code: number | null,
+    signal: number | null,
+    start: number | undefined,
+  ): Promise<void> {
+    // Only the start this lane was followed for, still supervised: one stopped on purpose — whose
+    // host may not have let go of it yet — or started again since is not a view to put back.
+    const ours = start !== undefined && this.workers.startOf(lane as unknown as RunId) === start
+    const held = this.closing || !ours ? false : await this.stillHeld(lane)
+    if (held === false) {
+      await this.workers.gone(lane as unknown as RunId, code, start)
+      return
+    }
+    const how = signal ? `was killed (signal ${signal})` : `ended (code ${code ?? 'unknown'})`
+    if (held !== true) {
+      // A look that failed is not an agent that ended: ending it would end work nobody can bring
+      // back, and leaving it is only a run supervised a while longer.
+      this.viewLost(
+        lane,
+        how,
+        `its harness could not say whether the agent works on (${held}), so it was not stopped`,
+      )
+      return
+    }
+    const now = Date.now()
+    const recent = (this.viewsReopened.get(lane) ?? []).filter((at) => now - at < VIEW_AGAIN_MS)
+    if (recent.length >= VIEWS_AGAIN_AT_MOST) {
+      this.viewLost(
+        lane,
+        how,
+        `its view ended ${recent.length + 1} times in ${VIEW_AGAIN_MS / 1000}s, so it was not opened again; the agent works on in its host`,
+      )
+      return
+    }
+    this.viewsReopened.set(lane, [...recent, now])
+    try {
+      await this.registry.relaunch(lane)
+    } catch (err) {
+      const why = err instanceof Error ? err.message : String(err)
+      this.viewLost(
+        lane,
+        how,
+        `its view could not be opened again (${why}); the agent works on in its host`,
+      )
+      return
+    }
+    this.viewLost(lane, how, 'its agent works on in its host, and its view was opened again')
+    this.followExit(lane)
+  }
+
+  /**
+   * Whether a lane's agent is still held by its harness: true or false, or why it could not look.
+   * False for any lane whose harness keeps no agent past its lane, or is no longer there to ask.
+   */
+  private async stillHeld(lane: LaneId): Promise<boolean | string> {
+    const record = this.registry.get(lane)
+    if (record?.kind !== 'agent') return false
+    let adapter: WorkerAdapter
+    try {
+      adapter = this.adapterFor(record.harness, record.account)
+    } catch (err) {
+      // A harness that cannot be made any more holds nothing, and its lane's end is its agent's,
+      // which is what `gone` was always told: said, so a harness gone missing is not silent.
+      this.viewLost(lane, 'ended', `its harness could not be asked (${(err as Error).message})`)
+      return false
+    }
+    if (!adapter.held) return false
+    const asked = await adapter.held().catch((err: Error) => `it failed: ${err.message}`)
+    if (typeof asked === 'string') return asked
+    return asked === null ? 'it did not answer in time' : asked.includes(lane)
+  }
+
+  /**
+   * Said loudly, as one warning for every view lost together: a burst is one cause, and the
+   * signal it names is what tells somebody it came from outside Tade.
+   */
+  private viewLost(lane: LaneId, how: string, then: string): void {
+    this.viewsLost.push(`${lane} ${how}: ${then}`)
+    if (this.viewsLostTimer) return
+    // Unawaited, a journal that could not take it is reported (`watchProcess`), never dropped.
+    this.viewsLostTimer = setTimeout(() => void this.sayViewsLost(), VIEWS_LOST_MS)
+    this.viewsLostTimer.unref?.()
+  }
+
+  /** The views lost and not yet said, said now: by the timer, or by the window closing. */
+  private async sayViewsLost(): Promise<void> {
+    if (this.viewsLostTimer) clearTimeout(this.viewsLostTimer)
+    this.viewsLostTimer = null
+    const lost = this.viewsLost.splice(0)
+    if (lost.length === 0) return
+    const message =
+      lost.length === 1
+        ? `An agent's view ended: ${lost[0]}`
+        : `${lost.length} agents' views ended at once, which is something outside Tade ending them:\n${lost.join('\n')}`
+    await this.log.append({ type: 'warning', detail: { message } })
   }
 
   /**
@@ -5208,6 +5322,7 @@ export class Workbench {
     this.stopRemembering?.()
     this.stuckFacts.close()
     this.openWaits.close()
+    await step(() => this.sayViewsLost())
     await step(() => this.log.close())
     await step(() => this.lock.release())
     if (trouble.length > 0) throw trouble[0]
@@ -5235,6 +5350,13 @@ export type { LaneId, LaneRecord, SpawnRequest }
  */
 /** How long bringing a boxed agent's work back may take: a fetch on one machine. */
 const BRING_MS = 120_000
+
+/** How long views lost together are gathered into one warning (`viewLost`). */
+const VIEWS_LOST_MS = 1_000
+/** The window over which an agent's view is opened again at most `VIEWS_AGAIN_AT_MOST` times. */
+const VIEW_AGAIN_MS = 60_000
+/** A view that keeps ending is left closed rather than opened again for ever. */
+const VIEWS_AGAIN_AT_MOST = 3
 
 /**
  * A commit on `branch` that no other branch, tag or remote of the repository has:

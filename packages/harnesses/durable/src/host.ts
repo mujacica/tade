@@ -152,6 +152,8 @@ async function opened(socket: Socket | null, message: Open): Promise<Agent | nul
       log,
       onEnded: (code, why) => {
         if (!agent) return
+        // Said, so a host that empties is never a mystery: every agent's end is in its log.
+        log(`ended ${message.launch}: ${why ?? (code === 0 ? 'Tade stopped it' : `code ${code}`)}`)
         for (const view of views.get(agent) ?? []) tell(view, { type: 'ended', code, why })
         views.delete(agent)
         agents.delete(message.launch)
@@ -196,6 +198,7 @@ const server = createServer((socket) => {
         })
       } else if (message.type === 'end') {
         // Not held from now: neither handed on nor said to be held while it closes.
+        log(`told to end ${message.launch} by Tade, its run's socket being down`)
         opens.delete(message.launch)
         void agents.get(message.launch)?.end(0, null)
       } else if (message.type === 'held') {
