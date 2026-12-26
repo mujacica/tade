@@ -211,9 +211,12 @@ export function ableOn(task: AbleFacts): { can: Can[]; cannot: Cannot[] } {
   // in the Inbox has one opened again and told — but only an agent that was told something before, and only where
   // opening it is no other act's (`reopens`): one never told anything would
   // take them for its first instruction and start the work, which is a start's.
-  if (task.agents === 0) no('steer', notSteerable().why)
-  else if (task.steering.how === null) no('steer', task.steering.why)
-  else yes('steer', task.steering.how)
+  // What it was told and has not read yet, read now (`hurry`): by the same rule, as steer's `now`.
+  for (const verb of ['steer', 'hurry'] as const) {
+    if (task.agents === 0) no(verb, notSteerable().why)
+    else if (task.steering.how === null) no(verb, task.steering.why)
+    else yes(verb, task.steering.how)
+  }
   // A stopped agent has no run to ask how it is told (`steeringFor`), and
   // `agents` still counts its stopped lane: its own lane says (`reopens`). It
   // is told once it is open again, and a harness that will not take it says so.
