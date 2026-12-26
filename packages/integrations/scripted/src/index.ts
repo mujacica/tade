@@ -8,6 +8,7 @@ import {
   type IntegrationCapabilities,
   IntegrationRefused,
   type Mark,
+  type Page,
   type PlanStep,
   type Progress,
   type Question,
@@ -51,6 +52,7 @@ const CAPABILITIES: IntegrationCapabilities = {
   reread: true,
   tell: true,
   privately: true,
+  pages: true,
   lookup: true,
   marks: true,
   presses: 'with-messages',
@@ -237,6 +239,19 @@ export class ScriptedIntegration implements Integration {
    */
   readonly privately: { at: ConversationRef; to: string; key: string; said: Said }[] = []
 
+  /** Each person's page of the app's own, as Tade last drew it (`page`). */
+  readonly pages = new Map<string, Page>()
+
+  /** Somebody opens the app's own page: a `home` envelope. */
+  openHome(person = 'P1'): void {
+    this.deliver({
+      kind: 'home',
+      id: `home-${this.next()}`,
+      at: { integration: this.name, place: `D-${person}`, thread: '' },
+      author: { id: person },
+    })
+  }
+
   /** What one person alone was shown in a conversation (`Said.only`), oldest first. */
   shownTo(at: ConversationRef, person: string): Said[] {
     return this.privately
@@ -356,6 +371,12 @@ export class ScriptedIntegration implements Integration {
     return receipt
   }
 
+  async page(person: string, page: Page): Promise<void> {
+    this.calls.push('page')
+    this.refused('page')
+    this.pages.set(person, page)
+  }
+
   async answer(command: Extract<Envelope, { kind: 'command' }>, said: Said): Promise<void> {
     this.calls.push('answer')
     this.refused('answer')
@@ -468,6 +489,19 @@ export function scriptedFarEnd(): FarEnd {
     shown: async (at) => integration.shown(at),
     progress: async (at) => integration.progress(at),
     shownTo: async (at, person) => integration.shownTo(at, person).map((one) => one.text),
+    openHome: async () => integration.openHome('P1'),
+    page: async (person) => {
+      const page = integration.pages.get(person)
+      return page
+        ? {
+            title: page.title,
+            rows: page.rows.map((row) => ({
+              text: row.text,
+              buttons: (row.buttons ?? []).map((one) => one.label),
+            })),
+          }
+        : null
+    },
     refuseNext: (word) => integration.refuseNext(word),
     close: async () => {},
   }

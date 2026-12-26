@@ -78,6 +78,12 @@ export class Connect {
   /** Providers that refused to confirm a sign-in since this server started: linked unconfirmed until it does. */
   private readonly refused = new Map<string, string>()
   readonly resumers = new Map<Resume['kind'], Resumer>()
+  /**
+   * Credential sign-ins handed to a door of their own (a tool server's, `mcp-oauth.ts`), by
+   * `<user>\n<provider>`: what to carry on when that door says it is done (`credentialKept`).
+   * In memory and ten minutes, like everything else waiting here.
+   */
+  private readonly atDoor = new Map<string, Pending & { until: number }>()
 
   constructor(opts: ConnectOptions) {
     this.opts = opts
@@ -94,6 +100,11 @@ export class Connect {
     if (origin === null || !this.opts.providers().has(provider)) return null
     const { secret } = this.buttons.mint({ provider, for: whose, resume })
     return linkPageUrl(origin, secret)
+  }
+
+  /** What a provider's button says, or null for none by that name. */
+  labelOf(provider: string): string | null {
+    return this.opts.providers().get(provider)?.label ?? null
   }
 
   /** Null where the server can sign somebody in to this provider now; what to set up otherwise. */
@@ -116,6 +127,42 @@ export class Connect {
         return 'unknown'
       })
       if (why === null) out.push(name)
+    }
+    return out
+  }
+
+  /**
+   * A user's accounts, for the app's own page: each service the server can sign somebody in to
+   * now, the account linked there or null, and for one not linked a fresh Connect button's
+   * address. A credential (a tool server) is linked where a grant is kept for them (`kept`).
+   */
+  async accounts(
+    user: string,
+    kept: (provider: string) => Promise<boolean> = async () => false,
+  ): Promise<{ label: string; linked: string | null; connect: string | null }[]> {
+    const linked = this.opts.people().users.find((one) => one.id === user)?.linked ?? []
+    const out: { label: string; linked: string | null; connect: string | null }[] = []
+    for (const [name, one] of this.opts.providers()) {
+      if (name === 'slack') continue
+      const why = await one.ready().catch((cause: unknown) => {
+        this.opts.trouble(
+          `whether ${name} can sign anybody in could not be asked: ${String(cause)}`,
+        )
+        return 'unknown'
+      })
+      if (why !== null) continue
+      const label = one.label.replace(/^Connect /, '')
+      const mine =
+        one.kind === 'identity'
+          ? (linked.find((id) => id.startsWith(`${name}:`))?.slice(name.length + 1) ?? null)
+          : (await kept(name))
+            ? 'signed in'
+            : null
+      out.push({
+        label,
+        linked: mine,
+        connect: mine === null ? this.button(name, { user }, { kind: 'none' }) : null,
+      })
     }
     return out
   }
@@ -176,8 +223,14 @@ export class Connect {
     const why = await this.unconfirmedWhy(provider)
     if (why !== null) throw new Error(why)
     const nonce = crypto.randomUUID()
-    const { secret: state } = this.signIns.mint({ ...pending, user, nonce })
+    const { secret: state, until } = this.signIns.mint({ ...pending, user, nonce })
     this.from.set(state, secret as string)
+    // A credential whose sign-in finishes at a door of its own: its button is spent now, and what
+    // it carries on is kept for that door to say done.
+    if (provider.kind === 'credential') {
+      this.buttons.take(secret)
+      this.atDoor.set(`${user}\n${provider.name}`, { ...pending, user, until })
+    }
     return provider.begin({
       state,
       nonce,
@@ -255,6 +308,18 @@ export class Connect {
       return { provider, label: one.label, identity: null, confirmed: true, already: false }
     }
     return this.made(one, pending, finished.identity, pending.user, finished.confirmed)
+  }
+
+  /**
+   * A door of its own kept a credential for `user` (a tool server's sign-in finished): whatever a
+   * button for it was carrying on, carried on. Nothing where no button began it.
+   */
+  async credentialKept(user: string, provider: string): Promise<void> {
+    const key = `${user}\n${provider}`
+    const pending = this.atDoor.get(key)
+    this.atDoor.delete(key)
+    if (!pending || (this.opts.clock ?? Date.now)() >= pending.until) return
+    await this.carryOn(pending, user)
   }
 
   /** The link made, as the user, and whatever waited on it carried on. */

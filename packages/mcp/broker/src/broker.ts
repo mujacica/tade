@@ -154,6 +154,13 @@ export interface BrokerOptions {
     write?: OAuthStoreOptions['write']
     /** The stores there are. The registry unless a test says otherwise. */
     stores?: Readonly<Record<string, MakeOAuthStore>>
+    /**
+     * Told when a call found the person's sign-in missing or refused, with where they sign in
+     * (`McpError.signin`): what a Tade Server turns into a private Connect button on the thread
+     * the turn came from (just in time, account-linking design §4.7). The call still throws, so
+     * the turn hears why; this only adds the button.
+     */
+    onSignIn?: (server: string, signin: string) => void
   }
 }
 
@@ -371,6 +378,7 @@ export function brokered(options: BrokerOptions): Brokered {
       watched,
       answered,
       wentWrong,
+      signIn: (name, signin) => options.oauth?.onSignIn?.(name, signin),
       isOff: (name) => off.has(name),
       reach: reachFor,
     }),
@@ -578,6 +586,8 @@ function extensionFor(opts: {
   watched: (name: string, session: ServerSession) => ServerSession
   answered: (name: string) => void
   wentWrong: (name: string, err: McpError) => void
+  /** A call found a sign-in missing, and where to sign in (`BrokerOptions.oauth.onSignIn`). */
+  signIn: (name: string, signin: string) => void
   /** Whether it was turned off since the window opened, and so may not be opened again. */
   isOff: (name: string) => boolean
   /** How a server that signs in through a browser is reached, where one is wired. */
@@ -633,6 +643,8 @@ function extensionFor(opts: {
         // a call the server itself refused is about the call, not the server,
         // and is neither written down against it nor reported as its trouble.
         if (err instanceof McpError && err.trouble !== 'refused') opts.wentWrong(name, err)
+        // A sign-in that would answer it is told, for a button where the person is.
+        if (err instanceof McpError && err.signin) opts.signIn(name, err.signin)
         throw err
       },
     )

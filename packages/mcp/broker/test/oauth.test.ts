@@ -1,3 +1,4 @@
+import { ExtensionHost } from '@tade/extensions-core'
 import type {
   McpTransport,
   ServerDeclaration,
@@ -6,6 +7,7 @@ import type {
 } from '@tade/mcp-core'
 import { McpError } from '@tade/mcp-core'
 import { describe, expect, it } from 'vitest'
+import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { brokered } from '../src/index.ts'
 
 // The broker's half of a sign-in: an `oauth` server is handed the reach it was
@@ -147,5 +149,49 @@ describe('a server that signs in through a browser', () => {
     const said = await extension?.ready?.({ env: {}, secret: () => null } as never)
     expect(said).toBe('no reach')
     expect(held.ctx?.oauth).toBeUndefined()
+  })
+
+  // Just in time (account-linking design §4.7): the call still throws, so the turn hears why,
+  // and whoever wired the door is told where the person signs in — a Tade Server's Connect button.
+  it('tells whoever wired the door where to sign in, when a call finds the sign-in missing', async () => {
+    const told: { server: string; signin: string }[] = []
+    const needing: McpTransport = {
+      ...saying({}),
+      async open() {
+        throw new McpError(
+          'unavailable',
+          'hosted needs you to sign in first',
+          undefined,
+          'https://auth.invalid/authorize?state=s',
+        )
+      },
+    }
+    const brokered_ = made({
+      transports: { http: () => needing },
+      oauth: {
+        store: 'file',
+        user: 'u_2',
+        callbackUrl: 'https://server.invalid/mcp/oauth/callback/hosted',
+        stores: {
+          file: () => ({
+            async read() {
+              return null
+            },
+            async write() {},
+          }),
+        },
+        onSignIn: (server, signin) => told.push({ server, signin }),
+      },
+    })
+    const host = await ExtensionHost.load({
+      brokered: brokered_.extensions,
+      config: { extensions: {}, projects: {} },
+      home: tmp('mcp-broker-signin-'),
+      env: {},
+    })
+    await expect(
+      host.call('mcp_hosted_search', {}, { caller: { kind: 'orchestrator' } }),
+    ).rejects.toThrow('needs you to sign in first')
+    expect(told).toEqual([{ server: 'hosted', signin: 'https://auth.invalid/authorize?state=s' }])
   })
 })

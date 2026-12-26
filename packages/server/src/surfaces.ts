@@ -34,7 +34,7 @@ import {
 import type { Conversations } from './conversations.ts'
 import type { People } from './home.ts'
 import { insightOf } from './insight.ts'
-import { type Mode, whoIs as userOfIdentity } from './people.ts'
+import { calledIn, type Mode, whoIs as userOfIdentity } from './people.ts'
 import { SlackMarks } from './slack-marks.ts'
 import type { Turns } from './turns.ts'
 
@@ -398,6 +398,14 @@ export interface SurfacesOptions {
    * asked instead (`LINK_FALLBACK_MS`): in case the card was missed.
    */
   linkFallbackMs?: number
+  /**
+   * A user's accounts, for the app's own page (`Integration.page`, Slack's App Home): each
+   * service the server can sign them in to, whether it is linked, and a Connect button's
+   * address for one that is not (`Connect.accounts`). None, and no page is drawn.
+   */
+  accounts?(
+    user: string,
+  ): Promise<readonly { label: string; linked: string | null; connect: string | null }[]>
   trouble(message: string): void
   clock?: () => number
   /** How a try again is waited, for a test that counts rather than sleeps; it ends early on `signal`. */
@@ -1251,6 +1259,10 @@ export class Surfaces {
       this.turn(user, integration, envelope, text, `${integration.name}:${envelope.id}`)
       return
     }
+    if (envelope.kind === 'home') {
+      void this.drawHome(integration, envelope.author.id, user)
+      return
+    }
     if (envelope.kind === 'press') {
       // A press came: this platform's buttons reach the server, so they may be offered.
       this.pressesSeen.add(integration.name)
@@ -1752,6 +1764,134 @@ export class Surfaces {
         { user, task },
       ),
     )
+    return true
+  }
+
+  /**
+   * Somebody opened the app's own page (Slack's App Home): their accounts, drawn for them alone
+   * (account-linking design phase 3) — each service linked with a ✓, or a Connect button for
+   * one the server can sign them in to; nothing changes until they press. Somebody nobody here
+   * is linked to is shown their Link-your-account button there instead, with no message held.
+   */
+  private async drawHome(
+    integration: Integration,
+    author: string,
+    user: string | null,
+  ): Promise<void> {
+    if (!integration.capabilities.pages) return
+    const platform = PLATFORM_SAID[integration.name] ?? integration.name
+    type Row = {
+      text: string
+      buttons?: { action: string; label: string; value: string; url: string; style?: 'primary' }[]
+    }
+    let rows: Row[]
+    if (user === null) {
+      const person = await integration.who(author).catch((cause: unknown) => {
+        this.warn(
+          `who ${author} is on ${integration.name} could not be asked, so their page was not drawn: ${words(cause)}`,
+        )
+        return null
+      })
+      if (person === null || person.outside) return
+      const url =
+        this.opts.linkButton?.(
+          integration.name,
+          {
+            identity: `${integration.name}:${author}`,
+            name: person.name,
+            workspace: person.workspace ?? null,
+          },
+          { kind: 'message', id: `home:${author}` },
+        ) ?? null
+      rows = [
+        {
+          text: `Your ${platform} account is not linked to anybody on this Tade Server yet, so nothing you say here runs.`,
+          ...(url
+            ? {
+                buttons: [
+                  {
+                    action: 'link',
+                    label: 'Link your account',
+                    value: 'link',
+                    url,
+                    style: 'primary' as const,
+                  },
+                ],
+              }
+            : {}),
+        },
+      ]
+    } else {
+      const accounts = (await this.opts.accounts?.(user)) ?? []
+      rows = [
+        { text: `Linked to *${calledIn(this.opts.people(), user)}* on this Tade Server ✓` },
+        ...accounts.map(
+          (one): Row => ({
+            text: one.linked ? `${one.label}: ${one.linked} ✓` : `${one.label}: not connected`,
+            ...(one.linked === null && one.connect
+              ? {
+                  buttons: [
+                    {
+                      action: 'link',
+                      label: `Connect ${one.label}`,
+                      value: 'link',
+                      url: one.connect,
+                    },
+                  ],
+                }
+              : {}),
+          }),
+        ),
+      ]
+    }
+    await integration
+      .page(author, { title: 'Your accounts', rows })
+      .catch((cause: unknown) =>
+        this.warn(
+          `${integration.name} would not draw somebody’s page of accounts: ${words(cause)}`,
+        ),
+      )
+  }
+
+  /**
+   * A turn of `user`'s needed a sign-in to a tool server they have not made: a Connect button
+   * shown to them alone on the thread their turn came from (their DM where the platform has
+   * nothing private). False where their turn came from no platform this holds: the turn's own
+   * refusal, with its sign-in address, is what they hear there.
+   */
+  async askToConnectTurn(user: string, url: string, title: string): Promise<boolean> {
+    const at = this.turnAsked.get(user)?.at ?? this.askedBy.get(user)?.at
+    if (!at) return false
+    const integration = this.integrations.get(at.integration)
+    const person = this.linkedOn(user, at.integration)
+    if (!integration || person === null) return false
+    const card = {
+      text: [
+        `*Connect ${title} to go on.* What you asked needs ${title}, and you have not signed in to it here.`,
+        'This connects only your account. I can see only what you can see there, and I carry on as soon as you have.',
+      ].join('\n'),
+      buttons: [
+        {
+          action: 'link',
+          label: `Connect ${title}`,
+          value: 'link',
+          url,
+          style: 'primary' as const,
+        },
+      ],
+    }
+    const key = `connect:mcp:${title}:${user}:${this.clock()}`
+    try {
+      if (integration.capabilities.privately)
+        await integration.say(at, { ...card, only: person }, key)
+      else if (integration.capabilities.tell) await integration.tell(person, card, key)
+      else return false
+    } catch (cause) {
+      this.warn(
+        `a Connect ${title} button could not be shown on ${integration.name}: ${words(cause)}`,
+      )
+      return false
+    }
     return true
   }
 

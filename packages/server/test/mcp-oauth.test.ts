@@ -145,6 +145,8 @@ async function desk(given: Partial<SetupOptions> = {}) {
     roleOf: (user) => (user === 'u_viewer' ? 'viewer' : 'member'),
     ...given,
   })
+  /** What the door said it finished, as `<user> <server>`. */
+  const finished: string[] = []
   const http = createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://desk')
     void (async () => {
@@ -153,7 +155,13 @@ async function desk(given: Partial<SetupOptions> = {}) {
         if (await setup.route(req, res, url)) return
       }
       if (url.pathname.startsWith(`${MCP_CALLBACK}/`)) {
-        if (await routeMcpCallback(req, res, url, { home })) return
+        if (
+          await routeMcpCallback(req, res, url, {
+            home,
+            finished: (user, server) => finished.push(`${user} ${server}`),
+          })
+        )
+          return
       }
       res.writeHead(404).end()
     })().catch(() => {
@@ -171,7 +179,7 @@ async function desk(given: Partial<SetupOptions> = {}) {
     })
     return { status: answer.status, json: (await answer.json()) as Record<string, unknown> }
   }
-  return { origin, lines, post }
+  return { origin, lines, post, finished }
 }
 
 /** A user's kept grant, as the file store wrote it. */
@@ -185,7 +193,7 @@ async function grantOf(user: string): Promise<Record<string, unknown> | null> {
 
 describe('the server’s sign-in door', () => {
   it('signs a user in end to end and keeps the grant under their own name', async () => {
-    const { origin, post } = await desk()
+    const { origin, post, finished } = await desk()
     const connect = await post('/v1/setup/mcp/hosted/connect', 'u_1')
     expect(connect.status).toBe(200)
     const url = String(connect.json.url)
@@ -197,6 +205,8 @@ describe('the server’s sign-in door', () => {
     const answered = await fetch(url)
     expect(answered.status).toBe(200)
     expect(await answered.text()).toContain('hosted is connected')
+    // Told once it is kept, for whatever waited on it (a paused turn's Connect button).
+    expect(finished).toEqual(['u_1 hosted'])
 
     const kept = await grantOf('u_1')
     expect(kept?.tokens).toMatchObject({ access_token: 'access-1', refresh_token: 'refresh-1' })

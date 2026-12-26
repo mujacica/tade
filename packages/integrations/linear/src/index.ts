@@ -165,6 +165,7 @@ export class LinearIntegration implements Integration {
       reread: false,
       tell: false,
       privately: false,
+      pages: false,
       lookup: false,
       marks: false,
       presses: 'with-messages',
@@ -181,6 +182,8 @@ export class LinearIntegration implements Integration {
       // A plan or a link (`agentSessionUpdate`) is not an activity, so it does not count.
       staleAfter: 30 * 60_000,
       why: {
+        pages:
+          'Linear has no page of an app’s own that Tade draws: a person’s accounts are on the desk (You › Accounts)',
         privately:
           'Linear shows everything said in an agent session to everybody who can see its issue: a sign-in button goes to the desk instead',
         edit: 'Linear’s agent activities cannot be changed once said: a task’s plan is the session’s own plan, and its links the session’s links',
@@ -306,6 +309,11 @@ export class LinearIntegration implements Integration {
   }
 
   /** Linear's activities carry no key of ours to look for, so one that may be out is said again. */
+  /** No page of its own here: `capabilities.pages`. */
+  async page(): Promise<void> {
+    throw new IntegrationRefused('linear', 'page', 'no_pages')
+  }
+
   mayHaveSaid(): void {}
 
   say(at: ConversationRef, said: Said, key: string): Promise<Receipt> {

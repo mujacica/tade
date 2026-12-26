@@ -89,6 +89,13 @@ export type Envelope =
       text: string
     })
   | (EnvelopeBase & {
+      /**
+       * Somebody opened the app's own page on the platform (Slack's App Home), where Tade draws
+       * what is theirs (`Integration.page`): their accounts, each linked or with a Connect button.
+       */
+      kind: 'home'
+    })
+  | (EnvelopeBase & {
       kind: 'press'
       /** Which of Tade's own buttons: its `action`, as Tade wrote it. */
       action: string
@@ -109,6 +116,13 @@ export interface Button {
   /** A button that opens a page rather than pressing anything. */
   url?: string
   style?: 'primary' | 'danger'
+}
+
+/** A page of the app's own, drawn for one person (`Integration.page`): rows, each with its buttons. */
+export interface Page {
+  /** Its heading. */
+  title: string
+  rows: readonly { text: string; buttons?: readonly Button[] }[]
 }
 
 /** One step of a task's plan, as a platform that draws plans of its own draws it. */
@@ -282,6 +296,11 @@ export interface IntegrationCapabilities {
    * place will not take it. Without it, a `say` with `only` throws.
    */
   privately: boolean
+  /**
+   * It has a page of the app's own a person opens (Slack's App Home), which Tade draws for them
+   * (`page`) when they open it (`Envelope` `home`). Without it, `page` throws.
+   */
+  pages: boolean
   /** It can mark a person's own message as the work goes (`mark`: Slack's reactions). */
   marks: boolean
   /**
@@ -359,6 +378,11 @@ export interface Integration {
    * commands (`capabilities.commands`).
    */
   answer(command: Extract<Envelope, { kind: 'command' }>, said: Said): Promise<void>
+  /**
+   * Draw the app's own page for one person (`capabilities.pages`): replaced whole each time, and
+   * shown to them alone. Throws where the platform has no such page.
+   */
+  page(person: string, page: Page): Promise<void>
   /** Ask a question once per key, its options as buttons. */
   ask(at: ConversationRef, question: Question, key: string): Promise<Receipt>
   /** Draw how the work in a conversation stands. */

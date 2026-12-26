@@ -83,8 +83,10 @@ import { LentTools } from './lent-tools.ts'
 import './link-github.ts'
 import './link-slack.ts'
 import { type Lanes, ServerBackend } from './link.ts'
+import { mcpProvider, mcpProviderName, mcpProviders } from './link-mcp.ts'
 import { type LinkProvider, providersFor } from './link-providers.ts'
 import { Looks } from './looks.ts'
+import { mcpSignIns } from './mcp-oauth.ts'
 import { Nodes } from './nodes.ts'
 import { ServerNotes } from './notes.ts'
 import { PREVIEW_LINES, Previews } from './previews.ts'
@@ -671,6 +673,7 @@ export class Server {
     // keeps now, read when a button is minted or pressed, never held from a start.
     const links = parts.links
     this.connect = new Connect({
+      // And every tool server that signs in through a browser, one provider each (`link-mcp.ts`).
       providers: () =>
         providersFor(
           {
@@ -678,7 +681,7 @@ export class Server {
             secret: (path) => this.secretAt(path),
             fetch: links?.fetch ?? fetch,
           },
-          links?.providers ?? [],
+          [...this.toolServers, ...(links?.providers ?? [])],
         ),
       origin: () => this.link?.originNow ?? null,
       people: () => this.people,
@@ -690,6 +693,17 @@ export class Server {
     this.connect.resumers.set('message', async (resume, user) => {
       if (resume.kind === 'message') await this.surfaces.linked(resume.id, user)
     })
+    // A turn that needed a tool server's sign-in: its orchestrator told it may go on.
+    this.connect.resumers.set('turn', async (resume, user, pending) => {
+      if (resume.kind !== 'turn') return
+      const tell = this.turnTellers.get(user)
+      if (!tell) throw new Error(`${user}’s Tade is not running to carry its turn on`)
+      const label = this.connect.labelOf(pending.provider)
+      const title = label?.replace(/^Connect /, '') ?? pending.provider.replace(/^mcp:/, '')
+      await tell(
+        `${title} is connected now: the person signed in to it. Go on with what you were doing when it needed the sign-in.`,
+      )
+    })
     // A task its gate refused for want of this sign-in: started again by its user's Tade.
     this.connect.resumers.set('task', async (resume, user) => {
       if (resume.kind !== 'task') return
@@ -700,6 +714,13 @@ export class Server {
     this.surfaces = new Surfaces({
       // A first speaker nobody linked is offered a private Link-your-account button (`connect.ts`).
       linkButton: (provider, whose, resume) => this.connect.button(provider, whose, resume),
+      // Their accounts for the app's own page: a tool server counts as linked where its grant is kept.
+      accounts: (user) =>
+        this.connect.accounts(user, async (provider) => {
+          if (!provider.startsWith('mcp:')) return false
+          const rows = await mcpSignIns({ home: this.home, user })
+          return rows.some((one) => `mcp:${one.name}` === provider && one.signedIn === true)
+        }),
       append: (input) => this.append(input),
       subscribe: (listener, types) => this.journal.subscribe(listener, { types: [...types] }),
       conversations: this.conversations,
@@ -867,6 +888,54 @@ export class Server {
     if (decided.refused !== null && decided.needs)
       await this.askToConnect(decided.needs, user, task, decided.refused)
     return decided.refused
+  }
+
+  /** The tool servers that sign in through a browser, as Connect providers (`link-mcp.ts`). */
+  private toolServers: LinkProvider[] = []
+
+  /** Each user's Tade's way to tell its orchestrator something, for a turn a sign-in carries on. */
+  private readonly turnTellers = new Map<string, (text: string) => Promise<void>>()
+
+  /**
+   * A user's Tade's tool servers that sign in through a browser, and how to tell its orchestrator
+   * a sign-in is done: what a Connect button for one carries a paused turn on with. The way to let go.
+   */
+  holdToolSignIns(user: string, tell: (text: string) => Promise<void>): () => void {
+    this.turnTellers.set(user, tell)
+    void mcpProviders({ home: this.home, user, origin: () => this.link?.originNow ?? null }).then(
+      (made) => {
+        const names = new Set(made.map((one) => one.name))
+        this.toolServers = [...this.toolServers.filter((one) => !names.has(one.name)), ...made]
+      },
+      (cause: unknown) =>
+        this.trouble(
+          `the tool servers that sign in through a browser could not be read: ${words(cause)}`,
+        ),
+    )
+    return () => {
+      if (this.turnTellers.get(user) === tell) this.turnTellers.delete(user)
+    }
+  }
+
+  /**
+   * A call in `user`'s Tade found their sign-in to a tool server missing (`onSignIn`): a private
+   * Connect button on the thread their turn came from, carrying the turn on once they sign in.
+   * Said once per server while a button is out; false where none could be shown.
+   */
+  async needsToolSignIn(user: string, server: string, title: string): Promise<boolean> {
+    const provider = mcpProviderName(server)
+    if (this.connect.buttons.waiting(provider, { user }) > 0) return false
+    if (!this.toolServers.some((one) => one.name === provider))
+      this.toolServers.push(
+        mcpProvider(server, title, { home: this.home, origin: () => this.link?.originNow ?? null }),
+      )
+    const url = this.connect.button(
+      provider,
+      { user },
+      { kind: 'turn', user, conversation: `orchestrator:${user}` },
+    )
+    if (url === null) return false
+    return this.surfaces.askToConnectTurn(user, url, title)
   }
 
   /**
@@ -1870,6 +1939,15 @@ export class Server {
       rebuild: (project, by) => this.environments.again(project, by),
       // The link page's button, the sign-in it starts and the service's return (`connect.ts`).
       connect: this.connect,
+      // A tool server's sign-in finished at its own door: whatever its button carried, carried on.
+      mcpFinished: (user, server) =>
+        void this.connect
+          .credentialKept(user, mcpProviderName(server))
+          .catch((cause: unknown) =>
+            this.trouble(
+              `what waited on ${user}’s sign-in to ${server} did not carry on: ${words(cause)}`,
+            ),
+          ),
       noted: (what) => note(what.type, what.detail),
     })
     this.desk = desk

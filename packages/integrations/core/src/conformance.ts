@@ -91,6 +91,12 @@ export interface FarEnd {
    * text; a far end whose integration has no `privately` leaves this out.
    */
   shownTo?(at: ConversationRef, person: string): Promise<string[]>
+  /** The person opens the app's own page (`Envelope` `home`), where the integration has pages. */
+  openHome?(): Promise<void>
+  /** The page Tade last drew for a person (`Integration.page`), as its rows' texts and button labels. */
+  page?(
+    person: string,
+  ): Promise<{ title: string; rows: { text: string; buttons: string[] }[] } | null>
   /** The next thing Tade says is refused with this word. */
   refuseNext(word: string): void
   close(): Promise<void>
@@ -153,6 +159,7 @@ export function testIntegration(name: string, make: () => Promise<FarEnd>): void
         reread: caps.reread,
         tell: caps.tell,
         privately: caps.privately,
+        pages: caps.pages,
         edit: caps.edit,
         idle: caps.idle,
         tickets: caps.tickets,
@@ -413,6 +420,40 @@ export function testIntegration(name: string, make: () => Promise<FarEnd>): void
       expect(await far.shown(at)).toEqual([])
       expect(await far.shownTo?.(at, far.person)).toEqual(['Link your account to go on.'])
       expect(await far.shownTo?.(at, far.stranger)).toEqual([])
+    })
+
+    it('hears the app’s own page opened, as the platform names who, and draws it for them alone', async () => {
+      const { far, heard } = await begin()
+      const page = {
+        title: 'Your accounts',
+        rows: [
+          {
+            text: 'GitHub: not connected',
+            buttons: [
+              {
+                action: 'link',
+                label: 'Connect GitHub',
+                value: 'link',
+                url: 'https://tade.example/link#t=x',
+              },
+            ],
+          },
+          { text: 'Slack: linked' },
+        ],
+      }
+      if (!far.integration.capabilities.pages) {
+        expect(far.integration.capabilities.why.pages).toMatch(/\S/)
+        await expect(far.integration.page(far.person, page)).rejects.toThrow()
+        return
+      }
+      await far.openHome?.()
+      const home = await until('the page opened', () => heard.find((one) => one.kind === 'home'))
+      expect(home.author.id).toBe(far.person)
+      await far.integration.page(far.person, page)
+      const drawn = await far.page?.(far.person)
+      expect(drawn?.title).toBe('Your accounts')
+      expect(drawn?.rows.map((one) => one.buttons)).toEqual([['Connect GitHub'], []])
+      expect(await far.page?.(far.stranger)).toBeNull()
     })
 
     it('throws a refusal in the platform’s own word, whatever the word is', async () => {

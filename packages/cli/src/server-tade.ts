@@ -210,6 +210,19 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         const origin = server.linked?.originNow
         return origin ? mcpCallbackUrl(origin, declared.name) : ''
       },
+      // A call that found this person's sign-in missing: a private Connect button where they
+      // asked, and their turn told to go on once they have signed in (`link-mcp.ts`).
+      onSignIn: (name) => {
+        // Its catalogue title where it has one (`Linear`), its name otherwise.
+        const title = mcp.servers.find((one) => one.declaration.name === name)?.title ?? name
+        void server
+          .needsToolSignIn(user, name, title)
+          .catch((cause: unknown) =>
+            trouble(
+              `a Connect ${title} button could not be shown: ${cause instanceof Error ? cause.message : String(cause)}`,
+            ),
+          )
+      },
     },
   })
   // Intake is a server's alone (design §16): its GitHub and Linear doors, and
@@ -474,6 +487,13 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
   const closings: { name: string; close: () => Promise<unknown> }[] = []
   closings.push({ name: 'the reading of agents’ records', close: async () => work.close() })
   closings.push({ name: 'its starts after a sign-in', close: async () => unstarted() })
+  // Its turn told to go on once a tool server's sign-in it waited on is done: told to its
+  // orchestrator once the heart holds one, and said as not running until then.
+  let heartTell = async (_text: string): Promise<void> => {
+    throw new Error('its orchestrator is not running yet')
+  }
+  const untold = server.holdToolSignIns(user, (text) => heartTell(text))
+  closings.push({ name: 'its tool server sign-ins', close: async () => untold() })
   const closeEverything = () =>
     closeAll({
       together: [
@@ -692,6 +712,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
       said,
     )
     closings.unshift({ name: 'the heart', close: () => heart.stop() })
+    heartTell = (text) => heart.orchestrator.tell(text)
     // Words that come while the orchestrator is still starting wait for it, in
     // order, rather than being answered "still starting": on a server nobody is
     // at a keyboard to say them again.

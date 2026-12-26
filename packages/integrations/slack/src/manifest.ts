@@ -44,6 +44,7 @@ export const BOT_EVENTS = [
   'message.channels',
   'message.groups',
   'agent_session_stopped',
+  'app_home_opened', // the Home tab opened: Tade draws that person's accounts there
   'channel_shared', // a channel shared with another organisation: what `shared()` remembered is asked again
   'channel_unshared',
 ] as const
@@ -85,7 +86,8 @@ export function slackManifest(opts: ManifestOptions): Record<string, unknown> {
     },
     features: {
       app_home: {
-        home_tab_enabled: false,
+        // Your accounts: each linked, or with a Connect button (`Integration.page`).
+        home_tab_enabled: true,
         messages_tab_enabled: true,
         messages_tab_read_only_enabled: false,
       },

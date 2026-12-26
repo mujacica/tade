@@ -192,6 +192,8 @@ export class FakeSlack {
     text: string
     buttons: FakeMessage['buttons']
   }[] = []
+  /** Each person's App Home as Tade last published it (`views.publish`). */
+  readonly homes = new Map<string, Record<string, unknown>>()
   /** Channels the app is not in: `chat.postEphemeral` there is refused `not_in_channel`. */
   readonly notIn = new Set<string>()
   /** Channels shared with another organisation (Slack Connect): `conversations.info`'s `is_ext_shared`. */
@@ -334,6 +336,17 @@ export class FakeSlack {
    * `message.im` event. Each person's DM is its own conversation, as in Slack,
    * so a stranger never writes in the person's.
    */
+  /** Somebody opens the app's Home tab: an `app_home_opened` event. */
+  openHome(user = PERSON): void {
+    this.emit({
+      type: 'app_home_opened',
+      user,
+      channel: this.dmWith(user),
+      tab: 'home',
+      event_ts: this.ts(),
+    })
+  }
+
   dm(text: string, opts: { thread?: string; user?: string } = {}): FakeMessage {
     const user = opts.user ?? PERSON
     const channel = this.dmWith(user)
@@ -977,6 +990,17 @@ export class FakeSlack {
           },
         })
       }
+      case 'views.publish': {
+        const user = str('user_id')
+        if (!this.users.has(user)) return fail('user_not_found')
+        const view =
+          typeof args.view === 'string'
+            ? (JSON.parse(args.view) as Record<string, unknown>)
+            : ((args.view as Record<string, unknown>) ?? {})
+        if (view.type !== 'home') return fail('invalid_arguments')
+        this.homes.set(user, view)
+        return answer(200, { ok: true, view: { id: `V${this.ts()}`, ...view } })
+      }
       case 'chat.postEphemeral': {
         const channel = str('channel')
         if (!this.messages.has(channel)) return fail('channel_not_found')
@@ -1255,6 +1279,25 @@ export async function slackFarEnd(
     again: async () => fake.again(),
     shown: async (at) => fake.shownIn(at),
     progress: async (at) => fake.progressIn(at),
+    openHome: async () => fake.openHome(PERSON),
+    page: async (person) => {
+      const view = fake.homes.get(person.slice(person.indexOf(':') + 1))
+      if (!view) return null
+      const blocks = (view.blocks ?? []) as Array<Record<string, unknown>>
+      const title = String((blocks[0]?.text as { text?: unknown } | undefined)?.text ?? '')
+      const rows: { text: string; buttons: string[] }[] = []
+      for (const block of blocks.slice(1)) {
+        if (block.type === 'section')
+          rows.push({ text: String((block.text as { text?: unknown }).text ?? ''), buttons: [] })
+        else if (block.type === 'actions' && rows.length > 0)
+          (rows.at(-1) as { buttons: string[] }).buttons.push(
+            ...((block.elements ?? []) as Array<{ text?: { text?: string } }>).map(
+              (one) => one.text?.text ?? '',
+            ),
+          )
+      }
+      return { title, rows }
+    },
     shownTo: async (at, person) => {
       const user = person.slice(person.indexOf(':') + 1)
       return fake.ephemerals

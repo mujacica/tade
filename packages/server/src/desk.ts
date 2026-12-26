@@ -472,6 +472,8 @@ export interface DeskOptions {
    * server signs nobody in that way.
    */
   connect?: Pick<Connect, 'about' | 'begin' | 'confirm' | 'back' | 'offered' | 'button'>
+  /** Told when a user's sign-in to a tool server is finished (`mcp-oauth.ts`): carries on what waited. */
+  mcpFinished?: (user: string, server: string) => void
   /** Told of what happened, for the journal. */
   noted?: (what: {
     type: 'web_paired' | 'web_denied' | 'web_proved'
@@ -698,7 +700,10 @@ export class Desk {
       // (`mcp-oauth.ts`): no desk session travels on a redirect, so the state
       // says whose sign-in it is, and the route answers it as such.
       if (path.startsWith(`${MCP_CALLBACK}/`)) {
-        return routeMcpCallback(req, res, url, { home: this.opts.home })
+        return routeMcpCallback(req, res, url, {
+          home: this.opts.home,
+          ...(this.opts.mcpFinished ? { finished: this.opts.mcpFinished } : {}),
+        })
       }
       // A link button's page asks what it is about (`connect.ts`): nothing secret, nothing spent.
       if (path === '/v1/link') return this.linkAbout(res, url.searchParams.get('t'))

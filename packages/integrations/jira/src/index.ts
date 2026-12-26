@@ -134,6 +134,7 @@ export class JiraIntegration implements Integration {
       reread: true,
       tell: false,
       privately: false,
+      pages: false,
       lookup: false,
       marks: false,
       presses: 'with-messages',
@@ -149,6 +150,8 @@ export class JiraIntegration implements Integration {
         idle: 'Jira draws how an issue’s work stands by its status, which Tade moves to in progress when it picks the work up and leaves to people after that',
         commands:
           'Jira has no commands an app can take: everything said to Tade there is a comment, a mention or an assignment',
+        pages:
+          'Jira has no page of an app’s own that Tade draws: a person’s accounts are on the desk (You › Accounts)',
         privately:
           'a Jira comment is read by everybody who can see its issue: a sign-in button goes to the desk instead',
         tell: 'Jira has no place for one person alone: a comment is on an issue, where everybody who can see the issue reads it',
@@ -223,6 +226,11 @@ export class JiraIntegration implements Integration {
     // Jira has no "seen" an app can draw: the issue moving to in progress is how it shows.
     if (envelope.kind === 'message' || envelope.kind === 'press')
       await this.status(envelope.at, 'working')
+  }
+
+  /** No page of its own here: `capabilities.pages`. */
+  async page(): Promise<void> {
+    throw new IntegrationRefused('jira', 'page', 'no_pages')
   }
 
   mayHaveSaid(key: string): void {

@@ -9,6 +9,7 @@ import {
   IntegrationRefused,
   IntegrationUnreachable,
   type Mark,
+  type Page,
   type Progress,
   type Question,
   type Read,
@@ -193,6 +194,7 @@ export class SlackIntegration implements Integration {
       reread: true,
       tell: true,
       privately: true,
+      pages: true,
       lookup: true,
       marks: true,
       // Over HTTP a press goes to the Interactivity URL, which is set apart from
@@ -677,6 +679,27 @@ export class SlackIntegration implements Integration {
       response_type: 'ephemeral',
       text: topText(text),
       ...(blocks ? { blocks } : {}),
+    })
+  }
+
+  /**
+   * Draw a person's App Home (`views.publish`): Tade's own page in Slack, replaced whole, shown
+   * to them alone. A row's buttons are a section's own: each a link where it has a `url`.
+   */
+  async page(person: string, page: Page): Promise<void> {
+    const user = person.slice(person.indexOf(':') + 1)
+    const blocks: unknown[] = [
+      { type: 'header', text: { type: 'plain_text', text: page.title.slice(0, 150), emoji: true } },
+    ]
+    for (const row of page.rows.slice(0, 40)) {
+      const made = blocksOf(slackText(row.text), row.buttons)
+      blocks.push(
+        ...(made ?? [{ type: 'section', text: { type: 'mrkdwn', text: slackText(row.text) } }]),
+      )
+    }
+    await this.api.call('views.publish', this.opts.bot, {
+      user_id: user,
+      view: { type: 'home', blocks: blocks.slice(0, 100) },
     })
   }
 
