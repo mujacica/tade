@@ -120,6 +120,25 @@ export class Team {
     return this.serial(() => this.inviteNow(by, ask))
   }
 
+  /**
+   * An access request approved (account-linking design phase 4, decision 3a: an admin approves
+   * each one, nobody is admitted by themselves): an invitation by `by` for a member, carrying
+   * the platform account they asked from, which is linked to the user it makes once they take
+   * it up with a passkey. Refused, in words, as any invitation by them would be.
+   */
+  approve(
+    by: string,
+    ask: { identity: string; name?: string },
+  ): Promise<{ id: string; secret: string; until: string; role: Role }> {
+    return this.serial(() =>
+      this.inviteNow(by, {
+        role: 'member',
+        ...(ask.name ? { name: ask.name } : {}),
+        linked: ask.identity,
+      }),
+    )
+  }
+
   withdraw(by: string, id: string): Promise<void> {
     return this.serial(() => this.withdrawNow(by, id))
   }
@@ -281,7 +300,7 @@ export class Team {
   /** An invitation made: its id, its secret (shown once, kept nowhere), and until when. */
   private async inviteNow(
     by: string,
-    ask: { role: 'admin' | 'member' | 'viewer'; name?: string; email?: string },
+    ask: { role: 'admin' | 'member' | 'viewer'; name?: string; email?: string; linked?: string },
   ): Promise<{ id: string; secret: string; until: string; role: Role }> {
     this.teamOnly('inviting anybody')
     const made = invite(this.opts.people(), { by, ...ask }, this.clock())
@@ -289,7 +308,11 @@ export class Team {
     await this.opts.append({
       type: 'user_invited',
       actor: by,
-      detail: { invite: made.invite.id, role: made.invite.role },
+      detail: {
+        invite: made.invite.id,
+        role: made.invite.role,
+        ...(ask.linked ? { request: ask.linked.slice(0, ask.linked.indexOf(':')) } : {}),
+      },
     })
     return {
       id: made.invite.id,
@@ -325,6 +348,20 @@ export class Team {
       for: taken.user.id,
       detail: { role: taken.user.role, invite: taken.invite.id },
     })
+    // An approved access request: the account they asked from, linked as they join.
+    for (const identity of taken.user.linked ?? []) {
+      const colon = identity.indexOf(':')
+      await this.opts.append({
+        type: 'identity_linked',
+        actor: taken.invite.by,
+        for: taken.user.id,
+        detail: {
+          integration: identity.slice(0, colon),
+          external: identity.slice(colon + 1),
+          how: 'request',
+        },
+      })
+    }
     this.told()
     return taken.user
   }

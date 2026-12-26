@@ -399,6 +399,16 @@ export interface SurfacesOptions {
    */
   linkFallbackMs?: number
   /**
+   * On a team's server, somebody nobody here is linked to asking for access from the platform
+   * (account-linking design phase 4, decision 3a): who may approve (`approvers`), and an admin's
+   * approval, which answers the invitation link that makes them a member with that account
+   * linked once they make a passkey (`Team.approve`). None, and nobody is offered the button.
+   */
+  access?: {
+    approvers(): readonly string[]
+    approve(by: string, identity: string, name: string | null): Promise<{ join: string }>
+  }
+  /**
    * A user's accounts, for the app's own page (`Integration.page`, Slack's App Home): each
    * service the server can sign them in to, whether it is linked, and a Connect button's
    * address for one that is not (`Connect.accounts`). None, and no page is drawn.
@@ -516,6 +526,16 @@ export class Surfaces {
       first: string | null
     }
   >()
+  /**
+   * Access requests waiting on an admin, by identity: the question in each approver's Inbox, and
+   * what to tell the person once one answers. In memory: after a restart they ask again.
+   */
+  private readonly accessAsked = new Map<
+    string,
+    { integration: string; name: string | null; questions: Set<string>; decided: boolean }
+  >()
+  /** Each open access question, by its id: whose request it is. */
+  private readonly accessQuestion = new Map<string, string>()
   /** Identities with a card out, by the message it holds: what they say meanwhile waits behind it. */
   private readonly linkOut = new Map<string, string>()
   /** Whose-account questions put to the owner, by the identity they ask about: asked once each. */
@@ -736,6 +756,7 @@ export class Surfaces {
    */
   private async fromInbox(event: TadeEvent): Promise<void> {
     const question = typeof event.detail.id === 'string' ? event.detail.id : ''
+    if (this.accessQuestion.has(question)) return this.accessAnswered(event, question)
     const id = this.inboxAsked.get(question)
     if (id === undefined || this.inboxAnswered.has(question)) return
     this.inboxAnswered.add(question)
@@ -1308,6 +1329,10 @@ export class Surfaces {
       void this.blueprintPress(integration, envelope, user)
       return
     }
+    if (user === null && envelope.value.startsWith(ACCESS)) {
+      void this.askForAccess(integration, envelope)
+      return
+    }
     if (user === null) {
       // A press is never dropped in silence: whoever pressed is told why nothing happened.
       void this.refusePress(
@@ -1603,6 +1628,10 @@ export class Surfaces {
           url,
           style: 'primary' as const,
         },
+        // A team's server: somebody with no account here asks an admin for one (phase 4).
+        ...(mode === 'team' && this.opts.access
+          ? [{ action: 'access', label: 'Request access', value: `${ACCESS}${envelope.author.id}` }]
+          : []),
       ],
     }
     try {
@@ -1893,6 +1922,146 @@ export class Surfaces {
       return false
     }
     return true
+  }
+
+  /**
+   * Somebody nobody here is linked to pressed Request access (team mode, phase 4): put to every
+   * admin and the owner as one question in their Inbox — Approve or Decline — and told it is.
+   * Asked once per person while it waits; somebody of another organisation, or a guest of the
+   * workspace (`outside`), is told it cannot be asked for, and nothing is put to anybody.
+   */
+  private async askForAccess(
+    integration: Integration,
+    press: Extract<Envelope, { kind: 'press' }>,
+  ): Promise<void> {
+    const access = this.opts.access
+    const identity = `${integration.name}:${press.author.id}`
+    const tell = (text: string, key: string) =>
+      this.queue(press.at, 'what came of an access request', () =>
+        this.say(press.at, key, { text, only: press.author.id }, { user: this.ownerOf() }),
+      )
+    if (!access || (this.opts.mode?.() ?? 'personal') !== 'team')
+      return void tell('This Tade Server is not taking new people.', `access:${press.id}`)
+    const person = await integration.who(press.author.id).catch((cause: unknown) => {
+      this.warn(
+        `who ${press.author.id} is on ${integration.name} could not be asked, so their access request was not put to anybody: ${words(cause)}`,
+      )
+      return null
+    })
+    if (person === null || person.outside)
+      return void tell(
+        'Only members of this workspace can ask for access to this Tade Server: guests and people of other organisations cannot.',
+        `access:${press.id}`,
+      )
+    const was = this.accessAsked.get(identity)
+    if (was && !was.decided)
+      return void tell(
+        'You asked already: an admin of this Tade Server has it in their Inbox.',
+        `access:${press.id}`,
+      )
+    const kept = {
+      integration: integration.name,
+      name: person.name,
+      questions: new Set<string>(),
+      decided: false,
+    }
+    this.accessAsked.set(identity, kept)
+    const platform = PLATFORM_SAID[integration.name] ?? integration.name
+    const who = person.name?.replace(/\s+/g, ' ').trim() || 'Somebody'
+    for (const approver of this.opts.access?.approvers() ?? []) {
+      const id = `${SURFACE_QUESTION}access-${createHash('sha256').update(`${identity}\n${approver}\n${this.clock()}`).digest('hex').slice(0, 20)}`
+      this.accessQuestion.set(id, identity)
+      kept.questions.add(id)
+      await this.opts
+        .append({
+          type: 'question_asked',
+          actor: `integration:${integration.name}`,
+          for: approver,
+          urgency: 'blocking',
+          detail: {
+            id,
+            question: `${who}${person.workspace ? ` in ${person.workspace}` : ''} on ${platform} asks for access to this Tade Server. Approve makes them a member, their ${platform} account linked, once they make a passkey from the link they are sent; Decline tells them no.`,
+            options: [...ACCESS_ANSWERS],
+            recommended: null,
+            to: 'person',
+            by: 'tade',
+          },
+        })
+        .catch((cause: unknown) => {
+          this.accessQuestion.delete(id)
+          kept.questions.delete(id)
+          this.warn(`an access request was not put in ${approver}’s Inbox: ${words(cause)}`)
+        })
+    }
+    if (kept.questions.size === 0) {
+      this.accessAsked.delete(identity)
+      return void tell(
+        'Your request could not be put to anybody here just now: try again later.',
+        `access:${press.id}`,
+      )
+    }
+    void tell(
+      'Asked: an admin of this Tade Server has your request in their Inbox. I’ll tell you here when they answer.',
+      `access:${press.id}`,
+    )
+  }
+
+  /**
+   * An admin answered an access request in their Inbox: Approve sends the person an invitation
+   * link in their DM, which makes them a member with this account linked once they make a
+   * passkey; Decline tells them. The first answer decides it; every other approver's question
+   * leaves their Inbox, said as answered by somebody else.
+   */
+  private async accessAnswered(event: TadeEvent, question: string): Promise<void> {
+    const identity = this.accessQuestion.get(question) as string
+    const asked = this.accessAsked.get(identity)
+    if (!asked || asked.decided) return
+    const yes = inboxYes(event.detail.picked, event.detail.answer)
+    if (yes === null) return
+    // Whose Inbox answered it: the line is written for them (`journalFor`).
+    const by = event.for ?? ''
+    if (!(this.opts.access?.approvers() ?? []).includes(by)) {
+      this.warn(
+        `an access request was answered by ${by}, who may not approve anybody, so it still waits`,
+      )
+      return
+    }
+    asked.decided = true
+    for (const other of asked.questions) {
+      this.accessQuestion.delete(other)
+      if (other === question) continue
+      await this.opts
+        .append({
+          type: 'question_withdrawn',
+          actor: 'system',
+          for: by,
+          detail: { id: other, why: `${this.nameOf(by)} answered it` },
+        })
+        .catch((cause: unknown) =>
+          this.warn(`an answered access request stays in an Inbox: ${words(cause)}`),
+        )
+    }
+    const integration = this.integrations.get(asked.integration)
+    const person = identity.slice(asked.integration.length + 1)
+    let text: string
+    if (yes) {
+      try {
+        const made = await this.opts.access?.approve(by, identity, asked.name)
+        text = `You have access to this Tade Server now. Make your passkey here to finish, and then what you say to me here is yours: ${made?.join}`
+      } catch (cause) {
+        asked.decided = false
+        this.warn(`an access request ${this.nameOf(by)} approved was not made: ${words(cause)}`)
+        return
+      }
+    } else text = 'An admin of this Tade Server declined your request for access.'
+    if (!integration?.capabilities.tell) return
+    await integration
+      .tell(person, { text }, `access-answer:${identity}:${yes ? 'yes' : 'no'}`)
+      .catch((cause: unknown) =>
+        this.warn(
+          `whoever asked for access on ${asked.integration} could not be told the answer: ${words(cause)}`,
+        ),
+      )
   }
 
   /** The workspace part of a platform's id for somebody (`T0123` of `T0123:U0456`), or '' for none. */
@@ -3323,6 +3492,10 @@ const UP = ['box_started', 'box_reopened'] as const satisfies readonly TadeEvent
 
 /** What an answer to a proposal's value begins with. */
 const PROPOSAL = 'propose|'
+/** What a Request access button carries: the platform's id for whoever it was shown to. */
+const ACCESS = 'access|'
+/** An access request's options in an approver's Inbox. */
+const ACCESS_ANSWERS = ['Approve', 'Decline'] as const
 
 /**
  * How somebody who really is somebody else links an account of theirs: said
@@ -3445,7 +3618,7 @@ export function inboxYes(picked: unknown, answer: unknown): boolean | null {
   if (picked === 0) return true
   if (picked === 1) return false
   const said = typeof answer === 'string' ? answer.trim().toLowerCase().replace(/[’']/g, '') : ''
-  if (/^(yes|y|yep|yeah|its me|that(s| is) me|me|take it on)\b/.test(said)) return true
+  if (/^(yes|y|yep|yeah|its me|that(s| is) me|me|take it on|approve)\b/.test(said)) return true
   if (/^(no|n|nope|not me|decline)\b/.test(said)) return false
   return null
 }

@@ -193,6 +193,12 @@ const Invite = z.strictObject({
   /** Who it is for, as whoever invited them said: a reminder, never a check. */
   name: z.string().min(1).max(200).optional(),
   email: z.string().regex(EMAIL).optional(),
+  /**
+   * The platform account it was asked for from (`slack:T…:U…`), where it answers an access
+   * request an admin approved (`Team.approve`): linked to the user it makes, since the platform
+   * proved that end when they asked. Never set by an invitation made by hand.
+   */
+  linked: z.string().regex(IDENTITY).optional(),
 })
 export type Invite = z.infer<typeof Invite>
 

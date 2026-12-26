@@ -155,6 +155,14 @@ describe('the Slack integration', () => {
     expect(await slack.who(PERSON)).toMatchObject({ id: `${TEAM}:${PERSON}`, outside: false })
   })
 
+  it('says a guest of the workspace is outside, as somebody of another organisation is', async () => {
+    const fake = await fakeSlack()
+    const slack = fake.integration()
+    fake.guests.add(STRANGER)
+    expect(await slack.who(`${TEAM}:${STRANGER}`)).toMatchObject({ outside: true })
+    expect(await slack.who(`${TEAM}:${PERSON}`)).toMatchObject({ outside: false })
+  })
+
   it('says whether a channel is shared by asking Slack, keeps the answer until Slack says it changed, and throws where the app may not ask', async () => {
     const fake = await fakeSlack()
     const slack = fake.integration()

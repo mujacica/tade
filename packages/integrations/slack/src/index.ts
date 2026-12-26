@@ -747,10 +747,14 @@ export class SlackIntegration implements Integration {
     const team = typeof one.team_id === 'string' ? one.team_id : self.team
     // Slack confirms an address before it is a profile's (`users:read.email`).
     const email = typeof profile.email === 'string' ? profile.email.trim() : ''
+    // A guest (single- or multi-channel, `is_restricted`/`is_ultra_restricted`) is not a member
+    // of the workspace: treated as somebody of another organisation, who starts nothing and asks
+    // for no access (account-linking design phase 4; Linear refuses Slack guests too).
+    const guest = one.is_restricted === true || one.is_ultra_restricted === true
     return {
       id: `${team}:${user}`,
       name,
-      outside: team !== self.team || one.is_stranger === true,
+      outside: team !== self.team || one.is_stranger === true || guest,
       ...(team === self.team && self.workspace !== '' ? { workspace: self.workspace } : {}),
       ...(email !== '' ? { email } : {}),
     }

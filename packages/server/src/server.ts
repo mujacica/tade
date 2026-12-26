@@ -110,7 +110,7 @@ import {
   TURN_SURFACE_TYPES,
 } from './surfaces.ts'
 import { Team } from './team.ts'
-import { peopleAsk } from './team-asks.ts'
+import { joinUrl, peopleAsk } from './team-asks.ts'
 import { Turns } from './turns.ts'
 import { restartHow, SERVER_UNIT_NAME, unitHere } from './unit.ts'
 
@@ -714,6 +714,21 @@ export class Server {
     this.surfaces = new Surfaces({
       // A first speaker nobody linked is offered a private Link-your-account button (`connect.ts`).
       linkButton: (provider, whose, resume) => this.connect.button(provider, whose, resume),
+      // A team's access requests (phase 4): every admin and the owner approve, and an approval
+      // is an invitation carrying the account they asked from, sent to them as its link.
+      access: {
+        approvers: () =>
+          this.team
+            .active()
+            .filter((one) => one.role === 'owner' || one.role === 'admin')
+            .map((one) => one.id),
+        approve: async (by, identity, name) => {
+          const made = await this.team.approve(by, { identity, ...(name ? { name } : {}) })
+          const origin = this.link?.originNow
+          if (!origin) throw new Error('the server has no address to send them to')
+          return { join: joinUrl(origin, made.secret) }
+        },
+      },
       // Their accounts for the app's own page: a tool server counts as linked where its grant is kept.
       accounts: (user) =>
         this.connect.accounts(user, async (provider) => {

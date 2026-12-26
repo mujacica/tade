@@ -198,6 +198,8 @@ export class FakeSlack {
   readonly homes = new Map<string, Record<string, unknown>>()
   /** Channels the app is not in: `chat.postEphemeral` there is refused `not_in_channel`. */
   readonly notIn = new Set<string>()
+  /** People who are guests of the workspace (`is_restricted`): single- or multi-channel. */
+  readonly guests = new Set<string>()
   /** Channels shared with another organisation (Slack Connect): `conversations.info`'s `is_ext_shared`. */
   readonly sharedChannels = new Set<string>()
   /**
@@ -1144,6 +1146,7 @@ export class FakeSlack {
               ...(user.email ? { email: user.email } : {}),
             },
             ...(user.team === TEAM ? {} : { is_stranger: true }),
+            ...(this.guests.has(str('user')) ? { is_restricted: true } : {}),
           },
         })
       }

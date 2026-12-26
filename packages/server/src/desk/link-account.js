@@ -82,7 +82,7 @@ export async function accountLinkPage(d) {
     return d.signIn(
       found.mode === 'personal'
         ? `Sign in to link ${whom}. This Tade Server is personal: only its owner can.`
-        : `Sign in to link ${whom} to your account on this Tade Server.`,
+        : `Sign in to link ${whom} to your account on this Tade Server. No account here yet? Press Request access beside the button in Slack, and an admin will send you a link to make one.`,
       () => accountLinkPage(d),
     )
   }

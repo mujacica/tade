@@ -185,7 +185,13 @@ export class ScriptedIntegration implements Integration {
   /** The person presses a button by its value. */
   press(on: Receipt, value: string, author = 'P1'): void {
     const message = this.kept.get(this.ref(on.at))?.find((one) => one.external === on.external)
-    const button = message?.buttons.find((one) => one.value === value)
+    // Or one shown to this person alone in that conversation (`Said.only`), which keeps no message.
+    const button =
+      message?.buttons.find((one) => one.value === value) ??
+      this.privately
+        .filter((one) => one.to === author && sameConversation(one.at, on.at))
+        .flatMap((one) => one.said.buttons ?? [])
+        .find((one) => one.value === value)
     if (!button) throw new Error(`there is no button ${value} on ${on.external}`)
     this.deliver({
       kind: 'press',
