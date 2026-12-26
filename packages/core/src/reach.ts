@@ -207,7 +207,7 @@ const ROOT_BECAUSE = 'moving a project’s root moves where every agent in it wo
 const CREDENTIAL_AT: readonly RegExp[] = [
   /^accounts\.[a-z0-9-]+\.key$/,
   /^extensions\.[a-z0-9-]+\.(?:[a-z0-9_]*_)?(?:key|token|secret|password)$/,
-  /^surfaces\.web\.push_key$/,
+  /^surfaces\.web\.(?:push|apns)_key$/,
   /^backup\.password$/,
 ]
 export const CREDENTIAL_BECAUSE =

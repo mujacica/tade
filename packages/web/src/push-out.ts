@@ -99,9 +99,29 @@ export type PushAnswer =
   | { kind: 'later'; status: number; why: string }
   | { kind: 'refused'; status: number; why: string }
 
-/** Sending one notification to one subscription. The port, with two sides. */
-export interface Pusher {
-  send(to: PushTo, notice: Notice): Promise<PushAnswer>
+/**
+ * Where one notification goes for a native app: the token its push service
+ * handed the app, and which service that is (`DEVICE_SERVICES`).
+ *
+ * `sandbox` is the token's own fact rather than the machine's: a development
+ * build's token is only good at Apple's sandbox host and a TestFlight or App
+ * Store build's only at production, so one machine may hold both.
+ */
+export interface DeviceTo {
+  service: 'apns'
+  /** The device token, as lowercase hex. */
+  token: string
+  sandbox: boolean
+}
+
+/**
+ * Sending one notification to one place. The port (R1): Web Push to a
+ * browser's endpoint (`pusher`, `To` = `PushTo`), APNs to a device token
+ * (`apnsPusher`, `To` = `DeviceTo`), and a scripted one for tests — each
+ * answering the same four answers, so the window reads them all one way.
+ */
+export interface Pusher<To = PushTo> {
+  send(to: To, notice: Notice): Promise<PushAnswer>
 }
 
 /**

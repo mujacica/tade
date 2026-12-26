@@ -1,9 +1,13 @@
+import { generateKeyPairSync } from 'node:crypto'
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { attentionFor, type Config, ConfigSchema } from '@tade/core'
 import {
+  type ApnsKey,
+  apnsAnswerFor,
   appendPush,
+  type DeviceTo,
   generateVapid,
   readPushes,
   type ScriptedPusher,
@@ -51,6 +55,8 @@ interface Over {
   attention?: { budget?: number; quiet?: string }
   /** Devices that have already asked to be told, written **before** `open`. */
   asked?: readonly string[]
+  /** Statuses the APNs sender answers, in order (Apple's table; `200` past the end). */
+  apnsAnswers?: number[]
 }
 
 /**
@@ -80,6 +86,12 @@ async function made(over: Over = {}) {
   const told: { type: string; detail: Record<string, string | number | boolean> }[] = []
   const written: { key: string; value: string }[] = []
   const pusher = scriptedPusher(over.answers ?? [])
+  const apns = scriptedPusher<DeviceTo>(
+    over.apnsAnswers ?? [],
+    (status) => apnsAnswerFor(status, status === 410 ? 'Unregistered' : ''),
+    200,
+  )
+  const apnsKeys: ApnsKey[] = []
   let tasks: readonly TaskNow[] = []
   let now = 1_000_000
   const push = new WebPush({
@@ -116,6 +128,10 @@ async function made(over: Over = {}) {
     now: () => now,
     localHour: () => over.localHour ?? 14,
     pusher: () => pusher as ScriptedPusher,
+    apns: (key) => {
+      apnsKeys.push(key)
+      return apns
+    },
   })
   return {
     push,
@@ -123,7 +139,19 @@ async function made(over: Over = {}) {
     told,
     written,
     pusher,
+    apns,
+    apnsKeys,
     config: () => config,
+    /** Change the config, as Settings would. */
+    configure: (web: Record<string, unknown>) => {
+      config = ConfigSchema.parse({
+        ...JSON.parse(JSON.stringify(config)),
+        surfaces: {
+          ...JSON.parse(JSON.stringify(config.surfaces)),
+          web: { ...JSON.parse(JSON.stringify(config.surfaces.web)), ...web },
+        },
+      })
+    },
     /** The tasks this beat sees. */
     sees: (next: readonly TaskNow[]) => {
       tasks = next
@@ -663,7 +691,7 @@ describe('a device asking to be told', () => {
     await it_.half.subscribe({ endpoint: `${ENDPOINT}-new`, ...KEYS }, from)
     const { pushes } = await readPushes(it_.home)
     expect(pushes).toHaveLength(1)
-    expect(pushes[0]?.endpoint).toBe(`${ENDPOINT}-new`)
+    expect(pushes[0]).toMatchObject({ service: 'web', endpoint: `${ENDPOINT}-new` })
   })
 
   it('writes nothing for the same subscription told again on a visit, and a row where it moved', async () => {
@@ -681,7 +709,7 @@ describe('a device asking to be told', () => {
     const renewed = { endpoint: ENDPOINT, ...KEYS, auth: 'B'.repeat(22) }
     expect((await it_.half.subscribe(renewed, from)).did).toBe(true)
     expect(await lines()).toHaveLength(2)
-    expect((await readPushes(it_.home)).pushes[0]?.auth).toBe('B'.repeat(22))
+    expect((await readPushes(it_.home)).pushes[0]).toMatchObject({ auth: 'B'.repeat(22) })
   })
 
   it('forgets its own, and says so where there was nothing to forget', async () => {
@@ -721,5 +749,135 @@ describe('a device asking to be told', () => {
     })
     await second.open()
     expect(String(it_.told[0]?.detail.message)).toContain('2 line(s)')
+  })
+})
+
+describe('a native app told through APNs', () => {
+  const TOKEN = 'cd'.repeat(32)
+  const p8 = generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
+    .privateKey.export({ format: 'pem', type: 'pkcs8' })
+    .toString()
+  const APNS = {
+    apns_key: p8,
+    apns_key_id: 'ABCDE12345',
+    apns_team_id: 'TEAM123456',
+    apns_topic: 'sh.tade.mobile',
+  }
+  const from = { how: 'remote', device: DEVICE } as const
+
+  /** A window whose one device registered a token, beaten until it is told about an approval. */
+  async function toldOnce(over: Over = {}) {
+    const it_ = await made({ web: APNS, ...over })
+    await it_.push.open()
+    await it_.push.half().register({ service: 'apns', token: TOKEN, sandbox: true }, from)
+    it_.sees([task({ rev: 'r6' })])
+    await it_.beat()
+    it_.sees([task({ waiting: true, rev: 'r7' })])
+    await it_.beat(() => it_.apns.sent.length >= 1)
+    return it_
+  }
+
+  it('registers a token beside the subscriptions, bound to the device, and a visit writes nothing', async () => {
+    const it_ = await made()
+    await it_.push.open()
+    const half = it_.push.half()
+    const out = await half.register({ service: 'apns', token: TOKEN, sandbox: false }, from)
+    expect(out).toMatchObject({ did: true, said: 'will be told through APNs' })
+    const again = await half.register({ service: 'apns', token: TOKEN, sandbox: false }, from)
+    expect(again.did).toBe(false)
+    const text = await readFile(join(it_.home, 'web-pushes.jsonl'), 'utf8')
+    expect(text.trim().split('\n')).toHaveLength(1)
+    expect((await readPushes(it_.home)).pushes).toMatchObject([
+      { service: 'apns', device: DEVICE, token: TOKEN, sandbox: false, forgotten: null },
+    ])
+    // The same refusals as a subscription: an unpaired device, a turn at the keyboard.
+    await expect(
+      half.register({ service: 'apns', token: TOKEN, sandbox: false }, { how: 'local' }),
+    ).rejects.toThrow('no longer paired')
+  })
+
+  it('replaces a browser subscription with the token: a device is told one way', async () => {
+    const it_ = await made({ asked: [DEVICE] })
+    await it_.push.open()
+    await it_.push.half().register({ service: 'apns', token: TOKEN, sandbox: false }, from)
+    const { pushes } = await readPushes(it_.home)
+    expect(pushes).toHaveLength(1)
+    expect(pushes[0]?.service).toBe('apns')
+  })
+
+  it('sends the notice through APNs with its category, to the token’s own host', async () => {
+    const it_ = await toldOnce({ web: { ...APNS, push_details: false } })
+    expect(it_.apns.sent).toHaveLength(1)
+    expect(it_.apns.sent[0]?.to).toEqual({ service: 'apns', token: TOKEN, sandbox: true })
+    expect(it_.apns.sent[0]?.notice).toEqual({
+      title: 'Tade',
+      body: 'Work wants your answer',
+      tag: 'tade',
+      category: 'approval',
+    })
+    expect(it_.pusher.sent).toEqual([])
+    expect(it_.apnsKeys[0]?.topic).toBe('sh.tade.mobile')
+    expect(it_.told.find((one) => one.type === 'web_pushed')?.detail).toMatchObject({ status: 200 })
+  })
+
+  it('carries the work’s address and revision with details on, so an action can act', async () => {
+    const it_ = await toldOnce()
+    const notice = it_.apns.sent[0]?.notice
+    expect(notice?.opens).toBe('/t/shop/refunds')
+    expect(notice?.rev).toBe('r7')
+  })
+
+  it('forgets a token Apple calls Unregistered, and sends it nothing again', async () => {
+    const it_ = await toldOnce({ apnsAnswers: [410] })
+    await settle(async () => (await readPushes(it_.home)).pushes[0]?.forgotten !== null)
+    expect((await readPushes(it_.home)).pushes[0]?.forgotten).toBe('gone at the push service')
+    it_.sees([task({ waiting: true, state: 'failed' })])
+    await it_.beat()
+    expect(it_.apns.sent).toHaveLength(1)
+  })
+
+  it('sends nothing and fails nothing with no APNs key, and the browser goes on', async () => {
+    const it_ = await made({
+      devices: [
+        { id: DEVICE, revoked: null },
+        { id: OTHER, revoked: null },
+      ],
+      asked: [OTHER],
+    })
+    await it_.push.open()
+    await it_.push.half().register({ service: 'apns', token: TOKEN, sandbox: false }, from)
+    it_.sees([task()])
+    await it_.beat()
+    it_.sees([task({ waiting: true })])
+    await it_.beat(() => it_.pusher.sent.length === 1)
+    expect(it_.pusher.sent).toHaveLength(1)
+    expect(it_.apns.sent).toEqual([])
+    expect(it_.apnsKeys).toEqual([])
+    expect(it_.told.filter((one) => one.type === 'warning')).toEqual([])
+  })
+
+  it('says once, in its own words, that a key set wrong cannot be used', async () => {
+    const it_ = await made({ web: { ...APNS, apns_key: 'c2VjcmV0LW5vdC1hLWtleQ' } })
+    await it_.push.open()
+    await it_.push.half().register({ service: 'apns', token: TOKEN, sandbox: false }, from)
+    it_.sees([task()])
+    await it_.beat()
+    await it_.beat()
+    const warnings = it_.told.filter((one) => one.type === 'warning')
+    expect(warnings).toHaveLength(1)
+    expect(String(warnings[0]?.detail.message)).toContain('not a .p8 private key')
+    expect(JSON.stringify(it_.told)).not.toContain('c2VjcmV0')
+  })
+
+  it('reads the key from $TADE_APNS_KEY first, which wins over the file', async () => {
+    const had = process.env.TADE_APNS_KEY
+    process.env.TADE_APNS_KEY = p8
+    try {
+      const it_ = await toldOnce({ web: { ...APNS, apns_key: 'not a key' } })
+      expect(it_.apns.sent).toHaveLength(1)
+    } finally {
+      if (had === undefined) delete process.env.TADE_APNS_KEY
+      else process.env.TADE_APNS_KEY = had
+    }
   })
 })

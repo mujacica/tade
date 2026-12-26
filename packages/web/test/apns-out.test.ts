@@ -1,0 +1,431 @@
+import { type createPublicKey, generateKeyPairSync, verify } from 'node:crypto'
+import {
+  connect,
+  createServer,
+  type Http2Server,
+  type IncomingHttpHeaders,
+  type ServerHttp2Stream,
+} from 'node:http2'
+import type { AddressInfo } from 'node:net'
+import { afterEach, describe, expect, it } from 'vitest'
+import {
+  APNS_BACKOFF_MS,
+  APNS_HOST,
+  APNS_SANDBOX_HOST,
+  APNS_TOKEN_FLOOR_MS,
+  APNS_TOKEN_REFRESH_MS,
+  APNS_TRIES,
+  type ApnsKey,
+  apnsAnswerFor,
+  apnsKeyFrom,
+  apnsPayloadOf,
+  apnsPusher,
+  DEVICE_PUSHERS,
+  providerToken,
+  reasonIn,
+} from '../src/apns-out.ts'
+import type { Resolved } from '../src/endpoint.ts'
+import type { Notice } from '../src/noticed.ts'
+import { PUSH_TTL_S } from '../src/push-out.ts'
+
+// The APNs sender, driven against a fake Apple: a real HTTP/2 server on
+// loopback, cleartext, so what is checked is this file's own request — the
+// provider token verified with `node:crypto` against the key's public half,
+// the headers Apple routes and collapses by, the body, the retries and the
+// deadline — and not a stand-in's idea of HTTP/2.
+//
+// What it replaces is the connection's *destination* and nothing else: the
+// sender resolves Apple's name, checks the address and hands the pinned
+// `lookup` and the name to `connect`, which a test records and then points at
+// loopback. Real delivery to a phone is a manual check, as Web Push's is.
+
+/** A `.p8` as Apple hands one out: PKCS #8 PEM over P-256. */
+function p8(): { pem: string; publicKey: ReturnType<typeof createPublicKey> } {
+  const pair = generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
+  return {
+    pem: pair.privateKey.export({ format: 'pem', type: 'pkcs8' }).toString(),
+    publicKey: pair.publicKey,
+  }
+}
+
+const TOKEN = 'ab'.repeat(32)
+const NOTICE: Notice = {
+  title: 'Tade',
+  body: 'Work wants your answer',
+  tag: 'tade',
+  category: 'approval',
+}
+
+function keyOf(pem = p8().pem): ApnsKey {
+  return apnsKeyFrom({
+    keyId: 'ABCDE12345',
+    teamId: 'TEAM123456',
+    topic: 'sh.tade.mobile',
+    p8: pem,
+  })
+}
+
+/** One request the fake Apple was handed. */
+interface Got {
+  headers: IncomingHttpHeaders
+  body: string
+}
+
+/** What the fake answers each request with, in order; past the end, `200`. */
+type Answer = { status: number; reason?: string } | 'silent'
+
+const servers: Http2Server[] = []
+afterEach(async () => {
+  await Promise.all(servers.splice(0).map((one) => new Promise((done) => one.close(done))))
+})
+
+async function fakeApple(answers: Answer[] = []) {
+  const got: Got[] = []
+  const server = createServer()
+  servers.push(server)
+  server.on('stream', (stream: ServerHttp2Stream, headers) => {
+    const chunks: Buffer[] = []
+    stream.on('data', (chunk: Buffer) => chunks.push(chunk))
+    stream.on('end', () => {
+      got.push({ headers, body: Buffer.concat(chunks).toString('utf8') })
+      const answer = answers.shift() ?? { status: 200 }
+      if (answer === 'silent') return
+      stream.respond({ ':status': answer.status, 'apns-id': 'x' })
+      stream.end(answer.reason === undefined ? '' : JSON.stringify({ reason: answer.reason }))
+    })
+    stream.on('error', () => {})
+  })
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
+  const port = (server.address() as AddressInfo).port
+  const asked: { authority: string; servername: string; lookup: unknown }[] = []
+  return {
+    got,
+    asked,
+    connect: (authority: string, options: { servername: string; lookup: unknown }) => {
+      asked.push({ authority, ...options })
+      return connect(`http://127.0.0.1:${port}`)
+    },
+  }
+}
+
+const publicAddress = (): Promise<readonly Resolved[]> =>
+  Promise.resolve([{ address: '17.188.143.34', family: 4 }])
+
+function decoded(jwt: string): { header: unknown; claims: unknown; signed: string; sig: Buffer } {
+  const [h = '', c = '', s = ''] = jwt.split('.')
+  return {
+    header: JSON.parse(Buffer.from(h, 'base64url').toString()),
+    claims: JSON.parse(Buffer.from(c, 'base64url').toString()),
+    signed: `${h}.${c}`,
+    sig: Buffer.from(s, 'base64url'),
+  }
+}
+
+describe('the team’s key', () => {
+  it('reads a .p8 with or without its PEM lines and line breaks', () => {
+    const { pem } = p8()
+    expect(keyOf(pem).keyId).toBe('ABCDE12345')
+    const flat = pem.replace(/-----[A-Z ]+-----/g, '').replace(/\s+/g, '')
+    expect(keyOf(flat).teamId).toBe('TEAM123456')
+  })
+
+  it('refuses what is not one, in its own words and never quoting the key', () => {
+    const base = { keyId: 'ABCDE12345', teamId: 'TEAM123456', topic: 'sh.tade.mobile' }
+    const tried = (over: Partial<typeof base & { p8: string }>) => {
+      try {
+        apnsKeyFrom({ ...base, p8: p8().pem, ...over })
+        return ''
+      } catch (error) {
+        return (error as Error).message
+      }
+    }
+    expect(tried({ p8: 'c2VjcmV0LW5vdC1hLWtleQ' })).toBe('the APNs key is not a .p8 private key')
+    expect(tried({ p8: 'c2VjcmV0LW5vdC1hLWtleQ' })).not.toContain('c2VjcmV0')
+    expect(tried({ keyId: 'short' })).toContain('key id')
+    expect(tried({ teamId: 'abc' })).toContain('team id')
+    expect(tried({ topic: 'sh.tade\r\nx: y' })).toContain('bundle id')
+    // A key on another curve is not Apple's.
+    const rsa = generateKeyPairSync('rsa', { modulusLength: 1024 })
+      .privateKey.export({ format: 'pem', type: 'pkcs8' })
+      .toString()
+    expect(tried({ p8: rsa })).toContain('P-256')
+  })
+})
+
+describe('the provider token', () => {
+  it('is an ES256 JWT naming the key and the team, signed so Apple’s check passes', () => {
+    const { pem, publicKey } = p8()
+    const jwt = providerToken(keyOf(pem), 1_700_000_123_456)
+    const { header, claims, signed, sig } = decoded(jwt)
+    expect(header).toEqual({ alg: 'ES256', kid: 'ABCDE12345' })
+    // `iat` in seconds, and nothing else Apple does not ask for.
+    expect(claims).toEqual({ iss: 'TEAM123456', iat: 1_700_000_123 })
+    // The JOSE encoding: r and s, 32 bytes each, not DER.
+    expect(sig).toHaveLength(64)
+    expect(
+      verify('sha256', Buffer.from(signed), { key: publicKey, dsaEncoding: 'ieee-p1363' }, sig),
+    ).toBe(true)
+  })
+
+  it('is kept between sends and minted again once it is old, never per send', async () => {
+    const apple = await fakeApple()
+    let now = 1_700_000_000_000
+    const send = apnsPusher({
+      key: keyOf(),
+      resolve: publicAddress,
+      connect: apple.connect as never,
+      now: () => now,
+    })
+    const to = { service: 'apns', token: TOKEN, sandbox: false } as const
+    await send.send(to, NOTICE)
+    now += 60_000
+    await send.send(to, NOTICE)
+    now += APNS_TOKEN_REFRESH_MS
+    await send.send(to, NOTICE)
+    const tokens = apple.got.map((one) => String(one.headers.authorization))
+    expect(tokens[0]).toBe(tokens[1])
+    expect(tokens[2]).not.toBe(tokens[1])
+    expect(decoded(tokens[2]?.replace('bearer ', '') ?? '').claims).toMatchObject({
+      iat: Math.floor(now / 1000),
+    })
+  })
+
+  it('mints a fresh one once when Apple calls it expired, and not where minting is too soon', async () => {
+    const to = { service: 'apns', token: TOKEN, sandbox: false } as const
+    // Fresh: Apple saying expired is the clock, and minting again would be
+    // `TooManyProviderTokenUpdates` — so it is a refusal, tried once.
+    const young = await fakeApple([{ status: 403, reason: 'ExpiredProviderToken' }])
+    const soon = apnsPusher({
+      key: keyOf(),
+      resolve: publicAddress,
+      connect: young.connect as never,
+    })
+    expect((await soon.send(to, NOTICE)).kind).toBe('refused')
+    expect(young.got).toHaveLength(1)
+    // Old enough: one fresh token, one retry, sent.
+    const apple = await fakeApple([
+      { status: 200 },
+      { status: 403, reason: 'ExpiredProviderToken' },
+    ])
+    let now = 1_700_000_000_000
+    const send = apnsPusher({
+      key: keyOf(),
+      resolve: publicAddress,
+      connect: apple.connect as never,
+      now: () => now,
+    })
+    await send.send(to, NOTICE)
+    now += APNS_TOKEN_FLOOR_MS
+    expect(await send.send(to, NOTICE)).toEqual({ kind: 'sent', status: 200 })
+    const tokens = apple.got.map((one) => String(one.headers.authorization))
+    expect(tokens).toHaveLength(3)
+    expect(tokens[1]).toBe(tokens[0])
+    expect(tokens[2]).not.toBe(tokens[1])
+  })
+})
+
+describe('one request to Apple', () => {
+  it('names the push type, the topic, the collapse id and the token, at the production host', async () => {
+    const apple = await fakeApple()
+    const now = 1_700_000_000_000
+    const send = apnsPusher({
+      key: keyOf(),
+      resolve: publicAddress,
+      connect: apple.connect as never,
+      now: () => now,
+    })
+    const answer = await send.send({ service: 'apns', token: TOKEN, sandbox: false }, NOTICE)
+    expect(answer).toEqual({ kind: 'sent', status: 200 })
+    const [one] = apple.got
+    expect(one?.headers[':method']).toBe('POST')
+    expect(one?.headers[':path']).toBe(`/3/device/${TOKEN}`)
+    expect(one?.headers['apns-push-type']).toBe('alert')
+    expect(one?.headers['apns-topic']).toBe('sh.tade.mobile')
+    expect(one?.headers['apns-collapse-id']).toBe('tade')
+    expect(one?.headers['apns-priority']).toBe('10')
+    expect(one?.headers['apns-expiration']).toBe(String(Math.floor(now / 1000) + PUSH_TTL_S))
+    expect(String(one?.headers.authorization)).toMatch(/^bearer [\w-]+\.[\w-]+\.[\w-]+$/)
+    expect(JSON.parse(one?.body ?? '{}')).toEqual(apnsPayloadOf(NOTICE))
+    // The name for TLS, and the address that was checked for the socket.
+    expect(apple.asked[0]?.authority).toBe(`https://${APNS_HOST}`)
+    expect(apple.asked[0]?.servername).toBe(APNS_HOST)
+    const lookup = apple.asked[0]?.lookup as (
+      host: string,
+      o: { all?: boolean },
+      cb: (e: unknown, a: unknown) => void,
+    ) => void
+    let addresses: unknown = null
+    lookup('anything', { all: true }, (_e, a) => {
+      addresses = a
+    })
+    expect(addresses).toEqual([{ address: '17.188.143.34', family: 4 }])
+  })
+
+  it('goes to the sandbox host for a development build’s token', async () => {
+    const apple = await fakeApple()
+    const send = apnsPusher({
+      key: keyOf(),
+      resolve: publicAddress,
+      connect: apple.connect as never,
+    })
+    await send.send({ service: 'apns', token: TOKEN, sandbox: true }, NOTICE)
+    expect(apple.asked[0]?.servername).toBe(APNS_SANDBOX_HOST)
+  })
+
+  it('never connects where Apple’s name resolves to a private address', async () => {
+    const apple = await fakeApple()
+    const send = apnsPusher({
+      key: keyOf(),
+      resolve: () => Promise.resolve([{ address: '127.0.0.1', family: 4 }]),
+      connect: apple.connect as never,
+    })
+    const answer = await send.send({ service: 'apns', token: TOKEN, sandbox: false }, NOTICE)
+    expect(answer.kind).toBe('refused')
+    expect(apple.asked).toEqual([])
+  })
+
+  it('refuses a token that is not one without connecting', async () => {
+    const apple = await fakeApple()
+    const send = apnsPusher({
+      key: keyOf(),
+      resolve: publicAddress,
+      connect: apple.connect as never,
+    })
+    for (const token of ['', 'zz'.repeat(32), 'ab'.repeat(10), `${'ab'.repeat(32)}/../x`]) {
+      const answer = await send.send({ service: 'apns', token, sandbox: false }, NOTICE)
+      expect(answer.kind, token).toBe('refused')
+    }
+    expect(apple.asked).toEqual([])
+  })
+
+  it('is a `later` where the name cannot be looked up: offline is not a gone token', async () => {
+    const send = apnsPusher({
+      key: keyOf(),
+      resolve: () => Promise.reject(new Error('ENOTFOUND')),
+      connect: () => {
+        throw new Error('never')
+      },
+    })
+    const answer = await send.send({ service: 'apns', token: TOKEN, sandbox: false }, NOTICE)
+    expect(answer.kind).toBe('later')
+  })
+})
+
+describe('what Apple’s answers mean', () => {
+  it('drops a 410 Unregistered token, and nothing else that is not a retry', async () => {
+    const apple = await fakeApple([{ status: 410, reason: 'Unregistered' }])
+    const send = apnsPusher({
+      key: keyOf(),
+      resolve: publicAddress,
+      connect: apple.connect as never,
+    })
+    const answer = await send.send({ service: 'apns', token: TOKEN, sandbox: false }, NOTICE)
+    expect(answer.kind).toBe('gone')
+    expect(answer.kind === 'gone' && answer.why).toContain('Unregistered')
+    // Tried once: gone is not retried.
+    expect(apple.got).toHaveLength(1)
+    // A development token sent to production is a 400, and forgetting on it
+    // would make one wrong setting forget every phone.
+    expect(apnsAnswerFor(400, 'BadDeviceToken').kind).toBe('refused')
+    expect(apnsAnswerFor(403, 'InvalidProviderToken').kind).toBe('refused')
+    expect(apnsAnswerFor(200, '').kind).toBe('sent')
+  })
+
+  it('reads Apple’s reason as a word, and says so where the answer is not one', () => {
+    expect(reasonIn(Buffer.from('{"reason":"Unregistered"}'))).toBe('Unregistered')
+    expect(reasonIn(Buffer.from('{"reason":"Bad\\r\\nInjected: yes"}'))).toBe('BadInjectedyes')
+    expect(reasonIn(Buffer.from(''))).toBe('')
+    expect(apnsAnswerFor(500, reasonIn(Buffer.from('<html>'))).kind === 'later').toBe(true)
+    expect(reasonIn(Buffer.from('<html>'))).toContain('not JSON')
+  })
+
+  it('retries a 429 and a 5xx with a doubling backoff, and sends', async () => {
+    const apple = await fakeApple([
+      { status: 429, reason: 'TooManyRequests' },
+      { status: 503, reason: 'ServiceUnavailable' },
+    ])
+    const waits: number[] = []
+    const send = apnsPusher({
+      key: keyOf(),
+      resolve: publicAddress,
+      connect: apple.connect as never,
+      sleep: (ms) => {
+        waits.push(ms)
+        return Promise.resolve()
+      },
+    })
+    const answer = await send.send({ service: 'apns', token: TOKEN, sandbox: false }, NOTICE)
+    expect(answer).toEqual({ kind: 'sent', status: 200 })
+    expect(apple.got).toHaveLength(3)
+    expect(waits).toEqual([APNS_BACKOFF_MS, APNS_BACKOFF_MS * 2])
+  })
+
+  it('stops after its tries and answers `later`, leaving the rest to the window', async () => {
+    const apple = await fakeApple(Array.from({ length: 10 }, () => ({ status: 500 })))
+    const send = apnsPusher({
+      key: keyOf(),
+      resolve: publicAddress,
+      connect: apple.connect as never,
+      sleep: () => Promise.resolve(),
+    })
+    const answer = await send.send({ service: 'apns', token: TOKEN, sandbox: false }, NOTICE)
+    expect(answer.kind).toBe('later')
+    expect(apple.got).toHaveLength(APNS_TRIES)
+  })
+
+  it('gives up at the deadline when Apple never answers', async () => {
+    const apple = await fakeApple(['silent'])
+    const send = apnsPusher({
+      key: keyOf(),
+      resolve: publicAddress,
+      connect: apple.connect as never,
+      deadlineMs: 150,
+    })
+    const started = performance.now()
+    const answer = await send.send({ service: 'apns', token: TOKEN, sandbox: false }, NOTICE)
+    expect(answer).toEqual({ kind: 'later', status: 0, why: 'no answer in 0.15s' })
+    // Bounded by the deadline, not by Apple: generous for a loaded runner.
+    expect(performance.now() - started).toBeLessThan(5_000)
+  })
+
+  it('never waits past the deadline for a retry', async () => {
+    const apple = await fakeApple([{ status: 503 }, { status: 503 }])
+    const waits: number[] = []
+    const send = apnsPusher({
+      key: keyOf(),
+      resolve: publicAddress,
+      connect: apple.connect as never,
+      deadlineMs: APNS_BACKOFF_MS / 2,
+      sleep: (ms) => {
+        waits.push(ms)
+        return Promise.resolve()
+      },
+    })
+    const answer = await send.send({ service: 'apns', token: TOKEN, sandbox: false }, NOTICE)
+    expect(answer.kind).toBe('later')
+    expect(waits).toEqual([])
+    expect(apple.got).toHaveLength(1)
+  })
+})
+
+describe('what a notification carries to the app', () => {
+  it('is the alert, the category and the thread, and nothing of the work without details', () => {
+    expect(apnsPayloadOf(NOTICE)).toEqual({
+      aps: {
+        alert: { title: 'Tade', body: 'Work wants your answer' },
+        sound: 'default',
+        'thread-id': 'tade',
+        category: 'approval',
+      },
+    })
+  })
+
+  it('carries the work’s address and revision only where the notice names it', () => {
+    const named: Notice = { ...NOTICE, opens: '/t/shop/refunds', rev: 'p0.a1.q0' }
+    expect(apnsPayloadOf(named).tade).toEqual({ opens: '/t/shop/refunds', rev: 'p0.a1.q0' })
+  })
+
+  it('is one sender per service, registered by name (R1)', () => {
+    expect(Object.keys(DEVICE_PUSHERS)).toEqual(['apns'])
+  })
+})

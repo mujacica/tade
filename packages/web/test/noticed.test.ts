@@ -147,9 +147,11 @@ describe('what a notification is allowed to say', () => {
     expect(decided.notice.title).toBe(NOTICE_TITLE)
     expect(decided.notice.tag).toBe(NOTICE_TAG)
     expect(decided.notice.body).toBe('Work wants your answer')
-    // Three fields and no more: a `url` or a `data` would be a project and a
-    // task in something a push service keeps and a lock screen draws.
-    expect(Object.keys(decided.notice).sort()).toEqual(['body', 'tag', 'title'])
+    // Four fields and no more: a `url` or a `data` would be a project and a
+    // task in something a push service keeps and a lock screen draws. The
+    // category is an Inbox kind, Tade's own word.
+    expect(Object.keys(decided.notice).sort()).toEqual(['body', 'category', 'tag', 'title'])
+    expect(decided.notice.category).toBe('approval')
   })
 
   it('names the work only where details are on, and never more than the name', () => {
@@ -308,6 +310,41 @@ describe('everything that stops one being sent', () => {
     // task that is blocked across twenty beats is one.
     expect(keyOf({ task: 'a/one', project: 'a', what: 'red', title: 'x' })).toBe('a/one\nred')
     expect(keyOf({ task: 'a/one', project: 'a', what: 'stuck', title: 'x' })).not.toBe('a/one\nred')
+  })
+})
+
+describe('what an action from a notification needs', () => {
+  it('names the Inbox kind of the worst change, whatever the details setting', () => {
+    const cases: [Partial<TaskNow>, string][] = [
+      [{ waiting: true }, 'approval'],
+      [{ state: 'blocked' }, 'blocked'],
+      [{ queue: 'held' }, 'held'],
+      [{ state: 'failed' }, 'stuck'],
+      [{ finished: true }, 'done'],
+    ]
+    for (const [now, category] of cases) {
+      const decided = noticeFor(changesBetween(before(task()), [task(now)]), noticing())
+      expect(decided.send && decided.notice.category, category).toBe(category)
+    }
+  })
+
+  it('carries the work’s revision only beside its address, which is only with details on', () => {
+    const was = before(task({ rev: 'r1' }))
+    const changes = changesBetween(was, [task({ waiting: true, rev: 'r2' })])
+    const named = noticeFor(changes, noticing({ details: true }))
+    expect(named.send && named.notice.rev).toBe('r2')
+    const generic = noticeFor(changes, noticing())
+    expect(generic.send && generic.notice.rev).toBeUndefined()
+    // Two named things are a count, so neither revision goes.
+    const two = before(task({ id: 'a/one', rev: 'x' }), task({ id: 'a/two', rev: 'y' }))
+    const several = noticeFor(
+      changesBetween(two, [
+        task({ id: 'a/one', waiting: true, rev: 'x2' }),
+        task({ id: 'a/two', waiting: true, rev: 'y2' }),
+      ]),
+      noticing({ details: true }),
+    )
+    expect(several.send && several.notice.rev).toBeUndefined()
   })
 })
 

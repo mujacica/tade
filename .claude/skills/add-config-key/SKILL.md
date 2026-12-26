@@ -121,7 +121,7 @@ Three answers and no fourth:
   a server's `boxes` and a project's commands (`prepare`, `test_command`, anything under `projects`
   `ALLOWED_UNDER` does not name). **Nothing the orchestrator can change may switch off its own record
   of what it changed.** And a **key's value** (`credentialAt`: an account's `key`, an extension's
-  `key`/`token`/`secret`/`password`, `push_key`, `backup.password`) whatever an extension declares: the
+  `key`/`token`/`secret`/`password`, `push_key`, `apns_key`, `backup.password`) whatever an extension declares: the
   person types it into the write, and the orchestrator never asks anybody for one. Each is a
   **subtree** and not a key: a key added under one is refused on the day it is added, by somebody
   who never read this file.

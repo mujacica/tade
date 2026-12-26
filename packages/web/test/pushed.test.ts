@@ -6,6 +6,7 @@ import {
   carryPush,
   PUSHINGS,
   readForget,
+  readRegister,
   readSubscribe,
   type Subscribed,
 } from '../src/pushed.ts'
@@ -64,6 +65,10 @@ function window_(
           over.subscribe?.(call, from) ??
           Promise.resolve<Outcome>({ did: true, rev: '', said: 'will be told' })
         )
+      },
+      register: (_call, from) => {
+        calls.push({ verb: 'register', from })
+        return Promise.resolve<Outcome>({ did: true, rev: '', said: 'will be told' })
       },
       forget: (from) => {
         calls.push({ verb: 'forget', from })
@@ -182,8 +187,46 @@ describe('what a body may be', () => {
     }
   })
 
-  it('names its two entries after the methods on the interface', () => {
-    expect(Object.keys(PUSHINGS).sort()).toEqual(['forget', 'subscribe'])
+  it('names its three entries after the methods on the interface', () => {
+    expect(Object.keys(PUSHINGS).sort()).toEqual(['forget', 'register', 'subscribe'])
+  })
+})
+
+describe('a native app’s device token', () => {
+  const TOKEN_BODY = { service: 'apns', token: 'ab'.repeat(32), sandbox: false }
+
+  it('reads the service, the token and the host it is for, and says the service', () => {
+    const read = readRegister(TOKEN_BODY)
+    expect(read.ok && read.pushing.verb).toBe('register')
+    expect(read.ok && read.pushing.said).toBe('will be told through APNs')
+    const sandbox = readRegister({ ...TOKEN_BODY, sandbox: true })
+    expect(sandbox.ok && sandbox.pushing.said).toBe('will be told through APNs (sandbox)')
+  })
+
+  it('takes no device, no host and no field it did not declare, and no token that is not hex', () => {
+    for (const over of [
+      { device: '00112233445566bb' },
+      { endpoint: 'https://evil.example/x' },
+      { host: 'api.push.apple.com' },
+      { token: 'zz'.repeat(32) },
+      { token: '' },
+      { service: 'fcm' },
+      { sandbox: 'no' },
+    ]) {
+      expect(readRegister({ ...TOKEN_BODY, ...over }).ok, JSON.stringify(over)).toBe(false)
+    }
+  })
+
+  it('is carried to the window under the device that asked, and the token is never in the audit', async () => {
+    const win = window_()
+    const told = await carryPush('register', TOKEN_BODY, ctx({ pushing: win.pushing }))
+    expect(told.refusal).toBeNull()
+    expect(win.calls[0]).toMatchObject({
+      verb: 'register',
+      from: { how: 'remote', device: DEVICE },
+    })
+    expect(told.did).toMatchObject({ tool: 'register', state: 'will be told through APNs' })
+    expect(JSON.stringify(told.did)).not.toContain('abab')
   })
 })
 

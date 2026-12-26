@@ -90,6 +90,7 @@ describe('what the person opened to their own words', () => {
       'extensions.jev.key',
       'extensions.review.github_app_key',
       'surfaces.web.push_key',
+      'surfaces.web.apns_key',
       'backup.password',
     ]) {
       expect(settingReach(path, declared).reach, path).toBe('never')
@@ -482,6 +483,7 @@ describe('the shape of the rule', () => {
       'shares.comments',
       'shares.days',
       'shares.enabled',
+      'surfaces.web.apns_key',
       'surfaces.web.push_key',
     ])
     // The rest — and it is most of them — needs the person's own words.
@@ -582,6 +584,11 @@ describe('what the person’s own words reach under intake and the away view', (
       'surfaces.web.public': 'asked',
       'surfaces.web.passkey_hours': 'asked',
       'surfaces.web.push_key': 'never',
+      // The app team's key is a key's value; its three names are not.
+      'surfaces.web.apns_key': 'never',
+      'surfaces.web.apns_key_id': 'asked',
+      'surfaces.web.apns_team_id': 'asked',
+      'surfaces.web.apns_topic': 'asked',
       'surfaces.web.acting': 'asked',
       'surfaces.web.orchestrator': 'asked',
       'surfaces.web.install': 'asked',

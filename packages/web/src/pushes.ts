@@ -3,7 +3,14 @@ import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import { ENDPOINT_BOUND } from './endpoint.ts'
 
-// Which paired devices asked to be told, in `<home>/web-pushes.jsonl`:
+/** What a device token is: lowercase hex, whole bytes, 32 of them or a few more. */
+export const DEVICE_TOKEN = /^(?:[0-9a-f]{2}){32,100}$/
+
+/** The push services a native app's token may be for. One today; FCM is the next. */
+export const DEVICE_SERVICES = ['apns'] as const
+
+// Which paired devices asked to be told — a browser's subscription or a native
+// app's device token (`registered`) — in `<home>/web-pushes.jsonl`:
 // append-only, `0600`, a bad line skipped rather than thrown over.
 //
 // `devices.ts`'s file, shape and reasons, for a different kind of row — which
@@ -93,7 +100,32 @@ const ForgotLine = z.object({
   why: z.string().min(1).max(120),
 })
 
-const Line = z.discriminatedUnion('kind', [SubscribedLine, ForgotLine])
+/**
+ * A native app asking to be told: the device token its push service handed it.
+ *
+ * **The same row as a browser's subscription, for a different service** —
+ * bound to the paired device that asked, one per device (a later `registered`
+ * or `subscribed` replaces whichever came before, because a device is told one
+ * way), forgotten by the same `forgot` line and refused by the same `sendable`
+ * once the device is signed out. What differs is only where it goes: a token
+ * is not an address, so there is nothing here for `endpoint.ts` to check — the
+ * sender posts to its service's own host, never to anything the phone said.
+ *
+ * Strict, for `subscribed`'s reason: it says where this machine sends things.
+ */
+const RegisteredLine = z.strictObject({
+  kind: z.literal('registered'),
+  device: z.string().regex(/^[0-9a-f]{16}$/),
+  at: z.string(),
+  /** Which push service the token is for (`DEVICE_SERVICES`). */
+  service: z.literal('apns'),
+  /** The device token, lowercase hex: 32 bytes today, bounded for a longer one. */
+  token: z.string().regex(DEVICE_TOKEN),
+  /** A development build's token, which only Apple's sandbox host takes. */
+  sandbox: z.boolean(),
+})
+
+const Line = z.discriminatedUnion('kind', [SubscribedLine, RegisteredLine, ForgotLine])
 
 /** Tade's own words for why a subscription stopped being one: what this Tade writes. */
 export type Forgetting =
@@ -105,18 +137,35 @@ export type Forgetting =
 
 /** A line as this Tade writes it, with only its own words for a forget. */
 export type PushLine =
-  z.infer<typeof SubscribedLine> | (z.infer<typeof ForgotLine> & { why: Forgetting })
+  | z.infer<typeof SubscribedLine>
+  | z.infer<typeof RegisteredLine>
+  | (z.infer<typeof ForgotLine> & { why: Forgetting })
 
-/** One device's subscription, as the rest of the program asks about one. */
-export interface Push {
+/** What every device's row has, whichever way it is told. */
+interface PushRow {
   device: string
-  endpoint: string
-  p256dh: string
-  auth: string
   at: number
   /** Null while it is live; Tade's own word for why once it is not, perhaps a newer Tade's. */
   forgotten: string | null
 }
+
+/** A browser's subscription (Web Push). */
+export interface WebPushRow extends PushRow {
+  service: 'web'
+  endpoint: string
+  p256dh: string
+  auth: string
+}
+
+/** A native app's device token (APNs). */
+export interface TokenRow extends PushRow {
+  service: (typeof DEVICE_SERVICES)[number]
+  token: string
+  sandbox: boolean
+}
+
+/** One device's subscription, as the rest of the program asks about one. */
+export type Push = WebPushRow | TokenRow
 
 /**
  * The subscriptions, folded out of the lines, newest state last.
@@ -141,8 +190,20 @@ export function pushesIn(text: string): { pushes: Push[]; skipped: number } {
       skipped++
       continue
     }
+    if (parsed.kind === 'registered') {
+      pushes.set(parsed.device, {
+        service: parsed.service,
+        device: parsed.device,
+        token: parsed.token,
+        sandbox: parsed.sandbox,
+        at: Date.parse(parsed.at),
+        forgotten: null,
+      })
+      continue
+    }
     if (parsed.kind === 'subscribed') {
       pushes.set(parsed.device, {
+        service: 'web',
         device: parsed.device,
         endpoint: parsed.endpoint,
         p256dh: parsed.p256dh,

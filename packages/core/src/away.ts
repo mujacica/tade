@@ -423,6 +423,12 @@ export const PUSH_NEEDS_A_GESTURE_SHORT = 'each phone still has to allow them it
  * every subscription is revoked at once without asking a push service
  * anything.
  */
+/** What is true of the APNs key, said where somebody pastes one. */
+export const APNS_KEY_IS_THE_TEAMS =
+  'The .p8 signing key from the Apple developer team that builds Tade’s native app, with its key ' +
+  'id, team id and the app’s bundle id beside it. Unset, nothing is sent to the app and nothing ' +
+  'fails; a browser’s notifications go on as they do.'
+
 export const PUSH_KEY_IS_GENERATED =
   'Generated on this machine the first time a notification is sent, and nowhere else: there is ' +
   'nothing to paste here. Clearing it mints a new one, which makes every subscription a phone ' +
@@ -743,6 +749,37 @@ export const WebSurface = z
      * Empty is the default and means *not generated yet*, never an error.
      */
     push_key: z.string().default(''),
+    /**
+     * The developer team's APNs signing key — the `.p8` Apple hands out once —
+     * which is what lets this machine notify Tade's native app.
+     *
+     * A key like `push_key` (`config.yaml`, `0600`, readable back, the
+     * environment winning: `$TADE_APNS_KEY`), and **pasted, never generated**:
+     * it belongs to whoever signs the app, not to this machine. Empty is the
+     * default and means nothing is sent to a native app — and nothing fails:
+     * a browser's notifications go on as they do.
+     */
+    apns_key: z.string().default(''),
+    /** The `.p8`'s key id in the developer account: ten letters and digits. Empty for none. */
+    apns_key_id: z
+      .string()
+      .regex(/^(?:[A-Z0-9]{10})?$/, 'an APNs key id is ten letters and digits')
+      .default(''),
+    /** The developer team's id: ten letters and digits. Empty for none. */
+    apns_team_id: z
+      .string()
+      .regex(/^(?:[A-Z0-9]{10})?$/, 'an APNs team id is ten letters and digits')
+      .default(''),
+    /**
+     * The app's bundle id, which every notification names (`apns-topic`). A
+     * name and only a name, refused at the schema for anything that could
+     * end a header line. Empty for none.
+     */
+    apns_topic: z
+      .string()
+      .regex(/^(?:[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)?$/, 'an APNs topic is the app’s bundle id')
+      .max(155)
+      .default(''),
   })
   .prefault({})
 

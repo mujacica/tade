@@ -7,10 +7,14 @@ import {
 } from '@tade/core'
 import type { From, Reach } from '@tade/web'
 import {
+  type ApnsKey,
+  apnsKeyFrom,
+  apnsPusher,
   appendPush,
   type Change,
   changesBetween,
   type Device,
+  type DeviceTo,
   endpointAllowed,
   type Forgetting,
   generateVapid,
@@ -33,6 +37,7 @@ import {
   type TaskIn,
   type TaskNow,
   type TaskWas,
+  type TokenCall,
   type WebPushing,
   wasOf,
 } from '@tade/web'
@@ -100,6 +105,9 @@ const KEPT_KEYS = 200
  */
 export const TRIES = 3
 
+/** The variable the APNs key is read from first: the environment always wins (`findSecret`). */
+export const APNS_KEY_ENV = 'TADE_APNS_KEY'
+
 /** Whether a row and a subscription are the same one: the endpoint and both keys. */
 export function sameSubscription(row: PushCall, call: PushCall): boolean {
   return row.endpoint === call.endpoint && row.p256dh === call.p256dh && row.auth === call.auth
@@ -152,6 +160,8 @@ export interface Pushes {
   localHour?: () => number
   /** What sends one. The real one unless a test hands over a scripted one. */
   pusher?: (signing: Signing) => Pusher
+  /** What sends one to a native app's token. The real one unless a test hands over another. */
+  apns?: (key: ApnsKey) => Pusher<DeviceTo>
 }
 
 /** What one device's notifications have cost and come to so far. */
@@ -179,6 +189,10 @@ export class WebPush {
   private was: Map<string, TaskWas> | null = null
   private readonly standing = new Map<string, Standing>()
   private sender: Pusher | null = null
+  /** The APNs sender, and what its key was made of, so a changed key is a new sender. */
+  private apnsSender: { made: string; key: ApnsKey; sender: Pusher<DeviceTo> } | null = null
+  /** The last APNs key that would not read, so it is said once and not every beat. */
+  private apnsSaid = ''
   private sendingTo = new Set<string>()
   /**
    * Devices whose row is being written off, so two beats write one line.
@@ -247,6 +261,7 @@ export class WebPush {
       // a second ago meant it.
       unlocked: () => this.on(),
       subscribe: (call, from) => this.subscribe(call, from),
+      register: (call, from) => this.register(call, from),
       forget: (from) => this.forget(from),
     }
   }
@@ -272,13 +287,16 @@ export class WebPush {
       this.was = null
       return
     }
-    // A key is needed before anything can be sent, and generating one is a
-    // config write: started once, awaited by nobody, and the beat that follows
-    // it is the one that sends.
-    if (this.signingNow() === null) {
-      this.mint()
-      return
-    }
+    // A key is needed before a browser can be sent anything, and generating
+    // one is a config write: started once, awaited by nobody, and the beat
+    // that follows it is the one that sends. A native app's token needs the
+    // team's APNs key instead, which is pasted rather than minted — and with
+    // none, those rows are passed over and nothing fails.
+    const signed = this.signingNow() !== null
+    if (!signed && live.pushes.some((one) => one.service === 'web')) this.mint()
+    const apns = live.pushes.some((one) => one.service !== 'web') && this.apnsNow() !== null
+    const reachable = live.pushes.filter((one) => (one.service === 'web' ? signed : apns))
+    if (reachable.length === 0) return
     const tasks = this.deps.tasks()
     const before = this.was
     this.was = new Map(tasks.map((task) => [task.id, wasOf(task)]))
@@ -286,7 +304,7 @@ export class WebPush {
     if (before === null) return
     const changes = changesBetween(before, tasks)
     if (changes.length === 0) return
-    for (const push of live.pushes) void this.tellOne(push, changes)
+    for (const push of reachable) void this.tellOne(push, changes)
   }
 
   /**
@@ -341,15 +359,20 @@ export class WebPush {
     keys: readonly string[],
     standing: Standing,
   ): Promise<void> {
-    const to: PushTo = {
-      endpoint: push.endpoint,
-      p256dh: push.p256dh,
-      auth: push.auth,
-      opens: this.deps.opens?.(push.device) ?? null,
-    }
     let answer: Awaited<ReturnType<Pusher['send']>>
     try {
-      answer = await this.senderNow().send(to, notice)
+      if (push.service === 'web') {
+        const to: PushTo = {
+          endpoint: push.endpoint,
+          p256dh: push.p256dh,
+          auth: push.auth,
+          opens: this.deps.opens?.(push.device) ?? null,
+        }
+        answer = await this.senderNow().send(to, notice)
+      } else {
+        const to: DeviceTo = { service: push.service, token: push.token, sandbox: push.sandbox }
+        answer = await this.apnsSenderNow().send(to, notice)
+      }
     } catch (error) {
       // A sender that threw is a failure like any other and never a reason a
       // beat throws: the window draws on this thread.
@@ -422,7 +445,7 @@ export class WebPush {
     // the phone is alive, so a device left alone after `TRIES` failures is
     // tried again; what it was already told stays told.
     const held = this.pushes.find((one) => one.device === device && one.forgotten === null)
-    if (held !== undefined && sameSubscription(held, call)) {
+    if (held !== undefined && held.service === 'web' && sameSubscription(held, call)) {
       const standing = this.standing.get(device)
       if (standing !== undefined) standing.failures = 0
       return { did: false, rev: '', said: `is told through ${checked.host}, as it was` }
@@ -440,6 +463,40 @@ export class WebPush {
     // phone that asked again is a phone whose endpoint may well be new.
     this.standing.delete(device)
     return { did: true, rev: '', said: `will be told through ${checked.host}` }
+  }
+
+  /**
+   * A native app's device token, written under the device that asked — the
+   * same row, binding and lifetime as a browser's subscription, and the one
+   * that replaces it: a device is told one way.
+   */
+  private async register(call: TokenCall, from: From): Promise<Outcome> {
+    const device = deviceOf(from)
+    if (!this.paired(device)) throw new NotThere('that device is no longer paired')
+    const said = `APNs${call.sandbox ? ' (sandbox)' : ''}`
+    const held = this.pushes.find((one) => one.device === device && one.forgotten === null)
+    // The app sends its token every launch: the same one again is a visit.
+    if (
+      held !== undefined &&
+      held.service === call.service &&
+      held.token === call.token &&
+      held.sandbox === call.sandbox
+    ) {
+      const standing = this.standing.get(device)
+      if (standing !== undefined) standing.failures = 0
+      return { did: false, rev: '', said: `is told through ${said}, as it was` }
+    }
+    await appendPush(this.deps.home(), {
+      kind: 'registered',
+      device,
+      at: new Date(this.deps.now()).toISOString(),
+      service: call.service,
+      token: call.token,
+      sandbox: call.sandbox,
+    })
+    await this.reread()
+    this.standing.delete(device)
+    return { did: true, rev: '', said: `will be told through ${said}` }
   }
 
   /** This device's own subscription, forgotten. There is no other it could name. */
@@ -602,6 +659,64 @@ export class WebPush {
     return this.sender
   }
 
+  /**
+   * The team's APNs key, out of the environment first and the config under
+   * it, or null where any of its four parts is unset — which is the ordinary
+   * case and is silence. A key that is set and will not read is said once,
+   * in Tade's words: `apnsKeyFrom`'s sentences never quote the key.
+   */
+  private apnsNow(): ApnsKey | null {
+    const web = this.deps.config().surfaces.web
+    const found = findSecret({
+      settings: web as unknown as Record<string, unknown>,
+      key: 'apns_key',
+      env: process.env,
+      variables: [APNS_KEY_ENV],
+    })
+    if (
+      found === null ||
+      web.apns_key_id === '' ||
+      web.apns_team_id === '' ||
+      web.apns_topic === ''
+    ) {
+      this.apnsSender = null
+      return null
+    }
+    const made = [found.value, web.apns_key_id, web.apns_team_id, web.apns_topic].join('\n')
+    if (this.apnsSender?.made === made) return this.apnsSender.key
+    try {
+      const key = apnsKeyFrom({
+        keyId: web.apns_key_id,
+        teamId: web.apns_team_id,
+        topic: web.apns_topic,
+        p8: found.value,
+      })
+      // The sender holds the key and its token, so a changed key is a new sender.
+      const sender = (this.deps.apns ?? ((one) => apnsPusher({ key: one })))(key)
+      this.apnsSender = { made, key, sender }
+      return key
+    } catch (error) {
+      this.apnsSender = null
+      if (this.apnsSaid !== made) {
+        this.apnsSaid = made
+        this.deps.tell({
+          type: 'warning',
+          detail: {
+            message: `the APNs key in ${found.from} cannot be used: ${error instanceof Error ? error.message : 'it does not read'}`,
+          },
+        })
+      }
+      return null
+    }
+  }
+
+  private apnsSenderNow(): Pusher<DeviceTo> {
+    if (this.apnsNow() === null || this.apnsSender === null) {
+      throw new Error('there is no APNs key')
+    }
+    return this.apnsSender.sender
+  }
+
   private standingOf(device: string): Standing {
     const held = this.standing.get(device)
     if (held !== undefined) return held
@@ -665,7 +780,7 @@ export function pushFor(
     state: { lastKeyAt: number | null }
     now: () => number
   },
-  deps: Pick<Pushes, 'writeKey' | 'pusher'>,
+  deps: Pick<Pushes, 'writeKey' | 'pusher' | 'apns'>,
   away: Pushed,
 ): WebPush {
   const config = (): Config => wire.opts.config
@@ -693,6 +808,7 @@ export function pushFor(
     lastInputAt: () => wire.state.lastKeyAt,
     writeKey: deps.writeKey,
     ...(deps.pusher ? { pusher: deps.pusher } : {}),
+    ...(deps.apns ? { apns: deps.apns } : {}),
     tell: away.tell,
     now: () => wire.now(),
   })

@@ -1,7 +1,9 @@
 import { type AttentionSettings, inQuietHours, type TaskState } from '@tade/core'
 import { addressPath } from '@tade/core/addresses'
+import type { WaitingKind } from '@tade/core/pure'
+import { taskRev } from './acting.ts'
 import { hostOf } from './guard.ts'
-import type { TaskIn } from './input.ts'
+import { factsOf, type TaskIn } from './input.ts'
 import { loopbackHost } from './surface.ts'
 
 // What is worth waking a phone for, what it is allowed to say, and everything
@@ -88,6 +90,12 @@ export interface TaskNow {
   queue: string
   /** What the work is called, for a detailed payload only. May be empty. */
   title: string
+  /**
+   * The task's own revision (`taskRev`): what a verb's `was` is checked
+   * against, so an act from a notification is refused once the work moved.
+   * Only ever sent with `push_details` on, beside the name. Absent is none.
+   */
+  rev?: string
 }
 
 /** One task's facts as the last beat saw them. What a transition is *from*. */
@@ -117,6 +125,7 @@ export function noticeable(task: TaskIn): TaskNow {
     finished: task.finished,
     queue: task.queue,
     title: task.title,
+    rev: task.rev ?? taskRev(factsOf(task)),
   }
 }
 
@@ -138,6 +147,8 @@ export interface Change {
   what: Happening
   /** What the work is called, or empty. Only ever used with `push_details` on. */
   title: string
+  /** The task's revision, where known. Only ever used with `push_details` on. */
+  rev?: string
 }
 
 /**
@@ -165,7 +176,13 @@ export function changesBetween(
     if (before === undefined) continue
     const what = happened(before, task)
     if (what === null) continue
-    out.push({ task: task.id, project: task.project, what, title: task.title })
+    out.push({
+      task: task.id,
+      project: task.project,
+      what,
+      title: task.title,
+      ...(task.rev === undefined ? {} : { rev: task.rev }),
+    })
   }
   return out
 }
@@ -257,11 +274,40 @@ export interface Notice {
    * of work the body names. Absent wherever the body names none.
    */
   opens?: string
+  /**
+   * The Inbox kind it is about (`NOTICE_CATEGORIES`), which a native app maps
+   * to the actions a notification offers. Tade's own word, like the body's,
+   * so it goes whatever `push_details` says. Absent from what a browser is
+   * sent, which has no use for it.
+   */
+  category?: NoticeCategory
+  /**
+   * The named work's revision (`TaskNow.rev`): what an action from the
+   * notification echoes as `was`. Only beside `opens`, which is only with
+   * `push_details` on — a revision with no task is nothing to act on.
+   */
+  rev?: string
 }
 
 /** The one tag, and the one title. Tade's own words, and not configurable. */
 export const NOTICE_TAG = 'tade'
 export const NOTICE_TITLE = 'Tade'
+
+/** What a notification is about, as an Inbox kind — or `done`, which waits on nobody. */
+export type NoticeCategory = WaitingKind | 'done'
+
+/**
+ * Each transition as the Inbox kind it shows up as (`waitingItems`): an
+ * approval waiting, a task blocked on you, held work, a task that failed, and
+ * finished work, which has no Inbox kind because nothing waits.
+ */
+export const NOTICE_CATEGORIES: Readonly<Record<Happening, NoticeCategory>> = {
+  wants: 'approval',
+  stuck: 'blocked',
+  held: 'held',
+  red: 'stuck',
+  done: 'done',
+}
 
 /**
  * Whether these changes are worth one notification, and what it says.
@@ -295,13 +341,16 @@ export function noticeFor(changes: readonly Change[], noticing: Noticing): Notic
   const fresh = changes.filter((change) => !noticing.already.has(keyOf(change)))
   if (fresh.length === 0) return { send: false, why: 'already sent' }
   const named = namedIn(fresh, noticing.details)
+  const worst = HAPPENINGS.find((what) => fresh.some((change) => change.what === what)) ?? 'done'
   return {
     send: true,
     notice: {
       title: NOTICE_TITLE,
       body: bodyOf(fresh, noticing.details),
       tag: NOTICE_TAG,
+      category: NOTICE_CATEGORIES[worst],
       ...(named === null ? {} : { opens: addressPath({ kind: 'task', task: named.task }) }),
+      ...(named?.rev === undefined ? {} : { rev: named.rev }),
     },
     keys: fresh.map(keyOf),
   }

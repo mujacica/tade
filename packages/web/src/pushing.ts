@@ -68,8 +68,24 @@ export interface PushCall {
 }
 
 /**
- * Subscribing and forgetting: the two methods, and the whole of what a paired
- * device may ever do about notifications.
+ * What a native app asks for when it registers: the token its push service
+ * handed it (`DEVICE_SERVICES`), and whether it is a development build's.
+ *
+ * **Not an address**, which is what makes it smaller than `PushCall`: the
+ * sender posts to its service's own host, so nothing a phone says here decides
+ * what this machine connects to.
+ */
+export interface TokenCall {
+  service: 'apns'
+  /** The device token, lowercase hex. */
+  token: string
+  /** A development build's token, which only Apple's sandbox host takes. */
+  sandbox: boolean
+}
+
+/**
+ * Subscribing, registering and forgetting: the three methods, and the whole of
+ * what a paired device may ever do about notifications.
  */
 export interface WebPushing {
   /**
@@ -85,6 +101,8 @@ export interface WebPushing {
   unlocked(): boolean
   /** Remember where to reach this device. Replaces whatever it said before. */
   subscribe(call: PushCall, from: From): Promise<Outcome>
+  /** The same for a native app's device token. Replaces a subscription too: one way per device. */
+  register(call: TokenCall, from: From): Promise<Outcome>
   /** Forget it. The device's own, and never another's: there is no id to pass. */
   forget(from: From): Promise<Outcome>
 }
