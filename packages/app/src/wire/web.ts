@@ -24,6 +24,7 @@ import {
   answeredBefore,
   apiKeysOut,
   BUDGET,
+  CONFIRM_MS,
   type Confirmed,
   type ConnectWhere,
   chatBefore,
@@ -98,6 +99,7 @@ import { scheduleViews } from '../queue.ts'
 import type { PlaceOffer, ServerSource } from '../servers.ts'
 import { apiKeyRows } from '../spend.ts'
 import { shortModel } from '../view/text.ts'
+import { AwayLink, type LinkAsking } from './away-link.ts'
 import { type Actions, notify, type Subject, type Submits, type Wiring, why } from './context.ts'
 import { hooksFor } from './doorbell.ts'
 import { evaluationsAnswer } from './evaluations.ts'
@@ -246,6 +248,15 @@ export class Away implements Subject {
     answer: (said: Confirmed) => void
   } | null = null
   private problem: string | null = null
+  /**
+   * `tade/1` at this machine's Away (`away-link.ts`), while the listener is
+   * up: the protocol's own server, and the codes it is waiting on the person
+   * for. Null with the listener down, and on a Tade Server's held Tade, whose
+   * server speaks the protocol at its own address.
+   */
+  private link: AwayLink | null = null
+  /** A device asking for a `tade/1` code, waiting on the person here: one at a time, as pairing. */
+  private linking: LinkAsking | null = null
   /**
    * When the machine came up, or null where it could not be read.
    *
@@ -668,6 +679,9 @@ export class Away implements Subject {
     this.wanted = builtFrom(surface)
     if (!surface.enabled || this.server !== null) return
     this.problem = null
+    // `tade/1` at this listener: opened before it is built, so the first
+    // request finds it, and over the devices already linked here.
+    this.link = await this.openLink()
     const server = this.build(surface, {})
     this.server = server
     const bound = await server.listen()
@@ -712,6 +726,8 @@ export class Away implements Subject {
         : {}),
       readingFor: (reach) => this.readingFor(reach),
       confirm: (ask) => this.confirm(ask),
+      // `tade/1`, only at this machine's own listener (`openLink`), never behind a server's.
+      ...(this.link === null || extra.linked !== undefined ? {} : { link: this.link.web() }),
       ...halvesFor(surface, {
         notifications: () => ({ half: this.push.half(), key: () => this.push.key() }),
         tade: this.wire.opts.client,
@@ -898,6 +914,13 @@ export class Away implements Subject {
     this.tickets.clear()
     this.asking?.answer({ let: false, why: 'nobody answered' })
     this.asking = null
+    const link = this.link
+    this.link = null
+    this.linking = null
+    if (link !== null) {
+      for (const id of link.devices().map((one) => one.id)) this.forget(id)
+      await link.close()
+    }
     if (this.partsDue !== null) clearTimeout(this.partsDue)
     this.partsDue = null
     this.parts.clear()
@@ -971,7 +994,13 @@ export class Away implements Subject {
     // And the public listener's certificate and version, on clocks of their own.
     this.health.beat()
     this.publicAgain(now)
-    if (this.asking !== null || this.streams.listening().length !== this.readers) this.wire.draw()
+    this.lapseLinking(now)
+    if (
+      this.asking !== null ||
+      this.linking !== null ||
+      this.streams.listening().length !== this.readers
+    )
+      this.wire.draw()
   }
 
   /**
@@ -1116,13 +1145,22 @@ export class Away implements Subject {
 
   /** The devices somebody may act on: none while the list cannot be read. */
   private trusted(): readonly Device[] {
-    return this.unread === null ? [...this.devices, ...this.linkedNow()] : []
+    return this.unread === null ? [...this.devices, ...this.linkedNow(), ...this.tadeOne()] : []
   }
 
   /** The same for a request, which is told why instead. */
   private mustKnow(): readonly Device[] {
     if (this.unread !== null) throw this.unread
-    return [...this.devices, ...this.linkedNow()]
+    return [...this.devices, ...this.linkedNow(), ...this.tadeOne()]
+  }
+
+  /**
+   * The devices linked over `tade/1` here (`away-link.ts`): devices of this
+   * view's for as long as they are linked — their words arm as a paired
+   * phone's, the panel lists them, and revoking one ends its sockets.
+   */
+  private tadeOne(): readonly Device[] {
+    return this.link?.devices() ?? []
   }
 
   /**
@@ -1163,7 +1201,7 @@ export class Away implements Subject {
    * a yes to a card the window did not draw, which is refused with why (`unseen`).
    */
   async keyed(allow: boolean, unseen: string | null = null): Promise<void> {
-    if (this.asking === null) {
+    if (this.asking === null && this.linking === null) {
       if (unseen === null) await this.deps.decided(allow)
       else {
         notify(this.wire, unseen)
@@ -1183,6 +1221,7 @@ export class Away implements Subject {
    * agent behind it is not answered and the panel says why.
    */
   async decide(allow: boolean): Promise<void> {
+    if (this.asking === null && this.linking !== null) return this.decideLink(allow)
     const asking = this.asking
     if (asking === null) {
       const shown = this.wire.state.panel
@@ -1284,12 +1323,16 @@ export class Away implements Subject {
       if (control === AWAY_CONTROLS.code) this.mint()
       else if (control === AWAY_CONTROLS.allow) await this.decide(true)
       else if (control === AWAY_CONTROLS.deny) await this.decide(false)
-      else if (control === AWAY_CONTROLS.all) await revokeEvery(this.sessions(), this.tickets)
-      else if (isLocalLink(control)) {
+      else if (control === AWAY_CONTROLS.all) {
+        for (const one of this.tadeOne()) await this.revokeLinked(one.id)
+        await revokeEvery(this.sessions(), this.tickets)
+      } else if (isLocalLink(control)) {
         await carryLocalLink(this.wire, control, localOf(this.panelFacts())?.url, this.deps)
       } else if (isLink(control)) await carryLink(this.wire, control, this.tickets, this.deps)
       else if (control.startsWith(AWAY_CONTROLS.revoke)) {
-        await revokeOne(this.sessions(), control.slice(AWAY_CONTROLS.revoke.length))
+        const id = control.slice(AWAY_CONTROLS.revoke.length)
+        if (this.tadeOne().some((one) => one.id === id)) await this.revokeLinked(id)
+        else await revokeOne(this.sessions(), id)
       }
     } catch (err) {
       // Said on the panel where the button was pressed, and never swallowed:
@@ -1310,7 +1353,7 @@ export class Away implements Subject {
       // a stream of theirs ends when its session does, never for not being in this file.
       read: async () => {
         const read = (await this.readList())?.devices ?? null
-        return read === null ? null : [...read, ...this.linkedNow()]
+        return read === null ? null : [...read, ...this.linkedNow(), ...this.tadeOne()]
       },
       unread: () => this.unread !== null,
       endStreams: () => this.streams.endQuietly(),
@@ -1377,9 +1420,9 @@ export class Away implements Subject {
       tailnet: this.tailnet,
       health: this.health.lines(),
       ticket,
-      asking: this.asking,
-      devices: this.devices,
-      live: new Set(this.streams.listening()),
+      asking: this.asking ?? this.linkingAsk(),
+      devices: [...this.devices, ...this.tadeOne()],
+      live: new Set([...this.streams.listening(), ...(this.link?.connected() ?? [])]),
       streams: this.streams.count,
       problem: this.unread?.message ?? this.problem,
       now,
@@ -1402,6 +1445,116 @@ export class Away implements Subject {
       this.deps.news(`a device wants to pair: ${ask.label || 'unnamed'} from ${ask.from}`)
       this.wire.draw()
     })
+  }
+
+  /**
+   * `tade/1` at this machine's listener (`away-link.ts`), over this window's
+   * journal, Away's own carries and its projection. Null on a Tade Server's
+   * held Tade, whose server speaks the protocol at its own address, and where
+   * the devices linked here could not be read — said, and no listener is
+   * refused for it: Away serves its pages as before.
+   */
+  private async openLink(): Promise<AwayLink | null> {
+    if (this.wire.opts.client.scope !== null) return null
+    const client = this.wire.opts.client
+    try {
+      return await AwayLink.open({
+        home: this.wire.opts.home,
+        epoch: () => client.machine.epoch.id,
+        journal: {
+          read: (filter) => client.events(filter),
+          subscribe: (fn, filter) => client.subscribe(fn, filter),
+        },
+        server: () => this.server,
+        own: () => this.own(),
+        asked: (code, ask) => this.askLink(code, ask),
+        noted: (what) => {
+          if (what.type === 'refused') return
+          void this.log({
+            type: what.type === 'linked' ? 'web_paired' : 'web_revoked',
+            detail: {
+              device: what.device ?? '',
+              ...(what.type === 'linked' ? { code: 'tade/1' } : { why: what.why ?? 'revoked' }),
+            },
+          })
+        },
+        clock: () => this.wire.now(),
+      })
+    } catch (err) {
+      this.deps.news(
+        `tade/1 is off on this machine's Away: its devices could not be read — ${String(err)}`,
+      )
+      return null
+    }
+  }
+
+  /**
+   * A device asking for a `tade/1` code: the person at this machine is asked,
+   * on the same card a pairing asks on, and it lapses as a pairing does. One
+   * at a time: a second while one waits is refused, and asks again.
+   */
+  private askLink(
+    code: string,
+    ask: { label: string; kind: string; from: string; host: string },
+  ): void {
+    const link = this.link
+    if (link === null) return
+    if (this.asking !== null || this.linking !== null) {
+      void link.approve(code, false).catch((err: unknown) => this.wire.note(err))
+      return
+    }
+    const pending = link.pending(code)
+    this.linking = {
+      code,
+      label: ask.label,
+      kind: ask.kind,
+      from: ask.from,
+      host: ask.host,
+      fingerprint: pending?.fingerprint ?? '',
+      at: this.wire.now(),
+    }
+    this.wire.put({ ...this.wire.state, panel: awayPanel() })
+    this.deps.news(`a device wants to link over tade/1: ${ask.label || 'unnamed'} from ${ask.from}`)
+    this.wire.draw()
+  }
+
+  /** The waiting `tade/1` code, as the panel's asking card draws one. */
+  private linkingAsk(): { ask: PairingAsk; at: number; answer: (said: Confirmed) => void } | null {
+    const linking = this.linking
+    if (linking === null) return null
+    return {
+      ask: { label: linking.label, from: linking.from, host: linking.host },
+      at: linking.at,
+      answer: () => {},
+    }
+  }
+
+  /** The person's yes or no for the waiting `tade/1` code. */
+  private async decideLink(allow: boolean): Promise<void> {
+    const linking = this.linking
+    const link = this.link
+    this.linking = null
+    if (linking === null || link === null) return
+    try {
+      await link.approve(linking.code, allow)
+    } catch (err) {
+      this.problem = err instanceof Error ? err.message : String(err)
+    }
+    this.wire.draw()
+  }
+
+  /** A code nobody answered in a pairing's minute: refused, as a pairing nobody answered is. */
+  private lapseLinking(now: number): void {
+    const linking = this.linking
+    if (linking === null || now - linking.at < CONFIRM_MS) return
+    this.linking = null
+    void this.link?.approve(linking.code, false).catch((err: unknown) => this.wire.note(err))
+  }
+
+  /** One `tade/1` device revoked at the machine: told, its sockets ended, nothing of it kept. */
+  private async revokeLinked(id: string): Promise<void> {
+    await this.link?.revoke(id)
+    this.forget(id)
   }
 
   /**

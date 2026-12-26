@@ -242,6 +242,9 @@ importers:
       '@tade/journal-index-core':
         specifier: workspace:*
         version: link:../journal-index/core
+      '@tade/protocol':
+        specifier: workspace:*
+        version: link:../protocol
       '@tade/status':
         specifier: workspace:*
         version: link:../status

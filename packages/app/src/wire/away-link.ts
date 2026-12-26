@@ -1,0 +1,600 @@
+import { appendFile, open, readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import type { EventFilter, TadeEvent } from '@tade/core'
+import { type Item, MAX_FRAME, type StreamOf } from '@tade/protocol/frames'
+import { fitGlance, type Glance } from '@tade/protocol/glance'
+import {
+  type Asker,
+  type BackendCapabilities,
+  type Device,
+  type DeviceLine,
+  type DoorAt,
+  type Following,
+  type LinkBackend,
+  LinkServer,
+} from '@tade/protocol/serve'
+import {
+  type Device as AwayDevice,
+  isRelayed,
+  type LinkAt,
+  type LinkCarried,
+  pairKeyOf,
+  peerOf,
+  type Snapshot,
+  thisMachine,
+  type WebLink,
+  type WebServer,
+  Window,
+} from '@tade/web'
+import { glanceOf } from './away-glance.ts'
+
+// The laptop's Away speaking `tade/1` (`@tade/protocol`), so Tade Mobile has
+// one protocol whichever machine it talks to (decided 26 Dec). **The protocol's
+// own server answers it** — `LinkServer`, embedded behind Away's listener, not
+// a second implementation — over a backend that is this machine: its journal
+// for the streams, Away's own carries for every act and every message
+// (`WebServer.linkAct`, `linkAsk`: the same table, re-checks, receipts and
+// journal lines a page's press gets), and Away's own projection for a glance.
+//
+// **The door is `@tade/web`'s** (`link-door.ts`): Away's listener holds every
+// request to the `Host`, the origin and the trusted-origin rule before it is
+// handed here, and says which door it came in at. What is here decides the
+// rest the way the protocol does everywhere — a device key, a signed nonce, a
+// session — and the two things that are this machine's own:
+//
+// - **Linking asks the person at this machine** (`asked` → the AWAY panel's
+//   Approve, `claim`), as pairing does, and a code nobody answers lapses. A
+//   device is enrolled as the person's own (`u_1`, one person per laptop).
+// - **A session is bound to its door** (`DoorAt.bound`): on this machine's own
+//   (`here`) nothing more is asked, as the guard says of every route; anywhere
+//   else it lasts only while the device's login does (`loginUntil`), and a
+//   device with no login there mints none (guard layer 8). Which login stands
+//   in for a passkey — a Face ID–locked device key — is the next task's
+//   (`tade/enclave-key-sessions`); until it lands, a `tade/1` device is this
+//   machine's door's alone, and says so when refused elsewhere.
+//
+// **A `tade/1` device is a device of Away's** while it is linked
+// (`awayDevice`): the window's device list has it, so its words arm as a paired
+// phone's do and the AWAY panel lists and revokes it, and revoking it there
+// ends its sockets (`revoke`).
+//
+// What it does not offer, it says in words (R3): terminals (a lane is drawn on
+// a page here, `shells`), nodes and places (a laptop is not a hub), a project's
+// standing and checkout (`look`, `peek`), and the turn's stop (`interrupt`),
+// which a page does by `stop` and this does not yet carry.
+
+/** The person a laptop's devices are enrolled as: a laptop has one. */
+export const LAPTOP_USER = 'u_1'
+
+/** Where a laptop keeps what was told about its `tade/1` devices, under its home. */
+export const LINK_DEVICES_FILE = 'link-devices.jsonl'
+
+/** How many code asks one address may make in a window, as pairing allows (`PAIR_TRIES`). */
+const ASKS = 5
+const ASKS_MS = 10 * 60_000
+
+/** What a laptop's Away offers over `tade/1`, and why not where it does not. */
+export const LAPTOP_CAPABILITIES: BackendCapabilities = {
+  says: true,
+  acts: true,
+  terminal: false,
+  glances: true,
+  why: {
+    terminal: 'a laptop’s lanes are typed into on its Away page, not over tade/1',
+    looks: 'this machine says where its projects stand on its Away page',
+    peeks: 'this machine says what a checkout holds on its Away page',
+    turns: 'stopping a turn from away is the Away page’s, not tade/1’s, on a laptop',
+  },
+}
+
+/** What the backend reads of this machine's journal: the window's own store. */
+export interface JournalDoor {
+  read(filter: EventFilter): Promise<TadeEvent[]>
+  subscribe(fn: (event: TadeEvent) => void, filter: EventFilter): () => void
+}
+
+export interface AwayLinkDeps {
+  home: string
+  /** The journal's epoch: this machine's, which a fold or a restore begins again (`machine-file.ts`). */
+  epoch: () => string
+  journal: JournalDoor
+  /** Away's server, while it listens: what every act and message is carried by. */
+  server: () => WebServer | null
+  /** This machine's projection as Away holds it, for a glance; null before the window has looked. */
+  own: () => Snapshot | null
+  /**
+   * A device asked for a code: the person at this machine is asked, and the
+   * answer comes back through `approve`. Its label is the device's own words.
+   */
+  asked: (code: string, ask: { label: string; kind: string; from: string; host: string }) => void
+  /** Something worth a line in the journal: linked, revoked, refused. */
+  noted?: (what: {
+    type: 'linked' | 'revoked' | 'refused'
+    device: string | null
+    why?: string
+  }) => void
+  clock?: () => number
+}
+
+/**
+ * The backend: this machine, as `tade/1` reads it.
+ *
+ * Every read is the journal's; every change is Away's own carry; nothing here
+ * keeps a tally or a second record of what a device did.
+ */
+export class AwayBackend implements LinkBackend {
+  readonly name = 'laptop'
+  readonly capabilities = LAPTOP_CAPABILITIES
+  private readonly deps: AwayLinkDeps
+  readonly noted?: LinkBackend['noted']
+
+  constructor(deps: AwayLinkDeps) {
+    this.deps = deps
+    if (deps.noted) this.noted = deps.noted
+  }
+
+  epoch(): string {
+    return this.deps.epoch()
+  }
+
+  async devices(): Promise<DeviceLine[]> {
+    const text = await readFile(join(this.deps.home, LINK_DEVICES_FILE), 'utf8').catch(
+      (cause: NodeJS.ErrnoException) => {
+        if (cause.code === 'ENOENT') return ''
+        throw cause
+      },
+    )
+    const lines: DeviceLine[] = []
+    const all = text.split('\n')
+    for (const [at, one] of all.entries()) {
+      if (one.trim() === '') continue
+      const line = parsed(one)
+      if (!('torn' in line)) lines.push(line)
+      // A torn last line after a crash: the device it began is not linked, and
+      // polls again. Anywhere else a line that will not read is said.
+      else if (at < all.length - 1)
+        this.noted?.({
+          type: 'refused',
+          device: null,
+          why: `line ${at + 1} of ${LINK_DEVICES_FILE} could not be read: ${line.torn}`,
+        })
+    }
+    return lines
+  }
+
+  /** Told before anybody is answered: on the disk, `0600`, synced. */
+  async tellDevice(line: DeviceLine): Promise<void> {
+    const path = join(this.deps.home, LINK_DEVICES_FILE)
+    await appendFile(path, `${JSON.stringify(line)}\n`, { mode: 0o600 })
+    const handle = await open(path, 'r')
+    try {
+      await handle.datasync()
+    } finally {
+      await handle.close()
+    }
+  }
+
+  follow(
+    asker: Asker,
+    stream: StreamOf,
+    after: number,
+    deliver: (item: Item) => void,
+    caught: (seq: number) => void,
+  ): Following | string {
+    const reading = laptopReading(stream, asker.user)
+    if (typeof reading === 'string') return reading
+    return followJournal(this.deps.journal, {
+      after,
+      where: reading.where,
+      keep: reading.keep,
+      deliver: (event) => deliver(laptopItem(event)),
+      caught,
+      failed: (cause) =>
+        this.noted?.({
+          type: 'refused',
+          device: asker.device,
+          why: `the journal could not be read: ${String(cause).slice(0, 160)}`,
+        }),
+    })
+  }
+
+  async say(
+    asker: Asker,
+    conversation: string,
+    text: string,
+    key: string,
+  ): Promise<{ seq: number; again: boolean } | string> {
+    if (conversation !== `orchestrator:${asker.user}`) {
+      return conversation.startsWith('orchestrator:')
+        ? 'a conversation with somebody else’s orchestrator is theirs alone'
+        : 'on a laptop, an agent is told something by `steer`, and a thread is the server’s'
+    }
+    const server = this.deps.server()
+    const door = doorOf(asker)
+    if (server === null || door === null) return 'this machine’s Away is not listening'
+    // The line the words are written down as (`theirSaid`), heard as it is
+    // written: a device's stream of the conversation carries that line, so
+    // `said` must name it. Listened for before the words go, so it cannot be missed.
+    const heard = this.hearSaid(text)
+    try {
+      const carried = await server.linkAsk(awayDevice(asker), { text, key }, door)
+      if (carried.refused !== null) return carried.refused
+      if (carried.outcome?.did !== true) return carried.outcome?.said ?? 'not said'
+      // Said before: the line the first time wrote, which is the newest with these words.
+      const seq = carried.again ? await this.saidBefore(text) : await heard.line
+      return seq === null
+        ? 'said, though nothing here wrote it down'
+        : { seq, again: carried.again }
+    } finally {
+      heard.stop()
+    }
+  }
+
+  async glance(_asker: Asker): Promise<Glance | string> {
+    const said = glanceOf(this.deps.own())
+    return typeof said === 'string' ? said : fitGlance(said, MAX_FRAME - 1024)
+  }
+
+  async act(asker: Asker, verb: string, body: unknown): Promise<LinkCarried> {
+    const server = this.deps.server()
+    const door = doorOf(asker)
+    if (server === null || door === null) {
+      return { outcome: null, again: false, refused: 'this machine’s Away is not listening' }
+    }
+    return server.linkAct(awayDevice(asker), verb, body, door)
+  }
+
+  async terminal(): Promise<string> {
+    return LAPTOP_CAPABILITIES.why.terminal ?? 'no terminals here'
+  }
+
+  /**
+   * The next `said` line with these words, as the journal writes it, or null
+   * where none is written within `SAID_MS` — a turn that wrote nothing is
+   * said, never waited on for ever.
+   */
+  private hearSaid(text: string): { line: Promise<number | null>; stop: () => void } {
+    let stop = () => {}
+    const line = new Promise<number | null>((resolve) => {
+      const timer = setTimeout(() => resolve(null), SAID_MS)
+      const unsubscribe = this.deps.journal.subscribe(
+        (event) => {
+          if (event.detail.text !== text) return
+          clearTimeout(timer)
+          resolve(event.seq)
+        },
+        { types: ['said'] },
+      )
+      stop = () => {
+        clearTimeout(timer)
+        unsubscribe()
+        resolve(null)
+      }
+    })
+    return { line, stop: () => stop() }
+  }
+
+  /** The newest `said` line with these words: what a key said again names. */
+  private async saidBefore(text: string): Promise<number | null> {
+    const lines = await this.deps.journal.read({ types: ['said'], limit: 500 })
+    return lines.findLast((one) => one.detail.text === text)?.seq ?? null
+  }
+}
+
+/** How long a message's own line is waited for once it was carried. */
+const SAID_MS = 5_000
+
+/**
+ * One line of the devices file, or why it will not read — a torn write after
+ * a crash, which the caller says where it is anything but the last line.
+ */
+function parsed(line: string): DeviceLine | { torn: string } {
+  try {
+    return JSON.parse(line) as DeviceLine
+  } catch (cause) {
+    return { torn: String(cause).slice(0, 120) }
+  }
+}
+
+/** What the door said, carried on the socket's `Asker`; null where nothing did. */
+function doorOf(asker: Asker): LinkAt | null {
+  const door = asker.door as LinkAt | undefined
+  return door !== undefined && typeof door.at === 'string' ? door : null
+}
+
+/**
+ * A `tade/1` device as one of Away's own, for as long as its socket is
+ * welcomed: the person's own, never in the clear (the door asked a trusted
+ * origin), and no cookie — its session is the protocol's.
+ */
+export function awayDevice(asker: Asker): AwayDevice {
+  return {
+    id: linkedId(asker.device),
+    label: `${asker.kind} over tade/1`,
+    digest: '',
+    host: '',
+    csrf: '',
+    until: Number.POSITIVE_INFINITY,
+    pairedAt: 0,
+    clear: false,
+    from: 'tade/1',
+    revoked: null,
+    owner: false,
+    passkey: null,
+  }
+}
+
+/**
+ * The id a `tade/1` device goes by among Away's devices: its own, which the
+ * protocol mints as sixteen hex digits, as Away's are (`/^[0-9a-f]{16}$/`).
+ */
+export function linkedId(device: string): string {
+  return device
+}
+
+/** A stream, as a read of this machine's journal: an index range, and what the index cannot ask. */
+export function laptopReading(
+  stream: StreamOf,
+  user: string,
+): { where: EventFilter; keep: (event: TadeEvent) => boolean } | string {
+  switch (stream.kind) {
+    case 'tasks':
+      return { where: {}, keep: (event) => event.task !== null }
+    case 'task':
+      return { where: { task: stream.task }, keep: () => true }
+    case 'usage':
+      return { where: { types: ['usage'] }, keep: () => true }
+    case 'nodes':
+      return 'a laptop holds no nodes'
+    case 'conversations':
+    case 'conversation': {
+      if (stream.kind === 'conversation' && stream.conversation !== `orchestrator:${user}`) {
+        return stream.conversation.startsWith('orchestrator:')
+          ? 'a conversation with somebody else’s orchestrator is theirs alone'
+          : 'a laptop keeps its agents’ conversations in their lanes, read on its Away page'
+      }
+      // What was said to Tade, by the person here or on a device of theirs.
+      // Tade's own answers are its record's, read on the Away page's Talk.
+      return { where: { types: ['said'] }, keep: () => true }
+    }
+  }
+}
+
+/** A journal line as a stream carries it: a `said` line's words are its message, never its detail. */
+export function laptopItem(event: TadeEvent): Item {
+  const user = LAPTOP_USER
+  if (event.type === 'said') {
+    const { text, typedAt: _typed, ...detail } = event.detail
+    const device = typeof detail.device === 'string' ? detail.device : null
+    return {
+      seq: event.seq,
+      ts: event.ts,
+      type: event.type,
+      urgency: event.urgency,
+      actor: event.actor ?? null,
+      for: event.for ?? null,
+      task: event.task,
+      detail: { ...detail, conversation: `orchestrator:${user}` },
+      message: {
+        conversation: `orchestrator:${user}`,
+        role: 'person',
+        author: user,
+        surface: device === null ? 'local' : 'phone',
+        text: typeof text === 'string' ? text : null,
+      },
+    }
+  }
+  return {
+    seq: event.seq,
+    ts: event.ts,
+    type: event.type,
+    urgency: event.urgency,
+    actor: event.actor ?? null,
+    for: event.for ?? null,
+    task: event.task,
+    detail: event.detail,
+  }
+}
+
+/**
+ * Following this machine's journal as `LinkBackend.follow` must: every line
+ * after a cursor, then every new one, **each once and in order**, `caught`
+ * once between them.
+ *
+ * **Subscribed before the backlog is read**, so nothing appended while it is
+ * read falls between the two; what was heard meanwhile is handed over after
+ * the backlog, past the newest line already given, so a line in both is given
+ * once. A backlog that could not be read ends the stream (`failed`) rather
+ * than saying `caught` over a hole.
+ */
+export function followJournal(
+  journal: JournalDoor,
+  opts: {
+    after: number
+    where: EventFilter
+    keep: (event: TadeEvent) => boolean
+    deliver: (event: TadeEvent) => void
+    caught: (cursor: number) => void
+    failed?: (cause: unknown) => void
+  },
+): Following {
+  let high = opts.after
+  let closed = false
+  let held: TadeEvent[] | null = []
+  const give = (event: TadeEvent) => {
+    if (closed || event.seq <= high) return
+    high = event.seq
+    if (opts.keep(event)) opts.deliver(event)
+  }
+  const stop = journal.subscribe((event) => {
+    if (held === null) give(event)
+    else held.push(event)
+  }, opts.where)
+  journal.read({ ...opts.where, since: opts.after }).then(
+    (backlog) => {
+      if (closed) return
+      for (const event of backlog) give(event)
+      opts.caught(high)
+      const waiting = held ?? []
+      held = null
+      for (const event of waiting) give(event)
+    },
+    (cause: unknown) => {
+      if (closed) return
+      closed = true
+      stop()
+      opts.failed?.(cause)
+    },
+  )
+  return {
+    close: () => {
+      closed = true
+      held = null
+      stop()
+    },
+  }
+}
+
+/** A code waiting on the person at this machine: what the AWAY panel draws, and how it is answered. */
+export interface LinkAsking {
+  code: string
+  label: string
+  kind: string
+  from: string
+  host: string
+  fingerprint: string
+  at: number
+}
+
+/**
+ * `tade/1` at this machine's Away: the protocol's server over this backend,
+ * and the port Away's listener hands what its door let through (`WebLink`).
+ */
+export class AwayLink {
+  readonly server: LinkServer
+  readonly backend: AwayBackend
+  private readonly clock: () => number
+
+  private constructor(server: LinkServer, backend: AwayBackend, clock: () => number) {
+    this.server = server
+    this.backend = backend
+    this.clock = clock
+  }
+
+  static async open(deps: AwayLinkDeps): Promise<AwayLink> {
+    const backend = new AwayBackend(deps)
+    const clock = deps.clock ?? Date.now
+    const asks = new Window(ASKS, ASKS_MS)
+    const server = await LinkServer.open({
+      backend,
+      clock,
+      // The door Away's listener placed the request at (`link-door.ts`): its
+      // origin is what a device signs, and a session is bound to it.
+      doorOf: (req) => {
+        const at = (req as { linkAt?: LinkAt }).linkAt
+        if (at === undefined) return { origin: 'http://127.0.0.1', bound: 'nowhere' }
+        return doorAt(at)
+      },
+      // A guesser at the code is held to pairing's own allowance, per network;
+      // a device polling with its unguessable secret never spends it.
+      admit: (address, door) => {
+        if (door === 'poll') return true
+        const key = pairKeyOf(address)
+        if (asks.over(key, clock())) return { after: Math.max(1, asks.after(key, clock())) }
+        asks.add(key, clock())
+        return true
+      },
+      peerOf: (socket) => peerOf(socket),
+      asked: (code, ask, req) => {
+        const at = (req as { linkAt?: LinkAt }).linkAt
+        deps.asked(code, {
+          label: ask.label,
+          kind: ask.kind,
+          from:
+            (isRelayed(req.socket) ? peerOf(req.socket) : undefined) ??
+            req.socket.remoteAddress ??
+            'unknown',
+          host: at?.origin.host ?? '',
+        })
+      },
+    })
+    return new AwayLink(server, backend, clock)
+  }
+
+  /** What Away's listener hands the protocol: its requests, and its socket, at the door it placed them. */
+  web(): WebLink {
+    return {
+      socket: '/v1/link',
+      answer: (req, res, door) => {
+        ;(req as { linkAt?: LinkAt }).linkAt = door
+        return this.server.answer(req, res)
+      },
+      take: (req, socket, head, door) => {
+        ;(req as { linkAt?: LinkAt }).linkAt = door
+        this.server.take(req, socket, head)
+      },
+    }
+  }
+
+  /** The person's yes or no at the machine, for one code: the device, or null where it was not let in. */
+  async approve(code: string, yes: boolean): Promise<Device | null> {
+    const claimed = this.server.claim(code)
+    if (claimed === null) throw new Error('that code is not waiting any more')
+    return claimed.finish(yes, LAPTOP_USER)
+  }
+
+  /** What one waiting code is, for the person to compare before saying yes. */
+  pending(code: string): { label: string; kind: string; fingerprint: string } | null {
+    return this.server.pendingCode(code)
+  }
+
+  /** The devices linked now, as Away's device list holds them. */
+  devices(): AwayDevice[] {
+    return this.server
+      .devicesOf(LAPTOP_USER)
+      .filter((one) => !one.revoked)
+      .map((one) => ({
+        ...awayDevice({ user: one.user, device: one.id, kind: one.kind }),
+        label: one.label,
+        pairedAt: Date.parse(one.linked) || 0,
+      }))
+  }
+
+  /** Revoke one: told, then every session it holds and every socket it has ends now. */
+  revoke(device: string): Promise<boolean> {
+    return this.server.revoke(device)
+  }
+
+  /** The devices with a socket open now. */
+  connected(): string[] {
+    return this.server.connected()
+  }
+
+  close(): Promise<void> {
+    return this.server.close()
+  }
+
+  /** Now, by the link's clock. */
+  now(): number {
+    return this.clock()
+  }
+}
+
+/**
+ * The door one request is at, as the protocol binds a session to it.
+ *
+ * **This machine's own door asks nothing more**, so a session minted there is
+ * bound to it alone. Anywhere else a session needs a login this machine does
+ * not ask yet: none is minted until one is built — the device is told its
+ * login lapsed (`SESSION_REFUSED.login`) — rather than a key that signs
+ * standing in for a passkey nobody decided it could.
+ */
+export function doorAt(at: LinkAt): DoorAt {
+  const here = thisMachine(at.origin)
+  return {
+    origin: at.at,
+    bound: here ? `here ${at.at}` : `away ${at.at}`,
+    ...(here ? {} : { loginUntil: () => 0 }),
+    said: at,
+  }
+}

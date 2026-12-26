@@ -238,6 +238,33 @@ export interface Asker {
   user: string
   device: string
   kind: DeviceKind
+  /**
+   * What the door this socket came in through decided of the request that
+   * opened it (`DoorAt.said`), for a backend whose listener is somebody
+   * else's — a laptop's Away, whose guard already read the request. Absent
+   * wherever no door said anything.
+   */
+  door?: unknown
+}
+
+/**
+ * The door one request came in at, as a server reached at more than one says
+ * it (`LinkServerOptions.doorOf`): a laptop's Away answers at loopback, its
+ * `.local` name and a public name, and each is its own door.
+ */
+export interface DoorAt {
+  /** The origin a device names in its proof here, and the one a browser's socket may come from. */
+  origin: string
+  /**
+   * What a session minted here is bound to: one is welcomed only on a socket
+   * of the same door, so a session minted where nothing more is asked is never
+   * carried to a door that asks a login.
+   */
+  bound: string
+  /** Until when a device may hold a session minted here, where this door decides it (`loginUntil`). */
+  loginUntil?: (device: Device) => number | null
+  /** What the door decided, carried on every `Asker` of a socket opened here. */
+  said?: unknown
 }
 
 export interface BackendCapabilities {
@@ -555,6 +582,19 @@ export interface LinkServerOptions {
    * logs it in again. Asked at every session, so a login is read as it is now.
    */
   loginUntil?: (device: Device) => number | null
+  /**
+   * The door a request reached the server at (`DoorAt`), for a server reached
+   * at more than one, as a laptop's Away is. Asked only of a request its
+   * embedding listener already held to its own door; where absent, every
+   * request is at the one `origin`.
+   */
+  doorOf?: (req: IncomingMessage) => DoorAt
+  /**
+   * A device asked for a code (`/v1/devices/link`): told once it is waiting,
+   * with the request it came on, for a server whose person approves somewhere
+   * other than a desk — a laptop's window, by `claim`.
+   */
+  asked?: (code: string, ask: LinkAsk, req: IncomingMessage) => void
 }
 
 const digest = (secret: string) => createHash('sha256').update(secret).digest('hex')
@@ -618,7 +658,10 @@ export class LinkServer {
    * first's away, which its client could only read as the device being revoked.
    */
   private readonly nonces = new Map<string, Map<string, number>>()
-  private readonly sessions = new Map<string, { device: string; user: string; until: number }>()
+  private readonly sessions = new Map<
+    string,
+    { device: string; user: string; until: number; bound: string }
+  >()
   /**
    * When each device's last session was refused for its signature, until it is given one: what
    * tells a node that is running and refused from one that is not running at all. Only devices
@@ -689,6 +732,31 @@ export class LinkServer {
   /** The origin devices name in their proofs: the one said, or the loopback address it listens on. */
   get originNow(): string {
     return this.origin
+  }
+
+  /**
+   * Answer one request another listener accepted and has already held to its
+   * own door — a laptop's Away (`@tade/app`'s `away-link.ts`) — exactly as
+   * `http` would: every route, the rate limit and the backend's own.
+   */
+  answer(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    return this.request(req, res).catch((cause: unknown) => {
+      if (!res.headersSent) send(res, 500, { why: 'the server failed answering this' })
+      else res.end()
+      this.backend.noted?.({ type: 'refused', device: null, why: String(cause).slice(0, 200) })
+    })
+  }
+
+  /** Take the socket of an upgrade another listener accepted and held to its own door, as `http` would. */
+  take(req: IncomingMessage, socket: Duplex, head: Buffer): void {
+    this.upgrade(req, socket, head)
+  }
+
+  /** The devices with a socket open now, each once: what an embedder asks whether to let go of. */
+  connected(): string[] {
+    const out = new Set<string>()
+    for (const peer of this.peers) if (peer.device !== null) out.add(peer.device.id)
+    return [...out]
   }
 
   /**
@@ -813,7 +881,7 @@ export class LinkServer {
   sessionFor(device: string): { token: string; until: string } {
     const one = this.byId.get(device)
     if (!one || one.revoked) throw new Error('no such device')
-    return this.mintSession(one)
+    return this.mintSession(one, null, this.door())
   }
 
   /** Revoke a device: told first, then every session it holds and every socket it has ends now. */
@@ -854,19 +922,37 @@ export class LinkServer {
 
   private mintSession(
     device: Device,
-    through: number | null = null,
+    through: number | null,
+    door: DoorAt,
   ): { token: string; until: string } {
     const token = randomBytes(32).toString('base64url')
     // Never past the device's login, where one decides it: the session ends with it.
-    const login = this.opts.loginUntil?.(device) ?? null
+    const login = this.loginOf(device, door)
     const until =
       through !== null
         ? through
         : Math.min(this.clock() + (this.opts.sessionMs ?? SESSION_MS), login ?? Infinity)
     for (const [key, session] of this.sessions)
       if (this.clock() >= session.until) this.sessions.delete(key)
-    this.sessions.set(digest(token), { device: device.id, user: device.user, until })
+    this.sessions.set(digest(token), {
+      device: device.id,
+      user: device.user,
+      until,
+      bound: door.bound,
+    })
     return { token, until: new Date(until).toISOString() }
+  }
+
+  /** Until when a device may hold a session at a door: the door's own word, or the server's. */
+  private loginOf(device: Device, door: DoorAt): number | null {
+    const own = door.loginUntil ?? this.opts.loginUntil
+    return own?.(device) ?? null
+  }
+
+  /** The door a request came in at: the embedder's answer, or the one origin. */
+  private door(req?: IncomingMessage): DoorAt {
+    const said = req === undefined ? undefined : this.opts.doorOf?.(req)
+    return said ?? { origin: this.origin, bound: this.origin }
   }
 
   // --- HTTP ---
@@ -930,6 +1016,7 @@ export class LinkServer {
       expires_in: LINK_MS / 1000,
     }
     send(res, 201, given)
+    this.opts.asked?.(code, parsed.data, req)
   }
 
   /**
@@ -1017,7 +1104,7 @@ export class LinkServer {
   }
 
   private async session(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const minted = this.mintFrom(await bodyOf(req))
+    const minted = this.mintFrom(await bodyOf(req), 'session', this.door(req))
     if ('refused' in minted) return send(res, minted.status, { why: minted.refused })
     send(res, 201, { token: minted.token, until: new Date(minted.until).toISOString() })
   }
@@ -1032,6 +1119,7 @@ export class LinkServer {
   mintFrom(
     ask: unknown,
     lasting: 'session' | 'login' = 'session',
+    door: DoorAt = this.door(),
   ): { token: string; until: number } | { refused: string; status: number } {
     const parsed = SessionAsk.safeParse(ask)
     if (!parsed.success) return { refused: 'malformed', status: 400 }
@@ -1046,19 +1134,19 @@ export class LinkServer {
     if (!device || device.revoked) return { refused: SESSION_REFUSED.device, status: 404 }
     if (until === undefined || this.clock() >= until)
       return { refused: SESSION_REFUSED.nonce, status: 401 }
-    if (!signedBy(device.key, sessionProof(this.origin, id, nonce), signature)) {
+    if (!signedBy(device.key, sessionProof(door.origin, id, nonce), signature)) {
       this.refused.set(id, this.clock())
       return { refused: SESSION_REFUSED.signature, status: 401 }
     }
     this.refused.delete(id)
     // A key that signs is not a login: a browser's ran out, and only its passkey mints again.
-    const login = this.opts.loginUntil?.(device) ?? null
+    const login = this.loginOf(device, door)
     if (login !== null && this.clock() >= login)
       return { refused: SESSION_REFUSED.login, status: 401 }
     // A page's cookie lasts its passkey login (`lasting: 'login'`): the page
     // cannot read it to mint again, and every request asks it again here, so
     // a revoke still ends it at the next one.
-    const minted = this.mintSession(device, lasting === 'login' ? login : null)
+    const minted = this.mintSession(device, lasting === 'login' ? login : null, door)
     return { token: minted.token, until: Date.parse(minted.until) }
   }
 
@@ -1092,16 +1180,17 @@ export class LinkServer {
     // Local Tade and nodes send none. The session in the first frame is what decides; this is
     // defence in depth against another site's page.
     const origin = req.headers.origin
-    const allowed = new Set([this.origin, ...(this.opts.origins ?? [])])
+    const door = this.door(req)
+    const allowed = new Set([door.origin, ...(this.opts.origins ?? [])])
     if (origin !== undefined && !allowed.has(origin)) {
       socket.write('HTTP/1.1 403 Forbidden\r\nconnection: close\r\n\r\n')
       return void socket.destroy()
     }
-    this.wss.handleUpgrade(req, socket, head, (ws) => this.serve(ws))
+    this.wss.handleUpgrade(req, socket, head, (ws) => this.serve(ws, door))
   }
 
-  private serve(ws: WebSocket): void {
-    const peer = new Peer(ws, this.backend, this.clock)
+  private serve(ws: WebSocket, door: DoorAt): void {
+    const peer = new Peer(ws, this.backend, this.clock, door.said)
     this.peers.add(peer)
     const helloBy = setTimeout(() => peer.bye('no_session'), this.opts.helloMs ?? HELLO_MS)
     ws.on('close', () => {
@@ -1123,7 +1212,9 @@ export class LinkServer {
         if (frame.t !== 'hello') return peer.bye('no_session')
         const session = this.sessions.get(digest(frame.session))
         const device = session ? this.byId.get(session.device) : undefined
-        if (!session || !device || device.revoked) return peer.bye('no_session')
+        // Minted at another door is no session here: never carried past a login this door asks.
+        if (!session || !device || device.revoked || session.bound !== door.bound)
+          return peer.bye('no_session')
         if (this.clock() >= session.until) return peer.bye('expired')
         return peer.welcome(device, session.until, {
           place: frame.caps.hub === true,
@@ -1141,7 +1232,13 @@ export class LinkServer {
         // Only a session of this same device moves this socket's end; anything else ends it.
         const session = this.sessions.get(digest(frame.session))
         const device = session ? this.byId.get(session.device) : undefined
-        if (!session || !device || device.revoked || device.id !== peer.device.id)
+        if (
+          !session ||
+          !device ||
+          device.revoked ||
+          device.id !== peer.device.id ||
+          session.bound !== door.bound
+        )
           return peer.bye('no_session')
         if (this.clock() >= session.until) return peer.bye('expired')
         return peer.renew(session.until)
@@ -1228,15 +1325,24 @@ class Peer {
   /** Trace lines this socket was too far behind to be sent. */
   dropped = 0
 
-  constructor(ws: WebSocket, backend: LinkBackend, clock: () => number) {
+  /** What the embedding listener's door decided of the request that opened this socket. */
+  private readonly door: unknown
+
+  constructor(ws: WebSocket, backend: LinkBackend, clock: () => number, door?: unknown) {
     this.ws = ws
     this.backend = backend
     this.clock = clock
+    this.door = door
   }
 
   private get asker(): Asker {
     const device = this.device as Device
-    return { user: device.user, device: device.id, kind: device.kind }
+    return {
+      user: device.user,
+      device: device.id,
+      kind: device.kind,
+      ...(this.door === undefined ? {} : { door: this.door }),
+    }
   }
 
   out(frame: ServerFrame): void {

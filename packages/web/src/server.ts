@@ -10,6 +10,7 @@ import { deskAt } from './addresses.ts'
 import { type MenuStanding, menuHere } from './agent-menu.ts'
 import { answerHere } from './answering.ts'
 import { carryAsk } from './asked.ts'
+import { chatRev } from './asking.ts'
 import { assetsDir } from './assets.ts'
 import { awayThereHere } from './away-there.ts'
 import type { NetworkTls } from './certificates.ts'
@@ -50,6 +51,7 @@ import {
 import { carryFile, pictureHere, type SaidPicture } from './handed.ts'
 import { headersFor } from './headers.ts'
 import { keepingOf } from './installable.ts'
+import { LINK_PATHS, linkDoor } from './link-door.ts'
 import {
   linkedAsAway,
   linkedCookie,
@@ -84,6 +86,8 @@ import { sentPictureHere, sentPictureWanted } from './sent-picture.ts'
 import {
   CONFIRM_MS,
   type Confirmed,
+  type LinkAt,
+  type LinkCarried,
   type PairingAsk,
   type ServerOptions,
   type Told,
@@ -249,11 +253,41 @@ export function webServer(opts: ServerOptions): WebServer {
     tls: () => heldTls,
     warn,
   })
-  // **No WebSocket is the away view's own**: a preview's is carried at its own
-  // origin, so an upgrade here is the `404` of a path nobody built.
-  const upgrading = (_req: IncomingMessage, socket: Duplex) => {
+  // **No WebSocket is the away view's own** but `tade/1`'s, where the window
+  // hands one over (`link-door.ts`): a preview's is carried at its own origin,
+  // so any other upgrade here is the `404` of a path nobody built.
+  const upgrading = (req: IncomingMessage, socket: Duplex, head: Buffer, listener: Listener) => {
     socket.on('error', () => socket.destroy())
-    refuseUpgrade(socket, 404, 'Not found.')
+    const link = opts.link
+    if (stopping || link === undefined || pathOf(req.url ?? '/') !== link.socket) {
+      return refuseUpgrade(socket, 404, 'Not found.')
+    }
+    const asking = askingOf(req, listener)
+    const door = linkDoor(asking, doorGuarding(listener), true)
+    if (!door.ok) {
+      said(asking, null, door.why)
+      return refuseUpgrade(socket, door.refusal.status, door.refusal.said)
+    }
+    link.take(req, socket, head, { at: door.at, origin: door.origin })
+  }
+
+  /**
+   * What the guard's door layers are asked against for a request with no
+   * session of the away view's own (`link-door.ts`): the addresses bound and
+   * this machine's own, as `admit` reads them, and nothing about a cookie.
+   */
+  function doorGuarding(listener: Listener): Guarding {
+    const interfaces =
+      opts.surface.bind === 'lan' || listener === 'public'
+        ? (opts.interfaces ?? networkInterfaces)()
+        : {}
+    return {
+      surface: opts.surface,
+      bound: opts.surface.bind === 'lan' ? [...boundHosts, ...routesOf(interfaces)] : boundHosts,
+      own: Object.values(interfaces).flatMap((each) => (each ?? []).map((one) => one.address)),
+      session: null,
+      now: now(),
+    }
   }
 
   async function handle(req: IncomingMessage, res: Res, listener: Listener): Promise<void> {
@@ -406,6 +440,20 @@ export function webServer(opts: ServerOptions): WebServer {
     // parameter at all, which is the rule that keeps a ticket out of one.
     const path = pathOf(req.url ?? '/')
     if (path === null) return answer(res, refuse('malformed'))
+
+    // **`tade/1`'s own POSTs** (`link-door.ts`), where the window hands the
+    // protocol over: held to the door's layers here, then answered by the
+    // protocol's own server, whose answer is its own. Only a POST: the
+    // protocol has no GET, and a GET at one of its paths is nobody's route.
+    const link = opts.link
+    if (link !== undefined && req.method === 'POST' && LINK_PATHS.has(path)) {
+      const door = linkDoor(asking, doorGuarding(listener), false)
+      if (!door.ok) {
+        said(asking, null, door.why)
+        return answer(res, door.refusal)
+      }
+      return link.answer(req, res, { at: door.at, origin: door.origin })
+    }
 
     const found = previewRouteFor(path, table) ?? routeFor(req.method ?? 'GET', path, table)
     if (found === null) {
@@ -1327,6 +1375,102 @@ export function webServer(opts: ServerOptions): WebServer {
     else json(res, answered.body ?? {})
   }
 
+  /**
+   * A `tade/1` device's verb (`away-link.ts`): `carryOut` over the route the
+   * table has for it, so a verb with acting off is no route here either, and
+   * the same receipts, re-checks and `web_did` line a page's press gets.
+   *
+   * **The screen's revision is the device's own word** (`rev` on its body): a
+   * `tade/1` device draws no projection of this machine's, so the soft "how
+   * old was the screen" check has nothing to measure, and the `was` it echoes
+   * — compared by the verb against the world now — is what refuses a stale act.
+   */
+  async function linkAct(
+    device: Device,
+    verb: string,
+    body: unknown,
+    door: LinkAt,
+  ): Promise<LinkCarried> {
+    const found = routeFor('POST', `/api/act/${verb}`, table)
+    const half = opts.acting
+    if (found === null || found.route.verb === undefined || half === undefined) {
+      return { outcome: null, again: false, refused: `there is no verb ${verb} here` }
+    }
+    const acting = wholeOnly(half, () => opts.readingFor(reachOf(device)).snapshot())
+    await readReceipts()
+    const at = { origin: door.origin, request: randomUUID() }
+    const given = standing(device, at, () => acting.unlocked())
+    const answered = await carryOut(found.route, body, {
+      acting,
+      ...(opts.places ? { places: opts.places } : {}),
+      ...given,
+      rev: revOn(body, given.rev),
+    })
+    linkTold(at.request, answered, ({ task, ...detail }) => ({
+      type: 'web_did',
+      ...(task === '' ? {} : { task }),
+      detail,
+    }))
+    return linkSaid(answered)
+  }
+
+  /** A `tade/1` device's words to Tade (`away-link.ts`): `carryAsk`, as a page's message. */
+  async function linkAsk(
+    device: Device,
+    words: { text: string; key: string },
+    door: LinkAt,
+  ): Promise<LinkCarried> {
+    const asking = opts.asking
+    if (asking === undefined || !opts.surface.talking) {
+      return { outcome: null, again: false, refused: NO_TALKING }
+    }
+    await readReceipts()
+    const at = { origin: door.origin, request: randomUUID() }
+    const given = standing(device, at, () => asking.unlocked())
+    const answered = await carryAsk(
+      'ask',
+      // The conversation's revision as it is now: a message assumes nothing of it (`webAsking`).
+      { was: chatRev({ busy: false }), key: words.key, rev: given.rev, said: words.text },
+      { asking, ...given },
+    )
+    linkTold(at.request, answered, ({ task: _task, ...detail }) => ({ type: 'web_asked', detail }))
+    return linkSaid(answered)
+  }
+
+  /** What a `tade/1` carry writes down: what a page's would (`carried`), with no answer to write. */
+  function linkTold(request: string, answered: Carried, line: (did: Did) => Told): void {
+    if (answered.warning !== null) {
+      tell({ type: 'warning', detail: { message: answered.warning, request } })
+    }
+    tell(line(answered.did))
+  }
+
+  /** What the protocol is told of a carry: `gone` is an answer about the world, not a refusal. */
+  function linkSaid(answered: Carried): LinkCarried {
+    const again = answered.did.why === 'already done' || answered.did.why === 'already going'
+    const body = answered.body
+    if (answered.refusal === null && body !== null) {
+      return {
+        outcome: {
+          did: body.did === true,
+          rev: String(body.rev ?? ''),
+          said: String(body.said ?? ''),
+        },
+        again: again || answered.did.why === 'already said',
+        refused: null,
+      }
+    }
+    const refusal = answered.refusal ?? refuse('broke')
+    if (refusal.error === 'gone') {
+      return {
+        outcome: { did: false, rev: refusal.rev ?? 'gone', said: refusal.said },
+        again,
+        refused: null,
+      }
+    }
+    return { outcome: null, again: false, refused: refusal.said }
+  }
+
   /** What one agent's menu may offer: whether acting is on now (no acting half is no act at all). */
   function menuStanding(): MenuStanding {
     const acting = opts.acting
@@ -1340,7 +1484,7 @@ export function webServer(opts: ServerOptions): WebServer {
    * device record was read a moment ago, and one revoked a second ago counts.
    * One function, so five doors cannot disagree about it.
    */
-  function standing(device: Device, at: At, unlocked: () => boolean) {
+  function standing(device: Device, at: Pick<At, 'origin' | 'request'>, unlocked: () => boolean) {
     return {
       receipts,
       surface: opts.surface,
@@ -1512,6 +1656,8 @@ export function webServer(opts: ServerOptions): WebServer {
       return true
     },
     handle,
+    linkAct,
+    linkAsk,
     async listen(): Promise<readonly string[]> {
       if (!opts.surface.enabled) return []
       const found = await files.read()
@@ -1654,3 +1800,13 @@ interface Carried {
 
 /** No device list at all, for a route that needs none. */
 const NO_DEVICES: { devices: readonly Device[]; skipped: number } = { devices: [], skipped: 0 }
+
+/** Said to a `tade/1` device where talking to Tade is not on here. */
+const NO_TALKING = 'talking to Tade from away is turned off on this machine'
+
+/** The revision a body says its screen was of, where it says one; the device's own otherwise. */
+function revOn(body: unknown, own: number): number {
+  const rev =
+    typeof body === 'object' && body !== null ? (body as { rev?: unknown }).rev : undefined
+  return typeof rev === 'number' && Number.isInteger(rev) && rev >= 0 ? rev : own
+}

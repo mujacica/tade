@@ -12,6 +12,7 @@
     "@earendil-works/pi-tui": "1.11.0",
     "highlight.js": "11.13.0",
     "@tade/core": "workspace:*",
+    "@tade/protocol": "workspace:*",
     "@tade/input": "workspace:*",
     "@tade/checks-core": "workspace:*",
     "@tade/workbench": "workspace:*",

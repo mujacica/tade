@@ -246,6 +246,13 @@ export interface MachineOptions {
   agentHistory?: (task: string, ask: HistoryAsk) => Promise<HistoryPage>
   /** What only a window has of the plain screens, where a test presses one. */
   plain?: AwayDeps['plain']
+  /** What waits on the person, where a test needs the Inbox in the projection. */
+  inbox?: AwayDeps['inbox']
+  /**
+   * The person's own words written down as the window writes them (`theirSaid`
+   * → `Keyboard.remember`): a `said` line, where a test reads the journal for it.
+   */
+  writesSaid?: boolean
 }
 
 /** Off here unless a test turns one on, though each is on by default: nothing rides along. */
@@ -475,6 +482,7 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
   const away = new Away(wire, {
     ...(over.history === undefined ? {} : { earlier: () => earlier.more() }),
     ...(over.plain === undefined ? {} : { plain: over.plain }),
+    ...(over.inbox === undefined ? {} : { inbox: over.inbox }),
     decided: () => {},
     news: (one) => news.push(one),
     talk: {
@@ -492,7 +500,11 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
         said.push({ text, device })
         sentWith.push(sent)
       },
-      theirSaid: (text: string) => theirs.push(text),
+      theirSaid: (text: string) => {
+        theirs.push(text)
+        if (over.writesSaid === true)
+          void client.log.append({ type: 'said', task: null, detail: { text } })
+      },
     },
     factory: over.factory ?? (() => nothingHandedOver()),
     // A fixture must not be kinder than reality: a key written here goes into

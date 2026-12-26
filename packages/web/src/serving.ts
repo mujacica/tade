@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { Duplex } from 'node:stream'
 import type { HookRung, NetworkAddress } from '@tade/core'
 import type { WebAccounts } from './accounts.ts'
 import type { WebActing } from './acting.ts'
@@ -8,6 +9,7 @@ import type { WebAnswers } from './answered.ts'
 import type { WebAsking } from './asking.ts'
 import type { WebAway } from './away-there.ts'
 import type { WebConnecting } from './connected.ts'
+import type { Device } from './devices.ts'
 import type { WebDocuments } from './documents.ts'
 import type { WebEarlier } from './earlier.ts'
 import type { MachineRoots } from './fields.ts'
@@ -28,7 +30,7 @@ import type { WebSentPicture } from './sent-picture.ts'
 import type { WebSharing } from './shared.ts'
 import type { WebShellActing, WebShells } from './shells.ts'
 import type { WebSigningIn } from './signing-in.ts'
-import type { Listener, Surface } from './surface.ts'
+import type { Listener, Origin, Surface } from './surface.ts'
 import type { Tickets } from './tickets.ts'
 import type { WebTrees } from './trees.ts'
 import type { WebVoice } from './voice.ts'
@@ -304,6 +306,13 @@ export interface ServerOptions {
    * route and `/api/shares` is the `404` of a path nobody wired.
    */
   sharing?: WebSharing
+  /**
+   * `tade/1` at this listener (`link-door.ts`): the protocol's own server,
+   * embedded, which answers what the door lets through. Absent — a Tade
+   * Server's held Tade, whose server speaks it at its own address — the
+   * protocol's paths are the `404` of a path nobody built, and so is the socket.
+   */
+  link?: WebLink
   /** The tickets the pairing panel minted. */
   tickets: Tickets
   /**
@@ -339,6 +348,40 @@ export interface ServerOptions {
    * interface unless a test says otherwise, because no test may bind the LAN.
    */
   networkAt?: readonly string[]
+}
+
+/**
+ * What this listener hands a `tade/1` request it let through its door
+ * (`link-door.ts`): **a port, so this package never holds the protocol's
+ * server** — the window does (`@tade/app`'s `away-link.ts`), over
+ * `@tade/protocol`'s `LinkServer`, and this hands it requests it already held
+ * to the `Host`, the origin and the trusted-origin rule.
+ */
+export interface WebLink {
+  /** The socket's path: `@tade/protocol`'s `LINK_PATH`. */
+  readonly socket: string
+  /** Answer one of the protocol's POSTs, at the door the guard placed it at. */
+  answer(req: IncomingMessage, res: ServerResponse, door: LinkAt): Promise<void>
+  /** Take the socket, at the door the guard placed it at. */
+  take(req: IncomingMessage, socket: Duplex, head: Buffer, door: LinkAt): void
+}
+
+/** Where a `tade/1` request came in, as the door decided it (`linkDoor`). */
+export interface LinkAt {
+  /** The origin a device names in its proof here (`sessionProof`), as `URL.origin` writes it. */
+  at: string
+  /** The origin as the guard worked it out: what every act's re-check is asked against. */
+  origin: Origin
+}
+
+/** What one `tade/1` act or message came to, as the protocol says it (`acted`, `said`). */
+export interface LinkCarried {
+  /** What came of it; `did: false` is an answer, such as a `was` the world moved past. */
+  outcome: { did: boolean; rev: string; said: string } | null
+  /** Answered out of the record: this key was carried before. */
+  again: boolean
+  /** Why it was not carried, in Tade's words. */
+  refused: string | null
 }
 
 /** The away view, as the window holds it. */
@@ -385,4 +428,12 @@ export interface WebServer {
    * notice, because resnapshotting is *correct*.
    */
   readonly epoch: string
+  /**
+   * A `tade/1` device's verb, carried exactly as a page's (`carryOut`): the
+   * same table, re-checks, receipts and journal line, as the device the list
+   * has now. Refused in words where acting is not on.
+   */
+  linkAct(device: Device, verb: string, body: unknown, door: LinkAt): Promise<LinkCarried>
+  /** A `tade/1` device's words to Tade, carried as a page's are (`carryAsk`). */
+  linkAsk(device: Device, words: { text: string; key: string }, door: LinkAt): Promise<LinkCarried>
 }

@@ -1,0 +1,300 @@
+import { rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { serverConformance } from '@tade/protocol/conformance'
+import { LINK_PATH, PROTOCOL, sessionProof } from '@tade/protocol/frames'
+import { makeDeviceKey, signWith } from '@tade/protocol/keys'
+import { askToLink, pollOnce } from '@tade/protocol/linking'
+import { afterEach, describe, expect, it } from 'vitest'
+import { LINK_DEVICES_FILE } from '../../src/wire/away-link.ts'
+import { closeAll, type Machine, machine, revOf, waitFor } from './away-harness.ts'
+
+// The laptop's Away speaking `tade/1`: held to the protocol's own server suite
+// through a real Away listener, a real workbench and its journal — the same
+// suite a Tade Server is held to (`server/test/link.test.ts`), so a native
+// client has one protocol whichever machine it talks to. And what only a
+// laptop's door is: a code approved at the window, and a session only on this
+// machine's own door until a login from away is built.
+
+afterEach(closeAll)
+
+/** The laptop's own approve: the AWAY panel's yes for the code that is waiting. */
+async function approve(one: Machine, code: string): Promise<void> {
+  const until = Date.now() + 5_000
+  const held = one.away as unknown as { linking: { code: string } | null }
+  while (held.linking?.code !== code) {
+    if (Date.now() > until) throw new Error(`the window was never asked about ${code}`)
+    await new Promise((done) => setTimeout(done, 10))
+  }
+  await one.away.decide(true)
+}
+
+/** Its device revoked at the machine, as the panel's Sign out does. */
+async function revoke(one: Machine, device: string): Promise<void> {
+  await one.away.carry(`away-revoke:${device}`)
+}
+
+/** A machine with acting and talking on, listening, and a question waiting on the person. */
+async function laptop(): Promise<Machine> {
+  const one = await machine({
+    talking: true,
+    writesSaid: true,
+    inbox: () => ({
+      waiting: [
+        {
+          key: 'asked:q-route',
+          rev: 'r1',
+          kind: 'asked',
+          group: 'asks',
+          owner: 'person',
+          project: 'app',
+          task: 'app/migration',
+          since: Date.now(),
+          says: 'Which model route?',
+          options: ['A', 'B'],
+          recommended: null,
+          asked: 'q-route',
+          seen: false,
+          doc: null,
+        },
+      ],
+      answered: [],
+    }),
+  })
+  await one.away.open()
+  return one
+}
+
+serverConformance('a laptop’s Away', async () => {
+  const one = await laptop()
+  const url = `http://127.0.0.1:${one.port}`
+  return {
+    url,
+    lane: null,
+    approve: (code) => approve(one, code),
+    happen: async () => {
+      await one.client.log.append({
+        type: 'task_named',
+        task: one.task,
+        detail: { name: 'the migration' },
+      })
+    },
+    parkable: async () => {
+      await one.refresh()
+      return { task: one.task, was: revOf(one, one.task) }
+    },
+    revoke: (device) => revoke(one, device),
+    // Away is a window's: stopping it and opening it again on the same home is a restart.
+    restart: async () => {
+      await one.away.stop()
+      await one.away.open()
+    },
+    // The history is lost: the machine's journal begins a new epoch, as a fold or a restore does.
+    loseHistory: async () => {
+      const client = one.client as unknown as { machine: { epoch: { id: string; at: string } } }
+      client.machine.epoch = { id: 'f00df00df00df00d', at: new Date().toISOString() }
+    },
+    // A question waits on the person: the glance says its task, with its revision.
+    waiting: async () => {
+      one.running(one.task)
+      one.waiting(one.task, 'req-1')
+      await one.refresh()
+      return one.task
+    },
+    close: async () => {
+      await closeAll()
+    },
+  }
+})
+
+describe('tade/1 at a laptop’s Away: what only a laptop’s door is', () => {
+  it('asks the person at the window for a code, and a no links nothing', async () => {
+    const one = await laptop()
+    const url = `http://127.0.0.1:${one.port}`
+    const key = makeDeviceKey()
+    const given = await askToLink({
+      url,
+      key: key.publicKey,
+      label: 'Amir’s iPhone',
+      kind: 'phone',
+    })
+    const held = one.away as unknown as { linking: { code: string; label: string } | null }
+    await until(() => held.linking !== null, 'the window asked')
+    expect(held.linking).toMatchObject({ code: given.user_code, label: 'Amir’s iPhone' })
+    expect(one.news.some((said) => said.includes('wants to link over tade/1'))).toBe(true)
+    await one.away.decide(false)
+    expect(await pollOnce(url, given.device_code)).toEqual({ ended: 'expired_or_refused' })
+  })
+
+  it('lists a linked device among Away’s, and its socket ends when it is signed out there', async () => {
+    const one = await laptop()
+    const url = `http://127.0.0.1:${one.port}`
+    const { device, token } = await linked(one, url)
+    const facts = (
+      one.away as unknown as { panelFacts(): { devices: { id: string }[] } }
+    ).panelFacts()
+    expect(facts.devices.map((each) => each.id)).toContain(device)
+    const ws = await hello(url, token)
+    await revoke(one, device)
+    expect(await ended(ws)).toContain('revoked')
+    const paired = await waitFor(one.client, 'web_paired')
+    expect(paired.at(-1)?.detail).toMatchObject({ device, code: 'tade/1' })
+  })
+
+  it('carries an act as a page’s, with the journal saying which device did it', async () => {
+    const one = await laptop()
+    const url = `http://127.0.0.1:${one.port}`
+    const { device, token } = await linked(one, url)
+    const ws = await hello(url, token)
+    await one.refresh()
+    ws.send(
+      JSON.stringify({
+        t: 'act',
+        id: 'a1',
+        verb: 'park',
+        body: {
+          task: one.task,
+          was: revOf(one, one.task),
+          key: 'abcdefgh12345678',
+          rev: 0,
+          parked: true,
+        },
+      }),
+    )
+    const acted = await frame(ws, (got) => got.t === 'acted')
+    expect(acted).toMatchObject({ refused: null, again: false, outcome: { did: true } })
+    const did = await waitFor(one.client, 'web_did')
+    expect(did.at(-1)?.detail).toMatchObject({ device, tool: 'park', why: 'done' })
+    ws.close()
+  })
+
+  it('refuses a code over plain http off this machine, and a session minted elsewhere', async () => {
+    const one = await laptop()
+    const url = `http://127.0.0.1:${one.port}`
+    // A browser page on another origin is refused before the protocol hears it.
+    const foreign = await fetch(new URL('/v1/devices/link', url), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: 'https://evil.example' },
+      body: JSON.stringify({ key: makeDeviceKey().publicKey, label: 'x', kind: 'phone' }),
+    })
+    expect(foreign.status).toBe(403)
+    // A form can never be one of its requests.
+    const form = await fetch(new URL('/v1/devices/link', url), {
+      method: 'POST',
+      headers: { 'content-type': 'text/plain' },
+      body: '{}',
+    })
+    expect(form.status).toBe(403)
+    // A session signed for another origin is no session here.
+    const { device, privateKey } = await linkedKey(one, url)
+    const nonce = (await post(url, '/v1/sessions/challenge', { device })).json.nonce as string
+    const minted = await post(url, '/v1/sessions', {
+      device,
+      nonce,
+      signature: signWith(privateKey, sessionProof('https://elsewhere.example', device, nonce)),
+    })
+    expect(minted.status).toBe(401)
+  })
+
+  it('serves nothing of the protocol once Away stops, and keeps its devices for the next', async () => {
+    const one = await laptop()
+    const url = `http://127.0.0.1:${one.port}`
+    const { device } = await linkedKey(one, url)
+    await one.away.stop()
+    await one.away.open()
+    const asked = await post(url, '/v1/sessions/challenge', { device })
+    expect(asked.status).toBe(200)
+    rmSync(join(one.home, LINK_DEVICES_FILE))
+  })
+})
+
+/** Wait for something the window does a moment later. */
+async function until(test: () => boolean, what: string): Promise<void> {
+  const deadline = Date.now() + 5_000
+  while (!test()) {
+    if (Date.now() > deadline) throw new Error(`never: ${what}`)
+    await new Promise((done) => setTimeout(done, 10))
+  }
+}
+
+/** A device linked at the window, and its key. */
+async function linkedKey(
+  one: Machine,
+  url: string,
+): Promise<{ device: string; privateKey: string }> {
+  const key = makeDeviceKey()
+  const given = await askToLink({ url, key: key.publicKey, label: 'phone', kind: 'phone' })
+  await approve(one, given.user_code)
+  const polled = await pollOnce(url, given.device_code)
+  if (!('linked' in polled)) throw new Error('not linked once approved')
+  return { device: polled.linked.device, privateKey: key.privateKey }
+}
+
+/** A device linked, with a session minted on this machine's own door. */
+async function linked(one: Machine, url: string): Promise<{ device: string; token: string }> {
+  const { device, privateKey } = await linkedKey(one, url)
+  const nonce = (await post(url, '/v1/sessions/challenge', { device })).json.nonce as string
+  const minted = await post(url, '/v1/sessions', {
+    device,
+    nonce,
+    signature: signWith(privateKey, sessionProof(new URL(url).origin, device, nonce)),
+  })
+  expect(minted.status).toBe(201)
+  return { device, token: minted.json.token as string }
+}
+
+async function post(
+  url: string,
+  path: string,
+  body: unknown,
+  // biome-ignore lint/suspicious/noExplicitAny: a JSON answer, read field by field as the test reads it
+): Promise<{ status: number; json: any }> {
+  const answer = await fetch(new URL(path, url), {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  return { status: answer.status, json: await answer.json().catch(() => null) }
+}
+
+/** A socket as a device holds it: what it was sent, in order. */
+type Held = WebSocket & { got: unknown[] }
+
+/** A socket, welcomed. */
+async function hello(url: string, token: string): Promise<Held> {
+  const at = new URL(LINK_PATH, url)
+  at.protocol = 'ws:'
+  const ws = new WebSocket(at) as Held
+  ws.got = []
+  ws.onmessage = (message) => {
+    if (typeof message.data === 'string') ws.got.push(JSON.parse(message.data))
+  }
+  await new Promise<void>((resolve, reject) => {
+    ws.onopen = () => resolve()
+    ws.onerror = () => reject(new Error('the socket would not open'))
+  })
+  ws.send(
+    JSON.stringify({ t: 'hello', v: PROTOCOL, session: token, caps: { streams: true }, why: {} }),
+  )
+  await frame(ws, (got) => got.t === 'welcome')
+  return ws
+}
+
+/** The first frame that answers. */
+async function frame(
+  ws: Held,
+  wanted: (got: Record<string, unknown>) => boolean,
+): Promise<Record<string, unknown>> {
+  const deadline = Date.now() + 5_000
+  for (;;) {
+    const found = ws.got.find((one) => wanted(one as Record<string, unknown>))
+    if (found !== undefined) return found as Record<string, unknown>
+    if (Date.now() > deadline) throw new Error('the frame never came')
+    await new Promise((done) => setTimeout(done, 10))
+  }
+}
+
+/** Why a socket ended: its last `bye`, as it said it. */
+async function ended(ws: Held): Promise<string> {
+  const bye = await frame(ws, (got) => got.t === 'bye')
+  return String(bye.why)
+}
