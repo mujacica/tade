@@ -1,9 +1,10 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { LaneId, TaskId } from '@tade/core'
+import { LaneNotFoundError } from '@tade/drivers-core'
 import { isRunning } from '@tade/drivers-core/conformance'
 import type { RunId, WorkerSpec } from '@tade/harnesses-core'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 import { Workbench } from '../src/workbench.ts'
 import { FakeAdapter, until } from './workers-harness.ts'
@@ -59,6 +60,7 @@ describe('a view killed from outside', () => {
 
   afterEach(async () => {
     await client.stopEverything().catch(() => {})
+    vi.restoreAllMocks()
   })
 
   const started = async (slug: string) => {
@@ -110,6 +112,41 @@ describe('a view killed from outside', () => {
     await until(() => {
       const lane = client.lane(one.lane)
       return lane?.alive === true && lane.pid !== again
+    }, 10_000)
+    expect(hosted.stopped).toEqual([])
+  })
+
+  it('handles a view the driver lost before its exit could be followed', async () => {
+    const agent = await started('lost')
+    const onExit = client.registry.onExit.bind(client.registry)
+    let missing = true
+    // Make the window between relaunch returning and followExit subscribing certain, rather than
+    // waiting for a loaded runner to hit it: the driver answers that this lane is already gone.
+    vi.spyOn(client.registry, 'onExit').mockImplementation((lane, listener) => {
+      if (missing && lane === agent.lane) {
+        missing = false
+        throw new LaneNotFoundError(lane)
+      }
+      return onExit(lane, listener)
+    })
+
+    process.kill(agent.pid, 'SIGKILL')
+    await until(
+      async () =>
+        (await client.events({ types: ['warning'] })).some((event) =>
+          String(event.detail.message).includes('its view was opened again'),
+        ),
+      10_000,
+    )
+    expect(hosted.stopped).toEqual([])
+    expect(client.runs().map((run) => run.run)).toEqual([agent.lane])
+
+    // The exit is handled, not merely swallowed: the view is followed again and can be put back.
+    const pid = client.lane(agent.lane)?.pid as number
+    process.kill(pid, 'SIGKILL')
+    await until(() => {
+      const lane = client.lane(agent.lane)
+      return lane?.alive === true && lane.pid !== pid
     }, 10_000)
     expect(hosted.stopped).toEqual([])
   })

@@ -104,15 +104,16 @@ import {
 } from '@tade/core'
 import { tipsOf } from '@tade/core/git-bundle'
 import { OwnLabels } from '@tade/core/machine-labels'
-import type {
-  LaneScreen,
-  Piece,
-  PieceOptions,
-  PointerReport,
-  ResizeOptions,
-  WheelTurn,
-  WorkspaceCapabilities,
-  WorkspaceDriver,
+import {
+  LaneNotFoundError,
+  type LaneScreen,
+  type Piece,
+  type PieceOptions,
+  type PointerReport,
+  type ResizeOptions,
+  type WheelTurn,
+  type WorkspaceCapabilities,
+  type WorkspaceDriver,
 } from '@tade/drivers-core'
 import {
   type HarnessAccount,
@@ -1152,14 +1153,22 @@ export class Workbench {
     // A short-lived agent can exit while spawn is still saving its lane.
     // Use the exit the registry saw instead of subscribing to a dead lane.
     const record = this.registry.get(lane)
-    if (record && !record.alive) {
+    if (!record) return
+    if (!record.alive) {
       ended(record.exitCode, null)
       return
     }
-    const stop = this.registry.onExit(lane, ({ code, signal }) => {
-      stop()
-      ended(code, signal)
-    })
+    try {
+      const stop = this.registry.onExit(lane, ({ code, signal }) => {
+        stop()
+        ended(code, signal)
+      })
+    } catch (err) {
+      if (!(err instanceof LaneNotFoundError)) throw err
+      // The driver let go of the lane after the registry look above. Its exit still belongs to
+      // this start; there is simply no lane left to subscribe to.
+      ended(record.exitCode, null)
+    }
   }
 
   /**
@@ -1180,8 +1189,12 @@ export class Workbench {
   ): Promise<void> {
     // Only the start this lane was followed for, still supervised: one stopped on purpose — whose
     // host may not have let go of it yet — or started again since is not a view to put back.
-    const ours = start !== undefined && this.workers.startOf(lane as unknown as RunId) === start
-    const held = this.closing || !ours ? false : await this.stillHeld(lane)
+    const ours = () =>
+      start !== undefined && this.workers.startOf(lane as unknown as RunId) === start
+    const held = this.closing || !ours() ? false : await this.stillHeld(lane)
+    // Asking the harness and opening the view both yield. A stop or a close in either wait makes
+    // this exit somebody else's, and no warning about a view put back is due after it.
+    if (this.closing || !ours()) return
     if (held === false) {
       await this.workers.gone(lane as unknown as RunId, code, start)
       return
@@ -1208,15 +1221,23 @@ export class Workbench {
       return
     }
     this.viewsReopened.set(lane, [...recent, now])
+    let reopened: LaneRecord
     try {
-      await this.registry.relaunch(lane)
+      reopened = await this.registry.relaunch(lane)
     } catch (err) {
+      if (this.closing || !ours()) return
       const why = err instanceof Error ? err.message : String(err)
       this.viewLost(
         lane,
         how,
         `its view could not be opened again (${why}); the agent works on in its host`,
       )
+      return
+    }
+    if (this.closing || !ours()) return
+    if (!reopened.alive) {
+      // It ended again before it could be followed. That is another exit, not a view put back.
+      this.followExit(lane)
       return
     }
     this.viewLost(lane, how, 'its agent works on in its host, and its view was opened again')
