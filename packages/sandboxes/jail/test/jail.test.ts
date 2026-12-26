@@ -159,4 +159,59 @@ describe('a box', () => {
     }
     await box.destroy()
   })
+
+  it('marks a run and ends that run and its box by those marks, against a fake jail on any OS', async () => {
+    const asked = join(base, 'marked-lines')
+    const marked = fakeJail(
+      'marked-records',
+      `printf '%s ' "$@" >> ${asked}; printf '\\n' >> ${asked}`,
+    )
+    const box = await new JailProvider({ root, jail: marked }).create({
+      id: 'marked',
+      task: 'suite/box',
+      env: {},
+      egress: null,
+    })
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform') as PropertyDescriptor
+    let lines: string[][] = []
+    try {
+      // The branch is macOS's, but the executable is the same fake on every OS.
+      Object.defineProperty(process, 'platform', { ...platform, value: 'darwin' })
+      await box.exec(['true'], { env: { TADE_LINE: 'run-7' } })
+      const stop = box.stopMarked
+      expect(stop).toBeTypeOf('function')
+      await stop!('run-7')
+      await box.destroy()
+      lines = readFileSync(asked, 'utf8')
+        .trim()
+        .split('\n')
+        .map((line) => line.trim().split(' '))
+    } finally {
+      Object.defineProperty(process, 'platform', platform)
+      await box.destroy().catch(() => {})
+    }
+    const boxMark = markOf(box.info.id, box.info.created)
+    const marks = lines[0]!.flatMap((arg, at) => (arg === '--mark' ? [lines[0]![at + 1]] : []))
+    expect(marks).toEqual([boxMark, 'line.marked.run-7'])
+    expect(lines[1]).toEqual(['end', 'line.marked.run-7'])
+    expect(lines[2]).toEqual(['end', boxMark])
+  })
+
+  it('refuses a duplicate name, an empty program, and a pause or resume it cannot do', async () => {
+    const provider = new JailProvider({ root, jail })
+    const box = await provider.create({
+      id: 'refused',
+      task: 'suite/box',
+      env: {},
+      egress: null,
+    })
+    await expect(
+      provider.create({ id: 'refused', task: 'suite/box', env: {}, egress: null }),
+    ).rejects.toThrow('there is already a box called refused')
+    expect(() => box.program([])).toThrow('there is no program to run')
+    expect(() => box.terminal([], { cols: 80, rows: 24 })).toThrow('there is no program to run')
+    await expect(box.pause()).rejects.toThrow(/pause a box/)
+    await expect(box.resume()).rejects.toThrow(/resume a box/)
+    await box.destroy()
+  })
 })

@@ -7,7 +7,7 @@ import { makeScriptedIndex } from '@tade/journal-index-scripted'
 import { NODE_ANSWERS, SIGN_IN_ACCOUNTS } from '@tade/protocol/node'
 import type { Sandbox, SandboxSpec } from '@tade/sandboxes-core'
 import { NoneProvider } from '@tade/sandboxes-none'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   BOXED_HARNESSES,
   type BoxedHarness,
@@ -16,7 +16,7 @@ import {
   signInsOf,
 } from '../src/harnesses.ts'
 import { NodeAgent, type NodeOptions } from '../src/node.ts'
-import { linkIn, plain, screenOf, tailOf, within } from '../src/sign-in.ts'
+import { linkIn, plain, SIGN_IN_DOWN_MS, screenOf, tailOf, within } from '../src/sign-in.ts'
 import { setupToken, vendorHarness, withVendor } from './fakes/vendor.ts'
 
 // Signing the owner in to a subscription inside a box (design §10.2 step 5),
@@ -392,6 +392,83 @@ class HungProvider extends NoneProvider {
     return new Promise(() => {})
   }
 }
+
+/** A box whose first teardown refuses only after the node has stopped waiting for it. */
+class LateRefusingProvider extends NoneProvider {
+  refused = false
+  private readonly destroying: () => void
+
+  constructor(root: string, destroying: () => void) {
+    super({ root })
+    this.destroying = destroying
+  }
+
+  override async create(spec: SandboxSpec): Promise<Sandbox> {
+    const box = await super.create(spec)
+    const destroy = box.destroy.bind(box)
+    let first = true
+    box.destroy = () => {
+      if (!first) return destroy()
+      first = false
+      this.destroying()
+      return new Promise((_, reject) => {
+        setTimeout(() => {
+          this.refused = true
+          reject(new Error('the runtime refused to finish stopping'))
+        }, SIGN_IN_DOWN_MS + 1_000)
+      })
+    }
+    return box
+  }
+}
+
+describe('a sign-in whose box will not go down', () => {
+  it('answers the original failure at the deadline, and says the late teardown refusal too', async () => {
+    let destroying = () => {}
+    const started = new Promise<void>((resolve) => {
+      destroying = resolve
+    })
+    const providers: LateRefusingProvider[] = []
+    const { node } = await opened('late-down', {
+      argv: [process.execPath, '-e', 'console.log("not signed in")'],
+      more: {
+        provider: (root) => {
+          const provider = new LateRefusingProvider(root, destroying)
+          providers.push(provider)
+          return provider
+        },
+      },
+    })
+    const say = vi.spyOn(node, 'say')
+    try {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      let failed: Error | { id: string; link: string; code?: string }
+      try {
+        const signing = node.signIn('claude', null).catch((cause: Error) => cause)
+        await started
+        await vi.advanceTimersByTimeAsync(SIGN_IN_DOWN_MS + 1_000)
+        expect(providers[0]?.refused).toBe(true)
+        await vi.advanceTimersByTimeAsync(0)
+        expect(say).toHaveBeenCalledWith(
+          expect.stringContaining(
+            'its box could not be taken down: the runtime refused to finish stopping',
+          ),
+        )
+        failed = await signing
+      } finally {
+        say.mockRestore()
+        vi.useRealTimers()
+      }
+      expect(failed).toBeInstanceOf(Error)
+      expect((failed as Error).message).toContain('ended (0) before a link to sign in at')
+      expect((failed as Error).message).toContain(
+        '(and its box could not be taken down: taking its box down took longer than 10s)',
+      )
+    } finally {
+      await node.close()
+    }
+  })
+})
 
 describe('the accounts a boxed agent is signed in to', () => {
   it('are exactly what the desk offers, by the account’s name, each kept as its vendor’s', () => {
