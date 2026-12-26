@@ -492,6 +492,30 @@ describe('answering', () => {
     expect(w.told).toEqual(['The person answered "A or B?" from the Inbox: B.'])
   })
 
+  it('answers a Tade Server surface proposal silently, for the server to read', async () => {
+    const id = 'surface-proposal:0123456789abcdef01234567'
+    const asked = line(1, 'question_asked', {
+      id,
+      question: 'Is this Slack account you?',
+      options: ['Yes, it’s me', 'Not me'],
+      to: 'person',
+      by: 'tade',
+      proposal: 'p1',
+    })
+    const w = windowWith([], [asked])
+    await w.decisions.actions()[DECISIONS_ACTIONS.pick]?.(`0 asked:${id}`)
+    expect(w.appended).toEqual([
+      expect.objectContaining({
+        type: 'question_answered',
+        detail: { id, answer: 'Yes, it’s me', picked: 0, by: 'you' },
+      }),
+    ])
+    // The server's surface layer reads the answer and links the account; nobody here acts again.
+    expect(w.told).toEqual([])
+    expect(w.steered).toEqual([])
+    expect(w.noted).toEqual([])
+  })
+
   it('answers an agent’s question in the person’s own words from the card’s box, and tells its agent', async () => {
     const asked = line(1, 'question_asked', {
       id: 'q2',
