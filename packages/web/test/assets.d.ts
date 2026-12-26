@@ -2424,6 +2424,7 @@ declare module '*/assets/next/asking.js' {
     again(): void
     update(open: unknown, view: unknown, may: boolean, name: string | null): boolean
   }
+  export function commandIn<T>(node: T, text: string): T
 }
 
 declare module '*/assets/full-cells.js' {

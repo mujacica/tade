@@ -433,12 +433,12 @@ describe('the real folder', () => {
     // ctrl+r, as the window's lines do (2026-12-24, asked for by the person):
     // a generated copy of `@tade/core`'s `said-history.ts` and its keys
     // (`said-history.js`, `said-keys.js`), about 2.8 KiB; 134.2 KiB measured.
-    // 136 KiB with the phone's remaining layout fixes (2026-12-26, asked for by
-    // the person): the chosen project tab scrolled whole into its row
-    // (`agents.js`) and what scrolls kept above the home indicator (`phone.css`),
-    // about 130 bytes on a first visit that stood 7 bytes under 135 KiB;
-    // 138,363 bytes measured. browser-desk.ts's 256 KiB budget is unmoved.
-    expect(wire).toBeLessThan(136 * 1024)
+    // 135 KiB held through the phone's remaining layout fixes (2026-12-26):
+    // the chosen project tab scrolled whole into its row (`agents.js`) and what
+    // scrolls kept above the home indicator (`phone.css`). Shipped HTML comments
+    // were trimmed to keep the first visit under the unchanged bound: 138,197
+    // bytes measured. browser-desk.ts's separate 256 KiB file budget is unmoved.
+    expect(wire).toBeLessThan(135 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a
     // queue (`queue-graph.js`, 4.7 KB) did the same day, 51 KB until
@@ -651,9 +651,11 @@ describe('the real folder', () => {
     // what a share is: 419,553 bytes measured, 287 below it.
     // 411 KiB with a share handed to a person on a linked Tade Server (above),
     // about 0.3 KiB read on Share's press: 419,999 bytes measured, 159 over 410.
-    // 412 KiB with the phone's remaining layout fixes (above, 2026-12-26): the
-    // tab row, the insets, a command broken at its separators (`asking.js`)
-    // and the Settings presses a thumb high: 420,875 bytes measured, 11 over 411.
-    expect(wire).toBeLessThan(412 * 1024)
+    // 411 KiB held through the phone's remaining layout fixes (above,
+    // 2026-12-26): the tab row, the insets, a command broken at its separators
+    // (`asking.js`) and the Settings presses a thumb high. The same shipped
+    // comment trim keeps the whole folder under the unchanged bound: 420,655
+    // bytes measured.
+    expect(wire).toBeLessThan(411 * 1024)
   })
 })
