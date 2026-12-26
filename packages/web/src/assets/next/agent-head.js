@@ -252,7 +252,7 @@ export function doingRow() {
   const node = el('div', { class: 'doing', attrs: { role: 'status' } })
   into(
     node,
-    el('span', { class: 'doing-mark', attrs: { 'aria-hidden': 'true' } }),
+    el('span', { class: 'doing-mark', text: '⋮', attrs: { 'aria-hidden': 'true' } }),
     el('span', { class: 'doing-what' }),
     el('span', { class: 'doing-turn' }),
     el('span', { class: 'doing-line' }),

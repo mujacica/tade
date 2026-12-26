@@ -58,7 +58,7 @@ export function agentWork(ctx, on) {
   let failed = false
   let reading = false
   let drawnTo = -1
-  /** What it is doing, as last drawn: its pill says it (`pane.js`'s `pillIn`). */
+  /** What it is doing, as last drawn: the live line at the foot of its work. */
   let doing = null
   let due = false
   /** What was made of one agent's record, and whose: `of` is that row's key. */
@@ -392,8 +392,11 @@ export function agentWork(ctx, on) {
         ...cannotSaid(feed.meta().can),
       ]
     },
-    /** What it is doing now, where it is working and that is drawn; null otherwise. */
-    doing: () => (row !== null && made.of === row.key ? doing : null),
+    /**
+     * What the head's pill says beside its state's word: nothing. What it is doing is
+     * the live line at the foot of its work, as in its lane, and is said once.
+     */
+    doing: () => null,
     /** How many secrets were taken out of what is here. */
     taken: () => (feed?.held.all() ?? []).reduce((sum, one) => sum + (one.taken ?? 0), 0),
     search: (words) => {

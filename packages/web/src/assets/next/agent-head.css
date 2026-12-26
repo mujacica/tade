@@ -105,7 +105,7 @@
   display: grid;
   gap: 2px;
   min-width: 0;
-  font: var(--fs2) / 1.4 var(--mono);
+  font-size: var(--fs2);
   color: var(--dim);
 }
 .banner-words p {
@@ -158,6 +158,31 @@
   color: var(--amber);
 }
 
+/* As its lane (`draw.ts`). Not the box, whose placeholder is measured in the page's face. */
+.work-scroll,
+.mtabs {
+  font-family: var(--mono);
+}
+.ti-reply .say-it,
+.fold-run,
+.ti-doing .doing {
+  padding-left: 2ch;
+}
+.ti-reply .said::before {
+  content: "●";
+  float: left;
+  margin-left: -2ch;
+}
+.mtabs > .tree-tab.on {
+  background: var(--amber);
+  color: var(--main-ink);
+}
+.pane .composer::before {
+  content: "❯";
+  padding-left: var(--s3);
+  line-height: var(--box-row);
+}
+
 .steps.fold {
   border-left: 0;
   padding-left: 0;
@@ -167,11 +192,6 @@
   min-height: 28px;
   padding: var(--s1) 0;
   color: var(--dim);
-  cursor: pointer;
-  list-style: none;
-}
-.steps.fold > summary::-webkit-details-marker {
-  display: none;
 }
 .steps.fold[open] > summary {
   color: var(--ink);
@@ -193,29 +213,20 @@
   display: flex;
   gap: var(--s2);
   align-items: baseline;
-  font-weight: 600;
   overflow-wrap: anywhere;
 }
-.block-dot {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--st-done);
+.block-dot::before {
+  content: "●";
+  color: var(--st-done);
 }
-.block.is-failed .block-dot {
-  background: var(--st-fail);
+.block.is-failed .block-dot::before {
+  color: var(--st-fail);
 }
 .block-step {
   padding-left: var(--s4);
 }
 
-/* Where its pill is drawn, the pill says what it is doing (`pillIn`), so the line is not said twice. */
-@media (min-width: 721px) {
-  .pane:has(> .wtop:not(.is-line)) .ti-doing {
-    display: none;
-  }
-}
+/* Its lane's live line (`doingLines`), last over the box; the pill says only its state. */
 .ti-doing .doing {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -227,25 +238,17 @@
   content: none;
 }
 .doing-mark {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--st-work);
   animation: beat 1.6s ease-in-out infinite;
 }
 .doing-turn {
   color: var(--dim);
-  font: var(--fs2) / 1.4 var(--mono);
+  font-size: var(--fs2);
   white-space: nowrap;
 }
 .doing-line {
   grid-column: 2 / -1;
   color: var(--dim);
   overflow-wrap: anywhere;
-}
-.doing-turn[hidden],
-.doing-line[hidden] {
-  display: none;
 }
 @media (prefers-reduced-motion: reduce) {
   .doing-mark {

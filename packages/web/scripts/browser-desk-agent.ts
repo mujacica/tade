@@ -455,6 +455,7 @@ async function looked(
           JSON.stringify(measured),
         )
       }
+      if (look.name === 'agent') await laned(page, where)
       if (look.name === 'agent-asks') {
         const whole = Number(await page.evaluate(WHOLE))
         note('answers', where, whole >= 2, `${whole} answers whole`)
@@ -550,6 +551,66 @@ async function headed(made: Engine, origin: string, state: object): Promise<void
     }
     await context.close()
   }
+}
+
+/**
+ * Its work as its lane draws it (`draw.ts`): a white `●` before each thing it
+ * said, its steps' grey line indented to the words under it, and what it does
+ * now the last row of its work, just over the box, as `⋮ Thinking · 1m 10s` in
+ * amber — never the head's pill, which says only its state's word.
+ */
+const LANED = `(() => {
+  const pane = document.querySelector('.pane');
+  const said = [...pane.querySelectorAll('.ti-reply .say-it > .said')].filter((one) => one.checkVisibility());
+  const dot = (one) => getComputedStyle(one, '::before');
+  // On its first line, whatever comes after it: a list under the words once drew it beside the list.
+  const first = (one) => Math.abs(one.getBoundingClientRect().top - (one.firstElementChild ?? one).getBoundingClientRect().top) < 2;
+  const range = document.createRange();
+  const onTop = (one) => { range.selectNodeContents(one); const box = range.getClientRects()[0]; return box !== undefined && first(one) };
+  const dots = said.filter((one) => dot(one).content === '"●"' && dot(one).color === getComputedStyle(one).color && dot(one).float === 'left' && onTop(one)).length;
+  const words = said[0]?.getBoundingClientRect().left ?? 0;
+  const fold = [...pane.querySelectorAll('.ti-calls .steps.fold > summary')].find((one) => one.checkVisibility());
+  const indent = fold === undefined ? null : Math.round(fold.getBoundingClientRect().left - words);
+  const grey = fold === undefined ? null : getComputedStyle(fold).color !== getComputedStyle(said[0]).color;
+  const items = [...pane.querySelectorAll('.work .tlist > .ti')].filter((one) => one.checkVisibility());
+  const doing = pane.querySelector('.ti-doing');
+  const last = items.at(-1) === doing;
+  const mark = doing?.querySelector('.doing-mark').textContent ?? '';
+  const scroll = pane.querySelector('.work-scroll').getBoundingClientRect();
+  const box = pane.querySelector('.dock .composer').getBoundingClientRect();
+  const d = doing?.getBoundingClientRect();
+  const over = d !== undefined && d.bottom <= scroll.bottom + 1 && d.bottom <= box.top;
+  const pill = pane.querySelector('.head-state')?.textContent ?? '';
+  const mono = getComputedStyle(pane.querySelector('.work-scroll')).fontFamily.startsWith('Plex');
+  const prompt = getComputedStyle(pane.querySelector('.dock .composer'), '::before').content;
+  return { said: said.length, dots, indent, grey, last, mark, over, pill, mono, prompt };
+})()`
+
+async function laned(page: Page, where: string): Promise<void> {
+  const m = (await page.evaluate(LANED)) as {
+    said: number
+    dots: number
+    indent: number | null
+    grey: boolean | null
+    last: boolean
+    mark: string
+    over: boolean
+    pill: string
+    mono: boolean
+    prompt: string
+  }
+  const ok =
+    m.said > 0 &&
+    m.dots === m.said &&
+    m.indent === 0 &&
+    m.grey === true &&
+    m.last &&
+    m.mark === '⋮' &&
+    m.over &&
+    !/ · \d/.test(m.pill) &&
+    m.mono &&
+    m.prompt === '"❯"'
+  note('as its lane', where, ok, JSON.stringify(m))
 }
 
 /** Every press has a name, and every id is one thing's. */
