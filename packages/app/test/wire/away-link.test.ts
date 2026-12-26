@@ -1,4 +1,4 @@
-import { rmSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { serverConformance } from '@tade/protocol/conformance'
 import { LINK_PATH, PROTOCOL, sessionProof } from '@tade/protocol/frames'
@@ -329,6 +329,75 @@ describe('tade/1 at a laptop’s Away: what only a laptop’s door is', () => {
       busy: false,
       why: 'Tade closed during the turn',
     })
+  })
+})
+
+describe('tade/1 at a laptop’s Away: Tade’s replies on the person’s conversation', () => {
+  /** A reply of the orchestrator's, settled in the window's transcript, as its subject says it moved. */
+  const replied = (one: Machine, text: string) => {
+    const was = one.transcript()
+    one.moved({
+      ...was,
+      entries: [
+        ...was.entries,
+        { kind: 'said', text, streaming: false, by: 'orchestrator', at: Date.now() },
+      ],
+    })
+  }
+  const file = (one: Machine) => join(one.home, 'users', 'u_1', 'orchestrator', 'messages.jsonl')
+
+  it('carries a reply after the person’s line, in order, its words from the file and a key taken out', async () => {
+    const one = await laptop()
+    const url = `http://127.0.0.1:${one.port}`
+    const { token } = await linked(one, url)
+    const ws = await hello(url, token)
+    const conversation = 'orchestrator:u_1'
+    ws.send(
+      JSON.stringify({ t: 'sub', id: 's1', stream: `conversation/${conversation}`, from: null }),
+    )
+    await frame(ws, (got) => got.t === 'caught')
+    await one.client.log.append({ type: 'said', task: null, detail: { text: 'what is running?' } })
+    const key = `sk-${'a1B2c3D4'.repeat(4)}`
+    replied(one, `two agents; the key is ${key}`)
+    const back = await frame(
+      ws,
+      (got) => (got.item as { type?: string } | undefined)?.type === 'said_back',
+    )
+    const items = ws.got
+      .filter((got) => (got as { t: string }).t === 'ev')
+      .map((got) => (got as { item: { type: string; seq: number; message?: unknown } }).item)
+      .filter((item) => item.type === 'said' || item.type === 'said_back')
+    expect(items.map((item) => item.type)).toEqual(['said', 'said_back'])
+    expect(items[0]!.seq).toBeLessThan(items[1]!.seq)
+    const message = (back.item as { message: { role: string; author: string; text: string } })
+      .message
+    expect(message).toMatchObject({ conversation, role: 'tade', author: conversation })
+    expect(message.text).toContain('two agents')
+    expect(message.text).not.toContain(key)
+    // Stored as it was carried: the key never reached the file, nor the journal any words.
+    expect(readFileSync(file(one), 'utf8')).not.toContain(key)
+    const [line] = await one.client.events({ types: ['said_back'] })
+    expect(line?.detail).toMatchObject({ conversation, n: 1 })
+    expect(line?.detail.text).toBeUndefined()
+    // Said once: the conversation moving again writes nothing more.
+    one.away.talkMoved()
+    await new Promise((done) => setTimeout(done, 50))
+    expect(await one.client.events({ types: ['said_back'] })).toHaveLength(1)
+    ws.close()
+  })
+
+  it('writes nothing while tade/1 is closed, and nothing said before it opened', async () => {
+    const one = await machine({ talking: true })
+    replied(one, 'said with nothing listening')
+    await one.away.open()
+    one.away.talkMoved()
+    await new Promise((done) => setTimeout(done, 50))
+    expect(await one.client.events({ types: ['said_back'] })).toEqual([])
+    expect(existsSync(file(one))).toBe(false)
+    await one.away.stop()
+    replied(one, 'said after it closed')
+    await new Promise((done) => setTimeout(done, 50))
+    expect(await one.client.events({ types: ['said_back'] })).toEqual([])
   })
 })
 

@@ -1,6 +1,7 @@
 import { appendFile, open, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { EventFilter, TadeEvent } from '@tade/core'
+import type { EventInput } from '@tade/core/event-input'
 import {
   type ConversationId,
   type Item,
@@ -23,8 +24,10 @@ import {
   LinkServer,
 } from '@tade/protocol/serve'
 import type { ProjectStanding } from '@tade/protocol/standing'
+import { Conversations } from '@tade/server/conversations'
 import {
   type Device as AwayDevice,
+  cleanText,
   isRelayed,
   type LinkAt,
   type LinkCarried,
@@ -71,6 +74,12 @@ import { glanceOf } from './away-glance.ts'
 // person's conversation as it begins and ends (`TURN_TYPE`, written by Away as
 // the orchestrator moves, `turnLine`), and `interrupt` names the line it began
 // with, carried as a page's `stop` (`WebServer.linkStop`).
+//
+// **Tade's replies are a server's** (`@tade/server`'s `Conversations`): while
+// the protocol is open here each settled reply of the orchestrator's is written
+// to the person's conversation file, cleaned as the Away page cleans it, and a
+// `said_back` line carrying its `n` — never its words — is what a stream
+// carries, as `role: 'tade'`.
 //
 // What it does not offer, it says in words (R3): terminals, because a lane's
 // raw bytes never leave this machine — its Away page is sent the drawn screen
@@ -139,6 +148,11 @@ export interface AwayLinkDeps {
   /** The journal's epoch: this machine's, which a fold or a restore begins again (`machine-file.ts`). */
   epoch: () => string
   journal: JournalDoor
+  /**
+   * Write a line to this machine's journal: Tade's replies, as `said_back`
+   * (`reply`). Absent, a reply is refused in words rather than kept.
+   */
+  append?: (input: EventInput) => Promise<TadeEvent>
   /** Away's server, while it listens: what every act and message is carried by. */
   server: () => WebServer | null
   /** This machine's projection as Away holds it, for a glance; null before the window has looked. */
@@ -172,11 +186,31 @@ export class AwayBackend implements LinkBackend {
   readonly capabilities: BackendCapabilities
   private readonly deps: AwayLinkDeps
   readonly noted?: LinkBackend['noted']
+  /** The person's conversation as a server keeps it: Tade's words in its file, `said_back` in the journal. */
+  private readonly conversations: Conversations | null
 
   constructor(deps: AwayLinkDeps) {
     this.deps = deps
     this.capabilities = capabilitiesOf(deps)
     if (deps.noted) this.noted = deps.noted
+    this.conversations = deps.append ? new Conversations(deps.home, deps.append) : null
+  }
+
+  /**
+   * One of the orchestrator's replies, settled, said back into the person's
+   * conversation: cleaned by the Away page's own rule (`cleanText`), so no key
+   * is ever written, then a server's `reply`. Nothing for a reply cleaning left empty.
+   */
+  async reply(text: string, known: readonly string[]): Promise<TadeEvent | null> {
+    if (this.conversations === null) throw new Error('nothing here writes the journal')
+    const clean = cleanText(text, known).text
+    if (clean.trim() === '') return null
+    const conversation: ConversationId = `orchestrator:${LAPTOP_USER}`
+    return this.conversations.reply(conversation, clean, {
+      author: conversation,
+      for: LAPTOP_USER,
+      surface: 'local',
+    })
   }
 
   epoch(): string {
@@ -229,12 +263,31 @@ export class AwayBackend implements LinkBackend {
   ): Following | string {
     const reading = laptopReading(stream, asker.user)
     if (typeof reading === 'string') return reading
+    // A reply's words are read from its file, so each line waits on the one
+    // before it: in order, and `caught` only once the backlog was handed over.
+    let tail: Promise<unknown> = Promise.resolve()
+    const inOrder = (then: () => Promise<void> | void) => {
+      tail = tail.then(then).catch((cause: unknown) =>
+        this.noted?.({
+          type: 'refused',
+          device: asker.device,
+          why: `a reply's words could not be read: ${String(cause).slice(0, 160)}`,
+        }),
+      )
+    }
     return followJournal(this.deps.journal, {
       after,
       where: reading.where,
       keep: reading.keep,
-      deliver: (event) => deliver(laptopItem(event)),
-      caught,
+      deliver: (event) =>
+        inOrder(async () => {
+          const message =
+            event.type === 'said_back' && this.conversations !== null
+              ? await this.conversations.messageOf(event)
+              : undefined
+          deliver(laptopItem(event, message))
+        }),
+      caught: (seq) => inOrder(() => caught(seq)),
       failed: (cause) =>
         this.noted?.({
           type: 'refused',
@@ -459,18 +512,25 @@ export function laptopReading(
           ? 'a conversation with somebody else’s orchestrator is theirs alone'
           : 'a laptop keeps its agents’ conversations in their lanes, read on its Away page'
       }
-      // What was said to Tade, by the person here or on a device of theirs.
-      // Tade's own answers are its record's, read on the Away page's Talk.
-      if (stream.kind === 'conversations') return { where: { types: ['said'] }, keep: () => true }
+      // What was said to Tade, by the person here or on a device of theirs,
+      // and what Tade said back (`said_back`, `AwayBackend.reply`).
+      const ours = (event: TadeEvent) =>
+        event.type !== 'said_back' || event.detail.conversation === `orchestrator:${user}`
+      if (stream.kind === 'conversations')
+        return { where: { types: ['said', 'said_back'] }, keep: ours }
       // And on the conversation itself, its turns as they begin and end
       // (`TURN_TYPE`), which carry no message, as a server's stream does.
-      return { where: { types: ['said', TURN_TYPE] }, keep: () => true }
+      return { where: { types: ['said', 'said_back', TURN_TYPE] }, keep: ours }
     }
   }
 }
 
-/** A journal line as a stream carries it: a `said` line's words are its message, never its detail. */
-export function laptopItem(event: TadeEvent): Item {
+/**
+ * A journal line as a stream carries it: a `said` line's words are its
+ * message, never its detail; a `said_back` line's are read from its file
+ * (`message`, a server's `messageOf`).
+ */
+export function laptopItem(event: TadeEvent, message?: Item['message']): Item {
   const user = LAPTOP_USER
   if (event.type === 'said') {
     const { text, typedAt: _typed, ...detail } = event.detail
@@ -502,6 +562,7 @@ export function laptopItem(event: TadeEvent): Item {
     for: event.for ?? null,
     task: event.task,
     detail: event.detail,
+    ...(message === undefined ? {} : { message }),
   }
 }
 

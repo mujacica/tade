@@ -245,6 +245,9 @@ importers:
       '@tade/protocol':
         specifier: workspace:*
         version: link:../protocol
+      '@tade/server':
+        specifier: workspace:*
+        version: link:../server
       '@tade/status':
         specifier: workspace:*
         version: link:../status

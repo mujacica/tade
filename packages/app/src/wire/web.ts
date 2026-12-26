@@ -267,6 +267,11 @@ export class Away implements Subject {
   private turnTold: boolean | null = null
   private turnTail: Promise<unknown> = Promise.resolve()
   /**
+   * The orchestrator's settled replies already said back over `tade/1`
+   * (`repliesSaid`), by the transcript's own entries — or there before it opened.
+   */
+  private repliesSeen = new WeakSet<object>()
+  /**
    * When the machine came up, or null where it could not be read.
    *
    * Read once rather than per beat: it does not change while Tade is open, and
@@ -691,6 +696,8 @@ export class Away implements Subject {
     // `tade/1` at this listener: opened before it is built, so the first
     // request finds it, and over the devices already linked here.
     this.link = await this.openLink()
+    // What was said before it opened is the record's, never said back again.
+    this.repliesSeen = new WeakSet(this.wire.state.transcript.entries)
     // Where the turn stands now: one the journal left open is ended in words.
     this.turnLine(null)
     const server = this.build(surface, {})
@@ -1045,6 +1052,7 @@ export class Away implements Subject {
    * nobody asking this is one look at the streams.
    */
   talkMoved(): void {
+    this.repliesSaid()
     this.turnLine(null)
     if (this.partsDue !== null || this.server === null) return
     if (!this.streams.partial) {
@@ -1503,6 +1511,36 @@ export class Away implements Subject {
   }
 
   /**
+   * The orchestrator's replies that settled since, said back into the person's
+   * `tade/1` conversation (`AwayBackend.reply`): each once, in order, and only
+   * while the protocol is open here — on the turn lines' own queue, so a reply
+   * is written before the end of the turn that said it.
+   */
+  private repliesSaid(): void {
+    const link = this.link
+    if (link === null) return
+    const fresh = this.wire.state.transcript.entries.filter(
+      (entry): entry is Extract<typeof entry, { kind: 'said' }> =>
+        entry.kind === 'said' &&
+        entry.by === 'orchestrator' &&
+        !entry.streaming &&
+        !this.repliesSeen.has(entry),
+    )
+    if (fresh.length === 0) return
+    for (const entry of fresh) this.repliesSeen.add(entry)
+    const known = this.lanes.keys(() => knownHere(this.wire, this.config()))
+    this.turnTail = this.turnTail
+      .then(async () => {
+        for (const entry of fresh) await link.backend.reply(entry.text, known)
+      })
+      .catch((err: unknown) =>
+        this.deps.news(
+          `the orchestrator's reply was not written down for tade/1: ${err instanceof Error ? err.message : String(err)}`,
+        ),
+      )
+  }
+
+  /**
    * `tade/1` at this machine's listener (`away-link.ts`), over this window's
    * journal, Away's own carries and its projection. Null on a Tade Server's
    * held Tade, whose server speaks the protocol at its own address, and where
@@ -1522,6 +1560,7 @@ export class Away implements Subject {
           read: (filter) => client.events(filter),
           subscribe: (fn, filter) => client.subscribe(fn, filter),
         },
+        append: (input) => client.log.append(input),
         server: () => this.server,
         own: () => this.own(),
         // Where a project stands, and what its checkout holds, by the readers a

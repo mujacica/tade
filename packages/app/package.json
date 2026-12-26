@@ -13,6 +13,7 @@
     "highlight.js": "11.13.0",
     "@tade/core": "workspace:*",
     "@tade/protocol": "workspace:*",
+    "@tade/server": "workspace:*",
     "@tade/input": "workspace:*",
     "@tade/checks-core": "workspace:*",
     "@tade/workbench": "workspace:*",
