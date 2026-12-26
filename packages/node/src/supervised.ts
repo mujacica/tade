@@ -489,6 +489,11 @@ export class Supervision {
     return this.supervisor.steer(run, message, opts)
   }
 
+  /** What a run's agent was steered and has not read yet, read now (`WorkerAdapter.hurry`). */
+  hurry(run: RunId): Promise<void> {
+    return this.supervisor.hurry(run)
+  }
+
   /** What a run is doing now, or null where it is not supervised here. */
   reading(run: RunId): RunReading | null {
     const handle = this.supervisor.list().find((one) => one.run === run)

@@ -296,6 +296,9 @@ function obey(command: WorkerCommand): void {
     case 'queue':
       inbox.say(command.message, 'followUp', command.id)
       return
+    case 'hurry':
+      inbox.hurry()
+      return
     case 'abort':
       void root?.abort(context).catch((err: Error) => trouble('could not stop the turn', err))
       return

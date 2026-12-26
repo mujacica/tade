@@ -25,7 +25,7 @@ function holding(nodes: Nodes) {
             },
           ],
         }
-      if (verb === 'steer') return { lane: `${TASK}/agent` }
+      if (verb === 'steer' || verb === 'hurry') return { lane: `${TASK}/agent` }
       throw new Error(`asked ${verb}, which a steer never asks`)
     }) as NodeSession['ask'],
     attach: async () => 'not here',
@@ -44,6 +44,15 @@ describe('a boxed agent’s steer', () => {
     expect(asked.filter((one) => one.verb === 'steer')).toEqual([
       { verb: 'steer', body: { lane: `${TASK}/agent`, message: 'stop that', now: true } },
       { verb: 'steer', body: { lane: `${TASK}/agent`, message: 'and then this' } },
+    ])
+  })
+
+  it('carries a hurry to the node that holds it', async () => {
+    const nodes = new Nodes({ append: async () => {} })
+    const asked = holding(nodes)
+    await nodes.hurry(TASK)
+    expect(asked.filter((one) => one.verb === 'hurry')).toEqual([
+      { verb: 'hurry', body: { lane: `${TASK}/agent` } },
     ])
   })
 })

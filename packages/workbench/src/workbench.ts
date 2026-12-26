@@ -4333,6 +4333,22 @@ export class Workbench {
   }
 
   /**
+   * What a running agent was steered and has not read yet, read now: its turn
+   * stopped and those words said, as `steerAgent`'s `now` would have —
+   * ctrl+enter on an empty box. Nothing waiting, nothing happens. Never typed
+   * at a lane: there are no words to type.
+   */
+  async hurryAgent(task: string): Promise<void> {
+    if (this.boxed) {
+      if (!this.boxed.hurry) throw new Error(`hurrying ${task}'s agent in its box ${NOT_FROM_HERE}`)
+      return this.boxed.hurry(task)
+    }
+    const lane = `${task}/agent` as LaneId
+    if (!this.registry.get(lane)?.alive) throw new Error(`no agent running on ${task}`)
+    await this.workers.hurry(lane as RunId)
+  }
+
+  /**
    * Say something to a running agent without stopping it.
    *
    * Over the channel when there is one, which delivers it as a message into

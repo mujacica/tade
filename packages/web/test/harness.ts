@@ -52,6 +52,7 @@ export function actingStub(over: Partial<WebActing> = {}): WebActing {
     park: no('park'),
     answer: no('answer'),
     steer: no('steer'),
+    hurry: no('hurry'),
     queue: no('queue'),
     done: no('done'),
     stop: no('stop'),

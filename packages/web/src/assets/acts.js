@@ -39,6 +39,7 @@ export const NEEDS = {
   park: 'steer',
   answer: 'steer',
   steer: 'steer',
+  hurry: 'steer',
   review: 'steer',
   annotate: 'steer',
   queue: 'steer',

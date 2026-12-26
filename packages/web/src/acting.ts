@@ -133,6 +133,13 @@ export interface SteerCall extends Target {
 }
 
 /**
+ * What an agent was told and has not read yet, read now: its turn stopped and
+ * those words said, as `steer`'s `now` would have — ctrl+enter, or ctrl+s, in
+ * its empty box, as in its lane. No words: only the target.
+ */
+export type HurryCall = Target
+
+/**
  * One comment on a line of a task's change, as the page kept it: where it is,
  * and what the person wrote there. **No hunk and no line of source**: the
  * window reads git's own answer for that file again at the act and cuts the
@@ -548,6 +555,7 @@ export interface WebActing extends PressActing {
   park(call: ParkCall, from: From): Promise<Outcome>
   answer(call: AnswerCall, from: From): Promise<Outcome>
   steer(call: SteerCall, from: From): Promise<Outcome>
+  hurry(call: HurryCall, from: From): Promise<Outcome>
   /** Send the comments written on a task's change to its agent, as one message. */
   review(call: ReviewCall, from: From): Promise<Outcome>
   /** Send the comments written on a document's passages to the task that wrote it, as one message. */

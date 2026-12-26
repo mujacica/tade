@@ -1909,6 +1909,13 @@ export class NodeAgent {
     await held.supervision.steer(run, message, opts)
   }
 
+  /** What a lane's agent was steered and has not read yet, read now, by its harness's own adapter. */
+  async hurry(lane: string): Promise<void> {
+    const { run, held } = this.runOn(lane)
+    await this.awake(held.start.id, 'hurry')
+    await held.supervision.hurry(run)
+  }
+
   /**
    * A line run to its end in a box's checkout, inside the box as its user
    * (`tade/1`'s `run`): how its server runs a project's own checks where its

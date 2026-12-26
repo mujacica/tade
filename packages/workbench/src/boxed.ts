@@ -147,6 +147,8 @@ export interface BoxedAgents {
   holds?(task: string): Promise<boolean>
   /** Words said to a task's agent, into its turn; `now`, read at once (`steerAgent`). */
   steer?(task: string, message: string, opts?: { now?: boolean }): Promise<void>
+  /** What a task's agent was steered and has not read yet, read now (`hurryAgent`). */
+  hurry?(task: string): Promise<void>
   /**
    * What a task's running agent may now spend in its whole life, handed to
    * its box's proxy (design §12.4's "+$10"). Throws where nothing holds its box.

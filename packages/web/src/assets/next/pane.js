@@ -467,6 +467,18 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
         fit()
       }
     }
+    /**
+     * ctrl+enter, or ctrl+s, with nothing typed: what it was told and has not read yet, read
+     * now, as in its lane (`hurry`). Asked of the machine, which knows what waits; nothing
+     * waiting, nothing happens.
+     */
+    const hurry = async () => {
+      if (send.disabled || row === null || asleep() !== null) return
+      if (standing(row, 'steer', ctx.session()).kind !== 'yes') return
+      send.disabled = true
+      await does('hurry', {}, came)
+      send.disabled = false
+    }
     box.addEventListener('submit', (event) => {
       event.preventDefault()
       void go()
@@ -490,7 +502,8 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
       const now = sendsNow(event)
       if (!now && (event.key !== 'Enter' || event.shiftKey || event.isComposing || !fine)) return
       event.preventDefault()
-      void go(now)
+      if (now && input.value.trim() === '') void hurry()
+      else void go(now)
     })
     return {
       node: box,

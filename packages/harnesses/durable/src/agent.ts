@@ -420,6 +420,9 @@ export class Agent {
       case 'queue':
         void this.said(command.message, 'followUp', command.id)
         return
+      case 'hurry':
+        this.hurry()
+        return
       case 'abort':
         this.stop()
         return

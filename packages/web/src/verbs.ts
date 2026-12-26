@@ -115,6 +115,8 @@ const SteerBody = z.strictObject({
   now: z.boolean().optional(),
 })
 
+const HurryBody = z.strictObject({ ...Every })
+
 /**
  * One comment on a line of a change: the file as git names it inside the
  * task's tree (`TreePath` — read for its hunk at the act, never written), the
@@ -559,6 +561,37 @@ export const STEER: Verb = {
             },
             from,
           ),
+      },
+    }
+  },
+}
+
+/**
+ * What an agent was told and has not read yet, read now: ctrl+enter, or
+ * ctrl+s, in its empty box, as in its lane. `steer`'s tier, because it is
+ * `steer`'s `now` over words already sent, and no words of its own.
+ */
+export const HURRY: Verb = {
+  name: 'hurry',
+  needs: 'steer',
+  about: 'have an agent read what it was told and has not read yet, now',
+  on: 'task',
+  read(body) {
+    const got = HurryBody.safeParse(body)
+    if (!got.success) return { ok: false }
+    const call = got.data
+    return {
+      ok: true,
+      asked: {
+        verb: 'hurry',
+        task: call.task,
+        project: projectOf(call.task),
+        was: call.was,
+        key: call.key,
+        rev: call.rev,
+        payload: 'hurry',
+        said: 'had its agent read what it was told now',
+        run: (acting, from) => acting.hurry({ task: call.task, was: call.was }, from),
       },
     }
   },
@@ -1402,6 +1435,7 @@ export const VERBS: readonly Verb[] = [
   PARK,
   ANSWER,
   STEER,
+  HURRY,
   QUEUE,
   DONE,
   STOP,

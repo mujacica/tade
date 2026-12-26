@@ -1270,6 +1270,16 @@ describe('WorkerSupervisor', () => {
     ])
   })
 
+  it('hands the adapter a hurry, and refuses in words where its harness holds nothing back', async () => {
+    const { log, adapter, supervisor } = await setup('bypass')
+    close = () => log.close()
+    await supervisor.hurry('r1')
+    expect(adapter.hurried).toEqual(['r1'])
+    expect(adapter.steered).toEqual([])
+    Object.defineProperty(adapter, 'hurry', { value: undefined })
+    await expect(supervisor.hurry('r1')).rejects.toThrow(/nothing back to hurry/)
+  })
+
   // Scenarios the build plan named and nobody had written. Each is a thing
   // that happens to real agents, and each used to be answered by hoping.
 

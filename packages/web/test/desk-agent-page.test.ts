@@ -773,6 +773,27 @@ describe('a message to it', () => {
     expect(page.posts().at(-1)?.body).not.toHaveProperty('now')
   })
 
+  it('with nothing typed, has it read now on ctrl+enter or ctrl+s what it was told and has not read yet', async () => {
+    const page = pane({ [WORKING]: deskWork() })
+    await page.open('refill-limiter')
+    const key = (name: string, over: object = {}) =>
+      page.input.dispatchEvent(Object.assign(new StillEvent('keydown'), { key: name, ...over }))
+    const before = page.posts().length
+    key('Enter', { ctrlKey: true })
+    await settled()
+    expect(page.posts().length).toBe(before + 1)
+    expect(page.posts().at(-1)?.path).toBe('/api/act/hurry')
+    expect(page.posts().at(-1)?.body).not.toHaveProperty('said')
+    key('s', { ctrlKey: true })
+    await settled()
+    expect(page.posts().at(-1)?.path).toBe('/api/act/hurry')
+    // Enter on an empty box still sends nothing.
+    const after = page.posts().length
+    key('Enter')
+    await settled()
+    expect(page.posts().length).toBe(after)
+  })
+
   it('says its keys where somebody asks: on its send press and to a screen reader', async () => {
     const page = pane({ [WORKING]: deskWork() })
     await page.open('refill-limiter')

@@ -190,6 +190,19 @@ describe('telling an agent something', () => {
     ])
   })
 
+  it('hurries what its agent was told and has not read yet, and only where one is running', async () => {
+    const one = await ready()
+    const idle = await act(one.port, 'hurry', every(one))
+    expect(idle.status).not.toBe(200)
+    expect(one.hurried).toEqual([])
+    one.running(one.task)
+    await one.refresh()
+    const got = await act(one.port, 'hurry', { ...every(one), key: 'second-key-0002' })
+    expect(got.status).toBe(200)
+    expect(one.hurried).toEqual([one.task])
+    expect(one.told).toEqual([])
+  })
+
   it('refuses where no agent is running, rather than typing at a lane', async () => {
     // **The line that keeps `steer` from becoming a way to start work.**
     // `steerAgent` falls back to typing at the lane when a channel has gone,

@@ -31,6 +31,7 @@ import {
   type WorkerImage,
   type WorkerModel,
   WorkerNotFoundError,
+  WorkerRefusedError,
   type WorkerSignal,
 } from '@tade/harnesses-core'
 import { type AgentTurns, agentTurns, noReporter, type Reporter, scrub } from '@tade/telemetry'
@@ -559,6 +560,17 @@ export class WorkerSupervisor {
     this.told(run, message)
     await this.adapterOf(run).steer(run, message, opts.now ? { now: true } : undefined)
     await this.sent(run, 'steer', message)
+  }
+
+  /** What was steered and is not read yet, read now (`WorkerAdapter.hurry`); its harness's words where it cannot. */
+  async hurry(run: RunId): Promise<void> {
+    this.require(run)
+    const adapter = this.adapterOf(run)
+    if (!adapter.hurry)
+      throw new WorkerRefusedError(
+        'its harness holds nothing back to hurry: what is steered is read as it comes',
+      )
+    await adapter.hurry(run)
   }
 
   async queue(run: RunId, message: string): Promise<void> {

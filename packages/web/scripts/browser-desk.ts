@@ -88,6 +88,7 @@ const acting: WebActing = {
   park: (call) => did('park', call),
   answer: (call) => did('answer', call),
   steer: (call) => did('steer', call),
+  hurry: (call) => did('hurry', call),
   queue: (call) => did('queue', call),
   done: (call) => did('done', call),
   stop: (call) => did('stop', call),

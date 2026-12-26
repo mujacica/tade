@@ -896,6 +896,24 @@ export class DurableAdapter implements WorkerAdapter {
     await this.tell(this.require(run), 'queue', steeredWords(message, this.capabilities))
   }
 
+  /**
+   * What its lane was sent and has not read yet, read now (`Inbox.hurry`). A steer still held
+   * here, its lane not hearing yet, goes as one to be read now when it is posted.
+   */
+  async hurry(run: RunId): Promise<void> {
+    const entry = this.require(run)
+    // A headless run holds nothing back: a steer is in its turn as it comes.
+    if (entry.child) return
+    let held = false
+    for (const one of entry.words.values())
+      if (one.type === 'steer' && !one.posted) {
+        one.now = true
+        held = true
+      }
+    if (held && !entry.channel?.connected) return
+    this.send(entry, { type: 'hurry' })
+  }
+
   /** How many messages a lane's agent is owed: sent, and not in its conversation yet. */
   unread(run: RunId): number {
     return this.runs.get(run)?.words.size ?? 0

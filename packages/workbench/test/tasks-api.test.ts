@@ -574,6 +574,19 @@ describe('task and run RPC', () => {
     }
   }, 60_000)
 
+  it('passes a hurry to its supervisor, and refuses one where no agent is running', async () => {
+    const task = await client.createTask({ project: 'app', slug: 'refunds', intent: INTENT })
+    await expect(client.hurryAgent(task.id)).rejects.toThrow(/no agent running/)
+    await client.startAgent({ task: task.id, cwd: task.worktree, prompt: '' })
+    const hurried = vi.spyOn(client.workers, 'hurry').mockResolvedValue()
+    try {
+      await client.hurryAgent(task.id)
+      expect(hurried.mock.calls).toEqual([['app/refunds/agent']])
+    } finally {
+      vi.restoreAllMocks()
+    }
+  }, 60_000)
+
   it('tells a worktree agent to open a review and a checkout agent nothing of the kind', async () => {
     // What a project with nothing configured gets, which is the person's own
     // answer: a worktree is a branch of the agent's own that nobody else is on,

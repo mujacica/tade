@@ -1509,6 +1509,13 @@ export class Nodes implements Lanes {
     await node.ask('steer', { lane: agentLane(task), message, ...(opts.now ? { now: true } : {}) })
   }
 
+  /** What a task's agent in its box was steered and has not read yet, read now (`hurry`). */
+  async hurry(task: string): Promise<void> {
+    const node = await this.holding(task)
+    if (!node) throw new Error(`no node holds ${task}'s agent`)
+    await node.ask('hurry', { lane: agentLane(task) })
+  }
+
   /**
    * A task's agent stopped and its box gone, on whichever node holds it, and
    * `box_stopped` written as `person`'s — null for the owner — as its

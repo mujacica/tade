@@ -24,4 +24,17 @@ describe('a steer asked of a node', () => {
       /that is not a steer/,
     )
   })
+
+  it('carries a hurry to the lane’s agent, and refuses one with words in it', async () => {
+    const hurried: unknown[][] = []
+    const node = {
+      hurry: async (...args: unknown[]) => {
+        hurried.push(args)
+      },
+    } as unknown as NodeAgent
+    const ask = nodeHandler(node).ask
+    expect(await ask('hurry', { lane: 'a/b/agent' })).toEqual({ lane: 'a/b/agent' })
+    expect(hurried).toEqual([['a/b/agent']])
+    await expect(ask('hurry', { lane: 'a/b/agent', message: 'x' })).rejects.toThrow()
+  })
 })

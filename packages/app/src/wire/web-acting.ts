@@ -4,6 +4,7 @@ import {
   byOf,
   type DoneCall,
   type From,
+  type HurryCall,
   Moved,
   NotOffered,
   NotThere,
@@ -141,6 +142,8 @@ export interface ActingDoors extends IntakeDoors {
   events(filter: { types?: readonly TadeEvent['type'][]; task?: string }): Promise<TadeEvent[]>
   markDone(task: string, how: { by: Asker; summary?: string }): Promise<void>
   steerAgent(task: string, message: string, opts?: { now?: boolean }): Promise<void>
+  /** What a task's agent was told and has not read yet, read now (`Workbench.hurryAgent`). */
+  hurryAgent(task: string): Promise<void>
   /** The lanes the registry holds, dead ones with their specs included: lane truth at the act. */
   lanes(task?: string): readonly { id: string; alive: boolean }[]
   pendingApprovals(task?: string): readonly { run: string; requestId: string; tool: string }[]
@@ -183,6 +186,7 @@ export function webActing(
     park: (call, from) => park(deps, call, from),
     answer: (call, from) => answer(deps, call, from),
     steer: (call, from) => steer(deps, call, from),
+    hurry: (call, from) => hurry(deps, call, from),
     queue: (call, from) => queued(deps, call, from),
     done: (call, from) => done(deps, call, from),
   }
@@ -370,6 +374,30 @@ export function steer(deps: ActingDeps, call: SteerCall, _from: From): Promise<O
       did: true,
       rev: after(facts),
       said: how.how === 'now' ? 'told its agent' : `told its agent, ${how.how}`,
+    }
+  })
+}
+
+/**
+ * What a running agent was told and has not read yet, read now: ctrl+enter on
+ * its empty box. Asked what `steer` asks — something running, a harness that
+ * takes a message — since it is `steer`'s `now` over words already sent.
+ * Nothing waiting, nothing happens, and that is still an answer.
+ */
+export function hurry(deps: ActingDeps, call: HurryCall, _from: From): Promise<Outcome> {
+  return onTask(deps, call, async (facts) => {
+    if (facts.agents === 0) throw new NotOffered(`no agent is running on ${call.task}`)
+    const how = deps.steering(call.task)
+    if (how.how === null) throw new NotOffered(how.why)
+    try {
+      await deps.tade.hurryAgent(call.task)
+    } catch (err) {
+      throw new Moved(err instanceof Error ? err.message : String(err), after(facts))
+    }
+    return {
+      did: true,
+      rev: after(facts),
+      said: 'what its agent was told and had not read yet, it reads now',
     }
   })
 }

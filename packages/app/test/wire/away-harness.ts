@@ -168,6 +168,8 @@ export interface Machine {
   decided: { run: string; requestId: string; allow: boolean; reason?: string }[]
   /** What was said to an agent, in the order it was said; `now` where it was to be read now. */
   told: { task: string; said: string; now?: true }[]
+  /** The tasks whose agents were hurried (`hurryAgent`), in the order they were. */
+  hurried: string[]
   /** Re-read the journal into the faked `Live`, and drop the memoised beat. */
   refresh(): Promise<void>
   /** Open the panel, which is what `panel()` draws only when it is open. */
@@ -315,6 +317,7 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
   const reviews = new Map<string, GitSnapshot>()
   const decided: Machine['decided'] = []
   const told: Machine['told'] = []
+  const hurried: Machine['hurried'] = []
   let events: TadeEvent[] = []
 
   const live = {
@@ -432,6 +435,11 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
               return Promise.resolve()
             }
           }
+          if (name === 'hurryAgent') {
+            return async (task: string) => {
+              hurried.push(task)
+            }
+          }
           if (name === 'steerAgent') {
             return async (task: string, said: string, opts?: { now?: boolean }) => {
               if (over.steering) await over.steering(task, said)
@@ -538,6 +546,7 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
     sentWith,
     decided,
     told,
+    hurried,
     watch: (task) => void watched.push(task),
     running: (task, harness = 'pi') => void agents.set(task, harness),
     lane: (task, alive) => {

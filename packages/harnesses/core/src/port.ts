@@ -491,6 +491,8 @@ export const WorkerCommand = z.discriminatedUnion('type', [
   }),
   /** Deliver once the current turn finishes; `id` as for `steer`. */
   z.object({ type: z.literal('queue'), message: z.string(), id: z.string().optional() }),
+  /** What was steered and is still waiting for the turn's next boundary, read now (`hurry`). */
+  z.object({ type: z.literal('hurry') }),
   z.object({ type: z.literal('abort') }),
   z.object({ type: z.literal('shutdown') }),
   /** A name for the work, chosen by a person: the agent's session takes it too. */
@@ -1194,6 +1196,14 @@ export interface WorkerAdapter {
    * harness that cannot steer past a boundary takes it as a plain steer.
    */
   steer(run: RunId, message: string, opts?: { now?: boolean }): Promise<void>
+  /**
+   * What was steered and is still waiting for the turn's next boundary, read
+   * now: the turn stopped and those words said, as `steer`'s `now` would have
+   * — ctrl+enter on an empty box. Nothing waiting, nothing happens. Absent
+   * where a harness holds nothing back to hurry, and it throws its own words
+   * where it cannot.
+   */
+  hurry?(run: RunId): Promise<void>
   /** Deliver a message after the current turn finishes. */
   queue(run: RunId, message: string): Promise<void>
   /**
