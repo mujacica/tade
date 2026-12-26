@@ -1,6 +1,6 @@
 import { appendFile, open, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { EventFilter, TadeEvent } from '@tade/core'
+import { type EventFilter, LAPTOP_USER, type TadeEvent } from '@tade/core'
 import type { EventInput } from '@tade/core/event-input'
 import {
   type ConversationId,
@@ -87,7 +87,7 @@ import { glanceOf } from './away-glance.ts'
 // (a laptop is not a hub).
 
 /** The person a laptop's devices are enrolled as: a laptop has one. */
-export const LAPTOP_USER = 'u_1'
+export { LAPTOP_USER }
 
 /** Where a laptop keeps what was told about its `tade/1` devices, under its home. */
 export const LINK_DEVICES_FILE = 'link-devices.jsonl'

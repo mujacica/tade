@@ -10,12 +10,13 @@ import { usageKeyOf, usageMerged } from './spend-fold.ts'
 // count per lane per second that nothing anywhere reads back.
 //
 // So the rule is one sentence: the journal keeps what only it remembers, and
-// forgets the samples when there is no room for them. The rules here are pure
-// — what may go, and how much of it fits — and the file work is the
-// workbench's.
+// forgets the samples when there is no room for them. A laptop's `said_back`
+// pointers are the one exception: they compact with their reply file
+// (`workbench/laptop-replies.ts`). The rules here are pure — what may go, and
+// how much of it fits — and the file work is the workbench's.
 
 /**
- * The only events compaction may ever drop.
+ * The only events the ordinary sample compaction may ever drop.
  *
  * Both are a *sample* of something that is still where it was: the bytes
  * themselves live in the lane's scrollback, and the journal holds `{bytes: N}`

@@ -17,6 +17,7 @@ import { JOURNAL_UNCOMPACTED_SAID } from '@tade/core/standing'
 import { type Compaction, compactJournal } from './compact.ts'
 import { EventIndex } from './event-index.ts'
 import { readAway } from './journal-away.ts'
+import { compactLaptopReplies, LAPTOP_REPLIES_KEEP } from './laptop-replies.ts'
 import { SettingStamps } from './setting-stamps.ts'
 
 // events.jsonl is the truth: append-only, one JSON object per line. The SQLite
@@ -143,15 +144,28 @@ export class EventLog implements EventStore {
     // The caller holds the home lock, which is what makes one writer true.
     // A compaction that went wrong must not be what stops the window opening,
     // and must not be silent either: the journal is where the trouble goes,
-    // and the journal is about to exist. Nothing was renamed, so what is on
-    // the disk is the journal exactly as it was.
-    let trouble: string | null = null
-    const compacted = opts.journal
-      ? await compactJournal(opts.path, opts.journal).catch((cause: unknown) => {
-          trouble = `${JOURNAL_UNCOMPACTED_SAID}${opts.path}, which is unchanged: ${String(cause)}`
-          return null
-        })
-      : null
+    // and the journal is about to exist. Each warning names the pass that
+    // failed, so a later pass changing the file does not make it misleading.
+    const troubles: string[] = []
+    let compacted: Compaction | null = null
+    if (opts.journal) {
+      const ordinary = await compactJournal(opts.path, opts.journal).catch((cause: unknown) => {
+        troubles.push(
+          `${JOURNAL_UNCOMPACTED_SAID}samples in ${opts.path}, which are unchanged: ${String(cause)}`,
+        )
+        return null
+      })
+      // The laptop's reply words and their pointers are one retention unit.
+      // Read the pointers after the ordinary pass, whose compaction may have
+      // removed lines; the two results update the index together.
+      const replies = await compactLaptopReplies(opts.path).catch((cause: unknown) => {
+        troubles.push(
+          `could not compact the laptop replies beside ${opts.path}, which are unchanged: ${String(cause)}`,
+        )
+        return null
+      })
+      compacted = compactedTogether(ordinary, replies)
+    }
     // The journal holds what the person said and every note, so it is the
     // owner's alone, as config.yaml is: created 0600, and one an older Tade
     // made 0644 is narrowed on every open. A narrowing that fails is said,
@@ -228,7 +242,9 @@ export class EventLog implements EventStore {
         detail: { message: `${corrupt} unparseable line(s) in ${opts.path}` },
       })
     }
-    if (trouble) await log.append({ type: 'warning', detail: { message: trouble } })
+    for (const trouble of troubles) {
+      await log.append({ type: 'warning', detail: { message: trouble } })
+    }
     if (unindexed) await log.append({ type: 'warning', detail: { message: unindexed } })
     if (unnarrowed) await log.append({ type: 'warning', detail: { message: unnarrowed } })
     if (unstamped) await log.append({ type: 'warning', detail: { message: unstamped } })
@@ -245,7 +261,8 @@ export class EventLog implements EventStore {
    * warning either way, because that one is a thing to act on.
    */
   private async recordCompaction(done: Compaction): Promise<void> {
-    if (done.dropped > 0 || done.restated.length > 0 || done.folded > 0) {
+    const replies = done.laptopReplies !== undefined
+    if (done.dropped > 0 || done.restated.length > 0 || done.folded > 0 || replies) {
       await this.append({
         type: 'journal_compacted',
         detail: {
@@ -259,16 +276,21 @@ export class EventLog implements EventStore {
           // record of the compaction is also what the next open reads the
           // numbering on from if this window never gets to append again.
           seq_high: done.seqHigh,
+          ...(replies ? { laptop_replies: done.laptopReplies } : {}),
           what:
-            'the oldest sampled lane output, to fit the ceiling, and nothing else is ever dropped;' +
+            'the oldest sampled lane output, to fit the ceiling;' +
             " a watch's look whose cursor had not moved is written with sinceSame in its place;" +
             ' and usage and empty schedule lines from before the newest day, alike but for their' +
-            ' counts, are one line with the counts added',
+            ' counts, are one line with the counts added' +
+            (replies
+              ? `; and the laptop's orchestrator reply copy and its said_back pointers, the newest ${LAPTOP_REPLIES_KEEP} kept`
+              : ''),
         },
       }).catch(() => {})
     }
-    if (done.stillOver) {
-      await this.append({ type: 'warning', detail: { message: done.stillOver } }).catch(() => {})
+    for (const warning of [done.stillOver, done.warning]) {
+      if (warning === undefined || warning === null) continue
+      await this.append({ type: 'warning', detail: { message: warning } }).catch(() => {})
     }
   }
 
@@ -476,6 +498,33 @@ interface Tail {
   corrupt: number
   /** Lines that did, which is how many rows an index of this file holds. */
   parsed: number
+}
+
+/** The ordinary and reply passes over one opening, as one index and record result. */
+function compactedTogether(
+  ordinary: Compaction | null,
+  replies: Compaction | null,
+): Compaction | null {
+  if (ordinary === null) return replies
+  if (replies === null) return ordinary
+  const warning = [ordinary.warning, replies.warning].filter(Boolean).join('; ')
+  return {
+    // The ordinary pass read the original file; the reply pass read what it
+    // left. The original count and both drops say what the opening kept.
+    read: ordinary.read,
+    dropped: ordinary.dropped + replies.dropped,
+    laptopReplies: replies.laptopReplies,
+    ...(warning === '' ? {} : { warning }),
+    restated: [...ordinary.restated, ...replies.restated],
+    folded: ordinary.folded + replies.folded,
+    merged: [...ordinary.merged, ...replies.merged],
+    gone: [...ordinary.gone, ...replies.gone],
+    bytesBefore: ordinary.bytesBefore,
+    bytesAfter: replies.bytesAfter,
+    // The ordinary pass is the one that measures the ceiling.
+    stillOver: ordinary.stillOver,
+    seqHigh: Math.max(ordinary.seqHigh, replies.seqHigh),
+  }
 }
 
 /**

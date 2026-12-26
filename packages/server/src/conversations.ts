@@ -162,7 +162,10 @@ export class Conversations {
   private async write(path: string, line: Omit<Line, 'n'>): Promise<Line> {
     const run = this.tail.then(async () => {
       const lines = await this.lines(path)
-      const one: Line = { n: lines.length + 1, ...line }
+      // Compaction leaves gaps in the numbers, so the next number is the
+      // newest one's plus one, never the number of lines left plus one.
+      const n = lines.reduce((newest, one) => Math.max(newest, one.n), 0) + 1
+      const one: Line = { n, ...line }
       await mkdir(dirname(path), { recursive: true, mode: 0o700 })
       await appendFile(path, `${JSON.stringify(one)}\n`, { mode: 0o600 })
       lines.push(one)
@@ -329,7 +332,7 @@ export class Conversations {
     const n = event.detail.n
     const lines =
       typeof n === 'number' ? await this.lines(conversationFile(this.home, conversation)) : []
-    const line = typeof n === 'number' ? lines[n - 1] : undefined
+    const line = typeof n === 'number' ? lines.find((one) => one.n === n) : undefined
     const author =
       typeof event.detail.author === 'string' ? event.detail.author : (event.actor ?? 'system')
     const role: Message['role'] = author.startsWith('orchestrator:')

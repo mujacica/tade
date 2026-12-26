@@ -29,7 +29,7 @@ import type { IndexedRow } from './event-index.ts'
 // leaves one replayable sequence behind rather than a sequence split across
 // files that `seq`, `scanTail` and the index rebuild would all have to learn.
 //
-// What this does not bound is the part nobody may delete. After the samples
+// What this ordinary pass does not bound is the part nobody may delete. After the samples
 // are gone the journal is commits, checks, turns, what they cost and what you
 // said, and it grows with the work — about a megabyte a day on the machine
 // this was measured on. That is said out loud when the file is still over its
@@ -69,8 +69,12 @@ export interface Compaction {
    * read through, which a compaction that declined may not have done.
    */
   read: number
-  /** Lines dropped: the oldest sampled byte counts, and nothing else. */
+  /** Journal lines dropped: old samples, and reply pointers compacted with their file. */
   dropped: number
+  /** Reply words dropped beside those pointers, when the laptop's copy was compacted. */
+  laptopReplies?: number
+  /** A sidecar the journal was compacted without, said rather than left silent. */
+  warning?: string
   /**
    * Watch looks written again with `sinceSame` in place of a cursor that had
    * not moved (`Cursors`), as they now are: what the index writes again.
@@ -617,7 +621,7 @@ async function rewrite(
  * everywhere else that reads this file: a torn write after a crash is
  * something to step over, never a reason to throw somebody's journal away.
  */
-function parsed(line: string): TadeEvent | null {
+export function parsed(line: string): TadeEvent | null {
   try {
     return JSON.parse(line) as TadeEvent
   } catch {
@@ -626,7 +630,7 @@ function parsed(line: string): TadeEvent | null {
 }
 
 /** Every non-blank line of the file, as it was written. */
-async function* lines(path: string): AsyncGenerator<string> {
+export async function* lines(path: string): AsyncGenerator<string> {
   const stream = createReadStream(path, { encoding: 'utf8' })
   try {
     for await (const line of createInterface({ input: stream, crlfDelay: Infinity })) {

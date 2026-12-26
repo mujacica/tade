@@ -179,6 +179,18 @@ export function machineFile(home: string): string {
   return join(home, 'machine.json')
 }
 
+/** The one person a laptop enrolls its own devices as. */
+export const LAPTOP_USER = 'u_1'
+
+/**
+ * The laptop's copy of its orchestrator's replies, pointed at by `said_back`
+ * lines in its journal. The file and those pointers are compacted together,
+ * and the file goes when the journal is erased.
+ */
+export function laptopRepliesFile(home: string): string {
+  return join(home, 'users', LAPTOP_USER, 'orchestrator', 'messages.jsonl')
+}
+
 /**
  * The index of what was said in agents' conversations (`@tade/journal`'s
  * `openSaidIndex`): what each was told, said, thought, asked and was answered,

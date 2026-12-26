@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto'
-import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { type Epoch, isEpoch, MACHINE_ID, machineFile } from '@tade/core'
+import { type Epoch, isEpoch, laptopRepliesFile, MACHINE_ID, machineFile } from '@tade/core'
 
 // Who this machine is to the person's other machines (`@tade/core`'s
 // `feeds.ts`): an id, minted the first time a window opens this home and never
@@ -75,7 +75,8 @@ export interface MachineOpened {
  * Who this home is, made sure of before its journal is opened: an id minted
  * where there is none, and a new epoch where the journal is about to begin
  * from nothing — never made, or emptied — since its numbers start again at
- * one. The caller holds the home's lock.
+ * one. The laptop's reply copy goes with that erasure, so no words outlive
+ * the journal that pointed at them. The caller holds the home's lock.
  *
  * A machine file that cannot be read back as one is not thrown over: it is set
  * aside beside itself and a new one minted, because a home that will not open
@@ -84,6 +85,10 @@ export interface MachineOpened {
 export async function ensureMachine(home: string, now: number): Promise<MachineOpened> {
   const journal = await stat(join(home, 'events.jsonl')).catch(ifMissing(null))
   const fresh = journal === null || journal.size === 0
+  if (fresh) {
+    await rm(laptopRepliesFile(home), { force: true })
+    await rm(`${laptopRepliesFile(home)}.compacting`, { force: true })
+  }
   const had = await readMachine(home)
   if (had === null) {
     const unreadable = await stat(machineFile(home)).catch(ifMissing(null))

@@ -1266,7 +1266,9 @@ first.** What breaks quietly:
   the confirm sheet, and `erasable` decides whatever the page offered.
 - **The journal holds pointers, never a message's text** — `said` keeps the person's words as it
   always has; a reply is a line in the conversation's file (`conversations.ts`) and a `said_back`
-  naming it; a thread line is `thread_message`. A stream joins the two at read time.
+  naming it; a thread line is `thread_message`. A stream joins the two at read time. On a laptop,
+  the reply file and its pointers compact together, the newest 256 kept, and the file goes when the
+  journal is erased (`workbench/laptop-replies.ts`, `workbench/machine-file.ts`).
 - **The desk is served its client, not a copy**: `/desk/client.js` is `client.ts` with its types
   stripped, which is why `client.ts` imports types only. Its page has no inline script (CSP).
 - **Local Tade keeps a server in `servers/<name>/`** (`serverDir`): `device.json` at 0600 — said to

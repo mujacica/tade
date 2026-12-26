@@ -108,9 +108,9 @@ attached to the decision it governs. Load the matching one rather than working f
 - **`events.jsonl` is the truth** (a server's: `@tade/journal`); the index is derived, rebuildable,
   deletable. Raw lane output never goes in the journal — only sampled byte counts. Under
   subscriber backpressure, `trace` events drop first and `blocking` events never.
-- **Compaction drops samples, and only samples** (`SAMPLED_TYPES`) — by type, never by urgency, which
-  is about subscribers; nothing droppable left is a `warning`. Erasure (`erasure.ts`) only
-  blanks a person's words.
+- **Compaction drops samples only** (`SAMPLED_TYPES`); a laptop's replies and their pointers compact
+  together (`workbench/laptop-replies.ts`) — never by urgency. Nothing droppable left is a `warning`.
+  Erasure (`erasure.ts`) only blanks a person's words.
 - **Notes are the one thing Tade is told rather than derives**: verbatim in `<home>/memory.jsonl`,
   append-only, a bad line skipped. Never lowercase or reword one; a `summary` goes *beside* a note,
   never out of it. Retiring one removes it, the journal saying why (`notesToRetire`); a server's, per
