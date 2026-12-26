@@ -76,7 +76,7 @@ export function spriteOf(page?: PageOf): string {
     return (found[1] ?? '').trim()
   }
   const shell = readFileSync(`${ASSETS}next/index.html`, 'utf8')
-  const found = /<svg class="sprite"[^>]*>([\s\S]*?)<\/svg>\s*<!--/.exec(shell)
+  const found = /<svg class="sprite"[^>]*>([\s\S]*?)<\/svg>/.exec(shell)
   if (found === null) throw new Error('next/index.html has no sprite for the pictures to draw from')
   return (found[1] ?? '').trim()
 }
