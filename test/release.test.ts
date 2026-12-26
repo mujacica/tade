@@ -15,6 +15,7 @@ import { deskClient } from '../packages/server/src/desk.ts'
 import { assetFor, readAssets, WORKER_FILE } from '../packages/web/src/assets.ts'
 import { shellOf } from '../packages/web/src/installable.ts'
 import { changelogFor, NOTES_LIMIT, notesFor } from '../scripts/release/changelog.ts'
+import { releaseCommitMessage } from '../scripts/release/release.ts'
 import {
   dirtyTrouble,
   LIVE_RUN,
@@ -530,6 +531,18 @@ describe('the release workflow', () => {
     const named = [...runs.matchAll(/\bnode (scripts\/[\w/.-]+)/g)].map((match) => match[1] ?? '')
     expect(named.length).toBeGreaterThan(0)
     for (const script of named) expect(existsSync(join(ROOT, script)), script).toBe(true)
+  })
+})
+
+describe('the release commit message', () => {
+  it('names the task running the release', () => {
+    expect(releaseCommitMessage('0.6.5', { TADE_TASK_ID: 'tade/release-0-6-5' })).toBe(
+      'Release 0.6.5\n\nTade-Task: tade/release-0-6-5',
+    )
+  })
+
+  it('leaves the trailer off when a person releases by hand', () => {
+    expect(releaseCommitMessage('0.6.5', {})).toBe('Release 0.6.5')
   })
 })
 
