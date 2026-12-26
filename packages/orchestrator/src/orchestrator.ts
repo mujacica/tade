@@ -17,6 +17,7 @@ import {
   conversationsNewestFirst,
   extensionsRoot,
   FIRST_CONVERSATION,
+  failedAnswer,
   type Holding,
   heardIn,
   heldIn,
@@ -1413,9 +1414,9 @@ export class Orchestrator {
         return parts.join(' ').trim() || 'Still thinking about that one.'
       }
       if (this.gone && parts.length === 0) return `The orchestrator stopped: ${this.gone}`
-      if (parts.length === 0 && errors.length > 0) {
-        return `The orchestrator could not answer: ${errors.at(-1)}`
-      }
+      // Said as a sentence, never a provider's code and a model id (`failedAnswer`): a surface
+      // that speaks in turns is somebody listening, not the window's transcript.
+      if (parts.length === 0 && errors.length > 0) return failedAnswer(errors.at(-1) ?? '')
       const answer = parts.join(' ').trim()
       // The one thing a surface that speaks in turns must never be handed is
       // an empty string, which it can only read as "still thinking" and say

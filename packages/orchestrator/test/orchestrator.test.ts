@@ -426,8 +426,10 @@ describe('Orchestrator', () => {
       cwd: repo.root,
       model: { provider: 'no-such-provider', id: 'nothing' },
     })
-    expect(await orchestrator.askFor('where are we', 30_000)).toMatch(
-      /^The orchestrator could not answer: .*no-such-provider\/nothing is not available/,
+    // As a sentence, with no provider code or model id in it (`failedAnswer`).
+    const answer = await orchestrator.askFor('where are we', 30_000)
+    expect(answer).toBe(
+      'I could not answer that: the model it is set to run on is not one its sign-in can use.',
     )
   }, 90_000)
 
@@ -441,9 +443,7 @@ describe('Orchestrator', () => {
     })
     chat.onEvent((event) => events.push(event))
     const answer = await chat.askFor('change your model to opus 5', 20_000)
-    expect(answer).toMatch(
-      /^The orchestrator could not answer: .*Mid-conversation reasoning effort/,
-    )
+    expect(answer).toMatch(/^I could not answer that: .*Mid-conversation reasoning effort/)
     expect(events.some((event) => event.type === 'error')).toBe(true)
     expect(chat.stopped).toBeNull()
   })

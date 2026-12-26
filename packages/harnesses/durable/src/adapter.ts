@@ -481,7 +481,8 @@ export class DurableAdapter implements WorkerAdapter {
         id: one.id.slice(one.provider.length + 1),
         name: one.name,
       }))
-    const found = resolveSaid(said, await offer())
+    const runs = await this.claudeRuns()
+    const found = resolveSaid(said, await offer(), runs)
     const ref = refOf(said)
     const catalog = this.catalog()
     if (found.ok && (!ref || (found.provider === ref.provider && found.id === ref.modelId))) {
@@ -491,7 +492,23 @@ export class DurableAdapter implements WorkerAdapter {
     // Try the named provider before conceding to a fuzzy match or refusing a new name.
     await catalog.freshen({ missing: true, ...(ref ? { providers: [ref.provider] } : {}) })
     catalog.start()
-    return resolveSaid(said, await offer())
+    return resolveSaid(said, await offer(), runs)
+  }
+
+  /**
+   * The models Claude Code says its sign-in runs (`Runs`): what its own discovery kept in pi's
+   * model store, else the vendored provider's list before any discovery — never pi-ai's catalog,
+   * which offered Opus 5.6 before a plan could use it.
+   */
+  private async claudeRuns(): Promise<Set<string>> {
+    const discovered = (
+      await availableModels(this.opts.home ?? homedir(), this.opts.env ?? process.env)
+    ).filter((one) => one.provider === CLAUDE_CODE)
+    if (discovered.length > 0) return new Set(discovered.map((one) => one.id))
+    const { CLAUDE_CODE_MODELS } = await import('../vendor/pi-claude-code/model-catalog.ts')
+    return new Set(
+      (CLAUDE_CODE_MODELS as { id: string }[]).map((one) => `${CLAUDE_CODE}/${one.id}`),
+    )
   }
 
   /** The keeper of pi's catalog this adapter reads (`catalog.ts`): one per pi folder, shared. */

@@ -1,5 +1,6 @@
 import {
   byOf,
+  COULD_NOT_ANSWER,
   errorSaid,
   type LastWords,
   printable,
@@ -590,7 +591,7 @@ export function fromThinker(transcript: Transcript, event: ThinkerEvent, at: num
         { kind: 'problem', text: `The orchestrator stopped: ${event.reason}`, at },
       )
     case 'error': {
-      const text = `The orchestrator could not answer: ${event.reason}`
+      const text = `${COULD_NOT_ANSWER}${event.reason}`
       // pi reports a refused request and then its retry of it; the same words
       // twice in a row are one problem.
       if (last?.kind === 'problem' && last.text === text) return transcript
