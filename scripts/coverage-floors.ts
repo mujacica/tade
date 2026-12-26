@@ -155,6 +155,10 @@ export const FLOOR: Record<string, number> = {
   // processes and are plain JavaScript, which this does not count.
   'packages/sandboxes/firecracker': 83,
   'packages/sandboxes/gvisor': 31,
+  // jail (vessel J2): 60 lines where no vessel `jail` is on the machine, as on
+  // CI, from its own tests against a fake jail; 92 on a Mac with one, where the
+  // conformance suite makes real Seatbelt boxes (`MOVES`).
+  'packages/sandboxes/jail': 59,
   // none: 89.7 when it came in (91 was mismeasured), 97.6 with its own tests,
   // where ending what a box left running is read from a /proc it is handed.
   // 97.1 once a box could be made from a snapshot, 98.6 with a box taken down
@@ -282,6 +286,8 @@ export const MOVES: Record<string, string> = {
     'its conformance suite runs only where Firecracker can make a microVM, with KVM',
   'packages/sandboxes/gvisor':
     'its conformance suite, limits and hang-up tests run only where rootless runsc can make a box',
+  'packages/sandboxes/jail':
+    'its conformance suite makes boxes only where vessel’s jail is installed (TADE_JAIL or jail on PATH)',
 }
 
 /**

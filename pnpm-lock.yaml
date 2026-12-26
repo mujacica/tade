@@ -1189,6 +1189,18 @@ importers:
         specifier: workspace:*
         version: link:../core
 
+  packages/sandboxes/jail:
+    dependencies:
+      '@lydell/node-pty':
+        specifier: 1.2.0-beta.19
+        version: 1.2.0-beta.19
+      '@tade/core':
+        specifier: workspace:*
+        version: link:../../core
+      '@tade/sandboxes-core':
+        specifier: workspace:*
+        version: link:../core
+
   packages/sandboxes/none:
     dependencies:
       '@lydell/node-pty':
