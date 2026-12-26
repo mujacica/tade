@@ -21,6 +21,8 @@ import {
   LATER_CHOICES,
   LATER_WORDS,
   laterUntil,
+  markOf,
+  overridesFrom,
   PERSONA_KEY,
   personaProposalsIn,
   proposalsIn,
@@ -29,6 +31,7 @@ import {
   TaskSize,
   WAITING_GROUPS,
   type Waiting,
+  type WaitingTask,
   waitingAddressed,
   waitingCounts,
   waitingDocuments,
@@ -59,6 +62,7 @@ import {
 } from '@tade/web'
 import { triageDocument } from '@tade/workbench'
 import { decidePersona } from '@tade/workbench/persona-proposals'
+import { laneReasonOut } from '../away.ts'
 import { handedSays, proposalsStanding, waitingTasksOf } from '../decisions.ts'
 import type { Frame } from '../frame.ts'
 import type { Machines } from '../machines.ts'
@@ -188,6 +192,17 @@ export class Decisions implements Subject {
     shares: number
     waiting: Waiting[]
   } | null = null
+  /** What waits on the orchestrator, as `forOrchestrator` last folded it, and what from. */
+  private tadeKept: {
+    events: readonly TadeEvent[]
+    size: number
+    minute: number
+    shares: number
+    panes: AppState['panes']
+    pending: unknown
+    world: unknown
+    waiting: Waiting[]
+  } | null = null
   /** How many times a share's line was written: a reader's comment folds the list again. */
   private sharesSeen = 0
   /** This machine's items and the linked machines', as last put together. */
@@ -244,7 +259,7 @@ export class Decisions implements Subject {
    * nobody, and Start or Leave on it could only fail.
    */
   private proposals(
-    rows: readonly TaskIn[],
+    rows: readonly Pick<TaskIn, 'id' | 'parked'>[],
     events: readonly TadeEvent[],
   ): ReturnType<typeof proposalsIn> {
     const live = this.wire.live
@@ -289,11 +304,22 @@ export class Decisions implements Subject {
       return kept.waiting
     }
     const documents = documentsHeld(events)
-    const documentText = this.readBriefs(documents)
-    const waiting = waitingItems({
-      tasks: waitingTasksOf(rows),
-      documents,
-      documentText,
+    const waiting = this.fold(waitingTasksOf(rows), rows, events, this.readBriefs(documents))
+    this.kept = { rows, events, size: events.length, minute, shares: this.sharesSeen, waiting }
+    return waiting
+  }
+
+  /** `waitingItems` over the decision records, with the tasks it is handed. */
+  private fold(
+    tasks: readonly WaitingTask[],
+    rows: readonly Pick<TaskIn, 'id' | 'parked'>[],
+    events: readonly TadeEvent[],
+    documentText?: ReadonlyMap<string, string>,
+  ): Waiting[] {
+    return waitingItems({
+      tasks,
+      documents: documentsHeld(events),
+      ...(documentText ? { documentText } : {}),
       proposals: this.proposals(rows, events),
       personas: personaProposalsIn(events),
       asked: askedIn(events),
@@ -304,8 +330,96 @@ export class Decisions implements Subject {
       gated: this.wire.live?.queueFacts().gated ?? new Set(),
       now: this.wire.now(),
     })
-    this.kept = { rows, events, size: events.length, minute, shares: this.sharesSeen, waiting }
-    return waiting
+  }
+
+  /** The folds dropped: a line this subject wrote, or a read that landed, changes what waits. */
+  private forget(): void {
+    this.kept = null
+    this.tadeKept = null
+  }
+
+  /**
+   * What waits on the orchestrator (`owner: 'orchestrator'`), for what tells
+   * it again (`undecided.ts`) on every beat.
+   *
+   * **Never through the away view's rows** (`deps.rows`, `Away.taskRows`):
+   * asking for them builds the away collections, and a beat that asked every
+   * two seconds built them with nobody looking — reading every check record
+   * on a quiet machine. The same fold over the decision records instead, its
+   * tasks read off what the window already holds: its panes and their marks,
+   * the approvals pending, the last look's checks and the parks it saw. No
+   * document is read for a brief either: nobody draws one here.
+   */
+  forOrchestrator(): Waiting[] {
+    const live = this.wire.live
+    const events = this.events()
+    const minute = Math.floor(this.wire.now() / 60_000)
+    const panes = this.wire.state.panes
+    const pending = live?.pending ?? []
+    const world = live?.world ?? null
+    const kept = this.tadeKept
+    const all =
+      kept &&
+      kept.events === events &&
+      kept.size === events.length &&
+      kept.minute === minute &&
+      kept.shares === this.sharesSeen &&
+      kept.panes === panes &&
+      kept.pending === pending &&
+      kept.world === world
+        ? kept.waiting
+        : (() => {
+            const overrides = overridesFrom(live?.overrideLines ?? [])
+            const tasks = panes.map((pane): WaitingTask => {
+              const approval = pending.find((one) => one.task === pane.task) ?? null
+              const checks = live?.seenActions(pane.task) ?? null
+              return {
+                task: pane.task,
+                title: pane.title,
+                mark: markOf(pane),
+                // As the page's row says it: a yes/no's clause is its first words alone.
+                ...(pane.reason ? { reason: laneReasonOut(pane.reason) } : {}),
+                // The tool's name and never its command: nothing here lets one out.
+                approval: approval && {
+                  id: approval.requestId,
+                  tool: approval.tool,
+                  command: null,
+                  since: approval.at || null,
+                },
+                stalled: pane.stalled === true,
+                red: checks?.rollup === 'fail' && !overrides.some((one) => one.task === pane.task),
+                since: live?.stateSince(pane.task) ?? null,
+              }
+            })
+            const parks = (world?.projects ?? []).flatMap((project) =>
+              project.tasks.map((task) => ({ id: task.id, parked: task.parked === true })),
+            )
+            // A look older than a proposal cannot say its task went: a leftover's
+            // task is made, parked, as it is reported, and listed at the next look.
+            const lookedAt = world === null ? Number.NaN : Date.parse(world.generatedAt)
+            const listed = new Set(parks.map((one) => one.id))
+            for (const one of proposalsIn(events))
+              if (!listed.has(one.proposal.task) && !(one.proposal.at <= lookedAt))
+                parks.push({ id: one.proposal.task, parked: true })
+            const waiting = this.fold(tasks, parks, events).filter(
+              (one) => one.owner === 'orchestrator',
+            )
+            this.tadeKept = {
+              events,
+              size: events.length,
+              minute,
+              shares: this.sharesSeen,
+              panes,
+              pending,
+              world,
+              waiting,
+            }
+            return waiting
+          })()
+    const held = this.holding
+    if (held === null || held.timer === null) return all
+    const keys = new Set(held.items.map((one) => one.item.key))
+    return all.filter((one) => !keys.has(one.key))
   }
 
   /** Start the bounded local reads, and answer the pieces already read. */
@@ -353,7 +467,7 @@ export class Decisions implements Subject {
           this.queuedBriefs.delete(next.key)
           this.startBrief(next.one, next.key)
         }
-        this.kept = null
+        this.forget()
         this.both = null
         this.wire.draw()
       })
@@ -723,7 +837,7 @@ export class Decisions implements Subject {
 
   /** The fold read again now, and drawn: a line this subject wrote changes what waits. */
   private async refreshed(): Promise<void> {
-    this.kept = null
+    this.forget()
     await this.wire.live?.refresh()
     this.wire.draw()
   }
@@ -1191,7 +1305,7 @@ export class Decisions implements Subject {
       const press = n === 0 ? 'send' : 'dismiss'
       const done = await sharesAnswer({ press, id, upTo: item.rev }, '', sharing, '')
       if (done.cannot !== null) throw new Error(done.cannot)
-      this.kept = null
+      this.forget()
       return press === 'send' ? `${task}: the reader’s comments were sent` : 'Dismissed.'
     }
     // A persona the orchestrator proposed: used or left, from here, as a person's word.
@@ -1209,7 +1323,7 @@ export class Decisions implements Subject {
         (one) => one.proposal.task === task && one.settled === null,
       )
       if (standing === undefined) {
-        this.kept = null
+        this.forget()
         return `${task} is not waiting any more: nothing to decide`
       }
       return this.deps.decideProposal({

@@ -11,7 +11,7 @@ import type { Tellable } from './handed.ts'
 // comes. On 26 December five leftovers sat "WITH TADE" for 54 minutes because
 // a compaction folded that one message into a summary and nothing ever said
 // them again. So the message is not the record — the Inbox's own fold is
-// (`Decisions.waiting`, `owner: 'orchestrator'`) — and this says the whole of
+// (`Decisions.forOrchestrator`, `owner: 'orchestrator'`) — and this says the whole of
 // it again after every compaction, and an item again whenever it has waited
 // `AGAIN_MS` since it was last said.
 //
@@ -59,7 +59,10 @@ export function undecidedSays(
 }
 
 export interface UndecidedDeps {
-  /** Everything the Inbox holds now (`Decisions.waiting`). */
+  /**
+   * What the Inbox holds now for the orchestrator (`Decisions.forOrchestrator`): asked
+   * every beat, so never a fold that builds the away view's collections.
+   */
   waiting(): readonly Waiting[]
   orchestrator(): Tellable
   /** Whether a turn is in flight: a reminder by the clock waits for none to be. */

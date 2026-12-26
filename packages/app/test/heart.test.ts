@@ -18,7 +18,7 @@ import { BATCH_BY, EventLog, readTaskFile, Workbench } from '@tade/workbench'
 import type { BoxedAgents } from '@tade/workbench/boxed'
 import { recordConfigChanges } from '@tade/workbench/config-changes'
 import { awaitTask, requestTask } from '@tade/workbench/task-requests'
-import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { stringify } from 'yaml'
 import { mkrepo, runGit, tmp } from '../../../test/fixtures/mkrepo.ts'
 import { CI_WORKFLOW, ciWorkflow } from '../../../test/fixtures/workflow.ts'
@@ -755,6 +755,37 @@ describe('the heart, with no screen', () => {
       ),
     )
   })
+
+  it('tells the orchestrator what waits on it with nobody looking, and builds no away collections for it', async () => {
+    // On 26 Dec what tells the orchestrator again (`undecided.ts`) folded the
+    // whole Inbox every beat through the away view's rows, so the collections
+    // a page reads — every check record — were built with no page open.
+    repo.addTask('fix-it', { project: 'app', intent: 'round half up', parked: true })
+    const one = await alone()
+    await client.log.append({
+      type: 'leftovers_reported',
+      task: 'app/finder',
+      detail: {
+        items: [
+          {
+            task: 'app/fix-it',
+            title: 'left: fix-it',
+            where: 'a.ts:1',
+            why: 'later',
+            sure: 'likely',
+          },
+        ],
+      },
+    })
+    // biome-ignore lint/suspicious/noExplicitAny: the private build, counted
+    const built = vi.spyOn(one.away as any, 'collections')
+    for (let n = 0; n < 3; n++) await one.live?.refresh()
+    await until('the leftover waits on the orchestrator', () =>
+      one.decisions.forOrchestrator().some((item) => item.key === 'proposal:app/fix-it'),
+    )
+    for (let n = 0; n < 3; n++) await one.live?.refresh()
+    expect(built).not.toHaveBeenCalled()
+  }, 30_000)
 
   it('folds what was handed over from outside, with nothing drawing the inbox', async () => {
     repo.addTask('refunds', { project: 'app', intent: 'refunds double-charge on retries' })

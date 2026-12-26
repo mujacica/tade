@@ -742,7 +742,8 @@ export class Heart {
       copyLink: (of) => this.links.copy(of),
     })
     this.undecided = new Undecided(this.wire, {
-      waiting: () => this.decisions.waiting(),
+      // Never `waiting()`: that folds the away view's rows, built for nobody (`forOrchestrator`).
+      waiting: () => this.decisions.forOrchestrator(),
       orchestrator: () => this.told,
       busy: () => this.orchestrator.busy(),
     })

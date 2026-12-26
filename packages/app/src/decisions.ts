@@ -51,7 +51,8 @@ export function waitingTasksOf(rows: readonly TaskIn[]): WaitingTask[] {
 export function proposalsStanding(
   proposals: readonly ProposalStanding[],
   facts: {
-    rows: readonly TaskIn[]
+    /** The task rows, or only whether each is parked: all this reads of them. */
+    rows: readonly Pick<TaskIn, 'id' | 'parked'>[]
     looked: boolean
     open: (project: string) => boolean
     finished: (task: string) => boolean
