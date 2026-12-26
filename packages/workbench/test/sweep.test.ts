@@ -411,7 +411,11 @@ describe('the worktrees of finished tasks', () => {
     const task = await finished(w, 'again')
     runGit(w.repo.root, 'merge', '-q', '--ff-only', 'tade/again')
     old(w, task.worktree)
-    await w.sweep()
+    // What the sweep kept, and why, is its own word that it is done with the
+    // worktree: said first, so a worktree left behind says what kept it.
+    const done = await w.sweep()
+    expect(done.kept).toEqual([])
+    expect(done.trouble).toEqual([])
     expect(existsSync(task.worktree)).toBe(false)
     const config = ConfigSchema.parse({ projects: { shop: { root: w.repo.root } } })
     expect(await worktreeBack(w.home, config, task.id, task.worktree)).toBe(true)

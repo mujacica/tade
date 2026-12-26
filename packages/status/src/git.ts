@@ -246,21 +246,20 @@ export interface BaseRef {
  * used to throw away. The gate needs it: a base that has moved is a different
  * answer about every worktree in the project, and it is free to know.
  */
-export async function resolveBase(root: string): Promise<BaseRef | null> {
+export async function resolveBase(root: string, gitMs = GIT_MS): Promise<BaseRef | null> {
   const candidates: string[] = []
-  const originHead = await git(root, [
-    'symbolic-ref',
-    '--quiet',
-    '--short',
-    'refs/remotes/origin/HEAD',
-  ])
+  const originHead = await git(
+    root,
+    ['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD'],
+    gitMs,
+  )
   if (originHead.ok) {
     const remote = originHead.stdout.trim()
     candidates.push(remote.replace(/^origin\//, ''), remote)
   }
   candidates.push('main', 'master', 'origin/main', 'origin/master')
   for (const ref of candidates) {
-    const r = await git(root, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`])
+    const r = await git(root, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], gitMs)
     if (r.ok) return { ref, oid: r.stdout.trim() }
   }
   return null
@@ -298,8 +297,15 @@ export interface GitProbeOptions {
    * edit in place, which no stat the gate takes can see.
    */
   touched?: string | undefined
-  /** How long `git status` may take; `GIT_MS` unless said. */
+  /** How long `git status` may take; `gitMs` unless said. */
   statusMs?: number | undefined
+  /**
+   * How long each git call of the look may take; `GIT_MS` unless said. A poll
+   * keeps the default; a one-off look that decides something, such as the
+   * sweep's before it removes a worktree, gives its own, so a loaded machine
+   * is a slower answer rather than a different one.
+   */
+  gitMs?: number | undefined
 }
 
 export interface GitProbeResult {
@@ -350,13 +356,18 @@ async function madeAny(
   worktree: string,
   taskBase: string,
   task: string | undefined,
+  gitMs: number,
 ): Promise<boolean> {
-  const range = await git(worktree, [
-    'log',
-    '--format=%H%x00%(trailers:key=Tade-Task,valueonly,separator=%x2C)',
-    'HEAD',
-    `^${taskBase}`,
-  ])
+  const range = await git(
+    worktree,
+    [
+      'log',
+      '--format=%H%x00%(trailers:key=Tade-Task,valueonly,separator=%x2C)',
+      'HEAD',
+      `^${taskBase}`,
+    ],
+    gitMs,
+  )
   if (!range.ok) return false
   const shas = new Set<string>()
   for (const line of range.stdout.split('\n')) {
@@ -366,7 +377,7 @@ async function madeAny(
     shas.add(sha)
   }
   if (shas.size === 0) return false
-  const log = await git(worktree, ['log', '-g', '--format=%H%x00%gs', 'HEAD'])
+  const log = await git(worktree, ['log', '-g', '--format=%H%x00%gs', 'HEAD'], gitMs)
   if (!log.ok) return false
   return log.stdout.split('\n').some((line) => {
     const [sha, subject] = line.split('\0')
@@ -379,15 +390,17 @@ async function madeAny(
  * merge: one whose only new commits merged the base in has done nothing a
  * squash merge could have taken.
  */
-async function ownWorkAhead(worktree: string, baseRef: string, taskBase: string): Promise<boolean> {
-  const count = await git(worktree, [
-    'rev-list',
-    '--count',
-    '--no-merges',
-    'HEAD',
-    `^${baseRef}`,
-    `^${taskBase}`,
-  ])
+async function ownWorkAhead(
+  worktree: string,
+  baseRef: string,
+  taskBase: string,
+  gitMs: number,
+): Promise<boolean> {
+  const count = await git(
+    worktree,
+    ['rev-list', '--count', '--no-merges', 'HEAD', `^${baseRef}`, `^${taskBase}`],
+    gitMs,
+  )
   return count.ok && Number(count.stdout.trim()) > 0
 }
 
@@ -404,14 +417,23 @@ async function ownWorkAhead(worktree: string, baseRef: string, taskBase: string)
 const merges = new Map<string, boolean>()
 const MERGES_KEPT = 500
 
-async function givesNothing(worktree: string, baseRef: string, head: string): Promise<boolean> {
-  const base = await git(worktree, ['rev-parse', `${baseRef}^{tree}`])
+async function givesNothing(
+  worktree: string,
+  baseRef: string,
+  head: string,
+  gitMs: number,
+): Promise<boolean> {
+  const base = await git(worktree, ['rev-parse', `${baseRef}^{tree}`], gitMs)
   if (!base.ok) return false
   const baseTree = base.stdout.trim()
   const key = `${worktree}\u0000${head}\u0000${baseTree}`
   const known = merges.get(key)
   if (known !== undefined) return known
-  const merged = await git(worktree, ['merge-tree', '--write-tree', baseRef, head], 20_000)
+  const merged = await git(
+    worktree,
+    ['merge-tree', '--write-tree', baseRef, head],
+    Math.max(20_000, gitMs),
+  )
   // Conflicts mean there is certainly something left; so does a git too old for this.
   const answer = merged.ok && merged.stdout.split('\n')[0]?.trim() === baseTree
   if (merges.size >= MERGES_KEPT) {
@@ -493,7 +515,8 @@ async function gone(worktree: string): Promise<boolean> {
 
 async function lookAtGit(worktree: string, opts: GitProbeOptions): Promise<GitProbeResult> {
   const warnings: string[] = []
-  const statusMs = opts.statusMs ?? GIT_MS
+  const gitMs = opts.gitMs ?? GIT_MS
+  const statusMs = opts.statusMs ?? gitMs
   const st = await git(
     worktree,
     ['status', '--porcelain=v2', '-z', '--branch', '--untracked-files=all'],
@@ -521,7 +544,7 @@ async function lookAtGit(worktree: string, opts: GitProbeOptions): Promise<GitPr
   let headSubject: string | null = null
   let headTime: number | null = null
   if (status.oid) {
-    const log = await git(worktree, ['log', '-1', '--format=%H%x00%ct%x00%s'])
+    const log = await git(worktree, ['log', '-1', '--format=%H%x00%ct%x00%s'], gitMs)
     if (log.ok) {
       const [, ct, subject] = log.stdout.replace(/\n$/, '').split('\0')
       headTime = ct ? Number(ct) * 1000 : null
@@ -543,12 +566,11 @@ async function lookAtGit(worktree: string, opts: GitProbeOptions): Promise<GitPr
       ahead = status.ahead
       behind = status.behind
     } else {
-      const rl = await git(worktree, [
-        'rev-list',
-        '--left-right',
-        '--count',
-        `HEAD...${opts.baseRef}`,
-      ])
+      const rl = await git(
+        worktree,
+        ['rev-list', '--left-right', '--count', `HEAD...${opts.baseRef}`],
+        gitMs,
+      )
       const m = /^(\d+)\s+(\d+)/.exec(rl.stdout)
       if (m) {
         ahead = Number(m[1])
@@ -565,10 +587,10 @@ async function lookAtGit(worktree: string, opts: GitProbeOptions): Promise<GitPr
       const contained =
         ahead !== null
           ? ahead === 0
-          : (await git(worktree, ['merge-base', '--is-ancestor', 'HEAD', opts.baseRef])).ok
+          : (await git(worktree, ['merge-base', '--is-ancestor', 'HEAD', opts.baseRef], gitMs)).ok
       // Contained is not merged: a branch fast-forwarded onto the base is
       // contained and has made nothing (`madeAny`).
-      mergedIntoBase = contained && (await madeAny(worktree, opts.taskBase, opts.task))
+      mergedIntoBase = contained && (await madeAny(worktree, opts.taskBase, opts.task, gitMs))
       // A squash merge puts the work in the base under a commit of its own, so
       // there is no ancestry to follow: ask whether anything is left to merge —
       // of a branch with work of its own, since one that has only merged the
@@ -577,9 +599,9 @@ async function lookAtGit(worktree: string, opts: GitProbeOptions): Promise<GitPr
         !contained &&
         (ahead ?? 0) > 0 &&
         status.paths.length === 0 &&
-        (await ownWorkAhead(worktree, opts.baseRef, opts.taskBase))
+        (await ownWorkAhead(worktree, opts.baseRef, opts.taskBase, gitMs))
       ) {
-        mergedIntoBase = await givesNothing(worktree, opts.baseRef, status.oid)
+        mergedIntoBase = await givesNothing(worktree, opts.baseRef, status.oid, gitMs)
       }
     }
   }

@@ -451,7 +451,15 @@ function treeTurn(home: string, project: string): string {
  * (`holdKept`).
  */
 export async function takeTree(
-  opts: { home: string; project: string; root: string; by?: string; signal?: AbortSignal },
+  opts: {
+    home: string
+    project: string
+    root: string
+    by?: string
+    signal?: AbortSignal
+    /** Told who has the tree at every look while this waits for it, its place in line already taken. */
+    onTreeWait?: (held: LockHolder) => void
+  },
   what: string,
   waitMs: number,
 ): ReturnType<typeof waitForRunLock> {
@@ -474,7 +482,14 @@ export async function takeTree(
     waitMs,
     where: tree,
     ...(by ? { as: by } : {}),
-    ...(holding ? { meanwhile: (held: LockHolder) => holding(STILL_MS, held) } : {}),
+    ...(holding || opts.onTreeWait
+      ? {
+          meanwhile: async (held: LockHolder) => {
+            opts.onTreeWait?.(held)
+            await holding?.(STILL_MS, held)
+          },
+        }
+      : {}),
   })
   // Gone because whoever asked has gone, there is nobody to hold it for.
   if ('held' in turn && holding && !opts.signal?.aborted) await holding(HELD_MS, turn.held)
@@ -530,6 +545,8 @@ export async function runBatch(opts: {
   waitMs?: number
   signal?: AbortSignal
   onWait?: (ahead: Holders) => void
+  /** Told who has the batch tree, at every look while this waits for it in line (`takeTree`). */
+  onTreeWait?: (held: LockHolder) => void
   onRun?: (run: CheckRun) => void
 }): Promise<Batch> {
   const paths = opts.paths ?? []

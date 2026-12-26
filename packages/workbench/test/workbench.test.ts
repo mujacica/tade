@@ -23,6 +23,47 @@ describe('the workbench', () => {
       rows: 24,
     })
 
+  /**
+   * What a lane says and when it ends, told by the lane rather than asked of
+   * the clock: a child node on a loaded machine can take longer to start than
+   * any deadline a poll sets, and it is the lane saying it that counts.
+   * Listened to before anything is written to it, so nothing it answers with
+   * is missed; the test's own timeout is the only ceiling.
+   */
+  const listen = async (lane: LaneId) => {
+    let said = ''
+    const waiting = new Set<() => void>()
+    let exited = false
+    const watching = await client.watch(
+      lane,
+      (chunk) => {
+        said += Buffer.from(chunk).toString()
+        for (const look of waiting) look()
+      },
+      {
+        onExit: () => {
+          exited = true
+          for (const look of waiting) look()
+        },
+      },
+    )
+    const until = (ready: () => boolean) =>
+      new Promise<void>((resolve) => {
+        const look = () => {
+          if (!ready()) return
+          waiting.delete(look)
+          resolve()
+        }
+        waiting.add(look)
+        look()
+      })
+    return {
+      heard: (text: string) => until(() => said.includes(text)),
+      ended: () => until(() => exited),
+      stop: watching.stop,
+    }
+  }
+
   beforeEach(async () => {
     home = tmp('tade-workbench-')
     client = await Workbench.open({ home, version: '9.9.9' })
@@ -50,7 +91,10 @@ describe('the workbench', () => {
 
   it('watching a lane replays what it missed, then follows it live', async () => {
     const lane = await spawnLane('app/t2/shell')
+    const lanes = await listen(lane.id as LaneId)
     await client.write(lane.id as LaneId, 'before\n')
+    await lanes.heard('got:before')
+    lanes.stop()
     await until(async () => (await client.capture(lane.id as LaneId)).includes('got:before'))
 
     const chunks: string[] = []
@@ -111,8 +155,11 @@ describe('the workbench', () => {
 
   it('a lane that exits is reported as exited, not as alive', async () => {
     const lane = await spawnLane('app/t6/shell')
+    const lanes = await listen(lane.id as LaneId)
     await client.write(lane.id as LaneId, 'exit\n')
-    await until(async () => (await client.lane(lane.id as LaneId))?.alive === false)
+    await lanes.ended()
+    lanes.stop()
+    expect((await client.lane(lane.id as LaneId))?.alive).toBe(false)
     expect((await client.lane(lane.id as LaneId))?.exitCode).toBe(0)
   })
 

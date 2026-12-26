@@ -398,11 +398,18 @@ describe("a new worktree's index", () => {
     const worktree = join(tmp(), 'wt')
     repo.git('worktree', 'add', '-q', '--detach', worktree, 'HEAD')
     const waited: number[] = []
+    // A clock that stands still until the wait moves it: on a loaded machine
+    // the second could pass between the checkout and the look at the clock,
+    // and no wait was then due. The wait itself is real, so the refresh still
+    // comes after the second the files were written in.
+    let clock = Date.now()
     const prepared = await prepareWorktree({
       root: repo.root,
       worktree,
+      now: () => clock,
       sleep: async (ms) => {
         waited.push(ms)
+        clock += ms
         await new Promise((done) => setTimeout(done, ms))
       },
     })

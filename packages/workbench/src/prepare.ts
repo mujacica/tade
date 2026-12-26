@@ -266,11 +266,12 @@ export async function refreshAfterCheckout(
   worktree: string,
   checkedOut: number,
   sleep: (ms: number) => Promise<void> = pause,
+  now: () => number = Date.now,
 ): Promise<string | null> {
   const listed = await git(worktree, ['ls-tree', '-r', '-l', '-z', 'HEAD'])
   // A tree too small to cost anything read whole is not worth a second's wait.
   if (listed.ok && checkedOutBytes(listed.stdout) < REFRESH_FROM_BYTES) return null
-  const wait = (Math.floor(checkedOut / 1000) + 1) * 1000 + PAST_THE_SECOND_MS - Date.now()
+  const wait = (Math.floor(checkedOut / 1000) + 1) * 1000 + PAST_THE_SECOND_MS - now()
   if (wait > 0) await sleep(wait)
   const refreshed = await git(worktree, ['update-index', '-q', '--refresh'], 60_000)
   if (refreshed.ok) return null
@@ -287,9 +288,12 @@ export async function prepareWorktree(opts: {
   configured?: PrepareConfig | undefined
   /** How it waits for the clock: handed in by a test that counts the wait. */
   sleep?: (ms: number) => Promise<void>
+  /** The clock the wait is worked out from: handed in by a test, so a loaded machine is not part of the answer. */
+  now?: () => number
 }): Promise<Prepared> {
+  const now = opts.now ?? Date.now
   // Now, before anything else is written: the checkout has just finished.
-  const checkedOut = Date.now()
+  const checkedOut = now()
   try {
     const reading = readingOf(await sourcesIn(opts.worktree, opts.root), opts.configured)
     const { brought, said } = await bringFiles({
@@ -298,7 +302,7 @@ export async function prepareWorktree(opts: {
       patterns: reading.files,
       link: reading.link,
     })
-    const stale = await refreshAfterCheckout(opts.worktree, checkedOut, opts.sleep)
+    const stale = await refreshAfterCheckout(opts.worktree, checkedOut, opts.sleep, now)
     return {
       files: brought,
       setup: reading.setup,
