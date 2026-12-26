@@ -467,18 +467,6 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
         fit()
       }
     }
-    /**
-     * ctrl+enter, or ctrl+s, with nothing typed: what it was told and has not read yet, read
-     * now, as in its lane (`hurry`). Asked of the machine, which knows what waits; nothing
-     * waiting, nothing happens.
-     */
-    const hurry = async () => {
-      if (send.disabled || row === null || asleep() !== null) return
-      if (standing(row, 'steer', ctx.session()).kind !== 'yes') return
-      send.disabled = true
-      await does('hurry', {}, came)
-      send.disabled = false
-    }
     box.addEventListener('submit', (event) => {
       event.preventDefault()
       void go()
@@ -497,13 +485,13 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
     }
     input.addEventListener('keydown', (event) => {
       if (said.key(event)) return
-      // Enter sends where there is a shift to hold (on a phone a new line); ctrl+enter, read now.
+      // Enter sends where there is a shift to hold (on a phone a new line); ctrl+enter, read now:
+      // on an empty box, what it was told and has not read yet (`hurry`).
       const fine = globalThis.matchMedia?.('(pointer: fine)').matches === true
       const now = sendsNow(event)
       if (!now && (event.key !== 'Enter' || event.shiftKey || event.isComposing || !fine)) return
       event.preventDefault()
-      if (now && input.value.trim() === '') void hurry()
-      else void go(now)
+      void (now && input.value.trim() === '' && row ? does('hurry', {}, came) : go(now))
     })
     return {
       node: box,

@@ -90,6 +90,7 @@ const BODIES: Readonly<Record<string, Record<string, unknown>>> = {
   park: { ...EVERY, parked: true },
   answer: { ...EVERY, approval: 'req-1', allow: true },
   steer: { ...EVERY, said: 'try the other migration' },
+  hurry: { ...EVERY },
   queue: { ...EVERY, change: 'pause' },
   done: { ...EVERY, confirm: true, summary: 'the migration runs' },
   stop: { ...EVERY, confirm: true },
@@ -290,6 +291,8 @@ describe('the verb table', () => {
         ['park', 'steer'],
         ['answer', 'steer'],
         ['steer', 'steer'],
+        // What it was told already, read now: `steer`'s `now`, with no words of its own.
+        ['hurry', 'steer'],
         ['queue', 'steer'],
         ['done', 'steer'],
         // The lifecycle, each at a scope of its own that neither acting
@@ -1111,6 +1114,7 @@ describe('the route table', () => {
       '/api/act/park',
       '/api/act/answer',
       '/api/act/steer',
+      '/api/act/hurry',
       '/api/act/queue',
       '/api/act/done',
       '/api/act/stop',

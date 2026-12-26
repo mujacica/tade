@@ -161,7 +161,7 @@ export const AWAY_IS_WHILE_OPEN =
  */
 export const ACTING_IS_NOT_YOU =
   'Every device you pair is yours and acts as you. On the work here it can answer what an agent ' +
-  'is waiting on, tell one something, send it your comments on the lines of its change or the passages of its document, put work in a queue in your own words, hold or release ' +
+  'is waiting on, tell one something or have it read now what it was told, send it your comments on the lines of its change or the passages of its document, put work in a queue in your own words, hold or release ' +
   'queued work, move it up or down, pause a whole queue, a schedule or a watch, decide about a document, run a project’s ' +
   'own checks, overrule a red one for a reason that is written down, merge a review where the ' +
   'merge setting allows it, write a comment on one as you, approve one or resolve a conversation on it as you, mark work finished, stop an ' +
