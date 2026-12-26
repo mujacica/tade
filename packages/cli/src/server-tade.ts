@@ -9,9 +9,6 @@ import {
   type Config,
   extensionEnabled,
   extensionsRoot,
-  failedAnswer,
-  failedTurnOf,
-  failedTurnWarning,
   loadConfig,
   TASK_SOURCES,
   type TaskId,
@@ -49,6 +46,7 @@ import { changeAsYou, parkAsYou } from './change-queued.ts'
 import { type Orchestrating, orchestrating } from './orchestrating.ts'
 import { closeAll } from './quitting.ts'
 import { environmentExtension, environmentSetupStart } from './server-environment.ts'
+import { sayFailedTurn } from './server-failed-turn.ts'
 import { asTheApp, rightsAt } from './server-github.ts'
 import { glanceOf } from './server-glance.ts'
 import { heldIntake } from './server-intake.ts'
@@ -532,38 +530,13 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
       if (line.kind === 'tool' || line.kind === 'you') return
       if (line.kind === 'said' && line.by !== 'orchestrator') return
       const author = line.kind === 'said' ? `orchestrator:${user}` : 'system'
-      // A turn that ended in an error is said where they asked as a sentence, with no provider
-      // code or model id in it (`failedAnswer`), and the owner is told the raw reason as a
-      // warning, where the desk and the Inbox look for trouble.
-      const reason = line.kind === 'problem' ? failedTurnOf(line.text) : null
-      if (reason !== null && server.lending.plainly(reason, person) === reason) {
-        void server.journal
-          .append({
-            type: 'warning',
-            actor: 'system',
-            for: server.owner,
-            detail: {
-              message: failedTurnWarning(user, surface, reason),
-            },
-          })
-          .catch((cause: unknown) =>
-            trouble(
-              `a turn that could not answer was not told to the owner: ${cause instanceof Error ? cause.message : String(cause)}`,
-            ),
-          )
-        void server.conversations
-          .reply(conversation, failedAnswer(reason, true), {
-            author: 'system',
-            for: user,
-            surface,
-          })
-          .catch((cause: unknown) =>
-            trouble(
-              `your orchestrator's failure was not written down: ${cause instanceof Error ? cause.message : String(cause)}`,
-            ),
-          )
+      // A turn that ended in an error is said where they asked as a sentence, and the owner
+      // is told the raw reason (`server-failed-turn.ts`).
+      if (
+        line.kind === 'problem' &&
+        sayFailedTurn(server, { user, person, conversation, surface }, line.text, trouble)
+      )
         return
-      }
       // Claude Code's "Not logged in · Please run /login" is said as what to
       // do about it, by the server; and its node asked again, since a key kept
       // since is something to run on.
