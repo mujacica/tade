@@ -557,7 +557,7 @@ async function headed(made: Engine, origin: string, state: object): Promise<void
  * Its work as its lane draws it (`draw.ts`): a white `●` before each thing it
  * said, its steps' grey line indented to the words under it, and what it does
  * now the last row of its work, just over the box, as `⋮ Thinking · 1m 10s` in
- * amber — never the head's pill, which says only its state's word.
+ * amber, its `⋮` three dots — never the head's pill, which says only its state's word.
  */
 const LANED = `(() => {
   const pane = document.querySelector('.pane');
@@ -575,7 +575,7 @@ const LANED = `(() => {
   const items = [...pane.querySelectorAll('.work .tlist > .ti')].filter((one) => one.checkVisibility());
   const doing = pane.querySelector('.ti-doing');
   const last = items.at(-1) === doing;
-  const mark = doing?.querySelector('.doing-mark').textContent ?? '';
+  const mark = doing?.querySelector('.doing-mark').textContent ?? null;
   const scroll = pane.querySelector('.work-scroll').getBoundingClientRect();
   const box = pane.querySelector('.dock .composer').getBoundingClientRect();
   const d = doing?.getBoundingClientRect();
@@ -593,7 +593,7 @@ async function laned(page: Page, where: string): Promise<void> {
     indent: number | null
     grey: boolean | null
     last: boolean
-    mark: string
+    mark: string | null
     over: boolean
     pill: string
     mono: boolean
@@ -605,12 +605,78 @@ async function laned(page: Page, where: string): Promise<void> {
     m.indent === 0 &&
     m.grey === true &&
     m.last &&
-    m.mark === '⋮' &&
+    m.mark === '' &&
     m.over &&
     !/ · \d/.test(m.pill) &&
     m.mono &&
     m.prompt === '"❯"'
   note('as its lane', where, ok, JSON.stringify(m))
+  await marked(page, where)
+}
+
+/**
+ * The live line's `⋮` reads as plainly as the words beside it: three dots as
+ * tall together as the label's capitals, each as thick as its strokes, in the
+ * label's own colour and at least 3:1 on the ground, as a mark must be, standing
+ * on the label's line. The face once drew it a hairline, and a phone in the
+ * light could not see it.
+ */
+const MARKED = `(() => {
+  const doing = document.querySelector('.pane .ti-doing .doing');
+  const label = doing.querySelector('.doing-what');
+  const mark = doing.querySelector('.doing-mark');
+  const drawn = getComputedStyle(mark);
+  // Three dots of its own colour, a 0.29em tile down a box 0.78em high.
+  const three = drawn.backgroundImage.startsWith('radial-gradient') && Math.round(parseFloat(drawn.height) / parseFloat(drawn.backgroundSize.split(' ')[1])) === 3;
+  const box = mark.getBoundingClientRect();
+  const style = getComputedStyle(label);
+  const pen = document.createElement('canvas').getContext('2d');
+  pen.font = style.fontWeight + ' ' + style.fontSize + ' ' + style.fontFamily;
+  const cap = pen.measureText('T').actualBoundingBoxAscent;
+  const bar = pen.measureText('|');
+  const stroke = bar.actualBoundingBoxRight + bar.actualBoundingBoxLeft;
+  const tall = box.height;
+  // Where the label's first line is: the foot of an empty inline box at its start.
+  const probe = document.createElement('span');
+  probe.style.cssText = 'display:inline-block;width:0;height:0';
+  label.prepend(probe);
+  const line = probe.getBoundingClientRect().bottom;
+  probe.remove();
+  const sits = +(box.bottom - line).toFixed(1);
+  // Each dot is solid to 90% of the box's width.
+  const thick = box.width * 0.9;
+  const rgb = (c) => c.match(/[\\d.]+/g).slice(0, 4).map(Number);
+  let ground = doing;
+  while (ground && (rgb(getComputedStyle(ground).backgroundColor)[3] ?? 1) === 0) ground = ground.parentElement;
+  const lum = (c) => { const [r, g, b] = rgb(c).slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }); return 0.2126 * r + 0.7152 * g + 0.0722 * b };
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05) };
+  const fill = drawn.color;
+  const back = getComputedStyle(ground ?? document.body).backgroundColor;
+  return { cap: +cap.toFixed(1), tall: +tall.toFixed(1), stroke: +stroke.toFixed(1), thick: +thick.toFixed(1), fill, color: style.color, contrast: +ratio(fill, back).toFixed(2), label: +ratio(style.color, back).toFixed(2), sits, three };
+})()`
+
+async function marked(page: Page, where: string): Promise<void> {
+  const m = (await page.evaluate(MARKED)) as {
+    cap: number
+    tall: number
+    stroke: number
+    thick: number
+    fill: string
+    color: string
+    contrast: number
+    label: number
+    sits: number
+    three: boolean
+  }
+  const ok =
+    m.tall >= m.cap &&
+    m.thick >= m.stroke &&
+    m.fill === m.color &&
+    m.contrast >= m.label &&
+    m.contrast >= 3 &&
+    Math.abs(m.sits) <= 2 &&
+    m.three
+  note('its mark', where, ok, JSON.stringify(m))
 }
 
 /** Every press has a name, and every id is one thing's. */

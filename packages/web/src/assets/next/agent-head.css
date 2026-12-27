@@ -237,7 +237,14 @@
 .ti-doing .doing::before {
   content: none;
 }
+/* The lane's ⋮, drawn: the face's is a hairline. Empty, so it stands on the line. */
 .doing-mark {
+  display: inline-block;
+  width: 0.2em;
+  height: 0.78em;
+  margin: 0 0.2em;
+  background:
+    radial-gradient(circle closest-side, currentColor 90%, #0000) 0 -0.045em / 0.2em 0.29em;
   animation: beat 1.6s ease-in-out infinite;
 }
 .doing-turn {
