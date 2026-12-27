@@ -11,7 +11,7 @@
  ▸ S│    Tade on its default · … ▕│ Mode                      ◉ Hold to talk     ○ Press to start, press to stop  █│    
  ▸ A│                            ▕│                                                                               █│    
  ▾ C│▌ Reaching you            ● ▕│▌Speech to text           whisper · base.en · on this machine ▾   ↻ on restart █│    
-  M │▌   away off · muted        ▕│▌                        ╭─  ───────────────────────────────────── ▴ ─╮        █│    
+  M │▌   away off · muted        ▕│▌                        ╭─  ───────────────────────────────────── ▴ ─╮        ▕│    
   A │▌                           ▕│ Microphone              │  ▏                                         │restart ▕│    
   M │  Projects              ▲ 1 ▕│                         │ ON THIS MACHINE            private, no key │        ▕│    
     │    2 differ from machine   ▕│                         │▌ whisper · base.en · on this machine     ✓ │        ▕│    

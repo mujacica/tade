@@ -239,6 +239,14 @@ export interface ServerUnderTest {
    * none, which must then say so in its welcome and refuse a `push` in words.
    */
   pushTokens?(device: string): Promise<readonly string[]>
+  /**
+   * Make the server's own Tade decide one notification for this device, which
+   * has a socket open that said `notices`: a transition on its own beat, as an
+   * approval coming to wait on the person — nobody at the keyboard, outside
+   * quiet hours, under the hour's budget. Absent on a server that posts none,
+   * which must then say so in its welcome.
+   */
+  noticing?(device: string): Promise<void>
   close(): Promise<void>
 }
 
@@ -1309,6 +1317,70 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       await server.revoke(phone.id)
       await until(() => raw.closed !== null, 'the revoked phone’s socket closing')
       expect(await server.pushTokens(phone.id)).toEqual([])
+    })
+
+    it('keeps where a desktop app is pushed as a phone’s, and no Tade’s', async () => {
+      // The Mac app linked to a machine other than its own (THREADS.md §7.10):
+      // pushed through APNs as the phone in its owner's pocket is.
+      const desktop = await linkDevice(server, 'desktop')
+      const { raw, welcome } = await socket(await sessionOf(server, desktop))
+      const token = (n: number) => n.toString(16).padStart(2, '0').repeat(32)
+      if (!server.pushTokens) {
+        expect(welcome.caps.pushes).not.toBe(true)
+        return
+      }
+      expect(welcome.caps.pushes).toBe(true)
+      // A desktop app is no Tade: never a place, a node, or lent the server's tools.
+      expect(welcome.caps.hub).not.toBe(true)
+      expect(welcome.caps.node).not.toBe(true)
+      expect(welcome.caps.tools).not.toBe(true)
+      raw.send({
+        t: 'push',
+        id: 'd1',
+        ask: { kind: 'register', service: 'apns', token: token(4), sandbox: false },
+      })
+      expect((await raw.next('pushed', (frame) => frame.id === 'd1')).outcome.did).toBe(true)
+      expect(await server.pushTokens(desktop.id)).toEqual([token(4)])
+      // Revoked, it is pushed nothing at all.
+      await server.revoke(desktop.id)
+      await until(() => raw.closed !== null, 'the revoked desktop’s socket closing')
+      expect(await server.pushTokens(desktop.id)).toEqual([])
+    })
+
+    it('sends a notice down the socket of a device that posts its own, and to no other', async () => {
+      // The Mac app on its own machine, or on a Server: a socket that said
+      // `notices` is sent what the machine's beat decided, as a frame.
+      const mac = await linkDevice(server, 'local')
+      const posting = await socket(await sessionOf(server, mac), { streams: true, notices: true })
+      // The same device's second socket, which said nothing of notices: sent none.
+      const quiet = await socket(await sessionOf(server, mac))
+      expect(quiet.welcome.caps.notices).not.toBe(true)
+      expect(quiet.welcome.why.notices).toBeTruthy()
+      if (!server.noticing) {
+        expect(posting.welcome.caps.notices).not.toBe(true)
+        expect(posting.welcome.why.notices).toBeTruthy()
+        return
+      }
+      expect(posting.welcome.caps.notices).toBe(true)
+      await server.noticing(mac.id)
+      const { notice } = await posting.raw.next('notice')
+      // What a push may say and nothing more: Tade's own title, one tag, and the Inbox kind.
+      expect(notice.title).toBe('Tade')
+      expect(notice.tag).toBe('tade')
+      expect(notice.happening).toBe('wants')
+      expect(notice.category).toBe('approval')
+      expect(notice.says.length).toBeGreaterThan(0)
+      // A revision goes only beside the address of the work it names.
+      if (notice.rev !== undefined) expect(notice.opens).toMatch(/^\//)
+      // The socket that did not say `notices` heard none, and nothing ended either.
+      quiet.raw.send({ t: 'glance', id: 'g-after' })
+      await quiet.raw.heard(
+        (frame) => (frame.t === 'glanced' || frame.t === 'refused') && frame.id === 'g-after',
+        'the glance after the notice',
+      )
+      expect(quiet.raw.frames.some((frame) => frame.t === 'notice')).toBe(false)
+      expect(quiet.raw.closed).toBeNull()
+      expect(posting.raw.closed).toBeNull()
     })
 
     it('reads its own agents’ work for a device, by a read naming its own place, and says why it cannot', async () => {

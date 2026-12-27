@@ -115,8 +115,15 @@ export const NO_PEEKS = 'this server does not say what a project’s checkout an
 /** Why a server is not asked where to push: its welcome does not say `pushes` (`push-tokens.ts`). */
 export const NO_PUSHES = 'this server sends no pushes to a phone’s app'
 
-/** Why a device that is not a phone is refused a `push`: only an app is pushed to. */
-export const ONLY_PHONES = 'only a phone’s app is pushed to: link it as a phone'
+/** Why a device that is no app is refused a `push`: only a phone's or a desktop's app is pushed to. */
+export const ONLY_PHONES =
+  'only a phone’s or a desktop’s app is pushed to: link it as a phone or a desktop'
+
+/** The device kinds an app is pushed to (`push-tokens.ts`): a phone, and a desktop app linked from away. */
+export const PUSHED_KINDS: ReadonlySet<string> = new Set(['phone', 'desktop'])
+
+/** Why a device is sent no `notice`: its machine's welcome does not say `notices`. */
+export const NO_NOTICES = 'this machine sends no notifications down an open socket'
 
 /** Why words are not taken for a place where a server's welcome does not say `tells`. */
 export const NO_TELLS = 'this server relays nothing said to another machine’s Tade'

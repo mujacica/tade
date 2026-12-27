@@ -13,9 +13,11 @@ import {
   type QueueState,
   queueStateOf,
   type Schedule,
+  THIS_MAC_IS_LOOPBACK,
 } from '@tade/core'
 import type { ToolAnswer } from '@tade/harnesses-core'
 import type { Outcome as LinkOutcome } from '@tade/protocol/frames'
+import type { PostedNotice } from '@tade/protocol/notices'
 import type { PushAsk } from '@tade/protocol/push-tokens'
 import {
   AGENT,
@@ -49,6 +51,7 @@ import {
   type PlaceReadAsk,
   type Places,
   type Projector,
+  postedOf,
   projectionKey,
   projector,
   projectRev,
@@ -379,6 +382,16 @@ export class Away implements Subject {
         // Asked for at the first send, never here: the push services', unless
         // a test handed in what it would have sent instead.
         pusher: (signing) => wire.opts.pusher?.(signing) ?? pusher({ signing }),
+        // A device that posts its own — the Mac app — told down its open
+        // `tade/1` socket: this machine's own link, or a Tade Server's held
+        // Tade's (`postsThere`), whichever this view is served by.
+        posts: {
+          devices: () => this.postsTo?.devices() ?? this.link?.server.noticed() ?? [],
+          post: (device, notice) =>
+            this.postsTo?.post(device, postedOf(notice)) ??
+            this.link?.server.notify(device, postedOf(notice)) ??
+            0,
+        },
       },
       {
         tasks: () => this.collections().tasks,
@@ -1279,6 +1292,31 @@ export class Away implements Subject {
   private pushedThere: () => readonly { id: string; label: string }[] = () => []
 
   /**
+   * Where a Tade Server's held Tade posts its person's notices (`postsThere`):
+   * the server's own sockets that said `notices`. Null on a laptop, which
+   * posts down its own link.
+   */
+  private postsTo: {
+    devices: () => readonly string[]
+    post: (device: string, notice: PostedNotice) => number
+  } | null = null
+
+  /**
+   * A Tade Server's own sockets for its person's devices that post their own
+   * notifications (`tade/1`'s `notices`), as `server-tade.ts` holds them: the
+   * devices with one open now, and the door a notice goes down.
+   */
+  postsThere(posts: {
+    devices: () => readonly string[]
+    post: (device: string, notice: PostedNotice) => number
+  }): () => void {
+    this.postsTo = posts
+    return () => {
+      if (this.postsTo === posts) this.postsTo = null
+    }
+  }
+
+  /**
    * A Tade Server's person's phones, asked now at every beat, for what they
    * are pushed (`server-tade.ts`), and the keeper the server hands their
    * `push` frames to: kept among this view's own subscriptions.
@@ -1751,7 +1789,7 @@ export class Away implements Subject {
    */
   private askLink(
     code: string,
-    ask: { label: string; kind: string; from: string; host: string },
+    ask: { label: string; kind: string; from: string; host: string; here: boolean },
   ): void {
     const link = this.link
     if (link === null) return
@@ -1766,6 +1804,7 @@ export class Away implements Subject {
       kind: ask.kind,
       from: ask.from,
       host: ask.host,
+      here: ask.here,
       fingerprint: pending?.fingerprint ?? '',
       at: this.wire.now(),
     }
@@ -1792,11 +1831,28 @@ export class Away implements Subject {
     this.linking = null
     if (linking === null || link === null) return
     try {
-      await link.approve(linking.code, allow)
+      const device = await link.approve(linking.code, allow)
+      // Only a `local` device that asked at this machine's own door (`here`):
+      // the Mac app on this Mac, never a device on the wifi.
+      if (device !== null && device.kind === 'local' && linking.here) await this.keepThisMac()
     } catch (err) {
       this.problem = err instanceof Error ? err.message : String(err)
     }
     this.wire.draw()
+  }
+
+  /**
+   * The Mac app on this machine let in at the window: its loopback door kept
+   * for it past the away view being turned off (`surfaces.web.this_mac`,
+   * THREADS.md §6.3). The person's own act, at the machine, through the one
+   * door a setting is written by — so it is a `config_changed` line like any
+   * other, said as the window's. It opens nothing wider: `surfaceOf` reads it
+   * as loopback alone.
+   */
+  private async keepThisMac(): Promise<void> {
+    if (this.config().surfaces.web.this_mac) return
+    await this.deps.settings.writeKey('surfaces.web.this_mac', true, 'false')
+    this.deps.news(`the Mac app may reach this machine on 127.0.0.1 alone: ${THIS_MAC_IS_LOOPBACK}`)
   }
 
   /** A code nobody answered in a pairing's minute: refused, as a pairing nobody answered is. */

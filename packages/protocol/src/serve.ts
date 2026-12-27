@@ -14,6 +14,7 @@ import {
   NO_LOOKS,
   NO_MACHINE,
   NO_MACHINES,
+  NO_NOTICES,
   NO_PEEKS,
   NO_PICKS,
   NO_PLACES,
@@ -28,6 +29,7 @@ import {
   NO_WORK_HERE,
   NODE_DROPPED,
   ONLY_PHONES,
+  PUSHED_KINDS,
   SESSION_REFUSED,
 } from './client.ts'
 import {
@@ -80,6 +82,7 @@ import {
   type NodeVerb,
   type ToolCall,
 } from './node.ts'
+import type { PostedNotice } from './notices.ts'
 import { fitCalled } from './packed.ts'
 import type { PeekAsk, PeekNow } from './peek.ts'
 import {
@@ -310,6 +313,12 @@ export interface BackendCapabilities {
   peeks?: boolean
   /** Whether it keeps a phone's push tokens (`LinkBackend.push`). */
   pushes?: boolean
+  /**
+   * Whether it decides notifications for a device that posts its own and hands
+   * them to `LinkServer.notify` (`notices.ts`): only a device whose hello said
+   * `notices` is told it may expect them.
+   */
+  notices?: boolean
   /** Whether it answers a `read` naming its own place (`work`): its own agents' work. */
   work?: boolean
   /**
@@ -838,6 +847,34 @@ export class LinkServer {
   }
 
   /**
+   * The devices with a socket open now that post their own notifications: a
+   * hello that said `notices`, at a backend that decides them. What the
+   * backend's beat decides for, as it decides for a phone's push token.
+   */
+  noticed(): string[] {
+    const out = new Set<string>()
+    for (const peer of this.peers)
+      if (peer.device !== null && !peer.over && peer.postsNotices) out.add(peer.device.id)
+    return [...out]
+  }
+
+  /**
+   * One notification for a device to post itself, down every socket it holds
+   * that said `notices` (`notices.ts`): the backend's own decision, never asked
+   * for by a frame. How many sockets it went down — nought for a device with
+   * none open now, which a beat reads as not sent, so nothing is marked told.
+   */
+  notify(device: string, notice: PostedNotice): number {
+    let sent = 0
+    for (const peer of this.peers) {
+      if (peer.device?.id !== device || peer.over || !peer.postsNotices) continue
+      peer.out({ t: 'notice', notice })
+      sent++
+    }
+    return sent
+  }
+
+  /**
    * When this device last asked for a session and was refused it for its signature — its key, or
    * the origin it signed for, is not this server's — while it has been given none since; null
    * for none.
@@ -1354,6 +1391,7 @@ export class LinkServer {
           spend: frame.caps.spend === true,
           machine: frame.caps.machine === true,
           checkRows: frame.caps.checkRows === true,
+          notices: frame.caps.notices === true,
         })
       }
       if (frame.t === 'hello') return peer.bye('malformed')
@@ -1414,6 +1452,8 @@ class Peer {
   private offersPlace = false
   /** Whether this socket's hello said it takes words for its orchestrator (`tells`). */
   private offersTells = false
+  /** Whether this socket's hello said it posts its own notifications (`notices`). */
+  private offersNotices = false
   /** Whether this socket's hello said it answers a look at one of its agents (`views`). */
   private offersViews = false
   /** Whether this socket's hello said it answers a read of its own halves (`reads`). */
@@ -1563,6 +1603,7 @@ class Peer {
       spend?: boolean
       machine?: boolean
       checkRows?: boolean
+      notices?: boolean
     } = {
       place: false,
       tells: false,
@@ -1585,6 +1626,7 @@ class Peer {
     this.readsMachine = offers.machine === true
     this.readsCheckRows = offers.checkRows === true
     this.readsReasons = offers.reasons === true
+    this.offersNotices = offers.notices === true
     const caps = this.backend.capabilities
     this.expireAt(until)
     this.out({
@@ -1612,6 +1654,7 @@ class Peer {
         tools: this.lendsTools,
         peeks: caps.peeks === true && this.backend.peek !== undefined,
         pushes: this.takesPushes,
+        notices: this.postsNotices,
         renew: true,
         background: true,
         turnExternal: true,
@@ -1666,7 +1709,17 @@ class Peer {
         ...(caps.peeks === true && this.backend.peek !== undefined ? {} : { peeks: NO_PEEKS }),
         ...(this.takesPushes
           ? {}
-          : { pushes: device.kind === 'phone' ? (caps.why.pushes ?? NO_PUSHES) : ONLY_PHONES }),
+          : {
+              pushes: PUSHED_KINDS.has(device.kind) ? (caps.why.pushes ?? NO_PUSHES) : ONLY_PHONES,
+            }),
+        ...(this.postsNotices
+          ? {}
+          : {
+              notices:
+                caps.notices === true
+                  ? 'only a device whose hello says notices is sent one to post'
+                  : (caps.why.notices ?? NO_NOTICES),
+            }),
         ...(caps.machines === true && this.backend.machines !== undefined
           ? {}
           : { machines: NO_MACHINES }),
@@ -1812,10 +1865,30 @@ class Peer {
    * backend that reads its own agents' work, for any device that is not a
    * node. Nothing is relayed: the server's own Tade answers it.
    */
-  /** Whether this socket's phone may say where its app is pushed: a phone, to a backend that keeps tokens. */
+  /**
+   * Whether this socket is sent notifications to post itself (`notices.ts`):
+   * its hello said it posts them, at a backend that decides them. Never a
+   * node, which is no person's screen.
+   */
+  get postsNotices(): boolean {
+    return (
+      this.offersNotices &&
+      this.device !== null &&
+      this.device.kind !== 'node' &&
+      this.backend.capabilities.notices === true
+    )
+  }
+
+  /**
+   * Whether this socket's device may say where its app is pushed: a phone, or
+   * a desktop app linked from away (THREADS.md §7.10), to a backend that keeps
+   * tokens. Never a `local` one, which is a Tade on a Server or the Mac app at
+   * its own loopback, told down its open socket instead (`notices`).
+   */
   private get takesPushes(): boolean {
     return (
-      this.device?.kind === 'phone' &&
+      this.device !== null &&
+      PUSHED_KINDS.has(this.device.kind) &&
       this.backend.capabilities.pushes === true &&
       this.backend.push !== undefined
     )
@@ -2219,7 +2292,7 @@ class Peer {
             t: 'refused',
             id: frame.id,
             why:
-              this.device?.kind === 'phone'
+              this.device !== null && PUSHED_KINDS.has(this.device.kind)
                 ? (caps(this.backend).pushes ?? NO_PUSHES)
                 : ONLY_PHONES,
           })

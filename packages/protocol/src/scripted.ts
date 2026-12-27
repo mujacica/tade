@@ -77,6 +77,7 @@ export class ScriptedBackend implements LinkBackend {
     glances: true,
     peeks: true,
     pushes: true,
+    notices: true,
     machines: true,
     tools: true,
     hub: true,

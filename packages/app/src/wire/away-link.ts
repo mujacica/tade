@@ -138,6 +138,9 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
     looks: deps.look !== undefined,
     peeks: deps.peek !== undefined,
     pushes: deps.push !== undefined,
+    // A notice down the socket of a device that posts its own — the Mac app on
+    // this Mac — decided on the window's beat beside its pushes (`web-push.ts`).
+    notices: deps.push !== undefined,
     documents: deps.read !== undefined,
     commits: deps.read !== undefined,
     hunks: deps.read !== undefined,
@@ -213,7 +216,10 @@ export interface AwayLinkDeps {
    * A device asked for a code: the person at this machine is asked, and the
    * answer comes back through `approve`. Its label is the device's own words.
    */
-  asked: (code: string, ask: { label: string; kind: string; from: string; host: string }) => void
+  asked: (
+    code: string,
+    ask: { label: string; kind: string; from: string; host: string; here: boolean },
+  ) => void
   /** Something worth a line in the journal: linked, revoked, refused. */
   noted?: (what: {
     type: 'linked' | 'revoked' | 'refused'
@@ -757,6 +763,8 @@ export interface LinkAsking {
   kind: string
   from: string
   host: string
+  /** Whether it asked at this machine's own door (`thisMachine`): the Mac app on this Mac. */
+  here: boolean
   fingerprint: string
   at: number
 }
@@ -810,6 +818,7 @@ export class AwayLink {
             req.socket.remoteAddress ??
             'unknown',
           host: at?.origin.host ?? '',
+          here: at !== undefined && thisMachine(at.origin),
         })
       },
     })

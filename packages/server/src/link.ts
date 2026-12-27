@@ -93,6 +93,7 @@ export const SURFACE_OF: Record<Asker['kind'], string> = {
   browser: 'desk',
   phone: 'phone',
   node: 'node',
+  desktop: 'desktop',
 }
 
 /** Why there are no terminals, where the server takes no nodes and nothing else runs lanes. */
@@ -255,6 +256,10 @@ export class ServerBackend implements LinkBackend {
       machine: this.opts.glances !== undefined,
       checkRows: this.opts.glances !== undefined,
       pushes: this.opts.pushes !== undefined,
+      // And a notice down the socket of a device that posts its own (the Mac
+      // app): decided by its person's Tade on its beat, where pushes are, and
+      // handed to `LinkServer.notify` (`server-tade.ts`'s `postsThere`).
+      notices: this.opts.pushes !== undefined,
       peeks: this.opts.looks !== undefined,
       machines: this.opts.machines !== undefined,
       tools: this.opts.lent !== undefined,

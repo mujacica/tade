@@ -13,6 +13,7 @@ import {
   NodeReport,
   ToolCall,
 } from './node.ts'
+import { PostedNotice } from './notices.ts'
 import { PeekAsk, PeekNow } from './peek.ts'
 import {
   PickAsk,
@@ -424,6 +425,13 @@ export const CAPABILITIES = [
    * bounded, and never with a line that looks like it holds a key.
    */
   'hunks',
+  /**
+   * A notification the device posts itself (`notices.ts`): a device that says
+   * it in its hello draws its own — the Mac app — and a machine that says it in
+   * its welcome sends it a `notice` frame for each one its own beat decides,
+   * under the limits a push has. Sent to no other device.
+   */
+  'notices',
 ] as const
 export type Capability = (typeof CAPABILITIES)[number]
 
@@ -880,6 +888,12 @@ export const ServerFrame = z.discriminatedUnion('t', [
   z.strictObject({ t: z.literal('peeked'), id: Id, peek: PeekNow }),
   /** A `push` was kept: what it came to, in Tade's words — never the token. */
   z.strictObject({ t: z.literal('pushed'), id: Id, outcome: Outcome }),
+  /**
+   * A notification for the device to post itself (`notices.ts`): the machine's
+   * own decision on its beat, with every limit a push has. Only to a device
+   * whose hello said `notices`, at a machine whose welcome says it.
+   */
+  z.strictObject({ t: z.literal('notice'), notice: PostedNotice }),
   z.strictObject({
     t: z.literal('acted'),
     id: Id,
@@ -1044,8 +1058,15 @@ export type ServerFrame = z.infer<typeof ServerFrame>
 
 // --- the requests before a session, over HTTPS ---
 
-/** What kind of device asks to be linked. A browser signs in with a passkey instead. */
-export const DEVICE_KINDS = ['local', 'phone', 'browser', 'node'] as const
+/**
+ * What kind of device asks to be linked. A browser signs in with a passkey instead.
+ *
+ * `desktop` is a native app on a computer — the Mac app — linked to a machine
+ * other than its own (THREADS.md §9 Q12): told and pushed as a phone is, and
+ * never a Tade, so never a place, a node or lent a server's tools. At its own
+ * machine's loopback it links as `local`, which there is this machine's own.
+ */
+export const DEVICE_KINDS = ['local', 'phone', 'browser', 'node', 'desktop'] as const
 export type DeviceKind = (typeof DEVICE_KINDS)[number]
 
 /** `POST /v1/devices/link`: `tade server link <url>`. */

@@ -84,6 +84,16 @@ serverConformance('scripted', async () => {
       })
     },
     pushTokens: async (device) => [...(server.backend.pushTokens.get(device)?.values() ?? [])],
+    // Scripted holds no beat to decide one: the notice its Tade would, handed to the door a beat posts through.
+    noticing: async (device) => {
+      server.link.notify(device, {
+        happening: 'wants',
+        title: 'Tade',
+        says: 'Work wants your answer',
+        tag: 'tade',
+        category: 'approval',
+      })
+    },
     // A document waiting on the person, long enough to be read in pieces, and an agent's vitals on a glance.
     documenting: async () => {
       const repeats = 600

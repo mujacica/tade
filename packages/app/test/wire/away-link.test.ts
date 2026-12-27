@@ -29,6 +29,7 @@ import { gitEnv } from '../../../../test/fixtures/mkrepo.ts'
 import type { ServerHeld } from '../../src/servers.ts'
 import { LINK_DEVICES_FILE } from '../../src/wire/away-link.ts'
 import { closeAll, type Machine, machine, revOf, waitFor } from './away-harness.ts'
+import { realWriteKey } from './away-settings.ts'
 
 // The laptop's Away speaking `tade/1`: held to the protocol's own server suite
 // through a real Away listener, a real workbench and its journal — the same
@@ -157,6 +158,14 @@ serverConformance('a laptop’s Away', async () => {
     },
     // Where a phone is pushed: among Away's own subscriptions, none once it is revoked.
     pushTokens: async (device) => one.away.pushTokens(device),
+    // An approval comes to wait on the person between two beats: the window's
+    // own beat decides a notice and posts it down the device's socket.
+    noticing: async () => {
+      one.running(one.task)
+      await one.refresh()
+      one.waiting(one.task, `req-${Date.now()}`)
+      await one.refresh()
+    },
     thinking: async () => {
       thinks = true
       one.client.subscribe(
@@ -450,6 +459,53 @@ serverConformance('a laptop’s Away', async () => {
 })
 
 describe('tade/1 at a laptop’s Away: what only a laptop’s door is', () => {
+  it('keeps the Mac app’s loopback once its code is approved here, and nothing wider', async () => {
+    // The Mac app on this Mac (THREADS.md §6.3): a `local` device asking at
+    // this machine's own door, approved in the window — the person's act there.
+    const one = await machine({ realKeys: true })
+    // The harness's file names no port, and a key written for real reads the
+    // file back: what this machine listens on is written there first.
+    await realWriteKey(one.wire)('surfaces.web.port', one.port, '7654')
+    await realWriteKey(one.wire)('surfaces.web.enabled', true, 'false')
+    await one.away.open()
+    const url = `http://127.0.0.1:${one.port}`
+    expect(one.wire.opts.config.surfaces.web.this_mac).toBe(false)
+    // A phone approved here turns nothing on.
+    await linkedKey(one, url)
+    expect(one.wire.opts.config.surfaces.web.this_mac).toBe(false)
+    const key = makeDeviceKey()
+    const given = await askToLink({ url, key: key.publicKey, label: 'Mac', kind: 'local' })
+    await approve(one, given.user_code)
+    expect('linked' in (await pollOnce(url, given.device_code))).toBe(true)
+    await until(() => one.wire.opts.config.surfaces.web.this_mac, 'this_mac written')
+    expect(readFileSync(join(one.home, 'config.yaml'), 'utf8')).toContain('this_mac: true')
+    // Written down as the person's act at the window, beside the file.
+    let paths: unknown[] = []
+    await until(
+      () => paths.includes('surfaces.web.this_mac'),
+      'its config_changed line',
+      () =>
+        one.client.events({ types: ['config_changed'] }).then((lines) => {
+          paths = lines.map((line) => (line.detail as { path?: string }).path)
+        }),
+    )
+    expect(one.news.some((said) => said.includes('127.0.0.1 alone'))).toBe(true)
+    // Away turned off: the Mac app's door stays, on loopback alone, and still
+    // answers a link route.
+    await realWriteKey(one.wire)('surfaces.web.enabled', false, 'true')
+    // What `Settings.use` does after a write in the window; this harness's door follows nothing.
+    one.away.follow()
+    const held = one.away as unknown as {
+      server: { bound: string[] } | null
+      turning: Promise<void>
+    }
+    await held.turning
+    await until(() => (held.server?.bound.length ?? 0) > 0, 'the loopback listener up again')
+    for (const address of held.server?.bound ?? []) expect(address).toMatch(/^(127\.|\[?::1)/)
+    const asked = await post(url, '/v1/sessions/challenge', { device: 'd_nobody' })
+    expect(asked.status).not.toBe(0)
+  })
+
   it('asks the person at the window for a code, and a no links nothing', async () => {
     const one = await laptop()
     const url = `http://127.0.0.1:${one.port}`
@@ -703,11 +759,17 @@ describe('tade/1 at a laptop’s Away: Tade’s replies on the person’s conver
 })
 
 /** Wait for something the window does a moment later. */
-async function until(test: () => boolean, what: string): Promise<void> {
+async function until(
+  test: () => boolean,
+  what: string,
+  look: () => Promise<void> = async () => {},
+): Promise<void> {
   const deadline = Date.now() + 5_000
+  await look()
   while (!test()) {
     if (Date.now() > deadline) throw new Error(`never: ${what}`)
     await new Promise((done) => setTimeout(done, 10))
+    await look()
   }
 }
 

@@ -310,6 +310,42 @@ export const NOTICE_CATEGORIES: Readonly<Record<Happening, NoticeCategory>> = {
 }
 
 /**
+ * A notice as a device that posts its own is sent it, over `tade/1`'s `notice`
+ * frame (`@tade/protocol`'s `notices.ts`, THREADS.md §7.10): the same notice a
+ * push carries, with the transition it is about said by name — the category
+ * is that transition's Inbox kind, one for one (`NOTICE_CATEGORIES`) — and
+ * every field held to the frame's bounds, so a long title is cut rather than
+ * a frame refused.
+ */
+export function postedOf(notice: Notice): {
+  happening: Happening
+  title: string
+  says: string
+  tag: string
+  category: NoticeCategory
+  opens?: string
+  rev?: string
+} {
+  const category = notice.category ?? 'done'
+  const happening =
+    HAPPENINGS.find((what) => NOTICE_CATEGORIES[what] === category) ?? ('done' as const)
+  // A revision goes only beside the address it is of, so one whose address
+  // was too long to carry goes with it.
+  const opens = notice.opens !== undefined && notice.opens.length <= 260 ? notice.opens : null
+  return {
+    happening,
+    title: notice.title.slice(0, 64),
+    says: notice.body.slice(0, 300) || 'something happened',
+    tag: notice.tag.slice(0, 64),
+    category,
+    ...(opens === null ? {} : { opens }),
+    ...(opens === null || notice.rev === undefined || notice.rev.length > 128
+      ? {}
+      : { rev: notice.rev }),
+  }
+}
+
+/**
  * Whether these changes are worth one notification, and what it says.
  *
  * The order of the refusals is the order somebody debugging this asks them in,

@@ -29,6 +29,7 @@ import {
   workbenchExtensions,
   writtenTools,
 } from '@tade/orchestrator'
+import { PUSHED_KINDS } from '@tade/protocol/client'
 import type { ConversationId } from '@tade/protocol/frames'
 import type { LaneDoing } from '@tade/protocol/node'
 import type { Server } from '@tade/server'
@@ -839,16 +840,29 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
       glanceOf(heart.away.own(), { checks: beside.checks }),
     )
     // And where their phones are pushed (`push` over tade/1): kept among this
-    // Tade's own subscriptions, and pushed only to a phone linked here and not
-    // revoked, asked of the server's list at every beat.
+    // Tade's own subscriptions, and pushed only to a phone — or a desktop app,
+    // the Mac's (THREADS.md §7.10) — linked here and not revoked, asked of the
+    // server's list at every beat.
     const unpushed = server.pushes.hold(
       user,
       heart.away.pushesThere(() =>
         (server.linked?.devicesOf(user) ?? [])
-          .filter((one) => one.kind === 'phone' && one.revoked !== true)
+          .filter((one) => PUSHED_KINDS.has(one.kind) && one.revoked !== true)
           .map((one) => ({ id: one.id, label: one.label })),
       ),
     )
+    // And a notice for each of their devices with a socket open here that posts
+    // its own (`notices`): this person's alone, down the server's own sockets.
+    const unposted = heart.away.postsThere({
+      devices: () => {
+        const mine = new Set((server.linked?.devicesOf(user) ?? []).map((one) => one.id))
+        return (server.linked?.noticed() ?? []).filter((device) => mine.has(device))
+      },
+      post: (device, notice) =>
+        (server.linked?.devicesOf(user) ?? []).some((one) => one.id === device)
+          ? (server.linked?.notify(device, notice) ?? 0)
+          : 0,
+    })
     // And what a project's checkout and notes hold for the agent in front of a
     // window there — CHANGES, FILES, GIT and NOTES — by this Tade's own side's
     // rule (`hereOf`), an agent's checkout read in its box (`peek-said.ts`).
@@ -1103,6 +1117,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         unlooked()
         unglanced()
         unpushed()
+        unposted()
         unpeeked()
         unread()
         unaway()

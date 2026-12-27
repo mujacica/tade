@@ -480,6 +480,18 @@ export const PASSKEY_BEFORE_ACTING_SHORT =
   'a copied session reads nothing and cannot act; an hour at least'
 
 /**
+ * What `surfaces.web.this_mac` opens, said wherever it is decided (Settings ›
+ * Away, `tade web pair --mac`): the loopback alone, and only while a window is
+ * open — and the one way in is a code approved here.
+ */
+export const THIS_MAC_IS_LOOPBACK =
+  'Tade’s Mac app on this machine reaches it on 127.0.0.1 alone, while the window is open: never the home network, a tailnet or a public name, even with the away view off, and a device gets in only by a code you approve in this window'
+
+/** The same, short enough for a row. */
+export const THIS_MAC_IS_LOOPBACK_SHORT =
+  'loopback alone, for the Mac app on this machine; its code is approved in this window'
+
+/**
  * **The fewest hours a passkey's proof lets a device act from the public
  * name**, whoever wrote the number.
  *
@@ -531,8 +543,25 @@ export function passkeyHoursOf(written: number): number {
  */
 export const WebSurface = z
   .strictObject({
-    /** Serve it at all. Nothing listens while this is false. */
+    /** Serve it at all. Nothing listens while this is false — but for `this_mac`'s loopback. */
     enabled: z.boolean().default(false),
+    /**
+     * Whether Tade's Mac app on this machine may reach it while `enabled` is
+     * off: **the loopback listener and nothing else** (THREADS.md §6.3) — no
+     * home network, no tailnet, no public name and no trusted hosts, whatever
+     * the keys beside it say, so the one thing reachable is this machine's own
+     * door, where a device is let in only by a code approved in the window.
+     *
+     * A decision of its own rather than `enabled`, because pairing the app on
+     * the Mac you sit at must never be what serves your control room to the
+     * wifi. Approving a `local` device's code in the window turns it on (the
+     * person's act at the machine), so turning Away off later leaves the app
+     * its door; `tade web pair --mac` turns it on so the app can ask, and
+     * `tade web off` turns it off with everything else. `THIS_MAC_IS_LOOPBACK`
+     * is what is said where it is decided. With `enabled` on it changes
+     * nothing: the listener is the one `enabled` brings up.
+     */
+    this_mac: z.boolean().default(false),
     /**
      * `loopback` is this machine alone, and is a secure context, so
      * every browser capability works. `lan` is every interface, in the

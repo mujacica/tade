@@ -253,6 +253,21 @@ serverConformance('Tade Server', async () => {
       if (linked === undefined || linked.revoked) return []
       return [...(kept.get(device)?.values() ?? [])]
     },
+    // The person's Tade, deciding a notice on its beat, as `server-tade.ts`'s
+    // `postsThere` hands it down: only to a device of theirs with a socket that said `notices`.
+    noticing: async (device) => {
+      const mine = server.linked?.devicesOf('u_1').some((one) => one.id === device) === true
+      if (!mine || !server.linked?.noticed().includes(device)) throw new Error('not posting')
+      server.linked.notify(device, {
+        happening: 'wants',
+        title: 'Tade',
+        says: 'pay/fix-refund wants your answer',
+        tag: 'tade',
+        category: 'approval',
+        opens: '/t/pay/fix-refund',
+        rev: 'r1',
+      })
+    },
     // The person's Tade, thinking: what is said to it begins a turn that only a stop ends.
     thinking: async () => {
       const held = server.turns.hold('u_1', async () => {

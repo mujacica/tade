@@ -303,6 +303,12 @@ const ONLY_WHAT_IS_ASKED = {
   push_details: false,
 } as const
 
+/** One quiet hour a few hours from now, written as a person writes them: never the hour a test runs in. */
+function quietNotNow(): string {
+  const from = (new Date().getHours() + 6) % 24
+  return `${from}:00-${(from + 1) % 24}:00`
+}
+
 /** The repository every machine starts from, built once a file and copied (`copyRepo`). */
 let template: ReturnType<typeof mkrepo> | null = null
 
@@ -339,6 +345,9 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
           ...(over.pushes === true ? { install: true, push: true } : {}),
         },
         ...(over.intake === true ? { intake: INTAKE } : {}),
+        // Quiet hours that are never now where a test is pushed to: a notice
+        // is the clock's otherwise, and the suite runs at any hour.
+        ...(over.pushes === true ? { voice: { attention: { quiet: quietNotNow() } } } : {}),
       },
       ...(over.sizes === undefined ? {} : { workers: { sizes: over.sizes } }),
     })

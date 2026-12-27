@@ -26,6 +26,7 @@ import {
   liveSendable,
   liveTaskOf,
   type Notice,
+  type Noticed,
   NotThere,
   noticeable,
   noticeFor,
@@ -178,6 +179,17 @@ export interface Pushes {
   pusher?: (signing: Signing) => Pusher
   /** What sends one to a native app's token. The real one unless a test hands over another. */
   apns?: (key: ApnsKey) => ApnsSender
+  /**
+   * The devices with a socket open now that post their own notifications —
+   * the Mac app (`tade/1`'s `notices`) — and the door one goes down: how many
+   * sockets took it, nought for none. Only ever the person's own devices with
+   * a live session: a revoke ends a device's sockets (`LinkServer.revoke`).
+   * Absent where nothing speaks `tade/1`.
+   */
+  posts?: {
+    devices: () => readonly string[]
+    post: (device: string, notice: Notice) => number
+  }
 }
 
 /** What one device's notifications have cost and come to so far. */
@@ -306,11 +318,20 @@ export class WebPush {
    * service is somebody else's latency.
    */
   beat(): void {
+    // The devices that post their own, down the socket they hold open now —
+    // a session there is a device paired and not revoked, which the protocol
+    // asks at every hello and ends at a revoke — decided exactly as a push to
+    // them would be: no key, no push service between.
+    // Whose they are is the door's to say (`posts.devices`): a laptop's own
+    // link, or a Tade Server's sockets for this person alone.
+    const posting = this.posts() ? [...(this.deps.posts?.devices() ?? [])] : []
     if (!this.on()) {
-      // Turned off: the last beat's facts go too, so turning it back on starts
-      // from *now* rather than notifying about an hour nobody was told about.
-      this.was = null
+      // Turned off: no push, no Live Activity — and with nobody posting, the
+      // last beat's facts go too, so turning it back on starts from *now*
+      // rather than notifying about an hour nobody was told about. Posting
+      // alone (`this_mac`, no shell to push to) touches no subscription.
       this.live.reset()
+      this.postAll(posting)
       return
     }
     const devices = this.deps.devices()
@@ -326,7 +347,7 @@ export class WebPush {
         this.deps.liveTasks?.() ?? [],
         this.deps.config().surfaces.web.push_details,
       )
-    if (live.pushes.length === 0) {
+    if (live.pushes.length === 0 && posting.length === 0) {
       this.was = null
       return
     }
@@ -339,7 +360,7 @@ export class WebPush {
     if (!signed && live.pushes.some((one) => one.service === 'web')) this.mint()
     const apns = live.pushes.some((one) => one.service !== 'web') && this.apnsNow() !== null
     const reachable = live.pushes.filter((one) => (one.service === 'web' ? signed : apns))
-    if (reachable.length === 0) return
+    if (reachable.length === 0 && posting.length === 0) return
     const tasks = this.deps.tasks()
     const before = this.was
     this.was = new Map(tasks.map((task) => [task.id, wasOf(task)]))
@@ -348,6 +369,76 @@ export class WebPush {
     const changes = changesBetween(before, tasks)
     if (changes.length === 0) return
     for (const push of reachable) void this.tellOne(push, changes)
+    for (const device of posting) this.postOne(device, changes)
+  }
+
+  /**
+   * One device that posts its own notifications, told down its open socket
+   * (`tade/1`'s `notice`): the same decision a push to it would be, by the
+   * same limits — presence, quiet hours, the hourly budget and each thing
+   * once — kept per device beside its push's. Nothing awaited: the frame is
+   * written to the socket and that is the send. A device whose socket closed
+   * between the list and the send took nothing, so nothing is marked told.
+   */
+  private postOne(device: string, changes: readonly Change[]): void {
+    const posts = this.deps.posts
+    if (posts === undefined) return
+    const standing = this.standingOf(device)
+    const decided = this.decide(device, changes, standing)
+    if (!decided.send) return
+    if (posts.post(device, decided.notice) === 0) return
+    this.marked(standing, decided.keys)
+    this.deps.tell({
+      type: 'web_pushed',
+      detail: {
+        device,
+        about: decided.keys.map((key) => key.split('\n')[1] ?? '').join(' '),
+        changes: decided.keys.length,
+        via: 'socket',
+      },
+    })
+  }
+
+  /** A beat that only posts: the changes since the last, to every device that posts its own. */
+  private postAll(posting: readonly string[]): void {
+    if (posting.length === 0) {
+      this.was = null
+      return
+    }
+    const tasks = this.deps.tasks()
+    const before = this.was
+    this.was = new Map(tasks.map((task) => [task.id, wasOf(task)]))
+    if (before === null) return
+    const changes = changesBetween(before, tasks)
+    if (changes.length === 0) return
+    for (const device of posting) this.postOne(device, changes)
+  }
+
+  /** Whether one device is told about these changes, by every limit a notification has. */
+  private decide(device: string, changes: readonly Change[], standing: Standing): Noticed {
+    const now = this.deps.now()
+    return noticeFor([...changes], {
+      now,
+      settings: this.deps.attention(),
+      sentInLastHour: this.inLastHour(standing, now),
+      // A keypress at a screen of theirs quiets every device; this device's
+      // own page in front of somebody quiets this one alone.
+      lastInputAt: newest(this.deps.lastInputAt(), this.lookedAt.get(device) ?? null),
+      localHour: this.deps.localHour?.() ?? new Date(now).getHours(),
+      // The setting alone: every paired device reads what work is called.
+      details: this.deps.config().surfaces.web.push_details,
+      already: new Set(standing.keys),
+    })
+  }
+
+  /** A send that went: counted against the hour, and its keys never sent again. */
+  private marked(standing: Standing, keys: readonly string[]): void {
+    standing.failures = 0
+    standing.sentAt.push(this.deps.now())
+    standing.keys.push(...keys)
+    if (standing.keys.length > KEPT_KEYS) {
+      standing.keys = standing.keys.slice(standing.keys.length - KEPT_KEYS)
+    }
   }
 
   /**
@@ -371,21 +462,8 @@ export class WebPush {
     // and `sendable` will say so on the next beat. Nothing is sent to one in
     // the meantime.
     if (reach === null) return
-    const mine = [...changes]
-    if (mine.length === 0) return
-    const now = this.deps.now()
-    const decided = noticeFor(mine, {
-      now,
-      settings: this.deps.attention(),
-      sentInLastHour: this.inLastHour(standing, now),
-      // A keypress at a screen of theirs quiets every device; this device's
-      // own page in front of somebody quiets this one alone.
-      lastInputAt: newest(this.deps.lastInputAt(), this.lookedAt.get(device) ?? null),
-      localHour: this.deps.localHour?.() ?? new Date(now).getHours(),
-      // The setting alone: every paired device reads what work is called.
-      details: this.deps.config().surfaces.web.push_details,
-      already: new Set(standing.keys),
-    })
+    if (changes.length === 0) return
+    const decided = this.decide(device, changes, standing)
     if (!decided.send) return
     this.sendingTo.add(device)
     try {
@@ -430,14 +508,9 @@ export class WebPush {
       return
     }
     if (answer.kind === 'sent') {
-      standing.failures = 0
-      standing.sentAt.push(this.deps.now())
       // **Marked only once it is sent.** Marking before would make a service
       // that was down the thing that silenced a transition for ever.
-      standing.keys.push(...keys)
-      if (standing.keys.length > KEPT_KEYS) {
-        standing.keys = standing.keys.slice(standing.keys.length - KEPT_KEYS)
-      }
+      this.marked(standing, keys)
       this.deps.tell({
         type: 'web_pushed',
         detail: {
@@ -693,6 +766,18 @@ export class WebPush {
     return web.enabled && web.install && web.push
   }
 
+  /**
+   * Whether a device that posts its own is told anything: `push`, read off the
+   * config the window holds now, with something listening for it — the away
+   * view, or the Mac app's loopback alone (`this_mac`). Not `install`: a
+   * notice goes down a socket the device opened, to no worker of a shell.
+   */
+  private posts(): boolean {
+    const web = this.deps.config().surfaces.web
+    if (this.deps.served?.() === true) return web.push
+    return (web.enabled || web.this_mac) && web.push
+  }
+
   private paired(device: string): boolean {
     return this.deps.devices().some((one) => one.id === device && one.revoked === null)
   }
@@ -916,7 +1001,7 @@ export function pushFor(
     state: { lastKeyAt: number | null }
     now: () => number
   },
-  deps: Pick<Pushes, 'writeKey' | 'pusher' | 'apns' | 'served'>,
+  deps: Pick<Pushes, 'writeKey' | 'pusher' | 'apns' | 'served' | 'posts'>,
   away: Pushed,
 ): WebPush {
   const config = (): Config => wire.opts.config
@@ -947,6 +1032,7 @@ export function pushFor(
     writeKey: deps.writeKey,
     ...(deps.pusher ? { pusher: deps.pusher } : {}),
     ...(deps.apns ? { apns: deps.apns } : {}),
+    ...(deps.posts ? { posts: deps.posts } : {}),
     tell: away.tell,
     now: () => wire.now(),
   })
