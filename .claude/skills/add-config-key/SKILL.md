@@ -175,6 +175,14 @@ alone is every agent row's word; read through `orchestratorAccount`; cleared wit
 automates the same choice among the same accounts, and is laid over `accountFor` rather than
 writing it (`change-the-spend`).
 
+**An account may be a folder the person already has** (`accounts.<name>.folder`), and the own sign-in
+may be no account at all (`workers.own_sign_in`). Both are `asked` with a sentence, and both are acts
+rather than writes (`ACTED`, `app/src/settings.ts`): `workbench/src/own-folders.ts` starts agents
+again where they now belong, refuses what would leave something on an own sign-in that is off, and
+never touches the folder. `accountDir`, `folderTrouble`, `onOwnSignIn` and `leftOnOwn`
+(`core/src/own-sign-in.ts`) are the one reading of each; a new caller that runs a model asks
+`onOwnSignIn` before it runs as `null`.
+
 **What a harness's own sign-in is called is a label beside them** (`workers.default_names.<h>`,
 decided 2026-10-18): `asked`, outside the `accounts` subtree, since naming one signs nothing in, and named only by the harness with a naming word (`DEFAULT_NAME_ROW`, `NAMING`). The name works
 wherever an account is chosen — `workers.accounts`, a project's, `orchestrator.account`,

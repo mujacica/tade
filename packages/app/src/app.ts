@@ -367,6 +367,7 @@ export class App {
       onScreenWith: (flow) => this.screens.onScreenWith(flow),
       refreshModels: () => this.routes.refreshModels(),
       writeSetting: (path, value) => this.settings.write(path, value),
+      useConfig: (config) => this.settings.use(config),
       restartOrchestrator: () => this.orchestrator.moveAccount(false),
     })
     this.updates = new Updates(this.wire, {

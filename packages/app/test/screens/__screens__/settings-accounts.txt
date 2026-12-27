@@ -5,21 +5,21 @@
  ▌ !│ □ Changed only           5  │                                                                                │    
  ▌  │                             │ Your sign-ins                                                                 ▕│    
     │  How agents work           ▕│ ▸ its own sign-in       ● you@example.com · max · 34% of 5h · 3 agents        ▕│    
-   ⠋│    push never · approvals… ▕│     Sign in again…     Sign out     Name it…                                  ▕│    
-    │                            ▕│   work                  ○ not signed in yet                                   ▕│    
-    │▌ Models & money            ▕│                         new agents in infra                                   ▕│    
- ▸ S│▌   Tade on its default · … ▕│     Sign in…     Use for new agents     Remove                                ▕│    
- ▸ A│▌                           ▕│                                                                               ▕│    
- ▾ C│  Reaching you            ● ▕│     Add an account…     Add an API-key account…                               ▕│    
-  M │    away off · muted        ▕│                                                                               ▕│    
-  A │                            ▕│ Kept in config.yaml as you typed it, so you can read it back — and any        ▕│    
-  M │  Projects              ▲ 1 ▕│ agent you run can read it too: agents run as you, and nothing sandboxes       ▕│    
-    │    2 differ from machine   ▕│ them. To keep one out of the file, export its variable instead, which wins    ▕│    
- ▾ F│                            ▕│ and is never written down, or leave this unset.                               ▕│    
-   ▾│  This machine            ● ▕│                                                                               ▕│    
-    │    laptop · awake          ▕│                                                                               ▕│    
+   ⠋│    push never · approvals… ▕│     Sign in again…     Sign out     Name it…     Move to a folder…            ▕│    
     │                            ▕│                                                                               ▕│    
-   ▸│ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    
+    │▌ Models & money            ▕│     Turn off                                                                  ▕│    
+ ▸ S│▌   Tade on its default · … ▕│   work                  ○ not signed in yet                                   ▕│    
+ ▸ A│▌                           ▕│                         new agents in infra                                   ▕│    
+ ▾ C│  Reaching you            ● ▕│     Sign in…     Its folder…     Use for new agents     Remove                ▕│    
+  M │    away off · muted        ▕│                                                                               ▕│    
+  A │                            ▕│     Add an account…     Add one in a folder you have…                         ▕│    
+  M │  Projects              ▲ 1 ▕│                                                                               ▕│    
+    │    2 differ from machine   ▕│     Add an API-key account…                                                   ▕│    
+ ▾ F│                            ▕│                                                                               ▕│    
+   ▾│  This machine            ● ▕│ Kept in config.yaml as you typed it, so you can read it back — and any        ▕│    
+    │    laptop · awake          ▕│ agent you run can read it too: agents run as you, and nothing sandboxes       ▕│    
+    │                            ▕│ them. To keep one out of the file, export its variable instead, which wins    ▕│    
+   ▸│ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ and is never written down, or leave this unset.                               ▕│    
     │  Tade itself               ▕│                                                                               ▕│    
 ━   │    telemetry · extensions… ▕│                                                                               ▕│   ━
     │                            ▕│                                                                               ▕│    

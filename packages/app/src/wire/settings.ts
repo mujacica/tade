@@ -9,10 +9,12 @@ import {
   findSecret,
   GITHUB_APP,
   GITHUB_APP_IN,
+  goneSaid,
   HARNESS_CHOICES,
   heldSays,
   historyOf,
   isChanged,
+  leftOnOwn,
   loadConfig,
   marked,
   modelChosen,
@@ -24,6 +26,7 @@ import {
   providerBeside,
   refusedSays,
   resolveRoute,
+  routingOf,
   type SettingChange,
   type SettingGroup,
   secretPath,
@@ -55,7 +58,7 @@ import {
   visibleSettings,
 } from '../panels/settings/state.ts'
 import { keysPanel } from '../panels/small/state.ts'
-import { writeSetting } from '../settings.ts'
+import { ACTED, writeSetting } from '../settings.ts'
 import { tadeDid } from '../transcript.ts'
 import { shownBumps } from './bump-history.ts'
 import { recordChange } from './config-written.ts'
@@ -551,6 +554,7 @@ export class Settings implements Subject {
       rows: () => this.reachable(),
       write: (path, value, by, said) => this.write(path, value, by, said),
       account: (name, harness, by, said) => this.account(name, harness, by, said),
+      addIn: (name, folder, by, said) => this.addIn(name, folder, by, said),
     }
   }
 
@@ -568,14 +572,47 @@ export class Settings implements Subject {
   ): Promise<string> {
     const client = this.wire.opts.client
     const asked = { by, said }
+    const folder = client.config.accounts[name]?.folder
     if (harness === null) await client.removeAccount(name, asked)
     else await client.addAccount({ name, harness, by: asked })
     this.use(client.config)
     this.deps.loadAccounts()
-    if (harness === null) return `${name} is gone, and signed out.`
+    if (harness === null) return `${goneSaid(name, folder)}.`
     return client.config.accounts[name]?.kind === 'api-key'
       ? `${name} is added: its key is theirs to type into Settings › Accounts.`
       : `${name} is added. Signing in is theirs — Settings › Accounts or \`tade accounts sign-in ${name}\` — and never through me.`
+  }
+
+  /** An account added in a folder the person has, on their words: there, and nothing put in it. */
+  private async addIn(name: string, folder: string, by: string, said: string): Promise<string> {
+    const client = this.wire.opts.client
+    await client.addAccount({ name, harness: 'durable', folder, by: { by, said } })
+    this.use(client.config)
+    this.deps.loadAccounts()
+    return `${name} is added, in ${folder}. If it is not signed in yet, that is theirs: Settings › Accounts or \`tade accounts sign-in ${name}\`.`
+  }
+
+  /**
+   * An account's folder, or the own sign-in on or off: the workbench's own act
+   * rather than a write, since agents may be running in what it names.
+   */
+  private async acted(path: string, value: string, by: string, said: string): Promise<string> {
+    const client = this.wire.opts.client
+    const asked = { by, said }
+    const name = /^accounts\.([^.]+)\.folder$/.exec(path)?.[1]
+    // By the orchestrator from inside its own turn: said before it is moved.
+    const thinks = name !== undefined && client.orchestratorSignIn() === name
+    try {
+      const told = name
+        ? await client.setAccountFolder(name, value.trim() || null, asked)
+        : await client.useOwnSignIn(value !== 'false', { asked })
+      this.use(client.config)
+      if (thinks) this.deps.moveThinker(by === 'orchestrator')
+      return told
+    } finally {
+      this.use(client.config)
+      this.deps.loadAccounts()
+    }
   }
 
   /** Where the config is, for the page that says so and the button that opens it. */
@@ -614,7 +651,7 @@ export class Settings implements Subject {
     // extension may be asked about and every watch may look at — on the next
     // call and the next look, not after Tade is started again.
     this.wire.opts.extensions?.useProjects(config.projects)
-    this.wire.opts.extensions?.useRouting(config)
+    this.wire.opts.extensions?.useRouting(routingOf(config))
     // And an MCP server turned off, by whichever door: off is at once, and so
     // is the end of its session, and of its program where it runs one.
     this.wire.opts.extensions?.useServers(config.mcp.servers)
@@ -878,9 +915,11 @@ export class Settings implements Subject {
    * change from away.
    */
   async write(path: string, value: string, by = 'window', said = ''): Promise<string> {
+    if (ACTED.test(path)) return this.acted(path, value, by, said)
     if (path.endsWith('.thinking') && value.trim() !== '') {
       await this.ensureModelLevels(path)
     }
+    const had = this.wire.opts.config
     const groups = this.reachable()
     const rows = groups.flatMap((group) => group.settings)
     const setting = rows.find((one) => one.path === path)
@@ -945,6 +984,11 @@ export class Settings implements Subject {
       if (!loaded.ok) {
         if (before !== null) writeFileSync(this.path, before)
         throw new Error(loaded.issues[0]?.message ?? 'the config would not load with that')
+      }
+      const left = leftOnOwn(had, loaded.config)
+      if (left) {
+        if (before !== null) writeFileSync(this.path, before)
+        throw new Error(left)
       }
       this.use(loaded.config)
       // An extension's own setting means nothing until the extension has it:

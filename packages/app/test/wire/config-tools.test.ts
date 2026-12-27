@@ -6,6 +6,7 @@ import { ExtensionHost, type TadeExtension } from '@tade/extensions-core'
 import type { Workbench } from '@tade/workbench'
 import { describe, expect, it } from 'vitest'
 import { stringify } from 'yaml'
+import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import type { App } from '../../src/app.ts'
 import { type FakeTerminal, type Repo, until, windowUnderTest } from './harness.ts'
 
@@ -326,6 +327,31 @@ describe('the orchestrator, configuring Tade', () => {
       ['orchestrator', add],
       ['orchestrator', remove],
     ])
+  })
+
+  it('changes an account’s folder and the own sign-in only on their words naming each', async () => {
+    const config = await tools()
+    const dir = tmp('tade-their-folder-')
+    const change = (path: string, value: string, said: string) =>
+      config.change({ path, value, said })
+    const add = 'add the home account in a folder I have'
+    await expect(change('accounts.home.folder', dir, add)).rejects.toThrow(/Nothing they have said/)
+    await theySaid(add)
+    expect(await change('accounts.home.folder', dir, add)).toContain(`home is added, in ${dir}`)
+    expect(client.config.accounts.home).toMatchObject({ folder: dir, share: false })
+    await expect(change('accounts.home.folder', '', add)).rejects.toThrow(/Nothing they have said/)
+    const back = 'put the home account back in the folder Tade makes'
+    await theySaid(back)
+    expect(await change('accounts.home.folder', '', back)).toContain('left as they are')
+    expect(client.config.accounts.home?.folder).toBeUndefined()
+    const off = 'turn off my own sign-in'
+    await expect(change('workers.own_sign_in', 'false', off)).rejects.toThrow(
+      /Nothing they have said/,
+    )
+    await theySaid(off)
+    // On their words, and refused all the same while something runs as it.
+    await expect(change('workers.own_sign_in', 'false', off)).rejects.toThrow(/still runs as it/)
+    expect(client.config.workers.own_sign_in).toBe(true)
   })
 
   it('changes what new agents start on when the person names it, with no provider written', async () => {

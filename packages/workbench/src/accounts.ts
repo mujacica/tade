@@ -1,12 +1,14 @@
 import { createHash } from 'node:crypto'
-import { join } from 'node:path'
 import {
+  accountDir,
   type Config,
   type InstallCommand,
   type InstallersHere,
   installWith,
+  onOwnSignIn,
   orchestratorAccount,
   ownSignInName,
+  ownSignInOn,
   type PlanChoice,
   type PlanSaid,
   type PlanSource,
@@ -38,6 +40,8 @@ export interface AccountView {
    */
   ownName: string | null
   kind: 'subscription' | 'api-key'
+  /** The person's own folder it is, as they wrote it; null for one Tade made and for the own sign-in. */
+  folder: string | null
   /** Whether this harness can have accounts beside its own. */
   canAdd: boolean
   /** Why not, in its words, when it cannot. */
@@ -111,7 +115,8 @@ export function signIns(config: Config): { harness: string; name: string | null 
   for (const harness of Object.keys(HARNESS_ADAPTERS)) {
     // One that runs on another harness's sign-ins has none of its own to list (`signsInAs`).
     if (signsInAs(harness) !== harness) continue
-    out.push({ harness, name: null })
+    // Turned off, it is no account: not listed, its plan not read, nothing swapped onto it.
+    if (ownSignInOn(config)) out.push({ harness, name: null })
     for (const [name, account] of Object.entries(config.accounts)) {
       if (account.harness === harness) out.push({ harness, name })
     }
@@ -332,7 +337,7 @@ export function carryRefused(
 }
 
 /**
- * An account as its harness is given it: its folder under Tade's home, and
+ * An account as its harness is given it: its folder — the person's, or one under Tade's home — and
  * for one paid for with an API key, the command that reads that key from
  * where Tade keeps it — never the key.
  */
@@ -341,10 +346,20 @@ export function harnessAccount(config: Config, home: string, name: string): Harn
   if (!account) throw new Error(`no account called ${name}`)
   return {
     name,
-    dir: join(home, 'accounts', name),
+    dir: accountDir(home, name, account),
+    ...(account.folder ? { theirs: true as const } : {}),
     kind: account.kind,
     ...(account.kind === 'api-key' ? { key: secretCommand(home, accountKey(name)) } : {}),
   }
+}
+
+/** An API-key account while the own sign-in, which its agents run on, is off. */
+const RUNS_ON_OWN: AccountStatus = {
+  signedIn: false,
+  who: null,
+  plan: null,
+  method: 'api-key',
+  problem: 'its key runs on your own sign-in, which is turned off',
 }
 
 /**
@@ -369,21 +384,26 @@ export async function listAccounts(
   for (const { harness, name } of signIns(config)) {
     const uses = signInUse(config, harness, name)
     const adapter = opts.adapterFor(harness, name)
-    const status: AccountStatus = await adapter.account().catch((err: unknown) => ({
-      signedIn: false,
-      who: null,
-      plan: null,
-      method: null,
-      problem: (err as Error).message,
-    }))
-    // A PATH lookup, and only on the harness's own row: an added account is
-    // the same program, said once where the harness is.
-    const program = name === null ? harnessProgram(adapter, harness) : undefined
+    const off = !ownSignInOn(config) && onOwnSignIn(config, name)
+    const status: AccountStatus = off
+      ? RUNS_ON_OWN
+      : await adapter.account().catch((err: unknown) => ({
+          signedIn: false,
+          who: null,
+          plan: null,
+          method: null,
+          problem: (err as Error).message,
+        }))
+    // A PATH lookup, and only on the harness's first row: every other account
+    // is the same program, said once.
+    const first = !views.some((one) => one.harness === harness)
+    const program = first ? harnessProgram(adapter, harness) : undefined
     views.push({
       harness,
       name,
       ownName: name === null ? ownSignInName(config, harness) : null,
       kind: name ? (config.accounts[name]?.kind ?? 'subscription') : 'subscription',
+      folder: (name ? config.accounts[name]?.folder : undefined) ?? null,
       canAdd: adapter.capabilities.accounts,
       why: adapter.capabilities.accounts ? null : (adapter.capabilities.why.accounts ?? null),
       status,

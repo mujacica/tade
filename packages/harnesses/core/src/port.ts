@@ -832,6 +832,12 @@ export interface HarnessAccount {
   name: string
   /** The folder the harness keeps this account in. */
   dir: string
+  /**
+   * That folder is the person's own rather than one Tade made: nothing is made,
+   * linked or taken away in it, and what it tells an agent — its guide, its
+   * skills, its plugins' — is told.
+   */
+  theirs?: true
   /** Signed in to a plan through the harness's own sign-in, or paid for with an API key. */
   kind: 'subscription' | 'api-key'
   /** For an API key: a shell command that prints it. Never the key itself. */
@@ -957,6 +963,12 @@ export interface WorkerAdapter {
   launchModel?(model: WorkerModel | undefined): WorkerModel | undefined
   /** Check just the selected launch credential, without running a turn. */
   startCredential?(model: WorkerModel, cwd: string): Promise<StartCredential>
+  /**
+   * Why the account it was made for cannot run `model`, with what signs it in,
+   * asked before an agent starts in a folder of the person's own: it is not
+   * there, or not signed in. Null where it can, or where nothing could be told.
+   */
+  accountTrouble?(model: WorkerModel | undefined): Promise<string | null>
   /**
    * The provider this harness reaches its models through, where reaching one
    * is a fact about the harness rather than a choice anybody makes. Null where

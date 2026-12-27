@@ -28,7 +28,7 @@ import { healingExtension, statusFaults, toolNames } from './heal.ts'
 import { readLaunch } from './launch.ts'
 import { CLAUDE_CODE, type ModelRef, refName, refusalMove, wanted } from './models.ts'
 import { loadModules, modulesExtension } from './modules.ts'
-import { skillsIn, skillsText } from './prompt.ts'
+import { folderTold, ownGuideText, skillsIn, skillsText, withSkills } from './prompt.ts'
 import { openLaunchRoot } from './resume.ts'
 import type { Said } from './said.ts'
 import { Watcher } from './signals.ts'
@@ -384,11 +384,18 @@ async function open(): Promise<void> {
   )
   // The skills it was handed (`extras.skills`), said as a lane's are; read once, so every request
   // says the same. Only those: the folder it runs in is not a project whose recipes are its.
-  const skills = skillsIn([], launch.skills)
+  const told = launch.folder
+    ? folderTold(launch.folder.dir, (text) => say({ type: 'problem', text }))
+    : null
+  const skills = withSkills(skillsIn([], launch.skills), told)
   registry.install(
     defineExtension({
       name: 'tade-where',
-      sections: [section('cwd', () => cwd), section('skills', () => skillsText(skills))],
+      sections: [
+        section('cwd', () => cwd),
+        section('user_guide', () => ownGuideText(told)),
+        section('skills', () => skillsText(skills)),
+      ],
     }),
   )
   mkdirSync(dirname(launch.store), { recursive: true, mode: 0o700 })

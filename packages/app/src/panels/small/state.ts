@@ -124,6 +124,12 @@ export interface PromptPanel {
     | 'account-name'
     /** An API-key account's key: `target` is the account. Never drawn as typed. */
     | 'account-key'
+    /** An account's folder, empty for the one Tade makes: `target` is the account. */
+    | 'account-folder'
+    /** An account to add in a folder the person has, `name folder`: `target` is the harness. */
+    | 'account-in-folder'
+    /** The folder the own sign-in's label moves to, `name folder` where it has none: `target` is the harness. */
+    | 'account-move-own'
     /** What a harness's own sign-in is called: `target` is the harness. */
     | 'account-own-name'
     /**
@@ -561,7 +567,7 @@ export function findKey(
 }
 
 function savePrompt(panel: PromptPanel): PanelOutcome {
-  if (panel.text.trim() === '') {
+  if (panel.text.trim() === '' && panel.purpose !== 'account-folder') {
     const said =
       panel.purpose === 'note'
         ? 'Write the note first.'
@@ -569,7 +575,9 @@ function savePrompt(panel: PromptPanel): PanelOutcome {
           ? 'Write the headline first.'
           : panel.purpose === 'run-command'
             ? 'Type the command first.'
-            : 'Give it a name.'
+            : panel.purpose === 'account-move-own' || panel.purpose === 'account-in-folder'
+              ? 'Say the folder.'
+              : 'Give it a name.'
     return stay({ ...panel, error: said })
   }
   return { panel: { ...panel, busy: true, error: null }, submit: true, choice: 'save' }

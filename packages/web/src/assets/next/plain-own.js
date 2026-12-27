@@ -69,7 +69,11 @@ export const ACCOUNTS_ASKED = { do: 'look' }
 export function accountsPage(answer) {
   const call = (words, body, over) => press(words, { path: ACCOUNTS, body }, over)
   const all = answer.accounts ?? []
-  const harnesses = [...new Map(all.map((one) => [one.harness, one])).values()]
+  const off = answer.own === false
+  const found = [...new Map(all.map((one) => [one.harness, one])).values()]
+  // With the own sign-in off and none added, there is still what adds one.
+  const none = { harness: 'durable', title: 'Accounts', canAdd: true, why: null }
+  const harnesses = found.length === 0 && off ? [none] : found
   return page('accounts', {
     said:
       answer.accounts === null ? (answer.said ?? 'Its harnesses could not be asked.') : answer.keys,
@@ -88,12 +92,17 @@ export function accountsPage(answer) {
                       value: 'subscription',
                       options: [
                         { value: 'subscription', words: 'A plan', note: '' },
-                        { value: 'api-key', words: 'An API key', note: '' },
+                        // An API key's agents run on the own sign-in.
+                        ...(off ? [] : [{ value: 'api-key', words: 'An API key', note: '' }]),
                       ],
+                    }),
+                    ask('folder', 'A Claude Code folder you have, like ~/.claude-work', 'line', {
+                      empty: true,
                     }),
                   ],
                 },
               ),
+              ...(off ? [call('Use your own sign-in', { do: 'own', on: true })] : []),
             ]
           : [],
         rows: all
@@ -111,6 +120,7 @@ function accountRow(one, call) {
     tone: one.problem !== null ? 'bad' : one.signedIn ? '' : 'warn',
     facts: [
       ...(one.who === null ? [] : [fact('As', one.who)]),
+      ...(one.folder ? [fact('Folder', one.folder)] : []),
       ...(one.plan === null ? [] : [fact('Plan', one.plan)]),
       ...(one.problem === null ? [] : [fact('Problem', one.problem, 'bad')]),
       ...(one.windows.length === 0 ? [fact('Used', 'not known')] : []),
@@ -134,6 +144,38 @@ function accountRow(one, call) {
               {
                 asks: [
                   ask('name', 'What to call it', 'line', { value: one.ownName ?? '', empty: true }),
+                ],
+              },
+            ),
+            call(
+              'Move to a folder',
+              { do: 'move-own' },
+              {
+                asks: [
+                  ask('folder', 'A signed-in Claude Code folder, like ~/.claude-work'),
+                  ...(one.ownName ? [] : [ask('name', 'What to call the account')]),
+                ],
+              },
+            ),
+            call('Turn off', { do: 'own', on: false }, { sure: 'Turn it off? Press again' }),
+          ]
+        : []),
+      ...(one.name !== null && one.kind === 'subscription'
+        ? [
+            call(
+              'Change its folder',
+              { do: 'folder', account: one.name },
+              {
+                asks: [
+                  ask(
+                    'folder',
+                    'A Claude Code folder you have; empty for the one Tade makes',
+                    'line',
+                    {
+                      value: one.folder ?? '',
+                      empty: true,
+                    },
+                  ),
                 ],
               },
             ),
@@ -162,7 +204,15 @@ function accountRow(one, call) {
       ...(one.name === null
         ? []
         : [
-            call('Remove', { do: 'remove', account: one.name }, { sure: 'Remove it? Press again' }),
+            call(
+              'Remove',
+              { do: 'remove', account: one.name },
+              {
+                sure: one.folder
+                  ? `Remove it? ${one.folder} stays, signed in. Press again`
+                  : 'Remove it? Press again',
+              },
+            ),
           ]),
     ],
   })

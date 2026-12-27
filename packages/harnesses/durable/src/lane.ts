@@ -47,7 +47,7 @@ import {
   refName,
   wanted,
 } from './models.ts'
-import { promptExtension, promptParts } from './prompt.ts'
+import { folderTold, promptExtension, promptParts } from './prompt.ts'
 import { openLaunchRoot } from './resume.ts'
 import type { Drawn, Said } from './said.ts'
 import { sessionOf, sessionUsageOf, Watcher } from './signals.ts'
@@ -428,7 +428,7 @@ async function claudeSaid(): Promise<string> {
     { timeoutMs: LOGIN_CHECK_MS },
   )
   // Signed out, it says so and exits 1: the answer is on standard output either way.
-  return claudeAccount(ran.stdout, dir ? basename(dir) : null)
+  return claudeAccount(ran.stdout, launch.folder?.name ?? (dir ? basename(dir) : null))
 }
 
 /** pi's ChatGPT sign-in, out of `auth.json`: its plan and address, and nothing else of it. */
@@ -534,7 +534,10 @@ async function open(): Promise<void> {
     healingExtension({ cwd, processor: ownProcessor, tools: () => toolNames(registry) }),
   )
   statusFaults(say)
-  registry.install(promptExtension(promptParts(cwd, launch.skills)))
+  const told = launch.folder
+    ? folderTold(launch.folder.dir, (text) => show({ kind: 'note', text }))
+    : null
+  registry.install(promptExtension(promptParts(cwd, launch.skills, told)))
   registry.install(tadeExtension(tadeSpecs(listed(process.env[WORKER_ENV.tools])), door))
   registry.install(
     gateExtension({

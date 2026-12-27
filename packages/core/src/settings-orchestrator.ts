@@ -1,10 +1,11 @@
 import type { Config, ThinkingLevel } from './config.ts'
 import { HARNESS_CHOICES } from './model.ts'
+import { accountsOffered, ownSignInOn } from './own-sign-in.ts'
 import { PERSONALITIES, PERSONALITY_ABOUT } from './personality.ts'
 import { orchestratorAccount, ownSignInName } from './project.ts'
 import { catalogModelLevels } from './routes.ts'
 import type { Setting, SettingGroup } from './settings.ts'
-import { accountsAbout, ownSignInSaid } from './settings-models.ts'
+import { accountsAbout, NO_ACCOUNT, ownSignInSaid } from './settings-models.ts'
 
 // The one you talk to: what it runs in, on and at, and when Tade makes its
 // conversation shorter. Its own file because `settings.ts` is at its budget,
@@ -161,11 +162,10 @@ export function orchestratorGroup(
  */
 function accountRow(config: Config): Setting[] {
   const harness = HARNESS_CHOICES.find((one) => one.id === config.orchestrator.harness)
-  const names = Object.keys(config.accounts).filter(
-    (name) => config.accounts[name]?.harness === config.orchestrator.harness,
-  )
+  const names = accountsOffered(config, config.orchestrator.harness)
+  const on = ownSignInOn(config)
   if (!harness || names.length === 0) return []
-  const own = ownSignInSaid(ownSignInName(config, harness.id))
+  const own = on ? ownSignInSaid(ownSignInName(config, harness.id)) : NO_ACCOUNT
   return [
     {
       path: 'orchestrator.account',
@@ -176,9 +176,9 @@ function accountRow(config: Config): Setting[] {
       fallback: own,
       type: {
         kind: 'choice',
-        options: ['', ...names],
+        options: [...(on ? [''] : []), ...names],
         list: true,
-        about: accountsAbout(names, { '': own }),
+        about: accountsAbout(names, on ? { '': own } : {}),
       },
       live: true,
       keywords: ['sign-in', 'subscription', 'plan', 'quota'],

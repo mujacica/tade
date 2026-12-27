@@ -301,6 +301,12 @@ export function prompt(panel: PromptPanel, ctx: PanelContext): Drawn {
       rows.push(blank(inner))
     }
   }
+  const about = FOLDER_SAID[panel.purpose]
+  if (about) {
+    for (const line of wrapTo(about, inner - 2, 6))
+      rows.push(row().space().text(line, skin.hint).build())
+    rows.push(blank(inner))
+  }
   // An account's key goes into the same file every other key goes into, and
   // this is the moment somebody is deciding to put one there. `wrapTo` and
   // not a slice: what would be cut on a narrow terminal is the way out, and
@@ -446,6 +452,16 @@ export function branches(panel: BranchPanel, ctx: PanelContext): Drawn {
     ctx,
   )
   return box('Switch branch', drawn.rows, width, skin, { corner: 'esc' })
+}
+
+/** What each prompt about an account's folder says above its field. */
+const FOLDER_SAID: Partial<Record<PromptPanel['purpose'], string>> = {
+  'account-folder':
+    'A Claude Code folder you already have, like ~/.claude-work; empty for the one Tade makes. Tade changes nothing of yours in it, and the folder it had stays, signed in.',
+  'account-in-folder':
+    'Its name, then a Claude Code folder you already have: work ~/.claude-work. Tade changes nothing of yours in it.',
+  'account-move-own':
+    'A signed-in Claude Code folder. Everything that runs as your own sign-in runs as this account instead; ~/.claude is left as it is. With no name yet, say one first: work ~/.claude-work.',
 }
 
 /** Finding in a terminal: the box, how many, and older and newer. */

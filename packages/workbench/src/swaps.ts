@@ -112,7 +112,8 @@ export async function balanceAccounts(b: Balancing): Promise<void> {
     const kept = b.current().homes.get(agent.task)
     const home = kept && kept.on === agent.account ? kept.home : agent.account
     const want = here(agent.harness, home)
-    if (want === agent.account) continue
+    // Its home may be a sign-in turned off since: it stays where it runs.
+    if (want === agent.account || !b.exists(agent.harness, want)) continue
     const { carried } = await b.move(agent, want)
     await b.write({
       type: 'account_swapped',
