@@ -1,4 +1,5 @@
-import type { AppState } from './model.ts'
+import { threadAgentOf } from '@tade/core/pure'
+import { type AppState, threadTypedInto } from './model.ts'
 import { talkingTo } from './talk-tab.ts'
 
 // The commands you can type, and what a typed line is.
@@ -30,7 +31,9 @@ export function actions(state: AppState): Action[] {
   const focused = state.panes.find((pane) => pane.task === state.focused)
   const running = state.panes.filter((pane) => pane.lane !== null)
   const there = talkingTo(state)
-  return [...windowActions(state, focused, running, there), ...threadActions(state)]
+  const open = threadTypedInto(state)
+  const topic = open !== null && threadAgentOf(open) !== null ? open : null
+  return [...windowActions(state, focused, running, there, topic), ...threadActions(state, topic)]
 }
 
 /**
@@ -39,11 +42,12 @@ export function actions(state: AppState): Action[] {
  * write the one journal line, and none is ever a sentence for the model.
  * Listed after the window's own, so a letter or two still finds those first.
  */
-function threadActions(state: AppState): Action[] {
+function threadActions(state: AppState, topic: string | null): Action[] {
   const { place, thread } = state.threads
   const inPlace = state.side === 'threads'
   const onThread = inPlace && thread !== null
   const onEither = inPlace && (thread !== null || place !== null)
+  const onTopic = topic !== null
   const noThread = 'open a thread in Threads first'
   const nothing = 'open a thread or a place in Threads first'
   return [
@@ -51,6 +55,13 @@ function threadActions(state: AppState): Action[] {
       name: '/task',
       about: onThread ? 'a new agent whose thread is this one: /task what it should do' : noThread,
       ready: onThread,
+    },
+    {
+      name: '/agent',
+      about: onTopic
+        ? 'start or bring back this topic’s agent: /agent what it should do'
+        : 'open a topic in Threads first',
+      ready: onTopic,
     },
     {
       name: '/link',
@@ -157,6 +168,7 @@ function windowActions(
   focused: AppState['panes'][number] | undefined,
   running: AppState['panes'],
   there: string | null,
+  topic: string | null,
 ): Action[] {
   return [
     {
@@ -168,8 +180,13 @@ function windowActions(
     },
     {
       name: '/stop',
-      about: running.length > 0 ? 'stop an agent, keeping its work' : 'nothing is running',
-      ready: running.length > 0,
+      about:
+        topic !== null
+          ? 'stop this topic’s agent; the thread and its conversation stay'
+          : running.length > 0
+            ? 'stop an agent, keeping its work'
+            : 'nothing is running',
+      ready: topic !== null || running.length > 0,
     },
     {
       name: '/open',

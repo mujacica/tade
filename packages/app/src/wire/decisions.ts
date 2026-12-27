@@ -6,6 +6,9 @@ import {
   answeredSince,
   approvesDocument,
   askedIn,
+  CAPPED_KEY,
+  type CappedWatch,
+  cappedWatches,
   type Document,
   documentOf,
   followedOf,
@@ -190,6 +193,7 @@ export class Decisions implements Subject {
     size: number
     minute: number
     shares: number
+    capped: string
     waiting: Waiting[]
   } | null = null
   /** What waits on the orchestrator, as `forOrchestrator` last folded it, and what from. */
@@ -299,13 +303,23 @@ export class Decisions implements Subject {
       kept.events === events &&
       kept.size === events.length &&
       kept.minute === minute &&
-      kept.shares === this.sharesSeen
+      kept.shares === this.sharesSeen &&
+      kept.capped === this.cappedKey()
     ) {
       return kept.waiting
     }
     const documents = documentsHeld(events)
     const waiting = this.fold(waitingTasksOf(rows), rows, events, this.readBriefs(documents))
-    this.kept = { rows, events, size: events.length, minute, shares: this.sharesSeen, waiting }
+    const capped = this.cappedKey()
+    this.kept = {
+      rows,
+      events,
+      size: events.length,
+      minute,
+      shares: this.sharesSeen,
+      capped,
+      waiting,
+    }
     return waiting
   }
 
@@ -327,9 +341,25 @@ export class Decisions implements Subject {
       handed: inboxHandedIn(events),
       later: inboxLaterIn(events),
       guests: this.deps.sharing?.store.live() ?? [],
+      capped: this.capped(),
       gated: this.wire.live?.queueFacts().gated ?? new Set(),
       now: this.wire.now(),
     })
+  }
+
+  /**
+   * The watches paused past their hourly cap (`cappedWatches`): read off the
+   * schedules as kept, since a pause is a line in `schedules.jsonl` rather
+   * than one the queue's events carry, so the fold is keyed on them too.
+   */
+  private capped(): CappedWatch[] {
+    return cappedWatches(this.wire.opts.client.schedules?.() ?? [])
+  }
+
+  private cappedKey(): string {
+    return this.capped()
+      .map((one) => `${one.schedule}@${one.at ?? 0}`)
+      .join(',')
   }
 
   /** The folds dropped: a line this subject wrote, or a read that landed, changes what waits. */
@@ -1333,6 +1363,13 @@ export class Decisions implements Subject {
         by: 'you',
         ...(n === 0 && size ? { size } : {}),
       })
+    }
+    // A watch paused past its hourly cap: resumed by this press, as theirs.
+    if (item.key.startsWith(CAPPED_KEY)) {
+      const id = item.key.slice(CAPPED_KEY.length)
+      const kept = await this.wire.opts.client.changeSchedule({ id, change: 'resume', by: 'you' })
+      this.forget()
+      return `${kept?.name ?? id} is back on`
     }
     throw new Error('this one is answered by opening it, or by handing it to Tade')
   }

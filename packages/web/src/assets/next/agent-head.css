@@ -420,6 +420,29 @@
   }
 }
 
+/* Stop keeps its thumb-sized press, but the box drawn inside it is only as tall
+   as the head's other controls. */
+.wtop .mh .acts .head-primary.is-stop {
+  padding: 0 var(--s1);
+  border-color: transparent;
+  background: none;
+}
+.wtop .mh .acts .head-primary.is-stop .btn-words {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 var(--s2);
+  border: 1px solid var(--line2);
+  border-radius: var(--r);
+  background: var(--bg);
+}
+.wtop .mh .acts .head-primary.is-stop:hover .btn-words {
+  background: var(--hover);
+}
+.wtop .mh .acts .head-primary.is-stop:active .btn-words {
+  background: var(--sel);
+}
+
 /* The phone agent header and composer, after the older compact strip above. */
 .agent-name {
   display: contents;

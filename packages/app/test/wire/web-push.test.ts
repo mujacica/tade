@@ -10,6 +10,7 @@ import {
   generateVapid,
   LIVE_LOUD_PER_HOUR,
   LIVE_START_AGAIN_MS,
+  type LiveItem,
   type LiveTask,
   readPushes,
   type ScriptedPusher,
@@ -93,6 +94,7 @@ async function made(over: Over = {}) {
   const apnsKeys: ApnsKey[] = []
   let tasks: readonly TaskNow[] = []
   let liveTasks: readonly LiveTask[] = []
+  let liveItems: readonly LiveItem[] = []
   let now = 1_000_000
   const push = new WebPush({
     home: () => home,
@@ -100,6 +102,7 @@ async function made(over: Over = {}) {
     attention: () => attentionFor('push', config.surfaces.voice.attention),
     tasks: () => tasks,
     liveTasks: () => liveTasks,
+    liveItems: () => liveItems,
     devices: () => over.devices ?? [{ id: DEVICE, revoked: null }],
     reach: (device) =>
       (over.devices ?? [{ id: DEVICE, revoked: null }]).some(
@@ -160,6 +163,10 @@ async function made(over: Over = {}) {
     /** The tasks this beat's Live Activities see. */
     livesSee: (next: readonly LiveTask[]) => {
       liveTasks = next
+    },
+    /** What waits on the person this beat, as the summary and a notification read it. */
+    itemsSee: (next: readonly LiveItem[]) => {
+      liveItems = next
     },
     /** Move the clock on, which is the only thing a beat reads it for. */
     at: (next: number) => {
@@ -830,6 +837,55 @@ describe('a native app told through APNs', () => {
     const notice = it_.apns.sent[0]?.notice
     expect(notice?.opens).toBe('/t/shop/refunds')
     expect(notice?.rev).toBe('r7')
+  })
+
+  it('hands Apple the Inbox item the notice names, with its own words and answers', async () => {
+    const item: LiveItem = {
+      key: 'approval:shop/refunds:a1',
+      kind: 'approval',
+      from: 'refunds',
+      machine: 'laptop',
+      says: 'git push origin main',
+      task: 'shop/refunds',
+      rev: 'r7',
+      options: [],
+      recommended: null,
+      asked: null,
+    }
+    const it_ = await made({ web: APNS })
+    it_.itemsSee([item])
+    await it_.push.open()
+    await it_.push.half().register({ service: 'apns', token: TOKEN, sandbox: true }, from)
+    it_.sees([task({ rev: 'r6' })])
+    await it_.beat()
+    it_.sees([task({ waiting: true, rev: 'r7' })])
+    await it_.beat(() => it_.apns.sent.length >= 1)
+    expect(it_.apns.sent[0]?.notice).toMatchObject({ opens: '/t/shop/refunds', item })
+  })
+
+  it('hands no item with details off, whatever waits', async () => {
+    const it_ = await made({ web: { ...APNS, push_details: false } })
+    it_.itemsSee([
+      {
+        key: 'k',
+        kind: 'approval',
+        from: 'refunds',
+        machine: 'laptop',
+        says: 'x',
+        task: 'shop/refunds',
+        rev: 'r7',
+        options: [],
+        recommended: null,
+        asked: null,
+      },
+    ])
+    await it_.push.open()
+    await it_.push.half().register({ service: 'apns', token: TOKEN, sandbox: true }, from)
+    it_.sees([task({ rev: 'r6' })])
+    await it_.beat()
+    it_.sees([task({ waiting: true, rev: 'r7' })])
+    await it_.beat(() => it_.apns.sent.length >= 1)
+    expect(it_.apns.sent[0]?.notice).not.toHaveProperty('item')
   })
 
   it('forgets a token Apple calls Unregistered, and sends it nothing again', async () => {

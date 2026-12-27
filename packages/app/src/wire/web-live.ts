@@ -3,6 +3,7 @@ import {
   followedOf,
   LIVE_LOUD_PER_HOUR,
   LIVE_START_AGAIN_MS,
+  type LiveItem,
   type LivePush,
   type LiveRow,
   type LiveSent,
@@ -10,7 +11,7 @@ import {
   type LiveTask,
   liveFor,
   liveKey,
-  summaryOf,
+  summaryFor,
   summaryShows,
 } from '@tade/web'
 
@@ -80,14 +81,23 @@ export class LiveBeat {
     this.showed = null
   }
 
-  beat(rows: readonly LiveRow[], tasks: readonly LiveTask[], details: boolean): void {
+  /**
+   * `items` is what waits on the person, the Inbox's own order (`liveItemsOf`):
+   * the summary says the first and the second only with `details` on.
+   */
+  beat(
+    rows: readonly LiveRow[],
+    tasks: readonly LiveTask[],
+    details: boolean,
+    items: readonly LiveItem[] = [],
+  ): void {
     const sender = this.deps.sender()
     if (sender === null || rows.length === 0) {
       this.reset()
       return
     }
     const now = this.deps.now()
-    const summary = summaryOf(tasks)
+    const summary = summaryFor(tasks, items, details)
     const byTask = new Map(tasks.map((one) => [one.id, one]))
     const stateOf = (row: LiveRow): LiveState | null =>
       row.task === null

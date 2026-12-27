@@ -11,7 +11,13 @@ import {
 import { machineWatch } from '@tade/extension-resources'
 import { type ExtensionWorkbench, gatedOf } from '@tade/extensions-core'
 import type { WebSharing } from '@tade/web'
-import { bringBackOldChat, oldChats, threadAgentIn, threadAgentsKnown } from '@tade/workbench'
+import {
+  bringBackOldChat,
+  oldChats,
+  stopThreadAgent as stopThreadAgentOp,
+  threadAgentIn,
+  threadAgentsKnown,
+} from '@tade/workbench'
 import { ThreadWords } from '@tade/workbench/thread-words'
 import { placeCollections } from './away-there.ts'
 import {
@@ -705,6 +711,18 @@ export class Heart {
       changeQueue: (task, change) => this.queue.change(task, change),
       closesWhenDone: (task) => this.closing.owes(task),
       keptFromSweep: (task) => this.keptFromSweep(task),
+      // The same workbench operations as `tade_thread agent` and `stop`.
+      startThreadAgent: async (thread, req) => {
+        const { agent, back, said } = await threadAgentIn(this.wire.opts.client, thread, req)
+        return {
+          agent: agent.task,
+          harness: agent.harness,
+          cwd: tilde(agent.cwd),
+          back,
+          ...(said ? { said } : {}),
+        }
+      },
+      stopThreadAgent: (thread) => stopThreadAgentOp(this.wire.opts.client, thread),
     })
     // `tade serve` hands its extensions' window in at the start, the window later.
     if (opts.extensionWorkbench) this.useExtensionWorkbench(opts.extensionWorkbench)

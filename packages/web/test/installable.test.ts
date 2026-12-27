@@ -438,6 +438,7 @@ describe('the real folder', () => {
     // scrolls kept above the home indicator (`phone.css`). Shipped HTML comments
     // were trimmed to keep the first visit under the unchanged bound: 138,197
     // bytes measured. browser-desk.ts's separate 256 KiB file budget is unmoved.
+    // The disk figure, with a connection word only where it is not live: 138,212 bytes measured.
     expect(wire).toBeLessThan(135 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a
@@ -659,6 +660,7 @@ describe('the real folder', () => {
     // 411 KiB held past a queued agent's page (99527a9a4), which left one byte:
     // `pair.html`'s and `share.html`'s opening comments cut to a line each, as
     // `index.html`'s was, 420,692 bytes measured on 2026-12-27.
+    // The same foot change, reusing the live word's bytes: 420,735 bytes measured.
     expect(wire).toBeLessThan(411 * 1024)
   })
 })

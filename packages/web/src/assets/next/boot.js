@@ -39,7 +39,7 @@ import {
   projectsIn,
   queuedIn,
 } from './folds.js'
-import { todayOf } from './foot.js'
+import { liveSaid, todayOf } from './foot.js'
 import { frameOf } from './frame.js'
 import { emptySaid, foldedRows, needCount } from './inbox.js'
 import { inboxHeldOf } from './inbox-held.js'
@@ -513,8 +513,7 @@ function draw() {
     limits,
     now,
     bars: barsNow(how, now),
-    live: liveSaid(how),
-    isLive: how === 'live',
+    live: liveSaid(how, held.store.fresh, shortClockOf),
     machine: placesIn(held.store.places).find((one) => one.id === HERE)?.name ?? 'This machine',
     today: todayOf(held.store),
     foot: held.store.foot ?? [],
@@ -685,13 +684,6 @@ function noneSaid() {
 
 function noPaneSaid() {
   return held.store.had ? 'Pick something to read it here.' : ''
-}
-
-function liveSaid(how) {
-  const at = held.store.fresh === null ? null : shortClockOf(held.store.fresh.at)
-  if (how === 'live' || how === 'stale') return at === null ? 'Live' : `Live, as of ${at}`
-  if (how === 'connecting') return 'Connecting…'
-  return at === null ? 'Not connected' : `Not connected since ${at}`
 }
 
 function barsNow(how, now) {

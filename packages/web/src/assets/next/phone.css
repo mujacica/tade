@@ -326,13 +326,15 @@
     visibility: visible;
     pointer-events: auto;
   }
+}
 
-  /* Safari can move the visual viewport as well as shrink it. The shell follows
-     both measurements, so the composer ends exactly above the keyboard. */
-  .keyboard-up body {
-    position: relative;
-    top: var(--room-top, 0px);
-  }
+/* The visual viewport, not the keyboard-covered layout viewport, bounds the
+   shell at every width. The fixed body follows its offset and height. */
+.keyboard-up body {
+  height: var(--room);
+  max-height: var(--room);
+  min-height: 0;
+  top: var(--room-top, 0px);
 }
 
 @keyframes phone-drawer-in {

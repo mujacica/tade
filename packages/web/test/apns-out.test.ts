@@ -25,7 +25,7 @@ import {
   reasonIn,
 } from '../src/apns-out.ts'
 import type { Resolved } from '../src/endpoint.ts'
-import { type LivePush, livePayloadOf } from '../src/live-out.ts'
+import { type LiveItem, type LivePush, livePayloadOf } from '../src/live-out.ts'
 import type { Notice } from '../src/noticed.ts'
 import { PUSH_TTL_S } from '../src/push-out.ts'
 
@@ -424,6 +424,63 @@ describe('what a notification carries to the app', () => {
   it('carries the work’s address and revision only where the notice names it', () => {
     const named: Notice = { ...NOTICE, opens: '/t/shop/refunds', rev: 'p0.a1.q0' }
     expect(apnsPayloadOf(named).tade).toEqual({ opens: '/t/shop/refunds', rev: 'p0.a1.q0' })
+  })
+
+  const ITEM: LiveItem = {
+    key: 'asked:q1',
+    kind: 'asked',
+    from: 'ios-build',
+    machine: 'ipax',
+    says: 'Which signing team should the alpha build use?',
+    task: 'vrolta/ios-build',
+    rev: 'p0.a0.q1',
+    options: ['Private', 'Company'],
+    recommended: 0,
+    asked: 'q1',
+  }
+
+  it('says the Inbox item’s own words and carries its own answers, under details', () => {
+    const named = { ...NOTICE, opens: '/t/vrolta/ios-build', rev: 'stale', item: ITEM }
+    const payload = apnsPayloadOf(named)
+    expect(payload.aps).toMatchObject({
+      alert: { title: 'ios-build asks · ipax', body: ITEM.says },
+      category: 'asked',
+      'mutable-content': 1,
+    })
+    expect(payload.tade).toEqual({
+      opens: '/t/vrolta/ios-build',
+      rev: 'p0.a0.q1',
+      key: 'asked:q1',
+      machine: 'ipax',
+      options: ['Private', 'Company'],
+      recommended: 0,
+      asked: 'q1',
+    })
+  })
+
+  it('names an approval’s machine and says its command, never “Tade needs you”', () => {
+    const approval: LiveItem = {
+      ...ITEM,
+      kind: 'approval',
+      from: 'release-0-6-0',
+      machine: 'laptop',
+      says: 'git push --follow-tags origin main',
+      options: [],
+      recommended: null,
+      asked: null,
+    }
+    const alert = apnsPayloadOf({ ...NOTICE, opens: '/t/tade/release-0-6-0', item: approval })
+      .aps as { alert: Record<string, string>; category: string }
+    expect(alert.alert).toEqual({
+      title: 'release-0-6-0 · laptop',
+      subtitle: 'wants your yes',
+      body: 'git push --follow-tags origin main',
+    })
+    expect(alert.category).toBe('approval')
+  })
+
+  it('drops an item a notice with no address carries: details off names nothing', () => {
+    expect(apnsPayloadOf({ ...NOTICE, item: ITEM })).toEqual(apnsPayloadOf(NOTICE))
   })
 
   it('is one sender per service, registered by name (R1)', () => {

@@ -1,11 +1,13 @@
 import {
   ConfigSchema,
   changeReach,
+  channelAnswer,
   namedBy,
   orchestratorPresses,
   pressNames,
   reloadNamedBy,
   rowToAdd,
+  saysYes,
   settingFound,
   settingReach,
   settingsOf,
@@ -1085,5 +1087,68 @@ describe('how far the arm reaches into shares', () => {
       settingReach('surfaces.web.acting'),
     )
     expect(changeReach('machine.name', 'a', 'b').reach).toBe('never')
+  })
+})
+
+describe('a yes to the orchestrator’s one question about a channel (THREADS-FLOW.md §3.4)', () => {
+  const asked = (by = 'orchestrator', id = 'q1') => ({
+    type: 'question_asked',
+    detail: {
+      id,
+      question: 'Make #disk for this, and a schedule at 08:00?',
+      options: ['yes', 'put it in #tade-here', 'no'],
+      by,
+    },
+  })
+  const said = (text: string) => ({ type: 'said', detail: { text } })
+
+  it('reads yes, no and #tade-here, and nothing else', () => {
+    expect(['yes', 'Yes please', 'ok', 'sure, go ahead'].map(saysYes)).toEqual([
+      true,
+      true,
+      true,
+      true,
+    ])
+    expect(['no', 'nope', 'not now', 'put it in #tade-here'].map(saysYes)).toEqual([
+      false,
+      false,
+      false,
+      false,
+    ])
+    expect(saysYes('what would it post?')).toBeNull()
+  })
+
+  it('is the answer to the newest question naming the channel, never an agent’s', () => {
+    expect(channelAnswer('disk', 'disk', [asked(), said('yes')])).toMatchObject({
+      id: 'q1',
+      yes: true,
+    })
+    expect(channelAnswer('Disk', 'disk', [asked(), said('what time?'), said('no')])?.yes).toBe(
+      false,
+    )
+    expect(channelAnswer('disk', 'disk', [asked('agent'), said('yes')])).toBeNull()
+    expect(channelAnswer('disk', 'disk', [said('yes'), asked()])).toBeNull()
+    expect(channelAnswer('backups', 'backups', [asked(), said('yes')])).toBeNull()
+  })
+
+  it('takes a press by its option, and the orchestrator’s record only with their own line', () => {
+    const pressed = {
+      type: 'question_answered',
+      detail: { id: 'q1', answer: 'the second', picked: 1, by: 'device d1' },
+    }
+    expect(channelAnswer('disk', 'disk', [asked(), pressed])?.yes).toBe(false)
+    const bare = {
+      type: 'question_answered',
+      detail: { id: 'q1', answer: 'yes', by: 'orchestrator' },
+    }
+    expect(channelAnswer('disk', 'disk', [asked(), bare])).toBeNull()
+    const quoted = {
+      type: 'question_answered',
+      detail: { id: 'q1', answer: 'yes', by: 'orchestrator', said: 'yes do it' },
+    }
+    expect(channelAnswer('disk', 'disk', [asked(), quoted])).toMatchObject({
+      answer: 'yes do it',
+      yes: true,
+    })
   })
 })
