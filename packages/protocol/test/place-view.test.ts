@@ -112,7 +112,14 @@ describe('a read of a place, by name', () => {
     expect(ReadAsk.parse(ask)).toEqual(ask)
     expect(() => ReadAsk.parse({ ...ask, name: 'devices' })).toThrow()
     expect(() => ReadAsk.parse({ ...ask, path: '/api/devices' })).toThrow()
-    expect(READS).toEqual(['work', 'work text', 'work find', 'documents', 'document piece'])
+    expect(READS).toEqual([
+      'work',
+      'work text',
+      'work find',
+      'documents',
+      'document piece',
+      'commits',
+    ])
     const body = 'x'.repeat(READ_MOST)
     const answer = { t: 'readed', id: 'd1', body, refused: null }
     expect(JSON.stringify(ServerFrame.parse(answer)).length).toBeLessThanOrEqual(MAX_FRAME)
