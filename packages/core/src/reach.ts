@@ -1006,3 +1006,89 @@ export function pressNames(
     ) ?? null
   )
 }
+
+/**
+ * Whether an answer says yes, no, or neither (THREADS-FLOW.md §3.4): what the
+ * orchestrator's one question about a channel — "make #disk for this? (yes ·
+ * put it in #tade-here · no)" — is answered with. `#tade-here` is a no to the
+ * channel, whatever else it says. Null for anything else, which answers nothing.
+ */
+export function saysYes(answer: string): boolean | null {
+  const said = answer.trim().toLowerCase()
+  if (said.includes('tade-here')) return false
+  if (/^(no|nope|nah|don'?t|do not|not now|never)\b/.test(said)) return false
+  if (/^(yes|yeah|yep|yup|sure|ok|okay|go ahead|do it|please|make it|sounds good)\b/.test(said))
+    return true
+  return null
+}
+
+/** The person's answer to the orchestrator's own question about making a channel. */
+export interface ChannelAnswer {
+  /** The question's id, as `tade_ask` gave it. */
+  id: string
+  /** Their words, or the option they pressed. */
+  answer: string
+  /** Yes, no, or an answer that is neither (`saysYes`). */
+  yes: boolean | null
+}
+
+/**
+ * How the person answered the orchestrator's newest question that names the
+ * channel `#<name>` (or its id), out of `lines` in journal order — its
+ * `question_asked`, `question_answered` and `said` lines. Null where it never
+ * asked, or they have not answered.
+ *
+ * This is how `CHANNEL_REACH` reads a "yes" (THREADS-FLOW.md §3.4): a bare yes
+ * names no channel, so it is theirs only as an answer to a question that did.
+ * An answer is one of theirs on that question — typed or pressed, in the window
+ * or on a paired device, or recorded by the orchestrator with their own line
+ * (`said`, checked when it was written) — or a `said` line after the question
+ * that is a yes or a no, before the orchestrator asked anything else, which a
+ * bare yes would answer instead; any other line is about something else. A question an
+ * agent asked never counts, however it was passed on: its words are not the
+ * orchestrator's proposal.
+ */
+export function channelAnswer(
+  name: string,
+  id: string,
+  lines: readonly WordsLine[],
+): ChannelAnswer | null {
+  const names = [...new Set([name, id].map((one) => `#${one.trim().toLowerCase()}`))].filter(
+    (one) => one !== '#',
+  )
+  const text = (value: unknown) => (typeof value === 'string' ? value : '')
+  const naming = (detail: Record<string, unknown>) => {
+    const options = Array.isArray(detail.options) ? detail.options.map(text) : []
+    const words = [text(detail.question), ...options].join('\n').toLowerCase()
+    return names.some((one) => saidIn(words, one))
+  }
+  let at = -1
+  for (let n = lines.length - 1; n >= 0 && at < 0; n--) {
+    const line = lines[n]
+    if (line?.type === 'question_asked' && line.detail.by === 'orchestrator' && naming(line.detail))
+      at = n
+  }
+  const asked = lines[at]?.detail
+  if (!asked) return null
+  const qid = text(asked.id)
+  const options = Array.isArray(asked.options) ? asked.options.map(text) : []
+  let typed = true
+  for (const line of lines.slice(at + 1)) {
+    const detail = line.detail
+    if (line.type === 'question_answered' && detail.id === qid) {
+      const by = text(detail.by)
+      const theirs = by === 'you' || by.startsWith('device ')
+      const answer = theirs ? text(detail.answer) : by === 'orchestrator' ? text(detail.said) : ''
+      if (answer.trim() === '') continue
+      const option = typeof detail.picked === 'number' ? options[detail.picked] : undefined
+      return { id: qid, answer, yes: saysYes(option ?? answer) }
+    }
+    if (line.type === 'question_asked' && detail.by === 'orchestrator') typed = false
+    if (line.type === 'said' && typed) {
+      const answer = text(detail.text)
+      const yes = saysYes(answer)
+      if (yes !== null) return { id: qid, answer, yes }
+    }
+  }
+  return null
+}

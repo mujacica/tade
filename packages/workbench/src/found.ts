@@ -6,10 +6,17 @@ import {
   type Schedule,
   type ScheduleDoes,
   TADE_HERE_PLACE,
+  type TadeEvent,
   type TaskSize,
   threadAgentOf,
+  topicOfAgent,
 } from '@tade/core'
-import { openThreadAgent, type ThreadAgentHost } from './chats.ts'
+import {
+  openThreadAgent,
+  stopThreadAgent,
+  type ThreadAgentHost,
+  threadAgentsFrom,
+} from './chats.ts'
 import { branchSlug, type TaskWorktree } from './tasks.ts'
 import type { Workbench } from './workbench.ts'
 
@@ -247,4 +254,44 @@ export async function fireHereAgent(
   })
   if (!proposed) await openThreadAgent(tade, thread, { prompt: schedule.does.prompt })
   return { task: proposed ? null : agent, agent, thread }
+}
+
+/**
+ * The lines `runAgentDone` reads: a turn's end, the run that started the
+ * agent, and what the person said in its thread.
+ */
+export const RUN_AGENT_LINES = ['turn_done', 'schedule_fired', 'said'] as const
+
+/**
+ * Stop a scheduled run's thread agent once its turn has ended, keeping its
+ * thread and its conversation (THREADS-FLOW.md §3.4, row B.2): "check my disk
+ * every morning" would otherwise leave one more agent running every morning,
+ * each costing like any agent and doing nothing. Whether its agent was a run's
+ * is read from the run's own line (`schedule_fired` naming it as `agent`),
+ * whoever started it — the schedule itself or the orchestrator.
+ *
+ * **Not once the person is in it**: a line of theirs in its thread after the
+ * run is a conversation they are having with it, so it is left for them to
+ * stop. Typing in a stopped one's thread brings it back on its conversation,
+ * as any thread agent (`ThreadTalk.typed`). Answers what it stopped, or null.
+ */
+export async function runAgentDone(
+  tade: ThreadAgentHost,
+  event: Pick<TadeEvent, 'type' | 'task' | 'detail'>,
+): Promise<string | null> {
+  const agent = event.task ?? ''
+  const topic = topicOfAgent(agent)
+  if (event.type !== 'turn_done' || topic === null) return null
+  const lines = await tade.events({ types: [...RUN_AGENT_LINES] })
+  const run = lines.findLastIndex(
+    (one) => one.type === 'schedule_fired' && one.detail.agent === agent,
+  )
+  if (run < 0) return null
+  const theirs = lines
+    .slice(run + 1)
+    .some((one) => one.type === 'said' && one.detail.thread === topic)
+  // Stopped already, by somebody or with its lane: nothing to stop.
+  if (theirs || !threadAgentsFrom(tade.lanes()).some((one) => one.task === agent)) return null
+  await stopThreadAgent(tade, topic)
+  return agent
 }

@@ -1,7 +1,7 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { placesFrom, type Schedule, threadsFrom } from '@tade/core'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { durableLaunchOf, endDurableHost } from '../../../test/fixtures/durable.ts'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 import { threadAgentsFrom } from '../src/chats.ts'
@@ -137,6 +137,46 @@ describe('a schedule with no project', () => {
     expect(topic).toMatchObject({ home: 'channel:disk', title: 'Disk check · 2026-12-28' })
     expect(topic?.lines.map((one) => one.type)).toContain('schedule_fired')
     expect(fold.threadOfTask(fired.agent ?? '')).toBe(fired.thread)
+  })
+
+  it('stops the run’s agent when its turn ends, keeping its thread to bring it back in', async () => {
+    // Every morning's run would otherwise leave one more agent running (THREADS-FLOW.md §3.4, B.2).
+    const disk = { kind: 'agent', prompt: 'Run df -h', decides: 'itself' } as const
+    await client.setSchedule(schedule({ does: disk }), 'orchestrator')
+    const fired = await client.fireSchedule('disk', { run: true, due: MORNING, missed: 0 })
+    const running = () => threadAgentsFrom(client.lanes()).map((one) => one.task)
+    expect(running()).toEqual([fired.agent])
+    await client.log.append({ type: 'turn_done', task: fired.agent, detail: { status: 'ok' } })
+    await vi.waitFor(() => expect(running()).toEqual([]), { timeout: 10_000, interval: 50 })
+    expect((await threads()).byKey.get(fired.thread ?? '')?.home).toBe('channel:disk')
+    expect(await client.events({ types: ['warning'] })).toEqual([])
+  })
+
+  it('leaves a run’s agent running once the person talks to it in its thread', async () => {
+    const disk = { kind: 'agent', prompt: 'Run df -h', decides: 'itself' } as const
+    await client.setSchedule(schedule({ does: disk }), 'orchestrator')
+    const fired = await client.fireSchedule('disk', { run: true, due: MORNING, missed: 0 })
+    await client.log.append({
+      type: 'said',
+      detail: { text: 'which folder is biggest?', thread: fired.thread },
+    })
+    const ended = await client.log.append({
+      type: 'turn_done',
+      task: fired.agent,
+      detail: { status: 'ok' },
+    })
+    // Paced by the line after it: subscribers are told in order, so one later line has seen it.
+    const seen = new Promise<void>((done) => {
+      const stop = client.subscribe((one) => {
+        if (one.seq > ended.seq) {
+          stop()
+          done()
+        }
+      })
+    })
+    await client.log.append({ type: 'tade_opened', detail: {} })
+    await seen
+    expect(threadAgentsFrom(client.lanes()).map((one) => one.task)).toEqual([fired.agent])
   })
 
   it('leaves the agent for the orchestrator to start where the schedule does not decide itself', async () => {

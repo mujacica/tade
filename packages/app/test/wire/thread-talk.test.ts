@@ -28,6 +28,8 @@ function talking(
   opts: {
     answer?: string
     said?: string[]
+    /** Lines in the journal before these, in order: a question asked, an answer. */
+    earlier?: EventInput[]
     refuseAgent?: string
     /** How each topic's own agent stands, by its key; absent, no topic has one. */
     agents?: Record<string, 'running' | 'stopped'>
@@ -54,9 +56,10 @@ function talking(
       detail: line.detail ?? {},
     }) as TadeEvent
   // What the person said lately, as `theirLine` reads it.
-  const theirs = (opts.said ?? []).map((text) =>
-    event({ type: 'said', task: null, detail: { text } }),
-  )
+  const theirs = [
+    ...(opts.earlier ?? []).map(event),
+    ...(opts.said ?? []).map((text) => event({ type: 'said', task: null, detail: { text } })),
+  ]
   const log = {
     append: async (line: EventInput) => {
       const one = event(line)
@@ -398,6 +401,88 @@ describe('tade_thread', () => {
     await expect(
       window.act({ act: 'channel', name: '!!!', said: 'make a channel for weekly reports' }),
     ).rejects.toThrow('A channel needs a name with a letter or a digit in it.')
+  })
+
+  describe('asked once for repeatable work (THREADS-FLOW.md §3.4)', () => {
+    const asked: EventInput = {
+      type: 'question_asked',
+      detail: {
+        id: 'q-disk',
+        question: 'Make #disk for this, and a schedule at 08:00 that posts there?',
+        options: ['yes', 'put it in #tade-here', 'no'],
+        recommended: 0,
+        to: 'person',
+        by: 'orchestrator',
+      },
+    }
+    const made = (window: ReturnType<typeof talking>) =>
+      window.appended.filter((one) => one.type === 'place_made')
+
+    it('makes the channel on a bare yes to the question that named it, typed or pressed', async () => {
+      const typed = talking({ earlier: [asked], said: ['yes'] })
+      await typed.act({ act: 'channel', name: 'disk' })
+      expect(made(typed)[0]?.detail).toMatchObject({ place: 'channel:disk', said: 'yes' })
+
+      const pressed = talking({
+        earlier: [
+          asked,
+          {
+            type: 'question_answered',
+            detail: { id: 'q-disk', answer: 'yes', picked: 0, by: 'you' },
+          },
+        ],
+      })
+      await pressed.act({ act: 'channel', name: 'disk', said: 'yes' })
+      expect(made(pressed)).toHaveLength(1)
+    })
+
+    it('refuses it on a no or #tade-here, saying the work goes to #tade-here', async () => {
+      for (const answer of ['no', 'put it in #tade-here']) {
+        const window = talking({ earlier: [asked], said: [answer] })
+        await expect(window.act({ act: 'channel', name: 'disk', said: answer })).rejects.toThrow(
+          /so it is not made: put what it was for in #tade-here/,
+        )
+        expect(made(window)).toEqual([])
+      }
+      const pressed = talking({
+        earlier: [
+          asked,
+          {
+            type: 'question_answered',
+            detail: { id: 'q-disk', answer: 'put it in #tade-here', picked: 1, by: 'you' },
+          },
+        ],
+      })
+      await expect(pressed.act({ act: 'channel', name: 'disk' })).rejects.toThrow(/not made/)
+    })
+
+    it('never reads a yes to nothing, or to another question, as a channel asked for', async () => {
+      const unasked = talking({ said: ['yes'] })
+      await expect(unasked.act({ act: 'channel', name: 'disk', said: 'yes' })).rejects.toThrow(
+        /names no channel.*ask them once with tade_ask/,
+      )
+      // A yes after the orchestrator asked something else answers that, not the channel.
+      const other: EventInput = {
+        type: 'question_asked',
+        detail: {
+          id: 'q-other',
+          question: 'Start the release now?',
+          to: 'person',
+          by: 'orchestrator',
+        },
+      }
+      const later = talking({ earlier: [asked, other], said: ['yes'] })
+      await expect(later.act({ act: 'channel', name: 'disk', said: 'yes' })).rejects.toThrow(
+        /names no channel/,
+      )
+      // An agent's question naming it is not the orchestrator's proposal.
+      const agents = talking({
+        earlier: [{ ...asked, detail: { ...asked.detail, by: 'agent' } }],
+        said: ['yes'],
+      })
+      await expect(agents.act({ act: 'channel', name: 'disk' })).rejects.toThrow()
+      expect([...made(unasked), ...made(later), ...made(agents)]).toEqual([])
+    })
   })
 
   it('files a task into a channel with a link, never a copy', async () => {

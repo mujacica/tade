@@ -213,6 +213,8 @@ import {
   fireHereAgent,
   foundLanded,
   makeFoundWork,
+  RUN_AGENT_LINES,
+  runAgentDone,
   runLanded,
 } from './found.ts'
 import { FRESH_READ_MS, freshWords, withinMs } from './fresh.ts'
@@ -582,6 +584,8 @@ export class Workbench {
   private readonly stuckFacts = new Stucks()
   private readonly bumps: TaskBumps
   private readonly stopBumpWakes: Unsubscribe | null
+  /** Stops stopping a scheduled run's thread agent at its turn's end (`runAgentDone`). */
+  private readonly stopRunAgents: Unsubscribe | null
   private readonly stoppingAgents = new Set<string>()
   /**
    * Every `account_swapped` line (`swap.ts`), read once at open and kept as
@@ -743,6 +747,23 @@ export class Workbench {
     this.stopBumpWakes = this.boxed
       ? null
       : this.log.subscribe((event) => this.bumps.wake(event), { types: BUMP_EVENTS })
+    // A scheduled run's thread agent stops when its turn ends, its thread kept (`runAgentDone`).
+    this.stopRunAgents = this.boxed
+      ? null
+      : this.log.subscribe(
+          (event) => {
+            runAgentDone(this, event).catch((err: unknown) =>
+              this.log.append({
+                type: 'warning',
+                task: event.task,
+                detail: {
+                  message: `${event.task} ran for a schedule and was not stopped after its turn: ${err instanceof Error ? err.message : String(err)}`,
+                },
+              }),
+            )
+          },
+          { types: [RUN_AGENT_LINES[0]] },
+        )
     this.lock = opts.lock
     this.memory = Memory.open(opts.home)
     this.kept = Schedules.open(opts.home, opts.scope ?? null)
@@ -5390,6 +5411,7 @@ export class Workbench {
     const trouble: unknown[] = []
     const step = (what: () => Promise<unknown>) => what().catch((err) => void trouble.push(err))
     this.stopBumpWakes?.()
+    this.stopRunAgents?.()
     await step(() => this.bumps.close())
     await step(() => this.log.append({ type: 'tade_closing', detail: { pid: process.pid } }))
     // Let go of both, ending neither: saying `shutdown` to an agent because a
