@@ -445,6 +445,7 @@ export class App {
       copy: (text) => copySpanSaying(this.wire, text, (data) => this.terminal.write(data)),
       act: (said) => void this.router.act(said),
       say: (said) => this.servers.say(said) || this.orchestrator.say(said),
+      threads: () => this.heart.threads.shown() ?? undefined,
     })
     this.lanes = new Lanes(this.wire, {
       size: () => this.room(),

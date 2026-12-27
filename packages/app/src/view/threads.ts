@@ -190,6 +190,45 @@ function placeThreads(place: PlaceView): { shown: Thread[]; older: number } {
   return { shown, older: rest.filter((one) => one.older).length }
 }
 
+/**
+ * What `j`, `k` and enter in the Threads place open (`THREADS_KEYS`), as the
+ * action its row's click runs, or null where there is nothing to open: in a
+ * place, the next thread of its list (`by` 1), the one before (-1), or the
+ * first where none is open (0); on the list of every place, the same over the
+ * rows it draws, a pinned thread or a place. From nothing, `k` is the last.
+ */
+export function threadsStep(
+  state: AppState,
+  facts: Frame['threads'],
+  by: -1 | 0 | 1,
+): string | null {
+  if (facts === undefined || 'loading' in facts) return null
+  const { area } = facts
+  const all = [...area.channels, ...area.sections, ...area.closed, ...area.archived]
+  const open =
+    state.threads.place === null ? undefined : all.find((one) => one.key === state.threads.place)
+  const rows: { key: string; action: string }[] =
+    open !== undefined
+      ? placeThreads(open).shown.map((one) => ({
+          key: one.key,
+          action: `${THREADS_ACTIONS.thread}${one.key}`,
+        }))
+      : [
+          ...area.pinned.map((one) =>
+            one.kind === 'thread'
+              ? { key: one.thread.key, action: `${THREADS_ACTIONS.thread}${one.thread.key}` }
+              : { key: one.place.key, action: `${THREADS_ACTIONS.place}${one.place.key}` },
+          ),
+          ...all.map((one) => ({ key: one.key, action: `${THREADS_ACTIONS.place}${one.key}` })),
+        ]
+  if (rows.length === 0) return null
+  const at =
+    state.threads.thread === null ? -1 : rows.findIndex((one) => one.key === state.threads.thread)
+  if (by === 0) return at === -1 ? (rows[0]?.action ?? null) : null
+  const to = at === -1 ? (by === 1 ? 0 : rows.length - 1) : at + by
+  return rows[to]?.action ?? null
+}
+
 /** The places down the side, and the threads of the one open, as sections. */
 export function threadSections(
   state: AppState,
