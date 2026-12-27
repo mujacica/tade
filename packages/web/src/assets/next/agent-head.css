@@ -30,9 +30,6 @@
   font: var(--fs2) / 1 var(--mono);
   color: var(--dim);
 }
-.mruns[hidden] {
-  display: none;
-}
 .mruns .run-pick {
   min-height: 32px;
   padding: 0 var(--s2);
@@ -49,9 +46,6 @@
   gap: var(--s1);
   padding: 0 var(--s2);
   white-space: nowrap;
-}
-.ctx[hidden] {
-  display: none;
 }
 .ctx-meter {
   width: 42px;
@@ -74,9 +68,6 @@
   padding-left: var(--s2);
   border-left: 1px solid var(--line2);
   white-space: nowrap;
-}
-.macct[hidden] {
-  display: none;
 }
 @media (max-width: 720px) {
   .mruns {
@@ -149,9 +140,6 @@
 .from-tade {
   color: var(--dim);
   font-size: var(--fs2);
-}
-.from-tade[hidden] {
-  display: none;
 }
 .from-tade::before {
   content: "◆ ";
@@ -267,9 +255,6 @@
   color: var(--dim);
   font: var(--fs1) / 1.4 var(--mono);
   padding: var(--s1) 2px 0;
-}
-.dock-foot[hidden] {
-  display: none;
 }
 
 @media (pointer: coarse) {
