@@ -5,6 +5,7 @@ import type { PersonaProposalStanding } from './persona-proposals.ts'
 import { type Document, waitingDocuments } from './produces.ts'
 import type { ProposalStanding } from './proposals.ts'
 import { GUEST_ANSWERS, GUEST_KEY, type GuestComment, guestSays, type Share } from './shares.ts'
+import { CAPPED_KEY, type CappedWatch } from './watch-cap.ts'
 
 // What waits on somebody, in one list, for every surface: the window's
 // DECISIONS, the away view's Inbox, a place's badge, the title's count, and
@@ -535,6 +536,8 @@ export function waitingItems(input: {
   /** Personas the orchestrator proposed (`personaProposalsIn`): with Tade until it decides them. */
   personas?: readonly PersonaProposalStanding[]
   requests?: readonly WaitingRequest[]
+  /** Watches paused past their hourly cap (`cappedWatches`): one `stuck` item each, until resumed. */
+  capped?: readonly CappedWatch[]
   /** The live shares (`sharesFrom`): one item each whose readers left comments waiting. */
   guests?: readonly Pick<Share, 'id' | 'what' | 'waiting'>[]
   asked?: readonly Asked[]
@@ -632,6 +635,20 @@ export function waitingItems(input: {
       task: null,
       since: request.at,
       says: request.because ? `${request.title}: ${request.because}` : request.title,
+      options: [],
+      recommended: null,
+    })
+  }
+  // A watch past its hourly cap: stuck until the person resumes it, never silently.
+  for (const one of input.capped ?? []) {
+    items.push({
+      key: `${CAPPED_KEY}${one.schedule}`,
+      rev: String(one.at ?? 0),
+      kind: 'stuck',
+      project: one.project,
+      task: null,
+      since: one.at,
+      says: `${one.name} is paused: it found more than ${one.cap} things in an hour`,
       options: [],
       recommended: null,
     })

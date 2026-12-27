@@ -1,5 +1,7 @@
 import {
   bellDue,
+  cappedSays,
+  capRoom,
   DEFAULT_MOST,
   type Decides,
   type DoneRule,
@@ -10,6 +12,7 @@ import {
   madeByWords,
   newFindings,
   nothingStarted,
+  PAUSED_BY_CAP,
   PAUSED_BY_CLOSING,
   runLanding,
   type Schedule,
@@ -20,6 +23,7 @@ import {
   standingSchedules,
   TaskSize,
   type When,
+  watchCapOf,
   watchedFrom,
 } from '@tade/core'
 import { BETTER_MODEL } from '@tade/extension-models/advice'
@@ -774,11 +778,16 @@ export class Schedules implements Subject {
     // `most` bounds the agents a look starts. A look that tells tells all of
     // what is new, in one message: a ceiling on questions only meters a
     // backlog, and fifty Jev findings waited hours that way on 2026-12-16.
+    // And no watch posts more than its cap in a rolling hour (`watch-cap.ts`):
+    // what is past it waits for the look after the person resumes it.
+    const cap = watchCapOf(does)
+    const room = capRoom(watched.findings, cap, this.wire.now(), one)
     const { fresh, acting, left } = newFindings(
       looked.found,
       watched.seen,
-      does.found === 'ask' ? Number.POSITIVE_INFINITY : does.most,
+      Math.min(room, does.found === 'ask' ? Number.POSITIVE_INFINITY : does.most),
     )
+    const capped = fresh.length > room
     let modelOffers: number | null = null
     if (does.watch === BETTER_MODEL && acting.length > 0) {
       // Put the comparisons in the journal before advancing the cursor. On a
@@ -803,6 +812,14 @@ export class Schedules implements Subject {
       // only by a look that left nothing for the next, which must find it again.
       ...(left === 0 && looked.read.length > 0 ? { read: looked.read } : {}),
     })
+    // Past its cap: paused, said in its thread and on screen, and a `stuck`
+    // Inbox item until the person resumes it — never silently.
+    if (capped) {
+      await client
+        .changeSchedule({ id: one.id, change: 'pause', by: PAUSED_BY_CAP })
+        .then(() => say(cappedSays(one.name, cap), true))
+        .catch((err) => this.wire.note(err))
+    }
     // A look with nothing to look at may say so, and it is not a failure: a
     // branch nobody has pushed is a quiet fact about that branch, so it is said
     // in Tade's own voice rather than drawn as trouble. Held to the same rule as

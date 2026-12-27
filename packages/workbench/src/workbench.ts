@@ -15,6 +15,8 @@ import {
   type Caution,
   type Config,
   ConfigSchema,
+  cappedSays,
+  capThread,
   choicesFor,
   composeAgentPrompt,
   conversationsKeptOf,
@@ -33,6 +35,7 @@ import {
   hereProblem,
   type IntakeCandidate,
   isAccountOf,
+  isCapped,
   type LaneId,
   type LookTrouble,
   loadConfig,
@@ -49,6 +52,7 @@ import {
   OWN_SIGN_IN,
   orchestratorAccount,
   ownSignInName,
+  PAUSED_BY_CAP,
   type PastLimit,
   PLACE_LINES,
   PLAN_TIGHT,
@@ -106,6 +110,7 @@ import {
   threadNamed,
   topicOfAgent,
   type Unsubscribe,
+  watchCapOf,
   workspaceFor,
 } from '@tade/core'
 import { tipsOf } from '@tade/core/git-bundle'
@@ -2480,6 +2485,20 @@ export class Workbench {
     name?: string
   }): Promise<KeptSchedule | null> {
     let kept: KeptSchedule | null = null
+    // A watch paused by its cap, or resumed from one, says so in its thread (`capThread`).
+    const was = this.kept.get(req.id)
+    const capLine =
+      was !== null &&
+      ((req.change === 'pause' && req.by === PAUSED_BY_CAP) ||
+        (req.change === 'resume' && isCapped(was)))
+        ? {
+            ...capThread(was),
+            says:
+              req.change === 'pause'
+                ? cappedSays(was.name, watchCapOf(was.does))
+                : `${was.name} is back on, resumed by ${req.by}`,
+          }
+        : {}
     if (req.change === 'rename') kept = this.kept.rename(req.id, req.name ?? '', req.by)
     if (req.change === 'pause' || req.change === 'resume') {
       kept = this.kept.pause(req.id, req.change === 'pause', req.by)
@@ -2491,6 +2510,7 @@ export class Workbench {
         schedule: req.id,
         change: req.change,
         by: req.by,
+        ...capLine,
         ...(req.name ? { name: req.name } : {}),
       },
     })

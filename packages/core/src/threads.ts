@@ -460,6 +460,12 @@ export function threadOf(
       if (detail.ran !== true || schedule?.does !== 'ask') return null
       return routed(generalThread(schedule.project))
     }
+    case 'schedule_changed': {
+      // A watch paused past its hourly cap, or resumed from one, says so where
+      // it posts (`capThread`); any other change to a schedule is no thread's.
+      const landed = landingOf(detail)
+      return landed === null ? null : landedAt(landed.thread, landed)
+    }
     case 'leftovers_reported':
       return onTask()
     case 'check_ran': {
@@ -521,6 +527,7 @@ export const THREAD_READS = [
   'question_withdrawn',
   'watch_found',
   'schedule_fired',
+  'schedule_changed',
   'leftovers_reported',
   'check_ran',
   'said',
@@ -643,6 +650,8 @@ function lineOf(event: TadeEvent): Omit<ThreadLine, 'seq' | 'at' | 'type'> {
       return of(d.proposed === true ? 'card' : 'notice', text(d.title))
     case 'schedule_fired':
       return of('notice', text(d.title) || `${text(d.schedule)} ran`, { by: 'watch' })
+    case 'schedule_changed':
+      return of('notice', text(d.says) || `${text(d.schedule)} ${text(d.change)}d`)
     case 'leftovers_reported': {
       const items = Array.isArray(d.items) ? d.items.length : 0
       return of('notice', `reported ${items} thing${items === 1 ? '' : 's'} it did not fix`, {

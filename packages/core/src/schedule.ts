@@ -105,6 +105,11 @@ export const ScheduleDoes = z.discriminatedUnion('kind', [
      * tells everything new, in one message.
      */
     most: z.number().int().positive().default(DEFAULT_MOST),
+    /**
+     * At most this many findings in a rolling hour, past which it pauses until
+     * the person resumes it; `WATCH_CAP` (12) unless said (`watch-cap.ts`).
+     */
+    cap: z.number().int().positive().optional(),
     /** The size work started from a finding takes; none leaves routing to the project and role. */
     size: TaskSize.optional(),
     /** Who decides whether work on what it finds starts, where it finds work; the orchestrator unless said. */

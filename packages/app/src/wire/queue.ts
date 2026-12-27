@@ -7,6 +7,7 @@ import {
   intakeFrom,
   intakeOf,
   inWrittenOrder,
+  isCapped,
   isNoRoom,
   joined,
   NeedsUnmet,
@@ -26,7 +27,7 @@ import {
   type Wait,
   waitsElsewhere,
 } from '@tade/core'
-import { type HandedOn, handOnWaits, readTaskFile } from '@tade/workbench'
+import { type HandedOn, handOnWaits, readTaskFile, theirLine } from '@tade/workbench'
 import { ScheduledRouteHold } from '@tade/workbench/scheduled-route'
 import { acknowledge } from '../flash.ts'
 import type { Frame } from '../frame.ts'
@@ -816,10 +817,22 @@ export class Queue implements Subject {
     schedule?: string
     change: string
     name?: string
+    said?: string
     by?: 'you' | 'orchestrator'
   }): Promise<string> {
     const id = req.schedule ?? ''
     const by = req.by ?? 'orchestrator'
+    // A watch paused past its hourly cap resumes on the person's word
+    // (`watch-cap.ts`): the orchestrator passes their line, checked here.
+    const one = this.wire.opts.client.schedules().find((each) => each.id === id)
+    if (req.change === 'resume' && by === 'orchestrator' && one && isCapped(one)) {
+      await theirLine(
+        { log: this.wire.opts.client.log },
+        req.said ?? '',
+        'word to resume it',
+        `${one.name} went past its hourly cap, so it is back on only on the person's word: pass the line of theirs that asks for it, word for word, as said — and where they have not said one, ask them`,
+      )
+    }
     if (req.change === 'start') {
       const name = this.wire.opts.client.schedules().find((each) => each.id === id)?.name ?? id
       const said = await this.deps.schedules.runNow(id, true)

@@ -200,7 +200,7 @@ export function queueTools(
         },
         prompt: string('for retell: what its agent is told when it starts, instead'),
         said: string(
-          'for start: their words asking for it, word for word, which take it past its project’s max_parallel',
+          'for start: their words asking for it, word for word, which take it past its project’s max_parallel; for resume of a watch paused past its hourly cap: their words asking for it, which it needs',
         ),
         touches: stringList(`for retell, instead of what it says now: ${TOUCHES}`),
       },
