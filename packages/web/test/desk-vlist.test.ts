@@ -22,6 +22,11 @@ describe('a long list', () => {
     expect(rangeOf(spansOf([]), 0, 100)).toBeNull()
   })
 
+  it('keeps every item from the top while none has a height yet', () => {
+    expect(rangeOf(spansOf([0, 0, 0]), 0, 100)).toEqual({ first: 0, last: 2 })
+    expect(rangeOf(spansOf([0, 0, 10, 20]), 0, 5, 0)).toEqual({ first: 0, last: 2 })
+  })
+
   it('finds its place again after anything came or went', () => {
     const keys = ['a', 'b', 'c']
     const now = (list: string[]) => new Map(list.map((key, at) => [key, at]))
