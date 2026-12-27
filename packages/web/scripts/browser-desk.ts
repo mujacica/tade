@@ -955,6 +955,41 @@ async function pressed(made: Engine, origin: string, state: object): Promise<voi
   await hand.goto(`${origin}/?v=queue&p=harbor-web`)
   await hand.waitForTimeout(300)
   note('old queue address', 'phone', hand.url().includes('v=project&j=harbor-web'), hand.url())
+  // By project, every group is named — what is of no project is Tade's, as the window says it.
+  await hand.goto(`${origin}/?by=project`)
+  await hand.waitForSelector('.sec .grp-word')
+  const heads = (await hand.evaluate(
+    `[...document.querySelectorAll('.sec .grp-fold')].map((x) => [x.querySelector('.grp-word')?.textContent ?? '', x.querySelector('.grp-n')?.textContent ?? ''])`,
+  )) as [string, string][]
+  const bare = heads.filter(([word]) => word.trim() === '')
+  note(
+    'groups named',
+    'phone',
+    heads.length > 0 && bare.length === 0 && heads[0]?.[0] === 'Tade',
+    heads.map(([word, n]) => `${word || '(none)'} ${n}`).join(', '),
+  )
+  // No project tab's dot or name is cut by the row's edge. The row scrolls sideways, so a tab's
+  // padding may sit under it (the chosen tab made whole moves its neighbour a few px), never its words.
+  const cutTabs = (await hand.evaluate(`(() => {
+    const out = []
+    for (const tab of document.querySelectorAll('.ptabs-row .ptab')) {
+      if (tab.getClientRects().length === 0) continue
+      const row = tab.parentElement.getBoundingClientRect()
+      for (const part of tab.querySelectorAll('.pdot, .ptab-name')) {
+        const r = part.getBoundingClientRect()
+        const inside = r.left >= row.left - 0.5 && r.right <= row.right + 0.5
+        const outside = r.right <= row.left + 0.5 || r.left >= row.right - 0.5
+        if (!inside && !outside) out.push(tab.textContent.trim() + ' at ' + Math.round(r.left) + '…' + Math.round(r.right) + ' in ' + Math.round(row.left) + '…' + Math.round(row.right))
+      }
+    }
+    return out
+  })()`)) as string[]
+  note(
+    'tabs whole',
+    'phone',
+    cutTabs.length === 0,
+    cutTabs.join('; ') || 'no tab’s words cut by the row',
+  )
   await hand.goto(`${origin}/`)
   await hand.waitForSelector('a.row')
   // What waits on you opens its card (`inbox-card.js`): where it came from, its answers numbered.

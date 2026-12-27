@@ -175,7 +175,7 @@ export function rowsOf(store, collection) {
   return [...store.rows[collection].keys()].sort(byText).map((id) => store.rows[collection].get(id))
 }
 
-const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
+export const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
 
 /**
  * The projects on Tade's list, in the order the window draws its tabs (`order`)
