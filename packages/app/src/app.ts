@@ -349,6 +349,7 @@ export class App {
       machines: () => this.servers.machines(),
       plans: () => this.plans.rows(),
       said: () => this.heart.saidReading,
+      threads: () => this.heart.threads.shown(),
     })
     this.window = new Window(this.wire, {
       setTitle: (title) => this.terminal.setTitle(title),

@@ -39,6 +39,35 @@ export function threadFile(home: string, thread: ThreadKey): string {
   return join(threadDir(home, thread), 'thread.jsonl')
 }
 
+/** A thread file's lines, oldest first; a torn last line after a crash is skipped. */
+function wordsIn(text: string): ThreadWord[] {
+  const out: ThreadWord[] = []
+  for (const one of text.split('\n')) {
+    if (one.trim() === '') continue
+    try {
+      out.push(JSON.parse(one) as ThreadWord)
+    } catch (cause) {
+      // A torn last line after a crash is skipped, as every reader of what is on disk does.
+      if (!(cause instanceof SyntaxError)) throw cause
+    }
+  }
+  return out
+}
+
+/**
+ * One thread's words as they are on disk, for whoever only reads them (search):
+ * none for a thread never written in, and any other failure thrown.
+ */
+export async function readThreadWords(home: string, thread: string): Promise<ThreadWord[]> {
+  const text = await readFile(threadFile(home, threadOrThrow(thread)), 'utf8').catch(
+    (cause: NodeJS.ErrnoException) => {
+      if (cause.code === 'ENOENT') return ''
+      throw cause
+    },
+  )
+  return wordsIn(text)
+}
+
 /** The key's thread, or why it is none: thrown, so a caller reads why. */
 function threadOrThrow(thread: string): ThreadKey {
   if (threadKind(thread) === null) throw new Error(`${JSON.stringify(thread)} is not a thread`)
@@ -169,17 +198,7 @@ export class ThreadWords {
       held = readFile(path, 'utf8').then(
         (text) => {
           if (text !== '' && !text.endsWith('\n')) this.torn.add(path)
-          const out: ThreadWord[] = []
-          for (const one of text.split('\n')) {
-            if (one.trim() === '') continue
-            try {
-              out.push(JSON.parse(one) as ThreadWord)
-            } catch (cause) {
-              // A torn last line after a crash is skipped, as every reader of what is on disk does.
-              if (!(cause instanceof SyntaxError)) throw cause
-            }
-          }
-          return out
+          return wordsIn(text)
         },
         (cause: NodeJS.ErrnoException) => {
           if (cause.code === 'ENOENT') return []

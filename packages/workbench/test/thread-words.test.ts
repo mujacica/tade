@@ -4,7 +4,7 @@ import { threadDir } from '@tade/core/home'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { EventLog } from '../src/events.ts'
-import { ThreadWords, threadFile } from '../src/thread-words.ts'
+import { readThreadWords, ThreadWords, threadFile } from '../src/thread-words.ts'
 
 // A thread's words (THREADS.md §6, row 1.3): what the person says in a thread
 // is a `said` line naming the thread and the words in its own `thread.jsonl`,
@@ -128,6 +128,18 @@ describe('ThreadWords', () => {
     const long = threadDir(home, `finding:${'x'.repeat(220)}`)
     expect(long.startsWith(join(home, 'threads', 'finding%3A'))).toBe(true)
     expect(long.length - join(home, 'threads').length).toBeLessThan(100)
+    await log.close()
+  })
+
+  it('is read by whoever only reads it: the words, none for a thread never written, a torn line skipped', async () => {
+    const { home, log, words } = await opened()
+    await words.reply('topic:t3', 'the build is green', { author: 'tade', surface: 'tade' })
+    writeFileSync(threadFile(home, 'topic:t3'), '{"n": 2, "te', { flag: 'a' })
+    expect((await readThreadWords(home, 'topic:t3')).map((one) => one.text)).toEqual([
+      'the build is green',
+    ])
+    expect(await readThreadWords(home, 'topic:never')).toEqual([])
+    await expect(readThreadWords(home, 'nope')).rejects.toThrow('is not a thread')
     await log.close()
   })
 })

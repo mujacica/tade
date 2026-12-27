@@ -13,8 +13,9 @@ import {
 import type { WorkOut } from '@tade/web'
 import { inTime } from '@tade/web'
 import { documentsOf, saidWords } from '@tade/workbench'
+import { readThreadWords } from '@tade/workbench/thread-words'
 import { grep, listDocuments, listFiles, type Match, type SearchRoot } from '../finder.ts'
-import type { Frame, SaidView } from '../frame.ts'
+import type { Frame, SaidView, ThreadsFacts } from '../frame.ts'
 import { happeningIn, happeningOn } from '../happening.ts'
 import type { Target } from '../hits.ts'
 import type { Machines } from '../machines.ts'
@@ -33,19 +34,23 @@ import {
   parseOpenId,
   parseQuery,
   parseSaidId,
+  parseThreadId,
   pathTyped,
   planEntries,
   type SaidRow,
   type SearchDocument,
   type SearchEntry,
   type SearchFile,
+  type SearchThread,
   searchDocuments,
   searchFile,
   searchResults,
   TEXT_MIN,
+  threadQuery,
 } from '../search.ts'
 import { there } from '../there.ts'
 import { doing } from '../view/rows.ts'
+import { placeLabel, THREADS_ACTIONS } from '../view/threads.ts'
 import { type Actions, notify, type Subject, type Submits, type Wiring, why } from './context.ts'
 import type { SaidReading } from './said.ts'
 
@@ -140,6 +145,8 @@ export interface SearchDeps {
   plans(): readonly PlanRow[] | null
   /** What agents said and did, read on the thread their records are read on; null with none. */
   said?(): SaidReading | null
+  /** Every thread, as the Threads place folds them (`Threads.shown`), or null while it reads. */
+  threads?(): ThreadsFacts | null
 }
 
 export class Search implements Subject {
@@ -180,6 +187,13 @@ export class Search implements Subject {
   private documents: { at: number; all: SearchDocument[]; handedOver: SearchEntry[] } | null = null
   /** Whether the documents are being listed now, so a second open does not list them twice. */
   private listing = false
+  /**
+   * Every thread with the words in its file, read when search opens and the last
+   * read is old: the fold is the Threads place's, the files are read here, and
+   * nothing is kept that a later open does not read again.
+   */
+  private threads: { at: number; all: SearchThread[] } | null = null
+  private readingThreads = false
   /** What each project's documents folder last held, for a look that could not say. */
   private readonly listed = new Map<string, FoundDocument[]>()
   /** What the journal said of documents, and the newest line it read to say so. */
@@ -244,7 +258,7 @@ export class Search implements Subject {
 
   /** Whether a look inside files is going, for the panel to say so. */
   get searching(): boolean {
-    return this.grepping !== null || this.saying !== null || this.listing
+    return this.grepping !== null || this.saying !== null || this.listing || this.readingThreads
   }
 
   /** Open search, listing the files it looks through again when that list is old. */
@@ -264,6 +278,9 @@ export class Search implements Subject {
     })
     if (!this.documents || this.wire.now() - this.documents.at >= FILES_FOR_MS) {
       void this.listDocuments()
+    }
+    if (!this.threads || this.wire.now() - this.threads.at >= FILES_FOR_MS) {
+      void this.readThreads()
     }
     if (this.files && this.wire.now() - this.files.at < FILES_FOR_MS) return
     const roots = this.roots()
@@ -293,6 +310,7 @@ export class Search implements Subject {
       this.meant?.said === panel.query ? this.meant.entries.length : -1,
       this.files?.at ?? 0,
       this.documents?.at ?? 0,
+      this.threads?.at ?? 0,
       this.grepped.text,
       matches.length,
       this.wire.state.panes.length,
@@ -313,6 +331,7 @@ export class Search implements Subject {
           entries: this.searchable(),
           files: this.files?.files ?? [],
           documents: this.documents?.all ?? [],
+          threads: this.threads?.all ?? [],
           matches,
           said,
           terminals: this.terminalTexts,
@@ -348,6 +367,49 @@ export class Search implements Subject {
       this.results = null
     } finally {
       this.listing = false
+      this.wire.draw()
+    }
+  }
+
+  /**
+   * Every thread the Threads place has folded, each with the words in its own
+   * file (`thread.jsonl`, outside every project). A file that could not be read
+   * is said, and its thread is still found by what the fold holds.
+   */
+  private async readThreads(): Promise<void> {
+    if (this.readingThreads) return
+    const facts = this.deps.threads?.() ?? null
+    // The place is still reading the journal: the next open asks again.
+    if (facts === null) return
+    this.readingThreads = true
+    this.wire.draw()
+    try {
+      const home = this.wire.opts.home
+      const unread: string[] = []
+      const all = await Promise.all(
+        facts.fold.threads.map(async (thread): Promise<SearchThread> => {
+          const words = await inTime(readThreadWords(home, thread.key), DOCUMENTS_MS, null).catch(
+            (err: unknown) => {
+              unread.push(`${thread.key}: ${why(err)}`)
+              return []
+            },
+          )
+          if (words === null) unread.push(`${thread.key}: no answer in ${DOCUMENTS_MS / 1_000}s`)
+          return {
+            thread,
+            places: [thread.home, ...thread.linkedInto].map((key) => placeLabel(key, facts.area)),
+            words: words ?? [],
+          }
+        }),
+      )
+      if (unread.length > 0) {
+        const more = unread.length > 1 ? ` and ${unread.length - 1} more` : ''
+        notify(this.wire, `Search could not read the words of ${unread[0]}${more}`)
+      }
+      this.threads = { at: this.wire.now(), all }
+      this.results = null
+    } finally {
+      this.readingThreads = false
       this.wire.draw()
     }
   }
@@ -466,6 +528,8 @@ export class Search implements Subject {
       query.line
     )
       return
+    // `in:tade` and the rest are about threads: no file holds what they mean.
+    if (threadQuery(text).filters.length > 0) return
     // A path somebody named outright is not text to look for inside files:
     // `git grep` across every worktree for an absolute path finds nothing, in
     // every repository at once, on every keystroke.
@@ -499,7 +563,7 @@ export class Search implements Subject {
     const query = parseQuery(panel.query)
     const text = query.text
     if (query.scope === 'actions' || text.length < TEXT_MIN || query.line) return
-    if (looksLikePath(panel.query)) return
+    if (looksLikePath(panel.query) || threadQuery(text).filters.length > 0) return
     if ((text === this.saidFound.text && !this.saidFound.behind) || text === this.saying) return
     if (this.sayTimer) clearTimeout(this.sayTimer)
     this.sayTimer = setTimeout(() => {
@@ -624,6 +688,8 @@ export class Search implements Subject {
     const host = this.wire.opts.extensions
     if (!host) return
     if (this.meant?.said === said || this.askingAbout === said) return
+    // A thread filter is an exact ask, not a sentence anybody need read.
+    if (threadQuery(parseQuery(said).text).filters.length > 0) return
     if (!worthAsking(said, this.entries())) return
     if (this.askTimer) clearTimeout(this.askTimer)
     this.askTimer = setTimeout(() => {
@@ -690,6 +756,12 @@ export class Search implements Subject {
     const place = parseOpenId(id)
     if (place) {
       this.deps.openFile(place.path, place.line)
+      return
+    }
+    const thread = parseThreadId(id)
+    if (thread) {
+      this.wire.put({ ...this.wire.state, panel: null })
+      await this.deps.run(`${THREADS_ACTIONS.thread}${thread}`)
       return
     }
     const said = parseSaidId(id)
