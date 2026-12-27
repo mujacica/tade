@@ -34,8 +34,8 @@ export const NOTICE_KINDS = [
   'done',
 ] as const
 
-/** Which of the five transitions it is about (`@tade/web`'s `HAPPENINGS`), worst first. */
-export const NOTICE_HAPPENINGS = ['wants', 'stuck', 'held', 'red', 'done'] as const
+/** Which transition it is about (`@tade/web`'s `HAPPENINGS`), worst first: `found` is a loud automation's finding. */
+export const NOTICE_HAPPENINGS = ['wants', 'stuck', 'held', 'red', 'done', 'found'] as const
 
 export const PostedNotice = z.strictObject({
   /** The worst transition it says, which a device may sound differently. */

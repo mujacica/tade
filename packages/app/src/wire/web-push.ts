@@ -21,6 +21,8 @@ import {
   type DeviceTo,
   endpointAllowed,
   type Forgetting,
+  type FoundNow,
+  foundBetween,
   generateVapid,
   type LiveItem,
   type LiveRow,
@@ -141,6 +143,11 @@ export interface Pushes {
   attention: () => AttentionSettings
   /** The tasks as the projection has them this beat. */
   tasks: () => readonly TaskNow[]
+  /**
+   * What the automations have found, newest last, each with whether it is
+   * loud (`findingLoud`): a quiet one is read and never sent. None where not given.
+   */
+  found?: () => readonly FoundNow[]
   /** The same tasks as a Live Activity reads them (`liveTaskOf`): none where not given. */
   liveTasks?: () => readonly LiveTask[]
   /**
@@ -226,6 +233,8 @@ export class WebPush {
   /** Whether a key is being generated, so two beats do not generate two. */
   private generating: Promise<void> | null = null
   private was: Map<string, TaskWas> | null = null
+  /** The findings the last beat saw, by key: what a loud one is new against (`foundBetween`). */
+  private foundWas: Set<string> | null = null
   private readonly standing = new Map<string, Standing>()
   private sender: Pusher | null = null
   /** The APNs sender, and what its key was made of, so a changed key is a new sender. */
@@ -358,6 +367,7 @@ export class WebPush {
       )
     if (live.pushes.length === 0 && posting.length === 0) {
       this.was = null
+      this.foundWas = null
       return
     }
     // A key is needed before a browser can be sent anything, and generating
@@ -370,12 +380,7 @@ export class WebPush {
     const apns = live.pushes.some((one) => one.service !== 'web') && this.apnsNow() !== null
     const reachable = live.pushes.filter((one) => (one.service === 'web' ? signed : apns))
     if (reachable.length === 0 && posting.length === 0) return
-    const tasks = this.deps.tasks()
-    const before = this.was
-    this.was = new Map(tasks.map((task) => [task.id, wasOf(task)]))
-    // The first beat has nothing to differ from. Silence, deliberately.
-    if (before === null) return
-    const changes = changesBetween(before, tasks)
+    const changes = this.changesNow()
     if (changes.length === 0) return
     for (const push of reachable) void this.tellOne(push, changes)
     for (const device of posting) this.postOne(device, changes)
@@ -412,15 +417,29 @@ export class WebPush {
   private postAll(posting: readonly string[]): void {
     if (posting.length === 0) {
       this.was = null
+      this.foundWas = null
       return
     }
-    const tasks = this.deps.tasks()
-    const before = this.was
-    this.was = new Map(tasks.map((task) => [task.id, wasOf(task)]))
-    if (before === null) return
-    const changes = changesBetween(before, tasks)
+    const changes = this.changesNow()
     if (changes.length === 0) return
     for (const device of posting) this.postOne(device, changes)
+  }
+
+  /**
+   * What changed since the last beat: the tasks' transitions, and the loud
+   * findings that are new (`foundBetween`) — a finding that only tells raises
+   * its thread's count and is never here. The first beat has nothing to differ
+   * from, so it learns what is there and says nothing: silence, deliberately.
+   */
+  private changesNow(): Change[] {
+    const tasks = this.deps.tasks()
+    const found = this.deps.found?.() ?? []
+    const before = this.was
+    const foundBefore = this.foundWas
+    this.was = new Map(tasks.map((task) => [task.id, wasOf(task)]))
+    this.foundWas = new Set(found.map((one) => one.key))
+    if (before === null) return []
+    return [...changesBetween(before, tasks), ...foundBetween(foundBefore, found)]
   }
 
   /** Whether one device is told about these changes, by every limit a notification has. */
@@ -1001,6 +1020,8 @@ export interface Pushed {
    * it feeds — and nothing in the window has to remember which five.
    */
   tasks: () => readonly TaskIn[]
+  /** What the automations found, each with whether it is loud (`foundNowOf`): none where not given. */
+  found?: () => readonly FoundNow[]
   /** The paired devices as they are now, so a phone signed out counts. */
   devices: () => readonly Device[]
   /** What waits on the person, already cleaned, and this machine's name: absent where not held. */
@@ -1042,6 +1063,7 @@ export function pushFor(
     // `attention.ts` is kept in one piece to prevent.
     attention: () => attentionFor('push', config().surfaces.voice.attention),
     tasks: () => away.tasks().map(noticeable),
+    ...(away.found ? { found: away.found } : {}),
     liveTasks: () => away.tasks().map(liveTaskOf),
     liveItems: () =>
       liveItemsOf(

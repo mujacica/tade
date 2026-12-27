@@ -7,6 +7,7 @@ import { ACTIVITIES_MOST } from '@tade/protocol/push-tokens'
 import {
   type ApnsKey,
   appendPush,
+  type FoundNow,
   generateVapid,
   LIVE_LOUD_PER_HOUR,
   LIVE_START_AGAIN_MS,
@@ -93,6 +94,7 @@ async function made(over: Over = {}) {
   const apns = scriptedApns(over.apnsAnswers ?? [])
   const apnsKeys: ApnsKey[] = []
   let tasks: readonly TaskNow[] = []
+  let found: readonly FoundNow[] = []
   let liveTasks: readonly LiveTask[] = []
   let liveItems: readonly LiveItem[] = []
   let now = 1_000_000
@@ -101,6 +103,7 @@ async function made(over: Over = {}) {
     config: () => config,
     attention: () => attentionFor('push', config.surfaces.voice.attention),
     tasks: () => tasks,
+    found: () => found,
     liveTasks: () => liveTasks,
     liveItems: () => liveItems,
     devices: () => over.devices ?? [{ id: DEVICE, revoked: null }],
@@ -159,6 +162,10 @@ async function made(over: Over = {}) {
     /** The tasks this beat sees. */
     sees: (next: readonly TaskNow[]) => {
       tasks = next
+    },
+    /** What the automations have found, this beat. */
+    finds: (next: readonly FoundNow[]) => {
+      found = next
     },
     /** The tasks this beat's Live Activities see. */
     livesSee: (next: readonly LiveTask[]) => {
@@ -341,6 +348,74 @@ describe('one notification, sent', () => {
     it_.sees([task({ state: 'failed' })])
     await it_.beat(() => it_.pusher.sent.length === 2)
     expect(it_.pusher.sent.map((one) => one.to.endpoint)).toHaveLength(2)
+  })
+})
+
+describe('what an automation found (THREADS.md §3.8)', () => {
+  const finding = (over: Partial<FoundNow> = {}): FoundNow => ({
+    key: 'sentry-errors\nSHOP-1A',
+    project: 'shop',
+    title: 'TypeError in checkout',
+    proposed: false,
+    loud: false,
+    ...over,
+  })
+  const start = async (over: Over = {}) => {
+    const it_ = await made({ asked: [DEVICE], ...over })
+    await it_.push.open()
+    it_.sees([task()])
+    await it_.beat()
+    return it_
+  }
+
+  it('sends nothing for a finding that only tells: its thread counts it, and nothing else', async () => {
+    const it_ = await start()
+    it_.finds([finding()])
+    await it_.beat()
+    await it_.beat()
+    expect(it_.pusher.sent).toEqual([])
+  })
+
+  it('sends one for a finding whose automation was made loud, once', async () => {
+    const it_ = await start({ web: { push_details: false } })
+    it_.finds([finding({ loud: true })])
+    await it_.beat(() => it_.pusher.sent.length === 1)
+    await it_.beat()
+    expect(it_.pusher.sent).toHaveLength(1)
+    expect(it_.pusher.sent[0]?.notice.body).toBe('Something is new from an automation')
+    expect(JSON.stringify(it_.pusher.sent)).not.toContain('TypeError')
+  })
+
+  it('sends one for a finding that proposes work, however quiet its automation is', async () => {
+    const it_ = await start({ web: { push_details: true } })
+    it_.finds([finding({ proposed: true })])
+    await it_.beat(() => it_.pusher.sent.length === 1)
+    const notice = it_.pusher.sent[0]?.notice
+    expect(notice?.body).toBe('TypeError in checkout is new from an automation')
+    // A finding is no task: nothing to open but the page.
+    expect(notice?.opens).toBeUndefined()
+  })
+
+  it('keeps a loud one inside the quiet hours and the hourly budget', async () => {
+    const quiet = await start({ attention: { quiet: '09:00-17:00' }, localHour: 12 })
+    quiet.finds([finding({ loud: true })])
+    await quiet.beat()
+    expect(quiet.pusher.sent).toEqual([])
+    const spent = await start({ attention: { budget: 1 } })
+    spent.sees([task({ waiting: true })])
+    await spent.beat(() => spent.pusher.sent.length === 1)
+    spent.finds([finding({ loud: true })])
+    await spent.beat()
+    expect(spent.pusher.sent).toHaveLength(1)
+  })
+
+  it('learns what was already found on the first beat, and says none of it', async () => {
+    const it_ = await made({ asked: [DEVICE] })
+    await it_.push.open()
+    it_.finds([finding({ loud: true })])
+    await it_.beat()
+    await it_.beat()
+    expect(it_.pusher.sent).toEqual([])
   })
 })
 

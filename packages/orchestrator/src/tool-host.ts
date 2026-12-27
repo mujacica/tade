@@ -146,6 +146,8 @@ export interface ToolHostOptions {
       missed?: 'once' | 'skip'
       /** Where its runs land in the threads: a place, and `new` or a thread's key. */
       posts?: { place?: string; thread?: string }
+      /** A watch's findings pushed and rung, not only counted in its thread. */
+      loud?: boolean
     }): Promise<string>
     /** What was decided about work a schedule or a watch made parked for the orchestrator. */
     decide(req: {

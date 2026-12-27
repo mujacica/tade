@@ -30,6 +30,7 @@ import {
 import { BETTER_MODEL } from '@tade/extension-models/advice'
 import { type ExtensionHost, troubleOf, troubleUntil, type WatchOffer } from '@tade/extensions-core'
 import { GIT_MS, git, problemWith } from '@tade/status'
+import type { Workbench } from '@tade/workbench'
 import { readEverMade } from '@tade/workbench/schedules'
 import { acknowledge } from '../flash.ts'
 import type { Frame } from '../frame.ts'
@@ -66,7 +67,17 @@ import { notLooking } from './watch-where.ts'
 export type { WatchTools } from './watch-tools.ts'
 
 /** What a schedule's row and its menu offer to do to it. */
-const CHANGES = ['open', 'run', 'pause', 'resume', 'remove', 'rename', 'size'] as const
+const CHANGES = [
+  'open',
+  'run',
+  'pause',
+  'resume',
+  'remove',
+  'rename',
+  'size',
+  'loud',
+  'quiet',
+] as const
 
 /** How long a remote answer holds before a standing watch asks git again. */
 const REMOTE_RECHECK_MS = 60_000
@@ -111,6 +122,8 @@ export interface ScheduleRequest {
   by?: string
   /** Where its runs and findings land in the threads (`Schedule.posts`); omitted, where they always did. */
   posts?: SchedulePosts
+  /** A watch's findings pushed and rung, not only counted in its thread (`findingLoud`); kept as it was unless said. */
+  loud?: boolean
 }
 
 /**
@@ -267,6 +280,13 @@ export class Schedules implements Subject {
               label: 'Size…',
               note: one.size ?? 'route default',
             })
+          // What it finds reaches a phone and this desktop, or only its thread's count.
+          if (one.watch)
+            items.splice(2, 0, {
+              id: one.watch.loud ? 'schedule-quiet' : 'schedule-loud',
+              label: one.watch.loud ? 'Make quiet' : 'Make loud',
+              note: one.watch.loud ? 'pushes what it finds' : 'thread only',
+            })
           return items
         },
         choose: (subject, item) => this.onSchedule(subject.id, item.slice('schedule-'.length)),
@@ -351,6 +371,8 @@ export class Schedules implements Subject {
         })
       } else if (change === 'run') {
         await this.runNow(id, true)
+      } else if (change === 'loud' || change === 'quiet') {
+        notify(this.wire, await setLoud(this.wire.opts.client, id, change === 'loud', 'you'))
       } else if (change === 'pause' || change === 'resume' || change === 'remove') {
         await this.wire.opts.client.changeSchedule({ id, change, by: 'you' })
         if (change === 'remove' && this.wire.state.schedule === id) {
@@ -1026,6 +1048,10 @@ export class Schedules implements Subject {
         most: req.most ?? offer.most ?? DEFAULT_MOST,
         ...(req.size ? { size: req.size } : {}),
         ...(req.decides ? { decides: req.decides } : {}),
+        // A person's say about how loud it is outlives a change that does not mention it.
+        ...((req.loud ?? (existing?.does.kind === 'watch' && existing.does.loud === true))
+          ? { loud: true }
+          : {}),
       }
       when ??= { every: offer.every }
       // Turned on while its extension cannot look is allowed, and said.
@@ -1045,6 +1071,11 @@ export class Schedules implements Subject {
     if (req.decides && decidesOf(does) === null) {
       throw new Error(
         'decides is about work a schedule starts, and one that asks or tells starts none',
+      )
+    }
+    if (req.loud !== undefined && does.kind !== 'watch') {
+      throw new Error(
+        'loud is about what a watch finds: an agent or an ask schedule lands in its thread, and its work waits in the Inbox already',
       )
     }
     if (req.size && decidesOf(does) === null) {
@@ -1085,4 +1116,27 @@ export class Schedules implements Subject {
   tools(): WatchTools {
     return watchTools(this.wire, this)
   }
+}
+
+/**
+ * Make a watch loud or quiet, as whoever asked (THREADS.md §3.8): loud, what
+ * it finds is pushed to a phone and rung on this desktop, within the push
+ * budget and quiet hours; quiet, a finding that only tells raises its thread's
+ * count and nothing else. Work it proposes is loud either way (`findingLoud`).
+ */
+export async function setLoud(
+  client: Pick<Workbench, 'schedules' | 'setSchedule'>,
+  id: string,
+  loud: boolean,
+  by: string,
+): Promise<string> {
+  const one = client.schedules().find((each) => each.id === id)
+  if (one?.does.kind !== 'watch') throw new Error(`${id} is not a watch`)
+  if ((one.does.loud === true) !== loud) {
+    const { loud: _was, ...does } = one.does
+    await client.setSchedule({ ...one, does: loud ? { ...does, loud: true } : does }, by)
+  }
+  return loud
+    ? `${one.name} is loud: what it finds is pushed and rung`
+    : `${one.name} is quiet: what it finds only counts in its thread`
 }

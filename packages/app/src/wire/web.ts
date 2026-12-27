@@ -113,6 +113,7 @@ import { type Actions, notify, type Subject, type Submits, type Wiring, why } fr
 import { documentReads } from './document-reads.ts'
 import { hooksFor } from './doorbell.ts'
 import { evaluationsAnswer } from './evaluations.ts'
+import { FoundKept } from './found-loud.ts'
 import { hereOf } from './here.ts'
 import { hunkReads } from './hunk-reads.ts'
 import { peeker } from './peek-said.ts'
@@ -250,6 +251,8 @@ export class Away implements Subject {
   private readonly offEpoch = randomUUID()
   private readonly tickets = new Tickets()
   private readonly push: WebPush
+  /** What the automations found, for the push beat (`found-loud.ts`). */
+  private readonly found = new FoundKept()
   /** One projector per device, made on demand and dropped when it is revoked. */
   private readonly projectors = new Map<string, Projector>()
   /** The revision each projector last saw a *beat*, so a read can catch it up. */
@@ -396,6 +399,9 @@ export class Away implements Subject {
       },
       {
         tasks: () => this.collections().tasks,
+        // Loud ones only ever reach a phone (`findingLoud`); the rest stay in their thread.
+        found: () =>
+          this.found.of({ live: wire.live, schedules: () => wire.opts.client.schedules() }),
         devices: () => this.pushedTo(),
         // What the Inbox holds for the person, cleaned with the keys known here: what the Lock Screen says.
         waiting: () => this.deps.inbox?.(this.known()).waiting ?? [],
