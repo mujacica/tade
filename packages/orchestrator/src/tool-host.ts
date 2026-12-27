@@ -144,6 +144,8 @@ export interface ToolHostOptions {
       size?: TaskSize
       done?: DoneRule
       missed?: 'once' | 'skip'
+      /** Where its runs land in the threads: a place, and `new` or a thread's key. */
+      posts?: { place?: string; thread?: string }
     }): Promise<string>
     /** What was decided about work a schedule or a watch made parked for the orchestrator. */
     decide(req: {

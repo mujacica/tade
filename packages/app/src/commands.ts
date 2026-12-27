@@ -94,7 +94,62 @@ function threadActions(state: AppState): Action[] {
       about: 'a new channel, a place that is no project’s: /channel releases',
       ready: true,
     },
+    {
+      name: '/every',
+      about: onEither
+        ? 'an automation posting here: /every fri 16:00 summarise merged PRs'
+        : nothing,
+      ready: onEither,
+    },
+    {
+      name: '/watch',
+      about: onEither
+        ? 'a watch telling you here what it finds: /watch sentry.new-errors'
+        : nothing,
+      ready: onEither,
+    },
   ]
+}
+
+const DAY_WORDS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const
+
+/**
+ * What `/every` and its button were told (THREADS.md §3.3): when — a length
+ * (`30m`, `2h`, `1d`), or `day`, `weekday`, `month` or days of the week
+ * (`fri`, `mon,thu`), then times of day (`09:00`, `9:00,17:30`) — then what
+ * the orchestrator is asked each time. Null where either is missing, so the
+ * line says how it goes rather than guessing a rule.
+ */
+export function everyOf(text: string): {
+  when: { every: string; times?: string[]; on?: string[] }
+  what: string
+} | null {
+  const words = text.trim().split(/\s+/).filter(Boolean)
+  const first = (words[0] ?? '').toLowerCase()
+  let when: { every: string; times?: string[]; on?: string[] }
+  if (/^\d+\s*(m|min|h|d)$/.test(first)) when = { every: first }
+  else if (first === 'day' || first === 'weekday' || first === 'month') when = { every: first }
+  else {
+    const days = first.split(',').map((one) => one.slice(0, 3))
+    if (days.length === 0 || !days.every((one) => (DAY_WORDS as readonly string[]).includes(one)))
+      return null
+    when = { every: 'week', on: days }
+  }
+  let rest = words.slice(1)
+  const times = (rest[0] ?? '').split(',').filter((one) => /^\d{1,2}:\d{2}$/.test(one))
+  if (times.length > 0 && !/^\d+\s*(m|min|h|d)$/.test(first)) {
+    when = { ...when, times: times.map((one) => one.padStart(5, '0')) }
+    rest = rest.slice(1)
+  }
+  const what = rest.join(' ').trim()
+  return what === '' ? null : { when, what }
+}
+
+/** What a schedule made from a line is called: its first few words, as far as a name goes. */
+export function automationName(what: string): string {
+  const words = what.trim().split(/\s+/).slice(0, 6).join(' ')
+  const name = words.length > 48 ? `${words.slice(0, 47).trimEnd()}…` : words
+  return name.charAt(0).toUpperCase() + name.slice(1)
 }
 
 function windowActions(

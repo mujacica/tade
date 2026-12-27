@@ -32,7 +32,7 @@ const at = (threads: AppState['threads']): AppState => ({
 })
 
 describe('the Threads place’s keys', () => {
-  it('reads j, k, enter, n, T, p and m as the place’s, and nothing else', () => {
+  it('reads j, k, enter, n, T, p, m and a as the place’s, and nothing else', () => {
     expect(threadsKeyOf('j')).toBe('next')
     expect(threadsKeyOf('k')).toBe('previous')
     expect(threadsKeyOf('enter')).toBe('open')
@@ -42,9 +42,11 @@ describe('the Threads place’s keys', () => {
     expect(threadsKeyOf('shift+t')).toBe('talk')
     expect(threadsKeyOf('p')).toBe('pin')
     expect(threadsKeyOf('m')).toBe('mute')
-    // `t` is a word starting, `a` has no Automations tab to open yet, and up is what you said.
-    for (const other of ['t', 'a', 'x', 'up', 'down']) expect(threadsKeyOf(other)).toBeNull()
-    expect(Object.values(THREADS_KEYS)).not.toContain('a')
+    // The open place's or thread's Automations (row 2.1).
+    expect(threadsKeyOf('a')).toBe('automations')
+    // `t` is a word starting, and up is what you said.
+    for (const other of ['t', 'x', 'up', 'down']) expect(threadsKeyOf(other)).toBeNull()
+    expect(new Set(Object.values(THREADS_KEYS)).size).toBe(Object.values(THREADS_KEYS).length)
   })
 
   it('steps through a place’s threads, opening each as its row’s click does', () => {

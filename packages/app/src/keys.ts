@@ -255,8 +255,7 @@ export type InboxKey = keyof typeof INBOX_KEYS
 /**
  * The Threads place's keys (THREADS.md §8 row 1.5), while it is in front and
  * the window has the keyboard: one key each, by what it does. Any other letter
- * starts a line to Tade, as it does at the Inbox. Automations (`a`) are not
- * here: the place has no Automations tab yet (row 2.1), and `a` stays a letter.
+ * starts a line to Tade, as it does at the Inbox.
  */
 export const THREADS_KEYS = {
   /**
@@ -274,6 +273,8 @@ export const THREADS_KEYS = {
   /** Pin or unpin, mute or unmute, what is open. */
   pin: 'p',
   mute: 'm',
+  /** The open place's or thread's Automations (row 2.1), and back to its threads. */
+  automations: 'a',
 } as const
 export type ThreadsKey = keyof typeof THREADS_KEYS
 

@@ -20,6 +20,7 @@ import { blank, box, type Drawn, overlay, type Pointer, Row, stack } from '../ui
 import { widthOf } from '../width.ts'
 import { actionRows } from './actions.ts'
 import { AT_MACHINE, cardOf, cardWidth, mostOver, type Offer, scrollKey } from './approval.ts'
+import { renderAutomations } from './automations.ts'
 import { renderDecision, renderTicked } from './decisions.ts'
 import { renderEmpty } from './empty.ts'
 import {
@@ -39,7 +40,7 @@ import { barBeside, gutterBeside, paged } from './rows.ts'
 import { renderSchedule } from './schedule.ts'
 import { belowFirst, besideFirst, splitView } from './split.ts'
 import { shortened, shortModel } from './text.ts'
-import { renderNoThread, renderThread } from './threads.ts'
+import { automationsTitle, renderNoThread, renderThread } from './threads.ts'
 
 // The middle: the agent you are watching.
 //
@@ -73,6 +74,18 @@ export function renderMain(
   }
   // The Threads place: the open thread, or what to do with none open — never the agent behind it.
   if (state.side === 'threads') {
+    if (state.threads.automations === true) {
+      const drawn = renderAutomations(
+        state,
+        frame,
+        width,
+        height,
+        skin,
+        pointer,
+        automationsTitle(state, frame),
+      )
+      if (drawn !== null) return drawn
+    }
     return (
       renderThread(state, frame, width, height, skin, pointer) ??
       renderNoThread(width, height, skin, pointer)

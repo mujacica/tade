@@ -3,9 +3,17 @@ import type { EventInput, TadeEvent, Waiting } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import type { ThreadsFacts } from '../../src/frame.ts'
 import { type AppState, initialState, withProjects } from '../../src/model.ts'
+import { AUTOMATIONS_ACTIONS } from '../../src/view/automations.ts'
 import { THREADS_ACTIONS } from '../../src/view/threads.ts'
 import type { Wiring } from '../../src/wire/context.ts'
-import { followRuleOf, READ_AGAIN_MS, subjectOf, Threads } from '../../src/wire/threads.ts'
+import {
+  type AutomationRequest,
+  followRuleOf,
+  postsHere,
+  READ_AGAIN_MS,
+  subjectOf,
+  Threads,
+} from '../../src/wire/threads.ts'
 
 // The window's Threads subject over a stand-in window: it reads the whole
 // journal's thread lines a page a turn, keeps the fold as lines are heard, and
@@ -30,6 +38,7 @@ function windowWith(
     schedulesFail?: string
     startTask?: ConstructorParameters<typeof Threads>[1]['startTask']
     summarise?: ConstructorParameters<typeof Threads>[1]['summarise']
+    schedule?: ConstructorParameters<typeof Threads>[1]['schedule']
   } = {},
 ) {
   let now = NOW
@@ -92,6 +101,7 @@ function windowWith(
     waiting: () => waiting,
     ...(opts.startTask ? { startTask: opts.startTask } : {}),
     ...(opts.summarise ? { summarise: opts.summarise } : {}),
+    ...(opts.schedule ? { schedule: opts.schedule } : {}),
   })
   return {
     threads,
@@ -529,5 +539,132 @@ describe('the slash commands in a thread', () => {
     expect(subjectOf('sentry:TADE-1A')).toBe('sentry:TADE-1A')
     expect(subjectOf('#releases')).toBeNull()
     expect(subjectOf('tade')).toBeNull()
+  })
+})
+
+// THREADS.md row 2.1: `/every` and `/watch` make the schedule their buttons
+// make, posting where they were said — and `a` opens what posts there.
+describe('automations from a thread or a place', () => {
+  const asked: AutomationRequest[] = []
+  const automating = () =>
+    windowWith(lines(), [], {
+      schedule: async (req) => {
+        asked.push(req)
+        return `${req.name} is made`
+      },
+    })
+
+  it('makes the same schedule from /every as from Every…, a thread each run in the place', async () => {
+    asked.length = 0
+    const typed = automating()
+    const pressed = automating()
+    for (const window of [typed, pressed]) {
+      await read(window)
+      window.set({ side: 'threads', threads: { place: 'channel:releases', thread: null } })
+    }
+    await typed.threads.actions()['/every']?.('fri 16:00 summarise merged PRs')
+    await pressed.threads.actions()[AUTOMATIONS_ACTIONS.every]?.('channel:releases')
+    expect(pressed.state.panel).toMatchObject({
+      kind: 'prompt',
+      purpose: 'automation-every',
+      target: 'channel:releases',
+    })
+    await pressed.threads
+      .prompts()
+      ['automation-every']?.(
+        pressed.state.panel as never,
+        'fri 16:00 summarise merged PRs',
+        undefined,
+      )
+    expect(asked).toHaveLength(2)
+    expect(asked[0]).toEqual(asked[1])
+    expect(asked[0]).toEqual({
+      name: 'Summarise merged PRs',
+      project: 'tade',
+      said: 'fri 16:00 summarise merged PRs',
+      by: 'you',
+      when: { every: 'week', on: ['fri'], times: ['16:00'] },
+      ask: 'summarise merged PRs',
+      posts: { place: 'channel:releases', thread: 'new' },
+    })
+    expect(pressed.state.panel).toBeNull()
+  })
+
+  it('watches into the thread open, telling there, with /watch and Watch… alike', async () => {
+    asked.length = 0
+    const typed = automating()
+    const pressed = automating()
+    for (const window of [typed, pressed]) {
+      await read(window)
+      window.set({
+        side: 'threads',
+        threads: { place: 'project:tade', thread: 'task:tade/apns-push-sender' },
+      })
+    }
+    await typed.threads.actions()['/watch']?.('review.checks-failed')
+    await pressed.threads.actions()[AUTOMATIONS_ACTIONS.watch]?.('')
+    await pressed.threads
+      .prompts()
+      ['automation-watch']?.(pressed.state.panel as never, 'review.checks-failed', undefined)
+    expect(asked[0]).toEqual(asked[1])
+    expect(asked[0]).toMatchObject({
+      project: 'tade',
+      watch: 'review.checks-failed',
+      found: 'ask',
+      by: 'you',
+      posts: { thread: 'task:tade/apns-push-sender' },
+    })
+    expect(asked[0]).not.toHaveProperty('ask')
+  })
+
+  it('asks for the words when none were said, and refuses ones it cannot read', async () => {
+    asked.length = 0
+    const window = automating()
+    await read(window)
+    window.set({ side: 'threads', threads: { place: 'channel:releases', thread: 'topic:t1' } })
+    await window.threads.actions()['/every']?.('')
+    expect(window.state.panel).toMatchObject({ purpose: 'automation-every', target: 'topic:t1' })
+    const every = window.threads.prompts()['automation-every']
+    await expect(every?.(window.state.panel as never, 'sometime soon', undefined)).rejects.toThrow(
+      /Say when, then what/,
+    )
+    const watch = window.threads.prompts()['automation-watch']
+    await expect(
+      watch?.({ kind: 'prompt', target: 'topic:t1' } as never, 'sentry', undefined),
+    ).rejects.toThrow(/Say which watch/)
+    expect(asked).toEqual([])
+  })
+
+  it('says it cannot where the window makes no schedules', async () => {
+    const window = windowWith()
+    await read(window)
+    window.set({ side: 'threads', threads: { place: 'channel:releases', thread: null } })
+    const every = window.threads.prompts()['automation-every']
+    await expect(
+      every?.({ kind: 'prompt', target: 'channel:releases' } as never, '2h check it', undefined),
+    ).rejects.toThrow(/makes no schedules/)
+  })
+
+  it('opens and closes what is open’s Automations, and choosing a thread shows its lines again', async () => {
+    const window = windowWith()
+    await read(window)
+    await window.threads.actions()[AUTOMATIONS_ACTIONS.toggle]?.('')
+    // Nothing open: nothing for the tab to be about.
+    expect(window.state.threads.automations).toBeUndefined()
+    window.set({ side: 'threads', threads: { place: 'channel:releases', thread: null } })
+    await window.threads.actions()[AUTOMATIONS_ACTIONS.toggle]?.('')
+    expect(window.state.threads.automations).toBe(true)
+    await window.threads.actions()[THREADS_ACTIONS.thread]?.('topic:t1')
+    expect(window.state.threads).toEqual({ place: 'channel:releases', thread: 'topic:t1' })
+    await window.threads.actions()[AUTOMATIONS_ACTIONS.toggle]?.('')
+    expect(window.state.threads.automations).toBe(true)
+    await window.threads.actions()[AUTOMATIONS_ACTIONS.toggle]?.('')
+    expect(window.state.threads.automations).toBeUndefined()
+  })
+
+  it('posts into a thread, or a thread each run in a place', () => {
+    expect(postsHere('channel:releases')).toEqual({ place: 'channel:releases', thread: 'new' })
+    expect(postsHere('project:tade')).toEqual({ place: 'project:tade', thread: 'new' })
+    expect(postsHere('topic:t1')).toEqual({ thread: 'topic:t1' })
   })
 })

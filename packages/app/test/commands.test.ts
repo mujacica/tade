@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { actions, couldHaveBeen, isAction, matchActions, parseCommand } from '../src/commands.ts'
+import {
+  actions,
+  automationName,
+  couldHaveBeen,
+  everyOf,
+  isAction,
+  matchActions,
+  parseCommand,
+} from '../src/commands.ts'
 import { type AppState, initialState } from '../src/model.ts'
 
 // What you can ask the window for, and what a typed line is.
@@ -118,5 +126,60 @@ describe('the commands about a thread', () => {
     expect(couldHaveBeen(initialState(), '/archvie')).toEqual(['/archive'])
     expect(couldHaveBeen(initialState(), '/zzzzzz')).toEqual([])
     expect(couldHaveBeen(initialState(), '/')).toEqual([])
+  })
+})
+
+// THREADS.md row 2.1: `/every` and `/watch`, about the place or thread open.
+describe('the commands that make an automation', () => {
+  const onPlace: AppState = {
+    ...initialState(),
+    side: 'threads',
+    threads: { place: 'channel:releases', thread: null },
+  }
+  const ready = (state: AppState, name: string) =>
+    actions(state).find((one) => one.name === name)?.ready
+
+  it('are ready with a place or a thread open, and say why not otherwise', () => {
+    for (const name of ['/every', '/watch']) {
+      expect(ready(initialState(), name), name).toBe(false)
+      expect(ready(onPlace, name), name).toBe(true)
+    }
+    expect(actions(onPlace).find((one) => one.name === '/every')?.about).toContain('/every fri')
+    expect(couldHaveBeen(initialState(), '/evry')).toContain('/every')
+    expect(couldHaveBeen(initialState(), '/wacth')).toContain('/watch')
+  })
+
+  it('read when, then what, from what /every was told', () => {
+    expect(everyOf('fri 16:00 summarise merged PRs')).toEqual({
+      when: { every: 'week', on: ['fri'], times: ['16:00'] },
+      what: 'summarise merged PRs',
+    })
+    expect(everyOf('mon,Thursday 9:00,17:30 standup notes')).toEqual({
+      when: { every: 'week', on: ['mon', 'thu'], times: ['09:00', '17:30'] },
+      what: 'standup notes',
+    })
+    expect(everyOf('2h check the build')).toEqual({
+      when: { every: '2h' },
+      what: 'check the build',
+    })
+    // A length takes no time of day: `09:00` is then the start of what to do.
+    expect(everyOf('1d 09:00 x')?.when).toEqual({ every: '1d' })
+    expect(everyOf('weekday 08:30 the digest')).toEqual({
+      when: { every: 'weekday', times: ['08:30'] },
+      what: 'the digest',
+    })
+    expect(everyOf('month the invoices')).toEqual({
+      when: { every: 'month' },
+      what: 'the invoices',
+    })
+    for (const nothing of ['', 'fri', 'fri 16:00', 'sometime do it', 'fortnight x'])
+      expect(everyOf(nothing), nothing).toBeNull()
+  })
+
+  it('name what it makes by its first words', () => {
+    expect(automationName('summarise merged PRs')).toBe('Summarise merged PRs')
+    expect(automationName('one two three four five six seven eight')).toBe(
+      'One two three four five six',
+    )
   })
 })

@@ -155,6 +155,10 @@ export interface PromptPanel {
     | 'thread-link'
     /** A topic's new home, from the Threads tab's Move…: `target` is its key. */
     | 'thread-move'
+    /** An automation posting into a place or thread, as `/every` says it: `target` is where. */
+    | 'automation-every'
+    /** A watch telling into a place or thread, as `/watch` says it: `target` is where. */
+    | 'automation-watch'
   /**
    * The terminal or agent it is about, for renaming one or running a command
    * in it; for a note being changed, when it was said and what it said, joined

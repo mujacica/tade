@@ -2,9 +2,9 @@
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ▖ ▄▄▄ │ THREADS  ?1 ●5                           ▕│                                                                                                             
 ▌  5  │──────────────────────────────────────────▕│  intake-webhooks  task  home tade                                                                           
-▘ ▀▀▀ │ ▾ TADE  2                       ‹    +   ▕│  task tade/intake-webhooks · linked into #releases                                                          
+▘ ▀▀▀ │ ▾ TADE  2          ‹  Automations    +   ▕│  task tade/intake-webhooks · linked into #releases                                                          
 ▖ ▄▄▄ │                                          ▕│                                                                                                             
-▌  #  │   # general                              ▕│   Pin   Mute   Link…   Rename…   Archive                                                                    
+▌  #  │   # general                              ▕│   Pin   Mute   Link…   Rename…   Automations   Archive                                                      
 ▘ ▀▀▀ │     default                              ▕│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ──────│                                          ▕│ Tade   12:20  Wire the GitHub webhook to the doorbell                                                       
 ▖ ▄▄▄ │ ▌●? intake-webhooks                 1h   ▕│ agent  12:40  ? Register the webhook on acme/checkout now, or wait for the doorbell? Registering now means a

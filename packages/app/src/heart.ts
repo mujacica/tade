@@ -656,6 +656,8 @@ export class Heart {
       news: (words) => this.told.note(words),
       orchestrator: () => this.told,
       advanceQueue: () => void this.advanceQueue(),
+      // Where a schedule posts, named as a person names a place (`#releases`, a project).
+      placeOf: (named) => this.threadTalk.place(named),
     })
     this.intake = new Intake(this.wire)
     this.batches = new Batches(this.wire, () => this.told)
@@ -774,6 +776,8 @@ export class Heart {
       startTask: (req) => this.agents.startAsked(req),
       // `/summary` in a thread: the orchestrator asked, and it files the summary there.
       summarise: (thread) => this.threadTalk.summarise(thread),
+      // `/every` and `/watch`: a schedule posting where they were said, as the person.
+      schedule: (req) => this.schedules.set(req),
       // The chats from before threads, under Older in #tade-here: read a page a turn, once.
       oldChats: () =>
         oldChats(this.wire.opts.client, {

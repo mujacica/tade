@@ -1,7 +1,7 @@
 import type { TadeEvent } from '@tade/core'
 import { placesFrom, ThreadFolder, threadArea, type Waiting, waitingThreads } from '@tade/core/pure'
 import type { Frame, ThreadsFacts } from '../../../src/frame.ts'
-import { type AppState, showThreadTab } from '../../../src/model.ts'
+import { type AppState, type ScheduleView, showThreadTab } from '../../../src/model.ts'
 import { bottomNewItems, menuPanel } from '../../../src/panels/menu/state.ts'
 import { frame, NOW, type Scenario } from './fixtures.ts'
 import { INBOX, onThisMac } from './machines.ts'
@@ -122,6 +122,68 @@ export function threadsFacts(
 }
 
 const PROJECTS = ['checkout', 'search', 'tade']
+
+/** Schedules as AUTOMATIONS has them: two posting into #releases, one plain, one watch. */
+const AUTOMATIONS: ScheduleView[] = [
+  {
+    id: 'release-notes',
+    name: 'Weekly release notes',
+    project: 'checkout',
+    said: 'every Friday at 4, post merged PRs here',
+    kind: 'ask',
+    does: 'asks the orchestrator',
+    prompt: 'Summarise PRs merged this week in checkout and search',
+    when: 'every Friday at 16:00',
+    once: false,
+    next: [NOW + 26 * 60 * MINUTE],
+    paused: false,
+    by: 'you',
+    missed: 'once',
+    runs: [],
+    posts: { place: 'channel:releases', thread: 'new' },
+  },
+  {
+    id: 'tag-check',
+    name: 'Tags pushed',
+    project: 'search',
+    said: '',
+    kind: 'ask',
+    does: 'asks the orchestrator',
+    prompt: 'Did every release tag reach origin?',
+    when: 'every day at 09:00',
+    once: false,
+    next: [],
+    paused: true,
+    by: 'orchestrator',
+    missed: 'skip',
+    runs: [],
+    posts: { place: 'channel:releases' },
+  },
+  {
+    id: 'sentry-checkout',
+    name: 'New Sentry errors',
+    project: 'checkout',
+    said: '',
+    kind: 'watch',
+    does: 'looks with sentry.new-errors, and proposes work on what it finds to the orchestrator',
+    prompt: '',
+    when: 'every hour',
+    once: false,
+    next: [NOW + 20 * MINUTE],
+    paused: false,
+    by: 'extension:sentry',
+    missed: 'once',
+    runs: [],
+    watch: {
+      id: 'sentry.new-errors',
+      turnedOnBy: 'you',
+      found: 'agent',
+      most: 2,
+      looks: [],
+      findings: [],
+    },
+  },
+]
 const wide = (over: Partial<Frame> = {}): Frame => frame({ width: 160, height: 34, ...over })
 const facts = () => threadsFacts(THREAD_LINES, PROJECTS, INBOX)
 const inThreads = (place: string | null, thread: string | null): AppState => ({
@@ -217,6 +279,29 @@ export const THREAD_SCREENS: Scenario[] = [
       'Inbox draws, opened from here to answer.',
     state: inThreads('project:tade', 'task:tade/intake-webhooks'),
     frame: wide({ threads: facts(), waiting: INBOX }),
+  },
+  {
+    name: 'a-channels-automations',
+    about:
+      '#releases’ Automations (`a`): the schedules that post there — a weekly ask whose every ' +
+      'run is a thread of its own here, and a paused one — each with Pause and Run now, and ' +
+      'Every… and Watch… to make one that posts here, as /every and /watch do.',
+    state: {
+      ...inThreads('channel:releases', null),
+      threads: { place: 'channel:releases', thread: null, automations: true },
+    },
+    frame: wide({ threads: facts(), waiting: INBOX, schedules: AUTOMATIONS }),
+  },
+  {
+    name: 'a-sections-automations',
+    about:
+      'A project’s section’s Automations: every schedule of the project, a watch first, then ' +
+      'what runs on a clock — the ones that post elsewhere say where.',
+    state: {
+      ...inThreads('project:checkout', null),
+      threads: { place: 'project:checkout', thread: null, automations: true },
+    },
+    frame: wide({ threads: facts(), waiting: INBOX, schedules: AUTOMATIONS }),
   },
   {
     name: 'the-inbox-linking-to-threads',

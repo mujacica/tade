@@ -14,6 +14,7 @@ import type { AppState } from '../model.ts'
 import type { Band, Skin } from '../skin.ts'
 import { blank, type Drawn, type Pointer, Row, stack } from '../ui.ts'
 import { widthOf } from '../width.ts'
+import { AUTOMATIONS_ACTIONS, automationsLabel, automationsShown } from './automations.ts'
 import { type ListItem, paged, type Section, TAB_EDGES, tabbed, tabList } from './rows.ts'
 import { clockOf, shortened, wrapWords } from './text.ts'
 
@@ -271,6 +272,14 @@ export function threadSections(
       ...(older > 0 ? { note: `${older} older`, brief: `+${older}` } : {}),
       actions: [
         { label: '‹', target: back, small: true },
+        // Its Automations (`a`): the schedules that post here (THREADS.md §3.7).
+        {
+          label: automationsLabel(
+            automationsShown({ threads: { place: open.key, thread: null } }, frame).length,
+          ),
+          target: { kind: 'action', name: AUTOMATIONS_ACTIONS.toggle },
+          small: true,
+        },
         { label: '+', target: { kind: 'action', name: THREADS_ACTIONS.newThread }, look: 'add' },
       ],
       rows: () =>
@@ -560,6 +569,7 @@ export function renderThread(
     act(thread.muted ? 'Unmute' : 'Mute', `${THREADS_ACTIONS.mute}${thread.key}`, thread.muted)
     act('Link…', THREADS_ACTIONS.link)
     act('Rename…', THREADS_ACTIONS.rename)
+    act(automationsLabel(automationsShown(state, frame).length), AUTOMATIONS_ACTIONS.toggle)
     if (thread.kind !== 'general') act('Archive', `${THREADS_ACTIONS.archive}${thread.key}`)
     rows.push(blank(w), doors.build(), { text: skin.chrome('─'.repeat(w)), hits: [] })
     if (thread.left > 0)
@@ -586,6 +596,15 @@ export function renderThread(
   const rows = paged(lay, height, width, 'page', state, skin)
   while (rows.length < height) rows.push(blank(width))
   return stack(rows.slice(0, height))
+}
+
+/** What the Automations tab is the automations of, as its head says: the thread's title, or the place's name. */
+export function automationsTitle(state: AppState, frame: Frame): string {
+  const facts = frame.threads
+  const { place, thread } = state.threads
+  if (facts === undefined || 'loading' in facts) return thread ?? place ?? ''
+  if (thread !== null) return facts.fold.byKey.get(thread)?.title ?? thread
+  return place === null ? '' : placeLabel(place, facts.area)
 }
 
 /** The Threads place's pane with no thread open: what to do, in a line. */

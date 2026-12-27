@@ -2,8 +2,8 @@
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ▖ ▄▄▄ │ THREADS  ?1 ●5                           ▕│                                                                                                             
 ▌  5  │──────────────────────────────────────────▕│  Release 0.6.0  topic  home #releases                                                                       
-▘ ▀▀▀ │ ▾ #RELEASES  3                  ‹    +   ▕│                                                                                                             
-▖ ▄▄▄ │                                          ▕│   Unpin   Mute   Link…   Rename…   Archive                                                                  
+▘ ▀▀▀ │ ▾ #RELEASES  3     ‹  Automations    +   ▕│                                                                                                             
+▖ ▄▄▄ │                                          ▕│   Unpin   Mute   Link…   Rename…   Automations   Archive                                                    
 ▌  #  │  ●? intake-webhooks                 1h   ▕│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ▘ ▀▀▀ │     task · from tade · 1 waiting on y…   ▕│ you    12:10  Cut 0.6.0 once the two agents land. Track it here.                                            
 ──────│                                          ▕│ you    12:14  Is the stripe bump in it?                                                                     

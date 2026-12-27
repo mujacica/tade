@@ -134,6 +134,8 @@ export interface ScheduleView {
   /** What was said to make it, verbatim. */
   said: string
   kind: 'agent' | 'ask' | 'watch'
+  /** Where its runs land in the threads (`Schedule.posts`); absent, where they always did. */
+  posts?: { place?: string; thread?: string }
   /** Size for future agents; null uses the route default, absent never makes agents. */
   size?: TaskSize | null
   /** The model on that route, before checking the selected credential. */
@@ -319,7 +321,11 @@ export interface AppState {
    * or a channel's key, or null for every place), and the thread open in the
    * main pane by its key, or null for none. Where this face is looking.
    */
-  threads: { place: string | null; thread: string | null }
+  /**
+   * The Threads place: the place open, the thread open, and whether the pane
+   * shows what is open's Automations (`a`) rather than its threads or lines.
+   */
+  threads: { place: string | null; thread: string | null; automations?: boolean }
   /**
    * The thread the lower pane's Threads tab shows (`THREAD_TAB`), by its key:
    * the one opened last — from the Threads place, `ctrl+j`, a new thread — or

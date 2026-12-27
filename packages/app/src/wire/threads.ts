@@ -23,9 +23,11 @@ import {
   type Waiting,
   waitingThreads,
 } from '@tade/core'
+import { automationName, everyOf } from '../commands.ts'
 import type { Frame, ThreadsFacts } from '../frame.ts'
 import { openedThread, projects, THREAD_TAB, threadTypedInto } from '../model.ts'
 import { type PromptPanel, promptPanel } from '../panels/small/state.ts'
+import { AUTOMATIONS_ACTIONS } from '../view/automations.ts'
 import { THREADS_ACTIONS } from '../view/threads.ts'
 import { type AgentWords, agentWordsThrough } from './agent-words.ts'
 import { type Actions, notify, type Prompts, type Subject, type Wiring, why } from './context.ts'
@@ -91,6 +93,33 @@ export interface ThreadsDeps {
    * there are none.
    */
   oldChats?(): Promise<readonly OldChatThread[]>
+  /**
+   * Make a schedule (`Schedules.set`), as the person: what `/every`, `/watch`
+   * and the Automations tab's buttons make, posting where they were said.
+   * Absent, they say they cannot. Answers with what it made, in words.
+   */
+  schedule?(req: AutomationRequest): Promise<string>
+}
+
+/** A schedule `/every` or `/watch` asks for: the part of `ScheduleRequest` they say. */
+export interface AutomationRequest {
+  name: string
+  project: string
+  said: string
+  by: 'you'
+  when?: { every: string; times?: string[]; on?: string[] }
+  ask?: string
+  watch?: string
+  found?: 'ask'
+  posts: { place?: string; thread?: string }
+}
+
+/**
+ * Where an automation made in a place or a thread posts (THREADS.md §3.7): in
+ * a thread, into that thread; in a place, a thread of its own each run there.
+ */
+export function postsHere(where: string): { place?: string; thread?: string } {
+  return placeKey(where) !== null ? { place: where, thread: 'new' } : { thread: where }
 }
 
 export class Threads implements Subject {
@@ -211,9 +240,13 @@ export class Threads implements Subject {
    */
   private schedules(): ScheduleHome[] {
     try {
-      return this.wire.opts.client
-        .schedules()
-        .map((one) => ({ id: one.id, project: one.project, name: one.name, does: one.does.kind }))
+      return this.wire.opts.client.schedules().map((one) => ({
+        id: one.id,
+        project: one.project,
+        name: one.name,
+        does: one.does.kind,
+        ...(one.posts ? { posts: one.posts } : {}),
+      }))
     } catch (err) {
       this.wire.note(
         new Error(
@@ -359,7 +392,12 @@ export class Threads implements Subject {
 
   private open(next: Partial<typeof this.wire.state.threads>): void {
     const state = this.wire.state
-    const threads = { ...state.threads, ...next }
+    // Choosing a place or a thread shows its threads or lines; only `a` shows its Automations.
+    const moved = next.place !== undefined || next.thread !== undefined
+    const { automations: _shown, ...kept } = state.threads
+    const merged = { ...(moved ? kept : state.threads), ...next }
+    const { automations, ...rest } = merged
+    const threads = automations === true ? { ...rest, automations } : rest
     // The lower pane's Threads tab is a view of the thread opened last (`openedThread`).
     this.wire.put({
       ...openedThread(state, threads.thread),
@@ -483,6 +521,26 @@ export class Threads implements Subject {
         if (!target?.startsWith('topic:')) return
         this.ask('thread-move', 'Move this thread to', '#CHANNEL', '', target)
       },
+      // `a`, and the chips: the open place's or thread's Automations, and back to its threads.
+      [AUTOMATIONS_ACTIONS.toggle]: () => {
+        const { threads } = this.wire.state
+        if (threads.place === null && threads.thread === null) {
+          notify(this.wire, 'Open a place or a thread first: its Automations are what posts there.')
+          this.wire.draw()
+          return
+        }
+        this.open({ automations: threads.automations !== true })
+      },
+      [AUTOMATIONS_ACTIONS.every]: (where) => {
+        const target = where || this.automationsWhere()
+        if (target === null) return
+        this.ask('automation-every', 'Every', 'WHEN AND WHAT', '', target)
+      },
+      [AUTOMATIONS_ACTIONS.watch]: (where) => {
+        const target = where || this.automationsWhere()
+        if (target === null) return
+        this.ask('automation-watch', 'Watch', 'WATCH', '', target)
+      },
       [THREADS_ACTIONS.followRule]: () => {
         const place = this.wire.state.threads.place
         if (!place?.startsWith('channel:')) return
@@ -520,6 +578,19 @@ export class Threads implements Subject {
       },
       '/channel': (rest) =>
         rest.trim() === '' ? press(THREADS_ACTIONS.newChannel) : answer('channel-new', rest),
+      // The Automations tab's buttons, with the words already said: the one schedule either way.
+      '/every': (rest) => {
+        const where = this.automationsWhere()
+        if (where === null) return
+        if (rest.trim() === '') return buttons[AUTOMATIONS_ACTIONS.every]?.(where)
+        return answer('automation-every', rest, where)
+      },
+      '/watch': (rest) => {
+        const where = this.automationsWhere()
+        if (where === null) return
+        if (rest.trim() === '') return buttons[AUTOMATIONS_ACTIONS.watch]?.(where)
+        return answer('automation-watch', rest, where)
+      },
       '/link': (rest) => {
         const target = threadTypedInto(this.wire.state)
         if (target === null) return
@@ -582,6 +653,37 @@ export class Threads implements Subject {
           this.wire.draw()
         }),
     }
+  }
+
+  /** What an automation made now posts into: the thread open, else the place open. */
+  private automationsWhere(): string | null {
+    const { place, thread } = this.wire.state.threads
+    return threadTypedInto(this.wire.state) ?? thread ?? place
+  }
+
+  /**
+   * The project an automation posting into `where` works in: a thread's, a
+   * section's, else the project in front, else the first open — a schedule's
+   * agents need a repository, even one posting into a channel (§3.7).
+   */
+  private automationProject(where: string): string {
+    const thread = this.kept?.shown.fold.byKey.get(where)
+    const place = placeKey(where)
+    const project =
+      thread?.project ??
+      (place !== null ? projectOfPlace(place) : null) ??
+      this.wire.state.project ??
+      projects(this.wire.state)[0] ??
+      null
+    if (project === null) throw new Error('No project for it to work in: open one first.')
+    return project
+  }
+
+  /** Make the schedule `/every` or `/watch` asked for, and say what was made. */
+  private async automate(req: Omit<AutomationRequest, 'by'>): Promise<void> {
+    if (this.deps.schedule === undefined) throw new Error('This window makes no schedules.')
+    const made = await this.deps.schedule({ ...req, by: 'you' })
+    notify(this.wire, made)
   }
 
   /** A place as somebody typed it: a channel by id or name, `project:…`, or a project's name. */
@@ -660,6 +762,42 @@ export class Threads implements Subject {
         if (into === null) throw new Error('Move it where? #releases, or a project.')
         const from = this.kept?.shown.fold.byKey.get(panel.target)?.home ?? null
         await this.tell('thread_moved', { thread: panel.target, from, into })
+        done()
+      },
+      // `/every fri 16:00 what to do`, and Every…: Tade asked that each time, posting here.
+      'automation-every': async (panel, text) => {
+        if (!panel.target) return
+        const every = everyOf(text)
+        if (every === null)
+          throw new Error(
+            'Say when, then what: /every fri 16:00 summarise merged PRs · /every 2h check the build · /every weekday 09:00 …',
+          )
+        await this.automate({
+          name: automationName(every.what),
+          project: this.automationProject(panel.target),
+          said: text.trim(),
+          when: every.when,
+          ask: every.what,
+          posts: postsHere(panel.target),
+        })
+        done()
+      },
+      // `/watch sentry.new-errors`, and Watch…: a watch turned on, telling here what it finds.
+      'automation-watch': async (panel, text) => {
+        if (!panel.target) return
+        const watch = text.trim().split(/\s+/)[0] ?? ''
+        if (!/^[a-z0-9-]+\.[a-z0-9-]+$/.test(watch))
+          throw new Error('Say which watch: /watch sentry.new-errors · /watch review.checks-failed')
+        const thread = this.kept?.shown.fold.byKey.get(panel.target)
+        const here = thread?.title ?? panel.target.slice(panel.target.indexOf(':') + 1)
+        await this.automate({
+          name: `${watch} in ${here}`,
+          project: this.automationProject(panel.target),
+          said: text.trim(),
+          watch,
+          found: 'ask',
+          posts: postsHere(panel.target),
+        })
         done()
       },
       'thread-link': async (panel, text) => {

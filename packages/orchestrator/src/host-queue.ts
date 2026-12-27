@@ -35,6 +35,7 @@ export function scheduleMethods(queue: () => Queue): Record<string, Handler> {
       if (p.input !== undefined && (typeof p.input !== 'object' || p.input === null)) {
         throw new Error('input is what the watch is turned on with: an object')
       }
+      const posts = postsOf(p.posts)
       return queue().schedule({
         name: text(p.name),
         project: text(p.project),
@@ -50,6 +51,7 @@ export function scheduleMethods(queue: () => Queue): Record<string, Handler> {
         ...(p.size ? { size: taskSizeOf(p.size) } : {}),
         ...(p.done ? { done: doneRuleOf(p.done) } : {}),
         ...(missed ? { missed } : {}),
+        ...(posts ? { posts } : {}),
       })
     },
     // Carried out in the window, through the queue's own doors (`proposals.ts`).
@@ -64,6 +66,31 @@ export function scheduleMethods(queue: () => Queue): Record<string, Handler> {
         ...(typeof p.said === 'string' ? { said: p.said } : {}),
       }),
   }
+}
+
+/**
+ * Where a schedule posts, as asked: a place and a thread, each a string where
+ * given, or null where it says nothing. What each must be is the window's to
+ * check (`SchedulePosts`), against the places there are.
+ */
+export function postsOf(value: unknown): { place?: string; thread?: string } | null {
+  if (value === undefined || value === null) return null
+  if (typeof value !== 'object' || Array.isArray(value))
+    throw new Error('posts is where its runs land: { place, thread }')
+  const { place, thread, ...rest } = value as Record<string, unknown>
+  const extra = Object.keys(rest)
+  if (extra.length > 0) throw new Error(`posts takes place and thread, not ${extra.join(', ')}`)
+  for (const [name, one] of [
+    ['place', place],
+    ['thread', thread],
+  ] as const) {
+    if (one !== undefined && typeof one !== 'string') throw new Error(`posts.${name} is a string`)
+  }
+  const out = {
+    ...(typeof place === 'string' && place.trim() ? { place: place.trim() } : {}),
+    ...(typeof thread === 'string' && thread.trim() ? { thread: thread.trim() } : {}),
+  }
+  return Object.keys(out).length > 0 ? out : null
 }
 
 /** A rule for finishing, as asked: one there is, or the reason it is not. */

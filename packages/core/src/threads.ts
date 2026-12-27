@@ -4,12 +4,14 @@ import {
   globMatches,
   type PlaceKey,
   type Places,
+  placeKey,
   projectOfPlace,
   sectionOf,
   TADE_HERE_PLACE,
   type ThreadTold,
   toldOf,
 } from './places.ts'
+import type { SchedulePosts } from './schedule.ts'
 import type { Waiting } from './waiting.ts'
 
 // Threads: one conversation about one subject, with one home, linked — never
@@ -119,6 +121,115 @@ export interface ScheduleHome {
   name?: string
   /** What a run does (`Schedule.does.kind`): a run that asks the orchestrator lands in the project's default thread. */
   does?: string
+  /** Where its runs and findings land (`Schedule.posts`); omitted, where they always did. */
+  posts?: SchedulePosts | undefined
+}
+
+/** A run's own thread, `run:<schedule>:<when it came due>`, to the second: one per run. */
+export const runThread = (schedule: string, due: number): ThreadKey =>
+  `run:${schedule}:${new Date(due).toISOString().slice(0, 19)}Z`
+
+/** Where a schedule's run or finding lands, as the runner writes it on the line itself. */
+export interface Landing {
+  thread: ThreadKey
+  /** Its home, read where the thread's key cannot say one: a run's or a finding's. */
+  home: PlaceKey
+}
+
+const saysWhere = (posts: SchedulePosts | undefined): posts is SchedulePosts =>
+  posts !== undefined && (posts.place !== undefined || posts.thread !== undefined)
+
+/**
+ * Where one run of a schedule lands (THREADS.md §3.7), or null where it says
+ * nothing and lands where it always did (`threadOf`). `thread: 'new'` is a
+ * thread of its own each run; a thread's key is that thread every run; a place
+ * alone is a section's default thread, or — a channel having none — the
+ * schedule's own thread there, `run:<schedule>`. Written on the run's line by
+ * the runner, so changing `posts` later never moves a run that already ran.
+ */
+export function runLanding(
+  schedule: Pick<ScheduleHome, 'id' | 'project' | 'posts'>,
+  due: number,
+): Landing | null {
+  const posts = schedule.posts
+  if (!saysWhere(posts)) return null
+  const place = posts.place ? placeKey(posts.place) : null
+  const home = place ?? homeOfProject(schedule.project)
+  if (posts.thread === 'new') return { thread: runThread(schedule.id, due), home }
+  if (posts.thread && threadKind(posts.thread) !== null)
+    return { thread: posts.thread as ThreadKey, home }
+  const project = place === null ? schedule.project : projectOfPlace(place)
+  return { thread: project ? generalThread(project) : `run:${schedule.id}`, home }
+}
+
+/**
+ * Where something a schedule's watch found lands, or null where it says
+ * nothing: its own finding thread, homed in the place the schedule names — or,
+ * where it names a thread, that thread ("tell me here when its checks fail").
+ * A finding is already a thread of its own, so `thread: 'new'` asks nothing more.
+ */
+export function findingLanding(
+  schedule: Pick<ScheduleHome, 'id' | 'project' | 'posts'>,
+  key: string,
+): Landing | null {
+  const posts = schedule.posts
+  if (!saysWhere(posts)) return null
+  const home = (posts.place ? placeKey(posts.place) : null) ?? homeOfProject(schedule.project)
+  if (posts.thread && posts.thread !== 'new' && threadKind(posts.thread) !== null)
+    return { thread: posts.thread as ThreadKey, home }
+  return { thread: findingThread(schedule.id, key), home }
+}
+
+/**
+ * A run's thread's title: what the runner wrote on its line, else its
+ * schedule's name — with the day it came due where each run has a thread of its
+ * own, so a channel's list of them can be told apart.
+ */
+function runTitle(
+  thread: ThreadKey,
+  detail: Record<string, unknown>,
+  schedules: ReadonlyMap<string, ScheduleHome>,
+): string | undefined {
+  const name = text(detail.title) || schedules.get(text(detail.schedule))?.name || ''
+  if (name === '') return undefined
+  const perRun = threadName(thread).includes(':')
+  const day = text(detail.due).slice(0, 10)
+  return perRun && day ? `${name} · ${day}` : name
+}
+
+/** The landing a line carries (`runLanding`, `findingLanding`), or null where it carries none. */
+function landingOf(detail: Record<string, unknown>): Landing | null {
+  const thread = text(detail.thread)
+  const home = placeKey(detail.home)
+  if (threadKind(thread) === null || home === null) return null
+  return { thread: thread as ThreadKey, home }
+}
+
+/**
+ * The schedules a section, a channel or a thread shows under Automations
+ * (THREADS.md §3.7): a section's every schedule of its project and those
+ * posting into it; a channel's those whose `posts.place` it is; a thread's
+ * those posting into it, and the schedule a run or a finding thread came from.
+ */
+export function automationsIn<T extends Pick<ScheduleHome, 'id' | 'project' | 'posts'>>(
+  where: string,
+  schedules: readonly T[],
+): T[] {
+  const place = placeKey(where)
+  if (place !== null) {
+    const project = projectOfPlace(place)
+    return schedules.filter(
+      (one) => one.posts?.place === place || (project !== null && one.project === project),
+    )
+  }
+  const kind = threadKind(where)
+  if (kind === null) return []
+  const from = kind === 'run' || kind === 'finding' ? threadName(where).split(':')[0] : null
+  return schedules.filter((one) => {
+    if (one.id === from || one.posts?.thread === where) return true
+    // A place and no thread lands in that place's default thread, or its own there.
+    return one.posts?.thread === undefined && runLanding(one, 0)?.thread === where
+  })
 }
 
 /**
@@ -253,6 +364,18 @@ export function threadOf(
     ...(title ? { title } : {}),
   })
   const onTask = (): Routed | null => (event.task ? routed(threadOfTask(event.task, memory)) : null)
+  // A run's or a finding's thread is homed where the line says: its key names only the schedule.
+  const landedAt = (thread: ThreadKey, landed: Landing | null, title?: string): Routed => {
+    const own = homeOfKey(thread, places, schedules, memory)
+    const kind = threadKind(thread)
+    const home = landed !== null && (kind === 'run' || kind === 'finding') ? landed.home : own.home
+    return {
+      thread,
+      home,
+      project: own.project ?? projectOfPlace(home),
+      ...(title ? { title } : {}),
+    }
+  }
   switch (event.type) {
     case 'task_created': {
       if (!event.task) return null
@@ -298,12 +421,33 @@ export function threadOf(
       const schedule = text(detail.schedule)
       const key = text(detail.key)
       if (!schedule || !key) return null
-      const thread = findingThread(schedule, key)
+      // Where its schedule said, as the runner wrote it on the line; else its own thread.
+      const landed = landingOf(detail)
+      const thread = landed?.thread ?? findingThread(schedule, key)
       // The work it proposed is the finding's: its task's lines are this thread's.
       if (event.task && detail.proposed === true) memory.taskHome.set(event.task, thread)
-      return routed(thread, text(detail.title))
+      // A finding's own thread is named for it; a thread it was told into keeps its name.
+      return landedAt(
+        thread,
+        landed,
+        threadKind(thread) === 'finding' ? text(detail.title) : undefined,
+      )
     }
     case 'schedule_fired': {
+      // A run whose schedule says where it posts lands there, and the work it
+      // made talks there too: one conversation, as a topic's task is.
+      const landed = landingOf(detail)
+      if (landed !== null && detail.ran === true) {
+        // Never a project's default thread, though: an agent's whole conversation is not general.
+        if (event.task && threadKind(landed.thread) !== 'general')
+          memory.taskHome.set(event.task, landed.thread)
+        // Only a run's own thread is named for its schedule: never a default thread or a topic.
+        const title =
+          threadKind(landed.thread) === 'run'
+            ? runTitle(landed.thread, detail, schedules)
+            : undefined
+        return landedAt(landed.thread, landed, title)
+      }
       // A run that made work is its task's; one that asked Tade is its project's
       // default thread's; a watch's look, and a run that did nothing, say nothing.
       if (event.task) return onTask()

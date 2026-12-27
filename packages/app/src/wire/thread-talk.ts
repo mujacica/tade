@@ -378,6 +378,11 @@ export class ThreadTalk {
     }
   }
 
+  /** A place as somebody named it — `#releases`, `channel:…`, an open project — as its key, or why not. */
+  async place(named: string): Promise<PlaceKey> {
+    return this.placeOf(named, await this.deps.threads.ready())
+  }
+
   /** A thread's key as given, or why it is none. */
   private threadOf(key: string | undefined): ThreadKey {
     const thread = (key ?? '').trim()

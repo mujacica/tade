@@ -200,7 +200,13 @@ import {
 import { finishedAlready } from './done-once.ts'
 import { chooseDriver, troubleSaid } from './driver-choice.ts'
 import { EventLog, type EventStore } from './events.ts'
-import { type FoundWork, fireAgentSchedule, makeFoundWork } from './found.ts'
+import {
+  type FoundWork,
+  fireAgentSchedule,
+  foundLanded,
+  makeFoundWork,
+  runLanded,
+} from './found.ts'
 import { FRESH_READ_MS, freshWords, withinMs } from './fresh.ts'
 import {
   accountKey,
@@ -2510,6 +2516,8 @@ export class Workbench {
           due: new Date(due.due).toISOString(),
           missed: due.missed,
           ran: due.run,
+          // Where it said it posts: an ask's run lands there (`runLanding`).
+          ...(due.run && does.kind === 'ask' ? runLanded(schedule, due.due) : {}),
         },
       })
       return { task: null }
@@ -2583,6 +2591,8 @@ export class Workbench {
       key: finding.key,
       title: finding.title,
       ...(watch ? { watch } : {}),
+      // Where its schedule said what it finds lands (`findingLanding`).
+      ...foundLanded(schedule, finding.key),
     }
     // Work from outside this machine goes through the rule that reads the
     // owner's grant, and only what that rule settled is written down as found:

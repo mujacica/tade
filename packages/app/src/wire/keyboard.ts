@@ -68,6 +68,7 @@ import type { Offered } from '../pending.ts'
 import { hovered, type Reach, scrollable } from '../scroll.ts'
 import type { Skin } from '../skin.ts'
 import { terminalSplitShown } from '../split.ts'
+import { AUTOMATIONS_ACTIONS } from '../view/automations.ts'
 import { boxWidth, cardWidth, DECISIONS_ACTIONS, wordsFor } from '../view/decisions.ts'
 import { besideFirst } from '../view/split.ts'
 import { THREADS_ACTIONS, threadsStep } from '../view/threads.ts'
@@ -545,6 +546,7 @@ export class Keyboard implements Subject {
     else if (what === 'new') this.deps.run(THREADS_ACTIONS.newThread)
     else if (what === 'pin') this.deps.run(THREADS_ACTIONS.pin)
     else if (what === 'mute') this.deps.run(THREADS_ACTIONS.mute)
+    else if (what === 'automations') this.deps.run(AUTOMATIONS_ACTIONS.toggle)
     else {
       const outcome = keyOutcome({ kind: 'orchestrator' }, state, this.wire.now())
       if (outcome?.state) this.wire.put(outcome.state)
