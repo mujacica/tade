@@ -6,6 +6,7 @@ import {
   makeLinkClient,
   serverConformance,
   startSizesFor,
+  TOOL_CALLED,
   VITALS_SAID,
 } from '../src/conformance.ts'
 import { sessionProof } from '../src/frames.ts'
@@ -45,6 +46,14 @@ serverConformance('scripted', async () => {
     },
     thinking: async () => {
       server.backend.thinking = true
+    },
+    // Scripted holds no orchestrator to clean a call from: its line, as a real one makes it.
+    toolCalled: async () => {
+      server.backend.toolCalled('u_1', {
+        tool: TOOL_CALLED.tool,
+        brief: `"deploy --token [key] ${'refunds '.repeat(30)}`.slice(0, 159) + '…',
+        outcome: 'failed',
+      })
     },
     pushTokens: async (device) => [...(server.backend.pushTokens.get(device)?.values() ?? [])],
     // A document waiting on the person, long enough to be read in pieces, and an agent's vitals on a glance.

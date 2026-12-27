@@ -1221,6 +1221,15 @@ export const EventType = z.enum([
    */
   'orchestrator_turn',
   /**
+   * A user's orchestrator reached for a tool and it settled, in
+   * `conversation`: `tool`, `named` (what whoever lent it calls it), `brief`
+   * (the arguments that say which call, credentials out, paths shortened, cut
+   * to a row) and `outcome`. Carried on that conversation's stream
+   * (`@tade/protocol`'s `TOOL_TYPE`) so a device folds it to one row. **Never
+   * what it answered.**
+   */
+  'orchestrator_tool',
+  /**
    * Tade Server: a conversation on a platform (`integration`, `place`,
    * `thread`: a Slack thread) is a task's from now on, because the task was
    * made in a turn that conversation began. What is said there after reaches
@@ -1637,6 +1646,8 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   thread_message: 'routine',
   // Routine: a device draws it as a spinner, and two a turn are no news.
   orchestrator_turn: 'routine',
+  // Routine: one folded row on a device, a few a turn.
+  orchestrator_tool: 'routine',
   // Routine, every one: told by the person about where threads live, read back by the fold.
   place_made: 'routine',
   place_renamed: 'routine',

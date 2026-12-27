@@ -11,6 +11,7 @@ import {
   GLANCED_USD,
   serverConformance,
   startSizesFor,
+  TOOL_CALLED,
   VITALS_SAID,
 } from '@tade/protocol/conformance'
 import { sessionProof } from '@tade/protocol/frames'
@@ -253,6 +254,15 @@ serverConformance('Tade Server', async () => {
       server.conversations.onSaid((event) => {
         if (event.detail.conversation === 'orchestrator:u_1') held.moved(true)
       })
+    },
+    // The person's Tade, saying a tool its orchestrator reached for, as `server-tade.ts` does.
+    toolCalled: async () => {
+      await server.conversations.tool(
+        'u_1',
+        { tool: TOOL_CALLED.tool, input: TOOL_CALLED.input, state: 'failed' },
+        [TOOL_CALLED.key],
+        { work: null, tade: home, home: null },
+      )
     },
     // The person's Tade, reading where its projects stand: one piece queued in pay.
     standing: async () => {

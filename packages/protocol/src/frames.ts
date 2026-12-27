@@ -215,6 +215,41 @@ export function turnOf(item: Pick<Item, 'type' | 'detail'>): { busy: boolean } |
 }
 
 /**
+ * The line a person's orchestrator conversation carries for each tool its
+ * orchestrator reached for, once it settled: what the window's transcript and
+ * the away page draw as one folded row. Its detail is the conversation, the
+ * tool's name (`tool`), what whoever lent it calls it (`named`, absent for one
+ * of Tade's own), the arguments that tell you which call it was (`brief`,
+ * credentials out, paths shortened, at most `TOOL_BRIEF_MOST` characters;
+ * null where it was handed none) and how it went (`outcome`). **No message,
+ * and never what it answered**: an older device reads it as one more line
+ * with no message, which breaks nothing.
+ */
+export const TOOL_TYPE = 'orchestrator_tool'
+
+/** The most characters of a tool line's `brief`: one row's worth, ending `…` where it was cut. */
+export const TOOL_BRIEF_MOST = 160
+
+/** How a tool call went: `unknown` where its record does not say, never drawn as ok. */
+export type ToolOutcome = 'ok' | 'failed' | 'unknown'
+
+/** What a stream's tool line says: null for any other line, or one that does not read. */
+export function toolOf(
+  item: Pick<Item, 'type' | 'detail'>,
+): { tool: string; named: string | null; brief: string | null; outcome: ToolOutcome } | null {
+  if (item.type !== TOOL_TYPE) return null
+  const { tool, named, brief, outcome } = item.detail
+  if (typeof tool !== 'string' || tool === '') return null
+  if (outcome !== 'ok' && outcome !== 'failed' && outcome !== 'unknown') return null
+  return {
+    tool,
+    named: typeof named === 'string' ? named : null,
+    brief: typeof brief === 'string' ? brief : null,
+    outcome,
+  }
+}
+
+/**
  * What a side can do, declared rather than sniffed (R3), and a sentence for
  * each it cannot.
  */

@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { Heart, Said } from '@tade/app/heart'
 import { hereOf } from '@tade/app/wire/here'
@@ -570,7 +571,29 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     // not do, said back into the conversation the person spoke in — each as
     // whose it is, as local Tade's line draws them: the orchestrator's reply is
     // its own, a notice or a problem is the server's.
+    // The tools it reached for, settled, said on the conversation before
+    // whatever it says next (`Conversations.tool`), each once by its id and in
+    // the transcript's order — a call that settles above one still running is
+    // found on the next line said, which `saidSince` alone would pass over. A
+    // call read back out of the record was the record's, and is not said again.
+    const toolsSeen = new Set<string>()
+    const toolsSaid = () => {
+      for (const entry of heldHeart?.state.transcript.entries ?? []) {
+        if (entry.kind !== 'tool' || entry.state === 'running' || toolsSeen.has(entry.id)) continue
+        toolsSeen.add(entry.id)
+        if (entry.read === true || entry.yours === true) continue
+        void server.conversations
+          .tool(user, entry, server.knownKeys(), { work: null, tade: home, home: homedir() })
+          .catch((cause: unknown) =>
+            trouble(
+              `a tool your orchestrator reached for was not written down: ${cause instanceof Error ? cause.message : String(cause)}`,
+            ),
+          )
+      }
+    }
+    let heldHeart: Heart | null = null
     const said = (line: Said) => {
+      toolsSaid()
       if (line.kind === 'tool' || line.kind === 'you') return
       if (line.kind === 'said' && line.by !== 'orchestrator') return
       const author = line.kind === 'said' ? `orchestrator:${user}` : 'system'
@@ -712,6 +735,10 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
       said,
     )
     closings.unshift({ name: 'the heart', close: () => heart.stop() })
+    heldHeart = heart
+    // What was there as it started was the record's: never said again.
+    for (const entry of heart.state.transcript.entries)
+      if (entry.kind === 'tool') toolsSeen.add(entry.id)
     heartTell = (text) => heart.orchestrator.tell(text)
     // Words that come while the orchestrator is still starting wait for it, in
     // order, rather than being answered "still starting": on a server nobody is

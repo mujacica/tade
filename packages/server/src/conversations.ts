@@ -4,7 +4,14 @@ import { dirname, join } from 'node:path'
 import type { EventInput } from '@tade/core/event-input'
 import type { TadeEvent } from '@tade/core/events'
 import { taskDir } from '@tade/core/home'
-import type { ConversationId, Message } from '@tade/protocol/frames'
+import {
+  type ConversationId,
+  type Message,
+  TOOL_BRIEF_MOST,
+  TOOL_TYPE,
+} from '@tade/protocol/frames'
+import type { Places } from '@tade/web/command'
+import { toolLineOf } from '@tade/web/conversation'
 import { userDir } from './home.ts'
 
 // Every conversation on a server (design §8.5), kept so the desk and local Tade
@@ -273,6 +280,31 @@ export class Conversations {
       for: by.for,
       task: parts.kind === 'agent' ? parts.task : null,
       detail: { conversation, surface: by.surface, author: by.author, n: line.n },
+    })
+  }
+
+  /**
+   * A tool the user's orchestrator reached for, settled, said on their
+   * conversation (`TOOL_TYPE`): its name, the arguments that say which call
+   * cleaned and cut to a row (`toolLineOf`), and how it went — never what it
+   * answered, so the line is the journal's alone and has no file. Null for one
+   * still running, or one whose name cleaning left empty.
+   */
+  async tool(
+    user: string,
+    call: { tool: string; named?: string; input?: unknown; state: string },
+    known: readonly string[],
+    places: Places,
+  ): Promise<TadeEvent | null> {
+    const line = toolLineOf(call, known, places, TOOL_BRIEF_MOST)
+    if (line === null) return null
+    const conversation = `orchestrator:${user}`
+    return this.append({
+      type: TOOL_TYPE,
+      actor: conversation,
+      for: user,
+      task: null,
+      detail: { conversation, ...line },
     })
   }
 

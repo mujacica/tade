@@ -13,6 +13,7 @@ import {
   type Item,
   type Outcome,
   type StreamOf,
+  TOOL_TYPE,
   TURN_TYPE,
 } from './frames.ts'
 import type { Glance } from './glance.ts'
@@ -343,6 +344,24 @@ export class ScriptedBackend implements LinkBackend {
     return { seq: said.seq, again: false }
   }
 
+  /**
+   * A tool a user's orchestrator reached for, settled, as the line its
+   * conversation carries (`TOOL_TYPE`): already cleaned and cut, since a
+   * scripted server holds no orchestrator to clean one from.
+   */
+  toolCalled(
+    user: string,
+    line: { tool: string; brief: string | null; outcome: 'ok' | 'failed' | 'unknown' },
+  ): Item {
+    const conversation = `orchestrator:${user}`
+    return this.write({
+      type: TOOL_TYPE,
+      actor: conversation,
+      for: user,
+      detail: { conversation, ...line },
+    })
+  }
+
   /** A turn of a user's orchestrator beginning or ending, as the line its conversation carries. */
   private turn(user: string, conversation: ConversationId, busy: boolean): Item {
     return this.write({
@@ -658,7 +677,8 @@ function matches(stream: StreamOf, asker: Asker, item: Item): boolean {
     case 'conversation':
       return (
         item.message?.conversation === stream.conversation ||
-        (item.type === TURN_TYPE && item.detail.conversation === stream.conversation)
+        ((item.type === TURN_TYPE || item.type === TOOL_TYPE) &&
+          item.detail.conversation === stream.conversation)
       )
     case 'conversations':
       return item.message !== undefined

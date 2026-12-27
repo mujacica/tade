@@ -27,6 +27,9 @@ import {
   PROTOCOL,
   ServerFrame,
   sessionProof,
+  TOOL_BRIEF_MOST,
+  TOOL_TYPE,
+  toolOf,
   turnOf,
 } from './frames.ts'
 import { makeDeviceKey, signWith } from './keys.ts'
@@ -140,6 +143,13 @@ export interface ServerUnderTest {
    */
   thinking?(): Promise<void>
   /**
+   * The person's orchestrator reached for a tool and it settled (`TOOL_CALLED`):
+   * handed a key and a long argument, it failed, answering words that stay
+   * home. Absent on a server whose conversation streams carry no tool lines
+   * (`TOOL_TYPE`).
+   */
+  toolCalled?(): Promise<void>
+  /**
    * A project of the person's that the server says stands somewhere: its
    * name, once something of it is queued or kept on a clock. Absent on a
    * server that says nothing of where a project stands, which must then
@@ -237,6 +247,20 @@ export const GLANCED_UNREAD = 'codex'
 
 /** What a server under test billed today, exactly (`glancing`). */
 export const GLANCED_USD = 1.25
+
+/**
+ * The tool a server under test's orchestrator reaches for (`toolCalled`): a
+ * command carrying a key and far more than a row of arguments, which failed
+ * answering `answer`. Its line names the tool, says it failed, and carries
+ * neither the key nor the answer nor more than `TOOL_BRIEF_MOST` of the rest.
+ */
+const TOOL_KEY = 'sk-tadeconformance0123456789abcdef'
+export const TOOL_CALLED = {
+  tool: 'run_command',
+  key: TOOL_KEY,
+  input: { command: `deploy --token ${TOOL_KEY} ${'refunds '.repeat(200)}` },
+  answer: 'the whole answer stays on the machine',
+} as const
 
 /** A device as the scripted client holds it. */
 interface Held {
@@ -1032,6 +1056,31 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       // Over: the same press again stops nothing, and says so.
       raw.send({ t: 'interrupt', id: 'i5', conversation, turn: began.at.seq })
       expect((await raw.next('refused', (frame) => frame.id === 'i5')).why).toBeTruthy()
+    })
+
+    it('says each tool the orchestrator reached for on its conversation, never a key or its answer', async () => {
+      if (!server.toolCalled) return
+      const device = await linkDevice(server)
+      const { raw, welcome } = await socket(await sessionOf(server, device))
+      const conversation = `orchestrator:${welcome.user}`
+      raw.send({ t: 'sub', id: 's1', stream: `conversation/${conversation}`, from: null })
+      await backlog(raw, 's1')
+      await server.toolCalled()
+      const heard = await raw.next(
+        'ev',
+        (frame) => frame.sub === 's1' && frame.item.type === TOOL_TYPE,
+      )
+      const line = toolOf(heard.item)
+      expect(line).toMatchObject({ tool: TOOL_CALLED.tool, outcome: 'failed' })
+      expect(heard.item.detail.conversation).toBe(conversation)
+      expect(heard.item.message).toBeUndefined()
+      const brief = line?.brief ?? ''
+      expect(brief).toMatch(/^"?deploy --token/)
+      expect([...brief].length).toBeLessThanOrEqual(TOOL_BRIEF_MOST)
+      expect(brief.endsWith('…')).toBe(true)
+      const said = JSON.stringify(heard.item)
+      expect(said).not.toContain(TOOL_CALLED.key)
+      expect(said).not.toContain(TOOL_CALLED.answer)
     })
 
     it('says where a project of yours stands, and refuses one it has not', async () => {

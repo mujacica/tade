@@ -9,6 +9,7 @@ import {
   inputText,
   NOWHERE,
   TURNS,
+  toolLineOf,
   turnsOf,
 } from '../src/conversation.ts'
 import { AgentOutSchema, ChatRowSchema } from '../src/protocol.ts'
@@ -350,5 +351,41 @@ describe('the line that names a call', () => {
       ask: null,
     })
     expect(row.call?.brief).toBe(made.brief)
+  })
+})
+
+describe('toolLineOf: a settled call as tade/1 says it', () => {
+  const places = { work: null, tade: '/Users/ana/.tade', home: '/Users/ana' }
+
+  it('names the call, says how it went, and never what it answered', () => {
+    expect(
+      toolLineOf(
+        { tool: 'read', input: { path: '/Users/ana/.tade/NAMES.md' }, state: 'ok' },
+        [],
+        places,
+        160,
+      ),
+    ).toEqual({ tool: 'read', brief: '~/.tade/NAMES.md', outcome: 'ok' })
+    expect(
+      toolLineOf({ tool: 'status', named: 'Tade · Status', state: 'unknown' }, [], places, 160),
+    ).toEqual({ tool: 'status', named: 'Tade · Status', brief: null, outcome: 'unknown' })
+  })
+
+  it('says nothing of a call still running', () => {
+    expect(toolLineOf({ tool: 'read', input: {}, state: 'running' }, [], places, 160)).toBeNull()
+  })
+
+  it('takes keys out, and cuts a long brief to a row ending in …', () => {
+    const key = 'sk-abcdefghijklmnop0123456789'
+    const line = toolLineOf(
+      { tool: 'bash', input: { command: `curl -H ${key} ${'x '.repeat(5_000)}` }, state: 'failed' },
+      [key],
+      places,
+      40,
+    )
+    expect(line?.outcome).toBe('failed')
+    expect(line?.brief).not.toContain(key)
+    expect([...(line?.brief ?? '')]).toHaveLength(40)
+    expect(line?.brief?.endsWith('…')).toBe(true)
   })
 })

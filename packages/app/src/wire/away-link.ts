@@ -10,6 +10,7 @@ import {
   MAX_FRAME,
   type Outcome,
   type StreamOf,
+  TOOL_TYPE,
   TURN_TYPE,
   turnOf,
 } from '@tade/protocol/frames'
@@ -36,6 +37,7 @@ import {
   isRelayed,
   type LinkAt,
   type LinkCarried,
+  type Places,
   pairKeyOf,
   peerOf,
   type Snapshot,
@@ -238,6 +240,21 @@ export class AwayBackend implements LinkBackend {
       for: LAPTOP_USER,
       surface: 'local',
     })
+  }
+
+  /**
+   * A tool the orchestrator reached for, settled, said on the person's
+   * conversation as a server says it (`Conversations.tool`): its name, the
+   * arguments that say which call, cleaned and cut to a row, and how it went —
+   * never what it answered.
+   */
+  async tool(
+    call: { tool: string; named?: string; input?: unknown; state: string },
+    known: readonly string[],
+    places: Places,
+  ): Promise<TadeEvent | null> {
+    if (this.conversations === null) throw new Error('nothing here writes the journal')
+    return this.conversations.tool(LAPTOP_USER, call, known, places)
   }
 
   epoch(): string {
@@ -604,8 +621,9 @@ export function laptopReading(
       if (stream.kind === 'conversations')
         return { where: { types: ['said', 'said_back'] }, keep: ours }
       // And on the conversation itself, its turns as they begin and end
-      // (`TURN_TYPE`), which carry no message, as a server's stream does.
-      return { where: { types: ['said', 'said_back', TURN_TYPE] }, keep: ours }
+      // (`TURN_TYPE`) and the tools it reached for (`TOOL_TYPE`), which carry
+      // no message, as a server's stream does.
+      return { where: { types: ['said', 'said_back', TURN_TYPE, TOOL_TYPE] }, keep: ours }
     }
   }
 }

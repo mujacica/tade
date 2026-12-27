@@ -248,6 +248,8 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
     'a message on a server task’s thread, whose words are in that task’s own file and travel by tade/1',
   orchestrator_turn:
     'a server orchestrator’s turn beginning or ending, which its conversation’s stream carries by tade/1',
+  orchestrator_tool:
+    'a tool an orchestrator reached for, which its conversation’s stream carries by tade/1',
   conversation_attached:
     'a Slack thread made a server task’s, which only that server posts to and reads back',
   surface_posted: 'a receipt for what a server said on Slack, read back only by that server',

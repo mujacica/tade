@@ -100,6 +100,7 @@ import type { PanelInputs } from '../panels.ts'
 import { scheduleViews } from '../queue.ts'
 import type { PlaceOffer, ServerSource } from '../servers.ts'
 import { apiKeyRows } from '../spend.ts'
+import type { Entry } from '../transcript.ts'
 import { shortModel } from '../view/text.ts'
 import { AwayLink, LAPTOP_USER, type LinkAsking } from './away-link.ts'
 import { commitReads } from './commit-reads.ts'
@@ -168,6 +169,9 @@ import { workFor } from './web-work.ts'
  * read (`earlierHalf`): enough for a page of them, and then the page asks again.
  */
 const EARLIER_ROUNDS = 4
+
+/** How many tool ids `tade/1` remembers having said before it forgets those the transcript let go. */
+const TOOLS_SEEN_MOST = 1_024
 
 export type { AwayDeps }
 
@@ -275,6 +279,11 @@ export class Away implements Subject {
    * (`repliesSaid`), by the transcript's own entries — or there before it opened.
    */
   private repliesSeen = new WeakSet<object>()
+  /**
+   * The orchestrator's tool calls already said over `tade/1`, by their ids: an
+   * entry is made again as it is opened or settles, so it is not the key.
+   */
+  private toolsSeen = new Set<string>()
   /**
    * When the machine came up, or null where it could not be read.
    *
@@ -711,6 +720,11 @@ export class Away implements Subject {
     this.link = await this.openLink()
     // What was said before it opened is the record's, never said back again.
     this.repliesSeen = new WeakSet(this.wire.state.transcript.entries)
+    this.toolsSeen = new Set(
+      this.wire.state.transcript.entries.flatMap((entry) =>
+        entry.kind === 'tool' ? [entry.id] : [],
+      ),
+    )
     // Where the turn stands now: one the journal left open is ended in words.
     this.turnLine(null)
     const server = this.build(surface, {})
@@ -1551,26 +1565,47 @@ export class Away implements Subject {
 
   /**
    * The orchestrator's replies that settled since, said back into the person's
-   * `tade/1` conversation (`AwayBackend.reply`): each once, in order, and only
-   * while the protocol is open here — on the turn lines' own queue, so a reply
-   * is written before the end of the turn that said it.
+   * `tade/1` conversation (`AwayBackend.reply`), and the tools it reached for
+   * that settled (`AwayBackend.tool`): each once, in the transcript's order, and
+   * only while the protocol is open here — on the turn lines' own queue, so
+   * each is written before the end of the turn that said it. A call read back
+   * out of the record (`read`) was the record's before, and is not said again.
    */
   private repliesSaid(): void {
     const link = this.link
     if (link === null) return
-    const fresh = this.wire.state.transcript.entries.filter(
-      (entry): entry is Extract<typeof entry, { kind: 'said' }> =>
-        entry.kind === 'said' &&
-        entry.by === 'orchestrator' &&
-        !entry.streaming &&
-        !this.repliesSeen.has(entry),
-    )
+    type Fresh = Extract<Entry, { kind: 'said' }> | Extract<Entry, { kind: 'tool' }>
+    const fresh = this.wire.state.transcript.entries.filter((entry): entry is Fresh => {
+      if (entry.kind === 'said')
+        return entry.by === 'orchestrator' && !entry.streaming && !this.repliesSeen.has(entry)
+      return (
+        entry.kind === 'tool' &&
+        entry.state !== 'running' &&
+        entry.read !== true &&
+        entry.yours !== true &&
+        !this.toolsSeen.has(entry.id)
+      )
+    })
     if (fresh.length === 0) return
-    for (const entry of fresh) this.repliesSeen.add(entry)
+    for (const entry of fresh) {
+      if (entry.kind === 'said') this.repliesSeen.add(entry)
+      else this.toolsSeen.add(entry.id)
+    }
+    // Bounded as the transcript is: ids older than any line it still holds go.
+    if (this.toolsSeen.size > TOOLS_SEEN_MOST) {
+      const held = new Set(
+        this.wire.state.transcript.entries.flatMap((one) => (one.kind === 'tool' ? [one.id] : [])),
+      )
+      for (const id of this.toolsSeen) if (!held.has(id)) this.toolsSeen.delete(id)
+    }
     const known = this.lanes.keys(() => knownHere(this.wire, this.config()))
+    const places = { work: null, tade: this.wire.opts.home, home: homedir() }
     this.turnTail = this.turnTail
       .then(async () => {
-        for (const entry of fresh) await link.backend.reply(entry.text, known)
+        for (const entry of fresh) {
+          if (entry.kind === 'said') await link.backend.reply(entry.text, known)
+          else await link.backend.tool(entry, known, places)
+        }
       })
       .catch((err: unknown) =>
         this.deps.news(

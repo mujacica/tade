@@ -10,6 +10,7 @@ import {
   type Item,
   type Outcome,
   type StreamOf,
+  TOOL_TYPE,
   TURN_TYPE,
 } from '@tade/protocol/frames'
 import type { Glance } from '@tade/protocol/glance'
@@ -137,12 +138,14 @@ export function readingOf(
       if (parts.kind === 'orchestrator') {
         if (parts.user !== user)
           return 'a conversation with somebody else’s orchestrator is theirs alone'
-        // Its turns too, as they begin and end (`TURN_TYPE`), which carry no message.
+        // Its turns too, as they begin and end (`TURN_TYPE`), and the tools it
+        // reached for (`TOOL_TYPE`), which carry no message.
         return {
-          where: { for: user, types: [...CONVERSATION_TYPES, TURN_TYPE] },
+          where: { for: user, types: [...CONVERSATION_TYPES, TURN_TYPE, TOOL_TYPE] },
           keep: (event) =>
             conversationOf(event) === conversation ||
-            (event.type === TURN_TYPE && event.detail.conversation === conversation),
+            ((event.type === TURN_TYPE || event.type === TOOL_TYPE) &&
+              event.detail.conversation === conversation),
         }
       }
       if (!sees(projectOf(parts.task))) return `${parts.task} is in a project you are not granted`

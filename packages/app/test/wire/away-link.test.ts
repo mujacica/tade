@@ -10,6 +10,7 @@ import {
   GLANCED_UNREAD,
   GLANCED_USD,
   serverConformance,
+  TOOL_CALLED,
   VITALS_SAID,
 } from '@tade/protocol/conformance'
 import { LINK_PATH, PROTOCOL, sessionProof } from '@tade/protocol/frames'
@@ -155,6 +156,28 @@ serverConformance('a laptop’s Away', async () => {
         },
         { types: ['said'] },
       )
+    },
+    // The orchestrator reached for a tool and it failed: in the window's transcript, as it settles.
+    toolCalled: async () => {
+      const was = one.transcript()
+      const at = Date.now()
+      one.moved({
+        ...was,
+        entries: [
+          ...was.entries,
+          {
+            kind: 'tool',
+            id: `call-${at}`,
+            tool: TOOL_CALLED.tool,
+            detail: '',
+            input: TOOL_CALLED.input,
+            state: 'failed',
+            result: TOOL_CALLED.answer,
+            progress: null,
+            at,
+          },
+        ],
+      })
     },
     // Queued work in app, and a task that has not started yet, with the size it would start on.
     standing: async () => {
