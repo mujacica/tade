@@ -126,6 +126,15 @@ describe('what a chat costs', () => {
     expect(row).toMatchObject({ kind: 'chat', usd: 0.5 })
   })
 
+  it('files a thread agent under `here`, a chat row of its own', () => {
+    const rows = spendView(
+      [...events, usage('here/k7f2', { model: 'claude-opus-5', tokens: 30, usd: 0.25 })],
+      { window: 'all', by: 'project', now: NOW, openedAt: NOW, projects: ['app'], budgets: {} },
+    ).rows
+    expect(rows.find((row) => row.label === 'here')).toMatchObject({ kind: 'chat', usd: 0.25 })
+    expect(rows.filter((row) => row.kind === 'project').map((row) => row.label)).toEqual(['app'])
+  })
+
   it('counts towards the sign-in and the provider it ran through, like any agent', () => {
     expect(view('account').rows.map((row) => row.label)).toContain('@work')
     expect(view('provider').rows.map((row) => row.label)).toContain('anthropic')
