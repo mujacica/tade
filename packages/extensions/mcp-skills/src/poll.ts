@@ -8,8 +8,8 @@ import type {
 import { toolName } from '@tade/mcp-core'
 
 // `mcp.poll`: Tade's own watch over a brokered server's read-only tools
-// (THREADS.md §3.8). Notifications from the long tail — Linear, PagerDuty,
-// Unsampled — polled over MCP, without any of it being the server's.
+// (THREADS.md §3.8). Notifications from the long tail — Linear, PagerDuty and
+// the like — polled over MCP, without any of it being the server's.
 //
 // **The watch is Tade's, not the server's.** A brokered extension fills in
 // tools and nothing else (`brokeredConformance`), so no server gets a clock or
