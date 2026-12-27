@@ -124,22 +124,36 @@ export function extensionsSaid(foot) {
     }))
 }
 
-/**
- * The whole machine, as its watch last looked (`host`): how busy its
- * processors are and how much of its memory is used, `cpu 23% · mem 71%`.
- * Nothing where it has not looked — never a nought for a figure nobody read.
- */
+const GB = 1024 ** 3
+
+/** Bytes as `12 GB` or `512 MB`. */
+export function bytesSaid(bytes) {
+  if (!Number.isFinite(bytes)) return ''
+  if (bytes >= GB) return `${(bytes / GB).toFixed(bytes >= 10 * GB ? 0 : 1)} GB`
+  return `${Math.round(bytes / 1024 ** 2)} MB`
+}
+
+/** The machine's last readings; a figure not read is left out. */
 export function machineSaid(host) {
-  if (host === null || host === undefined) return null
+  if (!host) return null
   const parts = []
   if (typeof host.cpu === 'number') parts.push(`cpu ${Math.round(host.cpu)}%`)
   const memory = host.memory
-  const share =
-    memory !== null && memory !== undefined && memory.total > 0
-      ? Math.round((memory.used / memory.total) * 100)
-      : null
+  const share = memory?.total > 0 ? Math.round((memory.used / memory.total) * 100) : null
   if (share !== null) parts.push(`mem ${share}%`)
+  const disk = host.disk
+  if (disk) parts.push(`disk ${bytesSaid(disk.free)} free`)
   if (parts.length === 0) return null
-  const tight = (host.cpu ?? 0) >= 90 || (share ?? 0) >= 90
+  // Under a tenth free, as the resources strip warns.
+  const tight = (host.cpu ?? 0) >= 90 || (share ?? 0) >= 90 || (disk && disk.free * 10 < disk.total)
   return { said: parts.join(' · '), tone: tight ? 'need' : 'quiet' }
+}
+
+/** No connection word while live; a warning otherwise. */
+export function liveSaid(how, fresh, clock) {
+  if (how === 'live') return ''
+  const at = fresh === null ? null : clock(fresh.at)
+  if (how === 'stale') return at === null ? 'Old snapshot' : `Old snapshot, as of ${at}`
+  if (how === 'connecting') return 'Connecting…'
+  return at === null ? 'Not connected' : `Not connected since ${at}`
 }

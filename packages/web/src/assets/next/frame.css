@@ -673,19 +673,14 @@ body.on-inbox .grip-side {
   display: inline-flex;
   align-items: center;
   gap: var(--s1);
+  color: var(--st-need);
 }
 .fb-live::before {
   content: "";
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--st-idle);
-}
-.fb-live.is-live {
-  color: var(--st-here);
-}
-.fb-live.is-live::before {
-  background: var(--st-here);
+  background: var(--st-need);
 }
 /* Given up in the window's order (`view/foot.ts`'s `shed`): when each window
    comes back first, then what the extensions keep here, then the second
@@ -714,8 +709,7 @@ body.on-inbox .grip-side {
   }
 }
 @container (max-width: 680px) {
-  .m-name,
-  .fb-live {
+  .m-name {
     display: none;
   }
 }

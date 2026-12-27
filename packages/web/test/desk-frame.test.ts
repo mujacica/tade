@@ -90,7 +90,7 @@ describe('the top heading, on a phone and beside the list', () => {
       limits: [],
       now: NOW,
       bars: [],
-      live: 'Live',
+      live: '',
       today: null,
       outside: 0,
     })
@@ -192,7 +192,7 @@ describe('the top heading, on a phone and beside the list', () => {
 })
 
 describe('the Inbox’s count', () => {
-  const inbox = (need: number, all = need) => {
+  const inbox = (need: number, all = need, live = '') => {
     const made = frameOf(ctx)
     made.update({
       place: HOME,
@@ -201,7 +201,7 @@ describe('the Inbox’s count', () => {
       limits: [],
       now: NOW,
       bars: [],
-      live: 'Live',
+      live,
       today: null,
       outside: all - need,
     })
@@ -227,5 +227,16 @@ describe('the Inbox’s count', () => {
     // Settings is the drawer's, the screens the rail's: the foot is figures alone.
     expect(foot.querySelectorAll('a.fb-b, button')).toHaveLength(0)
     expect(foot.textContent).not.toMatch(/Extensions|Settings|Usage/)
+  })
+
+  it('hides the connection word while live, and warns where the snapshot is not fresh', () => {
+    const word = (live: string) =>
+      (inbox(0, 0, live).foot.node as StillElement).querySelector('.fb-live') as StillElement
+    const connected = word('')
+    expect(connected.hidden).toBe(true)
+    expect(connected.textContent).toBe('')
+    const stale = word('Old snapshot, as of 21:08')
+    expect(stale.hidden).toBe(false)
+    expect(stale.textContent).toBe('Old snapshot, as of 21:08')
   })
 })
