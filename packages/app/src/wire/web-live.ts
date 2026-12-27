@@ -27,8 +27,9 @@ import {
 // **Nothing is caught up**, as `web-push.ts` says of notifications: the first
 // beat records what every activity says and pushes nothing, an activity the
 // phone has just started records what the app started it with, and a
-// push-to-start goes only when the summary **begins** to have something to
-// show — never because a window opened onto work already running.
+// push-to-start goes only when the summary **begins** to have something
+// waiting for the person — never because a window opened onto work already
+// running or waiting.
 
 /** How many failures in a row one activity gets before it is left alone until its token changes. */
 export const LIVE_TRIES = 3
@@ -58,10 +59,10 @@ export class LiveBeat {
   /** When a push-to-start last went to each device. */
   private readonly started = new Map<string, number>()
   private readonly sending = new Set<string>()
-  /** Whether the summary had anything to show last beat; null before the first. */
+  /** Whether something waited for the person last beat; null before the first. */
   private showed: boolean | null = null
   /**
-   * The devices owed a push-to-start: the summary began to show something
+   * The devices owed a push-to-start: something began to wait for the person
    * and they had none running. Kept until one is sent or none is wanted, so a
    * beat on which one could not go — the old activity still being ended —
    * does not lose it.

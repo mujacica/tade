@@ -35,7 +35,16 @@ describe('what a Live Activity says', () => {
       task({ id: 'pay/b', mark: 'done' }),
     ])
     expect(summary).toEqual({ mark: 'needs-you', reason: '', since: null, waiting: 1, working: 1 })
-    expect(summaryShows(summary)).toBe(true)
+  })
+
+  it('shows the summary only while something waits for the person', () => {
+    const working = summaryOf([task(), task({ id: 'shop/other' })])
+    expect(working.waiting).toBe(0)
+    expect(working.working).toBe(2)
+    expect(summaryShows(working)).toBe(false)
+    const waiting = summaryOf([task({ mark: 'needs-you' }), task()])
+    expect(waiting.waiting).toBe(1)
+    expect(summaryShows(waiting)).toBe(true)
     expect(summaryShows(summaryOf([task({ mark: 'done' })]))).toBe(false)
   })
 

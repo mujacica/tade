@@ -960,22 +960,27 @@ describe('a native app pushed over tade/1: its token and its Live Activities', (
     expect(it_.apns.sent[0]?.to.token).toBe(token(1))
   })
 
-  it('starts the summary when work begins, never for work already running when it opened', async () => {
+  it('shows the summary only while something waits, from the first wait to the last answer', async () => {
     const it_ = await phone()
     await it_.push.asked(DEVICE, { kind: 'start', token: token(2), sandbox: false })
-    it_.livesSee([live()])
+    const working = [live(), live({ id: 'shop/other' })]
+    it_.livesSee(working)
     await it_.beat()
     await it_.beat()
     expect(it_.apns.lived).toEqual([])
-    it_.livesSee([])
-    await it_.beat()
-    it_.livesSee([live({ mark: 'needs-you' })])
+    it_.livesSee([live({ mark: 'needs-you' }), live({ id: 'shop/other' })])
     await it_.beat(() => it_.apns.lived.length >= 1)
     expect(it_.apns.lived[0]?.to.token).toBe(token(2))
     expect(it_.apns.lived[0]?.push).toEqual({
       event: 'start',
-      state: { mark: 'needs-you', reason: '', since: null, waiting: 1, working: 0 },
+      state: { mark: 'needs-you', reason: '', since: null, waiting: 1, working: 1 },
     })
+    await it_.push.asked(DEVICE, { kind: 'activity', task: null, token: token(3), sandbox: false })
+    await it_.beat()
+    it_.livesSee(working)
+    await it_.beat(() => it_.apns.lived.length >= 2)
+    expect(it_.apns.lived[1]?.push.event).toBe('end')
+    expect(it_.apns.lived[1]?.to.token).toBe(token(3))
   })
 
   it('updates a followed agent’s activity when it moves, then ends it when its work is finished', async () => {
@@ -1006,10 +1011,15 @@ describe('a native app pushed over tade/1: its token and its Live Activities', (
 
   it('goes quiet past the hour’s loud budget, and follows at most so many agents', async () => {
     const it_ = await phone()
-    await it_.push.asked(DEVICE, { kind: 'activity', task: null, token: token(6), sandbox: false })
+    await it_.push.asked(DEVICE, {
+      kind: 'activity',
+      task: 'shop/refunds',
+      token: token(6),
+      sandbox: false,
+    })
     it_.livesSee([live()])
     await it_.beat()
-    // Each beat flips the mark: news every time, loud until the budget is spent.
+    // Each beat flips the followed agent's mark: news every time, loud until the budget is spent.
     for (let n = 0; n <= LIVE_LOUD_PER_HOUR; n++) {
       it_.livesSee([live({ mark: n % 2 === 0 ? 'needs-you' : 'working' })])
       await it_.beat(() => it_.apns.lived.length > n)
@@ -1040,12 +1050,12 @@ describe('a native app pushed over tade/1: its token and its Live Activities', (
     const begin = async () => {
       it_.livesSee([])
       await it_.beat()
-      it_.livesSee([live()])
+      it_.livesSee([live({ mark: 'needs-you' })])
       await it_.beat()
     }
     it_.livesSee([])
     await it_.beat()
-    it_.livesSee([live()])
+    it_.livesSee([live({ mark: 'needs-you' })])
     await it_.beat(() => it_.apns.lived.length >= 1)
     await begin()
     expect(it_.apns.lived).toHaveLength(1)
@@ -1053,14 +1063,15 @@ describe('a native app pushed over tade/1: its token and its Live Activities', (
     await begin()
     await settle(() => it_.apns.lived.length >= 2)
     expect(it_.apns.lived).toHaveLength(2)
-    // The phone says its summary runs: while it shows something, nothing is started over it.
+    // The phone says its summary runs: while something waits, nothing is started over it.
     await it_.push.asked(DEVICE, { kind: 'activity', task: null, token: token(3), sandbox: false })
     it_.at(1_000_000 + 3 * LIVE_START_AGAIN_MS)
     await it_.beat()
     expect(it_.apns.lived).toHaveLength(2)
-    // Once nothing works it is ended, and the next work starts one again.
+    // Once nothing waits it is ended, and the next wait starts one again. The
+    // start owed while the old activity ends goes on the following beat.
     await begin()
-    await settle(() => it_.apns.lived.length >= 4)
+    await it_.beat(() => it_.apns.lived.length >= 4)
     expect(it_.apns.lived.slice(2).map((one) => [one.push.event, one.to.token])).toEqual([
       ['end', token(3)],
       ['start', token(2)],

@@ -41,8 +41,8 @@ import { reasonOf } from './snapshot.ts'
 // `LIVE_LOUD_PER_HOUR` of them before the rest go quiet (priority 5, which
 // Apple delivers when it suits the phone). Anything else that moved — the
 // clause while an agent works, a count going down — is a **step**, pushed at
-// most once a `LIVE_STEP_MS` per activity. The summary ends when nothing works
-// or waits; a followed agent's when its work is finished or gone.
+// most once a `LIVE_STEP_MS` per activity. The summary ends when nothing waits
+// for the person; a followed agent's when its work is finished or gone.
 
 /** The type the app's activity is (`TadeActivity`), which a push-to-start names. */
 export const LIVE_ATTRIBUTES_TYPE = 'TadeActivity'
@@ -122,9 +122,9 @@ export function summaryOf(tasks: readonly LiveTask[]): LiveState {
   }
 }
 
-/** Whether the summary has anything to show: something works or waits. */
+/** Whether the summary has anything to show: something waits for the person. */
 export function summaryShows(state: LiveState): boolean {
-  return state.waiting > 0 || state.working > 0
+  return state.waiting > 0
 }
 
 /**
