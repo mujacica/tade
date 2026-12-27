@@ -272,6 +272,12 @@ export class ScriptedBackend implements LinkBackend {
     cut: () => void,
   ): Following | string {
     if (stream.kind === 'nodes') return 'the scripted server has no nodes'
+    if (
+      stream.kind === 'conversation' &&
+      stream.conversation.startsWith('orchestrator:') &&
+      stream.conversation !== `orchestrator:${asker.user}`
+    )
+      return 'a conversation with somebody else’s orchestrator is theirs alone'
     // A `tasks` or `usage` stream hands over at most its newest `most` lines before `caught`.
     const most = backlogMost(stream)
     const from =

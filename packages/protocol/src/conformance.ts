@@ -1000,6 +1000,9 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
         return
       }
       const conversation = `orchestrator:${welcome.user}`
+      // Somebody else's orchestrator is theirs alone: refused, not an empty stream.
+      raw.send({ t: 'sub', id: 's0', stream: 'conversation/orchestrator:u_zz', from: null })
+      expect((await raw.next('refused', (frame) => frame.id === 's0')).why).toBeTruthy()
       raw.send({ t: 'sub', id: 's1', stream: `conversation/${conversation}`, from: null })
       const { caught } = await backlog(raw, 's1')
       const words = key()
