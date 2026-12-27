@@ -431,16 +431,18 @@ describe('the window, and what it watches', () => {
     const quietly = () =>
       screenOf(terminal.written).filter((row) => row.includes('Rain in app: nothing pushed yet'))
         .length
+    // The second says what the first said, so it is counted rather than
+    // written (`quietLook`): waited for by the window's count of looks.
+    const { wire } = window as unknown as { wire: Wiring }
+    const lookedSoFar = () => wire.live?.watchedOf('rain').looked ?? 0
     clock += 3_600_000
     await until('said once', () => quietly() === 1)
+    const before = lookedSoFar()
     clock += 3_600_000
-    await until(
-      'looked again',
-      async () =>
-        (await client.events({ types: ['watch_checked'] })).filter((event) => event.detail.said)
-          .length === 2,
-      15_000,
-    )
+    await until('looked again', () => lookedSoFar() === before + 1, 15_000)
+    expect(
+      (await client.events({ types: ['watch_checked'] })).filter((event) => event.detail.said),
+    ).toHaveLength(1)
     await new Promise((resolve) => setTimeout(resolve, 500))
     expect(quietly()).toBe(1)
     quiet = null
@@ -979,7 +981,7 @@ describe('the window, and what it watches', () => {
     const tools = window.queueTools()
     const look = async (n: number) => {
       await tools.change({ schedule: 'rain', change: 'start' })
-      await until(`look ${n} folded`, () => wire.live?.watchedOf('rain').looks.length === n)
+      await until(`look ${n} folded`, () => wire.live?.watchedOf('rain').looked === n)
     }
     for (const n of [1, 2, 3]) await look(n)
     cursor = 'moved'
@@ -991,7 +993,13 @@ describe('the window, and what it watches', () => {
     const said = lines.map(({ detail }) =>
       'since' in detail ? detail.since : detail.sinceSame === true ? 'stayed' : 'nothing',
     )
-    expect(said).toEqual(['every-branch', 'stayed', 'stayed', 'moved', 'stayed'])
+    // A look that stayed where the last one did and found nothing is not
+    // written (`quietLook`): the line that moved carries the two before it,
+    // and the last look is held until the window closes or the next line.
+    expect(said).toEqual(['every-branch', 'moved'])
+    expect(lines.map(({ detail }) => detail.quiet ?? 0)).toEqual([0, 2])
+    expect(watchedFrom(lines, 'rain').looked).toBe(4)
+    expect(wire.live?.watchedOf('rain').looked).toBe(5)
     // Every look still starts where the last one got to, as the window folds
     // it and as the whole journal says it.
     expect(started).toEqual([null, 'every-branch', 'every-branch', 'every-branch', 'moved'])

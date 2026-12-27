@@ -15,6 +15,8 @@ import {
   nothingStarted,
   PAUSED_BY_CAP,
   PAUSED_BY_CLOSING,
+  quietLook,
+  quietSaid,
   runLanding,
   type Schedule,
   type ScheduleDoes,
@@ -853,7 +855,8 @@ export class Schedules implements Subject {
       // the sentence, so a look at a repository whose README mentions rate
       // limits is not classified by its own content.
       const trouble = { trouble: troubleOf(err), until: troubleUntil(err) }
-      await client.watchChecked(one.id, { problem: reason, ...trouble }).catch(() => {})
+      const quiet = quietSaid(this.wire.live?.quietOf(one.id))
+      await client.watchChecked(one.id, { problem: reason, ...trouble, ...quiet }).catch(() => {})
       const said = `${one.name} could not look: ${reason}`
       if (asked || watched.looks[0]?.problem !== reason) return say(said, true)
       return said
@@ -884,11 +887,16 @@ export class Schedules implements Subject {
         for (const finding of acting) await client.watchFound(one.id, finding, { told: 'Inbox' })
       } catch (err) {
         const reason = why(err)
-        await client.watchChecked(one.id, { problem: reason, trouble: 'other', until: 0 })
+        await client.watchChecked(one.id, {
+          problem: reason,
+          trouble: 'other',
+          until: 0,
+          ...quietSaid(this.wire.live?.quietOf(one.id)),
+        })
         return say(`${one.name} could not put its comparison in the Inbox: ${reason}`, true)
       }
     }
-    await client.watchChecked(one.id, {
+    const look = {
       found: looked.found.length,
       fresh: fresh.map((finding) => finding.key),
       left,
@@ -898,7 +906,12 @@ export class Schedules implements Subject {
       // What it read of what deliveries named, let go of as `since` moves:
       // only by a look that left nothing for the next, which must find it again.
       ...(left === 0 && looked.read.length > 0 ? { read: looked.read } : {}),
-    })
+    }
+    // A look that says what the last one said is counted, not written: the
+    // next line carries how many there were (`quietLook`, `quietSaid`).
+    const live = this.wire.live
+    if (live && quietLook(look, watched)) live.quietLook(one.id, this.wire.now(), look)
+    else await client.watchChecked(one.id, { ...look, ...quietSaid(live?.quietOf(one.id)) })
     // Past its cap: paused, said in its thread and on screen, and a `stuck`
     // Inbox item until the person resumes it — never silently.
     if (capped) {
