@@ -66,6 +66,10 @@ const ACCOUNTS = '/api/accounts'
 /** What asks for the machine's accounts. */
 export const ACCOUNTS_ASKED = { do: 'look' }
 
+/** A folder the person has; left empty, the one Tade makes. */
+const folderAsk = (value = '', empty = true) =>
+  ask('folder', 'A folder you have, like ~/.claude-work', 'line', { value, empty })
+
 export function accountsPage(answer) {
   const call = (words, body, over) => press(words, { path: ACCOUNTS, body }, over)
   const all = answer.accounts ?? []
@@ -96,9 +100,7 @@ export function accountsPage(answer) {
                         ...(off ? [] : [{ value: 'api-key', words: 'An API key', note: '' }]),
                       ],
                     }),
-                    ask('folder', 'A Claude Code folder you have, like ~/.claude-work', 'line', {
-                      empty: true,
-                    }),
+                    folderAsk(),
                   ],
                 },
               ),
@@ -152,8 +154,8 @@ function accountRow(one, call) {
               { do: 'move-own' },
               {
                 asks: [
-                  ask('folder', 'A signed-in Claude Code folder, like ~/.claude-work'),
-                  ...(one.ownName ? [] : [ask('name', 'What to call the account')]),
+                  folderAsk('', false),
+                  ...(one.ownName ? [] : [ask('name', 'What to call it')]),
                 ],
               },
             ),
@@ -163,20 +165,10 @@ function accountRow(one, call) {
       ...(one.name !== null && one.kind === 'subscription'
         ? [
             call(
-              'Change its folder',
+              'Folder',
               { do: 'folder', account: one.name },
               {
-                asks: [
-                  ask(
-                    'folder',
-                    'A Claude Code folder you have; empty for the one Tade makes',
-                    'line',
-                    {
-                      value: one.folder ?? '',
-                      empty: true,
-                    },
-                  ),
-                ],
+                asks: [folderAsk(one.folder ?? '')],
               },
             ),
           ]
@@ -208,9 +200,7 @@ function accountRow(one, call) {
               'Remove',
               { do: 'remove', account: one.name },
               {
-                sure: one.folder
-                  ? `Remove it? ${one.folder} stays, signed in. Press again`
-                  : 'Remove it? Press again',
+                sure: `Remove it? ${one.folder ? `${one.folder} stays, signed in. ` : ''}Press again`,
               },
             ),
           ]),

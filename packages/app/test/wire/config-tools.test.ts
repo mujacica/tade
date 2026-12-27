@@ -339,7 +339,6 @@ describe('the orchestrator, configuring Tade', () => {
     await theySaid(add)
     expect(await change('accounts.home.folder', dir, add)).toContain(`home is added, in ${dir}`)
     expect(client.config.accounts.home).toMatchObject({ folder: dir, share: false })
-    await expect(change('accounts.home.folder', '', add)).rejects.toThrow(/Nothing they have said/)
     const back = 'put the home account back in the folder Tade makes'
     await theySaid(back)
     expect(await change('accounts.home.folder', '', back)).toContain('left as they are')

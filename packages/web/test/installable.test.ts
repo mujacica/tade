@@ -661,6 +661,9 @@ describe('the real folder', () => {
     // `pair.html`'s and `share.html`'s opening comments cut to a line each, as
     // `index.html`'s was, 420,692 bytes measured on 2026-12-27.
     // The same foot change, reusing the live word's bytes: 420,735 bytes measured.
-    expect(wire).toBeLessThan(411 * 1024)
+    // 412 KiB with an account's own folder and the own sign-in turned off on the
+    // Accounts screen (2026-12-27): 292 bytes, where 74 were left. 421,082 bytes
+    // measured, 806 below it.
+    expect(wire).toBeLessThan(412 * 1024)
   })
 })
