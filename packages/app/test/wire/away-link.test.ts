@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { request } from 'node:http'
 import { join } from 'node:path'
 import { noSpend, taskDocumentsDir } from '@tade/core'
 import {
@@ -41,6 +42,39 @@ import { realWriteKey } from './away-settings.ts'
 // machine's own door until a login from away is built.
 
 afterEach(closeAll)
+
+/** A proxy's name this machine is reached by, which is not this machine's own door. */
+const PROXIED = 'mac.example.ts.net'
+
+/**
+ * A `fetch` that names `host` in its `Host` header, as a proxy in front of the
+ * loopback listener does: `fetch` itself will not send one it did not choose.
+ */
+function asHost(host: string): typeof fetch {
+  return (input, init) =>
+    new Promise((resolve, reject) => {
+      const sent = request(
+        String(input),
+        {
+          method: init?.method ?? 'GET',
+          headers: { ...(init?.headers as Record<string, string>), host },
+        },
+        (res) => {
+          const chunks: Buffer[] = []
+          res.on('data', (chunk: Buffer) => chunks.push(chunk))
+          res.on('end', () => {
+            const headers = new Headers()
+            for (const [name, value] of Object.entries(res.headers)) {
+              if (typeof value === 'string') headers.set(name, value)
+            }
+            resolve(new Response(Buffer.concat(chunks), { status: res.statusCode, headers }))
+          })
+        },
+      )
+      sent.on('error', reject)
+      sent.end(typeof init?.body === 'string' ? init.body : undefined)
+    })
+}
 
 /** The laptop's own approve: the AWAY panel's yes for the code that is waiting. */
 async function approve(one: Machine, code: string): Promise<void> {
@@ -522,6 +556,35 @@ describe('tade/1 at a laptop’s Away: what only a laptop’s door is', () => {
     for (const address of held.server?.bound ?? []) expect(address).toMatch(/^(127\.|\[?::1)/)
     const asked = await post(url, '/v1/sessions/challenge', { device: 'd_nobody' })
     expect(asked.status).not.toBe(0)
+  })
+
+  it('keeps nothing for a `local` device approved from off this machine’s door', async () => {
+    // A proxy's name on the loopback listener (`trusted_hosts`, as Tailscale
+    // serve or Caddy reach it) is a door away from this machine (`thisMachine`):
+    // a laptop asking there is somebody else's, never the Mac app on this Mac.
+    const one = await machine({ realKeys: true })
+    await realWriteKey(one.wire)('surfaces.web.port', one.port, '7654')
+    await realWriteKey(one.wire)('surfaces.web.enabled', true, 'false')
+    await realWriteKey(one.wire)('surfaces.web.trusted_hosts', [PROXIED], '')
+    await one.away.open()
+    const url = `http://127.0.0.1:${one.port}`
+    const proxied = asHost(PROXIED)
+    const key = makeDeviceKey()
+    const given = await askToLink({
+      url,
+      key: key.publicKey,
+      label: 'Mac',
+      kind: 'local',
+      fetch: proxied,
+    })
+    const held = one.away as unknown as { linking: { here: boolean } | null }
+    await until(() => held.linking !== null, 'the window asked')
+    expect(held.linking?.here).toBe(false)
+    await approve(one, given.user_code)
+    expect('linked' in (await pollOnce(url, given.device_code, proxied))).toBe(true)
+    expect(one.wire.opts.config.surfaces.web.this_mac).toBe(false)
+    expect(readFileSync(join(one.home, 'config.yaml'), 'utf8')).not.toContain('this_mac')
+    expect(one.news.some((said) => said.includes('127.0.0.1 alone'))).toBe(false)
   })
 
   it('asks the person at the window for a code, and a no links nothing', async () => {
