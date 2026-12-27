@@ -98,6 +98,8 @@ async function made(over: Over = {}) {
   let found: readonly FoundNow[] = []
   let liveTasks: readonly LiveTask[] = []
   let liveItems: readonly LiveItem[] = []
+  let liveLines = new Map<string, { added: number; removed: number }>()
+  const linesAsked: string[][] = []
   let now = 1_000_000
   const push = new WebPush({
     home: () => home,
@@ -107,6 +109,10 @@ async function made(over: Over = {}) {
     found: () => found,
     liveTasks: () => liveTasks,
     liveItems: () => liveItems,
+    liveLines: (followed) => {
+      linesAsked.push([...followed])
+      return liveLines
+    },
     devices: () => over.devices ?? [{ id: DEVICE, revoked: null }],
     reach: (device) =>
       (over.devices ?? [{ id: DEVICE, revoked: null }]).some(
@@ -172,6 +178,11 @@ async function made(over: Over = {}) {
     livesSee: (next: readonly LiveTask[]) => {
       liveTasks = next
     },
+    /** The lines counted for the followed tasks, and which tasks each beat asked about. */
+    linesSee: (next: Record<string, { added: number; removed: number }>) => {
+      liveLines = new Map(Object.entries(next))
+    },
+    linesAsked,
     /** What waits on the person this beat, as the summary and a notification read it. */
     itemsSee: (next: readonly LiveItem[]) => {
       liveItems = next
@@ -1174,6 +1185,26 @@ describe('a native app pushed over tade/1: its token and its Live Activities', (
     // Ended, its token is let go and pushed nothing more.
     await settle(async () => (await readPushes(it_.home)).lives.length === 0)
     expect((await readPushes(it_.home)).lives).toEqual([])
+  })
+
+  it('says a followed agent’s lines added and removed, counted only for the agents followed', async () => {
+    const it_ = await phone({ web: { ...APNS, push_details: false } })
+    await it_.push.asked(DEVICE, {
+      kind: 'activity',
+      task: 'shop/refunds',
+      token: token(5),
+      sandbox: false,
+    })
+    it_.livesSee([live({ files: 3 }), live({ id: 'shop/other' })])
+    await it_.beat()
+    expect(it_.linesAsked.at(-1)).toEqual(['shop/refunds'])
+    it_.linesSee({ 'shop/refunds': { added: 212, removed: 38 } })
+    it_.at(1_000_000 + 61_000)
+    await it_.beat(() => it_.apns.lived.length >= 1)
+    expect(it_.apns.lived[0]?.push).toMatchObject({
+      event: 'update',
+      state: { mark: 'working', files: 3, added: 212, removed: 38 },
+    })
   })
 
   it('goes quiet past the hour’s loud budget, and follows at most so many agents', async () => {

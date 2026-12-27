@@ -4,6 +4,7 @@ import {
   type Config,
   findSecret,
   IN_CONFIG,
+  type Workspace,
 } from '@tade/core'
 import type { Waiting } from '@tade/core/pure'
 import type { Outcome as LinkOutcome } from '@tade/protocol/frames'
@@ -55,6 +56,7 @@ import {
   type WebPushing,
   wasOf,
 } from '@tade/web'
+import { type Lines, type LinesTree, LiveLines } from './live-lines.ts'
 import { LiveBeat } from './web-live.ts'
 
 // The window's half of notifications: the signing key, the subscriptions, and
@@ -151,6 +153,12 @@ export interface Pushes {
   found?: () => readonly FoundNow[]
   /** The same tasks as a Live Activity reads them (`liveTaskOf`): none where not given. */
   liveTasks?: () => readonly LiveTask[]
+  /**
+   * How many lines each of the tasks a device follows with a Live Activity
+   * has added and removed, as far as it has been counted (`LiveLines`): asked
+   * each beat with those tasks alone. None where not given.
+   */
+  liveLines?: (followed: ReadonlySet<string>) => ReadonlyMap<string, Lines>
   /**
    * What waits on the person, as the summary Live Activity and a notification
    * say it (`liveItemsOf`): the Inbox's own items, in its order. None where not given.
@@ -278,6 +286,18 @@ export class WebPush {
     })
   }
 
+  /** The tasks as a Live Activity reads them, the followed ones with their lines counted. */
+  private liveTasks(lives: readonly LiveRow[]): readonly LiveTask[] {
+    const tasks = this.deps.liveTasks?.() ?? []
+    const followed = new Set(lives.flatMap((one) => (one.task === null ? [] : [one.task])))
+    const lines = this.deps.liveLines?.(followed)
+    if (!lines || lines.size === 0) return tasks
+    return tasks.map((one) => {
+      const counted = lines.get(one.id)
+      return counted === undefined ? one : { ...one, ...counted }
+    })
+  }
+
   /** A device's own page is in front of somebody, at `at` in this clock. */
   looking(device: string, at: number): void {
     this.lookedAt.set(device, Math.max(this.lookedAt.get(device) ?? at, at))
@@ -365,7 +385,7 @@ export class WebPush {
     else
       this.live.beat(
         lives.lives,
-        this.deps.liveTasks?.() ?? [],
+        this.liveTasks(lives.lives),
         this.deps.config().surfaces.web.push_details,
         this.deps.liveItems?.() ?? [],
       )
@@ -1096,11 +1116,21 @@ export function pushFor(
     opts: { home: string; config: Config }
     state: { lastKeyAt: number | null }
     now: () => number
+    /** The world as last looked at: where each task's tree is and what status read of it. */
+    live?: { readonly world: Workspace | null } | null
   },
   deps: Pick<Pushes, 'writeKey' | 'pusher' | 'apns' | 'served' | 'posts'>,
   away: Pushed,
 ): WebPush {
   const config = (): Config => wire.opts.config
+  const lines = new LiveLines((err) =>
+    away.tell({
+      type: 'warning',
+      detail: {
+        message: `a followed agent's lines could not be counted: ${String(err).slice(0, 160)}`,
+      },
+    }),
+  )
   return new WebPush({
     home: () => wire.opts.home,
     config,
@@ -1112,6 +1142,15 @@ export function pushFor(
     tasks: () => away.tasks().map(noticeable),
     ...(away.found ? { found: away.found } : {}),
     liveTasks: () => away.tasks().map(liveTaskOf),
+    // Counted only for what is followed, and only once its tree moved (`live-lines.ts`).
+    liveLines: (followed) => {
+      const trees = new Map<string, LinesTree>()
+      for (const project of wire.live?.world?.projects ?? [])
+        for (const task of project.tasks)
+          if (followed.has(task.id) && task.git && task.worktree)
+            trees.set(task.id, { root: task.worktree, head: task.git.head, xy: task.git.xy })
+      return lines.beat(trees)
+    },
     liveItems: () =>
       liveItemsOf(
         away.waiting?.() ?? [],

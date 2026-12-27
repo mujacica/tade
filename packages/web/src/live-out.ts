@@ -51,7 +51,9 @@ import { reasonOf } from './snapshot.ts'
 //   the tests", "Editing push-out.ts", never the call itself).
 // - Whatever the setting, a followed agent carries two things that name
 //   nothing: how many files its tree has changed (a count, as the away view's
-//   row has it) and its revision (`taskRev`'s letters), which Stop echoes.
+//   row has it), how many lines were added and removed in them where the
+//   window counted (`git diff --numstat`'s sums, `live-lines.ts` in the app),
+//   and its revision (`taskRev`'s letters), which Stop echoes.
 //
 // ## What is pushed, and when (`liveFor`)
 //
@@ -145,6 +147,9 @@ export interface LiveState {
   doing?: string
   /** How many files a followed agent's tree has changed; null where git could not say. */
   files?: number | null
+  /** How many lines its tree added and removed, against its HEAD; null where nobody counted. */
+  added?: number | null
+  removed?: number | null
   /** A followed agent's revision, which its Stop echoes as `was`. */
   rev?: string
 }
@@ -165,6 +170,9 @@ export interface LiveTask {
   doing?: string
   /** How many files its tree has changed, or null. */
   files?: number | null
+  /** How many lines its tree added and removed, where the window counted (`live-lines.ts`); null for not. */
+  added?: number | null
+  removed?: number | null
   /** Its revision (`taskRev`), or where another machine holds it, that machine's. */
   rev?: string
 }
@@ -291,6 +299,10 @@ export function followedOf(
     working: summary.working,
     ...(doing === '' ? {} : { doing }),
     ...(task.files === undefined ? {} : { files: task.files }),
+    // Both or neither: half a diff is not one.
+    ...(task.added == null || task.removed == null
+      ? {}
+      : { added: task.added, removed: task.removed }),
     ...(task.rev === undefined ? {} : { rev: task.rev }),
   }
 }
@@ -312,6 +324,8 @@ export function sameState(a: LiveState, b: LiveState): boolean {
     (a.next ?? null) === (b.next ?? null) &&
     (a.doing ?? '') === (b.doing ?? '') &&
     (a.files ?? null) === (b.files ?? null) &&
+    (a.added ?? null) === (b.added ?? null) &&
+    (a.removed ?? null) === (b.removed ?? null) &&
     (a.rev ?? '') === (b.rev ?? '')
   )
 }
@@ -361,6 +375,9 @@ function contentOf(state: LiveState): Record<string, unknown> {
     ...(state.next === undefined || state.next === null ? {} : { next: state.next }),
     ...(state.doing === undefined ? {} : { doing: state.doing }),
     ...(state.files === undefined || state.files === null ? {} : { files: state.files }),
+    ...(state.added == null || state.removed == null
+      ? {}
+      : { added: state.added, removed: state.removed }),
     ...(state.rev === undefined ? {} : { rev: state.rev }),
   }
 }
