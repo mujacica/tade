@@ -222,6 +222,12 @@ export interface CommitView {
 /** One check, as the ACTIONS tab draws it: what it is, what ran, and what it said. */
 export interface CheckView {
   id: string
+  /**
+   * Where it comes from (`checkKind`): the commit hook, the related tests, a
+   * CI step, or the config's one test command. Absent from a view made before
+   * it was said, which a reader takes as a CI step.
+   */
+  kind?: 'hook' | 'related' | 'ci' | 'command'
   /** What it checks, as the project says it. */
   title: string | null
   /** The command line, exactly as it runs. */

@@ -5,10 +5,18 @@ import { join } from 'node:path'
 import { taskDir } from '@tade/core/home'
 import { LinkClient, LOGIN_LAPSED, SESSION_REFUSED, TerminalRefused } from '@tade/protocol/client'
 import {
+  CHECK_ROWS_SAID,
+  CHECKED_AGO_MS,
   DOCUMENT_WORDS_SAID,
   GLANCED_PLAN,
   GLANCED_UNREAD,
   GLANCED_USD,
+  HUNKED_KEY,
+  HUNKED_LINES,
+  HUNKED_LONG,
+  HUNKED_LONG_PATH,
+  HUNKED_PATH,
+  HUNKED_SAID,
   serverConformance,
   startSizesFor,
   TOOL_CALLED,
@@ -17,7 +25,7 @@ import {
 import { sessionProof } from '@tade/protocol/frames'
 import { makeDeviceKey, signWith } from '@tade/protocol/keys'
 import { askToLink, pollOnce, waitToBeLinked } from '@tade/protocol/linking'
-import { readCommitsOf, readDocumentsOf } from '@tade/protocol/scripted'
+import { diffAdding, readCommitsOf, readDocumentsOf, readHunksOf } from '@tade/protocol/scripted'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { SoftAuthenticator } from '../../web/test/authenticator.ts'
@@ -296,6 +304,82 @@ serverConformance('Tade Server', async () => {
     committing: async () => {
       server.holdReads('u_1', async (ask) => readCommitsOf(ask, 'pay/run'))
       return { task: 'pay/run', none: 'pay/next' }
+    },
+    // The person's Tade, with a task whose checks its ACTIONS tab last read: the hook, the related
+    // tests and a CI step, each as its own row.
+    checking: async () => {
+      const at = new Date(Date.now() - CHECKED_AGO_MS).toISOString()
+      server.glances.hold('u_1', async () => ({
+        projects: [],
+        projectsMore: 0,
+        tasks: [
+          {
+            task: 'pay/checked',
+            project: 'pay',
+            title: null,
+            mark: 'working',
+            reason: 'working',
+            wantsYou: false,
+            question: false,
+            stalled: false,
+            parked: false,
+            checks: 'unknown',
+            approval: null,
+            asked: null,
+            movedAt: null,
+            rev: 'r1',
+            machine: 'here',
+            checkRows: CHECK_ROWS_SAID.map((one) => ({
+              id: one.id,
+              kind: one.kind,
+              title: null,
+              state: one.state,
+              required: one.kind !== 'related',
+              skip: one.kind === 'ci' ? 'it deploys' : null,
+              at: one.state === 'not run' ? null : at,
+              seconds: one.state === 'not run' ? null : 4,
+              carried: false,
+            })),
+          },
+        ],
+        tasksMore: 0,
+        queue: [],
+        queueMore: 0,
+      }))
+      return { task: 'pay/checked' }
+    },
+    // The person's Tade says its own tasks; another place's are the hub's: the suite links a laptop
+    // as a place, and its report's task is on the glance as a partial row.
+    elsewhere: async () => {
+      server.glances.hold('u_1', async () => ({
+        projects: [],
+        projectsMore: 0,
+        tasks: [],
+        tasksMore: 0,
+        queue: [],
+        queueMore: 0,
+      }))
+      return null
+    },
+    // The person's Tade, reading a file's diff in a task's work as its side reads it.
+    hunking: async () => {
+      const lines = [
+        HUNKED_SAID,
+        `const token = '${HUNKED_KEY}'`,
+        ...Array.from({ length: HUNKED_LINES - 2 }, (_, n) => `// step ${n}`),
+      ]
+      const diffs = new Map([
+        [`pay/run\n${HUNKED_PATH}`, diffAdding(HUNKED_PATH, lines)],
+        [
+          `pay/run\n${HUNKED_LONG_PATH}`,
+          diffAdding(
+            HUNKED_LONG_PATH,
+            Array.from({ length: HUNKED_LONG }, (_, n) => `export const n${n} = ${n}`),
+          ),
+        ],
+      ])
+      server.holdReads('u_1', async (ask) => readHunksOf(diffs, ask))
+      return { task: 'pay/run' }
     },
     // The person's Tade, holding a document in pay that waits on them, and an agent saying what it runs on.
     documenting: async () => {

@@ -32,6 +32,7 @@ import {
   toolOf,
   turnOf,
 } from './frames.ts'
+import { HUNK_BYTES_MOST, HUNK_LINES_MOST, HunksSaid } from './hunks.ts'
 import { makeDeviceKey, signWith } from './keys.ts'
 import { askToLink, pollOnce } from './linking.ts'
 import type { FeedBatch, LaneDoing, ToolCall } from './node.ts'
@@ -197,6 +198,32 @@ export interface ServerUnderTest {
    */
   committing?(): Promise<{ task: string; none: string }>
   /**
+   * Make the server's own Tade hold an unfinished task whose checks were
+   * looked at: the commit hook passed `CHECKED_AGO_MS` ago, the related tests
+   * failed, and a CI step never ran here (`CHECK_ROWS_SAID`). What it is, as
+   * the server names it. Absent on a server that says only a task's rollup,
+   * which must then say so in its welcome.
+   */
+  checking?(): Promise<{ task: string }>
+  /**
+   * Put an unfinished task on another place on the person's rail, waiting on
+   * them, and say what that place is called and the task's id there — or, on
+   * a hub, null, for the suite to link a laptop as a place whose report says
+   * one (`placeReportOf`'s `shop/a`). `partial` says whether that place's rows
+   * are read from a report, which says no question, stall or checks. Absent on
+   * a server that says no other place's tasks, which must say so in its welcome.
+   */
+  elsewhere?(): Promise<{ place: string; task: string; partial: boolean } | null>
+  /**
+   * Make the server's own Tade hold a task whose work changed one file
+   * (`HUNKED_PATH`): `HUNKED_LINES` lines added, among them one that holds
+   * `HUNKED_KEY` — a key's shape — and one that says `HUNKED_SAID`; and a
+   * second file changed by `HUNKED_LONG` lines, more than one read carries.
+   * What the task is, as the server names it. Absent on a server that reads
+   * no file's diff, which must then say so in its welcome and refuse one in words.
+   */
+  hunking?(): Promise<{ task: string }>
+  /**
    * Make the server's own Tade hold what a phone's machine pill and an iPad's
    * machine card draw: two sign-ins — `GLANCED_PLAN`'s, read, and one nobody
    * could read — and `GLANCED_USD` billed today. And another place on its
@@ -244,6 +271,29 @@ export const GLANCED_PLAN = {
 
 /** The other sign-in a server under test holds (`glancing`): nobody could read its plan. */
 export const GLANCED_UNREAD = 'codex'
+
+/** How long ago the hook passed for the task a server under test holds (`checking`). */
+export const CHECKED_AGO_MS = 5 * 60_000
+
+/** The checks the task a server under test holds says (`checking`), and how each went. */
+export const CHECK_ROWS_SAID = [
+  { id: 'pre-commit', kind: 'hook', state: 'passed' },
+  { id: 'related', kind: 'related', state: 'failed' },
+  { id: 'deploy', kind: 'ci', state: 'not run' },
+] as const
+
+/** The file whose diff the task a server under test holds reads (`hunking`). */
+export const HUNKED_PATH = 'src/refunds.ts'
+/** And the one with more changed lines than a read carries. */
+export const HUNKED_LONG_PATH = 'src/generated.ts'
+/** How many lines the first file gained. */
+export const HUNKED_LINES = 6
+/** How many lines the second gained: past `HUNK_LINES_MOST`. */
+export const HUNKED_LONG = 900
+/** A line of the first file that says nothing secret. */
+export const HUNKED_SAID = 'export const refundDays = 5'
+/** A key's shape, on a line of the first file: never sent. */
+export const HUNKED_KEY = 'ghp_0123456789abcdefABCDEF0123456789abcd'
 
 /** What a server under test billed today, exactly (`glancing`). */
 export const GLANCED_USD = 1.25
@@ -1499,6 +1549,180 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       const climbed = await raw.next('readed', (frame) => frame.id === 'n2')
       expect(climbed.body).toBeNull()
       expect(climbed.refused).toBeTruthy()
+      expect(raw.closed).toBeNull()
+    })
+
+    it('says which machine each task is on and each task’s checks as rows, only to a device whose hello reads them', async () => {
+      const device = await linkDevice(server, 'phone')
+      const token = await sessionOf(server, device)
+      const reads = { streams: true, machine: true, checkRows: true }
+      if (!server.checking) {
+        const { raw, welcome } = await socket(token, reads)
+        expect(welcome.caps.checkRows).not.toBe(true)
+        expect(welcome.why.checkRows).toBeTruthy()
+        raw.send({ t: 'glance', id: 'k0' })
+        const at = await raw.heard(
+          (frame) => (frame.t === 'glanced' || frame.t === 'refused') && frame.id === 'k0',
+          'an answer to a glance',
+        )
+        const answer = raw.frames[at]
+        if (answer?.t === 'glanced')
+          expect(answer.glance.tasks.every((one) => one.checkRows === undefined)).toBe(true)
+        expect(raw.closed).toBeNull()
+        return
+      }
+      const { task } = await server.checking()
+      const asked = Date.now()
+      // An older device reads the frame as it always has: no machine and no rows on a task.
+      const older = await socket(token)
+      older.raw.send({ t: 'glance', id: 'k1' })
+      const before = await older.raw.next('glanced', (frame) => frame.id === 'k1')
+      expect(before.glance.tasks.every((one) => one.machine === undefined)).toBe(true)
+      expect(before.glance.tasks.every((one) => one.checkRows === undefined)).toBe(true)
+      expect(before.glance).not.toHaveProperty('elsewhere')
+      expect(older.raw.closed).toBeNull()
+      const newer = await socket(token, reads)
+      expect(newer.welcome.caps).toMatchObject({ machine: true, checkRows: true })
+      newer.raw.send({ t: 'glance', id: 'k2' })
+      const { glance } = await newer.raw.next('glanced', (frame) => frame.id === 'k2')
+      const row = glance.tasks.find((one) => one.task === task)
+      // The machine answering is `here`, the key its own tile on the rail has.
+      expect(row?.machine).toBe('here')
+      for (const one of glance.tasks) expect(one.machine).toBe('here')
+      // Hook, related and CI, each with how it went, beside the rollup — not instead of it.
+      const rows = row?.checkRows ?? []
+      expect(rows.map(({ id, kind, state }) => ({ id, kind, state }))).toEqual(
+        CHECK_ROWS_SAID.map((one) => ({ ...one })),
+      )
+      expect(['pass', 'fail', 'unknown']).toContain(row?.checks)
+      const hook = rows.find((one) => one.kind === 'hook')
+      // When it ran, so its age is the reader's to say; never a moment for one that did not run.
+      const at = Date.parse(hook?.at ?? '')
+      expect(asked - at).toBeGreaterThanOrEqual(CHECKED_AGO_MS - 60_000)
+      expect(asked - at).toBeLessThanOrEqual(CHECKED_AGO_MS + 60_000)
+      expect(rows.find((one) => one.kind === 'ci')?.at).toBeNull()
+      expect(rows.find((one) => one.kind === 'related')?.required).toBe(false)
+    })
+
+    it('says the tasks on the other places of the person’s rail, and never says false for what a place could not say', async () => {
+      const device = await linkDevice(server, 'phone')
+      const token = await sessionOf(server, device)
+      const reads = { streams: true, machine: true }
+      if (!server.elsewhere) {
+        const { raw, welcome } = await socket(token, reads)
+        expect(welcome.caps.machine).not.toBe(true)
+        expect(welcome.why.machine).toBeTruthy()
+        raw.send({ t: 'glance', id: 'e0' })
+        const at = await raw.heard(
+          (frame) => (frame.t === 'glanced' || frame.t === 'refused') && frame.id === 'e0',
+          'an answer to a glance',
+        )
+        const answer = raw.frames[at]
+        if (answer?.t === 'glanced') expect(answer.glance).not.toHaveProperty('elsewhere')
+        expect(raw.closed).toBeNull()
+        return
+      }
+      let there = await server.elsewhere()
+      if (there === null) {
+        // A hub's other place is a laptop linked as one, which reports a task waiting on the person.
+        const laptop = await linkDevice(server)
+        const place = await socket(await sessionOf(server, laptop), { streams: true, hub: true })
+        expect(place.welcome.caps.hub).toBe(true)
+        place.raw.send({ t: 'report', place: placeReportOf('elsewhere-laptop') })
+        await until(
+          () => server.places?.reported(place.welcome.device) !== undefined,
+          'the report kept',
+        )
+        there = { place: place.welcome.device, task: 'shop/a', partial: true }
+      }
+      // An older device reads none of it.
+      const older = await socket(token)
+      older.raw.send({ t: 'glance', id: 'e1' })
+      const before = await older.raw.next('glanced', (frame) => frame.id === 'e1')
+      expect(before.glance).not.toHaveProperty('elsewhere')
+      const newer = await socket(token, { ...reads, places: true })
+      expect(newer.welcome.caps.machine).toBe(true)
+      newer.raw.send({ t: 'glance', id: 'e2' })
+      const { glance } = await newer.raw.next('glanced', (frame) => frame.id === 'e2')
+      const row = glance.elsewhere?.find((one) => one.task === there.task)
+      // On the place it is on, by the key that place's tile has on the rail.
+      expect(row?.machine).toBe(there.place)
+      // And the same key the rail's tile for that place has, where the glance carries the rail.
+      if (newer.welcome.caps.places === true)
+        expect(glance.places?.some((one) => one.id === there.place)).toBe(true)
+      expect(row?.mark).toBe('needs-you')
+      expect(row?.wantsYou).toBe(true)
+      expect(glance.elsewhereMore).toBe(0)
+      if (there.partial) {
+        // A report says no question, stall or checks: absent or unknown, and the row says so.
+        expect(row?.partial).toBe(true)
+        expect(row).not.toHaveProperty('question')
+        expect(row).not.toHaveProperty('stalled')
+        expect(row?.checks).toBe('unknown')
+      } else {
+        expect(row).not.toHaveProperty('partial')
+        expect(typeof row?.question).toBe('boolean')
+        expect(typeof row?.stalled).toBe('boolean')
+      }
+      // None of the machine answering's own rows is on another machine.
+      for (const one of glance.tasks) expect(one.machine).toBe('here')
+    })
+
+    it('reads one file’s diff as hunks, bounded, and never sends a line that looks like it holds a key', async () => {
+      const device = await linkDevice(server)
+      const { raw, welcome } = await socket(await sessionOf(server, device))
+      const hunks = (task: string, query: string) => ({
+        name: 'hunks' as const,
+        task,
+        n: null,
+        query,
+      })
+      if (!server.hunking) {
+        expect(welcome.caps.hunks).not.toBe(true)
+        expect(welcome.why.hunks).toBeTruthy()
+        raw.send({ t: 'read', id: 'h0', place: 'here', ask: hunks('demo/any', 'path=a.ts') })
+        const said = await raw.next('readed', (frame) => frame.id === 'h0')
+        expect(said.body).toBeNull()
+        expect(said.refused).toBeTruthy()
+        expect(raw.closed).toBeNull()
+        return
+      }
+      expect(welcome.caps.hunks).toBe(true)
+      const { task } = await server.hunking()
+      const path = (one: string) => `path=${encodeURIComponent(one)}`
+      raw.send({ t: 'read', id: 'h1', place: 'here', ask: hunks(task, path(HUNKED_PATH)) })
+      const read = await raw.next('readed', (frame) => frame.id === 'h1')
+      expect(read.refused).toBeNull()
+      const said = HunksSaid.parse(JSON.parse(read.body ?? '{}'))
+      expect(said).toMatchObject({ path: HUNKED_PATH, why: null, binary: false, more: false })
+      const lines = said.hunks.flatMap((one) => one.lines)
+      expect(lines.filter((one) => one.kind === 'add')).toHaveLength(HUNKED_LINES)
+      expect(said.hunks[0]?.header.startsWith('@@ ')).toBe(true)
+      expect(lines.some((one) => one.text === HUNKED_SAID)).toBe(true)
+      // The key's line is withheld whole, and counted: its place is kept, its words are not.
+      expect(read.body).not.toContain(HUNKED_KEY)
+      expect(read.body).not.toContain(HUNKED_KEY.slice(4, 20))
+      expect(said.withheld).toBeGreaterThanOrEqual(1)
+      expect(lines.some((one) => one.text === null)).toBe(true)
+      // A diff longer than one read carries is cut by lines and bytes, and says there is more.
+      raw.send({ t: 'read', id: 'h2', place: 'here', ask: hunks(task, path(HUNKED_LONG_PATH)) })
+      const long = await raw.next('readed', (frame) => frame.id === 'h2')
+      const cut = HunksSaid.parse(JSON.parse(long.body ?? '{}'))
+      expect(cut.more).toBe(true)
+      expect(cut.hunks.flatMap((one) => one.lines).length).toBeLessThanOrEqual(HUNK_LINES_MOST)
+      expect(new TextEncoder().encode(long.body ?? '').length).toBeLessThanOrEqual(HUNK_BYTES_MOST)
+      // A query it does not take, or a path out of its tree, is refused or says why: never read past.
+      raw.send({ t: 'read', id: 'h3', place: 'here', ask: hunks(task, 'path=a.ts&from=10') })
+      const refused = await raw.next('readed', (frame) => frame.id === 'h3')
+      expect(refused.body).toBeNull()
+      expect(refused.refused).toBeTruthy()
+      raw.send({ t: 'read', id: 'h4', place: 'here', ask: hunks(task, path('../outside.ts')) })
+      const outside = await raw.next('readed', (frame) => frame.id === 'h4')
+      if (outside.body !== null) {
+        const none = HunksSaid.parse(JSON.parse(outside.body))
+        expect(none.hunks).toEqual([])
+        expect(none.why).toBeTruthy()
+      } else expect(outside.refused).toBeTruthy()
       expect(raw.closed).toBeNull()
     })
 

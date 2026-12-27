@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { homedir } from 'node:os'
+import type { Shell } from '@tade/checks-core'
 import {
   type Arming,
   type Config,
@@ -102,6 +103,7 @@ import type { PlaceOffer, ServerSource } from '../servers.ts'
 import { apiKeyRows } from '../spend.ts'
 import type { Entry } from '../transcript.ts'
 import { shortModel } from '../view/text.ts'
+import type { GlanceBeside } from './away-glance.ts'
 import { AwayLink, LAPTOP_USER, type LinkAsking } from './away-link.ts'
 import { commitReads } from './commit-reads.ts'
 import { type Actions, notify, type Subject, type Submits, type Wiring, why } from './context.ts'
@@ -109,6 +111,7 @@ import { documentReads } from './document-reads.ts'
 import { hooksFor } from './doorbell.ts'
 import { evaluationsAnswer } from './evaluations.ts'
 import { hereOf } from './here.ts'
+import { hunkReads } from './hunk-reads.ts'
 import { peeker } from './peek-said.ts'
 import { hereName } from './places.ts'
 import { startAlone } from './queue.ts'
@@ -656,10 +659,50 @@ export class Away implements Subject {
         READ_HERE_MOST,
         documentReads(() => this.documentsHalf().documents),
         commitReads(() => this.treesHalf().trees),
+        hunkReads({
+          held: () => ({
+            config: () => this.config(),
+            live: () => this.wire.live ?? null,
+            known: () => this.known(),
+            places: (task) => this.placesOf(task),
+          }),
+          ...(this.boxes === null ? {} : { inBox: this.boxes }),
+          baseOf: (task) => this.wire.live?.baseOf(task) ?? null,
+        }),
       )
       return read.body === null
         ? read
         : { body: JSON.stringify(hidePathsIn(JSON.parse(read.body))), refused: null }
+    }
+  }
+
+  /**
+   * Where a task's agent works in a box (`Workbench.inBox`): a Tade Server's
+   * held Tade, whose agents all work on its nodes, says so once it is made
+   * (`server-tade.ts`), and a file's diff is then read in the box. Null on a
+   * laptop, whose agents work in its own checkouts.
+   */
+  private boxes: ((task: string) => Promise<Shell | null>) | null = null
+
+  /** Its agents work in boxes on its nodes, each reached by this (`hunk-reads.ts`). */
+  workInBoxes(inBox: (task: string) => Promise<Shell | null>): void {
+    this.boxes = inBox
+  }
+
+  /**
+   * What a glance reads beside this machine's projection (`away-glance.ts`):
+   * each task's last look at its checks — the ACTIONS tab's, never a look —
+   * and each linked Tade Server's newest glance, by its tile's id on the rail.
+   */
+  glanceBeside(): GlanceBeside {
+    return {
+      checks: (task) => this.wire.live?.seenActions(task) ?? null,
+      elsewhere: () =>
+        (this.wire.opts.linkedServers?.held() ?? []).flatMap((held) =>
+          held.glance !== undefined && 'said' in held.glance
+            ? [{ place: held.name, said: held.glance.said }]
+            : [],
+        ),
     }
   }
 
@@ -1637,6 +1680,7 @@ export class Away implements Subject {
         append: (input) => client.log.append(input),
         server: () => this.server,
         own: () => this.own(),
+        beside: this.glanceBeside(),
         // Where a project stands, and what its checkout holds, by the readers a
         // Tade Server's own Tade answers with, over this window's own doors.
         look: (project) =>

@@ -251,6 +251,9 @@ export class ServerBackend implements LinkBackend {
       places: this.opts.glances !== undefined,
       limits: this.opts.glances !== undefined,
       spend: this.opts.glances !== undefined,
+      // And which machine each task is on — its laptops' tasks too, off their reports — and each task's check rows.
+      machine: this.opts.glances !== undefined,
+      checkRows: this.opts.glances !== undefined,
       pushes: this.opts.pushes !== undefined,
       peeks: this.opts.looks !== undefined,
       machines: this.opts.machines !== undefined,
@@ -272,6 +275,8 @@ export class ServerBackend implements LinkBackend {
       documents: true,
       // And a task's newest commits, which its own Tade reads, in projects the person may read.
       commits: true,
+      // And one file's diff in a task's work as hunks, read in its box, in projects the person may read.
+      hunks: true,
       why: terminal ? {} : { terminal: nodes ? NO_NODE : NO_LANES },
       // No node yet is a wait, which a device decides by the code and not the words.
       ...(!terminal && nodes ? { codes: { terminal: 'no_node' as const } } : {}),

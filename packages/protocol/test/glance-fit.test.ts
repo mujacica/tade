@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { MAX_FRAME } from '../src/frames.ts'
 import {
+  elsewhereOfReport,
+  elsewhereOrder,
   fitGlance,
   type Glance,
+  type GlanceCheck,
   type GlanceDocument,
+  type GlanceElsewhere,
   type GlanceLimit,
   type GlancePlace,
   Glance as GlanceSchema,
@@ -191,5 +195,135 @@ describe('a glance’s places, plan limits and spend', () => {
 
   it('leave a glance that fits as it came', () => {
     expect(fitGlance(machine, ROOM)).toEqual(machine)
+  })
+})
+
+const checkRow = (n: number): GlanceCheck => ({
+  id: `check-${n}`,
+  kind: n === 0 ? 'hook' : n === 1 ? 'related' : 'ci',
+  title: `What check ${n} checks`.padEnd(160, '.'),
+  state: 'passed',
+  required: n !== 1,
+  skip: null,
+  at: '2026-12-27T09:00:00.000Z',
+  seconds: 4,
+  carried: false,
+})
+
+const there = (n: number): GlanceElsewhere => ({
+  ...task(n),
+  task: `vrolta/task-${n}`,
+  project: 'vrolta',
+  vitals: undefined,
+  machine: 'ipax',
+  movedAt: new Date(Date.parse('2026-12-27T09:00:00Z') - n * 60_000).toISOString(),
+})
+
+describe('a glance’s machine, check rows and other places’ tasks', () => {
+  const withRows: Glance = {
+    ...glance(3, 0),
+    tasks: glance(3, 0).tasks.map((one) => ({
+      ...one,
+      machine: 'here',
+      checkRows: [checkRow(0), checkRow(1), checkRow(2)],
+    })),
+    elsewhere: [there(0)],
+    elsewhereMore: 0,
+  }
+  const none = { asks: false, documents: false, vitals: false }
+
+  it('go only to a device whose hello reads each, and the rest of it is as it was', () => {
+    const older = glanceFor(withRows, none)
+    expect(older).not.toHaveProperty('elsewhere')
+    expect(older).not.toHaveProperty('elsewhereMore')
+    expect(older.tasks.every((one) => !('machine' in one) && !('checkRows' in one))).toBe(true)
+    expect(older.tasks).toEqual(glanceFor(glance(3, 0), none).tasks)
+    const machine = glanceFor(withRows, { ...none, machine: true })
+    expect(machine.tasks.every((one) => one.machine === 'here' && !('checkRows' in one))).toBe(true)
+    expect(machine.elsewhere?.[0]?.machine).toBe('ipax')
+    const rows = glanceFor(withRows, { ...none, checkRows: true })
+    expect(rows).not.toHaveProperty('elsewhere')
+    expect(rows.tasks[0]?.checkRows).toHaveLength(3)
+    expect(rows.tasks[0]).not.toHaveProperty('machine')
+    expect(GlanceSchema.parse(machine)).toEqual(machine)
+  })
+
+  it('fit a frame: check rows after vitals, other places’ rows before anything of its own waiting, each counted', () => {
+    const crowded: Glance = {
+      ...glance(150, 40),
+      tasks: glance(150, 40).tasks.map((one) => ({
+        ...one,
+        machine: 'here',
+        checkRows: Array.from({ length: 6 }, (_, n) => checkRow(n)),
+      })),
+      elsewhere: Array.from({ length: 200 }, (_, n) => there(n)),
+      elsewhereMore: 3,
+    }
+    const out = fitGlance(crowded, ROOM)
+    expect(size(out)).toBeLessThanOrEqual(ROOM)
+    expect((out.elsewhere ?? []).length + (out.elsewhereMore ?? 0)).toBe(203)
+    // Every other machine's row goes before a document of this one does.
+    if ((out.documentsMore ?? 0) > 0) expect(out.elsewhere).toEqual([])
+    // A row keeps the rollup when its check rows go.
+    expect(out.tasks.every((one) => one.checks === 'unknown')).toBe(true)
+    expect(GlanceSchema.parse(out)).toEqual(out)
+    // With only check rows not fitting, the rows wanted most keep theirs and every row is kept.
+    const rowsOnly: Glance = {
+      ...glance(150, 0),
+      tasks: glance(150, 0).tasks.map(({ vitals: _v, ...one }) => ({
+        ...one,
+        checkRows: Array.from({ length: 6 }, (_, n) => checkRow(n)),
+      })),
+    }
+    expect(size(rowsOnly)).toBeGreaterThan(ROOM)
+    const few = fitGlance(rowsOnly, ROOM)
+    expect(size(few)).toBeLessThanOrEqual(ROOM)
+    expect(few.tasks).toHaveLength(150)
+    expect(few.tasks[0]?.checkRows).toHaveLength(6)
+    expect(few.tasks.at(-1)?.checkRows).toBeUndefined()
+  })
+
+  it('say a linked laptop’s report as a partial row: what it cannot say absent, never false', () => {
+    const row = elsewhereOfReport('dev-laptop', 'shop', {
+      task: 'shop/a',
+      title: 'Fix the cart',
+      mark: 'needs-you',
+      reason: 'a command waits on your yes',
+      movedAt: '2026-12-16T09:12:00.000Z',
+      rev: 'r1',
+      parked: false,
+    })
+    expect(row).toMatchObject({
+      machine: 'dev-laptop',
+      partial: true,
+      wantsYou: true,
+      checks: 'unknown',
+      rev: 'r1',
+    })
+    expect(row).not.toHaveProperty('question')
+    expect(row).not.toHaveProperty('stalled')
+    expect(row).not.toHaveProperty('approval')
+    const asked = elsewhereOfReport('dev-laptop', 'shop', {
+      ...row,
+      rev: null,
+      approval: { id: 'a1', tool: 'bash', command: 'ls', notShown: 0 },
+    })
+    expect(asked.approval).toMatchObject({ id: 'a1', since: '2026-12-16T09:12:00.000Z' })
+    expect(asked.rev).toBeNull()
+    expect(GlanceSchema.parse({ ...glance(0, 0), elsewhere: [row, asked] }).elsewhere).toEqual([
+      row,
+      asked,
+    ])
+  })
+
+  it('put what asks the person first, then what failed, then the newest moved', () => {
+    const quiet = { ...there(1), wantsYou: false, question: false, approval: null }
+    const failed = { ...there(5), wantsYou: false, mark: 'failed' as const }
+    const asks = { ...there(9), wantsYou: true }
+    expect(elsewhereOrder([quiet, failed, asks]).map((one) => one.task)).toEqual([
+      asks.task,
+      failed.task,
+      quiet.task,
+    ])
   })
 })

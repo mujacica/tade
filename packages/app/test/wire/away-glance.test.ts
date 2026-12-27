@@ -2,7 +2,9 @@ import { noSpend } from '@tade/core'
 import { Glance as GlanceSchema } from '@tade/protocol/glance'
 import type { SpendOut } from '@tade/web/spend-out'
 import { describe, expect, it } from 'vitest'
-import { limitsOf, spendOf } from '../../src/wire/away-glance.ts'
+import type { CheckView } from '../../src/frame.ts'
+import type { GlanceHeld } from '../../src/servers.ts'
+import { checkRowsOf, elsewhereOf, limitsOf, spendOf } from '../../src/wire/away-glance.ts'
 
 // What a phone's machine pill and an iPad's machine card read off a glance:
 // plan limits and today's spend, from the very rows the window's foot and the
@@ -112,5 +114,130 @@ describe('plan limits on a glance', () => {
         limitsMore: 0,
       }).limits,
     ).toEqual(limits)
+  })
+})
+
+const view = (over: Partial<CheckView> & { id: string }): CheckView => ({
+  title: null,
+  run: 'pnpm test',
+  state: 'passed',
+  required: true,
+  skip: null,
+  chosen: null,
+  needs: [],
+  summary: 'every test passed',
+  seconds: 12.5,
+  startedAt: null,
+  at: Date.parse('2026-12-27T09:00:00Z'),
+  commit: 'abc1234',
+  carried: false,
+  counts: [],
+  places: [],
+  more: 0,
+  tail: ['the tail of what it printed, which stays at the machine'],
+  ...over,
+})
+
+describe('a task’s checks as rows on a glance', () => {
+  it('are the ACTIONS tab’s rows: where each comes from, how it went and when, and nothing it printed', () => {
+    const rows = checkRowsOf({
+      checks: [
+        view({ id: 'pre-commit', kind: 'hook' }),
+        view({
+          id: 'related',
+          kind: 'related',
+          required: false,
+          state: 'running',
+          seconds: null,
+          at: null,
+          startedAt: Date.parse('2026-12-27T09:05:00Z'),
+        }),
+        view({ id: 'deploy', state: 'not run', skip: 'it deploys', at: null, seconds: null }),
+        view({ id: 'odd', kind: 'ci', state: 'something new' }),
+      ],
+    } as never)
+    expect(rows).toEqual([
+      {
+        id: 'pre-commit',
+        kind: 'hook',
+        title: null,
+        state: 'passed',
+        required: true,
+        skip: null,
+        at: '2026-12-27T09:00:00.000Z',
+        seconds: 12.5,
+        carried: false,
+      },
+      {
+        id: 'related',
+        kind: 'related',
+        title: null,
+        state: 'running',
+        required: false,
+        skip: null,
+        // While it runs, when it started; how long is not said yet.
+        at: '2026-12-27T09:05:00.000Z',
+        seconds: null,
+        carried: false,
+      },
+      // A view made before a check said where it comes from is CI's; one that never ran has no moment.
+      expect.objectContaining({ id: 'deploy', kind: 'ci', state: 'not run', at: null }),
+      // A state the protocol has no word for is not run, never passed.
+      expect.objectContaining({ id: 'odd', state: 'not run' }),
+    ])
+    expect(JSON.stringify(rows)).not.toContain('pnpm test')
+    expect(JSON.stringify(rows)).not.toContain('tail of what it printed')
+  })
+})
+
+describe('a linked server’s tasks on a laptop’s glance', () => {
+  const task = (over: Partial<GlanceHeld['tasks'][number]>): GlanceHeld['tasks'][number] => ({
+    task: 'vrolta/build',
+    project: 'vrolta',
+    title: null,
+    mark: 'working',
+    reason: 'working',
+    wantsYou: false,
+    question: false,
+    stalled: false,
+    parked: false,
+    checks: 'pass',
+    approval: null,
+    movedAt: '2026-12-27T09:00:00.000Z',
+    rev: 'r1',
+    ...over,
+  })
+  const held = (tasks: GlanceHeld['tasks']): GlanceHeld =>
+    ({ projects: [], projectsMore: 0, tasks, tasksMore: 0, queue: [], queueMore: 0 }) as GlanceHeld
+
+  it('are what its glance said, every field, on the place its tile is, what asks first', () => {
+    const { rows, more } = elsewhereOf({
+      elsewhere: () => [
+        {
+          place: 'ipax',
+          said: held([
+            task({ task: 'vrolta/quiet' }),
+            task({ task: 'vrolta/asks', mark: 'needs-you', wantsYou: true, question: true }),
+          ]),
+        },
+      ],
+    })
+    expect(more).toBe(0)
+    expect(rows.map((one) => one.task)).toEqual(['vrolta/asks', 'vrolta/quiet'])
+    expect(rows[0]).toMatchObject({
+      machine: 'ipax',
+      question: true,
+      stalled: false,
+      checks: 'pass',
+    })
+    expect(rows[0]).not.toHaveProperty('partial')
+  })
+
+  it('are none where nothing is linked, and cut and counted past what one glance carries', () => {
+    expect(elsewhereOf({})).toEqual({ rows: [], more: 0 })
+    const many = Array.from({ length: 230 }, (_, n) => task({ task: `vrolta/t-${n}` }))
+    const { rows, more } = elsewhereOf({ elsewhere: () => [{ place: 'ipax', said: held(many) }] })
+    expect(rows).toHaveLength(200)
+    expect(more).toBe(30)
   })
 })

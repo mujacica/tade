@@ -168,6 +168,18 @@ export const NO_COMMITS_HERE =
 export const NO_ALWAYS =
   'this machine allows an approval once or denies it: it keeps no rule for one task'
 
+/** Why a server's own task's diff is not read as hunks: its welcome does not say `hunks`. */
+export const NO_HUNKS_HERE =
+  'that Tade is older than this device and sends no file’s diff as hunks: update it'
+
+/** Why a glance carries no machine on a task: the server's welcome does not say `machine`. */
+export const NO_MACHINE =
+  'that Tade is older than this device and says no task’s machine: update it'
+
+/** Why a glance carries no check rows: the server's welcome does not say `checkRows`. */
+export const NO_CHECK_ROWS =
+  'that Tade is older than this device and says only how a task’s checks add up: update it'
+
 /** Why a server's own documents are not read: its welcome does not say `documents`. */
 export const NO_DOCUMENTS_HERE =
   'that Tade is older than this device and sends none of its documents: update it'
@@ -712,10 +724,15 @@ export class LinkClient {
     const commits = own && ask.name === 'commits'
     if (welcome !== null && commits && welcome.caps.commits !== true)
       throw new Error(welcome.why.commits ?? NO_COMMITS_HERE)
+    // `place.ts`'s `HUNK_READS`, said again.
+    const hunks = own && ask.name === 'hunks'
+    if (welcome !== null && hunks && welcome.caps.hunks !== true)
+      throw new Error(welcome.why.hunks ?? NO_HUNKS_HERE)
     if (
       welcome !== null &&
       !documents &&
       !commits &&
+      !hunks &&
       (own ? welcome.caps.work !== true : welcome.caps.reads !== true)
     )
       throw new Error(own ? (welcome.why.work ?? NO_WORK_HERE) : (welcome.why.reads ?? NO_READS))
@@ -1087,6 +1104,9 @@ export class LinkClient {
           places: true,
           limits: true,
           spend: true,
+          // And which machine each task is on, other places' tasks, and each task's check rows.
+          machine: true,
+          checkRows: true,
           // It reads a `code` on `refused` and `closed` (`REASONS`).
           reasons: true,
           ...(this.opts.caps ?? { streams: true, says: true, acts: true, terminal: true }),

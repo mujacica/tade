@@ -34,12 +34,13 @@ import { Workbench, type WorkSource } from '@tade/workbench'
 import type { AccountView } from '@tade/workbench/accounts'
 import { parse } from 'yaml'
 import { copyRepo, mkrepo, tmp } from '../../../../test/fixtures/mkrepo.ts'
-import type { ActionsView } from '../../src/frame.ts'
+import type { ActionsView, CheckView } from '../../src/frame.ts'
 import type { Live } from '../../src/live.ts'
 import { type AppState, initialState, withTasks } from '../../src/model.ts'
 import { notesShown } from '../../src/notes-shown.ts'
 import { awayPanel } from '../../src/panels/away/state.ts'
 import { NEVER_RAN } from '../../src/schedule-fold.ts'
+import type { ServerHeld, ServerSource } from '../../src/servers.ts'
 import type { Transcript } from '../../src/transcript.ts'
 import type { Wiring } from '../../src/wire/context.ts'
 import { Earlier } from '../../src/wire/earlier.ts'
@@ -165,6 +166,12 @@ export interface Machine {
    * out.
    */
   checked(task: string, rollup: 'pass' | 'fail'): void
+  /** What the last look at this task's checks said, row by row, as the ACTIONS tab draws them. */
+  checkedRows(task: string, checks: readonly CheckView[], rollup: ActionsView['rollup']): void
+  /** The linked Tade Servers this window holds (`linkedServers.held`): what their glances said. */
+  serversAre(servers: readonly ServerHeld[]): void
+  /** This task works in a tree of its own at `root`, changed from `base` (`Live.worktreeOf`, `baseOf`). */
+  worksIn(task: string, root: string, base: string | null): void
   /** An approval is waiting on this task, by that id. */
   waiting(task: string, requestId: string, tool?: string): void
   /**
@@ -278,6 +285,8 @@ export interface MachineOptions {
   writesSaid?: boolean
   /** Notifications on (`surfaces.web.install` and `push`), as a phone's app is pushed. */
   pushes?: boolean
+  /** Linked Tade Servers the window holds (`linkedServers`), as `serversAre` sets them. Off, none. */
+  linked?: boolean
   /**
    * A machine rail (`AwayDeps.places`), as the heart hands one over: the
    * places `railIs` sets, carrying no verb anywhere. Off, the window has
@@ -370,6 +379,8 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
   let rail: readonly Place[] = []
   let plans: readonly PlanSource[] = []
   let spent: Spend | null = null
+  let servers: readonly ServerHeld[] = []
+  const trees = new Map<string, { root: string; base: string | null }>()
 
   const live = {
     get events() {
@@ -419,13 +430,13 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
     machineUpSince: null,
     spendSince: null,
     talk: null,
-    worktreeOf: () => repo.root,
+    worktreeOf: (task: string) => trees.get(task)?.root ?? repo.root,
     // What a peek reads of a checkout, as `Live` answers before it has looked: nothing yet.
     files: () => null,
     marksAt: () => ({}),
     branchAt: () => null,
     changesAt: () => null,
-    baseOf: () => null,
+    baseOf: (task: string | null) => (task === null ? null : (trees.get(task)?.base ?? null)),
     // What an agent's menu reads, as `Live` answers it for a task in the
     // project's own checkout: its branch, no changes counted, and nothing it
     // said it runs on.
@@ -463,6 +474,10 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
       ...(over.record === undefined ? {} : { record: over.record }),
       ...(over.earlierHeld === undefined ? {} : { earlierHeld: over.earlierHeld }),
       ...(over.work === undefined ? {} : { work: over.work }),
+      // The linked Tade Servers, as the window holds them: only what a test said they last glanced.
+      ...(over.linked === true
+        ? { linkedServers: { held: () => servers } as unknown as ServerSource }
+        : {}),
       get config() {
         return held
       },
@@ -652,6 +667,30 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
         running: null,
         notes: [],
       } as unknown as ActionsView),
+    checkedRows: (task, checks, rollup) =>
+      void looked.set(task, {
+        task,
+        branch: null,
+        base: null,
+        ahead: null,
+        behind: null,
+        dirty: 0,
+        shared: true,
+        commit: 'abc1234',
+        mine: [],
+        others: [],
+        review: null,
+        checks,
+        rollup,
+        source: 'its commit hook',
+        unread: [],
+        running: null,
+        notes: [],
+      }),
+    serversAre: (next) => {
+      servers = next
+    },
+    worksIn: (task, root, base) => void trees.set(task, { root, base }),
     queuedPane: (task, standing) => {
       state = withTasks(state, [
         {

@@ -79,6 +79,53 @@ export const GlanceVitals = z.strictObject({
 })
 export type GlanceVitals = z.infer<typeof GlanceVitals>
 
+/** The most check rows one task carries on a glance (`GlanceTask.checkRows`). */
+export const GLANCE_CHECKS_MOST = 24
+
+/** The most of a check's title, or of why it does not run here, one glance carries. */
+export const GLANCE_CHECK_WORDS = 160
+
+/**
+ * Where a check comes from, as the TUI's ACTIONS tab reads it
+ * (`@tade/checks-core`'s `checkKind`): the commit hook, the tests a change
+ * touches (`related`), a step of the project's CI, or the one test command in
+ * Tade's own config where the project says nothing.
+ */
+export const GLANCE_CHECK_KINDS = ['hook', 'related', 'ci', 'command'] as const
+
+/**
+ * One check of a task's, as the TUI's ACTIONS tab draws its row
+ * (`CheckView`, read from the same look): what it is, where it comes from,
+ * how it went at the commit in hand, and when — its age is the reader's to say.
+ */
+export const GlanceCheck = z.strictObject({
+  id: z.string().min(1).max(120),
+  kind: z.enum(GLANCE_CHECK_KINDS),
+  title: z.string().max(GLANCE_CHECK_WORDS).nullable(),
+  /** `passed`, `failed`, `timed out`, `running`, `queued`, `skipped`, `cancelled` or `not run`. */
+  state: z.enum([
+    'passed',
+    'failed',
+    'timed out',
+    'running',
+    'queued',
+    'skipped',
+    'cancelled',
+    'not run',
+  ]),
+  /** Merging waits on it. A related run never is. */
+  required: z.boolean(),
+  /** Why it does not run on that machine, in a few words; null for one it runs. */
+  skip: z.string().max(GLANCE_CHECK_WORDS).nullable(),
+  /** When it finished — or, while it runs, when it started; null where it never ran. */
+  at: When.nullable(),
+  /** How long it took; null while it runs, or where it never ran. */
+  seconds: z.number().nonnegative().nullable(),
+  /** It ran at an earlier commit, over the very bytes this one holds. */
+  carried: z.boolean(),
+})
+export type GlanceCheck = z.infer<typeof GlanceCheck>
+
 /** One unfinished task: what the projection says of it, and the revision an act on it echoes. */
 export const GlanceTask = z.strictObject({
   task: z.string().min(3).max(300),
@@ -122,8 +169,118 @@ export const GlanceTask = z.strictObject({
    * said*, never none.
    */
   vitals: GlanceVitals.optional(),
+  /**
+   * Which machine it is on: the place key `Glance.places` names it by —
+   * `here` for the machine answering, another place's id for a row of
+   * `Glance.elsewhere` — and what an act on it carries as `place`. Sent only
+   * to a device whose hello says `machine`, and absent from any other.
+   */
+  machine: z.string().min(1).max(64).optional(),
+  /**
+   * Each of its checks, as the TUI's ACTIONS tab draws them — the hook, the
+   * related tests, each CI step — beside the rollup `checks` adds up. Sent
+   * only to a device whose hello says `checkRows`; absent where nobody there
+   * has looked at its checks yet, which is *not said*, never none.
+   */
+  checkRows: z.array(GlanceCheck).max(GLANCE_CHECKS_MOST).optional(),
 })
 export type GlanceTask = z.infer<typeof GlanceTask>
+
+/** The most rows of other machines' tasks one glance carries (`Glance.elsewhere`). */
+export const GLANCE_ELSEWHERE_MOST = 200
+
+/**
+ * One unfinished task on another place on the person's rail, as the machine
+ * answering last heard of it (`Glance.elsewhere`): the same row as its own,
+ * with the place it is on (`machine`, required here).
+ *
+ * **Unknown is absent, never false.** A row read from what a linked laptop
+ * reported of itself (a Tade Server's rail) says mark, reason, approval and
+ * `rev`, but not whether its agent asked a question, has stalled or how its
+ * checks stand: such a row says `partial: true`, and those fields are absent
+ * (`question`, `stalled`, `approval` where the report said nothing of one) or
+ * `unknown` (`checks`). A row read from a linked server's own glance says all
+ * of it, and has no `partial`. `rev` is null where that place sent none, and
+ * then nothing may be asked of it.
+ */
+export const GlanceElsewhere = GlanceTask.extend({
+  machine: z.string().min(1).max(64),
+  question: z.boolean().optional(),
+  stalled: z.boolean().optional(),
+  approval: GlanceTask.shape.approval.optional(),
+  rev: Rev.nullable(),
+  partial: z.literal(true).optional(),
+})
+export type GlanceElsewhere = z.infer<typeof GlanceElsewhere>
+
+/**
+ * Another place's agent, as a linked laptop reported it (`place.ts`'s
+ * `ReportAgent`, as a hub keeps it): a `partial` row of `Glance.elsewhere`.
+ * What the report cannot say is left out, never said false.
+ */
+export function elsewhereOfReport(
+  machine: string,
+  project: string,
+  agent: {
+    task: string
+    title: string | null
+    mark: (typeof GLANCE_MARKS)[number]
+    reason: string
+    movedAt: string | null
+    rev: string | null
+    parked: boolean
+    approval?: { id: string; tool: string; command: string | null; notShown: number } | null
+  },
+): GlanceElsewhere {
+  const cut = (text: string, most: number) => (text.length > most ? text.slice(0, most) : text)
+  const approval = agent.approval
+  return {
+    task: cut(agent.task, 300),
+    project,
+    title: agent.title === null ? null : cut(agent.title, 300),
+    mark: agent.mark,
+    reason: cut(agent.reason, 600),
+    wantsYou: agent.mark === 'needs-you',
+    parked: agent.parked,
+    checks: 'unknown',
+    ...(approval === undefined
+      ? {}
+      : {
+          approval:
+            approval === null
+              ? null
+              : {
+                  id: cut(approval.id, 200),
+                  tool: cut(approval.tool, 120),
+                  // A report says no moment it began: when it last moved is the nearest said.
+                  since: agent.movedAt ?? '',
+                  command: approval.command === null ? null : cut(approval.command, GLANCE_WORDS),
+                  notShown: approval.notShown,
+                },
+        }),
+    movedAt: agent.movedAt,
+    rev: agent.rev === null || agent.rev === '' ? null : cut(agent.rev, 64),
+    machine: cut(machine, 64),
+    partial: true,
+  }
+}
+
+/**
+ * Other places' rows in the order a person answers them: what asks them first,
+ * then what failed, then the newest moved — so a list cut from its end loses
+ * what matters least.
+ */
+export function elsewhereOrder(rows: readonly GlanceElsewhere[]): GlanceElsewhere[] {
+  const rank = (one: GlanceElsewhere) =>
+    one.wantsYou || one.question === true || (one.approval ?? null) !== null
+      ? 0
+      : one.mark === 'failed' || one.stalled === true
+        ? 1
+        : 2
+  return [...rows].sort(
+    (a, b) => rank(a) - rank(b) || (b.movedAt ?? '').localeCompare(a.movedAt ?? ''),
+  )
+}
 
 /** A wait on another machine, as the queue says it (`@tade/web`'s `ThereOutSchema`). */
 const ThereNow = z.strictObject({
@@ -389,6 +546,14 @@ export const Glance = z.strictObject({
    * `spend`; null where that machine has folded nothing, absent where not said.
    */
   spend: GlanceSpend.nullable().optional(),
+  /**
+   * The unfinished tasks on the other places of the person's rail, what asks
+   * them first, each with its place (`GlanceElsewhere`). Sent only to a
+   * device whose hello says `machine`, and absent from any other — which is
+   * not "nothing anywhere else".
+   */
+  elsewhere: z.array(GlanceElsewhere).max(GLANCE_ELSEWHERE_MOST).optional(),
+  elsewhereMore: z.int().nonnegative().optional(),
 })
 export type Glance = z.infer<typeof Glance>
 
@@ -400,6 +565,10 @@ export interface GlanceReads {
   places?: boolean
   limits?: boolean
   spend?: boolean
+  /** Which machine each task is on, and the other places' tasks (`machine`, `elsewhere`). */
+  machine?: boolean
+  /** Each task's check rows (`checkRows`). */
+  checkRows?: boolean
 }
 
 /**
@@ -419,10 +588,26 @@ export function glanceFor(glance: Glance, reads: GlanceReads): Glance {
     limits,
     limitsMore,
     spend,
+    elsewhere,
+    elsewhereMore,
     ...rest
   } = glance
+  const machine = reads.machine === true
+  const checkRows = reads.checkRows === true
+  const row = <T extends GlanceTask | GlanceElsewhere>(one: T): T => {
+    const { vitals, machine: _machine, checkRows: rows, ...kept } = one
+    return {
+      ...kept,
+      ...(reads.vitals && vitals !== undefined ? { vitals } : {}),
+      ...(machine && one.machine !== undefined ? { machine: one.machine } : {}),
+      ...(checkRows && rows !== undefined ? { checkRows: rows } : {}),
+    } as T
+  }
   return {
     ...rest,
+    ...(machine && elsewhere !== undefined
+      ? { elsewhere: elsewhere.map(row), elsewhereMore: elsewhereMore ?? 0 }
+      : {}),
     ...(reads.places === true && places !== undefined
       ? { places, placesMore: placesMore ?? 0 }
       : {}),
@@ -430,7 +615,7 @@ export function glanceFor(glance: Glance, reads: GlanceReads): Glance {
       ? { limits, limitsMore: limitsMore ?? 0 }
       : {}),
     ...(reads.spend === true && spend !== undefined ? { spend } : {}),
-    tasks: reads.vitals ? tasks : tasks.map(({ vitals: _vitals, ...one }) => one),
+    tasks: tasks.map(row),
     ...(reads.asks && asked !== undefined ? { asked, askedMore: askedMore ?? 0 } : {}),
     ...(reads.documents && documents !== undefined
       ? { documents, documentsMore: documentsMore ?? 0 }
@@ -457,10 +642,16 @@ export function fitGlance(glance: Glance, most: number): Glance {
     glance.documents === undefined ? null : cap(glance.documents, GLANCE_DOCUMENTS_MOST)
   const places = glance.places === undefined ? null : cap(glance.places, GLANCE_PLACES_MOST)
   const limits = glance.limits === undefined ? null : cap(glance.limits, GLANCE_LIMITS_MOST)
+  const elsewhere =
+    glance.elsewhere === undefined ? null : cap(glance.elsewhere, GLANCE_ELSEWHERE_MOST)
+  const checked = <T extends GlanceTask | GlanceElsewhere>(one: T): T =>
+    one.checkRows === undefined || one.checkRows.length <= GLANCE_CHECKS_MOST
+      ? one
+      : { ...one, checkRows: one.checkRows.slice(0, GLANCE_CHECKS_MOST) }
   let out: Glance = {
     projects: projects.kept,
     projectsMore: glance.projectsMore + projects.more,
-    tasks: tasks.kept,
+    tasks: tasks.kept.map(checked),
     tasksMore: glance.tasksMore + tasks.more,
     queue: queue.kept,
     queueMore: glance.queueMore + queue.more,
@@ -480,6 +671,12 @@ export function fitGlance(glance: Glance, most: number): Glance {
       ? {}
       : { limits: limits.kept, limitsMore: (glance.limitsMore ?? 0) + limits.more }),
     ...(glance.spend === undefined ? {} : { spend: glance.spend }),
+    ...(elsewhere === null
+      ? {}
+      : {
+          elsewhere: elsewhere.kept.map(checked),
+          elsewhereMore: (glance.elsewhereMore ?? 0) + elsewhere.more,
+        }),
   }
   const size = (one: Glance) => new TextEncoder().encode(JSON.stringify(one)).length
   // A command, cut to a tenth and counted, before any row goes.
@@ -515,6 +712,28 @@ export function fitGlance(glance: Glance, most: number): Glance {
       }),
     }
   }
+  // A task's check rows, the same way, after its vitals: the rollup beside them stays.
+  for (;;) {
+    const carrying = out.tasks.flatMap((one, at) => (one.checkRows === undefined ? [] : [at]))
+    const there = (out.elsewhere ?? []).some((one) => one.checkRows !== undefined)
+    if ((carrying.length === 0 && !there) || size(out) <= most) break
+    if (there) {
+      out = {
+        ...out,
+        elsewhere: (out.elsewhere ?? []).map(({ checkRows: _rows, ...one }) => one),
+      }
+      continue
+    }
+    const off = new Set(carrying.slice(Math.floor(carrying.length / 2)))
+    out = {
+      ...out,
+      tasks: out.tasks.map((one, at) => {
+        if (!off.has(at)) return one
+        const { checkRows: _rows, ...rest } = one
+        return rest
+      }),
+    }
+  }
   // A sign-in's limits, then a place, from the end and counted: a few hundred bytes each, after an agent's vitals
   // and before anything waiting on you; the machine answering is always kept, the pill's first.
   while (size(out) > most && out.limits !== undefined && out.limits.length > 0) {
@@ -522,6 +741,14 @@ export function fitGlance(glance: Glance, most: number): Glance {
   }
   while (size(out) > most && out.places !== undefined && out.places.length > 1) {
     out = { ...out, places: out.places.slice(0, -1), placesMore: (out.placesMore ?? 0) + 1 }
+  }
+  // Another machine's rows before anything of this one's waiting on you: the least wanted first.
+  while (size(out) > most && out.elsewhere !== undefined && out.elsewhere.length > 0) {
+    out = {
+      ...out,
+      elsewhere: out.elsewhere.slice(0, -1),
+      elsewhereMore: (out.elsewhereMore ?? 0) + 1,
+    }
   }
   // A document's row before a question's: the oldest go first, and the list says how many.
   while (size(out) > most && out.documents !== undefined && out.documents.length > 0) {

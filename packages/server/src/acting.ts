@@ -5,6 +5,7 @@ import type { Item, Outcome as WireOutcome } from '@tade/protocol/frames'
 import {
   COMMIT_READS,
   DOCUMENT_READS,
+  HUNK_READS,
   type ReadAsk,
   type Readed,
   type Viewed,
@@ -507,9 +508,13 @@ export class ServerActs {
     if (place === HERE) {
       const reads = this.readsHere.get(asker.user)
       if (reads === undefined) return { body: null, refused: NO_READS_YET }
-      // A document or a task's commits are read only in a project this person may read now
-      // (`grants.ts`), asked at every read: their Tade reads every project of the server's.
-      if (DOCUMENT_READS.includes(ask.name) || COMMIT_READS.includes(ask.name)) {
+      // A document, a task's commits or a file's diff are read only in a project this person may
+      // read now (`grants.ts`), asked at every read: their Tade reads every project of the server's.
+      if (
+        DOCUMENT_READS.includes(ask.name) ||
+        COMMIT_READS.includes(ask.name) ||
+        HUNK_READS.includes(ask.name)
+      ) {
         const project = ask.task.split('/')[0] ?? ''
         if (!this.sees(asker.user, project))
           return { body: null, refused: `there is no project called ${project} you may read here` }

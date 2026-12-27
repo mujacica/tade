@@ -5,11 +5,14 @@ import type { Duplex } from 'node:stream'
 import { type WebSocket, WebSocketServer } from 'ws'
 import {
   NO_ALWAYS,
+  NO_CHECK_ROWS,
   NO_COMMITS_HERE,
   NO_DOCUMENTS_HERE,
   NO_GLANCES,
+  NO_HUNKS_HERE,
   NO_LIMITS,
   NO_LOOKS,
+  NO_MACHINE,
   NO_MACHINES,
   NO_PEEKS,
   NO_PICKS,
@@ -82,6 +85,7 @@ import type { PeekAsk, PeekNow } from './peek.ts'
 import {
   COMMIT_READS,
   DOCUMENT_READS,
+  HUNK_READS,
   NotRelayed,
   type PickAsk,
   PLACE_PEOPLE_MOST,
@@ -316,6 +320,15 @@ export interface BackendCapabilities {
   documents?: boolean
   /** Whether it answers a `read` naming its own place of one task's newest commits (`COMMIT_READS`). */
   commits?: boolean
+  /** Whether it answers a `read` naming its own place of one file's diff as hunks (`HUNK_READS`). */
+  hunks?: boolean
+  /**
+   * Whether it says which machine each task on a glance is on, and the other
+   * places' tasks (`GlanceTask.machine`, `Glance.elsewhere`).
+   */
+  machine?: boolean
+  /** Whether it puts each task's check rows on a glance (`GlanceTask.checkRows`). */
+  checkRows?: boolean
   /**
    * Whether an approval may be answered for the rest of its task (`answer`'s
    * `always: 'task'`). No backend keeps such a rule yet, so none says it.
@@ -1339,6 +1352,8 @@ export class LinkServer {
           places: frame.caps.places === true,
           limits: frame.caps.limits === true,
           spend: frame.caps.spend === true,
+          machine: frame.caps.machine === true,
+          checkRows: frame.caps.checkRows === true,
         })
       }
       if (frame.t === 'hello') return peer.bye('malformed')
@@ -1419,6 +1434,9 @@ class Peer {
   private readsPlaces = false
   private readsLimits = false
   private readsSpend = false
+  /** Older clients read a task's machine, other places' tasks and check rows on a strict `glanced` frame as malformed. */
+  private readsMachine = false
+  private readsCheckRows = false
   /** Older clients read a `code` on a strict `refused` or `closed` frame as malformed (`reasons`). */
   private readsReasons = false
   /** Verbs relayed down to this socket's local Tade and not yet answered, by the frame's id. */
@@ -1543,6 +1561,8 @@ class Peer {
       places?: boolean
       limits?: boolean
       spend?: boolean
+      machine?: boolean
+      checkRows?: boolean
     } = {
       place: false,
       tells: false,
@@ -1562,6 +1582,8 @@ class Peer {
     this.readsPlaces = offers.places === true
     this.readsLimits = offers.limits === true
     this.readsSpend = offers.spend === true
+    this.readsMachine = offers.machine === true
+    this.readsCheckRows = offers.checkRows === true
     this.readsReasons = offers.reasons === true
     const caps = this.backend.capabilities
     this.expireAt(until)
@@ -1584,6 +1606,8 @@ class Peer {
         places: this.saysOnGlance('places'),
         limits: this.saysOnGlance('limits'),
         spend: this.saysOnGlance('spend'),
+        machine: this.saysOnGlance('machine'),
+        checkRows: this.saysOnGlance('checkRows'),
         machines: caps.machines === true && this.backend.machines !== undefined,
         tools: this.lendsTools,
         peeks: caps.peeks === true && this.backend.peek !== undefined,
@@ -1600,6 +1624,7 @@ class Peer {
         work: this.readsOwnWork,
         documents: this.readsOwnDocuments,
         commits: this.readsOwnCommits,
+        hunks: this.readsOwnHunks,
         always: caps.always === true && caps.acts,
         holds: true,
       },
@@ -1628,10 +1653,15 @@ class Peer {
         ...(this.readsOwnWork ? {} : { work: NO_WORK_HERE }),
         ...(this.readsOwnDocuments ? {} : { documents: caps.why.documents ?? NO_DOCUMENTS_HERE }),
         ...(this.readsOwnCommits ? {} : { commits: caps.why.commits ?? NO_COMMITS_HERE }),
+        ...(this.readsOwnHunks ? {} : { hunks: caps.why.hunks ?? NO_HUNKS_HERE }),
         ...(caps.always === true && caps.acts ? {} : { always: caps.why.always ?? NO_ALWAYS }),
         ...(this.saysOnGlance('places') ? {} : { places: caps.why.places ?? NO_PLACES }),
         ...(this.saysOnGlance('limits') ? {} : { limits: caps.why.limits ?? NO_LIMITS }),
         ...(this.saysOnGlance('spend') ? {} : { spend: caps.why.spend ?? NO_SPEND }),
+        ...(this.saysOnGlance('machine') ? {} : { machine: caps.why.machine ?? NO_MACHINE }),
+        ...(this.saysOnGlance('checkRows')
+          ? {}
+          : { checkRows: caps.why.checkRows ?? NO_CHECK_ROWS }),
         // A backend that cannot say a project's checkout says so, whatever it wrote (R3).
         ...(caps.peeks === true && this.backend.peek !== undefined ? {} : { peeks: NO_PEEKS }),
         ...(this.takesPushes
@@ -1798,7 +1828,7 @@ class Peer {
   }
 
   /** Whether its glance carries `what`: only where it glances at all. */
-  private saysOnGlance(what: 'places' | 'limits' | 'spend'): boolean {
+  private saysOnGlance(what: 'places' | 'limits' | 'spend' | 'machine' | 'checkRows'): boolean {
     const caps = this.backend.capabilities
     return caps.glances === true && this.backend.glance !== undefined && caps[what] === true
   }
@@ -1816,6 +1846,13 @@ class Peer {
   private get readsOwnCommits(): boolean {
     return (
       this.backend.capabilities.commits === true && this.backend.read !== undefined && !this.isNode
+    )
+  }
+
+  /** Whether it answers a read of one file's diff in its own task's work as hunks (`hunks`). */
+  private get readsOwnHunks(): boolean {
+    return (
+      this.backend.capabilities.hunks === true && this.backend.read !== undefined && !this.isNode
     )
   }
 
@@ -2134,6 +2171,8 @@ class Peer {
           places: this.readsPlaces && this.saysOnGlance('places'),
           limits: this.readsLimits && this.saysOnGlance('limits'),
           spend: this.readsSpend && this.saysOnGlance('spend'),
+          machine: this.readsMachine && this.saysOnGlance('machine'),
+          checkRows: this.readsCheckRows && this.saysOnGlance('checkRows'),
         })
         return this.out({ t: 'glanced', id: frame.id, glance })
       }
@@ -2308,6 +2347,23 @@ class Peer {
               id: frame.id,
               body: null,
               refused: caps(this.backend).commits ?? NO_COMMITS_HERE,
+            })
+          const readed = await this.backend.read(this.asker, frame.place, frame.ask)
+          return this.out({
+            t: 'readed',
+            id: frame.id,
+            body: readed.body,
+            refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
+          })
+        }
+        // One file's diff in a task's work as hunks, which its own Tade answers: from any device but a node.
+        if (frame.place === HERE_PLACE && HUNK_READS.includes(frame.ask.name)) {
+          if (!this.readsOwnHunks || !this.backend.read)
+            return this.out({
+              t: 'readed',
+              id: frame.id,
+              body: null,
+              refused: caps(this.backend).hunks ?? NO_HUNKS_HERE,
             })
           const readed = await this.backend.read(this.asker, frame.place, frame.ask)
           return this.out({

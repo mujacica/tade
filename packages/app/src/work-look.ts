@@ -1,4 +1,4 @@
-import { pendingWords, readOutcome, settled } from '@tade/checks-core'
+import { checkKind, pendingWords, readOutcome, settled } from '@tade/checks-core'
 import type { Config } from '@tade/core'
 import { git } from '@tade/status'
 import { checksAt } from '@tade/workbench/checks'
@@ -77,6 +77,7 @@ export async function lookAtWork(at: WorkAt): Promise<ActionsView> {
     const outcome = readOutcome(log?.tail ?? '')
     return {
       id: check.id,
+      kind: checkKind(check),
       title: check.title,
       run: check.run,
       state: live ? live.state : (run?.state ?? 'not run'),

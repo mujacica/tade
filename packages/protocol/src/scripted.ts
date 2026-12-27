@@ -17,6 +17,7 @@ import {
   TURN_TYPE,
 } from './frames.ts'
 import type { Glance } from './glance.ts'
+import { hunksFrom, noHunks } from './hunks.ts'
 import type { LentTool, LentUse, LentUsed } from './lent.ts'
 import type { MachineSaid } from './machines.ts'
 import type { Called, FeedBatch, FeedTaken, LaneDoing, ToolCall } from './node.ts'
@@ -85,6 +86,9 @@ export class ScriptedBackend implements LinkBackend {
     shares: true,
     picks: true,
     documents: true,
+    machine: true,
+    checkRows: true,
+    hunks: true,
     why: {},
   }
   /** The documents its own Tade holds, as a test sets them: what `documents` and `document piece` read. */
@@ -550,8 +554,12 @@ export class ScriptedBackend implements LinkBackend {
     }
   }
 
+  /** Each file's diff in a task's work, as a test sets it, by `<task>\n<path>`: what `hunks` reads. */
+  readonly diffs = new Map<string, string>()
+
   /** Its own place's reads: the documents a test set, listed by project and read in pieces at line ends. */
   private readHere(ask: ReadAsk): Readed {
+    if (ask.name === 'hunks') return readHunksOf(this.diffs, ask)
     return readDocumentsOf(this.documents, ask)
   }
 
@@ -830,4 +838,52 @@ export function readCommitsOf(ask: ReadAsk, task: string): Readed {
     why: null,
   }
   return { body: JSON.stringify(said), refused: null }
+}
+
+/** A key's shape, as the machine's own cleaning finds one (`@tade/web`'s `screen.ts`), for a stand-in. */
+const KEY_SHAPE =
+  /\b(?:sk-|gh[pousr]_|github_pat_|glpat-|xox[abprs]-|sntry[su]_|AKIA|ASIA|AIza)[A-Za-z0-9_=+/-]{8,}/
+
+/**
+ * A `hunks` read of one file in a task's work, as a server's own Tade answers
+ * it: the diff a test set (`<task>\n<path>`), as hunks, every line with a key's
+ * shape withheld; a file with none an empty answer; a query it does not take
+ * refused. What a stand-in for that Tade answers with, in any server's suite.
+ */
+export function readHunksOf(diffs: ReadonlyMap<string, string>, ask: ReadAsk): Readed {
+  const query = new URLSearchParams(ask.query)
+  const path = query.get('path') ?? ''
+  const was = query.get('was')
+  if (
+    ask.name !== 'hunks' ||
+    path === '' ||
+    [...query.keys()].some((key) => key !== 'path' && key !== 'was')
+  )
+    return { body: null, refused: 'that read was not one this machine answers' }
+  if (path.split('/').some((part) => part === '' || part === '.' || part === '..'))
+    return {
+      body: JSON.stringify(noHunks(path, was, 'that is not a file’s path inside its tree')),
+      refused: null,
+    }
+  const diff = diffs.get(`${ask.task}\n${path}`) ?? ''
+  const said = hunksFrom(diff, { path, was, cut: false }, (text) =>
+    text
+      .split('\n')
+      .map((line) => (KEY_SHAPE.test(line) ? '…' : line))
+      .join('\n'),
+  )
+  return { body: JSON.stringify(said), refused: null }
+}
+
+/** A unified diff of one file that gained these lines, as git writes one. */
+export function diffAdding(path: string, lines: readonly string[]): string {
+  return [
+    `diff --git a/${path} b/${path}`,
+    'new file mode 100644',
+    '--- /dev/null',
+    `+++ b/${path}`,
+    `@@ -0,0 +1,${lines.length} @@`,
+    ...lines.map((line) => `+${line}`),
+    '',
+  ].join('\n')
 }

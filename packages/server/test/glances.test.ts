@@ -216,3 +216,43 @@ describe('a glance’s places, limits and spend on a Tade Server', () => {
     expect(said.spend).toBeNull()
   })
 })
+
+describe('a person’s own laptops’ tasks on a Tade Server’s glance', () => {
+  const glances = new Glances({ mayRead: () => true, places: () => rail() })
+  glances.hold('u_1', async () => ({
+    ...everything,
+    // What the held Tade's own Away says of other machines, which knows nothing of the server's laptops.
+    elsewhere: [{ ...task('nowhere/x', 'nowhere'), machine: 'its-own-idea' }],
+    elsewhereMore: 0,
+  }))
+
+  it('are the hub’s, from each laptop’s report: partial, on the laptop’s place, what it cannot say absent', async () => {
+    const said = (await glances.glance('u_1')) as Glance
+    expect(said.elsewhere).toEqual([
+      {
+        task: 'shop/a',
+        project: 'shop',
+        title: null,
+        mark: 'working',
+        reason: 'working',
+        wantsYou: false,
+        parked: false,
+        checks: 'unknown',
+        movedAt: null,
+        rev: null,
+        machine: 'd_laptop',
+        partial: true,
+      },
+    ])
+    expect(said.elsewhereMore).toBe(0)
+    // Never the server's own place, and never what the held Tade made up.
+    expect(said.elsewhere?.some((one) => one.machine === 'here')).toBe(false)
+  })
+
+  it('are none where the server keeps no rail, rather than what the held Tade said', async () => {
+    const alone = new Glances({ mayRead: () => true })
+    alone.hold('u_1', async () => ({ ...everything, elsewhere: [], elsewhereMore: 0 }))
+    const said = (await alone.glance('u_1')) as Glance
+    expect(said).not.toHaveProperty('elsewhere')
+  })
+})

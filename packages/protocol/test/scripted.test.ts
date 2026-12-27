@@ -1,8 +1,16 @@
 import { expect, it } from 'vitest'
 import { proofOf } from '../src/client.ts'
 import {
+  CHECK_ROWS_SAID,
+  CHECKED_AGO_MS,
   clientConformance,
   DOCUMENT_WORDS_SAID,
+  HUNKED_KEY,
+  HUNKED_LINES,
+  HUNKED_LONG,
+  HUNKED_LONG_PATH,
+  HUNKED_PATH,
+  HUNKED_SAID,
   makeLinkClient,
   serverConformance,
   startSizesFor,
@@ -10,9 +18,29 @@ import {
   VITALS_SAID,
 } from '../src/conformance.ts'
 import { sessionProof } from '../src/frames.ts'
+import type { GlanceTask } from '../src/glance.ts'
 import { makeDeviceKey } from '../src/keys.ts'
 import { askToLink, pollOnce } from '../src/linking.ts'
-import { SCRIPTED_LANE, ScriptedServer } from '../src/scripted.ts'
+import { diffAdding, SCRIPTED_LANE, ScriptedServer } from '../src/scripted.ts'
+
+/** An unfinished task on a scripted glance. */
+const glancedTask = (over: Partial<GlanceTask> & { task: string }): GlanceTask => ({
+  project: 'demo',
+  title: null,
+  mark: 'working',
+  reason: 'working',
+  wantsYou: false,
+  question: false,
+  stalled: false,
+  parked: false,
+  checks: 'unknown',
+  approval: null,
+  asked: null,
+  movedAt: null,
+  rev: 'r1',
+  machine: 'here',
+  ...over,
+})
 
 // The scripted server passes the server suite — which is how the suite is
 // known to ask for nothing a server cannot do — and the one client passes the
@@ -188,6 +216,97 @@ serverConformance('scripted', async () => {
         askedMore: 0,
       }
       return 'demo/run'
+    },
+    // A task whose hook passed a while ago, whose related tests failed, and a CI step not run here.
+    checking: async () => {
+      const at = new Date(Date.now() - CHECKED_AGO_MS).toISOString()
+      server.backend.glanced = {
+        projects: [],
+        projectsMore: 0,
+        tasks: [
+          glancedTask({
+            task: 'demo/checked',
+            checks: 'unknown',
+            checkRows: CHECK_ROWS_SAID.map((one) => ({
+              id: one.id,
+              kind: one.kind,
+              title: null,
+              state: one.state,
+              required: one.kind !== 'related',
+              skip: one.kind === 'ci' ? 'it deploys' : null,
+              at: one.state === 'not run' ? null : at,
+              seconds: one.state === 'not run' ? null : 4,
+              carried: false,
+            })),
+          }),
+        ],
+        tasksMore: 0,
+        queue: [],
+        queueMore: 0,
+      }
+      return { task: 'demo/checked' }
+    },
+    // A task on a linked server, as that server's own glance said it: every field known.
+    elsewhere: async () => {
+      server.backend.glanced = {
+        projects: [],
+        projectsMore: 0,
+        tasks: [glancedTask({ task: 'demo/run' })],
+        tasksMore: 0,
+        queue: [],
+        queueMore: 0,
+        places: [
+          {
+            id: 'here',
+            name: 'scripted',
+            kind: 'this',
+            link: 'live',
+            asOf: null,
+            said: null,
+            wantsYou: 0,
+            working: 1,
+          },
+          {
+            id: 'ipax',
+            name: 'ipax',
+            kind: 'server',
+            link: 'live',
+            asOf: null,
+            said: null,
+            wantsYou: 1,
+            working: 0,
+          },
+        ],
+        placesMore: 0,
+        elsewhere: [
+          {
+            ...glancedTask({ task: 'vrolta/ios-build', project: 'vrolta' }),
+            mark: 'needs-you',
+            wantsYou: true,
+            question: true,
+            machine: 'ipax',
+          },
+        ],
+        elsewhereMore: 0,
+      }
+      return { place: 'ipax', task: 'vrolta/ios-build', partial: false }
+    },
+    // A file that gained a key among its lines, and one longer than a read carries.
+    hunking: async () => {
+      const lines = [
+        HUNKED_SAID,
+        `const token = '${HUNKED_KEY}'`,
+        ...Array.from({ length: HUNKED_LINES - 2 }, (_, n) => `// step ${n}`),
+      ]
+      server.backend.diffs.set(`demo/run\n${HUNKED_PATH}`, diffAdding(HUNKED_PATH, lines))
+      server.backend.diffs.set(
+        `demo/run\n${HUNKED_LONG_PATH}`,
+        diffAdding(
+          HUNKED_LONG_PATH,
+          Array.from({ length: HUNKED_LONG }, (_, n) => `export const n${n} = ${n}`),
+        ),
+      )
+      return { task: 'demo/run' }
     },
     peeking: async () => {
       server.backend.peeked.set('demo', {

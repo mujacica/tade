@@ -1,7 +1,9 @@
 import type {
   Glance,
   GlanceAsked,
+  GlanceCheck,
   GlanceDocument,
+  GlanceElsewhere,
   GlanceLimit,
   GlancePlace,
   GlanceQueued,
@@ -11,8 +13,12 @@ import type {
   QueueStateNow,
 } from '@tade/protocol/glance'
 import {
+  elsewhereOrder,
+  GLANCE_CHECK_WORDS,
+  GLANCE_CHECKS_MOST,
   GLANCE_DOCUMENT_WORDS,
   GLANCE_DOCUMENTS_MOST,
+  GLANCE_ELSEWHERE_MOST,
   GLANCE_LIMITS_MOST,
   GLANCE_NAME_MOST,
   GLANCE_WORDS,
@@ -20,6 +26,8 @@ import {
 import { placesGlanced } from '@tade/web/place-rows'
 import type { PlanRow, QueueRow, Snapshot, TaskRow } from '@tade/web/protocol'
 import type { SpendOut } from '@tade/web/spend-out'
+import type { ActionsView, CheckView } from '../frame.ts'
+import type { GlanceHeld } from '../servers.ts'
 
 // What waits on the person and how each project's queue stands, as a Tade
 // Server's own Tade says it over `tade/1` (`glance`, `@tade/protocol`'s
@@ -43,7 +51,60 @@ function rankOf(task: TaskRow): number {
   return 4
 }
 
-function taskOf(task: TaskRow): GlanceTask {
+/** What a glance reads beside the projection: each task's last look at its checks, never a look. */
+export interface GlanceBeside {
+  /** The ACTIONS tab's last look at a task (`Live.seenActions`); null where nobody looked yet. */
+  checks?: (task: string) => ActionsView | null
+  /** Each linked server's newest glance, by the place id its tile has on the rail. */
+  elsewhere?: () => readonly { place: string; said: GlanceHeld }[]
+}
+
+const CHECK_STATES: ReadonlySet<GlanceCheck['state']> = new Set([
+  'passed',
+  'failed',
+  'timed out',
+  'running',
+  'queued',
+  'skipped',
+  'cancelled',
+  'not run',
+])
+
+/**
+ * A task's checks as the ACTIONS tab draws them, row for row (`CheckView`):
+ * what each is, where it comes from, how it went and when — a run in flight
+ * when it started, a finished one when it ended. Nothing is said of a check's
+ * command or what it printed: those are a project's own words, read there.
+ */
+export function checkRowsOf(view: ActionsView): GlanceCheck[] {
+  const words = (text: string | null) =>
+    text === null || text === '' ? null : cut(text, GLANCE_CHECK_WORDS)
+  const iso = (at: number | null) =>
+    at === null || !Number.isFinite(at) ? null : new Date(at).toISOString()
+  return view.checks.slice(0, GLANCE_CHECKS_MOST).map((check: CheckView) => {
+    const state = CHECK_STATES.has(check.state as GlanceCheck['state'])
+      ? (check.state as GlanceCheck['state'])
+      : 'not run'
+    const running = state === 'running' || state === 'queued'
+    return {
+      id: cut(check.id, 120),
+      kind: check.kind ?? 'ci',
+      title: words(check.title),
+      state,
+      required: check.required,
+      skip: words(check.skip),
+      at: running ? iso(check.startedAt) : iso(check.at),
+      seconds:
+        running || check.seconds === null || !Number.isFinite(check.seconds)
+          ? null
+          : Math.max(0, check.seconds),
+      carried: check.carried,
+    }
+  })
+}
+
+function taskOf(task: TaskRow, beside: GlanceBeside = {}): GlanceTask {
+  const looked = beside.checks?.(task.id) ?? null
   const command = task.approval?.command ?? null
   const text = command === null ? null : cut(command.text, GLANCE_WORDS)
   return {
@@ -72,7 +133,53 @@ function taskOf(task: TaskRow): GlanceTask {
     movedAt: task.movedAt,
     rev: cut(task.rev, 64),
     ...(task.vitals === undefined ? {} : { vitals: vitalsOf(task.vitals) }),
+    // The machine answering: what its own tile on the rail is called, and what an act here carries.
+    machine: 'here',
+    ...(looked === null ? {} : { checkRows: checkRowsOf(looked) }),
   }
+}
+
+/**
+ * Each linked server's unfinished tasks, as its own glance last said them
+ * (`ServerHeld.glance`): every field its Tade said, so none is `partial`, with
+ * the place it is on — the id its tile has on this machine's rail. What asks
+ * the person first, bounded, and counted.
+ */
+export function elsewhereOf(beside: GlanceBeside): { rows: GlanceElsewhere[]; more: number } {
+  const rows: GlanceElsewhere[] = []
+  for (const { place, said } of beside.elsewhere?.() ?? []) {
+    for (const one of said.tasks) {
+      rows.push({
+        task: cut(one.task, 300),
+        project: one.project,
+        title: one.title === null ? null : cut(one.title, 300),
+        mark: one.mark,
+        reason: cut(one.reason, 600),
+        wantsYou: one.wantsYou,
+        question: one.question,
+        stalled: one.stalled,
+        parked: one.parked,
+        checks: one.checks,
+        approval:
+          one.approval === null
+            ? null
+            : {
+                id: cut(one.approval.id, 200),
+                tool: cut(one.approval.tool, 120),
+                since: one.approval.since,
+                command:
+                  one.approval.command === null ? null : cut(one.approval.command, GLANCE_WORDS),
+                notShown: one.approval.notShown,
+              },
+        movedAt: one.movedAt,
+        rev: one.rev === '' ? null : cut(one.rev, 64),
+        machine: cut(place, 64),
+      })
+    }
+  }
+  const ordered = elsewhereOrder(rows)
+  const kept = ordered.slice(0, GLANCE_ELSEWHERE_MOST)
+  return { rows: kept, more: ordered.length - kept.length }
 }
 
 /**
@@ -258,13 +365,14 @@ export function spendOf(
 }
 
 /** The glance a snapshot of the away view's own projection says; why not, where there is none. */
-export function glanceOf(snapshot: Snapshot | null): Glance | string {
+export function glanceOf(snapshot: Snapshot | null, beside: GlanceBeside = {}): Glance | string {
   if (snapshot === null) return NOT_LOOKED_YET
   const tasks = snapshot.tasks
     .filter((one) => !one.finished)
     .map((one, at) => ({ one, at, rank: rankOf(one) }))
     .sort((a, b) => a.rank - b.rank || a.at - b.at)
-    .map(({ one }) => taskOf(one))
+    .map(({ one }) => taskOf(one, beside))
+  const elsewhere = beside.elsewhere === undefined ? null : elsewhereOf(beside)
   const queue = snapshot.queue
     .map(queuedOf)
     .sort(
@@ -314,5 +422,6 @@ export function glanceOf(snapshot: Snapshot | null): Glance | string {
     ...(snapshot.spendToday === undefined
       ? {}
       : { spend: spendOf(snapshot.spendToday, snapshot.fresh.spendSince) }),
+    ...(elsewhere === null ? {} : { elsewhere: elsewhere.rows, elsewhereMore: elsewhere.more }),
   }
 }

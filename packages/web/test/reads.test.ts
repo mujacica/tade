@@ -4,10 +4,12 @@ import {
   fitPage,
   NO_COMMIT_READS,
   NO_DOCUMENT_READS,
+  NO_HUNK_READS,
   READ_PIECE,
   readHere,
   type WebCommitReads,
   type WebDocumentReads,
+  type WebHunkReads,
 } from '../src/reads.ts'
 import { noWork, type WorkOut, type WorkPageOut, type WorkWanted } from '../src/work.ts'
 import type { WebWorkFinding } from '../src/work-find.ts'
@@ -299,6 +301,57 @@ describe('a read of one task’s commits', () => {
     expect(await readHere(commits('shop/fix-cart'), undefined, signal, MOST)).toEqual({
       body: null,
       refused: NO_COMMIT_READS,
+    })
+  })
+})
+
+describe('a read of one file’s diff as hunks', () => {
+  const hunks = (task: string, query: string): PlaceReadAsk => ({
+    name: 'hunks',
+    task,
+    n: null,
+    query,
+  })
+  const asked: [string, string, string | null][] = []
+  const half: WebHunkReads = {
+    of: async (task, path, was) => {
+      asked.push([task, path, was])
+      return '{"hunks":[]}'
+    },
+  }
+  const read = (one: PlaceReadAsk, reads?: WebHunkReads) =>
+    readHere(one, undefined, signal, MOST, undefined, undefined, reads)
+
+  it('is the hunks half’s, for the task and the file it names, and what it was called', async () => {
+    expect(await read(hunks('shop/fix-cart', 'path=src%2Fa.ts'), half)).toEqual({
+      body: '{"hunks":[]}',
+      refused: null,
+    })
+    await read(hunks('shop/fix-cart', 'path=src%2Fb.ts&was=src%2Fa.ts'), half)
+    expect(asked).toEqual([
+      ['shop/fix-cart', 'src/a.ts', null],
+      ['shop/fix-cart', 'src/b.ts', 'src/a.ts'],
+    ])
+  })
+
+  it('refuses anything else of the query, a second path, no path, and a task that is not one', async () => {
+    asked.length = 0
+    for (const one of [
+      hunks('shop/fix-cart', 'path=a.ts&from=10'),
+      hunks('shop/fix-cart', 'path=a.ts&path=b.ts'),
+      hunks('shop/fix-cart', ''),
+      hunks('shop/fix-cart', 'path=a.ts&was='),
+      hunks('shop', 'path=a.ts'),
+    ]) {
+      expect((await read(one, half)).body).toBeNull()
+    }
+    expect(asked).toEqual([])
+  })
+
+  it('says why where this Tade reads no file’s diff', async () => {
+    expect(await read(hunks('shop/fix-cart', 'path=a.ts'))).toEqual({
+      body: null,
+      refused: NO_HUNK_READS,
     })
   })
 })

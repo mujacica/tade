@@ -17,7 +17,13 @@ import {
 import { fitGlance, type Glance } from '@tade/protocol/glance'
 import { publicKeyOf } from '@tade/protocol/keys'
 import { fitPeek, type PeekAsk, PeekNow } from '@tade/protocol/peek'
-import { COMMIT_READS, DOCUMENT_READS, type ReadAsk, type Readed } from '@tade/protocol/place'
+import {
+  COMMIT_READS,
+  DOCUMENT_READS,
+  HUNK_READS,
+  type ReadAsk,
+  type Readed,
+} from '@tade/protocol/place'
 import type { PushAsk } from '@tade/protocol/push-tokens'
 import {
   type Asker,
@@ -46,7 +52,7 @@ import {
   type WebServer,
   Window,
 } from '@tade/web'
-import { glanceOf } from './away-glance.ts'
+import { type GlanceBeside, glanceOf } from './away-glance.ts'
 
 // The laptop's Away speaking `tade/1` (`@tade/protocol`), so Tade Mobile has
 // one protocol whichever machine it talks to (decided 26 Dec). **The protocol's
@@ -113,6 +119,9 @@ export const LAPTOP_CAPABILITIES: BackendCapabilities = {
   places: true,
   limits: true,
   spend: true,
+  // Which machine each task is on, the linked servers' tasks, and each task's checks as rows.
+  machine: true,
+  checkRows: true,
   turns: true,
   looks: true,
   peeks: true,
@@ -131,17 +140,21 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
     pushes: deps.push !== undefined,
     documents: deps.read !== undefined,
     commits: deps.read !== undefined,
+    hunks: deps.read !== undefined,
     why: {
       ...LAPTOP_CAPABILITIES.why,
       ...(deps.look === undefined ? { looks: NOT_LOOKED } : {}),
       ...(deps.peek === undefined ? { peeks: NOT_PEEKED } : {}),
-      ...(deps.read === undefined ? { documents: NOT_DOCUMENTS, commits: NOT_COMMITS } : {}),
+      ...(deps.read === undefined
+        ? { documents: NOT_DOCUMENTS, commits: NOT_COMMITS, hunks: NOT_HUNKS }
+        : {}),
     },
   }
 }
 
 const NOT_DOCUMENTS = 'this machine shows the documents its agents wrote on its Away page'
 const NOT_COMMITS = 'this machine shows a task’s commits on its Away page'
+const NOT_HUNKS = 'this machine shows a file’s diff on its Away page'
 
 const NOT_LOOKED = 'this machine says where its projects stand on its Away page'
 const NOT_PEEKED = 'this machine says what a checkout holds on its Away page'
@@ -175,6 +188,12 @@ export interface AwayLinkDeps {
   server: () => WebServer | null
   /** This machine's projection as Away holds it, for a glance; null before the window has looked. */
   own: () => Snapshot | null
+  /**
+   * What a glance reads beside the projection (`away-glance.ts`): each task's
+   * last look at its checks, and each linked server's newest glance. Absent,
+   * a glance carries neither check rows nor another machine's tasks.
+   */
+  beside?: GlanceBeside
   /** Where one of this machine's projects stands past its tasks (`standing-said.ts`), or why not. */
   look?: (project: string) => Promise<ProjectStanding | string>
   /** What one of its projects' checkouts and notes hold (`peek-said.ts`), or why not. */
@@ -469,25 +488,28 @@ export class AwayBackend implements LinkBackend {
   }
 
   async glance(_asker: Asker): Promise<Glance | string> {
-    const said = glanceOf(this.deps.own())
+    const said = glanceOf(this.deps.own(), this.deps.beside)
     return typeof said === 'string' ? said : fitGlance(said, MAX_FRAME - 1024)
   }
 
   /**
    * A read of this machine's own documents (`documents`, `document piece`),
    * answered as its Away's `/api/documents` answers a paired phone, or of a
-   * task's newest commits (`commits`), as its Desk lists them. Nothing else is
+   * task's newest commits (`commits`), as its Desk lists them, or of one
+   * file's diff as hunks (`hunks`), as its side reads it. Nothing else is
    * read here: an agent's work is drawn on its Away page.
    */
   async read(_asker: Asker, place: string, ask: ReadAsk): Promise<Readed> {
     const commits = COMMIT_READS.includes(ask.name)
-    if (place !== 'here' || !(commits || DOCUMENT_READS.includes(ask.name)))
+    const hunks = HUNK_READS.includes(ask.name)
+    if (place !== 'here' || !(commits || hunks || DOCUMENT_READS.includes(ask.name)))
       return {
         body: null,
-        refused: 'a laptop answers only a read of its own documents or a task’s commits here',
+        refused:
+          'a laptop answers only a read of its own documents, a task’s commits or a file’s diff here',
       }
     if (this.deps.read === undefined)
-      return { body: null, refused: commits ? NOT_COMMITS : NOT_DOCUMENTS }
+      return { body: null, refused: commits ? NOT_COMMITS : hunks ? NOT_HUNKS : NOT_DOCUMENTS }
     return this.deps.read(ask)
   }
 

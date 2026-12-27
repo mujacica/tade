@@ -809,6 +809,8 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     // And where each project stands past its tasks — its queued work, schedules
     // and checks, each with the `was` those verbs compare — asked by `look`.
     // Its agents' work, older history and all, for a machine linked to the server (`work`).
+    // Every agent this Tade starts is in a box on the server's nodes: a file's diff is read there.
+    heart.away.workInBoxes((task) => client.inBox(task))
     const reads = heart.away.readsHere()
     const unread = server.holdReads(user, (ask) => reads(ask))
     // **Its Away, at the server's own address** (Away replaces the desk at `/`,
@@ -831,7 +833,11 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     )
     // And what waits on the person and how each queue stands — the Desk's
     // "For you" and a project's queue — off the away view's own projection.
-    const unglanced = server.glances.hold(user, async () => glanceOf(heart.away.own()))
+    // With each task's checks as the ACTIONS tab last read them; its rail is the hub's (`glances.ts`).
+    const beside = heart.away.glanceBeside()
+    const unglanced = server.glances.hold(user, async () =>
+      glanceOf(heart.away.own(), { checks: beside.checks }),
+    )
     // And where their phones are pushed (`push` over tade/1): kept among this
     // Tade's own subscriptions, and pushed only to a phone linked here and not
     // revoked, asked of the server's list at every beat.

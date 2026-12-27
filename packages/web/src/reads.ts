@@ -52,6 +52,19 @@ export interface WebCommitReads {
   newest(task: string): Promise<string>
 }
 
+/**
+ * One file's diff in a task's work as hunks, as a read asks them (`tade/1`'s
+ * `hunks`): the window's half, out of the very diff its own side reads of the
+ * file, cleaned there, its answer the protocol's own JSON (`@tade/protocol`'s
+ * `hunks.ts`), bounded there.
+ */
+export interface WebHunkReads {
+  of(task: string, path: string, was: string | null): Promise<string>
+}
+
+/** Why a file's diff is not read here as hunks, in a page's words: this Tade reads none. */
+export const NO_HUNK_READS = 'this Tade does not read a file’s diff'
+
 /** Why a task's commits are not read here, in a page's words: this Tade reads none. */
 export const NO_COMMIT_READS = 'this Tade does not read a task’s commits'
 
@@ -87,8 +100,27 @@ export async function readHere(
   most: number,
   documents?: WebDocumentReads,
   commits?: WebCommitReads,
+  hunks?: WebHunkReads,
 ): Promise<ReadHere> {
   const query = new URLSearchParams(ask.query)
+  if (ask.name === 'hunks') {
+    // A task, a path inside its tree, and what it was called where it was renamed: nothing else.
+    const path = query.get('path') ?? ''
+    const was = query.get('was')
+    if (
+      !TASK.test(ask.task) ||
+      ask.task.length > 200 ||
+      path === '' ||
+      path.length > 1_000 ||
+      (was !== null && (was === '' || was.length > 1_000)) ||
+      [...query.keys()].some((key) => key !== 'path' && key !== 'was') ||
+      query.getAll('path').length > 1 ||
+      query.getAll('was').length > 1
+    )
+      return malformed
+    if (!hunks) return { body: null, refused: NO_HUNK_READS }
+    return { body: await hunks.of(ask.task, path, was), refused: null }
+  }
   if (ask.name === 'commits') {
     // A task, and nothing of the query: the newest are the whole of what it answers.
     if (!TASK.test(ask.task) || ask.task.length > 200 || ask.query !== '') return malformed

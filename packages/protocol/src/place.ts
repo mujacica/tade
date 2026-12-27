@@ -426,8 +426,10 @@ export function fitPlaceView(view: PlaceView, most: number): PlaceView {
  * documents agents wrote (`documents.ts`): which there are, `task` naming
  * one project and the query `from=N` (`documents`), and one's
  * words a piece at a time, `task` its task and the query `name=…&from=N&file=…`
- * as `/api/documents/piece` takes it (`document piece`); and one task's
- * newest commits, `task` its task and nothing in the query (`commits`).
+ * as `/api/documents/piece` takes it (`document piece`); one task's
+ * newest commits, `task` its task and nothing in the query (`commits`); and
+ * one file's diff in a task's work as hunks, `task` its task and the query
+ * `path=…`, with `&was=…` for what a renamed file was called (`hunks`).
  */
 export const READS = [
   'work',
@@ -436,6 +438,7 @@ export const READS = [
   'documents',
   'document piece',
   'commits',
+  'hunks',
 ] as const
 export type ReadName = (typeof READS)[number]
 
@@ -447,6 +450,12 @@ export const DOCUMENT_READS: readonly ReadName[] = ['documents', 'document piece
  * query: what a welcome's `commits` says a server answers of its own.
  */
 export const COMMIT_READS: readonly ReadName[] = ['commits']
+
+/**
+ * One file's diff as hunks (`hunks.ts`), `task` its task and the query
+ * `path=…[&was=…]`: what a welcome's `hunks` says a server answers of its own.
+ */
+export const HUNK_READS: readonly ReadName[] = ['hunks']
 
 /** The most of a read's query: a route's, which is short. */
 export const READ_QUERY_MOST = 600

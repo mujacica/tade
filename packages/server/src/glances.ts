@@ -1,5 +1,13 @@
 import { MAX_FRAME } from '@tade/protocol/frames'
-import { fitGlance, type Glance, type GlancePlace } from '@tade/protocol/glance'
+import {
+  elsewhereOfReport,
+  elsewhereOrder,
+  fitGlance,
+  GLANCE_ELSEWHERE_MOST,
+  type Glance,
+  type GlanceElsewhere,
+  type GlancePlace,
+} from '@tade/protocol/glance'
 import { placeRows, placesGlanced } from '@tade/web/place-rows'
 import type { PlaceSource } from '@tade/web/places'
 
@@ -54,6 +62,41 @@ function railOf(source: PlaceSource, glance: Glance, whole: boolean): GlancePlac
   })
 }
 
+/**
+ * The tasks of one person's own linked laptops, as each last reported them
+ * (`placeOfReport`'s projects): `partial` rows — a report says no question,
+ * no stall and no checks, so those are left out, never said false — what asks
+ * them first, bounded and counted. Queued work there is its queue's, not a task's.
+ */
+function elsewhereOf(source: PlaceSource): { rows: GlanceElsewhere[]; more: number } {
+  const rows: GlanceElsewhere[] = []
+  for (const place of source.places()) {
+    if (place.kind === 'this') continue
+    for (const project of place.projects) {
+      for (const agent of project.agents) {
+        if (agent.queued || agent.mark === 'done') continue
+        rows.push(
+          elsewhereOfReport(place.id, project.name.slice(0, 100), {
+            task: agent.task,
+            title: agent.title,
+            mark: agent.mark,
+            reason: agent.reason,
+            movedAt: agent.movedAt === null ? null : new Date(agent.movedAt).toISOString(),
+            rev: agent.rev,
+            parked: agent.parked,
+            ...(agent.approval === undefined ? {} : { approval: agent.approval }),
+          }),
+        )
+      }
+    }
+  }
+  const ordered = elsewhereOrder(
+    rows.filter((one) => /^[a-z0-9][a-z0-9._-]{0,99}$/.test(one.project)),
+  )
+  const kept = ordered.slice(0, GLANCE_ELSEWHERE_MOST)
+  return { rows: kept, more: ordered.length - kept.length }
+}
+
 /** A glance with only what `user` may read: the projects, tasks and queued work of the projects they may see. */
 function readableBy(glance: Glance, may: (project: string) => boolean): Glance {
   return {
@@ -97,10 +140,20 @@ export class Glances {
       const source = this.places?.(user) ?? null
       const places =
         source === null ? {} : { places: railOf(source, readable, whole), placesMore: 0 }
+      // Its laptops' tasks are the person's own machines': theirs whatever this server grants.
+      // What the held Tade said of a rail is its own Away's, which knows nothing of them.
+      const { elsewhere: _theirs, elsewhereMore: _more, ...own } = readable
+      const there =
+        source === null
+          ? {}
+          : (() => {
+              const { rows, more } = elsewhereOf(source)
+              return { elsewhere: rows, elsewhereMore: more }
+            })()
       // Today's spend is the whole server's, so it is said only where nothing was left out.
-      const { spend, ...rest } = readable
+      const { spend, ...rest } = own
       const spent = spend === undefined ? {} : { spend: whole ? spend : null }
-      return fitGlance({ ...rest, ...places, ...spent }, ROOM)
+      return fitGlance({ ...rest, ...places, ...there, ...spent }, ROOM)
     } catch (err) {
       return `it could not say what waits on you: ${(err as Error).message}`.slice(0, 300)
     }

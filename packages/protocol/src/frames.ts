@@ -405,6 +405,25 @@ export const CAPABILITIES = [
    * false with why, and a device draws no such press.
    */
   'always',
+  /**
+   * Which machine each task is on (`GlanceTask.machine`, a place key of
+   * `Glance.places`) and the unfinished tasks of the other places on the
+   * person's rail (`Glance.elsewhere`): a server that says it in its welcome
+   * puts them on a glance, and only for a device whose hello says it.
+   */
+  'machine',
+  /**
+   * Each task's checks as rows — the hook, the related tests, each CI step —
+   * with its state and when (`GlanceTask.checkRows`): said by a server's
+   * welcome, read by a device whose hello says it.
+   */
+  'checkRows',
+  /**
+   * One file's diff as hunks (`place.ts`'s `hunks` read, `hunks.ts`): a
+   * server that says it in its welcome answers it for its own place (`here`),
+   * bounded, and never with a line that looks like it holds a key.
+   */
+  'hunks',
 ] as const
 export type Capability = (typeof CAPABILITIES)[number]
 

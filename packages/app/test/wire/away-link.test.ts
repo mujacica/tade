@@ -3,12 +3,20 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path'
 import { noSpend, taskDocumentsDir } from '@tade/core'
 import {
+  CHECK_ROWS_SAID,
+  CHECKED_AGO_MS,
   COMMIT_SUBJECT_SAID,
   COMMITTED_MOST,
   DOCUMENT_WORDS_SAID,
   GLANCED_PLAN,
   GLANCED_UNREAD,
   GLANCED_USD,
+  HUNKED_KEY,
+  HUNKED_LINES,
+  HUNKED_LONG,
+  HUNKED_LONG_PATH,
+  HUNKED_PATH,
+  HUNKED_SAID,
   serverConformance,
   TOOL_CALLED,
   VITALS_SAID,
@@ -17,6 +25,7 @@ import { LINK_PATH, PROTOCOL, sessionProof } from '@tade/protocol/frames'
 import { makeDeviceKey, signWith } from '@tade/protocol/keys'
 import { askToLink, pollOnce } from '@tade/protocol/linking'
 import { afterEach, describe, expect, it } from 'vitest'
+import type { ServerHeld } from '../../src/servers.ts'
 import { LINK_DEVICES_FILE } from '../../src/wire/away-link.ts'
 import { closeAll, type Machine, machine, revOf, waitFor } from './away-harness.ts'
 
@@ -54,6 +63,7 @@ async function laptop(
     writesSaid: true,
     pushes: true,
     rail: true,
+    linked: true,
     ...over,
     // The sizes a start may take, as the protocol's suite reads them off a look.
     sizes: { small: 'server-flash', medium: 'server-sol', large: 'server-opus' },
@@ -188,6 +198,119 @@ serverConformance('a laptop’s Away', async () => {
       one.queued('app/next')
       await one.refresh()
       return 'app'
+    },
+    // The first task's checks as its ACTIONS tab last read them: the hook, the related tests, a CI step.
+    checking: async () => {
+      const at = Date.now() - CHECKED_AGO_MS
+      one.checkedRows(
+        one.task,
+        CHECK_ROWS_SAID.map((said) => ({
+          id: said.id,
+          kind: said.kind,
+          title: null,
+          run: null,
+          state: said.state,
+          required: said.kind !== 'related',
+          skip: said.kind === 'ci' ? 'it deploys' : null,
+          chosen: null,
+          needs: [],
+          summary: null,
+          seconds: said.state === 'not run' ? null : 4,
+          startedAt: null,
+          at: said.state === 'not run' ? null : at,
+          commit: said.state === 'not run' ? null : 'abc1234',
+          carried: false,
+          counts: [],
+          places: [],
+          more: 0,
+          tail: [],
+        })),
+        'unknown',
+      )
+      await one.refresh()
+      return { task: one.task }
+    },
+    // A Tade Server this laptop is linked to, whose own glance said a task there waits on the person:
+    // its tile on the rail and its glance are the window's one fold of it (`wire/places.ts`).
+    elsewhere: async () => {
+      one.railIs([
+        {
+          id: 'here',
+          name: 'This laptop',
+          kind: 'this',
+          state: 'live',
+          asOf: null,
+          said: null,
+          inbox: 0,
+          rev: null,
+          verbs: [],
+          projects: [],
+        },
+        {
+          id: 'ipax',
+          name: 'ipax',
+          kind: 'server',
+          state: 'live',
+          asOf: null,
+          said: null,
+          inbox: 1,
+          rev: null,
+          verbs: [],
+          projects: [],
+        },
+      ])
+      one.serversAre([
+        {
+          name: 'ipax',
+          glance: {
+            at: Date.now(),
+            said: {
+              projects: [],
+              projectsMore: 0,
+              tasks: [
+                {
+                  task: 'vrolta/ios-build',
+                  project: 'vrolta',
+                  title: 'iOS build',
+                  mark: 'needs-you',
+                  reason: 'asks which team',
+                  wantsYou: true,
+                  question: true,
+                  stalled: false,
+                  parked: false,
+                  checks: 'pass',
+                  approval: null,
+                  movedAt: '2026-12-27T09:00:00.000Z',
+                  rev: 'r7',
+                },
+              ],
+              tasksMore: 0,
+              queue: [],
+              queueMore: 0,
+            },
+          },
+        } as unknown as ServerHeld,
+      ])
+      return { place: 'ipax', task: 'vrolta/ios-build', partial: false }
+    },
+    // The first task in a worktree of its own: one file gained lines, a key among them, and one
+    // file gained more than a read carries — uncommitted, as an agent leaves them.
+    hunking: async () => {
+      const tree = join(one.home, 'trees', 'hunked')
+      execFileSync('git', ['-C', one.root, 'worktree', 'add', '-q', '-b', 'hunked', tree])
+      mkdirSync(join(tree, 'src'), { recursive: true })
+      const lines = [
+        HUNKED_SAID,
+        `const token = '${HUNKED_KEY}'`,
+        ...Array.from({ length: HUNKED_LINES - 2 }, (_, n) => `// step ${n}`),
+      ]
+      writeFileSync(join(tree, HUNKED_PATH), `${lines.join('\n')}\n`)
+      writeFileSync(
+        join(tree, HUNKED_LONG_PATH),
+        `${Array.from({ length: HUNKED_LONG }, (_, n) => `export const n${n} = ${n}`).join('\n')}\n`,
+      )
+      one.worksIn(one.task, tree, null)
+      return { task: one.task }
     },
     // Commits in the project's checkout carrying the first task's trailer, read as its Desk lists them.
     committing: async () => {
