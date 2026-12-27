@@ -6,14 +6,17 @@ import {
   chatNumberOf,
   chatTaskOf,
   composeAgentPrompt,
+  composeChatPrompt,
   decideApproval,
   HERE,
   isChatLane,
   isChatTask,
   isThreadAgent,
   nextChatTask,
+  placesFrom,
   summarise,
   threadAgentOf,
+  threadNamed,
   topicOfAgent,
 } from '../src/index.ts'
 
@@ -185,6 +188,55 @@ describe('what a chat is told', () => {
     expect(told).toContain('always say which file you are about to change')
     // A note is something told Tade about work. This is not work.
     expect(told).not.toContain('the staging key rotated')
+  })
+})
+
+describe('what a thread agent is told', () => {
+  const base = { cwd: '/Users/someone', instructions: '' }
+
+  it('names its thread and where it is, in place of the lower pane', () => {
+    const told = composeChatPrompt({
+      ...base,
+      task: 'here/k7f2',
+      thread: { title: 'Fan noise', home: '#tade-here' },
+    })
+    expect(told).toContain('You are here/k7f2: the agent of the thread “Fan noise” in #tade-here')
+    expect(told).toContain('You have no task and no project.')
+    expect(told).toContain('Answer here.')
+    expect(told).not.toContain('lower pane')
+  })
+
+  it('names its topic where the thread could not be read, and a chat stays a chat', () => {
+    expect(composeChatPrompt({ ...base, task: 'here/k7f2' })).toContain('the thread topic:k7f2')
+    expect(composeChatPrompt({ ...base, task: `${CHATS}/2` })).toContain('lower pane')
+  })
+
+  it('is named from the threads as told: renamed, and moved into a channel', () => {
+    const at = (n: number) => new Date(Date.UTC(2026, 11, 27, 10, n)).toISOString()
+    const line = (n: number, type: string, detail: Record<string, unknown>) =>
+      ({ seq: n, ts: at(n), type, urgency: 'routine', detail }) as unknown as TadeEvent
+    const places = placesFrom([
+      line(1, 'thread_started', { thread: 'topic:k7f2', home: 'channel:tade-here', title: 'Fan' }),
+      line(2, 'place_made', { place: 'channel:machine', name: 'machine' }),
+      line(3, 'thread_renamed', { thread: 'topic:k7f2', title: 'Fan noise' }),
+      line(4, 'thread_moved', { thread: 'topic:k7f2', into: 'channel:machine' }),
+    ])
+    expect(threadNamed(places, 'topic:k7f2')).toEqual({ title: 'Fan noise', home: '#machine' })
+    expect(threadNamed(places, 'topic:none')).toBeNull()
+    // Through the one door every agent is told by.
+    expect(
+      composeAgentPrompt({
+        task: 'here/k7f2',
+        project: 'here',
+        worktree: '/Users/someone',
+        root: null,
+        intent: '',
+        branch: '',
+        notes: [],
+        context: null,
+        thread: { title: 'Fan noise', home: '#machine' },
+      } as unknown as AgentPromptInput),
+    ).toContain('the thread “Fan noise” in #machine')
   })
 })
 

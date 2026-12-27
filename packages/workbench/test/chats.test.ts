@@ -14,6 +14,7 @@ import {
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 import {
   BACKGROUND_ENDED,
+  bringBackThreadAgent,
   type ClosedChatHost,
   chatCwd,
   chatFromSession,
@@ -22,8 +23,13 @@ import {
   chatsHeard,
   lostChats,
   openChat,
+  openThreadAgent,
   reopenChat,
   reopenClosedChat,
+  stopThreadAgent,
+  threadAgentCwdRefused,
+  threadAgentsFrom,
+  threadAgentsHeard,
 } from '../src/chats.ts'
 import { terminalsFrom } from '../src/terminals.ts'
 import { Workbench } from '../src/workbench.ts'
@@ -261,6 +267,121 @@ describe('chats', () => {
     // a chat has no worktree anything could look up.
     expect(chatsFrom(client.lanes())).toMatchObject([
       { id: chat.id, task: chat.task, cwd: repo.root },
+    ])
+  }, 120_000)
+})
+
+describe('thread agents: here/<topic> (THREADS-FLOW.md §4)', () => {
+  let repo: ReturnType<typeof mkrepo>
+  let home: string
+  let client: Workbench
+  /** Where these agents stand: never the developer's own home (see `chats` above). */
+  let somewhere: string
+
+  beforeEach(async () => {
+    repo = mkrepo()
+    home = tmp('tade-thread-agents-')
+    somewhere = tmp('tade-thread-agents-cwd-')
+    writeFileSync(join(home, 'config.yaml'), `projects:\n  app:\n    root: ${repo.root}\n`)
+    client = await Workbench.open({ home, version: '9.9.9' })
+  })
+
+  afterEach(async () => {
+    await client.stopEverything().catch(() => {})
+    endDurableHost(home)
+  })
+
+  /** A topic started in `#tade-here`, as the orchestrator or the person starts one. */
+  const started = (topic: string, title: string) =>
+    client.log.append({
+      type: 'thread_started',
+      detail: { thread: topic, home: 'channel:tade-here', title, said: title },
+    })
+
+  const launchOf = (lane: string) => durableLaunchOf(client.lane(lane as never)?.spec.args ?? [])
+
+  it('starts, stops and brings back an agent by its topic', async () => {
+    await started('topic:k7f2', 'Fan noise')
+    const agent = await openThreadAgent(client, 'topic:k7f2', { cwd: somewhere })
+    expect(agent).toMatchObject({
+      id: 'here/k7f2/agent',
+      task: 'here/k7f2',
+      topic: 'topic:k7f2',
+      project: '',
+      cwd: somewhere,
+    })
+    expect(threadAgentsFrom(client.lanes()).map((one) => one.topic)).toEqual(['topic:k7f2'])
+    // Its spend and turns are a run like any other agent's, under its own id.
+    expect((await client.runs()).map((run) => run.task)).toEqual(['here/k7f2'])
+    // Told it has no task, which thread it answers in, and none of a task's tools.
+    const told = launchOf(agent.id).instructions
+    expect(told).toContain('You have no task and no project')
+    expect(told).toContain('the thread “Fan noise” in #tade-here')
+    expect(told).not.toContain('tade_done')
+    await expect(openThreadAgent(client, 'topic:k7f2', { cwd: somewhere })).rejects.toThrow(
+      /running already/,
+    )
+
+    await stopThreadAgent(client, 'topic:k7f2')
+    expect(threadAgentsFrom(client.lanes())).toEqual([])
+    await expect(stopThreadAgent(client, 'topic:k7f2')).rejects.toThrow(/no agent running/)
+    expect(threadAgentsHeard(await client.events()).get('topic:k7f2')).toMatchObject({
+      task: 'here/k7f2',
+      cwd: somewhere,
+      closedAt: expect.any(Number),
+    })
+    // Started again under the same id it would carry its old conversation on as new.
+    await expect(openThreadAgent(client, 'topic:k7f2', { cwd: somewhere })).rejects.toThrow(
+      /bring it back/,
+    )
+
+    await durableConversation(home, 'here/k7f2', somewhere, 'why is the fan going?')
+    const heard = threadAgentsHeard(await client.events()).get('topic:k7f2')
+    const back = await bringBackThreadAgent(client, 'topic:k7f2')
+    expect(back.agent).toMatchObject({ id: agent.id, topic: 'topic:k7f2', cwd: somewhere })
+    // Its tab goes back where it was: when its lane first opened, as the journal heard it.
+    expect(back.agent.openedAt).toBe(heard?.openedAt)
+    expect(back.said).toBe(BACKGROUND_ENDED)
+    expect(launchOf(agent.id).store).toBe(durableStoreOf(home, 'here/k7f2'))
+    await expect(bringBackThreadAgent(client, 'topic:k7f2')).rejects.toThrow(/running already/)
+  }, 180_000)
+
+  it('refuses a folder inside an open project, and says why', async () => {
+    await started('topic:a1', 'Look at the app')
+    const inside = join(repo.root, 'src')
+    for (const cwd of [repo.root, inside]) {
+      await expect(openThreadAgent(client, 'topic:a1', { cwd })).rejects.toThrow(
+        /inside the project app .*is a task: make one in app instead/,
+      )
+    }
+    // Nothing was started for it.
+    expect(await client.runs()).toEqual([])
+    // A folder beside a project, whose name only begins like it, is not in it.
+    expect(threadAgentCwdRefused(`${repo.root}-notes`, { app: { root: repo.root } })).toBeNull()
+    // Your home holds every project and is in none: the default stays allowed.
+    expect(threadAgentCwdRefused(homedir(), { app: { root: repo.root } })).toBeNull()
+  })
+
+  it('refuses a key that is no topic, and a topic nobody started', async () => {
+    await expect(openThreadAgent(client, 'task:app/x', { cwd: somewhere })).rejects.toThrow(
+      /not a thread a person started/,
+    )
+    await expect(openThreadAgent(client, 'topic:none', { cwd: somewhere })).rejects.toThrow(
+      /no thread topic:none was started here/,
+    )
+    await expect(bringBackThreadAgent(client, 'topic:none')).rejects.toThrow(/never had an agent/)
+  })
+
+  it('comes back with the window where it stood, as a chat does', async () => {
+    await started('topic:b2', 'Downloads')
+    const agent = await openThreadAgent(client, 'topic:b2', { cwd: somewhere })
+    await client.close()
+    client = await Workbench.open({ home, version: '9.9.9' })
+    const lost = lostChats(client.lanes())
+    expect(lost.map((lane) => lane.id)).toEqual([agent.id])
+    await reopenChat(client, lost[0] as never)
+    expect(threadAgentsFrom(client.lanes())).toMatchObject([
+      { id: agent.id, topic: 'topic:b2', cwd: somewhere },
     ])
   }, 120_000)
 })

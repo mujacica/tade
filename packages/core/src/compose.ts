@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { isChatTask } from './chat.ts'
+import { isChatTask, topicOfAgent } from './chat.ts'
 import { checksTold } from './checks.ts'
 import type { AgentWorkspace, ChecksConfig, Config, QueueHolds } from './config.ts'
 import { PLAN_TIGHT } from './limits.ts'
@@ -7,6 +7,7 @@ import { machineLabel } from './machine-name.ts'
 import { type Note, scopesOf } from './memory.ts'
 import { personalitySection } from './personality.ts'
 import type { YouProfile } from './personality-you.ts'
+import type { ThreadNamed } from './places.ts'
 import type { PushMode } from './project.ts'
 import { NEVER_GO_QUIET } from './quiet.ts'
 import { type Skill, skillText } from './skills.ts'
@@ -553,6 +554,8 @@ export const READS_TELLS: Readonly<Record<'research' | 'investigate', string>> =
 export interface AgentPromptInput {
   /** `project/name`. */
   task: string
+  /** A thread agent's thread (`here/<topic>`), named in what it is told. */
+  thread?: ThreadNamed
   /** The persona its task was made with (`TaskFile.persona`): how this kind of work is done. */
   persona?: { title: string; prompt: string; why: string }
   /**
@@ -665,6 +668,7 @@ export function composeAgentPrompt(given: AgentPromptInput): string {
       task: input.task,
       cwd: input.worktree,
       instructions: input.instructions,
+      ...(input.thread ? { thread: input.thread } : {}),
     })
   }
   const intent = input.intent.trim()
@@ -839,15 +843,24 @@ export function composeAgentPrompt(given: AgentPromptInput): string {
  * going to commit, check or put up for review.
  */
 export function composeChatPrompt(input: {
-  /** Its id, `chats/3` — what the orchestrator steers and stops it by. */
+  /** Its id, `chats/3` or `here/k7f2` — what the orchestrator steers and stops it by. */
   task: string
   /** The folder it is standing in: not a project's checkout, and not a worktree. */
   cwd: string
   /** What the person wants every agent told, in their words. */
   instructions?: string
+  /** A thread agent's thread, as the journal names it: its title and where it is (`#tade-here`). */
+  thread?: ThreadNamed
 }): string {
+  const topic = topicOfAgent(input.task)
+  const title = input.thread?.title.trim()
+  const where = input.thread
+    ? `the thread ${title ? `“${title}”` : 'with no title yet'} in ${input.thread.home}`
+    : `the thread ${topic ?? ''}`
   const facts = [
-    `You are ${input.task}: somebody opened you to talk to, in Tade’s lower pane beside its terminals. You have no task and no project.`,
+    topic
+      ? `You are ${input.task}: the agent of ${where}, in Tade. What you say is drawn in that thread, where the person reads and answers it. You have no task and no project.`
+      : `You are ${input.task}: somebody opened you to talk to, in Tade’s lower pane beside its terminals. You have no task and no project.`,
     `You are standing in ${input.cwd}. It is nobody’s task and not a project Tade is working in, so nothing here is work Tade tracks: no branch is yours, nothing you do is committed for you, no checks run on it and nothing goes up for review.`,
     'Change files only where the person asks you to, and say which ones before you do — they are somebody’s own files rather than a worktree Tade made, so there is nothing to undo them from.',
     'Answer here. There is nothing to finish and nobody waiting on you: say what you found, and stop.',

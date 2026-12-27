@@ -448,6 +448,29 @@ export function toldOf(places: Places, key: string): ThreadTold {
   return places.threads.get(key) ?? untold()
 }
 
+/** A thread as an agent is told it: its title, and its home as a person reads it (`#tade-here`). */
+export interface ThreadNamed {
+  title: string
+  home: string
+}
+
+/**
+ * A topic as its agent is told it: its title as last renamed, and where it is
+ * now, as the list names it — `#tade-here`, or a section's project. Null for a
+ * topic nobody started, which no agent stands in.
+ */
+export function threadNamed(places: Places, topic: string): ThreadNamed | null {
+  const told = places.threads.get(topic)
+  if (!told?.started) return null
+  const home = told.movedTo ?? told.started.home
+  const project = projectOfPlace(home)
+  const channel = places.channels.find((one) => one.key === home)
+  return {
+    title: told.title ?? told.started.title,
+    home: project ?? `#${channel?.name ?? home.slice('channel:'.length)}`,
+  }
+}
+
 /** A glob where `*` is any run of characters, matched whole. */
 export function globMatches(glob: string, value: string): boolean {
   const parts = glob.split('*')
