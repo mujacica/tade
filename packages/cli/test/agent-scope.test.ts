@@ -1,6 +1,8 @@
-import { chmodSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { runQueueDir } from '@tade/checks-core'
+import { recordsDir } from '@tade/core/home'
 import { confluenceExtension } from '@tade/extension-confluence'
 import { intakeExtension } from '@tade/extension-intake'
 import { knowledgeExtension } from '@tade/extension-knowledge'
@@ -548,11 +550,20 @@ describe('everybody else', () => {
     ['sentry_issue', { issue: OTHER.issue }, 'gallimaufry'],
     ['sentry_events', { dataset: 'errors', project: OTHER.project }, 'gallimaufry'],
     ['sentry_trace', { trace: ownFor('trace') }, 'gallimaufry'],
-    ['checks_run', { project: OWN.project }, 'taradiddle'],
     ['checks_list', { project: OTHER.project }, 'quagmire'],
   ])('is still answered about every project: %s', async (tool, input, word) => {
     expect(await as({ kind: 'orchestrator' }, tool, input)).toContain(word)
     expect(await as({ kind: 'you' }, tool, input)).toContain(word)
+  })
+
+  it('is told who has the machine, whoever they are but an agent', async () => {
+    for (const caller of [{ kind: 'orchestrator' }, { kind: 'you' }] as const) {
+      // A run turned away keeps its place in the checkout's queue for whoever asked
+      // (`turn.ts`), and the next to ask is told of that instead: each starts with none.
+      rmSync(runQueueDir(recordsDir(home, OWN.project)), { recursive: true, force: true })
+      expect(await as(caller, 'checks_run', { project: OWN.project })).toContain('taradiddle')
+    }
+    rmSync(runQueueDir(recordsDir(home, OWN.project)), { recursive: true, force: true })
   })
 
   it('is told who has the machine where they pressed a task’s own button', async () => {
