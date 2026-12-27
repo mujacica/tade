@@ -28,8 +28,10 @@ import {
   reopenClosedChat,
   stopThreadAgent,
   threadAgentCwdRefused,
+  threadAgentIn,
   threadAgentsFrom,
   threadAgentsHeard,
+  threadAgentsKnown,
 } from '../src/chats.ts'
 import { terminalsFrom } from '../src/terminals.ts'
 import { Workbench } from '../src/workbench.ts'
@@ -344,6 +346,24 @@ describe('thread agents: here/<topic> (THREADS-FLOW.md §4)', () => {
     expect(back.said).toBe(BACKGROUND_ENDED)
     expect(launchOf(agent.id).store).toBe(durableStoreOf(home, 'here/k7f2'))
     await expect(bringBackThreadAgent(client, 'topic:k7f2')).rejects.toThrow(/running already/)
+  }, 180_000)
+
+  it('starts a topic’s agent the first time and brings it back after, whoever asks', async () => {
+    await started('topic:c3', 'Disk')
+    const first = await threadAgentIn(client, 'topic:c3', { cwd: somewhere })
+    expect(first).toMatchObject({ back: false, agent: { task: 'here/c3', cwd: somewhere } })
+    expect((await threadAgentsKnown(client)).get('topic:c3')).toMatchObject({ running: true })
+    await expect(threadAgentIn(client, 'topic:c3')).rejects.toThrow(/running already/)
+
+    await stopThreadAgent(client, 'topic:c3')
+    expect((await threadAgentsKnown(client)).get('topic:c3')).toMatchObject({
+      agent: 'here/c3',
+      running: false,
+      cwd: somewhere,
+    })
+    await durableConversation(home, 'here/c3', somewhere, 'how full is the disk?')
+    const again = await threadAgentIn(client, 'topic:c3')
+    expect(again).toMatchObject({ back: true, said: BACKGROUND_ENDED, agent: { task: 'here/c3' } })
   }, 180_000)
 
   it('refuses a folder inside an open project, and says why', async () => {
