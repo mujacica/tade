@@ -6,6 +6,7 @@ import {
   type ConversationId,
   type Item,
   MAX_FRAME,
+  type Outcome,
   type StreamOf,
   TURN_TYPE,
   turnOf,
@@ -13,6 +14,7 @@ import {
 import { fitGlance, type Glance } from '@tade/protocol/glance'
 import { publicKeyOf } from '@tade/protocol/keys'
 import { fitPeek, type PeekAsk, PeekNow } from '@tade/protocol/peek'
+import type { PushAsk } from '@tade/protocol/push-tokens'
 import {
   type Asker,
   type BackendCapabilities,
@@ -111,12 +113,13 @@ export const LAPTOP_CAPABILITIES: BackendCapabilities = {
   },
 }
 
-/** What this backend offers: the laptop's, less a look or a peek nobody wired. */
+/** What this backend offers: the laptop's, less a look, a peek or pushes nobody wired. */
 function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
   return {
     ...LAPTOP_CAPABILITIES,
     looks: deps.look !== undefined,
     peeks: deps.peek !== undefined,
+    pushes: deps.push !== undefined,
     why: {
       ...LAPTOP_CAPABILITIES.why,
       ...(deps.look === undefined ? { looks: NOT_LOOKED } : {}),
@@ -161,6 +164,11 @@ export interface AwayLinkDeps {
   look?: (project: string) => Promise<ProjectStanding | string>
   /** What one of its projects' checkouts and notes hold (`peek-said.ts`), or why not. */
   peek?: (ask: PeekAsk) => Promise<PeekNow | string>
+  /**
+   * Where a phone's app is pushed (`web-push.ts`'s `asked`): kept under its
+   * device id among Away's own subscriptions, so a revoke here drops it.
+   */
+  push?: (device: string, ask: PushAsk) => Promise<Outcome | string>
   /**
    * A device asked for a code: the person at this machine is asked, and the
    * answer comes back through `approve`. Its label is the device's own words.
@@ -392,6 +400,11 @@ export class AwayBackend implements LinkBackend {
   async glance(_asker: Asker): Promise<Glance | string> {
     const said = glanceOf(this.deps.own())
     return typeof said === 'string' ? said : fitGlance(said, MAX_FRAME - 1024)
+  }
+
+  async push(asker: Asker, ask: PushAsk): Promise<Outcome | string> {
+    if (this.deps.push === undefined) return 'this machine sends no pushes to a phone’s app'
+    return this.deps.push(linkedId(asker.device), ask)
   }
 
   async act(asker: Asker, verb: string, body: unknown): Promise<LinkCarried> {

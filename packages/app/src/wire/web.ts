@@ -14,6 +14,8 @@ import {
   type Schedule,
 } from '@tade/core'
 import type { ToolAnswer } from '@tade/harnesses-core'
+import type { Outcome as LinkOutcome } from '@tade/protocol/frames'
+import type { PushAsk } from '@tade/protocol/push-tokens'
 import {
   AGENT,
   type AgentIn,
@@ -358,13 +360,15 @@ export class Away implements Subject {
       wire,
       {
         writeKey: (...key) => deps.settings.writeKey(...key),
+        // Behind a Tade Server the listener is the server's: only `push` is this home's.
+        served: () => this.behindServer,
         // Asked for at the first send, never here: the push services', unless
         // a test handed in what it would have sent instead.
         pusher: (signing) => wire.opts.pusher?.(signing) ?? pusher({ signing }),
       },
       {
         tasks: () => this.collections().tasks,
-        devices: () => this.trusted(),
+        devices: () => this.pushedTo(),
         tell: (told) => void this.log(told),
       },
     )
@@ -870,22 +874,11 @@ export class Away implements Subject {
     const surface = linkedSurface(host, opts.passkeyHours, this.config().surfaces.web.port)
     this.behindSurface = surface
     this.linkedDevices = () =>
-      opts.devices().map((one) => ({
-        id: one.id,
-        label: one.label,
-        digest: '',
-        host,
-        csrf: '',
-        until: one.until,
-        pairedAt: 0,
-        clear: false,
-        from: 'linked',
-        revoked: null,
-        owner: false,
-        passkey: null,
-      }))
+      opts.devices().map((one) => ({ ...linkedDevice(one.id, one.label, host), until: one.until }))
     const server = this.build(surface, { linked: opts.door })
     this.server = server
+    // What phones asked to be pushed, read once as a listener of its own reads it (`open`).
+    void this.push.open().catch((err: unknown) => this.wire.note(err))
     return (req, res, listener) => server.handle(req, res, listener)
   }
 
@@ -1198,6 +1191,43 @@ export class Away implements Subject {
   }
 
   private linkedDevices: (() => readonly Device[]) | null = null
+
+  /**
+   * The devices notifications and Live Activities may go to: this view's own,
+   * and — behind a Tade Server — every phone the person linked there and has
+   * not revoked, with a session now or not (`pushesThere`), so a session
+   * lapsing is never read as a phone signed out.
+   */
+  private pushedTo(): readonly Device[] {
+    const own = this.trusted()
+    if (this.unread !== null) return own
+    const there = this.pushedThere().filter((one) => !own.some((mine) => mine.id === one.id))
+    return [
+      ...own,
+      ...there.map((one) =>
+        linkedDevice(one.id, one.label, this.behindSurface?.trustedHosts[0] ?? ''),
+      ),
+    ]
+  }
+
+  private pushedThere: () => readonly { id: string; label: string }[] = () => []
+
+  /**
+   * A Tade Server's person's phones, asked now at every beat, for what they
+   * are pushed (`server-tade.ts`), and the keeper the server hands their
+   * `push` frames to: kept among this view's own subscriptions.
+   */
+  pushesThere(
+    devices: () => readonly { id: string; label: string }[],
+  ): (device: string, ask: PushAsk) => Promise<LinkOutcome | string> {
+    this.pushedThere = devices
+    return (device, ask) => this.push.asked(device, ask)
+  }
+
+  /** Every token a device would be pushed to now: none once it is revoked (tests and the server's suite). */
+  pushTokens(device: string): string[] {
+    return this.push.tokensFor(device)
+  }
 
   /** Whether Away is served behind a Tade Server's address (`serveLinked`): no listener of its own. */
   private behindServer = false
@@ -1601,6 +1631,8 @@ export class Away implements Subject {
           links: (task) => this.wire.live?.factsOf(task)?.links ?? [],
           now: () => this.wire.now(),
         }),
+        // Where a phone's app is pushed, among this view's own subscriptions.
+        push: (device, ask) => this.push.asked(device, ask),
         asked: (code, ask) => this.askLink(code, ask),
         noted: (what) => {
           if (what.type === 'refused') return
@@ -2249,6 +2281,24 @@ export class Away implements Subject {
 
   private config(): Config {
     return this.wire.opts.config
+  }
+}
+
+/** A device the person linked on a Tade Server, as one of this view's (`serveLinked`, `pushedTo`). */
+function linkedDevice(id: string, label: string, host: string): Device {
+  return {
+    id,
+    label,
+    digest: '',
+    host,
+    csrf: '',
+    until: Number.POSITIVE_INFINITY,
+    pairedAt: 0,
+    clear: false,
+    from: 'linked',
+    revoked: null,
+    owner: false,
+    passkey: null,
   }
 }
 

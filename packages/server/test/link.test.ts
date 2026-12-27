@@ -174,6 +174,24 @@ serverConformance('Tade Server', async () => {
   const url = `http://127.0.0.1:${port}`
   const person = new Person(url)
   await person.makePasskey(home)
+  const kept = new Map<string, Map<string, string>>()
+  server.pushes.hold('u_1', async (device, ask) => {
+    const held = kept.get(device) ?? new Map<string, string>()
+    kept.set(device, held)
+    if (ask.kind === 'forget') held.clear()
+    else if (ask.kind === 'ended') held.delete(`activity:${ask.task ?? ''}`)
+    else {
+      const what =
+        ask.kind === 'register'
+          ? 'alert'
+          : ask.kind === 'start'
+            ? 'start'
+            : `activity:${ask.task ?? ''}`
+      if (held.get(what) === ask.token) return { did: false, rev: '', said: 'as it was' }
+      held.set(what, ask.token)
+    }
+    return { did: true, rev: '', said: 'kept' }
+  })
   const reopen = async () => {
     await server.close()
     running.splice(running.indexOf(server), 1)
@@ -196,6 +214,13 @@ serverConformance('Tade Server', async () => {
       was: (await serverTaskRev(home, 'pay/fix-refund'))!,
     }),
     revoke: (device) => person.revoke(device),
+    // The person's Tade, keeping where their phones are pushed, as `server-tade.ts`
+    // holds it: under the device that asked, and pushed only while it is linked here.
+    pushTokens: async (device) => {
+      const linked = server.linked?.devicesOf('u_1').find((one) => one.id === device)
+      if (linked === undefined || linked.revoked) return []
+      return [...(kept.get(device)?.values() ?? [])]
+    },
     // The person's Tade, thinking: what is said to it begins a turn that only a stop ends.
     thinking: async () => {
       const held = server.turns.hold('u_1', async () => {

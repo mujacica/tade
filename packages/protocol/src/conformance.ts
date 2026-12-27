@@ -153,6 +153,12 @@ export interface ServerUnderTest {
    * Absent on a server that reads none, which must then refuse one in words.
    */
   working?(): Promise<string>
+  /**
+   * The push tokens the server would push to for a device now — every one it
+   * keeps for it that a revoke has not dropped. Absent on a server that keeps
+   * none, which must then say so in its welcome and refuse a `push` in words.
+   */
+  pushTokens?(device: string): Promise<readonly string[]>
   close(): Promise<void>
 }
 
@@ -884,6 +890,74 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(peeked.peek.notes.length).toBeGreaterThan(0)
       raw.send({ t: 'peek', id: 'k3', ask: ask('no-such-project') })
       expect((await raw.next('refused', (frame) => frame.id === 'k3')).why).toBeTruthy()
+    })
+
+    it('keeps where a phone is pushed beside it, for it alone, and drops it when it is revoked', async () => {
+      const phone = await linkDevice(server, 'phone')
+      const { raw, welcome } = await socket(await sessionOf(server, phone))
+      const token = (n: number) => n.toString(16).padStart(2, '0').repeat(32)
+      if (!server.pushTokens) {
+        expect(welcome.caps.pushes).not.toBe(true)
+        raw.send({ t: 'push', id: 'p1', ask: { kind: 'forget' } })
+        expect((await raw.next('refused', (frame) => frame.id === 'p1')).why).toBeTruthy()
+        expect(raw.closed).toBeNull()
+        return
+      }
+      expect(welcome.caps.pushes).toBe(true)
+      raw.send({
+        t: 'push',
+        id: 'p1',
+        ask: { kind: 'register', service: 'apns', token: token(1), sandbox: true },
+      })
+      expect((await raw.next('pushed', (frame) => frame.id === 'p1')).outcome.did).toBe(true)
+      raw.send({ t: 'push', id: 'p2', ask: { kind: 'start', token: token(2), sandbox: true } })
+      await raw.next('pushed', (frame) => frame.id === 'p2')
+      raw.send({
+        t: 'push',
+        id: 'p3',
+        ask: { kind: 'activity', task: null, token: token(3), sandbox: true },
+      })
+      await raw.next('pushed', (frame) => frame.id === 'p3')
+      // The same token again is a visit, not a change.
+      raw.send({
+        t: 'push',
+        id: 'p4',
+        ask: { kind: 'register', service: 'apns', token: token(1), sandbox: true },
+      })
+      expect((await raw.next('pushed', (frame) => frame.id === 'p4')).outcome.did).toBe(false)
+      expect([...(await server.pushTokens(phone.id))].sort()).toEqual([
+        token(1),
+        token(2),
+        token(3),
+      ])
+      // An activity that ended on the phone is let go.
+      raw.send({ t: 'push', id: 'p5', ask: { kind: 'ended', task: null } })
+      await raw.next('pushed', (frame) => frame.id === 'p5')
+      expect([...(await server.pushTokens(phone.id))].sort()).toEqual([token(1), token(2)])
+      // An ask naming a device is no ask: that socket ends as malformed, and nothing is kept.
+      const naming = await socket(await sessionOf(server, phone))
+      naming.raw.send({
+        t: 'push',
+        id: 'p7',
+        ask: { kind: 'start', token: token(8), sandbox: false, device: phone.id },
+      })
+      await naming.raw.ended()
+      expect(await server.pushTokens(phone.id)).not.toContain(token(8))
+      // Another device is no phone: refused in words, and nothing is kept for it.
+      const laptop = await linkDevice(server, 'local')
+      const other = await socket(await sessionOf(server, laptop))
+      expect(other.welcome.caps.pushes).not.toBe(true)
+      other.raw.send({
+        t: 'push',
+        id: 'p6',
+        ask: { kind: 'start', token: token(9), sandbox: false },
+      })
+      expect((await other.raw.next('refused', (frame) => frame.id === 'p6')).why).toBeTruthy()
+      expect(await server.pushTokens(laptop.id)).toEqual([])
+      // Revoked, it is pushed nothing at all.
+      await server.revoke(phone.id)
+      await until(() => raw.closed !== null, 'the revoked phone’s socket closing')
+      expect(await server.pushTokens(phone.id)).toEqual([])
     })
 
     it('reads its own agents’ work for a device, by a read naming its own place, and says why it cannot', async () => {

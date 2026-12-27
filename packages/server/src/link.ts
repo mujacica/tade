@@ -3,7 +3,13 @@ import { join } from 'node:path'
 import type { TadeEvent } from '@tade/core/events'
 import type { Given, Taken } from '@tade/journal'
 import type { Where } from '@tade/journal-index-core'
-import { type ConversationId, type Item, type StreamOf, TURN_TYPE } from '@tade/protocol/frames'
+import {
+  type ConversationId,
+  type Item,
+  type Outcome,
+  type StreamOf,
+  TURN_TYPE,
+} from '@tade/protocol/frames'
 import type { Glance } from '@tade/protocol/glance'
 import type { LentTool, LentUse, LentUsed } from '@tade/protocol/lent'
 import type { MachineSaid } from '@tade/protocol/machines'
@@ -24,6 +30,7 @@ import type {
   PlaceShare,
   ReadAsk,
 } from '@tade/protocol/place'
+import type { PushAsk } from '@tade/protocol/push-tokens'
 import type {
   Asker,
   BackendCapabilities,
@@ -43,6 +50,7 @@ import type { Hub } from './hub.ts'
 import type { LentTools } from './lent-tools.ts'
 import { type Looks, NOBODY_LOOKING, NOBODY_PEEKING } from './looks.ts'
 import { NO_NODE, type Nodes } from './nodes.ts'
+import { NOBODY_PUSHING, type Pushes } from './pushes.ts'
 import { NOBODY_THINKING, type Turns } from './turns.ts'
 
 // Tade Server's end of `tade/1` (design §8.4, §8.5): the protocol's
@@ -189,6 +197,8 @@ export interface ServerBackendOptions {
   looks?: Looks
   /** What waits on each user and how their queues stand, as their Tade reads it (`glances.ts`). */
   glances?: Glances
+  /** Where each user's phones are pushed, as their Tade keeps it (`pushes.ts`). */
+  pushes?: Pushes
   /** The local Tades linked here that offer themselves as places on their owner's rail (`hub.ts`). */
   hub?: Hub
   /** What every machine this user may see is labelled with (`Server.machinesFor`). */
@@ -227,6 +237,7 @@ export class ServerBackend implements LinkBackend {
       turns: this.opts.turns !== undefined,
       looks: this.opts.looks !== undefined,
       glances: this.opts.glances !== undefined,
+      pushes: this.opts.pushes !== undefined,
       peeks: this.opts.looks !== undefined,
       machines: this.opts.machines !== undefined,
       tools: this.opts.lent !== undefined,
@@ -435,6 +446,11 @@ export class ServerBackend implements LinkBackend {
   async glance(asker: Asker): Promise<Glance | string> {
     if (!this.opts.glances) return NOBODY_GLANCING
     return this.opts.glances.glance(asker.user)
+  }
+
+  async push(asker: Asker, ask: PushAsk): Promise<Outcome | string> {
+    if (!this.opts.pushes) return NOBODY_PUSHING
+    return this.opts.pushes.ask(asker.user, asker.device, ask)
   }
 
   act(asker: Asker, verb: string, body: unknown) {

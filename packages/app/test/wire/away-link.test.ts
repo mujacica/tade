@@ -40,6 +40,7 @@ async function laptop(
   const one = await machine({
     talking: true,
     writesSaid: true,
+    pushes: true,
     ...over,
     // The sizes a start may take, as the protocol's suite reads them off a look.
     sizes: { small: 'server-flash', medium: 'server-sol', large: 'server-opus' },
@@ -116,6 +117,8 @@ serverConformance('a laptop’s Away', async () => {
       await one.refresh()
       return one.task
     },
+    // Where a phone is pushed: among Away's own subscriptions, none once it is revoked.
+    pushTokens: async (device) => one.away.pushTokens(device),
     thinking: async () => {
       thinks = true
       one.client.subscribe(

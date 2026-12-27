@@ -6,6 +6,7 @@ import {
   type IncomingHttpHeaders,
 } from 'node:http2'
 import { addressAllowed, type Resolved } from './endpoint.ts'
+import { type LivePush, liveHeadersFor, livePayloadOf } from './live-out.ts'
 import type { Notice } from './noticed.ts'
 import {
   type DeviceTo,
@@ -218,10 +219,19 @@ export interface ApnsSending {
 type Attempt = { status: number; reason: string } | { failed: string } | { timedOut: true }
 
 /**
+ * The APNs sender: notifications (`send`) and Live Activity pushes (`live`,
+ * `live-out.ts`) over **one** provider token, because Apple refuses a key
+ * minted more often than every twenty minutes, whichever kind of push it is.
+ */
+export interface ApnsSender extends Pusher<DeviceTo> {
+  live(to: DeviceTo, push: LivePush): Promise<PushAnswer>
+}
+
+/**
  * The APNs sender: resolve and check Apple's address, mint or reuse the token,
  * and post — retrying a busy Apple inside the one deadline.
  */
-export function apnsPusher(opts: ApnsSending): Pusher<DeviceTo> {
+export function apnsPusher(opts: ApnsSending): ApnsSender {
   const resolve = opts.resolve ?? resolver()
   const open = opts.connect ?? ((authority, options) => h2connect(authority, options))
   const now = opts.now ?? Date.now
@@ -235,94 +245,103 @@ export function apnsPusher(opts: ApnsSending): Pusher<DeviceTo> {
     return token.value
   }
 
-  return {
-    async send(to, notice) {
-      if (!/^[0-9a-f]{64,200}$/.test(to.token) || to.token.length % 2 !== 0) {
-        return { kind: 'refused', status: 0, why: 'that is not an APNs device token' }
+  /** One push's bytes to one token, with the headers its kind needs. */
+  const post = async (
+    to: DeviceTo,
+    payload: Record<string, unknown>,
+    headersOf: (token: string, nowMs: number) => Record<string, string>,
+  ): Promise<PushAnswer> => {
+    if (!/^[0-9a-f]{64,200}$/.test(to.token) || to.token.length % 2 !== 0) {
+      return { kind: 'refused', status: 0, why: 'that is not an APNs device token' }
+    }
+    const body = Buffer.from(JSON.stringify(payload))
+    if (body.length > APNS_PAYLOAD_BYTES) {
+      return { kind: 'refused', status: 413, why: 'the push is too large for APNs' }
+    }
+    const host = to.sandbox ? APNS_SANDBOX_HOST : APNS_HOST
+    let addresses: readonly Resolved[]
+    try {
+      addresses = await resolve(host)
+    } catch (error) {
+      return {
+        kind: 'later',
+        status: 0,
+        why: `could not look up ${host}: ${String(error).slice(0, 120)}`,
       }
-      const body = Buffer.from(JSON.stringify(apnsPayloadOf(notice)))
-      if (body.length > APNS_PAYLOAD_BYTES) {
-        return { kind: 'refused', status: 413, why: 'the notification is too large for APNs' }
+    }
+    const usable = addresses.filter((one) => addressAllowed(one.address))
+    if (usable.length === 0 || usable.length !== addresses.length) {
+      // Apple's name answering a private address is this machine's resolver
+      // lying, and the token goes nowhere near it.
+      return {
+        kind: 'refused',
+        status: 0,
+        why: `${host} does not resolve to a public address here`,
       }
-      const host = to.sandbox ? APNS_SANDBOX_HOST : APNS_HOST
-      let addresses: readonly Resolved[]
-      try {
-        addresses = await resolve(host)
-      } catch (error) {
-        return {
-          kind: 'later',
-          status: 0,
-          why: `could not look up ${host}: ${String(error).slice(0, 120)}`,
-        }
-      }
-      const usable = addresses.filter((one) => addressAllowed(one.address))
-      if (usable.length === 0 || usable.length !== addresses.length) {
-        // Apple's name answering a private address is this machine's resolver
-        // lying, and the token goes nowhere near it.
-        return {
-          kind: 'refused',
-          status: 0,
-          why: `${host} does not resolve to a public address here`,
-        }
-      }
+    }
 
-      const within = opts.deadlineMs ?? PUSH_TIMEOUT_MS
-      const late: PushAnswer = { kind: 'later', status: 0, why: `no answer in ${within / 1000}s` }
-      const deadline = now() + within
-      let session: ClientHttp2Session | null = null
-      try {
-        session = open(`https://${host}`, { servername: host, lookup: pinned(usable) })
-        // A session that errors fails the attempt in flight; nothing is thrown.
-        session.on('error', () => {})
-        let refreshed = false
-        let wait = APNS_BACKOFF_MS
-        let last: PushAnswer = late
-        for (let tries = 0; tries < APNS_TRIES; tries++) {
-          const left = deadline - now()
-          if (left <= 0) return late
-          const got = await attempt(
-            session,
-            apnsHeadersFor(opts.key, to, notice, tokenNow(false), now()),
-            body,
-            left,
-          )
-          if ('timedOut' in got) return late
-          if ('failed' in got)
-            return { kind: 'later', status: 0, why: `could not reach APNs: ${got.failed}` }
-          // **A token Apple calls expired is minted again, once**, and only
-          // where the one held is old enough that minting is allowed: a
-          // clock that is wrong is a refusal, never a token per send.
-          if (
-            got.status === 403 &&
-            got.reason === 'ExpiredProviderToken' &&
-            !refreshed &&
-            token !== null &&
-            now() - token.at >= APNS_TOKEN_FLOOR_MS
-          ) {
-            refreshed = true
-            tokenNow(true)
-            tries--
-            continue
-          }
-          last = apnsAnswerFor(got.status, got.reason)
-          if (last.kind !== 'later') return last
-          // Busy: wait and try again, but never past the deadline.
-          if (tries + 1 >= APNS_TRIES || deadline - now() <= wait) return last
-          await sleep(wait)
-          wait *= 2
+    const within = opts.deadlineMs ?? PUSH_TIMEOUT_MS
+    const late: PushAnswer = { kind: 'later', status: 0, why: `no answer in ${within / 1000}s` }
+    const deadline = now() + within
+    let session: ClientHttp2Session | null = null
+    try {
+      session = open(`https://${host}`, { servername: host, lookup: pinned(usable) })
+      // A session that errors fails the attempt in flight; nothing is thrown.
+      session.on('error', () => {})
+      let refreshed = false
+      let wait = APNS_BACKOFF_MS
+      let last: PushAnswer = late
+      for (let tries = 0; tries < APNS_TRIES; tries++) {
+        const left = deadline - now()
+        if (left <= 0) return late
+        const got = await attempt(session, headersOf(tokenNow(false), now()), body, left)
+        if ('timedOut' in got) return late
+        if ('failed' in got)
+          return { kind: 'later', status: 0, why: `could not reach APNs: ${got.failed}` }
+        // **A token Apple calls expired is minted again, once**, and only
+        // where the one held is old enough that minting is allowed: a
+        // clock that is wrong is a refusal, never a token per send.
+        if (
+          got.status === 403 &&
+          got.reason === 'ExpiredProviderToken' &&
+          !refreshed &&
+          token !== null &&
+          now() - token.at >= APNS_TOKEN_FLOOR_MS
+        ) {
+          refreshed = true
+          tokenNow(true)
+          tries--
+          continue
         }
-        return last
-      } catch (error) {
-        return {
-          kind: 'later',
-          status: 0,
-          why: `could not reach APNs: ${String(error).slice(0, 160)}`,
-        }
-      } finally {
-        // Every stream on it has answered or been closed by now.
-        session?.destroy()
+        last = apnsAnswerFor(got.status, got.reason)
+        if (last.kind !== 'later') return last
+        // Busy: wait and try again, but never past the deadline.
+        if (tries + 1 >= APNS_TRIES || deadline - now() <= wait) return last
+        await sleep(wait)
+        wait *= 2
       }
-    },
+      return last
+    } catch (error) {
+      return {
+        kind: 'later',
+        status: 0,
+        why: `could not reach APNs: ${String(error).slice(0, 160)}`,
+      }
+    } finally {
+      // Every stream on it has answered or been closed by now.
+      session?.destroy()
+    }
+  }
+
+  return {
+    send: (to, notice) =>
+      post(to, apnsPayloadOf(notice), (bearer, at) =>
+        apnsHeadersFor(opts.key, to, notice, bearer, at),
+      ),
+    live: (to, push) =>
+      post(to, livePayloadOf(push, now()), (bearer, at) =>
+        liveHeadersFor(opts.key, to, push, bearer, at),
+      ),
   }
 }
 
@@ -421,5 +440,5 @@ export function reasonIn(body: Buffer): string {
  * that calls one names it.
  */
 export const DEVICE_PUSHERS: {
-  readonly apns: (opts: ApnsSending) => Pusher<DeviceTo>
+  readonly apns: (opts: ApnsSending) => ApnsSender
 } = { apns: apnsPusher }

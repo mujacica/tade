@@ -39,6 +39,7 @@ serverConformance('scripted', async () => {
     thinking: async () => {
       server.backend.thinking = true
     },
+    pushTokens: async (device) => [...(server.backend.pushTokens.get(device)?.values() ?? [])],
     waiting: async () => {
       server.backend.glanced = {
         projects: [

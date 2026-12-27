@@ -9,6 +9,7 @@ import {
   NO_MACHINES,
   NO_PEEKS,
   NO_PICKS,
+  NO_PUSHES,
   NO_READS,
   NO_SHARES,
   NO_TELLS,
@@ -17,6 +18,7 @@ import {
   NO_VIEWS,
   NO_WORK_HERE,
   NODE_DROPPED,
+  ONLY_PHONES,
   SESSION_REFUSED,
 } from './client.ts'
 import {
@@ -90,6 +92,7 @@ import {
   VIEW_MS,
   type Viewed,
 } from './place.ts'
+import type { PushAsk } from './push-tokens.ts'
 import type { ProjectStanding } from './standing.ts'
 
 // The server end of `tade/1`: the HTTP before a session, the one WebSocket per
@@ -291,6 +294,8 @@ export interface BackendCapabilities {
   glances?: boolean
   /** Whether it says what a project's checkout and notes hold (`LinkBackend.peek`). */
   peeks?: boolean
+  /** Whether it keeps a phone's push tokens (`LinkBackend.push`). */
+  pushes?: boolean
   /** Whether it answers a `read` naming its own place (`work`): its own agents' work. */
   work?: boolean
   /** Whether it says what its machines are labelled with (`LinkBackend.machines`), and reads a place's `labels`. */
@@ -415,6 +420,13 @@ export interface LinkBackend {
    * whoever answers (`fitPeek`).
    */
   peek?(asker: Asker, ask: PeekAsk): Promise<PeekNow | string>
+  /**
+   * Where this phone's app is pushed (`push-tokens.ts`): kept under
+   * `asker.device` and nobody else, and dropped once that device is revoked —
+   * what it came to, or why not in words. Only a device linked as a phone
+   * reaches it. Only where `capabilities.pushes`.
+   */
+  push?(asker: Asker, ask: PushAsk): Promise<Outcome | string>
   /**
    * Run one verb, as the device's session: no verb asks for a passkey of its
    * own (the two doors), so whoever reached the socket logged in already.
@@ -1502,6 +1514,7 @@ class Peer {
         machines: caps.machines === true && this.backend.machines !== undefined,
         tools: this.lendsTools,
         peeks: caps.peeks === true && this.backend.peek !== undefined,
+        pushes: this.takesPushes,
         renew: true,
         background: true,
         turnExternal: true,
@@ -1539,6 +1552,9 @@ class Peer {
         ...(this.readsOwnWork ? {} : { work: NO_WORK_HERE }),
         // A backend that cannot say a project's checkout says so, whatever it wrote (R3).
         ...(caps.peeks === true && this.backend.peek !== undefined ? {} : { peeks: NO_PEEKS }),
+        ...(this.takesPushes
+          ? {}
+          : { pushes: device.kind === 'phone' ? (caps.why.pushes ?? NO_PUSHES) : ONLY_PHONES }),
         ...(caps.machines === true && this.backend.machines !== undefined
           ? {}
           : { machines: NO_MACHINES }),
@@ -1684,6 +1700,15 @@ class Peer {
    * backend that reads its own agents' work, for any device that is not a
    * node. Nothing is relayed: the server's own Tade answers it.
    */
+  /** Whether this socket's phone may say where its app is pushed: a phone, to a backend that keeps tokens. */
+  private get takesPushes(): boolean {
+    return (
+      this.device?.kind === 'phone' &&
+      this.backend.capabilities.pushes === true &&
+      this.backend.push !== undefined
+    )
+  }
+
   private get readsOwnWork(): boolean {
     return (
       this.backend.capabilities.work === true && this.backend.read !== undefined && !this.isNode
@@ -2036,6 +2061,21 @@ class Peer {
         if (typeof peeked === 'string')
           return this.out({ t: 'refused', id: frame.id, why: peeked.slice(0, 300) || 'not said' })
         return this.out({ t: 'peeked', id: frame.id, peek: peeked })
+      }
+      case 'push': {
+        if (!this.takesPushes || !this.backend.push)
+          return this.out({
+            t: 'refused',
+            id: frame.id,
+            why:
+              this.device?.kind === 'phone'
+                ? (caps(this.backend).pushes ?? NO_PUSHES)
+                : ONLY_PHONES,
+          })
+        const pushed = await this.backend.push(this.asker, frame.ask)
+        if (typeof pushed === 'string')
+          return this.out({ t: 'refused', id: frame.id, why: pushed.slice(0, 300) || 'not said' })
+        return this.out({ t: 'pushed', id: frame.id, outcome: pushed })
       }
       case 'act': {
         if (!this.backend.capabilities.acts)

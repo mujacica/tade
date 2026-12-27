@@ -26,6 +26,7 @@ import {
   ShareAsk,
   TELL_MOST,
 } from './place.ts'
+import { PushAsk } from './push-tokens.ts'
 import { ProjectName, ProjectStanding } from './standing.ts'
 
 // `tade/1`, defined once (design §8.4): the frames a server and every client —
@@ -291,6 +292,12 @@ export const CAPABILITIES = [
    * is never handed a field it does not know. Its words stay, for people.
    */
   'reasons',
+  /**
+   * Where a phone's app is pushed (`push-tokens.ts`): a server that says it
+   * in its welcome keeps a phone's push tokens beside the device and answers
+   * `push`. Only a client that knows the frame asks it, so a hello need not say it.
+   */
+  'pushes',
 ] as const
 export type Capability = (typeof CAPABILITIES)[number]
 
@@ -412,6 +419,12 @@ export const ClientFrame = z.discriminatedUnion('t', [
    * `peeked`, or `refused` in words. Only to a server whose welcome says `peeks`.
    */
   z.strictObject({ t: z.literal('peek'), id: Id, ask: PeekAsk }),
+  /**
+   * Where this phone's app is pushed (`push-tokens.ts`), bound to this device
+   * and dropped when it is revoked: answered by `pushed`, or `refused` in
+   * words. Only from a phone, to a server whose welcome says `pushes`.
+   */
+  z.strictObject({ t: z.literal('push'), id: Id, ask: PushAsk }),
   /**
    * One of the away view's verbs (`@tade/web`'s `verbs.ts`); `body` is that
    * verb's own strict body, with its target, `was` and `key` inside.
@@ -718,6 +731,8 @@ export const ServerFrame = z.discriminatedUnion('t', [
   z.strictObject({ t: z.literal('used'), id: Id, used: LentUsed }),
   /** What the project's checkout and notes a `peek` named hold now. */
   z.strictObject({ t: z.literal('peeked'), id: Id, peek: PeekNow }),
+  /** A `push` was kept: what it came to, in Tade's words — never the token. */
+  z.strictObject({ t: z.literal('pushed'), id: Id, outcome: Outcome }),
   z.strictObject({
     t: z.literal('acted'),
     id: Id,

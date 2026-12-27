@@ -249,7 +249,7 @@ describe('the file itself', () => {
   })
 
   it('is no subscriptions at all where there is no file', async () => {
-    expect(await readPushes(await home())).toEqual({ pushes: [], skipped: 0 })
+    expect(await readPushes(await home())).toEqual({ pushes: [], lives: [], skipped: 0 })
   })
 
   it('reads back what was written', async () => {

@@ -25,6 +25,7 @@ import {
   reasonIn,
 } from '../src/apns-out.ts'
 import type { Resolved } from '../src/endpoint.ts'
+import { type LivePush, livePayloadOf } from '../src/live-out.ts'
 import type { Notice } from '../src/noticed.ts'
 import { PUSH_TTL_S } from '../src/push-out.ts'
 
@@ -427,5 +428,92 @@ describe('what a notification carries to the app', () => {
 
   it('is one sender per service, registered by name (R1)', () => {
     expect(Object.keys(DEVICE_PUSHERS)).toEqual(['apns'])
+  })
+})
+
+describe('a Live Activity push to Apple', () => {
+  const STATE = { mark: 'needs-you', reason: '', since: null, waiting: 2, working: 3 }
+  const at = Date.UTC(2026, 11, 27, 9, 0, 0)
+
+  async function lived(push: LivePush) {
+    const apple = await fakeApple()
+    const send = apnsPusher({
+      key: keyOf(),
+      resolve: publicAddress,
+      connect: apple.connect as never,
+      now: () => at,
+    })
+    const answer = await send.live({ service: 'apns', token: TOKEN, sandbox: false }, push)
+    return { answer, got: apple.got }
+  }
+
+  it('starts the summary at its own topic and push type, naming nothing but Tade', async () => {
+    const { answer, got } = await lived({ event: 'start', state: STATE })
+    expect(answer.kind).toBe('sent')
+    expect(got[0]?.headers).toMatchObject({
+      ':path': `/3/device/${TOKEN}`,
+      'apns-push-type': 'liveactivity',
+      'apns-topic': 'sh.tade.mobile.push-type.liveactivity',
+      'apns-priority': '10',
+    })
+    const aps = JSON.parse(got[0]?.body ?? '{}').aps
+    expect(aps).toMatchObject({
+      event: 'start',
+      'attributes-type': 'TadeActivity',
+      attributes: { task: null, project: '', name: 'Tade' },
+      alert: { title: 'Tade', body: '3 agents working · 2 need you' },
+      'content-state': { mark: 'needs-you', reason: '', waiting: 2, working: 3 },
+      timestamp: Math.floor(at / 1000),
+    })
+    // No collapse id: Apple refuses one on a Live Activity push.
+    expect(got[0]?.headers['apns-collapse-id']).toBeUndefined()
+  })
+
+  it('updates loud only for news, and quietly for a step', async () => {
+    const loud = await lived({ event: 'update', state: STATE, loud: true })
+    expect(loud.got[0]?.headers['apns-priority']).toBe('10')
+    const step = await lived({ event: 'update', state: STATE, loud: false })
+    expect(step.got[0]?.headers['apns-priority']).toBe('5')
+    expect(JSON.parse(step.got[0]?.body ?? '{}').aps.event).toBe('update')
+  })
+
+  it('ends one at once, and drops a token Apple calls gone', async () => {
+    const { got } = await lived({ event: 'end', state: STATE })
+    const aps = JSON.parse(got[0]?.body ?? '{}').aps
+    expect(aps.event).toBe('end')
+    expect(aps['dismissal-date']).toBe(Math.floor(at / 1000))
+    const apple = await fakeApple([{ status: 410, reason: 'Unregistered' }])
+    const send = apnsPusher({
+      key: keyOf(),
+      resolve: publicAddress,
+      connect: apple.connect as never,
+    })
+    const gone = await send.live(
+      { service: 'apns', token: TOKEN, sandbox: true },
+      { event: 'update', state: STATE, loud: true },
+    )
+    expect(gone.kind).toBe('gone')
+    expect(apple.asked[0]?.servername).toBe(APNS_SANDBOX_HOST)
+  })
+
+  it('shares one provider token with notifications', async () => {
+    const apple = await fakeApple()
+    const send = apnsPusher({
+      key: keyOf(),
+      resolve: publicAddress,
+      connect: apple.connect as never,
+    })
+    const to = { service: 'apns', token: TOKEN, sandbox: false } as const
+    await send.send(to, NOTICE)
+    await send.live(to, { event: 'update', state: STATE, loud: false })
+    expect(apple.got[0]?.headers.authorization).toBe(apple.got[1]?.headers.authorization)
+  })
+
+  it('carries since as a Swift date, which the app decodes', () => {
+    const since = Date.UTC(2026, 11, 27, 8, 0, 0)
+    const aps = livePayloadOf({ event: 'update', state: { ...STATE, since }, loud: true }, at)
+      .aps as Record<string, Record<string, unknown>>
+    // Seconds since 2001-01-01, `JSONDecoder`'s default for a `Date`.
+    expect(aps['content-state']?.since).toBe(since / 1000 - 978_307_200)
   })
 })

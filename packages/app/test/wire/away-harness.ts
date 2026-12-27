@@ -257,6 +257,8 @@ export interface MachineOptions {
    * → `Keyboard.remember`): a `said` line, where a test reads the journal for it.
    */
   writesSaid?: boolean
+  /** Notifications on (`surfaces.web.install` and `push`), as a phone's app is pushed. */
+  pushes?: boolean
 }
 
 /** Off here unless a test turns one on, though each is on by default: nothing rides along. */
@@ -300,6 +302,7 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
           acting: over.acting ?? true,
           orchestrator: over.talking === true,
           ...ONLY_WHAT_IS_ASKED,
+          ...(over.pushes === true ? { install: true, push: true } : {}),
         },
         ...(over.intake === true ? { intake: INTAKE } : {}),
       },

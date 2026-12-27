@@ -1,0 +1,157 @@
+import { describe, expect, it } from 'vitest'
+import {
+  followedOf,
+  isNews,
+  LIVE_STEP_MS,
+  type LiveState,
+  type LiveTask,
+  liveFor,
+  livePayloadOf,
+  liveTaskOf,
+  REASON_MOST,
+  summaryOf,
+  summaryShows,
+} from '../src/live-out.ts'
+import { liveKey, liveSendable, pushesIn } from '../src/pushes.ts'
+
+// What Tade's native app's Live Activities are pushed (`LIVE_SAYS_NOTHING`):
+// the summary is counts and Tade's own word, a followed agent's update is its
+// mark, since when and — only with details — `deriveState`'s clause. Never a
+// name: the app sets those itself when the person follows an agent.
+
+const task = (over: Partial<LiveTask> = {}): LiveTask => ({
+  id: 'shop/refunds',
+  mark: 'working',
+  reason: 'agent running',
+  since: 1_000,
+  ...over,
+})
+
+describe('what a Live Activity says', () => {
+  it('sums up as counts and a mark, naming no work', () => {
+    const summary = summaryOf([
+      task(),
+      task({ id: 'shop/a', mark: 'needs-you', reason: 'wants approval: Bash' }),
+      task({ id: 'pay/b', mark: 'done' }),
+    ])
+    expect(summary).toEqual({ mark: 'needs-you', reason: '', since: null, waiting: 1, working: 1 })
+    expect(summaryShows(summary)).toBe(true)
+    expect(summaryShows(summaryOf([task({ mark: 'done' })]))).toBe(false)
+  })
+
+  it('carries a followed agent’s clause only with details, its paths shortened and cut', () => {
+    const summary = summaryOf([task()])
+    expect(followedOf(task(), summary, false)?.reason).toBe('')
+    const long = task({ reason: `no output for 3m in /Users/someone/x ${'y'.repeat(300)}` })
+    const shown = followedOf(long, summary, true)?.reason ?? ''
+    expect(shown.length).toBeLessThanOrEqual(REASON_MOST)
+    expect(shown).not.toContain('/Users/someone')
+  })
+
+  it('ends a followed agent’s activity once its work is finished, stopped or gone', () => {
+    const summary = summaryOf([])
+    expect(followedOf(task({ mark: 'done' }), summary, true)).toBeNull()
+    expect(followedOf(task({ mark: 'stopped' }), summary, true)).toBeNull()
+    expect(followedOf(undefined, summary, true)).toBeNull()
+  })
+
+  it('reads an approval’s clause as the tool’s name, never the call', () => {
+    const row = liveTaskOf({
+      id: 'shop/refunds',
+      mark: 'needs-you',
+      reason: { kind: 'approval', tool: 'Bash', also: 0 },
+      since: 5,
+      movedAt: 9,
+    } as never)
+    expect(row).toEqual({
+      id: 'shop/refunds',
+      mark: 'needs-you',
+      reason: 'wants approval: Bash',
+      since: 5,
+    })
+  })
+
+  it('puts nothing in a start but Tade’s name and the counts', () => {
+    const payload = JSON.stringify(
+      livePayloadOf({ event: 'start', state: summaryOf([task({ mark: 'needs-you' })]) }, 0),
+    )
+    expect(payload).not.toContain('shop')
+    expect(payload).not.toContain('refunds')
+  })
+})
+
+describe('when a Live Activity is pushed', () => {
+  const was = (state: LiveState, at = 0) => ({ state, at })
+  const working = followedOf(task(), summaryOf([task()]), true) as LiveState
+
+  it('pushes nothing for an activity never seen, and nothing that did not move', () => {
+    expect(liveFor(null, working, 0)).toBeNull()
+    expect(liveFor(was(working), working, LIVE_STEP_MS * 10)).toBeNull()
+  })
+
+  it('pushes news loud at once, and a step quietly, at most once a minute', () => {
+    const wants = { ...working, mark: 'needs-you', waiting: 1 }
+    expect(isNews(working, wants)).toBe(true)
+    expect(liveFor(was(working), wants, 1)).toEqual({ event: 'update', state: wants, loud: true })
+    const step = { ...working, reason: '3 files touched' }
+    expect(liveFor(was(working, 0), step, LIVE_STEP_MS - 1)).toBeNull()
+    expect(liveFor(was(working, 0), step, LIVE_STEP_MS)).toEqual({
+      event: 'update',
+      state: step,
+      loud: false,
+    })
+  })
+
+  it('ends one whose state is gone', () => {
+    expect(liveFor(was(working), null, 0)).toEqual({ event: 'end', state: working })
+  })
+})
+
+describe('a Live Activity token kept', () => {
+  const DEVICE = '00112233445566aa'
+  const token = (n: number) => n.toString(16).padStart(2, '0').repeat(32)
+  const line = (over: Record<string, unknown>) =>
+    JSON.stringify({
+      kind: 'live',
+      device: DEVICE,
+      at: '2026-12-27T09:00:00.000Z',
+      what: 'activity',
+      task: null,
+      token: token(1),
+      sandbox: false,
+      ...over,
+    })
+
+  it('keeps one per activity, the latest, and lets one go that ended', () => {
+    const text = [
+      line({ what: 'start', token: token(1) }),
+      line({ task: 'shop/refunds', token: token(2) }),
+      line({ task: 'shop/refunds', token: token(3) }),
+      line({ task: null, token: token(4) }),
+      JSON.stringify({ kind: 'unlive', device: DEVICE, at: 'x', what: 'activity', task: null }),
+      '',
+    ].join('\n')
+    const { lives, skipped } = pushesIn(text)
+    expect(skipped).toBe(0)
+    expect(lives.map((one) => [liveKey(one), one.token])).toEqual([
+      ['start', token(1)],
+      ['activity:shop/refunds', token(3)],
+    ])
+  })
+
+  it('drops every one of a device that forgot, and gives none of a revoked device', () => {
+    const forgot = JSON.stringify({ kind: 'forgot', device: DEVICE, at: 'x', why: 'signed out' })
+    expect(pushesIn(`${line({ what: 'start' })}\n${forgot}\n`).lives).toEqual([])
+    const { lives } = pushesIn(`${line({ what: 'start' })}\n`)
+    expect(liveSendable(lives, [{ id: DEVICE, revoked: '2026-12-27' }])).toEqual({
+      lives: [],
+      orphaned: [DEVICE],
+    })
+    expect(liveSendable(lives, [{ id: DEVICE, revoked: null }]).lives).toHaveLength(1)
+  })
+
+  it('skips a line that is not a token, or names a task that is not one', () => {
+    expect(pushesIn(`${line({ token: 'nope' })}\n`).skipped).toBe(1)
+    expect(pushesIn(`${line({ task: '../etc' })}\n`).skipped).toBe(1)
+  })
+})

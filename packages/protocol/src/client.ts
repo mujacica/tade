@@ -34,6 +34,7 @@ import type {
   Relayed,
   Viewed,
 } from './place.ts'
+import type { PushAsk } from './push-tokens.ts'
 import type { ProjectStanding } from './standing.ts'
 
 /**
@@ -110,6 +111,12 @@ export const NO_TOOLS =
 
 /** Why a project's checkout and notes are not asked where a server's welcome does not say `peeks`. */
 export const NO_PEEKS = 'this server does not say what a project’s checkout and notes hold'
+
+/** Why a server is not asked where to push: its welcome does not say `pushes` (`push-tokens.ts`). */
+export const NO_PUSHES = 'this server sends no pushes to a phone’s app'
+
+/** Why a device that is not a phone is refused a `push`: only an app is pushed to. */
+export const ONLY_PHONES = 'only a phone’s app is pushed to: link it as a phone'
 
 /** Why words are not taken for a place where a server's welcome does not say `tells`. */
 export const NO_TELLS = 'this server relays nothing said to another machine’s Tade'
@@ -539,6 +546,22 @@ export class LinkClient {
     if (answer.t === 'peeked') return answer.peek
     if (answer.t === 'refused') throw new Error(answer.why)
     throw new Error(`the server answered a peek with ${answer.t}`)
+  }
+
+  /**
+   * Where this phone's app is pushed (`push-tokens.ts`): kept beside this
+   * device on the server and dropped when it is revoked. Rejects with why
+   * where it is not kept, and without asking a server whose welcome does not
+   * say `pushes`.
+   */
+  async push(ask: PushAsk): Promise<Outcome> {
+    const welcome = this.welcomed
+    if (welcome !== null && welcome.caps.pushes !== true)
+      throw new Error(welcome.why.pushes ?? NO_PUSHES)
+    const answer = await this.request({ t: 'push', id: this.id('p'), ask })
+    if (answer.t === 'pushed') return answer.outcome
+    if (answer.t === 'refused') throw new Error(answer.why)
+    throw new Error(`the server answered a push with ${answer.t}`)
   }
 
   /**
@@ -1232,6 +1255,7 @@ export class LinkClient {
       case 'machined':
       case 'tooled':
       case 'peeked':
+      case 'pushed':
       case 'acted':
       case 'told':
       case 'viewed':

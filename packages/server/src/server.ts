@@ -80,6 +80,7 @@ import {
 import { Hub } from './hub.ts'
 import { Lending, type NodeAsk } from './lending.ts'
 import { LentTools } from './lent-tools.ts'
+import { Pushes } from './pushes.ts'
 import './link-github.ts'
 import './link-slack.ts'
 import { type Lanes, ServerBackend } from './link.ts'
@@ -520,6 +521,8 @@ export class Server {
     // A project restricted to others is not named, counted or queued for this user (`grants.ts`).
     mayRead: (user, project) => mayRead(this.people, this.identityNow.mode, user, project),
   })
+  /** Where each user's phones are pushed, as their Tade here keeps it (`pushes.ts`). */
+  readonly pushes = new Pushes()
   /** The MCP servers each user's Tade here lends their linked machines, while `mcp.server_held` is on. */
   readonly lent = new LentTools()
   /** Where its own work is timed; nowhere unless `tade server run` said. */
@@ -1623,6 +1626,7 @@ export class Server {
       turns: this.turns,
       looks: this.looks,
       glances: this.glances,
+      pushes: this.pushes,
       acts,
       ...(opts.lanes ? { lanes: opts.lanes } : {}),
       nodes: this.nodes,

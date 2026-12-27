@@ -15,6 +15,7 @@ import type {
   Readed,
   Viewed,
 } from './place.ts'
+import type { PushAsk } from './push-tokens.ts'
 import {
   type Asker,
   type DeviceLine,
@@ -58,6 +59,7 @@ export class ScriptedBackend implements LinkBackend {
     looks: true,
     glances: true,
     peeks: true,
+    pushes: true,
     machines: true,
     tools: true,
     hub: true,
@@ -89,6 +91,8 @@ export class ScriptedBackend implements LinkBackend {
   readonly used: { device: string; use: LentUse }[] = []
   /** What each project's checkout and notes hold, as a test sets it: what `peek` answers, about whichever agent it asked. */
   readonly peeked = new Map<string, PeekNow>()
+  /** Each phone's push tokens, by device and what they are for: what `push` keeps, and a revoke drops. */
+  readonly pushTokens = new Map<string, Map<string, string>>()
   /** The nodes linked in now, by device: what a test asks of each. */
   readonly nodes = new Map<string, NodeSession>()
   /** The local Tades linked in as places now, by device: what a test relays an act down. */
@@ -151,6 +155,32 @@ export class ScriptedBackend implements LinkBackend {
 
   async tellDevice(line: DeviceLine): Promise<void> {
     this.deviceLines.push(line)
+    // A revoked phone is pushed nothing: its tokens go with it.
+    if (line.kind === 'revoked') this.pushTokens.delete(line.device)
+  }
+
+  /** Where a phone's app is pushed, kept under the device that asked and nobody else. */
+  async push(asker: Asker, ask: PushAsk): Promise<Outcome | string> {
+    const held = this.pushTokens.get(asker.device) ?? new Map<string, string>()
+    this.pushTokens.set(asker.device, held)
+    if (ask.kind === 'forget') {
+      const had = held.size > 0
+      held.clear()
+      return { did: had, rev: '', said: had ? 'will not be pushed' : 'was not being pushed' }
+    }
+    const what =
+      ask.kind === 'register'
+        ? 'alert'
+        : ask.kind === 'start'
+          ? 'start'
+          : `activity:${ask.task ?? ''}`
+    if (ask.kind === 'ended') {
+      const had = held.delete(what)
+      return { did: had, rev: '', said: had ? 'that activity is let go' : 'no such activity' }
+    }
+    const again = held.get(what) === ask.token
+    held.set(what, ask.token)
+    return { did: !again, rev: '', said: again ? 'is pushed as it was' : 'will be pushed' }
   }
 
   /** Something happening on the server: a line on a task, as an agent's work would write. */

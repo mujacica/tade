@@ -822,6 +822,17 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     // And what waits on the person and how each queue stands — the Desk's
     // "For you" and a project's queue — off the away view's own projection.
     const unglanced = server.glances.hold(user, async () => glanceOf(heart.away.own()))
+    // And where their phones are pushed (`push` over tade/1): kept among this
+    // Tade's own subscriptions, and pushed only to a phone linked here and not
+    // revoked, asked of the server's list at every beat.
+    const unpushed = server.pushes.hold(
+      user,
+      heart.away.pushesThere(() =>
+        (server.linked?.devicesOf(user) ?? [])
+          .filter((one) => one.kind === 'phone' && one.revoked !== true)
+          .map((one) => ({ id: one.id, label: one.label })),
+      ),
+    )
     // And what a project's checkout and notes hold for the agent in front of a
     // window there — CHANGES, FILES, GIT and NOTES — by this Tade's own side's
     // rule (`hereOf`), an agent's checkout read in its box (`peek-said.ts`).
@@ -1075,6 +1086,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         unheld()
         unlooked()
         unglanced()
+        unpushed()
         unpeeked()
         unread()
         unaway()

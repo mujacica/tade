@@ -1,5 +1,7 @@
+import { type ApnsSender, apnsAnswerFor } from './apns-out.ts'
+import type { LivePush } from './live-out.ts'
 import type { Notice } from './noticed.ts'
-import { answerFor, type PushAnswer, type Pusher, type PushTo } from './push-out.ts'
+import { answerFor, type DeviceTo, type PushAnswer, type Pusher, type PushTo } from './push-out.ts'
 
 // A push service that is not one: every notification kept, nothing sent, no
 // socket opened and no credential needed.
@@ -75,4 +77,32 @@ export function scriptedPusher<To = PushTo>(
     },
   }
   return it
+}
+
+/** One Live Activity push the scripted APNs sender kept. */
+export interface Lived {
+  to: DeviceTo
+  push: LivePush
+  answer: PushAnswer
+}
+
+/** An APNs sender that is not one: notifications and Live Activity pushes kept, one queue of statuses. */
+export interface ScriptedApns extends ScriptedPusher<DeviceTo>, ApnsSender {
+  /** Every Live Activity push it was asked to send, oldest first. */
+  readonly lived: readonly Lived[]
+}
+
+/** `scriptedPusher` over Apple's own table (`apnsAnswerFor`, `410` as `Unregistered`), with `live` beside `send`. */
+export function scriptedApns(answers: readonly number[] = []): ScriptedApns {
+  const read = (status: number) => apnsAnswerFor(status, status === 410 ? 'Unregistered' : '')
+  const alerts = scriptedPusher<DeviceTo>(answers, read, 200)
+  const lived: Lived[] = []
+  return Object.assign(alerts, {
+    lived,
+    live(to: DeviceTo, push: LivePush): Promise<PushAnswer> {
+      const answer = read(alerts.answers.shift() ?? 200)
+      lived.push({ to, push, answer })
+      return Promise.resolve(answer)
+    },
+  })
 }
