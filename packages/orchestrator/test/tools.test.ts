@@ -223,6 +223,30 @@ describe('orchestrator tools', () => {
     expect(JSON.stringify(model?.requests[1] ?? {})).toContain('told its agent something')
   }, 90_000)
 
+  it('carries tade_thread to the window as it was asked, and its answer reaches the model', async () => {
+    // The threads and the channel boundary are the window's (`wire/thread-talk.ts`):
+    // what is held here is that the call arrives there as it was made.
+    const asked: unknown[] = []
+    await tools.close()
+    tools = await ToolHost.listen({
+      tade,
+      path: join(home, 'tools.sock'),
+      threads: {
+        act: async (req) => {
+          asked.push(req)
+          return 'started the thread "Flights to Lisbon" (topic:3f2a91c0) in #tade-here'
+        },
+      },
+    })
+    await runWithTool({
+      name: 'tade_thread',
+      arguments: { act: 'start', title: 'Flights to Lisbon', text: 'Three options.' },
+    })
+    await until(() => (model?.requests.length ?? 0) >= 2)
+    expect(asked).toEqual([{ act: 'start', title: 'Flights to Lisbon', text: 'Three options.' }])
+    expect(JSON.stringify(model?.requests[1] ?? {})).toContain('topic:3f2a91c0')
+  }, 90_000)
+
   it('creates a real task through the tool, with the intent and size kept', async () => {
     const intent = 'the refund flow double-charges when the webhook retries'
     await runWithTool({

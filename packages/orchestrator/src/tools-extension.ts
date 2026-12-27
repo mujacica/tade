@@ -24,6 +24,7 @@ import {
 } from './tools-queue.ts'
 import { serverTools } from './tools-servers.ts'
 import { intakeTools, templateTools } from './tools-templates.ts'
+import { threadTools } from './tools-threads.ts'
 
 /** Where extensions live. Set by the orchestrator that launched us. */
 function extensionsRoot(): string {
@@ -779,7 +780,12 @@ export function orchestratorTools(
   ]
   const intake = opts.intake ?? process.env.TADE_INTAKE === '1'
   for (const group of intake ? [...groups, intakeTools] : groups) tools.push(...group(rpc))
-  tools.push(...machineTools(rpc, runTade), ...noteTools(rpc, runTade), ...serverTools(rpc))
+  tools.push(
+    ...machineTools(rpc, runTade),
+    ...noteTools(rpc, runTade),
+    ...serverTools(rpc),
+    ...threadTools(rpc),
+  )
 
   tool(
     'tade_deny',

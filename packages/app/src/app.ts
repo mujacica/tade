@@ -59,6 +59,7 @@ import type { ServerTools } from './wire/server-tools.ts'
 import type { Servers } from './wire/servers.ts'
 import type { Settings, SettingTools } from './wire/settings.ts'
 import { Spend } from './wire/spend.ts'
+import type { ThreadTools } from './wire/thread-talk.ts'
 import { unseenTerminal } from './wire/unseen.ts'
 import { Updates, type UpdateTools } from './wire/updates.ts'
 import { spokenLine, Voice, vocabulary } from './wire/voice.ts'
@@ -444,7 +445,9 @@ export class App {
       litText: () => this.mouse.litText(),
       copy: (text) => copySpanSaying(this.wire, text, (data) => this.terminal.write(data)),
       act: (said) => void this.router.act(said),
-      say: (said) => this.servers.say(said) || this.orchestrator.say(said),
+      // A line typed with a thread open is that thread's (`thread-talk.ts`).
+      say: (said) =>
+        this.servers.say(said) || this.heart.sayInThread(said) || this.orchestrator.say(said),
       threads: () => this.heart.threads.shown() ?? undefined,
     })
     this.lanes = new Lanes(this.wire, {
@@ -958,6 +961,11 @@ export class App {
   /** What the orchestrator's `tade_machines` and `tade_env_move` do. */
   inventoryTools(): InventoryTools {
     return this.heart.inventoryTools()
+  }
+
+  /** What the orchestrator's `tade_thread` does. */
+  threadTools(): ThreadTools {
+    return this.heart.threadTools()
   }
 
   /** What the orchestrator's linked-server tools do. */

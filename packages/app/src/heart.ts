@@ -11,6 +11,7 @@ import {
 import { machineWatch } from '@tade/extension-resources'
 import { type ExtensionWorkbench, gatedOf } from '@tade/extensions-core'
 import type { WebSharing } from '@tade/web'
+import { ThreadWords } from '@tade/workbench/thread-words'
 import { placeCollections } from './away-there.ts'
 import {
   type FaceCapabilities,
@@ -84,6 +85,7 @@ import { Stalls } from './wire/stalls.ts'
 import { Stucks } from './wire/stuck.ts'
 import { AccountSwaps } from './wire/swaps.ts'
 import { TaskRequests } from './wire/task-requests.ts'
+import { ThreadTalk, type ThreadTools } from './wire/thread-talk.ts'
 import { Threads } from './wire/threads.ts'
 import { TurnsEnded } from './wire/turns-ended.ts'
 import { Undecided } from './wire/undecided.ts'
@@ -515,6 +517,8 @@ export class Heart {
    * journal and kept, and the told lines that say where threads live.
    */
   readonly threads: Threads
+  /** A line typed in a thread, and `tade_thread` (`wire/thread-talk.ts`). */
+  readonly threadTalk: ThreadTalk
   /** What waits on the orchestrator, told it again until decided (`undecided.ts`). */
   private readonly undecided: Undecided
   /** Shares (`wire/web-shares.ts`): one store, read by the away view's reader's door and the Inbox. */
@@ -751,6 +755,30 @@ export class Heart {
       waiting: () => this.decisions.waiting(),
       // `/task` in a thread: the start `+ New agent` is, said once however often it arrives.
       startTask: (req) => this.agents.startAsked(req),
+    })
+    const words = new ThreadWords(this.wire.opts.home, (input) =>
+      this.wire.opts.client.log.append(input),
+    )
+    // The keys already said in threads, so a say sent twice is said once across a restart.
+    void this.wire.opts.client
+      .events({ types: ['said'] })
+      .then((said) => words.remember(said))
+      .catch((err: unknown) => this.wire.note(err))
+    this.threadTalk = new ThreadTalk({
+      threads: this.threads,
+      words,
+      log: this.wire.opts.client.log,
+      tasks: () => (this.wire.live?.tasks ?? []).map((task) => task.task),
+      projects: () => Object.keys(this.wire.opts.config.projects),
+      steer: async (task, message) => {
+        const sent = await this.agents.tellReopening(task, message, null)
+        if (sent === 'told' || sent === 'reopened') return sent
+        throw new Error(
+          `${task} was not told: ${sent === 'untold' ? 'it was never started' : sent === 'nowhere' ? 'Tade does not know where it works' : 'it is being opened already'}`,
+        )
+      },
+      ask: (message, above) => this.orchestrator.ask(message, above),
+      said: (text) => this.orchestrator.didInThread(text),
     })
     this.undecided = new Undecided(this.wire, {
       // Never `waiting()`: that folds the away view's rows, built for nobody (`forOrchestrator`).
@@ -1304,6 +1332,24 @@ export class Heart {
   /** What the orchestrator's `tade_machines` and `tade_env_move` do, answered here. */
   inventoryTools(): InventoryTools {
     return this.inventory.tools()
+  }
+
+  /**
+   * A line typed while a thread is open in the Threads place: that thread's
+   * (`thread-talk.ts`), and true. False for anything else, which goes on as
+   * it always did — a command, or no thread open.
+   */
+  sayInThread(said: string): boolean {
+    const state = this.wire.state
+    const thread = state.side === 'threads' ? state.threads.thread : null
+    if (thread === null || said.trim() === '' || said.startsWith('/')) return false
+    this.orchestrator.sayInThread(thread, said, (key, line) => this.threadTalk.typed(key, line))
+    return true
+  }
+
+  /** What the orchestrator's `tade_thread` does, through the Threads place's own doors (`thread-talk.ts`). */
+  threadTools(): ThreadTools {
+    return this.threadTalk.tools()
   }
 
   /** What the orchestrator's linked-server tools do, over the window's own link (`server-tools.ts`). */

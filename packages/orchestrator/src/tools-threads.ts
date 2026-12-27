@@ -1,0 +1,75 @@
+import type { OrchestratorTool } from './tools-extension.ts'
+
+// Threads, from the orchestrator (THREADS.md §3.3, §3.5): starting a thread in
+// a project's section or a channel, posting into one, making and renaming a
+// channel, linking a thread into another place, moving a topic, and filing a
+// task into a topic or a channel.
+//
+// **One model with the window's.** Each is the journal line the Threads
+// place's own button writes (`wire/threads.ts`) — `thread_started`,
+// `place_made`, `thread_linked`, `thread_moved`, `conversation_attached` — so
+// a thread the orchestrator made and one the person made are the same thing,
+// and the window refuses here what it refuses there. Filing is a link, never a
+// copy: the task's lines stay its own and are drawn where it was filed.
+//
+// **The boundary is in the window** (`wire/thread-talk.ts`): making or renaming
+// a channel takes a line the person said (`CHANNEL_REACH`), checked against the
+// journal there. Everything else is the orchestrator's own, and every use is
+// said in the main conversation too.
+//
+// Like everything pi loads, this file imports nothing from the Tade workspace:
+// `rpc` is handed in.
+
+/** JSON Schema, as `tools-extension.ts` builds one. */
+const object = (
+  properties: Record<string, unknown>,
+  required: string[] = [],
+): Record<string, unknown> => ({
+  type: 'object',
+  properties,
+  required,
+  additionalProperties: false,
+})
+
+const string = (description: string) => ({ type: 'string', description })
+
+/** What `tade_thread` does, as the window takes it. */
+export const THREAD_ACTS = ['start', 'post', 'channel', 'rename', 'link', 'move', 'file'] as const
+
+export function threadTools(
+  rpc: (method: string, params: Record<string, unknown>) => Promise<unknown>,
+): OrchestratorTool[] {
+  return [
+    {
+      name: 'tade_thread',
+      label: 'tade: thread',
+      description:
+        'Threads: one conversation per subject, in a place — a project’s section (`tade`, its default thread `general:tade`) or a channel that belongs to no project (`#releases`, `#incidents`; `#tade-here` is for what is nobody’s project). `start` begins a thread titled `title` in `place` (a channel or a project; left out, #tade-here) and, with `text`, posts it there as your first words: use it for a request that belongs to no project — answer it in its own thread — and for anything they want kept apart. `post` says `text` in `thread`. `channel` makes a channel called `name`, for something repeatable or larger that many threads will go in; `rename` renames `thread` to `title`, or a channel `place` to `name`. Making or renaming a channel is refused unless they asked for it — pass their sentence in `said`. `link` shows `thread` in another `place` too, never moving it; `move` moves a topic (`topic:…`) to `place` — a task’s thread stays in its project and is linked instead. `file` puts an existing `task` in `into`: a topic, whose conversation it becomes, or a channel or project it is shown in — a link, never a copy. Every use is said in the main conversation. Threads are named by key: `task:<project>/<name>`, `topic:<id>`, `general:<project>`.',
+      parameters: object(
+        {
+          act: { type: 'string', enum: [...THREAD_ACTS], description: 'what to do' },
+          thread: string('the thread, by key: task:tade/fix, topic:3f2a91c0, general:tade'),
+          place: string(
+            'a place: a channel as #releases or channel:releases, or a project by name',
+          ),
+          title: string('for start and rename: what the thread is called'),
+          name: string('for channel and rename: what the channel is called'),
+          text: string('for post and start: what to say there'),
+          task: string('for file: the task id, like tade/fix-login'),
+          into: string('for file: a topic’s key, a channel or a project'),
+          said: string(
+            'for channel and rename of a channel: the person’s own line asking for it, word for word',
+          ),
+        },
+        ['act'],
+      ),
+      run: (p) => {
+        const params: Record<string, unknown> = { act: String(p.act ?? '') }
+        for (const key of ['thread', 'place', 'title', 'name', 'text', 'task', 'into', 'said']) {
+          if (typeof p[key] === 'string' && p[key] !== '') params[key] = p[key]
+        }
+        return rpc('threads/act', params)
+      },
+    },
+  ]
+}

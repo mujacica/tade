@@ -658,6 +658,58 @@ export class Orchestrator implements Subject {
     }
   }
 
+  /**
+   * A line the person typed in a thread (`thread-talk.ts`): shown at once as
+   * theirs, handed on by whom it names, and what became of it said with `↳`
+   * and where — so the main conversation stays complete. The `said` line is
+   * the thread's (`ThreadWords.say`), so it is not written again here.
+   */
+  sayInThread(
+    thread: string,
+    said: string,
+    typed: (thread: string, line: string) => Promise<{ to: string; answer?: string }>,
+  ): void {
+    if (said === '') return
+    this.wire.put(
+      withTranscript(
+        ownTalkInFront(this.wire.state),
+        youSaid(this.wire.state.transcript, said, this.wire.now()),
+      ),
+    )
+    this.wire.draw()
+    void typed(thread, said)
+      .then((went) =>
+        this.didInThread(
+          went.to === 'tade'
+            ? `filed in ${thread}${went.answer?.trim() ? '' : ': nothing was answered'}`
+            : `told ${went.to}, from ${thread}`,
+        ),
+      )
+      .catch((err: unknown) => {
+        this.wire.put(
+          withTranscript(
+            this.wire.state,
+            problem(this.wire.state.transcript, why(err), this.wire.now()),
+          ),
+        )
+        this.wire.draw()
+      })
+  }
+
+  /**
+   * Something the orchestrator did in a thread (`tade_thread`, `thread-talk.ts`),
+   * said in the main conversation too: nothing it does in a thread is silent.
+   */
+  didInThread(text: string): void {
+    this.wire.put(
+      withTranscript(
+        this.wire.state,
+        tadeDid(this.wire.state.transcript, `↳ ${text}`, this.wire.now()),
+      ),
+    )
+    this.wire.draw()
+  }
+
   /** Where they are standing, for the turn they are standing there in. */
   private hereNow(): string | null {
     const pane = this.wire.state.panes.find((one) => one.task === this.wire.state.focused)

@@ -58,6 +58,7 @@ import { personaMethods } from './host-personas.ts'
 import { doneRuleOf, scheduleMethods, taskSizeOf } from './host-queue.ts'
 import { type ServersHost, serverMethods } from './host-servers.ts'
 import { templateMethods } from './host-templates.ts'
+import { type ThreadsHost, threadMethods } from './host-threads.ts'
 import { type Arming, allowMethod, allowTool, waiting } from './origin.ts'
 
 // How the orchestrator's tools reach the workbench.
@@ -210,6 +211,8 @@ export interface ToolHostOptions {
   inventory?: InventoryHost
   /** The linked Tade Servers, read and acted on over the window's link: the window's (`host-servers.ts`). */
   servers?: ServersHost
+  /** The threads, acted on through the window's Threads place (`host-threads.ts`). */
+  threads?: ThreadsHost
   /**
    * What the extensions say should happen before the orchestrator starts an
    * agent with something to do (`@tade/extensions-core` `hold.ts`; design
@@ -299,6 +302,7 @@ export class ToolHost {
       ...machineMethods(() => opts.updates),
       ...inventoryMethods(() => opts.inventory),
       ...serverMethods(() => opts.servers),
+      ...threadMethods(() => opts.threads),
       'queue/plan': async (p) => queueOf(opts).plan(planOf(p)),
       'queue/list': async () => queueOf(opts).describe(),
       // Stored workflows: `host-templates.ts`, where the boundary is.

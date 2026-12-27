@@ -230,16 +230,44 @@ export class Threads implements Subject {
     return { threads: shown }
   }
 
-  /** Write one told line, as whoever asked, and fold it in at once. */
-  private async tell(type: string, detail: Record<string, unknown>): Promise<void> {
+  /** Write one told line as the person, and fold it in at once. */
+  private tell(type: string, detail: Record<string, unknown>): Promise<void> {
+    return this.told(type, detail, 'you')
+  }
+
+  /**
+   * Write one told line, as `by` — the person, or the orchestrator
+   * (`thread-talk.ts`) — through the door every button here goes through,
+   * and fold it in at once.
+   */
+  async told(
+    type: string,
+    detail: Record<string, unknown>,
+    by: string,
+    task: string | null = null,
+  ): Promise<void> {
     const event = await this.wire.opts.client.log.append({
       type: type as never,
-      task: null,
-      detail: { by: 'you', ...detail },
+      task,
+      detail: { ...detail, by },
     })
     // The subscription hears it too; a line already added is never added twice.
     this.heard(event)
     this.wire.draw()
+  }
+
+  /**
+   * The threads once the journal has been read, for an act that must check
+   * against them (`thread-talk.ts`); a read that failed is thrown in its words.
+   */
+  async ready(): Promise<ThreadsShown> {
+    const first = this.shown()
+    if (first !== null) return first
+    // The one read in flight, which ends either way: a page a turn, then the fold or the failure.
+    if (this.reading !== null) await this.reading
+    const shown = this.shown()
+    if (shown === null) throw new Error(this.failed ?? 'the threads could not be read')
+    return shown
   }
 
   /** The thread open, or the place's default thread, or nothing. */

@@ -182,6 +182,7 @@ function holding(asked: Asked, whole = true) {
     updateTools: () => recorder(asked, 'updates', ['read', 'run', 'reload']),
     inventoryTools: () => recorder(asked, 'inventory', ['read', 'move']),
     serverTools: () => recorder(asked, 'servers', ['read', 'conversation', 'act', 'say']),
+    threadTools: () => recorder(asked, 'threads', ['act']),
   }
   const held = (whole ? { ...parts, ...optional } : parts) as unknown as Holding
   return {
@@ -307,6 +308,7 @@ describe('the orchestrator for whatever holds the home', () => {
       ['servers/conversation', { server: 'ipax' }, 'servers.conversation'],
       ['servers/act', { verb: 'steer', said: 'tell it' }, 'servers.act'],
       ['servers/say', { text: 'hi', said: 'say hi' }, 'servers.say'],
+      ['threads/act', { act: 'start', title: 't' }, 'threads.act'],
     ]
     for (const [method, params, answered] of calls) {
       expect(await over(tools, method, params), method).toBe(`${answered} done`)

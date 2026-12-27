@@ -1,0 +1,293 @@
+import { readFileSync } from 'node:fs'
+import type { EventInput, TadeEvent } from '@tade/core'
+import { ThreadWords, threadFile } from '@tade/workbench/thread-words'
+import { describe, expect, it } from 'vitest'
+import { tmp } from '../../../../test/fixtures/mkrepo.ts'
+import { type AppState, initialState, withProjects } from '../../src/model.ts'
+import type { Wiring } from '../../src/wire/context.ts'
+import { ThreadTalk, whereSaid } from '../../src/wire/thread-talk.ts'
+import { Threads } from '../../src/wire/threads.ts'
+
+// The orchestrator in threads (THREADS.md §3.4, row 1.4): a line typed in a
+// thread goes to whom it names — an agent's steer, or the orchestrator told
+// where it was said, its answer filed back in the thread — and `tade_thread`
+// writes the lines the Threads place's own buttons write, refusing what they
+// refuse, with a channel made only on the person's words.
+
+const JOURNAL = new URL('../../../../test/fixtures/journal/threads.jsonl', import.meta.url)
+const fixture = (): TadeEvent[] =>
+  readFileSync(JOURNAL, 'utf8')
+    .split('\n')
+    .filter((line) => line.trim() !== '')
+    .map((line) => JSON.parse(line) as TadeEvent)
+
+const NOW = Date.parse('2026-12-27T09:45:00.000Z')
+const TASKS = ['tade/apns-push-sender', 'tade/release-notes', 'tade-mobile/mobile-0-1-0-testflight']
+
+function talking(opts: { answer?: string; said?: string[] } = {}) {
+  const home = tmp('tade-thread-talk-')
+  const appended: TadeEvent[] = []
+  let seq = 5_000
+  const event = (line: EventInput): TadeEvent =>
+    ({
+      seq: ++seq,
+      ts: new Date(NOW).toISOString(),
+      urgency: 'routine',
+      lane: null,
+      run: null,
+      task: line.task ?? null,
+      type: line.type,
+      detail: line.detail ?? {},
+    }) as TadeEvent
+  // What the person said lately, as `theirLine` reads it.
+  const theirs = (opts.said ?? []).map((text) =>
+    event({ type: 'said', task: null, detail: { text } }),
+  )
+  const log = {
+    append: async (line: EventInput) => {
+      const one = event(line)
+      appended.push(one)
+      return one
+    },
+    read: async (filter: { types?: readonly string[] } = {}) =>
+      [...theirs, ...appended].filter((one) => !filter.types || filter.types.includes(one.type)),
+  }
+  let state: AppState = withProjects(initialState(), ['tade', 'tade-mobile', 'unsampled'])
+  const wire = {
+    opts: {
+      home,
+      config: { projects: {} },
+      client: {
+        async *eventPages(filter: { types?: readonly string[] }) {
+          const want = new Set(filter.types ?? [])
+          yield fixture().filter((one) => want.has(one.type))
+        },
+        schedules: () => [],
+        log,
+      },
+    },
+    get state() {
+      return state
+    },
+    put: (next: AppState) => {
+      state = next
+    },
+    live: null,
+    now: () => NOW,
+    openedAt: 0,
+    draw: () => {},
+    note: () => {},
+  } as unknown as Wiring
+  const threads = new Threads(wire, { waiting: () => [] })
+  const words = new ThreadWords(home, log.append)
+  const steered: [string, string][] = []
+  const asked: [string, string][] = []
+  const said: string[] = []
+  const talk = new ThreadTalk({
+    threads,
+    words,
+    log: log as never,
+    tasks: () => TASKS,
+    projects: () => ['tade', 'tade-mobile', 'unsampled'],
+    steer: async (task, words) => {
+      steered.push([task, words])
+      return 'told'
+    },
+    ask: async (words, above) => {
+      asked.push([words, above])
+      return opts.answer ?? 'Both agents landed; cut it now.'
+    },
+    said: (text) => said.push(text),
+  })
+  return { home, talk, threads, appended, steered, asked, said, act: talk.tools().act }
+}
+
+const file = (home: string, thread: string) =>
+  readFileSync(threadFile(home, thread as never), 'utf8')
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line) as { n: number; author: string; text: string })
+
+describe('a line typed in a thread', () => {
+  it('reaches the agent an @mention names from a channel’s thread, and not the orchestrator', async () => {
+    const window = talking()
+    const went = await window.talk.typed('topic:t1', '@apns-push-sender ship it')
+    expect(went).toEqual({ to: 'tade/apns-push-sender' })
+    expect(window.steered).toEqual([['tade/apns-push-sender', 'ship it']])
+    expect(window.asked).toEqual([])
+    // Their words are the thread's, verbatim, mention and all.
+    expect(window.appended.at(-1)).toMatchObject({
+      type: 'said',
+      detail: { text: '@apns-push-sender ship it', thread: 'topic:t1', n: 1 },
+    })
+  })
+
+  it('steers a task thread’s own agent when it names nobody', async () => {
+    const window = talking()
+    await window.talk.typed('task:tade/release-notes', 'add the threads section')
+    expect(window.steered).toEqual([['tade/release-notes', 'add the threads section']])
+    expect(window.asked).toEqual([])
+  })
+
+  it('goes to the orchestrator, told where it was said, and files its answer in the thread', async () => {
+    const window = talking()
+    const went = await window.talk.typed('topic:t1', 'is it time to cut 0.6.0?')
+    expect(went).toEqual({ to: 'tade', answer: 'Both agents landed; cut it now.' })
+    expect(window.steered).toEqual([])
+    const [[words, above]] = window.asked as [[string, string]]
+    expect(words).toBe('is it time to cut 0.6.0?')
+    expect(above).toBe(
+      'Said in the thread "Release 0.6.0" (topic:t1), home #releases; your answer is filed there.',
+    )
+    expect(file(window.home, 'topic:t1').map((one) => [one.n, one.author, one.text])).toEqual([
+      [1, 'you', 'is it time to cut 0.6.0?'],
+      [2, 'tade', 'Both agents landed; cut it now.'],
+    ])
+    // The answer is a said_back with its line and never its words.
+    expect(window.appended.at(-1)).toMatchObject({
+      type: 'said_back',
+      detail: { thread: 'topic:t1', n: 2 },
+    })
+    expect(window.appended.at(-1)?.detail).not.toHaveProperty('text')
+  })
+
+  it('lets @tade in a task thread go to the orchestrator rather than the agent', async () => {
+    const window = talking()
+    await window.talk.typed('task:tade/apns-push-sender', '@tade what is left?')
+    expect(window.steered).toEqual([])
+    expect(window.asked[0]?.[0]).toBe('what is left?')
+  })
+
+  it('says why where it was said cannot be told, rather than nothing', () => {
+    expect(whereSaid('topic:new', 'could not read the threads from the journal: EIO')).toBe(
+      'Said in the thread topic:new (where it is homed cannot be said: could not read the threads from the journal: EIO); your answer is filed there.',
+    )
+  })
+})
+
+describe('tade_thread', () => {
+  it('starts a thread for a request that is no project’s, in #tade-here, and answers there', async () => {
+    const window = talking()
+    const answer = await window.act({
+      act: 'start',
+      title: 'Flights to Lisbon',
+      text: 'Here are three options.',
+    })
+    const started = window.appended.find((one) => one.type === 'thread_started')
+    expect(started?.detail).toMatchObject({
+      home: 'channel:tade-here',
+      title: 'Flights to Lisbon',
+      by: 'orchestrator',
+    })
+    const key = String(started?.detail.thread)
+    expect(key).toMatch(/^topic:[0-9a-f]{8}$/)
+    expect(file(window.home, key).map((one) => one.text)).toEqual(['Here are three options.'])
+    expect(answer).toContain(`(${key}) in #tade-here`)
+    // Said in the main conversation too.
+    expect(window.said).toEqual([answer])
+    expect(window.threads.shown()?.fold.byKey.get(key)?.home).toBe('channel:tade-here')
+  })
+
+  it('starts a thread in a project’s section, and refuses a place that is none', async () => {
+    const window = talking()
+    await window.act({ act: 'start', title: 'Flaky checkout test', place: 'tade' })
+    expect(window.appended.at(-1)?.detail).toMatchObject({ home: 'project:tade' })
+    await expect(window.act({ act: 'start', title: 'x', place: 'nowhere' })).rejects.toThrow(
+      'nowhere is no channel or open project here',
+    )
+  })
+
+  it('makes a channel on the person’s words, and refuses one they never asked for', async () => {
+    const refused = talking()
+    await expect(
+      refused.act({ act: 'channel', name: 'Weekly reports', said: 'make a reports channel' }),
+    ).rejects.toThrow('nothing the person has said lately')
+    expect(refused.appended.some((one) => one.type === 'place_made')).toBe(false)
+
+    const window = talking({ said: ['make a channel for weekly reports'] })
+    await window.act({
+      act: 'channel',
+      name: 'Weekly reports',
+      said: 'make a channel for weekly reports',
+    })
+    expect(window.appended.at(-1)).toMatchObject({
+      type: 'place_made',
+      detail: { place: 'channel:weekly-reports', name: 'Weekly reports', by: 'orchestrator' },
+    })
+    // The same door refuses a name with nothing to make an id from.
+    await expect(
+      window.act({ act: 'channel', name: '!!!', said: 'make a channel for weekly reports' }),
+    ).rejects.toThrow('A channel needs a name with a letter or a digit in it.')
+  })
+
+  it('files a task into a channel with a link, never a copy', async () => {
+    const window = talking()
+    await window.act({ act: 'file', task: 'tade/apns-push-sender', into: '#incidents' })
+    expect(window.appended.at(-1)).toMatchObject({
+      type: 'thread_linked',
+      task: null,
+      detail: {
+        thread: 'task:tade/apns-push-sender',
+        into: 'channel:incidents',
+        by: 'orchestrator',
+      },
+    })
+    const thread = window.threads.shown()?.fold.byKey.get('task:tade/apns-push-sender')
+    expect(thread?.home).toBe('project:tade')
+    expect(thread?.linkedInto).toContain('channel:incidents')
+    // A task already a topic's is shown by the thread its lines are in.
+    await window.act({ act: 'file', task: 'tade/release-notes', into: 'tade-mobile' })
+    expect(window.appended.at(-1)?.detail).toMatchObject({
+      thread: 'topic:t1',
+      into: 'project:tade-mobile',
+    })
+  })
+
+  it('files a task into a topic, whose conversation it becomes', async () => {
+    const window = talking()
+    await window.act({ act: 'file', task: 'tade/apns-push-sender', into: 'topic:t1' })
+    expect(window.appended.at(-1)).toMatchObject({
+      type: 'conversation_attached',
+      task: 'tade/apns-push-sender',
+      detail: { integration: 'tade', thread: 'topic:t1', by: 'orchestrator' },
+    })
+    expect(window.threads.shown()?.fold.threadOfTask('tade/apns-push-sender')).toBe('topic:t1')
+    await expect(window.act({ act: 'file', task: 'tade/nope', into: '#releases' })).rejects.toThrow(
+      'tade/nope is not a task here',
+    )
+  })
+
+  it('moves a topic, and refuses to move a task’s thread out of its project', async () => {
+    const window = talking()
+    await window.act({ act: 'move', thread: 'topic:t1', place: 'tade' })
+    expect(window.appended.at(-1)).toMatchObject({
+      type: 'thread_moved',
+      detail: { thread: 'topic:t1', from: 'channel:releases', into: 'project:tade' },
+    })
+    await expect(
+      window.act({ act: 'move', thread: 'task:tade/apns-push-sender', place: '#releases' }),
+    ).rejects.toThrow('Only a topic moves')
+  })
+
+  it('posts, links and renames through the same lines, and says what it does not do', async () => {
+    const window = talking()
+    await window.act({ act: 'post', thread: 'general:tade', text: 'CI is green again.' })
+    expect(file(window.home, 'general:tade').map((one) => one.text)).toEqual(['CI is green again.'])
+    await window.act({ act: 'link', thread: 'task:tade/apns-push-sender', place: 'incidents' })
+    expect(window.appended.at(-1)).toMatchObject({
+      type: 'thread_linked',
+      detail: { into: 'channel:incidents' },
+    })
+    await window.act({ act: 'rename', thread: 'topic:t1', title: 'Release 0.6.1' })
+    expect(window.appended.at(-1)).toMatchObject({
+      type: 'thread_renamed',
+      detail: { thread: 'topic:t1', title: 'Release 0.6.1' },
+    })
+    await expect(
+      window.act({ act: 'rename', place: '#releases', name: 'ships', said: 'rename it' }),
+    ).rejects.toThrow('nothing the person has said lately')
+    await expect(window.act({ act: 'archive' })).rejects.toThrow(
+      'is not something tade_thread does',
+    )
+  })
+})
