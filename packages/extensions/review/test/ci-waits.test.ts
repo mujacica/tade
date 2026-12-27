@@ -79,6 +79,14 @@ async function look(
 beforeEach(() => forget())
 
 describe('CI finishing for an agent waiting on it', () => {
+  it('declares that both standing CI watches need a project remote', () => {
+    const watches = Object.fromEntries(
+      (reviewExtension.watches ?? []).map((one) => [one.id, one.needsRemote]),
+    )
+    expect(watches['branch-checks']).toBe(true)
+    expect(watches['ci-waits']).toBe(true)
+  })
+
   it('writes down CI passing on the waiting task’s own branch', async () => {
     const { repo } = project()
     const mine = worktree(repo, 'parser-fix')

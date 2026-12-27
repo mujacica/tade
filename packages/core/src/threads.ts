@@ -959,8 +959,13 @@ export class ThreadFolder {
         thread.waiting === 0 &&
         input.now - thread.last > QUIET_MS
     }
+    // Newest first; two threads whose last lines share a millisecond (a
+    // schedule catching up missed runs) by their last line's seq, newest first,
+    // and by key only where even that ties (threads with no line).
+    const lastSeq = (thread: Thread): number => thread.lines.at(-1)?.seq ?? 0
     const threads = [...all.values()].sort(
-      (a, b) => b.last - a.last || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0),
+      (a, b) =>
+        b.last - a.last || lastSeq(b) - lastSeq(a) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0),
     )
     return { threads, byKey: all, threadOfTask: ofTask, threadOfAsked: ofAsked }
   }

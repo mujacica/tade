@@ -23,6 +23,8 @@ export interface WatchOffer {
   offers: 'ask' | 'agent'
   /** Whether it is on without anybody turning it on, once its extension can look. */
   standing: boolean
+  /** Whether a standing watch is written only in a project whose `origin` remote exists. */
+  needsRemote?: boolean
   /** Whether its look reaches off this machine, so an offline machine may hold it. */
   network: boolean
   /** How many of one look's findings to act on, where the watch says two is wrong for it. */

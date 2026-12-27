@@ -1,4 +1,4 @@
-/* The Queue, the Projects and a project's own screen: what takes the pane whole. */
+/* The Queue, the Projects, a project's own screen and a machine's (`machine-screen.js`): what takes the pane whole. */
 .screen-pane > .screen {
   display: flex;
   flex-direction: column;
@@ -733,4 +733,50 @@ button.gl:hover {
   .qg-why summary {
     min-height: 44px;
   }
+}
+
+/* A machine's overview, and where things stand. */
+.machine-said {
+  margin: var(--s3) 0 var(--s1);
+}
+.machine-part {
+  margin-top: var(--s4);
+}
+.machine-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: var(--s2);
+  margin: var(--s3) 0 0;
+}
+.machine-facts .fact {
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  padding: var(--s3);
+}
+.machine-facts dt {
+  color: var(--dim);
+  font-size: var(--fs2);
+}
+.machine-facts dd {
+  margin: 2px 0 0;
+}
+.machine-facts .is-bad {
+  color: var(--st-fail);
+}
+.machine-links {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.machine-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s3);
+  min-height: 44px;
+  padding: var(--s1) 0;
+  border-bottom: 1px solid var(--line);
+}
+.machine-link:hover {
+  background: var(--hover);
 }

@@ -161,6 +161,17 @@ describe('the agent phone stylesheet', () => {
     expect(css).toMatch(/\.agent-bar\.is-compact \.mtabs,[^{]*\{\s*display: none/)
   })
 
+  it('draws Stop compact without shrinking its press', () => {
+    const press = rule('.wtop .mh .acts .head-primary.is-stop')
+    const words = rule('.wtop .mh .acts .head-primary.is-stop .btn-words')
+    expect(press).toContain('border-color: transparent')
+    expect(press).not.toContain('min-height')
+    expect(press).not.toContain('height:')
+    expect(words).toContain('display: inline-flex')
+    expect(words).toContain('min-height: 32px')
+    // WebKit measured the press at 44px and this box at 32px on the Duo.
+  })
+
   it('puts an icon-only Stop beside Send and tightens both message boxes', () => {
     expect(rule('.pane .composer')).toContain('align-items: flex-end')
     expect(rule('.agent-dock-stop .btn-words')).toContain('display: none')

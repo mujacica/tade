@@ -584,7 +584,13 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   flex-wrap: wrap;
   background: var(--bg);
   border-bottom: 1px solid var(--line);
-  padding: var(--sat) var(--s4) 0 0;
+  padding: 0 var(--s4) 0 0;
+}
+/* The global top bar owns the inset unless a short pushed screen hides it. */
+@media (min-width: 721px) and (max-height: 520px) {
+  body.pushed .wtop.is-line {
+    padding-top: var(--sat);
+  }
 }
 .is-line .mh {
   display: contents;

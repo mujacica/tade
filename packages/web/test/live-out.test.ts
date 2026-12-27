@@ -1,14 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import {
   followedOf,
+  ITEM_OPTIONS_MOST,
+  ITEM_SAYS_MOST,
   isNews,
   LIVE_STEP_MS,
+  type LiveItem,
   type LiveState,
   type LiveTask,
   liveFor,
+  liveItemsOf,
   livePayloadOf,
   liveTaskOf,
   REASON_MOST,
+  summaryFor,
   summaryOf,
   summaryShows,
 } from '../src/live-out.ts'
@@ -72,11 +77,12 @@ describe('what a Live Activity says', () => {
       since: 5,
       movedAt: 9,
     } as never)
-    expect(row).toEqual({
+    expect(row).toMatchObject({
       id: 'shop/refunds',
       mark: 'needs-you',
       reason: 'wants approval: Bash',
       since: 5,
+      doing: '',
     })
   })
 
@@ -86,6 +92,119 @@ describe('what a Live Activity says', () => {
     )
     expect(payload).not.toContain('shop')
     expect(payload).not.toContain('refunds')
+  })
+})
+
+describe('what the summary says with details on (`LIVE_DETAILS`)', () => {
+  const waiting = (over: Record<string, unknown>) =>
+    ({
+      key: 'approval:shop/refunds:a1',
+      rev: 'a1',
+      kind: 'approval',
+      group: 'asks',
+      owner: 'person',
+      project: 'shop',
+      task: 'shop/refunds',
+      since: 1,
+      says: 'allow git push origin main',
+      options: [],
+      recommended: null,
+      asked: null,
+      seen: false,
+      ...over,
+    }) as never
+  const tasks = [task({ mark: 'needs-you', rev: 'p0.a1.q0' }), task({ id: 'pay/b' })]
+  const items = liveItemsOf(
+    [
+      waiting({}),
+      waiting({ key: 'handed', owner: 'orchestrator' }),
+      waiting({
+        key: 'asked:q1',
+        kind: 'asked',
+        task: null,
+        project: 'pay',
+        says: 'Which team?',
+        options: ['Private', 'Company'],
+        recommended: 0,
+        asked: 'q1',
+      }),
+    ],
+    tasks,
+    'laptop',
+  )
+
+  it('reads the person’s own items in the Inbox’s order, with the task’s revision and the machine', () => {
+    expect(items.map((one) => one.key)).toEqual(['approval:shop/refunds:a1', 'asked:q1'])
+    expect(items[0]).toMatchObject({
+      from: 'refunds',
+      machine: 'laptop',
+      says: 'git push origin main',
+      rev: 'p0.a1.q0',
+    })
+    expect(items[1]).toMatchObject({ from: 'pay', rev: null, options: ['Private', 'Company'] })
+  })
+
+  it('carries the top item and the next one’s line only with details', () => {
+    expect(summaryFor(tasks, items, false)).toEqual(summaryOf(tasks))
+    const shown = summaryFor(tasks, items, true)
+    expect(shown.top?.says).toBe('git push origin main')
+    expect(shown.next).toBe('pay: Which team?')
+    expect(summaryShows(shown)).toBe(true)
+  })
+
+  it('cuts words to their bound and offers no answers that do not fit a button', () => {
+    const long: LiveItem = {
+      ...(items[1] as LiveItem),
+      says: 'x'.repeat(500),
+      options: Array.from({ length: ITEM_OPTIONS_MOST + 1 }, (_, n) => `o${n}`),
+    }
+    const top = summaryFor(tasks, [long], true).top
+    expect(top?.says.length).toBe(ITEM_SAYS_MOST)
+    expect(top?.options).toEqual([])
+    expect(top?.recommended).toBeNull()
+  })
+
+  it('is news when another item comes first', () => {
+    const one = summaryFor(tasks, items, true)
+    const other = summaryFor(tasks, [items[1] as LiveItem], true)
+    expect(isNews(one, other)).toBe(true)
+  })
+
+  it('puts a followed agent’s doing in under details, and its files and revision always', () => {
+    const working = task({ doing: 'Running the tests', files: 3, rev: 'p0.a0.q0' })
+    expect(followedOf(working, summaryOf([]), true)).toMatchObject({
+      doing: 'Running the tests',
+      files: 3,
+      rev: 'p0.a0.q0',
+    })
+    const hidden = followedOf(working, summaryOf([]), false)
+    expect(hidden?.doing).toBeUndefined()
+    expect(hidden?.files).toBe(3)
+    const aps = livePayloadOf({ event: 'update', state: hidden as LiveState, loud: false }, 0)
+    expect(JSON.stringify(aps)).not.toContain('tests')
+  })
+
+  it('folds the current tool as the away view’s row does, never the call', () => {
+    const row = liveTaskOf({
+      id: 'shop/refunds',
+      mark: 'working',
+      reason: { kind: 'clause', said: 'agent running' },
+      since: 5,
+      movedAt: 9,
+      doing: { tool: 'Bash', about: 'pnpm vitest run test/a.test.ts', at: 1, ok: null },
+      dirty: 4,
+      parked: false,
+      approval: null,
+      question: false,
+      agents: 1,
+      finished: false,
+      queue: '',
+      lane: 'running',
+      starts: 1,
+    } as never)
+    expect(row.doing).toBe('Running the tests')
+    expect(row.files).toBe(4)
+    expect(row.rev).toMatch(/^p0\.a0\.q0/)
   })
 })
 
