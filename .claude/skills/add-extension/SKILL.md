@@ -38,6 +38,13 @@ tools registered by Tade's own pi extensions, which call back to Tade. What only
 - **Say who a tool is for** (`for: ['orchestrator', 'agent']`). Anything that changes something
   outside the project — resolving a Sentry issue — is `['orchestrator']` only, and its description
   says "only when asked".
+- **An agent's call sees its own project and no other**, enforced by the host rather than by you
+  (`extensions/core/src/scope.ts`): `ctx.projects`, `ctx.project` and `ctx.tade` are its project's,
+  and a `project` or `task` input naming another is refused as if there were none. What only the
+  tool can tell is yours to narrow with `agentProject(ctx)`: lines of Tade's own records, a cache
+  shared with the window, an issue in an outside service, a list in an error. Never say
+  `ctx.roots()` to anybody. `packages/cli/test/agent-scope.test.ts` calls every tool an
+  agent has over two projects and fails on a word of the second.
 - **A call gets ten minutes, then it is stopped and given up on.** A tool that bounds its own work and
   needs longer says so (`deadlineMs`, `checks_run` has one), below what an agent's side waits
   (`TOOL_CALL_MS`).
