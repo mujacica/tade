@@ -4,6 +4,8 @@ import { createServer } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { type WebSocket, WebSocketServer } from 'ws'
 import {
+  NO_ALWAYS,
+  NO_COMMITS_HERE,
   NO_DOCUMENTS_HERE,
   NO_GLANCES,
   NO_LIMITS,
@@ -78,6 +80,7 @@ import {
 import { fitCalled } from './packed.ts'
 import type { PeekAsk, PeekNow } from './peek.ts'
 import {
+  COMMIT_READS,
   DOCUMENT_READS,
   NotRelayed,
   type PickAsk,
@@ -311,6 +314,13 @@ export interface BackendCapabilities {
    * the person on a glance (`Glance.documents`).
    */
   documents?: boolean
+  /** Whether it answers a `read` naming its own place of one task's newest commits (`COMMIT_READS`). */
+  commits?: boolean
+  /**
+   * Whether an approval may be answered for the rest of its task (`answer`'s
+   * `always: 'task'`). No backend keeps such a rule yet, so none says it.
+   */
+  always?: boolean
   /** Whether it puts the places the person talks to Tade at on a glance (`Glance.places`). */
   places?: boolean
   /** Whether it puts how each sign-in's plan stands on a glance (`Glance.limits`). */
@@ -1589,6 +1599,8 @@ class Peer {
         picks: this.takesPicks,
         work: this.readsOwnWork,
         documents: this.readsOwnDocuments,
+        commits: this.readsOwnCommits,
+        always: caps.always === true && caps.acts,
         holds: true,
       },
       why: {
@@ -1615,6 +1627,8 @@ class Peer {
         ...(this.takesPicks ? {} : { picks: caps.why.picks ?? NO_PICKS }),
         ...(this.readsOwnWork ? {} : { work: NO_WORK_HERE }),
         ...(this.readsOwnDocuments ? {} : { documents: caps.why.documents ?? NO_DOCUMENTS_HERE }),
+        ...(this.readsOwnCommits ? {} : { commits: caps.why.commits ?? NO_COMMITS_HERE }),
+        ...(caps.always === true && caps.acts ? {} : { always: caps.why.always ?? NO_ALWAYS }),
         ...(this.saysOnGlance('places') ? {} : { places: caps.why.places ?? NO_PLACES }),
         ...(this.saysOnGlance('limits') ? {} : { limits: caps.why.limits ?? NO_LIMITS }),
         ...(this.saysOnGlance('spend') ? {} : { spend: caps.why.spend ?? NO_SPEND }),
@@ -1795,6 +1809,13 @@ class Peer {
       this.backend.capabilities.documents === true &&
       this.backend.read !== undefined &&
       !this.isNode
+    )
+  }
+
+  /** Whether it answers a read of its own task's newest commits (`commits`). */
+  private get readsOwnCommits(): boolean {
+    return (
+      this.backend.capabilities.commits === true && this.backend.read !== undefined && !this.isNode
     )
   }
 
@@ -2270,6 +2291,23 @@ class Peer {
               id: frame.id,
               body: null,
               refused: caps(this.backend).documents ?? NO_DOCUMENTS_HERE,
+            })
+          const readed = await this.backend.read(this.asker, frame.place, frame.ask)
+          return this.out({
+            t: 'readed',
+            id: frame.id,
+            body: readed.body,
+            refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
+          })
+        }
+        // A task's newest commits, which its own Tade answers: from any device but a node.
+        if (frame.place === HERE_PLACE && COMMIT_READS.includes(frame.ask.name)) {
+          if (!this.readsOwnCommits || !this.backend.read)
+            return this.out({
+              t: 'readed',
+              id: frame.id,
+              body: null,
+              refused: caps(this.backend).commits ?? NO_COMMITS_HERE,
             })
           const readed = await this.backend.read(this.asker, frame.place, frame.ask)
           return this.out({

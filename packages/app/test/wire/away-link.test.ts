@@ -1,7 +1,10 @@
+import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { noSpend, taskDocumentsDir } from '@tade/core'
 import {
+  COMMIT_SUBJECT_SAID,
+  COMMITTED_MOST,
   DOCUMENT_WORDS_SAID,
   GLANCED_PLAN,
   GLANCED_UNREAD,
@@ -162,6 +165,22 @@ serverConformance('a laptop’s Away', async () => {
       one.queued('app/next')
       await one.refresh()
       return 'app'
+    },
+    // Commits in the project's checkout carrying the first task's trailer, read as its Desk lists them.
+    committing: async () => {
+      for (let n = 1; n <= COMMITTED_MOST; n++) {
+        execFileSync('git', [
+          '-C',
+          one.root,
+          'commit',
+          '--allow-empty',
+          '-q',
+          '-m',
+          `${COMMIT_SUBJECT_SAID} ${n}\n\nTade-Task: ${one.task}`,
+        ])
+      }
+      await one.refresh()
+      return { task: one.task, none: 'app/nothing-yet' }
     },
     // A document app/plan handed over, waiting on the person, and the first task's agent saying what it runs on.
     documenting: async () => {

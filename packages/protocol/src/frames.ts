@@ -357,6 +357,19 @@ export const CAPABILITIES = [
    * welcome, read by a device whose hello says it.
    */
   'spend',
+  /**
+   * One task's newest commits (`place.ts`'s `commits` read, `commits.ts`): a
+   * server that says it in its welcome answers it for its own place (`here`),
+   * out of the read its own Away's Desk lists a task's commits with.
+   */
+  'commits',
+  /**
+   * An approval answered for the rest of its task (`answer`'s `always:
+   * 'task'`): a server that says it in its welcome keeps such a rule. None
+   * does yet — no machine has a rule for one task — so every welcome says it
+   * false with why, and a device draws no such press.
+   */
+  'always',
 ] as const
 export type Capability = (typeof CAPABILITIES)[number]
 

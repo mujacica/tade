@@ -16,7 +16,7 @@ import {
 import { sessionProof } from '@tade/protocol/frames'
 import { makeDeviceKey, signWith } from '@tade/protocol/keys'
 import { askToLink, pollOnce, waitToBeLinked } from '@tade/protocol/linking'
-import { readDocumentsOf } from '@tade/protocol/scripted'
+import { readCommitsOf, readDocumentsOf } from '@tade/protocol/scripted'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { SoftAuthenticator } from '../../web/test/authenticator.ts'
@@ -281,6 +281,11 @@ serverConformance('Tade Server', async () => {
         refused: null,
       }))
       return 'pay/next'
+    },
+    // The person's Tade, reading a task's newest commits as its Away's Desk lists them.
+    committing: async () => {
+      server.holdReads('u_1', async (ask) => readCommitsOf(ask, 'pay/run'))
+      return { task: 'pay/run', none: 'pay/next' }
     },
     // The person's Tade, holding a document in pay that waits on them, and an agent saying what it runs on.
     documenting: async () => {

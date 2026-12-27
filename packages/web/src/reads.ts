@@ -42,6 +42,19 @@ export interface WebDocumentReads {
   piece(task: string, name: string, from: number, file: string, most: number): Promise<string>
 }
 
+/**
+ * One task's newest commits, as a read asks them (`tade/1`'s `commits`): the
+ * window's half, out of the very read its own Desk lists a task's commits
+ * with, cleaned there, its answer the protocol's own JSON
+ * (`@tade/protocol`'s `commits.ts`).
+ */
+export interface WebCommitReads {
+  newest(task: string): Promise<string>
+}
+
+/** Why a task's commits are not read here, in a page's words: this Tade reads none. */
+export const NO_COMMIT_READS = 'this Tade does not read a task’s commits'
+
 /** A project's name, as a `documents` read names one in `task`. */
 const PROJECT = /^[a-z0-9][a-z0-9-]{0,199}$/
 /** A task's id, as a `document piece` read names one. */
@@ -73,8 +86,15 @@ export async function readHere(
   signal: AbortSignal,
   most: number,
   documents?: WebDocumentReads,
+  commits?: WebCommitReads,
 ): Promise<ReadHere> {
   const query = new URLSearchParams(ask.query)
+  if (ask.name === 'commits') {
+    // A task, and nothing of the query: the newest are the whole of what it answers.
+    if (!TASK.test(ask.task) || ask.task.length > 200 || ask.query !== '') return malformed
+    if (!commits) return { body: null, refused: NO_COMMIT_READS }
+    return { body: await commits.newest(ask.task), refused: null }
+  }
   if (ask.name === 'documents' || ask.name === 'document piece')
     return readDocuments(ask, query, documents, most)
   if (ask.name === 'work') {

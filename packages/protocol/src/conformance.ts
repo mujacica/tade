@@ -9,6 +9,7 @@ import {
   type NodeUplink,
   SESSION_REFUSED,
 } from './client.ts'
+import { COMMITS_READ_MOST, CommitsSaid } from './commits.ts'
 import { DocumentPieceSaid, DocumentsSaid } from './documents.ts'
 import {
   ACT_PATH,
@@ -178,6 +179,14 @@ export interface ServerUnderTest {
     agent: string
   }>
   /**
+   * Make the server's own Tade hold a task with `COMMITTED_MOST` commits of
+   * its own — subjects `COMMIT_SUBJECT_SAID` and a number, newest the highest —
+   * and one with none: what each is, as the server names it. Absent on a
+   * server that reads no task's commits, which must then say so in its welcome
+   * and refuse one in words.
+   */
+  committing?(): Promise<{ task: string; none: string }>
+  /**
    * Make the server's own Tade hold what a phone's machine pill and an iPad's
    * machine card draw: two sign-ins — `GLANCED_PLAN`'s, read, and one nobody
    * could read — and `GLANCED_USD` billed today. And another place on its
@@ -200,6 +209,12 @@ const TIMEOUT = 5_000
 
 /** One line of the document a server under test holds (`documenting`), repeated, a line each. */
 export const DOCUMENT_WORDS_SAID = 'Refunds go out on fridays, and the cache is rebuilt nightly.'
+
+/** How many commits the task a server under test holds (`committing`) has: past what one read carries. */
+export const COMMITTED_MOST = 12
+
+/** What each of those commits is called, before its number. */
+export const COMMIT_SUBJECT_SAID = 'refunds: step'
 
 /** What the agent a server under test holds (`documenting`) says it runs on and has used. */
 export const VITALS_SAID = {
@@ -1432,6 +1447,71 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       const climbed = await raw.next('readed', (frame) => frame.id === 'n2')
       expect(climbed.body).toBeNull()
       expect(climbed.refused).toBeTruthy()
+      expect(raw.closed).toBeNull()
+    })
+
+    it('reads a task’s newest commits, bounded, and says why it cannot', async () => {
+      const device = await linkDevice(server)
+      const { raw, welcome } = await socket(await sessionOf(server, device))
+      const commits = (task: string, query = '') => ({
+        name: 'commits' as const,
+        task,
+        n: null,
+        query,
+      })
+      if (!server.committing) {
+        expect(welcome.caps.commits).not.toBe(true)
+        expect(welcome.why.commits).toBeTruthy()
+        raw.send({ t: 'read', id: 'c0', place: 'here', ask: commits('demo/any') })
+        const said = await raw.next('readed', (frame) => frame.id === 'c0')
+        expect(said.body).toBeNull()
+        expect(said.refused).toBeTruthy()
+        expect(raw.closed).toBeNull()
+        return
+      }
+      expect(welcome.caps.commits).toBe(true)
+      const { task, none } = await server.committing()
+      raw.send({ t: 'read', id: 'c1', place: 'here', ask: commits(task) })
+      const read = await raw.next('readed', (frame) => frame.id === 'c1')
+      expect(read.refused).toBeNull()
+      const page = CommitsSaid.parse(JSON.parse(read.body ?? '{}'))
+      expect(page.why).toBeNull()
+      // The newest first, no more than one read carries, and it says there are more.
+      expect(page.commits).toHaveLength(COMMITS_READ_MOST)
+      expect(page.more).toBe(true)
+      expect(page.commits[0]?.subject).toBe(`${COMMIT_SUBJECT_SAID} ${COMMITTED_MOST}`)
+      for (const one of page.commits) {
+        expect(one.short).toBe(one.sha.slice(0, 7))
+        expect(Number.isNaN(Date.parse(one.at))).toBe(false)
+      }
+      // A task with none says an empty list, which is an answer, never a refusal.
+      raw.send({ t: 'read', id: 'c2', place: 'here', ask: commits(none) })
+      const empty = CommitsSaid.parse(
+        JSON.parse((await raw.next('readed', (frame) => frame.id === 'c2')).body ?? '{}'),
+      )
+      expect(empty).toMatchObject({ commits: [], more: false })
+      // A query it does not take is refused, never read past.
+      raw.send({ t: 'read', id: 'c3', place: 'here', ask: commits(task, 'from=10') })
+      const refused = await raw.next('readed', (frame) => frame.id === 'c3')
+      expect(refused.body).toBeNull()
+      expect(refused.refused).toBeTruthy()
+      expect(raw.closed).toBeNull()
+    })
+
+    it('refuses an approval allowed for the rest of its task in words, and allows nothing by it', async () => {
+      const device = await linkDevice(server)
+      const { raw, welcome } = await socket(await sessionOf(server, device))
+      // No machine keeps a rule for one task: every welcome says so, and the press is not drawn.
+      expect(welcome.caps.always).not.toBe(true)
+      expect(welcome.why.always).toBeTruthy()
+      if (!welcome.caps.acts) return
+      const { task, was } = await server.parkable()
+      const body = { task, was, key: key(), rev: 0, approval: 'req-1', allow: true, always: 'task' }
+      raw.send({ t: 'act', id: 'w1', verb: 'answer', body })
+      const acted = await raw.next('acted', (frame) => frame.id === 'w1')
+      // Refused, or not done in words: never a yes once in its place.
+      expect(acted.outcome?.did ?? false).toBe(false)
+      expect(acted.refused ?? acted.outcome?.said).toBeTruthy()
       expect(raw.closed).toBeNull()
     })
 

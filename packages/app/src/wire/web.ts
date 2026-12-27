@@ -102,6 +102,7 @@ import type { PlaceOffer, ServerSource } from '../servers.ts'
 import { apiKeyRows } from '../spend.ts'
 import { shortModel } from '../view/text.ts'
 import { AwayLink, LAPTOP_USER, type LinkAsking } from './away-link.ts'
+import { commitReads } from './commit-reads.ts'
 import { type Actions, notify, type Subject, type Submits, type Wiring, why } from './context.ts'
 import { documentReads } from './document-reads.ts'
 import { hooksFor } from './doorbell.ts'
@@ -645,6 +646,7 @@ export class Away implements Subject {
         gone,
         READ_HERE_MOST,
         documentReads(() => this.documentsHalf().documents),
+        commitReads(() => this.treesHalf().trees),
       )
       return read.body === null
         ? read

@@ -267,6 +267,8 @@ export class ServerBackend implements LinkBackend {
       work: true,
       // And the documents its agents wrote, which its own Tade answers too, in projects the person may read.
       documents: true,
+      // And a task's newest commits, which its own Tade reads, in projects the person may read.
+      commits: true,
       why: terminal ? {} : { terminal: nodes ? NO_NODE : NO_LANES },
       // No node yet is a wait, which a device decides by the code and not the words.
       ...(!terminal && nodes ? { codes: { terminal: 'no_node' as const } } : {}),

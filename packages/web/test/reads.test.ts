@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest'
 import type { PlaceReadAsk } from '../src/places.ts'
 import {
   fitPage,
+  NO_COMMIT_READS,
   NO_DOCUMENT_READS,
   READ_PIECE,
   readHere,
+  type WebCommitReads,
   type WebDocumentReads,
 } from '../src/reads.ts'
 import { noWork, type WorkOut, type WorkPageOut, type WorkWanted } from '../src/work.ts'
@@ -259,6 +261,44 @@ describe('a read of the documents agents wrote', () => {
     expect(await readHere(doc('documents', 'shop', ''), undefined, signal, MOST)).toEqual({
       body: null,
       refused: NO_DOCUMENT_READS,
+    })
+  })
+})
+
+describe('a read of one task’s commits', () => {
+  const commits = (task: string, query = ''): PlaceReadAsk => ({
+    name: 'commits',
+    task,
+    n: null,
+    query,
+  })
+  const asked: string[] = []
+  const half: WebCommitReads = {
+    newest: async (task) => {
+      asked.push(task)
+      return JSON.stringify({ commits: [], more: false, why: null })
+    },
+  }
+
+  it('is the commits half’s newest, for the task it names', async () => {
+    const read = await readHere(commits('shop/fix-cart'), undefined, signal, MOST, undefined, half)
+    expect(read).toEqual({ body: '{"commits":[],"more":false,"why":null}', refused: null })
+    expect(asked).toEqual(['shop/fix-cart'])
+  })
+
+  it('refuses a query, and a task that is not one, and asks the half nothing', async () => {
+    asked.length = 0
+    for (const one of [commits('shop/fix-cart', 'from=10'), commits('shop'), commits('../x/y')]) {
+      const read = await readHere(one, undefined, signal, MOST, undefined, half)
+      expect(read.body).toBeNull()
+    }
+    expect(asked).toEqual([])
+  })
+
+  it('says why where this Tade reads no commits', async () => {
+    expect(await readHere(commits('shop/fix-cart'), undefined, signal, MOST)).toEqual({
+      body: null,
+      refused: NO_COMMIT_READS,
     })
   })
 })

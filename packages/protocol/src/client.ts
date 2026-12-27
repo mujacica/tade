@@ -156,6 +156,18 @@ export const SHARES_FRAME_MOST = 50
  */
 export const NODE_DROPPED = 'the node’s link dropped'
 
+/** Why a server's own task's commits are not read: its welcome does not say `commits`. */
+export const NO_COMMITS_HERE =
+  'that Tade is older than this device and sends none of a task’s commits: update it'
+
+/**
+ * Why an approval is not answered for the rest of its task: no machine keeps
+ * a rule for one task — an approval is allowed once, or denied, and the only
+ * standing yes is the machine's own `approvals.auto_allow`, set there.
+ */
+export const NO_ALWAYS =
+  'this machine allows an approval once or denies it: it keeps no rule for one task'
+
 /** Why a server's own documents are not read: its welcome does not say `documents`. */
 export const NO_DOCUMENTS_HERE =
   'that Tade is older than this device and sends none of its documents: update it'
@@ -696,9 +708,14 @@ export class LinkClient {
     const documents = own && (ask.name === 'documents' || ask.name === 'document piece')
     if (welcome !== null && documents && welcome.caps.documents !== true)
       throw new Error(welcome.why.documents ?? NO_DOCUMENTS_HERE)
+    // `place.ts`'s `COMMIT_READS`, said again.
+    const commits = own && ask.name === 'commits'
+    if (welcome !== null && commits && welcome.caps.commits !== true)
+      throw new Error(welcome.why.commits ?? NO_COMMITS_HERE)
     if (
       welcome !== null &&
       !documents &&
+      !commits &&
       (own ? welcome.caps.work !== true : welcome.caps.reads !== true)
     )
       throw new Error(own ? (welcome.why.work ?? NO_WORK_HERE) : (welcome.why.reads ?? NO_READS))

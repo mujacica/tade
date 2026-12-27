@@ -426,13 +426,27 @@ export function fitPlaceView(view: PlaceView, most: number): PlaceView {
  * documents agents wrote (`documents.ts`): which there are, `task` naming
  * one project and the query `from=N` (`documents`), and one's
  * words a piece at a time, `task` its task and the query `name=…&from=N&file=…`
- * as `/api/documents/piece` takes it (`document piece`).
+ * as `/api/documents/piece` takes it (`document piece`); and one task's
+ * newest commits, `task` its task and nothing in the query (`commits`).
  */
-export const READS = ['work', 'work text', 'work find', 'documents', 'document piece'] as const
+export const READS = [
+  'work',
+  'work text',
+  'work find',
+  'documents',
+  'document piece',
+  'commits',
+] as const
 export type ReadName = (typeof READS)[number]
 
 /** The reads of the documents agents wrote, which a welcome's `documents` says a server answers of its own. */
 export const DOCUMENT_READS: readonly ReadName[] = ['documents', 'document piece']
+
+/**
+ * One task's newest commits (`commits.ts`), `task` its task and an empty
+ * query: what a welcome's `commits` says a server answers of its own.
+ */
+export const COMMIT_READS: readonly ReadName[] = ['commits']
 
 /** The most of a read's query: a route's, which is short. */
 export const READ_QUERY_MOST = 600

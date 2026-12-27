@@ -2,7 +2,13 @@ import { createHash } from 'node:crypto'
 import type { EventInput } from '@tade/core/event-input'
 import type { TadeEvent } from '@tade/core/events'
 import type { Item, Outcome as WireOutcome } from '@tade/protocol/frames'
-import { DOCUMENT_READS, type ReadAsk, type Readed, type Viewed } from '@tade/protocol/place'
+import {
+  COMMIT_READS,
+  DOCUMENT_READS,
+  type ReadAsk,
+  type Readed,
+  type Viewed,
+} from '@tade/protocol/place'
 import {
   AtMachine,
   boundTo,
@@ -501,9 +507,9 @@ export class ServerActs {
     if (place === HERE) {
       const reads = this.readsHere.get(asker.user)
       if (reads === undefined) return { body: null, refused: NO_READS_YET }
-      // A document is read only in a project this person may read now (`grants.ts`), asked at
-      // every read: their Tade reads every project of the server's, so it is asked here.
-      if (DOCUMENT_READS.includes(ask.name)) {
+      // A document or a task's commits are read only in a project this person may read now
+      // (`grants.ts`), asked at every read: their Tade reads every project of the server's.
+      if (DOCUMENT_READS.includes(ask.name) || COMMIT_READS.includes(ask.name)) {
         const project = ask.task.split('/')[0] ?? ''
         if (!this.sees(asker.user, project))
           return { body: null, refused: `there is no project called ${project} you may read here` }

@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { startOf, travelling } from './backlog.ts'
+import { COMMITS_READ_MOST, type CommitsSaid } from './commits.ts'
 import {
   DOCUMENT_READ_PIECE,
   type DocumentPieceSaid,
@@ -772,4 +773,35 @@ export function readDocumentsOf(
     return { body: JSON.stringify(piece), refused: null }
   }
   return { body: null, refused: 'that read was not one this machine answers' }
+}
+
+/**
+ * A `commits` read of one task, as a server's own Tade answers it: `task`'s
+ * twelve commits, `refunds: step 12` the newest, the newest
+ * `COMMITS_READ_MOST` said and `more`; any other task's none; a query refused.
+ * What a stand-in for that Tade answers with, in any server's suite.
+ */
+export function readCommitsOf(ask: ReadAsk, task: string): Readed {
+  if (ask.name !== 'commits' || ask.query !== '')
+    return { body: null, refused: 'that read was not one this machine answers' }
+  const all =
+    ask.task !== task
+      ? []
+      : Array.from({ length: 12 }, (_, at) => {
+          const sha = createHash('sha1')
+            .update(`${task}:${12 - at}`)
+            .digest('hex')
+          return {
+            sha,
+            short: sha.slice(0, 7),
+            subject: `refunds: step ${12 - at}`,
+            at: new Date(Date.UTC(2026, 11, 27, 9, 12 - at)).toISOString(),
+          }
+        })
+  const said: CommitsSaid = {
+    commits: all.slice(0, COMMITS_READ_MOST),
+    more: all.length > COMMITS_READ_MOST,
+    why: null,
+  }
+  return { body: JSON.stringify(said), refused: null }
 }

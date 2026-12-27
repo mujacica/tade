@@ -16,7 +16,7 @@ import {
 import { fitGlance, type Glance } from '@tade/protocol/glance'
 import { publicKeyOf } from '@tade/protocol/keys'
 import { fitPeek, type PeekAsk, PeekNow } from '@tade/protocol/peek'
-import { DOCUMENT_READS, type ReadAsk, type Readed } from '@tade/protocol/place'
+import { COMMIT_READS, DOCUMENT_READS, type ReadAsk, type Readed } from '@tade/protocol/place'
 import type { PushAsk } from '@tade/protocol/push-tokens'
 import {
   type Asker,
@@ -128,16 +128,18 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
     peeks: deps.peek !== undefined,
     pushes: deps.push !== undefined,
     documents: deps.read !== undefined,
+    commits: deps.read !== undefined,
     why: {
       ...LAPTOP_CAPABILITIES.why,
       ...(deps.look === undefined ? { looks: NOT_LOOKED } : {}),
       ...(deps.peek === undefined ? { peeks: NOT_PEEKED } : {}),
-      ...(deps.read === undefined ? { documents: NOT_DOCUMENTS } : {}),
+      ...(deps.read === undefined ? { documents: NOT_DOCUMENTS, commits: NOT_COMMITS } : {}),
     },
   }
 }
 
 const NOT_DOCUMENTS = 'this machine shows the documents its agents wrote on its Away page'
+const NOT_COMMITS = 'this machine shows a task’s commits on its Away page'
 
 const NOT_LOOKED = 'this machine says where its projects stand on its Away page'
 const NOT_PEEKED = 'this machine says what a checkout holds on its Away page'
@@ -456,13 +458,19 @@ export class AwayBackend implements LinkBackend {
 
   /**
    * A read of this machine's own documents (`documents`, `document piece`),
-   * answered as its Away's `/api/documents` answers a paired phone. Nothing
-   * else is read here: an agent's work is drawn on its Away page.
+   * answered as its Away's `/api/documents` answers a paired phone, or of a
+   * task's newest commits (`commits`), as its Desk lists them. Nothing else is
+   * read here: an agent's work is drawn on its Away page.
    */
   async read(_asker: Asker, place: string, ask: ReadAsk): Promise<Readed> {
-    if (place !== 'here' || !DOCUMENT_READS.includes(ask.name))
-      return { body: null, refused: 'a laptop answers only a read of its own documents here' }
-    if (this.deps.read === undefined) return { body: null, refused: NOT_DOCUMENTS }
+    const commits = COMMIT_READS.includes(ask.name)
+    if (place !== 'here' || !(commits || DOCUMENT_READS.includes(ask.name)))
+      return {
+        body: null,
+        refused: 'a laptop answers only a read of its own documents or a task’s commits here',
+      }
+    if (this.deps.read === undefined)
+      return { body: null, refused: commits ? NOT_COMMITS : NOT_DOCUMENTS }
     return this.deps.read(ask)
   }
 
