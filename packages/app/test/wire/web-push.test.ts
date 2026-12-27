@@ -3,10 +3,13 @@ import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { attentionFor, type Config, ConfigSchema } from '@tade/core'
+import { ACTIVITIES_MOST } from '@tade/protocol/push-tokens'
 import {
   type ApnsKey,
   appendPush,
   generateVapid,
+  LIVE_LOUD_PER_HOUR,
+  LIVE_START_AGAIN_MS,
   type LiveTask,
   readPushes,
   type ScriptedPusher,
@@ -999,6 +1002,69 @@ describe('a native app pushed over tade/1: its token and its Live Activities', (
     // Ended, its token is let go and pushed nothing more.
     await settle(async () => (await readPushes(it_.home)).lives.length === 0)
     expect((await readPushes(it_.home)).lives).toEqual([])
+  })
+
+  it('goes quiet past the hour’s loud budget, and follows at most so many agents', async () => {
+    const it_ = await phone()
+    await it_.push.asked(DEVICE, { kind: 'activity', task: null, token: token(6), sandbox: false })
+    it_.livesSee([live()])
+    await it_.beat()
+    // Each beat flips the mark: news every time, loud until the budget is spent.
+    for (let n = 0; n <= LIVE_LOUD_PER_HOUR; n++) {
+      it_.livesSee([live({ mark: n % 2 === 0 ? 'needs-you' : 'working' })])
+      await it_.beat(() => it_.apns.lived.length > n)
+    }
+    const loud = it_.apns.lived.map((one) => one.push.event === 'update' && one.push.loud)
+    expect(loud.filter(Boolean)).toHaveLength(LIVE_LOUD_PER_HOUR)
+    expect(loud.at(-1)).toBe(false)
+    for (let n = 1; n < ACTIVITIES_MOST; n++)
+      await it_.push.asked(DEVICE, {
+        kind: 'activity',
+        task: `shop/t${n}`,
+        token: token(10 + n),
+        sandbox: false,
+      })
+    expect(
+      await it_.push.asked(DEVICE, {
+        kind: 'activity',
+        task: 'shop/more',
+        token: token(99),
+        sandbox: false,
+      }),
+    ).toContain(`at most ${ACTIVITIES_MOST}`)
+  })
+
+  it('starts the summary again only after a pause, and never where one already runs', async () => {
+    const it_ = await phone()
+    await it_.push.asked(DEVICE, { kind: 'start', token: token(2), sandbox: false })
+    const begin = async () => {
+      it_.livesSee([])
+      await it_.beat()
+      it_.livesSee([live()])
+      await it_.beat()
+    }
+    it_.livesSee([])
+    await it_.beat()
+    it_.livesSee([live()])
+    await it_.beat(() => it_.apns.lived.length >= 1)
+    await begin()
+    expect(it_.apns.lived).toHaveLength(1)
+    it_.at(1_000_000 + LIVE_START_AGAIN_MS)
+    await begin()
+    await settle(() => it_.apns.lived.length >= 2)
+    expect(it_.apns.lived).toHaveLength(2)
+    // The phone says its summary runs: while it shows something, nothing is started over it.
+    await it_.push.asked(DEVICE, { kind: 'activity', task: null, token: token(3), sandbox: false })
+    it_.at(1_000_000 + 3 * LIVE_START_AGAIN_MS)
+    await it_.beat()
+    expect(it_.apns.lived).toHaveLength(2)
+    // Once nothing works it is ended, and the next work starts one again.
+    await begin()
+    await settle(() => it_.apns.lived.length >= 4)
+    expect(it_.apns.lived.slice(2).map((one) => [one.push.event, one.to.token])).toEqual([
+      ['end', token(3)],
+      ['start', token(2)],
+    ])
   })
 
   it('lets go of an activity the phone ended, and of one Apple says is gone', async () => {

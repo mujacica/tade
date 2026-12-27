@@ -60,6 +60,13 @@ export class LiveBeat {
   private readonly sending = new Set<string>()
   /** Whether the summary had anything to show last beat; null before the first. */
   private showed: boolean | null = null
+  /**
+   * The devices owed a push-to-start: the summary began to show something
+   * and they had none running. Kept until one is sent or none is wanted, so a
+   * beat on which one could not go — the old activity still being ended —
+   * does not lose it.
+   */
+  private readonly owed = new Set<string>()
 
   constructor(deps: LiveDeps) {
     this.deps = deps
@@ -68,6 +75,7 @@ export class LiveBeat {
   /** Pushes off, or nothing to push to: start again from the next beat, as if just opened. */
   reset(): void {
     this.sent.clear()
+    this.owed.clear()
     this.showed = null
   }
 
@@ -87,20 +95,22 @@ export class LiveBeat {
           : null
         : followedOf(byTask.get(row.task), summary, details)
     const first = this.showed === null
-    const began = this.showed === false && summaryShows(summary)
-    this.showed = summaryShows(summary)
+    const shows = summaryShows(summary)
+    if (this.showed === false && shows)
+      for (const row of rows) if (row.what === 'start') this.owed.add(row.device)
+    if (!shows) this.owed.clear()
+    this.showed = shows
     const held = new Set<string>()
     for (const row of rows) {
       const key = keyOf(row)
       held.add(key)
       if (row.what === 'start') {
-        if (
-          began &&
-          !rows.some(
-            (one) => one.device === row.device && one.what === 'activity' && one.task === null,
-          )
-        )
-          this.start(sender, row, summary, now)
+        if (!this.owed.has(row.device)) continue
+        const summaryKey = keyOf({ device: row.device, what: 'activity', task: null })
+        const running = rows.some((one) => keyOf(one) === summaryKey)
+        // One running is shown already; one still being ended is waited for.
+        if (running && !this.sending.has(summaryKey)) this.owed.delete(row.device)
+        else if (!running && this.start(sender, row, summary, now)) this.owed.delete(row.device)
         continue
       }
       const state = stateOf(row)
@@ -129,12 +139,13 @@ export class LiveBeat {
     return push
   }
 
-  /** The summary started on a phone that has none, at most once a `LIVE_START_AGAIN_MS`. */
-  private start(sender: ApnsSender, row: LiveRow, summary: LiveState, now: number): void {
+  /** The summary started on a phone that has none, at most once a `LIVE_START_AGAIN_MS`: whether it went. */
+  private start(sender: ApnsSender, row: LiveRow, summary: LiveState, now: number): boolean {
     const at = this.started.get(row.device)
-    if (at !== undefined && now - at < LIVE_START_AGAIN_MS) return
+    if (at !== undefined && now - at < LIVE_START_AGAIN_MS) return false
     this.started.set(row.device, now)
     this.send(sender, row, { event: 'start', state: summary }, now)
+    return true
   }
 
   /** One push, and what its answer means for the activity. Fired, never awaited by the beat. */
