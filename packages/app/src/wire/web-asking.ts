@@ -260,6 +260,7 @@ export const FROM_AWAY: Readonly<Record<string, string>> = {
     'What waits on you is the Inbox here, every machine’s: its first tile, with one item in front to answer.',
   '/threads': THREADS_ARE_HERE,
   '/task': THREADS_ARE_HERE,
+  '/agent': THREADS_ARE_HERE,
   '/link': THREADS_ARE_HERE,
   '/move': THREADS_ARE_HERE,
   '/summary': THREADS_ARE_HERE,
