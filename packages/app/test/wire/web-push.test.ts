@@ -1069,8 +1069,10 @@ describe('a native app pushed over tade/1: its token and its Live Activities', (
     await it_.beat()
     expect(it_.apns.lived).toHaveLength(2)
     // Once nothing waits it is ended, and the next wait starts one again. The
-    // start owed while the old activity ends goes on the following beat.
+    // start owed while the old activity ends goes on the first beat after its
+    // token is let go — a file write, so waited for rather than counted in beats.
     await begin()
+    await settle(() => !it_.push.tokensFor(DEVICE).includes(token(3)))
     await it_.beat(() => it_.apns.lived.length >= 4)
     expect(it_.apns.lived.slice(2).map((one) => [one.push.event, one.to.token])).toEqual([
       ['end', token(3)],
