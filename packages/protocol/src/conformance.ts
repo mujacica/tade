@@ -814,8 +814,11 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       const { items, caught } = await backlog(raw, 's1')
       expect(items.length).toBeGreaterThan(0)
       expect(items.length).toBeLessThanOrEqual(BACKLOG_MOST)
-      // The newest, in order, and nothing older than the bound let through.
-      expect(items.at(-1)?.seq).toBe(caught.seq)
+      // The newest, in order, and nothing older than the bound let through. `caught`
+      // may be past the last line handed over: a line the stream does not keep
+      // (linking this device wrote one, with no task) is read past, not sent.
+      expect(items.length).toBe(BACKLOG_MOST)
+      expect(items.at(-1)?.seq).toBeLessThanOrEqual(caught.seq)
       expect(items.map((one) => one.seq)).toEqual(
         [...items.map((one) => one.seq)].sort((a, b) => a - b),
       )
