@@ -22,7 +22,7 @@ import {
 } from '@tade/core'
 import type { Frame, ThreadsFacts } from '../frame.ts'
 import { projects } from '../model.ts'
-import { promptPanel } from '../panels/small/state.ts'
+import { type PromptPanel, promptPanel } from '../panels/small/state.ts'
 import { THREADS_ACTIONS } from '../view/threads.ts'
 import { type Actions, notify, type Prompts, type Subject, type Wiring, why } from './context.ts'
 
@@ -64,6 +64,13 @@ export type ThreadsShown = ThreadsFacts
 export interface ThreadsDeps {
   /** What waits (`Decisions.waiting`): each thread counts what in it waits on the person. */
   waiting(): readonly Waiting[]
+  /**
+   * Start an agent on the person's words, as `+ New agent` does (`Agents.startAsked`):
+   * what `/task` makes before saying the thread is its. Absent, `/task` says it cannot.
+   */
+  startTask?(req: { project: string; words: string; by: string; asked: string }): Promise<{
+    id: string
+  }>
 }
 
 export class Threads implements Subject {
@@ -272,7 +279,7 @@ export class Threads implements Subject {
         notify(this.wire, why(err))
         this.wire.draw()
       })
-    return {
+    const buttons: Actions = {
       [THREADS_ACTIONS.side]: () => this.open({}),
       '/threads': (rest) => {
         const named = rest.trim().replace(/^#/, '')
@@ -367,6 +374,98 @@ export class Threads implements Subject {
         this.ask('channel-follow', 'This channel follows', 'RULE', 'task tade release-*', place)
       },
     }
+    return { ...buttons, ...this.commands(buttons, act) }
+  }
+
+  /**
+   * The slash commands about the thread open (`commands.ts`'s `threadActions`):
+   * each the act its button is, so a command and a press write the one line.
+   * What is said after the word is what it is for; said with nothing, the ones
+   * that need words ask for them as the button does.
+   */
+  private commands(buttons: Actions, act: (doing: () => Promise<void>) => Promise<void>): Actions {
+    const press = (name: string) => buttons[name]?.('')
+    // The answer a button's prompt would have given, with the words already said.
+    const answer = (purpose: PromptPanel['purpose'], text: string, target?: string) =>
+      act(async () => {
+        const panel = { ...promptPanel(purpose, '', ''), ...(target ? { target } : {}) }
+        await this.prompts()[purpose]?.(panel, text, undefined)
+      })
+    return {
+      '/pin': () => press(THREADS_ACTIONS.pin),
+      '/mute': () => press(THREADS_ACTIONS.mute),
+      '/archive': () => press(THREADS_ACTIONS.archive),
+      '/rename': (rest) => {
+        if (rest.trim() === '') return press(THREADS_ACTIONS.rename)
+        const place = this.wire.state.threads.place
+        if (this.wire.state.threads.thread === null && place?.startsWith('channel:'))
+          return answer('channel-rename', rest, place)
+        const target = this.current()
+        return target === null ? undefined : answer('thread-rename', rest, target)
+      },
+      '/channel': (rest) =>
+        rest.trim() === '' ? press(THREADS_ACTIONS.newChannel) : answer('channel-new', rest),
+      '/link': (rest) => {
+        const target = this.wire.state.threads.thread
+        if (target === null) return
+        if (rest.trim() === '') return press(THREADS_ACTIONS.link)
+        const subject = subjectOf(rest)
+        if (subject === null) return answer('thread-link', rest, target)
+        return act(async () => {
+          await this.tell('thread_linked', { thread: target, subject })
+          notify(this.wire, `Linked to ${subject}.`)
+        })
+      },
+      '/move': (rest) =>
+        act(async () => {
+          const target = this.wire.state.threads.thread
+          if (target === null) return
+          if (!target.startsWith('topic:'))
+            throw new Error(
+              "Only a topic moves: a task's thread is its project's. /link shows it in another place.",
+            )
+          const into = this.placeNamed(rest)
+          if (into === null) throw new Error('Move it where? /move #releases, or a project.')
+          const from = this.kept?.shown.fold.byKey.get(target)?.home ?? null
+          await this.tell('thread_moved', { thread: target, from, into })
+          this.open({ place: into, thread: target })
+        }),
+      '/task': (rest) =>
+        act(async () => {
+          const target = this.wire.state.threads.thread
+          if (target === null) return
+          const words = rest.trim()
+          if (words === '') throw new Error('Say what it should do: /task what it should do')
+          if (this.deps.startTask === undefined) throw new Error('This window starts no agents.')
+          const thread = this.kept?.shown.fold.byKey.get(target)
+          const project =
+            thread?.project ?? this.wire.state.project ?? projects(this.wire.state)[0] ?? null
+          if (project === null) throw new Error('No project to start it in: open one first.')
+          const { id } = await this.deps.startTask({
+            project,
+            words,
+            by: 'you',
+            asked: `thread:${target}:${randomUUID()}`,
+          })
+          // The task is this thread's from now on: its lines are drawn here (`threadOf`).
+          const event = await this.wire.opts.client.log.append({
+            type: 'conversation_attached',
+            task: id,
+            detail: { integration: 'tade', thread: target, place: thread?.home ?? null, by: 'you' },
+          })
+          this.heard(event)
+          notify(this.wire, `${id} is working on it, in this thread.`)
+          this.wire.draw()
+        }),
+    }
+  }
+
+  /** A place as somebody typed it: a channel by id or name, `project:…`, or a project's name. */
+  private placeNamed(text: string): PlaceKey | null {
+    const named = text.trim().replace(/^#/, '')
+    if (named === '') return null
+    const channel = this.places?.channels.find((one) => one.id === named || one.name === named)
+    return channel?.key ?? placeKey(named) ?? sectionOf(named)
   }
 
   private ask(
@@ -464,6 +563,20 @@ export function followRuleOf(
       ? []
       : projectsWord.split(',').filter((one) => one !== '')
   return { kind: known, projects, match: match ?? null }
+}
+
+/**
+ * What `/link` was told to link to, where it is a subject rather than a place:
+ * `pr 612`, `sentry TADE-1A`, `linear ENG-4`, `doc plan`, or already `pr:612`.
+ * Null for anything else, which is a place.
+ */
+export function subjectOf(text: string): string | null {
+  const said = text.trim()
+  const match = /^(pr|sentry|linear|doc)(?::|\s+)(\S.*)$/i.exec(said)
+  if (match === null) return null
+  const kind = (match[1] as string).toLowerCase()
+  const what = (match[2] as string).trim().replace(/^#/, '')
+  return what === '' ? null : `${kind}:${what}`
 }
 
 /** Whether a key the person typed names a thread. */

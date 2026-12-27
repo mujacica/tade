@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { actions, isAction, matchActions, parseCommand } from '../src/commands.ts'
-import { initialState } from '../src/model.ts'
+import { actions, couldHaveBeen, isAction, matchActions, parseCommand } from '../src/commands.ts'
+import { type AppState, initialState } from '../src/model.ts'
 
 // What you can ask the window for, and what a typed line is.
 //
@@ -58,5 +58,55 @@ describe('what the window offers', () => {
 
   it('names every one of them with a slash, which is what finds them', () => {
     for (const one of actions(initialState())) expect(one.name.startsWith('/'), one.name).toBe(true)
+  })
+})
+
+// THREADS.md row 1.7: the commands about a thread, in the same grammar.
+describe('the commands about a thread', () => {
+  const THREAD_COMMANDS = ['/task', '/link', '/move', '/pin', '/mute', '/rename', '/archive']
+  const inThread = (): AppState => ({
+    ...initialState(),
+    side: 'threads',
+    threads: { place: 'channel:releases', thread: 'topic:t1' },
+  })
+  const ready = (state: AppState, name: string) =>
+    actions(state).find((one) => one.name === name)?.ready
+
+  it('are listed always, and ready only with a thread open', () => {
+    for (const name of THREAD_COMMANDS) {
+      expect(ready(initialState(), name), name).toBe(false)
+      expect(ready(inThread(), name), name).toBe(true)
+    }
+    expect(actions(initialState()).find((one) => one.name === '/pin')?.about).toContain(
+      'open a thread',
+    )
+    // A channel is made from anywhere.
+    expect(ready(initialState(), '/channel')).toBe(true)
+  })
+
+  it('pin, mute, rename and archive a place open with no thread in it', () => {
+    const onPlace: AppState = {
+      ...initialState(),
+      side: 'threads',
+      threads: { place: 'channel:releases', thread: null },
+    }
+    for (const name of ['/pin', '/mute', '/rename', '/archive'])
+      expect(ready(onPlace, name), name).toBe(true)
+    for (const name of ['/task', '/link', '/move']) expect(ready(onPlace, name), name).toBe(false)
+  })
+
+  it('leave the window’s own commands found first by their first letters', () => {
+    // `/p` was `/project`, `/plans`; `/s` was `/stop`, `/settings`: Tab finishes the first.
+    expect(matchActions(initialState(), '/p')[0]?.name).toBe('/project')
+    expect(matchActions(initialState(), '/s')[0]?.name).toBe('/stop')
+    expect(matchActions(initialState(), '/m').map((one) => one.name)).toEqual(['/move', '/mute'])
+  })
+
+  it('say what an unknown one could have been, nearest first', () => {
+    expect(couldHaveBeen(initialState(), '/pinn')[0]).toBe('/pin')
+    expect(couldHaveBeen(initialState(), '/mvoe')).toContain('/move')
+    expect(couldHaveBeen(initialState(), '/archvie')).toEqual(['/archive'])
+    expect(couldHaveBeen(initialState(), '/zzzzzz')).toEqual([])
+    expect(couldHaveBeen(initialState(), '/')).toEqual([])
   })
 })

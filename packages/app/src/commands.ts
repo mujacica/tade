@@ -30,6 +30,74 @@ export function actions(state: AppState): Action[] {
   const focused = state.panes.find((pane) => pane.task === state.focused)
   const running = state.panes.filter((pane) => pane.lane !== null)
   const there = talkingTo(state)
+  return [...windowActions(state, focused, running, there), ...threadActions(state)]
+}
+
+/**
+ * The commands about the thread open in the Threads place (THREADS.md §3.3):
+ * each the act its button is (`wire/threads.ts`), so a command and a press
+ * write the one journal line, and none is ever a sentence for the model.
+ * Listed after the window's own, so a letter or two still finds those first.
+ */
+function threadActions(state: AppState): Action[] {
+  const { place, thread } = state.threads
+  const inPlace = state.side === 'threads'
+  const onThread = inPlace && thread !== null
+  const onEither = inPlace && (thread !== null || place !== null)
+  const noThread = 'open a thread in Threads first'
+  const nothing = 'open a thread or a place in Threads first'
+  return [
+    {
+      name: '/task',
+      about: onThread ? 'a new agent whose thread is this one: /task what it should do' : noThread,
+      ready: onThread,
+    },
+    {
+      name: '/link',
+      about: onThread
+        ? 'show this thread in a place, or link it: /link #releases · /link pr 612'
+        : noThread,
+      ready: onThread,
+    },
+    {
+      name: '/move',
+      about: onThread ? 'give this topic another home: /move #releases' : noThread,
+      ready: onThread,
+    },
+    {
+      name: '/pin',
+      about: onEither ? 'pin it to the top of Threads, or unpin it' : nothing,
+      ready: onEither,
+    },
+    {
+      name: '/mute',
+      about: onEither ? 'mute it, or unmute it: its questions still reach the Inbox' : nothing,
+      ready: onEither,
+    },
+    {
+      name: '/rename',
+      about: onEither ? 'name it: /rename what it is called' : nothing,
+      ready: onEither,
+    },
+    {
+      name: '/archive',
+      about: onEither ? 'out of the list, still found by search' : nothing,
+      ready: onEither,
+    },
+    {
+      name: '/channel',
+      about: 'a new channel, a place that is no project’s: /channel releases',
+      ready: true,
+    },
+  ]
+}
+
+function windowActions(
+  state: AppState,
+  focused: AppState['panes'][number] | undefined,
+  running: AppState['panes'],
+  there: string | null,
+): Action[] {
   return [
     {
       name: '/new',
@@ -116,6 +184,45 @@ export function matchActions(state: AppState, typed: string): Action[] {
   const all = actions(state)
   if (want === '') return all
   return all.filter((action) => action.name.slice(1).startsWith(want))
+}
+
+/**
+ * What a command nobody has could have been: the ones a slip or two away
+ * from it (`/pinn`, `/mvoe`), nearest first, at most three — so a line that
+ * runs nothing says what would have, rather than only that nothing did.
+ */
+export function couldHaveBeen(state: AppState, typed: string): string[] {
+  const want = parseCommand(typed).name.replace(/^\//, '').toLowerCase()
+  if (want === '') return []
+  return actions(state)
+    .map((action) => ({ name: action.name, far: distance(want, action.name.slice(1)) }))
+    .filter((one) => one.far <= Math.min(2, Math.max(1, want.length - 2)))
+    .sort((a, b) => a.far - b.far)
+    .slice(0, 3)
+    .map((one) => one.name)
+}
+
+/** How many letters put in, taken out, changed or swapped turn one word into the other. */
+function distance(a: string, b: string): number {
+  const rows: number[][] = Array.from({ length: a.length + 1 }, (_, i) =>
+    Array.from({ length: b.length + 1 }, (_, j) => (i === 0 ? j : j === 0 ? i : 0)),
+  )
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      const row = rows[i] as number[]
+      const above = rows[i - 1] as number[]
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1
+      let best = Math.min(
+        (above[j] as number) + 1,
+        (row[j - 1] as number) + 1,
+        (above[j - 1] as number) + cost,
+      )
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1])
+        best = Math.min(best, ((rows[i - 2] as number[])[j - 2] as number) + 1)
+      row[j] = best
+    }
+  }
+  return (rows[a.length] as number[])[b.length] as number
 }
 
 /** Whether what is typed is a command rather than something to say. */

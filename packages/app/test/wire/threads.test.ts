@@ -5,7 +5,7 @@ import type { ThreadsFacts } from '../../src/frame.ts'
 import { type AppState, initialState, withProjects } from '../../src/model.ts'
 import { THREADS_ACTIONS } from '../../src/view/threads.ts'
 import type { Wiring } from '../../src/wire/context.ts'
-import { followRuleOf, READ_AGAIN_MS, Threads } from '../../src/wire/threads.ts'
+import { followRuleOf, READ_AGAIN_MS, subjectOf, Threads } from '../../src/wire/threads.ts'
 
 // The window's Threads subject over a stand-in window: it reads the whole
 // journal's thread lines a page a turn, keeps the fold as lines are heard, and
@@ -25,7 +25,11 @@ const NOW = Date.parse('2026-12-27T09:45:00.000Z')
 function windowWith(
   events: TadeEvent[] = lines(),
   waiting: Waiting[] = [],
-  opts: { readFails?: string; schedulesFail?: string } = {},
+  opts: {
+    readFails?: string
+    schedulesFail?: string
+    startTask?: ConstructorParameters<typeof Threads>[1]['startTask']
+  } = {},
 ) {
   let now = NOW
   let state: AppState = withProjects(initialState(), ['tade', 'tade-mobile', 'unsampled'])
@@ -83,7 +87,10 @@ function windowWith(
     draw: () => {},
     note: (err: unknown) => noted.push(err instanceof Error ? err.message : String(err)),
   } as unknown as Wiring
-  const threads = new Threads(wire, { waiting: () => waiting })
+  const threads = new Threads(wire, {
+    waiting: () => waiting,
+    ...(opts.startTask ? { startTask: opts.startTask } : {}),
+  })
   return {
     threads,
     appended,
@@ -370,5 +377,138 @@ describe('a follow rule as typed', () => {
       match: 'sentry.new-errors:*',
     })
     expect(followRuleOf('nonsense tade')).toBeNull()
+  })
+})
+
+// THREADS.md row 1.7: a command typed in a thread is the act its button is —
+// the same journal line, written the same way — and never words for a model.
+describe('the slash commands in a thread', () => {
+  const inThread = (window: ReturnType<typeof windowWith>, thread: string, place: string) =>
+    window.set({ side: 'threads', threads: { place, thread } })
+
+  it('pins, mutes and archives with the line each button writes', async () => {
+    const pressed = windowWith()
+    const typed = windowWith()
+    await read(pressed)
+    await read(typed)
+    for (const window of [pressed, typed])
+      inThread(window, 'task:tade/apns-push-sender', 'project:tade')
+    for (const [command, button] of [
+      ['/pin', THREADS_ACTIONS.pin],
+      ['/mute', THREADS_ACTIONS.mute],
+      ['/archive', THREADS_ACTIONS.archive],
+    ] as const) {
+      await pressed.threads.actions()[button]?.('')
+      await typed.threads.actions()[command]?.('')
+    }
+    const lineOf = (one: EventInput) => ({ type: one.type, detail: one.detail })
+    expect(typed.appended.map(lineOf)).toEqual(pressed.appended.map(lineOf))
+    expect(typed.appended.map((one) => one.type)).toEqual([
+      'place_pinned',
+      'thread_muted',
+      'thread_archived',
+    ])
+  })
+
+  it('renames and links with the words said after it, as the prompt would have', async () => {
+    const window = windowWith()
+    await read(window)
+    inThread(window, 'topic:t1', 'channel:releases')
+    await window.threads.actions()['/rename']?.('Release 0.6.0, cut')
+    expect(window.appended.at(-1)).toMatchObject({
+      type: 'thread_renamed',
+      detail: { thread: 'topic:t1', title: 'Release 0.6.0, cut', by: 'you' },
+    })
+    await window.threads.actions()['/link']?.('#incidents')
+    expect(window.appended.at(-1)).toMatchObject({
+      type: 'thread_linked',
+      detail: { thread: 'topic:t1', into: 'channel:incidents' },
+    })
+    await window.threads.actions()['/link']?.('pr 612')
+    expect(window.appended.at(-1)).toMatchObject({
+      type: 'thread_linked',
+      detail: { thread: 'topic:t1', subject: 'pr:612' },
+    })
+    expect(window.threads.shown()?.fold.byKey.get('topic:t1')?.subjects).toEqual(['pr:612'])
+  })
+
+  it('asks for the words, as the button does, when none were said', async () => {
+    const window = windowWith()
+    await read(window)
+    inThread(window, 'topic:t1', 'channel:releases')
+    await window.threads.actions()['/rename']?.('')
+    expect(window.state.panel).toMatchObject({ kind: 'prompt', purpose: 'thread-rename' })
+    expect(window.appended).toEqual([])
+  })
+
+  it('makes a channel from the name said after it', async () => {
+    const window = windowWith()
+    await read(window)
+    await window.threads.actions()['/channel']?.('incidents-eu')
+    expect(window.appended.at(-1)).toMatchObject({
+      type: 'place_made',
+      detail: { place: 'channel:incidents-eu', name: 'incidents-eu', by: 'you' },
+    })
+    expect(window.state.threads.place).toBe('channel:incidents-eu')
+  })
+
+  it('moves a topic to another home, and says a task’s thread is linked instead', async () => {
+    const window = windowWith()
+    await read(window)
+    inThread(window, 'topic:t1', 'channel:releases')
+    await window.threads.actions()['/move']?.('#incidents')
+    // Opened where it lives now, which writes what was seen there after it.
+    expect(window.appended.findLast((one) => one.type === 'thread_moved')).toMatchObject({
+      type: 'thread_moved',
+      detail: { thread: 'topic:t1', from: 'channel:releases', into: 'channel:incidents' },
+    })
+    expect(window.threads.shown()?.fold.byKey.get('topic:t1')?.home).toBe('channel:incidents')
+    const before = window.appended.length
+    inThread(window, 'task:tade/apns-push-sender', 'project:tade')
+    await window.threads.actions()['/move']?.('#incidents')
+    expect(window.appended.length).toBe(before)
+    expect(window.state.notice).toContain('Only a topic moves')
+  })
+
+  it('starts a task whose thread is this one', async () => {
+    const asked: { project: string; words: string; by: string }[] = []
+    const window = windowWith(lines(), [], {
+      startTask: async (req) => {
+        asked.push({ project: req.project, words: req.words, by: req.by })
+        return { id: 'tade/changelog' }
+      },
+    })
+    await read(window)
+    inThread(window, 'topic:t1', 'channel:releases')
+    await window.threads.actions()['/task']?.('write the changelog')
+    expect(asked).toEqual([{ project: 'tade', words: 'write the changelog', by: 'you' }])
+    expect(window.appended.at(-1)).toMatchObject({
+      type: 'conversation_attached',
+      task: 'tade/changelog',
+      detail: { integration: 'tade', thread: 'topic:t1' },
+    })
+  })
+
+  it('starts nothing without words, and says what to type', async () => {
+    let started = 0
+    const window = windowWith(lines(), [], {
+      startTask: async () => {
+        started++
+        return { id: 'x/y' }
+      },
+    })
+    await read(window)
+    inThread(window, 'topic:t1', 'channel:releases')
+    await window.threads.actions()['/task']?.('  ')
+    expect(started).toBe(0)
+    expect(window.state.notice).toContain('/task what it should do')
+  })
+
+  it('reads a subject out of what /link was told, and a place out of anything else', () => {
+    expect(subjectOf('pr 612')).toBe('pr:612')
+    expect(subjectOf('PR #612')).toBe('pr:612')
+    expect(subjectOf('sentry:TADE-1A')).toBe('sentry:TADE-1A')
+    expect(subjectOf('#releases')).toBeNull()
+    expect(subjectOf('tade')).toBeNull()
   })
 })

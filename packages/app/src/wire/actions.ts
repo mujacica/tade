@@ -1,4 +1,4 @@
-import { matchActions, parseCommand } from '../commands.ts'
+import { couldHaveBeen, matchActions, parseCommand } from '../commands.ts'
 import { sameTarget, type Target } from '../hits.ts'
 import { elsewhereOf, machineAlone, selectAgent } from '../machines.ts'
 import type { ExtensionViewPanel } from '../panels/extensions/setup.ts'
@@ -132,7 +132,14 @@ export class Router {
     const { name, rest } = parseCommand(said)
     const [chosen] = matchActions(this.wire.state, name)
     if (!chosen) {
-      notify(this.wire, `no command like ${said}`)
+      // Said what it could have been, and never handed on: a slash line is a verb, not a sentence.
+      const near = couldHaveBeen(this.wire.state, name)
+      notify(
+        this.wire,
+        near.length > 0
+          ? `no command like ${name}: did you mean ${near.join(' or ')}?`
+          : `no command like ${said}`,
+      )
       this.wire.draw()
       return
     }

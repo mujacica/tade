@@ -747,7 +747,11 @@ export class Heart {
       known: () => knownHere(this.wire, this.wire.opts.config),
       copyLink: (of) => this.links.copy(of),
     })
-    this.threads = new Threads(this.wire, { waiting: () => this.decisions.waiting() })
+    this.threads = new Threads(this.wire, {
+      waiting: () => this.decisions.waiting(),
+      // `/task` in a thread: the start `+ New agent` is, said once however often it arrives.
+      startTask: (req) => this.agents.startAsked(req),
+    })
     this.undecided = new Undecided(this.wire, {
       // Never `waiting()`: that folds the away view's rows, built for nobody (`forOrchestrator`).
       waiting: () => this.decisions.forOrchestrator(),
