@@ -30,6 +30,8 @@ export interface ProjectRef {
   root: string
   /** How its work is checked, when the config says. */
   test?: string
+  /** Tade's name stays out of what is put in its repository and on its forge (`noAttributionFor`). */
+  noAttribution?: boolean
 }
 
 /** Who asked for a tool: the orchestrator, an agent working somewhere, or you, from the window. */
@@ -227,6 +229,8 @@ export interface HarnessPieces {
   extensions?: readonly string[]
   /** Skill folders or files, relative to the extension's folder. */
   skills?: readonly string[]
+  /** In place of `skills` where the project keeps Tade's name out (`ProjectRef.noAttribution`). */
+  plainSkills?: readonly string[]
 }
 
 /** One thing to fill in while setting an extension up: a key under `extensions.<name>`. */

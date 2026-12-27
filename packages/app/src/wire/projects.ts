@@ -8,6 +8,7 @@ import {
   LINES_LOOKED_BACK,
   loadConfig,
   namedBy,
+  noAttributionFor,
   PAUSED_BY_CLOSING,
   PROJECT_ORDER_REACH,
   titlesOf,
@@ -626,7 +627,7 @@ export class Projects implements Subject {
         throw new Error(
           `Tade will not make a git repository of ${tilde(full)}. Choose a folder inside it.`,
         )
-      await initialise(full)
+      await initialise(full, noAttributionFor(this.wire.opts.config, name))
     }
     const path = configPathOf(this.wire.opts)
     addProject(path, name, tilde(full))

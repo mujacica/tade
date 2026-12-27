@@ -180,6 +180,9 @@ export type AgentWorkspace = (typeof AGENT_WORKSPACES)[number]
 /** A project's own answer to `agents.close_when_done`; unset follows it. */
 export const CLOSE_WHEN_DONE = ['on', 'off'] as const
 
+/** A project's own answer to `agents.no_attribution`; unset follows it. */
+export const NO_ATTRIBUTION = ['on', 'off'] as const
+
 export const COMMIT_RULES = ['when-done', 'own-files', 'as-you-go', 'never'] as const
 export type CommitRule = (typeof COMMIT_RULES)[number]
 
@@ -297,6 +300,8 @@ export const ProjectConfigSchema = z.strictObject({
   max_parallel: z.int().positive().optional(),
   /** Whether this project's finished agents close by themselves, over `agents.close_when_done`. */
   close_when_done: z.enum(CLOSE_WHEN_DONE).optional(),
+  /** Whether Tade's name stays out of this project's repository and forge, over `agents.no_attribution`. */
+  no_attribution: z.enum(NO_ATTRIBUTION).optional(),
   /**
    * How to check the work, for a project whose CI and commit hook cannot be
    * read. Everything else reads its checks out of what the project already
@@ -848,6 +853,16 @@ export const ConfigSchema = z
          * what the agent reported has to reach it before the lane goes.
          */
         close_when_done: z.boolean().default(false),
+        /**
+         * Keep Tade's name out of what reaches a repository or a forge, for a
+         * project that has not said (`noAttributionFor`, the one reader).
+         * Whose work is whose is then kept in Tade's own home
+         * (`attribution.ts`, `TaskFile.branch`).
+         *
+         * Off by default: a trailer survives a push to a machine that has
+         * never heard of this one, which nothing kept here can.
+         */
+        no_attribution: z.boolean().default(false),
         /**
          * Hold the machine awake while Tade is open, so a sleep never takes
          * the agents' turns down with it (`KEEP_AWAKE_MEANS`, `sleep.ts`).

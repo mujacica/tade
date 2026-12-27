@@ -10,10 +10,12 @@ import {
   type Lane,
   type Project,
   projectDir,
+  readAttribution,
   recordsDir,
   SETUP_ENDED,
   type SetupEnded,
   setupEndedFrom,
+  TASK_BRANCH_PREFIX,
   type Task,
   type TaskFile,
   TaskId,
@@ -38,7 +40,7 @@ import { verifiedAt } from './tests.ts'
 // state with the pure state machine. Never throws: every failure becomes a
 // warning and a partial answer.
 
-export const TASK_BRANCH_PREFIX = 'tade/'
+export { TASK_BRANCH_PREFIX }
 
 function sizeOf(
   file: TaskFile | null | undefined,
@@ -146,6 +148,14 @@ async function collect(opts: StatusOptions, warnings: string[]): Promise<Workspa
   const { now } = opts
   const liveness = opts.liveness ?? noLanes
   const projects = await resolveProjects(opts, warnings)
+  // Whose the commits with no trailer are. One that cannot be read is said, and they are nobody's.
+  const recorded = await readAttribution(opts.tadeHome).then(
+    (read) => read.commits,
+    (err: Error) => {
+      warnings.push(`status: whose commits are could not be read: ${err.message}`)
+      return new Map<string, string>()
+    },
+  )
   // One look at the machine's processes, whatever else is wanted from it: it
   // proves a quiet agent alive, and ports and Tade's own use read the same sample.
   //
@@ -197,12 +207,19 @@ async function collect(opts: StatusOptions, warnings: string[]): Promise<Workspa
     // others in the checkout, so there is one place to look rather than two.
     const files = await taskFilesOf(opts.tadeHome, ref, warnings, opts.whose)
     const used = new Set<string>()
+    const named = new Map(
+      [...files].flatMap(([folder, file]) =>
+        file?.branch ? [[file.branch, folder] as const] : [],
+      ),
+    )
     const candidates: Candidate[] = []
     for (const wt of list) {
       // A `tade/*` branch, or a worktree with no branch at all: an agent that
       // has not changed anything yet has nothing to name one after.
-      if (wt.branch ? !wt.branch.startsWith(TASK_BRANCH_PREFIX) : wt.bare) continue
-      const one = candidateOf(ref, wt, warnings, { files, used })
+      // One made with no attribution is known by its task file instead.
+      const said = wt.branch?.startsWith(TASK_BRANCH_PREFIX)
+      if (wt.branch ? !said && !keptFor(named, ref.name, wt) : wt.bare) continue
+      const one = candidateOf(ref, wt, warnings, { files, used, named })
       if (one) candidates.push(one)
     }
     // Looking is what takes the time, and no worktree's look depends on
@@ -210,7 +227,7 @@ async function collect(opts: StatusOptions, warnings: string[]): Promise<Workspa
     // Everything after them is in order again, because claiming a session and
     // taking a task folder are first-come.
     const looks = await pooled(candidates, GIT_POOL, async (one) =>
-      probeOf(one, base, opts, touchedMark((await liveness.wrote?.(one.id)) ?? [])),
+      probeOf(one, base, opts, touchedMark((await liveness.wrote?.(one.id)) ?? []), recorded),
     )
     for (const [i, one] of candidates.entries()) {
       tasks.push(await buildTask(ref, one, looks[i]!, opts, liveness, sessions, claimed, warnings))
@@ -321,6 +338,23 @@ export function taskFolderOf(
 }
 
 /**
+ * The task folder a worktree on a branch that does not say so belongs to: by
+ * the branch its task file keeps, or, where that was renamed under it, by the
+ * folder Tade made it in.
+ */
+function keptFor(
+  named: ReadonlyMap<string, string>,
+  project: string,
+  wt: WorktreeEntry,
+): string | undefined {
+  const here = basename(wt.path)
+  return (
+    named.get(wt.branch ?? '') ??
+    [...named.values()].find((folder) => here === `${project}-${folder}`)
+  )
+}
+
+/**
  * Which task a worktree is, read off the task files already in hand.
  *
  * No I/O, and deliberately before any: working out which task a worktree is
@@ -332,11 +366,18 @@ function candidateOf(
   ref: ProjectRef,
   wt: WorktreeEntry,
   warnings: string[],
-  own: { files: Map<string, TaskFile | null>; used: Set<string> },
+  own: {
+    files: Map<string, TaskFile | null>
+    used: Set<string>
+    named: ReadonlyMap<string, string>
+  },
 ): Candidate | null {
   const branch = wt.branch ?? ''
   const guesses = taskGuesses(ref.name, branch, wt.path)
-  const found = taskFolderOf(ref.name, branch, wt.path, (folder) => own.files.has(folder))
+  const kept = branch.startsWith(TASK_BRANCH_PREFIX) ? undefined : keptFor(own.named, ref.name, wt)
+  const found = kept
+    ? { guess: `${ref.name}/${kept}`, folder: kept }
+    : taskFolderOf(ref.name, branch, wt.path, (folder) => own.files.has(folder))
   // A folder whose file would not read is still a task: it is one somebody has
   // to fix, and dropping it would make it a task that never existed.
   const tf = found ? (own.files.get(found.folder) ?? null) : null
@@ -371,6 +412,7 @@ async function probeOf(
   base: BaseRef | null,
   opts: StatusOptions,
   touched: string,
+  recorded: ReadonlyMap<string, string>,
 ): Promise<GitProbeResult> {
   try {
     return await probeGit(one.wt.path, {
@@ -378,6 +420,7 @@ async function probeOf(
       baseOid: base?.oid ?? null,
       taskBase: one.tf?.base,
       task: one.id,
+      recorded,
       pr: opts.pr,
       gate: opts.gate,
       now: opts.now,

@@ -536,6 +536,14 @@ export function trailerTell(task: string): string {
 }
 
 /**
+ * What an agent is told instead of `trailerTell` with no attribution
+ * (`noAttributionFor`): told not to rather than told nothing, because its
+ * project's own history and guide may both show the trailer.
+ */
+export const NO_TRAILER_TELL =
+  'Do not add a `Tade-Task:` trailer, or any other `Tade-` line, to a commit message, a branch or a pull request, and do not say in one that Tade did the work, even where older commits or the project’s own guide do. Tade knows which commits are yours without it.'
+
+/**
  * The one sentence every agent Tade runs opens with, whether it has a task or
  * is somebody to talk to. Written once because it is the same fact, and an
  * agent that was told it twice differently would be two different answers to
@@ -647,6 +655,8 @@ export interface AgentPromptInput {
    * agent in a box, whose own files never leave it but on its branch.
    */
   writeThrough?: string
+  /** Tade's name stays out of the repository and the forge here (`noAttributionFor`). */
+  noAttribution?: boolean
   /** Whether it works in a box, which pushes only through Tade (`pushTold`). */
   boxed?: boolean
 }
@@ -707,7 +717,9 @@ export function composeAgentPrompt(given: AgentPromptInput): string {
     // commit has nothing to put a trailer on, and saying it anyway invites one.
     (input.commit ?? (input.workspace === 'checkout' ? 'own-files' : 'as-you-go')) === 'never'
       ? null
-      : trailerTell(input.task),
+      : input.noAttribution
+        ? NO_TRAILER_TELL
+        : trailerTell(input.task),
     // After the commit rule and before the checks, which is the order it
     // happens in: commit, check, push, and then CI has something to say.
     pushTold(input.push ?? 'never', input.workspace ?? 'worktree', input.boxed),

@@ -13,6 +13,12 @@ import {
 } from './config.ts'
 import { GIVE_WAY_DEFAULT, GIVE_WAY_MAX, GIVE_WAY_MEANS } from './give-way.ts'
 import { machineNameByDefault } from './machine-name.ts'
+import {
+  NO_ATTRIBUTION_MEANS,
+  NO_ATTRIBUTION_SAID,
+  NO_ATTRIBUTION_SHORT,
+  NO_ATTRIBUTION_WORDS,
+} from './no-attribution.ts'
 import { PUSH_BY_DEFAULT, PUSH_MODES, pushDefault } from './project.ts'
 import { KEYS_AND_AGENTS, SEEN_BY_AGENTS } from './secrets.ts'
 import { awayGroup } from './settings-away.ts'
@@ -514,6 +520,18 @@ export function settingsOf(
           type: { kind: 'flag' },
           live: true,
           keywords: CLOSE_WHEN_DONE_WORDS,
+        },
+        {
+          path: 'agents.no_attribution',
+          saidAs: NO_ATTRIBUTION_SAID,
+          title: SHARED_TITLES['agents.no_attribution'],
+          means: NO_ATTRIBUTION_MEANS,
+          short: NO_ATTRIBUTION_SHORT,
+          value: String(config.agents.no_attribution),
+          fallback: 'false',
+          type: { kind: 'flag' },
+          live: true,
+          keywords: NO_ATTRIBUTION_WORDS,
         },
         {
           path: 'agents.keep_awake',

@@ -199,6 +199,15 @@ export const TaskFile = z.object({
   links: z.array(z.object({ title: z.string(), url: z.string() })).default([]),
   /** Where the agent works: the project's own checkout, or a worktree of its own. */
   workspace: z.enum(['checkout', 'worktree']).optional(),
+  /**
+   * The branch Tade made for it, kept only where its name does not say whose
+   * it is: made with no attribution, so not `tade/<name>` (`branchOfTask`).
+   */
+  branch: z
+    .string()
+    .regex(/^(?!-)(?!.*(?:\.\.|\/\/|@\{))[^\s~^:?*[\\]{1,200}$/)
+    .optional()
+    .catch(undefined),
   /** The stable `PORT` its lanes get; present only for a prepared worktree. */
   port: WorktreePort.optional(),
   /**

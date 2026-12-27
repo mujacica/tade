@@ -697,7 +697,7 @@ export class Live {
     if (workspace !== 'checkout') return bare
     const root = this.opts.config.projects[project]?.root
     if (!root || working.length === 0) return bare
-    return { workspace, working, ...(await this.treeReads.look(root, at)) }
+    return { workspace, working, ...(await this.treeReads.look(root, at, this.opts.tadeHome)) }
   }
 
   /** What each task could hand queued work to begin from: its branch, where it is, its rule. */

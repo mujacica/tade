@@ -17,14 +17,14 @@
     │    2 differ from machine   ▕│                                                                               █│    
  ▾ F│                            ▕│ Tools held by a Tade Server  ████──── off                                     █│    
    ▾│  This machine            ● ▕│                                                                               █│    
-    │    laptop · awake          ▕│ Rules for every agent                                                         █│    
+    │    laptop · awake          ▕│ Rules for every agent                                                         ▕│    
     │                            ▕│                                                                               ▕│    
    ▸│ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ Close agents when done       ████──── off                                     ▕│    
     │  Tade itself               ▕│                                                                               ▕│    
-━   │    telemetry · extensions… ▕│                                                                               ▕│   ━
-    │                            ▕│ CHECKS                                                                        ▕│    
-    │                            ▕│ Checks needed before          push                         ▾  ● search: off › ▕│   ▕
+━   │    telemetry · extensions… ▕│ No attribution               ████──── off                                     ▕│   ━
+    │                            ▕│                                                                               ▕│    
     │                            ▕│                                                                               ▕│   ▕
+    │                            ▕│ CHECKS                                                                        ▕│   ▕
     │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕

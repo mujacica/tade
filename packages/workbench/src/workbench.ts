@@ -12,9 +12,11 @@ import {
   accountFor,
   atOnceIn,
   type BackgroundWork,
+  branchOfTask,
   type Caution,
   type Config,
   ConfigSchema,
+  carriesTrailer,
   choicesFor,
   composeAgentPrompt,
   conversationsKeptOf,
@@ -31,10 +33,12 @@ import {
   harnessNow,
   type IntakeCandidate,
   isAccountOf,
+  isChatTask,
   type LaneId,
   type LookTrouble,
   loadConfig,
   machineLabel,
+  madeInReflog,
   modelDetail,
   modelLastRunOn,
   NeedsUnmet,
@@ -42,6 +46,7 @@ import {
   needsOf,
   needsProblem,
   needsUnmetHere,
+  noAttributionFor,
   noRoomSays,
   noSpend,
   OWN_SIGN_IN,
@@ -67,6 +72,8 @@ import {
   REFUSAL_ENDS,
   type RouteQuery,
   type RouteRole,
+  readAttribution,
+  recordAttribution,
   recordsDir,
   refusalOf,
   refusedFrom,
@@ -103,6 +110,7 @@ import {
   taskOrigin,
   threadNamed,
   topicOfAgent,
+  trailerWarning,
   type Unsubscribe,
   workspaceFor,
 } from '@tade/core'
@@ -218,7 +226,7 @@ import {
 import { takeBackOwnIgnore } from './ignore.ts'
 import { type Taken, takeIntake } from './intake.ts'
 import { type HomeLock, lockHome } from './lock.ts'
-import { ensureMachine, type MachineFile, mintEpoch } from './machine-file.ts'
+import { ensureMachine, ifMissing, type MachineFile, mintEpoch } from './machine-file.ts'
 import { Memory, type Noted } from './memory.ts'
 import { type RetireRequest, retireNote, settleNotes } from './notes.ts'
 import { OpenWaits } from './open-waits.ts'
@@ -281,7 +289,10 @@ import {
   beginFrom,
   createTask,
   finishRemovals,
+  freeBranch,
   guardName,
+  keepBranch,
+  NOBODY,
   nameTask,
   nameTaskSetup,
   type ParkResult,
@@ -513,6 +524,8 @@ export interface CreateTaskRequest {
  * for a fortnight from reading a year of history to find them.
  */
 const COMMITS_SEEN = 200
+/** How long a commit nobody has claimed is left before it is written down as nobody's. */
+const CLAIMED_MS = 10_000
 
 /** How long a sign-in that has said nothing about its plan has to say it is signed in, before a swap passes it by. */
 const SIGNED_IN_MS = 5_000
@@ -621,6 +634,8 @@ export class Workbench {
   private archiveTrouble: { err: unknown } | null = null
   /** The look at commits still going, which a second caller joins (`lookAtCommits`). */
   private lookingAtCommits: Promise<void> | null = null
+  /** When the oldest commit the last look left unclaimed was made (`CLAIMED_MS`). */
+  private unclaimedSince = Number.POSITIVE_INFINITY
   /** The look at check runs still going, which a second caller joins (`lookAtChecks`). */
   private lookingAtChecks: Promise<void> | null = null
   /** The look at how setups ended, which a second caller joins (`lookAtSetups`). */
@@ -1440,14 +1455,27 @@ export class Workbench {
     // and a commit made in the same second as the boundary would fall the
     // wrong side of it. Overlapping costs nothing: the sha decides what is
     // new, not the window.
-    const since = (newest === 0 ? Date.now() : newest) - 1_000
+    const since = Math.min(newest === 0 ? Date.now() : newest, this.unclaimedSince) - 1_000
+    let unclaimed = Number.POSITIVE_INFINITY
     for (const [project, settings] of Object.entries(this.config.projects)) {
       const root = settings?.root
       if (!root) continue
-      const commits = await readCommits(root, { limit: COMMITS_SEEN, since }).catch(() => [])
+      const plain = noAttributionFor(this.config, project)
+      const commits = await readAttribution(this.home)
+        .then(({ commits: recorded }) =>
+          readCommits(root, { limit: COMMITS_SEEN, since, recorded }),
+        )
+        .catch(() => [])
       // Oldest first, so the journal reads in the order the work happened.
       for (const commit of [...commits].reverse()) {
         if (seen.has(commit.sha)) continue
+        // This line is written once, and an agent's host writes down whose its
+        // commit is a moment after git made it: one nobody has claimed yet is
+        // left for the next look, which starts from it.
+        if (plain && commit.task === null && Date.now() - commit.at < CLAIMED_MS) {
+          unclaimed = Math.min(unclaimed, commit.at)
+          continue
+        }
         seen.add(commit.sha)
         await this.log
           .append({
@@ -1472,6 +1500,7 @@ export class Workbench {
           .catch(() => {})
       }
     }
+    this.unclaimedSince = unclaimed
   }
 
   /**
@@ -2199,6 +2228,7 @@ export class Workbench {
       home: this.home,
       project: req.project,
       root,
+      noAttribution: noAttributionFor(this.config, req.project),
       slug: req.slug,
       intent: req.intent,
       worktreeRoot: join(this.home, 'worktrees'),
@@ -2367,7 +2397,7 @@ export class Workbench {
     const file = await readTaskFile(this.home, req.task)
     if (!file?.start || file.parked) throw notStartable(req.task, file)
     if (file.workspace !== 'checkout' && req.from && req.from.length > 0) {
-      await beginFrom(this.home, req.worktree, req.task, req.from)
+      await beginFrom(this.home, req.worktree, req.task, req.from, this.plainFor(req.task))
     }
     const { start } = file
     const told = await this.hasConversation(req.task, req.worktree)
@@ -2431,16 +2461,35 @@ export class Workbench {
     const project = task.split('/')[0] ?? ''
     const root = this.config.projects[project]?.root
     if (!root) return
-    const branchOf = (id: string) => `${TASK_BRANCH_PREFIX}${id.slice(id.indexOf('/') + 1)}`
-    if (from) return beginBoxedAt(this.home, expandHome(root), task, branchOf(task), from)
+    const own = await this.boxBranch(task, expandHome(root))
+    if (from) return beginBoxedAt(this.home, expandHome(root), task, own, from)
     const refs: string[] = []
     for (const dep of after) {
       if (!dep.task.startsWith(`${project}/`)) continue
       if ((await readTaskFile(this.home, dep.task))?.done === 'merged') continue
       await this.bringBack(dep.task)
-      refs.push(branchOf(dep.task))
+      refs.push(await branchOfTask(this.home, dep.task))
     }
-    await beginBoxedFrom(this.home, expandHome(root), task, branchOf(task), refs)
+    await beginBoxedFrom(this.home, expandHome(root), task, own, refs, this.plainFor(task))
+  }
+
+  /** Whether Tade's name stays out of what this task puts in its repository. */
+  private plainFor(task: string): boolean {
+    return noAttributionFor(this.config, task.split('/')[0] ?? '')
+  }
+
+  /**
+   * The branch a boxed task works on: the one it has, or, before it has any
+   * and with no attribution, a name that does not say Tade made it, kept first.
+   */
+  private async boxBranch(task: string, repo: string): Promise<string> {
+    const has = await branchOfTask(this.home, task)
+    if (!has.startsWith(TASK_BRANCH_PREFIX) || !this.plainFor(task)) return has
+    if ((await git(repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${has}`])).ok) return has
+    const project = task.split('/')[0] ?? ''
+    const made = await freeBranch(this.home, project, repo, task.slice(project.length + 1))
+    await keepBranch(this.home, task, made)
+    return made
   }
 
   // --- schedules
@@ -2691,7 +2740,11 @@ export class Workbench {
     worktree: string
     title: string
   }): Promise<string> {
-    const branch = await nameTask({ ...req, home: this.home })
+    const branch = await nameTask({
+      ...req,
+      home: this.home,
+      noAttribution: this.plainFor(req.task),
+    })
     await this.log.append({
       type: 'task_named',
       task: req.task,
@@ -2712,6 +2765,7 @@ export class Workbench {
     by: string
   }): Promise<void> {
     const { task, ...detail } = req
+    await keepBranch(this.home, task, req.branch)
     await this.log.append({ type: 'task_named', task, detail })
   }
 
@@ -3154,6 +3208,10 @@ export class Workbench {
         : {}),
       ...(thinking ? { thinking } : {}),
       ...(Object.keys(port).length > 0 ? { env: port } : {}),
+      // Nothing in its commits may say whose they are, so its host writes it down.
+      ...(this.plainFor(req.task) && !isChatTask(req.task)
+        ? { recordCommits: { home: this.home } }
+        : {}),
       lane,
     }
     // Listen before launching: the channel has to exist for the agent's very
@@ -3306,7 +3364,6 @@ export class Workbench {
     /** The setup run in its box before it started, and where what it printed is there (`readyBox`). */
     setup: { command: string; log: string; told?: string } | null = null,
   ): Promise<BoxedTold> {
-    const name = req.task.slice(req.task.indexOf('/') + 1)
     const extras = withTade(
       req.extras ??
         this.extensions?.extras({
@@ -3318,7 +3375,7 @@ export class Workbench {
         }),
       await this.agentPrompt(req.task, req.cwd, this.adapterFor(harness).capabilities, {
         worktree: workdir ?? 'the working folder of your box',
-        branch: `${TASK_BRANCH_PREFIX}${name}`,
+        branch: await branchOfTask(this.home, req.task),
         ...(setup ? { setup } : {}),
       }),
     )
@@ -3416,7 +3473,7 @@ export class Workbench {
     const workdir = await this.boxed.workdirOf(task)
     if (!workdir) return null
     const repo = expandHome(root)
-    const branch = `${TASK_BRANCH_PREFIX}${task.slice(task.indexOf('/') + 1)}`
+    const branch = await branchOfTask(this.home, task)
     const left = (why: string) =>
       `${task}'s work in its box was not brought back to ${repo}: ${why}. It is still in its box, at ${workdir}`
     // Its checkout's own repository, and nothing it points at: a box may write
@@ -3444,10 +3501,68 @@ export class Workbench {
       if (!carried) return null
     } else if (!found.isDirectory()) return left(`${from} is not a repository's own folder`)
     try {
-      return await this.fetchInto(repo, branch, carried ?? from, left)
+      const was = await git(repo, ['rev-parse', '--verify', '-q', `refs/heads/${branch}`])
+      const why = await this.fetchInto(repo, branch, carried ?? from, left)
+      if (why === null && !carried && this.plainFor(task))
+        // It was brought back, whatever becomes of writing down whose it is.
+        await this.recordFromBox(task, repo, branch, from, was.ok ? was.stdout.trim() : null).catch(
+          (cause: Error) =>
+            this.log.append({
+              type: 'warning',
+              task,
+              detail: {
+                message: `${task}'s work was brought back, and whose its commits are was not written down: ${cause.message}`,
+              },
+            }),
+        )
+      return why
     } finally {
       if (carried) await rm(carried, { force: true })
     }
+  }
+
+  /**
+   * The commits brought back that its box's own reflog says were made there,
+   * written down as its task's: nothing in them may say so. The reflog is read
+   * as the text it is, never by git in a repository its agent writes, and only
+   * believed about commits that just arrived on the task's own branch. One
+   * replayed there (a rebase, a cherry-pick) is nobody's, as is everything
+   * carried from another machine's box, which comes with no reflog.
+   */
+  private async recordFromBox(
+    task: string,
+    repo: string,
+    branch: string,
+    from: string,
+    was: string | null,
+  ): Promise<void> {
+    const logs = join(from, 'logs', 'HEAD')
+    const found = await lstat(logs).catch(ifMissing(null))
+    if (!found?.isFile()) return
+    const made = madeInReflog(await readFile(logs, 'utf8'))
+    const base = was ?? (await readTaskFile(this.home, task))?.base
+    const arrived = await git(repo, [
+      'log',
+      '--format=%H%x00%B%x01',
+      `refs/heads/${branch}`,
+      ...(base ? [`^${base}`] : ['-n', '200']),
+    ])
+    if (!arrived.ok) return
+    const own = arrived.stdout.split('\u0001').flatMap((one) => {
+      const [sha = '', words = ''] = one.trim().split('\0')
+      return made.has(sha) ? [{ sha, words }] : []
+    })
+    await recordAttribution(
+      this.home,
+      own.map(({ sha }) => ({ kind: 'commit' as const, sha, task })),
+    )
+    const carrying = own.filter((one) => carriesTrailer(one.words)).map((one) => one.sha)
+    if (carrying.length > 0)
+      await this.log.append({
+        type: 'warning',
+        task,
+        detail: { message: trailerWarning(task, carrying) },
+      })
   }
 
   /**
@@ -3554,11 +3669,14 @@ export class Workbench {
     const email = await git(cwd, ['config', 'user.email'])
     return {
       from: expandHome(root),
-      branch: `${TASK_BRANCH_PREFIX}${task.slice(task.indexOf('/') + 1)}`,
+      branch: await this.boxBranch(task, expandHome(root)),
       base: head.stdout.trim(),
       ...(name.ok && email.ok && name.stdout.trim() && email.stdout.trim()
         ? { author: { name: name.stdout.trim(), email: email.stdout.trim() } }
-        : {}),
+        : // Given nobody, its node would commit as Tade.
+          this.plainFor(task)
+          ? { author: { ...NOBODY } }
+          : {}),
     }
   }
 
@@ -3733,6 +3851,7 @@ export class Workbench {
       // Its push is Tade's to make: its box cannot reach the forge (`pushTold`).
       boxed: !!inBox,
       commit: this.config.agents.commit,
+      noAttribution: noAttributionFor(this.config, project),
       instructions: this.config.agents.instructions,
       push,
       ...(configured?.test_command ? { testCommand: configured.test_command } : {}),

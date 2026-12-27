@@ -18,10 +18,11 @@ import { branchesPage, branchRev } from '../../src/wire/web-plain-work.ts'
 const TASK = 'shop/refunds'
 const from = { device: 'aa11', label: 'phone' } as unknown as From
 
-function world(over: { remote?: boolean } = {}) {
+function world(over: { remote?: boolean; plain?: boolean } = {}) {
   const repo = mkrepo({ remote: over.remote === true })
   const worktree = repo.addTask('refunds', { project: 'shop' })
   const config = ConfigSchema.parse({
+    agents: { no_attribution: over.plain === true },
     projects: { shop: { root: repo.root, workspace: 'worktree' } },
   })
   const wrote: object[] = []
@@ -96,6 +97,15 @@ describe('the branch of an agent with a folder of its own', () => {
     // And again, from what it is called now.
     expect(await one.rename('tade/another')).toMatchObject({ did: true })
     expect(await one.found()).toEqual([[TASK, 'tade/another']])
+  })
+
+  it('is renamed as it was said where Tade’s name is kept out', async () => {
+    const one = world({ plain: true })
+    expect(await one.rename('fix/refunds-twice')).toMatchObject({
+      did: true,
+      said: 'Its branch is fix/refunds-twice.',
+    })
+    expect(one.on()).toBe('fix/refunds-twice')
   })
 
   it('keeps its commits, and pushes nothing', async () => {

@@ -174,7 +174,7 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
   have been changing files for an hour. So the window looks (`lookAtTrees`) at the moment of
   starting — and only then, and only at the projects the rule already says something is ready in:
   what is changed and not committed, and what each agent with a run still open has committed since
-  it started, whose is read back out of the `Tade-Task:` trailer and never guessed. Overlap it did
+  it started, whose is read back out of the `Tade-Task:` trailer (or `attribution.ts`) and never guessed. Overlap it did
   not expect holds it (`collidesNow`), through the one hold path there is. Only in a shared
   checkout: with a worktree each, nothing is being changed under anybody, and what two branches do
   to one file is a merge, which the plan already said. **Evidence may only ever hold**: it reaches

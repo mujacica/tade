@@ -14,6 +14,7 @@ import {
   type TaskId,
   type ThinkingLevel,
   type Tier,
+  trailerWarning,
   usageGrainOf,
   usageKeyOf,
   usageMerged,
@@ -1086,6 +1087,14 @@ export class WorkerSupervisor {
         // finally has one: before its first turn, and before anything it does
         // could ever have cost money.
         await this.noteModel(run, state, signal.model)
+        return
+      case 'trailer_seen':
+        await this.log.append({
+          type: 'warning',
+          task,
+          run,
+          detail: { message: trailerWarning(task ?? 'an agent', signal.commits) },
+        })
         return
       case 'refusal_fallback': {
         // Declared, never sniffed: only a harness that says it moves on a

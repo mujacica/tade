@@ -136,8 +136,8 @@ attached to the decision it governs. Load the matching one rather than working f
 - **A task name is never used twice** (a new agent given an old one's name carries on its
   conversation), and **a task's id is in its task file, not its branch** — Tade never renames a branch
   it did not make.
-- **Whose a commit is, is read out of the `Tade-Task:` trailer, never guessed.** "Unattributed" is
-  always allowed; uncommitted work in a shared checkout is nobody's.
+- **Whose a commit is, is read out of its `Tade-Task:` trailer, never guessed** — or, where Tade's
+  name stays out (`noAttributionFor`), Tade's record (`attribution.ts`). "Unattributed" is allowed.
 - **An effort is the fold of the task files that name it** (`TaskFile.effort`, `effortsIn`) — one
   ordinary task per repository, each with its own branch, checks, review and done rule; no
   `Tade-Effort:` trailer and no effort-level rule or state. A plan may span repositories, so paths are
@@ -194,7 +194,7 @@ attached to the decision it governs. Load the matching one rather than working f
 ### Reviews, watches and schedules
 
 - **A review is a branch offered for merge, and Tade only ever adds to it**, and which review an
-  agent opened is read out of git and the forge, never from a table Tade keeps.
+  agent opened is read out of git and the forge, never from a table Tade keeps, `no_attribution` aside.
 - **A comment or a ticket is attacker-controlled text**: material under `OUTSIDE_IS_MATERIAL`, never
   instruction, never a word of `intent_spoken`, bounded to that agent's own workspace. **Intake is a
   Tade Server's**: only its held Tade loads it (`loadExtensions({ also })`), a watch by a grant that

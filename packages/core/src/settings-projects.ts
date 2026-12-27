@@ -8,10 +8,16 @@ import {
   CLOSE_WHEN_DONE,
   type Config,
   type HarnessId,
+  NO_ATTRIBUTION,
   OWN_SIGN_IN,
 } from './config.ts'
 import { typedHome } from './home.ts'
 import { HARNESS_CHOICES } from './model.ts'
+import {
+  NO_ATTRIBUTION_MEANS,
+  NO_ATTRIBUTION_SAID,
+  NO_ATTRIBUTION_WORDS,
+} from './no-attribution.ts'
 import { PREPARE_DEADLINE_MINUTES } from './prepare.ts'
 import {
   accountFor,
@@ -221,6 +227,19 @@ export function projectGroups(config: Config, boxed = false): SettingGroup[] {
           type: { kind: 'choice', options: ['', ...CLOSE_WHEN_DONE] } as const,
           live: true,
           keywords: [name, ...CLOSE_WHEN_DONE_WORDS],
+          scope: name,
+        },
+        {
+          path: `projects.${name}.no_attribution`,
+          saidAs: NO_ATTRIBUTION_SAID,
+          title: SHARED_TITLES['agents.no_attribution'],
+          means: `on or off for ${name}; unset follows the Agents setting. On, it ${NO_ATTRIBUTION_MEANS}`,
+          short: `on or off for ${name}; unset follows the Agents setting`,
+          value: project.no_attribution ?? '',
+          fallback: config.agents.no_attribution ? 'on' : 'off',
+          type: { kind: 'choice', options: ['', ...NO_ATTRIBUTION] } as const,
+          live: true,
+          keywords: [name, ...NO_ATTRIBUTION_WORDS],
           scope: name,
         },
         {

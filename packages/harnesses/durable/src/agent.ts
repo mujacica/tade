@@ -36,6 +36,7 @@ import {
 } from './boxed.ts'
 import { keptBash } from './calls.ts'
 import { reread } from './catalog.ts'
+import { CommitsMade } from './commits-made.ts'
 import { Decision, gateExtension } from './gate.ts'
 import { healingExtension, statusFaults, toolNames } from './heal.ts'
 import type { HostToLane } from './host-wire.ts'
@@ -166,6 +167,8 @@ export class Agent {
    */
   private readonly boxed: Boxed | null
   private boxEnv: BoxEnvServer | null = null
+  /** What its commands commit, written down as its task's; null where a trailer says it. */
+  private commits: CommitsMade | null = null
 
   constructor(opts: AgentOptions) {
     this.opts = opts
@@ -763,6 +766,9 @@ export class Agent {
     await this.harness
       ?.close(context)
       .catch((err: Error) => this.opts.log(`its store did not close cleanly: ${err.message}`))
+    await this.commits
+      ?.close(this.opts.lettingGo())
+      .catch((err: Error) => this.opts.log(`its commits were not read to the end: ${err.message}`))
     await this.boxEnv
       ?.close()
       .catch((err: Error) => this.opts.log(`its box's environment did not close: ${err.message}`))
@@ -828,6 +834,17 @@ export class Agent {
         promptExtension(await boxedPromptParts(box.env(cwd), cwd, this.launch.skills, context)),
       )
     } else {
+      const record = this.launch.recordCommits
+      this.commits = record
+        ? new CommitsMade({
+            ...record,
+            cwd,
+            dir: this.opts.calls,
+            onTrailer: (commits) => this.up({ type: 'trailer_seen', commits: [...commits] }),
+            onTrouble: (err) =>
+              this.trouble('whose its commits are could not be written down', err),
+          })
+        : null
       // Pi Durable's coding tools, `bash` held by a keeper so its commands outlive the host.
       registry.install(
         defineExtension({
@@ -840,6 +857,7 @@ export class Agent {
               dir: this.opts.calls,
               envOf: () => this.env,
               lettingGo: this.opts.lettingGo,
+              commits: this.commits,
             }),
           ],
         }),

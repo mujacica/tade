@@ -52,7 +52,8 @@ export function discardIn(root: string, pathspec: string, untracked: boolean): P
   )
 }
 
-/** What an agent's branch is called when it is renamed: under `tade/`, said or not. */
-export function agentBranch(text: string): string {
+/** What an agent's branch is called when it is renamed: under `tade/`, said or not, unless no name may say so. */
+export function agentBranch(text: string, noAttribution = false): string {
+  if (noAttribution) return text
   return text.startsWith('tade/') ? text : `tade/${text}`
 }

@@ -41,6 +41,24 @@ export function closeWhenDoneFor(config: Config, project: string | null): boolea
 }
 
 /**
+ * Whether Tade's name stays out of what this project's work puts in a
+ * repository, on a forge or in front of a model: its own answer, or the
+ * machine's. The one reader, whatever is about to be written. Asked as it is
+ * written, never to ask how something already made was named: a branch says
+ * that in its task file, and a commit in itself or in the record.
+ */
+export function noAttributionFor(
+  config: {
+    agents: Pick<Config['agents'], 'no_attribution'>
+    projects: Readonly<Record<string, Pick<Config['projects'][string], 'no_attribution'>>>
+  },
+  project: string | null,
+): boolean {
+  const own = project ? config.projects[project]?.no_attribution : undefined
+  return own ? own === 'on' : config.agents.no_attribution
+}
+
+/**
  * The account a project's new agents of one harness run as: the project's own
  * answer, else the machine's (`workers.accounts`), else null — the harness's
  * own sign-in, what you would get running it yourself. The one reader:

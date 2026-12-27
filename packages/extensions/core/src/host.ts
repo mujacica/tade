@@ -7,6 +7,7 @@ import {
   type DeclaredReaches,
   extensionEnabled,
   findSecret,
+  noAttributionFor,
   runProgram,
   secretPath,
 } from '@tade/core'
@@ -202,7 +203,18 @@ export interface HostOptions {
   safe?: boolean
   config: {
     extensions: Readonly<Record<string, Readonly<Record<string, unknown>>>>
-    projects: Readonly<Record<string, { root: string; test_command?: string | undefined }>>
+    projects: Readonly<
+      Record<
+        string,
+        {
+          root: string
+          test_command?: string | undefined
+          no_attribution?: 'on' | 'off' | undefined
+        }
+      >
+    >
+    /** The machine's answer, for a project that has not said; off where nobody says. */
+    agents?: { no_attribution: boolean }
   }
   home: string
   routing?: ReturnType<NonNullable<ExtensionContext['routing']>>
@@ -613,8 +625,11 @@ export class ExtensionHost {
    * extension may be asked *about*, never whether it works, so opening one
    * costs an assignment and no `ready()` call.
    */
-  useProjects(projects: HostOptions['config']['projects']): void {
-    this.opts.config = { ...this.opts.config, projects }
+  useProjects(
+    projects: HostOptions['config']['projects'],
+    agents: HostOptions['config']['agents'] = this.opts.config.agents,
+  ): void {
+    this.opts.config = { ...this.opts.config, projects, ...(agents ? { agents } : {}) }
   }
 
   useRouting(config: NonNullable<HostOptions['routing']>): void {
@@ -1507,7 +1522,8 @@ export class ExtensionHost {
   }
 
   /** What an agent working in a project is told about the extensions it can use there. */
-  agentPrompt(project: ProjectRef, agent: { boxed: boolean } = { boxed: false }): string {
+  agentPrompt(asked: ProjectRef, agent: { boxed: boolean } = { boxed: false }): string {
+    const project = plainIn(this.opts, asked.name) ? { ...asked, noAttribution: true } : asked
     const lines = this.ready()
       .map((entry) => safely(() => entry.extension.agents?.(entry.ctx, project, agent) ?? ''))
       .filter((text) => text.trim() !== '')
@@ -1515,7 +1531,7 @@ export class ExtensionHost {
   }
 
   /** The harness-native pieces the ready extensions ship for one harness, as absolute paths. */
-  harness(id: string): { extensions: string[]; skills: string[] } {
+  harness(id: string, project?: string): { extensions: string[]; skills: string[] } {
     const out = { extensions: [] as string[], skills: [] as string[] }
     for (const entry of this.ready()) {
       const pieces = entry.extension.harness?.[id]
@@ -1523,7 +1539,8 @@ export class ExtensionHost {
       const root = entry.extension.root ?? process.cwd()
       const at = (path: string) => (isAbsolute(path) ? path : resolve(root, path))
       out.extensions.push(...(pieces.extensions ?? []).map(at).filter((path) => existsSync(path)))
-      out.skills.push(...(pieces.skills ?? []).map(at).filter((path) => existsSync(path)))
+      const skills = project && plainIn(this.opts, project) ? pieces.plainSkills : undefined
+      out.skills.push(...(skills ?? pieces.skills ?? []).map(at).filter((path) => existsSync(path)))
     }
     return out
   }
@@ -1617,7 +1634,14 @@ function projectsOf(opts: HostOptions): ProjectRef[] {
     name: project,
     root: value.root,
     ...(value.test_command ? { test: value.test_command } : {}),
+    ...(plainIn(opts, project) ? { noAttribution: true } : {}),
   }))
+}
+
+/** Whether Tade's name stays out of a project's repository and forge, as the config says now. */
+function plainIn(opts: HostOptions, project: string): boolean {
+  const { agents, projects } = opts.config
+  return noAttributionFor({ agents: agents ?? { no_attribution: false }, projects }, project)
 }
 
 /**
