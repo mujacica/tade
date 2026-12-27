@@ -8,7 +8,7 @@ import {
   type Waiting,
   type WaitingInThread,
 } from '@tade/core/pure'
-import type { Frame, ThreadsFacts } from '../frame.ts'
+import type { AgentWord, Frame, ThreadsFacts } from '../frame.ts'
 import { type Hit, pointingIn, type Target } from '../hits.ts'
 import type { AppState } from '../model.ts'
 import type { Band, Skin } from '../skin.ts'
@@ -475,6 +475,38 @@ function lineRows(
 }
 
 /**
+ * A thread's lines with what its agent said put in among them by time (THREADS-FLOW.md §4.5):
+ * the journal's line first where two fall on the same moment. Where the thread's earlier lines
+ * were cut (`cut`), nothing older than the first kept is put in, so a reply never lands above
+ * "N earlier lines".
+ */
+export function withAgentWords(
+  lines: readonly ThreadLine[],
+  words: readonly AgentWord[],
+  cut: boolean,
+): readonly ThreadLine[] {
+  if (words.length === 0) return lines
+  const from = cut ? (lines[0]?.at ?? Number.NEGATIVE_INFINITY) : Number.NEGATIVE_INFINITY
+  const out: ThreadLine[] = []
+  let at = 0
+  for (const word of words) {
+    if (word.at < from) continue
+    while (at < lines.length && (lines[at] as ThreadLine).at <= word.at)
+      out.push(lines[at++] as ThreadLine)
+    out.push({
+      seq: -1,
+      at: word.at,
+      type: 'agent_said',
+      by: 'agent',
+      kind: 'said',
+      says: word.says,
+    })
+  }
+  while (at < lines.length) out.push(lines[at++] as ThreadLine)
+  return out
+}
+
+/**
  * The open thread in the main pane: its head — title, where it is homed and
  * linked, what it is about — then its lines, newest at the foot, scrolled
  * like every page (`paged`), and the controls that change it.
@@ -529,14 +561,20 @@ export function renderThread(
       rows.push(
         new Row(w, skin, pointer).space(2).text(`${thread.left} earlier lines`, skin.hint).build(),
       )
-    if (thread.lines.length === 0) {
+    const said = facts.said?.thread === thread.key ? facts.said : null
+    const lines = withAgentWords(thread.lines, said?.words ?? [], thread.left > 0)
+    if (lines.length === 0) {
       rows.push(
         blank(w),
         new Row(w, skin, pointer).space(2).text('Nothing said here yet.', skin.hint).build(),
       )
     }
-    for (const line of thread.lines)
-      rows.push(...lineRows(line, thread, w, skin, pointer, clock, cards))
+    for (const line of lines) rows.push(...lineRows(line, thread, w, skin, pointer, clock, cards))
+    // Its record not read yet: not known, which is not an agent that said nothing.
+    if (said !== null && said.words === null)
+      rows.push(
+        new Row(w, skin, pointer).space(2).text('reading what its agent said…', skin.hint).build(),
+      )
     return rows
   }
   // Read from the foot, as a conversation is: the newest line is the point.

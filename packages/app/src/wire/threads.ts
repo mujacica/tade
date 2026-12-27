@@ -24,6 +24,7 @@ import type { Frame, ThreadsFacts } from '../frame.ts'
 import { projects } from '../model.ts'
 import { type PromptPanel, promptPanel } from '../panels/small/state.ts'
 import { THREADS_ACTIONS } from '../view/threads.ts'
+import { type AgentWords, agentWordsThrough } from './agent-words.ts'
 import { type Actions, notify, type Prompts, type Subject, type Wiring, why } from './context.ts'
 
 // The Threads place (THREADS.md §3): what is said about one subject, kept in
@@ -76,6 +77,11 @@ export interface ThreadsDeps {
    * what `/summary` does, and it files the summary itself. Absent, `/summary` says it cannot.
    */
   summarise?(thread: string): Promise<unknown>
+  /**
+   * What an agent said, out of its own record (`agent-words.ts`); absent, read through the
+   * window's door to agents' records, and null where it has none.
+   */
+  words?: AgentWords | null
 }
 
 export class Threads implements Subject {
@@ -100,9 +106,12 @@ export class Threads implements Subject {
     shown: ThreadsShown
   } | null = null
 
+  private readonly words: AgentWords | null
+
   constructor(wire: Wiring, deps: ThreadsDeps) {
     this.wire = wire
     this.deps = deps
+    this.words = deps.words !== undefined ? deps.words : agentWordsThrough(wire, wire.opts.work)
   }
 
   /** A line heard from the journal as it is written: added when the history has been read. */
@@ -232,7 +241,20 @@ export class Threads implements Subject {
     if (state.side !== 'threads' && state.side !== 'decisions') return {}
     const shown = this.shown()
     if (shown === null) return { threads: { loading: this.failed ?? 'reading the threads…' } }
-    return { threads: shown }
+    const said = this.saidIn(shown)
+    return { threads: said === null ? shown : { ...shown, said } }
+  }
+
+  /**
+   * What the open thread's agent said, as the last look at its record found it: only for the
+   * thread somebody has open, and never a record read in the frame (`AgentWords.of`).
+   */
+  private saidIn(shown: ThreadsShown): ThreadsShown['said'] | null {
+    const key = this.wire.state.threads.thread
+    if (this.words === null || key === null || this.wire.state.side !== 'threads') return null
+    const agent = agentOfThread(shown.fold.byKey.get(key)?.task ?? null)
+    if (agent === null) return null
+    return { thread: key, words: this.words.of(agent) }
   }
 
   /** Write one told line as the person, and fold it in at once. */
@@ -583,6 +605,14 @@ export class Threads implements Subject {
       },
     }
   }
+}
+
+/**
+ * The agent whose words a thread draws: a task thread's own task's — a legacy chat's
+ * `task:chats/<n>` too. A topic's thread agent (`here/<id>`) joins with THREADS-FLOW.md A.1.
+ */
+export function agentOfThread(task: string | null): string | null {
+  return task === null || task === '' ? null : task
 }
 
 /** Whether a line is one of what the person told about places. */

@@ -815,4 +815,17 @@ export interface ThreadsFacts {
   fold: ThreadFold
   /** Each Inbox item's thread, by the item's key: the `↳` under its row. */
   links: ReadonlyMap<string, WaitingInThread>
+  /**
+   * What the open thread's agent said, read from its own record (`wire/agent-words.ts`):
+   * `words` null while the first look has not answered, which is not *said nothing*.
+   * Absent where the open thread has no agent, or the window cannot read records.
+   */
+  said?: { thread: string; words: readonly AgentWord[] | null }
+}
+
+/** One thing an agent said, out of its own record: its number there, when (ms), its words cleaned. */
+export interface AgentWord {
+  n: number
+  at: number
+  says: string
 }
