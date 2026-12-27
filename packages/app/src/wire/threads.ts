@@ -15,6 +15,7 @@ import {
   type TadeEvent,
   THREAD_READS,
   ThreadFolder,
+  threadAgentOf,
   threadArea,
   threadKind,
   type Waiting,
@@ -252,7 +253,7 @@ export class Threads implements Subject {
   private saidIn(shown: ThreadsShown): ThreadsShown['said'] | null {
     const key = this.wire.state.threads.thread
     if (this.words === null || key === null || this.wire.state.side !== 'threads') return null
-    const agent = agentOfThread(shown.fold.byKey.get(key)?.task ?? null)
+    const agent = agentOfThread(shown.fold.byKey.get(key)?.task ?? null, key)
     if (agent === null) return null
     return { thread: key, words: this.words.of(agent) }
   }
@@ -609,10 +610,13 @@ export class Threads implements Subject {
 
 /**
  * The agent whose words a thread draws: a task thread's own task's — a legacy chat's
- * `task:chats/<n>` too. A topic's thread agent (`here/<id>`) joins with THREADS-FLOW.md A.1.
+ * `task:chats/<n>` too — and otherwise a topic's thread agent, read off its key
+ * (`topic:k7f2` → `here/k7f2`, THREADS-FLOW.md §4.2). A task made in a topic is the
+ * topic's work, so its task speaks first.
  */
-export function agentOfThread(task: string | null): string | null {
-  return task === null || task === '' ? null : task
+export function agentOfThread(task: string | null, key: string | null = null): string | null {
+  if (task !== null && task !== '') return task
+  return key === null ? null : threadAgentOf(key)
 }
 
 /** Whether a line is one of what the person told about places. */
