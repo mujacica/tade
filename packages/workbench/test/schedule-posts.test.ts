@@ -1,7 +1,7 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { placesFrom, type Schedule, threadsFrom } from '@tade/core'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 import { readSchedules } from '../src/schedules.ts'
 import { Workbench } from '../src/workbench.ts'
@@ -40,6 +40,7 @@ describe('a schedule that says where it posts', () => {
 
   afterEach(async () => {
     await client.close().catch(() => {})
+    vi.useRealTimers()
   })
 
   /** The threads as the window folds them, over every line written so far. */
@@ -84,12 +85,19 @@ describe('a schedule that says where it posts', () => {
       schedule({ posts: { place: 'channel:releases', thread: 'new' } }),
       'you',
     )
+    // Threads are ordered by their last line's `ts`, the wall clock at append:
+    // two fires in one millisecond tie and fall back to key order, oldest
+    // first. Each fire is stamped at its own due time, as the runner does.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(FRIDAY)
     await client.fireSchedule('release-notes', { run: true, due: FRIDAY, missed: 0 }, FRIDAY)
+    vi.setSystemTime(NEXT_FRIDAY)
     await client.fireSchedule(
       'release-notes',
       { run: true, due: NEXT_FRIDAY, missed: 0 },
       NEXT_FRIDAY,
     )
+    vi.useRealTimers()
     const fired = await client.events({ types: ['schedule_fired'] })
     expect(fired.map((one) => one.detail)).toMatchObject([
       { thread: 'run:release-notes:2026-12-25T16:00:00Z', home: 'channel:releases' },
