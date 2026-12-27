@@ -25,15 +25,16 @@ import {
 } from '@tade/core'
 import { commandIn, type WorkerImage } from '@tade/harnesses-core'
 import {
+  bringBackOldChat,
   chatSessions,
   chatsFrom,
+  chatTaskNamed,
   clipped,
   inboxFrom,
   inboxItem,
   intakeWouldRun,
   openChat,
   readTaskFile,
-  reopenClosedChat,
   saidAsked,
   saidText,
   taskContextPath,
@@ -692,10 +693,18 @@ export class ToolHost {
           ...(found.problems.length > 0 ? { problems: found.problems } : {}),
         }
       },
+      // A chat from before threads ran in a harness Tade no longer runs, so it
+      // comes back as the window brings one back (`bringBackOldChat`): on its
+      // conversation where that is still kept, and otherwise as a new one told
+      // what survives of it — never refused for its harness being gone.
       'chat/reopen': async (p) => {
-        const back = await reopenClosedChat(tade, String(p.chat ?? ''))
+        const name = String(p.chat ?? '')
+        const task = chatTaskNamed(name)
+        if (!task)
+          throw new Error(`${name} is not a chat: a chat is named by its number, like chats/5`)
+        const back = await bringBackOldChat(tade, task)
         opts.onTerminal?.(back.chat.id)
-        return { ...back.chat, said: back.said }
+        return { ...back.chat, resumed: back.resumed, said: back.said }
       },
       'chat/open': async (p) => {
         const opened = await openChat(tade, {

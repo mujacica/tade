@@ -48,7 +48,12 @@ describe('the orchestrator’s chat tools, now threads', () => {
   /** What the journal says of chats, and what each harness says it kept. */
   let heard: TadeEvent[] = []
   let kept: HarnessSession[] = []
-  const resumes: Record<string, boolean> = { pi: true, 'claude-code': true, acp: false }
+  const resumes: Record<string, boolean> = {
+    durable: true,
+    pi: true,
+    'claude-code': true,
+    acp: false,
+  }
   /** What the window's threads were asked to do, and what they list. */
   const acted: Record<string, unknown>[] = []
   let listed: ThreadListed[] = []
@@ -260,7 +265,7 @@ describe('the orchestrator’s chat tools, now threads', () => {
 
   it('lists a closed chat whose conversation is kept, and brings it back on it', async () => {
     const by = await tools()
-    heard = closedChat(5, 'claude-code')
+    heard = closedChat(5, 'durable')
     kept = [
       {
         id: 'ef256a55',
@@ -277,7 +282,7 @@ describe('the orchestrator’s chat tools, now threads', () => {
         {
           id: `${CHATS}/5`,
           name: 'chat 5',
-          harness: 'claude-code',
+          harness: 'durable',
           cwd: '/Users/me',
           closed: '2026-10-16T20:08:25.928Z',
           first: 'I spent my childhood playing SA:MP',
@@ -298,13 +303,13 @@ describe('the orchestrator’s chat tools, now threads', () => {
         worktree: '',
         prompt: '',
         extras: {},
-        harness: 'claude-code',
-        openedAt: Date.parse('2026-10-16T19:02:02.315Z'),
+        harness: 'durable',
+        openedAt: Date.parse('2026-10-16T19:02:02.279Z'),
       },
     ])
-    expect(back).toMatchObject({ id: `${CHATS}/5/agent` })
+    expect(back).toMatchObject({ id: `${CHATS}/5/agent`, resumed: true })
     expect(String(back.said)).toBe(
-      `${BACKGROUND_ENDED} ${NOW}: tade_thread agent does this, and this tool goes after this release.`,
+      `${CHATS}/5 is back on its conversation. ${BACKGROUND_ENDED} ${NOW}: tade_thread agent does this, and this tool goes after this release.`,
     )
   })
 
@@ -333,18 +338,40 @@ describe('the orchestrator’s chat tools, now threads', () => {
     )
   })
 
-  it('says why a chat cannot come back rather than starting it over', async () => {
+  it('brings a chat whose harness is gone back as a new conversation rather than refusing it', async () => {
     const by = await tools()
-    heard = [...closedChat(6, 'acp'), ...closedChat(7, 'pi')]
+    // Every chat from before threads ran in a harness Tade no longer runs.
+    heard = [...closedChat(6, 'claude-code'), ...closedChat(7, 'acp')]
+    kept = [{ id: 's6', at: 1, first: 'hello', task: `${CHATS}/6` as never }]
 
-    await expect(by('tade_chat_reopen').run({ chat: `${CHATS}/6` }, 'c1', {})).rejects.toThrow(
-      'chats/6 ran in acp, which comes back to a conversation only where the agent offers session/load',
+    const six = (await by('tade_chat_reopen').run({ chat: `${CHATS}/6` }, 'c1', {})) as Record<
+      string,
+      unknown
+    >
+    expect(six).toMatchObject({ id: `${CHATS}/6/agent`, resumed: false })
+    expect(String(six.said)).toContain(
+      `${CHATS}/6 is back as a new conversation: its old one could not be carried on, because it ran in claude-code, which Tade no longer runs.`,
     )
-    // pi keeps nothing of chats/7: nothing was ever said in it.
-    await expect(by('tade_chat_reopen').run({ chat: `${CHATS}/7` }, 'c2', {})).rejects.toThrow(
-      /pi no longer keeps chats\/7's conversation/,
+    expect(String(six.said)).toContain(`${NOW}: tade_thread agent does this`)
+    await by('tade_chat_reopen').run({ chat: '7' }, 'c2', {})
+    expect(started).toMatchObject([
+      { task: `${CHATS}/6`, cwd: '/Users/me', openedAt: Date.parse('2026-10-16T19:02:02.279Z') },
+      { task: `${CHATS}/7`, cwd: '/Users/me' },
+    ])
+    expect(String(started[0]?.prompt)).toContain(
+      `You are ${CHATS}/6, a chat from before Tade had threads`,
     )
-    expect(started).toEqual([])
+
+    // Running now, so asking again is refused rather than started twice; one never opened is said.
+    await expect(by('tade_chat_reopen').run({ chat: `${CHATS}/6` }, 'c3', {})).rejects.toThrow(
+      'running already',
+    )
+    await expect(by('tade_chat_reopen').run({ chat: `${CHATS}/9` }, 'c4', {})).rejects.toThrow(
+      `no chat called ${CHATS}/9 was ever opened here`,
+    )
+    await expect(by('tade_chat_reopen').run({ chat: 'refunds' }, 'c5', {})).rejects.toThrow(
+      'refunds is not a chat',
+    )
   })
 
   it('steers and stops a chat from before by its id, through the tools that steer and stop agents', async () => {
