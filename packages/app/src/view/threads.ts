@@ -474,13 +474,7 @@ export function renderThread(
     if (thread.lines.length === 0) {
       rows.push(
         blank(w),
-        new Row(w, skin, pointer)
-          .space(2)
-          .text(
-            'Nothing said here yet. What you type below goes to Tade, filed under this thread.',
-            skin.hint,
-          )
-          .build(),
+        new Row(w, skin, pointer).space(2).text('Nothing said here yet.', skin.hint).build(),
       )
     }
     for (const line of thread.lines)
