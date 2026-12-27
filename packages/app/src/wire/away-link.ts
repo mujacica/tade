@@ -123,6 +123,8 @@ export const LAPTOP_CAPABILITIES: BackendCapabilities = {
   // Which machine each task is on, the linked servers' tasks, and each task's checks as rows.
   machine: true,
   checkRows: true,
+  // And the Inbox's own words for each row's item, the ones its pushes carry.
+  inboxSays: true,
   turns: true,
   looks: true,
   peeks: true,

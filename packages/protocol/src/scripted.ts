@@ -90,6 +90,7 @@ export class ScriptedBackend implements LinkBackend {
     documents: true,
     machine: true,
     checkRows: true,
+    inboxSays: true,
     hunks: true,
     settings: true,
     why: {},

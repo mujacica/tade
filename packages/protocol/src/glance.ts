@@ -24,6 +24,12 @@ const When = z.string().max(40)
 /** The most of an approval's command, or of what an agent asks, one glance carries. */
 export const GLANCE_WORDS = 2_000
 
+/**
+ * The most of what the Inbox says of an item one glance carries on its row
+ * (`GlanceTask.says`, `GlanceDocument.says`): a Lock Screen line is cut shorter still.
+ */
+export const GLANCE_SAYS_WORDS = 300
+
 /** `@tade/core`'s `AGENT_MARKS`, which this package cannot import: held equal by the CLI's test. */
 export const GLANCE_MARKS = [
   'working',
@@ -183,6 +189,14 @@ export const GlanceTask = z.strictObject({
    * has looked at its checks yet, which is *not said*, never none.
    */
   checkRows: z.array(GlanceCheck).max(GLANCE_CHECKS_MOST).optional(),
+  /**
+   * What the Inbox says of what it waits on the person for — `Waiting.says`,
+   * the words Tade's own pushes carry (`liveItemsOf`): `allow <command>`, a
+   * blocked agent's reason — so a device words it as the push does, never
+   * again. Sent only to a device whose hello says `inboxSays`; absent where
+   * nothing of it waits, or the frame had no room, which is *not said*.
+   */
+  says: z.string().max(GLANCE_SAYS_WORDS).optional(),
 })
 export type GlanceTask = z.infer<typeof GlanceTask>
 
@@ -395,6 +409,12 @@ export const GlanceDocument = z.strictObject({
   /** When it was handed over. */
   at: When,
   rev: Rev,
+  /**
+   * What the Inbox says of it (`Waiting.says`): what its agent asked, or why
+   * it is gone — the words Tade's pushes carry. Only to a device whose hello
+   * says `inboxSays`; absent where not said.
+   */
+  says: z.string().max(GLANCE_SAYS_WORDS).optional(),
 })
 export type GlanceDocument = z.infer<typeof GlanceDocument>
 
@@ -569,6 +589,8 @@ export interface GlanceReads {
   machine?: boolean
   /** Each task's check rows (`checkRows`). */
   checkRows?: boolean
+  /** What the Inbox says of each row's item (`GlanceTask.says`, `GlanceDocument.says`). */
+  inboxSays?: boolean
 }
 
 /**
@@ -594,14 +616,20 @@ export function glanceFor(glance: Glance, reads: GlanceReads): Glance {
   } = glance
   const machine = reads.machine === true
   const checkRows = reads.checkRows === true
+  const says = reads.inboxSays === true
   const row = <T extends GlanceTask | GlanceElsewhere>(one: T): T => {
-    const { vitals, machine: _machine, checkRows: rows, ...kept } = one
+    const { vitals, machine: _machine, checkRows: rows, says: said, ...kept } = one
     return {
       ...kept,
       ...(reads.vitals && vitals !== undefined ? { vitals } : {}),
       ...(machine && one.machine !== undefined ? { machine: one.machine } : {}),
       ...(checkRows && rows !== undefined ? { checkRows: rows } : {}),
+      ...(says && said !== undefined ? { says: said } : {}),
     } as T
+  }
+  const document = (one: GlanceDocument): GlanceDocument => {
+    const { says: said, ...kept } = one
+    return says && said !== undefined ? { ...kept, says: said } : kept
   }
   return {
     ...rest,
@@ -618,7 +646,7 @@ export function glanceFor(glance: Glance, reads: GlanceReads): Glance {
     tasks: tasks.map(row),
     ...(reads.asks && asked !== undefined ? { asked, askedMore: askedMore ?? 0 } : {}),
     ...(reads.documents && documents !== undefined
-      ? { documents, documentsMore: documentsMore ?? 0 }
+      ? { documents: documents.map(document), documentsMore: documentsMore ?? 0 }
       : {}),
   }
 }
@@ -732,6 +760,21 @@ export function fitGlance(glance: Glance, most: number): Glance {
         const { checkRows: _rows, ...rest } = one
         return rest
       }),
+    }
+  }
+  // What the Inbox says of each row, after its check rows: a device words it as before, absent is *not said*.
+  if (
+    size(out) > most &&
+    [...out.tasks, ...(out.elsewhere ?? []), ...(out.documents ?? [])].some(
+      (one) => one.says !== undefined,
+    )
+  ) {
+    const unsaid = <T extends { says?: string }>({ says: _says, ...one }: T): Omit<T, 'says'> => one
+    out = {
+      ...out,
+      tasks: out.tasks.map(unsaid),
+      ...(out.elsewhere === undefined ? {} : { elsewhere: out.elsewhere.map(unsaid) }),
+      ...(out.documents === undefined ? {} : { documents: out.documents.map(unsaid) }),
     }
   }
   // A sign-in's limits, then a place, from the end and counted: a few hundred bytes each, after an agent's vitals
