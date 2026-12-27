@@ -141,6 +141,18 @@ export interface PromptPanel {
      * machine and its project there, joined by a NUL.
      */
     | 'note-there'
+    /** A channel to make in the Threads place: its name. */
+    | 'channel-new'
+    /** A channel's new name: `target` is its key. */
+    | 'channel-rename'
+    /** A follow rule for a channel, `task tade release-*`: `target` is its key. */
+    | 'channel-follow'
+    /** A topic thread to start in the place open: its title. */
+    | 'thread-new'
+    /** A thread's new title: `target` is its key. */
+    | 'thread-rename'
+    /** A place to show a thread in as well: `target` is the thread's key. */
+    | 'thread-link'
   /**
    * The terminal or agent it is about, for renaming one or running a command
    * in it; for a note being changed, when it was said and what it said, joined

@@ -311,9 +311,15 @@ export interface AppState {
    * person: a list that flipped by itself when something arrived would move
    * under the pointer.
    */
-  side: 'agents' | 'decisions'
+  side: 'agents' | 'decisions' | 'threads'
   /** The DECISIONS item in the main pane, by its `Waiting.key`; null for none. */
   decision: string | null
+  /**
+   * The Threads place (THREADS.md §3.1): the place its list is on (a section's
+   * or a channel's key, or null for every place), and the thread open in the
+   * main pane by its key, or null for none. Where this face is looking.
+   */
+  threads: { place: string | null; thread: string | null }
   /** The DECISIONS items ticked to answer together, by key, in the order ticked. */
   ticked: string[]
   /**
@@ -552,6 +558,7 @@ export function initialState(): AppState {
     removing: 0,
     side: 'agents',
     decision: null,
+    threads: { place: null, thread: null },
     ticked: [],
     inboxWords: {},
     inboxMode: 'keys',
@@ -1592,6 +1599,8 @@ export function pageOf(state: AppState): string {
     state.schedule,
     // The Inbox's card is a page of its own: another card starts at its top.
     state.side === 'decisions' ? [state.decision, state.ticked.length > 1] : null,
+    // So is a thread: another one starts at its newest line.
+    state.side === 'threads' ? state.threads.thread : null,
   ])
 }
 
@@ -2371,7 +2380,8 @@ export function agentHasKeyboard(state: AppState): boolean {
  */
 export function inboxInFront(state: AppState): boolean {
   // With nothing chosen the pane is the Inbox's too: the mark, never the agent behind it.
-  return state.side === 'decisions'
+  // The Threads place is the same: the pane is a thread's, and no agent behind it is typed into.
+  return state.side === 'decisions' || state.side === 'threads'
 }
 
 /**

@@ -3,7 +3,7 @@
   ▄▄▄█│ ▾ AGENTS  3                         +    █│ tade › Webhooks ring the doorbell    agent    actions     +      its default model ▾     thinking ▾     ×   
    ✓ ▕│                                          ▕│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
   ▀▀▀▕┃ ▌ ! Webhooks ring the doorbell           ▕│  ▸ Edit src/webhooks.ts  +12 −4                                                                             
-─────▕│ ▌   wants approval: gh api               ▕│  ▸ bash npm i stripe@15                                                                                     
+  ▄▄▄▕│ ▌   wants approval: gh api               ▕│  ▸ bash npm i stripe@15                                                                                     
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↓     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕

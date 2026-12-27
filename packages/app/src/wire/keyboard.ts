@@ -429,7 +429,7 @@ export class Keyboard implements Subject {
     // at: a window with no agents used to swallow every keystroke.
     // `u` with the Inbox in front and no card: the last answer, taken back or handed to Tade.
     if (
-      inboxInFront(this.wire.state) &&
+      this.wire.state.side === 'decisions' &&
       this.wire.state.decision === null &&
       parseKey(data) === INBOX_KEYS.undo
     ) {

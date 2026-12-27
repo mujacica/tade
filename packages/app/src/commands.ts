@@ -78,6 +78,12 @@ export function actions(state: AppState): Action[] {
       ready: true,
     },
     {
+      name: '/threads',
+      about:
+        'one conversation per subject: a section per project, your channels — /threads #releases',
+      ready: true,
+    },
+    {
       name: '/decisions',
       about: 'what waits on you — questions, approvals, documents, proposals — and who answered',
       ready: true,

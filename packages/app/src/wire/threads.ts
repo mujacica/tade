@@ -1,0 +1,463 @@
+import { randomUUID } from 'node:crypto'
+import {
+  channelIdFor,
+  FOLLOW_KINDS,
+  type FollowKind,
+  generalThread,
+  PLACE_LINES,
+  type PlaceKey,
+  type Places,
+  placeKey,
+  placesFrom,
+  projectOfPlace,
+  type ScheduleHome,
+  sectionOf,
+  type TadeEvent,
+  THREAD_READS,
+  ThreadFolder,
+  threadArea,
+  threadKind,
+  type Waiting,
+  waitingThreads,
+} from '@tade/core'
+import type { Frame, ThreadsFacts } from '../frame.ts'
+import { projects } from '../model.ts'
+import { promptPanel } from '../panels/small/state.ts'
+import { THREADS_ACTIONS } from '../view/threads.ts'
+import { type Actions, notify, type Prompts, type Subject, type Wiring, why } from './context.ts'
+
+// The Threads place (THREADS.md §3): what is said about one subject, kept in
+// one place, and every project a section with a default thread of its own.
+//
+// **A fold, kept, and never a store.** The threads are `@tade/core`'s
+// `ThreadFolder` over the whole journal's thread lines (`THREAD_READS`), read
+// once with the journal's own reader a page a turn and added to as the beat
+// brings lines — a new line costs a route and a push, never the journal again.
+// Where they live is the fold of the place lines (`placesFrom`), which only a
+// person writes. Nothing here is remembered that the journal does not say.
+//
+// **What the person tells is a journal line, written here**: a channel made,
+// renamed, archived; a thread pinned, muted, followed, linked, seen; a topic
+// started. Each through the one door (`log.append`), with `by` saying whose,
+// so a channel the orchestrator made is never read as the person's.
+//
+// **Asked only while somebody looks**: the place open, or the Inbox's links.
+// Nothing is folded for nobody, and the first read waits for the window to
+// be up (`Live.start`), never the first frame.
+
+/** How many lines of the journal one turn of the event loop reads. */
+const PAGE = 2_000
+
+/** A turn of the event loop, so a key or a frame is answered between two pages. */
+const aTurn = () => new Promise<void>((resolve) => setImmediate(resolve))
+
+/** Every kind of line the place reads, thread lines and place lines alike. */
+const READS: readonly string[] = [...new Set<string>([...THREAD_READS, ...PLACE_LINES])]
+const READ: ReadonlySet<string> = new Set(READS)
+
+/** What the Threads place hands the frame. */
+export type ThreadsShown = ThreadsFacts
+
+export interface ThreadsDeps {
+  /** What waits (`Decisions.waiting`): each thread counts what in it waits on the person. */
+  waiting(): readonly Waiting[]
+}
+
+export class Threads implements Subject {
+  private readonly wire: Wiring
+  private readonly deps: ThreadsDeps
+  /** Every line read and heard, oldest first: what the places are folded from. */
+  private lines: TadeEvent[] = []
+  private folder: ThreadFolder | null = null
+  private places: Places | null = null
+  /** How many place lines the places were last folded from. */
+  private placeLines = -1
+  private reading: Promise<void> | null = null
+  private failed: string | null = null
+  private kept: {
+    seq: number
+    placeLines: number
+    waiting: readonly Waiting[]
+    projects: string
+    minute: number
+    shown: ThreadsShown
+  } | null = null
+
+  constructor(wire: Wiring, deps: ThreadsDeps) {
+    this.wire = wire
+    this.deps = deps
+  }
+
+  /** A line heard from the journal as it is written: added when the history has been read. */
+  heard(event: TadeEvent): void {
+    if (!READ.has(event.type)) return
+    if (this.folder === null) return
+    this.lines.push(event)
+    this.folder.add(event)
+  }
+
+  /** The whole journal's thread lines, read a page a turn; once, and again only after a failure. */
+  private read(): void {
+    if (this.reading !== null || this.folder !== null) return
+    const client = this.wire.opts.client
+    this.reading = (async () => {
+      const lines: TadeEvent[] = []
+      try {
+        await aTurn()
+        for await (const page of client.eventPages({ types: READS as never }, PAGE)) {
+          lines.push(...page)
+          await aTurn()
+        }
+      } catch (err) {
+        this.failed = `could not read the threads from the journal: ${why(err)}`
+        this.reading = null
+        this.wire.draw()
+        return
+      }
+      this.failed = null
+      this.lines = lines
+      const places = placesFrom(lines)
+      const folder = new ThreadFolder(places, this.schedules())
+      for (const line of lines) folder.add(line)
+      this.places = places
+      this.placeLines = this.countPlaceLines()
+      this.folder = folder
+      this.wire.draw()
+    })()
+  }
+
+  private countPlaceLines(): number {
+    let n = 0
+    for (const line of this.lines)
+      if (line.type !== 'conversation_attached' && isPlaceLine(line)) n++
+    return n
+  }
+
+  /**
+   * The schedules, so a finding is homed in its schedule's project. One that
+   * cannot be read homes its findings in `#tade-here` and says why: a finding
+   * in the wrong place is worse said than silent.
+   */
+  private schedules(): ScheduleHome[] {
+    try {
+      return this.wire.opts.client
+        .schedules()
+        .map((one) => ({ id: one.id, project: one.project, name: one.name, does: one.does.kind }))
+    } catch (err) {
+      this.wire.note(
+        new Error(
+          `threads: the schedules could not be read, so findings land in #tade-here: ${why(err)}`,
+        ),
+      )
+      return []
+    }
+  }
+
+  /** The places as told now: folded again only when a place line came in. */
+  private placesNow(): Places | null {
+    if (this.folder === null) return null
+    const count = this.countPlaceLines()
+    if (this.places === null || count !== this.placeLines) {
+      this.places = placesFrom(this.lines)
+      this.placeLines = count
+      this.folder.tell(this.places)
+    }
+    return this.places
+  }
+
+  /**
+   * Every thread, the area and the Inbox's links, folded once per line, place
+   * line, Inbox change and minute (unread and Older move with the clock); null
+   * while the journal is being read.
+   */
+  shown(): ThreadsShown | null {
+    this.read()
+    const folder = this.folder
+    const places = this.placesNow()
+    if (folder === null || places === null) return null
+    const waiting = this.deps.waiting()
+    const open = projects(this.wire.state)
+    const key = open.join('\n')
+    const minute = Math.floor(this.wire.now() / 60_000)
+    const kept = this.kept
+    if (
+      kept !== null &&
+      kept.seq === folder.seq &&
+      kept.placeLines === this.placeLines &&
+      kept.waiting === waiting &&
+      kept.projects === key &&
+      kept.minute === minute
+    ) {
+      return kept.shown
+    }
+    const fold = folder.finish({ places, projects: open, waiting, now: this.wire.now() })
+    const shown: ThreadsShown = {
+      area: threadArea(fold, places, open),
+      fold,
+      links: waitingThreads(waiting, fold),
+    }
+    this.kept = {
+      seq: folder.seq,
+      placeLines: this.placeLines,
+      waiting,
+      projects: key,
+      minute,
+      shown,
+    }
+    return shown
+  }
+
+  facts(): Partial<Frame> {
+    const state = this.wire.state
+    // Asked only while the place is open or the Inbox draws its links: never for nobody.
+    if (state.side !== 'threads' && state.side !== 'decisions') return {}
+    const shown = this.shown()
+    if (shown === null) return { threads: { loading: this.failed ?? 'reading the threads…' } }
+    return { threads: shown }
+  }
+
+  /** Write one told line, as whoever asked, and fold it in at once. */
+  private async tell(type: string, detail: Record<string, unknown>): Promise<void> {
+    const event = await this.wire.opts.client.log.append({
+      type: type as never,
+      task: null,
+      detail: { by: 'you', ...detail },
+    })
+    // The subscription hears it too; a line already added is never added twice.
+    this.heard(event)
+    this.wire.draw()
+  }
+
+  /** The thread open, or the place's default thread, or nothing. */
+  private current(): string | null {
+    const { place, thread } = this.wire.state.threads
+    if (thread !== null) return thread
+    const project = place === null ? null : projectOfPlace(place as PlaceKey)
+    return project === null ? null : generalThread(project)
+  }
+
+  private open(next: Partial<typeof this.wire.state.threads>): void {
+    const state = this.wire.state
+    this.wire.put({
+      ...state,
+      side: 'threads',
+      threads: { ...state.threads, ...next },
+      scroll: next.place !== undefined ? 0 : state.scroll,
+    })
+    this.seen()
+    this.wire.draw()
+  }
+
+  /** What the person looked at, written once a look: `thread_seen` up to its newest line. */
+  private seen(): void {
+    const key = this.wire.state.threads.thread
+    if (key === null) return
+    const thread = this.kept?.shown.fold.byKey.get(key)
+    if (thread === undefined || thread.unread === 0) return
+    void this.tell('thread_seen', { thread: key, upTo: thread.last, surface: 'window' }).catch(
+      (err: unknown) => this.wire.note(err),
+    )
+  }
+
+  actions(): Actions {
+    const act = (doing: () => Promise<void>) =>
+      doing().catch((err: unknown) => {
+        notify(this.wire, why(err))
+        this.wire.draw()
+      })
+    return {
+      [THREADS_ACTIONS.side]: () => this.open({}),
+      '/threads': (rest) => {
+        const named = rest.trim().replace(/^#/, '')
+        const channel = this.places?.channels.find((one) => one.id === named || one.name === named)
+        const place = named === '' ? null : channel ? channel.key : sectionOf(named)
+        this.open({ place, thread: null })
+      },
+      [THREADS_ACTIONS.place]: (place) =>
+        this.open({ place: place === '' ? null : place, thread: null }),
+      [THREADS_ACTIONS.thread]: (thread) => this.open({ thread }),
+      [THREADS_ACTIONS.back]: () => this.open({ thread: null }),
+      // From an Inbox row: the thread its card is in.
+      [THREADS_ACTIONS.fromItem]: (key) => {
+        const link = this.shown()?.links.get(key)
+        if (link === undefined) {
+          notify(this.wire, 'That item is in no thread here.')
+          this.wire.draw()
+          return
+        }
+        this.open({ place: link.home, thread: link.thread })
+      },
+      [THREADS_ACTIONS.pin]: (key) =>
+        act(async () => {
+          const target = key || this.current()
+          if (!target) return
+          const pinned = this.places?.pinned.includes(target) === true
+          const field = placeKey(target) === null ? { thread: target } : { place: target }
+          await this.tell(pinned ? 'place_unpinned' : 'place_pinned', field)
+          notify(this.wire, pinned ? 'Unpinned.' : 'Pinned to the top of Threads.')
+        }),
+      [THREADS_ACTIONS.mute]: (key) =>
+        act(async () => {
+          const target = key || this.current()
+          if (!target) return
+          if (placeKey(target) !== null) {
+            const channel = this.places?.channels.find((one) => one.key === target)
+            const project = projectOfPlace(target as PlaceKey)
+            const muted =
+              channel?.muted ??
+              (project !== null && this.places?.mutedSections.has(project) === true)
+            await this.tell(muted ? 'place_unmuted' : 'place_muted', { place: target })
+            notify(this.wire, muted ? 'Unmuted.' : 'Muted: its questions still reach the Inbox.')
+            return
+          }
+          const muted = this.kept?.shown.fold.byKey.get(target)?.muted === true
+          await this.tell(muted ? 'thread_unmuted' : 'thread_muted', { thread: target })
+          notify(this.wire, muted ? 'Unmuted.' : 'Muted: its questions still reach the Inbox.')
+        }),
+      [THREADS_ACTIONS.follow]: (key) =>
+        act(async () => {
+          const target = key || this.current()
+          if (!target || placeKey(target) !== null) return
+          const followed = this.places?.threads.get(target)?.followed === true
+          await this.tell(followed ? 'thread_unfollowed' : 'thread_followed', { thread: target })
+        }),
+      [THREADS_ACTIONS.archive]: (key) =>
+        act(async () => {
+          const target = key || this.current()
+          if (!target) return
+          if (placeKey(target) !== null) {
+            if (target === 'channel:tade-here')
+              throw new Error('#tade-here is renamed, never archived.')
+            await this.tell('place_archived', { place: target })
+            this.open({ place: null, thread: null })
+            return
+          }
+          await this.tell('thread_archived', { thread: target })
+          this.open({ thread: null })
+        }),
+      [THREADS_ACTIONS.newChannel]: () => this.ask('channel-new', 'New channel', 'NAME'),
+      [THREADS_ACTIONS.newThread]: () => this.ask('thread-new', 'New thread', 'TITLE'),
+      [THREADS_ACTIONS.rename]: () => {
+        const target = this.current()
+        const place = this.wire.state.threads.place
+        if (this.wire.state.threads.thread === null && place?.startsWith('channel:')) {
+          const name = this.places?.channels.find((one) => one.key === place)?.name ?? ''
+          this.ask('channel-rename', 'Rename channel', 'NAME', name, place)
+          return
+        }
+        if (target === null) return
+        const title = this.kept?.shown.fold.byKey.get(target)?.title ?? ''
+        this.ask('thread-rename', 'Rename thread', 'TITLE', title, target)
+      },
+      [THREADS_ACTIONS.link]: () => {
+        const target = this.wire.state.threads.thread
+        if (target === null) return
+        this.ask('thread-link', 'Show this thread in', '#CHANNEL', '', target)
+      },
+      [THREADS_ACTIONS.followRule]: () => {
+        const place = this.wire.state.threads.place
+        if (!place?.startsWith('channel:')) return
+        this.ask('channel-follow', 'This channel follows', 'RULE', 'task tade release-*', place)
+      },
+    }
+  }
+
+  private ask(
+    purpose: Parameters<typeof promptPanel>[0],
+    title: string,
+    label: string,
+    text = '',
+    target?: string,
+  ): void {
+    this.wire.put({
+      ...this.wire.state,
+      panel: { ...promptPanel(purpose, title, label, text), ...(target ? { target } : {}) },
+    })
+    this.wire.draw()
+  }
+
+  prompts(): Prompts {
+    const done = () => {
+      this.wire.put({ ...this.wire.state, panel: null })
+      this.wire.draw()
+    }
+    return {
+      'channel-new': async (_panel, text) => {
+        const taken = (this.places?.channels ?? []).map((one) => one.id)
+        const id = channelIdFor(text, taken)
+        if (id === null) throw new Error('A channel needs a name with a letter or a digit in it.')
+        const name = text.trim().replace(/^#+/, '')
+        await this.tell('place_made', { place: `channel:${id}`, name, said: text })
+        done()
+        this.open({ place: `channel:${id}`, thread: null })
+      },
+      'channel-rename': async (panel, text) => {
+        const name = text.trim().replace(/^#+/, '')
+        if (!panel.target || name === '') throw new Error('A channel needs a name.')
+        await this.tell('place_renamed', { place: panel.target, name })
+        done()
+      },
+      'channel-follow': async (panel, text) => {
+        if (!panel.target) return
+        const rule = followRuleOf(text)
+        if (rule === null) {
+          throw new Error(
+            `Say a kind (${FOLLOW_KINDS.join(', ')}), then the projects or *, then a match: task tade release-*`,
+          )
+        }
+        await this.tell('place_follows', { place: panel.target, rule })
+        done()
+      },
+      'thread-new': async (_panel, text) => {
+        const title = text.trim()
+        if (title === '') throw new Error('A thread needs a title.')
+        const place =
+          this.wire.state.threads.place ?? sectionOf(projects(this.wire.state)[0] ?? 'tade')
+        const thread = `topic:${randomUUID().slice(0, 8)}`
+        await this.tell('thread_started', { thread, home: place, title, said: title })
+        done()
+        this.open({ place, thread })
+      },
+      'thread-rename': async (panel, text) => {
+        const title = text.trim()
+        if (!panel.target || title === '') throw new Error('A thread needs a title.')
+        await this.tell('thread_renamed', { thread: panel.target, title })
+        done()
+      },
+      'thread-link': async (panel, text) => {
+        if (!panel.target) return
+        const named = text.trim().replace(/^#/, '')
+        const channel = this.places?.channels.find((one) => one.id === named || one.name === named)
+        const into = channel?.key ?? placeKey(named) ?? (named ? sectionOf(named) : null)
+        if (into === null) throw new Error('Name a channel, #releases, or a project.')
+        await this.tell('thread_linked', { thread: panel.target, into })
+        done()
+      },
+    }
+  }
+}
+
+/** Whether a line is one of what the person told about places. */
+function isPlaceLine(line: TadeEvent): boolean {
+  return (PLACE_LINES as readonly string[]).includes(line.type)
+}
+
+/**
+ * A follow rule as somebody typed it: a kind, the projects or `*` for every
+ * one, and a match — `task tade,tade-mobile release-*`. Null where it is none.
+ */
+export function followRuleOf(
+  text: string,
+): { kind: FollowKind; projects: string[]; match: string | null } | null {
+  const [kind, projectsWord, match] = text.trim().split(/\s+/)
+  const known = FOLLOW_KINDS.find((one) => one === kind)
+  if (known === undefined) return null
+  const projects =
+    projectsWord === undefined || projectsWord === '*'
+      ? []
+      : projectsWord.split(',').filter((one) => one !== '')
+  return { kind: known, projects, match: match ?? null }
+}
+
+/** Whether a key the person typed names a thread. */
+export const isThreadKey = (key: string): boolean => threadKind(key) !== null

@@ -84,6 +84,7 @@ import { Stalls } from './wire/stalls.ts'
 import { Stucks } from './wire/stuck.ts'
 import { AccountSwaps } from './wire/swaps.ts'
 import { TaskRequests } from './wire/task-requests.ts'
+import { Threads } from './wire/threads.ts'
 import { TurnsEnded } from './wire/turns-ended.ts'
 import { Undecided } from './wire/undecided.ts'
 import { laneForUpdates, type ServerUpdating, Updates, type UpdateTools } from './wire/updates.ts'
@@ -509,6 +510,11 @@ export class Heart {
    * side's list, this machine's tile on the rail, and what is handed to Tade.
    */
   readonly decisions: Decisions
+  /**
+   * The Threads place (`wire/threads.ts`): every thread, folded from the
+   * journal and kept, and the told lines that say where threads live.
+   */
+  readonly threads: Threads
   /** What waits on the orchestrator, told it again until decided (`undecided.ts`). */
   private readonly undecided: Undecided
   /** Shares (`wire/web-shares.ts`): one store, read by the away view's reader's door and the Inbox. */
@@ -741,6 +747,7 @@ export class Heart {
       known: () => knownHere(this.wire, this.wire.opts.config),
       copyLink: (of) => this.links.copy(of),
     })
+    this.threads = new Threads(this.wire, { waiting: () => this.decisions.waiting() })
     this.undecided = new Undecided(this.wire, {
       // Never `waiting()`: that folds the away view's rows, built for nobody (`forOrchestrator`).
       waiting: () => this.decisions.forOrchestrator(),
@@ -1089,6 +1096,7 @@ export class Heart {
       onEvent: (event) => {
         this.put(onEvent(this.current, event, this.now()))
         this.heard(event)
+        this.threads.heard(event)
         face.heard(event)
       },
       onWarning: (message) => {

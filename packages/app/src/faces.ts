@@ -47,6 +47,7 @@ export const FACE_OWN = [
   'hidingDone',
   'side',
   'decision',
+  'threads',
   'ticked',
   'inboxWords',
   'inboxMode',

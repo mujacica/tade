@@ -1153,6 +1153,65 @@ export const EventType = z.enum([
    * instruction.
    */
   'thread_message',
+  // threads and places: what the person told about where threads live (`places.ts`)
+  /**
+   * A channel made: a long-lasting place that belongs to no project
+   * (`place`: `channel:<id>`, the id minted once so a rename never breaks a
+   * link), its `name` and `by` — the person, or the orchestrator on their
+   * words (`said`). A section is a project's and is never made by hand.
+   */
+  'place_made',
+  /** A channel renamed (`place`, `name`): its id stays. */
+  'place_renamed',
+  /** A channel, or a project's section, archived (`place`): out of the list, never deleted. */
+  'place_archived',
+  /** An archived place brought back (`place`). */
+  'place_restored',
+  /** A place or a thread pinned to the top of the Threads area (`place` or `thread`). */
+  'place_pinned',
+  'place_unpinned',
+  /** A place muted (`place`): it raises no count, notice or push; its questions still reach the Inbox. */
+  'place_muted',
+  'place_unmuted',
+  /**
+   * A channel shows every thread of a kind (`rule`: `kind` — task, finding,
+   * review, effort — `projects`, and a glob `match`), now and backwards: a fold.
+   */
+  'place_follows',
+  'place_unfollows',
+  /** A channel bound to one on a platform, on a Server (`place`, `integration`, `external`). */
+  'place_bound',
+  'place_unbound',
+  /**
+   * A topic thread begun by the person or the orchestrator: `thread`
+   * (`topic:<id>`, minted once), `home` (a place), `title`, and `said`, the
+   * words it began with, verbatim.
+   */
+  'thread_started',
+  /** A thread named (`thread`, `title`): its key stays. */
+  'thread_renamed',
+  /** A topic moved to another home (`thread`, `from`, `into`). A task's thread is linked instead. */
+  'thread_moved',
+  /** A thread shown in another place (`into`) or linked to a subject (`subject`: `pr:…`, `sentry:…`). */
+  'thread_linked',
+  'thread_unlinked',
+  /** A thread followed: its unread count is loud. */
+  'thread_followed',
+  'thread_unfollowed',
+  /** A thread muted: it raises no count; a question in it still reaches the Inbox. */
+  'thread_muted',
+  'thread_unmuted',
+  /** A thread archived (`thread`): out of the list, still found by search. */
+  'thread_archived',
+  'thread_restored',
+  /**
+   * Somebody looked at a thread (`thread`, `upTo` in ms, `surface`, `by`):
+   * what unread is folded from, as `inbox_seen` is for the Inbox. Never
+   * compacted: dropped, old lines would be unread again.
+   */
+  'thread_seen',
+  /** A summary beside a thread (`thread`, `upTo`, `n`, `text`), never in place of a word. */
+  'thread_summary',
   /**
    * Tade Server: a user's orchestrator began a turn (`busy: true`) or its
    * turn ended (`busy: false`, with `why` where it was stopped or its Tade
@@ -1578,6 +1637,33 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   thread_message: 'routine',
   // Routine: a device draws it as a spinner, and two a turn are no news.
   orchestrator_turn: 'routine',
+  // Routine, every one: told by the person about where threads live, read back by the fold.
+  place_made: 'routine',
+  place_renamed: 'routine',
+  place_archived: 'routine',
+  place_restored: 'routine',
+  place_pinned: 'routine',
+  place_unpinned: 'routine',
+  place_muted: 'routine',
+  place_unmuted: 'routine',
+  place_follows: 'routine',
+  place_unfollows: 'routine',
+  place_bound: 'routine',
+  place_unbound: 'routine',
+  thread_started: 'routine',
+  thread_renamed: 'routine',
+  thread_moved: 'routine',
+  thread_linked: 'routine',
+  thread_unlinked: 'routine',
+  thread_followed: 'routine',
+  thread_unfollowed: 'routine',
+  thread_muted: 'routine',
+  thread_unmuted: 'routine',
+  thread_archived: 'routine',
+  thread_restored: 'routine',
+  thread_seen: 'routine',
+  thread_summary: 'routine',
+
   // Notable: a thread became a task's, which is what "where did this come from" asks.
   conversation_attached: 'notable',
   // Routine: a receipt, read back to find a message again.

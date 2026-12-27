@@ -125,7 +125,7 @@ export const RAIL = { boxes: 6, named: 14, counted: 22, most: 26 } as const
 
 /**
  * Whether the rail is drawn: a server linked, anything waiting on the person,
- * or the Inbox open. The one answer the drawing and the lanes are sized by.
+ * or the Inbox or Threads open. The one answer the drawing and the lanes are sized by.
  */
 export function railShown(servers: number, waiting: number, inboxOpen: boolean): boolean {
   return servers > 0 || waiting > 0 || inboxOpen

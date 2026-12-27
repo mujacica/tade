@@ -3,19 +3,19 @@
   ▄▄▄               │ ▾ AGENTS  3                         +    █│                                                                                               
    ✓  Inbox         │                                          █│                                                                                               
   ▀▀▀ clear         │   ! Webhooks ring the doorbell           █│                                                                                               
-────────────────────│     wants approval: gh api               █│                                                                                               
-▖ ▄▄▄               │                                          █│                                               ██████                                          
-▌  M  this Mac      │   ⠋ remote-link                          █│                                               ██████                                          
-▘ ▀▀▀ 1 waiting     │     working · running the suite          █│                                               ██████                                          
-  ▄▄▄               │                                          █│                                         ██████                                                
-   V  vps ○         │   ⠋ mirror-branches                      █│                                         ██████                                                
-  ▀▀▀ down · as of… │     working                              █│                                         ██████                                                
+  ▄▄▄               │     wants approval: gh api               █│                                                                                               
+   #  Threads       │                                          █│                                               ██████                                          
+  ▀▀▀ every project │   ⠋ remote-link                          █│                                               ██████                                          
+────────────────────│     working · running the suite          █│                                               ██████                                          
+▖ ▄▄▄               │                                          █│                                         ██████                                                
+▌  M  this Mac      │   ⠋ mirror-branches                      █│                                         ██████                                                
+▘ ▀▀▀ 1 waiting     │     working                              █│                                         ██████                                                
   ▄▄▄               ┃                                          █│                                                                                               
-   L  lab           │ ▾ SMART QUEUE  1                         █│                                                                                               
-  ▀▀▀ idle          │                                          █│                                                                                               
-                    │   ◌ linear-door                          █│                                 + New agent      Open project                                 
-                    │     ❯ waits its turn                     █│                                                                                               
-                    │                                          █│                                            in tade                                            
+   V  vps ○         │ ▾ SMART QUEUE  1                         █│                                                                                               
+  ▀▀▀ down · as of… │                                          █│                                                                                               
+  ▄▄▄               │   ◌ linear-door                          █│                                 + New agent      Open project                                 
+   L  lab           │     ❯ waits its turn                     █│                                                                                               
+  ▀▀▀ idle          │                                          █│                                            in tade                                            
                     │ ▸ AUTOMATIONS         nothing on a clock ▕│                                                                                               
                     │ ▾ CHANGES                                ▕│                                                                                               
                     │   no checkout here                       ▕│                                                                                               

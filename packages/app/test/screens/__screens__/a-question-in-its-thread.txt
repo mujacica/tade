@@ -1,0 +1,34 @@
+ ▄▀   T A D E    Threads  tade                                   ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search      ctrl   +   space   talk 
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+▖ ▄▄▄ │ THREADS  ?1 ●5                           ▕│                                                                                                             
+▌  5  │──────────────────────────────────────────▕│  intake-webhooks  task  home tade                                                                           
+▘ ▀▀▀ │ ▾ TADE  2                       ‹    +   ▕│  task tade/intake-webhooks · linked into #releases                                                          
+▖ ▄▄▄ │                                          ▕│                                                                                                             
+▌  #  │   # general                              ▕│   Pin   Mute   Link…   Rename…   Archive                                                                    
+▘ ▀▀▀ │     default                              ▕│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+──────│                                          ▕│ Tade   12:20  Wire the GitHub webhook to the doorbell                                                       
+▖ ▄▄▄ │ ▌●? intake-webhooks                 1h   ▕│ agent  12:40  ? Register the webhook on acme/checkout now, or wait for the doorbell? Registering now means a
+▌  M  │ ▌   task · linked · 1 waiting on you     ▕│               test delivery reaches the watch today; waiting keeps the repository untouched until the       
+▘ ▀▀▀ │                                          ▕│               doorbell lands.                                                                               
+      ┃                                          ▕│               waits in the Inbox ›  Answer   1 Register it now  2 Wait for the doorbell                     
+      │                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
+                                                                                                                                                                
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                          ▕
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Ask Tade anything                                                                                                          type, or hold    ctrl   +   space   
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   Extensions     Settings     Mute     Keep awake       away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

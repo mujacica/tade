@@ -65,6 +65,9 @@ the agents spent — never graded by the agent that did it, and never remembered
   from every project and machine, answered with a number.
 - **Every machine on a rail.** Link a Tade Server and stand on it from your laptop: its projects, its
   agents and its own orchestrator.
+- **Threads under the Inbox.** One conversation per subject — a task, a finding, a topic you start —
+  each project a section with a default thread, plus channels of your own that follow threads across
+  projects. Every Inbox row links to the thread its question was asked in.
 
 ## Away and Tade Server
 

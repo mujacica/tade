@@ -1,0 +1,34 @@
+ ▄▀   T A D E    Inbox  every project                            ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search      ctrl   +   space   talk 
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+▖ ▄▄▄ │ INBOX  5 ●2                 this machine █│                                                                █│                                           
+▌  5  │──────────────────────────────────────────█│  tade › intake-webhooks                         2 of 5   ‹  ›  █│                                           
+▘ ▀▀▀ │ ▾ NEEDS YOU  2                           █│  ? asks you · waiting 14m                                      █│  UP NEXT  3                               
+▖ ▄▄▄ │                                          █│                                                                █│                                           
+▌  #  │  ●! stripe-v15                      2m   █│   Register the webhook on acme/checkout now, or wait for the   █│  ¶ rankings-audit                      1h 
+▘ ▀▀▀ │     checkout                             █│   doorbell? Registering now means a test delivery reaches      █│    search                                 
+──────│                                          █│   the watch today; waiting keeps the repository untouched      █│    The ranking cache never expires: fix…  
+▖ ▄▄▄ │ ▌●? Register the webhook on acme/… 14m   █│   until the doorbell lands.                                    █│                                           
+▌  M  │ ▌   ↳ tade › intake-webhooks · #relea…   █│                                                                █│  ◇ ledger-retry                        3h 
+▘ ▀▀▀ │                                          █│   1   Register it now    ★ recommended                         █│    checkout                               
+      ┃ ▾ DOCUMENTS TO DECIDE  1                 █│                                                                █│    Leftover: a refund retried after a t…  
+      │                                          █│   2   Wait for the doorbell                                    █│                                           
+      │   ¶ rankings-audit                  1h   █│                                                                █│  ✗ refunds                            25m 
+      │     search                               █│   ──────────────────────────────────────────────────────────   █│    checkout                               
+      │                                          █│     Answer in your own words…                                  █│    tests failed at 4f2a91c: refunds.tes…  
+      │ ▾ PROPOSALS AND REQUESTS  1              █│   ──────────────────────────────────────────────────────────   █│                                           
+      │                                          █│                                                                █│                                           
+      │   ◇ ledger-retry                    3h   ▕│    Open agent    Open in thread    Hand to Tade    Later       █│                                           
+      │     checkout                             ▕│                                                                █│                                           
+      │                                          ▕│   1–2 pick · y recommended · j/k next · l later                █│                                           
+      │ ▾ RED CHECKS  1                          ▕│   t hand to Tade · o open · c link · x tick · type to answer   ▕│                                           
+━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
+                                                                                                                                                                
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                          ▕
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Ask Tade anything                                                                                                          type, or hold    ctrl   +   space   
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   Extensions     Settings     Mute     Keep awake       away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

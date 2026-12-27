@@ -49,6 +49,8 @@ export function emptyShown(state: AppState, frame: Pick<Frame, 'waiting' | 'sche
     if (state.ticked.length > 1) return false
     return !frame.waiting?.some((one) => one.key === state.decision)
   }
+  // The Threads place draws its own pane, a thread or what to do with none.
+  if (state.side === 'threads') return false
   if (state.panes.some((p) => p.task === state.focused)) return false
   if (state.showingPlan || state.plans !== null) return false
   return !frame.schedules?.some((one) => one.id === state.schedule)

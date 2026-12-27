@@ -570,6 +570,7 @@ export class App {
       this.images,
       this.away,
       this.heart.decisions,
+      this.heart.threads,
       this.heart.links,
     ]
     this.router = new Router(this.wire, {
