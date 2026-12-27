@@ -2253,6 +2253,18 @@ export function escapeMeans(state: AppState): EscapeMeans {
   return 'nothing'
 }
 
+/**
+ * The thread the line goes into, by its key: the one open in the Threads place,
+ * or null where the line is the orchestrator's. One answer for where a typed
+ * line is sent (`threadTyping`) and for the box saying so (`view/line.ts`).
+ */
+export function threadTypedInto(state: {
+  side: string
+  threads: { thread: string | null }
+}): string | null {
+  return state.side === 'threads' ? state.threads.thread : null
+}
+
 /** Whether there is anything on the orchestrator's line to throw away. */
 export function somethingTyped(state: AppState): boolean {
   if (state.dictation === null) return false

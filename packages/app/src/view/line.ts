@@ -1,8 +1,11 @@
+import { printable } from '@tade/core/pure'
 import type { Frame } from '../frame.ts'
 import { type Hit, rowHit, shift } from '../hits.ts'
-import { type AppState, somethingTyped } from '../model.ts'
+import { type AppState, somethingTyped, threadTypedInto } from '../model.ts'
 import type { Skin } from '../skin.ts'
+import { talkingTo } from '../talk-tab.ts'
 import { type Drawn, fit, type Pointer, Row } from '../ui.ts'
+import { shortened } from './text.ts'
 
 // The line you type to Tade on, and the box drawn around it.
 //
@@ -15,6 +18,20 @@ import { type Drawn, fit, type Pointer, Row } from '../ui.ts'
 // Its own file because the box is a subject of its own: what a rule carries,
 // what an empty line invites, and where a click in it puts the caret — none of
 // which is the conversation above it (`view/strip.ts`).
+
+/**
+ * The thread a line typed now goes into, named as its tab names it — or null
+ * where it goes to the orchestrator in front. A server's orchestrator on the
+ * lower pane takes the line before any thread does (`App`'s `say`).
+ */
+function threadOf(state: AppState, frame: Frame): string | null {
+  const key = threadTypedInto(state)
+  if (key === null || talkingTo(state) !== null) return null
+  const facts = frame.threads
+  const one = facts === undefined || 'loading' in facts ? undefined : facts.fold.byKey.get(key)
+  const title = one ? printable(one.title) : ''
+  return title === '' ? key : title
+}
 
 /** What the input box holds, one row each: the editor's lines while typing, or one line saying what it is. */
 export function inputRows(state: AppState, frame: Frame): string[] {
@@ -36,10 +53,19 @@ export function inputBox(
   const open = state.dictation !== null
   const rule = open ? skin.signal : skin.chrome
   const hits: Hit[] = []
+  const thread = threadOf(state, frame)
 
   // The top rule: pictures going with the message on the left, and the way
   // back to the newest line on the right.
   const top = new Row(width, skin, pointer)
+  // Where the line goes, before anything is typed: with a thread open it is
+  // that thread's (`threadTyping`), not the conversation drawn above it.
+  if (thread !== null) {
+    top
+      .text('─ ', rule)
+      .text(`↳ ${shortened(thread, Math.max(8, Math.floor(width / 3)))}`, skin.where)
+      .text(' ', rule)
+  }
   // Open to hear you, where there is no microphone to hold: said on the rule.
   if (state.listening) top.text('─ ', rule).text('◉ listening', skin.bad).text(' ', rule)
   // A picture on the clipboard, offered: Cmd+V pastes only text, so it is attached here.
@@ -113,7 +139,7 @@ export function inputBox(
     } else if (state.held) {
       line.text(`◌ ${state.held}▏`, skin.hint)
     } else {
-      line.text('Ask Tade anything', skin.hint)
+      line.text(thread === null ? 'Ask Tade anything' : 'Say it in this thread', skin.hint)
       line.right((r) => r.text('type, or hold ', skin.hint).keys(talkKeys).space())
     }
     const built = line.build()

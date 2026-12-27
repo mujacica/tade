@@ -11,6 +11,7 @@ import {
 } from '@tade/core'
 import { theirLine } from '@tade/workbench'
 import type { ThreadWords } from '@tade/workbench/thread-words'
+import { threadTypedInto } from '../model.ts'
 import { addressed } from '../router.ts'
 import type { Threads, ThreadsShown } from './threads.ts'
 
@@ -278,9 +279,8 @@ export function threadTyping(
   state: { side: string; threads: { thread: string | null } },
   said: string,
 ): string | null {
-  if (state.side !== 'threads' || said.trim() === '' || said.trimStart().startsWith('/'))
-    return null
-  return state.threads.thread
+  if (said.trim() === '' || said.trimStart().startsWith('/')) return null
+  return threadTypedInto(state)
 }
 
 /**
