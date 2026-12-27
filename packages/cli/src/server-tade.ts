@@ -571,8 +571,8 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     // not do, said back into the conversation the person spoke in — each as
     // whose it is, as local Tade's line draws them: the orchestrator's reply is
     // its own, a notice or a problem is the server's.
-    // The tools it reached for, settled, said on the conversation before whatever it says
-    // next, each once (`server-tools-said.ts`).
+    // The tools it reached for, said on the conversation as each settles, each once
+    // (`server-tools-said.ts`).
     const toolLines = toolsSaidOn(server, user, home, trouble)
     const toolsSaid = () => toolLines.say(heldHeart?.state.transcript.entries ?? [])
     let heldHeart: Heart | null = null

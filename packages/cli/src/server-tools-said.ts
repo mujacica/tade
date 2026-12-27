@@ -4,8 +4,8 @@ import type { Server } from '@tade/server'
 
 // The tools a server-held orchestrator reached for, settled, said on its conversation before
 // whatever it says next (`Conversations.tool`), each once by its id and in the transcript's
-// order — a call that settles above one still running is found on the next line said, which
-// `saidSince` alone would pass over. A call read back out of the record was the record's, and
+// order — a call that settles in place above a later line is said as it settles (`saidSince`),
+// and the ids keep it from being said twice. A call read back out of the record was the record's, and
 // one you ran yourself is the window's: neither is said again.
 
 /** What it needs of the server: its conversations and the keys it knows. */

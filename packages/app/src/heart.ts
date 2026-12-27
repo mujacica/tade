@@ -434,7 +434,22 @@ export function saidSince(was: readonly Entry[], now: readonly Entry[]): Said[] 
   // said long ago: only what came after the last line there is new.
   const last = was.at(-1)
   const from = last === undefined ? -1 : now.indexOf(last)
-  return now.slice(from + 1).filter((entry): entry is Said => !before.has(entry) && settled(entry))
+  // A tool call that answered in place, above a line that came after it — calls
+  // run side by side settle in any order — was said too: otherwise it waits,
+  // unsaid, for whatever line comes next, and a turn may have none.
+  const running = new Set(
+    was.flatMap((entry) => (entry.kind === 'tool' && entry.state === 'running' ? [entry.id] : [])),
+  )
+  const answered = now
+    .slice(0, from + 1)
+    .filter(
+      (entry): entry is Said =>
+        entry.kind === 'tool' && running.has(entry.id) && !before.has(entry) && settled(entry),
+    )
+  return [
+    ...answered,
+    ...now.slice(from + 1).filter((entry): entry is Said => !before.has(entry) && settled(entry)),
+  ]
 }
 
 export class Heart {
