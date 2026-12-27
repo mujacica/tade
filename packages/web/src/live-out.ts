@@ -1,7 +1,10 @@
 import type { AgentMark } from '@tade/core'
+import type { Waiting } from '@tade/core/pure'
+import { taskRev } from './acting.ts'
 import type { ApnsKey } from './apns-out.ts'
+import { doingSaid } from './assets/next/words.js'
 import { withoutPaths } from './fields.ts'
-import type { TaskIn } from './input.ts'
+import { factsOf, type TaskIn } from './input.ts'
 import { type DeviceTo, PUSH_TTL_S } from './push-out.ts'
 import { reasonOf } from './snapshot.ts'
 
@@ -29,8 +32,26 @@ import { reasonOf } from './snapshot.ts'
 //   update cannot change them. That is also why only the summary is started by
 //   a push: a push-to-start of an agent's would have to name it.
 // - Never a command, an approval's summary, a branch, a note or a word anybody
-//   wrote. The clause is `reasonOf`'s — an approval's is the tool's name, never
-//   the call — with paths shortened (`withoutPaths`) and cut to `REASON_MOST`.
+//   wrote **with `push_details` off**. The clause is `reasonOf`'s — an
+//   approval's is the tool's name, never the call — with paths shortened
+//   (`withoutPaths`) and cut to `REASON_MOST`.
+//
+// ## What `push_details` adds (`LIVE_DETAILS`)
+//
+// The same setting that lets a notification name the work lets the Lock
+// Screen say what it is, because without it the summary is a number nobody
+// can act on:
+//
+// - **The summary** carries the Inbox's first item for the person (`top`) —
+//   where it is from, the machine, its own words (`Waiting.says`, already
+//   cleaned by the window), the answers it offers and the revision an answer
+//   is held to — and the second item's words (`next`). Each cut to its bound.
+// - **A followed agent** carries what it is doing now, folded exactly as the
+//   away view's row folds it (`doingSaid`, the PWA's own words.js: "Running
+//   the tests", "Editing push-out.ts", never the call itself).
+// - Whatever the setting, a followed agent carries two things that name
+//   nothing: how many files its tree has changed (a count, as the away view's
+//   row has it) and its revision (`taskRev`'s letters), which Stop echoes.
 //
 // ## What is pushed, and when (`liveFor`)
 //
@@ -71,6 +92,39 @@ export const LIVE_START_AGAIN_MS = 10 * 60_000
  */
 const SWIFT_EPOCH_S = 978_307_200
 
+/** The most of an item's words, of the next item's, and of what an agent is doing. */
+export const ITEM_SAYS_MOST = 200
+/** The most answers an item carries, and the most of each: what fits a Lock Screen's buttons. */
+export const ITEM_OPTIONS_MOST = 4
+export const ITEM_OPTION_MOST = 40
+export const DOING_MOST = 80
+
+/**
+ * The Inbox's first item for the person, as the summary carries it with
+ * `push_details` on: enough to say it and answer it from the Lock Screen.
+ */
+export interface LiveItem {
+  /** `Waiting.key`: a new key on top is news. */
+  key: string
+  /** The Inbox kind: `approval`, `asked`, `document`, `blocked`, … */
+  kind: string
+  /** Where it is from: its task's name, or its project for a question nobody's task put. */
+  from: string
+  /** The machine it waits on, as the person's rail names it. */
+  machine: string
+  /** What it asks, in its own words: an approval's command, a question, a document's line. */
+  says: string
+  /** The task it is about, or null. */
+  task: string | null
+  /** That task's revision (`taskRev`), which an Allow or Deny is held to; null for none. */
+  rev: string | null
+  /** A question's answers by name, and the one it recommends. */
+  options: string[]
+  recommended: number | null
+  /** The open question (`tade_ask`'s id) an option answers, or null. */
+  asked: string | null
+}
+
 /** What one activity says: the app's `TadeActivity.ContentState`, in its own keys. */
 export interface LiveState {
   /** `needs-you`, `working`, `idle`, `failed`, `done`, … (`markOf`'s words). */
@@ -83,6 +137,16 @@ export interface LiveState {
   waiting: number
   /** How many agents work, everywhere. */
   working: number
+  /** The summary's first item for the person, with details on; absent otherwise. */
+  top?: LiveItem | null
+  /** The second item, in a line (`from: says`), with details on; absent otherwise. */
+  next?: string | null
+  /** A followed agent's doing now, folded (`doingSaid`), with details on; absent otherwise. */
+  doing?: string
+  /** How many files a followed agent's tree has changed; null where git could not say. */
+  files?: number | null
+  /** A followed agent's revision, which its Stop echoes as `was`. */
+  rev?: string
 }
 
 /** One push to one activity: start the summary, update one, or end one. */
@@ -97,15 +161,96 @@ export interface LiveTask {
   mark: AgentMark
   reason: string
   since: number | null
+  /** What it is doing now, folded as the away view's row says it; empty where nothing says. */
+  doing?: string
+  /** How many files its tree has changed, or null. */
+  files?: number | null
+  /** Its revision (`taskRev`), or where another machine holds it, that machine's. */
+  rev?: string
 }
 
-/** The seam: four facts out of a projected row, and nothing else it could reach. */
+/** The seam: seven facts out of a projected row, and nothing else it could reach. */
 export function liveTaskOf(task: TaskIn): LiveTask {
   return {
     id: task.id,
     mark: task.mark,
     reason: reasonOf(task.reason),
     since: task.since ?? task.movedAt ?? null,
+    doing: task.mark === 'working' ? doingSaid(task.doing ?? null) : '',
+    files: task.dirty,
+    rev: task.rev ?? taskRev(factsOf(task)),
+  }
+}
+
+/** A task's name: the part of its id after the project. */
+const nameOf = (task: string): string => task.slice(task.indexOf('/') + 1) || task
+
+/**
+ * What waits on the person as the summary reads it: the Inbox's own items in
+ * its own order, the person's alone — nothing handed to Tade or left for
+ * later — each with its task's revision and the machine it waits on.
+ */
+export function liveItemsOf(
+  waiting: readonly Waiting[],
+  tasks: readonly LiveTask[],
+  machine: string,
+): LiveItem[] {
+  const revs = new Map(tasks.map((one) => [one.id, one.rev ?? null]))
+  return waiting
+    .filter((one) => one.owner === 'person')
+    .map((one) => ({
+      key: one.key,
+      kind: one.kind,
+      from: one.task === null ? one.project || 'Tade' : nameOf(one.task),
+      machine,
+      // An approval's words are what it runs: `allow` is the button's, not the line's.
+      says: one.kind === 'approval' ? one.says.replace(/^allow /, '') : one.says,
+      task: one.task,
+      rev: one.task === null ? null : (revs.get(one.task) ?? null),
+      options: [...one.options],
+      recommended: one.recommended,
+      asked: one.asked,
+    }))
+}
+
+/** Words cut to a bound, paths shortened, on one line. */
+function cut(said: string, most: number): string {
+  const shown = withoutPaths(said).replace(/\s+/g, ' ').trim()
+  return shown.length > most ? `${shown.slice(0, most - 1)}…` : shown
+}
+
+/** One item held to its bounds: answers that do not fit a button are not offered at all. */
+function boundItem(item: LiveItem): LiveItem {
+  const fits =
+    item.options.length <= ITEM_OPTIONS_MOST &&
+    item.options.every((one) => one.trim() !== '' && one.length <= ITEM_OPTION_MOST)
+  return {
+    ...item,
+    from: cut(item.from, 80),
+    machine: cut(item.machine, 64),
+    says: cut(item.says, ITEM_SAYS_MOST),
+    options: fits ? [...item.options] : [],
+    recommended: fits ? item.recommended : null,
+  }
+}
+
+/**
+ * The summary as it is pushed: the counts, and — only with details on — the
+ * first item for the person and the second's line.
+ */
+export function summaryFor(
+  tasks: readonly LiveTask[],
+  items: readonly LiveItem[],
+  details: boolean,
+): LiveState {
+  const counts = summaryOf(tasks)
+  const [top, second] = items
+  if (!details || top === undefined) return counts
+  return {
+    ...counts,
+    mark: 'needs-you',
+    top: boundItem(top),
+    next: second === undefined ? null : cut(`${second.from}: ${second.says}`, ITEM_SAYS_MOST),
   }
 }
 
@@ -124,7 +269,7 @@ export function summaryOf(tasks: readonly LiveTask[]): LiveState {
 
 /** Whether the summary has anything to show: something waits for the person. */
 export function summaryShows(state: LiveState): boolean {
-  return state.waiting > 0
+  return state.waiting > 0 || (state.top !== undefined && state.top !== null)
 }
 
 /**
@@ -137,12 +282,16 @@ export function followedOf(
   details: boolean,
 ): LiveState | null {
   if (task === undefined || task.mark === 'done' || task.mark === 'stopped') return null
+  const doing = details && task.doing ? cut(task.doing, DOING_MOST) : ''
   return {
     mark: task.mark,
     reason: details ? cutReason(task.reason) : '',
     since: task.since,
     waiting: summary.waiting,
     working: summary.working,
+    ...(doing === '' ? {} : { doing }),
+    ...(task.files === undefined ? {} : { files: task.files }),
+    ...(task.rev === undefined ? {} : { rev: task.rev }),
   }
 }
 
@@ -158,13 +307,23 @@ export function sameState(a: LiveState, b: LiveState): boolean {
     a.reason === b.reason &&
     a.since === b.since &&
     a.waiting === b.waiting &&
-    a.working === b.working
+    a.working === b.working &&
+    JSON.stringify(a.top ?? null) === JSON.stringify(b.top ?? null) &&
+    (a.next ?? null) === (b.next ?? null) &&
+    (a.doing ?? '') === (b.doing ?? '') &&
+    (a.files ?? null) === (b.files ?? null) &&
+    (a.rev ?? '') === (b.rev ?? '')
   )
 }
 
-/** Whether a move is news, pushed loud: the mark moved, or more want the person. */
+/** Whether a move is news, pushed loud: the mark moved, more want the person, or another item is first. */
 export function isNews(was: LiveState, now: LiveState): boolean {
-  return was.mark !== now.mark || now.waiting > was.waiting
+  const topNow = now.top?.key ?? null
+  return (
+    was.mark !== now.mark ||
+    now.waiting > was.waiting ||
+    (topNow !== null && topNow !== (was.top?.key ?? null))
+  )
 }
 
 /** What one activity was last pushed, and when. */
@@ -197,11 +356,18 @@ function contentOf(state: LiveState): Record<string, unknown> {
     ...(state.since === null ? {} : { since: Math.floor(state.since / 1000) - SWIFT_EPOCH_S }),
     waiting: state.waiting,
     working: state.working,
+    // Only what is there: an older app's state decodes what it knows, and absent is nothing said.
+    ...(state.top === undefined || state.top === null ? {} : { top: state.top }),
+    ...(state.next === undefined || state.next === null ? {} : { next: state.next }),
+    ...(state.doing === undefined ? {} : { doing: state.doing }),
+    ...(state.files === undefined || state.files === null ? {} : { files: state.files }),
+    ...(state.rev === undefined ? {} : { rev: state.rev }),
   }
 }
 
 /** The summary in Tade's words, for a push-to-start's alert: the widget's own sentence. */
 export function summarySaid(state: LiveState): string {
+  if (state.top) return `${state.top.from}: ${state.top.says}`
   const agents = state.working === 1 ? 'agent' : 'agents'
   const need = state.waiting === 1 ? 'needs' : 'need'
   return `${state.working} ${agents} working · ${state.waiting} ${need} you`

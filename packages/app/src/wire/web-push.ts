@@ -5,6 +5,7 @@ import {
   findSecret,
   IN_CONFIG,
 } from '@tade/core'
+import type { Waiting } from '@tade/core/pure'
 import type { Outcome as LinkOutcome } from '@tade/protocol/frames'
 import { ACTIVITIES_MOST, type PushAsk } from '@tade/protocol/push-tokens'
 import type { From, Reach } from '@tade/web'
@@ -21,8 +22,10 @@ import {
   endpointAllowed,
   type Forgetting,
   generateVapid,
+  type LiveItem,
   type LiveRow,
   type LiveTask,
+  liveItemsOf,
   liveSendable,
   liveTaskOf,
   type Notice,
@@ -140,6 +143,11 @@ export interface Pushes {
   tasks: () => readonly TaskNow[]
   /** The same tasks as a Live Activity reads them (`liveTaskOf`): none where not given. */
   liveTasks?: () => readonly LiveTask[]
+  /**
+   * What waits on the person, as the summary Live Activity and a notification
+   * say it (`liveItemsOf`): the Inbox's own items, in its order. None where not given.
+   */
+  liveItems?: () => readonly LiveItem[]
   /**
    * Whether this Away is served behind a Tade Server's address, where the
    * server's own devices are pushed to whatever this home's `surfaces.web`
@@ -346,6 +354,7 @@ export class WebPush {
         lives.lives,
         this.deps.liveTasks?.() ?? [],
         this.deps.config().surfaces.web.push_details,
+        this.deps.liveItems?.() ?? [],
       )
     if (live.pushes.length === 0 && posting.length === 0) {
       this.was = null
@@ -431,6 +440,22 @@ export class WebPush {
     })
   }
 
+  /**
+   * A notice a phone is sent with the Inbox item it names, where it names one
+   * task (`opens`, which is only with `push_details` on) and that task waits
+   * on the person: its words and its answers, never a generic sentence.
+   */
+  private withItem(notice: Notice): Notice & { item?: LiveItem } {
+    if (notice.opens === undefined) return notice
+    const task = notice.opens
+      .replace(/^\/t\//, '')
+      .split('/')
+      .map(decodeURIComponent)
+      .join('/')
+    const item = (this.deps.liveItems?.() ?? []).find((one) => one.task === task)
+    return item === undefined ? notice : { ...notice, item }
+  }
+
   /** A send that went: counted against the hour, and its keys never sent again. */
   private marked(standing: Standing, keys: readonly string[]): void {
     standing.failures = 0
@@ -492,7 +517,7 @@ export class WebPush {
         answer = await this.senderNow().send(to, notice)
       } else {
         const to: DeviceTo = { service: push.service, token: push.token, sandbox: push.sandbox }
-        answer = await this.apnsSenderNow().send(to, notice)
+        answer = await this.apnsSenderNow().send(to, this.withItem(notice))
       }
     } catch (error) {
       // A sender that threw is a failure like any other and never a reason a
@@ -978,6 +1003,9 @@ export interface Pushed {
   tasks: () => readonly TaskIn[]
   /** The paired devices as they are now, so a phone signed out counts. */
   devices: () => readonly Device[]
+  /** What waits on the person, already cleaned, and this machine's name: absent where not held. */
+  waiting?: () => readonly Waiting[]
+  machine?: () => string
   /** One line for the journal, through the window's own writer. */
   tell: (told: Parameters<Pushes['tell']>[0]) => void
 }
@@ -1015,6 +1043,12 @@ export function pushFor(
     attention: () => attentionFor('push', config().surfaces.voice.attention),
     tasks: () => away.tasks().map(noticeable),
     liveTasks: () => away.tasks().map(liveTaskOf),
+    liveItems: () =>
+      liveItemsOf(
+        away.waiting?.() ?? [],
+        away.tasks().map(liveTaskOf),
+        away.machine?.() ?? 'this machine',
+      ),
     ...(deps.served ? { served: deps.served } : {}),
     devices: away.devices,
     // **Read off the device list at the moment of the send**, so a device

@@ -6,7 +6,7 @@ import {
   type IncomingHttpHeaders,
 } from 'node:http2'
 import { addressAllowed, type Resolved } from './endpoint.ts'
-import { type LivePush, liveHeadersFor, livePayloadOf } from './live-out.ts'
+import { type LiveItem, type LivePush, liveHeadersFor, livePayloadOf } from './live-out.ts'
 import type { Notice } from './noticed.ts'
 import {
   type DeviceTo,
@@ -166,27 +166,66 @@ export function apnsAnswerFor(status: number, reason: string): PushAnswer {
 }
 
 /**
+ * A notice as a phone is sent it: the window's notice and, where `push_details`
+ * named one piece of work that waits on the person, that work's Inbox item
+ * (`LiveItem`) — its own words and its own answers, so the notification says
+ * what the Inbox says and is answered as the Inbox answers it.
+ */
+export type ApnsNotice = Notice & { item?: LiveItem }
+
+/**
  * The bytes one notification is sent as: `aps` with the alert, and Tade's own
- * two fields beside it.
+ * fields beside it.
  *
  * Nothing more than the `Notice` has, so `PUSH_SAYS_NOTHING` holds here as it
  * does in `payloadOf`: the title and body are the ones `noticeFor` wrote, the
  * category is an Inbox kind, and `rev` and `opens` are there only where the
  * notice names one piece of work — which is `push_details` on.
+ *
+ * **With an item** — which is only ever beside `opens`, so only under
+ * `push_details` — the alert is the item's: who asks and on which machine as
+ * the title, its words as the body, a question's category, and beside them its
+ * answers (`options`, `recommended`, `asked`), the machine's name and the
+ * revision an answer is held to. Every one already cut to `LiveItem`'s bounds.
  */
-export function apnsPayloadOf(notice: Notice): Record<string, unknown> {
+export function apnsPayloadOf(notice: ApnsNotice): Record<string, unknown> {
+  const item = notice.opens === undefined ? undefined : notice.item
+  const category = item?.kind === 'asked' ? 'asked' : notice.category
   const aps: Record<string, unknown> = {
-    alert: { title: notice.title, body: notice.body },
+    alert: item === undefined ? { title: notice.title, body: notice.body } : alertOf(item),
     sound: 'default',
     // Grouped on the phone as one thread, `NOTICE_TAG`'s decision.
     'thread-id': notice.tag,
-    ...(notice.category === undefined ? {} : { category: notice.category }),
+    ...(category === undefined ? {} : { category }),
+    // The service extension shapes it (Face ID actions, a question's own answers).
+    ...(item === undefined ? {} : { 'mutable-content': 1 }),
   }
-  const tade: Record<string, string> = {
+  const rev = item?.rev ?? notice.rev
+  const tade: Record<string, unknown> = {
     ...(notice.opens === undefined ? {} : { opens: notice.opens }),
-    ...(notice.rev === undefined ? {} : { rev: notice.rev }),
+    ...(rev === undefined || rev === null ? {} : { rev }),
+    ...(item === undefined
+      ? {}
+      : {
+          key: item.key,
+          machine: item.machine,
+          ...(item.options.length === 0 ? {} : { options: item.options }),
+          ...(item.recommended === null ? {} : { recommended: item.recommended }),
+          ...(item.asked === null ? {} : { asked: item.asked }),
+        }),
   }
   return Object.keys(tade).length === 0 ? { aps } : { aps, tade }
+}
+
+/** An item as a notification's alert: who and where, then its own words. */
+function alertOf(item: LiveItem): { title: string; subtitle?: string; body: string } {
+  const where = `${item.from} · ${item.machine}`
+  if (item.kind === 'approval') return { title: where, subtitle: 'wants your yes', body: item.says }
+  if (item.kind === 'asked')
+    return { title: `${item.from} asks · ${item.machine}`, body: item.says }
+  if (item.kind === 'document')
+    return { title: where, subtitle: 'a document to decide', body: item.says }
+  return { title: where, body: item.says }
 }
 
 /** What the APNs sender needs, and the seams a test replaces. */
