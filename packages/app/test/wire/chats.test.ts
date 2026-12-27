@@ -138,6 +138,38 @@ describe('the window, opening something in the lower pane', () => {
     expect(threadAgent(client)).toBeUndefined()
   })
 
+  it('comes back to the Threads tab on ctrl+j, and opens its thread in Threads from its menu', async () => {
+    await start()
+    await until('the first frame', () => terminal.written.includes('refunds'))
+    terminal.press('\x0b')
+    await until('search', () => terminal.written.includes('Search'))
+    for (const char of 'new thread') terminal.press(char)
+    await until('the row', () => terminal.written.includes('New thread'))
+    terminal.press('\r')
+    await until('the line in the thread', () =>
+      screenOf(terminal.written).some((row) => row.includes('↳ New thread')),
+    )
+    // Off to the orchestrator's tab, and back with ctrl+j from its empty line.
+    const tab = find('orchestrator')
+    click(tab.col + 1, tab.row)
+    await until('the orchestrator in front', () =>
+      screenOf(terminal.written).every((row) => !row.includes('↳ New thread')),
+    )
+    terminal.press('\x1b[106;5u')
+    await until('the Threads tab back', () =>
+      screenOf(terminal.written).some((row) => row.includes('↳ New thread')),
+    )
+    // Its menu, from the ≡ beside its tab: Open in Threads is the first item.
+    const label = find('# New thread')
+    const line = screenOf(terminal.written)[label.row] ?? ''
+    click(line.indexOf('≡', label.col), label.row)
+    await until('its menu', () =>
+      screenOf(terminal.written).some((row) => row.includes('Open in Threads')),
+    )
+    terminal.press('\r')
+    await until('the Threads place', () => terminal.written.includes('THREADS'))
+  })
+
   it('stops the agent from its thread, which stays, and typing in it brings the agent back', async () => {
     const somewhere = tmp('tade-chat-cwd-')
     await start({ client: chatsIn(client, somewhere) })
