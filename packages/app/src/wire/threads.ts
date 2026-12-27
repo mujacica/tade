@@ -48,6 +48,9 @@ import { type Actions, notify, type Prompts, type Subject, type Wiring, why } fr
 /** How many lines of the journal one turn of the event loop reads. */
 const PAGE = 2_000
 
+/** How long after a read that failed it is tried again: never once a frame against a broken journal. */
+export const READ_AGAIN_MS = 30_000
+
 /** A turn of the event loop, so a key or a frame is answered between two pages. */
 const aTurn = () => new Promise<void>((resolve) => setImmediate(resolve))
 
@@ -74,6 +77,8 @@ export class Threads implements Subject {
   private placeLines = -1
   private reading: Promise<void> | null = null
   private failed: string | null = null
+  /** When the last read failed (ms), so the next waits `READ_AGAIN_MS`. */
+  private failedAt = Number.NEGATIVE_INFINITY
   private kept: {
     seq: number
     placeLines: number
@@ -99,6 +104,7 @@ export class Threads implements Subject {
   /** The whole journal's thread lines, read a page a turn; once, and again only after a failure. */
   private read(): void {
     if (this.reading !== null || this.folder !== null) return
+    if (this.wire.now() - this.failedAt < READ_AGAIN_MS) return
     const client = this.wire.opts.client
     this.reading = (async () => {
       const lines: TadeEvent[] = []
@@ -110,6 +116,7 @@ export class Threads implements Subject {
         }
       } catch (err) {
         this.failed = `could not read the threads from the journal: ${why(err)}`
+        this.failedAt = this.wire.now()
         this.reading = null
         this.wire.draw()
         return

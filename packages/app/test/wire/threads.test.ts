@@ -5,7 +5,7 @@ import type { ThreadsFacts } from '../../src/frame.ts'
 import { type AppState, initialState, withProjects } from '../../src/model.ts'
 import { THREADS_ACTIONS } from '../../src/view/threads.ts'
 import type { Wiring } from '../../src/wire/context.ts'
-import { followRuleOf, Threads } from '../../src/wire/threads.ts'
+import { followRuleOf, READ_AGAIN_MS, Threads } from '../../src/wire/threads.ts'
 
 // The window's Threads subject over a stand-in window: it reads the whole
 // journal's thread lines a page a turn, keeps the fold as lines are heard, and
@@ -22,11 +22,22 @@ const lines = (): TadeEvent[] =>
 
 const NOW = Date.parse('2026-12-27T09:45:00.000Z')
 
-function windowWith(events: TadeEvent[] = lines(), waiting: Waiting[] = []) {
+function windowWith(
+  events: TadeEvent[] = lines(),
+  waiting: Waiting[] = [],
+  opts: { readFails?: string; schedulesFail?: string } = {},
+) {
+  let now = NOW
   let state: AppState = withProjects(initialState(), ['tade', 'tade-mobile', 'unsampled'])
   const appended: EventInput[] = []
   let seq = 5_000
   let reads = 0
+  const noted: string[] = []
+  const schedules = [
+    { id: 'sentry-unsampled', project: 'unsampled', name: 'Sentry', does: { kind: 'watch' } },
+    { id: 'github-tade', project: 'tade', name: 'GitHub', does: { kind: 'watch' } },
+    { id: 'weekday-digest', project: 'tade', name: 'Digest', does: { kind: 'ask' } },
+  ]
   const wire = {
     opts: {
       home: '/nowhere',
@@ -34,14 +45,15 @@ function windowWith(events: TadeEvent[] = lines(), waiting: Waiting[] = []) {
       client: {
         async *eventPages(filter: { types?: readonly string[] }) {
           reads++
+          // A journal that cannot be read, as the real one can be: half a page, then the failure.
+          if (opts.readFails) throw new Error(opts.readFails)
           const want = new Set(filter.types ?? [])
           yield events.filter((one) => want.has(one.type))
         },
-        schedules: () => [
-          { id: 'sentry-unsampled', project: 'unsampled', name: 'Sentry', does: { kind: 'watch' } },
-          { id: 'github-tade', project: 'tade', name: 'GitHub', does: { kind: 'watch' } },
-          { id: 'weekday-digest', project: 'tade', name: 'Digest', does: { kind: 'ask' } },
-        ],
+        schedules: () => {
+          if (opts.schedulesFail) throw new Error(opts.schedulesFail)
+          return schedules
+        },
         log: {
           append: async (line: EventInput) => {
             appended.push(line)
@@ -66,17 +78,21 @@ function windowWith(events: TadeEvent[] = lines(), waiting: Waiting[] = []) {
       state = next
     },
     live: null,
-    now: () => NOW,
+    now: () => now,
     openedAt: 0,
     draw: () => {},
-    note: () => {},
+    note: (err: unknown) => noted.push(err instanceof Error ? err.message : String(err)),
   } as unknown as Wiring
   const threads = new Threads(wire, { waiting: () => waiting })
   return {
     threads,
     appended,
+    noted,
     get reads() {
       return reads
+    },
+    later: (ms: number) => {
+      now += ms
     },
     get state() {
       return state
@@ -238,6 +254,106 @@ describe('the Threads subject', () => {
       thread: 'task:tade/apns-push-sender',
       surface: 'window',
     })
+  })
+})
+
+describe('when the journal or the schedules cannot be read', () => {
+  it('says the journal could not be read, in place of the threads, and tries again later', async () => {
+    const window = windowWith(lines(), [], { readFails: 'EIO: the disk said no' })
+    const settle = async () => {
+      for (let turn = 0; turn < 5; turn++) await new Promise((resolve) => setImmediate(resolve))
+    }
+    window.set({ side: 'threads' })
+    window.threads.facts()
+    await settle()
+    expect(window.threads.facts()).toEqual({
+      threads: { loading: 'could not read the threads from the journal: EIO: the disk said no' },
+    })
+    // Never an empty area, which would read as "no threads".
+    expect(window.threads.shown()).toBeNull()
+    // Not again every frame against a broken journal: only once its wait is over.
+    await settle()
+    expect(window.reads).toBe(1)
+    window.later(READ_AGAIN_MS)
+    window.threads.facts()
+    await settle()
+    expect(window.reads).toBe(2)
+  })
+
+  it('says the schedules could not be read, and homes their findings in #tade-here', async () => {
+    const window = windowWith(lines(), [], { schedulesFail: 'schedules.jsonl is not readable' })
+    const shown = await read(window)
+    expect(window.noted.some((one) => one.includes('schedules.jsonl is not readable'))).toBe(true)
+    expect(shown.fold.byKey.get('finding:sentry-unsampled:UNSAMPLED-4F2')?.home).toBe(
+      'channel:tade-here',
+    )
+  })
+})
+
+describe('the doors that ask for a line', () => {
+  const prompt = (target?: string) => ({ kind: 'prompt', ...(target ? { target } : {}) }) as never
+
+  it('renames a channel and a thread, keeping their keys', async () => {
+    const window = windowWith()
+    await read(window)
+    const doors = window.threads.prompts()
+    await doors['channel-rename']?.(prompt('channel:releases'), '#ship-it', undefined)
+    expect(window.appended.at(-1)).toMatchObject({
+      type: 'place_renamed',
+      detail: { place: 'channel:releases', name: 'ship-it' },
+    })
+    await doors['thread-rename']?.(prompt('topic:t1'), 'Release 0.6.0, cut', undefined)
+    expect(window.appended.at(-1)).toMatchObject({
+      type: 'thread_renamed',
+      detail: { thread: 'topic:t1', title: 'Release 0.6.0, cut' },
+    })
+    const shown = window.threads.shown()
+    expect(shown?.area.channels.find((one) => one.key === 'channel:releases')?.name).toBe('ship-it')
+    expect(shown?.fold.byKey.get('topic:t1')?.title).toBe('Release 0.6.0, cut')
+  })
+
+  it('links a thread into a channel by its name, and refuses a place that is none', async () => {
+    const window = windowWith()
+    await read(window)
+    const doors = window.threads.prompts()
+    await doors['thread-link']?.(prompt('task:tade/threads-research'), '#incidents', undefined)
+    expect(window.appended.at(-1)).toMatchObject({
+      type: 'thread_linked',
+      detail: { thread: 'task:tade/threads-research', into: 'channel:incidents' },
+    })
+    expect(
+      window.threads.shown()?.fold.byKey.get('task:tade/threads-research')?.linkedInto,
+    ).toEqual(['channel:incidents'])
+    await expect(doors['thread-link']?.(prompt('topic:t1'), '  ', undefined)).rejects.toThrow(
+      'Name a channel',
+    )
+  })
+
+  it('gives a channel a follow rule, and refuses one with no kind it knows', async () => {
+    const window = windowWith()
+    await read(window)
+    const doors = window.threads.prompts()
+    await doors['channel-follow']?.(prompt('channel:incidents'), 'task * hotfix-*', undefined)
+    expect(window.appended.at(-1)).toMatchObject({
+      type: 'place_follows',
+      detail: {
+        place: 'channel:incidents',
+        rule: { kind: 'task', projects: [], match: 'hotfix-*' },
+      },
+    })
+    await expect(
+      doors['channel-follow']?.(prompt('channel:incidents'), 'everything', undefined),
+    ).rejects.toThrow('Say a kind')
+  })
+
+  it('refuses a channel with nothing in its name to make an id from, and writes nothing', async () => {
+    const window = windowWith()
+    await read(window)
+    const before = window.appended.length
+    await expect(
+      window.threads.prompts()['channel-new']?.(prompt(), '!!!', undefined),
+    ).rejects.toThrow('A channel needs a name')
+    expect(window.appended.length).toBe(before)
   })
 })
 
