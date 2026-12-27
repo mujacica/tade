@@ -3,7 +3,9 @@ import { join } from 'node:path'
 import type { TadeEvent } from '@tade/core/events'
 import type { Given, Taken } from '@tade/journal'
 import type { Where } from '@tade/journal-index-core'
+import { backlogFrom, followingFrom, travelling } from '@tade/protocol/backlog'
 import {
+  backlogMost,
   type ConversationId,
   type Item,
   type Outcome,
@@ -178,6 +180,11 @@ export interface ServerBackendOptions {
     deliver: (event: TadeEvent) => Promise<void>
     caught: (cursor: number) => void
   }) => { close(): void }
+  /**
+   * The newest lines after a cursor that a read matches, newest first, at
+   * most `limit`: where a bounded backlog begins (`backlogFrom`).
+   */
+  newest: (opts: { after: number; where: Where; limit: number }) => Promise<readonly TadeEvent[]>
   conversations: Conversations
   acts: ServerActs
   /**
@@ -390,6 +397,7 @@ export class ServerBackend implements LinkBackend {
     after: number,
     deliver: (item: Item) => void,
     caught: (seq: number) => void,
+    cut: () => void,
   ): Following | string {
     const sees = this.opts.sees
     const reading = readingOf(
@@ -398,17 +406,40 @@ export class ServerBackend implements LinkBackend {
       sees ? (project) => sees(asker.user, project) : undefined,
     )
     if (typeof reading === 'string') return reading
-    return this.opts.follow({
-      after,
-      where: reading.where,
-      deliver: async (event) => {
-        if (!reading.keep(event)) return
-        const message = await this.opts.conversations.messageOf(event)
-        // Where its task stands as it is sent, so the device has a `was` to act with.
-        deliver(itemOf(event, message, this.opts.acts.nowOf(asker.user, event.task)))
+    const following = (from: number) =>
+      this.opts.follow({
+        after: from,
+        where: reading.where,
+        deliver: async (event) => {
+          if (!reading.keep(event)) return
+          const message = await this.opts.conversations.messageOf(event)
+          // Where its task stands as it is sent, so the device has a `was` to act with.
+          deliver(itemOf(event, message, this.opts.acts.nowOf(asker.user, event.task)))
+        },
+        caught,
+      })
+    const most = backlogMost(stream)
+    if (most === null) return following(after)
+    // A `tasks` or `usage` stream from null is the whole journal's: it begins at the newest `most`.
+    const start = backlogFrom(after, most, async (limit) =>
+      (await this.opts.newest({ after, where: reading.where, limit })).map((event) => {
+        const kept = reading.keep(event)
+        return { seq: event.seq, kept, bytes: kept ? travelling(event) : 0 }
+      }),
+    )
+    return followingFrom(
+      start,
+      (from) => {
+        if (from > after && after > 0) cut()
+        return following(from)
       },
-      caught,
-    })
+      (cause) =>
+        this.noted?.({
+          type: 'refused',
+          device: asker.device,
+          why: `the journal could not be read: ${String(cause).slice(0, 160)}`,
+        }),
+    )
   }
 
   say(

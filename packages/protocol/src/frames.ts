@@ -159,6 +159,34 @@ export function streamOf(name: string): StreamOf | null {
   return { kind: 'conversation', conversation: name.slice('conversation/'.length) }
 }
 
+/**
+ * The most lines of backlog a `tasks` or `usage` stream hands over: from a
+ * null cursor, or from one further back than this, a server sends the newest
+ * this many lines after the cursor that its reading matches, then `caught`,
+ * then live. Those two streams are the whole journal's task lines and its
+ * spend: on 26 Dec a laptop's `tasks` from null was 384 MB, which no phone
+ * reads before its socket is cut, and a client following them wants what is
+ * happening, not the history. 500 lines are about 200 kB as they travel
+ * (`BACKLOG_BYTES` holds a few long ones to a megabyte), far under what a
+ * socket may fall behind by (`FAR_BEHIND`, `serve.ts`). A
+ * stream of one task or one conversation is not bounded: its client wants all
+ * of it. What is before the bound is read another way — a task's own stream,
+ * a glance — and not paged back through here.
+ */
+export const BACKLOG_MOST = 500
+
+/**
+ * And about this many bytes of them, whichever comes first: a few long lines
+ * (a `usage` line with its models, a 16 kB one now and then) would otherwise
+ * make 500 lines megabytes. A sixteenth of `FAR_BEHIND`.
+ */
+export const BACKLOG_BYTES = 1 << 20
+
+/** The most lines of backlog a stream hands over (`BACKLOG_MOST`); null for every line after the cursor. */
+export function backlogMost(stream: StreamOf): number | null {
+  return stream.kind === 'tasks' || stream.kind === 'usage' ? BACKLOG_MOST : null
+}
+
 /** The stream a conversation is read on. */
 export function streamFor(conversation: ConversationId): string {
   return conversation.startsWith('thread:')
@@ -695,8 +723,24 @@ export type Item = z.infer<typeof Item>
 export const Outcome = z.strictObject({ did: z.boolean(), rev: z.string(), said: z.string() })
 export type Outcome = z.infer<typeof Outcome>
 
-/** Why a socket ends. */
-export const BYES = ['revoked', 'expired', 'no_session', 'malformed', 'version', 'closing'] as const
+/**
+ * Why a socket ends. `closing` is the server stopping, or failing to answer a
+ * frame: dial again and resume. `behind` is this socket having fallen so far
+ * behind reading what it was sent that the server let it go (`FAR_BEHIND`,
+ * `serve.ts`) — the server is fine, the reader or the network is slow: dial
+ * again with the same session and resume each stream by its cursor, and say
+ * nothing alarming unless it keeps happening. A client must read a `why` it
+ * does not know as `closing`, since a newer server may say one it never heard of.
+ */
+export const BYES = [
+  'revoked',
+  'expired',
+  'no_session',
+  'malformed',
+  'version',
+  'closing',
+  'behind',
+] as const
 export type Bye = (typeof BYES)[number]
 
 export const ServerFrame = z.discriminatedUnion('t', [
@@ -718,7 +762,12 @@ export const ServerFrame = z.discriminatedUnion('t', [
   z.strictObject({ t: z.literal('ev'), sub: Id, at: Cursor, item: Item }),
   /** The backlog is over; what follows is live. `at` resumes from here. */
   z.strictObject({ t: z.literal('caught'), sub: Id, at: Cursor }),
-  /** The cursor was of another epoch: forget what the stream held; it starts again from its start. */
+  /**
+   * Forget what the stream held: the cursor was of another epoch, and the
+   * stream starts again from its start — or it was further back than a
+   * `tasks` or `usage` stream's backlog reaches (`BACKLOG_MOST`), and the
+   * stream goes on from the newest lines it hands over, past a hole.
+   */
   z.strictObject({ t: z.literal('resync'), sub: Id, epoch: z.string() }),
   /** A `sub`, `say`, `interrupt`, `look`, `glance`, `peek`, `tools`, `use`, `open`, `give` or `call` that was not done, and why, in words. */
   z.strictObject({

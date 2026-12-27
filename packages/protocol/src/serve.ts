@@ -123,8 +123,10 @@ import type { ProjectStanding } from './standing.ts'
 // - **Streams by cursor**, with the epoch check: a cursor of another epoch is
 //   answered `resync` and the stream starts again from its start.
 // - **Backpressure**: a socket that is behind loses `trace` lines first; one
-//   far behind is closed, and its client resumes by cursor, so a `blocking`
-//   line is never dropped.
+//   far behind is closed with `bye('behind')` — never `closing`, which is the
+//   server stopping — and its client resumes by cursor, so a `blocking` line
+//   is never dropped. A `tasks` or `usage` stream's backlog is bounded by its
+//   backend (`backlogMost`), so a sub from null cannot be what puts it there.
 
 /** The place a read names to mean this server's own (`@tade/web`'s `HERE`). */
 const HERE_PLACE = 'here'
@@ -365,6 +367,11 @@ export interface LinkBackend {
    * Follow a stream for one user: every line after `after` (a `seq`) that
    * this user may see, then every new one, each once and in order; `caught`
    * once the backlog is over. A string is why it will not.
+   *
+   * **A `tasks` or `usage` stream's backlog is bounded** (`backlogMost`,
+   * `backlogFrom`): at most that many lines before `caught`, the newest. Where
+   * the bound passes over lines after a cursor the device gave (`after` above
+   * nought), `cut` is called before any line, and the device is told `resync`.
    */
   follow(
     asker: Asker,
@@ -372,6 +379,7 @@ export interface LinkBackend {
     after: number,
     deliver: (item: Item) => void,
     caught: (seq: number) => void,
+    cut: () => void,
   ): Following | string
   /** Say into a conversation, once per key: the journal's `seq` for it, and whether it was said before. */
   say(
@@ -653,8 +661,8 @@ const NONCES_HELD = 16
 
 /** Bytes buffered on a socket past which trace lines are dropped. */
 const BEHIND = 1 << 20
-/** Past which the socket is closed, to resume by cursor. */
-const FAR_BEHIND = 16 << 20
+/** Past which the socket is closed with `bye('behind')`, to resume by cursor. */
+export const FAR_BEHIND = 16 << 20
 
 export class LinkServer {
   readonly http: HttpServer
@@ -782,10 +790,14 @@ export class LinkServer {
     this.upgrade(req, socket, head)
   }
 
-  /** The devices with a socket open now, each once: what an embedder asks whether to let go of. */
+  /**
+   * The devices with a socket open now, each once: what an embedder asks
+   * whether to let go of. A socket the server has said `bye` to is not one,
+   * though its close may wait on a reader that has stopped reading.
+   */
   connected(): string[] {
     const out = new Set<string>()
-    for (const peer of this.peers) if (peer.device !== null) out.add(peer.device.id)
+    for (const peer of this.peers) if (peer.device !== null && !peer.over) out.add(peer.device.id)
     return [...out]
   }
 
@@ -1402,6 +1414,10 @@ class Peer {
   >()
   private expiry: ReturnType<typeof setTimeout> | null = null
   private ended = false
+  /** Whether this socket is over: said `bye` to, or closed. */
+  get over(): boolean {
+    return this.ended
+  }
   /** Trace lines this socket was too far behind to be sent. */
   dropped = 0
 
@@ -2471,7 +2487,8 @@ class Peer {
       after,
       (item) => {
         // Behind: trace goes first; far behind, the socket closes and its client resumes by cursor.
-        if (this.ws.bufferedAmount > FAR_BEHIND) return this.bye('closing')
+        // Said as `behind`, so a client tells a slow reader from a server stopping (`BYES`).
+        if (this.ws.bufferedAmount > FAR_BEHIND) return this.bye('behind')
         if (this.ws.bufferedAmount > BEHIND && item.urgency === 'trace') {
           this.dropped++
           return
@@ -2479,9 +2496,17 @@ class Peer {
         this.out({ t: 'ev', sub: id, at: { epoch, seq: item.seq }, item })
       },
       (seq) => this.out({ t: 'caught', sub: id, at: { epoch, seq } }),
+      // Its cursor was further back than the backlog a stream hands over: what
+      // the device holds has a hole, so it is told to forget it, as for an epoch.
+      () => this.out({ t: 'resync', sub: id, epoch }),
     )
     if (typeof followed === 'string') {
       this.out({ t: 'refused', id, why: followed })
+      return
+    }
+    // Ended while it was handing the backlog over — too far behind, say — so nothing will close it later.
+    if (this.ended) {
+      followed.close()
       return
     }
     this.following.set(id, followed)

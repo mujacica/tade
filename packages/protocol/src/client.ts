@@ -1776,7 +1776,10 @@ export class LinkClient {
       this.fail(new Error(said))
       return
     }
-    // expired, no_session, closing: the close that follows redials, with a new session.
+    // expired, no_session: the close that follows redials, with a new session.
+    // closing (the server stopping), behind (this socket read too slowly) and
+    // any word a newer server says: the close that follows redials, and every
+    // stream resumes by its cursor.
   }
 }
 

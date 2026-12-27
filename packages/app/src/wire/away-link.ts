@@ -2,7 +2,9 @@ import { appendFile, open, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { type EventFilter, LAPTOP_USER, type TadeEvent } from '@tade/core'
 import type { EventInput } from '@tade/core/event-input'
+import { backlogFrom, followingFrom, travelling } from '@tade/protocol/backlog'
 import {
+  backlogMost,
   type ConversationId,
   type Item,
   MAX_FRAME,
@@ -279,9 +281,46 @@ export class AwayBackend implements LinkBackend {
     after: number,
     deliver: (item: Item) => void,
     caught: (seq: number) => void,
+    cut: () => void,
   ): Following | string {
     const reading = laptopReading(stream, asker.user)
     if (typeof reading === 'string') return reading
+    const most = backlogMost(stream)
+    const refused = (cause: unknown) =>
+      this.noted?.({
+        type: 'refused',
+        device: asker.device,
+        why: `the journal could not be read: ${String(cause).slice(0, 160)}`,
+      })
+    if (most === null) return this.following(asker, reading, after, deliver, caught)
+    // A `tasks` or `usage` stream from null is every such line this machine
+    // ever wrote — 384 MB on 26 Dec — so it begins at the newest `most`.
+    const start = backlogFrom(after, most, async (limit) =>
+      (await this.deps.journal.read({ ...reading.where, since: after, limit }))
+        .reverse()
+        .map((event) => {
+          const kept = reading.keep(event)
+          return { seq: event.seq, kept, bytes: kept ? travelling(event) : 0 }
+        }),
+    )
+    return followingFrom(
+      start,
+      (from) => {
+        if (from > after && after > 0) cut()
+        return this.following(asker, reading, from, deliver, caught)
+      },
+      refused,
+    )
+  }
+
+  /** `follow` from a cursor already settled: every line after it, then live. */
+  private following(
+    asker: Asker,
+    reading: { where: EventFilter; keep: (event: TadeEvent) => boolean },
+    after: number,
+    deliver: (item: Item) => void,
+    caught: (seq: number) => void,
+  ): Following {
     // A reply's words are read from its file, so each line waits on the one
     // before it: in order, and `caught` only once the backlog was handed over.
     let tail: Promise<unknown> = Promise.resolve()

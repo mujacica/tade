@@ -31,6 +31,11 @@ serverConformance('scripted', async () => {
     happen: async () => {
       server.backend.happen()
     },
+    happenMany: async (count, bytes) => {
+      for (let i = 0; i < count; i++)
+        server.backend.happen('demo/two', 'notable', 'x'.repeat(bytes))
+    },
+    connected: () => server.link.connected(),
     parkable: async () => {
       const task = 'demo/one'
       return { task, was: `r${server.backend.tasks.get(task)!.rev}` }

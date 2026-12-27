@@ -1,11 +1,19 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { startOf, travelling } from './backlog.ts'
 import {
   DOCUMENT_READ_PIECE,
   type DocumentPieceSaid,
   type DocumentSaid,
   type DocumentsSaid,
 } from './documents.ts'
-import { type ConversationId, type Item, type Outcome, type StreamOf, TURN_TYPE } from './frames.ts'
+import {
+  backlogMost,
+  type ConversationId,
+  type Item,
+  type Outcome,
+  type StreamOf,
+  TURN_TYPE,
+} from './frames.ts'
 import type { Glance } from './glance.ts'
 import type { LentTool, LentUse, LentUsed } from './lent.ts'
 import type { MachineSaid } from './machines.ts'
@@ -193,10 +201,16 @@ export class ScriptedBackend implements LinkBackend {
   }
 
   /** Something happening on the server: a line on a task, as an agent's work would write. */
-  happen(task = 'demo/two', urgency: Item['urgency'] = 'notable'): Item {
+  happen(task = 'demo/two', urgency: Item['urgency'] = 'notable', words = ''): Item {
     const one = this.tasks.get(task)
     if (one) one.rev++
-    return this.write({ type: 'task_named', task, urgency, detail: { rev: `r${one?.rev ?? 0}` } })
+    const rev = `r${one?.rev ?? 0}`
+    return this.write({
+      type: 'task_named',
+      task,
+      urgency,
+      detail: words === '' ? { rev } : { rev, words },
+    })
   }
 
   /** The history was lost — a restore: a new epoch, and every cursor into the old one is stale. */
@@ -253,9 +267,28 @@ export class ScriptedBackend implements LinkBackend {
     after: number,
     deliver: (item: Item) => void,
     caught: (seq: number) => void,
+    cut: () => void,
   ): Following | string {
     if (stream.kind === 'nodes') return 'the scripted server has no nodes'
-    const follower: Follower = { asker, stream, cursor: after, deliver, live: false }
+    // A `tasks` or `usage` stream hands over at most its newest `most` lines before `caught`.
+    const most = backlogMost(stream)
+    const from =
+      most === null
+        ? after
+        : startOf(
+            after,
+            most,
+            this.lines
+              .filter((item) => item.seq > after)
+              .reverse()
+              .map((item) => {
+                const kept = matches(stream, asker, item)
+                return { seq: item.seq, kept, bytes: kept ? travelling(item) : 0 }
+              }),
+            false,
+          )
+    if (from > after && after > 0) cut()
+    const follower: Follower = { asker, stream, cursor: from, deliver, live: false }
     for (const item of this.lines) {
       if (item.seq <= follower.cursor || !matches(stream, asker, item)) continue
       follower.cursor = item.seq

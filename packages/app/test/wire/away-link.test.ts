@@ -96,6 +96,20 @@ serverConformance('a laptop’s Away', async () => {
         detail: { name: 'the migration' },
       })
     },
+    happenMany: async (count, bytes) => {
+      await Promise.all(
+        Array.from({ length: count }, () =>
+          one.client.log.append({
+            type: 'task_named',
+            task: one.task,
+            detail: { name: 'the migration', ...(bytes > 0 ? { words: 'x'.repeat(bytes) } : {}) },
+          }),
+        ),
+      )
+    },
+    // The sockets `tade/1` holds open at this machine's Away, as the panel draws them live.
+    connected: () =>
+      (one.away as unknown as { link: { connected(): string[] } | null }).link?.connected() ?? [],
     parkable: async () => {
       await one.refresh()
       return { task: one.task, was: revOf(one, one.task) }

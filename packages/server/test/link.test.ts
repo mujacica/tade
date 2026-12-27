@@ -215,6 +215,20 @@ serverConformance('Tade Server', async () => {
         task: 'pay/fix-refund',
       })
     },
+    happenMany: async (count, bytes) => {
+      await Promise.all(
+        Array.from({ length: count }, () =>
+          server.append({
+            type: 'task_named',
+            actor: 'agent:pay/fix-refund',
+            for: 'u_1',
+            task: 'pay/fix-refund',
+            ...(bytes > 0 ? { detail: { words: 'x'.repeat(bytes) } } : {}),
+          }),
+        ),
+      )
+    },
+    connected: () => server.linked?.connected() ?? [],
     parkable: async () => ({
       task: 'pay/fix-refund',
       was: (await serverTaskRev(home, 'pay/fix-refund'))!,

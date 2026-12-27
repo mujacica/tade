@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { request } from 'node:http'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { WebSocket as Ws } from 'ws'
 import {
   LinkClient,
   type LinkState,
@@ -11,6 +12,8 @@ import {
 import { DocumentPieceSaid, DocumentsSaid } from './documents.ts'
 import {
   ACT_PATH,
+  BACKLOG_BYTES,
+  BACKLOG_MOST,
   BYE_CODE,
   type Capability,
   type ClientFrame,
@@ -66,6 +69,14 @@ export interface ServerUnderTest {
   approve(code: string): Promise<void>
   /** Something happening on a task, as an agent's work would write: a line on the `tasks` stream. */
   happen(): Promise<void>
+  /**
+   * `count` lines on the `tasks` stream at once, each carrying about `bytes`
+   * of words in its detail (none for nought): a long journal, and a stream
+   * that sends faster than a slow reader takes it.
+   */
+  happenMany(count: number, bytes: number): Promise<void>
+  /** The devices with a socket open now, as the server counts them: none it has said `bye` to. */
+  connected(): string[]
   /** A task that may be parked now, and the revision it is at. */
   parkable(): Promise<{ task: string; was: string }>
   /** Revoke a device as the person would. */
@@ -192,6 +203,102 @@ export const VITALS_SAID = {
 interface Held {
   id: string
   privateKey: string
+}
+
+/** A line of about this many bytes: a long one, well inside a frame. */
+const LONG_LINE = 48_000
+
+/** Unread bytes past which a server that has not let a slow reader go fails: four times `FAR_BEHIND`. */
+const BEHIND_MOST = 64 << 20
+
+/**
+ * A socket that can stop reading, as a phone on a slow network does: `ws`'s
+ * own, whose `pause` stops taking bytes off the wire, so what the server sends
+ * waits in its buffer. Frames are parsed as they are read, and kept only up to
+ * the one waited for.
+ */
+class SlowReader {
+  private readonly socket: Ws
+  private readonly heard: ServerFrame[] = []
+  private closed: { code: number } | null = null
+  private wake: (() => void) | null = null
+  /** Settles once the socket is open, or with why not: listened for at once, since it may open before anybody waits. */
+  private readonly open: Promise<Error | null>
+
+  constructor(url: string) {
+    const ws = new URL(LINK_PATH, url)
+    ws.protocol = ws.protocol === 'https:' ? 'wss:' : 'ws:'
+    this.socket = new Ws(ws)
+    this.open = new Promise<Error | null>((resolve) => {
+      this.socket.once('open', () => resolve(null))
+      this.socket.once('error', (cause) =>
+        resolve(new Error(`the socket would not open: ${cause}`)),
+      )
+    })
+    this.socket.on('message', (data, binary) => {
+      if (binary) return
+      const frame = ServerFrame.parse(JSON.parse(String(data)))
+      // A stream's lines are not kept: a megabyte each, and nothing waits on them.
+      if (frame.t !== 'ev') this.heard.push(frame)
+      this.wake?.()
+    })
+    this.socket.on('close', (code) => {
+      this.closed = { code }
+      this.wake?.()
+    })
+    this.socket.on('error', () => {})
+  }
+
+  async welcomed(token: string): Promise<void> {
+    const failed = await this.open
+    if (failed) throw failed
+    this.send({ t: 'hello', v: PROTOCOL, session: token, caps: { streams: true }, why: {} })
+    await this.until((frame) => frame.t === 'welcome', 'a welcome')
+  }
+
+  send(frame: ClientFrame): void {
+    this.socket.send(JSON.stringify(frame))
+  }
+
+  pause(): void {
+    this.socket.pause()
+  }
+
+  resume(): void {
+    this.socket.resume()
+  }
+
+  /** The first frame heard that passes, waited for; a slow read of many megabytes gets longer. */
+  async until(pass: (frame: ServerFrame) => boolean, label: string): Promise<ServerFrame> {
+    const until = Date.now() + TIMEOUT * 4
+    for (;;) {
+      const found = this.heard.find(pass)
+      if (found) return found
+      if (this.closed) throw new Error(`the socket closed (${this.closed.code}) before ${label}`)
+      if (Date.now() > until) throw new Error(`no ${label} within ${TIMEOUT * 4} ms`)
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, 50)
+        this.wake = () => {
+          clearTimeout(timer)
+          resolve()
+        }
+      })
+    }
+  }
+
+  async ended(): Promise<{ code: number }> {
+    const until = Date.now() + TIMEOUT
+    while (!this.closed) {
+      if (Date.now() > until) throw new Error(`the socket did not close within ${TIMEOUT} ms`)
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    }
+    return this.closed
+  }
+
+  close(): void {
+    this.socket.resume()
+    this.socket.terminate()
+  }
 }
 
 /** One socket, raw: frames in, frames out, and a wait for the one wanted. */
@@ -673,6 +780,75 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(live.at.seq).toBeGreaterThan(caught.seq)
       expect(live.at.epoch).toBe(caught.epoch)
       expect(live.item.task).not.toBeNull()
+    })
+
+    it('hands over at most the newest lines of a long journal’s tasks from null, and stays open', async () => {
+      await server.happenMany(BACKLOG_MOST + 40, 0)
+      const device = await linkDevice(server)
+      const { raw } = await socket(await sessionOf(server, device))
+      raw.send({ t: 'sub', id: 's1', stream: 'tasks', from: null })
+      const { items, caught } = await backlog(raw, 's1')
+      expect(items.length).toBeGreaterThan(0)
+      expect(items.length).toBeLessThanOrEqual(BACKLOG_MOST)
+      // The newest, in order, and nothing older than the bound let through.
+      expect(items.at(-1)?.seq).toBe(caught.seq)
+      expect(items.map((one) => one.seq)).toEqual(
+        [...items.map((one) => one.seq)].sort((a, b) => a - b),
+      )
+      expect(raw.frames.some((one) => one.t === 'resync')).toBe(false)
+      // And about a megabyte of long lines, however few of them that is.
+      await server.happenMany(40, LONG_LINE)
+      raw.send({ t: 'sub', id: 's2', stream: 'tasks', from: null })
+      const long = await backlog(raw, 's2')
+      expect(long.items.length).toBeLessThan(40)
+      const sent = long.items.reduce((sum, one) => sum + JSON.stringify(one).length, 0)
+      expect(sent).toBeLessThanOrEqual(BACKLOG_BYTES + 2 * LONG_LINE)
+      // Still open, and live.
+      await server.happen()
+      const live = await raw.next('ev', (frame) => frame.sub === 's2')
+      expect(live.at.seq).toBeGreaterThan(long.caught.seq)
+      expect(raw.closed).toBeNull()
+    })
+
+    it('answers a cursor further back than a tasks backlog reaches with resync, then the newest lines', async () => {
+      await server.happen()
+      const device = await linkDevice(server)
+      const { raw } = await socket(await sessionOf(server, device))
+      raw.send({ t: 'sub', id: 's1', stream: 'tasks', from: null })
+      const { caught } = await backlog(raw, 's1')
+      raw.send({ t: 'unsub', id: 's1' })
+      await server.happenMany(BACKLOG_MOST + 40, 0)
+      raw.send({ t: 'sub', id: 's2', stream: 'tasks', from: caught })
+      const resync = await raw.next('resync', (frame) => frame.sub === 's2')
+      expect(resync.epoch).toBe(caught.epoch)
+      const { items } = await backlog(raw, 's2')
+      expect(items.length).toBeGreaterThan(0)
+      expect(items.length).toBeLessThanOrEqual(BACKLOG_MOST)
+      expect(items.every((one) => one.seq > caught.seq)).toBe(true)
+    })
+
+    it('lets a reader that falls far behind go with bye behind, never closing', async () => {
+      const device = await linkDevice(server)
+      const slow = new SlowReader(server.url)
+      try {
+        await slow.welcomed(await sessionOf(server, device))
+        slow.send({ t: 'sub', id: 's1', stream: 'tasks', from: null })
+        await slow.until((frame) => frame.t === 'caught', 'the backlog')
+        // It stops reading; the stream goes on, a megabyte at a time, until the server lets it go.
+        slow.pause()
+        let written = 0
+        while (server.connected().includes(device.id)) {
+          if (written > BEHIND_MOST) throw new Error(`still open after ${written} bytes unread`)
+          await server.happenMany(20, LONG_LINE)
+          written += 20 * LONG_LINE
+        }
+        slow.resume()
+        const bye = await slow.until((frame) => frame.t === 'bye', 'a bye')
+        expect(bye).toEqual({ t: 'bye', why: 'behind' })
+        expect((await slow.ended()).code).toBe(BYE_CODE)
+      } finally {
+        slow.close()
+      }
     })
 
     it('resumes a stream from a cursor: exactly what was missed', async () => {
