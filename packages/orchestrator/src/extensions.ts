@@ -446,6 +446,22 @@ export function extensionWorkbench(
       await tade.steerAgent(task, words)
       return true
     },
+    wrote: () => tade.workers.wrote(),
+    async letThrough(task, said) {
+      await tade.log.append({
+        type: 'commit_let_through',
+        task,
+        detail: {
+          project: said.project,
+          sha: said.sha,
+          paths: [...said.paths],
+          sentence: said.sentence,
+          run: said.run,
+          breaking: said.breaking.map((one) => ({ path: one.path, tasks: [...one.tasks] })),
+          told: [...said.told],
+        },
+      })
+    },
     async ask(question) {
       // One item for one thing: asked again under the same id is not asked twice.
       const asked = await tade.log.read({ types: ['question_asked'] })

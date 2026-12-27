@@ -1649,6 +1649,8 @@ function asExtension(tade: ExtensionWorkbench, name: string): ExtensionWorkbench
     ...(tade.ciSettled ? { ciSettled: tade.ciSettled.bind(tade) } : {}),
     ...(tade.inBox ? { inBox: tade.inBox.bind(tade) } : {}),
     ...(tade.tell ? { tell: tade.tell.bind(tade) } : {}),
+    ...(tade.wrote ? { wrote: tade.wrote.bind(tade) } : {}),
+    ...(tade.letThrough ? { letThrough: tade.letThrough.bind(tade) } : {}),
     ...(tade.ask ? { ask: tade.ask.bind(tade) } : {}),
     // Whose gate it is is Tade's to say, never the extension's.
     ...(tade.gate

@@ -471,6 +471,32 @@ export interface ExtensionWorkbench {
    */
   tell?(task: string, words: string): Promise<boolean>
   /**
+   * The files each agent's harness said it wrote while this window watched, by
+   * task, as whole paths or paths from where it works: what names whose an
+   * uncommitted file in a shared checkout is, since git cannot. Evidence only —
+   * a file nobody is listed against is nobody Tade can say, never nobody's. A
+   * window with no agents may leave it out.
+   */
+  wrote?(): ReadonlyMap<string, readonly { path: string; at: number }[]>
+  /**
+   * Write down that Tade made an agent's commit past a shared checkout's red
+   * commit hook, because the hook passed on exactly that commit's tree
+   * (`commit_let_through`): the commit, the paths, the sentence it carries, and
+   * whose files the checkout is red over. A window with no journal may leave it out.
+   */
+  letThrough?(
+    task: string,
+    said: {
+      project: string
+      sha: string
+      paths: readonly string[]
+      sentence: string
+      run: string
+      breaking: readonly { path: string; tasks: readonly string[] }[]
+      told: readonly string[]
+    },
+  ): Promise<void>
+  /**
    * Put a question in the person's Inbox (`question_asked`, `by: tade`): an
    * id that stays the same for the same thing, so asking twice is one item.
    * Their answer goes to the orchestrator, never back to the extension, so

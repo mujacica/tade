@@ -595,6 +595,169 @@ describe('the related run', () => {
   })
 })
 
+describe('the own-diff check', () => {
+  // A hook that fails while somebody else's half-written file is in the tree,
+  // and names it, the way a type checker names the file it failed in.
+  const HOOK = 'if [ -e broken.ts ]; then echo "broken.ts(1,1): error TS1: nope" >&2; exit 1; fi\n'
+
+  function shared() {
+    const repo = mkrepo()
+    repo.commit('the gate', {
+      '.githooks/pre-commit': HOOK,
+      'package.json': JSON.stringify({ scripts: { 'test:related': 'true' } }),
+      'pnpm-lock.yaml': '',
+    })
+    const home = tmp('tade-checks-home-')
+    writeFileSync(join(home, 'config.yaml'), `projects:\n  demo:\n    root: ${repo.root}\n`)
+    return { repo, home }
+  }
+
+  /** A window that says who wrote what, and keeps what it is told and asked to write down. */
+  function window(root: string, wrote: Record<string, string[]>) {
+    const told: { task: string; words: string }[] = []
+    const through: {
+      task: string
+      said: { sha: string; sentence: string; told: readonly string[] }
+    }[] = []
+    const tade = {
+      wrote: () =>
+        new Map(
+          Object.entries(wrote).map(([task, paths]) => [
+            task,
+            paths.map((path, i) => ({ path: join(root, path), at: 1_000 + i })),
+          ]),
+        ),
+      tell: async (task: string, words: string) => {
+        told.push({ task, words })
+        return true
+      },
+      letThrough: async (
+        task: string,
+        said: { sha: string; sentence: string; told: readonly string[] },
+      ) => {
+        through.push({ task, said })
+      },
+    }
+    return { tade: tade as unknown as ExtensionWorkbench, told, through }
+  }
+
+  const caller = (root: string) => ({
+    kind: 'agent' as const,
+    task: 'demo/one',
+    project: 'demo',
+    cwd: root,
+  })
+
+  it('commits exactly its own paths past a hook another agent’s file turns red, and names whose', async () => {
+    const { repo, home } = shared()
+    writeFileSync(join(repo.root, 'mine.ts'), 'mine\n')
+    writeFileSync(join(repo.root, 'broken.ts'), 'half written')
+    writeFileSync(join(repo.root, 'staged.ts'), 'theirs, staged\n')
+    repo.git('add', 'staged.ts')
+    const before = repo.head()
+    const host = await load({ root: repo.root, home })
+    const w = window(repo.root, { 'demo/one': ['mine.ts'], 'demo/two': ['broken.ts', 'staged.ts'] })
+
+    const answer = await host.call(
+      'checks_run',
+      { related: true, paths: ['mine.ts'], commit: 'Add mine\n\nWhy it is.' },
+      { caller: caller(repo.root), tade: w.tade },
+    )
+    expect(answer.text).toContain('Committed ')
+    expect(answer.text).toContain('broken.ts (demo/two, named in its output)')
+    const head = repo.head()
+    expect(head).not.toBe(before)
+    expect(repo.git('rev-parse', 'HEAD^')).toBe(`${before}\n`)
+    // Exactly its own path, nobody else's, staged or not.
+    expect(repo.git('show', '--name-only', '--format=', 'HEAD')).toBe('mine.ts\n')
+    const message = repo.git('log', '-1', '--format=%B')
+    expect(message).toMatch(/^Add mine\n\nWhy it is\.\n\nTade-Checked: pre-commit passed on /)
+    expect(message.trimEnd().split('\n').at(-1)).toBe('Tade-Task: demo/one')
+    // Everybody else's work is where it was.
+    expect(repo.git('status', '--porcelain')).toBe('A  staged.ts\n?? broken.ts\n')
+    // Told, and written down with the same sentence the commit carries.
+    expect(w.told.map((one) => one.task)).toEqual(['demo/two'])
+    expect(w.told[0]?.words).toContain('broken.ts')
+    expect(w.through).toHaveLength(1)
+    expect(w.through[0]?.said.sha).toBe(head.trim())
+    expect(message).toContain(`Tade-Checked: ${w.through[0]?.said.sentence}`)
+    // And the red run in the checkout stays recorded red.
+    const log = await host.call(
+      'checks_log',
+      { check: 'pre-commit' },
+      { caller: caller(repo.root) },
+    )
+    expect(log.text).toContain('error TS1')
+  })
+
+  it('commits nothing where the checkout’s hook is green too', async () => {
+    const { repo, home } = shared()
+    writeFileSync(join(repo.root, 'mine.ts'), 'mine\n')
+    const before = repo.head()
+    const host = await load({ root: repo.root, home })
+    const w = window(repo.root, {})
+    const answer = await host.call(
+      'checks_run',
+      { related: true, paths: ['mine.ts'], commit: 'Add mine' },
+      { caller: caller(repo.root), tade: w.tade },
+    )
+    expect(answer.text).toContain('passes in the checkout too')
+    expect(repo.head()).toBe(before)
+    expect(w.through).toEqual([])
+  })
+
+  it('refuses where its own tree is red: the red is its own', async () => {
+    const { repo, home } = shared()
+    writeFileSync(join(repo.root, 'broken.ts'), 'mine and broken')
+    const before = repo.head()
+    const host = await load({ root: repo.root, home })
+    const w = window(repo.root, { 'demo/one': ['broken.ts'] })
+    const answer = await host.call(
+      'checks_run',
+      { related: true, paths: ['broken.ts'], commit: 'Add broken' },
+      { caller: caller(repo.root), tade: w.tade },
+    )
+    expect(answer.text).toContain('the red is your change')
+    expect(repo.head()).toBe(before)
+    expect(w.through).toEqual([])
+    expect(w.told).toEqual([])
+  })
+
+  it('refuses a path another agent wrote, before running anything', async () => {
+    const { repo, home } = shared()
+    writeFileSync(join(repo.root, 'mine.ts'), 'mine\n')
+    writeFileSync(join(repo.root, 'theirs.ts'), 'theirs\n')
+    const before = repo.head()
+    const host = await load({ root: repo.root, home })
+    const w = window(repo.root, { 'demo/one': ['mine.ts'], 'demo/two': ['theirs.ts'] })
+    await expect(
+      host.call(
+        'checks_run',
+        { related: true, paths: ['mine.ts', 'theirs.ts'], commit: 'Both' },
+        { caller: caller(repo.root), tade: w.tade },
+      ),
+    ).rejects.toThrow(/theirs\.ts was written by demo\/two, not you/)
+    expect(repo.head()).toBe(before)
+  })
+
+  it('refuses commit without named paths, or by anybody but an agent', async () => {
+    const { repo, home } = shared()
+    const host = await load({ root: repo.root, home })
+    await expect(
+      host.call('checks_run', { related: true, commit: 'x' }, { caller: caller(repo.root) }),
+    ).rejects.toThrow(/pass related: true and paths/)
+    writeFileSync(join(repo.root, 'broken.ts'), 'half written')
+    writeFileSync(join(repo.root, 'mine.ts'), 'mine\n')
+    await expect(
+      host.call(
+        'checks_run',
+        { related: true, paths: ['mine.ts'], commit: 'x' },
+        { caller: { kind: 'orchestrator' as const } },
+      ),
+    ).rejects.toThrow(/commit is an agent's/)
+  })
+})
+
 describe('overruling the rule', () => {
   it('is an act with a reason, and says what it covers', async () => {
     const where = project()
