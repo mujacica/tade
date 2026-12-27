@@ -138,6 +138,7 @@ const ALLOWED: Record<string, number> = {
   // A queue (warm, and seeded): each step waits for the one before and carries on whatever it
   // threw, because that error is handed to the step's own caller, who awaits it.
   'packages/node/src/checkout.ts': 2,
+  'packages/workbench/src/thread-words.ts': 1,
   'packages/node/src/pieces.ts': 1,
   // A warning that could not be written about a build that could not be made:
   // the journal is where it would be said, so there is nowhere left to say it.
