@@ -221,7 +221,9 @@ function staged(world: World, device: Device, visit: Visit, reading: ReturnType<
     }
   }
 
-  const matches = (query: string) => {
+  // A comma is an or, as a browser reads it: `SPLIT` is two queries, either of which holds.
+  const matches = (query: string) => query.split(',').some(matchesOne)
+  const matchesOne = (query: string) => {
     const wide = /\(min-width:\s*(\d+)px\)/.exec(query)
     const narrow = /\(max-width:\s*(\d+)px\)/.exec(query)
     const tall = /\(min-height:\s*(\d+)px\)/.exec(query)
@@ -234,6 +236,11 @@ function staged(world: World, device: Device, visit: Visit, reading: ReturnType<
     if (low !== null && visit.height > Number(low[1])) return false
     if (pointer !== null && pointer[1] !== visit.pointer) return false
     if (scheme !== null && scheme[1] !== theme) return false
+    // One continuous rectangle, never a spanned device, as `still-css.ts`'s `mediaAt` answers it.
+    const segments = /\((?:horizontal|vertical)-viewport-segments:\s*(\d+)\)/.exec(query)
+    const spanning = /\(spanning:\s*([\w-]+)\)/.exec(query)
+    if (segments !== null && segments[1] !== '1') return false
+    if (spanning !== null && spanning[1] !== 'none') return false
     return true
   }
 

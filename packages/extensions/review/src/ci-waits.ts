@@ -31,6 +31,7 @@ export const ciWaits: ExtensionWatch = {
   // forge nothing, it uses the credential the extension already has, and it
   // tells nobody anything but the agent that asked to be told.
   standing: true,
+  needsRemote: true,
   offers: 'ask',
   doorbell: RINGS.checks,
   // A wait written is when there is something to look at.

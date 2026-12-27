@@ -538,6 +538,8 @@ describe('watching', () => {
         offers: 'agent',
         // And nobody said it stands, so nothing turns it on but a person.
         standing: false,
+        // Nor that a standing watch would need a project remote.
+        needsRemote: false,
         // Nor that it reaches off this machine, so an outage never holds it.
         network: false,
         // A watch that starts an agent per finding leaves `most` alone: the right

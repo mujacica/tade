@@ -85,9 +85,9 @@ describe('a schedule that says where it posts', () => {
       schedule({ posts: { place: 'channel:releases', thread: 'new' } }),
       'you',
     )
-    // Threads are ordered by their last line's `ts`, the wall clock at append:
-    // two fires in one millisecond tie and fall back to key order, oldest
-    // first. Each fire is stamped at its own due time, as the runner does.
+    // Threads are ordered by their last line's `ts`, the wall clock at append,
+    // and two fires in one millisecond by their line's seq, newest first.
+    // Each fire is stamped at its own due time, as the runner does.
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(FRIDAY)
     await client.fireSchedule('release-notes', { run: true, due: FRIDAY, missed: 0 }, FRIDAY)

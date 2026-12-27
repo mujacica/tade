@@ -301,9 +301,14 @@ function gateAndVoiceRows(config: Config): Setting[] {
  * What only the person's own words reach and had no row: their accounts, the
  * MCP servers, each extension's switch. `extensions` are the names the window
  * knows of — the loaded ones and the folder's — beside any the config names.
+ * A brokered server's `extensions.mcp-<name>` settings hold its credentials,
+ * not a second switch: `mcp.servers.<name>.enabled` is the only one.
  */
 export function openedGroup(config: Config, extensions: readonly string[] = []): SettingGroup {
-  const names = [...new Set([...extensions, ...Object.keys(config.extensions)])].sort()
+  const brokered = new Set(Object.keys(config.mcp.servers).map((name) => `mcp-${name}`))
+  const names = [...new Set([...extensions, ...Object.keys(config.extensions)])]
+    .filter((name) => !brokered.has(name))
+    .sort()
   return {
     id: 'opened',
     title: 'What only your words change',

@@ -41,10 +41,15 @@ export function itemAt(tops, y) {
   return Math.max(0, low)
 }
 
-/** The first and last item to have on the page, `null` where there is none. */
+/**
+ * The first and last item to have on the page, `null` where there is none.
+ * From the very top it is the first item, never the last of those that have no
+ * height yet: they all start at 0.
+ */
 export function rangeOf(tops, top, room, over = OVER) {
   if (tops.length < 2) return null
-  return { first: itemAt(tops, Math.max(0, top - over)), last: itemAt(tops, top + room + over) }
+  const from = top - over
+  return { first: from <= 0 ? 0 : itemAt(tops, from), last: itemAt(tops, top + room + over) }
 }
 
 /** Where the line that was at the top is now, so it can be put back; past ones that went. */
