@@ -951,6 +951,7 @@ declare module '*/assets/next/folds.js' {
     key: string
     name: string
     why: string | null
+    pays: 'plan' | 'per-token'
     remembered: boolean
     at: number | null
     windows: { label: string; used: number; resetsAt: number | null }[]
@@ -1241,6 +1242,7 @@ declare module '*/assets/next/sizes.js' {
 }
 
 declare module '*/assets/next/foot.js' {
+  import type { Limit } from '*/assets/next/folds.js'
   import type { Store } from '*/assets/store.js'
   export function extensionsSaid(
     foot: unknown,
@@ -1261,19 +1263,18 @@ declare module '*/assets/next/foot.js' {
     fresh: { at: string } | null,
     clock: (at: string) => string,
   ): string
-  export function meteredOf(
-    limits: readonly unknown[],
-    now: number,
-    most?: number,
-  ): {
+  export interface AccountSaid {
     key: string
     name: string
-    label: string
-    used: number
-    said: string
-    tone: string
-    resets: string
-  }[]
+    known: boolean
+    why: string
+    parts: { label: string; used: number | null; said: string; tone: string; resets: string }[]
+  }
+  export function accountsSaid(limits: readonly Limit[], now: number): AccountSaid[]
+  export function footFits(
+    accounts: readonly AccountSaid[],
+    room: number,
+  ): { shown: (AccountSaid & { times: boolean })[]; more: number }
   export function todayOf(
     store: Store,
   ): { spend: Record<string, number | boolean>; floor: boolean } | null
@@ -1664,6 +1665,25 @@ declare module '*/assets/next/settings-groups.js' {
   export function changedSaid(tab: { n?: number }): string
   export function chipAt(chip: { at: string; on: boolean }): string
   export function chipSaid(chip: { words: string; n?: number }): string
+}
+
+declare module '*/assets/next/talk-usage.js' {
+  import type { AccountSaid } from '*/assets/next/foot.js'
+  import type { Store } from '*/assets/store.js'
+  export function usageOpen(beside: boolean): boolean
+  export function keepUsage(open: boolean): void
+  export function sinceSaid(at: string | null | undefined, now: number): string
+  export function usageView(
+    store: Store,
+    now: number,
+  ): {
+    accounts: (AccountSaid & { note: string })[]
+    models: { key: string; name: string; tokens: number; said: string; share: number }[]
+    period: string
+    none: string
+    folded: string
+  }
+  export function usagePanel(): { node: any; update(store: Store, now: number): void }
 }
 
 declare module '*/assets/next/talk.js' {

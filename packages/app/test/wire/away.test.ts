@@ -94,7 +94,7 @@ function heldState(over: { tasks?: number } = {}) {
     },
     spendToday: () => {
       reads.push('spendToday')
-      return { byTask: {} }
+      return { byTask: {}, byModel: {} }
     },
     apiKeySpend: () => {
       reads.push('apiKeySpend')

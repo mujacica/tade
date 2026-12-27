@@ -575,8 +575,8 @@ body.on-inbox .grip-side {
 }
 
 /* The foot bar: one line of figures, as the window's, and no buttons. What does
-   not fit is given up from the middle — a meter's reset first, then its name,
-   then a meter — never wrapped onto a second line (`foot.js`). */
+   not fit is given up, never wrapped onto a second line: of the accounts, by
+   `foot.js`'s `footFits`, which says how many had no room. */
 .footbar {
   display: flex;
   align-items: center;
@@ -597,45 +597,40 @@ body.on-inbox .grip-side {
   min-width: 0;
   overflow: hidden;
 }
-.meter {
+.meter,
+.meter > span:last-child {
   display: inline-flex;
-  align-items: center;
-  gap: var(--s1);
+  gap: var(--s3);
   flex: none;
 }
 .m-name {
-  color: var(--dim);
+  color: var(--ink);
   max-width: 200px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.m-track {
-  width: 64px;
-  height: 5px;
-  border-radius: 3px;
-  background: var(--line2);
-  overflow: hidden;
-}
-.m-track i {
-  display: block;
-  height: 100%;
-  background: var(--st-done);
-}
-.meter.is-need .m-track i {
-  background: var(--st-need);
-}
-.meter.is-fail .m-track i {
-  background: var(--st-fail);
+.m-part {
+  white-space: pre;
 }
 .m-used {
   color: var(--ink);
   font-weight: 500;
 }
-.meter.is-fail .m-used {
+.is-quiet .m-used {
+  color: var(--dim);
+}
+.is-need .m-used {
+  color: var(--st-need);
+}
+.is-fail .m-used {
   color: var(--st-fail);
 }
-.m-reset {
-  color: var(--faint);
+.fb-more {
+  flex: none;
+  text-decoration: underline;
+}
+.fb-more:hover {
+  color: var(--ink);
 }
 .fb-grow {
   flex: 1;
@@ -686,21 +681,10 @@ body.on-inbox .grip-side {
   border-radius: 50%;
   background: var(--st-need);
 }
-/* Given up in the window's order (`view/foot.ts`'s `shed`): when each window
-   comes back first, then what the extensions keep here, then the second
-   meter, the billed figure and the machine's own. */
-@container (max-width: 1700px) {
-  .m-reset {
-    display: none;
-  }
-}
+/* Given up as the line narrows: what the extensions keep here, then the billed
+   figure and the machine's own. */
 @container (max-width: 1240px) {
   .fb-ext {
-    display: none;
-  }
-}
-@container (max-width: 1100px) {
-  .meter + .meter {
     display: none;
   }
 }
@@ -709,11 +693,6 @@ body.on-inbox .grip-side {
   .fb-money:has(> .fb-list[hidden]),
   .fb-billed,
   .fb-machine {
-    display: none;
-  }
-}
-@container (max-width: 680px) {
-  .m-name {
     display: none;
   }
 }

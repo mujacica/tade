@@ -294,6 +294,8 @@ describe('the real folder', () => {
       // Only loaded when Start needs the person's size choice.
       'next/start-size.js',
       'next/talk-find.js',
+      // Every account's limits beside the conversation, read after the first paint.
+      'next/talk-usage.js',
       'next/timeline-screen.js',
       'next/tree-checks.js',
       'next/tree-edit.js',
@@ -335,6 +337,7 @@ describe('the real folder', () => {
         'next/settings.css',
         // What Share made, linked by `shares.js` on its press.
         'next/shares.css',
+        'next/talk-usage.css',
       ],
     )
     let wire = 0
@@ -439,7 +442,11 @@ describe('the real folder', () => {
     // were trimmed to keep the first visit under the unchanged bound: 138,197
     // bytes measured. browser-desk.ts's separate 256 KiB file budget is unmoved.
     // The disk figure, with a connection word only where it is not live: 138,212 bytes measured.
-    expect(wire).toBeLessThan(135 * 1024)
+    // 136 KiB with every account in the foot and how many had no room (`foot.js`,
+    // `frame.js`, 2026-12-27, asked for by the person): about 0.9 KiB over a bound
+    // that had 51 bytes left. The drawing beside Tade's words is not in it
+    // (`talk-usage.js`): 139,134 bytes measured.
+    expect(wire).toBeLessThan(136 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a
     // queue (`queue-graph.js`, 4.7 KB) did the same day, 51 KB until
@@ -524,7 +531,10 @@ describe('the real folder', () => {
     // on Share's press; the first visit takes none of it. Its comments are not
     // on the wire (`lean`) and brotli already folds its sheet's repeated rules,
     // so trimming saved 2 bytes of the 58 it was over: 117,818 bytes measured.
-    expect(after).toBeLessThan(116 * 1024)
+    // 119 KiB with every account's limits and each model's tokens beside Tade's
+    // words (`talk-usage.js`, `.css`, 2026-12-27, asked for by the person), about
+    // 3.1 KiB read once the page is up: 121,609 bytes measured.
+    expect(after).toBeLessThan(119 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     expect(type).toBeLessThan(84 * 1024)
   })
@@ -661,6 +671,8 @@ describe('the real folder', () => {
     // `pair.html`'s and `share.html`'s opening comments cut to a line each, as
     // `index.html`'s was, 420,692 bytes measured on 2026-12-27.
     // The same foot change, reusing the live word's bytes: 420,735 bytes measured.
-    expect(wire).toBeLessThan(411 * 1024)
+    // 416 KiB with the accounts in the foot and beside Tade's words (above):
+    // 425,301 bytes measured.
+    expect(wire).toBeLessThan(416 * 1024)
   })
 })
