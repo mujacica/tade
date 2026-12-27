@@ -97,7 +97,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
   let stopSeat = null
   const runsNow = (task) => {
     // Nothing to hide and no agent open: `agent-head.js` is not read for it.
-    if (task === null && runs === null) return
+    if (task === null && runs === null && row?.kind !== 'task') return
     const made = agentHead(() => {
       if (view !== null) pane.update(view)
     })
@@ -107,7 +107,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
       made.aboutOn(statePill, about)
       // Said now, not at the next paint: a page opened on an agent and one turned
       // into it are drawn the same (`on-agent`), whichever came first.
-      mobile.update({ agent: row?.kind === 'task' && !row.queued })
+      mobile.update({ agent: row?.kind === 'task' && !row.queued, open: row?.kind === 'task' })
       seat()
     }
     if (runs === null) {
@@ -718,7 +718,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
       row = next.row
       const key = row?.key ?? null
       const agent = row?.kind === 'task' && !row.queued
-      mobile?.update({ agent })
+      mobile?.update({ agent, open: row?.kind === 'task' })
       head.hidden = row === null
       about.hidden = !agent
       work.node.hidden = !agent

@@ -35,15 +35,12 @@
 }
 .facts dl > div {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--s1);
   min-width: 0;
 }
 .facts dt {
   color: var(--dim);
-  flex: none;
-}
-.facts dd {
-  min-width: 0;
 }
 .facts dd a {
   text-decoration: underline;

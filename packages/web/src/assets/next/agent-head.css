@@ -524,7 +524,7 @@
   .agent-bar.is-compact .acts:empty {
     display: none;
   }
-  .agent-bar.is-compact :is(.agent-machine, .back, .mtools > .btn, .acts > .btn) {
+  .agent-bar.is-compact :is(.agent-machine, .back, .mtools > .btn, .acts > .is-stop) {
     display: inline-flex;
     flex: none;
     align-items: center;
