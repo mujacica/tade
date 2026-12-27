@@ -261,12 +261,19 @@ export const VITALS_SAID = {
   output: 300,
 } as const
 
-/** The sign-in a server under test reads a plan for (`glancing`): one window, part used. */
+/**
+ * The sign-in a server under test reads a plan for (`glancing`): one window, part used.
+ *
+ * Its window resets long after any run of the suite: a server reads a plan
+ * against the real clock, and a window whose reset has passed has started over
+ * (`planStandings`), so a date that was ahead the day it was written turns this
+ * case red the hour it goes by.
+ */
 export const GLANCED_PLAN = {
   harness: 'claude-code',
   label: '5h',
   used: 42,
-  resetsAt: '2026-12-27T15:00:00.000Z',
+  resetsAt: '2126-12-27T15:00:00.000Z',
 } as const
 
 /** The other sign-in a server under test holds (`glancing`): nobody could read its plan. */

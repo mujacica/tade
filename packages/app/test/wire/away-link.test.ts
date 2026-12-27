@@ -25,6 +25,7 @@ import { LINK_PATH, PROTOCOL, sessionProof } from '@tade/protocol/frames'
 import { makeDeviceKey, signWith } from '@tade/protocol/keys'
 import { askToLink, pollOnce } from '@tade/protocol/linking'
 import { afterEach, describe, expect, it } from 'vitest'
+import { gitEnv } from '../../../../test/fixtures/mkrepo.ts'
 import type { ServerHeld } from '../../src/servers.ts'
 import { LINK_DEVICES_FILE } from '../../src/wire/away-link.ts'
 import { closeAll, type Machine, machine, revOf, waitFor } from './away-harness.ts'
@@ -315,15 +316,19 @@ serverConformance('a laptop’s Away', async () => {
     // Commits in the project's checkout carrying the first task's trailer, read as its Desk lists them.
     committing: async () => {
       for (let n = 1; n <= COMMITTED_MOST; n++) {
-        execFileSync('git', [
-          '-C',
-          one.root,
-          'commit',
-          '--allow-empty',
-          '-q',
-          '-m',
-          `${COMMIT_SUBJECT_SAID} ${n}\n\nTade-Task: ${one.task}`,
-        ])
+        execFileSync(
+          'git',
+          [
+            '-C',
+            one.root,
+            'commit',
+            '--allow-empty',
+            '-q',
+            '-m',
+            `${COMMIT_SUBJECT_SAID} ${n}\n\nTade-Task: ${one.task}`,
+          ],
+          { env: gitEnv() },
+        )
       }
       await one.refresh()
       return { task: one.task, none: 'app/nothing-yet' }
