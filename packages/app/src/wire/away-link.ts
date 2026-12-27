@@ -287,13 +287,13 @@ export class AwayBackend implements LinkBackend {
     const reading = laptopReading(stream, asker.user)
     if (typeof reading === 'string') return reading
     const most = backlogMost(stream)
-    // Where the backlog's start could not be read: noted here, and the device told rather than left waiting.
+    // Where the backlog, or its bounded start, could not be read: noted here, and the device told rather than left waiting.
     const failed = (cause: unknown) => {
       const why = `the journal could not be read: ${String(cause).slice(0, 160)}`
       this.noted?.({ type: 'refused', device: asker.device, why })
       refused?.(why)
     }
-    if (most === null) return this.following(asker, reading, after, deliver, caught)
+    if (most === null) return this.following(asker, reading, after, deliver, caught, failed)
     // A `tasks` or `usage` stream from null is every such line this machine
     // ever wrote — 384 MB on 26 Dec — so it begins at the newest `most`.
     const start = backlogFrom(after, most, async (limit) =>
@@ -308,7 +308,7 @@ export class AwayBackend implements LinkBackend {
       start,
       (from) => {
         if (from > after && after > 0) cut()
-        return this.following(asker, reading, from, deliver, caught)
+        return this.following(asker, reading, from, deliver, caught, failed)
       },
       failed,
     )
@@ -321,6 +321,7 @@ export class AwayBackend implements LinkBackend {
     after: number,
     deliver: (item: Item) => void,
     caught: (seq: number) => void,
+    failed: (cause: unknown) => void,
   ): Following {
     // A reply's words are read from its file, so each line waits on the one
     // before it: in order, and `caught` only once the backlog was handed over.
@@ -347,12 +348,8 @@ export class AwayBackend implements LinkBackend {
           deliver(laptopItem(event, message))
         }),
       caught: (seq) => inOrder(() => caught(seq)),
-      failed: (cause) =>
-        this.noted?.({
-          type: 'refused',
-          device: asker.device,
-          why: `the journal could not be read: ${String(cause).slice(0, 160)}`,
-        }),
+      // The backlog itself: noted, and the device told, as the start's is.
+      failed,
     })
   }
 
