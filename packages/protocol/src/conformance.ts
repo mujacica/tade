@@ -1126,6 +1126,17 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(pieces).toBeGreaterThan(1)
       expect(words.endsWith(whole.slice(-DOCUMENT_WORDS_SAID.length - 1))).toBe(true)
       expect(words.split(DOCUMENT_WORDS_SAID).length - 1).toBe(document.repeats)
+      // A piece asked of a writing other than the one read is said, never joined onto what was read.
+      raw.send({
+        t: 'read',
+        id: 'm1',
+        place: 'here',
+        ask: piece(document.task, document.name, 0, 'another-writing'),
+      })
+      const moved = await raw.next('readed', (frame) => frame.id === 'm1')
+      const movedSaid = DocumentPieceSaid.parse(JSON.parse(moved.body ?? '{}'))
+      expect(movedSaid.words).toBe('')
+      expect(movedSaid.why).toBeTruthy()
       // A document there is not, and a name that climbs out of its folder, are said rather than read.
       raw.send({ t: 'read', id: 'n1', place: 'here', ask: piece(document.task, 'nowhere.md') })
       const nowhere = await raw.next('readed', (frame) => frame.id === 'n1')

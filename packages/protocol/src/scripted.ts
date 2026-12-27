@@ -709,6 +709,19 @@ export function readDocumentsOf(
       }
       return { body: JSON.stringify(none), refused: null }
     }
+    // A piece of another writing than the one asked for is said, never joined onto the last.
+    if (query.get('file') && query.get('file') !== 'f1') {
+      const moved: DocumentPieceSaid = {
+        document: one.said,
+        words: '',
+        from,
+        next: null,
+        bytes: 0,
+        file: '',
+        why: 'it was written again',
+      }
+      return { body: JSON.stringify(moved), refused: null }
+    }
     const rest = one.words.slice(from)
     const end =
       rest.length <= DOCUMENT_READ_PIECE
