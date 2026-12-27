@@ -4,6 +4,8 @@ import {
   fitGlance,
   type Glance,
   type GlanceDocument,
+  type GlanceLimit,
+  type GlancePlace,
   Glance as GlanceSchema,
   type GlanceTask,
   glanceFor,
@@ -103,5 +105,91 @@ describe('a glance’s documents and vitals', () => {
   it('leave a glance that fits as it came', () => {
     const small = glance(3, 2)
     expect(fitGlance(small, ROOM)).toEqual(small)
+  })
+})
+
+const place = (n: number): GlancePlace => ({
+  id: n === 0 ? 'here' : `machine-${n}`,
+  name: n === 0 ? 'This laptop' : `machine ${n}`.padEnd(80, '.'),
+  kind: n === 0 ? 'this' : 'server',
+  link: n === 0 ? 'live' : 'stale',
+  asOf: n === 0 ? null : '2026-12-27T09:00:00.000Z',
+  said: n === 0 ? null : 'linking: drawn from what it last said'.padEnd(300, '.'),
+  wantsYou: n === 0 ? 2 : null,
+  working: n === 0 ? 1 : null,
+})
+
+const limit = (n: number): GlanceLimit => ({
+  id: `claude-code/${n}`,
+  harness: 'claude-code',
+  account: `account ${n}`,
+  pays: 'plan',
+  windows: [
+    { label: '5h', used: 42, resetsAt: '2026-12-27T15:00:00.000Z' },
+    { label: '7d', used: 12, resetsAt: '2027-01-02T00:00:00.000Z' },
+  ],
+  at: '2026-12-27T10:00:00.000Z',
+  cannotTell: null,
+  remembered: false,
+  reset: [],
+})
+
+describe('a glance’s places, plan limits and spend', () => {
+  const machine: Glance = {
+    ...glance(3, 0),
+    places: [place(0), place(1)],
+    placesMore: 0,
+    limits: [limit(0)],
+    limitsMore: 0,
+    spend: {
+      since: '2026-12-27T00:00:00.000Z',
+      usd: null,
+      mark: '',
+      floor: false,
+      tokens: 0,
+      tokensOnPlan: 0,
+    },
+  }
+  const none = { asks: false, documents: false, vitals: false }
+
+  it('go only to a device whose hello reads each, and the rest of it is as it was', () => {
+    const older = glanceFor(machine, none)
+    for (const field of ['places', 'placesMore', 'limits', 'limitsMore', 'spend'])
+      expect(older).not.toHaveProperty(field)
+    expect(older.tasks).toEqual(glanceFor(glance(3, 0), none).tasks)
+    const newer = glanceFor(machine, { ...none, places: true, limits: true, spend: true })
+    expect(newer.places).toEqual(machine.places)
+    expect(newer.limits).toEqual(machine.limits)
+    // Unknown money crosses as null, never as nought.
+    expect(newer.spend?.usd).toBeNull()
+    expect(GlanceSchema.parse(newer)).toEqual(newer)
+    // Each on its own.
+    const pill = glanceFor(machine, { ...none, places: true })
+    expect(pill).toHaveProperty('places')
+    expect(pill).not.toHaveProperty('limits')
+    expect(pill).not.toHaveProperty('spend')
+  })
+
+  it('fit a frame: limits, then places, after vitals and before anything waiting, each counted', () => {
+    const crowded: Glance = {
+      ...glance(150, 40),
+      places: Array.from({ length: 64 }, (_, n) => place(n)),
+      placesMore: 0,
+      limits: Array.from({ length: 32 }, (_, n) => limit(n)),
+      limitsMore: 0,
+    }
+    const out = fitGlance(crowded, ROOM)
+    expect(size(out)).toBeLessThanOrEqual(ROOM)
+    expect((out.limits ?? []).length + (out.limitsMore ?? 0)).toBe(32)
+    expect((out.places ?? []).length + (out.placesMore ?? 0)).toBe(64)
+    // The machine answering is never cut: the pill counts from it.
+    expect(out.places?.[0]?.id).toBe('here')
+    // Every limit goes before a document does.
+    if ((out.documentsMore ?? 0) > 0) expect(out.limits).toEqual([])
+    expect(GlanceSchema.parse(out)).toEqual(out)
+  })
+
+  it('leave a glance that fits as it came', () => {
+    expect(fitGlance(machine, ROOM)).toEqual(machine)
   })
 })

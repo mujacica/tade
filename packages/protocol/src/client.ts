@@ -160,6 +160,15 @@ export const NODE_DROPPED = 'the node’s link dropped'
 export const NO_DOCUMENTS_HERE =
   'that Tade is older than this device and sends none of its documents: update it'
 
+/** Why a glance carries no places: that Tade's welcome does not say `places`. */
+export const NO_PLACES = 'that Tade does not say which places you talk to it at: update it'
+
+/** Why a glance carries no plan limits: that Tade's welcome does not say `limits`. */
+export const NO_LIMITS = 'that Tade does not say how its sign-ins’ plans stand: update it'
+
+/** Why a glance carries no spend: that Tade's welcome does not say `spend`. */
+export const NO_SPEND = 'that Tade does not say what it spent today: update it'
+
 /** Why an agent's work on a server is not read from here: it is older than the `work` read. */
 export const NO_WORK_HERE =
   'that Tade Server is older than this machine and sends none of its agents’ history: update it to 0.6.0'
@@ -1057,6 +1066,10 @@ export class LinkClient {
           // And the documents waiting on the person, and each task's vitals, on a glance.
           documents: true,
           vitals: true,
+          // And the places, the plan limits and today's spend on a glance.
+          places: true,
+          limits: true,
+          spend: true,
           // It reads a `code` on `refused` and `closed` (`REASONS`).
           reasons: true,
           ...(this.opts.caps ?? { streams: true, says: true, acts: true, terminal: true }),

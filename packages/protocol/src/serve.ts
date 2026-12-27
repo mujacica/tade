@@ -6,13 +6,16 @@ import { type WebSocket, WebSocketServer } from 'ws'
 import {
   NO_DOCUMENTS_HERE,
   NO_GLANCES,
+  NO_LIMITS,
   NO_LOOKS,
   NO_MACHINES,
   NO_PEEKS,
   NO_PICKS,
+  NO_PLACES,
   NO_PUSHES,
   NO_READS,
   NO_SHARES,
+  NO_SPEND,
   NO_TELLS,
   NO_TOOLS,
   NO_TURNS,
@@ -308,6 +311,12 @@ export interface BackendCapabilities {
    * the person on a glance (`Glance.documents`).
    */
   documents?: boolean
+  /** Whether it puts the places the person talks to Tade at on a glance (`Glance.places`). */
+  places?: boolean
+  /** Whether it puts how each sign-in's plan stands on a glance (`Glance.limits`). */
+  limits?: boolean
+  /** Whether it puts today's API spend on a glance (`Glance.spend`). */
+  spend?: boolean
   /** Whether it says what its machines are labelled with (`LinkBackend.machines`), and reads a place's `labels`. */
   machines?: boolean
   /**
@@ -1317,6 +1326,9 @@ export class LinkServer {
           reasons: frame.caps.reasons === true,
           documents: frame.caps.documents === true,
           vitals: frame.caps.vitals === true,
+          places: frame.caps.places === true,
+          limits: frame.caps.limits === true,
+          spend: frame.caps.spend === true,
         })
       }
       if (frame.t === 'hello') return peer.bye('malformed')
@@ -1393,6 +1405,10 @@ class Peer {
   private readsDocuments = false
   /** Older clients read an agent's vitals on a strict `glanced` frame's task as malformed (`vitals`). */
   private readsVitals = false
+  /** Older clients read the places, plan limits and spend on a strict `glanced` frame as malformed. */
+  private readsPlaces = false
+  private readsLimits = false
+  private readsSpend = false
   /** Older clients read a `code` on a strict `refused` or `closed` frame as malformed (`reasons`). */
   private readsReasons = false
   /** Verbs relayed down to this socket's local Tade and not yet answered, by the frame's id. */
@@ -1514,6 +1530,9 @@ class Peer {
       reasons?: boolean
       documents?: boolean
       vitals?: boolean
+      places?: boolean
+      limits?: boolean
+      spend?: boolean
     } = {
       place: false,
       tells: false,
@@ -1530,6 +1549,9 @@ class Peer {
     this.readsAsks = offers.asks === true
     this.readsDocuments = offers.documents === true
     this.readsVitals = offers.vitals === true
+    this.readsPlaces = offers.places === true
+    this.readsLimits = offers.limits === true
+    this.readsSpend = offers.spend === true
     this.readsReasons = offers.reasons === true
     const caps = this.backend.capabilities
     this.expireAt(until)
@@ -1549,6 +1571,9 @@ class Peer {
         turns: caps.turns === true && this.backend.interrupt !== undefined,
         looks: caps.looks === true && this.backend.look !== undefined,
         glances: caps.glances === true && this.backend.glance !== undefined,
+        places: this.saysOnGlance('places'),
+        limits: this.saysOnGlance('limits'),
+        spend: this.saysOnGlance('spend'),
         machines: caps.machines === true && this.backend.machines !== undefined,
         tools: this.lendsTools,
         peeks: caps.peeks === true && this.backend.peek !== undefined,
@@ -1590,6 +1615,9 @@ class Peer {
         ...(this.takesPicks ? {} : { picks: caps.why.picks ?? NO_PICKS }),
         ...(this.readsOwnWork ? {} : { work: NO_WORK_HERE }),
         ...(this.readsOwnDocuments ? {} : { documents: caps.why.documents ?? NO_DOCUMENTS_HERE }),
+        ...(this.saysOnGlance('places') ? {} : { places: caps.why.places ?? NO_PLACES }),
+        ...(this.saysOnGlance('limits') ? {} : { limits: caps.why.limits ?? NO_LIMITS }),
+        ...(this.saysOnGlance('spend') ? {} : { spend: caps.why.spend ?? NO_SPEND }),
         // A backend that cannot say a project's checkout says so, whatever it wrote (R3).
         ...(caps.peeks === true && this.backend.peek !== undefined ? {} : { peeks: NO_PEEKS }),
         ...(this.takesPushes
@@ -1753,6 +1781,12 @@ class Peer {
     return (
       this.backend.capabilities.work === true && this.backend.read !== undefined && !this.isNode
     )
+  }
+
+  /** Whether its glance carries `what`: only where it glances at all. */
+  private saysOnGlance(what: 'places' | 'limits' | 'spend'): boolean {
+    const caps = this.backend.capabilities
+    return caps.glances === true && this.backend.glance !== undefined && caps[what] === true
   }
 
   /** Whether it answers a read of its own documents, and says them on a glance (`documents`). */
@@ -2076,6 +2110,9 @@ class Peer {
           asks: this.readsAsks,
           documents: this.readsDocuments && this.readsOwnDocuments,
           vitals: this.readsVitals,
+          places: this.readsPlaces && this.saysOnGlance('places'),
+          limits: this.readsLimits && this.saysOnGlance('limits'),
+          spend: this.readsSpend && this.saysOnGlance('spend'),
         })
         return this.out({ t: 'glanced', id: frame.id, glance })
       }

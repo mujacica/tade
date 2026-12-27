@@ -10,6 +10,7 @@ import {
   type GitSnapshot,
   LOCAL,
   noSpend,
+  type PlanSource,
   type Queued,
   type QueueState,
   type Spend,
@@ -28,6 +29,7 @@ import {
   type WebReading,
   writeDevices,
 } from '@tade/web'
+import type { Place, PlaceSource } from '@tade/web/places'
 import { Workbench, type WorkSource } from '@tade/workbench'
 import type { AccountView } from '@tade/workbench/accounts'
 import { parse } from 'yaml'
@@ -197,6 +199,12 @@ export interface Machine {
   sentWith: Sent[]
   /** What was kept as the person's own words (`theirSaid`). */
   theirs: string[]
+  /** The machine rail the window holds now (`MachineOptions.rail`): what `Snapshot.places` is read from. */
+  railIs(places: readonly Place[]): void
+  /** What each sign-in said of its plan, as the harnesses hand it over (`planUsage`). */
+  plansAre(plans: readonly PlanSource[]): void
+  /** What was spent today, machine-wide (`Live.spendToday`'s total). */
+  spentToday(spend: Spend | null): void
 }
 
 export interface MachineOptions {
@@ -270,6 +278,12 @@ export interface MachineOptions {
   writesSaid?: boolean
   /** Notifications on (`surfaces.web.install` and `push`), as a phone's app is pushed. */
   pushes?: boolean
+  /**
+   * A machine rail (`AwayDeps.places`), as the heart hands one over: the
+   * places `railIs` sets, carrying no verb anywhere. Off, the window has
+   * none, as an older Tade had.
+   */
+  rail?: boolean
 }
 
 /** Off here unless a test turns one on, though each is on by default: nothing rides along. */
@@ -353,6 +367,9 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
   const told: Machine['told'] = []
   const hurried: Machine['hurried'] = []
   let events: TadeEvent[] = []
+  let rail: readonly Place[] = []
+  let plans: readonly PlanSource[] = []
+  let spent: Spend | null = null
 
   const live = {
     get events() {
@@ -376,7 +393,8 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
     // No schedule here has come due yet, which is what `Live` answers for one.
     runsOf: () => NEVER_RAN,
     watchedOf: () => ({ since: null, seen: new Set<string>(), looks: [], findings: [] }),
-    spendToday: () => ({ byTask: {} }),
+    // Nothing spent unless a test says so, which is what `Live` answers before its first fold.
+    spendToday: () => (spent === null ? { byTask: {} } : { byTask: {}, total: spent }),
     // No API key is set here, which is what `Live` answers for none.
     apiKeySpend: () => [],
     // The usage lines, folded, as the scorecards read each task's cost from them.
@@ -461,6 +479,8 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
           // workbench's.
           const door = laneDoor(name, lanes, agents, client)
           if (door !== undefined) return door
+          // What each sign-in said of its plan, folded by the window's own `planStandings`.
+          if (name === 'planUsage') return () => plans
           if (name === 'runs') {
             return () => [...agents].map(([task, harness]) => ({ task, harness, run: task }))
           }
@@ -522,6 +542,7 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
     ...(over.history === undefined ? {} : { earlier: () => earlier.more() }),
     ...(over.plain === undefined ? {} : { plain: over.plain }),
     ...(over.inbox === undefined ? {} : { inbox: over.inbox }),
+    ...(over.rail === true ? { places: railSource(() => rail) } : {}),
     decided: () => {},
     news: (one) => news.push(one),
     talk: {
@@ -696,6 +717,15 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
     },
     show: () => {
       state = { ...state, panel: awayPanel() }
+    },
+    railIs: (places) => {
+      rail = places
+    },
+    plansAre: (next) => {
+      plans = next
+    },
+    spentToday: (spend) => {
+      spent = spend
     },
   }
   return made
@@ -876,4 +906,20 @@ export async function waitFor(client: Workbench, type: string): Promise<Record<s
     await new Promise((done) => setTimeout(done, 10))
   }
   return []
+}
+
+/** A rail of the places a test says, carrying no verb anywhere: the window's `links` source, stood in for. */
+function railSource(places: () => readonly Place[]): PlaceSource {
+  return {
+    name: 'links',
+    capabilities: {
+      acts: false,
+      tells: false,
+      views: false,
+      reads: false,
+      why: { acts: 'this harness carries nothing to another place' },
+    },
+    places,
+    act: () => Promise.reject(new Error('this harness carries nothing to another place')),
+  }
 }

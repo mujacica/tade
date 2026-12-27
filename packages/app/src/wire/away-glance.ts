@@ -2,7 +2,10 @@ import type {
   Glance,
   GlanceAsked,
   GlanceDocument,
+  GlanceLimit,
+  GlancePlace,
   GlanceQueued,
+  GlanceSpend,
   GlanceTask,
   GlanceVitals,
   QueueStateNow,
@@ -10,10 +13,13 @@ import type {
 import {
   GLANCE_DOCUMENT_WORDS,
   GLANCE_DOCUMENTS_MOST,
+  GLANCE_LIMITS_MOST,
   GLANCE_NAME_MOST,
   GLANCE_WORDS,
 } from '@tade/protocol/glance'
-import type { QueueRow, Snapshot, TaskRow } from '@tade/web/protocol'
+import { placesGlanced } from '@tade/web/place-rows'
+import type { PlanRow, QueueRow, Snapshot, TaskRow } from '@tade/web/protocol'
+import type { SpendOut } from '@tade/web/spend-out'
 
 // What waits on the person and how each project's queue stands, as a Tade
 // Server's own Tade says it over `tade/1` (`glance`, `@tade/protocol`'s
@@ -185,6 +191,72 @@ function askedOf(snapshot: Snapshot): GlanceAsked[] {
   return out.sort((a, b) => (a.since ?? '').localeCompare(b.since ?? ''))
 }
 
+/**
+ * The machine rail as a glance says it (`Glance.places`): the tiles the Desk
+ * draws (`Snapshot.places`), each with what waits there — the tile's own
+ * Inbox count — and how many of its agents work, this machine's off its own
+ * rows. Absent where the snapshot carries no rail, which is not "this machine alone".
+ */
+export function placesOf(snapshot: Snapshot): GlancePlace[] | undefined {
+  if (snapshot.places === undefined) return undefined
+  const working = snapshot.tasks.filter((one) => !one.finished && one.mark === 'working').length
+  return placesGlanced(snapshot.places, { working })
+}
+
+/**
+ * How each sign-in's plan stands (`Glance.limits`), off the very rows the
+ * window's foot and the Desk's Usage draw (`Snapshot.plans`): a plan nobody
+ * could read keeps its sentence and no share, never 0%.
+ */
+export function limitsOf(plans: readonly PlanRow[]): GlanceLimit[] {
+  return plans.slice(0, GLANCE_LIMITS_MOST).map((plan) => ({
+    id: cut(plan.id, 80),
+    harness: cut(plan.harness, 80),
+    account: plan.account === null ? null : cut(plan.account.words, 120),
+    pays: plan.pays,
+    windows: plan.windows.slice(0, 8).map((one) => ({
+      label: cut(one.label, 40),
+      used: Math.max(0, one.used),
+      resetsAt: one.resetsAt,
+    })),
+    at: plan.at,
+    cannotTell: plan.cannotTell === null ? null : cut(plan.cannotTell, 300),
+    remembered: plan.remembered,
+    reset: plan.reset
+      .slice(0, 8)
+      .map((one) => ({ label: cut(one.label, 40), resetAt: one.resetAt })),
+    ...(plan.identity === undefined ? {} : { identity: plan.identity }),
+  }))
+}
+
+/**
+ * Today's API money (`Glance.spend`), as the Desk's foot says it (`todaySaid`):
+ * what keys and routers billed, marked as it was come by, a floor where some
+ * of their tokens had no rate, and **none of a plan's turns at list**. Unknown
+ * is null — nothing worked, or what worked could not be priced — never `$0.00`;
+ * a day that ran only on a plan says the nought it recorded. Null where the
+ * machine has folded nothing today.
+ */
+export function spendOf(
+  spend: SpendOut | null | undefined,
+  since: string | null,
+): GlanceSpend | null {
+  if (spend === null || spend === undefined) return null
+  const onPlan = spend.tokensOnPlan ?? 0
+  // Tokens no dollar covers, past the ones a plan paid for: per-token turns with no rate.
+  const unpriced = spend.tokensUnpriced > onPlan
+  const known = spend.hasCost || (spend.tokens > 0 && !unpriced)
+  const kinds = [spend.usdExact > 0, spend.usdEstimated > 0, spend.usdListed > 0].filter(Boolean)
+  return {
+    since,
+    usd: known ? Math.max(0, spend.usd) : null,
+    mark: kinds.length > 1 || spend.usdEstimated > 0 ? '~' : spend.usdListed > 0 ? '≈' : '',
+    floor: known && unpriced,
+    tokens: spend.tokens,
+    tokensOnPlan: Math.min(onPlan, spend.tokens),
+  }
+}
+
 /** The glance a snapshot of the away view's own projection says; why not, where there is none. */
 export function glanceOf(snapshot: Snapshot | null): Glance | string {
   if (snapshot === null) return NOT_LOOKED_YET
@@ -231,5 +303,16 @@ export function glanceOf(snapshot: Snapshot | null): Glance | string {
       const { documents, more } = documentsOf(snapshot)
       return { documents, documentsMore: more }
     })(),
+    ...(() => {
+      const places = placesOf(snapshot)
+      return places === undefined
+        ? {}
+        : { places, placesMore: Math.max(0, (snapshot.places?.length ?? 0) - places.length) }
+    })(),
+    limits: limitsOf(snapshot.plans),
+    limitsMore: Math.max(0, snapshot.plans.length - GLANCE_LIMITS_MOST),
+    ...(snapshot.spendToday === undefined
+      ? {}
+      : { spend: spendOf(snapshot.spendToday, snapshot.fresh.spendSince) }),
   }
 }

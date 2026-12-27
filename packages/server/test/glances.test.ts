@@ -1,4 +1,5 @@
 import type { Glance, GlanceProject, GlanceQueued, GlanceTask } from '@tade/protocol/glance'
+import type { Place, PlaceSource } from '@tade/web/places'
 import { describe, expect, it } from 'vitest'
 import { Glances, NOBODY_GLANCING } from '../src/glances.ts'
 import { mayRead, setGrant } from '../src/grants.ts'
@@ -82,5 +83,136 @@ describe('a glance is held to its person grants', () => {
 
   it('still says why in words when nobody holds the glance', async () => {
     expect(await glances.glance('u_4')).toBe(NOBODY_GLANCING)
+  })
+})
+
+const tile = (over: Partial<Place> & Pick<Place, 'id' | 'name' | 'kind'>): Place => ({
+  state: 'live',
+  asOf: null,
+  said: null,
+  inbox: null,
+  rev: null,
+  verbs: [],
+  projects: [],
+  ...over,
+})
+
+/** One person's rail as the server's hub draws it: this server, then their own laptop. */
+const rail = (): PlaceSource => ({
+  name: 'hub',
+  capabilities: { acts: false, tells: false, views: false, reads: false, why: {} },
+  places: () => [
+    tile({ id: 'here', name: 'the server', kind: 'this' }),
+    tile({
+      id: 'd_laptop',
+      name: 'Amir’s laptop',
+      kind: 'local',
+      state: 'stale',
+      asOf: Date.parse('2026-12-27T09:00:00Z'),
+      said: 'not linked now: drawn from what it last said',
+      inbox: 1,
+      projects: [
+        {
+          name: 'shop',
+          title: null,
+          rev: null,
+          can: [],
+          cannot: [],
+          agents: [
+            {
+              task: 'shop/a',
+              title: null,
+              mark: 'working',
+              reason: 'working',
+              movedAt: null,
+              rev: null,
+              queued: false,
+              parked: false,
+              can: [],
+              cannot: [],
+            },
+          ],
+        },
+      ],
+    }),
+  ],
+  act: () => Promise.reject(new Error('not here')),
+})
+
+describe('a glance’s places, limits and spend on a Tade Server', () => {
+  const team: People = {
+    users: [
+      { id: 'u_1', role: 'owner' },
+      { id: 'u_2', role: 'member' },
+      { id: 'u_3', role: 'member' },
+    ],
+  }
+  const people = setGrant(team, 'team', 'u_1', 'payments', 'u_2', 'read').people
+  const glances = new Glances({
+    mayRead: (user, name) => mayRead(people, 'team', user, name),
+    places: () => rail(),
+  })
+  const held: Glance = {
+    ...everything,
+    // What the held Tade's own Away says: itself alone, knowing nothing of the server's laptops.
+    places: [
+      {
+        id: 'here',
+        name: 'its own name',
+        kind: 'this',
+        link: 'live',
+        asOf: null,
+        said: null,
+        wantsYou: 2,
+        working: 2,
+      },
+    ],
+    placesMore: 0,
+    limits: [],
+    limitsMore: 0,
+    spend: {
+      since: '2026-12-27T00:00:00.000Z',
+      usd: 4,
+      mark: '',
+      floor: false,
+      tokens: 100,
+      tokensOnPlan: 0,
+    },
+  }
+  glances.hold('u_2', async () => held)
+  glances.hold('u_3', async () => held)
+
+  it('says the server’s rail: itself counted by its Tade, then the person’s own laptops from what each last said', async () => {
+    const said = (await glances.glance('u_2')) as Glance
+    expect(said.places).toEqual([
+      {
+        id: 'here',
+        name: 'the server',
+        kind: 'this',
+        link: 'live',
+        asOf: null,
+        said: null,
+        wantsYou: 2,
+        working: 2,
+      },
+      {
+        id: 'd_laptop',
+        name: 'Amir’s laptop',
+        kind: 'local',
+        link: 'stale',
+        asOf: '2026-12-27T09:00:00.000Z',
+        said: 'not linked now: drawn from what it last said',
+        wantsYou: 1,
+        working: 1,
+      },
+    ])
+    expect(said.spend?.usd).toBe(4)
+  })
+
+  it('says nothing machine-wide to somebody a project was kept from: no count of it, no spend', async () => {
+    const said = (await glances.glance('u_3')) as Glance
+    // Counted from what they may read: app's one working task, and what waits there not counted.
+    expect(said.places?.[0]).toMatchObject({ id: 'here', working: 1, wantsYou: null })
+    expect(said.spend).toBeNull()
   })
 })

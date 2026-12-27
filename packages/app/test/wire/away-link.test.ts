@@ -1,7 +1,14 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { taskDocumentsDir } from '@tade/core'
-import { DOCUMENT_WORDS_SAID, serverConformance, VITALS_SAID } from '@tade/protocol/conformance'
+import { noSpend, taskDocumentsDir } from '@tade/core'
+import {
+  DOCUMENT_WORDS_SAID,
+  GLANCED_PLAN,
+  GLANCED_UNREAD,
+  GLANCED_USD,
+  serverConformance,
+  VITALS_SAID,
+} from '@tade/protocol/conformance'
 import { LINK_PATH, PROTOCOL, sessionProof } from '@tade/protocol/frames'
 import { makeDeviceKey, signWith } from '@tade/protocol/keys'
 import { askToLink, pollOnce } from '@tade/protocol/linking'
@@ -42,6 +49,7 @@ async function laptop(
     talking: true,
     writesSaid: true,
     pushes: true,
+    rail: true,
     ...over,
     // The sizes a start may take, as the protocol's suite reads them off a look.
     sizes: { small: 'server-flash', medium: 'server-sol', large: 'server-opus' },
@@ -190,6 +198,75 @@ serverConformance('a laptop’s Away', async () => {
         document: { task, project: 'app', name: 'plan.md', title: 'The refunds plan', repeats },
         agent: one.task,
       }
+    },
+    // This laptop's rail with a Tade Server it is linked to, and what its foot draws:
+    // a plan read, one nobody could read, and what a key billed today.
+    glancing: async () => {
+      one.railIs([
+        {
+          id: 'here',
+          name: 'This laptop',
+          kind: 'this',
+          state: 'live',
+          asOf: null,
+          said: null,
+          inbox: 1,
+          rev: null,
+          verbs: [],
+          projects: [],
+        },
+        {
+          id: 'hetzner',
+          name: 'hetzner',
+          kind: 'server',
+          state: 'stale',
+          asOf: Date.parse('2026-12-27T09:00:00Z'),
+          said: 'linking',
+          inbox: null,
+          rev: null,
+          verbs: [],
+          projects: [],
+        },
+      ])
+      one.plansAre([
+        {
+          harness: GLANCED_PLAN.harness,
+          account: null,
+          can: 'anytime',
+          pays: 'plan',
+          why: null,
+          said: {
+            at: Date.now(),
+            windows: [
+              {
+                label: GLANCED_PLAN.label,
+                used: GLANCED_PLAN.used,
+                resetsAt: Date.parse(GLANCED_PLAN.resetsAt),
+              },
+            ],
+          },
+        },
+        // Signed in, and nothing said of its plan yet: a sentence, never 0%.
+        {
+          harness: GLANCED_UNREAD,
+          account: null,
+          can: 'anytime',
+          pays: 'plan',
+          why: null,
+          said: null,
+        },
+      ])
+      one.spentToday({
+        ...noSpend(),
+        tokens: 9_000,
+        usd: GLANCED_USD,
+        usdExact: GLANCED_USD,
+        hasCost: true,
+        tokensOnPlan: 4_000,
+        usdOnPlan: 3.5,
+      })
+      await one.refresh()
+      return { elsewhere: 'hetzner' }
     },
     // A note about app: what its checkout and notes say.
     peeking: async () => {

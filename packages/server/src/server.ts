@@ -520,6 +520,8 @@ export class Server {
   readonly glances = new Glances({
     // A project restricted to others is not named, counted or queued for this user (`grants.ts`).
     mayRead: (user, project) => mayRead(this.people, this.identityNow.mode, user, project),
+    // The rail is this server's and the person's own laptops, as the desk draws it (R2).
+    places: (user) => this.placesFor(user),
   })
   /** Where each user's phones are pushed, as their Tade here keeps it (`pushes.ts`). */
   readonly pushes = new Pushes()

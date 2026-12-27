@@ -340,6 +340,23 @@ export const CAPABILITIES = [
    * task (`GlanceTask.vitals`): a server sends them to no other.
    */
   'vitals',
+  /**
+   * The places the person talks to Tade at (`Glance.places`): a server that
+   * says it in its welcome puts them on a glance — itself first, then the
+   * machines linked to it — and only for a device whose hello says it, since
+   * an older device reads the field as malformed.
+   */
+  'places',
+  /**
+   * How each sign-in's plan stands on that machine (`Glance.limits`): said
+   * by a server's welcome, read by a device whose hello says it.
+   */
+  'limits',
+  /**
+   * Today's API spend on that machine (`Glance.spend`): said by a server's
+   * welcome, read by a device whose hello says it.
+   */
+  'spend',
 ] as const
 export type Capability = (typeof CAPABILITIES)[number]
 

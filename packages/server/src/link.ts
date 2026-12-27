@@ -244,6 +244,10 @@ export class ServerBackend implements LinkBackend {
       turns: this.opts.turns !== undefined,
       looks: this.opts.looks !== undefined,
       glances: this.opts.glances !== undefined,
+      // The rail, the plan limits and today's spend ride on the glance its person's Tade says.
+      places: this.opts.glances !== undefined,
+      limits: this.opts.glances !== undefined,
+      spend: this.opts.glances !== undefined,
       pushes: this.opts.pushes !== undefined,
       peeks: this.opts.looks !== undefined,
       machines: this.opts.machines !== undefined,

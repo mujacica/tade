@@ -6,6 +6,9 @@ import { taskDir } from '@tade/core/home'
 import { LinkClient, LOGIN_LAPSED, SESSION_REFUSED, TerminalRefused } from '@tade/protocol/client'
 import {
   DOCUMENT_WORDS_SAID,
+  GLANCED_PLAN,
+  GLANCED_UNREAD,
+  GLANCED_USD,
   serverConformance,
   startSizesFor,
   VITALS_SAID,
@@ -346,6 +349,72 @@ serverConformance('Tade Server', async () => {
         document: { task: 'pay/plan', project: 'pay', name: 'plan.md', title: said.title, repeats },
         agent: 'pay/run',
       }
+    },
+    // The person's Tade, saying how its sign-ins' plans stand and what a key billed today. Its
+    // rail is the server's: the suite links a laptop as a place, and it is on the glance.
+    glancing: async () => {
+      server.glances.hold('u_1', async () => ({
+        projects: [],
+        projectsMore: 0,
+        tasks: [],
+        tasksMore: 0,
+        queue: [],
+        queueMore: 0,
+        // What that Tade's own Away says of its rail, which knows nothing of the server's laptops.
+        places: [
+          {
+            id: 'here',
+            name: 'its own name',
+            kind: 'this',
+            link: 'live',
+            asOf: null,
+            said: null,
+            wantsYou: 0,
+            working: 0,
+          },
+        ],
+        placesMore: 0,
+        limits: [
+          {
+            id: `${GLANCED_PLAN.harness}/0`,
+            harness: GLANCED_PLAN.harness,
+            account: null,
+            pays: 'plan',
+            windows: [
+              {
+                label: GLANCED_PLAN.label,
+                used: GLANCED_PLAN.used,
+                resetsAt: GLANCED_PLAN.resetsAt,
+              },
+            ],
+            at: '2026-12-27T10:00:00.000Z',
+            cannotTell: null,
+            remembered: false,
+            reset: [],
+          },
+          {
+            id: `${GLANCED_UNREAD}/0`,
+            harness: GLANCED_UNREAD,
+            account: null,
+            pays: 'plan',
+            windows: [],
+            at: null,
+            cannotTell: 'has not said how much of the plan is used yet',
+            remembered: false,
+            reset: [],
+          },
+        ],
+        limitsMore: 0,
+        spend: {
+          since: '2026-12-27T00:00:00.000Z',
+          usd: GLANCED_USD,
+          mark: '',
+          floor: false,
+          tokens: 9_000,
+          tokensOnPlan: 4_000,
+        },
+      }))
+      return { elsewhere: null }
     },
     // The person's Tade, saying what pay's checkout and notes hold: one note.
     peeking: async () => {

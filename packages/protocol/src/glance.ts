@@ -241,6 +241,114 @@ export const GlanceDocument = z.strictObject({
 })
 export type GlanceDocument = z.infer<typeof GlanceDocument>
 
+/** The most places one glance carries: the machine rail's own most (`@tade/web`'s `PLACES_MOST`). */
+export const GLANCE_PLACES_MOST = 64
+
+/** The most sign-ins whose plan limits one glance carries. */
+export const GLANCE_LIMITS_MOST = 32
+
+/** The most windows of one sign-in's plan one glance carries. */
+const GLANCE_WINDOWS_MOST = 8
+
+/**
+ * One place a person talks to Tade at, as the machine rail draws its tile
+ * (`@tade/web`'s `places.ts`): the machine answering first (`this`), then each
+ * Tade Server it is linked to (`server`) — or, on a Tade Server, each of the
+ * person's own linked laptops (`local`). The phone's machine pill counts them
+ * (`All machines · 2`) and the iPad's sidebar draws one card each.
+ *
+ * **A place that stopped answering is said from what it last said**, with
+ * when (`asOf`) and why (`said`), never as nothing. **A count nobody could
+ * make is null, never nought**: a place that has not said enough to count
+ * what waits there is not a place where nothing does.
+ */
+export const GlancePlace = z.strictObject({
+  /** `here` for the machine answering; another place's own name or device for any other. */
+  id: z.string().min(1).max(64),
+  name: z.string().max(80),
+  kind: z.enum(['this', 'server', 'local']),
+  /** Answering now, linking with only its last word (`stale`), or not answering (`down`). */
+  link: z.enum(['live', 'stale', 'down']),
+  /** When it was last heard from; null for the machine answering, and before anything. */
+  asOf: When.nullable(),
+  /** Why it is not live, as that machine's words; null while it is. */
+  said: z.string().max(300).nullable(),
+  /** What waits on the person there, by the Inbox's rule; null where it cannot be counted. */
+  wantsYou: z.int().nonnegative().nullable(),
+  /** How many of its agents are working; null where it cannot be counted. */
+  working: z.int().nonnegative().nullable(),
+})
+export type GlancePlace = z.infer<typeof GlancePlace>
+
+/**
+ * How one sign-in's plan stands, as the window's foot and the Desk's Usage
+ * draw it (`@tade/web`'s `PlanRow`, read off the same `PlanStanding`): each
+ * rolling window's share used, as a percentage, and when it starts over.
+ *
+ * **Unknown is a sentence, never a share**: where nothing can be said
+ * `windows` is empty and `cannotTell` says why — a plan nobody read is never
+ * drawn as 0% used. A window that has started over since its reading is in
+ * `reset`, never in `windows` with the share it had. `per-token` is money
+ * (an API key, a router): it has no window to fill.
+ */
+export const GlanceLimit = z.strictObject({
+  /** `<harness>/<n>`: its place among that harness's sign-ins. Never the account's name. */
+  id: z.string().min(1).max(80),
+  harness: z.string().max(80),
+  /** What it is called, where somebody named it; null for an own sign-in nobody named. */
+  account: z.string().max(120).nullable(),
+  pays: z.enum(['plan', 'per-token']),
+  windows: z
+    .array(
+      z.strictObject({
+        /** What it covers: `5h`, `7d`. */
+        label: z.string().max(40),
+        /** Its share used, 0 to 100 (past 100 where the service says so). */
+        used: z.number().nonnegative(),
+        /** When it starts over; null where the harness did not say. */
+        resetsAt: When.nullable(),
+      }),
+    )
+    .max(GLANCE_WINDOWS_MOST),
+  /** When the reading was taken; null where nothing is known. */
+  at: When.nullable(),
+  /** Why there is nothing to show, in words; null when there is something. */
+  cannotTell: z.string().max(300).nullable(),
+  /** Read back from the journal, not held by a harness now: each share is at least that. */
+  remembered: z.boolean(),
+  reset: z
+    .array(z.strictObject({ label: z.string().max(40), resetAt: When }))
+    .max(GLANCE_WINDOWS_MOST),
+  /** Whose subscription it is, the same mark on every machine, so one plan on two is drawn once. */
+  identity: z.string().max(64).optional(),
+})
+export type GlanceLimit = z.infer<typeof GlanceLimit>
+
+/**
+ * Today's spend on that machine, as the window's foot draws it (`spendToday`,
+ * the Desk's `todaySaid`): **API money only**. What a subscription's turns
+ * would have cost at list is not here at all — nobody was charged it — so a
+ * plan is never read as money.
+ *
+ * `usd` is null where nobody recorded a figure — no work today, or tokens no
+ * rate covered — and is then drawn as `—`, never `$0.00`. A day that ran only
+ * on a plan says the nought it recorded, with `tokensOnPlan` beside it.
+ */
+export const GlanceSpend = z.strictObject({
+  /** The moment "today" is counted from, the machine's own midnight; null where nothing is folded yet. */
+  since: When.nullable(),
+  /** Dollars billed per token today; null where unknown — never drawn as nought. */
+  usd: z.number().nonnegative().nullable(),
+  /** How `usd` was come by: `~` where any of it was estimated, `≈` read off a list price, `` exact. */
+  mark: z.enum(['', '~', '≈']),
+  /** Some per-token turns had no rate, so `usd` is a floor (`≥`). */
+  floor: z.boolean(),
+  /** Every token today, and of them those a plan paid for. */
+  tokens: z.int().nonnegative(),
+  tokensOnPlan: z.int().nonnegative(),
+})
+export type GlanceSpend = z.infer<typeof GlanceSpend>
+
 /** Everything a glance says: every project, every unfinished task and every queued piece. */
 export const Glance = z.strictObject({
   projects: z.array(GlanceProject).max(200),
@@ -263,21 +371,65 @@ export const Glance = z.strictObject({
    */
   documents: z.array(GlanceDocument).max(GLANCE_DOCUMENTS_MOST).optional(),
   documentsMore: z.int().nonnegative().optional(),
+  /**
+   * The places the person talks to Tade at, the machine answering first.
+   * Sent only to a device whose hello says `places`, and absent from any
+   * other — which is not "this machine alone".
+   */
+  places: z.array(GlancePlace).max(GLANCE_PLACES_MOST).optional(),
+  placesMore: z.int().nonnegative().optional(),
+  /**
+   * How each sign-in's plan stands on that machine. Sent only to a device
+   * whose hello says `limits`; absent is not "no plan".
+   */
+  limits: z.array(GlanceLimit).max(GLANCE_LIMITS_MOST).optional(),
+  limitsMore: z.int().nonnegative().optional(),
+  /**
+   * Today's API spend on that machine. Sent only to a device whose hello says
+   * `spend`; null where that machine has folded nothing, absent where not said.
+   */
+  spend: GlanceSpend.nullable().optional(),
 })
 export type Glance = z.infer<typeof Glance>
+
+/** What a glance's reader says it reads, by its hello: each field only to a device that does. */
+export interface GlanceReads {
+  asks: boolean
+  documents: boolean
+  vitals: boolean
+  places?: boolean
+  limits?: boolean
+  spend?: boolean
+}
 
 /**
  * A glance as a device whose hello did not say `asks`, `documents` or
  * `vitals` reads one: without what it would read as malformed. Plain, so a
  * page may use it without zod.
  */
-export function glanceFor(
-  glance: Glance,
-  reads: { asks: boolean; documents: boolean; vitals: boolean },
-): Glance {
-  const { asked, askedMore, documents, documentsMore, tasks, ...rest } = glance
+export function glanceFor(glance: Glance, reads: GlanceReads): Glance {
+  const {
+    asked,
+    askedMore,
+    documents,
+    documentsMore,
+    tasks,
+    places,
+    placesMore,
+    limits,
+    limitsMore,
+    spend,
+    ...rest
+  } = glance
   return {
     ...rest,
+    ...(reads.places === true && places !== undefined
+      ? { places, placesMore: placesMore ?? 0 }
+      : {}),
+    ...(reads.limits === true && limits !== undefined
+      ? { limits, limitsMore: limitsMore ?? 0 }
+      : {}),
+    ...(reads.spend === true && spend !== undefined ? { spend } : {}),
     tasks: reads.vitals ? tasks : tasks.map(({ vitals: _vitals, ...one }) => one),
     ...(reads.asks && asked !== undefined ? { asked, askedMore: askedMore ?? 0 } : {}),
     ...(reads.documents && documents !== undefined
@@ -303,6 +455,8 @@ export function fitGlance(glance: Glance, most: number): Glance {
   const asked = glance.asked === undefined ? null : cap(glance.asked, GLANCE_ASKED_MOST)
   const documents =
     glance.documents === undefined ? null : cap(glance.documents, GLANCE_DOCUMENTS_MOST)
+  const places = glance.places === undefined ? null : cap(glance.places, GLANCE_PLACES_MOST)
+  const limits = glance.limits === undefined ? null : cap(glance.limits, GLANCE_LIMITS_MOST)
   let out: Glance = {
     projects: projects.kept,
     projectsMore: glance.projectsMore + projects.more,
@@ -319,6 +473,13 @@ export function fitGlance(glance: Glance, most: number): Glance {
           documents: documents.kept,
           documentsMore: (glance.documentsMore ?? 0) + documents.more,
         }),
+    ...(places === null
+      ? {}
+      : { places: places.kept, placesMore: (glance.placesMore ?? 0) + places.more }),
+    ...(limits === null
+      ? {}
+      : { limits: limits.kept, limitsMore: (glance.limitsMore ?? 0) + limits.more }),
+    ...(glance.spend === undefined ? {} : { spend: glance.spend }),
   }
   const size = (one: Glance) => new TextEncoder().encode(JSON.stringify(one)).length
   // A command, cut to a tenth and counted, before any row goes.
@@ -353,6 +514,14 @@ export function fitGlance(glance: Glance, most: number): Glance {
         return rest
       }),
     }
+  }
+  // A sign-in's limits, then a place, from the end and counted: a few hundred bytes each, after an agent's vitals
+  // and before anything waiting on you; the machine answering is always kept, the pill's first.
+  while (size(out) > most && out.limits !== undefined && out.limits.length > 0) {
+    out = { ...out, limits: out.limits.slice(0, -1), limitsMore: (out.limitsMore ?? 0) + 1 }
+  }
+  while (size(out) > most && out.places !== undefined && out.places.length > 1) {
+    out = { ...out, places: out.places.slice(0, -1), placesMore: (out.placesMore ?? 0) + 1 }
   }
   // A document's row before a question's: the oldest go first, and the list says how many.
   while (size(out) > most && out.documents !== undefined && out.documents.length > 0) {

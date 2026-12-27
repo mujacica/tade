@@ -1,5 +1,7 @@
 import { MAX_FRAME } from '@tade/protocol/frames'
-import { fitGlance, type Glance } from '@tade/protocol/glance'
+import { fitGlance, type Glance, type GlancePlace } from '@tade/protocol/glance'
+import { placeRows, placesGlanced } from '@tade/web/place-rows'
+import type { PlaceSource } from '@tade/web/places'
 
 // What waits on a user and how each of their projects' queues stands, as that
 // user's own Tade on the server says it (`glance` over `tade/1`). The server
@@ -27,6 +29,29 @@ export interface GlancesOptions {
    * here, before the glance leaves the server, never left to that Tade.
    */
   mayRead: (user: string, project: string) => boolean
+  /**
+   * One person's rail (`Server.placesFor`, the `hub` source): this server,
+   * then their own linked laptops, as the desk's rail draws it. A glance's
+   * places are this, never the held Tade's own — which knows nothing of the
+   * laptops linked to the server it runs in. Absent, or null before devices
+   * are listened for, and the glance keeps whatever that Tade said.
+   */
+  places?: (user: string) => PlaceSource | null
+}
+
+/**
+ * The rail a glance carries: the hub's tiles, this server's counted off the
+ * held Tade's own tile — unless a project was left out for this person, when
+ * its count would say something of a project they may not read, and is null.
+ */
+function railOf(source: PlaceSource, glance: Glance, whole: boolean): GlancePlace[] {
+  const own = glance.places?.find((one) => one.kind === 'this')
+  return placesGlanced(placeRows(source.places()), {
+    working: whole
+      ? (own?.working ?? glance.tasks.filter((one) => one.mark === 'working').length)
+      : glance.tasks.filter((one) => one.mark === 'working').length,
+    wantsYou: whole ? (own?.wantsYou ?? null) : null,
+  })
 }
 
 /** A glance with only what `user` may read: the projects, tasks and queued work of the projects they may see. */
@@ -45,9 +70,11 @@ function readableBy(glance: Glance, may: (project: string) => boolean): Glance {
 export class Glances {
   private readonly by = new Map<string, Glancing>()
   private readonly mayRead: (user: string, project: string) => boolean
+  private readonly places: ((user: string) => PlaceSource | null) | undefined
 
   constructor(opts: GlancesOptions) {
     this.mayRead = opts.mayRead
+    this.places = opts.places
   }
 
   /** A Tade holds its user's glances while it runs; the function given back lets go. */
@@ -64,10 +91,16 @@ export class Glances {
     try {
       const glanced = await glancing()
       if (typeof glanced === 'string') return glanced
-      return fitGlance(
-        readableBy(glanced, (project) => this.mayRead(user, project)),
-        ROOM,
-      )
+      const readable = readableBy(glanced, (project) => this.mayRead(user, project))
+      // Every project that Tade said is one this person may read: its machine-wide figures are theirs too.
+      const whole = readable.projects.length === glanced.projects.length
+      const source = this.places?.(user) ?? null
+      const places =
+        source === null ? {} : { places: railOf(source, readable, whole), placesMore: 0 }
+      // Today's spend is the whole server's, so it is said only where nothing was left out.
+      const { spend, ...rest } = readable
+      const spent = spend === undefined ? {} : { spend: whole ? spend : null }
+      return fitGlance({ ...rest, ...places, ...spent }, ROOM)
     } catch (err) {
       return `it could not say what waits on you: ${(err as Error).message}`.slice(0, 300)
     }

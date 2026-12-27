@@ -107,6 +107,10 @@ export const LAPTOP_CAPABILITIES: BackendCapabilities = {
   acts: true,
   terminal: false,
   glances: true,
+  // The rail, the plan limits and today's spend ride on the glance, off the same projection.
+  places: true,
+  limits: true,
+  spend: true,
   turns: true,
   looks: true,
   peeks: true,

@@ -178,6 +178,16 @@ export interface ServerUnderTest {
     agent: string
   }>
   /**
+   * Make the server's own Tade hold what a phone's machine pill and an iPad's
+   * machine card draw: two sign-ins — `GLANCED_PLAN`'s, read, and one nobody
+   * could read — and `GLANCED_USD` billed today. And another place on its
+   * rail: the name of one it holds itself (a laptop's linked Tade Server), or
+   * null where it is a hub, for the suite to link a laptop as a place and
+   * expect it there. Absent on a server whose glance says none of it, which
+   * must then say so in its welcome.
+   */
+  glancing?(): Promise<{ elsewhere: string | null }>
+  /**
    * The push tokens the server would push to for a device now — every one it
    * keeps for it that a revoke has not dropped. Absent on a server that keeps
    * none, which must then say so in its welcome and refuse a `push` in words.
@@ -198,6 +208,20 @@ export const VITALS_SAID = {
   input: 1200,
   output: 300,
 } as const
+
+/** The sign-in a server under test reads a plan for (`glancing`): one window, part used. */
+export const GLANCED_PLAN = {
+  harness: 'claude-code',
+  label: '5h',
+  used: 42,
+  resetsAt: '2026-12-27T15:00:00.000Z',
+} as const
+
+/** The other sign-in a server under test holds (`glancing`): nobody could read its plan. */
+export const GLANCED_UNREAD = 'codex'
+
+/** What a server under test billed today, exactly (`glancing`). */
+export const GLANCED_USD = 1.25
 
 /** A device as the scripted client holds it. */
 interface Held {
@@ -1229,6 +1253,88 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
         thinking: VITALS_SAID.thinking,
         tokens: { input: VITALS_SAID.input, output: VITALS_SAID.output },
       })
+    })
+
+    it('says the places you talk to it at, how its plans stand and what it billed today, only to a device whose hello reads them', async () => {
+      const device = await linkDevice(server, 'phone')
+      const token = await sessionOf(server, device)
+      const reads = { streams: true, places: true, limits: true, spend: true }
+      if (!server.glancing) {
+        const { raw, welcome } = await socket(token, reads)
+        for (const cap of ['places', 'limits', 'spend'] as const) {
+          expect(welcome.caps[cap]).not.toBe(true)
+          expect(welcome.why[cap]).toBeTruthy()
+        }
+        raw.send({ t: 'glance', id: 'g0' })
+        const at = await raw.heard(
+          (frame) => (frame.t === 'glanced' || frame.t === 'refused') && frame.id === 'g0',
+          'an answer to a glance',
+        )
+        const answer = raw.frames[at]
+        if (answer?.t === 'glanced') {
+          expect(answer.glance).not.toHaveProperty('places')
+          expect(answer.glance).not.toHaveProperty('limits')
+          expect(answer.glance).not.toHaveProperty('spend')
+        }
+        expect(raw.closed).toBeNull()
+        return
+      }
+      const { elsewhere } = await server.glancing()
+      // A hub's other place is a laptop linked as one, which the suite links and reports itself.
+      let there = elsewhere
+      if (there === null) {
+        const laptop = await linkDevice(server)
+        const place = await socket(await sessionOf(server, laptop), { streams: true, hub: true })
+        expect(place.welcome.caps.hub).toBe(true)
+        place.raw.send({ t: 'report', place: placeReportOf('glanced-laptop') })
+        await until(
+          () => server.places?.reported(place.welcome.device) !== undefined,
+          'the report kept',
+        )
+        there = 'glanced-laptop'
+      }
+      // An older device reads the frame as it always has: none of the three.
+      const older = await socket(token)
+      older.raw.send({ t: 'glance', id: 'g1' })
+      const before = await older.raw.next('glanced', (frame) => frame.id === 'g1')
+      expect(before.glance).not.toHaveProperty('places')
+      expect(before.glance).not.toHaveProperty('limits')
+      expect(before.glance).not.toHaveProperty('spend')
+      expect(older.raw.closed).toBeNull()
+      // One that reads them is told it can, and reads each.
+      const newer = await socket(token, reads)
+      expect(newer.welcome.caps).toMatchObject({ places: true, limits: true, spend: true })
+      newer.raw.send({ t: 'glance', id: 'g2' })
+      const { glance } = await newer.raw.next('glanced', (frame) => frame.id === 'g2')
+      // The machine answering first, live, then the other place with its link said.
+      const places = glance.places ?? []
+      expect(places[0]).toMatchObject({ id: 'here', kind: 'this', link: 'live' })
+      const other = places.find((one) => one.name === there)
+      expect(other).toBeDefined()
+      expect(other?.kind).not.toBe('this')
+      expect(['live', 'stale', 'down']).toContain(other?.link)
+      // A count is a count, or null where nobody could make it: never a number for nobody knows.
+      for (const one of places) if (one.wantsYou === null) expect(one.working).toBeNull()
+      expect(glance.placesMore).toBe(0)
+      // A plan read is its window's share and when it starts over; one nobody read is a sentence.
+      const limits = glance.limits ?? []
+      const read = limits.find((one) => one.harness === GLANCED_PLAN.harness)
+      expect(read).toMatchObject({
+        pays: 'plan',
+        cannotTell: null,
+        windows: [
+          {
+            label: GLANCED_PLAN.label,
+            used: GLANCED_PLAN.used,
+            resetsAt: GLANCED_PLAN.resetsAt,
+          },
+        ],
+      })
+      const unread = limits.find((one) => one.harness === GLANCED_UNREAD)
+      expect(unread?.windows).toEqual([])
+      expect(unread?.cannotTell).toBeTruthy()
+      // Today's money is what keys billed, exactly, with nothing of a plan in it.
+      expect(glance.spend).toMatchObject({ usd: GLANCED_USD, mark: '', floor: false })
     })
 
     it('reads its own documents: which there are, and one in pieces that fit a frame, and says why it cannot', async () => {
