@@ -102,11 +102,22 @@ export interface FakeMessage {
   text: string
   thread_ts?: string
   edits: string[]
-  /** Its buttons: `action_id` and `value`, as its blocks gave them. */
-  buttons: { action_id: string; value: string; url?: string }[]
+  /** Its buttons: `action_id`, `value` and the words on it, as its blocks gave them. */
+  buttons: { action_id: string; value: string; label: string; url?: string }[]
   reactions: string[]
   /** What it was posted with as `metadata`: `event_type` and `event_payload`. */
   metadata?: { event_type: string; event_payload: Record<string, unknown> }
+}
+
+/** A message shown to one person alone (`chat.postEphemeral`): Slack keeps no copy of it. */
+export interface Ephemeral {
+  channel: string
+  user: string
+  thread?: string
+  /** The `message_ts` Slack answered with, which a press on it names. */
+  ts: string
+  text: string
+  buttons: FakeMessage['buttons']
 }
 
 export interface Seen {
@@ -187,13 +198,7 @@ export class FakeSlack {
    * What was shown to one person alone (`chat.postEphemeral`), oldest first: Slack keeps no
    * copy anybody else can read, and neither does `messages`.
    */
-  readonly ephemerals: {
-    channel: string
-    user: string
-    thread?: string
-    text: string
-    buttons: FakeMessage['buttons']
-  }[] = []
+  readonly ephemerals: Ephemeral[] = []
   /** Each person's App Home as Tade last published it (`views.publish`). */
   readonly homes = new Map<string, Record<string, unknown>>()
   /** Channels the app is not in: `chat.postEphemeral` there is refused `not_in_channel`. */
@@ -469,6 +474,33 @@ export class FakeSlack {
       ],
     }
     this.deliver('interactive', payload)
+  }
+
+  /**
+   * The person a private card was for presses one of its buttons: `block_actions` from an
+   * ephemeral message, whose container Slack marks `is_ephemeral` and which carries no
+   * `message` (Slack keeps none to send).
+   */
+  pressEphemeral(card: Ephemeral, value: string): void {
+    const button = card.buttons.find((one) => one.value === value)
+    if (!button) throw new Error(`there is no button ${value} on the card for ${card.user}`)
+    this.deliver('interactive', {
+      type: 'block_actions',
+      user: { id: card.user, team_id: this.users.get(card.user)?.team ?? TEAM },
+      team: { id: TEAM },
+      api_app_id: APP_ID,
+      container: {
+        type: 'message',
+        message_ts: card.ts,
+        channel_id: card.channel,
+        is_ephemeral: true,
+        ...(card.thread ? { thread_ts: card.thread } : {}),
+      },
+      channel: { id: card.channel },
+      actions: [
+        { type: 'button', action_id: button.action_id, value: button.value, action_ts: this.ts() },
+      ],
+    })
   }
 
   /**
@@ -919,8 +951,18 @@ export class FakeSlack {
         return elements
           .filter((one) => (one as { type?: string }).type === 'button')
           .map((one) => {
-            const b = one as { action_id: string; value: string; url?: string }
-            return { action_id: b.action_id, value: b.value, ...(b.url ? { url: b.url } : {}) }
+            const b = one as {
+              action_id: string
+              value: string
+              url?: string
+              text?: { text?: string }
+            }
+            return {
+              action_id: b.action_id,
+              value: b.value,
+              label: b.text?.text ?? '',
+              ...(b.url ? { url: b.url } : {}),
+            }
           })
       })
 
@@ -1012,14 +1054,16 @@ export class FakeSlack {
         if (!this.users.has(str('user'))) return fail('user_not_found')
         if (!str('text') && blocks.length === 0) return fail('no_text')
         const thread = str('thread_ts')
+        const ts = this.ts()
         this.ephemerals.push({
           channel,
           user: str('user'),
           ...(thread ? { thread } : {}),
+          ts,
           text: str('text'),
           buttons: buttonsOf(),
         })
-        return answer(200, { ok: true, message_ts: this.ts() })
+        return answer(200, { ok: true, message_ts: ts })
       }
       case 'chat.update': {
         const list = this.messages.get(str('channel'))

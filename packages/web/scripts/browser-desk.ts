@@ -46,6 +46,9 @@ import {
 //   node scripts/browser-desk.ts --shots DIR
 // TADE_PLAYWRIGHT and TADE_BROWSER override the package and browser used.
 
+/** The access question's id, as a Tade Server's surface layer names one. */
+const ACCESS_ASKED = 'surface-proposal:access-3f9a0c2d71e4b5a8c6d0'
+
 const LOOKS = [
   { name: 'you', path: '/' },
   // This machine chosen on the rail: its agents, queue and work, and an agent open beside them.
@@ -73,6 +76,9 @@ const LOOKS = [
   { name: 'gone', path: '/?t=parcel-api/not-here' },
   // Settings' first page, with how this device draws the page: light, dark or the system's.
   { name: 'settings', path: '/?v=settings', waits: '.theme-presses' },
+  // Somebody on Slack nobody here knows pressed Request access on their Link card: the
+  // admin's question, a row of the Inbox among what asks them (`Surfaces.askForAccess`).
+  { name: 'access-request', path: '/', waits: 'a.row:has-text("asks for access")' },
 ] as const
 
 const FIRST_START = 'harbor-web/empty-cart'
@@ -198,6 +204,14 @@ function inboxOf(tasks: readonly TaskIn[]) {
         question: 'Ship the release tonight, or wait for the Windows run?',
         options: ['Ship it tonight', 'Wait for Windows'],
         recommended: 1,
+      }),
+      // A team server's access request, as `Surfaces.askForAccess` puts it to an admin.
+      question(ACCESS_ASKED, {
+        question:
+          'Bea in Fake workspace on Slack asks for access to this Tade Server. Approve makes them a member, their Slack account linked, once they make a passkey from the link they are sent; Decline tells them no.',
+        options: ['Approve', 'Decline'],
+        by: 'orchestrator',
+        at: NOW - 90_000,
       }),
       question('q2', {
         question: 'Which label size should the printer use when nobody says?',
