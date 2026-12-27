@@ -492,6 +492,8 @@ export interface Split {
   direction: 'beside' | 'below'
   /** The first half's share, 0.2 to 0.8. */
   ratio: number
+  /** The bottom panel's: the first half is the Threads tab's thread rather than a terminal. */
+  of?: 'thread'
 }
 
 /** A terminal, as its tab shows it. */
@@ -2390,6 +2392,12 @@ export function keyAction(key: string, state: AppState): KeyAction {
   // is theirs, and the Threads tab only from a line with nothing on it.
   if (key === 'threads-tab')
     return somethingTyped(state) ? { kind: 'none' } : { kind: 'run', action: key }
+  // alt+up and alt+down step through the threads with something unread, only
+  // while the Threads tab is in front: anywhere else they are the line's.
+  if (key === 'previous-unread' || key === 'next-unread')
+    return state.bottom === THREAD_TAB && state.bottomThread !== null
+      ? { kind: 'run', action: key }
+      : { kind: 'none' }
   if (RUNS.has(key)) return { kind: 'run', action: key }
   const numbered = numberAction(key)
   if (numbered) return numbered
@@ -2413,6 +2421,11 @@ export function laneWithKeyboard(state: AppState): string | null {
   if (state.keyboard === 'terminal' && terminal) {
     const split = terminalSplitShown(state)
     return split && state.splitFocus ? split.lane : terminal.id
+  }
+  // The Threads tab with a terminal beside it: the terminal's half, once clicked into.
+  if (state.keyboard === 'terminal' && state.splitFocus && state.bottom === THREAD_TAB) {
+    const split = terminalSplitShown(state)
+    if (split) return split.lane
   }
   // The Inbox's card is where the agent's screen would be: its box has the
   // keys, and an agent nobody can see is typed into by nobody.

@@ -5,7 +5,12 @@ import type { Frame } from '../frame.ts'
 import { DEFAULT_BINDINGS } from '../keys.ts'
 import { ORCHESTRATOR_TAB, showThreadTab, THREAD_TAB } from '../model.ts'
 import { bottomNewItems, threadTabMenuItems } from '../panels/menu/state.ts'
-import { THREAD_TAB_ACTIONS, type ThreadAgentShown } from '../view/thread-below.ts'
+import { splitThread, terminalSplitShown } from '../split.ts'
+import {
+  THREAD_TAB_ACTIONS,
+  type ThreadAgentShown,
+  unreadThreadStep,
+} from '../view/thread-below.ts'
 import { THREADS_ACTIONS } from '../view/threads.ts'
 import {
   type Actions,
@@ -122,6 +127,8 @@ export class ThreadTab implements Subject {
       'new-thread': act(() => this.newThread(false)),
       'new-thread-agent': act(() => this.newThread(true)),
       'threads-tab': () => this.front(),
+      'previous-unread': () => this.unread(-1),
+      'next-unread': () => this.unread(1),
       [THREAD_TAB_ACTIONS.open]: () => this.openInPlace(),
       [THREAD_TAB_ACTIONS.stop]: act(() => this.stop()),
       [THREAD_TAB_ACTIONS.start]: act(() => this.start()),
@@ -150,7 +157,8 @@ export class ThreadTab implements Subject {
           const thread = this.deps.threads.shown()?.fold.byKey.get(subject.thread)
           const looked = this.looked?.thread === subject.thread ? this.looked.agent.state : 'none'
           const agent = threadAgentOf(subject.thread) === null ? null : looked
-          return threadTabMenuItems(agent, thread?.pinned === true, thread?.muted === true)
+          const split = terminalSplitShown(this.wire.state) !== null
+          return threadTabMenuItems(agent, thread?.pinned === true, thread?.muted === true, split)
         },
         choose: async (subject, item) => {
           const key = subject.thread
@@ -160,7 +168,11 @@ export class ThreadTab implements Subject {
           else if (item === 'move') await this.deps.run(`${THREADS_ACTIONS.move}${key}`)
           else if (item === 'stop-agent') await this.saying(() => this.stop())
           else if (item === 'start-agent') await this.saying(() => this.start())
-          else if (item === 'archive') {
+          else if (item === 'split-beside') await this.splitBeside()
+          else if (item === 'unsplit') {
+            this.wire.put({ ...this.wire.state, terminalSplit: null, splitFocus: false })
+            this.wire.draw()
+          } else if (item === 'archive') {
             await this.deps.run(`${THREADS_ACTIONS.archive}${key}`)
             // An archived thread is not one the tab goes on showing.
             if (this.wire.state.bottomThread === key) {
@@ -221,6 +233,34 @@ export class ThreadTab implements Subject {
       return
     }
     this.wire.put(next)
+    this.wire.draw()
+  }
+
+  /**
+   * A new terminal beside the thread, in the project in front. Opening it puts
+   * it in front (`new-terminal`); the thread comes back in front with it
+   * beside, and `splitThread` is what refuses where nothing new opened.
+   */
+  private async splitBeside(): Promise<void> {
+    const before = new Set(this.wire.state.terminals.map((one) => one.id))
+    await this.deps.run('new-terminal')
+    const made = this.wire.state.bottom
+    if (before.has(made)) return
+    this.wire.put(splitThread(this.wire.state, made))
+    this.wire.draw()
+  }
+
+  /** The thread before or after this one with something unread, in the Threads tab; said where there is none. */
+  private unread(by: -1 | 1): void {
+    const key = this.key()
+    const threads = this.deps.threads.shown()?.fold.threads ?? []
+    const next = key === null ? null : unreadThreadStep(threads, key, by)
+    if (next === null) {
+      notify(this.wire, `No thread ${by === 1 ? 'below' : 'above'} this one has anything unread.`)
+      this.wire.draw()
+      return
+    }
+    this.wire.put(showThreadTab(this.wire.state, next))
     this.wire.draw()
   }
 

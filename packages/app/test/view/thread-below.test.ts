@@ -6,6 +6,7 @@ import {
   type AppState,
   initialState,
   keyAction,
+  laneWithKeyboard,
   openedThread,
   setDictation,
   showThreadTab,
@@ -13,9 +14,14 @@ import {
   threadTypedInto,
 } from '../../src/model.ts'
 import { PLAIN } from '../../src/skin.ts'
+import { splitThread, terminalSplitActed, terminalSplitShown } from '../../src/split.ts'
 import { NO_POINTER } from '../../src/ui.ts'
 import { renderStrip } from '../../src/view/strip.ts'
-import { type ThreadAgentShown, threadTabLabel } from '../../src/view/thread-below.ts'
+import {
+  type ThreadAgentShown,
+  threadTabLabel,
+  unreadThreadStep,
+} from '../../src/view/thread-below.ts'
 import { widthOf } from '../../src/width.ts'
 import { INBOX } from '../screens/scenarios/machines.ts'
 import { THREAD_LINES, threadsFacts } from '../screens/scenarios/threads.ts'
@@ -140,5 +146,78 @@ describe('its keys', () => {
   it('ctrl+shift+t starts a thread, as ctrl+t opens a terminal', () => {
     expect(press('\x1b[116;6u')).toBe('new-thread')
     expect(keyAction('new-thread', initialState())).toEqual({ kind: 'run', action: 'new-thread' })
+  })
+})
+
+describe('a terminal beside the thread', () => {
+  const dev = { id: 'term-dev', project: 'tade', name: 'dev' }
+  const withTerminal = (): AppState => ({ ...onTopic(), terminals: [dev] })
+
+  it('puts the thread in front with the terminal beside it, the line still the thread’s', () => {
+    const state = splitThread({ ...withTerminal(), bottom: 'term-dev' }, 'term-dev')
+    expect(state.bottom).toBe(THREAD_TAB)
+    expect(terminalSplitShown(state)?.lane).toBe('term-dev')
+    expect(state.dictation).not.toBeNull()
+    expect(laneWithKeyboard(state)).toBeNull()
+    // Clicked into, the terminal's half has the keys.
+    expect(
+      laneWithKeyboard({ ...state, dictation: null, keyboard: 'terminal', splitFocus: true }),
+    ).toBe('term-dev')
+  })
+
+  it('is refused for a terminal that is not open, or with no thread to show', () => {
+    expect(splitThread(withTerminal(), 'term-gone')).toEqual(withTerminal())
+    const none = { ...initialState(), terminals: [dev] }
+    expect(splitThread(none, 'term-dev')).toBe(none)
+  })
+
+  it('draws the thread on the left and the terminal on the right, with no swap', () => {
+    const state = splitThread(withTerminal(), 'term-dev')
+    const rows = strip(state, { splitTerminal: { screen: '$ pnpm dev', find: null } })
+    const body = rows.join('\n')
+    expect(body).toContain('Is the stripe bump in it?')
+    expect(body).toContain('$ pnpm dev')
+    expect(body).toContain('dev')
+    expect(body).not.toContain('⇄')
+    const line = rows.find((row) => row.includes('$ pnpm dev')) ?? ''
+    expect(line.indexOf('│')).toBeGreaterThan(0)
+    expect(line.indexOf('│')).toBeLessThan(line.indexOf('$ pnpm dev'))
+  })
+
+  it('stays with the Threads tab: another tab in front does not show it, swapping does nothing', () => {
+    const state = splitThread(withTerminal(), 'term-dev')
+    expect(terminalSplitShown({ ...state, bottom: 'term-dev' })).toBeNull()
+    expect(terminalSplitActed(state, 'swap')).toBe(state)
+    expect(terminalSplitActed(state, 'close').terminalSplit).toBeNull()
+  })
+})
+
+describe('the next and previous thread with something unread', () => {
+  const threads = [
+    { key: 'topic:a' as const, unread: 2, muted: false, archived: false },
+    { key: 'topic:b' as const, unread: 0, muted: false, archived: false },
+    { key: 'topic:c' as const, unread: 1, muted: true, archived: false },
+    { key: 'topic:d' as const, unread: 0, muted: false, archived: false },
+    { key: 'topic:e' as const, unread: 3, muted: false, archived: false },
+  ]
+
+  it('steps over the read, the muted and the archived, either way', () => {
+    expect(unreadThreadStep(threads, 'topic:b', 1)).toBe('topic:e')
+    expect(unreadThreadStep(threads, 'topic:d', -1)).toBe('topic:a')
+    expect(unreadThreadStep(threads, 'topic:e', 1)).toBeNull()
+    expect(unreadThreadStep(threads, 'topic:a', -1)).toBeNull()
+  })
+
+  it('starts from the end it is moving away from for a thread not in the list', () => {
+    expect(unreadThreadStep(threads, 'topic:gone', 1)).toBe('topic:a')
+    expect(unreadThreadStep(threads, 'topic:gone', -1)).toBe('topic:e')
+  })
+
+  it('is alt+up and alt+down, only while the Threads tab is in front', () => {
+    const press = (data: string) => appKey(data, { kitty: true, listening: false })
+    expect(press('\x1b[1;3A')).toBe('previous-unread')
+    expect(press('\x1b[1;3B')).toBe('next-unread')
+    expect(keyAction('next-unread', onTopic())).toEqual({ kind: 'run', action: 'next-unread' })
+    expect(keyAction('previous-unread', initialState())).toEqual({ kind: 'none' })
   })
 })

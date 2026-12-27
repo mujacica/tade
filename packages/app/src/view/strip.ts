@@ -139,11 +139,48 @@ export function renderStrip(
   }
 
   if (state.bottom === THREAD_TAB && state.bottomThread !== null && !talking) {
-    const drawn = threadTab(state, frame, width, room, skin, pointer, voice.keys)
+    const split = terminalSplitShown(state)
+    // The thread's own lines, for selecting in: its half starts at the panel's
+    // left and top either way, so its rows are where they were drawn.
+    let threadRegions: Regions | undefined
+    // A terminal beside the thread: the thread and its line on the left, the
+    // terminal on the right, as two terminals split (THREADS-FLOW.md §6).
+    const drawn: Drawn = split
+      ? splitView({
+          width,
+          height: room,
+          split,
+          edge: 'terminal-split',
+          lit:
+            state.resizing === 'terminal-split' ||
+            sameTarget(state.hover, { kind: 'divider', edge: 'terminal-split' }),
+          focus: state.splitFocus && state.dictation === null,
+          label: state.terminals.find((one) => one.id === split.lane)?.name ?? 'terminal',
+          actions: 'terminal-split',
+          swappable: false,
+          skin,
+          pointer,
+          first: (w, h) => {
+            const half = threadTab(state, frame, w, h, skin, pointer, voice.keys)
+            threadRegions = half.regions
+            return half
+          },
+          second: (w, h) =>
+            terminalBody({
+              terminal: frame.splitTerminal,
+              width: w,
+              room: h,
+              skin,
+              pointer,
+              side: 'split',
+              linkers: frame.linkers,
+            }),
+        })
+      : threadTab(state, frame, width, room, skin, pointer, voice.keys)
     return {
       rows: [...rows, ...drawn.rows],
       hits: [...hits, ...shift(drawn.hits, 2)],
-      regions: shiftRegions(drawn.regions, 2),
+      regions: shiftRegions(threadRegions ?? drawn.regions, 2),
     }
   }
 

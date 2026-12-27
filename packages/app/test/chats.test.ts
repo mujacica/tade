@@ -75,7 +75,15 @@ describe('what the Threads tab’s menu offers', () => {
 
   it('stops a running agent, and says the thread and its conversation stay', () => {
     const items = threadTabMenuItems('running')
-    expect(ids(items)).toEqual(['open', 'pin', 'mute', 'move', 'stop-agent', 'archive'])
+    expect(ids(items)).toEqual([
+      'open',
+      'pin',
+      'mute',
+      'move',
+      'stop-agent',
+      'split-beside',
+      'archive',
+    ])
     expect(items.find((item) => item.id === 'stop-agent')?.note).toBe(
       'the thread and its conversation stay',
     )
@@ -96,6 +104,20 @@ describe('what the Threads tab’s menu offers', () => {
     expect(threadTabMenuItems(null, true, true).map((item) => item.label)).toEqual(
       expect.arrayContaining(['Unpin', 'Unmute']),
     )
+  })
+})
+
+describe('a terminal beside the thread, from its menu', () => {
+  const ids = (items: ReturnType<typeof threadTabMenuItems>) => items.map((item) => item.id)
+
+  it('offers a terminal beside, and unsplitting while one is there', () => {
+    const split = threadTabMenuItems(null, false, false, false).find(
+      (item) => item.id === 'split-beside',
+    )
+    expect(split?.label).toBe('Split: a terminal beside')
+    const unsplit = ids(threadTabMenuItems(null, false, false, true))
+    expect(unsplit).toContain('unsplit')
+    expect(unsplit).not.toContain('split-beside')
   })
 })
 

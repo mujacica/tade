@@ -169,11 +169,14 @@ export function bottomNewItems(
  * beside it is where you go instead. `agent` is how a topic's own agent
  * stands — running, stopped, or never started — and null for a thread that
  * cannot have one (a task's agent is its task's, steered from its own pane).
+ * A terminal opens beside the thread as one opens beside a terminal, and while
+ * one is there (`split`) the same place closes it again.
  */
 export function threadTabMenuItems(
   agent: 'running' | 'stopped' | 'none' | null,
   pinned = false,
   muted = false,
+  split = false,
 ): MenuItem[] {
   return [
     { id: 'open', label: 'Open in Threads', note: '⏎' },
@@ -194,6 +197,9 @@ export function threadTabMenuItems(
         : agent === 'none'
           ? [{ id: 'start-agent', label: 'Start an agent here', divider: true }]
           : []),
+    split
+      ? { id: 'unsplit', label: 'Unsplit', divider: true }
+      : { id: 'split-beside', label: 'Split: a terminal beside', divider: true },
     { id: 'archive', label: 'Archive', danger: true, divider: true },
   ]
 }

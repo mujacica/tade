@@ -44,6 +44,26 @@ export interface ThreadAgentShown {
   cwd?: string
 }
 
+/**
+ * The thread before (`-1`) or after (`1`) `from` in the order the Threads
+ * place lists them that has something unread — alt+up and alt+down in the
+ * Threads tab. A muted or archived thread counts nothing unread. Null where
+ * there is none that way.
+ */
+export function unreadThreadStep(
+  threads: readonly Pick<Thread, 'key' | 'unread' | 'muted' | 'archived'>[],
+  from: string,
+  by: -1 | 1,
+): string | null {
+  const at = threads.findIndex((one) => one.key === from)
+  const start = at === -1 ? (by === 1 ? -1 : threads.length) : at
+  for (let i = start + by; i >= 0 && i < threads.length; i += by) {
+    const one = threads[i]
+    if (one && one.unread > 0 && !one.muted && !one.archived) return one.key
+  }
+  return null
+}
+
 /** The tab's label: the open thread's title, and its home where there is room for both. */
 export function threadTabLabel(
   thread: Thread | null,

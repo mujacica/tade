@@ -591,6 +591,15 @@ export class Lanes implements Subject {
    */
   async captureTerminal(): Promise<boolean> {
     const terminal = activeTerminal(this.wire.state)
+    // The Threads tab with a terminal beside it: only that half is a lane to read.
+    const besideThread = terminal ? null : terminalSplitShown(this.wire.state)
+    if (besideThread && this.wire.state.bottomMode !== 'min') {
+      this.watch(null, 'terminal')
+      const half = { lane: besideThread.lane, rows: this.fitting.terminalHalves().second.rows }
+      this.watch(half.lane, 'splitTerminal')
+      await this.fitting.fit(half.lane, this.fitting.terminalHalves().second, true)
+      return this.readHalf('splitTerminal', half)
+    }
     if (!terminal || this.wire.state.bottomMode === 'min') {
       this.watch(null, 'terminal')
       this.watch(null, 'splitTerminal')

@@ -59,6 +59,7 @@ import {
   setListening,
   somethingTyped,
   startHistorySearch,
+  THREAD_TAB,
 } from '../model.ts'
 import type { PanelOutcome } from '../panels/outcome.ts'
 import { type PanelInputs, panelKey } from '../panels.ts'
@@ -66,7 +67,9 @@ import { pasteGoes } from '../pasting.ts'
 import type { Offered } from '../pending.ts'
 import { hovered, type Reach, scrollable } from '../scroll.ts'
 import type { Skin } from '../skin.ts'
+import { terminalSplitShown } from '../split.ts'
 import { boxWidth, cardWidth, DECISIONS_ACTIONS, wordsFor } from '../view/decisions.ts'
+import { besideFirst } from '../view/split.ts'
 import { THREADS_ACTIONS, threadsStep } from '../view/threads.ts'
 import { type Subject, saidDetail, type Wiring } from './context.ts'
 import { doIntent, type IntentTargets, type SearchOr } from './intents.ts'
@@ -949,7 +952,10 @@ export class Keyboard implements Subject {
    * characters typed are off the right edge.
    */
   private lineWidth(terminal: number): number {
-    return resolveLayout(this.wire.layout(), { width: terminal, height: 0 }).stripWidth
+    const whole = resolveLayout(this.wire.layout(), { width: terminal, height: 0 }).stripWidth
+    // The Threads tab with a terminal beside it: the line is the thread's half.
+    const split = this.wire.state.bottom === THREAD_TAB ? terminalSplitShown(this.wire.state) : null
+    return split?.direction === 'beside' && whole >= 24 ? besideFirst(whole, split.ratio) : whole
   }
 
   input(width: number): Pick<Frame, 'input'> {
