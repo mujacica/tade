@@ -14,6 +14,7 @@ import {
 import { fitGlance, type Glance } from '@tade/protocol/glance'
 import { publicKeyOf } from '@tade/protocol/keys'
 import { fitPeek, type PeekAsk, PeekNow } from '@tade/protocol/peek'
+import { DOCUMENT_READS, type ReadAsk, type Readed } from '@tade/protocol/place'
 import type { PushAsk } from '@tade/protocol/push-tokens'
 import {
   type Asker,
@@ -113,20 +114,24 @@ export const LAPTOP_CAPABILITIES: BackendCapabilities = {
   },
 }
 
-/** What this backend offers: the laptop's, less a look, a peek or pushes nobody wired. */
+/** What this backend offers: the laptop's, less a look, a peek, pushes or documents nobody wired. */
 function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
   return {
     ...LAPTOP_CAPABILITIES,
     looks: deps.look !== undefined,
     peeks: deps.peek !== undefined,
     pushes: deps.push !== undefined,
+    documents: deps.read !== undefined,
     why: {
       ...LAPTOP_CAPABILITIES.why,
       ...(deps.look === undefined ? { looks: NOT_LOOKED } : {}),
       ...(deps.peek === undefined ? { peeks: NOT_PEEKED } : {}),
+      ...(deps.read === undefined ? { documents: NOT_DOCUMENTS } : {}),
     },
   }
 }
+
+const NOT_DOCUMENTS = 'this machine shows the documents its agents wrote on its Away page'
 
 const NOT_LOOKED = 'this machine says where its projects stand on its Away page'
 const NOT_PEEKED = 'this machine says what a checkout holds on its Away page'
@@ -164,6 +169,12 @@ export interface AwayLinkDeps {
   look?: (project: string) => Promise<ProjectStanding | string>
   /** What one of its projects' checkouts and notes hold (`peek-said.ts`), or why not. */
   peek?: (ask: PeekAsk) => Promise<PeekNow | string>
+  /**
+   * One read of this machine's own halves (`readsHere`): what its Away's own
+   * route answers a paired phone. Only the documents agents wrote are asked
+   * of it here (`DOCUMENT_READS`); an agent's work is read on its Away page.
+   */
+  read?: (ask: ReadAsk) => Promise<Readed>
   /**
    * Where a phone's app is pushed (`web-push.ts`'s `asked`): kept under its
    * device id among Away's own subscriptions, so a revoke here drops it.
@@ -400,6 +411,18 @@ export class AwayBackend implements LinkBackend {
   async glance(_asker: Asker): Promise<Glance | string> {
     const said = glanceOf(this.deps.own())
     return typeof said === 'string' ? said : fitGlance(said, MAX_FRAME - 1024)
+  }
+
+  /**
+   * A read of this machine's own documents (`documents`, `document piece`),
+   * answered as its Away's `/api/documents` answers a paired phone. Nothing
+   * else is read here: an agent's work is drawn on its Away page.
+   */
+  async read(_asker: Asker, place: string, ask: ReadAsk): Promise<Readed> {
+    if (place !== 'here' || !DOCUMENT_READS.includes(ask.name))
+      return { body: null, refused: 'a laptop answers only a read of its own documents here' }
+    if (this.deps.read === undefined) return { body: null, refused: NOT_DOCUMENTS }
+    return this.deps.read(ask)
   }
 
   async push(asker: Asker, ask: PushAsk): Promise<Outcome | string> {

@@ -4,10 +4,16 @@ import { connect } from 'node:net'
 import { join } from 'node:path'
 import { taskDir } from '@tade/core/home'
 import { LinkClient, LOGIN_LAPSED, SESSION_REFUSED, TerminalRefused } from '@tade/protocol/client'
-import { serverConformance, startSizesFor } from '@tade/protocol/conformance'
+import {
+  DOCUMENT_WORDS_SAID,
+  serverConformance,
+  startSizesFor,
+  VITALS_SAID,
+} from '@tade/protocol/conformance'
 import { sessionProof } from '@tade/protocol/frames'
 import { makeDeviceKey, signWith } from '@tade/protocol/keys'
 import { askToLink, pollOnce, waitToBeLinked } from '@tade/protocol/linking'
+import { readDocumentsOf } from '@tade/protocol/scripted'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { SoftAuthenticator } from '../../web/test/authenticator.ts'
@@ -258,6 +264,74 @@ serverConformance('Tade Server', async () => {
         refused: null,
       }))
       return 'pay/next'
+    },
+    // The person's Tade, holding a document in pay that waits on them, and an agent saying what it runs on.
+    documenting: async () => {
+      const repeats = 600
+      const words = `${DOCUMENT_WORDS_SAID}\n`.repeat(repeats)
+      const said = {
+        task: 'pay/plan',
+        name: 'plan.md',
+        title: 'The refunds plan',
+        at: '2026-12-27T09:00:00.000Z',
+        state: 'written' as const,
+        bytes: words.length,
+        waiting: true,
+        decided: null,
+        asked: 'A or B?',
+        summary: null,
+        rev: 'd1.u',
+      }
+      const held = new Map([['pay/plan\nplan.md', { said, words }]])
+      server.holdReads('u_1', async (ask) => readDocumentsOf(held, ask))
+      server.glances.hold('u_1', async () => ({
+        projects: [],
+        projectsMore: 0,
+        tasks: [
+          {
+            task: 'pay/run',
+            project: 'pay',
+            title: null,
+            mark: 'working',
+            reason: 'working',
+            wantsYou: false,
+            question: false,
+            stalled: false,
+            parked: false,
+            checks: 'unknown',
+            approval: null,
+            asked: null,
+            movedAt: null,
+            rev: 't2',
+            vitals: {
+              model: VITALS_SAID.model,
+              thinking: VITALS_SAID.thinking,
+              context: { tokens: 40_000, percent: 20 },
+              tokens: { input: VITALS_SAID.input, output: VITALS_SAID.output },
+            },
+          },
+        ],
+        tasksMore: 0,
+        queue: [],
+        queueMore: 0,
+        documents: [
+          {
+            task: 'pay/plan',
+            project: 'pay',
+            name: 'plan.md',
+            title: 'The refunds plan',
+            asked: 'A or B?',
+            bytes: words.length,
+            at: said.at,
+            rev: said.rev,
+          },
+        ],
+        documentsMore: 0,
+      }))
+      return {
+        document: { task: 'pay/plan', project: 'pay', name: 'plan.md', title: said.title, repeats },
+        agent: 'pay/run',
+      }
     },
     // The person's Tade, saying what pay's checkout and notes hold: one note.
     peeking: async () => {

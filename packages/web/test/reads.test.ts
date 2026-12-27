@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { PlaceReadAsk } from '../src/places.ts'
-import { fitPage, READ_PIECE, readHere } from '../src/reads.ts'
+import {
+  fitPage,
+  NO_DOCUMENT_READS,
+  READ_PIECE,
+  readHere,
+  type WebDocumentReads,
+} from '../src/reads.ts'
 import { noWork, type WorkOut, type WorkPageOut, type WorkWanted } from '../src/work.ts'
 import type { WebWorkFinding } from '../src/work-find.ts'
 
@@ -172,6 +178,87 @@ describe('a work find read', () => {
     expect(got).toEqual({
       body: null,
       refused: 'what was found is too long to carry; search for more words',
+    })
+  })
+})
+
+describe('a read of the documents agents wrote', () => {
+  /** A documents half that answers what it was asked, as JSON, and writes it down. */
+  function documentsOf() {
+    const asked: unknown[] = []
+    const documents: WebDocumentReads = {
+      list: async (project, from, most) => {
+        asked.push({ kind: 'list', project, from, most })
+        return JSON.stringify({ project, from })
+      },
+      piece: async (task, name, from, file, most) => {
+        asked.push({ kind: 'piece', task, name, from, file, most })
+        return JSON.stringify({ task, name, from, file })
+      },
+    }
+    return { documents, asked }
+  }
+  const doc = (name: 'documents' | 'document piece', task: string, query: string) => ({
+    name,
+    task,
+    n: null,
+    query,
+  })
+
+  it('reads one project’s list and one document’s piece by the query its route takes', async () => {
+    const { documents, asked } = documentsOf()
+    const list = await readHere(
+      doc('documents', 'shop', 'from=40'),
+      undefined,
+      signal,
+      MOST,
+      documents,
+    )
+    expect(list).toEqual({ body: JSON.stringify({ project: 'shop', from: 40 }), refused: null })
+    const query = 'name=notes%2Fplan.md&from=12&file=1.2.3'
+    const piece = await readHere(
+      doc('document piece', 'shop/plan', query),
+      undefined,
+      signal,
+      MOST,
+      documents,
+    )
+    expect(piece.refused).toBeNull()
+    expect(asked).toEqual([
+      { kind: 'list', project: 'shop', from: 40, most: MOST },
+      {
+        kind: 'piece',
+        task: 'shop/plan',
+        name: 'notes/plan.md',
+        from: 12,
+        file: '1.2.3',
+        most: MOST,
+      },
+    ])
+  })
+
+  it('refuses a query its route would not take, and a name that climbs out of its folder', async () => {
+    const { documents, asked } = documentsOf()
+    const refused = { body: null, refused: 'that read was not one this machine answers' }
+    for (const one of [
+      doc('documents', 'shop/plan', 'from=0'),
+      doc('documents', 'shop', 'from=-1'),
+      doc('documents', 'shop', 'from=0&path=/etc'),
+      doc('document piece', 'shop', 'name=plan.md'),
+      doc('document piece', 'shop/plan', 'name=..%2Fsecret.md'),
+      doc('document piece', 'shop/plan', 'name=%2Fetc%2Fpasswd'),
+      doc('document piece', 'shop/plan', 'name=a%5Cb.md'),
+      doc('document piece', 'shop/plan', ''),
+      doc('document piece', 'shop/plan', 'name=plan.md&path=x'),
+    ])
+      expect(await readHere(one, undefined, signal, MOST, documents)).toEqual(refused)
+    expect(asked).toEqual([])
+  })
+
+  it('says why where this Tade reads no documents', async () => {
+    expect(await readHere(doc('documents', 'shop', ''), undefined, signal, MOST)).toEqual({
+      body: null,
+      refused: NO_DOCUMENT_READS,
     })
   })
 })

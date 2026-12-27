@@ -254,6 +254,8 @@ export class ServerBackend implements LinkBackend {
       picks: this.opts.hub !== undefined && this.opts.picks !== undefined,
       // And of the server's own agents' work, which its own Tade answers.
       work: true,
+      // And the documents its agents wrote, which its own Tade answers too, in projects the person may read.
+      documents: true,
       why: terminal ? {} : { terminal: nodes ? NO_NODE : NO_LANES },
       // No node yet is a wait, which a device decides by the code and not the words.
       ...(!terminal && nodes ? { codes: { terminal: 'no_node' as const } } : {}),

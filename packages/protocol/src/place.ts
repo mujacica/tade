@@ -421,11 +421,18 @@ export function fitPlaceView(view: PlaceView, most: number): PlaceView {
  * router would follow (spike C). Each takes the query its route takes, and
  * answers with the JSON its route answers — made there by the same code, so
  * an agent of another machine is drawn by the very view this machine's own
- * is. Only `work` today: an agent's own events (`…/work`), a piece of one long
- * text of one (`…/work/at/N`), and what is found in them (`…/work/find`).
+ * is. An agent's own events (`…/work`), a piece of one long text of one
+ * (`…/work/at/N`), and what is found in them (`…/work/find`); and the
+ * documents agents wrote (`documents.ts`): which there are, `task` naming
+ * one project and the query `from=N` (`documents`), and one's
+ * words a piece at a time, `task` its task and the query `name=…&from=N&file=…`
+ * as `/api/documents/piece` takes it (`document piece`).
  */
-export const READS = ['work', 'work text', 'work find'] as const
+export const READS = ['work', 'work text', 'work find', 'documents', 'document piece'] as const
 export type ReadName = (typeof READS)[number]
+
+/** The reads of the documents agents wrote, which a welcome's `documents` says a server answers of its own. */
+export const DOCUMENT_READS: readonly ReadName[] = ['documents', 'document piece']
 
 /** The most of a read's query: a route's, which is short. */
 export const READ_QUERY_MOST = 600

@@ -28,6 +28,16 @@ describe('a document decision brief', () => {
     expect(decisionBrief({ text })).toContain(`Executive summary\n${SUMMARY}\nAccept approves`)
   })
 
+  it('says its title where it opens with one, and none where it does not', () => {
+    const text = `## Summary\n\n${SUMMARY}\n\n## Findings\nLater text.`
+    expect(checkOpeningSummary(text)).toEqual({ ok: true, summary: SUMMARY, title: null })
+    expect(checkOpeningSummary(`#   Refunds plan  \r\n\r\n${text}`)).toEqual({
+      ok: true,
+      summary: SUMMARY,
+      title: 'Refunds plan',
+    })
+  })
+
   it('stops at a horizontal rule instead of pulling later decisions into the summary', () => {
     const text = `## Summary\n${SUMMARY}\n\n---\n\n**Decision:** B.\n- Later detail.\n\n## Findings\nMore detail.`
     expect(openingSummary(text)).toBe(SUMMARY)

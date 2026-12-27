@@ -103,6 +103,7 @@ import { apiKeyRows } from '../spend.ts'
 import { shortModel } from '../view/text.ts'
 import { AwayLink, LAPTOP_USER, type LinkAsking } from './away-link.ts'
 import { type Actions, notify, type Subject, type Submits, type Wiring, why } from './context.ts'
+import { documentReads } from './document-reads.ts'
 import { hooksFor } from './doorbell.ts'
 import { evaluationsAnswer } from './evaluations.ts'
 import { hereOf } from './here.ts'
@@ -638,7 +639,13 @@ export class Away implements Subject {
   readsHere(): (ask: PlaceReadAsk) => Promise<{ body: string | null; refused: string | null }> {
     return async (ask) => {
       const gone = AbortSignal.timeout(READ_HERE_MS)
-      const read = await readHere(ask, this.workHalf().work, gone, READ_HERE_MOST)
+      const read = await readHere(
+        ask,
+        this.workHalf().work,
+        gone,
+        READ_HERE_MOST,
+        documentReads(() => this.documentsHalf().documents),
+      )
       return read.body === null
         ? read
         : { body: JSON.stringify(hidePathsIn(JSON.parse(read.body))), refused: null }
@@ -1633,6 +1640,8 @@ export class Away implements Subject {
         }),
         // Where a phone's app is pushed, among this view's own subscriptions.
         push: (device, ask) => this.push.asked(device, ask),
+        // The documents its agents wrote, as its Away's own route answers a paired phone.
+        read: this.readsHere(),
         asked: (code, ask) => this.askLink(code, ask),
         noted: (what) => {
           if (what.type === 'refused') return

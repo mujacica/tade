@@ -57,6 +57,28 @@ export const GlanceProject = z.strictObject({
 })
 export type GlanceProject = z.infer<typeof GlanceProject>
 
+/** How long a model's or a level's name may be on a glance: the away view's own row's. */
+export const GLANCE_NAME_MOST = 80
+
+/**
+ * What an agent runs on and how much it has used, as the window says it over
+ * and under its lane (`@tade/web`'s `TaskRow.vitals`, read from the same
+ * place): its model and thinking level, how full its context is, and the
+ * tokens of its whole life. Each null is *not said*, never nought.
+ */
+export const GlanceVitals = z.strictObject({
+  model: z.string().max(GLANCE_NAME_MOST).nullable(),
+  thinking: z.string().max(GLANCE_NAME_MOST).nullable(),
+  context: z.strictObject({
+    tokens: z.int().nonnegative().nullable(),
+    percent: z.number().min(0).max(100).nullable(),
+  }),
+  tokens: z
+    .strictObject({ input: z.int().nonnegative(), output: z.int().nonnegative() })
+    .nullable(),
+})
+export type GlanceVitals = z.infer<typeof GlanceVitals>
+
 /** One unfinished task: what the projection says of it, and the revision an act on it echoes. */
 export const GlanceTask = z.strictObject({
   task: z.string().min(3).max(300),
@@ -93,6 +115,13 @@ export const GlanceTask = z.strictObject({
   /** When it last moved, where that is known. */
   movedAt: When.nullable(),
   rev: Rev,
+  /**
+   * What its agent runs on and has used. Sent only to a device whose hello
+   * says `vitals` — an older one reads the field as malformed — and absent
+   * from any other, and from a row the frame had no room for: absent is *not
+   * said*, never none.
+   */
+  vitals: GlanceVitals.optional(),
 })
 export type GlanceTask = z.infer<typeof GlanceTask>
 
@@ -183,6 +212,35 @@ export const GlanceAsked = z.strictObject({
 })
 export type GlanceAsked = z.infer<typeof GlanceAsked>
 
+/** The most documents waiting on the person one glance carries. */
+export const GLANCE_DOCUMENTS_MOST = 100
+
+/** The most of what an agent asked about its document one glance carries: the `documents` read has it all. */
+export const GLANCE_DOCUMENT_WORDS = 300
+
+/**
+ * A document an agent wrote that waits on the person, by the Inbox's own rule
+ * (`waitingDocuments`), as that Tade's Desk lists it, cleaned there. Read with
+ * the `document piece` read, and decided by the away view's `decide` verb with
+ * `rev` as its `was`. Gone from the next glance once decided there.
+ */
+export const GlanceDocument = z.strictObject({
+  task: z.string().min(3).max(300),
+  project: ProjectName,
+  /** What it is called inside its task's documents folder: what a read and `decide` name. */
+  name: z.string().min(1).max(300),
+  /** Its `# title` as its agent handed it over; null where none was read. */
+  title: z.string().max(300).nullable(),
+  /** What its agent asked the person to decide, cut to `GLANCE_DOCUMENT_WORDS`; null where nothing. */
+  asked: z.string().max(GLANCE_DOCUMENT_WORDS).nullable(),
+  /** Its size, in bytes; null where nothing could look. */
+  bytes: z.int().nonnegative().nullable(),
+  /** When it was handed over. */
+  at: When,
+  rev: Rev,
+})
+export type GlanceDocument = z.infer<typeof GlanceDocument>
+
 /** Everything a glance says: every project, every unfinished task and every queued piece. */
 export const Glance = z.strictObject({
   projects: z.array(GlanceProject).max(200),
@@ -198,8 +256,35 @@ export const Glance = z.strictObject({
    */
   asked: z.array(GlanceAsked).max(GLANCE_ASKED_MOST).optional(),
   askedMore: z.int().nonnegative().optional(),
+  /**
+   * The documents waiting on the person there, newest first. Sent only to a
+   * device whose hello says `documents` — an older one reads the field as
+   * malformed — and absent from any other, which is not "none".
+   */
+  documents: z.array(GlanceDocument).max(GLANCE_DOCUMENTS_MOST).optional(),
+  documentsMore: z.int().nonnegative().optional(),
 })
 export type Glance = z.infer<typeof Glance>
+
+/**
+ * A glance as a device whose hello did not say `asks`, `documents` or
+ * `vitals` reads one: without what it would read as malformed. Plain, so a
+ * page may use it without zod.
+ */
+export function glanceFor(
+  glance: Glance,
+  reads: { asks: boolean; documents: boolean; vitals: boolean },
+): Glance {
+  const { asked, askedMore, documents, documentsMore, tasks, ...rest } = glance
+  return {
+    ...rest,
+    tasks: reads.vitals ? tasks : tasks.map(({ vitals: _vitals, ...one }) => one),
+    ...(reads.asks && asked !== undefined ? { asked, askedMore: askedMore ?? 0 } : {}),
+    ...(reads.documents && documents !== undefined
+      ? { documents, documentsMore: documentsMore ?? 0 }
+      : {}),
+  }
+}
 
 /**
  * A glance cut to fit `most` bytes as JSON, and to the schema's caps: the
@@ -216,6 +301,8 @@ export function fitGlance(glance: Glance, most: number): Glance {
   const tasks = cap(glance.tasks, 500)
   const queue = cap(glance.queue, 500)
   const asked = glance.asked === undefined ? null : cap(glance.asked, GLANCE_ASKED_MOST)
+  const documents =
+    glance.documents === undefined ? null : cap(glance.documents, GLANCE_DOCUMENTS_MOST)
   let out: Glance = {
     projects: projects.kept,
     projectsMore: glance.projectsMore + projects.more,
@@ -226,6 +313,12 @@ export function fitGlance(glance: Glance, most: number): Glance {
     ...(asked === null
       ? {}
       : { asked: asked.kept, askedMore: (glance.askedMore ?? 0) + asked.more }),
+    ...(documents === null
+      ? {}
+      : {
+          documents: documents.kept,
+          documentsMore: (glance.documentsMore ?? 0) + documents.more,
+        }),
   }
   const size = (one: Glance) => new TextEncoder().encode(JSON.stringify(one)).length
   // A command, cut to a tenth and counted, before any row goes.
@@ -244,6 +337,29 @@ export function fitGlance(glance: Glance, most: number): Glance {
               }
             : one.approval,
       })),
+    }
+  }
+  // What an agent runs on, off the last half of the rows still carrying it, before anything
+  // waiting goes: the rows wanted most keep theirs longest, and absent is *not said*.
+  for (;;) {
+    const carrying = out.tasks.flatMap((one, at) => (one.vitals === undefined ? [] : [at]))
+    if (carrying.length === 0 || size(out) <= most) break
+    const off = new Set(carrying.slice(Math.floor(carrying.length / 2)))
+    out = {
+      ...out,
+      tasks: out.tasks.map((one, at) => {
+        if (!off.has(at)) return one
+        const { vitals: _vitals, ...rest } = one
+        return rest
+      }),
+    }
+  }
+  // A document's row before a question's: the oldest go first, and the list says how many.
+  while (size(out) > most && out.documents !== undefined && out.documents.length > 0) {
+    out = {
+      ...out,
+      documents: out.documents.slice(0, -1),
+      documentsMore: (out.documentsMore ?? 0) + 1,
     }
   }
   // A question's words before its row: the newest questions go last.

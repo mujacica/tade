@@ -156,6 +156,10 @@ export const SHARES_FRAME_MOST = 50
  */
 export const NODE_DROPPED = 'the node’s link dropped'
 
+/** Why a server's own documents are not read: its welcome does not say `documents`. */
+export const NO_DOCUMENTS_HERE =
+  'that Tade is older than this device and sends none of its documents: update it'
+
 /** Why an agent's work on a server is not read from here: it is older than the `work` read. */
 export const NO_WORK_HERE =
   'that Tade Server is older than this machine and sends none of its agents’ history: update it to 0.6.0'
@@ -676,9 +680,18 @@ export class LinkClient {
    */
   async read(place: string, ask: ReadAsk): Promise<Readed> {
     const welcome = this.welcomed
-    // The server's own agents' work is its `work`; another place's, a relayed `reads`.
+    // The server's own documents are its `documents`, its agents' work its `work`;
+    // another place's, a relayed `reads`.
     const own = place === 'here'
-    if (welcome !== null && (own ? welcome.caps.work !== true : welcome.caps.reads !== true))
+    // `place.ts`'s `DOCUMENT_READS`, said again: this file imports nothing of zod's.
+    const documents = own && (ask.name === 'documents' || ask.name === 'document piece')
+    if (welcome !== null && documents && welcome.caps.documents !== true)
+      throw new Error(welcome.why.documents ?? NO_DOCUMENTS_HERE)
+    if (
+      welcome !== null &&
+      !documents &&
+      (own ? welcome.caps.work !== true : welcome.caps.reads !== true)
+    )
       throw new Error(own ? (welcome.why.work ?? NO_WORK_HERE) : (welcome.why.reads ?? NO_READS))
     const answer = await this.request({ t: 'read', id: this.id('d'), place, ask })
     if (answer.t === 'readed') return { body: answer.body, refused: answer.refused }
@@ -1041,6 +1054,9 @@ export class LinkClient {
           startSizes: true,
           // It reads a glance's open questions (`Glance.asked`).
           asks: true,
+          // And the documents waiting on the person, and each task's vitals, on a glance.
+          documents: true,
+          vitals: true,
           // It reads a `code` on `refused` and `closed` (`REASONS`).
           reasons: true,
           ...(this.opts.caps ?? { streams: true, says: true, acts: true, terminal: true }),

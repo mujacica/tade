@@ -126,6 +126,8 @@ export async function documentReady(deps: ReadyDeps, call: ReadyCall): Promise<s
     throw new Error(`${checked.problems.join('; ')}. Then call tade_document_ready again.`)
   }
   const documentSummary = checked.summary
+  // Its `# title`, read with the summary: what a phone's Inbox card names it by.
+  const documentTitle = checked.title
   await deps.log.append({
     type: 'document_ready',
     task: call.task,
@@ -136,6 +138,7 @@ export async function documentReady(deps: ReadyDeps, call: ReadyCall): Promise<s
     detail: {
       produces: made.produces,
       documentSummary,
+      ...(documentTitle === null ? {} : { documentTitle }),
       ...(made.bytes === undefined ? {} : { bytes: made.bytes }),
       ...(asked ? { asked } : {}),
       waits,

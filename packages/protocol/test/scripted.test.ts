@@ -2,9 +2,11 @@ import { expect, it } from 'vitest'
 import { proofOf } from '../src/client.ts'
 import {
   clientConformance,
+  DOCUMENT_WORDS_SAID,
   makeLinkClient,
   serverConformance,
   startSizesFor,
+  VITALS_SAID,
 } from '../src/conformance.ts'
 import { sessionProof } from '../src/frames.ts'
 import { makeDeviceKey } from '../src/keys.ts'
@@ -40,6 +42,81 @@ serverConformance('scripted', async () => {
       server.backend.thinking = true
     },
     pushTokens: async (device) => [...(server.backend.pushTokens.get(device)?.values() ?? [])],
+    // A document waiting on the person, long enough to be read in pieces, and an agent's vitals on a glance.
+    documenting: async () => {
+      const repeats = 600
+      const words = `${DOCUMENT_WORDS_SAID}\n`.repeat(repeats)
+      server.backend.documents.set('demo/plan\nplan.md', {
+        words,
+        said: {
+          task: 'demo/plan',
+          name: 'plan.md',
+          title: 'The refunds plan',
+          at: '2026-12-27T09:00:00.000Z',
+          state: 'written',
+          bytes: words.length,
+          waiting: true,
+          decided: null,
+          asked: 'A or B?',
+          summary: null,
+          rev: 'd1.u',
+        },
+      })
+      server.backend.glanced = {
+        projects: [],
+        projectsMore: 0,
+        tasks: [
+          {
+            task: 'demo/run',
+            project: 'demo',
+            title: null,
+            mark: 'working',
+            reason: 'working',
+            wantsYou: false,
+            question: false,
+            stalled: false,
+            parked: false,
+            checks: 'unknown',
+            approval: null,
+            asked: null,
+            movedAt: null,
+            rev: 'r1',
+            vitals: {
+              model: VITALS_SAID.model,
+              thinking: VITALS_SAID.thinking,
+              context: { tokens: 40_000, percent: 20 },
+              tokens: { input: VITALS_SAID.input, output: VITALS_SAID.output },
+            },
+          },
+        ],
+        tasksMore: 0,
+        queue: [],
+        queueMore: 0,
+        documents: [
+          {
+            task: 'demo/plan',
+            project: 'demo',
+            name: 'plan.md',
+            title: 'The refunds plan',
+            asked: 'A or B?',
+            bytes: words.length,
+            at: '2026-12-27T09:00:00.000Z',
+            rev: 'd1.u',
+          },
+        ],
+        documentsMore: 0,
+      }
+      return {
+        document: {
+          task: 'demo/plan',
+          project: 'demo',
+          name: 'plan.md',
+          title: 'The refunds plan',
+          repeats,
+        },
+        agent: 'demo/run',
+      }
+    },
     waiting: async () => {
       server.backend.glanced = {
         projects: [

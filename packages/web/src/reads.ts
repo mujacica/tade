@@ -29,6 +29,29 @@ import { noFound, workFindWanted } from './work-find.ts'
 /** The most of one piece of a long text a read carries, in characters: well inside a frame at four bytes each. */
 export const READ_PIECE = 12 * 1024
 
+/**
+ * The documents agents wrote, as a read asks them (`tade/1`'s `documents` and
+ * `document piece`): the window's half, out of the fold its own Away's
+ * `/api/documents` answers with, cleaned there, each answer the protocol's own
+ * JSON (`@tade/protocol`'s `documents.ts`) and fitted to `most` bytes there.
+ */
+export interface WebDocumentReads {
+  /** One page of one project's, those waiting on the person first. */
+  list(project: string, from: number, most: number): Promise<string>
+  /** One piece of one document's words, from `from` of its file, of the writing `file` names. */
+  piece(task: string, name: string, from: number, file: string, most: number): Promise<string>
+}
+
+/** A project's name, as a `documents` read names one in `task`. */
+const PROJECT = /^[a-z0-9][a-z0-9-]{0,199}$/
+/** A task's id, as a `document piece` read names one. */
+const TASK = /^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9._-]*$/
+/** A whole number in a query, as `/api/documents` takes one. */
+const WHOLE = /^\d{1,12}$/
+
+/** Why the documents are not read here, in a page's words: this Tade reads none. */
+export const NO_DOCUMENT_READS = 'this Tade does not read documents'
+
 /** What a read came to here: the route's JSON, or why it was not one. */
 export type ReadHere = { body: string; refused: null } | { body: null; refused: string }
 
@@ -40,14 +63,20 @@ const malformed: ReadHere = { body: null, refused: 'that read was not one this m
  */
 const bytes = (text: string) => new TextEncoder().encode(JSON.stringify(text)).length
 
-/** Answer one read with this machine's own work half, cut to `most` bytes. */
+/**
+ * Answer one read with this machine's own work half — or its documents half,
+ * for a read of the documents agents wrote — cut to `most` bytes.
+ */
 export async function readHere(
   ask: PlaceReadAsk,
   work: WebWorkFinding | undefined,
   signal: AbortSignal,
   most: number,
+  documents?: WebDocumentReads,
 ): Promise<ReadHere> {
   const query = new URLSearchParams(ask.query)
+  if (ask.name === 'documents' || ask.name === 'document piece')
+    return readDocuments(ask, query, documents, most)
   if (ask.name === 'work') {
     const wanted = workWanted(query)
     if (wanted === null) return malformed
@@ -70,6 +99,39 @@ export async function readHere(
       : { body: null, refused: 'what was found is too long to carry; search for more words' }
   }
   return malformed
+}
+
+/** A read of the documents agents wrote: only what its route would take, and nothing else of the query. */
+async function readDocuments(
+  ask: PlaceReadAsk,
+  query: URLSearchParams,
+  documents: WebDocumentReads | undefined,
+  most: number,
+): Promise<ReadHere> {
+  const given = new Set(query.keys())
+  const from = query.get('from') ?? '0'
+  if (!WHOLE.test(from)) return malformed
+  if (ask.name === 'documents') {
+    if (!PROJECT.test(ask.task) || [...given].some((key) => key !== 'from')) return malformed
+    if (!documents) return { body: null, refused: NO_DOCUMENT_READS }
+    return { body: await documents.list(ask.task, Number(from), most), refused: null }
+  }
+  const name = query.get('name') ?? ''
+  const file = query.get('file') ?? ''
+  const named = name.split('/')
+  if (
+    !TASK.test(ask.task) ||
+    ask.task.length > 200 ||
+    name.length === 0 ||
+    name.length > 300 ||
+    /[\\\0]/.test(name) ||
+    !named.every((part) => part !== '' && part !== '.' && part !== '..') ||
+    file.length > 64 ||
+    [...given].some((key) => key !== 'name' && key !== 'from' && key !== 'file')
+  )
+    return malformed
+  if (!documents) return { body: null, refused: NO_DOCUMENT_READS }
+  return { body: await documents.piece(ask.task, name, Number(from), file, most), refused: null }
 }
 
 /**

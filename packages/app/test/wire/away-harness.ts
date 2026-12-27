@@ -9,8 +9,10 @@ import {
   finishedFrom,
   type GitSnapshot,
   LOCAL,
+  noSpend,
   type Queued,
   type QueueState,
+  type Spend,
   type TadeEvent,
   type TaskSize,
   taskDir,
@@ -124,6 +126,15 @@ export interface Machine {
   watch(task: string): void
   /** An agent is running on this task, as the world and the harness say. */
   running(task: string, harness?: string): void
+  /**
+   * What this task's agent last said it runs on (`Live.vitals`) and what it
+   * has spent (`Live.spendByTask`): what the row's vitals are read from.
+   */
+  runsOn(
+    task: string,
+    said: { model: string; thinking: string; contextTokens: number; contextPercent: number },
+    tokens: { input: number; output: number },
+  ): void
   /**
    * The registry's own agent lane for this task: set it alive or kept with its
    * spec, or leave `alive` out to read it. Undefined for a task with none.
@@ -310,6 +321,14 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
     })
   const watched: string[] = [first.id]
   const agents = new Map<string, string>()
+  /** What each task's agent said it runs on, and what it spent: what `runsOn` sets. */
+  const saidOn = new Map<
+    string,
+    {
+      said: { model: string; thinking: string; contextTokens: number; contextPercent: number }
+      tokens: { input: number; output: number }
+    }
+  >()
   const lanes: AgentLanes = new Map()
   // As a harness hands one over: the summary is the call itself, as `describeToolCall` writes it.
   const pending: {
@@ -400,7 +419,12 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
       links: [],
     }),
     changes: () => [],
-    vitals: () => null,
+    vitals: (task: string) => saidOn.get(task)?.said ?? null,
+    spendByTask: () => {
+      const out: Record<string, Spend> = {}
+      for (const [task, one] of saidOn) out[task] = { ...noSpend(), ...one.tokens }
+      return out
+    },
     useConfig: () => {},
     // What `Agents.removeAll` asks of `Live` around a removal. Nothing here is
     // a list held between looks — the world is read from the files each time,
@@ -576,6 +600,7 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
     hurried,
     watch: (task) => void watched.push(task),
     running: (task, harness = 'pi') => void agents.set(task, harness),
+    runsOn: (task, said, tokens) => void saidOn.set(task, { said, tokens }),
     lane: (task, alive) => {
       if (alive !== undefined) lanes.set(task, alive)
       return lanes.get(task)

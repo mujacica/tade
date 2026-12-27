@@ -298,6 +298,20 @@ export const CAPABILITIES = [
    * `push`. Only a client that knows the frame asks it, so a hello need not say it.
    */
   'pushes',
+  /**
+   * The documents agents wrote (`place.ts`'s `documents` and `document
+   * piece` reads): a server that says it in its welcome answers them for its
+   * own place (`here`), as its own Away's `/api/documents` answers a paired
+   * phone; a device that says it in its hello reads the documents a glance
+   * carries (`Glance.documents`), which a server sends to no other, since an
+   * older device reads the field as malformed.
+   */
+  'documents',
+  /**
+   * A device that says it in its hello reads an agent's vitals on a glance's
+   * task (`GlanceTask.vitals`): a server sends them to no other.
+   */
+  'vitals',
 ] as const
 export type Capability = (typeof CAPABILITIES)[number]
 

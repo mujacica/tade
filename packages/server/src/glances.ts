@@ -36,6 +36,9 @@ function readableBy(glance: Glance, may: (project: string) => boolean): Glance {
     projects: glance.projects.filter((one) => may(one.name)),
     tasks: glance.tasks.filter((one) => may(one.project)),
     queue: glance.queue.filter((one) => may(one.project)),
+    ...(glance.documents === undefined
+      ? {}
+      : { documents: glance.documents.filter((one) => may(one.project)) }),
   }
 }
 

@@ -4,6 +4,7 @@ import { createServer } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { type WebSocket, WebSocketServer } from 'ws'
 import {
+  NO_DOCUMENTS_HERE,
   NO_GLANCES,
   NO_LOOKS,
   NO_MACHINES,
@@ -53,7 +54,7 @@ import {
   sessionProof,
   streamOf,
 } from './frames.ts'
-import type { Glance } from './glance.ts'
+import { type Glance, glanceFor } from './glance.ts'
 import { fingerprintOf, publicKeyOf, signedBy } from './keys.ts'
 import { fitLent, type LentTool, type LentUse, type LentUsed } from './lent.ts'
 import { fitMachines, type MachineSaid } from './machines.ts'
@@ -74,6 +75,7 @@ import {
 import { fitCalled } from './packed.ts'
 import type { PeekAsk, PeekNow } from './peek.ts'
 import {
+  DOCUMENT_READS,
   NotRelayed,
   type PickAsk,
   PLACE_PEOPLE_MOST,
@@ -298,6 +300,12 @@ export interface BackendCapabilities {
   pushes?: boolean
   /** Whether it answers a `read` naming its own place (`work`): its own agents' work. */
   work?: boolean
+  /**
+   * Whether it answers a `read` naming its own place of the documents agents
+   * wrote (`place.ts`'s `DOCUMENT_READS`), and puts the documents waiting on
+   * the person on a glance (`Glance.documents`).
+   */
+  documents?: boolean
   /** Whether it says what its machines are labelled with (`LinkBackend.machines`), and reads a place's `labels`. */
   machines?: boolean
   /**
@@ -1291,6 +1299,8 @@ export class LinkServer {
           startSizes: frame.caps.startSizes === true,
           asks: frame.caps.asks === true,
           reasons: frame.caps.reasons === true,
+          documents: frame.caps.documents === true,
+          vitals: frame.caps.vitals === true,
         })
       }
       if (frame.t === 'hello') return peer.bye('malformed')
@@ -1363,6 +1373,10 @@ class Peer {
   private readsStartSizes = false
   /** Older clients read the questions on a strict `glanced` frame as malformed (`asks`). */
   private readsAsks = false
+  /** Older clients read the documents on a strict `glanced` frame as malformed (`documents`). */
+  private readsDocuments = false
+  /** Older clients read an agent's vitals on a strict `glanced` frame's task as malformed (`vitals`). */
+  private readsVitals = false
   /** Older clients read a `code` on a strict `refused` or `closed` frame as malformed (`reasons`). */
   private readsReasons = false
   /** Verbs relayed down to this socket's local Tade and not yet answered, by the frame's id. */
@@ -1478,6 +1492,8 @@ class Peer {
       startSizes?: boolean
       asks?: boolean
       reasons?: boolean
+      documents?: boolean
+      vitals?: boolean
     } = {
       place: false,
       tells: false,
@@ -1492,6 +1508,8 @@ class Peer {
     this.offersShares = offers.shares === true
     this.readsStartSizes = offers.startSizes === true
     this.readsAsks = offers.asks === true
+    this.readsDocuments = offers.documents === true
+    this.readsVitals = offers.vitals === true
     this.readsReasons = offers.reasons === true
     const caps = this.backend.capabilities
     this.expireAt(until)
@@ -1525,6 +1543,7 @@ class Peer {
         shares: this.keepsShares,
         picks: this.takesPicks,
         work: this.readsOwnWork,
+        documents: this.readsOwnDocuments,
         holds: true,
       },
       why: {
@@ -1550,6 +1569,7 @@ class Peer {
         ...(this.keepsShares ? {} : { shares: NO_SHARES }),
         ...(this.takesPicks ? {} : { picks: caps.why.picks ?? NO_PICKS }),
         ...(this.readsOwnWork ? {} : { work: NO_WORK_HERE }),
+        ...(this.readsOwnDocuments ? {} : { documents: caps.why.documents ?? NO_DOCUMENTS_HERE }),
         // A backend that cannot say a project's checkout says so, whatever it wrote (R3).
         ...(caps.peeks === true && this.backend.peek !== undefined ? {} : { peeks: NO_PEEKS }),
         ...(this.takesPushes
@@ -1712,6 +1732,15 @@ class Peer {
   private get readsOwnWork(): boolean {
     return (
       this.backend.capabilities.work === true && this.backend.read !== undefined && !this.isNode
+    )
+  }
+
+  /** Whether it answers a read of its own documents, and says them on a glance (`documents`). */
+  private get readsOwnDocuments(): boolean {
+    return (
+      this.backend.capabilities.documents === true &&
+      this.backend.read !== undefined &&
+      !this.isNode
     )
   }
 
@@ -2022,8 +2051,13 @@ class Peer {
         const glanced = await this.backend.glance(this.asker)
         if (typeof glanced === 'string')
           return this.out({ t: 'refused', id: frame.id, why: glanced.slice(0, 300) || 'not said' })
-        const { asked: _asked, askedMore: _more, ...older } = glanced
-        return this.out({ t: 'glanced', id: frame.id, glance: this.readsAsks ? glanced : older })
+        // Each field an older device would read as malformed goes only to one whose hello reads it.
+        const glance = glanceFor(glanced, {
+          asks: this.readsAsks,
+          documents: this.readsDocuments && this.readsOwnDocuments,
+          vitals: this.readsVitals,
+        })
+        return this.out({ t: 'glanced', id: frame.id, glance })
       }
       case 'machines': {
         if (!this.backend.capabilities.machines || !this.backend.machines)
@@ -2171,6 +2205,23 @@ class Peer {
         })
       }
       case 'read': {
+        // The server's own documents, which its own Tade answers: from any device but a node.
+        if (frame.place === HERE_PLACE && DOCUMENT_READS.includes(frame.ask.name)) {
+          if (!this.readsOwnDocuments || !this.backend.read)
+            return this.out({
+              t: 'readed',
+              id: frame.id,
+              body: null,
+              refused: caps(this.backend).documents ?? NO_DOCUMENTS_HERE,
+            })
+          const readed = await this.backend.read(this.asker, frame.place, frame.ask)
+          return this.out({
+            t: 'readed',
+            id: frame.id,
+            body: readed.body,
+            refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
+          })
+        }
         // The server's own agents' work, which its own Tade answers: from any device but a node.
         if (frame.place === HERE_PLACE && this.readsOwnWork && this.backend.read) {
           const readed = await this.backend.read(this.asker, frame.place, frame.ask)

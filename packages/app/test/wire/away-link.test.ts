@@ -1,6 +1,7 @@
-import { existsSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { serverConformance } from '@tade/protocol/conformance'
+import { taskDocumentsDir } from '@tade/core'
+import { DOCUMENT_WORDS_SAID, serverConformance, VITALS_SAID } from '@tade/protocol/conformance'
 import { LINK_PATH, PROTOCOL, sessionProof } from '@tade/protocol/frames'
 import { makeDeviceKey, signWith } from '@tade/protocol/keys'
 import { askToLink, pollOnce } from '@tade/protocol/linking'
@@ -139,6 +140,42 @@ serverConformance('a laptop’s Away', async () => {
       one.queued('app/next')
       await one.refresh()
       return 'app'
+    },
+    // A document app/plan handed over, waiting on the person, and the first task's agent saying what it runs on.
+    documenting: async () => {
+      const repeats = 600
+      const task = 'app/plan'
+      const path = join(taskDocumentsDir(one.home, task), 'plan.md')
+      mkdirSync(join(path, '..'), { recursive: true })
+      const words = `${DOCUMENT_WORDS_SAID}\n`.repeat(repeats)
+      writeFileSync(path, words)
+      await one.client.log.append({
+        type: 'document_ready',
+        task,
+        detail: {
+          produces: path,
+          bytes: Buffer.byteLength(words),
+          documentTitle: 'The refunds plan',
+          asked: 'A or B?',
+          waits: true,
+        },
+      })
+      one.running(one.task)
+      one.runsOn(
+        one.task,
+        {
+          model: VITALS_SAID.model,
+          thinking: VITALS_SAID.thinking,
+          contextTokens: 40_000,
+          contextPercent: 20,
+        },
+        { input: VITALS_SAID.input, output: VITALS_SAID.output },
+      )
+      await one.refresh()
+      return {
+        document: { task, project: 'app', name: 'plan.md', title: 'The refunds plan', repeats },
+        agent: one.task,
+      }
     },
     // A note about app: what its checkout and notes say.
     peeking: async () => {

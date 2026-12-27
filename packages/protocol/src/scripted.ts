@@ -1,4 +1,10 @@
 import { createHash, randomBytes } from 'node:crypto'
+import {
+  DOCUMENT_READ_PIECE,
+  type DocumentPieceSaid,
+  type DocumentSaid,
+  type DocumentsSaid,
+} from './documents.ts'
 import { type ConversationId, type Item, type Outcome, type StreamOf, TURN_TYPE } from './frames.ts'
 import type { Glance } from './glance.ts'
 import type { LentTool, LentUse, LentUsed } from './lent.ts'
@@ -68,8 +74,11 @@ export class ScriptedBackend implements LinkBackend {
     reads: true,
     shares: true,
     picks: true,
+    documents: true,
     why: {},
   }
+  /** The documents its own Tade holds, as a test sets them: what `documents` and `document piece` read. */
+  readonly documents = new Map<string, { said: DocumentSaid; words: string }>()
   /** Where each project stands past its tasks, as a test sets it: what `look` answers. */
   readonly standings = new Map<string, ProjectStanding>()
   /** What waits on the person, as a test sets it: what `glance` answers. Null is a Tade not running. */
@@ -469,6 +478,7 @@ export class ScriptedBackend implements LinkBackend {
 
   /** A read of the asker's own place, relayed down: its answer, or why not. Nothing kept. */
   async read(asker: Asker, place: string, ask: ReadAsk): Promise<Readed> {
+    if (place === 'here') return this.readHere(ask)
     const session = this.places.get(place)
     if (!session || this.placeUsers.get(place) !== asker.user)
       return { body: null, refused: 'there is no such place on your rail' }
@@ -479,6 +489,11 @@ export class ScriptedBackend implements LinkBackend {
       const why = cause instanceof Error ? cause.message : String(cause)
       return { body: null, refused: why.slice(0, 300) || 'not known' }
     }
+  }
+
+  /** Its own place's reads: the documents a test set, listed by project and read in pieces at line ends. */
+  private readHere(ask: ReadAsk): Readed {
+    return readDocumentsOf(this.documents, ask)
   }
 
   /** What a place said of itself last, kept past its link: what its tile is drawn from. */
@@ -650,4 +665,65 @@ export class ScriptedServer {
     await this.server?.close()
     this.server = null
   }
+}
+
+/**
+ * A read of documents a test holds, by `<task>\n<name>`: listed by project and
+ * read in pieces ending at a line's end, as a server's own Tade answers one.
+ * What a stand-in for that Tade answers with, in any server's suite.
+ */
+export function readDocumentsOf(
+  documents: ReadonlyMap<string, { said: DocumentSaid; words: string }>,
+  ask: ReadAsk,
+): Readed {
+  const query = new URLSearchParams(ask.query)
+  if (ask.name === 'documents') {
+    const all = [...documents.values()]
+      .map((one) => one.said)
+      .filter((one) => one.task.startsWith(`${ask.task}/`))
+    const page: DocumentsSaid = {
+      documents: all,
+      all: all.length,
+      waiting: all.filter((one) => one.waiting).length,
+      from: 0,
+      next: null,
+      why: null,
+    }
+    return { body: JSON.stringify(page), refused: null }
+  }
+  if (ask.name === 'document piece') {
+    const name = query.get('name') ?? ''
+    if (name.split('/').some((part) => part === '..' || part === ''))
+      return { body: null, refused: 'that read was not one this machine answers' }
+    const one = documents.get(`${ask.task}\n${name}`)
+    const from = Number(query.get('from') ?? '0')
+    if (one === undefined) {
+      const none: DocumentPieceSaid = {
+        document: null,
+        words: '',
+        from,
+        next: null,
+        bytes: 0,
+        file: '',
+        why: 'there is no such document',
+      }
+      return { body: JSON.stringify(none), refused: null }
+    }
+    const rest = one.words.slice(from)
+    const end =
+      rest.length <= DOCUMENT_READ_PIECE
+        ? rest.length
+        : rest.lastIndexOf('\n', DOCUMENT_READ_PIECE) + 1
+    const piece: DocumentPieceSaid = {
+      document: one.said,
+      words: rest.slice(0, end),
+      from,
+      next: from + end < one.words.length ? from + end : null,
+      bytes: one.words.length,
+      file: 'f1',
+      why: null,
+    }
+    return { body: JSON.stringify(piece), refused: null }
+  }
+  return { body: null, refused: 'that read was not one this machine answers' }
 }

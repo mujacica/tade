@@ -1,11 +1,18 @@
 import type {
   Glance,
   GlanceAsked,
+  GlanceDocument,
   GlanceQueued,
   GlanceTask,
+  GlanceVitals,
   QueueStateNow,
 } from '@tade/protocol/glance'
-import { GLANCE_WORDS } from '@tade/protocol/glance'
+import {
+  GLANCE_DOCUMENT_WORDS,
+  GLANCE_DOCUMENTS_MOST,
+  GLANCE_NAME_MOST,
+  GLANCE_WORDS,
+} from '@tade/protocol/glance'
 import type { QueueRow, Snapshot, TaskRow } from '@tade/web/protocol'
 
 // What waits on the person and how each project's queue stands, as a Tade
@@ -58,7 +65,57 @@ function taskOf(task: TaskRow): GlanceTask {
     asked: null,
     movedAt: task.movedAt,
     rev: cut(task.rev, 64),
+    ...(task.vitals === undefined ? {} : { vitals: vitalsOf(task.vitals) }),
   }
+}
+
+/**
+ * What an agent runs on and has used, off its row's own vitals (`TaskRow.vitals`,
+ * which the window says over and under its lane): nothing worked out again here.
+ */
+function vitalsOf(vitals: NonNullable<TaskRow['vitals']>): GlanceVitals {
+  const name = (text: string | null) => (text === null ? null : cut(text, GLANCE_NAME_MOST))
+  const percent = vitals.context.percent
+  return {
+    model: name(vitals.model),
+    thinking: name(vitals.thinking),
+    context: {
+      tokens: vitals.context.tokens,
+      percent:
+        percent === null || !Number.isFinite(percent) ? null : Math.min(100, Math.max(0, percent)),
+    },
+    tokens: vitals.tokens,
+  }
+}
+
+/**
+ * The documents waiting on the person, out of what each project's Desk lists
+ * (`desk.documents`, `waitingDocuments`, cleaned there), newest first, with
+ * how many a project's list did not carry.
+ */
+function documentsOf(snapshot: Snapshot): { documents: GlanceDocument[]; more: number } {
+  const out: GlanceDocument[] = []
+  let more = 0
+  for (const project of snapshot.projects) {
+    const listed = project.desk?.documents
+    if (listed == null) continue
+    more += listed.more
+    for (const one of listed.waiting) {
+      out.push({
+        task: cut(one.task, 300),
+        project: project.name,
+        name: one.name,
+        title: one.title == null ? null : cut(one.title.words, 300),
+        asked: one.asked === null ? null : cut(one.asked.words, GLANCE_DOCUMENT_WORDS),
+        bytes: one.bytes,
+        at: one.at,
+        rev: cut(one.rev, 64),
+      })
+    }
+  }
+  out.sort((a, b) => b.at.localeCompare(a.at) || a.task.localeCompare(b.task))
+  const kept = out.filter((one) => one.name.length <= 300).slice(0, GLANCE_DOCUMENTS_MOST)
+  return { documents: kept, more: more + out.length - kept.length }
 }
 
 /** The queue's state, its lists bounded to what the schema carries. */
@@ -170,5 +227,9 @@ export function glanceOf(snapshot: Snapshot | null): Glance | string {
     queueMore: 0,
     asked: askedOf(snapshot),
     askedMore: 0,
+    ...(() => {
+      const { documents, more } = documentsOf(snapshot)
+      return { documents, documentsMore: more }
+    })(),
   }
 }

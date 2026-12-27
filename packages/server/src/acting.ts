@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import type { EventInput } from '@tade/core/event-input'
 import type { TadeEvent } from '@tade/core/events'
 import type { Item, Outcome as WireOutcome } from '@tade/protocol/frames'
-import type { ReadAsk, Readed, Viewed } from '@tade/protocol/place'
+import { DOCUMENT_READS, type ReadAsk, type Readed, type Viewed } from '@tade/protocol/place'
 import {
   AtMachine,
   boundTo,
@@ -267,6 +267,8 @@ export class ServerActs {
     refuses?: (user: string, task: string | null) => string | null
     /** Whether this user is the server's owner, read at every owner-only act. */
     owner?: (user: string) => boolean
+    /** Whether this user may read a project now (`grants.ts`'s `mayRead`), asked at every read of a document. */
+    sees?: (user: string, project: string) => boolean
     /**
      * The server's own door for a tool server's browser sign-in
      * (`mcp-oauth.ts`), the one the desk's Setup row presses. While no Tade of
@@ -286,12 +288,15 @@ export class ServerActs {
     )
     if (opts.refuses) acts.refuses = opts.refuses
     if (opts.owner) acts.owner = opts.owner
+    if (opts.sees) acts.sees = opts.sees
     if (opts.places) acts.places = opts.places
     return acts
   }
 
   private places: ((user: string) => PlaceSource | null) | null = null
   private owner: (user: string) => boolean = () => false
+  /** Nobody reads a document of a project while nothing says they may. */
+  private sees: (user: string, project: string) => boolean = () => false
 
   /**
    * A verb for one of this user's own linked local Tades (`hub.ts`): who may
@@ -496,6 +501,13 @@ export class ServerActs {
     if (place === HERE) {
       const reads = this.readsHere.get(asker.user)
       if (reads === undefined) return { body: null, refused: NO_READS_YET }
+      // A document is read only in a project this person may read now (`grants.ts`), asked at
+      // every read: their Tade reads every project of the server's, so it is asked here.
+      if (DOCUMENT_READS.includes(ask.name)) {
+        const project = ask.task.split('/')[0] ?? ''
+        if (!this.sees(asker.user, project))
+          return { body: null, refused: `there is no project called ${project} you may read here` }
+      }
       return reads(ask, asker.device)
     }
     const places = this.places?.(asker.user) ?? null

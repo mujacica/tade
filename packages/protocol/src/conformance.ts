@@ -8,6 +8,7 @@ import {
   type NodeUplink,
   SESSION_REFUSED,
 } from './client.ts'
+import { DocumentPieceSaid, DocumentsSaid } from './documents.ts'
 import {
   ACT_PATH,
   BYE_CODE,
@@ -154,6 +155,18 @@ export interface ServerUnderTest {
    */
   working?(): Promise<string>
   /**
+   * Make the server's own Tade hold a document an agent wrote that waits on
+   * the person, and an unfinished agent that says what it runs on: what each
+   * is, as the server names them. The document's words are `DOCUMENT_WORDS_SAID`
+   * repeated `repeats` times, a line each, and the agent's model, thinking
+   * level and tokens are `VITALS_SAID`'s. Absent on a server that reads no
+   * documents, which must then say so in its welcome and refuse one in words.
+   */
+  documenting?(): Promise<{
+    document: { task: string; project: string; name: string; title: string; repeats: number }
+    agent: string
+  }>
+  /**
    * The push tokens the server would push to for a device now — every one it
    * keeps for it that a revoke has not dropped. Absent on a server that keeps
    * none, which must then say so in its welcome and refuse a `push` in words.
@@ -163,6 +176,17 @@ export interface ServerUnderTest {
 }
 
 const TIMEOUT = 5_000
+
+/** One line of the document a server under test holds (`documenting`), repeated, a line each. */
+export const DOCUMENT_WORDS_SAID = 'Refunds go out on fridays, and the cache is rebuilt nightly.'
+
+/** What the agent a server under test holds (`documenting`) says it runs on and has used. */
+export const VITALS_SAID = {
+  model: 'claude-opus-5-5',
+  thinking: 'high',
+  input: 1200,
+  output: 300,
+} as const
 
 /** A device as the scripted client holds it. */
 interface Held {
@@ -979,6 +1003,140 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       const readed = await raw.next('readed', (frame) => frame.id === 'w2')
       expect(readed.refused).toBeNull()
       expect(JSON.parse(readed.body ?? '{}').events.length).toBeGreaterThan(0)
+    })
+
+    it('says the documents waiting on you and what each agent runs on, only to a device whose hello reads them', async () => {
+      const device = await linkDevice(server)
+      const token = await sessionOf(server, device)
+      if (!server.documenting) {
+        const { raw, welcome } = await socket(token, { streams: true, documents: true })
+        expect(welcome.caps.documents).not.toBe(true)
+        expect(welcome.why.documents).toBeTruthy()
+        // A glance, where it says one, carries none; where it says none, it is refused in words.
+        raw.send({ t: 'glance', id: 'g0' })
+        const at = await raw.heard(
+          (frame) => (frame.t === 'glanced' || frame.t === 'refused') && frame.id === 'g0',
+          'an answer to a glance',
+        )
+        const answer = raw.frames[at]
+        if (answer?.t === 'glanced') expect(answer.glance).not.toHaveProperty('documents')
+        expect(raw.closed).toBeNull()
+        return
+      }
+      const { document, agent } = await server.documenting()
+      // An older device reads the frame as it always has: no documents, and no vitals on a row.
+      const older = await socket(token)
+      older.raw.send({ t: 'glance', id: 'g1' })
+      const before = await older.raw.next('glanced', (frame) => frame.id === 'g1')
+      expect(before.glance).not.toHaveProperty('documents')
+      expect(before.glance.tasks.every((one) => one.vitals === undefined)).toBe(true)
+      expect(older.raw.closed).toBeNull()
+      // One that says both reads the document waiting, with what a read and `decide` name it by.
+      const newer = await socket(token, { streams: true, documents: true, vitals: true })
+      expect(newer.welcome.caps.documents).toBe(true)
+      newer.raw.send({ t: 'glance', id: 'g2' })
+      const after = await newer.raw.next('glanced', (frame) => frame.id === 'g2')
+      const waiting = after.glance.documents?.find(
+        (one) => one.task === document.task && one.name === document.name,
+      )
+      expect(waiting).toMatchObject({
+        project: document.project,
+        title: document.title,
+        name: document.name,
+      })
+      expect(waiting?.rev).toBeTruthy()
+      expect(waiting?.bytes).toBeGreaterThan(0)
+      // And what the agent runs on, off the same row the away view's vitals are read from.
+      const row = after.glance.tasks.find((one) => one.task === agent)
+      expect(row?.vitals).toMatchObject({
+        model: VITALS_SAID.model,
+        thinking: VITALS_SAID.thinking,
+        tokens: { input: VITALS_SAID.input, output: VITALS_SAID.output },
+      })
+    })
+
+    it('reads its own documents: which there are, and one in pieces that fit a frame, and says why it cannot', async () => {
+      const device = await linkDevice(server)
+      const { raw, welcome } = await socket(await sessionOf(server, device))
+      const list = (project: string, query = 'from=0') => ({
+        name: 'documents' as const,
+        task: project,
+        n: null,
+        query,
+      })
+      const piece = (task: string, name: string, from = 0, file = '') => ({
+        name: 'document piece' as const,
+        task,
+        n: null,
+        query: new URLSearchParams({ name, from: String(from), file }).toString(),
+      })
+      if (!server.documenting) {
+        expect(welcome.caps.documents).not.toBe(true)
+        raw.send({ t: 'read', id: 'r0', place: 'here', ask: list('demo') })
+        const said = await raw.next('readed', (frame) => frame.id === 'r0')
+        expect(said.body).toBeNull()
+        expect(said.refused).toBeTruthy()
+        expect(raw.closed).toBeNull()
+        return
+      }
+      expect(welcome.caps.documents).toBe(true)
+      const { document } = await server.documenting()
+      // Which there are in its project: the one waiting first, with its title and size.
+      raw.send({ t: 'read', id: 'r1', place: 'here', ask: list(document.project) })
+      const listed = await raw.next('readed', (frame) => frame.id === 'r1')
+      expect(listed.refused).toBeNull()
+      const page = DocumentsSaid.parse(JSON.parse(listed.body ?? '{}'))
+      expect(page.why).toBeNull()
+      expect(page.waiting).toBeGreaterThan(0)
+      expect(page.documents[0]).toMatchObject({
+        task: document.task,
+        name: document.name,
+        title: document.title,
+        waiting: true,
+        decided: null,
+      })
+      // Its words, a piece at a time: each fits a frame, and together they are the whole of it.
+      const whole = `${DOCUMENT_WORDS_SAID}\n`.repeat(document.repeats)
+      let words = ''
+      let from: number | null = 0
+      let file = ''
+      let pieces = 0
+      while (from !== null) {
+        const id = `p${++pieces}`
+        raw.send({
+          t: 'read',
+          id,
+          place: 'here',
+          ask: piece(document.task, document.name, from, file),
+        })
+        const readed = await raw.next('readed', (frame) => frame.id === id)
+        expect(readed.refused).toBeNull()
+        expect(new TextEncoder().encode(JSON.stringify(readed.body)).length).toBeLessThanOrEqual(
+          READ_MOST,
+        )
+        const one = DocumentPieceSaid.parse(JSON.parse(readed.body ?? '{}'))
+        expect(one.why).toBeNull()
+        expect(one.document).toMatchObject({ task: document.task, name: document.name })
+        expect(one.from).toBe(from)
+        words += one.words
+        from = one.next
+        file = one.file
+        if (pieces > 50) throw new Error('a document never came to its end')
+      }
+      expect(pieces).toBeGreaterThan(1)
+      expect(words.endsWith(whole.slice(-DOCUMENT_WORDS_SAID.length - 1))).toBe(true)
+      expect(words.split(DOCUMENT_WORDS_SAID).length - 1).toBe(document.repeats)
+      // A document there is not, and a name that climbs out of its folder, are said rather than read.
+      raw.send({ t: 'read', id: 'n1', place: 'here', ask: piece(document.task, 'nowhere.md') })
+      const nowhere = await raw.next('readed', (frame) => frame.id === 'n1')
+      expect(
+        nowhere.body === null || DocumentPieceSaid.parse(JSON.parse(nowhere.body)).why,
+      ).toBeTruthy()
+      raw.send({ t: 'read', id: 'n2', place: 'here', ask: piece(document.task, '../secret.md') })
+      const climbed = await raw.next('readed', (frame) => frame.id === 'n2')
+      expect(climbed.body).toBeNull()
+      expect(climbed.refused).toBeTruthy()
+      expect(raw.closed).toBeNull()
     })
 
     it('runs an act once per key, and refuses a stale `was` by its target', async () => {
@@ -2215,6 +2373,86 @@ export function clientConformance(name: string, make: ClientMaker): void {
         queueMore: 0,
       }
       expect(await client.glance()).toMatchObject({ tasks: [{ task: 'demo/asks', rev: 'r1' }] })
+    })
+
+    it('reads the documents waiting on the person and each agent’s vitals, and a server’s own documents', async () => {
+      await linked()
+      const document = {
+        task: 'demo/plan',
+        project: 'demo',
+        name: 'plan.md',
+        title: 'The refunds plan',
+        asked: null,
+        bytes: 12,
+        at: '2026-12-27T09:00:00.000Z',
+        rev: 'd1.u',
+      }
+      const vitals = {
+        model: VITALS_SAID.model,
+        thinking: VITALS_SAID.thinking,
+        context: { tokens: null, percent: null },
+        tokens: null,
+      }
+      server.backend.glanced = {
+        projects: [],
+        projectsMore: 0,
+        tasks: [
+          {
+            task: 'demo/run',
+            project: 'demo',
+            title: null,
+            mark: 'working',
+            reason: 'working',
+            wantsYou: false,
+            question: false,
+            stalled: false,
+            parked: false,
+            checks: 'unknown',
+            approval: null,
+            asked: null,
+            movedAt: null,
+            rev: 'r1',
+            vitals,
+          },
+        ],
+        tasksMore: 0,
+        queue: [],
+        queueMore: 0,
+        documents: [document],
+        documentsMore: 0,
+      }
+      // Its hello says it reads both, so the server sends them.
+      const glanced = await client.glance()
+      expect(glanced.documents).toEqual([document])
+      expect(glanced.tasks[0]?.vitals).toEqual(vitals)
+      // And its own documents are a read naming its own place, which the welcome says it answers.
+      server.backend.documents.set('demo/plan\nplan.md', {
+        words: 'First line.\n',
+        said: {
+          task: document.task,
+          name: document.name,
+          title: document.title,
+          at: document.at,
+          state: 'written',
+          bytes: document.bytes,
+          waiting: true,
+          decided: null,
+          asked: null,
+          summary: null,
+          rev: document.rev,
+        },
+      })
+      const readed = await client.read('here', {
+        name: 'document piece',
+        task: 'demo/plan',
+        n: null,
+        query: 'name=plan.md&from=0&file=',
+      })
+      expect(readed.refused).toBeNull()
+      expect(DocumentPieceSaid.parse(JSON.parse(readed.body ?? '{}'))).toMatchObject({
+        words: 'First line.\n',
+        next: null,
+      })
     })
 
     it('asks what a project there holds in its checkout and notes, and says why where it is not said', async () => {
