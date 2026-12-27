@@ -672,8 +672,11 @@ export class Away implements Subject {
    * Tade Server's held Tade answers a laptop paging one of its agents, older
    * history and all. Paths elided as a relayed read's are (`hidePathsIn`).
    */
-  readsHere(): (ask: PlaceReadAsk) => Promise<{ body: string | null; refused: string | null }> {
-    return async (ask) => {
+  readsHere(): (
+    ask: PlaceReadAsk,
+    by?: string,
+  ) => Promise<{ body: string | null; refused: string | null }> {
+    return async (ask, by) => {
       const gone = AbortSignal.timeout(READ_HERE_MS)
       const read = await readHere(
         ask,
@@ -692,7 +695,11 @@ export class Away implements Subject {
           ...(this.boxes === null ? {} : { inBox: this.boxes }),
           baseOf: (task) => this.wire.live?.baseOf(task) ?? null,
         }),
-        settingReads(() => this.deps.settings.reachable()),
+        settingReads(
+          () => this.deps.settings.reachable(),
+          (device) => this.push.happeningsOf(device),
+        ),
+        by,
       )
       return read.body === null
         ? read

@@ -24,6 +24,7 @@ import {
   type FoundNow,
   foundBetween,
   generateVapid,
+  HAPPENINGS,
   type LiveItem,
   type LiveRow,
   type LiveTask,
@@ -226,6 +227,8 @@ export class WebPush {
   private pushes: readonly Push[] = []
   /** The Live Activity tokens, read with the subscriptions (`pushes.ts`'s `live` lines). */
   private lives: readonly LiveRow[] = []
+  /** Which transitions each device chose to be told about (`happenings`); absent is every one. */
+  private wants = new Map<string, readonly string[]>()
   private readonly live: LiveBeat
   private signing: Signing | null = null
   /** Whether a key has been looked for yet, so a missing one is asked once. */
@@ -285,6 +288,7 @@ export class WebPush {
     const read = await readPushes(this.deps.home())
     this.pushes = read.pushes
     this.lives = read.lives
+    this.wants = new Map(read.wants.map((one) => [one.device, one.wants]))
     if (read.skipped > 0) {
       this.deps.tell({
         type: 'warning',
@@ -456,7 +460,23 @@ export class WebPush {
       // The setting alone: every paired device reads what work is called.
       details: this.deps.config().surfaces.web.push_details,
       already: new Set(standing.keys),
+      // What this device chose to be told about, where it chose.
+      ...this.wantsFor(device),
     })
+  }
+
+  /** This device's choice as `noticeFor` reads it: nothing where it never chose. */
+  private wantsFor(device: string): { wants?: ReadonlySet<string> } {
+    const chose = this.wants.get(device)
+    return chose === undefined ? {} : { wants: new Set(chose) }
+  }
+
+  /**
+   * Which transitions this device is told about, for the `settings` read:
+   * its own choice, or every one where it never chose.
+   */
+  happeningsOf(device: string): readonly string[] {
+    return this.wants.get(device) ?? HAPPENINGS
   }
 
   /**
@@ -672,6 +692,7 @@ export class WebPush {
       if (ask.kind === 'register') return await this.register(ask, from)
       if (ask.kind === 'forget') return await this.forget(from)
       if (!this.paired(device)) return 'that device is no longer paired'
+      if (ask.kind === 'happenings') return await this.chose(device, ask.wants)
       const what = ask.kind === 'start' ? 'start' : 'activity'
       const task = ask.kind === 'start' ? null : ask.task
       if (ask.kind === 'ended') {
@@ -715,6 +736,31 @@ export class WebPush {
       }
     } catch (error) {
       return error instanceof Error ? error.message : String(error)
+    }
+  }
+
+  /**
+   * Which transitions this device is told about, its own choice and nobody
+   * else's: written under the device whose session asked. The same choice
+   * again is a visit.
+   */
+  private async chose(device: string, wants: readonly string[]): Promise<LinkOutcome> {
+    const ordered = HAPPENINGS.filter((what) => wants.includes(what))
+    const held = this.happeningsOf(device)
+    if (held.length === ordered.length && held.every((what, at) => what === ordered[at]))
+      return { did: false, rev: '', said: 'is told about the same as it was' }
+    await appendPush(this.deps.home(), {
+      kind: 'happenings',
+      device,
+      at: new Date(this.deps.now()).toISOString(),
+      wants: ordered,
+    })
+    await this.reread()
+    return {
+      did: true,
+      rev: '',
+      said:
+        ordered.length === 0 ? 'will be told about nothing' : `will be told: ${ordered.join(', ')}`,
     }
   }
 
@@ -796,6 +842,7 @@ export class WebPush {
     const read = await readPushes(this.deps.home())
     this.pushes = read.pushes
     this.lives = read.lives
+    this.wants = new Map(read.wants.map((one) => [one.device, one.wants]))
   }
 
   /** Whether notifications are on, out of the config the window holds now. */

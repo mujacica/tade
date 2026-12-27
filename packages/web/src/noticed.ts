@@ -287,6 +287,12 @@ export interface Noticing {
   details: boolean
   /** Keys already notified, so one thing is one notification. */
   already: ReadonlySet<string>
+  /**
+   * The transitions this device is told about, its own choice (`tade/1`'s
+   * `happenings`): a change of any other kind is not this device's news.
+   * Absent where it never chose, which is every one.
+   */
+  wants?: ReadonlySet<string>
 }
 
 /** What one device is sent, or why nothing is. */
@@ -406,8 +412,13 @@ export function postedOf(notice: Notice): {
  * keyboard*, *quiet hours*, *the budget*, and *every one of these has already
  * been sent*.
  */
-export function noticeFor(changes: readonly Change[], noticing: Noticing): Noticed {
-  if (changes.length === 0) return { send: false, why: 'nothing changed' }
+export function noticeFor(all: readonly Change[], noticing: Noticing): Noticed {
+  if (all.length === 0) return { send: false, why: 'nothing changed' }
+  // **What this device chose first**: a change it did not ask about is not
+  // counted, named or marked sent, as if it had not happened here.
+  const wants = noticing.wants
+  const changes = wants === undefined ? all : all.filter((change) => wants.has(change.what))
+  if (changes.length === 0) return { send: false, why: 'not one this device asked about' }
   // **Presence first**, because it is the cheapest and the one that is true
   // most often: somebody at the keyboard can see all of this on the screen in
   // front of them.

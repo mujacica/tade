@@ -27,6 +27,7 @@ import {
 import { sessionProof } from '@tade/protocol/frames'
 import { makeDeviceKey, signWith } from '@tade/protocol/keys'
 import { askToLink, pollOnce, waitToBeLinked } from '@tade/protocol/linking'
+import { NOTICE_HAPPENINGS } from '@tade/protocol/notices'
 import {
   diffAdding,
   readCommitsOf,
@@ -201,12 +202,20 @@ serverConformance('Tade Server', async () => {
   const person = new Person(url)
   await person.makePasskey(home)
   const kept = new Map<string, Map<string, string>>()
+  // Which transitions each device chose, as the person's Tade keeps it beside its tokens.
+  const chose = new Map<string, readonly string[]>()
   server.pushes.hold('u_1', async (device, ask) => {
     const held = kept.get(device) ?? new Map<string, string>()
     kept.set(device, held)
     if (ask.kind === 'forget') held.clear()
     else if (ask.kind === 'ended') held.delete(`activity:${ask.task ?? ''}`)
-    else {
+    else if (ask.kind === 'happenings') {
+      const was = chose.get(device)
+      const wants = NOTICE_HAPPENINGS.filter((what) => ask.wants.includes(what))
+      chose.set(device, wants)
+      if (was !== undefined && was.join() === wants.join())
+        return { did: false, rev: '', said: 'as it was' }
+    } else {
       const what =
         ask.kind === 'register'
           ? 'alert'
@@ -406,7 +415,9 @@ serverConformance('Tade Server', async () => {
         ],
         ['surfaces.web.apns_key', { value: SETTING_KEY, fallback: '', was: 's0key' }],
       ])
-      server.holdReads('u_1', async (ask) => readSettingsOf(rows, ask))
+      server.holdReads('u_1', async (ask, by) =>
+        readSettingsOf(rows, ask, chose.get(by) ?? NOTICE_HAPPENINGS),
+      )
     },
     // The person's Tade, reading a file's diff in a task's work as its side reads it.
     hunking: async () => {

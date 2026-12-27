@@ -9,6 +9,7 @@ import {
   appendPush,
   type FoundNow,
   generateVapid,
+  HAPPENINGS,
   LIVE_LOUD_PER_HOUR,
   LIVE_START_AGAIN_MS,
   type LiveItem,
@@ -348,6 +349,41 @@ describe('one notification, sent', () => {
     it_.sees([task({ state: 'failed' })])
     await it_.beat(() => it_.pusher.sent.length === 2)
     expect(it_.pusher.sent.map((one) => one.to.endpoint)).toHaveLength(2)
+  })
+})
+
+describe('which happenings a device chose (tade/1’s happenings)', () => {
+  it('sends a device only what it chose, keeps the choice across a reopen, and says it back', async () => {
+    const it_ = await made({
+      devices: [
+        { id: DEVICE, revoked: null },
+        { id: OTHER, revoked: null },
+      ],
+      asked: [DEVICE, OTHER],
+    })
+    await it_.push.open()
+    expect(it_.push.happeningsOf(DEVICE)).toEqual([...HAPPENINGS])
+    expect(await it_.push.asked(DEVICE, { kind: 'happenings', wants: ['wants'] })).toMatchObject({
+      did: true,
+    })
+    expect(await it_.push.asked(DEVICE, { kind: 'happenings', wants: ['wants'] })).toMatchObject({
+      did: false,
+    })
+    // Somebody not paired chooses nothing.
+    expect(await it_.push.asked('00112233445566cc', { kind: 'happenings', wants: [] })).toBe(
+      'that device is no longer paired',
+    )
+    it_.sees([task()])
+    await it_.beat()
+    it_.sees([task({ state: 'failed' })])
+    // Red: only the device that never chose is told.
+    await it_.beat(() => it_.pusher.sent.length === 1)
+    await settle()
+    expect(it_.pusher.sent).toHaveLength(1)
+    // Read again from the file, as a window that opened again would.
+    await it_.push.open()
+    expect(it_.push.happeningsOf(DEVICE)).toEqual(['wants'])
+    expect(it_.push.happeningsOf(OTHER)).toEqual([...HAPPENINGS])
   })
 })
 

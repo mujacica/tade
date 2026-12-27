@@ -445,3 +445,26 @@ describe('a finding is quiet unless its automation is loud or it proposes work (
     expect(HAPPENINGS.at(-1)).toBe('found')
   })
 })
+
+describe('which happenings a device chose (tade/1’s happenings)', () => {
+  const red: Change = { task: 'checkout/a', project: 'checkout', what: 'red', title: 'A' }
+  const done: Change = { task: 'checkout/b', project: 'checkout', what: 'done', title: 'B' }
+
+  it('tells a device only of what it chose, and says and marks nothing else', () => {
+    const sent = noticeFor([red, done], noticing({ wants: new Set(['done']) }))
+    expect(sent).toMatchObject({ send: true, notice: { body: 'Work has finished' } })
+    expect(sent.send && sent.keys).toEqual([keyOf(done)])
+  })
+
+  it('is silence where nothing is of a kind it chose', () => {
+    expect(noticeFor([red], noticing({ wants: new Set(['wants']) }))).toEqual({
+      send: false,
+      why: 'not one this device asked about',
+    })
+    expect(noticeFor([red], noticing({ wants: new Set() })).send).toBe(false)
+  })
+
+  it('tells one that never chose about every one', () => {
+    expect(noticeFor([red, done], noticing()).send && true).toBe(true)
+  })
+})
