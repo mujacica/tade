@@ -97,12 +97,15 @@ const MOST_MINUTES = 60
  * `pnpm install` means the network is down, and a check whose red light means
  * that is a check that cries wolf.
  *
+ * A command under `sudo` is runner preparation too: a laptop may not have
+ * passwordless sudo, and changing its kernel or system files is not a check.
+ *
  * The one rule here that is a list of verbs rather than a fact the file
  * states — and it is safe because it may only ever *exclude*, which is the
  * direction that makes Tade claim less.
  */
 const SETUP =
-  /(^|\s|&&|\|\||;)(?:sudo\s+)?(?:(?:pnpm|npm|yarn|bun)\s+(?:install|ci|i)\b|corepack\s+enable\b|(?:pip|pip3)\s+install\b|uv\s+sync\b|poetry\s+install\b|bundle\s+install\b|apt(?:-get)?\s+(?:update|install)\b|brew\s+(?:install|update)\b|choco\s+install\b|go\s+mod\s+download\b|cargo\s+fetch\b|playwright\s+install\b)/
+  /(^|\s|&&|\|\||;)(?:sudo\s+|(?:(?:pnpm|npm|yarn|bun)\s+(?:install|ci|i)\b|corepack\s+enable\b|(?:pip|pip3)\s+install\b|uv\s+sync\b|poetry\s+install\b|bundle\s+install\b|apt(?:-get)?\s+(?:update|install)\b|brew\s+(?:install|update)\b|choco\s+install\b|go\s+mod\s+download\b|cargo\s+fetch\b|(?:(?:npx|pnpm\s+exec|yarn|bunx)\s+)?playwright(?:-core)?\s+install\b))/
 
 /** Permissions that mean a job changes something outside the repository. */
 function publishes(permissions: unknown): string | null {

@@ -115,22 +115,62 @@ describe('reading a gate workflow', () => {
     expect(read?.unread.join('\n')).toContain('prepares the machine')
   })
 
-  it('reads downloading a browser as setup, and the browser tests as a check', async () => {
+  it('reads root runner setup as machine preparation, not as checks', async () => {
     const read = await readWorkflows(
       repoWith({
         '.github/workflows/ci.yml': [
           'on: [pull_request]',
           'jobs:',
-          '  e2e:',
+          '  check:',
           '    steps:',
-          '      - run: pnpm exec playwright install --with-deps chromium',
-          '      - run: pnpm exec playwright test',
+          '      - name: apparmor',
+          '        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0',
+          '      - name: system-file',
+          '        run: sudo tee /etc/example.conf',
+          '      - name: build',
+          '        run: pnpm build',
+          '      - name: gates',
+          '        run: pnpm test',
           '',
         ].join('\n'),
       }),
     )
-    expect(read?.checks.map((check) => check.run)).toEqual(['pnpm exec playwright test'])
-    expect(read?.unread.join('\n')).toContain('prepares the machine')
+    expect(read?.checks.map((check) => check.id)).toEqual(['build', 'gates'])
+    const said = read?.unread.join('\n') ?? ''
+    expect(said).toContain('apparmor prepares the machine rather than checking the code')
+    expect(said).toContain('system-file prepares the machine rather than checking the code')
+  })
+
+  it('reads Playwright installs through each package runner as setup', async () => {
+    for (const run of [
+      'npx playwright install --with-deps chromium',
+      'npx playwright-core install --with-deps chromium',
+      'pnpm exec playwright install --with-deps chromium',
+      'pnpm exec playwright-core install --with-deps chromium',
+      'yarn playwright install --with-deps chromium',
+      'yarn playwright-core install --with-deps chromium',
+      'bunx playwright install --with-deps chromium',
+      'bunx playwright-core install --with-deps chromium',
+    ]) {
+      const read = await readWorkflows(
+        repoWith({
+          '.github/workflows/ci.yml': [
+            'on: [pull_request]',
+            'jobs:',
+            '  e2e:',
+            '    steps:',
+            `      - run: ${run}`,
+            '      - run: pnpm exec playwright test',
+            '',
+          ].join('\n'),
+        }),
+      )
+      expect(
+        read?.checks.map((check) => check.run),
+        run,
+      ).toEqual(['pnpm exec playwright test'])
+      expect(read?.unread.join('\n'), run).toContain('prepares the machine')
+    }
   })
 
   it('names a whole workflow that ships something, and reads none of it', async () => {
