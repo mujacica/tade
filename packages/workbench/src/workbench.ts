@@ -16,6 +16,8 @@ import {
   type Caution,
   type Config,
   ConfigSchema,
+  cappedSays,
+  capThread,
   carriesTrailer,
   choicesFor,
   composeAgentPrompt,
@@ -30,9 +32,12 @@ import {
   fallbackIn,
   finishedFrom,
   GIVE_UP,
+  HERE,
   harnessNow,
+  hereProblem,
   type IntakeCandidate,
   isAccountOf,
+  isCapped,
   isChatTask,
   type LaneId,
   type LookTrouble,
@@ -52,6 +57,7 @@ import {
   OWN_SIGN_IN,
   orchestratorAccount,
   ownSignInName,
+  PAUSED_BY_CAP,
   type PastLimit,
   PLACE_LINES,
   PLAN_TIGHT,
@@ -112,6 +118,7 @@ import {
   topicOfAgent,
   trailerWarning,
   type Unsubscribe,
+  watchCapOf,
   workspaceFor,
 } from '@tade/core'
 import { tipsOf } from '@tade/core/git-bundle'
@@ -211,8 +218,11 @@ import { EventLog, type EventStore } from './events.ts'
 import {
   type FoundWork,
   fireAgentSchedule,
+  fireHereAgent,
   foundLanded,
   makeFoundWork,
+  RUN_AGENT_LINES,
+  runAgentDone,
   runLanded,
 } from './found.ts'
 import { FRESH_READ_MS, freshWords, withinMs } from './fresh.ts'
@@ -587,6 +597,8 @@ export class Workbench {
   private readonly stuckFacts = new Stucks()
   private readonly bumps: TaskBumps
   private readonly stopBumpWakes: Unsubscribe | null
+  /** Stops stopping a scheduled run's thread agent at its turn's end (`runAgentDone`). */
+  private readonly stopRunAgents: Unsubscribe | null
   private readonly stoppingAgents = new Set<string>()
   /**
    * Every `account_swapped` line (`swap.ts`), read once at open and kept as
@@ -750,6 +762,23 @@ export class Workbench {
     this.stopBumpWakes = this.boxed
       ? null
       : this.log.subscribe((event) => this.bumps.wake(event), { types: BUMP_EVENTS })
+    // A scheduled run's thread agent stops when its turn ends, its thread kept (`runAgentDone`).
+    this.stopRunAgents = this.boxed
+      ? null
+      : this.log.subscribe(
+          (event) => {
+            runAgentDone(this, event).catch((err: unknown) =>
+              this.log.append({
+                type: 'warning',
+                task: event.task,
+                detail: {
+                  message: `${event.task} ran for a schedule and was not stopped after its turn: ${err instanceof Error ? err.message : String(err)}`,
+                },
+              }),
+            )
+          },
+          { types: [RUN_AGENT_LINES[0]] },
+        )
     this.lock = opts.lock
     this.memory = Memory.open(opts.home)
     this.kept = Schedules.open(opts.home, opts.scope ?? null)
@@ -2504,9 +2533,12 @@ export class Workbench {
    * rule cannot be kept or its project is not one Tade knows.
    */
   async setSchedule(schedule: Schedule, by: string): Promise<KeptSchedule> {
-    if (!this.config.projects[schedule.project]) {
+    // `here` is nobody's project, and runs where thread agents run (`hereProblem`).
+    if (schedule.project !== HERE && !this.config.projects[schedule.project]) {
       throw new Error(`unknown project "${schedule.project}": add it to config.yaml first`)
     }
+    const nobodys = hereProblem(schedule)
+    if (nobodys) throw new Error(`${schedule.name}: ${nobodys}`)
     const kept = this.kept.set(schedule, by)
     await this.log.append({
       type: 'schedule_changed',
@@ -2523,6 +2555,20 @@ export class Workbench {
     name?: string
   }): Promise<KeptSchedule | null> {
     let kept: KeptSchedule | null = null
+    // A watch paused by its cap, or resumed from one, says so in its thread (`capThread`).
+    const was = this.kept.get(req.id)
+    const capLine =
+      was !== null &&
+      ((req.change === 'pause' && req.by === PAUSED_BY_CAP) ||
+        (req.change === 'resume' && isCapped(was)))
+        ? {
+            ...capThread(was),
+            says:
+              req.change === 'pause'
+                ? cappedSays(was.name, watchCapOf(was.does))
+                : `${was.name} is back on, resumed by ${req.by}`,
+          }
+        : {}
     if (req.change === 'rename') kept = this.kept.rename(req.id, req.name ?? '', req.by)
     if (req.change === 'pause' || req.change === 'resume') {
       kept = this.kept.pause(req.id, req.change === 'pause', req.by)
@@ -2534,6 +2580,7 @@ export class Workbench {
         schedule: req.id,
         change: req.change,
         by: req.by,
+        ...capLine,
         ...(req.name ? { name: req.name } : {}),
       },
     })
@@ -2551,7 +2598,7 @@ export class Workbench {
     due: { run: boolean; due: number; missed: number },
     now = Date.now(),
     proposed = false,
-  ): Promise<{ task: string | null }> {
+  ): Promise<{ task: string | null; agent?: string; thread?: string }> {
     const schedule = this.kept.get(id)
     if (!schedule) throw new Error(`there is no schedule called ${id}`)
     const does = schedule.does
@@ -2571,6 +2618,8 @@ export class Workbench {
       })
       return { task: null }
     }
+    // Nobody's: a thread agent in the run's own thread, never a task (`fireHereAgent`).
+    if (schedule.project === HERE) return fireHereAgent(this, { ...schedule, does }, due, proposed)
     return fireAgentSchedule(this, { ...schedule, does }, due, now, proposed)
   }
 
@@ -5481,6 +5530,7 @@ export class Workbench {
     const trouble: unknown[] = []
     const step = (what: () => Promise<unknown>) => what().catch((err) => void trouble.push(err))
     this.stopBumpWakes?.()
+    this.stopRunAgents?.()
     await step(() => this.bumps.close())
     await step(() => this.log.append({ type: 'tade_closing', detail: { pid: process.pid } }))
     // Let go of both, ending neither: saying `shutdown` to an agent because a

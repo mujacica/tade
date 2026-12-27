@@ -73,7 +73,7 @@ function view(need = 3) {
     limits: [],
     now: NOW,
     bars: [],
-    live: 'Live',
+    live: '',
     today: null,
     outside: 0,
     machine: 'laptop',

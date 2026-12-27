@@ -17,6 +17,7 @@ import {
   wantedInstead,
 } from '../src/settings.ts'
 import { DEVICE_MAY } from '../src/settings-away.ts'
+import { openedGroup } from '../src/settings-opened.ts'
 import { SHARE_DAYS, SHARE_DAYS_MOST } from '../src/shares.ts'
 
 // The settings worth putting in front of somebody, and what writing one back
@@ -31,6 +32,22 @@ const find = (path: string, over: Record<string, unknown> = {}) => {
   if (!found) throw new Error(`no setting called ${path}`)
   return found
 }
+
+describe('a brokered server in the opened settings', () => {
+  it('offers its server switch, never a second extension switch', () => {
+    const group = openedGroup(
+      config({
+        mcp: { servers: { unsampled: { enabled: false } } },
+        extensions: { 'mcp-unsampled': { enabled: false }, weather: { enabled: true } },
+      }),
+      ['mcp-unsampled', 'weather'],
+    )
+    const paths = group.settings.map((setting) => setting.path)
+    expect(paths).toContain('mcp.servers.unsampled.enabled')
+    expect(paths).not.toContain('extensions.mcp-unsampled.enabled')
+    expect(paths).toContain('extensions.weather.enabled')
+  })
+})
 
 describe('what there is to change', () => {
   it('says what each one is now', () => {

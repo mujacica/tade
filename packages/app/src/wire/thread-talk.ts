@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import {
   CHANNEL_REACH,
+  channelAnswer,
   channelIdFor,
   type PlaceKey,
   placeKey,
+  saysYes,
   sectionOf,
   TADE_HERE_PLACE,
   type ThreadKey,
@@ -132,6 +134,12 @@ export function titleFrom(line: string): string {
   const words = line.trim().split(/\s+/).join(' ')
   return words.length > 60 ? `${words.slice(0, 59).trimEnd()}…` : words
 }
+
+/** The lines a yes to the orchestrator's question about a channel is read out of (`channelAnswer`). */
+const CHANNEL_ANSWER_TYPES = ['question_asked', 'question_answered', 'said'] as const
+
+/** How far back that question is looked for: further than `LINES_LOOKED_BACK`, as a night can pass before the answer. */
+const CHANNEL_LINES_LOOKED_BACK = 400
 
 /** Who wrote an orchestrator's line in a thread, as the Server's `Line` says it. */
 const BY_TADE = { author: 'tade', surface: 'tade' } as const
@@ -316,7 +324,7 @@ export class ThreadTalk {
           taken.map((key) => key.slice(key.indexOf(':') + 1)),
         )
         if (id === null) throw new Error('A channel needs a name with a letter or a digit in it.')
-        const asked = await this.asked(req.said, `making the channel #${name}`)
+        const asked = await this.channelAsked(req.said, name, id)
         await told('place_made', { place: `channel:${id}`, name, said: asked })
         return say(`made the channel #${name} (channel:${id})`)
       }
@@ -408,6 +416,34 @@ export class ThreadTalk {
     throw new Error(
       `${named.trim()} is no channel or open project here: channels ${channels.map((one) => `#${one.name}`).join(', ') || 'none'}; projects ${this.deps.projects().join(', ') || 'none'}`,
     )
+  }
+
+  /**
+   * The person's words making `#name` (THREADS-FLOW.md §3.4), or why not: their
+   * answer to the orchestrator's own question naming it (`channelAnswer`) — a
+   * yes makes it, a no or "#tade-here" refuses it and says where the work goes
+   * instead — or else a line of theirs asking for it. A bare yes names no
+   * channel, so it counts only as the answer to a question that named this one.
+   */
+  private async channelAsked(said: string | undefined, name: string, id: string): Promise<string> {
+    // A failed read refuses the channel, saying why: never read as nothing answered.
+    const lines = await this.deps.log.read({
+      types: [...CHANNEL_ANSWER_TYPES],
+      limit: CHANNEL_LINES_LOOKED_BACK,
+    })
+    const answer = channelAnswer(name, id, lines)
+    if (answer?.yes === true) return answer.answer
+    if (answer?.yes === false)
+      throw new Error(
+        `they answered "${answer.answer.trim()}" to making #${name}, so it is not made: put what it was for in #tade-here (posts place #tade-here), and never ask again for the same channel`,
+      )
+    const line = await this.asked(said, `making the channel #${name}`)
+    // "yes", "ok do it": an answer to something, never a request naming this channel.
+    if (saysYes(line) !== null && !line.toLowerCase().includes(name.toLowerCase()))
+      throw new Error(
+        `"${line.trim()}" names no channel: ${CHANNEL_REACH.because}, so ask them once with tade_ask, naming #${name} and the schedule, with the options yes · put it in #tade-here · no — their answer to that is what makes it`,
+      )
+    return line
   }
 
   /** The person's own line asking for something only they ask for, or why not. */

@@ -397,6 +397,9 @@ export class Away implements Subject {
       {
         tasks: () => this.collections().tasks,
         devices: () => this.pushedTo(),
+        // What the Inbox holds for the person, cleaned with the keys known here: what the Lock Screen says.
+        waiting: () => this.deps.inbox?.(this.known()).waiting ?? [],
+        machine: hereName,
         tell: (told) => void this.log(told),
       },
     )

@@ -429,6 +429,35 @@ describe('threadsFrom: every thread, a fold', () => {
     expect(threads.byKey.get('task:tade/apns-push-sender')?.older).toBe(false)
   })
 
+  it('lists the newer of two runs caught up in one millisecond first, by its line’s seq', () => {
+    // A schedule catching up missed runs fires them oldest due first, so both
+    // lines carry one `ts`: the later line is the newer run, whatever its key.
+    const ts = '2026-12-27T09:00:00.000Z'
+    const fired = (seq: number, due: string): TadeEvent => ({
+      seq,
+      ts,
+      type: 'schedule_fired',
+      urgency: 'routine',
+      task: null,
+      lane: null,
+      run: null,
+      detail: {
+        schedule: 'weekday-digest',
+        due,
+        missed: 1,
+        ran: true,
+        thread: `run:weekday-digest:${due.slice(0, 19)}Z`,
+        home: 'channel:releases',
+      },
+    })
+    const events = [fired(1, '2026-12-25T09:00:00.000Z'), fired(2, '2026-12-26T09:00:00.000Z')]
+    const { threads } = fold(events)
+    expect(threads.threads.filter((one) => one.kind === 'run').map((one) => one.key)).toEqual([
+      'run:weekday-digest:2026-12-26T09:00:00Z',
+      'run:weekday-digest:2026-12-25T09:00:00Z',
+    ])
+  })
+
   it('keeps every key a thread key, and every thread’s lines in the journal’s order', () => {
     for (const thread of fold().threads.threads) {
       expect(threadKind(thread.key), thread.key).not.toBeNull()

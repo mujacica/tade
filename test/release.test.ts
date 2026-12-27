@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, posix } from 'node:path'
+import { join, posix, relative } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { afterAll, describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
@@ -37,6 +37,17 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const where = mkdtempSync(join(tmpdir(), 'tade-stage-'))
 
 afterAll(() => rmSync(where, { recursive: true, force: true }))
+
+// Unsampled is local to Amir's config, never a shipped extension or server.
+// These existing lines only explain past bugs; any new mention fails the
+// staged-package check below, including one in documentation or the changelog.
+const HISTORICAL_UNSAMPLED_LINES = new Set([
+  "// format, and Unsampled's deliberate fallback when the error names a method",
+  '* `did_what_was_asked` confirmed 0 of 7 in Unsampled and 0 of 6 here, and 0',
+  "* And it puts a brokered server's prefix in front of another tool (`mcp_unsampled_jev_review` for",
+  '* `jev_review`, beside the offered `mcp_unsampled_meter_get`): the prefix comes off only where some',
+  "- A Pi Durable agent's tool called under another offered server's prefix (mcp_unsampled_jev_review) runs the offered tool it names rather than failing tool_unavailable ([`6519590`](https://github.com/mujacica/tade/commit/6519590db22c3a4dfb40b4bb8c4f1adbf670643b))",
+])
 
 /** Repo-relative paths of every `.ts` file git tracks under `packages/`. */
 function sources(): string[] {
@@ -107,6 +118,26 @@ describe('the publish directory', () => {
     )
     expect(notShipped('conformance-attaching.ts')).toBe(true)
     expect(notShipped('attaching.ts')).toBe(false)
+  })
+
+  it('keeps the local-only Unsampled extension and MCP server out of the package', () => {
+    const paths = execFileSync('find', [staged.out, '-type', 'f'], { encoding: 'utf8' })
+      .split('\n')
+      .filter((path) => path !== '')
+    expect(paths.filter((path) => /unsampled/i.test(path))).toEqual([])
+
+    const mentioned = paths.flatMap((path) => {
+      if (!/\.(?:[cm]?js|json|md|css|html|svg|txt|ya?ml)$/.test(path)) return []
+      return readFileSync(path, 'utf8')
+        .split('\n')
+        .flatMap((line, index) => {
+          const said = line.trim()
+          return /unsampled/i.test(said) && !HISTORICAL_UNSAMPLED_LINES.has(said)
+            ? [`${relative(staged.out, path)}:${index + 1}`]
+            : []
+        })
+    })
+    expect(mentioned).toEqual([])
   })
 
   it('ships the away view’s own files, under the names the page asks for', async () => {

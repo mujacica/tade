@@ -1246,8 +1246,21 @@ declare module '*/assets/next/foot.js' {
     foot: unknown,
   ): { key: string; said: string; tone: 'quiet' | 'need' | 'fail' }[]
   export function machineSaid(
-    host: { cpu: number | null; memory: { used: number; total: number } | null } | null | undefined,
+    host:
+      | {
+          cpu: number | null
+          memory: { used: number; total: number } | null
+          disk?: { free: number; total: number; volumes: number } | null
+        }
+      | null
+      | undefined,
   ): { said: string; tone: 'quiet' | 'need' } | null
+  export function bytesSaid(bytes: number): string
+  export function liveSaid(
+    how: string,
+    fresh: { at: string } | null,
+    clock: (at: string) => string,
+  ): string
   export function meteredOf(
     limits: readonly unknown[],
     now: number,

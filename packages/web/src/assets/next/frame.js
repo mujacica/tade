@@ -221,7 +221,7 @@ export function asideOf({ left = 0, right = 0, segments = [] } = {}) {
 /**
  * The foot bar: one line of figures — the plan windows with the least room and
  * when each starts again, what the extensions keep there, today `≈ at list`
- * and billed, and whether this page is live. No buttons: the screens are the
+ * and billed, with a warning where this page is not live. No buttons: the screens are the
  * rail's, Settings the drawer's. What does not fit is given up from the middle
  * (`frame.css`), never wrapped onto a second line.
  */
@@ -292,8 +292,8 @@ function footOf() {
       if (host !== null) {
         textIn(machine, host.said)
         classOn(machine, 'is-need', host.tone === 'need')
-        if (machine.title !== 'This machine: processors busy, memory used')
-          machine.title = 'This machine: processors busy, memory used'
+        if (machine.title !== 'This machine: processors busy, memory used, disk free')
+          machine.title = 'This machine: processors busy, memory used, disk free'
       }
       const today = todaySaid(view.today)
       textIn(list, today.list)
@@ -304,7 +304,7 @@ function footOf() {
       if (!money.hidden)
         money.title = 'Today: every turn at list price, subscriptions included; billed is keys only'
       textIn(live, view.live)
-      classOn(live, 'is-live', view.isLive === true)
+      live.hidden = view.live === ''
     },
   }
 }

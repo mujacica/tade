@@ -113,6 +113,16 @@ describe('a touch screen', () => {
     )
   })
 
+  it('keeps the document fixed and the real top inset inside its row', () => {
+    const sheet = sheetFor({ width: 951, height: 669, pointer: 'coarse', scope: 'f' }, HAS)
+    expect(lastOf(sheet, '.still-body', 'position')).toBe('fixed')
+    expect(lastOf(sheet, '.still-body', 'overscroll-behavior')).toBe('none')
+    expect(lastOf(sheet, '.still-body', '--h-top')).toBe('calc(52px + var(--sat))')
+    expect(lastOf(sheet, '.keyboard-up .still-body', 'top')).toBe('var(--room-top, 0px)')
+    // At 951×669 WebKit scrolled the old document to 84px and kept that offset
+    // after blur; the fixed body above makes the same programmatic scroll a no-op.
+  })
+
   // Newest floats over the last lines on a phone, Tade's and an agent's, and is
   // pressed like anything else: browser-desk-agent.ts measured it 66.5×24.
   it('gives Newest a thumb on a phone', () => {
@@ -121,6 +131,13 @@ describe('a touch screen', () => {
       expect(lastOf(sheet, selector, 'height')).toBe('var(--tap)')
       expect(lastOf(sheet, selector, 'min-width')).toBe('var(--tap)')
     }
+  })
+
+  it('charges the real top inset once above an agent', () => {
+    const open = sheetFor({ width: 951, height: 669, pointer: 'coarse', scope: 'f' }, HAS)
+    expect(lastOf(open, '.wtop.is-line', 'padding')).toBe('0 var(--s4) 0 0')
+    const short = sheetFor({ width: 844, height: 390, pointer: 'coarse', scope: 'f' }, HAS)
+    expect(lastOf(short, '.still-body.pushed .wtop.is-line', 'padding-top')).toBe('var(--sat)')
   })
 
   it('on its side, inside an agent, gives it the top bar and the strip', () => {

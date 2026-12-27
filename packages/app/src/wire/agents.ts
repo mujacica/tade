@@ -10,6 +10,7 @@ import {
   type PastLimit,
   pastLimitSays,
   TaskSize,
+  threadAgentOf,
   WORKTREE_MISSING,
   waitingDocuments,
 } from '@tade/core'
@@ -33,6 +34,7 @@ import {
   notice,
   openCard,
   shownName,
+  threadTypedInto,
   whichProject,
   withTasks,
 } from '../model.ts'
@@ -139,6 +141,22 @@ export interface AgentsDeps {
   there(): ThereDoor | null
   /** Why closing finished agents keeps this one (`keptFromCleanup`), or null; absent keeps none. */
   keptFromSweep?(task: string): string | null
+  /**
+   * Start or bring back a topic's own agent, through `threadAgentIn`, the
+   * operation behind `tade_thread agent`. Absent, `/agent` says it cannot.
+   */
+  startThreadAgent?(
+    thread: string,
+    req: { prompt: string },
+  ): Promise<{
+    agent: string
+    harness: string
+    cwd: string
+    back: boolean
+    said?: string
+  }>
+  /** Stop a topic's own agent through `stopThreadAgent`, behind `tade_thread stop`. */
+  stopThreadAgent?(thread: string): Promise<void>
 }
 
 /** What its harness lets a person ask of an agent, and the two pickers. */
@@ -286,6 +304,7 @@ export class Agents implements Subject {
       },
       ...this.toastActions(),
       '/new': (rest) => this.newAgent(rest),
+      '/agent': (rest) => this.startThreadAgent(rest),
       '/stop': (rest) => this.stopAgent(rest),
       '/open': (rest) => {
         const task = this.findTask(rest)
@@ -1375,8 +1394,61 @@ export class Agents implements Subject {
     await setTaskStartSize(this.wire.opts.home, task, size)
   }
 
+  /** Start the open topic's agent, told the words after `/agent` first. */
+  private async startThreadAgent(said: string): Promise<void> {
+    const thread = threadTypedInto(this.wire.state)
+    if (thread === null || threadAgentOf(thread) === null) {
+      notify(this.wire, 'Open a topic in Threads first: /agent works in a topic.')
+      this.wire.draw()
+      return
+    }
+    const prompt = said.trim()
+    if (prompt === '') {
+      notify(this.wire, 'Say what it should do: /agent what it should do')
+      this.wire.draw()
+      return
+    }
+    if (this.deps.startThreadAgent === undefined) {
+      notify(this.wire, 'This window starts no thread agents.')
+      this.wire.draw()
+      return
+    }
+    try {
+      const started = await this.deps.startThreadAgent(thread, { prompt })
+      await this.wire.live?.refresh()
+      flash(
+        this.wire,
+        started.back
+          ? `${started.agent} is back on its conversation`
+          : `${started.agent} is in this thread, in ${started.cwd} with ${started.harness}`,
+      )
+      if (started.said) notify(this.wire, `${started.agent}: ${started.said}`)
+    } catch (err) {
+      notify(this.wire, why(err))
+    }
+    this.wire.draw()
+  }
+
   /** Stop the agent you are watching, or the one you name. Its work stays. */
   async stopAgent(said: string): Promise<void> {
+    const open = threadTypedInto(this.wire.state)
+    const topic = open !== null && threadAgentOf(open) !== null ? open : null
+    if (topic !== null && said.trim() === '') {
+      if (this.deps.stopThreadAgent === undefined) {
+        notify(this.wire, 'This window stops no thread agents.')
+        this.wire.draw()
+        return
+      }
+      try {
+        await this.deps.stopThreadAgent(topic)
+        await this.wire.live?.refresh()
+        flash(this.wire, `${threadAgentOf(topic)} stopped — the thread and its conversation stay`)
+      } catch (err) {
+        notify(this.wire, why(err))
+      }
+      this.wire.draw()
+      return
+    }
     const task = this.findTask(said) ?? this.wire.state.focused
     if (!task) {
       notify(this.wire, 'which agent? /stop name')

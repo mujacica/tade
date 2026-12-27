@@ -8,7 +8,7 @@ import {
   matchActions,
   parseCommand,
 } from '../src/commands.ts'
-import { type AppState, initialState } from '../src/model.ts'
+import { type AppState, initialState, showThreadTab } from '../src/model.ts'
 
 // What you can ask the window for, and what a typed line is.
 //
@@ -69,10 +69,11 @@ describe('what the window offers', () => {
   })
 })
 
-// THREADS.md row 1.7: the commands about a thread, in the same grammar.
+// THREADS.md row 1.7 and THREADS-FLOW.md row B.3: commands about a thread.
 describe('the commands about a thread', () => {
   const THREAD_COMMANDS = [
     '/task',
+    '/agent',
     '/link',
     '/move',
     '/summary',
@@ -109,8 +110,25 @@ describe('the commands about a thread', () => {
     }
     for (const name of ['/pin', '/mute', '/rename', '/archive'])
       expect(ready(onPlace, name), name).toBe(true)
-    for (const name of ['/task', '/link', '/move', '/summary'])
+    for (const name of ['/task', '/agent', '/link', '/move', '/summary'])
       expect(ready(onPlace, name), name).toBe(false)
+  })
+
+  it('offers /agent and a context-sensitive /stop for a topic, in either thread view', () => {
+    const onTask: AppState = {
+      ...inThread(),
+      threads: { place: 'project:tade', thread: 'task:tade/apns-push-sender' },
+    }
+    expect(ready(onTask, '/agent')).toBe(false)
+    expect(ready(onTask, '/stop')).toBe(false)
+
+    const below = showThreadTab(initialState(), 'topic:t1')
+    expect(ready(below, '/agent')).toBe(true)
+    expect(ready(below, '/stop')).toBe(true)
+    expect(actions(below).filter((one) => one.name === '/stop')).toHaveLength(1)
+    expect(actions(below).find((one) => one.name === '/stop')?.about).toContain(
+      'thread and its conversation stay',
+    )
   })
 
   it('leave the window’s own commands found first by their first letters', () => {

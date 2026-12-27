@@ -5,6 +5,7 @@ import {
   FOLLOW_KINDS,
   type FollowKind,
   generalThread,
+  HERE,
   type OldChatThread,
   PLACE_LINES,
   type PlaceKey,
@@ -663,18 +664,16 @@ export class Threads implements Subject {
 
   /**
    * The project an automation posting into `where` works in: a thread's, a
-   * section's, else the project in front, else the first open — a schedule's
-   * agents need a repository, even one posting into a channel (§3.7).
+   * section's — else, for one that only asks, nobody's (`here`, THREADS-FLOW.md
+   * §4.6), and for a watch, which looks at a repository, the project in front,
+   * else the first open (§3.7).
    */
-  private automationProject(where: string): string {
+  private automationProject(where: string, asks = false): string {
     const thread = this.kept?.shown.fold.byKey.get(where)
     const place = placeKey(where)
-    const project =
-      thread?.project ??
-      (place !== null ? projectOfPlace(place) : null) ??
-      this.wire.state.project ??
-      projects(this.wire.state)[0] ??
-      null
+    const own = thread?.project ?? (place !== null ? projectOfPlace(place) : null)
+    if (own === null && asks) return HERE
+    const project = own ?? this.wire.state.project ?? projects(this.wire.state)[0] ?? null
     if (project === null) throw new Error('No project for it to work in: open one first.')
     return project
   }
@@ -774,7 +773,7 @@ export class Threads implements Subject {
           )
         await this.automate({
           name: automationName(every.what),
-          project: this.automationProject(panel.target),
+          project: this.automationProject(panel.target, true),
           said: text.trim(),
           when: every.when,
           ask: every.what,

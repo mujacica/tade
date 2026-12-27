@@ -10,7 +10,8 @@ body {
   --w-side: 280px;
   --w-list: 400px;
   --h-orch: 192px;
-  --h-top: 52px;
+  /* The top's own inset is inside this row, never overflowing into the pane. */
+  --h-top: calc(52px + var(--sat));
   /* The phone's own band under it is room the foot bar takes, never covers. */
   --h-foot: calc(34px + var(--sab));
   display: grid;
@@ -26,7 +27,10 @@ body {
     "foot foot foot";
   height: 100dvh;
   overflow: hidden;
-  position: relative;
+  overscroll-behavior: none;
+  /* iOS cannot scroll the document to a focused composer; regions inside scroll. */
+  position: fixed;
+  inset: 0;
   padding-left: var(--sal);
   padding-right: calc(var(--sar) + var(--w-nav));
 }
@@ -673,19 +677,14 @@ body.on-inbox .grip-side {
   display: inline-flex;
   align-items: center;
   gap: var(--s1);
+  color: var(--st-need);
 }
 .fb-live::before {
   content: "";
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--st-idle);
-}
-.fb-live.is-live {
-  color: var(--st-here);
-}
-.fb-live.is-live::before {
-  background: var(--st-here);
+  background: var(--st-need);
 }
 /* Given up in the window's order (`view/foot.ts`'s `shed`): when each window
    comes back first, then what the extensions keep here, then the second
@@ -714,8 +713,7 @@ body.on-inbox .grip-side {
   }
 }
 @container (max-width: 680px) {
-  .m-name,
-  .fb-live {
+  .m-name {
     display: none;
   }
 }
@@ -751,13 +749,6 @@ body.on-inbox .grip-side {
   }
 }
 
-/* The visual viewport, not the keyboard-covered layout viewport, bounds the
-   phone's shell. The composer and conversation then share that room in flow. */
-.keyboard-up body {
-  height: var(--room);
-  max-height: var(--room);
-  min-height: 0;
-}
 /* What `aside.js` reads the safe area's side insets through. */
 .aside-probe {
   position: fixed;

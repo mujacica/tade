@@ -1,15 +1,19 @@
 import {
   bellDue,
+  cappedSays,
+  capRoom,
   DEFAULT_MOST,
   type Decides,
   type DoneRule,
   decidesOf,
   describeWhen,
+  expandHome,
   goneWatch,
   joined,
   madeByWords,
   newFindings,
   nothingStarted,
+  PAUSED_BY_CAP,
   PAUSED_BY_CLOSING,
   runLanding,
   type Schedule,
@@ -20,10 +24,12 @@ import {
   standingSchedules,
   TaskSize,
   type When,
+  watchCapOf,
   watchedFrom,
 } from '@tade/core'
 import { BETTER_MODEL } from '@tade/extension-models/advice'
-import { type ExtensionHost, troubleOf, troubleUntil } from '@tade/extensions-core'
+import { type ExtensionHost, troubleOf, troubleUntil, type WatchOffer } from '@tade/extensions-core'
+import { GIT_MS, git, problemWith } from '@tade/status'
 import { readEverMade } from '@tade/workbench/schedules'
 import { acknowledge } from '../flash.ts'
 import type { Frame } from '../frame.ts'
@@ -61,6 +67,9 @@ export type { WatchTools } from './watch-tools.ts'
 
 /** What a schedule's row and its menu offer to do to it. */
 const CHANGES = ['open', 'run', 'pause', 'resume', 'remove', 'rename', 'size'] as const
+
+/** How long a remote answer holds before a standing watch asks git again. */
+const REMOTE_RECHECK_MS = 60_000
 
 // Schedules are told, like notes, and run only while a window is open.
 //
@@ -192,6 +201,8 @@ export class Schedules implements Subject {
   private readonly shown = new Kept<readonly ScheduleView[]>()
   /** The gone watches (`goneWatch`) this window has said its schedules no longer look for. */
   private readonly goneSaid = new Set<string>()
+  /** The last origin answer per checkout; null is a look that failed, not one that found none. */
+  private readonly remoteLooks = new Map<string, { at: number; present: boolean | null }>()
   /** What on this machine wakes a watch now (`wakes.ts`), heard from the first pass on. */
   readonly wakes: Wakes
 
@@ -453,16 +464,65 @@ export class Schedules implements Subject {
     return this.pass
   }
 
+  /** The open projects whose git remote exists, asked at most once a minute per checkout. */
+  private async remoteProjects(
+    watches: readonly WatchOffer[],
+    projects: readonly string[],
+  ): Promise<ReadonlySet<string>> {
+    if (!watches.some((one) => one.needsRemote)) return new Set(projects)
+    const now = this.wire.now()
+    const present = new Set<string>()
+    await Promise.all(
+      projects.map(async (project) => {
+        const configured = this.wire.opts.config.projects[project]?.root
+        if (!configured) return
+        const root = expandHome(configured)
+        const cached = this.remoteLooks.get(root)
+        if (cached && now < cached.at + REMOTE_RECHECK_MS) {
+          if (cached.present) present.add(project)
+          return
+        }
+        // Exit 1 with no error is git saying the key is absent. Anything else
+        // that did not answer is said and kept as unknown, and holds this kind
+        // of watch back rather than writing one that will fail.
+        const looked = await git(root, ['config', '--get', 'remote.origin.url']).catch((err) => {
+          this.wire.note(err)
+          return null
+        })
+        if (looked === null) {
+          this.remoteLooks.set(root, { at: now, present: null })
+          return
+        }
+        const absent =
+          looked.exitCode === 1 &&
+          looked.stderr === '' &&
+          !looked.timedOut &&
+          looked.code === undefined
+        const problem = looked.ok || absent ? null : problemWith('git', looked, GIT_MS)
+        if (problem !== null) {
+          this.wire.note(problem)
+          this.remoteLooks.set(root, { at: now, present: null })
+          return
+        }
+        const found = looked.ok && looked.stdout.trim().length > 0
+        this.remoteLooks.set(root, { at: now, present: found })
+        if (found) present.add(project)
+      }),
+    )
+    return present
+  }
+
   /**
    * Write the watches that are on without anybody turning one on, once each.
    *
    * The rule is `standingSchedules` and it is all of it: a watch that says it
-   * stands, an extension that can look right now, and an id nothing has ever
-   * been written under in this project. With no key the extension is not
-   * ready, so there is no schedule, no look and nothing in the journal — which
-   * is the whole of "with no key nothing runs and nothing else changes".
-   * Written, it is an ordinary schedule: it is in the queue, it can be paused,
-   * changed or removed, and removed it stays removed.
+   * stands, an extension that can look right now, an id nothing has ever been
+   * written under in this project, and a remote where the watch declares it
+   * needs one. With no key the extension is not ready, so there is no schedule,
+   * no look and nothing in the journal — which is the whole of "with no key
+   * nothing runs and nothing else changes". Written, it is an ordinary schedule:
+   * it is in the queue, it can be paused, changed or removed, and removed it
+   * stays removed.
    */
   private async writeStanding(): Promise<void> {
     const host = this.wire.opts.extensions
@@ -475,9 +535,18 @@ export class Schedules implements Subject {
     // looks where something might actually be written.
     const there = new Set(this.wire.opts.client.schedules().map((one) => one.id))
     const now = this.wire.now()
-    if (standingSchedules(watches, projects, (id) => there.has(id), now).length === 0) return
+    const possible = standingSchedules(watches, projects, (id) => there.has(id), now)
+    if (possible.length === 0) return
+    const remotes = await this.remoteProjects(watches, projects)
+    const needsRemote = new Map(watches.map((one) => [one.id, one.needsRemote]))
+    const eligible = (made: Schedule[]) =>
+      made.filter(
+        (one) =>
+          one.does.kind !== 'watch' || !needsRemote.get(one.does.watch) || remotes.has(one.project),
+      )
+    if (eligible(possible).length === 0) return
     const ever = readEverMade(this.wire.opts.home)
-    const standing = standingSchedules(watches, projects, (id) => ever.has(id), now)
+    const standing = eligible(standingSchedules(watches, projects, (id) => ever.has(id), now))
     for (const schedule of standing) {
       try {
         const kept = await this.wire.opts.client.setSchedule(schedule, schedule.by)
@@ -601,7 +670,12 @@ export class Schedules implements Subject {
     }
     this.fired.set(one.id, due.due)
     const proposing = decidesOf(one.does) === 'orchestrator'
-    const { task } = await client.fireSchedule(one.id, due, this.wire.now(), proposing)
+    const { task, agent, thread } = await client.fireSchedule(
+      one.id,
+      due,
+      this.wire.now(),
+      proposing,
+    )
     const missed =
       due.missed > 0
         ? `, ${due.missed} run${due.missed === 1 ? '' : 's'} missed while Tade was closed`
@@ -614,6 +688,17 @@ export class Schedules implements Subject {
       // for is waited on, so whoever asked hears what it found, nothing included.
       const looking = this.lookWith(one, how.asked === true)
       return how.asked ? await looking : ''
+    } else if (one.does.kind === 'agent' && agent && thread) {
+      // Nobody's (`project: 'here'`): a thread agent in the run's own thread,
+      // started already where it decides itself, else the orchestrator's to start.
+      said = `${one.name} ran: ${task ? `${agent} started in ${thread}` : `the orchestrator is asked to start ${agent} in ${thread}`}${missed}`
+      if (!task)
+        tellOrKeep(
+          this.wire,
+          this.deps.orchestrator(),
+          `It is time for "${one.name}", a schedule ${madeByWords(one.by)} made to run ${describeWhen(one.when)} with no project. Its run is the thread ${thread}: start its agent there with tade_thread agent, thread ${thread}, prompt as follows — or post in the thread why not. ${one.does.prompt}`,
+          `"${one.name}" came due`,
+        )
     } else if (one.does.kind === 'agent' && proposing && task) {
       said = `${one.name} ran: ${offerRun(this.wire, this.deps.orchestrator(), one, task)}${missed}`
     } else if (one.does.kind === 'agent') {
@@ -758,11 +843,16 @@ export class Schedules implements Subject {
     // `most` bounds the agents a look starts. A look that tells tells all of
     // what is new, in one message: a ceiling on questions only meters a
     // backlog, and fifty Jev findings waited hours that way on 2026-12-16.
+    // And no watch posts more than its cap in a rolling hour (`watch-cap.ts`):
+    // what is past it waits for the look after the person resumes it.
+    const cap = watchCapOf(does)
+    const room = capRoom(watched.findings, cap, this.wire.now(), one)
     const { fresh, acting, left } = newFindings(
       looked.found,
       watched.seen,
-      does.found === 'ask' ? Number.POSITIVE_INFINITY : does.most,
+      Math.min(room, does.found === 'ask' ? Number.POSITIVE_INFINITY : does.most),
     )
+    const capped = fresh.length > room
     let modelOffers: number | null = null
     if (does.watch === BETTER_MODEL && acting.length > 0) {
       // Put the comparisons in the journal before advancing the cursor. On a
@@ -787,6 +877,14 @@ export class Schedules implements Subject {
       // only by a look that left nothing for the next, which must find it again.
       ...(left === 0 && looked.read.length > 0 ? { read: looked.read } : {}),
     })
+    // Past its cap: paused, said in its thread and on screen, and a `stuck`
+    // Inbox item until the person resumes it — never silently.
+    if (capped) {
+      await client
+        .changeSchedule({ id: one.id, change: 'pause', by: PAUSED_BY_CAP })
+        .then(() => say(cappedSays(one.name, cap), true))
+        .catch((err) => this.wire.note(err))
+    }
     // A look with nothing to look at may say so, and it is not a failure: a
     // branch nobody has pushed is a quiet fact about that branch, so it is said
     // in Tade's own voice rather than drawn as trouble. Held to the same rule as

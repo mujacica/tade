@@ -1025,6 +1025,7 @@ export class ExtensionHost {
         input: watch.input ?? null,
         offers: watch.offers ?? 'agent',
         standing: watch.standing === true,
+        needsRemote: watch.needsRemote === true,
         network: watch.network === true,
         most: watch.most ?? null,
         // Read off the schema it already declares rather than said twice.

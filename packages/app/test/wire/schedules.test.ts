@@ -1,11 +1,22 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { SEER_IS_SENTRYS, taskDir, watchedFrom, watchSchedule } from '@tade/core'
+import {
+  CAPPED_KEY,
+  ConfigSchema,
+  PAUSED_BY_CAP,
+  SEER_IS_SENTRYS,
+  taskDir,
+  watchedFrom,
+  watchSchedule,
+} from '@tade/core'
 import { ExtensionHost } from '@tade/extensions-core'
 import { readTaskFile, type Workbench } from '@tade/workbench'
 import { describe, expect, it } from 'vitest'
+import { mkrepo } from '../../../../test/fixtures/mkrepo.ts'
 import { RAIL } from '../../src/layout.ts'
+import { DECISIONS_ACTIONS, waitingAnswers } from '../../src/view/decisions.ts'
 import type { Wiring } from '../../src/wire/context.ts'
+import type { Decisions } from '../../src/wire/decisions.ts'
 import type { Schedules } from '../../src/wire/schedules.ts'
 import {
   type FakeTerminal,
@@ -145,6 +156,55 @@ describe('the window, and what it watches', () => {
     expect(said).toMatch(/tade_thread post, thread run:notes-here:\d{4}-\d{2}-\d{2}T/)
     const [fired] = await client.events({ types: ['schedule_fired'] })
     expect(fired?.detail).toMatchObject({ home: 'project:app' })
+  })
+
+  it('runs a schedule with no project: an ask posts in its channel, an agent is a thread agent there', async () => {
+    terminal.columns = 120
+    terminal.rows = 40
+    const told: string[] = []
+    const window = await start({
+      thinker: {
+        ask: async () => 'ok',
+        tell: async (text: string) => {
+          told.push(text)
+        },
+      },
+    })
+    await until('the first frame', () => terminal.written.includes('refunds'))
+    const tools = window.queueTools()
+    const soon = new Date(Date.now() + 1_500).toISOString()
+    // "Check my disk every morning": nobody's project, posting in #tade-here.
+    await tools.schedule({
+      name: 'Disk check',
+      project: 'here',
+      said: 'check my disk every morning',
+      when: { at: soon },
+      ask: 'How much disk is free?',
+      posts: { place: '#tade-here', thread: 'new' },
+    })
+    await tools.schedule({
+      name: 'Disk dig',
+      project: 'here',
+      said: 'and have an agent look at what is big',
+      when: { at: soon },
+      agent: 'Find what is taking the disk.',
+    })
+    await until('both asked', () =>
+      ['Disk check', 'Disk dig'].every((name) =>
+        told.some((text) => text.includes(`It is time for "${name}"`)),
+      ),
+    )
+    const asked = told.find((text) => text.includes('It is time for "Disk check"')) ?? ''
+    expect(asked).toMatch(/tade_thread post, thread run:disk-check:\d{4}-\d{2}-\d{2}T/)
+    const dig = told.find((text) => text.includes('It is time for "Disk dig"')) ?? ''
+    expect(dig).toMatch(
+      /with no project\. Its run is the thread topic:[0-9a-f]{8}: start its agent/,
+    )
+    expect(dig).toContain('Find what is taking the disk.')
+    const fired = await client.events({ types: ['schedule_fired'] })
+    expect(fired.map((one) => one.detail.home)).toEqual(['channel:tade-here', 'channel:tade-here'])
+    // Nothing was made in a project: no task, and no agent started unasked.
+    expect(await client.events({ types: ['task_created'] })).toEqual([])
   })
 
   it('turns a watch on from the Extensions panel, puts what it finds to the orchestrator once, and says when it cannot look', async () => {
@@ -499,6 +559,54 @@ describe('the window, and what it watches', () => {
     expect(client.schedules()).toEqual([])
   })
 
+  it('writes a remote-standing watch only in a project whose git remote exists', async () => {
+    const connected = mkrepo({ remote: true, home })
+    const local = mkrepo({ home })
+    const projects = {
+      connected: { root: connected.root },
+      local: { root: local.root },
+    }
+    const config = ConfigSchema.parse({ projects })
+    client.config = config
+    const weather = (id: string, needsRemote: boolean) => ({
+      id,
+      title: id === 'rain' ? 'Rain' : 'Frost',
+      means: 'Looks at the sky.',
+      every: '1h',
+      standing: true,
+      needsRemote,
+      check: async () => ({ found: [] }),
+      agent: () => ({ title: 'never', prompt: 'never' }),
+    })
+    const extensions = await ExtensionHost.load({
+      builtin: [
+        {
+          name: 'weather',
+          title: 'Weather',
+          description: 'Whether it is raining.',
+          watches: [weather('rain', true), weather('frost', false)],
+        },
+      ],
+      config: { extensions: {}, projects },
+      home,
+    })
+    await start({ extensions, config, cwd: connected.root, thinker: { ask: async () => 'ok' } })
+    await until(
+      'the standing watches the projects can look with are on',
+      () =>
+        client.schedules().some((one) => one.id === 'weather-rain-connected') &&
+        client.schedules().some((one) => one.id === 'weather-frost-local'),
+      15_000,
+    )
+    await beats(2)
+    expect(
+      client
+        .schedules()
+        .map((one) => one.id)
+        .sort(),
+    ).toEqual(['weather-frost-connected', 'weather-frost-local', 'weather-rain-connected'])
+  })
+
   it('turns a watch on for the orchestrator: what it finds is told, and what cannot be kept is refused', async () => {
     const told: string[] = []
     const extensions = await ExtensionHost.load({
@@ -827,6 +935,102 @@ describe('the window, and what it watches', () => {
     expect(started).toEqual([null, 'every-branch', 'every-branch', 'every-branch', 'moved'])
     expect(watchedFrom(lines, 'rain').since).toBe('moved')
     expect(wire.live?.watchedOf('rain').since).toBe('moved')
+  })
+
+  it('pauses a watch past its hourly cap: said in its thread and the Inbox, back on only by the person', async () => {
+    // THREADS.md §8 row 2.2: twelve findings in a rolling hour unless the
+    // schedule says; past it the watch pauses, never silently, and what it
+    // found past that waits for the look after the person resumes it.
+    const found = Array.from({ length: 5 }, (_, n) => ({ key: `e${n}`, title: `error ${n}` }))
+    const extensions = await ExtensionHost.load({
+      builtin: [
+        {
+          name: 'weather',
+          title: 'Weather',
+          description: 'Whether it is raining.',
+          watches: [
+            {
+              id: 'rain',
+              title: 'Rain',
+              means: 'Tells every drop.',
+              every: '1h',
+              offers: 'ask',
+              check: async () => ({ found }),
+            },
+          ],
+        },
+      ],
+      config: { extensions: {}, projects: { app: { root: repo.root } } },
+      home,
+    })
+    const window = await start({ extensions, thinker: { ask: async () => 'ok' } })
+    const { schedules, wire } = window as unknown as { schedules: Schedules; wire: Wiring }
+    await schedules.turnWatch('weather.rain', 'app', true, 'you')
+    // A cap of three, so a look of five goes past it.
+    const one = client.schedules().find((each) => each.id === 'rain')
+    if (one?.does.kind !== 'watch') throw new Error('no watch')
+    await client.setSchedule({ ...one, does: { ...one.does, cap: 3 } }, 'you')
+    const tools = window.queueTools()
+    await tools.change({ schedule: 'rain', change: 'start' })
+    await until(
+      'paused by its cap',
+      () => client.schedules().find((each) => each.id === 'rain')?.paused === true,
+    )
+
+    const told = (await client.events({ types: ['watch_found'] })).filter(
+      (each) => each.detail.schedule === 'rain',
+    )
+    expect(told.map((each) => each.detail.key)).toEqual(['e0', 'e1', 'e2'])
+    // Said in its thread: its project's default thread, where it tells.
+    const [paused] = (await client.events({ types: ['schedule_changed'] })).filter(
+      (each) => each.detail.change === 'pause',
+    )
+    expect(paused?.detail).toMatchObject({
+      schedule: 'rain',
+      by: PAUSED_BY_CAP,
+      thread: 'general:app',
+      home: 'project:app',
+    })
+    expect(String(paused?.detail.says)).toContain('more than 3 things in an hour')
+    // And in the Inbox, as stuck.
+    const decisions = (window as unknown as { heart: { decisions: Decisions } }).heart.decisions
+    await until('in the Inbox', () =>
+      decisions.waiting().some((each) => each.key === `${CAPPED_KEY}rain`),
+    )
+    const item = decisions.waiting().find((each) => each.key === `${CAPPED_KEY}rain`)
+    expect(item).toMatchObject({ kind: 'stuck', group: 'stuck', owner: 'person' })
+    expect(item && waitingAnswers(item)).toEqual(['Resume'])
+
+    // The orchestrator cannot resume it on its own word.
+    await expect(tools.change({ schedule: 'rain', change: 'resume' })).rejects.toThrow(
+      "the person's word",
+    )
+    expect(client.schedules().find((each) => each.id === 'rain')?.paused).toBe(true)
+
+    // The person's press resumes it, out of the Inbox, and the rest is told.
+    await decisions.actions()[DECISIONS_ACTIONS.pick]?.(`0 ${CAPPED_KEY}rain`)
+    await until(
+      'resumed',
+      () => client.schedules().find((each) => each.id === 'rain')?.paused === false,
+    )
+    expect(decisions.waiting().some((each) => each.key === `${CAPPED_KEY}rain`)).toBe(false)
+    const resumedLine = async () =>
+      (await client.events({ types: ['schedule_changed'] })).find(
+        (each) => each.detail.change === 'resume',
+      )
+    await until('the resume written', async () => (await resumedLine()) !== undefined)
+    const resumed = await resumedLine()
+    expect(resumed?.detail).toMatchObject({ by: 'you', thread: 'general:app' })
+    await tools.change({ schedule: 'rain', change: 'start' })
+    await until(
+      'the rest told',
+      async () =>
+        (await client.events({ types: ['watch_found'] })).filter(
+          (each) => each.detail.schedule === 'rain',
+        ).length === 5,
+    )
+    expect(wire.live?.watchedOf('rain').seen.size).toBe(5)
+    expect(client.schedules().find((each) => each.id === 'rain')?.paused).toBe(false)
   })
 
   it('looks with no watch Tade no longer has, keeps its schedule, and says so once a window', async () => {

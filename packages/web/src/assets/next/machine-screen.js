@@ -10,19 +10,13 @@ import { signInLabel } from '../figures.js'
 import { rowsOf } from '../store.js'
 import { factsIn, partOf } from './empty.js'
 import { projectsIn, sectionsOf, shareSaid } from './folds.js'
+import { bytesSaid } from './foot.js'
 import { inboxGroupOf } from './inbox.js'
 import { listOf } from './list.js'
 import { HOME, pathOf, shellPlace } from './place.js'
 import { untilSaid } from './words.js'
 
-const GB = 1024 ** 3
-
-/** Bytes as a person reads them: `12 GB`, `512 MB`. */
-export function bytesSaid(bytes) {
-  if (typeof bytes !== 'number' || !Number.isFinite(bytes)) return ''
-  if (bytes >= GB) return `${(bytes / GB).toFixed(bytes >= 10 * GB ? 0 : 1)} GB`
-  return `${Math.round(bytes / 1024 ** 2)} MB`
-}
+export { bytesSaid }
 
 /** A machine's figures as facts: each one only where it said. */
 export function healthOf(host) {

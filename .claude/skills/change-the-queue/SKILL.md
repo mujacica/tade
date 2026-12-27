@@ -508,6 +508,14 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
   stays as the net. Wakes are gathered for `WAKE_GATHER_MS` so what became true together is one
   look and one message. **`most` bounds agents started, never what is told**: a look with
   `found: 'ask'` tells everything new, and `set` refuses a `most` on one.
+- **No watch posts more than its cap in a rolling hour** (`core/src/watch-cap.ts`, `doLookWith`):
+  12 findings unless the schedule's `cap` says, counted off `Watched.findings` from the later of an
+  hour ago and its last resume. A look past it tells what fits and leaves the rest for the next
+  (`left`), then pauses the schedule with `by: PAUSED_BY_CAP` — an ordinary pause, so the queue and
+  Automations show it — whose `schedule_changed` line carries the thread it lands in (`capThread`)
+  and its words, and the Inbox reads it as a `stuck` item (`cappedWatches`, key `capped:<id>`,
+  answered **Resume**). It resumes on the person's word only: a press, or the orchestrator with
+  their line as `said` (`theirLine`, `wire/queue.ts`). Never silently.
 - **One door for turning a watch on, and one id for naming it.** Every way in goes through
   `Schedules.set` — the first minute, the Extensions page, `tade_watch_change` and `tade_schedule` —
   so `WATCH_REACH` is checked there (`mayWatch`) and not in each tool: a rule with a door beside it

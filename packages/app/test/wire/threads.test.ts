@@ -580,7 +580,8 @@ describe('automations from a thread or a place', () => {
     expect(asked[0]).toEqual(asked[1])
     expect(asked[0]).toEqual({
       name: 'Summarise merged PRs',
-      project: 'tade',
+      // A channel is nobody's project, and an ask needs none (THREADS-FLOW.md §4.6).
+      project: 'here',
       said: 'fri 16:00 summarise merged PRs',
       by: 'you',
       when: { every: 'week', on: ['fri'], times: ['16:00'] },
