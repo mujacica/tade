@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   CAPPED_KEY,
+  ConfigSchema,
   PAUSED_BY_CAP,
   SEER_IS_SENTRYS,
   taskDir,
@@ -11,6 +12,7 @@ import {
 import { ExtensionHost } from '@tade/extensions-core'
 import { readTaskFile, type Workbench } from '@tade/workbench'
 import { describe, expect, it } from 'vitest'
+import { mkrepo } from '../../../../test/fixtures/mkrepo.ts'
 import { RAIL } from '../../src/layout.ts'
 import { DECISIONS_ACTIONS, waitingAnswers } from '../../src/view/decisions.ts'
 import type { Wiring } from '../../src/wire/context.ts'
@@ -555,6 +557,54 @@ describe('the window, and what it watches', () => {
     // the id it held is still a fact after the schedule itself is gone.
     await beats(3)
     expect(client.schedules()).toEqual([])
+  })
+
+  it('writes a remote-standing watch only in a project whose git remote exists', async () => {
+    const connected = mkrepo({ remote: true, home })
+    const local = mkrepo({ home })
+    const projects = {
+      connected: { root: connected.root },
+      local: { root: local.root },
+    }
+    const config = ConfigSchema.parse({ projects })
+    client.config = config
+    const weather = (id: string, needsRemote: boolean) => ({
+      id,
+      title: id === 'rain' ? 'Rain' : 'Frost',
+      means: 'Looks at the sky.',
+      every: '1h',
+      standing: true,
+      needsRemote,
+      check: async () => ({ found: [] }),
+      agent: () => ({ title: 'never', prompt: 'never' }),
+    })
+    const extensions = await ExtensionHost.load({
+      builtin: [
+        {
+          name: 'weather',
+          title: 'Weather',
+          description: 'Whether it is raining.',
+          watches: [weather('rain', true), weather('frost', false)],
+        },
+      ],
+      config: { extensions: {}, projects },
+      home,
+    })
+    await start({ extensions, config, cwd: connected.root, thinker: { ask: async () => 'ok' } })
+    await until(
+      'the standing watches the projects can look with are on',
+      () =>
+        client.schedules().some((one) => one.id === 'weather-rain-connected') &&
+        client.schedules().some((one) => one.id === 'weather-frost-local'),
+      15_000,
+    )
+    await beats(2)
+    expect(
+      client
+        .schedules()
+        .map((one) => one.id)
+        .sort(),
+    ).toEqual(['weather-frost-connected', 'weather-frost-local', 'weather-rain-connected'])
   })
 
   it('turns a watch on for the orchestrator: what it finds is told, and what cannot be kept is refused', async () => {

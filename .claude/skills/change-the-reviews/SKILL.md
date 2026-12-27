@@ -134,10 +134,11 @@ wrong if nobody thinks about them.
   must not start two agents on one failure", and a watch that is off starts nothing: handing it over
   left the first mode anybody asked for — push a branch, open a review on it — watched by nobody.
   Where it cannot tell at all it hands over, because two agents on one failure is the worse half.
-- **Be silent where there is nothing to watch.** `whereOf` answering `{ problem }` is a project with
-  no remote, which is a decision somebody made on purpose — a standing watch returns no findings
-  rather than complaining every ten minutes. A capability that is false is a `throw`, because that
-  is a configuration to fix; an empty `checksOn` is the ordinary minute after a push and is neither.
+- **Be silent where there is nothing to watch.** A watch declaring `needsRemote` gets no standing
+  schedule in a project with no remote, which is a decision somebody made on purpose — not a watch
+  installed to complain every ten minutes. `whereOf` answering `{ problem }` keeps a look quiet too.
+  A capability that is false is a `throw`, because that is a configuration to fix; an empty `checksOn`
+  is the ordinary minute after a push and is neither.
 - **`standing: true` is a high bar.** Nobody told anything, nothing spent where a look finds
   nothing, and no credential of somebody else's. `branchChecks` clears it: one request per branch
   that has something pushed on it, and **none at all** for one that has not, which git answers for

@@ -83,6 +83,7 @@ export const branchChecks: ExtensionWatch = {
   // credential the extension is not ready, so there is no schedule at all
   // rather than one failing all day.
   standing: true,
+  needsRemote: true,
   doorbell: RINGS.checks,
 
   async check(ctx) {

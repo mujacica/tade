@@ -332,6 +332,12 @@ export interface ExtensionWatch {
    */
   standing?: boolean
   /**
+   * Whether a standing watch needs the project's `origin` remote. A project with
+   * none gets no schedule for it: there is nothing outside this machine for
+   * the watch to look at. Declared here, never guessed from the watch's id.
+   */
+  needsRemote?: boolean
+  /**
    * How many agents one look starts, where two — the schedule's own default —
    * is the wrong number for this watch.
    *
