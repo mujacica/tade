@@ -11,7 +11,7 @@ import {
 import { machineWatch } from '@tade/extension-resources'
 import { type ExtensionWorkbench, gatedOf } from '@tade/extensions-core'
 import type { WebSharing } from '@tade/web'
-import { threadAgentIn, threadAgentsKnown } from '@tade/workbench'
+import { bringBackOldChat, oldChats, threadAgentIn, threadAgentsKnown } from '@tade/workbench'
 import { ThreadWords } from '@tade/workbench/thread-words'
 import { placeCollections } from './away-there.ts'
 import {
@@ -774,6 +774,11 @@ export class Heart {
       startTask: (req) => this.agents.startAsked(req),
       // `/summary` in a thread: the orchestrator asked, and it files the summary there.
       summarise: (thread) => this.threadTalk.summarise(thread),
+      // The chats from before threads, under Older in #tade-here: read a page a turn, once.
+      oldChats: () =>
+        oldChats(this.wire.opts.client, {
+          between: () => new Promise<void>((resolve) => setImmediate(resolve)),
+        }),
     })
     const words = new ThreadWords(this.wire.opts.home, (input) =>
       this.wire.opts.client.log.append(input),
@@ -809,6 +814,14 @@ export class Heart {
           thread as `topic:${string}`,
         )
         return one === undefined ? null : one.running ? 'running' : 'stopped'
+      },
+      // A chat from before threads, typed to in its thread: back under its old id first.
+      bringBackChat: async (task) => {
+        const client = this.wire.opts.client
+        if (client.lane(`${task}/agent` as never)?.alive) return null
+        const back = await bringBackOldChat(client, task)
+        await this.wire.live?.refresh()
+        return { said: back.said, resumed: back.resumed }
       },
     })
     this.undecided = new Undecided(this.wire, {

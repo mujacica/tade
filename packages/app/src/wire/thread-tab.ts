@@ -17,7 +17,7 @@ import {
   type Wiring,
   why,
 } from './context.ts'
-import type { Threads } from './threads.ts'
+import { oldChatOfThread, type Threads } from './threads.ts'
 
 // The lower pane's Threads tab (THREADS-FLOW.md §6, row A.6): one tab, a view
 // of the thread opened last, in place of a tab per chat — and the `+` that
@@ -42,6 +42,11 @@ export interface ThreadTabDeps {
   threads: Threads
   /** Run another subject's action by name, as a press does (`Router.run`). */
   run(action: string): Promise<void> | void
+  /**
+   * Bring a chat from before threads back in its thread and say so there
+   * (`ThreadTalk.bringBackChat`): null where it was running already.
+   */
+  bringBackChat?(thread: string): Promise<{ said: string; resumed: boolean } | null>
 }
 
 export class ThreadTab implements Subject {
@@ -58,6 +63,16 @@ export class ThreadTab implements Subject {
 
   facts(): Partial<Frame> {
     const key = this.wire.state.bottomThread
+    // A chat from before threads: running or stopped, read off its lane, which
+    // is the registry's and in memory — never the journal in a frame.
+    const chat = oldChatOfThread(key)
+    if (key !== null && chat !== null) {
+      const lane = this.wire.opts.client.lane(`${chat}/agent` as never)
+      const agent: ThreadAgentShown = lane?.alive
+        ? { agent: chat, state: 'running', since: lane.startedAt, cwd: tilde(lane.spec.cwd) }
+        : { agent: chat, state: 'stopped' }
+      return { threadTab: { thread: key, agent } }
+    }
     if (key === null || threadAgentOf(key) === null) return {}
     const looked = this.looked?.thread === key ? this.looked : null
     if (looked === null || this.wire.now() - looked.at >= LOOK_MS) this.look(key)
@@ -221,6 +236,22 @@ export class ThreadTab implements Subject {
   /** Start the topic's agent, or bring it back on its conversation where it ran before. */
   private async start(): Promise<void> {
     const key = this.key()
+    const chat = oldChatOfThread(key)
+    if (key !== null && chat !== null) {
+      // Under its old id, bound to its own thread; what that was is said there.
+      if (!this.deps.bringBackChat) throw new Error(`${chat} cannot be brought back from here`)
+      const back = await this.deps.bringBackChat(key)
+      if (back === null) throw new Error(`${chat} is running already`)
+      await this.wire.live?.refresh()
+      flash(
+        this.wire,
+        back.resumed
+          ? `${chat} is back on its conversation`
+          : `${chat} is back as a new conversation`,
+      )
+      this.again()
+      return
+    }
     if (key === null || threadAgentOf(key) === null)
       throw new Error('Only a topic has an agent of its own: a task’s agent is its task’s.')
     const { agent, said, back } = await threadAgentIn(this.wire.opts.client, key)
@@ -239,7 +270,10 @@ export class ThreadTab implements Subject {
   private async stop(): Promise<void> {
     const key = this.key()
     if (key === null) return
-    await stopThreadAgent(this.wire.opts.client, key)
+    const chat = oldChatOfThread(key)
+    // A chat from before threads is stopped by its own id, as a task's agent is.
+    if (chat !== null) await this.wire.opts.client.stopAgent(chat)
+    else await stopThreadAgent(this.wire.opts.client, key)
     await this.wire.live?.refresh()
     flash(this.wire, 'stopped its agent: the thread and its conversation stay')
     this.again()

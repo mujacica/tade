@@ -247,6 +247,110 @@ describe('a thread agent’s lines (THREADS-FLOW.md §4.5)', () => {
   })
 })
 
+describe('chats from before threads (THREADS-FLOW.md §4.8)', () => {
+  const DAY = 24 * 60 * 60_000
+  const chat = (task: string, title: string, last: number) => ({
+    task,
+    title,
+    first: last - 60_000,
+    last,
+  })
+  const chats = [
+    chat('chats/3', 'what is eating my disk?', NOW - 30 * DAY),
+    chat('chats/7', '', NOW - 20 * DAY),
+    // Quiet less than two weeks: not folded yet.
+    chat('chats/9', 'regal plan, does it make sense?', NOW - 3 * DAY),
+  ]
+
+  it('makes each a thread in #tade-here, titled by its first line, marked a chat', () => {
+    const threads = threadsFrom([], { places: placesFrom([]), projects: [], chats, now: NOW })
+    const three = threads.byKey.get('task:chats/3')
+    expect(three).toMatchObject({
+      kind: 'task',
+      home: 'channel:tade-here',
+      project: null,
+      title: 'what is eating my disk?',
+      chat: true,
+      lines: [],
+      last: NOW - 30 * DAY,
+    })
+    // Nothing kept its first line: its name, never an empty row.
+    expect(threads.byKey.get('task:chats/7')?.title).toBe('chat 7')
+  })
+
+  it('folds a quiet one under Older in #tade-here after two weeks, as a section does', () => {
+    const threads = threadsFrom([], { places: placesFrom([]), projects: [], chats, now: NOW })
+    expect(threads.byKey.get('task:chats/3')?.older).toBe(true)
+    expect(threads.byKey.get('task:chats/7')?.older).toBe(true)
+    expect(threads.byKey.get('task:chats/9')?.older).toBe(false)
+  })
+
+  it('never folds a pinned one, nor any other thread of #tade-here', () => {
+    const pinned = placesFrom([
+      {
+        seq: 1,
+        ts: new Date(NOW - 40 * DAY).toISOString(),
+        type: 'place_pinned',
+        urgency: 'routine',
+        task: null,
+        lane: null,
+        run: null,
+        detail: { thread: 'task:chats/3', by: 'you' },
+      } as TadeEvent,
+    ])
+    const agent: TadeEvent = {
+      seq: 2,
+      ts: new Date(NOW - 40 * DAY).toISOString(),
+      type: 'permission_request',
+      urgency: 'routine',
+      task: 'here/k7f2',
+      lane: null,
+      run: null,
+      detail: { summary: 'ls' },
+    } as TadeEvent
+    const threads = threadsFrom([agent], { places: pinned, projects: [], chats, now: NOW })
+    expect(threads.byKey.get('task:chats/3')?.pinned).toBe(true)
+    expect(threads.byKey.get('task:chats/3')?.older).toBe(false)
+    // A topic in #tade-here is a channel's thread, which never folds.
+    expect(threads.byKey.get('topic:k7f2')?.older).toBe(false)
+  })
+
+  it('keeps the lines its thread already had, and is a chat whether or not it had any', () => {
+    const asked: TadeEvent = {
+      seq: 1,
+      ts: new Date(NOW - 30 * DAY).toISOString(),
+      type: 'permission_request',
+      urgency: 'routine',
+      task: 'chats/3',
+      lane: null,
+      run: null,
+      detail: { summary: 'ls ~' },
+    } as TadeEvent
+    const folder = new ThreadFolder(placesFrom([]))
+    folder.add(asked)
+    const three = folder.finish({ projects: [], chats, now: NOW }).byKey.get('task:chats/3')
+    expect(three?.lines.map((one) => one.seq)).toEqual([1])
+    // Its task is its old id: what its agent's words are read by, and what brings it back.
+    expect(three).toMatchObject({ chat: true, title: 'what is eating my disk?', task: 'chats/3' })
+  })
+
+  it('is no chat for a task that is not one, and changes nothing without chats', () => {
+    const threads = threadsFrom([], {
+      places: placesFrom([]),
+      projects: [],
+      chats: [chat('tade/refunds', 'not a chat', NOW)],
+      now: NOW,
+    })
+    expect(threads.threads).toEqual([])
+    const before = threadsFrom(lines(), {
+      places: placesFrom(lines()),
+      projects: PROJECTS,
+      now: NOW,
+    })
+    expect(before.threads.some((one) => one.chat)).toBe(false)
+  })
+})
+
 describe('threadsFrom: every thread, a fold', () => {
   it('gives every open project its default thread, whether or not anything was said there', () => {
     const { threads } = fold()

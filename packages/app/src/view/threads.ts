@@ -109,7 +109,10 @@ function ago(at: number, now: number): string {
 
 /** What a thread is, said quietly under its title: its kind, where it is from, and what it is. */
 function threadUnder(thread: Thread, place: string | null, area: ThreadsFacts['area']): string {
-  const parts: string[] = [thread.kind === 'general' ? 'default' : thread.kind]
+  // A chat from before threads is marked as one: its thread is a task's by key, and no task.
+  const parts: string[] = [
+    thread.chat ? 'chat' : thread.kind === 'general' ? 'default' : thread.kind,
+  ]
   if (place !== null && thread.home !== place) parts.push(`from ${placeLabel(thread.home, area)}`)
   else if (thread.project !== null && place === null) parts.push(thread.project)
   if (thread.linkedInto.length > 0 && place === thread.home) parts.push('linked')

@@ -31,6 +31,10 @@ function talking(
     refuseAgent?: string
     /** How each topic's own agent stands, by its key; absent, no topic has one. */
     agents?: Record<string, 'running' | 'stopped'>
+    /** What bringing a chat from before threads back says; null for one running. Absent, none can be. */
+    chatBack?: { said: string; resumed: boolean } | null
+    /** The chats from before threads the Threads place folds in. */
+    oldChats?: { task: string; title: string; first: number; last: number }[]
   } = {},
 ) {
   const home = tmp('tade-thread-talk-')
@@ -86,8 +90,12 @@ function talking(
     draw: () => {},
     note: () => {},
   } as unknown as Wiring
-  const threads = new Threads(wire, { waiting: () => [] })
+  const threads = new Threads(wire, {
+    waiting: () => [],
+    ...(opts.oldChats ? { oldChats: async () => opts.oldChats ?? [] } : {}),
+  })
   const words = new ThreadWords(home, log.append)
+  const broughtBack: string[] = []
   const steered: [string, string][] = []
   const asked: [string, string][] = []
   const said: string[] = []
@@ -113,6 +121,14 @@ function talking(
       return { agent: `here/${thread.slice('topic:'.length)}`, harness: 'pi', cwd: '~' }
     },
     ...(opts.agents ? { agentIn: async (thread: string) => opts.agents?.[thread] ?? null } : {}),
+    ...(opts.chatBack !== undefined
+      ? {
+          bringBackChat: async (task: string) => {
+            broughtBack.push(task)
+            return opts.chatBack ?? null
+          },
+        }
+      : {}),
   })
   const tools = talk.tools()
   return {
@@ -124,6 +140,7 @@ function talking(
     asked,
     said,
     agents,
+    broughtBack,
     act: tools.act,
     list: tools.list,
   }
@@ -134,6 +151,67 @@ const file = (home: string, thread: string) =>
     .trim()
     .split('\n')
     .map((line) => JSON.parse(line) as { n: number; author: string; text: string })
+
+describe('a chat from before threads (THREADS-FLOW.md §4.8)', () => {
+  const DAY = 24 * 60 * 60_000
+  const NEW =
+    'chats/30 is back as a new conversation: its old one could not be carried on, because it ran in claude-code, which Tade no longer runs.'
+
+  it('is brought back under its old id before what was typed reaches it, and says so in its thread', async () => {
+    const window = talking({ chatBack: { said: NEW, resumed: false } })
+    const went = await window.talk.typed('task:chats/30', 'did the API answer?')
+    expect(went).toEqual({ to: 'chats/30' })
+    expect(window.broughtBack).toEqual(['chats/30'])
+    expect(window.steered).toEqual([['chats/30', 'did the API answer?']])
+    expect(window.asked).toEqual([])
+    // The person's words, then Tade's sentence saying what bringing it back was.
+    expect(file(window.home, 'task:chats/30').map((one) => [one.author, one.text])).toEqual([
+      ['you', 'did the API answer?'],
+      ['tade', NEW],
+    ])
+  })
+
+  it('says nothing more of one that is running, and steers it', async () => {
+    const window = talking({ chatBack: null })
+    await window.talk.typed('task:chats/30', 'and now?')
+    expect(window.broughtBack).toEqual(['chats/30'])
+    expect(window.steered).toEqual([['chats/30', 'and now?']])
+    expect(file(window.home, 'task:chats/30').map((one) => one.author)).toEqual(['you'])
+  })
+
+  it('never brings back a chat for a line in some other thread', async () => {
+    const window = talking({ chatBack: { said: NEW, resumed: false } })
+    await window.talk.typed('task:tade/release-notes', '@chats/30 hello')
+    expect(window.broughtBack).toEqual([])
+    await expect(window.talk.bringBackChat('task:tade/release-notes')).rejects.toThrow(
+      'is not a chat from before threads',
+    )
+  })
+
+  it('is drawn in #tade-here › Older, titled by its first line, once the chats are read', async () => {
+    const window = talking({
+      oldChats: [
+        {
+          task: 'chats/24',
+          title: 'what is eating my disk?',
+          first: NOW - 60 * DAY,
+          last: NOW - 60 * DAY,
+        },
+      ],
+    })
+    const shown = await window.threads.ready()
+    // Read beside the journal, and folded in when it answers.
+    await new Promise((resolve) => setImmediate(resolve))
+    const three = window.threads.shown()?.fold.byKey.get('task:chats/24')
+    expect(shown).not.toBeNull()
+    expect(three).toMatchObject({
+      home: 'channel:tade-here',
+      title: 'what is eating my disk?',
+      chat: true,
+      older: true,
+    })
+  })
+})
 
 describe('a line typed in a thread', () => {
   it('reaches the agent an @mention names from a channel’s thread, and not the orchestrator', async () => {

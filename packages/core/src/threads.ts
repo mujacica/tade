@@ -1,4 +1,4 @@
-import { CHATS, HERE, isChatTask, topicOfAgent } from './chat.ts'
+import { CHATS, chatName, chatNumberOf, HERE, isChatTask, topicOfAgent } from './chat.ts'
 import type { TadeEvent } from './events.ts'
 import {
   globMatches,
@@ -430,6 +430,23 @@ export interface Thread {
   archived: boolean
   /** Quiet past `QUIET_MS` in a section and pinned nowhere: drawn under Older. */
   older: boolean
+  /** A chat from before threads (`task:chats/<n>`): drawn marked *chat* (THREADS-FLOW.md §4.8). */
+  chat?: true
+}
+
+/**
+ * A chat from before threads, as the journal remembers it (`oldChats`): its
+ * thread is `task:chats/<n>` in `#tade-here`, titled by the first thing said in
+ * it where anything kept that, and it folds under Older like a quiet section's.
+ */
+export interface OldChatThread {
+  /** Its task, `chats/5`. */
+  task: string
+  /** The first line said in it, or empty where nothing kept one. */
+  title: string
+  /** When it was first opened, and when anything last happened in it (ms). */
+  first: number
+  last: number
 }
 
 /** How long a thread in a section may be quiet before it folds under Older (THREADS.md §9 Q6). */
@@ -562,6 +579,8 @@ export interface ThreadInput {
   schedules?: readonly ScheduleHome[]
   /** What waits (`waitingItems`), so each thread counts what in it waits on the person. */
   waiting?: readonly Waiting[]
+  /** The chats from before threads: each is a thread in `#tade-here` (THREADS-FLOW.md §4.8). */
+  chats?: readonly OldChatThread[]
   now: number
 }
 
@@ -697,6 +716,19 @@ export class ThreadFolder {
       if (!all.has(key))
         this.make(key, { ...homeOfKey(key, places, this.schedules), title: 'general' }, 0)
     }
+    // A chat from before threads is a thread whether or not a line of it is a
+    // thread line: none of a chat's own lines was, so its title and its times
+    // are what the journal kept of it (`oldChats`), never a copy of its words.
+    for (const chat of input.chats ?? []) {
+      if (chatNumberOf(chat.task) === null) continue
+      const key = taskThread(chat.task)
+      const thread =
+        all.get(key) ?? this.make(key, homeOfKey(key, places, this.schedules, memory), chat.first)
+      thread.chat = true
+      if (!thread.title && chat.title) thread.title = chat.title
+      thread.first = thread.first === 0 ? chat.first : Math.min(thread.first, chat.first)
+      thread.last = Math.max(thread.last, chat.last)
+    }
     // Topics told and never said in, and threads linked by hand with no line yet, are threads too.
     for (const [key, told] of places.threads) {
       if (all.has(key) || threadKind(key) === null) continue
@@ -759,7 +791,9 @@ export class ThreadFolder {
       for (const line of thread.lines) if (line.at > told.seenUpTo && line.by !== 'you') unread++
       thread.unread = unread
       thread.waiting = waitingIn.get(thread.key) ?? 0
-      const inSection = thread.home.startsWith('project:') && linked.length === 0
+      // A chat from before threads folds in `#tade-here` as a section's quiet thread does.
+      const inSection =
+        (thread.home.startsWith('project:') || thread.chat === true) && linked.length === 0
       thread.older =
         inSection &&
         !thread.pinned &&
@@ -788,6 +822,7 @@ export function threadsFrom(events: readonly TadeEvent[], input: ThreadInput): T
 /** What a thread is called where nobody named it and its subject said nothing. */
 function defaultTitle(thread: Pick<Thread, 'key' | 'kind'>): string {
   const name = threadName(thread.key)
+  if (thread.kind === 'task' && chatNumberOf(name) !== null) return chatName(name, '')
   if (thread.kind === 'task') return name.slice(name.indexOf('/') + 1)
   if (thread.kind === 'general') return 'general'
   return name

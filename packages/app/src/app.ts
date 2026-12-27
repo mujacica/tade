@@ -580,6 +580,7 @@ export class App {
       new ThreadTab(this.wire, {
         threads: this.heart.threads,
         run: (action) => this.router.run(action),
+        bringBackChat: (thread) => this.heart.threadTalk.bringBackChat(thread),
       }),
       this.heart.links,
     ]

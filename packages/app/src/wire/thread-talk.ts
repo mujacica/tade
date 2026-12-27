@@ -14,7 +14,7 @@ import { theirLine } from '@tade/workbench'
 import type { ThreadWords } from '@tade/workbench/thread-words'
 import { threadTypedInto } from '../model.ts'
 import { addressed } from '../router.ts'
-import type { Threads, ThreadsShown } from './threads.ts'
+import { oldChatOfThread, type Threads, type ThreadsShown } from './threads.ts'
 
 // The orchestrator in threads (THREADS.md §3.4, §8 row 1.4), from the window:
 // what the person types in a thread, and what `tade_thread` asks for.
@@ -112,6 +112,13 @@ export interface ThreadTalkDeps {
    * is the orchestrator's, as it was before topics had agents.
    */
   agentIn?(thread: string): Promise<'running' | 'stopped' | null>
+  /**
+   * Bring a chat from before threads back in its thread, under its old id
+   * (`bringBackOldChat`), where it is not running: what was done, in words for
+   * the thread, or null where it was running already. Absent, a line to one is
+   * steered as any task's.
+   */
+  bringBackChat?(task: string): Promise<{ said: string; resumed: boolean } | null>
 }
 
 /**
@@ -149,6 +156,10 @@ export class ThreadTalk {
     await this.deps.words.say(thread, line.trim(), { key: randomUUID(), surface: 'tade' })
     await this.named(thread, text)
     if (to.to === 'agent') {
+      // A chat from before threads, typed to in its own thread: brought back
+      // first under its old id, and what that was — its conversation carried
+      // on, or a new one — said in the thread before the words reach it.
+      if (oldChatOfThread(thread) === to.task) await this.bringBackChat(thread)
       await this.deps.steer(to.task, text)
       return { to: to.task }
     }
@@ -188,6 +199,20 @@ export class ThreadTalk {
       '/summary',
       `${whereSaid(key, shown).replace(/; your answer is filed there\.$/, '.')} They asked for a summary of it: read it and file one with tade_thread summary, thread ${key} — a few lines, beside its words, never in place of one.`,
     )
+  }
+
+  /**
+   * Bring the chat from before threads that `thread` is back, under its old id,
+   * and say in the thread what that was: its conversation carried on, or a new
+   * one (`bringBackOldChat`). Null where it was running already, or nothing here
+   * can bring one back; what it refused is thrown in words.
+   */
+  async bringBackChat(thread: string): Promise<{ said: string; resumed: boolean } | null> {
+    const task = oldChatOfThread(thread)
+    if (task === null) throw new Error(`${thread} is not a chat from before threads`)
+    const back = (await this.deps.bringBackChat?.(task)) ?? null
+    if (back !== null) await this.deps.words.reply(thread, back.said, BY_TADE)
+    return back
   }
 
   /** A thread still called `New thread` takes its title from the first line said in it. */

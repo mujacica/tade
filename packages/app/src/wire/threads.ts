@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import {
   channelIdFor,
+  chatNumberOf,
   FOLLOW_KINDS,
   type FollowKind,
   generalThread,
+  type OldChatThread,
   PLACE_LINES,
   type PlaceKey,
   type Places,
@@ -83,6 +85,12 @@ export interface ThreadsDeps {
    * window's door to agents' records, and null where it has none.
    */
   words?: AgentWords | null
+  /**
+   * The chats from before threads (`oldChats`), each a thread in `#tade-here`
+   * under Older (THREADS-FLOW.md §4.8). Read once, beside the journal; absent,
+   * there are none.
+   */
+  oldChats?(): Promise<readonly OldChatThread[]>
 }
 
 export class Threads implements Subject {
@@ -108,6 +116,11 @@ export class Threads implements Subject {
   } | null = null
 
   private readonly words: AgentWords | null
+  /** The chats from before threads, as read once; none until then, and none where the read failed. */
+  private chats: readonly OldChatThread[] = []
+  private chatsRead: 'no' | 'reading' | 'read' = 'no'
+  /** When the old chats were last read and failed (ms), so the next waits `READ_AGAIN_MS`. */
+  private chatsFailedAt = Number.NEGATIVE_INFINITY
 
   constructor(wire: Wiring, deps: ThreadsDeps) {
     this.wire = wire
@@ -123,8 +136,37 @@ export class Threads implements Subject {
     this.folder.add(event)
   }
 
+  /**
+   * The chats from before threads, read once and folded in when they come; a
+   * read that failed is said at the machine and tried again after
+   * `READ_AGAIN_MS`, and until then they are not drawn — never drawn as none
+   * having been there, which the note says.
+   */
+  private readChats(): void {
+    const read = this.deps.oldChats
+    if (read === undefined || this.chatsRead !== 'no') return
+    if (this.wire.now() - this.chatsFailedAt < READ_AGAIN_MS) return
+    this.chatsRead = 'reading'
+    void read().then(
+      (chats) => {
+        this.chats = chats
+        this.chatsRead = 'read'
+        this.kept = null
+        this.wire.draw()
+      },
+      (err: unknown) => {
+        this.chatsRead = 'no'
+        this.chatsFailedAt = this.wire.now()
+        this.wire.note(
+          new Error(`threads: the chats from before threads could not be read: ${why(err)}`),
+        )
+      },
+    )
+  }
+
   /** The whole journal's thread lines, read a page a turn; once, and again only after a failure. */
   private read(): void {
+    this.readChats()
     if (this.reading !== null || this.folder !== null) return
     if (this.wire.now() - this.failedAt < READ_AGAIN_MS) return
     const client = this.wire.opts.client
@@ -219,7 +261,13 @@ export class Threads implements Subject {
     ) {
       return kept.shown
     }
-    const fold = folder.finish({ places, projects: open, waiting, now: this.wire.now() })
+    const fold = folder.finish({
+      places,
+      projects: open,
+      waiting,
+      chats: this.chats,
+      now: this.wire.now(),
+    })
     const shown: ThreadsShown = {
       area: threadArea(fold, places, open),
       fold,
@@ -636,6 +684,13 @@ export class Threads implements Subject {
 export function agentOfThread(task: string | null, key: string | null = null): string | null {
   if (task !== null && task !== '') return task
   return key === null ? null : threadAgentOf(key)
+}
+
+/** The chat from before threads a thread is, `task:chats/5` → `chats/5`; null for any other thread. */
+export function oldChatOfThread(key: string | null): string | null {
+  if (key === null || !key.startsWith('task:')) return null
+  const task = key.slice('task:'.length)
+  return task.split('/').length === 2 && chatNumberOf(task) !== null ? task : null
 }
 
 /**
