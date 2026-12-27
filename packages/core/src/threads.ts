@@ -1,3 +1,4 @@
+import { CHATS, HERE, isChatTask, topicOfAgent } from './chat.ts'
 import type { TadeEvent } from './events.ts'
 import {
   globMatches,
@@ -162,12 +163,12 @@ const projectOfTask = (task: string): string => {
   const slash = task.indexOf('/')
   return slash < 0 ? task : task.slice(0, slash)
 }
-/** Chats are nobody's project: their threads are `#tade-here`'s. */
-const CHAT_PROJECT = 'chats'
+/** Chats and thread agents are nobody's project: their threads are `#tade-here`'s. */
+const nobodys = (project: string): boolean => project === CHATS || project === HERE
 
 /** The home a project's thread is in: its section, or `#tade-here` for what is nobody's. */
 function homeOfProject(project: string | null): PlaceKey {
-  return project === null || project === '' || project === CHAT_PROJECT
+  return project === null || project === '' || nobodys(project)
     ? TADE_HERE_PLACE
     : sectionOf(project)
 }
@@ -185,7 +186,7 @@ export function homeOfKey(
   const name = threadName(key)
   if (kind === 'task' || kind === 'review') {
     const project = projectOfTask(name)
-    return { home: homeOfProject(project), project: project === CHAT_PROJECT ? null : project }
+    return { home: homeOfProject(project), project: nobodys(project) ? null : project }
   }
   if (kind === 'general') return { home: homeOfProject(name), project: name }
   if (kind === 'topic' && told?.started) {
@@ -205,9 +206,14 @@ export function homeOfKey(
   return { home: TADE_HERE_PLACE, project: null }
 }
 
-/** A task's thread as earlier lines left it: a topic or finding it belongs to, else its own. */
+/**
+ * A task's thread as earlier lines left it: a topic or finding it belongs to,
+ * else its own. A thread agent's is its topic, read off its id (`here/k7f2` →
+ * `topic:k7f2`), so its approvals and whatever else routes by task land there
+ * with nothing remembered; a legacy chat's stays `task:chats/<n>`.
+ */
 function threadOfTask(task: string, memory: RouteMemory): ThreadKey {
-  return memory.taskHome.get(task) ?? taskThread(task)
+  return topicOfAgent(task) ?? memory.taskHome.get(task) ?? taskThread(task)
 }
 
 /**
@@ -653,8 +659,15 @@ export class ThreadFolder {
     if (!thread.title && routed.title) thread.title = routed.title
     if (event.type === 'watch_found' && text(event.detail.watch))
       this.watches.set(routed.thread, text(event.detail.watch))
-    // A task made in a topic or proposed by a finding is that thread's task.
-    if (thread.task === null && event.task && thread.kind !== 'effort' && thread.kind !== 'general')
+    // A task made in a topic or proposed by a finding is that thread's task;
+    // a thread agent answering in its topic is no task at all.
+    if (
+      thread.task === null &&
+      event.task &&
+      !isChatTask(event.task) &&
+      thread.kind !== 'effort' &&
+      thread.kind !== 'general'
+    )
       thread.task = event.task
     thread.first = thread.first === 0 ? at : Math.min(thread.first, at)
     thread.last = Math.max(thread.last, at)

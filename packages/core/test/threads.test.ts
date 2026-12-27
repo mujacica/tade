@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { TadeEvent } from '../src/events.ts'
 import { placesFrom } from '../src/places.ts'
 import { proposalsIn } from '../src/proposals.ts'
+import { spendFrom } from '../src/spend.ts'
 import {
   QUIET_MS,
   routeMemory,
@@ -189,6 +190,60 @@ describe('threadOf: one home per line (§3.2)', () => {
     const b = [...routeAll(events).out.values()]
     expect(a).toEqual(b)
     expect(JSON.stringify(events)).toBe(before)
+  })
+})
+
+describe('a thread agent’s lines (THREADS-FLOW.md §4.5)', () => {
+  const line = (seq: number, type: string, task: string, detail = {}): TadeEvent =>
+    ({
+      seq,
+      ts: `2026-12-27T09:0${seq}:00.000Z`,
+      type,
+      urgency: 'routine',
+      task,
+      lane: null,
+      run: `${task}/agent`,
+      detail,
+    }) as TadeEvent
+  const agentLines = [
+    line(1, 'permission_request', 'here/k7f2', { summary: 'rm -rf ~/Downloads/old' }),
+    line(2, 'permission_granted', 'here/k7f2', { tool: 'Bash' }),
+    line(3, 'failed', 'here/k7f2', { reason: 'it stopped' }),
+    line(4, 'permission_request', 'chats/3', { summary: 'ls ~' }),
+  ]
+
+  it('lands in its topic, read off its id, homed in #tade-here and nobody’s project', () => {
+    const { out } = routeAll(agentLines)
+    for (const seq of [1, 2, 3]) {
+      expect(out.get(seq)).toEqual({
+        thread: 'topic:k7f2',
+        home: 'channel:tade-here',
+        project: null,
+      })
+    }
+  })
+
+  it('still reads a legacy chat’s lines into its own thread in #tade-here', () => {
+    expect(routeAll(agentLines).out.get(4)).toEqual({
+      thread: 'task:chats/3',
+      home: 'channel:tade-here',
+      project: null,
+    })
+  })
+
+  it('makes one topic thread that is no task’s', () => {
+    const threads = threadsFrom(agentLines, { places: placesFrom([]), projects: [], now: NOW })
+    const topic = threads.byKey.get('topic:k7f2')
+    expect(topic?.lines.map((one) => one.seq)).toEqual([1, 2, 3])
+    expect(topic?.task).toBeNull()
+    expect(threads.byKey.has('task:here/k7f2')).toBe(false)
+  })
+
+  it('files its spend under `here`, never under a project', () => {
+    const usage = line(5, 'usage', 'here/k7f2', { model: 'claude-opus-5', tokens: 10, usd: 0.5 })
+    const report = spendFrom([usage], { since: 0 })
+    expect(report.byProject.here?.usd).toBeCloseTo(0.5)
+    expect(Object.keys(report.byProject)).toEqual(['here'])
   })
 })
 

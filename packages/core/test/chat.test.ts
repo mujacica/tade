@@ -7,10 +7,14 @@ import {
   chatTaskOf,
   composeAgentPrompt,
   decideApproval,
+  HERE,
   isChatLane,
   isChatTask,
+  isThreadAgent,
   nextChatTask,
   summarise,
+  threadAgentOf,
+  topicOfAgent,
 } from '../src/index.ts'
 
 // Chats: an agent that belongs to no project. What makes one is its id, so
@@ -56,6 +60,39 @@ describe('reading a chat out of an id', () => {
     expect(chatName(`${CHATS}/2`, 'claude-code')).toBe('chat 2')
     // A lane written before harnesses were recorded still has a name.
     expect(chatName(`${CHATS}/2`, '')).toBe('chat 2')
+  })
+})
+
+describe('a thread agent: here/<topic> (THREADS-FLOW.md §4.2)', () => {
+  it('carries its topic’s id, both ways', () => {
+    expect(HERE).toBe('here')
+    expect(threadAgentOf('topic:k7f2')).toBe('here/k7f2')
+    expect(topicOfAgent('here/k7f2')).toBe('topic:k7f2')
+    expect(topicOfAgent('here/k7f2/agent')).toBe('topic:k7f2')
+    expect(topicOfAgent(threadAgentOf('topic:3f9a01bc') ?? '')).toBe('topic:3f9a01bc')
+  })
+
+  it('is an agent with no task, as a chat is, and not its lane', () => {
+    expect(isThreadAgent('here/k7f2')).toBe(true)
+    expect(isChatTask('here/k7f2')).toBe(true)
+    expect(isThreadAgent('here/k7f2/agent')).toBe(false)
+    expect(isChatTask('here/k7f2/agent')).toBe(false)
+    // A legacy chat still reads as one, and is not a thread agent.
+    expect(isChatTask(`${CHATS}/3`)).toBe(true)
+    expect(isThreadAgent(`${CHATS}/3`)).toBe(false)
+  })
+
+  it('reads nothing that only looks like one', () => {
+    expect(threadAgentOf('task:tade/fix')).toBeNull()
+    expect(threadAgentOf('topic:')).toBeNull()
+    expect(threadAgentOf('topic:a/b')).toBeNull()
+    expect(threadAgentOf('topic:K7F2')).toBeNull()
+    expect(topicOfAgent('tade/k7f2')).toBeNull()
+    expect(topicOfAgent('here')).toBeNull()
+    expect(topicOfAgent('here/k7f2/tests')).toBeNull()
+    expect(topicOfAgent('here/k7f2/agent/x')).toBeNull()
+    expect(isChatTask('here/')).toBe(false)
+    expect(isChatTask('heres/k7f2')).toBe(false)
   })
 })
 

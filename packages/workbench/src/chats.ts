@@ -301,7 +301,8 @@ export function chatsHeard(events: readonly TadeEvent[]): ChatHeard[] {
   const tabbed = new Set<string>()
   for (const event of events) {
     const task = event.task ?? ''
-    if (!isChatTask(task)) continue
+    // Chats by number only: a thread agent (`here/<topic>`) is heard by its topic.
+    if (!isChatTask(task) || chatNumberOf(task) === null) continue
     const at = Date.parse(event.ts)
     if (Number.isNaN(at)) continue
     const one = heard.get(task) ?? {
