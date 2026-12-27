@@ -5383,6 +5383,11 @@ export class Workbench {
     return id ? { id } : undefined
   }
 
+  /** Whether closing has begun: from here on nothing may be begun through this, or written. */
+  get isClosing(): boolean {
+    return this.closing !== null
+  }
+
   /**
    * Close the window. Agents under supervision are our own children and stop
    * with us; lanes are let go of rather than ended, so under a driver whose
