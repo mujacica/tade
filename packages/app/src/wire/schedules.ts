@@ -937,6 +937,22 @@ export class Schedules implements Subject {
     this.wakes.cause({ watch: does.watch })
     const waits =
       left > 0 ? `; ${left} more ${left === 1 ? 'waits' : 'wait'} for its next look` : ''
+    // A quiet watch's findings are posted in their home thread and told to
+    // nobody (`ExtensionWatch.quiet`, THREADS.md §3.8): no message to the
+    // orchestrator, no line on the strip. The thread's count is the whole of
+    // it, unless its automation is loud (`findingLoud`). Said only to somebody
+    // who ran this look themselves.
+    const offer = this.wire.opts.extensions?.watches().find((each) => each.id === does.watch)
+    if (does.found === 'ask' && offer?.quiet === true) {
+      for (const finding of acting) {
+        await client
+          .watchFound(one.id, finding, { told: 'its thread' })
+          .catch((err) => this.wire.note(err))
+      }
+      await this.wire.live?.refresh()
+      const said = `${one.name} found ${fresh.length} new: posted in its thread${waits}`
+      return asked ? say(said) : said
+    }
     if (does.found === 'ask') {
       for (const finding of acting) {
         await client.watchFound(one.id, finding, { told: 'orchestrator' }).catch(() => {})

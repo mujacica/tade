@@ -719,6 +719,68 @@ describe('the window, and what it watches', () => {
       'Rain looked: nothing new.',
     )
   })
+
+  it('posts what a quiet watch finds in its thread, tells the orchestrator nothing, and posts it once', async () => {
+    // `mcp.poll` is one (THREADS.md §3.8): its findings raise a thread's count
+    // and nothing else, unless its automation is made loud.
+    const told: string[] = []
+    const extensions = await ExtensionHost.load({
+      builtin: [
+        {
+          name: 'pager',
+          title: 'Pager',
+          description: 'Incidents.',
+          watches: [
+            {
+              id: 'incidents',
+              title: 'Incidents',
+              means: 'Posts new incidents.',
+              every: '15m',
+              offers: 'ask',
+              quiet: true,
+              check: async () => ({ found: [{ key: 'P1', title: 'Disk full' }] }),
+            },
+          ],
+        },
+      ],
+      config: { extensions: {}, projects: { app: { root: repo.root } } },
+      home,
+    })
+    const window = await start({
+      extensions,
+      thinker: {
+        ask: async () => 'ok',
+        tell: async (text: string) => {
+          told.push(text)
+        },
+      },
+    })
+    await until('the first frame', () => terminal.written.includes('refunds'))
+    const tools = window.queueTools()
+    await client.log.append({
+      type: 'said',
+      task: null,
+      detail: { text: 'tell me about new incidents' },
+    })
+    await tools.schedule({
+      name: 'Incidents',
+      project: 'app',
+      said: 'tell me about new incidents',
+      watch: 'pager.incidents',
+    })
+    expect(await tools.change({ schedule: 'incidents', change: 'start' })).toBe(
+      'Incidents found 1 new: posted in its thread.',
+    )
+    const found = watchedFrom(await client.events(), 'incidents').findings
+    expect(found.map((one) => [one.key, one.told])).toEqual([['P1', 'its thread']])
+    // Found again, it is not new: the key is kept.
+    expect(await tools.change({ schedule: 'incidents', change: 'start' })).toBe(
+      'Incidents looked: nothing new.',
+    )
+    await beats(2)
+    expect(told.filter((text) => text.includes('Incidents'))).toEqual([])
+  })
+
   it('lets the orchestrator read the watches, and turn one only where they asked', async () => {
     const extensions = await ExtensionHost.load({
       builtin: [

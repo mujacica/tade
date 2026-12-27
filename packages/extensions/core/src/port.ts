@@ -32,11 +32,17 @@ export interface ProjectRef {
   test?: string
 }
 
-/** Who asked for a tool: the orchestrator, an agent working somewhere, or you, from the window. */
+/**
+ * Who asked for a tool: the orchestrator, an agent working somewhere, you,
+ * from the window — or a watch of Tade's own looking on a clock (`mcp.poll`),
+ * for a project, which may call only a brokered server's tools and of those
+ * only what its catalogue says only reads (`pollProblem`).
+ */
 export type Caller =
   | { kind: 'orchestrator' }
   | { kind: 'agent'; task: string; project: string; cwd: string }
   | { kind: 'you' }
+  | { kind: 'watch'; watch: string; project: string }
 
 /** Who a tool is offered to. */
 export type Audience = 'orchestrator' | 'agent'

@@ -27,7 +27,7 @@ import { checksExtension } from '@tade/extension-checks'
 import { depsExtension } from '@tade/extension-deps'
 import { doneGateExtension } from '@tade/extension-done-gate'
 import { jevExtension } from '@tade/extension-jev'
-import { mcpSkillPaths } from '@tade/extension-mcp-skills'
+import { mcpExtension, mcpSkillPaths } from '@tade/extension-mcp-skills'
 import { modelAdvisor } from '@tade/extension-models'
 import { machineWatch, resourcesExtension } from '@tade/extension-resources'
 import { reviewExtension } from '@tade/extension-review'
@@ -247,6 +247,8 @@ export const BUILTIN_EXTENSIONS: readonly TadeExtension[] = [
   sentryExtension,
   // The one watch of this machine, which the away view reads too.
   resourcesExtension({ watch: machineWatch }),
+  // Tade's own watch over brokered servers' read-only tools (`mcp.poll`).
+  mcpExtension,
 ]
 
 /**
