@@ -276,6 +276,18 @@ serverConformance('Tade Server', async () => {
         rev: 'r1',
       })
     },
+    // What its person's Tade decided for a loud automation's finding (`postsThere`): no task to open.
+    finding: async (device) => {
+      const mine = server.linked?.devicesOf('u_1').some((one) => one.id === device) === true
+      if (!mine || !server.linked?.noticed().includes(device)) throw new Error('not posting')
+      server.linked.notify(device, {
+        happening: 'found',
+        title: 'Tade',
+        says: 'Something is new from an automation',
+        tag: 'tade',
+        category: 'proposal',
+      })
+    },
     // The person's Tade, thinking: what is said to it begins a turn that only a stop ends.
     thinking: async () => {
       const held = server.turns.hold('u_1', async () => {

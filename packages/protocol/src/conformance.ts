@@ -256,6 +256,12 @@ export interface ServerUnderTest {
    * which must then say so in its welcome.
    */
   noticing?(device: string): Promise<void>
+  /**
+   * Make the server's own Tade find something with an automation the person
+   * made loud (`found`), after its beat has looked once: a finding is no task,
+   * so its notice names none. Absent on a server that posts none.
+   */
+  finding?(device: string): Promise<void>
   close(): Promise<void>
 }
 
@@ -1394,6 +1400,28 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       )
       expect(quiet.raw.frames.some((frame) => frame.t === 'notice')).toBe(false)
       expect(quiet.raw.closed).toBeNull()
+      expect(posting.raw.closed).toBeNull()
+    })
+
+    it('sends a loud automation’s finding as a notice of its own, naming no task', async () => {
+      const mac = await linkDevice(server, 'local')
+      const posting = await socket(await sessionOf(server, mac), { streams: true, notices: true })
+      if (!server.finding) {
+        expect(server.noticing).toBeUndefined()
+        return
+      }
+      expect(posting.welcome.caps.notices).toBe(true)
+      await server.finding(mac.id)
+      const { notice } = await posting.raw.next('notice')
+      // Its own happening, and the Inbox kind a proposal's actions hang off.
+      expect(notice.happening).toBe('found')
+      expect(notice.category).toBe('proposal')
+      expect(notice.title).toBe('Tade')
+      expect(notice.tag).toBe('tade')
+      expect(notice.says.length).toBeGreaterThan(0)
+      // A finding is no task: no address to open, and so no revision either.
+      expect(notice.opens).toBeUndefined()
+      expect(notice.rev).toBeUndefined()
       expect(posting.raw.closed).toBeNull()
     })
 
