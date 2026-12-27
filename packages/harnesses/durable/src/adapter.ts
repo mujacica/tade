@@ -1,6 +1,6 @@
 import { type ChildProcess, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
@@ -101,7 +101,7 @@ import {
   sessionInStore,
   spentInStore,
 } from './store-history.ts'
-import { findInStore, workInStore } from './store-read.ts'
+import { findInStore, SCHEMA, Store, workInStore } from './store-read.ts'
 import { HeadlessOut, lineOf } from './wire.ts'
 
 // Drives an agent on Pi Durable (`@earendil-works/pi-durable`): Earendil's durable harness, where
@@ -914,9 +914,41 @@ export class DurableAdapter implements WorkerAdapter {
     this.send(entry, { type: 'hurry' })
   }
 
-  /** How many messages a lane's agent is owed: sent, and not in its conversation yet. */
+  /**
+   * How many messages a lane's agent is owed: sent, and not in its conversation yet. The store
+   * decides where a host handoff missed `delivered`; a look that failed keeps the count, rather
+   * than reading as nothing owed.
+   */
   unread(run: RunId): number {
-    return this.runs.get(run)?.words.size ?? 0
+    const entry = this.runs.get(run)
+    if (!entry || entry.words.size === 0) return 0
+    const path = storePath(this.opts.runDir, entry.spec.task)
+    // A conversation still opening has no store yet; its words are simply still owed.
+    if (!existsSync(path)) return entry.words.size
+    let store: Store | null = null
+    try {
+      store = new Store(path)
+      if (store.version() === SCHEMA) {
+        for (const id of [...entry.words.keys()]) {
+          const submission = store.submission(`tade-${id}`)
+          if (
+            submission &&
+            (submission.status === 'placed' ||
+              submission.status === 'done' ||
+              submission.entry !== null)
+          )
+            entry.words.delete(id)
+        }
+      }
+    } catch (err) {
+      // A store that could not be read is not one that showed every message delivered.
+      this.opts.onWarning(
+        `could not read ${run}'s conversation to check its unread messages: ${(err as Error).message}`,
+      )
+    } finally {
+      store?.close()
+    }
+    return entry.words.size
   }
 
   /** What a lane was never given, or may not have read, as it is let go of. */
