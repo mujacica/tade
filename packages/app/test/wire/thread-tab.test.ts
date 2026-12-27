@@ -12,7 +12,13 @@ import type { Threads } from '../../src/wire/threads.ts'
 
 const NOW = Date.parse('2026-12-27T09:45:00.000Z')
 
-function tab(opts: { alive?: boolean; back?: { said: string; resumed: boolean } | null } = {}) {
+function tab(
+  opts: {
+    alive?: boolean
+    back?: { said: string; resumed: boolean } | null
+    refuses?: string
+  } = {},
+) {
   let state: AppState = showThreadTab(initialState(), 'task:chats/30')
   const stopped: string[] = []
   const brought: string[] = []
@@ -50,6 +56,8 @@ function tab(opts: { alive?: boolean; back?: { said: string; resumed: boolean } 
       ? {
           bringBackChat: async (thread: string) => {
             brought.push(thread)
+            // The real door refuses in words: one that never was, a harness that cannot be asked.
+            if (opts.refuses) throw new Error(opts.refuses)
             return opts.back ?? null
           },
         }
@@ -90,6 +98,13 @@ describe('the Threads tab on a chat from before threads', () => {
     const on = tab({ alive: true, back: null })
     await on.subject.actions()[THREAD_TAB_ACTIONS.start]?.('')
     expect(JSON.stringify(on.state())).toContain('chats/30 is running already')
+  })
+
+  it('says in words what bringing it back refused, rather than throwing at the press', async () => {
+    const on = tab({ back: null, refuses: 'no chat called chats/30 was ever opened here' })
+    await on.subject.actions()[THREAD_TAB_ACTIONS.start]?.('')
+    expect(on.brought).toEqual(['task:chats/30'])
+    expect(JSON.stringify(on.state())).toContain('no chat called chats/30 was ever opened here')
   })
 
   it('stops it by its own id', async () => {

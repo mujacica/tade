@@ -35,6 +35,8 @@ function talking(
     chatBack?: { said: string; resumed: boolean } | null
     /** The chats from before threads the Threads place folds in. */
     oldChats?: { task: string; title: string; first: number; last: number }[]
+    /** Reading them fails, in these words. */
+    oldChatsFail?: string
   } = {},
 ) {
   const home = tmp('tade-thread-talk-')
@@ -65,6 +67,7 @@ function talking(
       [...theirs, ...appended].filter((one) => !filter.types || filter.types.includes(one.type)),
   }
   let state: AppState = withProjects(initialState(), ['tade', 'tade-mobile', 'unsampled'])
+  const noted: string[] = []
   const wire = {
     opts: {
       home,
@@ -88,11 +91,20 @@ function talking(
     now: () => NOW,
     openedAt: 0,
     draw: () => {},
-    note: () => {},
+    note: (err: Error) => noted.push(err.message),
   } as unknown as Wiring
+  let chatReads = 0
   const threads = new Threads(wire, {
     waiting: () => [],
-    ...(opts.oldChats ? { oldChats: async () => opts.oldChats ?? [] } : {}),
+    ...(opts.oldChats || opts.oldChatsFail
+      ? {
+          oldChats: async () => {
+            chatReads++
+            if (opts.oldChatsFail) throw new Error(opts.oldChatsFail)
+            return opts.oldChats ?? []
+          },
+        }
+      : {}),
   })
   const words = new ThreadWords(home, log.append)
   const broughtBack: string[] = []
@@ -141,6 +153,8 @@ function talking(
     said,
     agents,
     broughtBack,
+    noted,
+    chatReads: () => chatReads,
     act: tools.act,
     list: tools.list,
   }
@@ -210,6 +224,21 @@ describe('a chat from before threads (THREADS-FLOW.md §4.8)', () => {
       chat: true,
       older: true,
     })
+  })
+})
+
+describe('the chats from before threads, when they cannot be read', () => {
+  it('says so at the machine, draws none of them, and does not read again at once', async () => {
+    const window = talking({ oldChatsFail: 'EACCES: history.jsonl' })
+    await window.threads.ready()
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(window.noted).toEqual([
+      'threads: the chats from before threads could not be read: EACCES: history.jsonl',
+    ])
+    expect(window.threads.shown()?.fold.threads.some((one) => one.chat)).toBe(false)
+    // Tried again only after `READ_AGAIN_MS`: the clock here stands still.
+    window.threads.facts()
+    expect(window.chatReads()).toBe(1)
   })
 })
 
