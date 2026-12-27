@@ -85,6 +85,7 @@ export const RESERVED: readonly string[] = [
   'template',
   'templates',
   'terminal',
+  'thread',
   'updates',
   'watch',
   'watches',

@@ -245,6 +245,20 @@ export class ThreadTalk {
 }
 
 /**
+ * The thread a line typed now is said in: the one open in the Threads place,
+ * or null — no thread open, nothing said, or a slash command, which is the
+ * window's own act and never words in a thread.
+ */
+export function threadTyping(
+  state: { side: string; threads: { thread: string | null } },
+  said: string,
+): string | null {
+  if (state.side !== 'threads' || said.trim() === '' || said.trimStart().startsWith('/'))
+    return null
+  return state.threads.thread
+}
+
+/**
  * Where a line was said, as Tade tells the orchestrator above the person's
  * words (THREADS.md §3.4): the thread, its home and where it is linked, and
  * that the answer is filed there. Tade's sentence, never theirs.

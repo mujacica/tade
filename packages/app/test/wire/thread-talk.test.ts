@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { type AppState, initialState, withProjects } from '../../src/model.ts'
 import type { Wiring } from '../../src/wire/context.ts'
-import { ThreadTalk, whereSaid } from '../../src/wire/thread-talk.ts'
+import { ThreadTalk, threadTyping, whereSaid } from '../../src/wire/thread-talk.ts'
 import { Threads } from '../../src/wire/threads.ts'
 
 // The orchestrator in threads (THREADS.md §3.4, row 1.4): a line typed in a
@@ -156,6 +156,15 @@ describe('a line typed in a thread', () => {
     await window.talk.typed('task:tade/apns-push-sender', '@tade what is left?')
     expect(window.steered).toEqual([])
     expect(window.asked[0]?.[0]).toBe('what is left?')
+  })
+
+  it('is the open thread’s only while one is open, and never a slash command', () => {
+    const open = { side: 'threads', threads: { thread: 'topic:t1' } }
+    expect(threadTyping(open, 'is it time?')).toBe('topic:t1')
+    expect(threadTyping(open, ' /pin')).toBeNull()
+    expect(threadTyping(open, '  ')).toBeNull()
+    expect(threadTyping({ side: 'threads', threads: { thread: null } }, 'hi')).toBeNull()
+    expect(threadTyping({ side: 'decisions', threads: { thread: 'topic:t1' } }, 'hi')).toBeNull()
   })
 
   it('says why where it was said cannot be told, rather than nothing', () => {

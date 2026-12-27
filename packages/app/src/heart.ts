@@ -85,7 +85,7 @@ import { Stalls } from './wire/stalls.ts'
 import { Stucks } from './wire/stuck.ts'
 import { AccountSwaps } from './wire/swaps.ts'
 import { TaskRequests } from './wire/task-requests.ts'
-import { ThreadTalk, type ThreadTools } from './wire/thread-talk.ts'
+import { ThreadTalk, type ThreadTools, threadTyping } from './wire/thread-talk.ts'
 import { Threads } from './wire/threads.ts'
 import { TurnsEnded } from './wire/turns-ended.ts'
 import { Undecided } from './wire/undecided.ts'
@@ -1340,9 +1340,8 @@ export class Heart {
    * it always did — a command, or no thread open.
    */
   sayInThread(said: string): boolean {
-    const state = this.wire.state
-    const thread = state.side === 'threads' ? state.threads.thread : null
-    if (thread === null || said.trim() === '' || said.startsWith('/')) return false
+    const thread = threadTyping(this.wire.state, said)
+    if (thread === null) return false
     this.orchestrator.sayInThread(thread, said, (key, line) => this.threadTalk.typed(key, line))
     return true
   }
