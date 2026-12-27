@@ -13,6 +13,7 @@ import { SCHEDULE_SCREENS } from './scenarios/schedules.ts'
 import { SEARCH_SCREENS } from './scenarios/search.ts'
 import { SETTINGS_SCREENS } from './scenarios/settings.ts'
 import { SPEND_SCREENS } from './scenarios/spend.ts'
+import { THREAD_SCREENS } from './scenarios/threads.ts'
 import { WINDOW_SCREENS } from './scenarios/window.ts'
 import { WORKFLOW_SCREENS } from './scenarios/workflows.ts'
 
@@ -41,6 +42,7 @@ export const SCENARIOS: Scenario[] = [
   ...WINDOW_SCREENS,
   ...MACHINE_SCREENS,
   ...MACHINE_THERE_SCREENS,
+  ...THREAD_SCREENS,
   ...EXTENSION_SCREENS,
   ...SETTINGS_SCREENS,
   ...SPEND_SCREENS,

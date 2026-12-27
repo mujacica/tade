@@ -150,6 +150,27 @@ describe('what is said where nothing draws it', () => {
     expect(saidSince([], [offer])).toEqual([])
   })
 
+  it('is a tool that answered above a later line, as it answers, and not again', () => {
+    const call = (id: string, state: 'running' | 'ok'): Entry => ({
+      kind: 'tool',
+      id,
+      tool: `tool_${id}`,
+      detail: '',
+      state,
+      result: '',
+      progress: null,
+      at: 0,
+    })
+    // Two calls side by side; the second answers first, then the first answers in place.
+    const both = [call('a', 'running'), call('b', 'ok')]
+    const settledA = [call('a', 'ok'), both[1] as Entry]
+    expect(saidSince(both, settledA)).toEqual([settledA[0]])
+    expect(saidSince(settledA, settledA)).toEqual([])
+    expect(saidSince(settledA, [...settledA, tade('next')])).toEqual([tade('next')])
+    // A settled call read back out of the record above was never running here.
+    expect(saidSince(both, [call('old', 'ok'), ...both])).toEqual([])
+  })
+
   it('is written with its time, trouble marked as the conversation marks it, and made printable', () => {
     const at = new Date(2026, 9, 17, 9, 5).getTime()
     expect(saidLine(tade('started app/refunds: it was ready', at))).toBe(

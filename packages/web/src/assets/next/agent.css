@@ -35,15 +35,12 @@
 }
 .facts dl > div {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--s1);
   min-width: 0;
 }
 .facts dt {
   color: var(--dim);
-  flex: none;
-}
-.facts dd {
-  min-width: 0;
 }
 .facts dd a {
   text-decoration: underline;
@@ -357,78 +354,6 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   font-size: var(--fs2);
 }
 
-/* The search over it. */
-.wfind {
-  flex: none;
-  border-bottom: 1px solid var(--line);
-  display: flex;
-  flex-direction: column;
-  max-height: 55%;
-  min-height: 0;
-}
-.wfind-line {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: var(--s1) var(--s4) var(--s1) var(--s5);
-}
-.wfind-line .find-in {
-  font-size: var(--fs3);
-  padding: 0;
-}
-.wfind-line .btn {
-  min-width: 36px;
-  justify-content: center;
-  flex: none;
-}
-.wfind-line .is-up .ic {
-  transform: rotate(180deg);
-}
-.wfind-count {
-  font-size: var(--fs2);
-  white-space: nowrap;
-  padding: 0 var(--s2);
-}
-.wfound {
-  min-height: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
-  border-top: 1px solid var(--line);
-}
-.whit {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 2px var(--s3);
-  width: 100%;
-  text-align: left;
-  padding: var(--s2) var(--s5);
-  min-height: 44px;
-  font-size: var(--fs2);
-  border-bottom: 1px solid var(--line);
-}
-.whit:hover,
-.whit.is-at {
-  background: var(--hover);
-}
-.whit b {
-  font-weight: 600;
-}
-.whit .when {
-  color: var(--dim);
-  font-size: var(--fs2);
-}
-.whit .s {
-  grid-column: 1 / -1;
-  overflow-wrap: anywhere;
-}
-.wfound-foot {
-  padding: var(--s3) var(--s5);
-  display: grid;
-  gap: var(--s2);
-  justify-items: start;
-}
-
 /* The same dense action rows, anchored at a desk and at the foot on a phone. */
 .agent-actions {
   position: fixed;
@@ -614,27 +539,15 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   .todo-list {
     max-height: 22dvh;
   }
-  .wfind-line {
-    padding: 2px var(--s2) 2px var(--s4);
-  }
-  .whit,
-  .wfound-foot {
-    padding-left: var(--s4);
-    padding-right: var(--s4);
-  }
 }
 @media (pointer: coarse) {
-  .mh .mtools .btn,
-  .wfind-line .btn {
+  .mh .mtools .btn {
     min-width: 44px;
   }
   .about > summary,
   .helper > summary,
   .todo > summary {
     min-height: 44px;
-  }
-  .wfind-line .find-in {
-    font-size: var(--field);
   }
 }
 /* Too short for what it asks and its work at once: the pane itself scrolls. */

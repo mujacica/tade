@@ -59,6 +59,8 @@ import type { ServerTools } from './wire/server-tools.ts'
 import type { Servers } from './wire/servers.ts'
 import type { Settings, SettingTools } from './wire/settings.ts'
 import { Spend } from './wire/spend.ts'
+import { ThreadTab } from './wire/thread-tab.ts'
+import type { ThreadTools } from './wire/thread-talk.ts'
 import { unseenTerminal } from './wire/unseen.ts'
 import { Updates, type UpdateTools } from './wire/updates.ts'
 import { spokenLine, Voice, vocabulary } from './wire/voice.ts'
@@ -349,6 +351,7 @@ export class App {
       machines: () => this.servers.machines(),
       plans: () => this.plans.rows(),
       said: () => this.heart.saidReading,
+      threads: () => this.heart.threads.shown(),
     })
     this.window = new Window(this.wire, {
       setTitle: (title) => this.terminal.setTitle(title),
@@ -443,7 +446,10 @@ export class App {
       litText: () => this.mouse.litText(),
       copy: (text) => copySpanSaying(this.wire, text, (data) => this.terminal.write(data)),
       act: (said) => void this.router.act(said),
-      say: (said) => this.servers.say(said) || this.orchestrator.say(said),
+      // A line typed with a thread open is that thread's (`thread-talk.ts`).
+      say: (said) =>
+        this.servers.say(said) || this.heart.sayInThread(said) || this.orchestrator.say(said),
+      threads: () => this.heart.threads.shown() ?? undefined,
     })
     this.lanes = new Lanes(this.wire, {
       size: () => this.room(),
@@ -570,6 +576,12 @@ export class App {
       this.images,
       this.away,
       this.heart.decisions,
+      this.heart.threads,
+      new ThreadTab(this.wire, {
+        threads: this.heart.threads,
+        run: (action) => this.router.run(action),
+        bringBackChat: (thread) => this.heart.threadTalk.bringBackChat(thread),
+      }),
       this.heart.links,
     ]
     this.router = new Router(this.wire, {
@@ -955,6 +967,11 @@ export class App {
   /** What the orchestrator's `tade_machines` and `tade_env_move` do. */
   inventoryTools(): InventoryTools {
     return this.heart.inventoryTools()
+  }
+
+  /** What the orchestrator's `tade_thread` does. */
+  threadTools(): ThreadTools {
+    return this.heart.threadTools()
   }
 
   /** What the orchestrator's linked-server tools do. */

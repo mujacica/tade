@@ -54,6 +54,22 @@ export const TADE_SCREENS: Readonly<Record<string, readonly string[]>> = {
   'packages/web/src/assets/next/{findable,agent-find}.js': ['find'],
   'packages/web/src/assets/next/question-sheet.js': ['question'],
   'packages/web/src/assets/next/inbox*': ['you', 'filtered', 'inbox-quiet'],
+  // A Tade Server's linking (`packages/server/scripts/browser-desk-linking.ts`): the link page,
+  // You › Accounts, taking an invitation up, and the Slack cards and App Home Tade sends.
+  'packages/server/src/desk/link-account.js': [
+    'linking-slack-card',
+    'linking-page-slack',
+    'linking-page-github',
+    'linking-linked-slack',
+  ],
+  'packages/server/src/desk/people-view.js': ['linking-you-accounts', 'linking-join'],
+  'packages/server/src/{surfaces,connect,link-*}.ts': [
+    'linking-slack-card',
+    'linking-slack-card-access',
+    'linking-slack-home',
+    'linking-page-slack',
+  ],
+  'packages/integrations/slack/src/*.ts': ['linking-slack-card', 'linking-slack-home'],
 }
 
 /**

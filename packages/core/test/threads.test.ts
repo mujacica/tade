@@ -1,0 +1,555 @@
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import type { TadeEvent } from '../src/events.ts'
+import { placesFrom } from '../src/places.ts'
+import { proposalsIn } from '../src/proposals.ts'
+import { spendFrom } from '../src/spend.ts'
+import {
+  QUIET_MS,
+  routeMemory,
+  type ScheduleHome,
+  THREAD_READS,
+  ThreadFolder,
+  threadArea,
+  threadKind,
+  threadOf,
+  threadsFrom,
+  waitingThreads,
+} from '../src/threads.ts'
+import { askedIn, waitingItems } from '../src/waiting.ts'
+
+// Where every journal line lands (THREADS.md §3.2), one case per row of its
+// table, over a fixture journal written in the real journal's shapes. The
+// router is pure and decides nothing a person did not say: each case is lines
+// in and a thread out, through the same folds the window uses.
+
+const JOURNAL = new URL('../../../test/fixtures/journal/threads.jsonl', import.meta.url)
+const lines = (): TadeEvent[] =>
+  readFileSync(JOURNAL, 'utf8')
+    .split('\n')
+    .filter((line) => line.trim() !== '')
+    .map((line) => JSON.parse(line) as TadeEvent)
+
+const SCHEDULES: ScheduleHome[] = [
+  { id: 'sentry-unsampled', project: 'unsampled', does: 'agent' },
+  { id: 'github-tade', project: 'tade', does: 'agent' },
+  { id: 'weekday-digest', project: 'vrolta', does: 'ask' },
+  { id: 'review-branch-checks-tade', project: 'tade', does: 'agent' },
+]
+const PROJECTS = ['tade', 'tade-mobile', 'vrolta', 'unsampled']
+const NOW = Date.parse('2026-12-27T09:30:00.000Z')
+
+/** Every line routed in order, one memory throughout: where each landed, by its seq. */
+function routeAll(events = lines()) {
+  const places = placesFrom(events)
+  const memory = routeMemory(places)
+  const schedules = new Map(SCHEDULES.map((one) => [one.id, one]))
+  const out = new Map<number, ReturnType<typeof threadOf>>()
+  for (const event of events) out.set(event.seq, threadOf(event, places, memory, schedules))
+  return { out, events }
+}
+const at = (seq: number) => routeAll().out.get(seq)
+
+function fold(events = lines(), now = NOW) {
+  const places = placesFrom(events)
+  const waiting = waitingItems({
+    tasks: [
+      {
+        task: 'tade/release-0-6-0',
+        mark: 'needs-you',
+        approval: { id: 'r1', tool: 'Bash', command: 'git push' },
+      },
+    ],
+    proposals: proposalsIn(events),
+    asked: askedIn(events),
+    now,
+  })
+  const threads = threadsFrom(events, {
+    places,
+    projects: PROJECTS,
+    schedules: SCHEDULES,
+    waiting,
+    now,
+  })
+  return { places, waiting, threads }
+}
+
+describe('threadOf: one home per line (§3.2)', () => {
+  it('puts an agent’s question in its task’s thread, homed in its project’s section', () => {
+    expect(at(11)).toEqual({
+      thread: 'task:tade/apns-push-sender',
+      home: 'project:tade',
+      project: 'tade',
+    })
+  })
+
+  it('puts an approval in its task’s thread', () => {
+    expect(at(12)?.thread).toBe('task:tade/release-0-6-0')
+  })
+
+  it('puts a document handed over in its task’s thread', () => {
+    expect(at(14)?.thread).toBe('task:tade/threads-research')
+  })
+
+  it('puts the orchestrator’s question in the thread its `about` names', () => {
+    expect(at(15)?.thread).toBe('task:tade/threads-research')
+  })
+
+  it('puts the orchestrator’s question about nothing where the person last wrote', () => {
+    // The person wrote in topic:t1 at line 17; the question at 18 names nothing.
+    expect(at(18)).toMatchObject({ thread: 'topic:t1', home: 'channel:releases', project: null })
+  })
+
+  it('puts the orchestrator’s question about nothing, with nobody having written, in #tade-here', () => {
+    const lone = lines().filter((one) => one.seq === 18)
+    const routed = routeAll(lone).out.get(18)
+    expect(routed).toMatchObject({ thread: 'asked:q3', home: 'channel:tade-here' })
+  })
+
+  it('keeps a question passed on in the thread its agent asked it in', () => {
+    expect(at(19)?.thread).toBe('task:tade/apns-push-sender')
+    expect(at(20)?.thread).toBe('task:tade/apns-push-sender')
+  })
+
+  it('puts a watch’s proposal in its finding’s thread, homed by its schedule, and its task there too', () => {
+    expect(at(21)).toEqual({
+      thread: 'finding:sentry-unsampled:UNSAMPLED-4F2',
+      home: 'project:unsampled',
+      project: 'unsampled',
+      title: 'TypeError in checkout.ts',
+    })
+    // The work it proposed is one conversation with the finding, not a second one.
+    expect(at(22)?.thread).toBe('finding:sentry-unsampled:UNSAMPLED-4F2')
+  })
+
+  it('puts a finding that only tells in its finding’s thread as well', () => {
+    expect(at(23)).toMatchObject({ thread: 'finding:github-tade:n-77', home: 'project:tade' })
+  })
+
+  it('puts a run that asks Tade in its project’s default thread, and a look that did nothing nowhere', () => {
+    expect(at(24)).toEqual({ thread: 'general:vrolta', home: 'project:vrolta', project: 'vrolta' })
+    expect(at(25)).toBeNull()
+  })
+
+  it('puts a red check in the thread of the task whose run found it, and a green one nowhere', () => {
+    expect(at(26)?.thread).toBe('task:tade/apns-push-sender')
+    expect(at(27)).toBeNull()
+  })
+
+  it('puts a gate’s red look at a task in that task’s thread', () => {
+    const gate = {
+      ...lines()[25],
+      seq: 950,
+      detail: { check: 'done-gate', state: 'failed', by: 'done-gate:tade/away-feed-matches-tui' },
+    } as TadeEvent
+    const routed = routeAll([gate]).out.get(950)
+    expect(routed).toEqual({
+      thread: 'task:tade/away-feed-matches-tui',
+      home: 'project:tade',
+      project: 'tade',
+    })
+  })
+
+  it('puts the end of a task in its thread', () => {
+    expect(at(32)?.thread).toBe('task:tade/apns-push-sender')
+  })
+
+  it('puts the orchestrator’s reply in the thread the person wrote from', () => {
+    expect(at(31)?.thread).toBe('topic:t1')
+  })
+
+  it('makes a task made in a topic that topic’s: one conversation, not two', () => {
+    expect(at(28)?.thread).toBe('topic:t1')
+    expect(at(29)?.thread).toBe('topic:t1')
+    expect(at(30)?.thread).toBe('topic:t1')
+  })
+
+  it('puts a chat in #tade-here, which is nobody’s project', () => {
+    expect(at(41)).toEqual({ thread: 'task:chats/3', home: 'channel:tade-here', project: null })
+  })
+
+  it('places none of what it does not know, nor a person’s line with no thread', () => {
+    expect(at(7)?.thread).toBe('effort:release-0-6-0')
+    // A channel made, and a kind of line from a newer Tade: no thread's.
+    expect(at(2)).toBeNull()
+    expect(at(6)).toBeNull()
+  })
+
+  it('reads only the kinds it says it reads', () => {
+    const { out, events } = routeAll()
+    for (const event of events) {
+      if (out.get(event.seq) === null) continue
+      expect((THREAD_READS as readonly string[]).includes(event.type), event.type).toBe(true)
+    }
+  })
+
+  it('is pure: the same lines route the same, and the journal is not touched', () => {
+    const events = lines()
+    const before = JSON.stringify(events)
+    const a = [...routeAll(events).out.values()]
+    const b = [...routeAll(events).out.values()]
+    expect(a).toEqual(b)
+    expect(JSON.stringify(events)).toBe(before)
+  })
+})
+
+describe('a thread agent’s lines (THREADS-FLOW.md §4.5)', () => {
+  const line = (seq: number, type: string, task: string, detail = {}): TadeEvent =>
+    ({
+      seq,
+      ts: `2026-12-27T09:0${seq}:00.000Z`,
+      type,
+      urgency: 'routine',
+      task,
+      lane: null,
+      run: `${task}/agent`,
+      detail,
+    }) as TadeEvent
+  const agentLines = [
+    line(1, 'permission_request', 'here/k7f2', { summary: 'rm -rf ~/Downloads/old' }),
+    line(2, 'permission_granted', 'here/k7f2', { tool: 'Bash' }),
+    line(3, 'failed', 'here/k7f2', { reason: 'it stopped' }),
+    line(4, 'permission_request', 'chats/3', { summary: 'ls ~' }),
+  ]
+
+  it('lands in its topic, read off its id, homed in #tade-here and nobody’s project', () => {
+    const { out } = routeAll(agentLines)
+    for (const seq of [1, 2, 3]) {
+      expect(out.get(seq)).toEqual({
+        thread: 'topic:k7f2',
+        home: 'channel:tade-here',
+        project: null,
+      })
+    }
+  })
+
+  it('still reads a legacy chat’s lines into its own thread in #tade-here', () => {
+    expect(routeAll(agentLines).out.get(4)).toEqual({
+      thread: 'task:chats/3',
+      home: 'channel:tade-here',
+      project: null,
+    })
+  })
+
+  it('makes one topic thread that is no task’s', () => {
+    const threads = threadsFrom(agentLines, { places: placesFrom([]), projects: [], now: NOW })
+    const topic = threads.byKey.get('topic:k7f2')
+    expect(topic?.lines.map((one) => one.seq)).toEqual([1, 2, 3])
+    expect(topic?.task).toBeNull()
+    expect(threads.byKey.has('task:here/k7f2')).toBe(false)
+  })
+
+  it('files its spend under `here`, never under a project', () => {
+    const usage = line(5, 'usage', 'here/k7f2', { model: 'claude-opus-5', tokens: 10, usd: 0.5 })
+    const report = spendFrom([usage], { since: 0 })
+    expect(report.byProject.here?.usd).toBeCloseTo(0.5)
+    expect(Object.keys(report.byProject)).toEqual(['here'])
+  })
+})
+
+describe('chats from before threads (THREADS-FLOW.md §4.8)', () => {
+  const DAY = 24 * 60 * 60_000
+  const chat = (task: string, title: string, last: number) => ({
+    task,
+    title,
+    first: last - 60_000,
+    last,
+  })
+  const chats = [
+    chat('chats/3', 'what is eating my disk?', NOW - 30 * DAY),
+    chat('chats/7', '', NOW - 20 * DAY),
+    // Quiet less than two weeks: not folded yet.
+    chat('chats/9', 'regal plan, does it make sense?', NOW - 3 * DAY),
+  ]
+
+  it('makes each a thread in #tade-here, titled by its first line, marked a chat', () => {
+    const threads = threadsFrom([], { places: placesFrom([]), projects: [], chats, now: NOW })
+    const three = threads.byKey.get('task:chats/3')
+    expect(three).toMatchObject({
+      kind: 'task',
+      home: 'channel:tade-here',
+      project: null,
+      title: 'what is eating my disk?',
+      chat: true,
+      lines: [],
+      last: NOW - 30 * DAY,
+    })
+    // Nothing kept its first line: its name, never an empty row.
+    expect(threads.byKey.get('task:chats/7')?.title).toBe('chat 7')
+  })
+
+  it('folds a quiet one under Older in #tade-here after two weeks, as a section does', () => {
+    const threads = threadsFrom([], { places: placesFrom([]), projects: [], chats, now: NOW })
+    expect(threads.byKey.get('task:chats/3')?.older).toBe(true)
+    expect(threads.byKey.get('task:chats/7')?.older).toBe(true)
+    expect(threads.byKey.get('task:chats/9')?.older).toBe(false)
+  })
+
+  it('never folds a pinned one, nor any other thread of #tade-here', () => {
+    const pinned = placesFrom([
+      {
+        seq: 1,
+        ts: new Date(NOW - 40 * DAY).toISOString(),
+        type: 'place_pinned',
+        urgency: 'routine',
+        task: null,
+        lane: null,
+        run: null,
+        detail: { thread: 'task:chats/3', by: 'you' },
+      } as TadeEvent,
+    ])
+    const agent: TadeEvent = {
+      seq: 2,
+      ts: new Date(NOW - 40 * DAY).toISOString(),
+      type: 'permission_request',
+      urgency: 'routine',
+      task: 'here/k7f2',
+      lane: null,
+      run: null,
+      detail: { summary: 'ls' },
+    } as TadeEvent
+    const threads = threadsFrom([agent], { places: pinned, projects: [], chats, now: NOW })
+    expect(threads.byKey.get('task:chats/3')?.pinned).toBe(true)
+    expect(threads.byKey.get('task:chats/3')?.older).toBe(false)
+    // A topic in #tade-here is a channel's thread, which never folds.
+    expect(threads.byKey.get('topic:k7f2')?.older).toBe(false)
+  })
+
+  it('keeps the lines its thread already had, and is a chat whether or not it had any', () => {
+    const asked: TadeEvent = {
+      seq: 1,
+      ts: new Date(NOW - 30 * DAY).toISOString(),
+      type: 'permission_request',
+      urgency: 'routine',
+      task: 'chats/3',
+      lane: null,
+      run: null,
+      detail: { summary: 'ls ~' },
+    } as TadeEvent
+    const folder = new ThreadFolder(placesFrom([]))
+    folder.add(asked)
+    const three = folder.finish({ projects: [], chats, now: NOW }).byKey.get('task:chats/3')
+    expect(three?.lines.map((one) => one.seq)).toEqual([1])
+    // Its task is its old id: what its agent's words are read by, and what brings it back.
+    expect(three).toMatchObject({ chat: true, title: 'what is eating my disk?', task: 'chats/3' })
+  })
+
+  it('is no chat for a task that is not one, and changes nothing without chats', () => {
+    const threads = threadsFrom([], {
+      places: placesFrom([]),
+      projects: [],
+      chats: [chat('tade/refunds', 'not a chat', NOW)],
+      now: NOW,
+    })
+    expect(threads.threads).toEqual([])
+    const before = threadsFrom(lines(), {
+      places: placesFrom(lines()),
+      projects: PROJECTS,
+      now: NOW,
+    })
+    expect(before.threads.some((one) => one.chat)).toBe(false)
+  })
+})
+
+describe('threadsFrom: every thread, a fold', () => {
+  it('gives every open project its default thread, whether or not anything was said there', () => {
+    const { threads } = fold()
+    for (const project of PROJECTS) {
+      const general = threads.byKey.get(`general:${project}`)
+      expect(general?.home, project).toBe(`project:${project}`)
+      expect(general?.title).toBe('general')
+    }
+  })
+
+  it('makes a topic with a task made from it one thread, holding both', () => {
+    const { threads } = fold()
+    const topic = threads.byKey.get('topic:t1')
+    expect(threads.byKey.has('task:tade/release-notes')).toBe(false)
+    expect(topic?.task).toBe('tade/release-notes')
+    expect(topic?.title).toBe('Release 0.6.0')
+    expect(topic?.lines.map((one) => one.type)).toEqual([
+      'thread_started',
+      'said',
+      'question_asked',
+      'conversation_attached',
+      'task_created',
+      'task_done',
+      'said_back',
+    ])
+  })
+
+  it('folds a proposal’s task into its finding, and never leaves its own thread behind', () => {
+    const { threads } = fold()
+    expect(threads.byKey.has('task:unsampled/fix-typeerror-checkout')).toBe(false)
+    expect(threads.threadOfTask('unsampled/fix-typeerror-checkout')).toBe(
+      'finding:sentry-unsampled:UNSAMPLED-4F2',
+    )
+  })
+
+  it('links a finding into a channel by its follow rule, keeping its home', () => {
+    const finding = fold().threads.byKey.get('finding:sentry-unsampled:UNSAMPLED-4F2')
+    expect(finding?.home).toBe('project:unsampled')
+    expect(finding?.linkedInto).toEqual(['channel:incidents'])
+  })
+
+  it('links a task thread into a channel by hand and by a follow rule, never twice', () => {
+    const { threads } = fold()
+    expect(threads.byKey.get('task:tade/apns-push-sender')?.linkedInto).toEqual([
+      'channel:releases',
+    ])
+    expect(threads.byKey.get('task:tade/release-0-6-0')?.linkedInto).toEqual(['channel:releases'])
+    expect(threads.byKey.get('task:tade-mobile/mobile-0-1-0-testflight')?.linkedInto).toEqual([])
+  })
+
+  it('links an effort into every project it spans', () => {
+    const effort = fold().threads.byKey.get('effort:release-0-6-0')
+    expect(effort?.home).toBe('project:tade')
+    expect(effort?.linkedInto).toEqual(['project:tade-mobile'])
+  })
+
+  it('counts unread after what was seen, never the person’s own lines', () => {
+    const topic = fold().threads.byKey.get('topic:t1')
+    // Seen up to 09:30: the reply at 09:31 is unread; the person's own lines never count.
+    expect(topic?.unread).toBe(1)
+  })
+
+  it('makes a thread the person wrote in followed by derivation', () => {
+    const { threads } = fold()
+    expect(threads.byKey.get('topic:t1')?.followed).toBe(true)
+    expect(threads.byKey.get('task:tade/release-0-6-0')?.followed).toBe(false)
+  })
+
+  it('folds a quiet section thread under Older after two weeks, never a pinned one or a channel’s', () => {
+    const { threads } = fold(lines(), NOW + QUIET_MS + 60 * 60_000)
+    expect(threads.byKey.get('task:tade-mobile/mobile-0-1-0-testflight')?.older).toBe(true)
+    // A question still waits in it: never folded away, however quiet.
+    expect(threads.byKey.get('task:tade/threads-research')?.older).toBe(false)
+    expect(threads.byKey.get('topic:t1')?.older).toBe(false)
+    expect(threads.byKey.get('general:tade')?.older).toBe(false)
+    expect(threads.byKey.get('task:tade/apns-push-sender')?.older).toBe(false)
+  })
+
+  it('keeps every key a thread key, and every thread’s lines in the journal’s order', () => {
+    for (const thread of fold().threads.threads) {
+      expect(threadKind(thread.key), thread.key).not.toBeNull()
+      const seqs = thread.lines.map((one) => one.seq)
+      expect(seqs).toEqual([...seqs].sort((a, b) => a - b))
+    }
+  })
+})
+
+describe('ThreadFolder: the fold kept as lines arrive', () => {
+  it('comes to what a fold from nothing comes to, a line at a time', () => {
+    const events = lines()
+    const { places, waiting, threads } = fold(events)
+    const folder = new ThreadFolder(placesFrom(events.slice(0, 10)), SCHEDULES)
+    for (const event of events) folder.add(event)
+    // A line already added is never added twice.
+    for (const event of events.slice(0, 5)) folder.add(event)
+    const kept = folder.finish({ places, projects: PROJECTS, waiting, now: NOW })
+    const shape = (one: typeof threads) =>
+      one.threads.map((t) => [
+        t.key,
+        t.home,
+        t.linkedInto,
+        t.title,
+        t.lines.length,
+        t.unread,
+        t.waiting,
+      ])
+    expect(shape(kept)).toEqual(shape(threads))
+  })
+
+  it('homes a topic where it was moved at the finish, without routing the journal again', () => {
+    const events = lines()
+    const folder = new ThreadFolder(placesFrom(events), SCHEDULES)
+    for (const event of events) folder.add(event)
+    const moved = placesFrom([
+      ...events,
+      {
+        ...events[0],
+        seq: 901,
+        type: 'thread_moved',
+        detail: { thread: 'topic:t1', into: 'project:tade' },
+      } as TadeEvent,
+    ])
+    const topic = folder
+      .finish({ places: moved, projects: PROJECTS, now: NOW })
+      .byKey.get('topic:t1')
+    expect(topic?.home).toBe('project:tade')
+    expect(topic?.project).toBe('tade')
+  })
+})
+
+describe('the Inbox and its threads (§4)', () => {
+  it('links every Inbox row on a thread to it, and one card linked into two places is one item', () => {
+    const { waiting, threads } = fold()
+    const linked = waitingThreads(waiting, threads)
+    // q4: the agent's question the orchestrator passed on; q1 was answered.
+    expect(waiting.find((one) => one.key === 'asked:q1')).toBeUndefined()
+    expect(waiting.find((one) => one.key === 'asked:q4')).toBeDefined()
+    expect(linked.get('asked:q4')).toEqual({
+      thread: 'task:tade/apns-push-sender',
+      home: 'project:tade',
+      linkedInto: ['channel:releases'],
+    })
+    // One `Waiting` row however many places draw the thread.
+    expect(waiting.filter((one) => one.key === 'asked:q4')).toHaveLength(1)
+    expect(linked.get('approval:tade/release-0-6-0:r1')?.thread).toBe('task:tade/release-0-6-0')
+    expect(linked.get('asked:q3')?.thread).toBe('topic:t1')
+    expect(linked.get('proposal:unsampled/fix-typeerror-checkout')?.thread).toBe(
+      'finding:sentry-unsampled:UNSAMPLED-4F2',
+    )
+  })
+
+  it('counts what waits in a thread, and a mute never hides a question', () => {
+    const muted = [
+      ...lines(),
+      {
+        ...lines()[0],
+        seq: 900,
+        type: 'thread_muted',
+        detail: { thread: 'task:tade/apns-push-sender' },
+      } as TadeEvent,
+    ]
+    const { threads } = fold(muted)
+    const thread = threads.byKey.get('task:tade/apns-push-sender')
+    expect(thread?.muted).toBe(true)
+    expect(thread?.waiting).toBeGreaterThan(0)
+  })
+})
+
+describe('threadArea: Pinned, Channels, Sections (§3.1)', () => {
+  it('lays the three tiers out of the fold, a channel holding threads from two projects', () => {
+    const { places, threads } = fold()
+    const area = threadArea(threads, places, PROJECTS)
+    expect(
+      area.pinned.map((one) => (one.kind === 'thread' ? one.thread.key : one.place.key)),
+    ).toEqual(['topic:t1'])
+    expect(area.channels.map((one) => one.name)).toEqual([
+      'tade-here',
+      'releases',
+      'incidents-24-7',
+    ])
+    const releases = area.channels.find((one) => one.key === 'channel:releases')
+    const projects = new Set(releases?.threads.map((one) => one.project))
+    expect(projects).toEqual(new Set([null, 'tade']))
+    expect(area.sections.map((one) => one.name)).toEqual(PROJECTS)
+    expect(area.sections[0]?.threads.some((one) => one.key === 'general:tade')).toBe(true)
+  })
+
+  it('folds a closed project’s section into Closed with nothing lost', () => {
+    const { places, threads } = fold()
+    const area = threadArea(threads, places, ['tade'])
+    expect(area.closed.map((one) => one.name)).toEqual(['tade-mobile', 'unsampled', 'vrolta'])
+  })
+
+  it('counts nothing unread in a muted thread, and still counts what waits in it', () => {
+    const { places, threads } = fold()
+    const area = threadArea(threads, places, PROJECTS)
+    const tade = area.sections.find((one) => one.name === 'tade')
+    expect(tade?.waiting).toBeGreaterThan(0)
+    const finding = threads.byKey.get('finding:github-tade:n-77')
+    expect(finding?.muted).toBe(true)
+  })
+})

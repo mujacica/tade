@@ -29,6 +29,7 @@ import {
 } from '@tade/web'
 import type { SaidAnswer, SaidFound, WorkPageSource, WorkSource } from '@tade/workbench'
 import { saidIndexed } from './work-said.ts'
+import { agentWords } from './work-words.ts'
 
 // Reading agents' own words and work, for pages on paired devices.
 //
@@ -94,8 +95,12 @@ type SaidJob = {
 /** One event of an agent's record with what came either side of it, cleaned: a search's line read in place. */
 type AroundJob = OnWork & { kind: 'around'; n: number; limit: number }
 
+/** An agent's newest replies, for its thread (`work-words.ts`): one bounded page, cleaned. */
+type WordsJob = OnWork & { kind: 'words' }
+
 /** One thing asked of the thread. */
-export type WorkJob = PageJob | PieceJob | FindJob | FollowJob | PictureJob | SaidJob | AroundJob
+export type WorkJob =
+  PageJob | PieceJob | FindJob | FollowJob | PictureJob | SaidJob | AroundJob | WordsJob
 /** JSON for a page, a piece or a picture's path; a batch for what came after a number. */
 export type WorkAnswer = string | WorkBatch
 
@@ -133,6 +138,8 @@ export async function runWorkJob(
   if (job.kind === 'picture') return JSON.stringify(await pictureOf(job, adapter))
   if (job.kind === 'find') return JSON.stringify(await foundIn(job, adapter, reading, stopped))
   if (job.kind === 'around') return JSON.stringify(await aroundOf(job, adapter))
+  if (job.kind === 'words')
+    return JSON.stringify(await agentWords(job.source, job.cleaning, adapter))
   return followed(job, adapter, reading, stopped)
 }
 

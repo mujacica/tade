@@ -123,6 +123,36 @@ export function decidesOf(does: ScheduleDoes): Decides | null {
   return does.decides ?? 'orchestrator'
 }
 
+/**
+ * Where a schedule's runs and findings land in the threads (THREADS.md §3.7).
+ * Omitted, as before it existed: a run that asks lands in its project's
+ * default thread, an agent's run in its task's thread, and a finding in its
+ * own thread in the project's section. `place` homes them in a section
+ * (`project:<name>`) or a channel (`channel:<id>`); `thread` is `new` for a
+ * thread of its own each run, or a thread's key to post every run into that
+ * one. A place with no thread is one thread for the schedule there, every run
+ * in it (`runLanding`, `threads.ts`).
+ */
+export const SchedulePosts = z
+  .object({
+    place: z
+      .string()
+      .regex(
+        /^(?:project:\S+|channel:[a-z0-9][a-z0-9-]{0,47})$/,
+        'a place is project:<name> or channel:<id>',
+      )
+      .optional(),
+    thread: z
+      .string()
+      .regex(
+        /^(?:new|(?:task|effort|finding|review|run|asked|topic|general):\S.*)$/,
+        "a thread is new, or a thread's key like topic:k7f2",
+      )
+      .optional(),
+  })
+  .strict()
+export type SchedulePosts = z.infer<typeof SchedulePosts>
+
 export const Schedule = z.object({
   /** Its own name for good: what the journal and its tasks are named by. */
   id: z.string().regex(/^[a-z0-9][a-z0-9-]*$/),
@@ -133,6 +163,8 @@ export const Schedule = z.object({
   said: z.string().default(''),
   when: When,
   does: ScheduleDoes,
+  /** Where its runs and findings land in the threads; omitted, where they always did. */
+  posts: SchedulePosts.optional(),
   /** What happens to runs that came due while Tade was closed. */
   missed: z.enum(['once', 'skip']).default('once'),
   /** Who made it, as `TaskOrigin` says it. */

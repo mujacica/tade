@@ -219,6 +219,11 @@ export const REMOTE_TOOLS: Readonly<Record<string, Reaching>> = {
   // words to the orchestrator there.
   tade_server_act: { kind: 'local', because: EXECUTES },
   tade_server_say: { kind: 'local', because: EXECUTES },
+  // Threads and channels, through the window's Threads place: lines every
+  // surface draws, and a channel made on the person's words (`CHANNEL_REACH`).
+  tade_thread: { kind: 'local', because: PUBLISHES },
+  // Every thread's title and where it is, and its agent's folder: wider than a device's own view.
+  tade_threads: { kind: 'local', because: READS_WIDE },
 
   // Grants, credentials, and who is asked.
   tade_setting_change: { kind: 'local', because: GRANTS },
@@ -466,6 +471,11 @@ export const REMOTE_METHODS: Readonly<Record<string, Reaching>> = {
   'servers/conversation': never(READS_WIDE),
   'servers/act': never(EXECUTES),
   'servers/say': never(EXECUTES),
+  'threads/act': never(PUBLISHES),
+  'threads/list': never(READS_WIDE),
+  // A topic's agent is an agent started or stopped on this machine, as `chat/open` and `worker/stop` are.
+  'thread/agent': never(EXECUTES),
+  'thread/stop': never(TIDIES),
   'worker/list': never(READS_WIDE),
   'events/read': never(READS_WIDE),
   'chat/list': never(READS_WIDE),

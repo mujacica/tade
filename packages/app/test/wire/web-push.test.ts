@@ -3,14 +3,17 @@ import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { attentionFor, type Config, ConfigSchema } from '@tade/core'
+import { ACTIVITIES_MOST } from '@tade/protocol/push-tokens'
 import {
   type ApnsKey,
-  apnsAnswerFor,
   appendPush,
-  type DeviceTo,
   generateVapid,
+  LIVE_LOUD_PER_HOUR,
+  LIVE_START_AGAIN_MS,
+  type LiveTask,
   readPushes,
   type ScriptedPusher,
+  scriptedApns,
   scriptedPusher,
   signingFrom,
   type TaskNow,
@@ -86,19 +89,17 @@ async function made(over: Over = {}) {
   const told: { type: string; detail: Record<string, string | number | boolean> }[] = []
   const written: { key: string; value: string }[] = []
   const pusher = scriptedPusher(over.answers ?? [])
-  const apns = scriptedPusher<DeviceTo>(
-    over.apnsAnswers ?? [],
-    (status) => apnsAnswerFor(status, status === 410 ? 'Unregistered' : ''),
-    200,
-  )
+  const apns = scriptedApns(over.apnsAnswers ?? [])
   const apnsKeys: ApnsKey[] = []
   let tasks: readonly TaskNow[] = []
+  let liveTasks: readonly LiveTask[] = []
   let now = 1_000_000
   const push = new WebPush({
     home: () => home,
     config: () => config,
     attention: () => attentionFor('push', config.surfaces.voice.attention),
     tasks: () => tasks,
+    liveTasks: () => liveTasks,
     devices: () => over.devices ?? [{ id: DEVICE, revoked: null }],
     reach: (device) =>
       (over.devices ?? [{ id: DEVICE, revoked: null }]).some(
@@ -155,6 +156,10 @@ async function made(over: Over = {}) {
     /** The tasks this beat sees. */
     sees: (next: readonly TaskNow[]) => {
       tasks = next
+    },
+    /** The tasks this beat's Live Activities see. */
+    livesSee: (next: readonly LiveTask[]) => {
+      liveTasks = next
     },
     /** Move the clock on, which is the only thing a beat reads it for. */
     at: (next: number) => {
@@ -879,5 +884,219 @@ describe('a native app told through APNs', () => {
       if (had === undefined) delete process.env.TADE_APNS_KEY
       else process.env.TADE_APNS_KEY = had
     }
+  })
+})
+
+describe('a native app pushed over tade/1: its token and its Live Activities', () => {
+  const p8 = generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
+    .privateKey.export({ format: 'pem', type: 'pkcs8' })
+    .toString()
+  const APNS = {
+    apns_key: p8,
+    apns_key_id: 'ABCDE12345',
+    apns_team_id: 'TEAM123456',
+    apns_topic: 'sh.tade.mobile',
+  }
+  const token = (n: number) => n.toString(16).padStart(2, '0').repeat(32)
+  const live = (over: Partial<LiveTask> = {}): LiveTask => ({
+    id: 'shop/refunds',
+    mark: 'working',
+    reason: 'agent running',
+    since: 1_000,
+    ...over,
+  })
+
+  async function phone(over: Over = {}) {
+    const devices = over.devices ?? [{ id: DEVICE, revoked: null }]
+    const it_ = await made({ web: APNS, devices, ...over })
+    await it_.push.open()
+    return { ...it_, devices }
+  }
+
+  it('registers, forgets and refuses as the device that asked, and keeps no token past a revoke', async () => {
+    const it_ = await phone()
+    const said = await it_.push.asked(DEVICE, {
+      kind: 'register',
+      service: 'apns',
+      token: token(1),
+      sandbox: true,
+    })
+    expect(said).toMatchObject({ did: true })
+    await it_.push.asked(DEVICE, { kind: 'start', token: token(2), sandbox: true })
+    await it_.push.asked(DEVICE, { kind: 'activity', task: null, token: token(3), sandbox: true })
+    expect(it_.push.tokensFor(DEVICE).sort()).toEqual([token(1), token(2), token(3)])
+    // The file holds tokens and Tade's words, and what a journal line says is never one.
+    expect(JSON.stringify(it_.told)).not.toContain(token(1))
+    // Somebody not paired is refused in words.
+    expect(await it_.push.asked(OTHER, { kind: 'start', token: token(4), sandbox: false })).toBe(
+      'that device is no longer paired',
+    )
+    // Revoked: nothing is pushed to it, and its rows are written off on the next beat.
+    it_.devices[0] = { id: DEVICE, revoked: '2026-12-27T00:00:00.000Z' }
+    expect(it_.push.tokensFor(DEVICE)).toEqual([])
+    await it_.beat(async () => (await readPushes(it_.home)).lives.length === 0)
+    const read = await readPushes(it_.home)
+    expect(read.lives).toEqual([])
+    expect(read.pushes[0]?.forgotten).toBe('signed out')
+  })
+
+  it('refuses every ask with notifications off', async () => {
+    const it_ = await phone({ web: { ...APNS, push: false } })
+    expect(await it_.push.asked(DEVICE, { kind: 'forget' })).toContain('surfaces.web.push')
+  })
+
+  it('sends an alert to the registered token', async () => {
+    const it_ = await phone()
+    await it_.push.asked(DEVICE, {
+      kind: 'register',
+      service: 'apns',
+      token: token(1),
+      sandbox: false,
+    })
+    it_.sees([task()])
+    await it_.beat()
+    it_.sees([task({ waiting: true })])
+    await it_.beat(() => it_.apns.sent.length >= 1)
+    expect(it_.apns.sent[0]?.to.token).toBe(token(1))
+  })
+
+  it('shows the summary only while something waits, from the first wait to the last answer', async () => {
+    const it_ = await phone()
+    await it_.push.asked(DEVICE, { kind: 'start', token: token(2), sandbox: false })
+    const working = [live(), live({ id: 'shop/other' })]
+    it_.livesSee(working)
+    await it_.beat()
+    await it_.beat()
+    expect(it_.apns.lived).toEqual([])
+    it_.livesSee([live({ mark: 'needs-you' }), live({ id: 'shop/other' })])
+    await it_.beat(() => it_.apns.lived.length >= 1)
+    expect(it_.apns.lived[0]?.to.token).toBe(token(2))
+    expect(it_.apns.lived[0]?.push).toEqual({
+      event: 'start',
+      state: { mark: 'needs-you', reason: '', since: null, waiting: 1, working: 1 },
+    })
+    await it_.push.asked(DEVICE, { kind: 'activity', task: null, token: token(3), sandbox: false })
+    await it_.beat()
+    it_.livesSee(working)
+    await it_.beat(() => it_.apns.lived.length >= 2)
+    expect(it_.apns.lived[1]?.push.event).toBe('end')
+    expect(it_.apns.lived[1]?.to.token).toBe(token(3))
+  })
+
+  it('updates a followed agent’s activity when it moves, then ends it when its work is finished', async () => {
+    const it_ = await phone({ web: { ...APNS, push_details: false } })
+    await it_.push.asked(DEVICE, {
+      kind: 'activity',
+      task: 'shop/refunds',
+      token: token(5),
+      sandbox: false,
+    })
+    it_.livesSee([live()])
+    await it_.beat()
+    it_.livesSee([live({ mark: 'needs-you', reason: 'wants approval: Bash' })])
+    await it_.beat(() => it_.apns.lived.length >= 1)
+    expect(it_.apns.lived[0]?.push).toEqual({
+      event: 'update',
+      // No clause without details: only the mark and since when.
+      state: { mark: 'needs-you', reason: '', since: 1_000, waiting: 1, working: 0 },
+      loud: true,
+    })
+    it_.livesSee([live({ mark: 'done' })])
+    await it_.beat(() => it_.apns.lived.length >= 2)
+    expect(it_.apns.lived[1]?.push.event).toBe('end')
+    // Ended, its token is let go and pushed nothing more.
+    await settle(async () => (await readPushes(it_.home)).lives.length === 0)
+    expect((await readPushes(it_.home)).lives).toEqual([])
+  })
+
+  it('goes quiet past the hour’s loud budget, and follows at most so many agents', async () => {
+    const it_ = await phone()
+    await it_.push.asked(DEVICE, {
+      kind: 'activity',
+      task: 'shop/refunds',
+      token: token(6),
+      sandbox: false,
+    })
+    it_.livesSee([live()])
+    await it_.beat()
+    // Each beat flips the followed agent's mark: news every time, loud until the budget is spent.
+    for (let n = 0; n <= LIVE_LOUD_PER_HOUR; n++) {
+      it_.livesSee([live({ mark: n % 2 === 0 ? 'needs-you' : 'working' })])
+      await it_.beat(() => it_.apns.lived.length > n)
+    }
+    const loud = it_.apns.lived.map((one) => one.push.event === 'update' && one.push.loud)
+    expect(loud.filter(Boolean)).toHaveLength(LIVE_LOUD_PER_HOUR)
+    expect(loud.at(-1)).toBe(false)
+    for (let n = 1; n < ACTIVITIES_MOST; n++)
+      await it_.push.asked(DEVICE, {
+        kind: 'activity',
+        task: `shop/t${n}`,
+        token: token(10 + n),
+        sandbox: false,
+      })
+    expect(
+      await it_.push.asked(DEVICE, {
+        kind: 'activity',
+        task: 'shop/more',
+        token: token(99),
+        sandbox: false,
+      }),
+    ).toContain(`at most ${ACTIVITIES_MOST}`)
+  })
+
+  it('starts the summary again only after a pause, and never where one already runs', async () => {
+    const it_ = await phone()
+    await it_.push.asked(DEVICE, { kind: 'start', token: token(2), sandbox: false })
+    const begin = async () => {
+      it_.livesSee([])
+      await it_.beat()
+      it_.livesSee([live({ mark: 'needs-you' })])
+      await it_.beat()
+    }
+    it_.livesSee([])
+    await it_.beat()
+    it_.livesSee([live({ mark: 'needs-you' })])
+    await it_.beat(() => it_.apns.lived.length >= 1)
+    await begin()
+    expect(it_.apns.lived).toHaveLength(1)
+    it_.at(1_000_000 + LIVE_START_AGAIN_MS)
+    await begin()
+    await settle(() => it_.apns.lived.length >= 2)
+    expect(it_.apns.lived).toHaveLength(2)
+    // The phone says its summary runs: while something waits, nothing is started over it.
+    await it_.push.asked(DEVICE, { kind: 'activity', task: null, token: token(3), sandbox: false })
+    it_.at(1_000_000 + 3 * LIVE_START_AGAIN_MS)
+    await it_.beat()
+    expect(it_.apns.lived).toHaveLength(2)
+    // Once nothing waits it is ended, and the next wait starts one again. The
+    // start owed while the old activity ends goes on the first beat after its
+    // token is let go — a file write, so waited for rather than counted in beats.
+    await begin()
+    await settle(() => !it_.push.tokensFor(DEVICE).includes(token(3)))
+    await it_.beat(() => it_.apns.lived.length >= 4)
+    expect(it_.apns.lived.slice(2).map((one) => [one.push.event, one.to.token])).toEqual([
+      ['end', token(3)],
+      ['start', token(2)],
+    ])
+  })
+
+  it('lets go of an activity the phone ended, and of one Apple says is gone', async () => {
+    const it_ = await phone({ apnsAnswers: [410] })
+    await it_.push.asked(DEVICE, { kind: 'activity', task: null, token: token(6), sandbox: false })
+    await it_.push.asked(DEVICE, {
+      kind: 'activity',
+      task: 'shop/refunds',
+      token: token(7),
+      sandbox: false,
+    })
+    expect(await it_.push.asked(DEVICE, { kind: 'ended', task: 'shop/refunds' })).toMatchObject({
+      did: true,
+    })
+    it_.livesSee([live()])
+    await it_.beat()
+    it_.livesSee([live({ mark: 'needs-you' })])
+    await it_.beat(() => it_.apns.lived.length >= 1)
+    await settle(async () => (await readPushes(it_.home)).lives.length === 0)
+    expect((await readPushes(it_.home)).lives).toEqual([])
   })
 })

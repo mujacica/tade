@@ -1,15 +1,48 @@
 import { expect, it } from 'vitest'
 import { proofOf } from '../src/client.ts'
 import {
+  CHECK_ROWS_SAID,
+  CHECKED_AGO_MS,
   clientConformance,
+  DOCUMENT_WORDS_SAID,
+  HUNKED_KEY,
+  HUNKED_LINES,
+  HUNKED_LONG,
+  HUNKED_LONG_PATH,
+  HUNKED_PATH,
+  HUNKED_SAID,
   makeLinkClient,
+  SETTING_KEY,
+  SETTING_QUIET,
   serverConformance,
   startSizesFor,
+  TOOL_CALLED,
+  VITALS_SAID,
 } from '../src/conformance.ts'
 import { sessionProof } from '../src/frames.ts'
+import type { GlanceTask } from '../src/glance.ts'
 import { makeDeviceKey } from '../src/keys.ts'
 import { askToLink, pollOnce } from '../src/linking.ts'
-import { SCRIPTED_LANE, ScriptedServer } from '../src/scripted.ts'
+import { diffAdding, SCRIPTED_LANE, ScriptedServer } from '../src/scripted.ts'
+
+/** An unfinished task on a scripted glance. */
+const glancedTask = (over: Partial<GlanceTask> & { task: string }): GlanceTask => ({
+  project: 'demo',
+  title: null,
+  mark: 'working',
+  reason: 'working',
+  wantsYou: false,
+  question: false,
+  stalled: false,
+  parked: false,
+  checks: 'unknown',
+  approval: null,
+  asked: null,
+  movedAt: null,
+  rev: 'r1',
+  machine: 'here',
+  ...over,
+})
 
 // The scripted server passes the server suite — which is how the suite is
 // known to ask for nothing a server cannot do — and the one client passes the
@@ -29,6 +62,11 @@ serverConformance('scripted', async () => {
     happen: async () => {
       server.backend.happen()
     },
+    happenMany: async (count, bytes) => {
+      for (let i = 0; i < count; i++)
+        server.backend.happen('demo/two', 'notable', 'x'.repeat(bytes))
+    },
+    connected: () => server.link.connected(),
     parkable: async () => {
       const task = 'demo/one'
       return { task, was: `r${server.backend.tasks.get(task)!.rev}` }
@@ -38,6 +76,100 @@ serverConformance('scripted', async () => {
     },
     thinking: async () => {
       server.backend.thinking = true
+    },
+    // Scripted holds no orchestrator to clean a call from: its line, as a real one makes it.
+    toolCalled: async () => {
+      server.backend.toolCalled('u_1', {
+        tool: TOOL_CALLED.tool,
+        brief: `"deploy --token [key] ${'refunds '.repeat(30)}`.slice(0, 159) + '…',
+        outcome: 'failed',
+      })
+    },
+    pushTokens: async (device) => [...(server.backend.pushTokens.get(device)?.values() ?? [])],
+    // Scripted holds no beat to decide one: the notice its Tade would, handed to the door a beat posts through.
+    noticing: async (device) => {
+      server.link.notify(device, {
+        happening: 'wants',
+        title: 'Tade',
+        says: 'Work wants your answer',
+        tag: 'tade',
+        category: 'approval',
+      })
+    },
+    // A document waiting on the person, long enough to be read in pieces, and an agent's vitals on a glance.
+    documenting: async () => {
+      const repeats = 600
+      const words = `${DOCUMENT_WORDS_SAID}\n`.repeat(repeats)
+      server.backend.documents.set('demo/plan\nplan.md', {
+        words,
+        said: {
+          task: 'demo/plan',
+          name: 'plan.md',
+          title: 'The refunds plan',
+          at: '2026-12-27T09:00:00.000Z',
+          state: 'written',
+          bytes: words.length,
+          waiting: true,
+          decided: null,
+          asked: 'A or B?',
+          summary: null,
+          rev: 'd1.u',
+        },
+      })
+      server.backend.glanced = {
+        projects: [],
+        projectsMore: 0,
+        tasks: [
+          {
+            task: 'demo/run',
+            project: 'demo',
+            title: null,
+            mark: 'working',
+            reason: 'working',
+            wantsYou: false,
+            question: false,
+            stalled: false,
+            parked: false,
+            checks: 'unknown',
+            approval: null,
+            asked: null,
+            movedAt: null,
+            rev: 'r1',
+            vitals: {
+              model: VITALS_SAID.model,
+              thinking: VITALS_SAID.thinking,
+              context: { tokens: 40_000, percent: 20 },
+              tokens: { input: VITALS_SAID.input, output: VITALS_SAID.output },
+            },
+          },
+        ],
+        tasksMore: 0,
+        queue: [],
+        queueMore: 0,
+        documents: [
+          {
+            task: 'demo/plan',
+            project: 'demo',
+            name: 'plan.md',
+            title: 'The refunds plan',
+            asked: 'A or B?',
+            bytes: words.length,
+            at: '2026-12-27T09:00:00.000Z',
+            rev: 'd1.u',
+          },
+        ],
+        documentsMore: 0,
+      }
+      return {
+        document: {
+          task: 'demo/plan',
+          project: 'demo',
+          name: 'plan.md',
+          title: 'The refunds plan',
+          repeats,
+        },
+        agent: 'demo/run',
+      }
     },
     waiting: async () => {
       server.backend.glanced = {
@@ -96,6 +228,115 @@ serverConformance('scripted', async () => {
         askedMore: 0,
       }
       return 'demo/run'
+    },
+    // A task whose hook passed a while ago, whose related tests failed, and a CI step not run here.
+    checking: async () => {
+      const at = new Date(Date.now() - CHECKED_AGO_MS).toISOString()
+      server.backend.glanced = {
+        projects: [],
+        projectsMore: 0,
+        tasks: [
+          glancedTask({
+            task: 'demo/checked',
+            checks: 'unknown',
+            checkRows: CHECK_ROWS_SAID.map((one) => ({
+              id: one.id,
+              kind: one.kind,
+              title: null,
+              state: one.state,
+              required: one.kind !== 'related',
+              skip: one.kind === 'ci' ? 'it deploys' : null,
+              at: one.state === 'not run' ? null : at,
+              seconds: one.state === 'not run' ? null : 4,
+              carried: false,
+            })),
+          }),
+        ],
+        tasksMore: 0,
+        queue: [],
+        queueMore: 0,
+      }
+      return { task: 'demo/checked' }
+    },
+    // A task on a linked server, as that server's own glance said it: every field known.
+    elsewhere: async () => {
+      server.backend.glanced = {
+        projects: [],
+        projectsMore: 0,
+        tasks: [glancedTask({ task: 'demo/run' })],
+        tasksMore: 0,
+        queue: [],
+        queueMore: 0,
+        places: [
+          {
+            id: 'here',
+            name: 'scripted',
+            kind: 'this',
+            link: 'live',
+            asOf: null,
+            said: null,
+            wantsYou: 0,
+            working: 1,
+          },
+          {
+            id: 'ipax',
+            name: 'ipax',
+            kind: 'server',
+            link: 'live',
+            asOf: null,
+            said: null,
+            wantsYou: 1,
+            working: 0,
+          },
+        ],
+        placesMore: 0,
+        elsewhere: [
+          {
+            ...glancedTask({ task: 'vrolta/ios-build', project: 'vrolta' }),
+            mark: 'needs-you',
+            wantsYou: true,
+            question: true,
+            machine: 'ipax',
+          },
+        ],
+        elsewhereMore: 0,
+      }
+      return { place: 'ipax', task: 'vrolta/ios-build', partial: false }
+    },
+    // Its notifications' details off, quiet hours, and a key it keeps beside them, never read.
+    setting: async () => {
+      server.backend.settings.set('surfaces.web.push_details', {
+        value: 'false',
+        fallback: 'true',
+        was: 's0details',
+      })
+      server.backend.settings.set('surfaces.voice.attention.quiet', {
+        value: SETTING_QUIET,
+        fallback: 'none',
+        was: 's0quiet',
+      })
+      server.backend.settings.set('surfaces.web.apns_key', {
+        value: SETTING_KEY,
+        fallback: '',
+        was: 's0key',
+      })
+    },
+    // A file that gained a key among its lines, and one longer than a read carries.
+    hunking: async () => {
+      const lines = [
+        HUNKED_SAID,
+        `const token = '${HUNKED_KEY}'`,
+        ...Array.from({ length: HUNKED_LINES - 2 }, (_, n) => `// step ${n}`),
+      ]
+      server.backend.diffs.set(`demo/run\n${HUNKED_PATH}`, diffAdding(HUNKED_PATH, lines))
+      server.backend.diffs.set(
+        `demo/run\n${HUNKED_LONG_PATH}`,
+        diffAdding(
+          HUNKED_LONG_PATH,
+          Array.from({ length: HUNKED_LONG }, (_, n) => `export const n${n} = ${n}`),
+        ),
+      )
+      return { task: 'demo/run' }
     },
     peeking: async () => {
       server.backend.peeked.set('demo', {

@@ -3,19 +3,19 @@
 ▖ ▄▄▄ │ INBOX  5 ●2       this Mac · 1 elsewhere █│                                                                █│                                           
 ▌  5  │──────────────────────────────────────────█│  tade › intake-webhooks                         2 of 5   ‹  ›  █│                                           
 ▘ ▀▀▀ │ ▾ NEEDS YOU  2                           █│  ? asks you · waiting 14m                                      █│  UP NEXT  3                               
-──────│                                          █│                                                                █│                                           
-▖ ▄▄▄ │  ●! stripe-v15                      2m   █│   Register the webhook on acme/checkout now, or wait for the   █│  ¶ rankings-audit                      1h 
-▌  M  │     checkout                             █│   doorbell? Registering now means a test delivery reaches      █│    search                                 
-▘ ▀▀▀ │                                          █│   the watch today; waiting keeps the repository untouched      █│    The ranking cache never expires: fix…  
+  ▄▄▄ │                                          █│                                                                █│                                           
+   #  │  ●! stripe-v15                      2m   █│   Register the webhook on acme/checkout now, or wait for the   █│  ¶ rankings-audit                      1h 
+  ▀▀▀ │     checkout                             █│   doorbell? Registering now means a test delivery reaches      █│    search                                 
+──────│                                          █│   the watch today; waiting keeps the repository untouched      █│    The ranking cache never expires: fix…  
 ▖ ▄▄▄ │ ▌●? Register the webhook on acme/… 14m   █│   until the doorbell lands.                                    █│                                           
-▌  V  │ ▌   tade › intake-webhooks               █│                                                                █│  ◇ ledger-retry                        3h 
+▌  M  │ ▌   tade › intake-webhooks               █│                                                                █│  ◇ ledger-retry                        3h 
 ▘ ▀▀▀ │                                          █│   1   Register it now    ★ recommended                         █│    checkout                               
-  ▄▄▄ ┃ ▾ DOCUMENTS TO DECIDE  1                 █│                                                                █│    Leftover: a refund retried after a t…  
-   L  │                                          █│   2   Wait for the doorbell                                    █│                                           
-  ▀▀▀ │   ¶ rankings-audit                  1h   █│                                                                █│  ✗ refunds                            25m 
-      │     search                               █│   ──────────────────────────────────────────────────────────   █│    checkout                               
-      │                                          █│     Answer in your own words…                                  █│    tests failed at 4f2a91c: refunds.tes…  
-      │ ▾ PROPOSALS AND REQUESTS  1              █│   ──────────────────────────────────────────────────────────   █│                                           
+▖ ▄▄▄ ┃ ▾ DOCUMENTS TO DECIDE  1                 █│                                                                █│    Leftover: a refund retried after a t…  
+▌  V  │                                          █│   2   Wait for the doorbell                                    █│                                           
+▘ ▀▀▀ │   ¶ rankings-audit                  1h   █│                                                                █│  ✗ refunds                            25m 
+  ▄▄▄ │     search                               █│   ──────────────────────────────────────────────────────────   █│    checkout                               
+   L  │                                          █│     Answer in your own words…                                  █│    tests failed at 4f2a91c: refunds.tes…  
+  ▀▀▀ │ ▾ PROPOSALS AND REQUESTS  1              █│   ──────────────────────────────────────────────────────────   █│                                           
       │                                          █│                                                                █│                                           
       │   ◇ ledger-retry                    3h   ▕│    Open agent    Hand to Tade    Later                         █│                                           
       │     checkout                             ▕│                                                                █│                                           

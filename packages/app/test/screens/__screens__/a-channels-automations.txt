@@ -1,0 +1,34 @@
+ ▄▀   T A D E    Threads  #releases                              ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search      ctrl   +   space   talk 
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+▖ ▄▄▄ │ THREADS  ?1 ●5                           ▕│                                                                                                             
+▌  5  │──────────────────────────────────────────▕│  #releases   Threads   Automations 2                                                                        
+▘ ▀▀▀ │ ▾ #RELEASES  3   ‹  Automations 2    +   ▕│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+▖ ▄▄▄ │                                          ▕│                                                                                                             
+▌  #  │  ●? intake-webhooks                 1h   ▕│ ON A CLOCK 1                                                                                                
+▘ ▀▀▀ │     task · from tade · 1 waiting on y…   ▕│                                                                                                             
+──────│                                          ▕│  ↻ Weekly release notes  every Friday at 16:00                                                              
+▖ ▄▄▄ │  ●★ Release 0.6.0                   1h   ▕│    asks the orchestrator · a thread each run in #releases                                                   
+▌  M  │     topic · pinned                       ▕│     Pause   Run now  next 16:00                                                                             
+▘ ▀▀▀ │                                          ▕│                                                                                                             
+      ┃  ●· release-0-6-0                   1h   ▕│                                                                                                             
+      │     task · from checkout                 ▕│ PAUSED 1                                                                                                    
+      │                                          ▕│                                                                                                             
+      │ ▸ FOLLOWS  1                             ▕│  ‖ Tags pushed  every day at 09:00                                                                          
+      │                                          ▕│    asks the orchestrator · posts in #releases                                                               
+      │                                          ▕│     Resume  paused                                                                                          
+      │                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+      │                                          ▕│   Every…   Watch…   or /every fri 16:00 what to do · /watch a watch                                         
+      │                                          ▕│                                                                                                             
+      │                                          ▕│                                                                                                             
+━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
+                                                                                                                                                                
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                          ▕
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Ask Tade anything                                                                                                          type, or hold    ctrl   +   space   
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   Extensions     Settings     Mute     Keep awake       away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

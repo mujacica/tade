@@ -63,7 +63,7 @@ export function draw(state: AppState, given: Frame, last: LastFrame | null = nul
   const rail = railShown(
     frame.machines?.remotes.length ?? 0,
     waitingCounts(frame.waiting ?? []).total,
-    state.side === 'decisions',
+    state.side === 'decisions' || state.side === 'threads',
   )
   const { railWidth, stripWidth, sidebarWidth, stripHeight, mainWidth, nextWidth, bodyHeight } =
     resolveLayout({ ...frame.layout, ...state.sizes, bottom: state.bottomMode, grow, rail }, frame)
@@ -281,7 +281,6 @@ export function draw(state: AppState, given: Frame, last: LastFrame | null = nul
     modelTarget: extra.modelTarget ?? 'the orchestrator',
     currentModel: extra.currentModel ?? null,
     ...(extra.payers ? { payers: extra.payers } : {}),
-    chats: extra.chats ?? null,
     waits: extra.waits ?? null,
     saidView: extra.saidView ?? null,
     shares: extra.shares ?? null,

@@ -256,7 +256,15 @@ export type PlaceViewed = { kind: 'seen'; view: HereView } | { kind: 'not'; said
  * Said again here because this package does not import the protocol.
  */
 export interface PlaceReadAsk {
-  name: 'work' | 'work text' | 'work find'
+  name:
+    | 'work'
+    | 'work text'
+    | 'work find'
+    | 'documents'
+    | 'document piece'
+    | 'commits'
+    | 'hunks'
+    | 'settings'
   task: string
   n: number | null
   query: string

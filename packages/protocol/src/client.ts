@@ -34,6 +34,7 @@ import type {
   Relayed,
   Viewed,
 } from './place.ts'
+import type { PushAsk } from './push-tokens.ts'
 import type { ProjectStanding } from './standing.ts'
 
 /**
@@ -111,6 +112,19 @@ export const NO_TOOLS =
 /** Why a project's checkout and notes are not asked where a server's welcome does not say `peeks`. */
 export const NO_PEEKS = 'this server does not say what a project’s checkout and notes hold'
 
+/** Why a server is not asked where to push: its welcome does not say `pushes` (`push-tokens.ts`). */
+export const NO_PUSHES = 'this server sends no pushes to a phone’s app'
+
+/** Why a device that is no app is refused a `push`: only a phone's or a desktop's app is pushed to. */
+export const ONLY_PHONES =
+  'only a phone’s or a desktop’s app is pushed to: link it as a phone or a desktop'
+
+/** The device kinds an app is pushed to (`push-tokens.ts`): a phone, and a desktop app linked from away. */
+export const PUSHED_KINDS: ReadonlySet<string> = new Set(['phone', 'desktop'])
+
+/** Why a device is sent no `notice`: its machine's welcome does not say `notices`. */
+export const NO_NOTICES = 'this machine sends no notifications down an open socket'
+
 /** Why words are not taken for a place where a server's welcome does not say `tells`. */
 export const NO_TELLS = 'this server relays nothing said to another machine’s Tade'
 
@@ -148,6 +162,47 @@ export const SHARES_FRAME_MOST = 50
  * going, not the lane ending, which the device reads as such (`closed`).
  */
 export const NODE_DROPPED = 'the node’s link dropped'
+
+/** Why a server's own task's commits are not read: its welcome does not say `commits`. */
+export const NO_COMMITS_HERE =
+  'that Tade is older than this device and sends none of a task’s commits: update it'
+
+/**
+ * Why an approval is not answered for the rest of its task: no machine keeps
+ * a rule for one task — an approval is allowed once, or denied, and the only
+ * standing yes is the machine's own `approvals.auto_allow`, set there.
+ */
+export const NO_ALWAYS =
+  'this machine allows an approval once or denies it: it keeps no rule for one task'
+
+/** Why a server's own task's diff is not read as hunks: its welcome does not say `hunks`. */
+export const NO_HUNKS_HERE =
+  'that Tade is older than this device and sends no file’s diff as hunks: update it'
+
+/** Why a server's own settings are not read: its welcome does not say `settings`. */
+export const NO_SETTINGS_HERE =
+  'that Tade is older than this device and says none of its settings: update it'
+
+/** Why a glance carries no machine on a task: the server's welcome does not say `machine`. */
+export const NO_MACHINE =
+  'that Tade is older than this device and says no task’s machine: update it'
+
+/** Why a glance carries no check rows: the server's welcome does not say `checkRows`. */
+export const NO_CHECK_ROWS =
+  'that Tade is older than this device and says only how a task’s checks add up: update it'
+
+/** Why a server's own documents are not read: its welcome does not say `documents`. */
+export const NO_DOCUMENTS_HERE =
+  'that Tade is older than this device and sends none of its documents: update it'
+
+/** Why a glance carries no places: that Tade's welcome does not say `places`. */
+export const NO_PLACES = 'that Tade does not say which places you talk to it at: update it'
+
+/** Why a glance carries no plan limits: that Tade's welcome does not say `limits`. */
+export const NO_LIMITS = 'that Tade does not say how its sign-ins’ plans stand: update it'
+
+/** Why a glance carries no spend: that Tade's welcome does not say `spend`. */
+export const NO_SPEND = 'that Tade does not say what it spent today: update it'
 
 /** Why an agent's work on a server is not read from here: it is older than the `work` read. */
 export const NO_WORK_HERE =
@@ -542,6 +597,22 @@ export class LinkClient {
   }
 
   /**
+   * Where this phone's app is pushed (`push-tokens.ts`): kept beside this
+   * device on the server and dropped when it is revoked. Rejects with why
+   * where it is not kept, and without asking a server whose welcome does not
+   * say `pushes`.
+   */
+  async push(ask: PushAsk): Promise<Outcome> {
+    const welcome = this.welcomed
+    if (welcome !== null && welcome.caps.pushes !== true)
+      throw new Error(welcome.why.pushes ?? NO_PUSHES)
+    const answer = await this.request({ t: 'push', id: this.id('p'), ask })
+    if (answer.t === 'pushed') return answer.outcome
+    if (answer.t === 'refused') throw new Error(answer.why)
+    throw new Error(`the server answered a push with ${answer.t}`)
+  }
+
+  /**
    * What waits on the person and how each project's queue stands on the
    * server (`glance.ts`), each task with the revision its verbs echo. Rejects
    * with why where it does not say, and without asking a server whose welcome
@@ -653,9 +724,33 @@ export class LinkClient {
    */
   async read(place: string, ask: ReadAsk): Promise<Readed> {
     const welcome = this.welcomed
-    // The server's own agents' work is its `work`; another place's, a relayed `reads`.
+    // The server's own documents are its `documents`, its agents' work its `work`;
+    // another place's, a relayed `reads`.
     const own = place === 'here'
-    if (welcome !== null && (own ? welcome.caps.work !== true : welcome.caps.reads !== true))
+    // `place.ts`'s `DOCUMENT_READS`, said again: this file imports nothing of zod's.
+    const documents = own && (ask.name === 'documents' || ask.name === 'document piece')
+    if (welcome !== null && documents && welcome.caps.documents !== true)
+      throw new Error(welcome.why.documents ?? NO_DOCUMENTS_HERE)
+    // `place.ts`'s `COMMIT_READS`, said again.
+    const commits = own && ask.name === 'commits'
+    if (welcome !== null && commits && welcome.caps.commits !== true)
+      throw new Error(welcome.why.commits ?? NO_COMMITS_HERE)
+    // `place.ts`'s `HUNK_READS`, said again.
+    const hunks = own && ask.name === 'hunks'
+    if (welcome !== null && hunks && welcome.caps.hunks !== true)
+      throw new Error(welcome.why.hunks ?? NO_HUNKS_HERE)
+    // `place.ts`'s `SETTINGS_READS`, said again.
+    const settings = own && ask.name === 'settings'
+    if (welcome !== null && settings && welcome.caps.settings !== true)
+      throw new Error(welcome.why.settings ?? NO_SETTINGS_HERE)
+    if (
+      welcome !== null &&
+      !documents &&
+      !commits &&
+      !hunks &&
+      !settings &&
+      (own ? welcome.caps.work !== true : welcome.caps.reads !== true)
+    )
       throw new Error(own ? (welcome.why.work ?? NO_WORK_HERE) : (welcome.why.reads ?? NO_READS))
     const answer = await this.request({ t: 'read', id: this.id('d'), place, ask })
     if (answer.t === 'readed') return { body: answer.body, refused: answer.refused }
@@ -1018,6 +1113,16 @@ export class LinkClient {
           startSizes: true,
           // It reads a glance's open questions (`Glance.asked`).
           asks: true,
+          // And the documents waiting on the person, and each task's vitals, on a glance.
+          documents: true,
+          vitals: true,
+          // And the places, the plan limits and today's spend on a glance.
+          places: true,
+          limits: true,
+          spend: true,
+          // And which machine each task is on, other places' tasks, and each task's check rows.
+          machine: true,
+          checkRows: true,
           // It reads a `code` on `refused` and `closed` (`REASONS`).
           reasons: true,
           ...(this.opts.caps ?? { streams: true, says: true, acts: true, terminal: true }),
@@ -1232,6 +1337,7 @@ export class LinkClient {
       case 'machined':
       case 'tooled':
       case 'peeked':
+      case 'pushed':
       case 'acted':
       case 'told':
       case 'viewed':
@@ -1736,7 +1842,10 @@ export class LinkClient {
       this.fail(new Error(said))
       return
     }
-    // expired, no_session, closing: the close that follows redials, with a new session.
+    // expired, no_session: the close that follows redials, with a new session.
+    // closing (the server stopping), behind (this socket read too slowly) and
+    // any word a newer server says: the close that follows redials, and every
+    // stream resumes by its cursor.
   }
 }
 

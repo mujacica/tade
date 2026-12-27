@@ -151,6 +151,32 @@ export function savedDir(home: string, id: string): string {
 }
 
 /**
+ * Where a thread keeps its words (`thread.jsonl`, THREADS.md §6): a task's
+ * thread in the task's own folder, as a Tade Server keeps `thread:<task>`, and
+ * every other — a topic, a project's `general`, a finding — under
+ * `<home>/threads/`, by its key made a folder name. Never inside a project.
+ *
+ * The key is escaped rather than flattened, so two keys never share a folder;
+ * one too long for a folder name is its kind and a digest of the rest.
+ */
+export function threadDir(home: string, key: string): string {
+  const colon = key.indexOf(':')
+  if (colon <= 0 || colon === key.length - 1) {
+    throw new Error(`a thread is kept only by its key, not ${JSON.stringify(key)}`)
+  }
+  if (key.slice(0, colon) === 'task') return taskDir(home, key.slice(colon + 1))
+  const escaped = encodeURIComponent(key).replace(/\./g, '%2E')
+  const name =
+    escaped.length <= THREAD_FOLDER_MOST
+      ? escaped
+      : `${encodeURIComponent(key.slice(0, colon))}%3A${createHash('sha256').update(key).digest('hex')}`
+  return join(home, 'threads', name)
+}
+
+/** The longest folder name a thread's key is kept under as itself, well inside 255 bytes. */
+const THREAD_FOLDER_MOST = 160
+
+/**
  * A Tade Server this machine is linked to (`tade server link`, `tade/1`): this
  * machine's device key for it in `device.json` — told, and the one thing here
  * the server cannot give back, so never deleted unasked — and a read-only copy

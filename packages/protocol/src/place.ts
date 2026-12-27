@@ -421,11 +421,51 @@ export function fitPlaceView(view: PlaceView, most: number): PlaceView {
  * router would follow (spike C). Each takes the query its route takes, and
  * answers with the JSON its route answers — made there by the same code, so
  * an agent of another machine is drawn by the very view this machine's own
- * is. Only `work` today: an agent's own events (`…/work`), a piece of one long
- * text of one (`…/work/at/N`), and what is found in them (`…/work/find`).
+ * is. An agent's own events (`…/work`), a piece of one long text of one
+ * (`…/work/at/N`), and what is found in them (`…/work/find`); and the
+ * documents agents wrote (`documents.ts`): which there are, `task` naming
+ * one project and the query `from=N` (`documents`), and one's
+ * words a piece at a time, `task` its task and the query `name=…&from=N&file=…`
+ * as `/api/documents/piece` takes it (`document piece`); one task's
+ * newest commits, `task` its task and nothing in the query (`commits`);
+ * one file's diff in a task's work as hunks, `task` its task and the query
+ * `path=…`, with `&was=…` for what a renamed file was called (`hunks`); and
+ * the few settings a device draws, `task` `here` and nothing in the query
+ * (`settings`, `settings.ts`).
  */
-export const READS = ['work', 'work text', 'work find'] as const
+export const READS = [
+  'work',
+  'work text',
+  'work find',
+  'documents',
+  'document piece',
+  'commits',
+  'hunks',
+  'settings',
+] as const
 export type ReadName = (typeof READS)[number]
+
+/** The reads of the documents agents wrote, which a welcome's `documents` says a server answers of its own. */
+export const DOCUMENT_READS: readonly ReadName[] = ['documents', 'document piece']
+
+/**
+ * One task's newest commits (`commits.ts`), `task` its task and an empty
+ * query: what a welcome's `commits` says a server answers of its own.
+ */
+export const COMMIT_READS: readonly ReadName[] = ['commits']
+
+/**
+ * One file's diff as hunks (`hunks.ts`), `task` its task and the query
+ * `path=…[&was=…]`: what a welcome's `hunks` says a server answers of its own.
+ */
+export const HUNK_READS: readonly ReadName[] = ['hunks']
+
+/**
+ * The few settings a device draws (`settings.ts`), each with the `was` its `set`
+ * takes, `task` `here` and an empty query: what a welcome's `settings` says a
+ * server answers of its own.
+ */
+export const SETTINGS_READS: readonly ReadName[] = ['settings']
 
 /** The most of a read's query: a route's, which is short. */
 export const READ_QUERY_MOST = 600

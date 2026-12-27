@@ -1,12 +1,33 @@
 import type {
   Glance,
   GlanceAsked,
+  GlanceCheck,
+  GlanceDocument,
+  GlanceElsewhere,
+  GlanceLimit,
+  GlancePlace,
   GlanceQueued,
+  GlanceSpend,
   GlanceTask,
+  GlanceVitals,
   QueueStateNow,
 } from '@tade/protocol/glance'
-import { GLANCE_WORDS } from '@tade/protocol/glance'
-import type { QueueRow, Snapshot, TaskRow } from '@tade/web/protocol'
+import {
+  elsewhereOrder,
+  GLANCE_CHECK_WORDS,
+  GLANCE_CHECKS_MOST,
+  GLANCE_DOCUMENT_WORDS,
+  GLANCE_DOCUMENTS_MOST,
+  GLANCE_ELSEWHERE_MOST,
+  GLANCE_LIMITS_MOST,
+  GLANCE_NAME_MOST,
+  GLANCE_WORDS,
+} from '@tade/protocol/glance'
+import { placesGlanced } from '@tade/web/place-rows'
+import type { PlanRow, QueueRow, Snapshot, TaskRow } from '@tade/web/protocol'
+import type { SpendOut } from '@tade/web/spend-out'
+import type { ActionsView, CheckView } from '../frame.ts'
+import type { GlanceHeld } from '../servers.ts'
 
 // What waits on the person and how each project's queue stands, as a Tade
 // Server's own Tade says it over `tade/1` (`glance`, `@tade/protocol`'s
@@ -30,7 +51,60 @@ function rankOf(task: TaskRow): number {
   return 4
 }
 
-function taskOf(task: TaskRow): GlanceTask {
+/** What a glance reads beside the projection: each task's last look at its checks, never a look. */
+export interface GlanceBeside {
+  /** The ACTIONS tab's last look at a task (`Live.seenActions`); null where nobody looked yet. */
+  checks?: (task: string) => ActionsView | null
+  /** Each linked server's newest glance, by the place id its tile has on the rail. */
+  elsewhere?: () => readonly { place: string; said: GlanceHeld }[]
+}
+
+const CHECK_STATES: ReadonlySet<GlanceCheck['state']> = new Set([
+  'passed',
+  'failed',
+  'timed out',
+  'running',
+  'queued',
+  'skipped',
+  'cancelled',
+  'not run',
+])
+
+/**
+ * A task's checks as the ACTIONS tab draws them, row for row (`CheckView`):
+ * what each is, where it comes from, how it went and when — a run in flight
+ * when it started, a finished one when it ended. Nothing is said of a check's
+ * command or what it printed: those are a project's own words, read there.
+ */
+export function checkRowsOf(view: ActionsView): GlanceCheck[] {
+  const words = (text: string | null) =>
+    text === null || text === '' ? null : cut(text, GLANCE_CHECK_WORDS)
+  const iso = (at: number | null) =>
+    at === null || !Number.isFinite(at) ? null : new Date(at).toISOString()
+  return view.checks.slice(0, GLANCE_CHECKS_MOST).map((check: CheckView) => {
+    const state = CHECK_STATES.has(check.state as GlanceCheck['state'])
+      ? (check.state as GlanceCheck['state'])
+      : 'not run'
+    const running = state === 'running' || state === 'queued'
+    return {
+      id: cut(check.id, 120),
+      kind: check.kind ?? 'ci',
+      title: words(check.title),
+      state,
+      required: check.required,
+      skip: words(check.skip),
+      at: running ? iso(check.startedAt) : iso(check.at),
+      seconds:
+        running || check.seconds === null || !Number.isFinite(check.seconds)
+          ? null
+          : Math.max(0, check.seconds),
+      carried: check.carried,
+    }
+  })
+}
+
+function taskOf(task: TaskRow, beside: GlanceBeside = {}): GlanceTask {
+  const looked = beside.checks?.(task.id) ?? null
   const command = task.approval?.command ?? null
   const text = command === null ? null : cut(command.text, GLANCE_WORDS)
   return {
@@ -58,7 +132,103 @@ function taskOf(task: TaskRow): GlanceTask {
     asked: null,
     movedAt: task.movedAt,
     rev: cut(task.rev, 64),
+    ...(task.vitals === undefined ? {} : { vitals: vitalsOf(task.vitals) }),
+    // The machine answering: what its own tile on the rail is called, and what an act here carries.
+    machine: 'here',
+    ...(looked === null ? {} : { checkRows: checkRowsOf(looked) }),
   }
+}
+
+/**
+ * Each linked server's unfinished tasks, as its own glance last said them
+ * (`ServerHeld.glance`): every field its Tade said, so none is `partial`, with
+ * the place it is on — the id its tile has on this machine's rail. What asks
+ * the person first, bounded, and counted.
+ */
+export function elsewhereOf(beside: GlanceBeside): { rows: GlanceElsewhere[]; more: number } {
+  const rows: GlanceElsewhere[] = []
+  for (const { place, said } of beside.elsewhere?.() ?? []) {
+    for (const one of said.tasks) {
+      rows.push({
+        task: cut(one.task, 300),
+        project: one.project,
+        title: one.title === null ? null : cut(one.title, 300),
+        mark: one.mark,
+        reason: cut(one.reason, 600),
+        wantsYou: one.wantsYou,
+        question: one.question,
+        stalled: one.stalled,
+        parked: one.parked,
+        checks: one.checks,
+        approval:
+          one.approval === null
+            ? null
+            : {
+                id: cut(one.approval.id, 200),
+                tool: cut(one.approval.tool, 120),
+                since: one.approval.since,
+                command:
+                  one.approval.command === null ? null : cut(one.approval.command, GLANCE_WORDS),
+                notShown: one.approval.notShown,
+              },
+        movedAt: one.movedAt,
+        rev: one.rev === '' ? null : cut(one.rev, 64),
+        machine: cut(place, 64),
+      })
+    }
+  }
+  const ordered = elsewhereOrder(rows)
+  const kept = ordered.slice(0, GLANCE_ELSEWHERE_MOST)
+  return { rows: kept, more: ordered.length - kept.length }
+}
+
+/**
+ * What an agent runs on and has used, off its row's own vitals (`TaskRow.vitals`,
+ * which the window says over and under its lane): nothing worked out again here.
+ */
+function vitalsOf(vitals: NonNullable<TaskRow['vitals']>): GlanceVitals {
+  const name = (text: string | null) => (text === null ? null : cut(text, GLANCE_NAME_MOST))
+  const percent = vitals.context.percent
+  return {
+    model: name(vitals.model),
+    thinking: name(vitals.thinking),
+    context: {
+      tokens: vitals.context.tokens,
+      percent:
+        percent === null || !Number.isFinite(percent) ? null : Math.min(100, Math.max(0, percent)),
+    },
+    tokens: vitals.tokens,
+  }
+}
+
+/**
+ * The documents waiting on the person, out of what each project's Desk lists
+ * (`desk.documents`, `waitingDocuments`, cleaned there), newest first, with
+ * how many a project's list did not carry.
+ */
+function documentsOf(snapshot: Snapshot): { documents: GlanceDocument[]; more: number } {
+  const out: GlanceDocument[] = []
+  let more = 0
+  for (const project of snapshot.projects) {
+    const listed = project.desk?.documents
+    if (listed == null) continue
+    more += listed.more
+    for (const one of listed.waiting) {
+      out.push({
+        task: cut(one.task, 300),
+        project: project.name,
+        name: one.name,
+        title: one.title == null ? null : cut(one.title.words, 300),
+        asked: one.asked === null ? null : cut(one.asked.words, GLANCE_DOCUMENT_WORDS),
+        bytes: one.bytes,
+        at: one.at,
+        rev: cut(one.rev, 64),
+      })
+    }
+  }
+  out.sort((a, b) => b.at.localeCompare(a.at) || a.task.localeCompare(b.task))
+  const kept = out.filter((one) => one.name.length <= 300).slice(0, GLANCE_DOCUMENTS_MOST)
+  return { documents: kept, more: more + out.length - kept.length }
 }
 
 /** The queue's state, its lists bounded to what the schema carries. */
@@ -128,14 +298,81 @@ function askedOf(snapshot: Snapshot): GlanceAsked[] {
   return out.sort((a, b) => (a.since ?? '').localeCompare(b.since ?? ''))
 }
 
+/**
+ * The machine rail as a glance says it (`Glance.places`): the tiles the Desk
+ * draws (`Snapshot.places`), each with what waits there — the tile's own
+ * Inbox count — and how many of its agents work, this machine's off its own
+ * rows. Absent where the snapshot carries no rail, which is not "this machine alone".
+ */
+export function placesOf(snapshot: Snapshot): GlancePlace[] | undefined {
+  if (snapshot.places === undefined) return undefined
+  const working = snapshot.tasks.filter((one) => !one.finished && one.mark === 'working').length
+  return placesGlanced(snapshot.places, { working })
+}
+
+/**
+ * How each sign-in's plan stands (`Glance.limits`), off the very rows the
+ * window's foot and the Desk's Usage draw (`Snapshot.plans`): a plan nobody
+ * could read keeps its sentence and no share, never 0%.
+ */
+export function limitsOf(plans: readonly PlanRow[]): GlanceLimit[] {
+  return plans.slice(0, GLANCE_LIMITS_MOST).map((plan) => ({
+    id: cut(plan.id, 80),
+    harness: cut(plan.harness, 80),
+    account: plan.account === null ? null : cut(plan.account.words, 120),
+    pays: plan.pays,
+    windows: plan.windows.slice(0, 8).map((one) => ({
+      label: cut(one.label, 40),
+      used: Math.max(0, one.used),
+      resetsAt: one.resetsAt,
+    })),
+    at: plan.at,
+    cannotTell: plan.cannotTell === null ? null : cut(plan.cannotTell, 300),
+    remembered: plan.remembered,
+    reset: plan.reset
+      .slice(0, 8)
+      .map((one) => ({ label: cut(one.label, 40), resetAt: one.resetAt })),
+    ...(plan.identity === undefined ? {} : { identity: plan.identity }),
+  }))
+}
+
+/**
+ * Today's API money (`Glance.spend`), as the Desk's foot says it (`todaySaid`):
+ * what keys and routers billed, marked as it was come by, a floor where some
+ * of their tokens had no rate, and **none of a plan's turns at list**. Unknown
+ * is null — nothing worked, or what worked could not be priced — never `$0.00`;
+ * a day that ran only on a plan says the nought it recorded. Null where the
+ * machine has folded nothing today.
+ */
+export function spendOf(
+  spend: SpendOut | null | undefined,
+  since: string | null,
+): GlanceSpend | null {
+  if (spend === null || spend === undefined) return null
+  const onPlan = spend.tokensOnPlan ?? 0
+  // Tokens no dollar covers, past the ones a plan paid for: per-token turns with no rate.
+  const unpriced = spend.tokensUnpriced > onPlan
+  const known = spend.hasCost || (spend.tokens > 0 && !unpriced)
+  const kinds = [spend.usdExact > 0, spend.usdEstimated > 0, spend.usdListed > 0].filter(Boolean)
+  return {
+    since,
+    usd: known ? Math.max(0, spend.usd) : null,
+    mark: kinds.length > 1 || spend.usdEstimated > 0 ? '~' : spend.usdListed > 0 ? '≈' : '',
+    floor: known && unpriced,
+    tokens: spend.tokens,
+    tokensOnPlan: Math.min(onPlan, spend.tokens),
+  }
+}
+
 /** The glance a snapshot of the away view's own projection says; why not, where there is none. */
-export function glanceOf(snapshot: Snapshot | null): Glance | string {
+export function glanceOf(snapshot: Snapshot | null, beside: GlanceBeside = {}): Glance | string {
   if (snapshot === null) return NOT_LOOKED_YET
   const tasks = snapshot.tasks
     .filter((one) => !one.finished)
     .map((one, at) => ({ one, at, rank: rankOf(one) }))
     .sort((a, b) => a.rank - b.rank || a.at - b.at)
-    .map(({ one }) => taskOf(one))
+    .map(({ one }) => taskOf(one, beside))
+  const elsewhere = beside.elsewhere === undefined ? null : elsewhereOf(beside)
   const queue = snapshot.queue
     .map(queuedOf)
     .sort(
@@ -170,5 +407,21 @@ export function glanceOf(snapshot: Snapshot | null): Glance | string {
     queueMore: 0,
     asked: askedOf(snapshot),
     askedMore: 0,
+    ...(() => {
+      const { documents, more } = documentsOf(snapshot)
+      return { documents, documentsMore: more }
+    })(),
+    ...(() => {
+      const places = placesOf(snapshot)
+      return places === undefined
+        ? {}
+        : { places, placesMore: Math.max(0, (snapshot.places?.length ?? 0) - places.length) }
+    })(),
+    limits: limitsOf(snapshot.plans),
+    limitsMore: Math.max(0, snapshot.plans.length - GLANCE_LIMITS_MOST),
+    ...(snapshot.spendToday === undefined
+      ? {}
+      : { spend: spendOf(snapshot.spendToday, snapshot.fresh.spendSince) }),
+    ...(elsewhere === null ? {} : { elsewhere: elsewhere.rows, elsewhereMore: elsewhere.more }),
   }
 }

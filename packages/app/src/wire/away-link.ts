@@ -2,17 +2,30 @@ import { appendFile, open, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { type EventFilter, LAPTOP_USER, type TadeEvent } from '@tade/core'
 import type { EventInput } from '@tade/core/event-input'
+import { backlogFrom, followingFrom, travelling } from '@tade/protocol/backlog'
 import {
+  backlogMost,
   type ConversationId,
   type Item,
   MAX_FRAME,
+  type Outcome,
   type StreamOf,
+  TOOL_TYPE,
   TURN_TYPE,
   turnOf,
 } from '@tade/protocol/frames'
 import { fitGlance, type Glance } from '@tade/protocol/glance'
 import { publicKeyOf } from '@tade/protocol/keys'
 import { fitPeek, type PeekAsk, PeekNow } from '@tade/protocol/peek'
+import {
+  COMMIT_READS,
+  DOCUMENT_READS,
+  HUNK_READS,
+  type ReadAsk,
+  type Readed,
+  SETTINGS_READS,
+} from '@tade/protocol/place'
+import type { PushAsk } from '@tade/protocol/push-tokens'
 import {
   type Asker,
   type BackendCapabilities,
@@ -31,6 +44,7 @@ import {
   isRelayed,
   type LinkAt,
   type LinkCarried,
+  type Places,
   pairKeyOf,
   peerOf,
   type Snapshot,
@@ -39,7 +53,7 @@ import {
   type WebServer,
   Window,
 } from '@tade/web'
-import { glanceOf } from './away-glance.ts'
+import { type GlanceBeside, glanceOf } from './away-glance.ts'
 
 // The laptop's Away speaking `tade/1` (`@tade/protocol`), so Tade Mobile has
 // one protocol whichever machine it talks to (decided 26 Dec). **The protocol's
@@ -102,6 +116,13 @@ export const LAPTOP_CAPABILITIES: BackendCapabilities = {
   acts: true,
   terminal: false,
   glances: true,
+  // The rail, the plan limits and today's spend ride on the glance, off the same projection.
+  places: true,
+  limits: true,
+  spend: true,
+  // Which machine each task is on, the linked servers' tasks, and each task's checks as rows.
+  machine: true,
+  checkRows: true,
   turns: true,
   looks: true,
   peeks: true,
@@ -111,19 +132,41 @@ export const LAPTOP_CAPABILITIES: BackendCapabilities = {
   },
 }
 
-/** What this backend offers: the laptop's, less a look or a peek nobody wired. */
+/** What this backend offers: the laptop's, less a look, a peek, pushes or documents nobody wired. */
 function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
   return {
     ...LAPTOP_CAPABILITIES,
     looks: deps.look !== undefined,
     peeks: deps.peek !== undefined,
+    pushes: deps.push !== undefined,
+    // A notice down the socket of a device that posts its own — the Mac app on
+    // this Mac — decided on the window's beat beside its pushes (`web-push.ts`).
+    notices: deps.push !== undefined,
+    documents: deps.read !== undefined,
+    commits: deps.read !== undefined,
+    hunks: deps.read !== undefined,
+    // And the few settings a device draws, each with the `was` its `set` takes (`setting-reads.ts`).
+    settings: deps.read !== undefined,
     why: {
       ...LAPTOP_CAPABILITIES.why,
       ...(deps.look === undefined ? { looks: NOT_LOOKED } : {}),
       ...(deps.peek === undefined ? { peeks: NOT_PEEKED } : {}),
+      ...(deps.read === undefined
+        ? {
+            documents: NOT_DOCUMENTS,
+            commits: NOT_COMMITS,
+            hunks: NOT_HUNKS,
+            settings: NOT_SETTINGS,
+          }
+        : {}),
     },
   }
 }
+
+const NOT_DOCUMENTS = 'this machine shows the documents its agents wrote on its Away page'
+const NOT_COMMITS = 'this machine shows a task’s commits on its Away page'
+const NOT_HUNKS = 'this machine shows a file’s diff on its Away page'
+const NOT_SETTINGS = 'this machine shows its settings on its Away page'
 
 const NOT_LOOKED = 'this machine says where its projects stand on its Away page'
 const NOT_PEEKED = 'this machine says what a checkout holds on its Away page'
@@ -157,15 +200,35 @@ export interface AwayLinkDeps {
   server: () => WebServer | null
   /** This machine's projection as Away holds it, for a glance; null before the window has looked. */
   own: () => Snapshot | null
+  /**
+   * What a glance reads beside the projection (`away-glance.ts`): each task's
+   * last look at its checks, and each linked server's newest glance. Absent,
+   * a glance carries neither check rows nor another machine's tasks.
+   */
+  beside?: GlanceBeside
   /** Where one of this machine's projects stands past its tasks (`standing-said.ts`), or why not. */
   look?: (project: string) => Promise<ProjectStanding | string>
   /** What one of its projects' checkouts and notes hold (`peek-said.ts`), or why not. */
   peek?: (ask: PeekAsk) => Promise<PeekNow | string>
   /**
+   * One read of this machine's own halves (`readsHere`): what its Away's own
+   * route answers a paired phone. Only the documents agents wrote are asked
+   * of it here (`DOCUMENT_READS`); an agent's work is read on its Away page.
+   */
+  read?: (ask: ReadAsk) => Promise<Readed>
+  /**
+   * Where a phone's app is pushed (`web-push.ts`'s `asked`): kept under its
+   * device id among Away's own subscriptions, so a revoke here drops it.
+   */
+  push?: (device: string, ask: PushAsk) => Promise<Outcome | string>
+  /**
    * A device asked for a code: the person at this machine is asked, and the
    * answer comes back through `approve`. Its label is the device's own words.
    */
-  asked: (code: string, ask: { label: string; kind: string; from: string; host: string }) => void
+  asked: (
+    code: string,
+    ask: { label: string; kind: string; from: string; host: string; here: boolean },
+  ) => void
   /** Something worth a line in the journal: linked, revoked, refused. */
   noted?: (what: {
     type: 'linked' | 'revoked' | 'refused'
@@ -211,6 +274,21 @@ export class AwayBackend implements LinkBackend {
       for: LAPTOP_USER,
       surface: 'local',
     })
+  }
+
+  /**
+   * A tool the orchestrator reached for, settled, said on the person's
+   * conversation as a server says it (`Conversations.tool`): its name, the
+   * arguments that say which call, cleaned and cut to a row, and how it went —
+   * never what it answered.
+   */
+  async tool(
+    call: { tool: string; named?: string; input?: unknown; state: string },
+    known: readonly string[],
+    places: Places,
+  ): Promise<TadeEvent | null> {
+    if (this.conversations === null) throw new Error('nothing here writes the journal')
+    return this.conversations.tool(LAPTOP_USER, call, known, places)
   }
 
   epoch(): string {
@@ -260,9 +338,48 @@ export class AwayBackend implements LinkBackend {
     after: number,
     deliver: (item: Item) => void,
     caught: (seq: number) => void,
+    cut: () => void,
+    refused?: (why: string) => void,
   ): Following | string {
     const reading = laptopReading(stream, asker.user)
     if (typeof reading === 'string') return reading
+    const most = backlogMost(stream)
+    // Where the backlog, or its bounded start, could not be read: noted here, and the device told rather than left waiting.
+    const failed = (cause: unknown) => {
+      const why = `the journal could not be read: ${String(cause).slice(0, 160)}`
+      this.noted?.({ type: 'refused', device: asker.device, why })
+      refused?.(why)
+    }
+    if (most === null) return this.following(asker, reading, after, deliver, caught, failed)
+    // A `tasks` or `usage` stream from null is every such line this machine
+    // ever wrote — 384 MB on 26 Dec — so it begins at the newest `most`.
+    const start = backlogFrom(after, most, async (limit) =>
+      (await this.deps.journal.read({ ...reading.where, since: after, limit }))
+        .reverse()
+        .map((event) => {
+          const kept = reading.keep(event)
+          return { seq: event.seq, kept, bytes: kept ? travelling(event) : 0 }
+        }),
+    )
+    return followingFrom(
+      start,
+      (from) => {
+        if (from > after && after > 0) cut()
+        return this.following(asker, reading, from, deliver, caught, failed)
+      },
+      failed,
+    )
+  }
+
+  /** `follow` from a cursor already settled: every line after it, then live. */
+  private following(
+    asker: Asker,
+    reading: { where: EventFilter; keep: (event: TadeEvent) => boolean },
+    after: number,
+    deliver: (item: Item) => void,
+    caught: (seq: number) => void,
+    failed: (cause: unknown) => void,
+  ): Following {
     // A reply's words are read from its file, so each line waits on the one
     // before it: in order, and `caught` only once the backlog was handed over.
     let tail: Promise<unknown> = Promise.resolve()
@@ -288,12 +405,8 @@ export class AwayBackend implements LinkBackend {
           deliver(laptopItem(event, message))
         }),
       caught: (seq) => inOrder(() => caught(seq)),
-      failed: (cause) =>
-        this.noted?.({
-          type: 'refused',
-          device: asker.device,
-          why: `the journal could not be read: ${String(cause).slice(0, 160)}`,
-        }),
+      // The backlog itself: noted, and the device told, as the start's is.
+      failed,
     })
   }
 
@@ -390,8 +503,44 @@ export class AwayBackend implements LinkBackend {
   }
 
   async glance(_asker: Asker): Promise<Glance | string> {
-    const said = glanceOf(this.deps.own())
+    const said = glanceOf(this.deps.own(), this.deps.beside)
     return typeof said === 'string' ? said : fitGlance(said, MAX_FRAME - 1024)
+  }
+
+  /**
+   * A read of this machine's own documents (`documents`, `document piece`),
+   * answered as its Away's `/api/documents` answers a paired phone, or of a
+   * task's newest commits (`commits`), as its Desk lists them, or of one
+   * file's diff as hunks (`hunks`), as its side reads it. Nothing else is
+   * read here: an agent's work is drawn on its Away page.
+   */
+  async read(_asker: Asker, place: string, ask: ReadAsk): Promise<Readed> {
+    const commits = COMMIT_READS.includes(ask.name)
+    const hunks = HUNK_READS.includes(ask.name)
+    const settings = SETTINGS_READS.includes(ask.name)
+    if (place !== 'here' || !(commits || hunks || settings || DOCUMENT_READS.includes(ask.name)))
+      return {
+        body: null,
+        refused:
+          'a laptop answers only a read of its own documents, a task’s commits, a file’s diff or its settings here',
+      }
+    if (this.deps.read === undefined)
+      return {
+        body: null,
+        refused: commits
+          ? NOT_COMMITS
+          : hunks
+            ? NOT_HUNKS
+            : settings
+              ? NOT_SETTINGS
+              : NOT_DOCUMENTS,
+      }
+    return this.deps.read(ask)
+  }
+
+  async push(asker: Asker, ask: PushAsk): Promise<Outcome | string> {
+    if (this.deps.push === undefined) return 'this machine sends no pushes to a phone’s app'
+    return this.deps.push(linkedId(asker.device), ask)
   }
 
   async act(asker: Asker, verb: string, body: unknown): Promise<LinkCarried> {
@@ -519,8 +668,9 @@ export function laptopReading(
       if (stream.kind === 'conversations')
         return { where: { types: ['said', 'said_back'] }, keep: ours }
       // And on the conversation itself, its turns as they begin and end
-      // (`TURN_TYPE`), which carry no message, as a server's stream does.
-      return { where: { types: ['said', 'said_back', TURN_TYPE] }, keep: ours }
+      // (`TURN_TYPE`) and the tools it reached for (`TOOL_TYPE`), which carry
+      // no message, as a server's stream does.
+      return { where: { types: ['said', 'said_back', TURN_TYPE, TOOL_TYPE] }, keep: ours }
     }
   }
 }
@@ -632,6 +782,8 @@ export interface LinkAsking {
   kind: string
   from: string
   host: string
+  /** Whether it asked at this machine's own door (`thisMachine`): the Mac app on this Mac. */
+  here: boolean
   fingerprint: string
   at: number
 }
@@ -685,6 +837,7 @@ export class AwayLink {
             req.socket.remoteAddress ??
             'unknown',
           host: at?.origin.host ?? '',
+          here: at !== undefined && thisMachine(at.origin),
         })
       },
     })

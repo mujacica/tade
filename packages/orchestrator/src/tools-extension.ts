@@ -24,6 +24,7 @@ import {
 } from './tools-queue.ts'
 import { serverTools } from './tools-servers.ts'
 import { intakeTools, templateTools } from './tools-templates.ts'
+import { threadTools } from './tools-threads.ts'
 
 /** Where extensions live. Set by the orchestrator that launched us. */
 function extensionsRoot(): string {
@@ -238,6 +239,9 @@ export function orchestratorTools(
         follows,
         size,
         needs,
+        thread: string(
+          'a topic’s key, like topic:3f2a91c0, when the work was asked for in that thread: the task is made in it and its agent talks there',
+        ),
         kind: {
           type: 'string',
           // Self-contained, so `TASK_KINDS` and `TASK_KIND_MEANS` (`@tade/core`)
@@ -262,6 +266,7 @@ export function orchestratorTools(
         ...(p.size ? { size: String(p.size) } : {}),
         ...(Array.isArray(p.needs) && p.needs.length > 0 ? { needs: p.needs.map(String) } : {}),
         ...(p.kind ? { kind: String(p.kind) } : {}),
+        ...(p.thread ? { thread: String(p.thread) } : {}),
       }),
   )
 
@@ -610,37 +615,78 @@ export function orchestratorTools(
     )
   }
 
-  // Chats: an agent in the lower pane with no task and no project, for a
-  // question about this machine or something that is nobody's repository.
-  // There is no `tade_chat_steer` or `tade_chat_stop`: a chat is an agent, so
-  // it is steered and stopped by the tools that steer and stop agents, by the
-  // task id these two hand back.
+  // Chats are threads now (THREADS-FLOW.md §4.7): a chat was a thread with an
+  // agent in it and no home, and a topic's own agent (`here/<topic>`) is that
+  // agent with one. These three stay for one release as aliases (D4) — each
+  // calls what `tade_thread` and `tade_threads` call and says so in its
+  // answer, so a model that still reaches for one learns the new name — and
+  // then go. A chat from before (`chats/<n>`) has no topic yet, so bringing
+  // one back is still `chat/reopen` until it is drawn as a thread.
+  const threadNow = (instead: string) =>
+    `This is a thread now: ${instead} does this, and this tool goes after this release.`
 
   tool(
     'tade_chat_list',
-    'The chats in the lower pane: agents with no task and no project. `open` are running, each with the id that steers and stops it (tade_steer, tade_run_stop), what it is called on its tab, the harness it runs in and the folder it is standing in. `closed` are chats that were closed whose harness still keeps the conversation, with when each closed and the first thing said in it: tade_chat_reopen brings one back.',
+    'Old name, kept for one release: chats are threads now. Use tade_threads with kind `agents`. Lists the threads with an agent of their own (`here/<id>`), running or stopped, and under `older` the chats from before threads (`chats/<n>`): `open` running, `closed` those whose harness still keeps the conversation.',
     object({}),
-    () => rpc('chat/list', {}),
+    async () => {
+      // The threads are the window's and the old chats the workbench's: one
+      // that cannot answer is said, never drawn as none.
+      const [threads, chats] = await Promise.allSettled([
+        rpc('threads/list', { kind: 'agents' }),
+        rpc('chat/list', {}),
+      ])
+      const why = (got: PromiseRejectedResult) =>
+        got.reason instanceof Error ? got.reason.message : String(got.reason)
+      return {
+        said: threadNow('tade_threads with kind agents'),
+        threads: threads.status === 'fulfilled' ? threads.value : { cannot: why(threads) },
+        older: chats.status === 'fulfilled' ? chats.value : { cannot: why(chats) },
+      }
+    },
   )
 
   tool(
     'tade_chat_reopen',
-    "Bring back a chat that was closed — by accident, or wanted again — in its own tab, carrying on the same conversation: the same number, harness and folder. Use it when somebody asks for a chat they closed back, rather than opening a new one, which would start the conversation over. Name it by its id from tade_chat_list's `closed`, like chats/5. Nothing is said to it. Whatever it had running in the background when it closed — a subagent, a background shell — ended with it: say so, and never say it is still running. Refused, with why, for a harness that cannot come back to a conversation or no longer keeps this one.",
-    object({ chat: string('the closed chat, like chats/5') }, ['chat']),
-    (p) => rpc('chat/reopen', p),
+    "Old name, kept for one release: chats are threads now. Use tade_thread `agent` on the topic, which brings back the agent it had on the same conversation. Takes a topic (topic:k7f2), its agent's id (here/k7f2), or a chat from before threads (chats/5), and brings that one back in its own harness and folder. Whatever it had running in the background ended when it stopped: say so.",
+    object({ chat: string('the thread or chat: topic:k7f2, here/k7f2, or chats/5') }, ['chat']),
+    async (p) => {
+      const chat = String(p.chat ?? '').trim()
+      const thread = chat.startsWith('here/') ? `topic:${chat.slice('here/'.length)}` : chat
+      const back = (
+        thread.startsWith('topic:')
+          ? await rpc('thread/agent', { thread })
+          : await rpc('chat/reopen', { chat })
+      ) as Record<string, unknown>
+      return {
+        ...back,
+        said: `${String(back.said ?? '')} ${threadNow('tade_thread agent')}`.trim(),
+      }
+    },
   )
 
   tool(
     'tade_chat_open',
-    'Open a chat: an agent in the lower pane with no task, no project, no branch and nothing to commit — for asking about this machine, or researching something that is nobody\'s repository. Use it when somebody wants an agent to talk to rather than work done: "give me an agent", "open me a claude", "I just want to ask something". Not for work on a project — that is a task with an agent in it (tade_task_create, tade_run_start) — and not instead of a terminal, which runs commands rather than answering. It starts in their home folder unless you say otherwise, and it costs money like any other agent: say which harness you opened and that stopping it is tade_run_stop with the id it comes back with.',
+    'Old name, kept for one release: chats are threads now. Use tade_thread start with `agent` true. Starts a thread in #tade-here with an agent of its own — no task, no project, no branch, nothing to commit, costing money like any agent — told `prompt` first.',
     object({
       harness: string('which harness runs it: durable, the one there is and the default'),
       prompt: string('what to ask it first, in their words. Leave it out to just open one'),
       cwd: string(
-        'a folder for it to look at, when they named one. Work on a project is a task with an agent in it, never a chat standing in its checkout',
+        'a folder for it to look at, when they named one; never inside a project, which is a task',
       ),
     }),
-    (p) => rpc('chat/open', p),
+    async (p) => {
+      const prompt = typeof p.prompt === 'string' ? p.prompt.trim() : ''
+      const first = prompt.split('\n')[0]?.trim() ?? ''
+      const title =
+        first === '' ? 'New thread' : first.length > 60 ? `${first.slice(0, 59)}…` : first
+      const params: Record<string, unknown> = { act: 'start', title, agent: true }
+      if (prompt !== '') params.prompt = prompt
+      for (const key of ['harness', 'cwd'])
+        if (typeof p[key] === 'string' && p[key] !== '') params[key] = p[key]
+      const started = await rpc('threads/act', params)
+      return `${String(started)}\n${threadNow('tade_thread start with agent true')}`
+    },
   )
 
   // Terminals: shells along the bottom of the window that belong to a project.
@@ -779,7 +825,12 @@ export function orchestratorTools(
   ]
   const intake = opts.intake ?? process.env.TADE_INTAKE === '1'
   for (const group of intake ? [...groups, intakeTools] : groups) tools.push(...group(rpc))
-  tools.push(...machineTools(rpc, runTade), ...noteTools(rpc, runTade), ...serverTools(rpc))
+  tools.push(
+    ...machineTools(rpc, runTade),
+    ...noteTools(rpc, runTade),
+    ...serverTools(rpc),
+    ...threadTools(rpc),
+  )
 
   tool(
     'tade_deny',

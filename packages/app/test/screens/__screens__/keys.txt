@@ -13,18 +13,18 @@
  ▾ CHANGES  3 │ Next waiting agent           ctrl   +   q    the agent waiting on you                   █│,             
   M package.js│ New agent                    ctrl   +   n    start one in the project you are in        █│              
   A src/webhoo│ New terminal                 ctrl   +   t    a terminal in the bottom panel             █│              
-  M src/webhoo│ Open project                 ctrl   +   o    add or go to a repository                  █│              
-              │ Mute                         ctrl   +   m    quiet now, and back                        █│              
- ▾ FILES      │ Extensions                   ctrl   +   shift   +   e    turn them on and off           █│              
-   ▾ src/     │ Settings                     ctrl   +   ,    this panel                                 █│───╮          
-       webhook│ Bottom panel fills window    ctrl   +   shift   +   f    it takes the whole window      █│   │          
-       webhook│ Shortcuts                    F1    the sheet of every shortcut                          █│   │          
-   ▸ test/    │ Plans                        ctrl   +   shift   +   p    every plan, and its graph      █│───╯          
-     package.j│ Reload                       ctrl   +   shift   +   r    restart with your changes      ▕│              
-━   orchestrat│ Allow                        a    allow what an agent asks, while one waits             ▕│   ↑     ↓   ━
-              │ Deny                         d    deny what an agent asks, while one waits              ▕│              
-              │                                                                                         ▕│             ▕
-              │ On the orchestrator line     ↑     ↓      ctrl   +   r    what you said before          ▕│             ▕
+  M src/webhoo│ New thread                   ctrl   +   shift   +   t    a thread in the bottom panel   █│              
+              │ Threads tab                  ctrl   +   j    the thread you opened last, below          █│              
+ ▾ FILES      │ Previous unread thread       alt   +   up    in the Threads tab, the one above with so… █│              
+   ▾ src/     │ Next unread thread           alt   +   down    in the Threads tab, the one below with … █│───╮          
+       webhook│ Open project                 ctrl   +   o    add or go to a repository                  ▕│   │          
+       webhook│ Mute                         ctrl   +   m    quiet now, and back                        ▕│   │          
+   ▸ test/    │ Extensions                   ctrl   +   shift   +   e    turn them on and off           ▕│───╯          
+     package.j│ Settings                     ctrl   +   ,    this panel                                 ▕│              
+━   orchestrat│ Bottom panel fills window    ctrl   +   shift   +   f    it takes the whole window      ▕│   ↑     ↓   ━
+              │ Shortcuts                    F1    the sheet of every shortcut                          ▕│              
+              │ Plans                        ctrl   +   shift   +   p    every plan, and its graph      ▕│             ▕
+              │ Reload                       ctrl   +   shift   +   r    restart with your changes      ▕│             ▕
               │                                                                                          │             ▕
               │ ↑↓ choose · enter changes it · esc closes                                                │             ▕
  ❯ what you sa╰──────────────────────────────────────────────────────────────────────────────────────────╯             ▕

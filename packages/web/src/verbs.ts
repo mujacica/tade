@@ -5,6 +5,7 @@ import {
   BOUNDS,
   DECISIONS,
   type From,
+  NotOffered,
   type Outcome,
   OVERRULES,
   projectOf,
@@ -102,12 +103,31 @@ function authored(bound: number) {
     .refine((text) => text.trim() !== '', { message: 'say something' })
 }
 
-const AnswerBody = z.strictObject({
-  ...Every,
-  /** The approval, by the harness's own id for it. Compared, never parsed. */
-  approval: z.string().min(1).max(200),
-  allow: z.boolean(),
-})
+const AnswerBody = z
+  .strictObject({
+    ...Every,
+    /** The approval, by the harness's own id for it. Compared, never parsed. */
+    approval: z.string().min(1).max(200),
+    allow: z.boolean(),
+    /**
+     * Allow it for the rest of its task, rather than once (`ALWAYS_NOT_KEPT`):
+     * read, so the press is refused in words rather than as malformed, and
+     * only beside a yes.
+     */
+    always: z.literal('task').optional(),
+  })
+  .refine((call) => call.always === undefined || call.allow, { message: 'always is a yes' })
+
+/**
+ * Why an approval is not allowed for the rest of its task. **No machine keeps
+ * a rule for one task**: the window and the Desk offer Allow once and Deny,
+ * and the only standing yes is the machine's own `approvals.auto_allow`, a
+ * tool's name typed into its config there. So `always` is refused here, for
+ * every machine alike, before anything is decided — never read as a yes once
+ * — and `tade/1`'s welcome says `always` false, so a device draws no press.
+ */
+export const ALWAYS_NOT_KEPT =
+  'this machine allows an approval once or denies it: it keeps no rule for one task'
 
 const SteerBody = z.strictObject({
   ...Every,
@@ -503,13 +523,16 @@ export const ANSWER: Verb = {
         was: call.was,
         key: call.key,
         rev: call.rev,
-        payload: `approval=${call.approval}\nallow=${call.allow}`,
-        said: call.allow ? 'allowed' : 'denied',
-        run: (acting, from) =>
-          acting.answer(
+        payload: `approval=${call.approval}\nallow=${call.allow}${call.always ? `\nalways=${call.always}` : ''}`,
+        said: call.always ? 'allowed for its task' : call.allow ? 'allowed' : 'denied',
+        run: (acting, from) => {
+          // Refused whole: a yes for the task is never carried out as a yes once.
+          if (call.always !== undefined) return Promise.reject(new NotOffered(ALWAYS_NOT_KEPT))
+          return acting.answer(
             { task: call.task, was: call.was, approval: call.approval, allow: call.allow },
             from,
-          ),
+          )
+        },
       },
     }
   },

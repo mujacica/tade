@@ -777,6 +777,13 @@ export const ConfigSchema = z
                 next_waiting: z.string().min(1).default('ctrl+q'),
                 new_agent: z.string().min(1).default('ctrl+n'),
                 new_terminal: z.string().min(1).default('ctrl+t'),
+                /** A new thread, in the lower pane's Threads tab. */
+                new_thread: z.string().min(1).default('ctrl+shift+t'),
+                /** The lower pane's Threads tab; pi's newline while something is on the line. */
+                threads_tab: z.string().min(1).default('ctrl+j'),
+                /** In the Threads tab, the thread before and after it with something unread. */
+                previous_unread_thread: z.string().min(1).default('alt+up'),
+                next_unread_thread: z.string().min(1).default('alt+down'),
                 open_project: z.string().min(1).default('ctrl+o'),
                 mute: z.string().min(1).default('ctrl+m'),
                 extensions: z.string().min(1).default('ctrl+shift+e'),

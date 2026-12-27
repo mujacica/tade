@@ -755,6 +755,15 @@ describe('shots', () => {
     expect(shootCommand({ shoot: { shop: 'pnpm shoot' } }, 'shop', repo.root)).toBe('pnpm shoot')
     repo.write({ 'packages/web/scripts/browser-desk.ts': '' })
     expect(shootCommand({}, 'tade', repo.root)).toMatch(/browser-desk\.ts --quick --shots/)
+    expect(shootCommand({}, 'tade', repo.root)).not.toContain('browser-desk-linking')
+    // Where Tade has its server's linking harness, that is shot too, into the same folder,
+    // and a red away harness still leaves the linking screens drawn.
+    repo.write({ 'packages/server/scripts/browser-desk-linking.ts': '' })
+    const both = shootCommand({}, 'tade', repo.root) ?? ''
+    expect(both).toMatch(/browser-desk\.ts --quick --shots "\$DONE_GATE_SHOTS"; /)
+    expect(both).toContain(
+      'TADE_SHOTS="$DONE_GATE_SHOTS" node packages/server/scripts/browser-desk-linking.ts',
+    )
   })
 
   it('runs the project’s own command with the pinned Playwright, and says why where it drew nothing', async () => {

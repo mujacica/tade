@@ -11,8 +11,10 @@ import {
   newFindings,
   nothingStarted,
   PAUSED_BY_CLOSING,
+  runLanding,
   type Schedule,
   type ScheduleDoes,
+  SchedulePosts,
   scheduleIdOf,
   sinceSaid,
   standingSchedules,
@@ -98,10 +100,60 @@ export interface ScheduleRequest {
   done?: DoneRule
   missed?: 'once' | 'skip'
   by?: string
+  /** Where its runs and findings land in the threads (`Schedule.posts`); omitted, where they always did. */
+  posts?: SchedulePosts
+}
+
+/**
+ * Where a schedule posts, as asked, checked: `null` where it says nothing,
+ * which is where its runs always landed. A place is read as somebody names it
+ * (`#releases`, a project) through `placeOf`, so a run never lands in a place
+ * nobody can open.
+ */
+async function postsOf(
+  posts: SchedulePosts | undefined,
+  placeOf: ((named: string) => Promise<string>) | undefined,
+): Promise<{ posts: SchedulePosts } | null> {
+  if (posts === undefined || (posts.place === undefined && posts.thread === undefined)) return null
+  const place =
+    posts.place === undefined ? undefined : placeOf ? await placeOf(posts.place) : posts.place
+  const checked = SchedulePosts.safeParse({ ...posts, ...(place ? { place } : {}) })
+  if (!checked.success)
+    throw new Error(`posts: ${checked.error.issues.map((issue) => issue.message).join('; ')}`)
+  return { posts: checked.data }
+}
+
+/**
+ * Where a run that asks the orchestrator says to answer: the thread it landed
+ * in (`runLanding`), Tade's sentence after the schedule's own words. Nothing
+ * where the schedule says nothing, which is the message it always was.
+ */
+export function postInto(landing: { thread: string } | null): string {
+  return landing === null
+    ? ''
+    : ` It posts in Threads: put your answer in its thread with tade_thread post, thread ${landing.thread}.`
+}
+
+/** Where a schedule's runs land, in words, for what setting one answers with. */
+export function postsSaid(posts: SchedulePosts | undefined): string {
+  if (posts === undefined || (posts.place === undefined && posts.thread === undefined)) return ''
+  const place = posts.place?.startsWith('channel:')
+    ? `#${posts.place.slice('channel:'.length)}`
+    : posts.place?.slice('project:'.length)
+  if (posts.thread === 'new')
+    return ` Each run posts a thread of its own${place ? ` in ${place}` : ''}.`
+  if (posts.thread) return ` Each run posts in ${posts.thread}.`
+  return ` Each run posts in ${place}.`
 }
 
 /** What this subject needs from the rest of the window. */
 export interface SchedulesDeps {
+  /**
+   * A place as somebody named it — `#releases`, `channel:releases`, a project —
+   * as its key, or thrown in words where there is none (`ThreadTalk.place`).
+   * Absent, a place is taken as written and checked only for its shape.
+   */
+  placeOf?(named: string): Promise<string>
   /** Where a schedule on another machine goes (`there.ts`); null where the window links nothing. */
   there?(): ThereDoor | null
   /** Something happened the orchestrator has not heard yet: it goes with the next thing said. */
@@ -572,7 +624,7 @@ export class Schedules implements Subject {
       tellOrKeep(
         this.wire,
         this.deps.orchestrator(),
-        `It is time for "${one.name}", a schedule ${madeByWords(one.by)} made to run ${describeWhen(one.when)}. ${one.does.kind === 'ask' ? one.does.prompt : ''}`,
+        `It is time for "${one.name}", a schedule ${madeByWords(one.by)} made to run ${describeWhen(one.when)}. ${one.does.kind === 'ask' ? one.does.prompt : ''}${postInto(runLanding(one, due.due))}`,
         `"${one.name}" came due`,
       )
     }
@@ -914,6 +966,7 @@ export class Schedules implements Subject {
         said: req.said,
         when,
         does,
+        ...((await postsOf(req.posts, this.deps.placeOf)) ?? {}),
         missed: req.missed ?? 'once',
         by: req.by ?? 'orchestrator',
         // Kept when it is changed: intervals count from when it was made.
@@ -924,7 +977,7 @@ export class Schedules implements Subject {
     const view = scheduleView(kept, this.wire.live?.runsOf(kept.id) ?? NEVER_RAN, now)
     this.wire.draw()
     const next = view.next.map((at) => whenShort(at, now))
-    return `${kept.name} (${kept.id}): ${view.when}, ${view.does}. ${next.length > 0 ? `Next: ${next.join(', ')}.` : 'It has nothing left to run.'}${waits}`
+    return `${kept.name} (${kept.id}): ${view.when}, ${view.does}. ${next.length > 0 ? `Next: ${next.join(', ')}.` : 'It has nothing left to run.'}${postsSaid(kept.posts)}${waits}`
   }
 
   /**

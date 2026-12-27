@@ -1,6 +1,23 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { type ConversationId, type Item, type Outcome, type StreamOf, TURN_TYPE } from './frames.ts'
+import { startOf, travelling } from './backlog.ts'
+import { COMMITS_READ_MOST, type CommitsSaid } from './commits.ts'
+import {
+  DOCUMENT_READ_PIECE,
+  type DocumentPieceSaid,
+  type DocumentSaid,
+  type DocumentsSaid,
+} from './documents.ts'
+import {
+  backlogMost,
+  type ConversationId,
+  type Item,
+  type Outcome,
+  type StreamOf,
+  TOOL_TYPE,
+  TURN_TYPE,
+} from './frames.ts'
 import type { Glance } from './glance.ts'
+import { hunksFrom, noHunks } from './hunks.ts'
 import type { LentTool, LentUse, LentUsed } from './lent.ts'
 import type { MachineSaid } from './machines.ts'
 import type { Called, FeedBatch, FeedTaken, LaneDoing, ToolCall } from './node.ts'
@@ -15,6 +32,7 @@ import type {
   Readed,
   Viewed,
 } from './place.ts'
+import type { PushAsk } from './push-tokens.ts'
 import {
   type Asker,
   type DeviceLine,
@@ -23,6 +41,7 @@ import {
   LinkServer,
   type NodeSession,
 } from './serve.ts'
+import { settingsAsked, settingsSaid } from './settings.ts'
 import type { ProjectStanding } from './standing.ts'
 
 // A `tade/1` backend held in memory, for tests: a journal that is a list, a
@@ -58,6 +77,8 @@ export class ScriptedBackend implements LinkBackend {
     looks: true,
     glances: true,
     peeks: true,
+    pushes: true,
+    notices: true,
     machines: true,
     tools: true,
     hub: true,
@@ -66,8 +87,15 @@ export class ScriptedBackend implements LinkBackend {
     reads: true,
     shares: true,
     picks: true,
+    documents: true,
+    machine: true,
+    checkRows: true,
+    hunks: true,
+    settings: true,
     why: {},
   }
+  /** The documents its own Tade holds, as a test sets them: what `documents` and `document piece` read. */
+  readonly documents = new Map<string, { said: DocumentSaid; words: string }>()
   /** Where each project stands past its tasks, as a test sets it: what `look` answers. */
   readonly standings = new Map<string, ProjectStanding>()
   /** What waits on the person, as a test sets it: what `glance` answers. Null is a Tade not running. */
@@ -89,6 +117,8 @@ export class ScriptedBackend implements LinkBackend {
   readonly used: { device: string; use: LentUse }[] = []
   /** What each project's checkout and notes hold, as a test sets it: what `peek` answers, about whichever agent it asked. */
   readonly peeked = new Map<string, PeekNow>()
+  /** Each phone's push tokens, by device and what they are for: what `push` keeps, and a revoke drops. */
+  readonly pushTokens = new Map<string, Map<string, string>>()
   /** The nodes linked in now, by device: what a test asks of each. */
   readonly nodes = new Map<string, NodeSession>()
   /** The local Tades linked in as places now, by device: what a test relays an act down. */
@@ -151,13 +181,45 @@ export class ScriptedBackend implements LinkBackend {
 
   async tellDevice(line: DeviceLine): Promise<void> {
     this.deviceLines.push(line)
+    // A revoked phone is pushed nothing: its tokens go with it.
+    if (line.kind === 'revoked') this.pushTokens.delete(line.device)
+  }
+
+  /** Where a phone's app is pushed, kept under the device that asked and nobody else. */
+  async push(asker: Asker, ask: PushAsk): Promise<Outcome | string> {
+    const held = this.pushTokens.get(asker.device) ?? new Map<string, string>()
+    this.pushTokens.set(asker.device, held)
+    if (ask.kind === 'forget') {
+      const had = held.size > 0
+      held.clear()
+      return { did: had, rev: '', said: had ? 'will not be pushed' : 'was not being pushed' }
+    }
+    const what =
+      ask.kind === 'register'
+        ? 'alert'
+        : ask.kind === 'start'
+          ? 'start'
+          : `activity:${ask.task ?? ''}`
+    if (ask.kind === 'ended') {
+      const had = held.delete(what)
+      return { did: had, rev: '', said: had ? 'that activity is let go' : 'no such activity' }
+    }
+    const again = held.get(what) === ask.token
+    held.set(what, ask.token)
+    return { did: !again, rev: '', said: again ? 'is pushed as it was' : 'will be pushed' }
   }
 
   /** Something happening on the server: a line on a task, as an agent's work would write. */
-  happen(task = 'demo/two', urgency: Item['urgency'] = 'notable'): Item {
+  happen(task = 'demo/two', urgency: Item['urgency'] = 'notable', words = ''): Item {
     const one = this.tasks.get(task)
     if (one) one.rev++
-    return this.write({ type: 'task_named', task, urgency, detail: { rev: `r${one?.rev ?? 0}` } })
+    const rev = `r${one?.rev ?? 0}`
+    return this.write({
+      type: 'task_named',
+      task,
+      urgency,
+      detail: words === '' ? { rev } : { rev, words },
+    })
   }
 
   /** The history was lost — a restore: a new epoch, and every cursor into the old one is stale. */
@@ -214,9 +276,34 @@ export class ScriptedBackend implements LinkBackend {
     after: number,
     deliver: (item: Item) => void,
     caught: (seq: number) => void,
+    cut: () => void,
   ): Following | string {
     if (stream.kind === 'nodes') return 'the scripted server has no nodes'
-    const follower: Follower = { asker, stream, cursor: after, deliver, live: false }
+    if (
+      stream.kind === 'conversation' &&
+      stream.conversation.startsWith('orchestrator:') &&
+      stream.conversation !== `orchestrator:${asker.user}`
+    )
+      return 'a conversation with somebody else’s orchestrator is theirs alone'
+    // A `tasks` or `usage` stream hands over at most its newest `most` lines before `caught`.
+    const most = backlogMost(stream)
+    const from =
+      most === null
+        ? after
+        : startOf(
+            after,
+            most,
+            this.lines
+              .filter((item) => item.seq > after)
+              .reverse()
+              .map((item) => {
+                const kept = matches(stream, asker, item)
+                return { seq: item.seq, kept, bytes: kept ? travelling(item) : 0 }
+              }),
+            false,
+          )
+    if (from > after && after > 0) cut()
+    const follower: Follower = { asker, stream, cursor: from, deliver, live: false }
     for (const item of this.lines) {
       if (item.seq <= follower.cursor || !matches(stream, asker, item)) continue
       follower.cursor = item.seq
@@ -268,6 +355,24 @@ export class ScriptedBackend implements LinkBackend {
     this.turns.delete(conversation)
     this.turn(asker.user, conversation, false)
     return { seq: said.seq, again: false }
+  }
+
+  /**
+   * A tool a user's orchestrator reached for, settled, as the line its
+   * conversation carries (`TOOL_TYPE`): already cleaned and cut, since a
+   * scripted server holds no orchestrator to clean one from.
+   */
+  toolCalled(
+    user: string,
+    line: { tool: string; brief: string | null; outcome: 'ok' | 'failed' | 'unknown' },
+  ): Item {
+    const conversation = `orchestrator:${user}`
+    return this.write({
+      type: TOOL_TYPE,
+      actor: conversation,
+      for: user,
+      detail: { conversation, ...line },
+    })
   }
 
   /** A turn of a user's orchestrator beginning or ending, as the line its conversation carries. */
@@ -439,6 +544,7 @@ export class ScriptedBackend implements LinkBackend {
 
   /** A read of the asker's own place, relayed down: its answer, or why not. Nothing kept. */
   async read(asker: Asker, place: string, ask: ReadAsk): Promise<Readed> {
+    if (place === 'here') return this.readHere(ask)
     const session = this.places.get(place)
     if (!session || this.placeUsers.get(place) !== asker.user)
       return { body: null, refused: 'there is no such place on your rail' }
@@ -449,6 +555,22 @@ export class ScriptedBackend implements LinkBackend {
       const why = cause instanceof Error ? cause.message : String(cause)
       return { body: null, refused: why.slice(0, 300) || 'not known' }
     }
+  }
+
+  /** Each file's diff in a task's work, as a test sets it, by `<task>\n<path>`: what `hunks` reads. */
+  readonly diffs = new Map<string, string>()
+
+  /**
+   * Its own settings, as a test sets them, by path: what `settings` reads. Any
+   * path may be set here; only `settings.ts`'s list is ever answered.
+   */
+  readonly settings = new Map<string, { value: string; fallback: string; was: string }>()
+
+  /** Its own place's reads: the documents a test set, listed by project and read in pieces at line ends. */
+  private readHere(ask: ReadAsk): Readed {
+    if (ask.name === 'hunks') return readHunksOf(this.diffs, ask)
+    if (ask.name === 'settings') return readSettingsOf(this.settings, ask)
+    return readDocumentsOf(this.documents, ask)
   }
 
   /** What a place said of itself last, kept past its link: what its tile is drawn from. */
@@ -579,7 +701,8 @@ function matches(stream: StreamOf, asker: Asker, item: Item): boolean {
     case 'conversation':
       return (
         item.message?.conversation === stream.conversation ||
-        (item.type === TURN_TYPE && item.detail.conversation === stream.conversation)
+        ((item.type === TURN_TYPE || item.type === TOOL_TYPE) &&
+          item.detail.conversation === stream.conversation)
       )
     case 'conversations':
       return item.message !== undefined
@@ -620,4 +743,172 @@ export class ScriptedServer {
     await this.server?.close()
     this.server = null
   }
+}
+
+/**
+ * A read of documents a test holds, by `<task>\n<name>`: listed by project and
+ * read in pieces ending at a line's end, as a server's own Tade answers one.
+ * What a stand-in for that Tade answers with, in any server's suite.
+ */
+export function readDocumentsOf(
+  documents: ReadonlyMap<string, { said: DocumentSaid; words: string }>,
+  ask: ReadAsk,
+): Readed {
+  const query = new URLSearchParams(ask.query)
+  if (ask.name === 'documents') {
+    const all = [...documents.values()]
+      .map((one) => one.said)
+      .filter((one) => one.task.startsWith(`${ask.task}/`))
+    const page: DocumentsSaid = {
+      documents: all,
+      all: all.length,
+      waiting: all.filter((one) => one.waiting).length,
+      from: 0,
+      next: null,
+      why: null,
+    }
+    return { body: JSON.stringify(page), refused: null }
+  }
+  if (ask.name === 'document piece') {
+    const name = query.get('name') ?? ''
+    if (name.split('/').some((part) => part === '..' || part === ''))
+      return { body: null, refused: 'that read was not one this machine answers' }
+    const one = documents.get(`${ask.task}\n${name}`)
+    const from = Number(query.get('from') ?? '0')
+    if (one === undefined) {
+      const none: DocumentPieceSaid = {
+        document: null,
+        words: '',
+        from,
+        next: null,
+        bytes: 0,
+        file: '',
+        why: 'there is no such document',
+      }
+      return { body: JSON.stringify(none), refused: null }
+    }
+    // A piece of another writing than the one asked for is said, never joined onto the last.
+    if (query.get('file') && query.get('file') !== 'f1') {
+      const moved: DocumentPieceSaid = {
+        document: one.said,
+        words: '',
+        from,
+        next: null,
+        bytes: 0,
+        file: '',
+        why: 'it was written again',
+      }
+      return { body: JSON.stringify(moved), refused: null }
+    }
+    const rest = one.words.slice(from)
+    const end =
+      rest.length <= DOCUMENT_READ_PIECE
+        ? rest.length
+        : rest.lastIndexOf('\n', DOCUMENT_READ_PIECE) + 1
+    const piece: DocumentPieceSaid = {
+      document: one.said,
+      words: rest.slice(0, end),
+      from,
+      next: from + end < one.words.length ? from + end : null,
+      bytes: one.words.length,
+      file: 'f1',
+      why: null,
+    }
+    return { body: JSON.stringify(piece), refused: null }
+  }
+  return { body: null, refused: 'that read was not one this machine answers' }
+}
+
+/**
+ * A `commits` read of one task, as a server's own Tade answers it: `task`'s
+ * twelve commits, `refunds: step 12` the newest, the newest
+ * `COMMITS_READ_MOST` said and `more`; any other task's none; a query refused.
+ * What a stand-in for that Tade answers with, in any server's suite.
+ */
+export function readCommitsOf(ask: ReadAsk, task: string): Readed {
+  if (ask.name !== 'commits' || ask.query !== '')
+    return { body: null, refused: 'that read was not one this machine answers' }
+  const all =
+    ask.task !== task
+      ? []
+      : Array.from({ length: 12 }, (_, at) => {
+          const sha = createHash('sha1')
+            .update(`${task}:${12 - at}`)
+            .digest('hex')
+          return {
+            sha,
+            short: sha.slice(0, 7),
+            subject: `refunds: step ${12 - at}`,
+            at: new Date(Date.UTC(2026, 11, 27, 9, 12 - at)).toISOString(),
+          }
+        })
+  const said: CommitsSaid = {
+    commits: all.slice(0, COMMITS_READ_MOST),
+    more: all.length > COMMITS_READ_MOST,
+    why: null,
+  }
+  return { body: JSON.stringify(said), refused: null }
+}
+
+/** A key's shape, as the machine's own cleaning finds one (`@tade/web`'s `screen.ts`), for a stand-in. */
+const KEY_SHAPE =
+  /\b(?:sk-|gh[pousr]_|github_pat_|glpat-|xox[abprs]-|sntry[su]_|AKIA|ASIA|AIza)[A-Za-z0-9_=+/-]{8,}/
+
+/**
+ * A `hunks` read of one file in a task's work, as a server's own Tade answers
+ * it: the diff a test set (`<task>\n<path>`), as hunks, every line with a key's
+ * shape withheld; a file with none an empty answer; a query it does not take
+ * refused. What a stand-in for that Tade answers with, in any server's suite.
+ */
+export function readHunksOf(diffs: ReadonlyMap<string, string>, ask: ReadAsk): Readed {
+  const query = new URLSearchParams(ask.query)
+  const path = query.get('path') ?? ''
+  const was = query.get('was')
+  if (
+    ask.name !== 'hunks' ||
+    path === '' ||
+    [...query.keys()].some((key) => key !== 'path' && key !== 'was')
+  )
+    return { body: null, refused: 'that read was not one this machine answers' }
+  if (path.split('/').some((part) => part === '' || part === '.' || part === '..'))
+    return {
+      body: JSON.stringify(noHunks(path, was, 'that is not a file’s path inside its tree')),
+      refused: null,
+    }
+  const diff = diffs.get(`${ask.task}\n${path}`) ?? ''
+  const said = hunksFrom(diff, { path, was, cut: false }, (text) =>
+    text
+      .split('\n')
+      .map((line) => (KEY_SHAPE.test(line) ? '…' : line))
+      .join('\n'),
+  )
+  return { body: JSON.stringify(said), refused: null }
+}
+
+/** A unified diff of one file that gained these lines, as git writes one. */
+export function diffAdding(path: string, lines: readonly string[]): string {
+  return [
+    `diff --git a/${path} b/${path}`,
+    'new file mode 100644',
+    '--- /dev/null',
+    `+++ b/${path}`,
+    `@@ -0,0 +1,${lines.length} @@`,
+    ...lines.map((line) => `+${line}`),
+    '',
+  ].join('\n')
+}
+
+/**
+ * A `settings` read, as a server's own Tade answers it: those of `settings.ts`'s
+ * list a test set, each with its `was`, and nothing else it holds; a read that
+ * names anything but the machine, or says anything in its query, refused.
+ */
+export function readSettingsOf(
+  rows: ReadonlyMap<string, { value: string; fallback: string; was: string }>,
+  ask: ReadAsk,
+): Readed {
+  if (ask.name !== 'settings' || !settingsAsked(ask))
+    return { body: null, refused: 'that read was not one this machine answers' }
+  const said = settingsSaid([...rows].map(([path, row]) => ({ path, ...row })))
+  return { body: JSON.stringify(said), refused: null }
 }

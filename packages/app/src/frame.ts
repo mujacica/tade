@@ -8,7 +8,14 @@ import type {
   WorkflowField,
   WorkflowPlace,
 } from '@tade/core'
-import type { Answered, InboxPulse, Waiting } from '@tade/core/pure'
+import type {
+  Answered,
+  InboxPulse,
+  ThreadArea,
+  ThreadFold,
+  Waiting,
+  WaitingInThread,
+} from '@tade/core/pure'
 import type { CursorStyle, LanePointing, LaneScrolling } from '@tade/drivers-core'
 import type { JudgeReplayFact } from '@tade/extensions-core'
 import type { EvalsView } from './evaluations.ts'
@@ -25,6 +32,7 @@ import type { Skin } from './skin.ts'
 import type { ApiKeyRow, SpendView } from './spend.ts'
 import type { TalkShown, TalkTab } from './talk-tab.ts'
 import type { CardRead } from './view/approval.ts'
+import type { ThreadAgentShown } from './view/thread-below.ts'
 
 // What the window is handed, as data.
 //
@@ -215,6 +223,12 @@ export interface CommitView {
 /** One check, as the ACTIONS tab draws it: what it is, what ran, and what it said. */
 export interface CheckView {
   id: string
+  /**
+   * Where it comes from (`checkKind`): the commit hook, the related tests, a
+   * CI step, or the config's one test command. Absent from a view made before
+   * it was said, which a reader takes as a CI step.
+   */
+  kind?: 'hook' | 'related' | 'ci' | 'command'
   /** What it checks, as the project says it. */
   title: string | null
   /** The command line, exactly as it runs. */
@@ -602,7 +616,6 @@ export interface Frame {
       | 'modelTarget'
       | 'currentModel'
       | 'payers'
-      | 'chats'
       | 'waits'
       | 'saidView'
       | 'shares'
@@ -735,6 +748,18 @@ export interface Frame {
   /** What waited and was answered lately, and by whom (`answeredFrom`), newest first. */
   answered?: readonly Answered[]
   /**
+   * The Threads place (`wire/threads.ts`): the area, every thread, and each
+   * Inbox item's thread — or what it is doing while the journal is read.
+   * Asked only while the place or the Inbox is open.
+   */
+  threads?: ThreadsFacts | { loading: string }
+  /**
+   * The lower pane's Threads tab: the thread it shows, and how that thread's
+   * own agent stands (`wire/thread-tab.ts`). Absent where the tab shows no
+   * thread, or the thread can have no agent of its own.
+   */
+  threadTab?: { thread: string; agent: ThreadAgentShown | null }
+  /**
    * Every plan, for the Plans screen (`wire/plans.ts`): asked only while it is
    * open, and null before the first look at the tasks, which is not *no plans*.
    */
@@ -794,4 +819,25 @@ export interface Spend {
   byTask: Readonly<Record<string, TaskSpent>>
   /** How long the agents have run today, all of them added together. */
   runtime?: Runtime
+}
+
+/** What the Threads place draws (`wire/threads.ts`): the area, the fold, and each Inbox item's thread. */
+export interface ThreadsFacts {
+  area: ThreadArea
+  fold: ThreadFold
+  /** Each Inbox item's thread, by the item's key: the `↳` under its row. */
+  links: ReadonlyMap<string, WaitingInThread>
+  /**
+   * What the open thread's agent said, read from its own record (`wire/agent-words.ts`):
+   * `words` null while the first look has not answered, which is not *said nothing*.
+   * Absent where the open thread has no agent, or the window cannot read records.
+   */
+  said?: { thread: string; words: readonly AgentWord[] | null }
+}
+
+/** One thing an agent said, out of its own record: its number there, when (ms), its words cleaned. */
+export interface AgentWord {
+  n: number
+  at: number
+  says: string
 }

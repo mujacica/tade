@@ -99,6 +99,23 @@ function withRelated(read: ChecksRead, related: RelatedReading): ChecksRead {
   return { ...read, checks: [...read.checks, { ...check, id, ...needs }], problems }
 }
 
+/** Where a check comes from: the commit hook, the related tests, CI, or the one config line. */
+export type CheckKind = 'hook' | 'related' | 'ci' | 'command'
+
+/**
+ * Where a check comes from, out of what the reading wrote on it — never its
+ * name, which a CI step may share with the hook (`joined` gives that one a
+ * name of its own): the related run says so, the hook is read from a hook
+ * file under `HOOK_ID`, the config's one line names `test_command`, and
+ * everything else was read out of the project's CI.
+ */
+export function checkKind(check: Pick<Check, 'id' | 'related' | 'from'>): CheckKind {
+  if (check.related === true) return 'related'
+  if (check.from === 'test_command') return 'command'
+  if (check.id === HOOK_ID && check.from !== undefined && !check.from.includes(' › ')) return 'hook'
+  return 'ci'
+}
+
 /** The one line in Tade's own config, for a project whose CI and hook say nothing. */
 function fromCommand(test: string): ChecksRead {
   return {

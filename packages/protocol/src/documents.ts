@@ -1,0 +1,104 @@
+import { z } from 'zod'
+
+// The documents agents wrote, as `tade/1` reads them (`place.ts`'s `documents`
+// and `document piece` reads, and `Glance.documents`): what waits on the
+// person and what was decided, and one document's text a piece at a time —
+// made by the machine that holds them, out of the very fold its own Away's
+// `/api/documents` answers with (`documentsIn`, `waitingDocuments`), and
+// cleaned there: keys out, paths shortened, before anything leaves it.
+//
+// **Asked by task and name, never by path**, as Away's own route is: a name is
+// compared with the ones the journal says were written, and only that file is
+// read. A text is read in pieces that fit one frame; `next` and `from` count
+// bytes of the file, and `file` says which writing of it a piece is of, so a
+// piece of another writing is said (`moved`) rather than joined onto the last.
+
+/** An ISO date. */
+const When = z.string().max(40)
+
+/** A revision a verb echoes as `was`: opaque, and only ever compared. */
+const Rev = z.string().min(1).max(64)
+
+/** The most of what an agent asked about one, or said it was, one answer carries. */
+export const DOCUMENT_WORDS = 2_000
+
+/** The most documents one `documents` read answers: the rest are asked for `from` its `next`. */
+export const DOCUMENTS_READ_PAGE = 40
+
+/**
+ * How much of a document's file one `document piece` read takes, in bytes:
+ * inside a frame even where every byte is escaped twice over, as the read's
+ * JSON rides in a frame as a string. A piece of text that would not fit is
+ * asked again smaller, never cut in the middle of a line.
+ */
+export const DOCUMENT_READ_PIECE = 12 * 1024
+
+/** How a document's file stands: there, never written, deleted by somebody, or gone with its task. */
+export const DOCUMENT_STATES = ['written', 'missing', 'deleted', 'gone'] as const
+
+/** One document, as the machine that holds it says it. */
+export const DocumentSaid = z.strictObject({
+  /** `<project>/<task>`: the task that wrote it. */
+  task: z.string().min(3).max(300),
+  /** What it is called inside its task's documents folder: what a piece and `decide` name. Never a path. */
+  name: z.string().min(1).max(300),
+  /** Its `# title`, where it opens with one and the file could be read; else null. */
+  title: z.string().max(300).nullable(),
+  /** When it was handed over, or its task finished. */
+  at: When,
+  state: z.enum(DOCUMENT_STATES),
+  /** Its size when it was handed over, in bytes; null where nothing could look. */
+  bytes: z.int().nonnegative().nullable(),
+  /** It waits on the person, by the Inbox's own rule (`waitingDocuments`). */
+  waiting: z.boolean(),
+  /** What was decided about it, by whom (`you`, `Tade`, an agent) and when; null while nobody has. */
+  decided: z.strictObject({ by: z.string().max(120), approved: z.boolean(), at: When }).nullable(),
+  /** What its agent asked the person to decide, cleaned there; null where it asked nothing. */
+  asked: z.string().max(DOCUMENT_WORDS).nullable(),
+  /** What its agent said when its task finished, cleaned there; null where it said nothing. */
+  summary: z.string().max(DOCUMENT_WORDS).nullable(),
+  /** What `decide` echoes as `was`: which writing was read, and what was decided of it. */
+  rev: Rev,
+})
+export type DocumentSaid = z.infer<typeof DocumentSaid>
+
+/**
+ * A `documents` read's answer: one page of one project's, those waiting on
+ * the person first and the newest first in each half, with how many there are
+ * and how many wait. One project, never every one, so a server answers only
+ * for a project the person may read; a glance lists what waits everywhere. `why` says why there are none — not read yet, not read here — and
+ * is null where the list is the answer, empty or not.
+ */
+export const DocumentsSaid = z.strictObject({
+  documents: z.array(DocumentSaid).max(DOCUMENTS_READ_PAGE),
+  /** How many there are in what was asked, and how many of them wait on the person. */
+  all: z.int().nonnegative(),
+  waiting: z.int().nonnegative(),
+  /** Where this page starts, as it was asked. */
+  from: z.int().nonnegative(),
+  /** Where the next page starts; null at the end. */
+  next: z.int().nonnegative().nullable(),
+  why: z.string().max(300).nullable(),
+})
+export type DocumentsSaid = z.infer<typeof DocumentsSaid>
+
+/**
+ * A `document piece` read's answer: the document as it stands, and one piece
+ * of its words from `from`, ending at a blank line where one is near the end,
+ * else at a line's end. `next` is where the next piece starts (null at its
+ * end); `file` is sent again with it. `why` says why there are no words —
+ * `none`, `moved`, `gone`, `not text` and the rest of Away's own words — with
+ * `document` still saying how it stands where it is one.
+ */
+export const DocumentPieceSaid = z.strictObject({
+  document: DocumentSaid.nullable(),
+  words: z.string(),
+  from: z.int().nonnegative(),
+  next: z.int().nonnegative().nullable(),
+  /** The file's size now, in bytes. */
+  bytes: z.int().nonnegative(),
+  /** Which writing of the file the piece is of: what the next piece is asked with. */
+  file: z.string().max(64),
+  why: z.string().max(300).nullable(),
+})
+export type DocumentPieceSaid = z.infer<typeof DocumentPieceSaid>

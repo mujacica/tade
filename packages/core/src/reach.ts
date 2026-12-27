@@ -458,6 +458,22 @@ export const WATCH_REACH: Reaches = {
 }
 
 /**
+ * How far the orchestrator reaches into the channels (THREADS.md §3.3).
+ *
+ * Not a config key, and decided here for `WATCH_REACH`'s reason. A channel is
+ * a place the person keeps — `#releases`, `#incidents` — and what it is called
+ * is how they find it, so making or renaming one is `asked`: a line of theirs
+ * must ask for it (`theirLine`, checked in the window, `wire/thread-talk.ts`).
+ * A thread is not: starting a topic, posting, linking, moving one and filing a
+ * task into one are the orchestrator's own, said in the main conversation, and
+ * none of them widens what an agent may do or where anything is sent.
+ */
+export const CHANNEL_REACH: Reaches = {
+  reach: 'asked',
+  because: 'a channel is a place the person keeps, so it is made or renamed when they ask for it',
+}
+
+/**
  * How far the orchestrator reaches into the order the project tabs are in.
  *
  * The second thing decided here that is not a config key — the order is one

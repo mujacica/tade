@@ -29,6 +29,7 @@ import {
   workbenchExtensions,
   writtenTools,
 } from '@tade/orchestrator'
+import { PUSHED_KINDS } from '@tade/protocol/client'
 import type { ConversationId } from '@tade/protocol/frames'
 import type { LaneDoing } from '@tade/protocol/node'
 import type { Server } from '@tade/server'
@@ -55,6 +56,7 @@ import { heldIntake } from './server-intake.ts'
 import { serverKnowledge } from './server-knowledge.ts'
 import { reviewOfTask } from './server-reviews.ts'
 import { saidOnServer } from './server-said.ts'
+import { toolsSaidOn } from './server-tools-said.ts'
 
 // Your Tade, on a server (design §4): today's whole Tade with no screen — the
 // heart (`@tade/app/heart`) over a workbench, the orchestrator and its tools —
@@ -570,7 +572,13 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     // not do, said back into the conversation the person spoke in — each as
     // whose it is, as local Tade's line draws them: the orchestrator's reply is
     // its own, a notice or a problem is the server's.
+    // The tools it reached for, said on the conversation as each settles, each once
+    // (`server-tools-said.ts`).
+    const toolLines = toolsSaidOn(server, user, home, trouble)
+    const toolsSaid = () => toolLines.say(heldHeart?.state.transcript.entries ?? [])
+    let heldHeart: Heart | null = null
     const said = (line: Said) => {
+      toolsSaid()
       if (line.kind === 'tool' || line.kind === 'you') return
       if (line.kind === 'said' && line.by !== 'orchestrator') return
       const author = line.kind === 'said' ? `orchestrator:${user}` : 'system'
@@ -712,6 +720,9 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
       said,
     )
     closings.unshift({ name: 'the heart', close: () => heart.stop() })
+    heldHeart = heart
+    // What was there as it started was the record's: never said again.
+    toolLines.already(heart.state.transcript.entries)
     heartTell = (text) => heart.orchestrator.tell(text)
     // Words that come while the orchestrator is still starting wait for it, in
     // order, rather than being answered "still starting": on a server nobody is
@@ -799,6 +810,8 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     // And where each project stands past its tasks — its queued work, schedules
     // and checks, each with the `was` those verbs compare — asked by `look`.
     // Its agents' work, older history and all, for a machine linked to the server (`work`).
+    // Every agent this Tade starts is in a box on the server's nodes: a file's diff is read there.
+    heart.away.workInBoxes((task) => client.inBox(task))
     const reads = heart.away.readsHere()
     const unread = server.holdReads(user, (ask) => reads(ask))
     // **Its Away, at the server's own address** (Away replaces the desk at `/`,
@@ -821,7 +834,35 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     )
     // And what waits on the person and how each queue stands — the Desk's
     // "For you" and a project's queue — off the away view's own projection.
-    const unglanced = server.glances.hold(user, async () => glanceOf(heart.away.own()))
+    // With each task's checks as the ACTIONS tab last read them; its rail is the hub's (`glances.ts`).
+    const beside = heart.away.glanceBeside()
+    const unglanced = server.glances.hold(user, async () =>
+      glanceOf(heart.away.own(), { checks: beside.checks }),
+    )
+    // And where their phones are pushed (`push` over tade/1): kept among this
+    // Tade's own subscriptions, and pushed only to a phone — or a desktop app,
+    // the Mac's (THREADS.md §7.10) — linked here and not revoked, asked of the
+    // server's list at every beat.
+    const unpushed = server.pushes.hold(
+      user,
+      heart.away.pushesThere(() =>
+        (server.linked?.devicesOf(user) ?? [])
+          .filter((one) => PUSHED_KINDS.has(one.kind) && one.revoked !== true)
+          .map((one) => ({ id: one.id, label: one.label })),
+      ),
+    )
+    // And a notice for each of their devices with a socket open here that posts
+    // its own (`notices`): this person's alone, down the server's own sockets.
+    const unposted = heart.away.postsThere({
+      devices: () => {
+        const mine = new Set((server.linked?.devicesOf(user) ?? []).map((one) => one.id))
+        return (server.linked?.noticed() ?? []).filter((device) => mine.has(device))
+      },
+      post: (device, notice) =>
+        (server.linked?.devicesOf(user) ?? []).some((one) => one.id === device)
+          ? (server.linked?.notify(device, notice) ?? 0)
+          : 0,
+    })
     // And what a project's checkout and notes hold for the agent in front of a
     // window there — CHANGES, FILES, GIT and NOTES — by this Tade's own side's
     // rule (`hereOf`), an agent's checkout read in its box (`peek-said.ts`).
@@ -1075,6 +1116,8 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         unheld()
         unlooked()
         unglanced()
+        unpushed()
+        unposted()
         unpeeked()
         unread()
         unaway()

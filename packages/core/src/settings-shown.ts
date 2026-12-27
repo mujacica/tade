@@ -81,6 +81,30 @@ export const KEY_BINDINGS: readonly {
     fallback: 'ctrl+t',
   },
   {
+    key: 'new_thread',
+    title: 'New thread',
+    means: 'a thread in the bottom panel',
+    fallback: 'ctrl+shift+t',
+  },
+  {
+    key: 'threads_tab',
+    title: 'Threads tab',
+    means: 'the thread you opened last, below',
+    fallback: 'ctrl+j',
+  },
+  {
+    key: 'previous_unread_thread',
+    title: 'Previous unread thread',
+    means: 'in the Threads tab, the one above with something unread',
+    fallback: 'alt+up',
+  },
+  {
+    key: 'next_unread_thread',
+    title: 'Next unread thread',
+    means: 'in the Threads tab, the one below with something unread',
+    fallback: 'alt+down',
+  },
+  {
     key: 'open_project',
     title: 'Open project',
     means: 'add or go to a repository',

@@ -80,6 +80,7 @@ import {
 import { Hub } from './hub.ts'
 import { Lending, type NodeAsk } from './lending.ts'
 import { LentTools } from './lent-tools.ts'
+import { Pushes } from './pushes.ts'
 import './link-github.ts'
 import './link-slack.ts'
 import { type Lanes, ServerBackend } from './link.ts'
@@ -519,7 +520,11 @@ export class Server {
   readonly glances = new Glances({
     // A project restricted to others is not named, counted or queued for this user (`grants.ts`).
     mayRead: (user, project) => mayRead(this.people, this.identityNow.mode, user, project),
+    // The rail is this server's and the person's own laptops, as the desk draws it (R2).
+    places: (user) => this.placesFor(user),
   })
+  /** Where each user's phones are pushed, as their Tade here keeps it (`pushes.ts`). */
+  readonly pushes = new Pushes()
   /** The MCP servers each user's Tade here lends their linked machines, while `mcp.server_held` is on. */
   readonly lent = new LentTools()
   /** Where its own work is timed; nowhere unless `tade server run` said. */
@@ -1587,6 +1592,8 @@ export class Server {
       clock,
       refuses: (user, task) => actRefusal(this.people, this.identityNow.mode, user, task),
       owner: (user) => this.people.users.some((one) => one.id === user && one.role === 'owner'),
+      // A document of a project restricted to others is not read for this user (`grants.ts`).
+      sees: (user, project) => mayRead(this.people, this.identityNow.mode, user, project),
       places: (user) => this.placesFor(user),
       // The server's own door for a tool server's browser sign-in, the one the
       // desk's Setup row presses (`mcp-oauth.ts`): begun for the asking user,
@@ -1617,12 +1624,15 @@ export class Server {
         })
         return { close: () => follower.close() }
       },
+      newest: ({ after, where, limit }) =>
+        this.journal.range({ where, order: 'desc', after, limit }),
       conversations: this.conversations,
       // A task's lines and its conversations only to whoever may see its project now.
       sees: (user, project) => mayRead(this.people, this.identityNow.mode, user, project),
       turns: this.turns,
       looks: this.looks,
       glances: this.glances,
+      pushes: this.pushes,
       acts,
       ...(opts.lanes ? { lanes: opts.lanes } : {}),
       nodes: this.nodes,

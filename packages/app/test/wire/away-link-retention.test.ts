@@ -82,6 +82,7 @@ async function backlog(backend: AwayBackend): Promise<Item[]> {
         if (typeof following !== 'string') following.close()
         resolve(items)
       },
+      () => {},
     )
     if (typeof following === 'string') {
       clearTimeout(timer)

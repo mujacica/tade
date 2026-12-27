@@ -701,4 +701,38 @@ process.stdin.on('data', (bytes) => {
     })
     expect(said).toEqual(['last-answer'])
   })
+
+  it('takes the Threads place’s keys: n asks for a new thread, and T opens the line to Tade', async () => {
+    await start()
+    await until('the first frame', () => terminal.written.includes('refunds'))
+    // Into the place by its command, as anybody without a mouse gets there.
+    terminal.press('\x00')
+    for (const char of '/threads') terminal.press(char)
+    terminal.press('\r')
+    await until('the Threads place', () =>
+      screenOf(terminal.written).some((row) => row.includes('THREADS')),
+    )
+    // Off the line, now empty, so the window has the keys.
+    terminal.press('\x1b')
+    await until(
+      'the line left',
+      () => !screenOf(terminal.written).some((row) => row.includes('enter sends')),
+    )
+    // n is the place's, never the first letter of a line to Tade.
+    terminal.press('n')
+    await until('the New thread prompt', () =>
+      screenOf(terminal.written).some((row) => row.includes('New thread') && row.includes('─')),
+    )
+    expect(screenOf(terminal.written).some((row) => row.includes('enter sends'))).toBe(false)
+    terminal.press('\x1b')
+    await until(
+      'the prompt put away',
+      () => !screenOf(terminal.written).some((row) => row.includes('TITLE')),
+    )
+    // T, as a kitty terminal spells it too: the line, open and empty.
+    terminal.press('\x1b[116;2u')
+    await until('the line open', () =>
+      screenOf(terminal.written).some((row) => row.includes('enter sends')),
+    )
+  })
 })

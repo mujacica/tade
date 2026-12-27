@@ -24,6 +24,8 @@ export type MenuSubject =
   | { kind: 'terminal'; id: string }
   /** The `+` at the end of the lower pane's tabs: what to open there. */
   | { kind: 'bottom-new' }
+  /** The lower pane's Threads tab, on the thread it shows. */
+  | { kind: 'thread-tab'; thread: string }
   /** Pictures dropped or pasted on the window, waiting to be given to someone. */
   | { kind: 'images'; paths: string[] }
   /** Which account an agent runs as: `current` empty for its harness's own sign-in. */
@@ -131,54 +133,74 @@ export interface MenuItem {
 }
 
 /**
- * What the `+` at the end of the lower pane's tabs offers: a shell, or an
- * agent to talk to in one of the harnesses this machine has.
+ * What the `+` at the end of the lower pane's tabs offers: a thread, a thread
+ * with an agent of its own in it, or a shell (THREADS-FLOW.md §6).
  *
- * A menu rather than a second button, because the two are the same act — open
- * something in the lower pane — and because the harnesses are a list that
- * grows. A harness that cannot run here keeps its row with the reason
- * (`off`), the way the harness picker does: a choice that silently is not
- * there teaches nobody why.
+ * A menu rather than a button each, because they are the same act — open
+ * something in the lower pane. What a chat was is the second row: a thread
+ * with an agent in it and no project, given a home and a title. Which harness
+ * the agent runs on is Tade's business, as it was a chat's; there is one.
+ * The keys are said beside the two that have one, read from the bindings.
  */
 export function bottomNewItems(
-  harnesses: readonly { id: string; title: string; about: string; ready: boolean }[],
+  keys: { thread?: string; terminal?: string } = {
+    thread: 'ctrl+shift+t',
+    terminal: 'ctrl+t',
+  },
 ): MenuItem[] {
   return [
-    { id: 'terminal', label: 'Terminal', note: 'ctrl+t' },
-    // One row per harness, each called a chat: which harness it is on is
-    // Tade's business, and there is one.
-    ...harnesses.map((harness, at) => ({
-      id: `chat:${harness.id}`,
-      label: harnesses.length === 1 ? 'Chat' : `Chat (${harness.id})`,
-      ...(at === 0 ? { divider: true } : {}),
-      ...(harness.ready ? {} : { off: harness.about }),
-    })),
-    // A chat closed by accident is a conversation its harness still keeps:
-    // brought back from a list, because which one is the whole question.
-    { id: 'reopen-chat', label: 'Bring a chat back…', divider: true },
+    { id: 'thread', label: 'New thread', ...(keys.thread ? { note: keys.thread } : {}) },
+    { id: 'thread-agent', label: 'New thread with an agent' },
+    {
+      id: 'terminal',
+      label: 'Terminal',
+      divider: true,
+      ...(keys.terminal ? { note: keys.terminal } : {}),
+    },
   ]
 }
 
 /**
- * What can be done with a chat, from its tab.
+ * What can be done with the thread in the Threads tab, from its tab.
  *
- * Shorter than a terminal's by what a chat is not. Nothing runs a command in
- * it — you type at it, and the orchestrator steers it. Nothing clears it: the
- * screen is a conversation. Nothing renames it either, because its name is
- * its harness and its id, and the id is what the orchestrator steers it by.
- *
- * Closing says what closing does. The agent ends; the conversation it was
- * having is its harness's and stays exactly where it is, which is the one
- * thing somebody hesitating over this item wants to know.
+ * Stopping its agent says what stopping does: the thread stays, and so does
+ * the conversation its harness keeps, so typing in it brings the agent back.
+ * Closing the tab is not on it: the tab is a view, and the orchestrator's tab
+ * beside it is where you go instead. `agent` is how a topic's own agent
+ * stands — running, stopped, or never started — and null for a thread that
+ * cannot have one (a task's agent is its task's, steered from its own pane).
+ * A terminal opens beside the thread as one opens beside a terminal, and while
+ * one is there (`split`) the same place closes it again.
  */
-export function chatMenuItems(split = false): MenuItem[] {
+export function threadTabMenuItems(
+  agent: 'running' | 'stopped' | 'none' | null,
+  pinned = false,
+  muted = false,
+  split = false,
+): MenuItem[] {
   return [
-    { id: 'find', label: 'Find…' },
+    { id: 'open', label: 'Open in Threads', note: '⏎' },
+    { id: 'pin', label: pinned ? 'Unpin' : 'Pin', divider: true },
+    { id: 'mute', label: muted ? 'Unmute' : 'Mute' },
+    { id: 'move', label: 'Move…' },
+    ...(agent === 'running'
+      ? [
+          {
+            id: 'stop-agent',
+            label: 'Stop agent',
+            note: 'the thread and its conversation stay',
+            divider: true,
+          },
+        ]
+      : agent === 'stopped'
+        ? [{ id: 'start-agent', label: 'Start agent', note: 'on its conversation', divider: true }]
+        : agent === 'none'
+          ? [{ id: 'start-agent', label: 'Start an agent here', divider: true }]
+          : []),
     split
       ? { id: 'unsplit', label: 'Unsplit', divider: true }
-      : { id: 'split-beside', label: 'Split: a new terminal beside', divider: true },
-    ...(split ? [] : [{ id: 'split-below', label: 'Split: a new terminal below' }]),
-    { id: 'close', label: 'Close', note: 'the conversation stays', danger: true, divider: true },
+      : { id: 'split-beside', label: 'Split: a terminal beside', divider: true },
+    { id: 'archive', label: 'Archive', danger: true, divider: true },
   ]
 }
 

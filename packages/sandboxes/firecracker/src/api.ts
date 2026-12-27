@@ -46,6 +46,9 @@ function send(
   return new Promise((resolve, reject) => {
     const req = request(
       {
+        // A socket belongs to one Firecracker process: never carry a keep-alive
+        // connection across the exit and restart that replace that process.
+        agent: false,
         socketPath: socket,
         method,
         path,

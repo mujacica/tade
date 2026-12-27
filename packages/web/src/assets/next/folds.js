@@ -9,7 +9,7 @@
 
 import { shortClockOf, signInLabel } from '../figures.js'
 import { queueSaid } from '../glyphs.js'
-import { intakeWaiting, projectsOf, queueIn, rowsOf } from '../store.js'
+import { byText, intakeWaiting, projectsOf, queueIn, rowsOf } from '../store.js'
 import { docIdOf, inFilter } from './place.js'
 import { agentDoing, docWants } from './words.js'
 
@@ -192,7 +192,7 @@ export function sorted(a, b) {
   if (rank !== 0) return rank
   if (a.group === 'queue') return queueOrder(a) - queueOrder(b) || byText(a.key, b.key)
   const oldest = OLDEST_FIRST.has(a.group)
-  const none = oldest ? Number.POSITIVE_INFINITY : Number.NEGATIVE_INFINITY
+  const none = oldest ? Infinity : -Infinity
   const by = (a.at ?? none) - (b.at ?? none)
   return (oldest ? by : -by) || byText(a.key, b.key)
 }
@@ -203,8 +203,6 @@ const queueOrder = (row) => {
   const order = row.queued?.order ?? 9_999
   return (at === -1 ? KIND_ORDER.length : at) * 100_000 + order
 }
-
-const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
 
 /**
  * The For you list: the rows inside the filter, in sections.
@@ -229,7 +227,8 @@ export function sectionsOf(rows, place) {
     .map((one) => one.name)
   return names.map((name) => ({
     key: `p:${name}`,
-    word: name,
+    // Of no project: Tade's, as the window names it (`waitingName`).
+    word: name || 'Tade',
     open: true,
     project: true,
     rows: held.filter((row) => row.project === name && OPEN.has(row.group)),

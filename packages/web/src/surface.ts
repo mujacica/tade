@@ -206,6 +206,8 @@ export interface Network {
 /** The `surfaces.web` block, as the one reader of it sees it. */
 export interface WebConfig {
   enabled: boolean
+  /** The Mac app's loopback alone, with `enabled` off (`THIS_MAC_IS_LOOPBACK`). Absent is off. */
+  this_mac?: boolean
   bind: Bind
   port: number
   trusted_hosts: readonly string[]
@@ -257,6 +259,20 @@ export function surfaceOf(
   localName: string | null = null,
   tailnetName: string | null = null,
 ): Surface {
+  // **The Mac app's door alone** (`surfaces.web.this_mac`, THREADS.md §6.3):
+  // with the away view off, this machine's loopback listener on the port the
+  // app looks for, and nothing that reaches past this machine — no `lan`, no
+  // home network, no tailnet, no public name, no trusted hosts, whatever the
+  // keys beside it say. Only narrows: every name is dropped before the rest
+  // of this reads it. The capabilities stay the config's, because a device
+  // let in here is the person's own, as one let in at the terminal is.
+  if (!web.enabled && web.this_mac === true) {
+    return surfaceOf(
+      { ...web, enabled: true, bind: 'loopback', network: false, public: '', trusted_hosts: [] },
+      null,
+      null,
+    )
+  }
   const named = web.public === '' ? [] : [web.public.toLowerCase()]
   // Only in front of this machine's own listener: a `lan` bind is somebody
   // asking for every interface, and is left as it is asked.

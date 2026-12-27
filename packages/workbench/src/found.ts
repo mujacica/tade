@@ -1,4 +1,11 @@
-import type { Schedule, ScheduleDoes, TaskSize } from '@tade/core'
+import {
+  findingLanding,
+  type Landing,
+  runLanding,
+  type Schedule,
+  type ScheduleDoes,
+  type TaskSize,
+} from '@tade/core'
 import { branchSlug, type TaskWorktree } from './tasks.ts'
 import type { Workbench } from './workbench.ts'
 
@@ -104,6 +111,27 @@ export async function makeFoundWork(
 }
 
 /**
+ * Where a schedule said its run lands (`runLanding`), as the run's line
+ * carries it: written on the line, so changing `posts` later never moves a run
+ * that already ran. Nothing where it says nothing, which is the line it
+ * always was.
+ */
+export function runLanded(
+  schedule: Pick<Schedule, 'id' | 'project' | 'posts'>,
+  due: number,
+): Partial<Landing> {
+  return runLanding(schedule, due) ?? {}
+}
+
+/** Where a schedule said what its watch finds lands (`findingLanding`), as the finding's line carries it. */
+export function foundLanded(
+  schedule: Pick<Schedule, 'id' | 'project' | 'posts'>,
+  key: string,
+): Partial<Landing> {
+  return findingLanding(schedule, key) ?? {}
+}
+
+/**
  * A schedule that starts an agent came due: its task made as queued work,
  * which the queue starts as soon as there is room — or, `proposed`, made
  * parked for the orchestrator to decide (`proposals.ts`). Named for the
@@ -162,6 +190,7 @@ export async function fireAgentSchedule(
         missed: due.missed,
         ran: true,
         ...(proposed ? { proposed: true, title: schedule.name } : {}),
+        ...runLanded(schedule, due.due),
       },
     })
     return { task: task.id }

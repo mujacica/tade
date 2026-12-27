@@ -25,15 +25,16 @@ import {
 } from '@tade/core'
 import { commandIn, type WorkerImage } from '@tade/harnesses-core'
 import {
+  bringBackOldChat,
   chatSessions,
   chatsFrom,
+  chatTaskNamed,
   clipped,
   inboxFrom,
   inboxItem,
   intakeWouldRun,
   openChat,
   readTaskFile,
-  reopenClosedChat,
   saidAsked,
   saidText,
   taskContextPath,
@@ -58,6 +59,7 @@ import { personaMethods } from './host-personas.ts'
 import { doneRuleOf, scheduleMethods, taskSizeOf } from './host-queue.ts'
 import { type ServersHost, serverMethods } from './host-servers.ts'
 import { templateMethods } from './host-templates.ts'
+import { createdIn, type ThreadsHost, threadMethods } from './host-threads.ts'
 import { type Arming, allowMethod, allowTool, waiting } from './origin.ts'
 
 // How the orchestrator's tools reach the workbench.
@@ -142,6 +144,8 @@ export interface ToolHostOptions {
       size?: TaskSize
       done?: DoneRule
       missed?: 'once' | 'skip'
+      /** Where its runs land in the threads: a place, and `new` or a thread's key. */
+      posts?: { place?: string; thread?: string }
     }): Promise<string>
     /** What was decided about work a schedule or a watch made parked for the orchestrator. */
     decide(req: {
@@ -210,6 +214,8 @@ export interface ToolHostOptions {
   inventory?: InventoryHost
   /** The linked Tade Servers, read and acted on over the window's link: the window's (`host-servers.ts`). */
   servers?: ServersHost
+  /** The threads, acted on through the window's Threads place (`host-threads.ts`). */
+  threads?: ThreadsHost
   /**
    * What the extensions say should happen before the orchestrator starts an
    * agent with something to do (`@tade/extensions-core` `hold.ts`; design
@@ -263,25 +269,28 @@ export class ToolHost {
   static async listen(opts: ToolHostOptions): Promise<ToolHost> {
     const { tade } = opts
     const methods: Record<string, Handler> = {
+      // Made in a topic (`thread`), it is attached there: `host-threads.ts`.
       'task/create': (p) =>
-        tade.createTask({
-          project: String(p.project),
-          slug: String(p.slug),
-          intent: String(p.intent),
-          ...(p.root ? { root: String(p.root) } : {}),
-          ...(p.base ? { base: String(p.base) } : {}),
-          ...(p.context ? { context: String(p.context) } : {}),
-          ...(Array.isArray(p.links) ? { links: linksOf(p.links) } : {}),
-          ...(p.done ? { done: doneRuleOf(p.done) } : {}),
-          ...(p.produces ? { produces: String(p.produces) } : {}),
-          ...(p.size ? { size: taskSizeOf(p.size) } : {}),
-          ...(Array.isArray(p.needs) ? { needs: p.needs.map(String) } : {}),
-          ...(Array.isArray(p.follows) ? { follows: p.follows.map(String) } : {}),
-          ...((TASK_KINDS as readonly unknown[]).includes(p.kind)
-            ? { kind: p.kind as TaskKind }
-            : {}),
-          by: 'orchestrator',
-        }),
+        createdIn(tade, p.thread, () =>
+          tade.createTask({
+            project: String(p.project),
+            slug: String(p.slug),
+            intent: String(p.intent),
+            ...(p.root ? { root: String(p.root) } : {}),
+            ...(p.base ? { base: String(p.base) } : {}),
+            ...(p.context ? { context: String(p.context) } : {}),
+            ...(Array.isArray(p.links) ? { links: linksOf(p.links) } : {}),
+            ...(p.done ? { done: doneRuleOf(p.done) } : {}),
+            ...(p.produces ? { produces: String(p.produces) } : {}),
+            ...(p.size ? { size: taskSizeOf(p.size) } : {}),
+            ...(Array.isArray(p.needs) ? { needs: p.needs.map(String) } : {}),
+            ...(Array.isArray(p.follows) ? { follows: p.follows.map(String) } : {}),
+            ...((TASK_KINDS as readonly unknown[]).includes(p.kind)
+              ? { kind: p.kind as TaskKind }
+              : {}),
+            by: 'orchestrator',
+          }),
+        ),
       'task/done': async (p) => {
         await tade.markDone(String(p.task), {
           by: 'orchestrator',
@@ -299,6 +308,7 @@ export class ToolHost {
       ...machineMethods(() => opts.updates),
       ...inventoryMethods(() => opts.inventory),
       ...serverMethods(() => opts.servers),
+      ...threadMethods(tade, () => opts.threads),
       'queue/plan': async (p) => queueOf(opts).plan(planOf(p)),
       'queue/list': async () => queueOf(opts).describe(),
       // Stored workflows: `host-templates.ts`, where the boundary is.
@@ -685,10 +695,18 @@ export class ToolHost {
           ...(found.problems.length > 0 ? { problems: found.problems } : {}),
         }
       },
+      // A chat from before threads ran in a harness Tade no longer runs, so it
+      // comes back as the window brings one back (`bringBackOldChat`): on its
+      // conversation where that is still kept, and otherwise as a new one told
+      // what survives of it — never refused for its harness being gone.
       'chat/reopen': async (p) => {
-        const back = await reopenClosedChat(tade, String(p.chat ?? ''))
+        const name = String(p.chat ?? '')
+        const task = chatTaskNamed(name)
+        if (!task)
+          throw new Error(`${name} is not a chat: a chat is named by its number, like chats/5`)
+        const back = await bringBackOldChat(tade, task)
         opts.onTerminal?.(back.chat.id)
-        return { ...back.chat, said: back.said }
+        return { ...back.chat, resumed: back.resumed, said: back.said }
       },
       'chat/open': async (p) => {
         const opened = await openChat(tade, {

@@ -4,19 +4,33 @@ import { createServer } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { type WebSocket, WebSocketServer } from 'ws'
 import {
+  NO_ALWAYS,
+  NO_CHECK_ROWS,
+  NO_COMMITS_HERE,
+  NO_DOCUMENTS_HERE,
   NO_GLANCES,
+  NO_HUNKS_HERE,
+  NO_LIMITS,
   NO_LOOKS,
+  NO_MACHINE,
   NO_MACHINES,
+  NO_NOTICES,
   NO_PEEKS,
   NO_PICKS,
+  NO_PLACES,
+  NO_PUSHES,
   NO_READS,
+  NO_SETTINGS_HERE,
   NO_SHARES,
+  NO_SPEND,
   NO_TELLS,
   NO_TOOLS,
   NO_TURNS,
   NO_VIEWS,
   NO_WORK_HERE,
   NODE_DROPPED,
+  ONLY_PHONES,
+  PUSHED_KINDS,
   SESSION_REFUSED,
 } from './client.ts'
 import {
@@ -51,7 +65,7 @@ import {
   sessionProof,
   streamOf,
 } from './frames.ts'
-import type { Glance } from './glance.ts'
+import { type Glance, glanceFor } from './glance.ts'
 import { fingerprintOf, publicKeyOf, signedBy } from './keys.ts'
 import { fitLent, type LentTool, type LentUse, type LentUsed } from './lent.ts'
 import { fitMachines, type MachineSaid } from './machines.ts'
@@ -69,9 +83,13 @@ import {
   type NodeVerb,
   type ToolCall,
 } from './node.ts'
+import type { PostedNotice } from './notices.ts'
 import { fitCalled } from './packed.ts'
 import type { PeekAsk, PeekNow } from './peek.ts'
 import {
+  COMMIT_READS,
+  DOCUMENT_READS,
+  HUNK_READS,
   NotRelayed,
   type PickAsk,
   PLACE_PEOPLE_MOST,
@@ -85,11 +103,13 @@ import {
   type ReadAsk,
   type Readed,
   type Relayed,
+  SETTINGS_READS,
   SHARE_MS,
   type ShareAsk,
   VIEW_MS,
   type Viewed,
 } from './place.ts'
+import type { PushAsk } from './push-tokens.ts'
 import type { ProjectStanding } from './standing.ts'
 
 // The server end of `tade/1`: the HTTP before a session, the one WebSocket per
@@ -118,8 +138,10 @@ import type { ProjectStanding } from './standing.ts'
 // - **Streams by cursor**, with the epoch check: a cursor of another epoch is
 //   answered `resync` and the stream starts again from its start.
 // - **Backpressure**: a socket that is behind loses `trace` lines first; one
-//   far behind is closed, and its client resumes by cursor, so a `blocking`
-//   line is never dropped.
+//   far behind is closed with `bye('behind')` — never `closing`, which is the
+//   server stopping — and its client resumes by cursor, so a `blocking` line
+//   is never dropped. A `tasks` or `usage` stream's backlog is bounded by its
+//   backend (`backlogMost`), so a sub from null cannot be what puts it there.
 
 /** The place a read names to mean this server's own (`@tade/web`'s `HERE`). */
 const HERE_PLACE = 'here'
@@ -291,8 +313,46 @@ export interface BackendCapabilities {
   glances?: boolean
   /** Whether it says what a project's checkout and notes hold (`LinkBackend.peek`). */
   peeks?: boolean
+  /** Whether it keeps a phone's push tokens (`LinkBackend.push`). */
+  pushes?: boolean
+  /**
+   * Whether it decides notifications for a device that posts its own and hands
+   * them to `LinkServer.notify` (`notices.ts`): only a device whose hello said
+   * `notices` is told it may expect them.
+   */
+  notices?: boolean
   /** Whether it answers a `read` naming its own place (`work`): its own agents' work. */
   work?: boolean
+  /**
+   * Whether it answers a `read` naming its own place of the documents agents
+   * wrote (`place.ts`'s `DOCUMENT_READS`), and puts the documents waiting on
+   * the person on a glance (`Glance.documents`).
+   */
+  documents?: boolean
+  /** Whether it answers a `read` naming its own place of one task's newest commits (`COMMIT_READS`). */
+  commits?: boolean
+  /** Whether it answers a `read` naming its own place of one file's diff as hunks (`HUNK_READS`). */
+  hunks?: boolean
+  /** Whether it answers a `read` naming its own place of the few settings a device draws (`SETTINGS_READS`). */
+  settings?: boolean
+  /**
+   * Whether it says which machine each task on a glance is on, and the other
+   * places' tasks (`GlanceTask.machine`, `Glance.elsewhere`).
+   */
+  machine?: boolean
+  /** Whether it puts each task's check rows on a glance (`GlanceTask.checkRows`). */
+  checkRows?: boolean
+  /**
+   * Whether an approval may be answered for the rest of its task (`answer`'s
+   * `always: 'task'`). No backend keeps such a rule yet, so none says it.
+   */
+  always?: boolean
+  /** Whether it puts the places the person talks to Tade at on a glance (`Glance.places`). */
+  places?: boolean
+  /** Whether it puts how each sign-in's plan stands on a glance (`Glance.limits`). */
+  limits?: boolean
+  /** Whether it puts today's API spend on a glance (`Glance.spend`). */
+  spend?: boolean
   /** Whether it says what its machines are labelled with (`LinkBackend.machines`), and reads a place's `labels`. */
   machines?: boolean
   /**
@@ -352,6 +412,14 @@ export interface LinkBackend {
    * Follow a stream for one user: every line after `after` (a `seq`) that
    * this user may see, then every new one, each once and in order; `caught`
    * once the backlog is over. A string is why it will not.
+   *
+   * **A `tasks` or `usage` stream's backlog is bounded** (`backlogMost`,
+   * `backlogFrom`): at most that many lines before `caught`, the newest. Where
+   * the bound passes over lines after a cursor the device gave (`after` above
+   * nought), `cut` is called before any line, and the device is told `resync`.
+   * Where the stream cannot go on after it was handed back — the start of that
+   * backlog could not be read — `refused` says why, and the device is told so
+   * rather than left waiting for a `caught` that never comes.
    */
   follow(
     asker: Asker,
@@ -359,6 +427,8 @@ export interface LinkBackend {
     after: number,
     deliver: (item: Item) => void,
     caught: (seq: number) => void,
+    cut: () => void,
+    refused?: (why: string) => void,
   ): Following | string
   /** Say into a conversation, once per key: the journal's `seq` for it, and whether it was said before. */
   say(
@@ -415,6 +485,13 @@ export interface LinkBackend {
    * whoever answers (`fitPeek`).
    */
   peek?(asker: Asker, ask: PeekAsk): Promise<PeekNow | string>
+  /**
+   * Where this phone's app is pushed (`push-tokens.ts`): kept under
+   * `asker.device` and nobody else, and dropped once that device is revoked —
+   * what it came to, or why not in words. Only a device linked as a phone
+   * reaches it. Only where `capabilities.pushes`.
+   */
+  push?(asker: Asker, ask: PushAsk): Promise<Outcome | string>
   /**
    * Run one verb, as the device's session: no verb asks for a passkey of its
    * own (the two doors), so whoever reached the socket logged in already.
@@ -633,8 +710,8 @@ const NONCES_HELD = 16
 
 /** Bytes buffered on a socket past which trace lines are dropped. */
 const BEHIND = 1 << 20
-/** Past which the socket is closed, to resume by cursor. */
-const FAR_BEHIND = 16 << 20
+/** Past which the socket is closed with `bye('behind')`, to resume by cursor. */
+export const FAR_BEHIND = 16 << 20
 
 export class LinkServer {
   readonly http: HttpServer
@@ -762,11 +839,43 @@ export class LinkServer {
     this.upgrade(req, socket, head)
   }
 
-  /** The devices with a socket open now, each once: what an embedder asks whether to let go of. */
+  /**
+   * The devices with a socket open now, each once: what an embedder asks
+   * whether to let go of. A socket the server has said `bye` to is not one,
+   * though its close may wait on a reader that has stopped reading.
+   */
   connected(): string[] {
     const out = new Set<string>()
-    for (const peer of this.peers) if (peer.device !== null) out.add(peer.device.id)
+    for (const peer of this.peers) if (peer.device !== null && !peer.over) out.add(peer.device.id)
     return [...out]
+  }
+
+  /**
+   * The devices with a socket open now that post their own notifications: a
+   * hello that said `notices`, at a backend that decides them. What the
+   * backend's beat decides for, as it decides for a phone's push token.
+   */
+  noticed(): string[] {
+    const out = new Set<string>()
+    for (const peer of this.peers)
+      if (peer.device !== null && !peer.over && peer.postsNotices) out.add(peer.device.id)
+    return [...out]
+  }
+
+  /**
+   * One notification for a device to post itself, down every socket it holds
+   * that said `notices` (`notices.ts`): the backend's own decision, never asked
+   * for by a frame. How many sockets it went down — nought for a device with
+   * none open now, which a beat reads as not sent, so nothing is marked told.
+   */
+  notify(device: string, notice: PostedNotice): number {
+    let sent = 0
+    for (const peer of this.peers) {
+      if (peer.device?.id !== device || peer.over || !peer.postsNotices) continue
+      peer.out({ t: 'notice', notice })
+      sent++
+    }
+    return sent
   }
 
   /**
@@ -1279,6 +1388,14 @@ export class LinkServer {
           startSizes: frame.caps.startSizes === true,
           asks: frame.caps.asks === true,
           reasons: frame.caps.reasons === true,
+          documents: frame.caps.documents === true,
+          vitals: frame.caps.vitals === true,
+          places: frame.caps.places === true,
+          limits: frame.caps.limits === true,
+          spend: frame.caps.spend === true,
+          machine: frame.caps.machine === true,
+          checkRows: frame.caps.checkRows === true,
+          notices: frame.caps.notices === true,
         })
       }
       if (frame.t === 'hello') return peer.bye('malformed')
@@ -1339,6 +1456,8 @@ class Peer {
   private offersPlace = false
   /** Whether this socket's hello said it takes words for its orchestrator (`tells`). */
   private offersTells = false
+  /** Whether this socket's hello said it posts its own notifications (`notices`). */
+  private offersNotices = false
   /** Whether this socket's hello said it answers a look at one of its agents (`views`). */
   private offersViews = false
   /** Whether this socket's hello said it answers a read of its own halves (`reads`). */
@@ -1351,6 +1470,17 @@ class Peer {
   private readsStartSizes = false
   /** Older clients read the questions on a strict `glanced` frame as malformed (`asks`). */
   private readsAsks = false
+  /** Older clients read the documents on a strict `glanced` frame as malformed (`documents`). */
+  private readsDocuments = false
+  /** Older clients read an agent's vitals on a strict `glanced` frame's task as malformed (`vitals`). */
+  private readsVitals = false
+  /** Older clients read the places, plan limits and spend on a strict `glanced` frame as malformed. */
+  private readsPlaces = false
+  private readsLimits = false
+  private readsSpend = false
+  /** Older clients read a task's machine, other places' tasks and check rows on a strict `glanced` frame as malformed. */
+  private readsMachine = false
+  private readsCheckRows = false
   /** Older clients read a `code` on a strict `refused` or `closed` frame as malformed (`reasons`). */
   private readsReasons = false
   /** Verbs relayed down to this socket's local Tade and not yet answered, by the frame's id. */
@@ -1376,6 +1506,10 @@ class Peer {
   >()
   private expiry: ReturnType<typeof setTimeout> | null = null
   private ended = false
+  /** Whether this socket is over: said `bye` to, or closed. */
+  get over(): boolean {
+    return this.ended
+  }
   /** Trace lines this socket was too far behind to be sent. */
   dropped = 0
 
@@ -1466,6 +1600,14 @@ class Peer {
       startSizes?: boolean
       asks?: boolean
       reasons?: boolean
+      documents?: boolean
+      vitals?: boolean
+      places?: boolean
+      limits?: boolean
+      spend?: boolean
+      machine?: boolean
+      checkRows?: boolean
+      notices?: boolean
     } = {
       place: false,
       tells: false,
@@ -1480,7 +1622,15 @@ class Peer {
     this.offersShares = offers.shares === true
     this.readsStartSizes = offers.startSizes === true
     this.readsAsks = offers.asks === true
+    this.readsDocuments = offers.documents === true
+    this.readsVitals = offers.vitals === true
+    this.readsPlaces = offers.places === true
+    this.readsLimits = offers.limits === true
+    this.readsSpend = offers.spend === true
+    this.readsMachine = offers.machine === true
+    this.readsCheckRows = offers.checkRows === true
     this.readsReasons = offers.reasons === true
+    this.offersNotices = offers.notices === true
     const caps = this.backend.capabilities
     this.expireAt(until)
     this.out({
@@ -1499,9 +1649,16 @@ class Peer {
         turns: caps.turns === true && this.backend.interrupt !== undefined,
         looks: caps.looks === true && this.backend.look !== undefined,
         glances: caps.glances === true && this.backend.glance !== undefined,
+        places: this.saysOnGlance('places'),
+        limits: this.saysOnGlance('limits'),
+        spend: this.saysOnGlance('spend'),
+        machine: this.saysOnGlance('machine'),
+        checkRows: this.saysOnGlance('checkRows'),
         machines: caps.machines === true && this.backend.machines !== undefined,
         tools: this.lendsTools,
         peeks: caps.peeks === true && this.backend.peek !== undefined,
+        pushes: this.takesPushes,
+        notices: this.postsNotices,
         renew: true,
         background: true,
         turnExternal: true,
@@ -1512,6 +1669,11 @@ class Peer {
         shares: this.keepsShares,
         picks: this.takesPicks,
         work: this.readsOwnWork,
+        documents: this.readsOwnDocuments,
+        commits: this.readsOwnCommits,
+        hunks: this.readsOwnHunks,
+        settings: this.readsOwnSettings,
+        always: caps.always === true && caps.acts,
         holds: true,
       },
       why: {
@@ -1537,8 +1699,33 @@ class Peer {
         ...(this.keepsShares ? {} : { shares: NO_SHARES }),
         ...(this.takesPicks ? {} : { picks: caps.why.picks ?? NO_PICKS }),
         ...(this.readsOwnWork ? {} : { work: NO_WORK_HERE }),
+        ...(this.readsOwnDocuments ? {} : { documents: caps.why.documents ?? NO_DOCUMENTS_HERE }),
+        ...(this.readsOwnCommits ? {} : { commits: caps.why.commits ?? NO_COMMITS_HERE }),
+        ...(this.readsOwnHunks ? {} : { hunks: caps.why.hunks ?? NO_HUNKS_HERE }),
+        ...(this.readsOwnSettings ? {} : { settings: caps.why.settings ?? NO_SETTINGS_HERE }),
+        ...(caps.always === true && caps.acts ? {} : { always: caps.why.always ?? NO_ALWAYS }),
+        ...(this.saysOnGlance('places') ? {} : { places: caps.why.places ?? NO_PLACES }),
+        ...(this.saysOnGlance('limits') ? {} : { limits: caps.why.limits ?? NO_LIMITS }),
+        ...(this.saysOnGlance('spend') ? {} : { spend: caps.why.spend ?? NO_SPEND }),
+        ...(this.saysOnGlance('machine') ? {} : { machine: caps.why.machine ?? NO_MACHINE }),
+        ...(this.saysOnGlance('checkRows')
+          ? {}
+          : { checkRows: caps.why.checkRows ?? NO_CHECK_ROWS }),
         // A backend that cannot say a project's checkout says so, whatever it wrote (R3).
         ...(caps.peeks === true && this.backend.peek !== undefined ? {} : { peeks: NO_PEEKS }),
+        ...(this.takesPushes
+          ? {}
+          : {
+              pushes: PUSHED_KINDS.has(device.kind) ? (caps.why.pushes ?? NO_PUSHES) : ONLY_PHONES,
+            }),
+        ...(this.postsNotices
+          ? {}
+          : {
+              notices:
+                caps.notices === true
+                  ? 'only a device whose hello says notices is sent one to post'
+                  : (caps.why.notices ?? NO_NOTICES),
+            }),
         ...(caps.machines === true && this.backend.machines !== undefined
           ? {}
           : { machines: NO_MACHINES }),
@@ -1684,9 +1871,74 @@ class Peer {
    * backend that reads its own agents' work, for any device that is not a
    * node. Nothing is relayed: the server's own Tade answers it.
    */
+  /**
+   * Whether this socket is sent notifications to post itself (`notices.ts`):
+   * its hello said it posts them, at a backend that decides them. Never a
+   * node, which is no person's screen.
+   */
+  get postsNotices(): boolean {
+    return (
+      this.offersNotices &&
+      this.device !== null &&
+      this.device.kind !== 'node' &&
+      this.backend.capabilities.notices === true
+    )
+  }
+
+  /**
+   * Whether this socket's device may say where its app is pushed: a phone, or
+   * a desktop app linked from away (THREADS.md §7.10), to a backend that keeps
+   * tokens. Never a `local` one, which is a Tade on a Server or the Mac app at
+   * its own loopback, told down its open socket instead (`notices`).
+   */
+  private get takesPushes(): boolean {
+    return (
+      this.device !== null &&
+      PUSHED_KINDS.has(this.device.kind) &&
+      this.backend.capabilities.pushes === true &&
+      this.backend.push !== undefined
+    )
+  }
+
   private get readsOwnWork(): boolean {
     return (
       this.backend.capabilities.work === true && this.backend.read !== undefined && !this.isNode
+    )
+  }
+
+  /** Whether its glance carries `what`: only where it glances at all. */
+  private saysOnGlance(what: 'places' | 'limits' | 'spend' | 'machine' | 'checkRows'): boolean {
+    const caps = this.backend.capabilities
+    return caps.glances === true && this.backend.glance !== undefined && caps[what] === true
+  }
+
+  /** Whether it answers a read of its own documents, and says them on a glance (`documents`). */
+  private get readsOwnDocuments(): boolean {
+    return (
+      this.backend.capabilities.documents === true &&
+      this.backend.read !== undefined &&
+      !this.isNode
+    )
+  }
+
+  /** Whether it answers a read of its own task's newest commits (`commits`). */
+  private get readsOwnCommits(): boolean {
+    return (
+      this.backend.capabilities.commits === true && this.backend.read !== undefined && !this.isNode
+    )
+  }
+
+  /** Whether it answers a read of one file's diff in its own task's work as hunks (`hunks`). */
+  private get readsOwnHunks(): boolean {
+    return (
+      this.backend.capabilities.hunks === true && this.backend.read !== undefined && !this.isNode
+    )
+  }
+
+  /** Whether it answers a read of the few settings a device draws (`settings`). */
+  private get readsOwnSettings(): boolean {
+    return (
+      this.backend.capabilities.settings === true && this.backend.read !== undefined && !this.isNode
     )
   }
 
@@ -1997,8 +2249,18 @@ class Peer {
         const glanced = await this.backend.glance(this.asker)
         if (typeof glanced === 'string')
           return this.out({ t: 'refused', id: frame.id, why: glanced.slice(0, 300) || 'not said' })
-        const { asked: _asked, askedMore: _more, ...older } = glanced
-        return this.out({ t: 'glanced', id: frame.id, glance: this.readsAsks ? glanced : older })
+        // Each field an older device would read as malformed goes only to one whose hello reads it.
+        const glance = glanceFor(glanced, {
+          asks: this.readsAsks,
+          documents: this.readsDocuments && this.readsOwnDocuments,
+          vitals: this.readsVitals,
+          places: this.readsPlaces && this.saysOnGlance('places'),
+          limits: this.readsLimits && this.saysOnGlance('limits'),
+          spend: this.readsSpend && this.saysOnGlance('spend'),
+          machine: this.readsMachine && this.saysOnGlance('machine'),
+          checkRows: this.readsCheckRows && this.saysOnGlance('checkRows'),
+        })
+        return this.out({ t: 'glanced', id: frame.id, glance })
       }
       case 'machines': {
         if (!this.backend.capabilities.machines || !this.backend.machines)
@@ -2036,6 +2298,21 @@ class Peer {
         if (typeof peeked === 'string')
           return this.out({ t: 'refused', id: frame.id, why: peeked.slice(0, 300) || 'not said' })
         return this.out({ t: 'peeked', id: frame.id, peek: peeked })
+      }
+      case 'push': {
+        if (!this.takesPushes || !this.backend.push)
+          return this.out({
+            t: 'refused',
+            id: frame.id,
+            why:
+              this.device !== null && PUSHED_KINDS.has(this.device.kind)
+                ? (caps(this.backend).pushes ?? NO_PUSHES)
+                : ONLY_PHONES,
+          })
+        const pushed = await this.backend.push(this.asker, frame.ask)
+        if (typeof pushed === 'string')
+          return this.out({ t: 'refused', id: frame.id, why: pushed.slice(0, 300) || 'not said' })
+        return this.out({ t: 'pushed', id: frame.id, outcome: pushed })
       }
       case 'act': {
         if (!this.backend.capabilities.acts)
@@ -2131,6 +2408,74 @@ class Peer {
         })
       }
       case 'read': {
+        // The server's own documents, which its own Tade answers: from any device but a node.
+        if (frame.place === HERE_PLACE && DOCUMENT_READS.includes(frame.ask.name)) {
+          if (!this.readsOwnDocuments || !this.backend.read)
+            return this.out({
+              t: 'readed',
+              id: frame.id,
+              body: null,
+              refused: caps(this.backend).documents ?? NO_DOCUMENTS_HERE,
+            })
+          const readed = await this.backend.read(this.asker, frame.place, frame.ask)
+          return this.out({
+            t: 'readed',
+            id: frame.id,
+            body: readed.body,
+            refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
+          })
+        }
+        // A task's newest commits, which its own Tade answers: from any device but a node.
+        if (frame.place === HERE_PLACE && COMMIT_READS.includes(frame.ask.name)) {
+          if (!this.readsOwnCommits || !this.backend.read)
+            return this.out({
+              t: 'readed',
+              id: frame.id,
+              body: null,
+              refused: caps(this.backend).commits ?? NO_COMMITS_HERE,
+            })
+          const readed = await this.backend.read(this.asker, frame.place, frame.ask)
+          return this.out({
+            t: 'readed',
+            id: frame.id,
+            body: readed.body,
+            refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
+          })
+        }
+        // One file's diff in a task's work as hunks, which its own Tade answers: from any device but a node.
+        if (frame.place === HERE_PLACE && HUNK_READS.includes(frame.ask.name)) {
+          if (!this.readsOwnHunks || !this.backend.read)
+            return this.out({
+              t: 'readed',
+              id: frame.id,
+              body: null,
+              refused: caps(this.backend).hunks ?? NO_HUNKS_HERE,
+            })
+          const readed = await this.backend.read(this.asker, frame.place, frame.ask)
+          return this.out({
+            t: 'readed',
+            id: frame.id,
+            body: readed.body,
+            refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
+          })
+        }
+        // The few settings a device draws, which its own Tade answers: from any device but a node.
+        if (frame.place === HERE_PLACE && SETTINGS_READS.includes(frame.ask.name)) {
+          if (!this.readsOwnSettings || !this.backend.read)
+            return this.out({
+              t: 'readed',
+              id: frame.id,
+              body: null,
+              refused: caps(this.backend).settings ?? NO_SETTINGS_HERE,
+            })
+          const readed = await this.backend.read(this.asker, frame.place, frame.ask)
+          return this.out({
+            t: 'readed',
+            id: frame.id,
+            body: readed.body,
+            refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
+          })
+        }
         // The server's own agents' work, which its own Tade answers: from any device but a node.
         if (frame.place === HERE_PLACE && this.readsOwnWork && this.backend.read) {
           const readed = await this.backend.read(this.asker, frame.place, frame.ask)
@@ -2380,7 +2725,8 @@ class Peer {
       after,
       (item) => {
         // Behind: trace goes first; far behind, the socket closes and its client resumes by cursor.
-        if (this.ws.bufferedAmount > FAR_BEHIND) return this.bye('closing')
+        // Said as `behind`, so a client tells a slow reader from a server stopping (`BYES`).
+        if (this.ws.bufferedAmount > FAR_BEHIND) return this.bye('behind')
         if (this.ws.bufferedAmount > BEHIND && item.urgency === 'trace') {
           this.dropped++
           return
@@ -2388,9 +2734,23 @@ class Peer {
         this.out({ t: 'ev', sub: id, at: { epoch, seq: item.seq }, item })
       },
       (seq) => this.out({ t: 'caught', sub: id, at: { epoch, seq } }),
+      // Its cursor was further back than the backlog a stream hands over: what
+      // the device holds has a hole, so it is told to forget it, as for an epoch.
+      () => this.out({ t: 'resync', sub: id, epoch }),
+      (why) => {
+        // Only while this is still the sub of that id: one closed or replaced since is not told.
+        if (this.following.get(id) !== followed) return
+        this.following.delete(id)
+        this.out({ t: 'refused', id, why: why.slice(0, 300) || 'not followed' })
+      },
     )
     if (typeof followed === 'string') {
       this.out({ t: 'refused', id, why: followed })
+      return
+    }
+    // Ended while it was handing the backlog over — too far behind, say — so nothing will close it later.
+    if (this.ended) {
+      followed.close()
       return
     }
     this.following.set(id, followed)

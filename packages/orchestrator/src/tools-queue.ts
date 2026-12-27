@@ -211,7 +211,7 @@ export function queueTools(
 
   tool(
     'tade_schedule',
-    'Put work on a clock: once at a moment, or again and again — every so often, at times of day, on days of the week or month, or by cron. Each time, it starts an agent (agent: what to tell it), asks you something (ask), or looks with a watch an extension offers (watch: listed with the extension, like sentry.new-errors), which starts an agent on each new thing it finds — or tells you, with found: ask. Work it would start is made parked and put to you first, with what may already be working on the same thing, for you to decide with tade_proposal_decide — unless decides: itself, which starts it as soon as there is room and is only for when the person asks for that. A watch looks as often as it says unless when is given, and turning one on needs the person to have asked for that watch in their own words (tade_watches lists them, and tade_watch_change is the tool for it); scheduling an agent or an ask needs no such thing. It runs while Tade is open, and catches up once for what came due while it was closed unless told to skip. Made again under the same name, it is changed. Say back when it next runs, which this answers with.',
+    'Put work on a clock: once at a moment, or again and again — every so often, at times of day, on days of the week or month, or by cron. Each time, it starts an agent (agent: what to tell it), asks you something (ask), or looks with a watch an extension offers (watch: listed with the extension, like sentry.new-errors), which starts an agent on each new thing it finds — or tells you, with found: ask. Work it would start is made parked and put to you first, with what may already be working on the same thing, for you to decide with tade_proposal_decide — unless decides: itself, which starts it as soon as there is room and is only for when the person asks for that. A watch looks as often as it says unless when is given, and turning one on needs the person to have asked for that watch in their own words (tade_watches lists them, and tade_watch_change is the tool for it); scheduling an agent or an ask needs no such thing. It runs while Tade is open, and catches up once for what came due while it was closed unless told to skip. Made again under the same name, it is changed. posts says where in Threads its runs and findings land — a channel or a project, and a thread of its own each run (thread: new) or one thread every run; left out, they land where they always did: its project’s default thread. Say back when it next runs, which this answers with.',
     object(
       {
         name: string('what it is called, in a few words'),
@@ -265,6 +265,14 @@ export function queueTools(
           description:
             'what happens to runs that came due while Tade was closed: once (the default) or skip',
         },
+        posts: object({
+          place: string(
+            'the channel (#releases, or channel:<id>) or project whose section its runs and findings land in',
+          ),
+          thread: string(
+            "new: a thread of its own each run; or a thread's key, like topic:k7f2, to post every run into that one",
+          ),
+        }),
       },
       ['name', 'project', 'said'],
     ),

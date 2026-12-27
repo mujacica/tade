@@ -759,6 +759,23 @@ describe('putting work on a clock', () => {
       decides: 'me',
     })
     expect(asked.at(-1)).not.toHaveProperty('decides')
+    // Where its runs land is handed on as said, and left out where it says nothing (THREADS.md §3.7).
+    await call(path, 'queue/schedule', {
+      ...base,
+      ask: 'x',
+      when: { every: '1d' },
+      posts: { place: '#releases', thread: 'new' },
+    })
+    expect(asked.at(-1)).toMatchObject({ posts: { place: '#releases', thread: 'new' } })
+    await call(path, 'queue/schedule', { ...base, ask: 'x', when: { every: '1d' }, posts: {} })
+    expect(asked.at(-1)).not.toHaveProperty('posts')
+    expect(
+      (await call(path, 'queue/schedule', { ...base, ask: 'x', posts: 'here' })).error?.message,
+    ).toMatch(/posts is where its runs land/)
+    expect(
+      (await call(path, 'queue/schedule', { ...base, ask: 'x', posts: { channel: 'x' } })).error
+        ?.message,
+    ).toMatch(/posts takes place and thread, not channel/)
     // A decision about proposed work is handed on as the model sent it.
     expect(
       (

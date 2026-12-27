@@ -1,5 +1,5 @@
 import { bytesSaid } from './backup.ts'
-import { CHATS } from './chat.ts'
+import { CHATS, HERE } from './chat.ts'
 import type { TadeEvent } from './events.ts'
 import { CONVERSATION_NAME } from './fresh.ts'
 import { documentsIn, documentsToCompact } from './produces.ts'
@@ -21,7 +21,8 @@ import { documentsIn, documentsToCompact } from './produces.ts'
 //   records and every process's command line and open files);
 // - a document nobody decided about, or one whose follow-up is still running
 //   (`documentsToCompact`'s own rule, never a weaker one);
-// - the orchestrator's conversation or a chat's (`CONVERSATION_NAME`, `CHATS`);
+// - the orchestrator's conversation, a chat's or a thread agent's
+//   (`CONVERSATION_NAME`, `CHATS`, `HERE`);
 // - anything outside Tade's home or a harness's own folders: a person's
 //   repository is never a path any of these rules can name.
 //
@@ -147,7 +148,7 @@ export function transcriptsToSettle(
   for (const [task, at] of seen) {
     if (CONVERSATION_NAME.test(task)) continue
     const project = task.split('/')[0] ?? ''
-    if (project === CHATS) continue
+    if (project === CHATS || project === HERE) continue
     const gone = removed.get(task)
     if (gone !== undefined && now - gone >= keep) {
       out.push({ task, at: gone, because: `it was removed ${days(now - gone)} ago` })

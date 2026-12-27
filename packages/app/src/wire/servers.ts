@@ -404,7 +404,7 @@ export class Servers implements Subject {
     // A machine's tile is the agents' list there: off the Inbox, if it was open.
     this.deps.view?.((state) => {
       const stood = standOn(state, machine, machines)
-      return stood.side === 'decisions' ? { ...stood, side: 'agents' } : stood
+      return stood.side === 'agents' ? stood : { ...stood, side: 'agents' }
     })
   }
 

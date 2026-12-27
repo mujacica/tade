@@ -170,6 +170,14 @@ export function scheduleViews(
   )
 }
 
+/** Where a schedule posts, with nothing it left unsaid: what a view carries. */
+function postsOf(posts: NonNullable<Schedule['posts']>): { place?: string; thread?: string } {
+  return {
+    ...(posts.place ? { place: posts.place } : {}),
+    ...(posts.thread ? { thread: posts.thread } : {}),
+  }
+}
+
 /** A schedule as AUTOMATIONS shows it, from what was set and what the journal says it did. */
 export function scheduleView(
   schedule: Schedule & { paused: boolean },
@@ -199,6 +207,7 @@ export function scheduleView(
     project: schedule.project,
     said: schedule.said,
     kind: does.kind,
+    ...(schedule.posts ? { posts: postsOf(schedule.posts) } : {}),
     ...(does.kind !== 'ask' && decidesOf(does) !== null ? { size: does.size ?? null } : {}),
     ...(model === undefined ? {} : { model }),
     // Whose call starting its work is, in the sentence, because that is the

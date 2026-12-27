@@ -16,8 +16,6 @@ import type { Drawn, Pointer } from '../ui.ts'
 import type { ViewedFile } from '../viewer.ts'
 import type { AwayView } from './away/view.ts'
 import { away } from './away/view.ts'
-import type { ChatsView } from './chats/state.ts'
-import { chats } from './chats/view.ts'
 import type { CommentChoice } from './comment.ts'
 import { diff } from './diff/view.ts'
 import { evaluations } from './evaluations/view.ts'
@@ -263,8 +261,6 @@ export interface PanelContext {
    * a subscription and whose, or which key. Absent where nobody looked.
    */
   payers?: Readonly<Record<string, Payer>>
-  /** What a chat can be brought back on, for the chats panel; null before it has been opened. */
-  chats?: ChatsView | null
   /** What queued work could wait on, for the waits panel; null where nothing is open on it. */
   waits?: WaitsView | null
   /** What an agent said or did, read in place, for the panel a search result opens; null while it is read. */
@@ -346,8 +342,6 @@ export function drawPanel(panel: Panel, ctx: PanelContext): PanelDrawing {
       return { panel: workflow(panel, ctx), popups: [] }
     case 'model':
       return { panel: models(panel, ctx), popups: [] }
-    case 'chats':
-      return { panel: chats(panel, ctx), popups: [] }
     case 'waits':
       return { panel: waits(panel, ctx), popups: [] }
     case 'said':

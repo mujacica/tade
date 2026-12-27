@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { From, Outcome, ParkCall, WebActing } from '../src/acting.ts'
-import { ANNOTATE_MOST, BOUNDS, projectRev, REVIEW_MOST, taskRev } from '../src/acting.ts'
+import {
+  ANNOTATE_MOST,
+  BOUNDS,
+  NotOffered,
+  projectRev,
+  REVIEW_MOST,
+  taskRev,
+} from '../src/acting.ts'
 import { clockRev, queueRev } from '../src/desk.ts'
 import { BODY_MAX } from '../src/request.ts'
 import {
@@ -15,6 +22,7 @@ import { SOURCE_MOST } from '../src/trees.ts'
 import {
   ACCOUNT,
   ADD,
+  ALWAYS_NOT_KEPT,
   ANNOTATE,
   ANNOTATE_BODY_MOST,
   ANSWER,
@@ -1293,5 +1301,40 @@ describe('a project\u2019s own revision', () => {
 describe('answering what an agent put up in its lane', () => {
   it('is no verb: an older page’s reply is never read as one', () => {
     expect(verbFor('reply')).toBeNull()
+  })
+})
+
+describe('allowing an approval for the rest of its task', () => {
+  const body = { ...EVERY, approval: 'req-1', allow: true }
+
+  it('is read, so a press for it is refused in words rather than as malformed', () => {
+    const got = ANSWER.read({ ...body, always: 'task' })
+    expect(got.ok).toBe(true)
+    // A different payload from a yes once, so one key never stands for both.
+    const once = ANSWER.read(body)
+    if (!got.ok || !once.ok) throw new Error('answer did not parse')
+    expect(got.asked.payload).not.toBe(once.asked.payload)
+  })
+
+  it('is refused whole, and never carried out as a yes once', async () => {
+    let answered = 0
+    const acting = actingStub({
+      answer: () => {
+        answered += 1
+        return Promise.resolve({ did: true, rev: 'x', said: 'allowed' })
+      },
+    })
+    const got = ANSWER.read({ ...body, always: 'task' })
+    if (!got.ok) throw new Error('answer did not parse')
+    const run = got.asked.run(acting, { how: 'remote', device: '00112233445566aa' })
+    await expect(run).rejects.toBeInstanceOf(NotOffered)
+    await expect(run).rejects.toThrow(ALWAYS_NOT_KEPT)
+    expect(answered).toBe(0)
+  })
+
+  it('is only beside a yes, and only for a task', () => {
+    expect(ANSWER.read({ ...body, allow: false, always: 'task' }).ok).toBe(false)
+    expect(ANSWER.read({ ...body, always: 'session' }).ok).toBe(false)
+    expect(ANSWER.read({ ...body, always: true }).ok).toBe(false)
   })
 })

@@ -184,6 +184,8 @@ describe('a turn that ended', () => {
     const turns = fold([
       line('turn_started', T - 50_000, {}, 'chats/3'),
       line('turn_done', T, { status: 'ok' }, 'chats/3'),
+      line('turn_started', T - 50_000, {}, 'here/k7f2'),
+      line('turn_done', T, { status: 'ok' }, 'here/k7f2'),
     ])
     expect(quietTurns(turns, settled)).toEqual([])
   })

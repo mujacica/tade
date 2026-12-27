@@ -43,6 +43,8 @@ export function splitView(opts: {
   label: string
   /** The actions' prefix: `split:<task>` or `terminal-split`. */
   actions: string
+  /** Whether the halves can change places: not a thread and the terminal beside it. */
+  swappable?: boolean
   skin: Skin
   pointer: Pointer
   first: (width: number, height: number) => Drawn
@@ -56,9 +58,10 @@ export function splitView(opts: {
       .text(opts.label, opts.focus ? skin.you : skin.hint)
       .text(opts.focus ? '  typing here' : '', skin.signal)
       .right((r) =>
-        r
-          .button('⇄', { kind: 'action', name: `${opts.actions}:swap` })
-          .space()
+        (opts.swappable === false
+          ? r
+          : r.button('⇄', { kind: 'action', name: `${opts.actions}:swap` }).space()
+        )
           .button(split.direction === 'beside' ? '⇅' : '⇆', {
             kind: 'action',
             name: `${opts.actions}:turn`,

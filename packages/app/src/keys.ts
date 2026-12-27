@@ -36,6 +36,10 @@ const PRESSED: Record<string, string> = {
   next_waiting: 'next-waiting',
   new_agent: 'new-agent',
   new_terminal: 'new-terminal',
+  new_thread: 'new-thread',
+  threads_tab: 'threads-tab',
+  previous_unread_thread: 'previous-unread',
+  next_unread_thread: 'next-unread',
   open_project: 'open-project',
   mute: 'mute',
   extensions: 'extensions',
@@ -58,6 +62,10 @@ export const DEFAULT_BINDINGS: Readonly<Record<string, string>> = {
   next_waiting: 'ctrl+q',
   new_agent: 'ctrl+n',
   new_terminal: 'ctrl+t',
+  new_thread: 'ctrl+shift+t',
+  threads_tab: 'ctrl+j',
+  previous_unread_thread: 'alt+up',
+  next_unread_thread: 'alt+down',
   open_project: 'ctrl+o',
   mute: 'ctrl+m',
   extensions: 'ctrl+shift+e',
@@ -243,6 +251,42 @@ export const INBOX_KEYS = {
   link: 'c',
 } as const
 export type InboxKey = keyof typeof INBOX_KEYS
+
+/**
+ * The Threads place's keys (THREADS.md §8 row 1.5), while it is in front and
+ * the window has the keyboard: one key each, by what it does. Any other letter
+ * starts a line to Tade, as it does at the Inbox.
+ */
+export const THREADS_KEYS = {
+  /**
+   * The next row of the list down the side, and the one before: a thread
+   * opened in the pane, or, on the list of every place, a place opened.
+   */
+  next: 'j',
+  previous: 'k',
+  /** The first row of the list, where none is open. */
+  open: 'enter',
+  /** A new thread, in the place open. */
+  new: 'n',
+  /** Talk about this: the line to Tade, opened. */
+  talk: 'T',
+  /** Pin or unpin, mute or unmute, what is open. */
+  pin: 'p',
+  mute: 'm',
+  /** The open place's or thread's Automations (row 2.1), and back to its threads. */
+  automations: 'a',
+} as const
+export type ThreadsKey = keyof typeof THREADS_KEYS
+
+/** What a key pressed in the Threads place does, or null where it is not one of its keys. */
+export function threadsKeyOf(key: string): ThreadsKey | null {
+  // Not the arrows: with nothing on the line, up is what you said before.
+  // `T` arrives as `shift+t` from a terminal speaking the kitty protocol.
+  if (key === 'shift+t') return 'talk'
+  for (const [what, pressed] of Object.entries(THREADS_KEYS))
+    if (pressed === key) return what as ThreadsKey
+  return null
+}
 
 /** What a key pressed at the card in key mode does, or null where it is not one of the card's. */
 export function inboxKeyOf(key: string): InboxKey | 'pick' | null {

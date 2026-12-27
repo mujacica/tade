@@ -26,6 +26,7 @@ import { widthOf } from '../width.ts'
 import { countedThere } from './machine-view.ts'
 import { type ListItem, paged, type Section, TAB_EDGES, tabbed, tabList } from './rows.ts'
 import { shortened, wrapWords } from './text.ts'
+import { threadLinkWords } from './threads.ts'
 
 // DECISIONS: what waits on somebody, down the side in place of the agents, and
 // the one chosen drawn in the main pane with its answers on it.
@@ -337,6 +338,7 @@ function itemRow(
   item: Waiting,
   state: AppState,
   now: number,
+  frame: Pick<Frame, 'threads'> = {},
 ): ListItem {
   const target: Target = { kind: 'action', name: `${DECISIONS_ACTIONS.choose}${item.key}` }
   const tick: Target = { kind: 'action', name: `${DECISIONS_ACTIONS.tick}${item.key}` }
@@ -358,7 +360,11 @@ function itemRow(
     if (age) r.text(age, skin.hint, target).space()
   })
   const rows = [tabbed(width, skin, band, inner.build(), target)]
-  const under = waitingUnder(item)
+  // Where its card is in the threads, where the Threads place has said
+  // (THREADS.md §4): `↳ tade › apns-push-sender · #releases`, pressed to open
+  // the thread there — said in place of `project › agent`, which it holds.
+  const link = threadLinkOf(frame, item)
+  const under = link ?? waitingUnder(item)
   const owned = ownedWords(item, now)
   if (under !== '' || owned !== '') {
     const from = new Row(Math.max(0, width - TAB_EDGES), skin, pointer).space(3)
@@ -366,11 +372,30 @@ function itemRow(
       from.text(owned, item.back || item.returned ? skin.waiting : skin.hint, target)
     if (owned !== '' && under !== '') from.text(' · ', skin.hint, target)
     if (under !== '') {
-      from.text(shortened(under, Math.max(1, from.width - from.used - 1)), skin.where, target)
+      const opens: Target =
+        link === null ? target : { kind: 'action', name: `threads-item:${item.key}` }
+      const lit = link !== null && pointingIn(pointer.hover, [opens])
+      from.text(
+        shortened(under, Math.max(1, from.width - from.used - 1)),
+        lit ? skin.link : skin.where,
+        opens,
+      )
     }
     rows.push(tabbed(width, skin, band, from.build(), target))
   }
   return { rows, band }
+}
+
+/**
+ * The `↳` an item's row says, where the Threads place knows its thread, or
+ * null: what a frame with no threads in it — every test, a narrow face — draws
+ * as it always did.
+ */
+export function threadLinkOf(frame: Pick<Frame, 'threads'>, item: Waiting): string | null {
+  const facts = frame.threads
+  if (facts === undefined || 'loading' in facts) return null
+  const link = facts.links.get(item.key)
+  return link === undefined ? null : threadLinkWords(link, facts)
 }
 
 /**
@@ -495,7 +520,7 @@ export function decisionSections(
       ...(group === 'tade' || group === 'later' ? { quiet: true } : {}),
       rows: () =>
         tabList(
-          mine.map((item) => itemRow(width, skin, pointer, item, state, now)),
+          mine.map((item) => itemRow(width, skin, pointer, item, state, now, frame)),
           width,
         ),
     })
@@ -889,6 +914,9 @@ function cardRows(
   const doors = new Row(width, skin, pointer).space(3)
   if (doc !== null && machine === null) doors.chip('Read it', read).space(2)
   if (item.task) doors.chip('Open agent', openAgent).space(2)
+  // The thread its card is in, where the Threads place knows it: the card there, among what was said.
+  if (threadLinkOf(frame, item) !== null)
+    doors.chip('Open in thread', { kind: 'action', name: `threads-item:${item.key}` }).space(2)
   if (machine === null) doors.chip('Hand to Tade', hand).space(2)
   doors.chip('Later', later, frame.inboxMode === 'later' ? 'primary' : 'rest')
   rows.push(doors.build())

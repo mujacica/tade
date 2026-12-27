@@ -1,4 +1,4 @@
-import { CHATS, isChatTask } from './chat.ts'
+import { CHATS, isChatTask, isThreadAgent } from './chat.ts'
 import type { TadeEvent } from './events.ts'
 import { refusalOf } from './refused.ts'
 
@@ -237,8 +237,16 @@ export function summarise(events: TadeEvent[]): string {
     const worst = [...group].sort((a, b) => LOUDNESS[baseChannel(b)] - LOUDNESS[baseChannel(a)])[0]!
     // A task's own slug is the name somebody knows it by; a chat's last
     // segment is a number, and "1 finished" names nothing anybody can place.
+    // A thread agent's is its topic's id, which names nothing either.
     const last = task.split('/').at(-1)
-    const name = task === 'elsewhere' ? 'something' : isChatTask(task) ? `${CHATS} ${last}` : last
+    const name =
+      task === 'elsewhere'
+        ? 'something'
+        : isThreadAgent(task)
+          ? `the agent in topic ${last}`
+          : isChatTask(task)
+            ? `${CHATS} ${last}`
+            : last
     return `${name} ${describeEvent(worst)}`
   })
   const count = events.length

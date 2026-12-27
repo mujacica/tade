@@ -59,6 +59,13 @@ export function shellWord(path: string): string {
 /** Tade's own harness, where a project is Tade. */
 export const TADE_HARNESS = 'packages/web/scripts/browser-desk.ts'
 
+/**
+ * Its server's linking harness, shot beside it where it is there: linking an account happens
+ * on a Tade Server's desk and in Slack, which the away view never draws, so a change to it
+ * was judged on screens that could not show it (`tade/seamless-account-linking`, 26 Dec).
+ */
+export const TADE_LINKING = 'packages/server/scripts/browser-desk-linking.ts'
+
 /** The command that shoots a project, or null where it says none and is not Tade. */
 export function shootCommand(
   settings: Readonly<Record<string, unknown>>,
@@ -72,7 +79,11 @@ export function shootCommand(
     if (line.trim() !== '') return line.trim()
   }
   if (existsSync(join(root, TADE_HARNESS))) {
-    return `node ${TADE_HARNESS} --quick --shots "$DONE_GATE_SHOTS"`
+    const away = `node ${TADE_HARNESS} --quick --shots "$DONE_GATE_SHOTS"`
+    // `;`, not `&&`: a red look at the away view still leaves the linking screens drawn.
+    return existsSync(join(root, TADE_LINKING))
+      ? `${away}; TADE_SHOTS="$DONE_GATE_SHOTS" node ${TADE_LINKING}`
+      : away
   }
   return null
 }

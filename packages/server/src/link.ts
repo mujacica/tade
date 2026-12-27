@@ -3,7 +3,16 @@ import { join } from 'node:path'
 import type { TadeEvent } from '@tade/core/events'
 import type { Given, Taken } from '@tade/journal'
 import type { Where } from '@tade/journal-index-core'
-import { type ConversationId, type Item, type StreamOf, TURN_TYPE } from '@tade/protocol/frames'
+import { backlogFrom, followingFrom, travelling } from '@tade/protocol/backlog'
+import {
+  backlogMost,
+  type ConversationId,
+  type Item,
+  type Outcome,
+  type StreamOf,
+  TOOL_TYPE,
+  TURN_TYPE,
+} from '@tade/protocol/frames'
 import type { Glance } from '@tade/protocol/glance'
 import type { LentTool, LentUse, LentUsed } from '@tade/protocol/lent'
 import type { MachineSaid } from '@tade/protocol/machines'
@@ -24,6 +33,7 @@ import type {
   PlaceShare,
   ReadAsk,
 } from '@tade/protocol/place'
+import type { PushAsk } from '@tade/protocol/push-tokens'
 import type {
   Asker,
   BackendCapabilities,
@@ -43,6 +53,7 @@ import type { Hub } from './hub.ts'
 import type { LentTools } from './lent-tools.ts'
 import { type Looks, NOBODY_LOOKING, NOBODY_PEEKING } from './looks.ts'
 import { NO_NODE, type Nodes } from './nodes.ts'
+import { NOBODY_PUSHING, type Pushes } from './pushes.ts'
 import { NOBODY_THINKING, type Turns } from './turns.ts'
 
 // Tade Server's end of `tade/1` (design §8.4, §8.5): the protocol's
@@ -82,6 +93,7 @@ export const SURFACE_OF: Record<Asker['kind'], string> = {
   browser: 'desk',
   phone: 'phone',
   node: 'node',
+  desktop: 'desktop',
 }
 
 /** Why there are no terminals, where the server takes no nodes and nothing else runs lanes. */
@@ -127,12 +139,14 @@ export function readingOf(
       if (parts.kind === 'orchestrator') {
         if (parts.user !== user)
           return 'a conversation with somebody else’s orchestrator is theirs alone'
-        // Its turns too, as they begin and end (`TURN_TYPE`), which carry no message.
+        // Its turns too, as they begin and end (`TURN_TYPE`), and the tools it
+        // reached for (`TOOL_TYPE`), which carry no message.
         return {
-          where: { for: user, types: [...CONVERSATION_TYPES, TURN_TYPE] },
+          where: { for: user, types: [...CONVERSATION_TYPES, TURN_TYPE, TOOL_TYPE] },
           keep: (event) =>
             conversationOf(event) === conversation ||
-            (event.type === TURN_TYPE && event.detail.conversation === conversation),
+            ((event.type === TURN_TYPE || event.type === TOOL_TYPE) &&
+              event.detail.conversation === conversation),
         }
       }
       if (!sees(projectOf(parts.task))) return `${parts.task} is in a project you are not granted`
@@ -170,6 +184,11 @@ export interface ServerBackendOptions {
     deliver: (event: TadeEvent) => Promise<void>
     caught: (cursor: number) => void
   }) => { close(): void }
+  /**
+   * The newest lines after a cursor that a read matches, newest first, at
+   * most `limit`: where a bounded backlog begins (`backlogFrom`).
+   */
+  newest: (opts: { after: number; where: Where; limit: number }) => Promise<readonly TadeEvent[]>
   conversations: Conversations
   acts: ServerActs
   /**
@@ -189,6 +208,8 @@ export interface ServerBackendOptions {
   looks?: Looks
   /** What waits on each user and how their queues stand, as their Tade reads it (`glances.ts`). */
   glances?: Glances
+  /** Where each user's phones are pushed, as their Tade keeps it (`pushes.ts`). */
+  pushes?: Pushes
   /** The local Tades linked here that offer themselves as places on their owner's rail (`hub.ts`). */
   hub?: Hub
   /** What every machine this user may see is labelled with (`Server.machinesFor`). */
@@ -227,6 +248,18 @@ export class ServerBackend implements LinkBackend {
       turns: this.opts.turns !== undefined,
       looks: this.opts.looks !== undefined,
       glances: this.opts.glances !== undefined,
+      // The rail, the plan limits and today's spend ride on the glance its person's Tade says.
+      places: this.opts.glances !== undefined,
+      limits: this.opts.glances !== undefined,
+      spend: this.opts.glances !== undefined,
+      // And which machine each task is on — its laptops' tasks too, off their reports — and each task's check rows.
+      machine: this.opts.glances !== undefined,
+      checkRows: this.opts.glances !== undefined,
+      pushes: this.opts.pushes !== undefined,
+      // And a notice down the socket of a device that posts its own (the Mac
+      // app): decided by its person's Tade on its beat, where pushes are, and
+      // handed to `LinkServer.notify` (`server-tade.ts`'s `postsThere`).
+      notices: this.opts.pushes !== undefined,
       peeks: this.opts.looks !== undefined,
       machines: this.opts.machines !== undefined,
       tools: this.opts.lent !== undefined,
@@ -243,6 +276,14 @@ export class ServerBackend implements LinkBackend {
       picks: this.opts.hub !== undefined && this.opts.picks !== undefined,
       // And of the server's own agents' work, which its own Tade answers.
       work: true,
+      // And the documents its agents wrote, which its own Tade answers too, in projects the person may read.
+      documents: true,
+      // And a task's newest commits, which its own Tade reads, in projects the person may read.
+      commits: true,
+      // And one file's diff in a task's work as hunks, read in its box, in projects the person may read.
+      hunks: true,
+      // And the few settings a device draws, as its person's own Tade holds them (`settings.ts`).
+      settings: true,
       why: terminal ? {} : { terminal: nodes ? NO_NODE : NO_LANES },
       // No node yet is a wait, which a device decides by the code and not the words.
       ...(!terminal && nodes ? { codes: { terminal: 'no_node' as const } } : {}),
@@ -377,6 +418,8 @@ export class ServerBackend implements LinkBackend {
     after: number,
     deliver: (item: Item) => void,
     caught: (seq: number) => void,
+    cut: () => void,
+    refused?: (why: string) => void,
   ): Following | string {
     const sees = this.opts.sees
     const reading = readingOf(
@@ -385,17 +428,40 @@ export class ServerBackend implements LinkBackend {
       sees ? (project) => sees(asker.user, project) : undefined,
     )
     if (typeof reading === 'string') return reading
-    return this.opts.follow({
-      after,
-      where: reading.where,
-      deliver: async (event) => {
-        if (!reading.keep(event)) return
-        const message = await this.opts.conversations.messageOf(event)
-        // Where its task stands as it is sent, so the device has a `was` to act with.
-        deliver(itemOf(event, message, this.opts.acts.nowOf(asker.user, event.task)))
+    const following = (from: number) =>
+      this.opts.follow({
+        after: from,
+        where: reading.where,
+        deliver: async (event) => {
+          if (!reading.keep(event)) return
+          const message = await this.opts.conversations.messageOf(event)
+          // Where its task stands as it is sent, so the device has a `was` to act with.
+          deliver(itemOf(event, message, this.opts.acts.nowOf(asker.user, event.task)))
+        },
+        caught,
+      })
+    const most = backlogMost(stream)
+    if (most === null) return following(after)
+    // A `tasks` or `usage` stream from null is the whole journal's: it begins at the newest `most`.
+    const start = backlogFrom(after, most, async (limit) =>
+      (await this.opts.newest({ after, where: reading.where, limit })).map((event) => {
+        const kept = reading.keep(event)
+        return { seq: event.seq, kept, bytes: kept ? travelling(event) : 0 }
+      }),
+    )
+    return followingFrom(
+      start,
+      (from) => {
+        if (from > after && after > 0) cut()
+        return following(from)
       },
-      caught,
-    })
+      // Noted here, and the device told rather than left waiting for a `caught` that never comes.
+      (cause) => {
+        const why = `the journal could not be read: ${String(cause).slice(0, 160)}`
+        this.noted?.({ type: 'refused', device: asker.device, why })
+        refused?.(why)
+      },
+    )
   }
 
   say(
@@ -435,6 +501,11 @@ export class ServerBackend implements LinkBackend {
   async glance(asker: Asker): Promise<Glance | string> {
     if (!this.opts.glances) return NOBODY_GLANCING
     return this.opts.glances.glance(asker.user)
+  }
+
+  async push(asker: Asker, ask: PushAsk): Promise<Outcome | string> {
+    if (!this.opts.pushes) return NOBODY_PUSHING
+    return this.opts.pushes.ask(asker.user, asker.device, ask)
   }
 
   act(asker: Asker, verb: string, body: unknown) {

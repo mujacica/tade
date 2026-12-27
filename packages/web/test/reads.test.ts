@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import type { PlaceReadAsk } from '../src/places.ts'
-import { fitPage, READ_PIECE, readHere } from '../src/reads.ts'
+import {
+  fitPage,
+  NO_COMMIT_READS,
+  NO_DOCUMENT_READS,
+  NO_HUNK_READS,
+  NO_SETTINGS_READS,
+  READ_PIECE,
+  readHere,
+  type WebCommitReads,
+  type WebDocumentReads,
+  type WebHunkReads,
+  type WebSettingsReads,
+} from '../src/reads.ts'
 import { noWork, type WorkOut, type WorkPageOut, type WorkWanted } from '../src/work.ts'
 import type { WebWorkFinding } from '../src/work-find.ts'
 
@@ -173,6 +185,218 @@ describe('a work find read', () => {
       body: null,
       refused: 'what was found is too long to carry; search for more words',
     })
+  })
+})
+
+describe('a read of the documents agents wrote', () => {
+  /** A documents half that answers what it was asked, as JSON, and writes it down. */
+  function documentsOf() {
+    const asked: unknown[] = []
+    const documents: WebDocumentReads = {
+      list: async (project, from, most) => {
+        asked.push({ kind: 'list', project, from, most })
+        return JSON.stringify({ project, from })
+      },
+      piece: async (task, name, from, file, most) => {
+        asked.push({ kind: 'piece', task, name, from, file, most })
+        return JSON.stringify({ task, name, from, file })
+      },
+    }
+    return { documents, asked }
+  }
+  const doc = (name: 'documents' | 'document piece', task: string, query: string) => ({
+    name,
+    task,
+    n: null,
+    query,
+  })
+
+  it('reads one project’s list and one document’s piece by the query its route takes', async () => {
+    const { documents, asked } = documentsOf()
+    const list = await readHere(
+      doc('documents', 'shop', 'from=40'),
+      undefined,
+      signal,
+      MOST,
+      documents,
+    )
+    expect(list).toEqual({ body: JSON.stringify({ project: 'shop', from: 40 }), refused: null })
+    const query = 'name=notes%2Fplan.md&from=12&file=1.2.3'
+    const piece = await readHere(
+      doc('document piece', 'shop/plan', query),
+      undefined,
+      signal,
+      MOST,
+      documents,
+    )
+    expect(piece.refused).toBeNull()
+    expect(asked).toEqual([
+      { kind: 'list', project: 'shop', from: 40, most: MOST },
+      {
+        kind: 'piece',
+        task: 'shop/plan',
+        name: 'notes/plan.md',
+        from: 12,
+        file: '1.2.3',
+        most: MOST,
+      },
+    ])
+  })
+
+  it('refuses a query its route would not take, and a name that climbs out of its folder', async () => {
+    const { documents, asked } = documentsOf()
+    const refused = { body: null, refused: 'that read was not one this machine answers' }
+    for (const one of [
+      doc('documents', 'shop/plan', 'from=0'),
+      doc('documents', 'shop', 'from=-1'),
+      doc('documents', 'shop', 'from=0&path=/etc'),
+      doc('document piece', 'shop', 'name=plan.md'),
+      doc('document piece', 'shop/plan', 'name=..%2Fsecret.md'),
+      doc('document piece', 'shop/plan', 'name=%2Fetc%2Fpasswd'),
+      doc('document piece', 'shop/plan', 'name=a%5Cb.md'),
+      doc('document piece', 'shop/plan', ''),
+      doc('document piece', 'shop/plan', 'name=plan.md&path=x'),
+    ])
+      expect(await readHere(one, undefined, signal, MOST, documents)).toEqual(refused)
+    expect(asked).toEqual([])
+  })
+
+  it('says why where this Tade reads no documents', async () => {
+    expect(await readHere(doc('documents', 'shop', ''), undefined, signal, MOST)).toEqual({
+      body: null,
+      refused: NO_DOCUMENT_READS,
+    })
+  })
+})
+
+describe('a read of one task’s commits', () => {
+  const commits = (task: string, query = ''): PlaceReadAsk => ({
+    name: 'commits',
+    task,
+    n: null,
+    query,
+  })
+  const asked: string[] = []
+  const half: WebCommitReads = {
+    newest: async (task) => {
+      asked.push(task)
+      return JSON.stringify({ commits: [], more: false, why: null })
+    },
+  }
+
+  it('is the commits half’s newest, for the task it names', async () => {
+    const read = await readHere(commits('shop/fix-cart'), undefined, signal, MOST, undefined, half)
+    expect(read).toEqual({ body: '{"commits":[],"more":false,"why":null}', refused: null })
+    expect(asked).toEqual(['shop/fix-cart'])
+  })
+
+  it('refuses a query, and a task that is not one, and asks the half nothing', async () => {
+    asked.length = 0
+    for (const one of [commits('shop/fix-cart', 'from=10'), commits('shop'), commits('../x/y')]) {
+      const read = await readHere(one, undefined, signal, MOST, undefined, half)
+      expect(read.body).toBeNull()
+    }
+    expect(asked).toEqual([])
+  })
+
+  it('says why where this Tade reads no commits', async () => {
+    expect(await readHere(commits('shop/fix-cart'), undefined, signal, MOST)).toEqual({
+      body: null,
+      refused: NO_COMMIT_READS,
+    })
+  })
+})
+
+describe('a read of one file’s diff as hunks', () => {
+  const hunks = (task: string, query: string): PlaceReadAsk => ({
+    name: 'hunks',
+    task,
+    n: null,
+    query,
+  })
+  const asked: [string, string, string | null][] = []
+  const half: WebHunkReads = {
+    of: async (task, path, was) => {
+      asked.push([task, path, was])
+      return '{"hunks":[]}'
+    },
+  }
+  const read = (one: PlaceReadAsk, reads?: WebHunkReads) =>
+    readHere(one, undefined, signal, MOST, undefined, undefined, reads)
+
+  it('is the hunks half’s, for the task and the file it names, and what it was called', async () => {
+    expect(await read(hunks('shop/fix-cart', 'path=src%2Fa.ts'), half)).toEqual({
+      body: '{"hunks":[]}',
+      refused: null,
+    })
+    await read(hunks('shop/fix-cart', 'path=src%2Fb.ts&was=src%2Fa.ts'), half)
+    expect(asked).toEqual([
+      ['shop/fix-cart', 'src/a.ts', null],
+      ['shop/fix-cart', 'src/b.ts', 'src/a.ts'],
+    ])
+  })
+
+  it('refuses anything else of the query, a second path, no path, and a task that is not one', async () => {
+    asked.length = 0
+    for (const one of [
+      hunks('shop/fix-cart', 'path=a.ts&from=10'),
+      hunks('shop/fix-cart', 'path=a.ts&path=b.ts'),
+      hunks('shop/fix-cart', ''),
+      hunks('shop/fix-cart', 'path=a.ts&was='),
+      hunks('shop', 'path=a.ts'),
+    ]) {
+      expect((await read(one, half)).body).toBeNull()
+    }
+    expect(asked).toEqual([])
+  })
+
+  it('says why where this Tade reads no file’s diff', async () => {
+    expect(await read(hunks('shop/fix-cart', 'path=a.ts'))).toEqual({
+      body: null,
+      refused: NO_HUNK_READS,
+    })
+  })
+})
+
+describe('a read of the few settings a device draws', () => {
+  const settings = (task: string, query = '', n: number | null = null): PlaceReadAsk => ({
+    name: 'settings',
+    task,
+    n,
+    query,
+  })
+  let asked = 0
+  const half: WebSettingsReads = {
+    said: async () => {
+      asked++
+      return '{"settings":[],"why":null}'
+    },
+  }
+  const read = (one: PlaceReadAsk, reads?: WebSettingsReads) =>
+    readHere(one, undefined, signal, MOST, undefined, undefined, undefined, reads)
+
+  it('is the settings half’s, for the machine and nothing in the query', async () => {
+    expect(await read(settings('here'), half)).toEqual({
+      body: '{"settings":[],"why":null}',
+      refused: null,
+    })
+    expect(asked).toBe(1)
+  })
+
+  it('refuses a path asked for by name, a task, and an event number, never asking the half', async () => {
+    asked = 0
+    for (const one of [
+      settings('here', 'path=surfaces.web.apns_key'),
+      settings('shop/fix-cart'),
+      settings('here', '', 3),
+    ]) {
+      expect((await read(one, half)).body).toBeNull()
+    }
+    expect(asked).toBe(0)
+  })
+
+  it('says why where this Tade says no settings', async () => {
+    expect(await read(settings('here'))).toEqual({ body: null, refused: NO_SETTINGS_READS })
   })
 })
 

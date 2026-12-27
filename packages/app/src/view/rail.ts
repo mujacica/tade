@@ -178,6 +178,40 @@ function lineOf(
 /** The Inbox's tile: what it is pressed as. Its colour is its mood's (`inboxFace`). */
 export const INBOX_TILE: Target = { kind: 'action', name: 'side:decisions' }
 
+/** The Threads place's tile, under the Inbox's (THREADS.md §4): what it is pressed as. */
+export const THREADS_TILE: Target = { kind: 'action', name: 'side:threads' }
+
+/** The Threads tile's ground: Tade's own amber dimmed, so it is never a machine's or the Inbox's. */
+const THREADS_TONE = 179
+
+/**
+ * The Threads tile's face: always `#`, so it is never read as a count of
+ * what waits — that is the Inbox's — with the violet edge while a question
+ * waits in a thread, and the line under its name saying what waits there and
+ * how many places have something unread, or `quiet`.
+ */
+function threadsTile(frame: Frame, skin: Skin): Pick<TileOf, 'label' | 'tone' | 'edge' | 'line'> {
+  const facts = frame.threads
+  const area = facts === undefined || 'loading' in facts ? null : facts.area
+  const places = area === null ? [] : [...area.channels, ...area.sections]
+  const unread = places.filter((one) => one.unread > 0).length
+  const waiting = area === null ? 0 : area.sections.reduce((sum, one) => sum + one.waiting, 0)
+  return {
+    label: '#',
+    tone: THREADS_TONE,
+    edge: waiting > 0 ? 'waiting' : null,
+    line: (room) => {
+      const parts: Said['parts'] = []
+      if (waiting > 0) parts.push({ text: `${waiting} asks`, paint: skin.waiting })
+      if (unread > 0) parts.push({ text: `${unread} unread`, paint: skin.signal })
+      if (parts.length === 0)
+        parts.push({ text: area === null ? 'every project' : 'quiet', paint: skin.hint })
+      const fits = parts.map((one) => one.text).join(' · ').length <= room
+      return { parts: fits ? parts : parts.slice(0, 1), sep: ' · ' }
+    },
+  }
+}
+
 /** The columns a tile's box takes, and the room after it before the divider. */
 const TILE = { box: 3, after: 1 } as const
 
@@ -248,7 +282,8 @@ export function renderRail(
   const clock = clockOf(frame)
   const views = machineViews(state, frame)
   const inbox = state.side === 'decisions'
-  const chosen = inbox ? undefined : chosenView(views, state.machine)
+  const threads = state.side === 'threads'
+  const chosen = inbox || threads ? undefined : chosenView(views, state.machine)
   const badges = badgesOf(views)
   const named = width >= RAIL.named
   const counted = width >= RAIL.counted
@@ -269,6 +304,13 @@ export function renderRail(
         sep: line.sep,
       }
     },
+    marks: [],
+  })
+  tiles.push({
+    ...threadsTile(frame, skin),
+    target: THREADS_TILE,
+    on: threads,
+    name: 'Threads',
     marks: [],
   })
   views.forEach((view, i) => {
@@ -293,7 +335,8 @@ export function renderRail(
     // The words start after the box and its room, and stop a column short of the edge.
     const room = Math.max(0, wide - (2 + TILE.box + TILE.after) - 1)
     tiles.forEach((tile, i) => {
-      if (i === 1) rows.push({ text: skin.chrome('─'.repeat(wide)), hits: [] })
+      // The rule falls under the Inbox and Threads, which are every machine's, above the machines.
+      if (i === 2) rows.push({ text: skin.chrome('─'.repeat(wide)), hits: [] })
       const lit = sameTarget(pointer.hover, tile.target)
       const ground = (row: { text: string; hits: Hit[] }) =>
         tile.on

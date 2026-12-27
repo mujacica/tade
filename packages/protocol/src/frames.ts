@@ -13,6 +13,7 @@ import {
   NodeReport,
   ToolCall,
 } from './node.ts'
+import { PostedNotice } from './notices.ts'
 import { PeekAsk, PeekNow } from './peek.ts'
 import {
   PickAsk,
@@ -26,6 +27,7 @@ import {
   ShareAsk,
   TELL_MOST,
 } from './place.ts'
+import { PushAsk } from './push-tokens.ts'
 import { ProjectName, ProjectStanding } from './standing.ts'
 
 // `tade/1`, defined once (design §8.4): the frames a server and every client —
@@ -158,6 +160,34 @@ export function streamOf(name: string): StreamOf | null {
   return { kind: 'conversation', conversation: name.slice('conversation/'.length) }
 }
 
+/**
+ * The most lines of backlog a `tasks` or `usage` stream hands over: from a
+ * null cursor, or from one further back than this, a server sends the newest
+ * this many lines after the cursor that its reading matches, then `caught`,
+ * then live. Those two streams are the whole journal's task lines and its
+ * spend: on 26 Dec a laptop's `tasks` from null was 384 MB, which no phone
+ * reads before its socket is cut, and a client following them wants what is
+ * happening, not the history. 500 lines are about 200 kB as they travel
+ * (`BACKLOG_BYTES` holds a few long ones to a megabyte), far under what a
+ * socket may fall behind by (`FAR_BEHIND`, `serve.ts`). A
+ * stream of one task or one conversation is not bounded: its client wants all
+ * of it. What is before the bound is read another way — a task's own stream,
+ * a glance — and not paged back through here.
+ */
+export const BACKLOG_MOST = 500
+
+/**
+ * And about this many bytes of them, whichever comes first: a few long lines
+ * (a `usage` line with its models, a 16 kB one now and then) would otherwise
+ * make 500 lines megabytes. A sixteenth of `FAR_BEHIND`.
+ */
+export const BACKLOG_BYTES = 1 << 20
+
+/** The most lines of backlog a stream hands over (`BACKLOG_MOST`); null for every line after the cursor. */
+export function backlogMost(stream: StreamOf): number | null {
+  return stream.kind === 'tasks' || stream.kind === 'usage' ? BACKLOG_MOST : null
+}
+
 /** The stream a conversation is read on. */
 export function streamFor(conversation: ConversationId): string {
   return conversation.startsWith('thread:')
@@ -183,6 +213,41 @@ export const TURN_TYPE = 'orchestrator_turn'
 export function turnOf(item: Pick<Item, 'type' | 'detail'>): { busy: boolean } | null {
   if (item.type !== TURN_TYPE || typeof item.detail.busy !== 'boolean') return null
   return { busy: item.detail.busy }
+}
+
+/**
+ * The line a person's orchestrator conversation carries for each tool its
+ * orchestrator reached for, once it settled: what the window's transcript and
+ * the away page draw as one folded row. Its detail is the conversation, the
+ * tool's name (`tool`), what whoever lent it calls it (`named`, absent for one
+ * of Tade's own), the arguments that tell you which call it was (`brief`,
+ * credentials out, paths shortened, at most `TOOL_BRIEF_MOST` characters;
+ * null where it was handed none) and how it went (`outcome`). **No message,
+ * and never what it answered**: an older device reads it as one more line
+ * with no message, which breaks nothing.
+ */
+export const TOOL_TYPE = 'orchestrator_tool'
+
+/** The most characters of a tool line's `brief`: one row's worth, ending `…` where it was cut. */
+export const TOOL_BRIEF_MOST = 160
+
+/** How a tool call went: `unknown` where its record does not say, never drawn as ok. */
+export type ToolOutcome = 'ok' | 'failed' | 'unknown'
+
+/** What a stream's tool line says: null for any other line, or one that does not read. */
+export function toolOf(
+  item: Pick<Item, 'type' | 'detail'>,
+): { tool: string; named: string | null; brief: string | null; outcome: ToolOutcome } | null {
+  if (item.type !== TOOL_TYPE) return null
+  const { tool, named, brief, outcome } = item.detail
+  if (typeof tool !== 'string' || tool === '') return null
+  if (outcome !== 'ok' && outcome !== 'failed' && outcome !== 'unknown') return null
+  return {
+    tool,
+    named: typeof named === 'string' ? named : null,
+    brief: typeof brief === 'string' ? brief : null,
+    outcome,
+  }
 }
 
 /**
@@ -291,6 +356,89 @@ export const CAPABILITIES = [
    * is never handed a field it does not know. Its words stay, for people.
    */
   'reasons',
+  /**
+   * Where a phone's app is pushed (`push-tokens.ts`): a server that says it
+   * in its welcome keeps a phone's push tokens beside the device and answers
+   * `push`. Only a client that knows the frame asks it, so a hello need not say it.
+   */
+  'pushes',
+  /**
+   * The documents agents wrote (`place.ts`'s `documents` and `document
+   * piece` reads): a server that says it in its welcome answers them for its
+   * own place (`here`), as its own Away's `/api/documents` answers a paired
+   * phone; a device that says it in its hello reads the documents a glance
+   * carries (`Glance.documents`), which a server sends to no other, since an
+   * older device reads the field as malformed.
+   */
+  'documents',
+  /**
+   * A device that says it in its hello reads an agent's vitals on a glance's
+   * task (`GlanceTask.vitals`): a server sends them to no other.
+   */
+  'vitals',
+  /**
+   * The places the person talks to Tade at (`Glance.places`): a server that
+   * says it in its welcome puts them on a glance — itself first, then the
+   * machines linked to it — and only for a device whose hello says it, since
+   * an older device reads the field as malformed.
+   */
+  'places',
+  /**
+   * How each sign-in's plan stands on that machine (`Glance.limits`): said
+   * by a server's welcome, read by a device whose hello says it.
+   */
+  'limits',
+  /**
+   * Today's API spend on that machine (`Glance.spend`): said by a server's
+   * welcome, read by a device whose hello says it.
+   */
+  'spend',
+  /**
+   * One task's newest commits (`place.ts`'s `commits` read, `commits.ts`): a
+   * server that says it in its welcome answers it for its own place (`here`),
+   * out of the read its own Away's Desk lists a task's commits with.
+   */
+  'commits',
+  /**
+   * An approval answered for the rest of its task (`answer`'s `always:
+   * 'task'`): a server that says it in its welcome keeps such a rule. None
+   * does yet — no machine has a rule for one task — so every welcome says it
+   * false with why, and a device draws no such press.
+   */
+  'always',
+  /**
+   * Which machine each task is on (`GlanceTask.machine`, a place key of
+   * `Glance.places`) and the unfinished tasks of the other places on the
+   * person's rail (`Glance.elsewhere`): a server that says it in its welcome
+   * puts them on a glance, and only for a device whose hello says it.
+   */
+  'machine',
+  /**
+   * Each task's checks as rows — the hook, the related tests, each CI step —
+   * with its state and when (`GlanceTask.checkRows`): said by a server's
+   * welcome, read by a device whose hello says it.
+   */
+  'checkRows',
+  /**
+   * One file's diff as hunks (`place.ts`'s `hunks` read, `hunks.ts`): a
+   * server that says it in its welcome answers it for its own place (`here`),
+   * bounded, and never with a line that looks like it holds a key.
+   */
+  'hunks',
+  /**
+   * A notification the device posts itself (`notices.ts`): a device that says
+   * it in its hello draws its own — the Mac app — and a machine that says it in
+   * its welcome sends it a `notice` frame for each one its own beat decides,
+   * under the limits a push has. Sent to no other device.
+   */
+  'notices',
+  /**
+   * The few settings a device draws (`place.ts`'s `settings` read,
+   * `settings.ts`): a server that says it in its welcome answers it for its own
+   * place (`here`) — a closed list, each with the `was` its `set` takes, never
+   * a key — and a device draws none of those rows where it does not.
+   */
+  'settings',
 ] as const
 export type Capability = (typeof CAPABILITIES)[number]
 
@@ -412,6 +560,12 @@ export const ClientFrame = z.discriminatedUnion('t', [
    * `peeked`, or `refused` in words. Only to a server whose welcome says `peeks`.
    */
   z.strictObject({ t: z.literal('peek'), id: Id, ask: PeekAsk }),
+  /**
+   * Where this phone's app is pushed (`push-tokens.ts`), bound to this device
+   * and dropped when it is revoked: answered by `pushed`, or `refused` in
+   * words. Only from a phone, to a server whose welcome says `pushes`.
+   */
+  z.strictObject({ t: z.literal('push'), id: Id, ask: PushAsk }),
   /**
    * One of the away view's verbs (`@tade/web`'s `verbs.ts`); `body` is that
    * verb's own strict body, with its target, `was` and `key` inside.
@@ -668,8 +822,24 @@ export type Item = z.infer<typeof Item>
 export const Outcome = z.strictObject({ did: z.boolean(), rev: z.string(), said: z.string() })
 export type Outcome = z.infer<typeof Outcome>
 
-/** Why a socket ends. */
-export const BYES = ['revoked', 'expired', 'no_session', 'malformed', 'version', 'closing'] as const
+/**
+ * Why a socket ends. `closing` is the server stopping, or failing to answer a
+ * frame: dial again and resume. `behind` is this socket having fallen so far
+ * behind reading what it was sent that the server let it go (`FAR_BEHIND`,
+ * `serve.ts`) — the server is fine, the reader or the network is slow: dial
+ * again with the same session and resume each stream by its cursor, and say
+ * nothing alarming unless it keeps happening. A client must read a `why` it
+ * does not know as `closing`, since a newer server may say one it never heard of.
+ */
+export const BYES = [
+  'revoked',
+  'expired',
+  'no_session',
+  'malformed',
+  'version',
+  'closing',
+  'behind',
+] as const
 export type Bye = (typeof BYES)[number]
 
 export const ServerFrame = z.discriminatedUnion('t', [
@@ -691,7 +861,12 @@ export const ServerFrame = z.discriminatedUnion('t', [
   z.strictObject({ t: z.literal('ev'), sub: Id, at: Cursor, item: Item }),
   /** The backlog is over; what follows is live. `at` resumes from here. */
   z.strictObject({ t: z.literal('caught'), sub: Id, at: Cursor }),
-  /** The cursor was of another epoch: forget what the stream held; it starts again from its start. */
+  /**
+   * Forget what the stream held: the cursor was of another epoch, and the
+   * stream starts again from its start — or it was further back than a
+   * `tasks` or `usage` stream's backlog reaches (`BACKLOG_MOST`), and the
+   * stream goes on from the newest lines it hands over, past a hole.
+   */
   z.strictObject({ t: z.literal('resync'), sub: Id, epoch: z.string() }),
   /** A `sub`, `say`, `interrupt`, `look`, `glance`, `peek`, `tools`, `use`, `open`, `give` or `call` that was not done, and why, in words. */
   z.strictObject({
@@ -718,6 +893,14 @@ export const ServerFrame = z.discriminatedUnion('t', [
   z.strictObject({ t: z.literal('used'), id: Id, used: LentUsed }),
   /** What the project's checkout and notes a `peek` named hold now. */
   z.strictObject({ t: z.literal('peeked'), id: Id, peek: PeekNow }),
+  /** A `push` was kept: what it came to, in Tade's words — never the token. */
+  z.strictObject({ t: z.literal('pushed'), id: Id, outcome: Outcome }),
+  /**
+   * A notification for the device to post itself (`notices.ts`): the machine's
+   * own decision on its beat, with every limit a push has. Only to a device
+   * whose hello said `notices`, at a machine whose welcome says it.
+   */
+  z.strictObject({ t: z.literal('notice'), notice: PostedNotice }),
   z.strictObject({
     t: z.literal('acted'),
     id: Id,
@@ -882,8 +1065,15 @@ export type ServerFrame = z.infer<typeof ServerFrame>
 
 // --- the requests before a session, over HTTPS ---
 
-/** What kind of device asks to be linked. A browser signs in with a passkey instead. */
-export const DEVICE_KINDS = ['local', 'phone', 'browser', 'node'] as const
+/**
+ * What kind of device asks to be linked. A browser signs in with a passkey instead.
+ *
+ * `desktop` is a native app on a computer — the Mac app — linked to a machine
+ * other than its own (THREADS.md §9 Q12): told and pushed as a phone is, and
+ * never a Tade, so never a place, a node or lent a server's tools. At its own
+ * machine's loopback it links as `local`, which there is this machine's own.
+ */
+export const DEVICE_KINDS = ['local', 'phone', 'browser', 'node', 'desktop'] as const
 export type DeviceKind = (typeof DEVICE_KINDS)[number]
 
 /** `POST /v1/devices/link`: `tade server link <url>`. */

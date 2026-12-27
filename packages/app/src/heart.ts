@@ -11,6 +11,8 @@ import {
 import { machineWatch } from '@tade/extension-resources'
 import { type ExtensionWorkbench, gatedOf } from '@tade/extensions-core'
 import type { WebSharing } from '@tade/web'
+import { bringBackOldChat, oldChats, threadAgentIn, threadAgentsKnown } from '@tade/workbench'
+import { ThreadWords } from '@tade/workbench/thread-words'
 import { placeCollections } from './away-there.ts'
 import {
   type FaceCapabilities,
@@ -52,6 +54,7 @@ import {
   notify,
   saidDetail,
   type Thinker,
+  tilde,
   type Wiring,
   why,
   wiringFor,
@@ -84,6 +87,8 @@ import { Stalls } from './wire/stalls.ts'
 import { Stucks } from './wire/stuck.ts'
 import { AccountSwaps } from './wire/swaps.ts'
 import { TaskRequests } from './wire/task-requests.ts'
+import { ThreadTalk, type ThreadTools, threadTyping } from './wire/thread-talk.ts'
+import { Threads } from './wire/threads.ts'
 import { TurnsEnded } from './wire/turns-ended.ts'
 import { Undecided } from './wire/undecided.ts'
 import { laneForUpdates, type ServerUpdating, Updates, type UpdateTools } from './wire/updates.ts'
@@ -431,7 +436,22 @@ export function saidSince(was: readonly Entry[], now: readonly Entry[]): Said[] 
   // said long ago: only what came after the last line there is new.
   const last = was.at(-1)
   const from = last === undefined ? -1 : now.indexOf(last)
-  return now.slice(from + 1).filter((entry): entry is Said => !before.has(entry) && settled(entry))
+  // A tool call that answered in place, above a line that came after it — calls
+  // run side by side settle in any order — was said too: otherwise it waits,
+  // unsaid, for whatever line comes next, and a turn may have none.
+  const running = new Set(
+    was.flatMap((entry) => (entry.kind === 'tool' && entry.state === 'running' ? [entry.id] : [])),
+  )
+  const answered = now
+    .slice(0, from + 1)
+    .filter(
+      (entry): entry is Said =>
+        entry.kind === 'tool' && running.has(entry.id) && !before.has(entry) && settled(entry),
+    )
+  return [
+    ...answered,
+    ...now.slice(from + 1).filter((entry): entry is Said => !before.has(entry) && settled(entry)),
+  ]
 }
 
 export class Heart {
@@ -509,6 +529,13 @@ export class Heart {
    * side's list, this machine's tile on the rail, and what is handed to Tade.
    */
   readonly decisions: Decisions
+  /**
+   * The Threads place (`wire/threads.ts`): every thread, folded from the
+   * journal and kept, and the told lines that say where threads live.
+   */
+  readonly threads: Threads
+  /** A line typed in a thread, and `tade_thread` (`wire/thread-talk.ts`). */
+  readonly threadTalk: ThreadTalk
   /** What waits on the orchestrator, told it again until decided (`undecided.ts`). */
   private readonly undecided: Undecided
   /** Shares (`wire/web-shares.ts`): one store, read by the away view's reader's door and the Inbox. */
@@ -629,6 +656,8 @@ export class Heart {
       news: (words) => this.told.note(words),
       orchestrator: () => this.told,
       advanceQueue: () => void this.advanceQueue(),
+      // Where a schedule posts, named as a person names a place (`#releases`, a project).
+      placeOf: (named) => this.threadTalk.place(named),
     })
     this.intake = new Intake(this.wire)
     this.batches = new Batches(this.wire, () => this.told)
@@ -740,6 +769,64 @@ export class Heart {
       actThere: (machine, verb, body) => this.servers.placeAct(machine, verb, body),
       known: () => knownHere(this.wire, this.wire.opts.config),
       copyLink: (of) => this.links.copy(of),
+    })
+    this.threads = new Threads(this.wire, {
+      waiting: () => this.decisions.waiting(),
+      // `/task` in a thread: the start `+ New agent` is, said once however often it arrives.
+      startTask: (req) => this.agents.startAsked(req),
+      // `/summary` in a thread: the orchestrator asked, and it files the summary there.
+      summarise: (thread) => this.threadTalk.summarise(thread),
+      // `/every` and `/watch`: a schedule posting where they were said, as the person.
+      schedule: (req) => this.schedules.set(req),
+      // The chats from before threads, under Older in #tade-here: read a page a turn, once.
+      oldChats: () =>
+        oldChats(this.wire.opts.client, {
+          between: () => new Promise<void>((resolve) => setImmediate(resolve)),
+        }),
+    })
+    const words = new ThreadWords(this.wire.opts.home, (input) =>
+      this.wire.opts.client.log.append(input),
+    )
+    // The keys already said in threads, so a say sent twice is said once across a restart.
+    void this.wire.opts.client
+      .events({ types: ['said'] })
+      .then((said) => words.remember(said))
+      .catch((err: unknown) => this.wire.note(err))
+    this.threadTalk = new ThreadTalk({
+      threads: this.threads,
+      words,
+      log: this.wire.opts.client.log,
+      tasks: () => (this.wire.live?.tasks ?? []).map((task) => task.task),
+      projects: () => Object.keys(this.wire.opts.config.projects),
+      steer: async (task, message) => {
+        const sent = await this.agents.tellReopening(task, message, null)
+        if (sent === 'told' || sent === 'reopened') return sent
+        throw new Error(
+          `${task} was not told: ${sent === 'untold' ? 'it was never started' : sent === 'nowhere' ? 'Tade does not know where it works' : 'it is being opened already'}`,
+        )
+      },
+      ask: (message, above) => this.orchestrator.ask(message, above),
+      said: (text) => this.orchestrator.didInThread(text),
+      // A topic's own agent is the workbench's, by the topic (`threadAgentIn`).
+      startAgent: async (thread, req) => {
+        const { agent } = await threadAgentIn(this.wire.opts.client, thread, req)
+        return { agent: agent.task, harness: agent.harness, cwd: tilde(agent.cwd) }
+      },
+      // Whether a topic's bare line is its agent's, and whether it must be brought back first.
+      agentIn: async (thread) => {
+        const one = (await threadAgentsKnown(this.wire.opts.client)).get(
+          thread as `topic:${string}`,
+        )
+        return one === undefined ? null : one.running ? 'running' : 'stopped'
+      },
+      // A chat from before threads, typed to in its thread: back under its old id first.
+      bringBackChat: async (task) => {
+        const client = this.wire.opts.client
+        if (client.lane(`${task}/agent` as never)?.alive) return null
+        const back = await bringBackOldChat(client, task)
+        await this.wire.live?.refresh()
+        return { said: back.said, resumed: back.resumed }
+      },
     })
     this.undecided = new Undecided(this.wire, {
       // Never `waiting()`: that folds the away view's rows, built for nobody (`forOrchestrator`).
@@ -1089,6 +1176,7 @@ export class Heart {
       onEvent: (event) => {
         this.put(onEvent(this.current, event, this.now()))
         this.heard(event)
+        this.threads.heard(event)
         face.heard(event)
       },
       onWarning: (message) => {
@@ -1292,6 +1380,23 @@ export class Heart {
   /** What the orchestrator's `tade_machines` and `tade_env_move` do, answered here. */
   inventoryTools(): InventoryTools {
     return this.inventory.tools()
+  }
+
+  /**
+   * A line typed while a thread is open in the Threads place: that thread's
+   * (`thread-talk.ts`), and true. False for anything else, which goes on as
+   * it always did — a command, or no thread open.
+   */
+  sayInThread(said: string): boolean {
+    const thread = threadTyping(this.wire.state, said)
+    if (thread === null) return false
+    this.orchestrator.sayInThread(thread, said, (key, line) => this.threadTalk.typed(key, line))
+    return true
+  }
+
+  /** What the orchestrator's `tade_thread` does, through the Threads place's own doors (`thread-talk.ts`). */
+  threadTools(): ThreadTools {
+    return this.threadTalk.tools()
   }
 
   /** What the orchestrator's linked-server tools do, over the window's own link (`server-tools.ts`). */

@@ -225,6 +225,10 @@ function stillOwner(held: Paired): boolean {
 export const LOG_IN_IS_HERE =
   "Signing the orchestrator in from away is done on your phone's own page: /login there opens its sign-in. At the machine, type /login on Tade's own line, or run `tade accounts sign-in --orchestrator` in a shell on it."
 
+/** What a thread's commands are answered with from away: the window has Threads, a page has not yet. */
+export const THREADS_ARE_HERE =
+  "Threads are the machine's own window's for now: type the command on Tade's own line there, in the thread it is about, or /threads to open them."
+
 /**
  * What each of the window's slash commands (`actions`) is answered with when
  * it is typed on the away view's line: where that is done from a device.
@@ -254,6 +258,18 @@ export const FROM_AWAY: Readonly<Record<string, string>> = {
   '/plans': 'Plans are here: open Find and choose Requests from outside. They are its Runs tab.',
   '/decisions':
     'What waits on you is the Inbox here, every machine’s: its first tile, with one item in front to answer.',
+  '/threads': THREADS_ARE_HERE,
+  '/task': THREADS_ARE_HERE,
+  '/link': THREADS_ARE_HERE,
+  '/move': THREADS_ARE_HERE,
+  '/summary': THREADS_ARE_HERE,
+  '/pin': THREADS_ARE_HERE,
+  '/mute': THREADS_ARE_HERE,
+  '/rename': THREADS_ARE_HERE,
+  '/archive': THREADS_ARE_HERE,
+  '/channel': THREADS_ARE_HERE,
+  '/every': THREADS_ARE_HERE,
+  '/watch': THREADS_ARE_HERE,
   '/help': 'Everything this page can do is in Find. Its keys are the machine’s own window’s only.',
   '/quit':
     "Closing the window is done at the machine: type /quit on Tade's own line there. Agents carry on if they can.",

@@ -112,3 +112,52 @@ export function placeRows(places: readonly Place[]): PlaceRow[] {
         }),
   }))
 }
+
+/**
+ * One tile as `tade/1`'s glance says it (`@tade/protocol`'s `GlancePlace`,
+ * which this package does not import): its link, what waits on the person
+ * there — the tile's own Inbox count — and how many of its agents work.
+ */
+export interface PlaceGlanced {
+  id: string
+  name: string
+  kind: PlaceRow['kind']
+  link: PlaceRow['state']
+  asOf: string | null
+  said: string | null
+  wantsYou: number | null
+  working: number | null
+}
+
+/**
+ * The rail as a phone's glance carries it (`Glance.places`). Another place's
+ * agents working are counted from what it listed; the machine answering lists
+ * none on its tile, so its own is given (`here`). A place that has not said
+ * enough to count what waits there is null for both, never nought.
+ */
+export function placesGlanced(
+  rows: readonly PlaceRow[],
+  here: { working: number | null; wantsYou?: number | null },
+): PlaceGlanced[] {
+  return rows.slice(0, PLACES_MOST).map((place) => {
+    const mine = place.kind === 'this'
+    const counted = place.inbox !== null
+    return {
+      id: cut(place.id, 64) || 'here',
+      name: cut(place.name, 80),
+      kind: place.kind,
+      link: place.state,
+      asOf: place.asOf,
+      said: cutOr(place.said, 300),
+      wantsYou: mine && here.wantsYou !== undefined ? here.wantsYou : place.inbox,
+      working: mine
+        ? here.working
+        : counted
+          ? place.projects.reduce(
+              (sum, project) => sum + project.agents.filter((one) => one.mark === 'working').length,
+              0,
+            )
+          : null,
+    }
+  })
+}

@@ -80,6 +80,53 @@ export function briefOut(input: unknown, places: Places, known: readonly string[
   return briefOf(shown)
 }
 
+/** What `tade/1`'s tool line says of a call (`@tade/protocol`'s `TOOL_TYPE`). */
+export interface ToolLine {
+  tool: string
+  named?: string
+  brief: string | null
+  outcome: 'ok' | 'failed' | 'unknown'
+}
+
+/**
+ * A settled call of the orchestrator's, as `tade/1`'s tool line says it: its
+ * name and what whoever lent it calls it, cleaned by the screen's rule; the
+ * arguments that say which call it was (`briefOut`: credentials out, paths
+ * shortened) cut to `most` code points, ending `…`; and how it went. **Never
+ * what it answered.** Each argument is read only as far as `LINE_MOST`, to the
+ * word before, so a call handed a file costs a row's cleaning and a key is
+ * never cut in half before it is looked for. Null while it runs.
+ */
+export function toolLineOf(
+  call: { tool: string; named?: string; input?: unknown; state: string },
+  known: readonly string[],
+  places: Places,
+  most: number,
+): ToolLine | null {
+  if (call.state === 'running') return null
+  const word = (text: string) => oneLine(cleanText(text.slice(0, LINE_MOST), known).text)
+  const tool = word(call.tool).slice(0, 120)
+  if (tool === '') return null
+  const named = call.named === undefined ? '' : word(call.named).slice(0, 120)
+  const read = (value: unknown) =>
+    typeof value === 'string' && value.length > LINE_MOST
+      ? value.slice(0, LINE_MOST).replace(/\S*$/, '…')
+      : value
+  const input = isRecord(call.input)
+    ? Object.fromEntries(Object.entries(call.input).map(([key, value]) => [key, read(value)]))
+    : read(call.input)
+  const whole = briefOut(input, places, known)
+  const points = [...whole]
+  const brief = points.length > most ? `${points.slice(0, most - 1).join('')}…` : whole
+  const outcome = call.state === 'ok' ? 'ok' : call.state === 'failed' ? 'failed' : 'unknown'
+  return {
+    tool,
+    ...(named === '' ? {} : { named }),
+    brief: brief === '' ? null : brief,
+    outcome,
+  }
+}
+
 /**
  * Everything a call was handed, a line per argument: `command: git status`.
  *

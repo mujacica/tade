@@ -3,19 +3,19 @@
   ▄▄▄ │ ▾ AGENTS  3                         +    ▕│                                                                                                             
    ✓  │                                          ▕│                                                                                                             
   ▀▀▀ │   ! Webhooks ring the doorbell           ▕│                                                                                                             
-──────│     wants approval: gh api               ▕│                                                                                                             
+  ▄▄▄ │     wants approval: gh api               ▕│                                                                                                             
+   #  │                                          ▕│                                                                                                             
+  ▀▀▀ │   ⠋ remote-link                          ▕│                                                                                                             
+──────│     working · running the suite          ▕│                                                                                                             
 ▖ ▄▄▄ │                                          ▕│                                                                                                             
-▌  M  │   ⠋ remote-link                          ▕│                                                                                                             
-▘ ▀▀▀ │     working · running the suite          ▕│                                                                                                             
+▌  M  │   ⠋ mirror-branches                      ▕│                                                                                                             
+▘ ▀▀▀ │     working                              ▕│                                                                                                             
   ▄▄▄ │                                          ▕│                                                                                                             
-   V  │   ⠋ mirror-branches                      ▕│                                                                                                             
-  ▀▀▀ │     working                              ▕│                                                                                                             
-  ▄▄▄ │                                          ▕│                                                                                                             
-   L  │ ▾ SMART QUEUE  1                         ▕│                                                                                                             
+   V  │ ▾ SMART QUEUE  1                         ▕│                                                                                                             
   ▀▀▀ │                                          ▕│                                                                                                             
-      │   ◌ linear-door                          ▕│                                                                                                             
-      │     ❯ waits its turn                     ▕│                                                                                                             
-      │                                          ▕│                                                      ██████                                                 
+  ▄▄▄ │   ◌ linear-door                          ▕│                                                                                                             
+   L  │     ❯ waits its turn                     ▕│                                                                                                             
+  ▀▀▀ │                                          ▕│                                                      ██████                                                 
       │ ▾ AUTOMATIONS  2                         ▕│                                                      ██████                                                 
       │                                          ▕│                                                      ██████                                                 
       │   ◎ New Sentry errors            14:20   ▕│                                                ██████                                                       

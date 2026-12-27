@@ -16,6 +16,32 @@ export function isAccountLink(hash) {
   return /^#(t|done|failed)=/.test(hash)
 }
 
+/** Whom a button is about, as the platform named them, or `your account` for one's own sign-in. */
+function whomOf(found) {
+  return found.name
+    ? `${found.name}${found.workspace ? ` in ${found.workspace}` : ''}`
+    : 'your account'
+}
+
+/**
+ * What the page says of a button (`/v1/link`'s answer): somebody a platform named is linked as
+ * them; a person's own sign-in to a service (Connect GitHub, a tool server) is that service's,
+ * by its label, never "your account to your account".
+ */
+export function linkWords(found, why = null) {
+  const whom = whomOf(found)
+  const named = found.kind === 'identity' && found.name !== null && found.name !== undefined
+  return {
+    title: named ? `Link ${whom}` : found.label,
+    body: named
+      ? `This links ${whom} to your account on this Tade Server, and only that account. What it asked is answered as soon as it is linked.`
+      : 'This connects only your own account. Whatever was waiting on it carries on once you have.',
+    why: found.confirms
+      ? null
+      : `${why ?? found.why ?? 'The service cannot confirm it is you yet'}. Link it only if ${whom} is you.`,
+  }
+}
+
 /**
  * The page. `d` is the desk's own: `h`, `show`, `post`, `held`, `sessionOf` and `signIn`, which
  * signs this browser in with its passkey and calls back.
@@ -71,9 +97,7 @@ export async function accountLinkPage(d) {
       ),
     )
   const said = h('p', { class: 'said', role: 'alert' })
-  const whom = found.name
-    ? `${found.name}${found.workspace ? ` in ${found.workspace}` : ''}`
-    : 'your account'
+  const whom = whomOf(found)
   const me = await d.held('get')
   const token = me ? await d.sessionOf(me) : null
   if (token === null) {
@@ -100,25 +124,14 @@ export async function accountLinkPage(d) {
     }
     said.textContent = done.json?.why ?? `The server answered ${done.status}.`
   }
+  const words = linkWords(found, why)
   const button = found.confirms
     ? h('button', { class: 'primary', onclick: () => void press('/v1/link/begin') }, found.label)
     : h('button', { class: 'primary', onclick: () => void press('/v1/link/confirm') }, 'Link it')
   return card(
-    h('h2', {}, found.kind === 'identity' ? `Link ${whom}` : found.label),
-    h(
-      'p',
-      {},
-      found.kind === 'identity'
-        ? `This links ${whom} to your account on this Tade Server, and only that account. What it asked is answered as soon as it is linked.`
-        : `This connects only your own account. Whatever was waiting on it carries on once you have.`,
-    ),
-    found.confirms
-      ? null
-      : h(
-          'p',
-          { class: 'why' },
-          `${why ?? found.why ?? 'The service cannot confirm it is you yet'}. Link it only if ${whom} is you.`,
-        ),
+    h('h2', {}, words.title),
+    h('p', {}, words.body),
+    words.why === null ? null : h('p', { class: 'why' }, words.why),
     button,
     said,
   )

@@ -4,6 +4,7 @@ import {
   CHATS,
   type Config,
   expandHome,
+  HERE,
   LINES_LOOKED_BACK,
   loadConfig,
   namedBy,
@@ -599,11 +600,12 @@ export class Projects implements Subject {
       throw new Error('A name is lowercase letters, digits and dashes.')
     if (this.wire.opts.config.projects[name])
       throw new Error(`There is already a project called ${name}. Choose another name.`)
-    // The names that are Tade's own: every chat's task begins with one, which is
-    // how a chat's spend and runtime find a bucket of their own, and every
-    // terminal to another machine's agent with the other — a project called
-    // either would share it (`core/src/chat.ts`, `workbench/src/attached.ts`).
-    if (name === CHATS || name === ATTACHED)
+    // The names that are Tade's own: every thread agent's id begins with `here`
+    // and every old chat's with `chats`, which is how their spend and runtime
+    // find a bucket of their own, and every terminal to another machine's agent
+    // with the other — a project called any of them would share it
+    // (`core/src/chat.ts`, `workbench/src/attached.ts`).
+    if (name === HERE || name === CHATS || name === ATTACHED)
       throw new Error(`${name} is a name Tade keeps for itself. Choose another name.`)
     const there = whatIsAt(full)
     if (there === 'something') throw new Error(`${tilde(full)} is not a folder.`)

@@ -125,7 +125,50 @@ const RegisteredLine = z.strictObject({
   sandbox: z.boolean(),
 })
 
-const Line = z.discriminatedUnion('kind', [SubscribedLine, RegisteredLine, ForgotLine])
+/**
+ * A Live Activity token of a native app's (`live-out.ts`): its push-to-start
+ * token (`start`, `task` null), or one running activity's update token — the
+ * summary (`task` null) or an agent it follows. **Beside the device's row, not
+ * in place of it**: a phone is told one way, and shown its activities as well.
+ * A later line for the same activity replaces the one before; a `forgot` for
+ * the device drops them all, so signing a phone out stops these too.
+ *
+ * Strict, for `subscribed`'s reason: it says where this machine sends things.
+ */
+const LiveLine = z.strictObject({
+  kind: z.literal('live'),
+  device: z.string().regex(/^[0-9a-f]{16}$/),
+  at: z.string(),
+  what: z.enum(['start', 'activity']),
+  task: z
+    .string()
+    .max(201)
+    .regex(/^[a-z0-9][a-z0-9._-]{0,99}\/[a-z0-9][a-z0-9._-]{0,99}$/)
+    .nullable(),
+  token: z.string().regex(DEVICE_TOKEN),
+  sandbox: z.boolean(),
+})
+
+/**
+ * One Live Activity token let go: the activity ended on the phone, Apple said
+ * its token is gone, or Tade ended it. Read past a key it does not know, for
+ * `forgot`'s reason: it only ever stops pushes.
+ */
+const UnliveLine = z.object({
+  kind: z.literal('unlive'),
+  device: z.string().regex(/^[0-9a-f]{16}$/),
+  at: z.string(),
+  what: z.enum(['start', 'activity']),
+  task: z.string().max(201).nullable(),
+})
+
+const Line = z.discriminatedUnion('kind', [
+  SubscribedLine,
+  RegisteredLine,
+  ForgotLine,
+  LiveLine,
+  UnliveLine,
+])
 
 /** Tade's own words for why a subscription stopped being one: what this Tade writes. */
 export type Forgetting =
@@ -140,6 +183,8 @@ export type PushLine =
   | z.infer<typeof SubscribedLine>
   | z.infer<typeof RegisteredLine>
   | (z.infer<typeof ForgotLine> & { why: Forgetting })
+  | z.infer<typeof LiveLine>
+  | z.infer<typeof UnliveLine>
 
 /** What every device's row has, whichever way it is told. */
 interface PushRow {
@@ -167,6 +212,22 @@ export interface TokenRow extends PushRow {
 /** One device's subscription, as the rest of the program asks about one. */
 export type Push = WebPushRow | TokenRow
 
+/** A Live Activity token: what starts the summary, or what updates one running activity. */
+export interface LiveRow {
+  device: string
+  what: 'start' | 'activity'
+  /** The agent an activity follows; null for the summary, and always for `start`. */
+  task: string | null
+  token: string
+  sandbox: boolean
+  at: number
+}
+
+/** The key one Live Activity token is kept by, per device. */
+export function liveKey(row: Pick<LiveRow, 'what' | 'task'>): string {
+  return row.what === 'start' ? 'start' : `activity:${row.task ?? ''}`
+}
+
 /**
  * The subscriptions, folded out of the lines, newest state last.
  *
@@ -178,8 +239,9 @@ export type Push = WebPushRow | TokenRow
  * `devicesIn`'s reason: a file one truncated write has damaged must still be
  * the list of your other subscriptions.
  */
-export function pushesIn(text: string): { pushes: Push[]; skipped: number } {
+export function pushesIn(text: string): { pushes: Push[]; lives: LiveRow[]; skipped: number } {
   const pushes = new Map<string, Push>()
+  const lives = new Map<string, Map<string, LiveRow>>()
   let skipped = 0
   for (const line of text.split('\n')) {
     if (line.trim() === '') continue
@@ -188,6 +250,25 @@ export function pushesIn(text: string): { pushes: Push[]; skipped: number } {
       parsed = Line.parse(JSON.parse(line))
     } catch {
       skipped++
+      continue
+    }
+    if (parsed.kind === 'live') {
+      const row: LiveRow = {
+        device: parsed.device,
+        what: parsed.what,
+        task: parsed.what === 'start' ? null : parsed.task,
+        token: parsed.token,
+        sandbox: parsed.sandbox,
+        at: Date.parse(parsed.at),
+      }
+      const held = lives.get(parsed.device) ?? new Map<string, LiveRow>()
+      held.delete(liveKey(row))
+      held.set(liveKey(row), row)
+      lives.set(parsed.device, held)
+      continue
+    }
+    if (parsed.kind === 'unlive') {
+      lives.get(parsed.device)?.delete(liveKey(parsed))
       continue
     }
     if (parsed.kind === 'registered') {
@@ -213,6 +294,8 @@ export function pushesIn(text: string): { pushes: Push[]; skipped: number } {
       })
       continue
     }
+    // Its Live Activity tokens go with it, whatever its row was.
+    lives.delete(parsed.device)
     const held = pushes.get(parsed.device)
     // A `forgot` for a device nothing subscribed. Not a skip — the line parsed
     // and says something true — and not a subscription, because there is
@@ -220,16 +303,22 @@ export function pushesIn(text: string): { pushes: Push[]; skipped: number } {
     if (held === undefined) continue
     pushes.set(parsed.device, { ...held, forgotten: parsed.why })
   }
-  return { pushes: [...pushes.values()], skipped }
+  return {
+    pushes: [...pushes.values()],
+    lives: [...lives.values()].flatMap((held) => [...held.values()]),
+    skipped,
+  }
 }
 
 /** The subscriptions in the file, or none at all where there is no file yet. */
-export async function readPushes(home: string): Promise<{ pushes: Push[]; skipped: number }> {
+export async function readPushes(
+  home: string,
+): Promise<{ pushes: Push[]; lives: LiveRow[]; skipped: number }> {
   let text: string
   try {
     text = await readFile(pushesPath(home), 'utf8')
   } catch {
-    return { pushes: [], skipped: 0 }
+    return { pushes: [], lives: [], skipped: 0 }
   }
   return pushesIn(text)
 }
@@ -299,4 +388,23 @@ export function sendable(
     out.push(push)
   }
   return { pushes: out, orphaned }
+}
+
+/**
+ * The Live Activity tokens that may be pushed to: each of a device still
+ * paired, by `sendable`'s rule — a revoked or unknown device's are nothing
+ * here, with no network, and named so the window writes them off.
+ */
+export function liveSendable(
+  lives: readonly LiveRow[],
+  devices: readonly Pairing[],
+): { lives: LiveRow[]; orphaned: string[] } {
+  const live = new Set(devices.filter((one) => one.revoked === null).map((one) => one.id))
+  const out: LiveRow[] = []
+  const orphaned = new Set<string>()
+  for (const row of lives) {
+    if (live.has(row.device)) out.push(row)
+    else orphaned.add(row.device)
+  }
+  return { lives: out, orphaned: [...orphaned] }
 }

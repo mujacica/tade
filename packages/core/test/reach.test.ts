@@ -577,6 +577,8 @@ describe('what the person’s own words reach under intake and the away view', (
     )
     expect(reach).toEqual({
       'surfaces.web.enabled': 'asked',
+      // The Mac app's loopback alone: still who can reach Tade, so the person's words.
+      'surfaces.web.this_mac': 'asked',
       'surfaces.web.bind': 'asked',
       'surfaces.web.network': 'asked',
       'surfaces.web.port': 'asked',

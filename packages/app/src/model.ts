@@ -134,6 +134,8 @@ export interface ScheduleView {
   /** What was said to make it, verbatim. */
   said: string
   kind: 'agent' | 'ask' | 'watch'
+  /** Where its runs land in the threads (`Schedule.posts`); absent, where they always did. */
+  posts?: { place?: string; thread?: string }
   /** Size for future agents; null uses the route default, absent never makes agents. */
   size?: TaskSize | null
   /** The model on that route, before checking the selected credential. */
@@ -311,9 +313,28 @@ export interface AppState {
    * person: a list that flipped by itself when something arrived would move
    * under the pointer.
    */
-  side: 'agents' | 'decisions'
+  side: 'agents' | 'decisions' | 'threads'
   /** The DECISIONS item in the main pane, by its `Waiting.key`; null for none. */
   decision: string | null
+  /**
+   * The Threads place (THREADS.md §3.1): the place its list is on (a section's
+   * or a channel's key, or null for every place), and the thread open in the
+   * main pane by its key, or null for none. Where this face is looking.
+   */
+  /**
+   * The Threads place: the place open, the thread open, and whether the pane
+   * shows what is open's Automations (`a`) rather than its threads or lines.
+   */
+  threads: { place: string | null; thread: string | null; automations?: boolean }
+  /**
+   * The thread the lower pane's Threads tab shows (`THREAD_TAB`), by its key:
+   * the one opened last — from the Threads place, `ctrl+j`, a new thread — or
+   * null, and then there is no such tab. One tab, a view of a thread; the
+   * Threads place is the list (THREADS-FLOW.md §6).
+   */
+  bottomThread: string | null
+  /** How many rows that thread is scrolled back from its newest line. */
+  threadScroll: number
   /** The DECISIONS items ticked to answer together, by key, in the order ticked. */
   ticked: string[]
   /**
@@ -477,6 +498,8 @@ export interface Split {
   direction: 'beside' | 'below'
   /** The first half's share, 0.2 to 0.8. */
   ratio: number
+  /** The bottom panel's: the first half is the Threads tab's thread rather than a terminal. */
+  of?: 'thread'
 }
 
 /** A terminal, as its tab shows it. */
@@ -494,6 +517,37 @@ export interface TerminalTab {
 
 /** The orchestrator's tab in the bottom panel, which cannot be closed. */
 export const ORCHESTRATOR_TAB = 'orchestrator'
+
+/**
+ * The lower pane's Threads tab: the thread in `bottomThread`, with the line to
+ * type in it. In place of a tab per chat, which grew a tab per conversation
+ * that closing then stopped (THREADS-FLOW.md §6).
+ */
+export const THREAD_TAB = 'thread'
+
+/** The Threads tab in front, on `thread` where one is given, with the line open to type in it. */
+export function showThreadTab(state: AppState, thread: string | null = null): AppState {
+  const key = thread ?? state.bottomThread ?? state.threads.thread
+  if (key === null) return state
+  return {
+    ...openLine(state),
+    bottom: THREAD_TAB,
+    bottomThread: key,
+    threadScroll: key === state.bottomThread ? state.threadScroll : 0,
+    keyboard: 'pane',
+    bottomMode: state.bottomMode === 'min' ? 'open' : state.bottomMode,
+  }
+}
+
+/**
+ * A thread opened somewhere else — the Threads place, an Inbox `↳` — is what
+ * the Threads tab shows from now on, without putting it in front: the tab is a
+ * view of the thread you opened last.
+ */
+export function openedThread(state: AppState, thread: string | null): AppState {
+  if (thread === null || thread === state.bottomThread) return state
+  return { ...state, bottomThread: thread, threadScroll: 0 }
+}
 
 /**
  * Standing on a machine (`AppState.machine`, null for this one): and the
@@ -552,6 +606,9 @@ export function initialState(): AppState {
     removing: 0,
     side: 'agents',
     decision: null,
+    threads: { place: null, thread: null },
+    bottomThread: null,
+    threadScroll: 0,
     ticked: [],
     inboxWords: {},
     inboxMode: 'keys',
@@ -1413,6 +1470,7 @@ export function paneLane(state: AppState): string | null {
 export function withTerminals(state: AppState, terminals: readonly TerminalTab[]): AppState {
   const gone =
     state.bottom !== ORCHESTRATOR_TAB &&
+    state.bottom !== THREAD_TAB &&
     !isTalkTab(state.bottom) &&
     !terminals.some((one) => one.id === state.bottom)
   return {
@@ -1422,11 +1480,16 @@ export function withTerminals(state: AppState, terminals: readonly TerminalTab[]
   }
 }
 
-/** This project's terminals and every chat (`project: ''`), in the order their tabs opened. */
+/**
+ * This project's terminals, and a terminal nobody's project has (`project: ''`),
+ * in the order their tabs opened. Never a chat's lane: a chat is a thread now,
+ * drawn in the one Threads tab (`THREAD_TAB`).
+ */
 export function terminalsOf(state: AppState): TerminalTab[] {
   return state.terminals.filter(
     (tab) =>
       tab.agentThere !== true &&
+      !isChatLane(tab.id) &&
       (tab.project === '' || tab.project === (state.project ?? tab.project)),
   )
 }
@@ -1550,6 +1613,8 @@ export function offsetOf(
       return back(state.terminalScroll)
     case 'transcript':
       return back(state.transcriptScroll)
+    case 'thread':
+      return back(state.threadScroll)
     case 'panel': {
       const panel = state.panel
       if (!panel || !('scroll' in panel)) return 0
@@ -1592,6 +1657,8 @@ export function pageOf(state: AppState): string {
     state.schedule,
     // The Inbox's card is a page of its own: another card starts at its top.
     state.side === 'decisions' ? [state.decision, state.ticked.length > 1] : null,
+    // So is a thread: another one starts at its newest line.
+    state.side === 'threads' ? state.threads.thread : null,
   ])
 }
 
@@ -1752,6 +1819,8 @@ export function atOffset(
       return { ...state, terminalScroll: back }
     case 'transcript':
       return { ...state, transcriptScroll: back }
+    case 'thread':
+      return { ...state, threadScroll: back }
     case 'panel':
       // A page being dragged by its bar is not following anything: what the
       // keyboard was last on must not pull it back under the pointer.
@@ -2171,6 +2240,7 @@ const RUNS = new Set([
   'next-waiting',
   'new-agent',
   'new-terminal',
+  'new-thread',
   'open-project',
   'extensions',
   'settings',
@@ -2244,6 +2314,23 @@ export function escapeMeans(state: AppState): EscapeMeans {
   return 'nothing'
 }
 
+/**
+ * The thread the line goes into, by its key: the one in the lower pane's
+ * Threads tab while it is in front, else the one open in the Threads place, or
+ * null where the line is the orchestrator's. One answer for where a typed line
+ * is sent (`threadTyping`), for the box saying so (`view/line.ts`), and for
+ * which thread a slash command is about (`wire/threads.ts`).
+ */
+export function threadTypedInto(state: {
+  side: string
+  threads: { thread: string | null }
+  bottom?: string
+  bottomThread?: string | null
+}): string | null {
+  if (state.bottom === THREAD_TAB && state.bottomThread) return state.bottomThread
+  return state.side === 'threads' ? state.threads.thread : null
+}
+
 /** Whether there is anything on the orchestrator's line to throw away. */
 export function somethingTyped(state: AppState): boolean {
   if (state.dictation === null) return false
@@ -2307,6 +2394,16 @@ export function keyAction(key: string, state: AppState): KeyAction {
   const machine = /^machine-([1-9])$/.exec(key)
   if (machine && state.leading) return { kind: 'run', action: `stand-nth:${machine[1]}` }
   if (key === 'keys' || key === 'mute') return { kind: 'run', action: key }
+  // ctrl+j is pi's newline too (`tui.input.newLine`): with words on the line it
+  // is theirs, and the Threads tab only from a line with nothing on it.
+  if (key === 'threads-tab')
+    return somethingTyped(state) ? { kind: 'none' } : { kind: 'run', action: key }
+  // alt+up and alt+down step through the threads with something unread, only
+  // while the Threads tab is in front: anywhere else they are the line's.
+  if (key === 'previous-unread' || key === 'next-unread')
+    return state.bottom === THREAD_TAB && state.bottomThread !== null
+      ? { kind: 'run', action: key }
+      : { kind: 'none' }
   if (RUNS.has(key)) return { kind: 'run', action: key }
   const numbered = numberAction(key)
   if (numbered) return numbered
@@ -2330,6 +2427,11 @@ export function laneWithKeyboard(state: AppState): string | null {
   if (state.keyboard === 'terminal' && terminal) {
     const split = terminalSplitShown(state)
     return split && state.splitFocus ? split.lane : terminal.id
+  }
+  // The Threads tab with a terminal beside it: the terminal's half, once clicked into.
+  if (state.keyboard === 'terminal' && state.splitFocus && state.bottom === THREAD_TAB) {
+    const split = terminalSplitShown(state)
+    if (split) return split.lane
   }
   // The Inbox's card is where the agent's screen would be: its box has the
   // keys, and an agent nobody can see is typed into by nobody.
@@ -2371,7 +2473,8 @@ export function agentHasKeyboard(state: AppState): boolean {
  */
 export function inboxInFront(state: AppState): boolean {
   // With nothing chosen the pane is the Inbox's too: the mark, never the agent behind it.
-  return state.side === 'decisions'
+  // The Threads place is the same: the pane is a thread's, and no agent behind it is typed into.
+  return state.side === 'decisions' || state.side === 'threads'
 }
 
 /**

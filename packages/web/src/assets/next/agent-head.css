@@ -237,7 +237,14 @@
 .ti-doing .doing::before {
   content: none;
 }
+/* The lane's ⋮, drawn: the face's is a hairline. Empty, so it stands on the line. */
 .doing-mark {
+  display: inline-block;
+  width: 0.2em;
+  height: 0.78em;
+  margin: 0 0.2em;
+  background:
+    radial-gradient(circle closest-side, currentColor 90%, transparent) 0 -0.045em / 0.2em 0.29em;
   animation: beat 1.6s ease-in-out infinite;
 }
 .doing-turn {
@@ -517,7 +524,7 @@
   .agent-bar.is-compact .acts:empty {
     display: none;
   }
-  .agent-bar.is-compact :is(.agent-machine, .back, .mtools > .btn, .acts > .btn) {
+  .agent-bar.is-compact :is(.agent-machine, .back, .mtools > .btn, .acts > .is-stop) {
     display: inline-flex;
     flex: none;
     align-items: center;
@@ -634,5 +641,96 @@
 @media (max-width: 720px) and (max-height: 520px) {
   .pane .composer textarea {
     max-height: 64px;
+  }
+}
+
+/* The search over its conversation (`agent-find.js`), here rather than in
+   `agent.css`, which is at its size; this sheet is read before an agent is drawn. */
+.wfind {
+  flex: none;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  max-height: 55%;
+  min-height: 0;
+}
+.wfind-line {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: var(--s1) var(--s4) var(--s1) var(--s5);
+}
+.wfind-line .find-in {
+  font-size: var(--fs3);
+  padding: 0;
+}
+.wfind-line .btn {
+  min-width: 36px;
+  justify-content: center;
+  flex: none;
+}
+.wfind-line .is-up .ic {
+  transform: rotate(180deg);
+}
+.wfind-count {
+  font-size: var(--fs2);
+  white-space: nowrap;
+  padding: 0 var(--s2);
+}
+.wfound {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-top: 1px solid var(--line);
+}
+.whit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px var(--s3);
+  width: 100%;
+  text-align: left;
+  padding: var(--s2) var(--s5);
+  min-height: 44px;
+  font-size: var(--fs2);
+  border-bottom: 1px solid var(--line);
+}
+.whit:hover,
+.whit.is-at {
+  background: var(--hover);
+}
+.whit b {
+  font-weight: 600;
+}
+.whit .when {
+  color: var(--dim);
+  font-size: var(--fs2);
+}
+.whit .s {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+}
+.wfound-foot {
+  padding: var(--s3) var(--s5);
+  display: grid;
+  gap: var(--s2);
+  justify-items: start;
+}
+@media (max-width: 720px) {
+  .wfind-line {
+    padding: 2px var(--s2) 2px var(--s4);
+  }
+  .whit,
+  .wfound-foot {
+    padding-left: var(--s4);
+    padding-right: var(--s4);
+  }
+}
+@media (pointer: coarse) {
+  .wfind-line .btn {
+    min-width: 44px;
+  }
+  .wfind-line .find-in {
+    font-size: var(--field);
   }
 }

@@ -12,7 +12,7 @@ import {
 import type { Frame, LaneView } from '../frame.ts'
 import { type Hit, pointingIn, rowHit, sameTarget, shift, type Target } from '../hits.ts'
 import { linkedRow } from '../links.ts'
-import { type AppState, activeTerminal, markGlyph, terminalsOf } from '../model.ts'
+import { type AppState, activeTerminal, markGlyph, THREAD_TAB, terminalsOf } from '../model.ts'
 import type { HeldLines } from '../scroll.ts'
 import { BAR } from '../scrollbar.ts'
 import type { Regions } from '../selection.ts'
@@ -32,6 +32,7 @@ import {
 import { chosenView, type MachineView } from './machine-view.ts'
 import { gutterBeside } from './rows.ts'
 import { dollars, shortened, shortModel, tokens } from './text.ts'
+import { threadTabLabel } from './thread-below.ts'
 
 // Along the bottom: the orchestrator and the terminals on tabs, the few
 // buttons that are not about an agent, and what the whole thing has cost.
@@ -138,8 +139,8 @@ export function updatesChip(
 
 /**
  * The bottom panel's row of tabs, drawn on its top edge: the orchestrator of
- * the machine you stand on (`MachineView.talk`), each terminal of the project you are in,
- * `+` for another, and on the right find, fill the window and fold away. The
+ * the machine you stand on (`MachineView.talk`), the Threads tab on the thread
+ * opened last, each terminal of the project you are in, `+` for another, and on the right find, fill the window and fold away. The
  * rule around them is the handle that resizes the panel.
  */
 export function bottomTabs(
@@ -151,6 +152,8 @@ export function bottomTabs(
   /** The terminal in front's screen, as read, and the moment drawn for: what its tab's mark turns by. */
   terminalView: LaneView | null = null,
   now = 0,
+  /** The threads, for the Threads tab's title and its dot. */
+  threads?: Frame['threads'],
 ): { text: string; hits: Hit[] } {
   const edge: Target = { kind: 'divider', edge: 'bottom' }
   const lit = state.resizing === 'bottom' || sameTarget(state.hover, edge)
@@ -192,6 +195,31 @@ export function bottomTabs(
     if (!first) row.space()
     first = false
     row.tab(label, { kind: 'bottom-tab', tab: talk.tab }, talk.tab === state.bottom)
+  }
+  // The one Threads tab, on the thread opened last (THREADS-FLOW.md §6): its
+  // title and home, and beside it the dot a thread wears in the list — `!`
+  // while a card in it waits on you, `●` while something in it is unread.
+  if (state.bottomThread !== null) {
+    const facts = threads === undefined || 'loading' in threads ? null : threads
+    const thread = facts?.fold.byKey.get(state.bottomThread) ?? null
+    const target: Target = { kind: 'bottom-tab', tab: THREAD_TAB }
+    const menu: Target = {
+      kind: 'menu',
+      subject: { kind: 'thread-tab', thread: state.bottomThread },
+    }
+    const label = threadTabLabel(
+      thread,
+      state.bottomThread,
+      facts?.area ?? null,
+      Math.max(12, Math.floor(width / 4)),
+    )
+    row
+      .space()
+      .tab(label, target, state.bottom === THREAD_TAB, pointingIn(state.hover, [target, menu]))
+    if (thread !== null && thread.waiting > 0) row.text('!', skin.waiting)
+    else if (thread !== null && thread.unread > 0 && !thread.muted) row.text('●', skin.signal)
+    else row.space()
+    row.icon('≡', menu)
   }
   for (const terminal of terminalsOf(state)) {
     const on = terminal.id === state.bottom

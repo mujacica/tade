@@ -409,7 +409,7 @@ export class Window implements Subject {
     const rail = railShown(
       this.wire.opts.linkedServers?.held().length ?? 0,
       this.deps.waiting?.() ?? 0,
-      this.wire.state.side === 'decisions',
+      this.wire.state.side === 'decisions' || this.wire.state.side === 'threads',
     )
     return {
       ...(sidebarWidth ? { sidebarWidth } : {}),

@@ -4,10 +4,36 @@ import { connect } from 'node:net'
 import { join } from 'node:path'
 import { taskDir } from '@tade/core/home'
 import { LinkClient, LOGIN_LAPSED, SESSION_REFUSED, TerminalRefused } from '@tade/protocol/client'
-import { serverConformance, startSizesFor } from '@tade/protocol/conformance'
+import {
+  CHECK_ROWS_SAID,
+  CHECKED_AGO_MS,
+  DOCUMENT_WORDS_SAID,
+  GLANCED_PLAN,
+  GLANCED_UNREAD,
+  GLANCED_USD,
+  HUNKED_KEY,
+  HUNKED_LINES,
+  HUNKED_LONG,
+  HUNKED_LONG_PATH,
+  HUNKED_PATH,
+  HUNKED_SAID,
+  SETTING_KEY,
+  SETTING_QUIET,
+  serverConformance,
+  startSizesFor,
+  TOOL_CALLED,
+  VITALS_SAID,
+} from '@tade/protocol/conformance'
 import { sessionProof } from '@tade/protocol/frames'
 import { makeDeviceKey, signWith } from '@tade/protocol/keys'
 import { askToLink, pollOnce, waitToBeLinked } from '@tade/protocol/linking'
+import {
+  diffAdding,
+  readCommitsOf,
+  readDocumentsOf,
+  readHunksOf,
+  readSettingsOf,
+} from '@tade/protocol/scripted'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { SoftAuthenticator } from '../../web/test/authenticator.ts'
@@ -174,6 +200,24 @@ serverConformance('Tade Server', async () => {
   const url = `http://127.0.0.1:${port}`
   const person = new Person(url)
   await person.makePasskey(home)
+  const kept = new Map<string, Map<string, string>>()
+  server.pushes.hold('u_1', async (device, ask) => {
+    const held = kept.get(device) ?? new Map<string, string>()
+    kept.set(device, held)
+    if (ask.kind === 'forget') held.clear()
+    else if (ask.kind === 'ended') held.delete(`activity:${ask.task ?? ''}`)
+    else {
+      const what =
+        ask.kind === 'register'
+          ? 'alert'
+          : ask.kind === 'start'
+            ? 'start'
+            : `activity:${ask.task ?? ''}`
+      if (held.get(what) === ask.token) return { did: false, rev: '', said: 'as it was' }
+      held.set(what, ask.token)
+    }
+    return { did: true, rev: '', said: 'kept' }
+  })
   const reopen = async () => {
     await server.close()
     running.splice(running.indexOf(server), 1)
@@ -191,11 +235,47 @@ serverConformance('Tade Server', async () => {
         task: 'pay/fix-refund',
       })
     },
+    happenMany: async (count, bytes) => {
+      await Promise.all(
+        Array.from({ length: count }, () =>
+          server.append({
+            type: 'task_named',
+            actor: 'agent:pay/fix-refund',
+            for: 'u_1',
+            task: 'pay/fix-refund',
+            ...(bytes > 0 ? { detail: { words: 'x'.repeat(bytes) } } : {}),
+          }),
+        ),
+      )
+    },
+    connected: () => server.linked?.connected() ?? [],
     parkable: async () => ({
       task: 'pay/fix-refund',
       was: (await serverTaskRev(home, 'pay/fix-refund'))!,
     }),
     revoke: (device) => person.revoke(device),
+    // The person's Tade, keeping where their phones are pushed, as `server-tade.ts`
+    // holds it: under the device that asked, and pushed only while it is linked here.
+    pushTokens: async (device) => {
+      const linked = server.linked?.devicesOf('u_1').find((one) => one.id === device)
+      if (linked === undefined || linked.revoked) return []
+      return [...(kept.get(device)?.values() ?? [])]
+    },
+    // The person's Tade, deciding a notice on its beat, as `server-tade.ts`'s
+    // `postsThere` hands it down: only to a device of theirs with a socket that said `notices`.
+    noticing: async (device) => {
+      const mine = server.linked?.devicesOf('u_1').some((one) => one.id === device) === true
+      if (!mine || !server.linked?.noticed().includes(device)) throw new Error('not posting')
+      server.linked.notify(device, {
+        happening: 'wants',
+        title: 'Tade',
+        says: 'pay/fix-refund wants your answer',
+        tag: 'tade',
+        category: 'approval',
+        opens: '/t/pay/fix-refund',
+        rev: 'r1',
+      })
+    },
     // The person's Tade, thinking: what is said to it begins a turn that only a stop ends.
     thinking: async () => {
       const held = server.turns.hold('u_1', async () => {
@@ -205,6 +285,15 @@ serverConformance('Tade Server', async () => {
       server.conversations.onSaid((event) => {
         if (event.detail.conversation === 'orchestrator:u_1') held.moved(true)
       })
+    },
+    // The person's Tade, saying a tool its orchestrator reached for, as `server-tade.ts` does.
+    toolCalled: async () => {
+      await server.conversations.tool(
+        'u_1',
+        { tool: TOOL_CALLED.tool, input: TOOL_CALLED.input, state: 'failed' },
+        [TOOL_CALLED.key],
+        { work: null, tade: home, home: null },
+      )
     },
     // The person's Tade, reading where its projects stand: one piece queued in pay.
     standing: async () => {
@@ -233,6 +322,233 @@ serverConformance('Tade Server', async () => {
         refused: null,
       }))
       return 'pay/next'
+    },
+    // The person's Tade, reading a task's newest commits as its Away's Desk lists them.
+    committing: async () => {
+      server.holdReads('u_1', async (ask) => readCommitsOf(ask, 'pay/run'))
+      return { task: 'pay/run', none: 'pay/next' }
+    },
+    // The person's Tade, with a task whose checks its ACTIONS tab last read: the hook, the related
+    // tests and a CI step, each as its own row.
+    checking: async () => {
+      const at = new Date(Date.now() - CHECKED_AGO_MS).toISOString()
+      server.glances.hold('u_1', async () => ({
+        projects: [],
+        projectsMore: 0,
+        tasks: [
+          {
+            task: 'pay/checked',
+            project: 'pay',
+            title: null,
+            mark: 'working',
+            reason: 'working',
+            wantsYou: false,
+            question: false,
+            stalled: false,
+            parked: false,
+            checks: 'unknown',
+            approval: null,
+            asked: null,
+            movedAt: null,
+            rev: 'r1',
+            machine: 'here',
+            checkRows: CHECK_ROWS_SAID.map((one) => ({
+              id: one.id,
+              kind: one.kind,
+              title: null,
+              state: one.state,
+              required: one.kind !== 'related',
+              skip: one.kind === 'ci' ? 'it deploys' : null,
+              at: one.state === 'not run' ? null : at,
+              seconds: one.state === 'not run' ? null : 4,
+              carried: false,
+            })),
+          },
+        ],
+        tasksMore: 0,
+        queue: [],
+        queueMore: 0,
+      }))
+      return { task: 'pay/checked' }
+    },
+    // The person's Tade says its own tasks; another place's are the hub's: the suite links a laptop
+    // as a place, and its report's task is on the glance as a partial row.
+    elsewhere: async () => {
+      server.glances.hold('u_1', async () => ({
+        projects: [],
+        projectsMore: 0,
+        tasks: [],
+        tasksMore: 0,
+        queue: [],
+        queueMore: 0,
+      }))
+      return null
+    },
+    // The person's Tade, holding its notifications' details off, quiet hours, and a key beside them.
+    setting: async () => {
+      const rows = new Map([
+        ['surfaces.web.push_details', { value: 'false', fallback: 'true', was: 's0details' }],
+        [
+          'surfaces.voice.attention.quiet',
+          { value: SETTING_QUIET, fallback: 'none', was: 's0quiet' },
+        ],
+        ['surfaces.web.apns_key', { value: SETTING_KEY, fallback: '', was: 's0key' }],
+      ])
+      server.holdReads('u_1', async (ask) => readSettingsOf(rows, ask))
+    },
+    // The person's Tade, reading a file's diff in a task's work as its side reads it.
+    hunking: async () => {
+      const lines = [
+        HUNKED_SAID,
+        `const token = '${HUNKED_KEY}'`,
+        ...Array.from({ length: HUNKED_LINES - 2 }, (_, n) => `// step ${n}`),
+      ]
+      const diffs = new Map([
+        [`pay/run\n${HUNKED_PATH}`, diffAdding(HUNKED_PATH, lines)],
+        [
+          `pay/run\n${HUNKED_LONG_PATH}`,
+          diffAdding(
+            HUNKED_LONG_PATH,
+            Array.from({ length: HUNKED_LONG }, (_, n) => `export const n${n} = ${n}`),
+          ),
+        ],
+      ])
+      server.holdReads('u_1', async (ask) => readHunksOf(diffs, ask))
+      return { task: 'pay/run' }
+    },
+    // The person's Tade, holding a document in pay that waits on them, and an agent saying what it runs on.
+    documenting: async () => {
+      const repeats = 600
+      const words = `${DOCUMENT_WORDS_SAID}\n`.repeat(repeats)
+      const said = {
+        task: 'pay/plan',
+        name: 'plan.md',
+        title: 'The refunds plan',
+        at: '2026-12-27T09:00:00.000Z',
+        state: 'written' as const,
+        bytes: words.length,
+        waiting: true,
+        decided: null,
+        asked: 'A or B?',
+        summary: null,
+        rev: 'd1.u',
+      }
+      const held = new Map([['pay/plan\nplan.md', { said, words }]])
+      server.holdReads('u_1', async (ask) => readDocumentsOf(held, ask))
+      server.glances.hold('u_1', async () => ({
+        projects: [],
+        projectsMore: 0,
+        tasks: [
+          {
+            task: 'pay/run',
+            project: 'pay',
+            title: null,
+            mark: 'working',
+            reason: 'working',
+            wantsYou: false,
+            question: false,
+            stalled: false,
+            parked: false,
+            checks: 'unknown',
+            approval: null,
+            asked: null,
+            movedAt: null,
+            rev: 't2',
+            vitals: {
+              model: VITALS_SAID.model,
+              thinking: VITALS_SAID.thinking,
+              context: { tokens: 40_000, percent: 20 },
+              tokens: { input: VITALS_SAID.input, output: VITALS_SAID.output },
+            },
+          },
+        ],
+        tasksMore: 0,
+        queue: [],
+        queueMore: 0,
+        documents: [
+          {
+            task: 'pay/plan',
+            project: 'pay',
+            name: 'plan.md',
+            title: 'The refunds plan',
+            asked: 'A or B?',
+            bytes: words.length,
+            at: said.at,
+            rev: said.rev,
+          },
+        ],
+        documentsMore: 0,
+      }))
+      return {
+        document: { task: 'pay/plan', project: 'pay', name: 'plan.md', title: said.title, repeats },
+        agent: 'pay/run',
+      }
+    },
+    // The person's Tade, saying how its sign-ins' plans stand and what a key billed today. Its
+    // rail is the server's: the suite links a laptop as a place, and it is on the glance.
+    glancing: async () => {
+      server.glances.hold('u_1', async () => ({
+        projects: [],
+        projectsMore: 0,
+        tasks: [],
+        tasksMore: 0,
+        queue: [],
+        queueMore: 0,
+        // What that Tade's own Away says of its rail, which knows nothing of the server's laptops.
+        places: [
+          {
+            id: 'here',
+            name: 'its own name',
+            kind: 'this',
+            link: 'live',
+            asOf: null,
+            said: null,
+            wantsYou: 0,
+            working: 0,
+          },
+        ],
+        placesMore: 0,
+        limits: [
+          {
+            id: `${GLANCED_PLAN.harness}/0`,
+            harness: GLANCED_PLAN.harness,
+            account: null,
+            pays: 'plan',
+            windows: [
+              {
+                label: GLANCED_PLAN.label,
+                used: GLANCED_PLAN.used,
+                resetsAt: GLANCED_PLAN.resetsAt,
+              },
+            ],
+            at: '2026-12-27T10:00:00.000Z',
+            cannotTell: null,
+            remembered: false,
+            reset: [],
+          },
+          {
+            id: `${GLANCED_UNREAD}/0`,
+            harness: GLANCED_UNREAD,
+            account: null,
+            pays: 'plan',
+            windows: [],
+            at: null,
+            cannotTell: 'has not said how much of the plan is used yet',
+            remembered: false,
+            reset: [],
+          },
+        ],
+        limitsMore: 0,
+        spend: {
+          since: '2026-12-27T00:00:00.000Z',
+          usd: GLANCED_USD,
+          mark: '',
+          floor: false,
+          tokens: 9_000,
+          tokensOnPlan: 4_000,
+        },
+      }))
+      return { elsewhere: null }
     },
     // The person's Tade, saying what pay's checkout and notes hold: one note.
     peeking: async () => {
