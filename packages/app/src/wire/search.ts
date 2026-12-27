@@ -898,8 +898,8 @@ export class Search implements Subject {
     for (const [id, label] of [
       ['run:new-agent', 'New agent'],
       ['run:new-terminal', 'New terminal'],
-      ['run:new-chat', 'New chat'],
-      ['run:reopen-chat', 'Bring a chat back'],
+      ['run:new-thread', 'New thread'],
+      ['run:new-thread-agent', 'New thread with an agent'],
       ['run:open-project', 'Open project'],
       ['run:plans', 'Plans'],
       ['run:spend', 'Spend'],

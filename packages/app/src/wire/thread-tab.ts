@@ -1,0 +1,247 @@
+import { randomUUID } from 'node:crypto'
+import { sectionOf, TADE_HERE_PLACE, threadAgentOf } from '@tade/core'
+import { stopThreadAgent, threadAgentIn, threadAgentsKnown } from '@tade/workbench'
+import type { Frame } from '../frame.ts'
+import { DEFAULT_BINDINGS } from '../keys.ts'
+import { ORCHESTRATOR_TAB, showThreadTab, THREAD_TAB } from '../model.ts'
+import { bottomNewItems, threadTabMenuItems } from '../panels/menu/state.ts'
+import { THREAD_TAB_ACTIONS, type ThreadAgentShown } from '../view/thread-below.ts'
+import { THREADS_ACTIONS } from '../view/threads.ts'
+import {
+  type Actions,
+  flash,
+  type Menus,
+  notify,
+  type Subject,
+  tilde,
+  type Wiring,
+  why,
+} from './context.ts'
+import type { Threads } from './threads.ts'
+
+// The lower pane's Threads tab (THREADS-FLOW.md §6, row A.6): one tab, a view
+// of the thread opened last, in place of a tab per chat — and the `+` that
+// opens one, a thread with an agent in it being what a chat was.
+//
+// **A topic's own agent is the workbench's** (`here/<topic>`, `threadAgentIn`,
+// `stopThreadAgent`): started, brought back on its conversation and stopped by
+// the topic's key, the doors the orchestrator's `tade_thread agent` and `stop`
+// go through. How it stands is read off the journal and the lanes
+// (`threadAgentsKnown`) once a `LOOK_MS` at most and only while the tab shows a
+// topic, never in the frame, and again at once after the tab started or
+// stopped it.
+
+/** How long one look at a topic's agent stands before the next is asked for. */
+export const LOOK_MS = 2_000
+
+/** What a new thread is called until its first line names it (`thread-talk.ts`). */
+export const NEW_THREAD = 'New thread'
+
+export interface ThreadTabDeps {
+  /** The Threads place: its told lines are written through it, and its threads read. */
+  threads: Threads
+  /** Run another subject's action by name, as a press does (`Router.run`). */
+  run(action: string): Promise<void> | void
+}
+
+export class ThreadTab implements Subject {
+  private readonly wire: Wiring
+  private readonly deps: ThreadTabDeps
+  /** The last look at a topic's agent: which topic, what it found, and when. */
+  private looked: { thread: string; agent: ThreadAgentShown; at: number } | null = null
+  private looking: string | null = null
+
+  constructor(wire: Wiring, deps: ThreadTabDeps) {
+    this.wire = wire
+    this.deps = deps
+  }
+
+  facts(): Partial<Frame> {
+    const key = this.wire.state.bottomThread
+    if (key === null || threadAgentOf(key) === null) return {}
+    const looked = this.looked?.thread === key ? this.looked : null
+    if (looked === null || this.wire.now() - looked.at >= LOOK_MS) this.look(key)
+    return { threadTab: { thread: key, agent: looked?.agent ?? null } }
+  }
+
+  /** How a topic's agent stands, asked of the journal and the lanes: one look in flight at a time. */
+  private look(thread: string): void {
+    if (this.looking !== null) return
+    const agent = threadAgentOf(thread)
+    if (agent === null) return
+    this.looking = thread
+    void threadAgentsKnown(this.wire.opts.client)
+      .then((known) => {
+        const one = known.get(thread as `topic:${string}`)
+        const lane = one?.running ? this.wire.opts.client.lane(`${agent}/agent` as never) : null
+        const shown: ThreadAgentShown = one
+          ? {
+              agent,
+              state: one.running ? 'running' : 'stopped',
+              ...(lane ? { since: lane.startedAt } : {}),
+              cwd: tilde(one.cwd),
+            }
+          : { agent, state: 'none' }
+        const was = this.looked?.agent
+        this.looked = { thread, agent: shown, at: this.wire.now() }
+        if (was?.state !== shown.state || was?.since !== shown.since) this.wire.draw()
+      })
+      .catch((err: unknown) => {
+        this.looked = { thread, agent: { agent, state: 'none' }, at: this.wire.now() }
+        this.wire.note(err)
+      })
+      .finally(() => {
+        this.looking = null
+      })
+  }
+
+  /** Look again at once: the tab just started or stopped the agent. */
+  private again(): void {
+    this.looked = null
+    this.wire.draw()
+  }
+
+  actions(): Actions {
+    const act = (doing: () => Promise<void>) => () => this.saying(doing)
+    return {
+      'new-thread': act(() => this.newThread(false)),
+      'new-thread-agent': act(() => this.newThread(true)),
+      'threads-tab': () => this.front(),
+      [THREAD_TAB_ACTIONS.open]: () => this.openInPlace(),
+      [THREAD_TAB_ACTIONS.stop]: act(() => this.stop()),
+      [THREAD_TAB_ACTIONS.start]: act(() => this.start()),
+      [THREAD_TAB_ACTIONS.move]: () => this.deps.run(`${THREADS_ACTIONS.move}${this.key() ?? ''}`),
+    }
+  }
+
+  menus(): Menus {
+    const keys = { ...DEFAULT_BINDINGS, ...this.wire.opts.config.surfaces.window.keys }
+    return {
+      'bottom-new': {
+        title: () => 'Open below',
+        items: () => bottomNewItems({ thread: keys.new_thread, terminal: keys.new_terminal }),
+        choose: async (_subject, item) => {
+          if (item === 'thread') await this.deps.run('new-thread')
+          else if (item === 'thread-agent') await this.deps.run('new-thread-agent')
+          else if (item === 'terminal') await this.deps.run('new-terminal')
+        },
+      },
+      'thread-tab': {
+        title: (subject) => {
+          const facts = this.deps.threads.shown()
+          return facts?.fold.byKey.get(subject.thread)?.title ?? subject.thread
+        },
+        items: (subject) => {
+          const thread = this.deps.threads.shown()?.fold.byKey.get(subject.thread)
+          const looked = this.looked?.thread === subject.thread ? this.looked.agent.state : 'none'
+          const agent = threadAgentOf(subject.thread) === null ? null : looked
+          return threadTabMenuItems(agent, thread?.pinned === true, thread?.muted === true)
+        },
+        choose: async (subject, item) => {
+          const key = subject.thread
+          if (item === 'open') this.openInPlace()
+          else if (item === 'pin') await this.deps.run(`${THREADS_ACTIONS.pin}${key}`)
+          else if (item === 'mute') await this.deps.run(`${THREADS_ACTIONS.mute}${key}`)
+          else if (item === 'move') await this.deps.run(`${THREADS_ACTIONS.move}${key}`)
+          else if (item === 'stop-agent') await this.saying(() => this.stop())
+          else if (item === 'start-agent') await this.saying(() => this.start())
+          else if (item === 'archive') {
+            await this.deps.run(`${THREADS_ACTIONS.archive}${key}`)
+            // An archived thread is not one the tab goes on showing.
+            if (this.wire.state.bottomThread === key) {
+              const state = this.wire.state
+              this.wire.put({
+                ...state,
+                bottomThread: null,
+                ...(state.bottom === THREAD_TAB ? { bottom: ORCHESTRATOR_TAB } : {}),
+              })
+              this.wire.draw()
+            }
+          }
+        },
+      },
+    }
+  }
+
+  /** Do it, and say in words what went wrong rather than throw it at a press. */
+  private saying(doing: () => Promise<void>): Promise<void> {
+    return doing().catch((err: unknown) => {
+      notify(this.wire, why(err))
+      this.wire.draw()
+    })
+  }
+
+  /** The thread the tab shows. */
+  private key(): string | null {
+    return this.wire.state.bottomThread
+  }
+
+  /**
+   * A new topic in the lower pane, with the line open to type in it. Its home
+   * is the project in front's section, or `#tade-here` with none (D5) — and
+   * `#tade-here` for one with an agent, which is nobody's project. Called
+   * `New thread` until its first line names it; its agent, where asked for, is
+   * started now, so the first line steers it.
+   */
+  private async newThread(agent: boolean): Promise<void> {
+    const project = this.wire.state.project
+    const home = agent || project === null ? TADE_HERE_PLACE : sectionOf(project)
+    const thread = `topic:${randomUUID().slice(0, 8)}`
+    await this.deps.threads.told(
+      'thread_started',
+      { thread, home, title: NEW_THREAD, said: '' },
+      'you',
+    )
+    this.wire.put(showThreadTab(this.wire.state, thread))
+    this.wire.draw()
+    if (agent) await this.start()
+  }
+
+  /** The Threads tab in front, on the thread opened last; said where there is none yet. */
+  private front(): void {
+    const next = showThreadTab(this.wire.state)
+    if (next === this.wire.state) {
+      notify(this.wire, 'No thread opened yet: ctrl+shift+t starts one, or open one in Threads.')
+      this.wire.draw()
+      return
+    }
+    this.wire.put(next)
+    this.wire.draw()
+  }
+
+  /** The thread in the Threads place: the list, where it is one among the rest. */
+  private openInPlace(): void {
+    const key = this.key()
+    if (key === null) return
+    const home = this.deps.threads.shown()?.fold.byKey.get(key)?.home ?? null
+    this.wire.put({ ...this.wire.state, threads: { place: home, thread: key } })
+    void this.deps.run(`${THREADS_ACTIONS.thread}${key}`)
+  }
+
+  /** Start the topic's agent, or bring it back on its conversation where it ran before. */
+  private async start(): Promise<void> {
+    const key = this.key()
+    if (key === null || threadAgentOf(key) === null)
+      throw new Error('Only a topic has an agent of its own: a task’s agent is its task’s.')
+    const { agent, said, back } = await threadAgentIn(this.wire.opts.client, key)
+    await this.wire.live?.refresh()
+    flash(
+      this.wire,
+      back
+        ? `${agent.task} is back on its conversation`
+        : `${agent.task} is in this thread, in ${tilde(agent.cwd)}`,
+    )
+    if (said) notify(this.wire, `${agent.task}: ${said}`)
+    this.again()
+  }
+
+  /** Stop the topic's agent: the thread stays, and so does its conversation. */
+  private async stop(): Promise<void> {
+    const key = this.key()
+    if (key === null) return
+    await stopThreadAgent(this.wire.opts.client, key)
+    await this.wire.live?.refresh()
+    flash(this.wire, 'stopped its agent: the thread and its conversation stay')
+    this.again()
+  }
+}

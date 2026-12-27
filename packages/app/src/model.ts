@@ -320,6 +320,15 @@ export interface AppState {
    * main pane by its key, or null for none. Where this face is looking.
    */
   threads: { place: string | null; thread: string | null }
+  /**
+   * The thread the lower pane's Threads tab shows (`THREAD_TAB`), by its key:
+   * the one opened last — from the Threads place, `ctrl+j`, a new thread — or
+   * null, and then there is no such tab. One tab, a view of a thread; the
+   * Threads place is the list (THREADS-FLOW.md §6).
+   */
+  bottomThread: string | null
+  /** How many rows that thread is scrolled back from its newest line. */
+  threadScroll: number
   /** The DECISIONS items ticked to answer together, by key, in the order ticked. */
   ticked: string[]
   /**
@@ -502,6 +511,37 @@ export interface TerminalTab {
 export const ORCHESTRATOR_TAB = 'orchestrator'
 
 /**
+ * The lower pane's Threads tab: the thread in `bottomThread`, with the line to
+ * type in it. In place of a tab per chat, which grew a tab per conversation
+ * that closing then stopped (THREADS-FLOW.md §6).
+ */
+export const THREAD_TAB = 'thread'
+
+/** The Threads tab in front, on `thread` where one is given, with the line open to type in it. */
+export function showThreadTab(state: AppState, thread: string | null = null): AppState {
+  const key = thread ?? state.bottomThread ?? state.threads.thread
+  if (key === null) return state
+  return {
+    ...openLine(state),
+    bottom: THREAD_TAB,
+    bottomThread: key,
+    threadScroll: key === state.bottomThread ? state.threadScroll : 0,
+    keyboard: 'pane',
+    bottomMode: state.bottomMode === 'min' ? 'open' : state.bottomMode,
+  }
+}
+
+/**
+ * A thread opened somewhere else — the Threads place, an Inbox `↳` — is what
+ * the Threads tab shows from now on, without putting it in front: the tab is a
+ * view of the thread you opened last.
+ */
+export function openedThread(state: AppState, thread: string | null): AppState {
+  if (thread === null || thread === state.bottomThread) return state
+  return { ...state, bottomThread: thread, threadScroll: 0 }
+}
+
+/**
  * Standing on a machine (`AppState.machine`, null for this one): and the
  * orchestrator in front below, where one is, that machine's — the lower pane
  * draws no other. A terminal or a chat in front stays in front. Staying on the
@@ -559,6 +599,8 @@ export function initialState(): AppState {
     side: 'agents',
     decision: null,
     threads: { place: null, thread: null },
+    bottomThread: null,
+    threadScroll: 0,
     ticked: [],
     inboxWords: {},
     inboxMode: 'keys',
@@ -1420,6 +1462,7 @@ export function paneLane(state: AppState): string | null {
 export function withTerminals(state: AppState, terminals: readonly TerminalTab[]): AppState {
   const gone =
     state.bottom !== ORCHESTRATOR_TAB &&
+    state.bottom !== THREAD_TAB &&
     !isTalkTab(state.bottom) &&
     !terminals.some((one) => one.id === state.bottom)
   return {
@@ -1429,11 +1472,16 @@ export function withTerminals(state: AppState, terminals: readonly TerminalTab[]
   }
 }
 
-/** This project's terminals and every chat (`project: ''`), in the order their tabs opened. */
+/**
+ * This project's terminals, and a terminal nobody's project has (`project: ''`),
+ * in the order their tabs opened. Never a chat's lane: a chat is a thread now,
+ * drawn in the one Threads tab (`THREAD_TAB`).
+ */
 export function terminalsOf(state: AppState): TerminalTab[] {
   return state.terminals.filter(
     (tab) =>
       tab.agentThere !== true &&
+      !isChatLane(tab.id) &&
       (tab.project === '' || tab.project === (state.project ?? tab.project)),
   )
 }
@@ -1557,6 +1605,8 @@ export function offsetOf(
       return back(state.terminalScroll)
     case 'transcript':
       return back(state.transcriptScroll)
+    case 'thread':
+      return back(state.threadScroll)
     case 'panel': {
       const panel = state.panel
       if (!panel || !('scroll' in panel)) return 0
@@ -1761,6 +1811,8 @@ export function atOffset(
       return { ...state, terminalScroll: back }
     case 'transcript':
       return { ...state, transcriptScroll: back }
+    case 'thread':
+      return { ...state, threadScroll: back }
     case 'panel':
       // A page being dragged by its bar is not following anything: what the
       // keyboard was last on must not pull it back under the pointer.
@@ -2180,6 +2232,7 @@ const RUNS = new Set([
   'next-waiting',
   'new-agent',
   'new-terminal',
+  'new-thread',
   'open-project',
   'extensions',
   'settings',
@@ -2254,14 +2307,19 @@ export function escapeMeans(state: AppState): EscapeMeans {
 }
 
 /**
- * The thread the line goes into, by its key: the one open in the Threads place,
- * or null where the line is the orchestrator's. One answer for where a typed
- * line is sent (`threadTyping`) and for the box saying so (`view/line.ts`).
+ * The thread the line goes into, by its key: the one in the lower pane's
+ * Threads tab while it is in front, else the one open in the Threads place, or
+ * null where the line is the orchestrator's. One answer for where a typed line
+ * is sent (`threadTyping`), for the box saying so (`view/line.ts`), and for
+ * which thread a slash command is about (`wire/threads.ts`).
  */
 export function threadTypedInto(state: {
   side: string
   threads: { thread: string | null }
+  bottom?: string
+  bottomThread?: string | null
 }): string | null {
+  if (state.bottom === THREAD_TAB && state.bottomThread) return state.bottomThread
   return state.side === 'threads' ? state.threads.thread : null
 }
 
@@ -2328,6 +2386,10 @@ export function keyAction(key: string, state: AppState): KeyAction {
   const machine = /^machine-([1-9])$/.exec(key)
   if (machine && state.leading) return { kind: 'run', action: `stand-nth:${machine[1]}` }
   if (key === 'keys' || key === 'mute') return { kind: 'run', action: key }
+  // ctrl+j is pi's newline too (`tui.input.newLine`): with words on the line it
+  // is theirs, and the Threads tab only from a line with nothing on it.
+  if (key === 'threads-tab')
+    return somethingTyped(state) ? { kind: 'none' } : { kind: 'run', action: key }
   if (RUNS.has(key)) return { kind: 'run', action: key }
   const numbered = numberAction(key)
   if (numbered) return numbered

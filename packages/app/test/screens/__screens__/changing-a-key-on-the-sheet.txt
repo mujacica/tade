@@ -13,18 +13,18 @@
  ▾ CHANGES  3 │▌Next waiting │                                                            │             █│,             
   M package.js│ New agent    │ Suggested:    ctrl   +   space      F5      ctrl   +   t   │re in        █│              
   A src/webhoo│ New terminal │ Not a key that types a character.                          │             █│              
-  M src/webhoo│ Open project │                                                            │             █│              
-              │ Mute         │                               Try another     Use ctrl+g   │             █│              
- ▾ FILES      │ Extensions   ╰────────────────────────────────────────────────────────────╯ff           █│              
-   ▾ src/     │ Settings                     ctrl   +   ,    this panel                                 █│───╮          
-       webhook│ Bottom panel fills window    ctrl   +   shift   +   f    it takes the whole window      █│   │          
-       webhook│ Shortcuts                    F1    the sheet of every shortcut                          █│   │          
-   ▸ test/    │ Plans                        ctrl   +   shift   +   p    every plan, and its graph      █│───╯          
-     package.j│ Reload                       ctrl   +   shift   +   r    restart with your changes      ▕│              
-━   orchestrat│ Allow                        a    allow what an agent asks, while one waits             ▕│   ↑     ↓   ━
-              │ Deny                         d    deny what an agent asks, while one waits              ▕│              
-              │                                                                                         ▕│             ▕
-              │ On the orchestrator line     ↑     ↓      ctrl   +   r    what you said before          ▕│             ▕
+  M src/webhoo│ New thread   │                                                            │ttom panel   █│              
+              │ Threads tab  │                               Try another     Use ctrl+g   │low          █│              
+ ▾ FILES      │ Open project ╰────────────────────────────────────────────────────────────╯             █│              
+   ▾ src/     │ Mute                         ctrl   +   m    quiet now, and back                        █│───╮          
+       webhook│ Extensions                   ctrl   +   shift   +   e    turn them on and off           █│   │          
+       webhook│ Settings                     ctrl   +   ,    this panel                                 ▕│   │          
+   ▸ test/    │ Bottom panel fills window    ctrl   +   shift   +   f    it takes the whole window      ▕│───╯          
+     package.j│ Shortcuts                    F1    the sheet of every shortcut                          ▕│              
+━   orchestrat│ Plans                        ctrl   +   shift   +   p    every plan, and its graph      ▕│   ↑     ↓   ━
+              │ Reload                       ctrl   +   shift   +   r    restart with your changes      ▕│              
+              │ Allow                        a    allow what an agent asks, while one waits             ▕│             ▕
+              │ Deny                         d    deny what an agent asks, while one waits              ▕│             ▕
               │                                                                                          │             ▕
               │ ↑↓ choose · enter changes it · esc closes                                                │             ▕
  ❯ what you sa╰──────────────────────────────────────────────────────────────────────────────────────────╯             ▕

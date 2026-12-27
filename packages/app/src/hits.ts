@@ -140,6 +140,8 @@ export type ScrollArea =
   /** The list down the side of a panel that has one, which scrolls by itself. */
   | 'panel-side'
   | 'transcript'
+  /** The thread in the lower pane's Threads tab (`view/thread-below.ts`). */
+  | 'thread'
   | 'pane'
   | 'terminal'
   | 'plan'

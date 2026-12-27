@@ -281,7 +281,6 @@ export function draw(state: AppState, given: Frame, last: LastFrame | null = nul
     modelTarget: extra.modelTarget ?? 'the orchestrator',
     currentModel: extra.currentModel ?? null,
     ...(extra.payers ? { payers: extra.payers } : {}),
-    chats: extra.chats ?? null,
     waits: extra.waits ?? null,
     saidView: extra.saidView ?? null,
     shares: extra.shares ?? null,

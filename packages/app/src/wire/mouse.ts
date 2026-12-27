@@ -28,6 +28,8 @@ import {
   selectProject,
   showOrchestrator,
   showTerminal,
+  showThreadTab,
+  THREAD_TAB,
   toggleCheck,
   toggleFolder,
   toggleSection,
@@ -90,7 +92,9 @@ function subjectOf(target: Target): MenuSubject | null {
     case 'bottom-tab':
       return target.tab === ORCHESTRATOR_TAB || isTalkTab(target.tab)
         ? null
-        : { kind: 'terminal', id: target.tab }
+        : target.tab === THREAD_TAB
+          ? null
+          : { kind: 'terminal', id: target.tab }
     default:
       return null
   }
@@ -745,9 +749,11 @@ export class Mouse {
         this.wire.put(
           target.tab === ORCHESTRATOR_TAB
             ? showOrchestrator(this.wire.state)
-            : isTalkTab(target.tab)
-              ? showTalk(this.wire.state, target.tab)
-              : showTerminal(this.wire.state, target.tab),
+            : target.tab === THREAD_TAB
+              ? showThreadTab(this.wire.state)
+              : isTalkTab(target.tab)
+                ? showTalk(this.wire.state, target.tab)
+                : showTerminal(this.wire.state, target.tab),
         )
         break
       case 'terminal':

@@ -24,7 +24,15 @@ const fixture = (): TadeEvent[] =>
 const NOW = Date.parse('2026-12-27T09:45:00.000Z')
 const TASKS = ['tade/apns-push-sender', 'tade/release-notes', 'tade-mobile/mobile-0-1-0-testflight']
 
-function talking(opts: { answer?: string; said?: string[]; refuseAgent?: string } = {}) {
+function talking(
+  opts: {
+    answer?: string
+    said?: string[]
+    refuseAgent?: string
+    /** How each topic's own agent stands, by its key; absent, no topic has one. */
+    agents?: Record<string, 'running' | 'stopped'>
+  } = {},
+) {
   const home = tmp('tade-thread-talk-')
   const appended: TadeEvent[] = []
   let seq = 5_000
@@ -104,6 +112,7 @@ function talking(opts: { answer?: string; said?: string[]; refuseAgent?: string 
       agents.push([thread, req])
       return { agent: `here/${thread.slice('topic:'.length)}`, harness: 'pi', cwd: '~' }
     },
+    ...(opts.agents ? { agentIn: async (thread: string) => opts.agents?.[thread] ?? null } : {}),
   })
   const tools = talk.tools()
   return {
@@ -183,6 +192,43 @@ describe('a line typed in a thread', () => {
     expect(threadTyping(open, '  ')).toBeNull()
     expect(threadTyping({ side: 'threads', threads: { thread: null } }, 'hi')).toBeNull()
     expect(threadTyping({ side: 'decisions', threads: { thread: 'topic:t1' } }, 'hi')).toBeNull()
+  })
+
+  it('steers a topic’s own agent when it names nobody, and asks Tade on @tade', async () => {
+    const window = talking({ agents: { 'topic:t1': 'running' } })
+    expect(await window.talk.typed('topic:t1', 'look at the logs')).toEqual({ to: 'here/t1' })
+    expect(window.steered).toEqual([['here/t1', 'look at the logs']])
+    expect(window.agents).toEqual([])
+    await window.talk.typed('topic:t1', '@tade is it worth it?')
+    expect(window.asked[0]?.[0]).toBe('is it worth it?')
+    expect(window.steered).toHaveLength(1)
+  })
+
+  it('brings a topic’s stopped agent back on its conversation, then tells it (A.6)', async () => {
+    const window = talking({ agents: { 'topic:t1': 'stopped' } })
+    await window.talk.typed('topic:t1', 'carry on')
+    expect(window.agents).toEqual([['topic:t1', {}]])
+    expect(window.steered).toEqual([['here/t1', 'carry on']])
+    expect(window.said.at(-1)).toBe(
+      'brought here/t1 back on its conversation, to tell it what you said',
+    )
+  })
+
+  it('names a thread still called “New thread” by the first line said in it', async () => {
+    const window = talking()
+    await window.threads.ready()
+    await window.threads.told(
+      'thread_started',
+      { thread: 'topic:n1', home: 'channel:tade-here', title: 'New thread', said: '' },
+      'you',
+    )
+    await window.talk.typed('topic:n1', 'why is my laptop’s fan going?')
+    expect(window.appended.filter((one) => one.type === 'thread_renamed')).toMatchObject([
+      { detail: { thread: 'topic:n1', title: 'why is my laptop’s fan going?', by: 'you' } },
+    ])
+    // Only once: the second line leaves its name alone.
+    await window.talk.typed('topic:n1', 'and the disk?')
+    expect(window.appended.filter((one) => one.type === 'thread_renamed')).toHaveLength(1)
   })
 
   it('says why where it was said cannot be told, rather than nothing', () => {

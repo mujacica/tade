@@ -81,6 +81,18 @@ export const KEY_BINDINGS: readonly {
     fallback: 'ctrl+t',
   },
   {
+    key: 'new_thread',
+    title: 'New thread',
+    means: 'a thread in the bottom panel',
+    fallback: 'ctrl+shift+t',
+  },
+  {
+    key: 'threads_tab',
+    title: 'Threads tab',
+    means: 'the thread you opened last, below',
+    fallback: 'ctrl+j',
+  },
+  {
     key: 'open_project',
     title: 'Open project',
     means: 'add or go to a repository',

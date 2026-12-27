@@ -32,6 +32,7 @@ import type { Skin } from './skin.ts'
 import type { ApiKeyRow, SpendView } from './spend.ts'
 import type { TalkShown, TalkTab } from './talk-tab.ts'
 import type { CardRead } from './view/approval.ts'
+import type { ThreadAgentShown } from './view/thread-below.ts'
 
 // What the window is handed, as data.
 //
@@ -615,7 +616,6 @@ export interface Frame {
       | 'modelTarget'
       | 'currentModel'
       | 'payers'
-      | 'chats'
       | 'waits'
       | 'saidView'
       | 'shares'
@@ -753,6 +753,12 @@ export interface Frame {
    * Asked only while the place or the Inbox is open.
    */
   threads?: ThreadsFacts | { loading: string }
+  /**
+   * The lower pane's Threads tab: the thread it shows, and how that thread's
+   * own agent stands (`wire/thread-tab.ts`). Absent where the tab shows no
+   * thread, or the thread can have no agent of its own.
+   */
+  threadTab?: { thread: string; agent: ThreadAgentShown | null }
   /**
    * Every plan, for the Plans screen (`wire/plans.ts`): asked only while it is
    * open, and null before the first look at the tasks, which is not *no plans*.

@@ -1,7 +1,8 @@
 import type { TadeEvent } from '@tade/core'
 import { placesFrom, ThreadFolder, threadArea, type Waiting, waitingThreads } from '@tade/core/pure'
 import type { Frame, ThreadsFacts } from '../../../src/frame.ts'
-import type { AppState } from '../../../src/model.ts'
+import { type AppState, showThreadTab } from '../../../src/model.ts'
+import { bottomNewItems, menuPanel } from '../../../src/panels/menu/state.ts'
 import { frame, NOW, type Scenario } from './fixtures.ts'
 import { INBOX, onThisMac } from './machines.ts'
 
@@ -83,6 +84,28 @@ export const THREAD_LINES: TadeEvent[] = [
   line(70, 'thread_seen', null, { thread: 'topic:r060', upTo: NOW - 110 * MINUTE }),
 ]
 
+/**
+ * A generic question that became a topic in #tade-here with a thread agent in it
+ * (THREADS-FLOW.md §3.1): the old chat, with a home and a title.
+ */
+export const FAN_LINES: TadeEvent[] = [
+  line(108, 'thread_started', null, {
+    thread: 'topic:k7f2',
+    home: 'channel:tade-here',
+    title: 'Fan noise',
+    said: 'why is my laptop’s fan going?',
+    by: 'orchestrator',
+  }),
+  line(108, 'said_back', null, {
+    text: 'Window at 0.2 cores, agents idle. Something outside Tade. Started an agent here to look; it has no task and no project, and costs like any agent. Stop: tade_run_stop here/k7f2',
+    thread: 'topic:k7f2',
+  }),
+  line(110, 'permission_request', 'here/k7f2', {
+    summary: 'Wants to run sudo mdutil -i off ~/Library/Developer',
+    tool: 'Bash',
+  }),
+]
+
 /** What the window's Threads subject would hand the frame for these lines. */
 export function threadsFacts(
   lines: readonly TadeEvent[],
@@ -107,7 +130,69 @@ const inThreads = (place: string | null, thread: string | null): AppState => ({
   threads: { place, thread },
 })
 
+/** The fan topic in the lower pane's Threads tab, its agent running in `~` and what it said. */
+const fanFacts = (): ThreadsFacts => ({
+  ...threadsFacts([...THREAD_LINES, ...FAN_LINES], PROJECTS, INBOX),
+  said: {
+    thread: 'topic:k7f2',
+    words: [
+      {
+        n: 1,
+        at: NOW - 11 * MINUTE,
+        says: 'mds_stores at 180% for 20 min: Spotlight is reindexing ~/Library/Developer. Exclude it?',
+      },
+    ],
+  },
+})
+const fanTab = (): Partial<Frame> => ({
+  threads: fanFacts(),
+  waiting: INBOX,
+  threadTab: {
+    thread: 'topic:k7f2',
+    agent: { agent: 'here/k7f2', state: 'running', since: NOW - 3 * MINUTE, cwd: '~' },
+  },
+})
+const inFanTab = (): AppState => ({
+  ...showThreadTab({ ...onThisMac(), project: 'tade' }, 'topic:k7f2'),
+  dictation: null,
+  bottomMode: 'max',
+})
+
 export const THREAD_SCREENS: Scenario[] = [
+  {
+    name: 'a-thread-in-the-lower-pane',
+    about:
+      'One Threads tab beside the orchestrator and the terminals, in place of a tab per chat: ' +
+      'a generic question became a topic in #tade-here with a thread agent in it. Its head says ' +
+      'the agent has no task, how long it has run and where, with Stop; its approval is a card ' +
+      'in the thread, and a bare line steers the agent while @tade asks Tade.',
+    state: inFanTab(),
+    frame: wide(fanTab()),
+  },
+  {
+    name: 'the-plus-under-the-tabs',
+    about:
+      'The `+` at the end of the lower pane’s tabs: New thread, New thread with an agent — what ' +
+      '“open me a claude” is now — and a terminal. No chat per harness, and no picker to bring ' +
+      'one back: a stopped agent’s thread is still in the list, and typing in it brings it back.',
+    state: {
+      ...inFanTab(),
+      bottomMode: 'open',
+      panel: menuPanel({ kind: 'bottom-new' }, 'Open below', { row: 23, col: 52 }),
+    },
+    frame: wide({ ...fanTab(), panel: { items: bottomNewItems() } }),
+  },
+  {
+    name: 'a-stopped-agents-thread',
+    about:
+      'A thread whose agent stopped: the thread and its conversation stay, its head says typing ' +
+      'brings the agent back, and Start agent does the same from its button.',
+    state: inFanTab(),
+    frame: wide({
+      ...fanTab(),
+      threadTab: { thread: 'topic:k7f2', agent: { agent: 'here/k7f2', state: 'stopped' } },
+    }),
+  },
   {
     name: 'threads-every-place',
     about:

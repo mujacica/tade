@@ -1,7 +1,7 @@
 import { printable } from '@tade/core/pure'
 import type { Frame } from '../frame.ts'
 import { type Hit, rowHit, shift } from '../hits.ts'
-import { type AppState, somethingTyped, threadTypedInto } from '../model.ts'
+import { type AppState, somethingTyped, THREAD_TAB, threadTypedInto } from '../model.ts'
 import type { Skin } from '../skin.ts'
 import { talkingTo } from '../talk-tab.ts'
 import { type Drawn, fit, type Pointer, Row } from '../ui.ts'
@@ -31,6 +31,28 @@ function threadOf(state: AppState, frame: Frame): string | null {
   const one = facts === undefined || 'loading' in facts ? undefined : facts.fold.byKey.get(key)
   const title = one ? printable(one.title) : ''
   return title === '' ? key : title
+}
+
+/**
+ * What an empty line invites. In the lower pane's Threads tab it says who a
+ * bare line goes to (THREADS-FLOW.md §6): the agent, where the thread has one
+ * — a task's, or a topic's own, running or brought back by typing — and Tade
+ * elsewhere; and how to name the other.
+ */
+function invite(state: AppState, frame: Frame, thread: string | null): string {
+  if (thread === null) return 'Ask Tade anything'
+  if (state.bottom !== THREAD_TAB) return 'Say it in this thread'
+  const facts = frame.threads
+  const one = facts === undefined || 'loading' in facts ? undefined : facts.fold.byKey.get(thread)
+  const key = state.bottomThread
+  const own = frame.threadTab?.thread === key ? frame.threadTab?.agent : null
+  const agent =
+    (one?.task ?? '') !== '' ||
+    key?.startsWith('task:') === true ||
+    (own != null && own.state !== 'none')
+  return agent
+    ? 'Steer the agent · @tade asks Tade · / commands'
+    : 'Ask Tade · @<task> · / commands'
 }
 
 /** What the input box holds, one row each: the editor's lines while typing, or one line saying what it is. */
@@ -139,7 +161,7 @@ export function inputBox(
     } else if (state.held) {
       line.text(`◌ ${state.held}▏`, skin.hint)
     } else {
-      line.text(thread === null ? 'Ask Tade anything' : 'Say it in this thread', skin.hint)
+      line.text(invite(state, frame, thread), skin.hint)
       line.right((r) => r.text('type, or hold ', skin.hint).keys(talkKeys).space())
     }
     const built = line.build()

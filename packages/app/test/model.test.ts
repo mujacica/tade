@@ -645,11 +645,10 @@ describe('the bottom panel', () => {
     expect(agentHasKeyboard(atRefunds)).toBe(true)
     expect(keyAction('search', atRefunds).kind).toBe('search')
     expect(keyAction('search', { ...atRefunds, leading: true }).kind).toBe('lead-through')
-    // A chat below is an agent too.
+    // A chat is a thread now, drawn in the Threads tab: its lane is no tab below to type into.
     const chat = { id: 'chats/1/agent', project: '', name: 'pi 1' }
     const chatting = showTerminal(withTerminals(state(), [chat]), 'chats/1/agent')
-    expect(agentHasKeyboard(chatting)).toBe(true)
-    expect(keyAction('search', chatting).kind).toBe('search')
+    expect(laneWithKeyboard(chatting)).not.toBe('chats/1/agent')
     // A card Tade drew over the agent has the keyboard while it asks: `a` answers it.
     const asking = focusTask(state(), 'checkout/stripe-v15')
     expect(laneWithKeyboard(asking)).toBeNull()

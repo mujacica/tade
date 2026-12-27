@@ -52,6 +52,8 @@ export const THREADS_ACTIONS = {
   newThread: 'threads-new-thread',
   rename: 'threads-rename',
   link: 'threads-link',
+  /** Followed by a topic's key, or nothing for what is open: ask where it moves to. */
+  move: 'threads-move:',
   followRule: 'threads-follow-rule',
 } as const
 
@@ -399,7 +401,7 @@ function byTone(by: ThreadBy, skin: Skin): (text: string) => string {
 }
 
 /** One line of a thread, wrapped to the width: who and when, then the words; a card boxed. */
-function lineRows(
+export function lineRows(
   line: ThreadLine,
   thread: Thread,
   width: number,

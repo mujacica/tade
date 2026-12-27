@@ -7,6 +7,7 @@ import {
   sectionOf,
   TADE_HERE_PLACE,
   type ThreadKey,
+  threadAgentOf,
   threadKind,
 } from '@tade/core'
 import { theirLine } from '@tade/workbench'
@@ -105,6 +106,24 @@ export interface ThreadTalkDeps {
     thread: string,
     req: { prompt?: string; harness?: string; cwd?: string },
   ): Promise<{ agent: string; harness: string; cwd: string }>
+  /**
+   * How a topic's own agent stands (`threadAgentsKnown`): running, stopped
+   * after it ran, or null where it never had one. Absent, a topic's bare line
+   * is the orchestrator's, as it was before topics had agents.
+   */
+  agentIn?(thread: string): Promise<'running' | 'stopped' | null>
+}
+
+/**
+ * What a thread the person started from the lower pane is called until its
+ * first line names it (`wire/thread-tab.ts`).
+ */
+export const UNNAMED_THREAD = 'New thread'
+
+/** A thread's title from the first line said in it: its first words, as far as a title goes. */
+export function titleFrom(line: string): string {
+  const words = line.trim().split(/\s+/).join(' ')
+  return words.length > 60 ? `${words.slice(0, 59).trimEnd()}…` : words
 }
 
 /** Who wrote an orchestrator's line in a thread, as the Server's `Line` says it. */
@@ -128,9 +147,23 @@ export class ThreadTalk {
     const { to, text } = addressed(line, thread, this.deps.tasks())
     if (text === '') throw new Error('Say something after the mention.')
     await this.deps.words.say(thread, line.trim(), { key: randomUUID(), surface: 'tade' })
+    await this.named(thread, text)
     if (to.to === 'agent') {
       await this.deps.steer(to.task, text)
       return { to: to.task }
+    }
+    // A bare line in a topic with an agent of its own steers it, as a task's
+    // thread steers its task's — bringing it back on its conversation first
+    // where it stopped (THREADS-FLOW.md §4.4). `@tade` still asks Tade.
+    const own = mentionsTade(line) ? null : threadAgentOf(thread)
+    const standing = own && this.deps.agentIn ? await this.deps.agentIn(thread) : null
+    if (own !== null && standing !== null) {
+      if (standing === 'stopped') {
+        await this.deps.startAgent(thread, {})
+        this.deps.said(`brought ${own} back on its conversation, to tell it what you said`)
+      }
+      await this.deps.steer(own, text)
+      return { to: own }
     }
     // Where it was said goes above their words either way; threads that could not be read are said so.
     const shown = await this.deps.threads.ready().then(
@@ -155,6 +188,16 @@ export class ThreadTalk {
       '/summary',
       `${whereSaid(key, shown).replace(/; your answer is filed there\.$/, '.')} They asked for a summary of it: read it and file one with tade_thread summary, thread ${key} — a few lines, beside its words, never in place of one.`,
     )
+  }
+
+  /** A thread still called `New thread` takes its title from the first line said in it. */
+  private async named(thread: string, text: string): Promise<void> {
+    // The threads as folded now: while they are still being read nothing is named, and a line
+    // to Tade is never held up by them (`typed` says a failed read where it was said).
+    const shown = this.deps.threads.shown()
+    if (shown?.fold.byKey.get(thread)?.title !== UNNAMED_THREAD) return
+    const title = titleFrom(text)
+    if (title !== '') await this.deps.threads.told('thread_renamed', { thread, title }, 'you')
   }
 
   /** What `tade_thread` does, answered here. */
@@ -359,6 +402,11 @@ export function threadTyping(
 ): string | null {
   if (said.trim() === '' || said.trimStart().startsWith('/')) return null
   return threadTypedInto(state)
+}
+
+/** Whether a line begins by naming Tade: `@tade …` is the orchestrator's wherever it is typed. */
+function mentionsTade(line: string): boolean {
+  return /^\s*@tade(?:[\s.,:;]|$)/i.test(line)
 }
 
 /**

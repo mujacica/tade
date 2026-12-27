@@ -153,6 +153,8 @@ export interface PromptPanel {
     | 'thread-rename'
     /** A place to show a thread in as well: `target` is the thread's key. */
     | 'thread-link'
+    /** A topic's new home, from the Threads tab's Move…: `target` is its key. */
+    | 'thread-move'
   /**
    * The terminal or agent it is about, for renaming one or running a command
    * in it; for a note being changed, when it was said and what it said, joined

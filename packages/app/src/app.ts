@@ -59,6 +59,7 @@ import type { ServerTools } from './wire/server-tools.ts'
 import type { Servers } from './wire/servers.ts'
 import type { Settings, SettingTools } from './wire/settings.ts'
 import { Spend } from './wire/spend.ts'
+import { ThreadTab } from './wire/thread-tab.ts'
 import type { ThreadTools } from './wire/thread-talk.ts'
 import { unseenTerminal } from './wire/unseen.ts'
 import { Updates, type UpdateTools } from './wire/updates.ts'
@@ -576,6 +577,10 @@ export class App {
       this.away,
       this.heart.decisions,
       this.heart.threads,
+      new ThreadTab(this.wire, {
+        threads: this.heart.threads,
+        run: (action) => this.router.run(action),
+      }),
       this.heart.links,
     ]
     this.router = new Router(this.wire, {

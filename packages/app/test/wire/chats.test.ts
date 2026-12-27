@@ -1,4 +1,4 @@
-import { CHATS, isChatTask } from '@tade/core'
+import { isChatTask } from '@tade/core'
 import type { Workbench } from '@tade/workbench'
 import { describe, expect, it } from 'vitest'
 import {
@@ -10,17 +10,18 @@ import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { type FakeTerminal, screenOf, until, windowUnderTest } from './harness.ts'
 
 // Opening something in the lower pane from the `+` at the end of its tabs: a
-// shell, or an agent with no task to talk to.
+// thread, a thread with an agent of its own in it — what a chat was — or a
+// shell (THREADS-FLOW.md §6). A thread is drawn in the one Threads tab.
 
 /**
- * The workbench, with every chat these tests open redirected to a folder of
- * its own.
+ * The workbench, with every agent with no task these tests start redirected to
+ * a folder of its own.
  *
- * A chat opened by a person stands in their home directory, which is the
- * decision `chatCwd` carries and `workbench/test/chats.test.ts` asserts. A
- * suite may not start a real agent there, so the one argument that would put
- * it in somebody's home is replaced on the way through — and only for a chat,
- * so an agent on a task still goes to its worktree.
+ * A thread agent stands in the person's home directory unless told (D1), which
+ * `workbench/test/chats.test.ts` asserts. A suite may not start a real agent
+ * there, so the one argument that would put it in somebody's home is replaced
+ * on the way through — and only for an agent with no task, so an agent on a
+ * task still goes to its worktree.
  */
 function chatsIn(client: Workbench, cwd: string): Workbench {
   return new Proxy(client, {
@@ -33,6 +34,10 @@ function chatsIn(client: Workbench, cwd: string): Workbench {
     },
   }) as Workbench
 }
+
+/** The thread agent running among the lanes, if one is. */
+const threadAgent = (client: Workbench) =>
+  client.lanes().find((one) => one.id.startsWith('here/') && one.id.endsWith('/agent'))
 
 describe('the window, opening something in the lower pane', () => {
   let terminal: FakeTerminal
@@ -54,25 +59,37 @@ describe('the window, opening something in the lower pane', () => {
     const rows = screenOf(terminal.written)
     const at = rows.findIndex((row) => row.includes('orchestrator') && row.includes('━'))
     const row = rows[at] ?? ''
-    click(row.indexOf('+', row.indexOf('orchestrator')), at)
+    click(row.lastIndexOf('+', row.indexOf('↑') > 0 ? row.indexOf('↑') : row.length), at)
     await until('the menu', () =>
       screenOf(terminal.written).some((row) => row.includes('Terminal')),
     )
   }
 
-  it('offers a terminal or an agent, and says ctrl+t still makes a terminal', async () => {
+  /** A thread with an agent, from the `+`: the second row. */
+  async function threadWithAgent(): Promise<void> {
+    await openPlus()
+    terminal.press('\x1b[B')
+    terminal.press('\r')
+    await until('its agent', () => threadAgent(client)?.alive === true, 60_000)
+  }
+
+  it('offers a thread, a thread with an agent and a terminal, and no chat to bring back', async () => {
     await start()
     await openPlus()
     const rows = screenOf(terminal.written)
-    const menu = rows.filter((row) => row.includes('Terminal') || row.includes('Chat'))
-    expect(menu.length).toBeGreaterThan(1)
+    for (const item of ['New thread', 'New thread with an agent', 'Terminal'])
+      expect(rows.some((row) => row.includes(item))).toBe(true)
     expect(rows.some((row) => row.includes('ctrl+t'))).toBe(true)
+    expect(rows.some((row) => row.includes('Bring a chat back'))).toBe(false)
+    expect(rows.some((row) => /\bChat\b/.test(row))).toBe(false)
   })
 
   it('opens a terminal when that is what was chosen', async () => {
     await start()
     await openPlus()
-    // The first item, which is where a menu opens.
+    // The third item, two down from where the menu opens.
+    terminal.press('\x1b[B')
+    terminal.press('\x1b[B')
     terminal.press('\r')
     await until(
       'a terminal on the tabs',
@@ -82,120 +99,74 @@ describe('the window, opening something in the lower pane', () => {
     expect(client.lanes().some((lane) => lane.kind === 'terminal' && lane.alive)).toBe(true)
   })
 
-  it('opens a chat when Chat was chosen, and puts it in front', async () => {
+  it('starts a thread with an agent in it, in the Threads tab, with no task and no tab of its own', async () => {
     const somewhere = tmp('tade-chat-cwd-')
     await start({ client: chatsIn(client, somewhere) })
-    await openPlus()
-    // Down one from Terminal is Chat.
-    terminal.press('\x1b[B')
-    terminal.press('\r')
-
-    await until(
-      'the chat on the tabs',
-      () => screenOf(terminal.written).some((row) => row.includes('chat 1')),
-      60_000,
-    )
-    // A real agent in a lane of its own, with no project and no worktree: it
-    // stands where it was told to and nowhere a repository is.
-    const lane = client.lanes().find((one) => one.id === `${CHATS}/1/agent`)
-    expect(lane).toMatchObject({ task: `${CHATS}/1`, kind: 'agent', alive: true })
+    await threadWithAgent()
+    // A real agent in a lane of its own, named by its topic, with no project
+    // and no worktree: it stands where it was told to and nowhere a repository is.
+    const lane = threadAgent(client)
+    expect(lane).toMatchObject({ kind: 'agent', alive: true })
+    expect(lane?.task).toMatch(/^here\/[0-9a-f]{8}$/)
     expect(lane?.spec.cwd).toBe(somewhere)
+    // Its thread is the tab in front, under its home; its lane is no tab below.
+    await until('the Threads tab', () =>
+      screenOf(terminal.written).some((row) => row.includes('# New thread')),
+    )
+    expect(screenOf(terminal.written).some((row) => row.includes(`${lane?.task}/agent`))).toBe(
+      false,
+    )
+    await until('its head, with Stop', () =>
+      screenOf(terminal.written).some(
+        (row) => row.includes(`agent ${lane?.task}`) && row.includes('Stop'),
+      ),
+    )
   })
 
-  it('opens one from the search box too, because the `+` is a menu', async () => {
-    // Every clickable thing has to be something you could have typed, and the
-    // `+` is now the only way to choose a harness: the typed path opens one in
-    // the default harness.
-    const somewhere = tmp('tade-chat-cwd-')
-    await start({ client: chatsIn(client, somewhere) })
+  it('starts a thread from the search box too, because the `+` is a menu', async () => {
+    await start()
     await until('the first frame', () => terminal.written.includes('refunds'))
     terminal.press('\x0b')
     await until('search', () => terminal.written.includes('Search'))
-    for (const char of 'new chat') terminal.press(char)
-    await until('the row', () => terminal.written.includes('New chat'))
+    for (const char of 'new thread') terminal.press(char)
+    await until('the row', () => terminal.written.includes('New thread'))
     terminal.press('\r')
-
-    await until(
-      'the chat on the tabs',
-      () => screenOf(terminal.written).some((row) => row.includes('chat 1')),
-      60_000,
+    await until('the Threads tab', () =>
+      screenOf(terminal.written).some((row) => row.includes('# New thread')),
     )
+    // A thread, and no agent: one is started only when asked for.
+    expect(threadAgent(client)).toBeUndefined()
   })
 
-  it('stops the agent when its tab is closed, and takes its tab with it', async () => {
+  it('stops the agent from its thread, which stays, and typing in it brings the agent back', async () => {
     const somewhere = tmp('tade-chat-cwd-')
     await start({ client: chatsIn(client, somewhere) })
-    await openPlus()
-    terminal.press('\x1b[B')
+    await threadWithAgent()
+    const task = threadAgent(client)?.task ?? ''
+    await until('Stop', () => screenOf(terminal.written).some((row) => row.includes('Stop')))
+    const stop = find('Stop')
+    click(stop.col + 1, stop.row)
+    await until('the agent stopped', () => threadAgent(client)?.alive !== true, 40_000)
+    // Stopped, and the door that brings it back: in a pane this narrow its head
+    // cuts "type to bring it back", which the wide drawing says whole
+    // (`view/thread-below.test.ts`).
+    await until('said it stopped, with Start agent', () =>
+      screenOf(terminal.written).some(
+        (row) => row.includes(`agent ${task} stopped`) && row.includes('Start agent'),
+      ),
+    )
+    // The thread is still the tab in front.
+    expect(screenOf(terminal.written).some((row) => row.includes('# New thread'))).toBe(true)
+
+    // A conversation in its store, as a model would have left one; then a line typed in its thread.
+    await durableConversation(home, task, somewhere, 'why is my fan running at night')
+    for (const char of 'carry on') terminal.press(char)
     terminal.press('\r')
-    await until(
-      'the chat on the tabs',
-      () => screenOf(terminal.written).some((row) => row.includes('chat 1')),
-      60_000,
-    )
-
-    // The × beside its tab, found as the first one past the tab's own columns.
-    // Closing a chat is stopping its agent — there is no terminal to close —
-    // and the conversation stays in its harness's store.
-    const tab = find('chat 1')
-    const line = screenOf(terminal.written)[tab.row] ?? ''
-    const cross = line.indexOf('×', tab.col)
-    expect(cross).toBeGreaterThan(tab.col)
-    click(cross, tab.row)
-    await until(
-      'the agent stopped',
-      () => client.lanes().find((one) => one.id === `${CHATS}/1/agent`)?.alive === false,
-      40_000,
-    )
-    await until('the tab gone', () =>
-      screenOf(terminal.written).every((row) => !row.includes('chat 1')),
-    )
-  })
-
-  it('brings a closed chat back from the `+`, on its own conversation and in its own tab', async () => {
-    const somewhere = tmp('tade-chat-cwd-')
-    await start({ client: chatsIn(client, somewhere) })
-    await openPlus()
-    terminal.press('\x1b[B')
-    terminal.press('\r')
-    await until(
-      'the chat on the tabs',
-      () => screenOf(terminal.written).some((row) => row.includes('chat 1')),
-      60_000,
-    )
-    // Closed, as a person closing it by accident would: the agent ends, the
-    // conversation stays in its store. A chat with no model says
-    // nothing, so the conversation it would have had is written into it.
-    await client.stopAgent(`${CHATS}/1`)
-    await durableConversation(home, `${CHATS}/1`, somewhere, 'why is my fan running at night')
-    await until('the tab gone', () =>
-      screenOf(terminal.written).every((row) => !row.includes('chat 1')),
-    )
-
-    await openPlus()
-    const item = find('Bring a chat back…')
-    click(item.col, item.row)
-    // Listed by what was first said in it, which is how one chat is told from another.
-    await until('the closed chat listed', () =>
-      screenOf(terminal.written).some((row) => row.includes('why is my fan running at night')),
-    )
-    terminal.press('\r')
-
-    await until(
-      'the chat back on the tabs',
-      () => client.lanes().find((one) => one.id === `${CHATS}/1/agent`)?.alive === true,
-      60_000,
-    )
-    // The same chat, on the same store: what carries its conversation on.
-    const lane = client.lanes().find((one) => one.id === `${CHATS}/1/agent`)
-    expect(durableLaunchOf(lane?.spec.args ?? []).store).toBe(durableStoreOf(home, `${CHATS}/1`))
+    await until('the agent back', () => threadAgent(client)?.alive === true, 60_000)
+    // The same agent, on the same store: what carries its conversation on.
+    const lane = threadAgent(client)
+    expect(lane?.task).toBe(task)
+    expect(durableLaunchOf(lane?.spec.args ?? []).store).toBe(durableStoreOf(home, task))
     expect(lane?.spec.cwd).toBe(somewhere)
-    await until('its tab back', () =>
-      screenOf(terminal.written).some((row) => row.includes('chat 1')),
-    )
-    // And what it ran in the background is said to have ended with it.
-    await until('said what did not come back', () =>
-      screenOf(terminal.written).some((row) => row.includes('chat 1 is back on its conversation')),
-    )
   })
 })

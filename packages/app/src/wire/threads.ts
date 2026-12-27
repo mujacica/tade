@@ -22,7 +22,7 @@ import {
   waitingThreads,
 } from '@tade/core'
 import type { Frame, ThreadsFacts } from '../frame.ts'
-import { projects } from '../model.ts'
+import { openedThread, projects, THREAD_TAB, threadTypedInto } from '../model.ts'
 import { type PromptPanel, promptPanel } from '../panels/small/state.ts'
 import { THREADS_ACTIONS } from '../view/threads.ts'
 import { type AgentWords, agentWordsThrough } from './agent-words.ts'
@@ -238,8 +238,10 @@ export class Threads implements Subject {
 
   facts(): Partial<Frame> {
     const state = this.wire.state
-    // Asked only while the place is open or the Inbox draws its links: never for nobody.
-    if (state.side !== 'threads' && state.side !== 'decisions') return {}
+    // Asked only while the place is open, the Inbox draws its links, or the
+    // lower pane's Threads tab shows a thread: never for nobody.
+    if (state.side !== 'threads' && state.side !== 'decisions' && state.bottomThread === null)
+      return {}
     const shown = this.shown()
     if (shown === null) return { threads: { loading: this.failed ?? 'reading the threads…' } }
     const said = this.saidIn(shown)
@@ -251,8 +253,8 @@ export class Threads implements Subject {
    * thread somebody has open, and never a record read in the frame (`AgentWords.of`).
    */
   private saidIn(shown: ThreadsShown): ThreadsShown['said'] | null {
-    const key = this.wire.state.threads.thread
-    if (this.words === null || key === null || this.wire.state.side !== 'threads') return null
+    const key = drawnThread(this.wire.state)
+    if (this.words === null || key === null) return null
     const agent = agentOfThread(shown.fold.byKey.get(key)?.task ?? null, key)
     if (agent === null) return null
     return { thread: key, words: this.words.of(agent) }
@@ -300,7 +302,8 @@ export class Threads implements Subject {
 
   /** The thread open, or the place's default thread, or nothing. */
   private current(): string | null {
-    const { place, thread } = this.wire.state.threads
+    const { place } = this.wire.state.threads
+    const thread = threadTypedInto(this.wire.state)
     if (thread !== null) return thread
     const project = place === null ? null : projectOfPlace(place as PlaceKey)
     return project === null ? null : generalThread(project)
@@ -308,10 +311,12 @@ export class Threads implements Subject {
 
   private open(next: Partial<typeof this.wire.state.threads>): void {
     const state = this.wire.state
+    const threads = { ...state.threads, ...next }
+    // The lower pane's Threads tab is a view of the thread opened last (`openedThread`).
     this.wire.put({
-      ...state,
+      ...openedThread(state, threads.thread),
       side: 'threads',
-      threads: { ...state.threads, ...next },
+      threads,
       scroll: next.place !== undefined ? 0 : state.scroll,
     })
     this.seen()
@@ -424,6 +429,12 @@ export class Threads implements Subject {
         if (target === null) return
         this.ask('thread-link', 'Show this thread in', '#CHANNEL', '', target)
       },
+      // `/move`, asked for a place: what the Threads tab's Move… presses, about its thread.
+      [THREADS_ACTIONS.move]: (key) => {
+        const target = key || threadTypedInto(this.wire.state)
+        if (!target?.startsWith('topic:')) return
+        this.ask('thread-move', 'Move this thread to', '#CHANNEL', '', target)
+      },
       [THREADS_ACTIONS.followRule]: () => {
         const place = this.wire.state.threads.place
         if (!place?.startsWith('channel:')) return
@@ -454,7 +465,7 @@ export class Threads implements Subject {
       '/rename': (rest) => {
         if (rest.trim() === '') return press(THREADS_ACTIONS.rename)
         const place = this.wire.state.threads.place
-        if (this.wire.state.threads.thread === null && place?.startsWith('channel:'))
+        if (threadTypedInto(this.wire.state) === null && place?.startsWith('channel:'))
           return answer('channel-rename', rest, place)
         const target = this.current()
         return target === null ? undefined : answer('thread-rename', rest, target)
@@ -462,7 +473,7 @@ export class Threads implements Subject {
       '/channel': (rest) =>
         rest.trim() === '' ? press(THREADS_ACTIONS.newChannel) : answer('channel-new', rest),
       '/link': (rest) => {
-        const target = this.wire.state.threads.thread
+        const target = threadTypedInto(this.wire.state)
         if (target === null) return
         if (rest.trim() === '') return press(THREADS_ACTIONS.link)
         const subject = subjectOf(rest)
@@ -474,7 +485,7 @@ export class Threads implements Subject {
       },
       '/move': (rest) =>
         act(async () => {
-          const target = this.wire.state.threads.thread
+          const target = threadTypedInto(this.wire.state)
           if (target === null) return
           if (!target.startsWith('topic:'))
             throw new Error(
@@ -488,7 +499,7 @@ export class Threads implements Subject {
         }),
       '/summary': () =>
         act(async () => {
-          const target = this.wire.state.threads.thread
+          const target = threadTypedInto(this.wire.state)
           if (target === null) return
           if (this.deps.summarise === undefined) throw new Error('This window has no orchestrator.')
           notify(this.wire, 'Asked the orchestrator for a summary of this thread.')
@@ -497,7 +508,7 @@ export class Threads implements Subject {
         }),
       '/task': (rest) =>
         act(async () => {
-          const target = this.wire.state.threads.thread
+          const target = threadTypedInto(this.wire.state)
           if (target === null) return
           const words = rest.trim()
           if (words === '') throw new Error('Say what it should do: /task what it should do')
@@ -595,6 +606,14 @@ export class Threads implements Subject {
         await this.tell('thread_renamed', { thread: panel.target, title })
         done()
       },
+      'thread-move': async (panel, text) => {
+        if (!panel.target) return
+        const into = this.placeNamed(text)
+        if (into === null) throw new Error('Move it where? #releases, or a project.')
+        const from = this.kept?.shown.fold.byKey.get(panel.target)?.home ?? null
+        await this.tell('thread_moved', { thread: panel.target, from, into })
+        done()
+      },
       'thread-link': async (panel, text) => {
         if (!panel.target) return
         const named = text.trim().replace(/^#/, '')
@@ -617,6 +636,20 @@ export class Threads implements Subject {
 export function agentOfThread(task: string | null, key: string | null = null): string | null {
   if (task !== null && task !== '') return task
   return key === null ? null : threadAgentOf(key)
+}
+
+/**
+ * The thread drawn now, whose agent's words are worth reading: the lower pane's
+ * Threads tab's while it is in front, else the one open in the Threads place.
+ */
+function drawnThread(state: {
+  side: string
+  threads: { thread: string | null }
+  bottom: string
+  bottomThread: string | null
+}): string | null {
+  if (state.bottom === THREAD_TAB && state.bottomThread !== null) return state.bottomThread
+  return state.side === 'threads' ? state.threads.thread : null
 }
 
 /** Whether a line is one of what the person told about places. */

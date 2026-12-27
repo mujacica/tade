@@ -11,7 +11,7 @@ import {
 import { machineWatch } from '@tade/extension-resources'
 import { type ExtensionWorkbench, gatedOf } from '@tade/extensions-core'
 import type { WebSharing } from '@tade/web'
-import { threadAgentIn } from '@tade/workbench'
+import { threadAgentIn, threadAgentsKnown } from '@tade/workbench'
 import { ThreadWords } from '@tade/workbench/thread-words'
 import { placeCollections } from './away-there.ts'
 import {
@@ -802,6 +802,13 @@ export class Heart {
       startAgent: async (thread, req) => {
         const { agent } = await threadAgentIn(this.wire.opts.client, thread, req)
         return { agent: agent.task, harness: agent.harness, cwd: tilde(agent.cwd) }
+      },
+      // Whether a topic's bare line is its agent's, and whether it must be brought back first.
+      agentIn: async (thread) => {
+        const one = (await threadAgentsKnown(this.wire.opts.client)).get(
+          thread as `topic:${string}`,
+        )
+        return one === undefined ? null : one.running ? 'running' : 'stopped'
       },
     })
     this.undecided = new Undecided(this.wire, {
