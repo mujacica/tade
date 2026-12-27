@@ -58,7 +58,7 @@ import { personaMethods } from './host-personas.ts'
 import { doneRuleOf, scheduleMethods, taskSizeOf } from './host-queue.ts'
 import { type ServersHost, serverMethods } from './host-servers.ts'
 import { templateMethods } from './host-templates.ts'
-import { type ThreadsHost, threadMethods } from './host-threads.ts'
+import { createdIn, type ThreadsHost, threadMethods } from './host-threads.ts'
 import { type Arming, allowMethod, allowTool, waiting } from './origin.ts'
 
 // How the orchestrator's tools reach the workbench.
@@ -266,25 +266,28 @@ export class ToolHost {
   static async listen(opts: ToolHostOptions): Promise<ToolHost> {
     const { tade } = opts
     const methods: Record<string, Handler> = {
+      // Made in a topic (`thread`), it is attached there: `host-threads.ts`.
       'task/create': (p) =>
-        tade.createTask({
-          project: String(p.project),
-          slug: String(p.slug),
-          intent: String(p.intent),
-          ...(p.root ? { root: String(p.root) } : {}),
-          ...(p.base ? { base: String(p.base) } : {}),
-          ...(p.context ? { context: String(p.context) } : {}),
-          ...(Array.isArray(p.links) ? { links: linksOf(p.links) } : {}),
-          ...(p.done ? { done: doneRuleOf(p.done) } : {}),
-          ...(p.produces ? { produces: String(p.produces) } : {}),
-          ...(p.size ? { size: taskSizeOf(p.size) } : {}),
-          ...(Array.isArray(p.needs) ? { needs: p.needs.map(String) } : {}),
-          ...(Array.isArray(p.follows) ? { follows: p.follows.map(String) } : {}),
-          ...((TASK_KINDS as readonly unknown[]).includes(p.kind)
-            ? { kind: p.kind as TaskKind }
-            : {}),
-          by: 'orchestrator',
-        }),
+        createdIn(tade, p.thread, () =>
+          tade.createTask({
+            project: String(p.project),
+            slug: String(p.slug),
+            intent: String(p.intent),
+            ...(p.root ? { root: String(p.root) } : {}),
+            ...(p.base ? { base: String(p.base) } : {}),
+            ...(p.context ? { context: String(p.context) } : {}),
+            ...(Array.isArray(p.links) ? { links: linksOf(p.links) } : {}),
+            ...(p.done ? { done: doneRuleOf(p.done) } : {}),
+            ...(p.produces ? { produces: String(p.produces) } : {}),
+            ...(p.size ? { size: taskSizeOf(p.size) } : {}),
+            ...(Array.isArray(p.needs) ? { needs: p.needs.map(String) } : {}),
+            ...(Array.isArray(p.follows) ? { follows: p.follows.map(String) } : {}),
+            ...((TASK_KINDS as readonly unknown[]).includes(p.kind)
+              ? { kind: p.kind as TaskKind }
+              : {}),
+            by: 'orchestrator',
+          }),
+        ),
       'task/done': async (p) => {
         await tade.markDone(String(p.task), {
           by: 'orchestrator',
@@ -302,7 +305,7 @@ export class ToolHost {
       ...machineMethods(() => opts.updates),
       ...inventoryMethods(() => opts.inventory),
       ...serverMethods(() => opts.servers),
-      ...threadMethods(() => opts.threads),
+      ...threadMethods(tade, () => opts.threads),
       'queue/plan': async (p) => queueOf(opts).plan(planOf(p)),
       'queue/list': async () => queueOf(opts).describe(),
       // Stored workflows: `host-templates.ts`, where the boundary is.

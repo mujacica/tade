@@ -660,6 +660,39 @@ export function threadAgentsHeard(events: readonly TadeEvent[]): Map<`topic:${st
   return heard
 }
 
+/** A thread agent as the journal and the registry know it: started here once, and whether it runs now. */
+export interface ThreadAgentKnown {
+  agent: TaskId
+  topic: `topic:${string}`
+  harness: string
+  cwd: string
+  running: boolean
+}
+
+/**
+ * Every thread agent started here, by its topic, running or stopped: what the
+ * orchestrator's `tade_threads` lists, and what decides whether a topic's agent
+ * is started or brought back.
+ */
+export async function threadAgentsKnown(
+  on: Pick<ClosedChatHost, 'events' | 'lanes'>,
+): Promise<Map<`topic:${string}`, ThreadAgentKnown>> {
+  const known = new Map<`topic:${string}`, ThreadAgentKnown>()
+  for (const [topic, one] of threadAgentsHeard(await on.events({ types: CHAT_EVENTS }))) {
+    known.set(topic, { agent: one.task, topic, harness: one.harness, cwd: one.cwd, running: false })
+  }
+  for (const one of threadAgentsFrom(on.lanes())) {
+    known.set(one.topic, {
+      agent: one.task,
+      topic: one.topic,
+      harness: one.harness,
+      cwd: one.cwd,
+      running: true,
+    })
+  }
+  return known
+}
+
 /** A topic's agent id, or why there is none. */
 function agentOfTopic(topic: string): TaskId {
   const agent = threadAgentOf(topic.trim())
@@ -783,4 +816,22 @@ export async function bringBackThreadAgent(
   const agent = threadAgentInfo(record)
   if (!agent) throw new Error(`${task} did not start again in ${heard.cwd}`)
   return { agent, said: BACKGROUND_ENDED }
+}
+
+/**
+ * A topic's agent, started or brought back as the journal says: one that ran
+ * before is brought back on the same conversation (`bringBackThreadAgent`),
+ * and one that never did is started (`openThreadAgent`) — so whoever asks for
+ * a topic's agent need not know which. Refused, in words, for one running.
+ */
+export async function threadAgentIn(
+  on: ThreadAgentHost,
+  topic: string,
+  req: OpenThreadAgentRequest = {},
+): Promise<{ agent: ThreadAgentInfo; said?: string; back: boolean }> {
+  const key = topic.trim()
+  const known = (await threadAgentsKnown(on)).get(key as `topic:${string}`)
+  if (known?.running) throw new Error(`${key} has its agent running already: ${known.agent}`)
+  if (known) return { ...(await bringBackThreadAgent(on, key)), back: true }
+  return { agent: await openThreadAgent(on, key, req), back: false }
 }

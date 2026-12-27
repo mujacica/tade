@@ -11,6 +11,7 @@ import {
 import { machineWatch } from '@tade/extension-resources'
 import { type ExtensionWorkbench, gatedOf } from '@tade/extensions-core'
 import type { WebSharing } from '@tade/web'
+import { threadAgentIn } from '@tade/workbench'
 import { ThreadWords } from '@tade/workbench/thread-words'
 import { placeCollections } from './away-there.ts'
 import {
@@ -53,6 +54,7 @@ import {
   notify,
   saidDetail,
   type Thinker,
+  tilde,
   type Wiring,
   why,
   wiringFor,
@@ -796,6 +798,11 @@ export class Heart {
       },
       ask: (message, above) => this.orchestrator.ask(message, above),
       said: (text) => this.orchestrator.didInThread(text),
+      // A topic's own agent is the workbench's, by the topic (`threadAgentIn`).
+      startAgent: async (thread, req) => {
+        const { agent } = await threadAgentIn(this.wire.opts.client, thread, req)
+        return { agent: agent.task, harness: agent.harness, cwd: tilde(agent.cwd) }
+      },
     })
     this.undecided = new Undecided(this.wire, {
       // Never `waiting()`: that folds the away view's rows, built for nobody (`forOrchestrator`).

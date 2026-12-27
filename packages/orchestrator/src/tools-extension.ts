@@ -239,6 +239,9 @@ export function orchestratorTools(
         follows,
         size,
         needs,
+        thread: string(
+          'a topic’s key, like topic:3f2a91c0, when the work was asked for in that thread: the task is made in it and its agent talks there',
+        ),
         kind: {
           type: 'string',
           // Self-contained, so `TASK_KINDS` and `TASK_KIND_MEANS` (`@tade/core`)
@@ -263,6 +266,7 @@ export function orchestratorTools(
         ...(p.size ? { size: String(p.size) } : {}),
         ...(Array.isArray(p.needs) && p.needs.length > 0 ? { needs: p.needs.map(String) } : {}),
         ...(p.kind ? { kind: String(p.kind) } : {}),
+        ...(p.thread ? { thread: String(p.thread) } : {}),
       }),
   )
 

@@ -48,12 +48,39 @@ export interface ThreadAct {
   task?: string
   into?: string
   said?: string
+  /** For `start`: begin it with a thread agent of its own (`here/<topic>`), told `prompt` first. */
+  agent?: boolean
+  prompt?: string
+  harness?: string
+  cwd?: string
 }
 
-/** What the orchestrator's `tade_thread` reaches, answered here. */
+/** What `tade_threads` asks: which threads, in which place, with which words in the title. */
+export interface ThreadList {
+  kind?: 'all' | 'waiting' | 'unread'
+  in?: string
+  q?: string
+}
+
+/** One thread as `tade_threads` lists it. */
+export interface ThreadListedHere {
+  thread: string
+  title: string
+  home: string
+  task: string | null
+  unread: number
+  waiting: number
+  last: string
+}
+
+/** What the orchestrator's `tade_thread` and `tade_threads` reach, answered here. */
 export interface ThreadTools {
   act(req: ThreadAct): Promise<string>
+  list(req: ThreadList): Promise<{ threads: ThreadListedHere[]; more: number }>
 }
+
+/** How many threads `tade_threads` hands back at most, newest first; the rest are counted. */
+export const THREADS_LISTED = 30
 
 export interface ThreadTalkDeps {
   threads: Threads
@@ -70,6 +97,14 @@ export interface ThreadTalkDeps {
   ask(words: string, above: string): Promise<string>
   /** Say something in the main conversation, as Tade did it (`tadeDid`). */
   said(text: string): void
+  /**
+   * Start a topic's own agent (`threadAgentIn`): the workbench's, by the
+   * topic's key. Throws, in words, what it refuses.
+   */
+  startAgent(
+    thread: string,
+    req: { prompt?: string; harness?: string; cwd?: string },
+  ): Promise<{ agent: string; harness: string; cwd: string }>
 }
 
 /** Who wrote an orchestrator's line in a thread, as the Server's `Line` says it. */
@@ -124,7 +159,33 @@ export class ThreadTalk {
 
   /** What `tade_thread` does, answered here. */
   tools(): ThreadTools {
-    return { act: (req) => this.act(req) }
+    return { act: (req) => this.act(req), list: (req) => this.list(req) }
+  }
+
+  /** The threads, newest first, as `tade_threads` asks for them. */
+  private async list(req: ThreadList): Promise<{ threads: ThreadListedHere[]; more: number }> {
+    const shown = await this.deps.threads.ready()
+    const place = req.in ? this.placeOf(req.in, shown) : null
+    const words = (req.q ?? '').toLowerCase().split(/\s+/).filter(Boolean)
+    const found = shown.fold.threads
+      .filter((one) => !one.archived)
+      .filter((one) => place === null || one.home === place || one.linkedInto.includes(place))
+      .filter((one) => req.kind !== 'waiting' || one.waiting > 0)
+      .filter((one) => req.kind !== 'unread' || one.unread > 0)
+      .filter((one) => words.every((word) => one.title.toLowerCase().includes(word)))
+      .sort((a, b) => b.last - a.last)
+    return {
+      threads: found.slice(0, THREADS_LISTED).map((one) => ({
+        thread: one.key,
+        title: one.title,
+        home: labelOf(one.home, shown),
+        task: one.task,
+        unread: one.unread,
+        waiting: one.waiting,
+        last: new Date(one.last).toISOString(),
+      })),
+      more: Math.max(0, found.length - THREADS_LISTED),
+    }
   }
 
   private async act(req: ThreadAct): Promise<string> {
@@ -144,7 +205,24 @@ export class ThreadTalk {
         await told('thread_started', { thread, home, title, said: title })
         const text = (req.text ?? '').trim()
         if (text !== '') await this.deps.words.reply(thread, text, BY_TADE)
-        return say(`started the thread "${title}" (${thread}) in ${labelOf(home, shown)}`)
+        const started = `started the thread "${title}" (${thread}) in ${labelOf(home, shown)}`
+        if (req.agent !== true) return say(started)
+        // The thread stays though its agent was refused: the refusal is said, never the thread undone.
+        const agent = await this.deps
+          .startAgent(thread, {
+            ...(req.prompt ? { prompt: req.prompt } : {}),
+            ...(req.harness ? { harness: req.harness } : {}),
+            ...(req.cwd ? { cwd: req.cwd } : {}),
+          })
+          .catch((err: unknown) => {
+            say(started)
+            throw new Error(
+              `${started}, but its agent did not start: ${err instanceof Error ? err.message : String(err)}`,
+            )
+          })
+        return say(
+          `${started}, with ${agent.agent} in it (${agent.harness}, in ${agent.cwd}): an agent with no task and nothing to commit, which costs like any agent; tade_thread stop with thread ${thread} ends it`,
+        )
       }
       case 'post': {
         const thread = this.threadOf(req.thread)

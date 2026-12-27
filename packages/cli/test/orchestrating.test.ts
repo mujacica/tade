@@ -182,7 +182,7 @@ function holding(asked: Asked, whole = true) {
     updateTools: () => recorder(asked, 'updates', ['read', 'run', 'reload']),
     inventoryTools: () => recorder(asked, 'inventory', ['read', 'move']),
     serverTools: () => recorder(asked, 'servers', ['read', 'conversation', 'act', 'say']),
-    threadTools: () => recorder(asked, 'threads', ['act']),
+    threadTools: () => recorder(asked, 'threads', ['act', 'list']),
   }
   const held = (whole ? { ...parts, ...optional } : parts) as unknown as Holding
   return {

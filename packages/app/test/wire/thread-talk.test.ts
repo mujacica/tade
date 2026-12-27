@@ -24,7 +24,7 @@ const fixture = (): TadeEvent[] =>
 const NOW = Date.parse('2026-12-27T09:45:00.000Z')
 const TASKS = ['tade/apns-push-sender', 'tade/release-notes', 'tade-mobile/mobile-0-1-0-testflight']
 
-function talking(opts: { answer?: string; said?: string[] } = {}) {
+function talking(opts: { answer?: string; said?: string[]; refuseAgent?: string } = {}) {
   const home = tmp('tade-thread-talk-')
   const appended: TadeEvent[] = []
   let seq = 5_000
@@ -83,6 +83,7 @@ function talking(opts: { answer?: string; said?: string[] } = {}) {
   const steered: [string, string][] = []
   const asked: [string, string][] = []
   const said: string[] = []
+  const agents: [string, Record<string, unknown>][] = []
   const talk = new ThreadTalk({
     threads,
     words,
@@ -98,8 +99,25 @@ function talking(opts: { answer?: string; said?: string[] } = {}) {
       return opts.answer ?? 'Both agents landed; cut it now.'
     },
     said: (text) => said.push(text),
+    startAgent: async (thread, req) => {
+      if (opts.refuseAgent) throw new Error(opts.refuseAgent)
+      agents.push([thread, req])
+      return { agent: `here/${thread.slice('topic:'.length)}`, harness: 'pi', cwd: '~' }
+    },
   })
-  return { home, talk, threads, appended, steered, asked, said, act: talk.tools().act }
+  const tools = talk.tools()
+  return {
+    home,
+    talk,
+    threads,
+    appended,
+    steered,
+    asked,
+    said,
+    agents,
+    act: tools.act,
+    list: tools.list,
+  }
 }
 
 const file = (home: string, thread: string) =>
@@ -328,5 +346,50 @@ describe('tade_thread', () => {
     // The person typed a command, not words in the thread: nothing is said there for them.
     expect(window.appended.some((one) => one.type === 'said')).toBe(false)
     await expect(window.talk.summarise('nope')).rejects.toThrow('is not a thread')
+  })
+
+  it('starts a thread with an agent of its own, by the topic it made', async () => {
+    const window = talking()
+    const answer = await window.act({
+      act: 'start',
+      title: 'Fan noise',
+      agent: true,
+      prompt: 'why is the fan running',
+    })
+    const key = String(window.appended.find((one) => one.type === 'thread_started')?.detail.thread)
+    expect(window.agents).toEqual([[key, { prompt: 'why is the fan running' }]])
+    expect(answer).toContain(`with here/${key.slice('topic:'.length)} in it (pi, in ~)`)
+    expect(answer).toContain(`tade_thread stop with thread ${key}`)
+    expect(window.said).toEqual([answer])
+  })
+
+  it('keeps the thread when its agent is refused, and says why', async () => {
+    const window = talking({ refuseAgent: '~/tade is inside the project tade' })
+    await expect(window.act({ act: 'start', title: 'Look', agent: true })).rejects.toThrow(
+      'but its agent did not start: ~/tade is inside the project tade',
+    )
+    expect(window.appended.some((one) => one.type === 'thread_started')).toBe(true)
+    expect(window.said.at(-1)).toContain('started the thread "Look"')
+  })
+
+  it('lists the threads newest first, narrowed by place, words and what waits', async () => {
+    const window = talking()
+    const all = await window.list({})
+    expect(all.threads.length).toBeGreaterThan(0)
+    const lasts = all.threads.map((one) => Date.parse(one.last))
+    expect([...lasts].sort((a, b) => b - a)).toEqual(lasts)
+    const releases = await window.list({ in: '#releases' })
+    expect(releases.threads.map((one) => one.thread)).toContain('topic:t1')
+    // Its own and those linked into it: topic:t1 is homed there.
+    expect(releases.threads.find((one) => one.thread === 'topic:t1')?.home).toBe('#releases')
+    expect(releases.threads.length).toBeLessThan(all.threads.length)
+    const title = releases.threads.find((one) => one.thread === 'topic:t1')?.title ?? ''
+    const word = title.split(/\s+/)[0] ?? ''
+    expect(
+      (await window.list({ q: word.toUpperCase() })).threads.map((one) => one.thread),
+    ).toContain('topic:t1')
+    expect((await window.list({ q: 'zzzz-no-such-words' })).threads).toEqual([])
+    expect((await window.list({ kind: 'waiting' })).threads).toEqual([])
+    await expect(window.list({ in: 'nowhere' })).rejects.toThrow('no channel or open project')
   })
 })

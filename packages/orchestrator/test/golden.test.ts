@@ -131,6 +131,7 @@ describe('the tools the orchestrator has', () => {
       'tade_terminal_run',
       'tade_terminal_search',
       'tade_thread',
+      'tade_threads',
       'tade_updates',
       'tade_updates_run',
       'tade_watch_change',

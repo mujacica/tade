@@ -299,6 +299,7 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
     },
     threads: {
       act: async (req) => threads().act(req),
+      list: async (req) => threads().list(req),
     },
     status,
     // How far the turn in flight reaches, and what a narrowed one is answered
