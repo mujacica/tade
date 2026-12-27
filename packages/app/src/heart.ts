@@ -755,6 +755,8 @@ export class Heart {
       waiting: () => this.decisions.waiting(),
       // `/task` in a thread: the start `+ New agent` is, said once however often it arrives.
       startTask: (req) => this.agents.startAsked(req),
+      // `/summary` in a thread: the orchestrator asked, and it files the summary there.
+      summarise: (thread) => this.threadTalk.summarise(thread),
     })
     const words = new ThreadWords(this.wire.opts.home, (input) =>
       this.wire.opts.client.log.append(input),

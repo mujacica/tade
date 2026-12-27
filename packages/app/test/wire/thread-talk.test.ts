@@ -299,4 +299,34 @@ describe('tade_thread', () => {
       'is not something tade_thread does',
     )
   })
+
+  it('files a summary beside the thread’s words, as the orchestrator’s line', async () => {
+    const window = talking()
+    await window.act({ act: 'post', thread: 'topic:t1', text: 'Both agents landed.' })
+    await window.act({ act: 'summary', thread: 'topic:t1', text: 'Release 0.6.1 is ready.' })
+    expect(file(window.home, 'topic:t1').map((one) => one.text)).toEqual([
+      'Both agents landed.',
+      'Release 0.6.1 is ready.',
+    ])
+    expect(window.appended.at(-1)).toMatchObject({
+      type: 'thread_summary',
+      detail: { thread: 'topic:t1', n: 2, author: 'tade' },
+    })
+    expect(typeof window.appended.at(-1)?.detail.upTo).toBe('number')
+    expect(window.said.at(-1)).toContain('summed up')
+    await expect(window.act({ act: 'summary', thread: 'topic:t1' })).rejects.toThrow(
+      'summary needs the words',
+    )
+  })
+
+  it('asks the orchestrator for a summary on /summary, as Tade’s sentence above the command', async () => {
+    const window = talking()
+    await window.talk.summarise('topic:t1')
+    const [words, above] = window.asked.at(-1) ?? []
+    expect(words).toBe('/summary')
+    expect(above).toContain('tade_thread summary, thread topic:t1')
+    // The person typed a command, not words in the thread: nothing is said there for them.
+    expect(window.appended.some((one) => one.type === 'said')).toBe(false)
+    await expect(window.talk.summarise('nope')).rejects.toThrow('is not a thread')
+  })
 })

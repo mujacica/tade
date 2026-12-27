@@ -34,7 +34,16 @@ const object = (
 const string = (description: string) => ({ type: 'string', description })
 
 /** What `tade_thread` does, as the window takes it. */
-export const THREAD_ACTS = ['start', 'post', 'channel', 'rename', 'link', 'move', 'file'] as const
+export const THREAD_ACTS = [
+  'start',
+  'post',
+  'summary',
+  'channel',
+  'rename',
+  'link',
+  'move',
+  'file',
+] as const
 
 export function threadTools(
   rpc: (method: string, params: Record<string, unknown>) => Promise<unknown>,
@@ -44,7 +53,7 @@ export function threadTools(
       name: 'tade_thread',
       label: 'tade: thread',
       description:
-        'Threads: one conversation per subject, in a place — a project’s section (`tade`, its default thread `general:tade`) or a channel that belongs to no project (`#releases`, `#incidents`; `#tade-here` is for what is nobody’s project). `start` begins a thread titled `title` in `place` (a channel or a project; left out, #tade-here) and, with `text`, posts it there as your first words: use it for a request that belongs to no project — answer it in its own thread — and for anything they want kept apart. `post` says `text` in `thread`. `channel` makes a channel called `name`, for something repeatable or larger that many threads will go in; `rename` renames `thread` to `title`, or a channel `place` to `name`. Making or renaming a channel is refused unless they asked for it — pass their sentence in `said`. `link` shows `thread` in another `place` too, never moving it; `move` moves a topic (`topic:…`) to `place` — a task’s thread stays in its project and is linked instead. `file` puts an existing `task` in `into`: a topic, whose conversation it becomes, or a channel or project it is shown in — a link, never a copy. Every use is said in the main conversation. Threads are named by key: `task:<project>/<name>`, `topic:<id>`, `general:<project>`.',
+        'Threads: one conversation per subject, in a place — a project’s section (`tade`, its default thread `general:tade`) or a channel that belongs to no project (`#releases`, `#incidents`; `#tade-here` is for what is nobody’s project). `start` begins a thread titled `title` in `place` (a channel or a project; left out, #tade-here) and, with `text`, posts it there as your first words: use it for a request that belongs to no project — answer it in its own thread — and for anything they want kept apart. `post` says `text` in `thread`. `summary` files `text` as a summary of `thread`, beside its words and never in place of one: when they ask for one (`/summary`), or a thread has grown long. `channel` makes a channel called `name`, for something repeatable or larger that many threads will go in; `rename` renames `thread` to `title`, or a channel `place` to `name`. Making or renaming a channel is refused unless they asked for it — pass their sentence in `said`. `link` shows `thread` in another `place` too, never moving it; `move` moves a topic (`topic:…`) to `place` — a task’s thread stays in its project and is linked instead. `file` puts an existing `task` in `into`: a topic, whose conversation it becomes, or a channel or project it is shown in — a link, never a copy. Every use is said in the main conversation. Threads are named by key: `task:<project>/<name>`, `topic:<id>`, `general:<project>`.',
       parameters: object(
         {
           act: { type: 'string', enum: [...THREAD_ACTS], description: 'what to do' },
@@ -54,7 +63,7 @@ export function threadTools(
           ),
           title: string('for start and rename: what the thread is called'),
           name: string('for channel and rename: what the channel is called'),
-          text: string('for post and start: what to say there'),
+          text: string('for post and start: what to say there; for summary: the summary'),
           task: string('for file: the task id, like tade/fix-login'),
           into: string('for file: a topic’s key, a channel or a project'),
           said: string(

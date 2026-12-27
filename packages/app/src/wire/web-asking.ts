@@ -262,6 +262,7 @@ export const FROM_AWAY: Readonly<Record<string, string>> = {
   '/task': THREADS_ARE_HERE,
   '/link': THREADS_ARE_HERE,
   '/move': THREADS_ARE_HERE,
+  '/summary': THREADS_ARE_HERE,
   '/pin': THREADS_ARE_HERE,
   '/mute': THREADS_ARE_HERE,
   '/rename': THREADS_ARE_HERE,

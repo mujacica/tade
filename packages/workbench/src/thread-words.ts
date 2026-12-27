@@ -192,6 +192,31 @@ export class ThreadWords {
     })
   }
 
+  /**
+   * A summary beside a thread (THREADS.md, "Summaries and catch-up"): its words to the thread's
+   * file as a line of their own, then the `thread_summary` line with `upTo` —
+   * as of when (ms) — and `n`, never the words. Every word before it is kept.
+   */
+  async summary(
+    thread: string,
+    text: string,
+    upTo: number,
+    by: { author: string; surface: string },
+  ): Promise<TadeEvent> {
+    const key = threadOrThrow(thread)
+    const line = await this.write(threadFile(this.home, key), {
+      at: new Date().toISOString(),
+      author: by.author,
+      surface: by.surface,
+      text,
+    })
+    return this.append({
+      type: 'thread_summary',
+      task: key.startsWith('task:') ? key.slice('task:'.length) : null,
+      detail: { thread: key, upTo, n: line.n, author: by.author, surface: by.surface },
+    })
+  }
+
   private lines(path: string): Promise<ThreadWord[]> {
     let held = this.files.get(path)
     if (!held) {

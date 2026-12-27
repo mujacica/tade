@@ -29,7 +29,8 @@ import type { Threads, ThreadsShown } from './threads.ts'
 //
 // **`tade_thread` writes the lines the Threads place's buttons write**
 // (`Threads.told`): `thread_started`, `place_made`, `place_renamed`,
-// `thread_renamed`, `thread_linked`, `thread_moved`, and for filing a task
+// `thread_renamed`, `thread_linked`, `thread_moved`, `thread_summary` (the
+// orchestrator's alone: a summary beside the words), and for filing a task
 // `conversation_attached` into a topic or `thread_linked` into a place — a
 // link, never a copy. It refuses what the buttons refuse, and the one thing
 // that is the person's alone — making or renaming a channel (`CHANNEL_REACH`)
@@ -105,6 +106,21 @@ export class ThreadTalk {
     return { to: 'tade', answer }
   }
 
+  /**
+   * `/summary` in a thread: the person's act, so their words are what they
+   * typed and the ask is Tade's sentence above them — the orchestrator writes
+   * the summary with `tade_thread summary`, beside the thread's words.
+   */
+  async summarise(thread: string): Promise<string> {
+    const key = this.threadOf(thread)
+    const shown = await this.deps.threads.ready()
+    this.deps.said(`asked for a summary of ${titleOf(key, shown)}`)
+    return this.deps.ask(
+      '/summary',
+      `${whereSaid(key, shown).replace(/; your answer is filed there\.$/, '.')} They asked for a summary of it: read it and file one with tade_thread summary, thread ${key} — a few lines, beside its words, never in place of one.`,
+    )
+  }
+
   /** What `tade_thread` does, answered here. */
   tools(): ThreadTools {
     return { act: (req) => this.act(req) }
@@ -135,6 +151,15 @@ export class ThreadTalk {
         if (text === '') throw new Error('post needs the words to say there')
         await this.deps.words.reply(thread, text, BY_TADE)
         return say(`said in ${titleOf(thread, shown)}: ${firstLine(text)}`)
+      }
+      case 'summary': {
+        const thread = this.threadOf(req.thread)
+        const text = (req.text ?? '').trim()
+        if (text === '') throw new Error('summary needs the words of the summary')
+        // As of the newest line it covers: what the thread's head reads it against.
+        const upTo = shown.fold.byKey.get(thread)?.last ?? Date.now()
+        await this.deps.words.summary(thread, text, upTo, BY_TADE)
+        return say(`summed up ${titleOf(thread, shown)}: ${firstLine(text)}`)
       }
       case 'channel': {
         const name = (req.name ?? '').trim().replace(/^#+/, '')
@@ -201,7 +226,7 @@ export class ThreadTalk {
       }
       default:
         throw new Error(
-          `${req.act || 'nothing'} is not something tade_thread does: start, post, channel, rename, link, move, file`,
+          `${req.act || 'nothing'} is not something tade_thread does: start, post, summary, channel, rename, link, move, file`,
         )
     }
   }

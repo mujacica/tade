@@ -100,6 +100,32 @@ describe('ThreadWords', () => {
     await log.close()
   })
 
+  it('files a summary beside the words, its thread_summary carrying upTo and n and never the words', async () => {
+    const { log, words } = await opened()
+    await words.say('topic:t3', 'ship 0.6.1?', { key: 'k3', surface: 'tade' })
+    await words.reply('topic:t3', 'after the two agents land', { author: 'tade', surface: 'tade' })
+    const kept = await words.summary('topic:t3', 'Release waits on two agents.', 1_700, {
+      author: 'tade',
+      surface: 'tade',
+    })
+    expect(kept.type).toBe('thread_summary')
+    expect(kept.task).toBeNull()
+    expect(kept.detail).toEqual({
+      thread: 'topic:t3',
+      upTo: 1_700,
+      n: 3,
+      author: 'tade',
+      surface: 'tade',
+    })
+    // Beside, never in place of: every word before it is still there.
+    expect((await words.read('topic:t3')).map((one) => one.text)).toEqual([
+      'ship 0.6.1?',
+      'after the two agents land',
+      'Release waits on two agents.',
+    ])
+    await log.close()
+  })
+
   it('numbers past a torn line and a gap rather than handing a number out twice', async () => {
     const { home, log } = await opened()
     const path = threadFile(home, 'topic:t2')

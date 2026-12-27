@@ -65,6 +65,11 @@ function threadActions(state: AppState): Action[] {
       ready: onThread,
     },
     {
+      name: '/summary',
+      about: onThread ? 'ask the orchestrator to sum this thread up, beside its words' : noThread,
+      ready: onThread,
+    },
+    {
       name: '/pin',
       about: onEither ? 'pin it to the top of Threads, or unpin it' : nothing,
       ready: onEither,

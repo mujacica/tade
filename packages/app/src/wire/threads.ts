@@ -71,6 +71,11 @@ export interface ThreadsDeps {
   startTask?(req: { project: string; words: string; by: string; asked: string }): Promise<{
     id: string
   }>
+  /**
+   * Ask the orchestrator for a summary of a thread (`ThreadTalk.summarise`):
+   * what `/summary` does, and it files the summary itself. Absent, `/summary` says it cannot.
+   */
+  summarise?(thread: string): Promise<unknown>
 }
 
 export class Threads implements Subject {
@@ -457,6 +462,15 @@ export class Threads implements Subject {
           const from = this.kept?.shown.fold.byKey.get(target)?.home ?? null
           await this.tell('thread_moved', { thread: target, from, into })
           this.open({ place: into, thread: target })
+        }),
+      '/summary': () =>
+        act(async () => {
+          const target = this.wire.state.threads.thread
+          if (target === null) return
+          if (this.deps.summarise === undefined) throw new Error('This window has no orchestrator.')
+          notify(this.wire, 'Asked the orchestrator for a summary of this thread.')
+          this.wire.draw()
+          await this.deps.summarise(target)
         }),
       '/task': (rest) =>
         act(async () => {

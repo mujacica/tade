@@ -63,7 +63,16 @@ describe('what the window offers', () => {
 
 // THREADS.md row 1.7: the commands about a thread, in the same grammar.
 describe('the commands about a thread', () => {
-  const THREAD_COMMANDS = ['/task', '/link', '/move', '/pin', '/mute', '/rename', '/archive']
+  const THREAD_COMMANDS = [
+    '/task',
+    '/link',
+    '/move',
+    '/summary',
+    '/pin',
+    '/mute',
+    '/rename',
+    '/archive',
+  ]
   const inThread = (): AppState => ({
     ...initialState(),
     side: 'threads',
@@ -92,7 +101,8 @@ describe('the commands about a thread', () => {
     }
     for (const name of ['/pin', '/mute', '/rename', '/archive'])
       expect(ready(onPlace, name), name).toBe(true)
-    for (const name of ['/task', '/link', '/move']) expect(ready(onPlace, name), name).toBe(false)
+    for (const name of ['/task', '/link', '/move', '/summary'])
+      expect(ready(onPlace, name), name).toBe(false)
   })
 
   it('leave the window’s own commands found first by their first letters', () => {

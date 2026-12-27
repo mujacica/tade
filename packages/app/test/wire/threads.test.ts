@@ -29,6 +29,7 @@ function windowWith(
     readFails?: string
     schedulesFail?: string
     startTask?: ConstructorParameters<typeof Threads>[1]['startTask']
+    summarise?: ConstructorParameters<typeof Threads>[1]['summarise']
   } = {},
 ) {
   let now = NOW
@@ -90,6 +91,7 @@ function windowWith(
   const threads = new Threads(wire, {
     waiting: () => waiting,
     ...(opts.startTask ? { startTask: opts.startTask } : {}),
+    ...(opts.summarise ? { summarise: opts.summarise } : {}),
   })
   return {
     threads,
@@ -502,6 +504,23 @@ describe('the slash commands in a thread', () => {
     await window.threads.actions()['/task']?.('  ')
     expect(started).toBe(0)
     expect(window.state.notice).toContain('/task what it should do')
+  })
+
+  it('asks the orchestrator for a summary of the thread open, and writes nothing itself', async () => {
+    const asked: string[] = []
+    const window = windowWith(lines(), [], {
+      summarise: async (thread) => {
+        asked.push(thread)
+      },
+    })
+    await read(window)
+    inThread(window, 'topic:t1', 'channel:releases')
+    const before = window.appended.length
+    await window.threads.actions()['/summary']?.('')
+    expect(asked).toEqual(['topic:t1'])
+    // The summary is the orchestrator's line (`tade_thread summary`), never the window's.
+    expect(window.appended.length).toBe(before)
+    expect(window.state.notice).toContain('summary')
   })
 
   it('reads a subject out of what /link was told, and a place out of anything else', () => {
