@@ -387,21 +387,40 @@ function lineRows(
     row.text(text, tone)
     out.push(row.build())
   })
-  // A question still open: the same card the Inbox draws, answered there, opened from here.
+  // A question still open: the same card the Inbox draws, answered here by
+  // its options — the Inbox's own pick (`DECISIONS_ACTIONS.pick`, spelled out
+  // because `decisions.ts` imports this file), so answering in either place
+  // writes the one act line and settles both — or opened in the Inbox.
   if (card !== undefined) {
     const go: Target = { kind: 'action', name: `decision:${card.key}` }
-    const row = new Row(width, skin, pointer).space(widthOf(lead) + 1)
-    row.text('waits in the Inbox › ', skin.hint).chip('Answer', go, 'primary')
-    if (card.options.length > 0)
+    const indent = widthOf(lead) + 1
+    const door = card.options.length > 0 ? 'In the Inbox' : 'Answer'
+    const options = card.options.map((one) => printable(one))
+    // Across on one row where they fit, and a row each where they do not.
+    const across =
+      options.reduce((n, one) => n + widthOf(one) + 8, indent + widthOf(door) + 2) <= width
+    let row = new Row(width, skin, pointer).space(indent)
+    options.forEach((one, n) => {
+      if (!across && n > 0) {
+        out.push(row.build())
+        row = new Row(width, skin, pointer).space(indent)
+      }
+      const pick: Target = { kind: 'action', name: `decision-pick:${n} ${card.key}` }
       row
-        .space(2)
-        .text(
-          shortened(
-            card.options.map((one, n) => `${n + 1} ${one}`).join('  '),
-            Math.max(4, width - row.used - 2),
-          ),
-          skin.hint,
+        .text(`${n + 1}`, skin.signal, pick)
+        .space()
+        .button(
+          shortened(one, Math.max(4, width - row.used - 6)),
+          pick,
+          card.recommended === n ? 'primary' : 'rest',
         )
+        .space(2)
+    })
+    if (!across && options.length > 0) {
+      out.push(row.build())
+      row = new Row(width, skin, pointer).space(indent)
+    }
+    row.chip(door, go, card.options.length > 0 ? 'rest' : 'primary')
     out.push(row.build())
   }
   // A line about another task than the thread's own: which.

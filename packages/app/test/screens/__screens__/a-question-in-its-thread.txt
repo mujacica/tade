@@ -10,7 +10,7 @@
 ▖ ▄▄▄ │ ▌●? intake-webhooks                 1h   ▕│ agent  12:40  ? Register the webhook on acme/checkout now, or wait for the doorbell? Registering now means a
 ▌  M  │ ▌   task · linked · 1 waiting on you     ▕│               test delivery reaches the watch today; waiting keeps the repository untouched until the       
 ▘ ▀▀▀ │                                          ▕│               doorbell lands.                                                                               
-      ┃                                          ▕│               waits in the Inbox ›  Answer   1 Register it now  2 Wait for the doorbell                     
+      ┃                                          ▕│               1   Register it now    2   Wait for the doorbell     In the Inbox                             
       │                                          ▕│                                                                                                             
       │                                          ▕│                                                                                                             
       │                                          ▕│                                                                                                             
