@@ -171,6 +171,9 @@
 }
 /* A thumb's size on a touch screen (`browser-desk.ts`'s targets). */
 @media (pointer: coarse) {
+  .set-chip {
+    min-height: var(--tap);
+  }
   .set-screens a {
     display: inline-flex;
     align-items: center;

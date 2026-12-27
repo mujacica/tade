@@ -161,6 +161,10 @@ export const PLAIN: Record<PlainName, (wanted: PlainWanted) => PlainPage> = {
     ...plainNone('settings', null),
     at: at === '' ? 'agents' : at,
     tabs: [tab('agents', 'Agents', at !== 'voice'), tab('voice', 'Voice', at === 'voice')],
+    chips: [
+      { at: 'changed', words: 'Changed', on: at === 'changed', n: 3 },
+      { at: 'safety', words: 'Safety', on: at === 'safety', n: 7 },
+    ],
     ...(at.startsWith('row/') ? { up: { at: 'agents', words: 'Agents' } } : {}),
     parts: [
       partOf('agents', find === '' ? 'Agents' : `Found for ${find}`, {

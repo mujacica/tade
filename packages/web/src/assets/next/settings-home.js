@@ -129,8 +129,11 @@ export function settingsHome() {
         () => el('a', { class: 'set-chip' }),
         (link, one) => {
           textIn(link, chipSaid(one))
-          classOn(link, 'on', one.on && typed === '')
-          link.setAttribute('aria-pressed', one.on ? 'true' : 'false')
+          const chosen = one.on && typed === ''
+          classOn(link, 'on', chosen)
+          // A link is current, never pressed: `aria-pressed` is a button's.
+          if (chosen) link.setAttribute('aria-current', 'true')
+          else link.removeAttribute('aria-current')
           const href = settingsAt(chipAt(one))
           if (link.getAttribute('href') !== href) link.setAttribute('href', href)
         },

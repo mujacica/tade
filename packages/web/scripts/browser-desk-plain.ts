@@ -499,6 +499,29 @@ async function halved(made: Engine, origin: string, state: object): Promise<void
     }
 }
 
+/** Settings' filters: the one that is on said as a link says it, and a thumb's size on a touch screen alone. */
+async function filtered(made: Engine, origin: string, state: object): Promise<void> {
+  for (const size of [SIZES[0], SIZES[6]]) {
+    const context = await contextOf(made, size, true, state)
+    const page = await context.newPage()
+    await go(page, origin, '?v=settings')
+    const drawn = (await page.evaluate(
+      `[...document.querySelectorAll('.set-chip')].map((one) => one.getBoundingClientRect().height)`,
+    )) as number[]
+    const high = size.touch ? 44 : 32
+    note(
+      'filters',
+      `settings home @ ${size.name}`,
+      drawn.length === 2 && drawn.every((one) => one === high),
+      `${drawn.join(' and ')} high, ${high} wanted`,
+    )
+    // Beside an open filter on a desk; a phone shows one at a time.
+    await go(page, origin, '?v=settings&at=changed')
+    await uncut(page, `settings changed @ ${size.name}`)
+    await context.close()
+  }
+}
+
 /** Turned on only after all of it was drawn, by the second press, with the passkey's answer. */
 async function proved(made: Engine, origin: string, state: object): Promise<void> {
   asked.length = 0
@@ -615,6 +638,7 @@ async function run(): Promise<void> {
     await proved(made, origin, state)
     await missing(made, origin, state)
     await halved(made, origin, state)
+    await filtered(made, origin, state)
   } finally {
     await made.close()
     await server.close()
