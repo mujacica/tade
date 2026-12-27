@@ -656,6 +656,9 @@ describe('the real folder', () => {
     // (`asking.js`) and the Settings presses a thumb high. The same shipped
     // comment trim keeps the whole folder under the unchanged bound: 420,655
     // bytes measured.
+    // 411 KiB held past a queued agent's page (99527a9a4), which left one byte:
+    // `pair.html`'s and `share.html`'s opening comments cut to a line each, as
+    // `index.html`'s was, 420,692 bytes measured on 2026-12-27.
     expect(wire).toBeLessThan(411 * 1024)
   })
 })
