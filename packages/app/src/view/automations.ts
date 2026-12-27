@@ -1,4 +1,4 @@
-import { automationsIn, printable } from '@tade/core/pure'
+import { automationsIn, HERE, printable } from '@tade/core/pure'
 import type { Frame } from '../frame.ts'
 import type { Hit, Target } from '../hits.ts'
 import type { AppState, ScheduleView } from '../model.ts'
@@ -58,7 +58,11 @@ export function postsWords(one: Pick<ScheduleView, 'posts' | 'project'>): string
       : key.startsWith('channel:')
         ? `#${key.slice('channel:'.length)}`
         : key.slice('project:'.length)
-  if (posts === undefined) return `posts in ${one.project}, as it always has`
+  // Nobody's (`here`) has no default thread: it posts in #tade-here (`runLanding`).
+  if (posts === undefined)
+    return one.project === HERE
+      ? 'posts in #tade-here'
+      : `posts in ${one.project}, as it always has`
   const where = place(posts.place)
   if (posts.thread === 'new') return `a thread each run${where ? ` in ${where}` : ''}`
   if (posts.thread) return `posts in ${posts.thread}`

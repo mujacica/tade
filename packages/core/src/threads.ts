@@ -151,7 +151,12 @@ export function runLanding(
   schedule: Pick<ScheduleHome, 'id' | 'project' | 'posts'>,
   due: number,
 ): Landing | null {
-  const posts = schedule.posts
+  // Nobody's schedule (`project: 'here'`) has no default thread to fall back
+  // on: saying nothing, it posts in #tade-here, in a thread of its own there.
+  const posts =
+    schedule.project === HERE && !saysWhere(schedule.posts)
+      ? { place: TADE_HERE_PLACE }
+      : schedule.posts
   if (!saysWhere(posts)) return null
   const place = posts.place ? placeKey(posts.place) : null
   const home = place ?? homeOfProject(schedule.project)
@@ -308,7 +313,7 @@ export function homeOfKey(
       name.slice(0, name.indexOf(':') < 0 ? undefined : name.indexOf(':')),
     )
     const project = schedule?.project ?? null
-    return { home: homeOfProject(project), project }
+    return { home: homeOfProject(project), project: project && nobodys(project) ? null : project }
   }
   if (kind === 'effort') {
     const project = memory?.effortProjects.get(name)?.[0] ?? null

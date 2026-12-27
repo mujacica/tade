@@ -601,7 +601,12 @@ export class Schedules implements Subject {
     }
     this.fired.set(one.id, due.due)
     const proposing = decidesOf(one.does) === 'orchestrator'
-    const { task } = await client.fireSchedule(one.id, due, this.wire.now(), proposing)
+    const { task, agent, thread } = await client.fireSchedule(
+      one.id,
+      due,
+      this.wire.now(),
+      proposing,
+    )
     const missed =
       due.missed > 0
         ? `, ${due.missed} run${due.missed === 1 ? '' : 's'} missed while Tade was closed`
@@ -614,6 +619,17 @@ export class Schedules implements Subject {
       // for is waited on, so whoever asked hears what it found, nothing included.
       const looking = this.lookWith(one, how.asked === true)
       return how.asked ? await looking : ''
+    } else if (one.does.kind === 'agent' && agent && thread) {
+      // Nobody's (`project: 'here'`): a thread agent in the run's own thread,
+      // started already where it decides itself, else the orchestrator's to start.
+      said = `${one.name} ran: ${task ? `${agent} started in ${thread}` : `the orchestrator is asked to start ${agent} in ${thread}`}${missed}`
+      if (!task)
+        tellOrKeep(
+          this.wire,
+          this.deps.orchestrator(),
+          `It is time for "${one.name}", a schedule ${madeByWords(one.by)} made to run ${describeWhen(one.when)} with no project. Its run is the thread ${thread}: start its agent there with tade_thread agent, thread ${thread}, prompt as follows — or post in the thread why not. ${one.does.prompt}`,
+          `"${one.name}" came due`,
+        )
     } else if (one.does.kind === 'agent' && proposing && task) {
       said = `${one.name} ran: ${offerRun(this.wire, this.deps.orchestrator(), one, task)}${missed}`
     } else if (one.does.kind === 'agent') {

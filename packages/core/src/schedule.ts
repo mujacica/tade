@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { HERE } from './chat.ts'
 import { DONE_RULES } from './model.ts'
 import { TaskSize } from './task-size.ts'
 
@@ -153,34 +154,66 @@ export const SchedulePosts = z
   .strict()
 export type SchedulePosts = z.infer<typeof SchedulePosts>
 
-export const Schedule = z.object({
-  /** Its own name for good: what the journal and its tasks are named by. */
-  id: z.string().regex(/^[a-z0-9][a-z0-9-]*$/),
-  /** What it is called, which can change. */
-  name: z.string().min(1),
-  project: z.string().min(1),
-  /** What was said to make it, verbatim. */
-  said: z.string().default(''),
-  when: When,
-  does: ScheduleDoes,
-  /** Where its runs and findings land in the threads; omitted, where they always did. */
-  posts: SchedulePosts.optional(),
-  /** What happens to runs that came due while Tade was closed. */
-  missed: z.enum(['once', 'skip']).default('once'),
-  /** Who made it, as `TaskOrigin` says it. */
-  by: z.string().default('you'),
-  created: z.string(),
-  /**
-   * Whose it is on a Tade Server (design §3): the user whose Tade runs it and
-   * whose orchestrator its work is parked for. Absent is the server's owner,
-   * and on local Tade, where there is one person, it is never written.
-   */
-  for: z
-    .string()
-    .regex(/^u_[a-z0-9]{1,32}$/)
-    .optional(),
-})
+export const Schedule = z
+  .object({
+    /** Its own name for good: what the journal and its tasks are named by. */
+    id: z.string().regex(/^[a-z0-9][a-z0-9-]*$/),
+    /** What it is called, which can change. */
+    name: z.string().min(1),
+    /** The project it works in, or `here` for one that is nobody's (`hereProblem`). */
+    project: z.string().min(1),
+    /** What was said to make it, verbatim. */
+    said: z.string().default(''),
+    when: When,
+    does: ScheduleDoes,
+    /** Where its runs and findings land in the threads; omitted, where they always did. */
+    posts: SchedulePosts.optional(),
+    /** What happens to runs that came due while Tade was closed. */
+    missed: z.enum(['once', 'skip']).default('once'),
+    /** Who made it, as `TaskOrigin` says it. */
+    by: z.string().default('you'),
+    created: z.string(),
+    /**
+     * Whose it is on a Tade Server (design §3): the user whose Tade runs it and
+     * whose orchestrator its work is parked for. Absent is the server's owner,
+     * and on local Tade, where there is one person, it is never written.
+     */
+    for: z
+      .string()
+      .regex(/^u_[a-z0-9]{1,32}$/)
+      .optional(),
+  })
+  .superRefine((schedule, ctx) => {
+    const problem = hereProblem(schedule)
+    if (problem) ctx.addIssue({ code: 'custom', path: ['project'], message: problem })
+  })
 export type Schedule = z.infer<typeof Schedule>
+
+/**
+ * Why a schedule cannot be nobody's, or null where it can (THREADS-FLOW.md
+ * §4.6). `project: 'here'` runs where thread agents run: an `ask` needs no
+ * repository at all, and an `agent` run is a thread agent in the run's own
+ * thread — no task, so no done rule and no size. A watch looks at a project,
+ * so it needs one.
+ */
+export function hereProblem(schedule: {
+  project: string
+  does: ScheduleDoes
+  posts?: SchedulePosts | undefined
+}): string | null {
+  if (schedule.project !== HERE) return null
+  const does = schedule.does
+  if (does.kind === 'watch')
+    return `a watch looks at a project, so it cannot be ${HERE}: only an ask or an agent can`
+  if (does.kind !== 'agent') return null
+  if (does.done !== undefined || does.size !== undefined)
+    return `an agent with no project (${HERE}) is a thread agent with no task, so it takes no done rule and no size`
+  // A thread agent is its topic's, so each run is a topic of its own with its own agent.
+  const thread = schedule.posts?.thread
+  if (thread !== undefined && thread !== 'new')
+    return `each run of an agent with no project (${HERE}) is a thread of its own with its own agent, so it cannot post every run into ${thread}`
+  return null
+}
 
 const DAY = 86_400_000
 const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const
@@ -704,7 +737,10 @@ export function nothingToWatch(project: string, open: readonly string[]): string
  * root` — a red line telling them to undo the close they had just made.
  */
 export function nothingStarted(project: string, open: readonly string[]): string | null {
-  return open.includes(project) ? null : `${project} is not open, so nothing was started`
+  // Nobody's project is never closed: it runs where thread agents run.
+  return project === HERE || open.includes(project)
+    ? null
+    : `${project} is not open, so nothing was started`
 }
 
 /**

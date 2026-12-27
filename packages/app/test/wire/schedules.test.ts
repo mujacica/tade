@@ -147,6 +147,55 @@ describe('the window, and what it watches', () => {
     expect(fired?.detail).toMatchObject({ home: 'project:app' })
   })
 
+  it('runs a schedule with no project: an ask posts in its channel, an agent is a thread agent there', async () => {
+    terminal.columns = 120
+    terminal.rows = 40
+    const told: string[] = []
+    const window = await start({
+      thinker: {
+        ask: async () => 'ok',
+        tell: async (text: string) => {
+          told.push(text)
+        },
+      },
+    })
+    await until('the first frame', () => terminal.written.includes('refunds'))
+    const tools = window.queueTools()
+    const soon = new Date(Date.now() + 1_500).toISOString()
+    // "Check my disk every morning": nobody's project, posting in #tade-here.
+    await tools.schedule({
+      name: 'Disk check',
+      project: 'here',
+      said: 'check my disk every morning',
+      when: { at: soon },
+      ask: 'How much disk is free?',
+      posts: { place: '#tade-here', thread: 'new' },
+    })
+    await tools.schedule({
+      name: 'Disk dig',
+      project: 'here',
+      said: 'and have an agent look at what is big',
+      when: { at: soon },
+      agent: 'Find what is taking the disk.',
+    })
+    await until('both asked', () =>
+      ['Disk check', 'Disk dig'].every((name) =>
+        told.some((text) => text.includes(`It is time for "${name}"`)),
+      ),
+    )
+    const asked = told.find((text) => text.includes('It is time for "Disk check"')) ?? ''
+    expect(asked).toMatch(/tade_thread post, thread run:disk-check:\d{4}-\d{2}-\d{2}T/)
+    const dig = told.find((text) => text.includes('It is time for "Disk dig"')) ?? ''
+    expect(dig).toMatch(
+      /with no project\. Its run is the thread topic:[0-9a-f]{8}: start its agent/,
+    )
+    expect(dig).toContain('Find what is taking the disk.')
+    const fired = await client.events({ types: ['schedule_fired'] })
+    expect(fired.map((one) => one.detail.home)).toEqual(['channel:tade-here', 'channel:tade-here'])
+    // Nothing was made in a project: no task, and no agent started unasked.
+    expect(await client.events({ types: ['task_created'] })).toEqual([])
+  })
+
   it('turns a watch on from the Extensions panel, puts what it finds to the orchestrator once, and says when it cannot look', async () => {
     // The side at the 30 columns a 120-column window gave it before the
     // default became 43 (`DEFAULTS.sidebarWidth`): what is read below is the

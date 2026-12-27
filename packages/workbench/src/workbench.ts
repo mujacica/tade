@@ -28,7 +28,9 @@ import {
   fallbackIn,
   finishedFrom,
   GIVE_UP,
+  HERE,
   harnessNow,
+  hereProblem,
   type IntakeCandidate,
   isAccountOf,
   type LaneId,
@@ -203,6 +205,7 @@ import { EventLog, type EventStore } from './events.ts'
 import {
   type FoundWork,
   fireAgentSchedule,
+  fireHereAgent,
   foundLanded,
   makeFoundWork,
   runLanded,
@@ -2455,9 +2458,12 @@ export class Workbench {
    * rule cannot be kept or its project is not one Tade knows.
    */
   async setSchedule(schedule: Schedule, by: string): Promise<KeptSchedule> {
-    if (!this.config.projects[schedule.project]) {
+    // `here` is nobody's project, and runs where thread agents run (`hereProblem`).
+    if (schedule.project !== HERE && !this.config.projects[schedule.project]) {
       throw new Error(`unknown project "${schedule.project}": add it to config.yaml first`)
     }
+    const nobodys = hereProblem(schedule)
+    if (nobodys) throw new Error(`${schedule.name}: ${nobodys}`)
     const kept = this.kept.set(schedule, by)
     await this.log.append({
       type: 'schedule_changed',
@@ -2502,7 +2508,7 @@ export class Workbench {
     due: { run: boolean; due: number; missed: number },
     now = Date.now(),
     proposed = false,
-  ): Promise<{ task: string | null }> {
+  ): Promise<{ task: string | null; agent?: string; thread?: string }> {
     const schedule = this.kept.get(id)
     if (!schedule) throw new Error(`there is no schedule called ${id}`)
     const does = schedule.does
@@ -2522,6 +2528,8 @@ export class Workbench {
       })
       return { task: null }
     }
+    // Nobody's: a thread agent in the run's own thread, never a task (`fireHereAgent`).
+    if (schedule.project === HERE) return fireHereAgent(this, { ...schedule, does }, due, proposed)
     return fireAgentSchedule(this, { ...schedule, does }, due, now, proposed)
   }
 
