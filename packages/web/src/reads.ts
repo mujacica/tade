@@ -62,6 +62,19 @@ export interface WebHunkReads {
   of(task: string, path: string, was: string | null): Promise<string>
 }
 
+/**
+ * The few settings a device draws, as a read asks them (`tade/1`'s
+ * `settings`): the window's half, out of the rows its own Settings draws, each
+ * with the revision its `set` takes, its answer the protocol's own JSON
+ * (`@tade/protocol`'s `settings.ts`) — that file's closed list and nothing else.
+ */
+export interface WebSettingsReads {
+  said(): Promise<string>
+}
+
+/** Why the settings are not read here, in a page's words: this Tade reads none. */
+export const NO_SETTINGS_READS = 'this Tade does not say its settings to a device'
+
 /** Why a file's diff is not read here as hunks, in a page's words: this Tade reads none. */
 export const NO_HUNK_READS = 'this Tade does not read a file’s diff'
 
@@ -101,8 +114,15 @@ export async function readHere(
   documents?: WebDocumentReads,
   commits?: WebCommitReads,
   hunks?: WebHunkReads,
+  settings?: WebSettingsReads,
 ): Promise<ReadHere> {
   const query = new URLSearchParams(ask.query)
+  if (ask.name === 'settings') {
+    // The machine, and nothing of the query: the list is the whole of what it answers.
+    if (ask.task !== 'here' || ask.query !== '' || ask.n !== null) return malformed
+    if (!settings) return { body: null, refused: NO_SETTINGS_READS }
+    return { body: await settings.said(), refused: null }
+  }
   if (ask.name === 'hunks') {
     // A task, a path inside its tree, and what it was called where it was renamed: nothing else.
     const path = query.get('path') ?? ''

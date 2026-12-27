@@ -41,6 +41,7 @@ import {
   LinkServer,
   type NodeSession,
 } from './serve.ts'
+import { settingsAsked, settingsSaid } from './settings.ts'
 import type { ProjectStanding } from './standing.ts'
 
 // A `tade/1` backend held in memory, for tests: a journal that is a list, a
@@ -90,6 +91,7 @@ export class ScriptedBackend implements LinkBackend {
     machine: true,
     checkRows: true,
     hunks: true,
+    settings: true,
     why: {},
   }
   /** The documents its own Tade holds, as a test sets them: what `documents` and `document piece` read. */
@@ -558,9 +560,16 @@ export class ScriptedBackend implements LinkBackend {
   /** Each file's diff in a task's work, as a test sets it, by `<task>\n<path>`: what `hunks` reads. */
   readonly diffs = new Map<string, string>()
 
+  /**
+   * Its own settings, as a test sets them, by path: what `settings` reads. Any
+   * path may be set here; only `settings.ts`'s list is ever answered.
+   */
+  readonly settings = new Map<string, { value: string; fallback: string; was: string }>()
+
   /** Its own place's reads: the documents a test set, listed by project and read in pieces at line ends. */
   private readHere(ask: ReadAsk): Readed {
     if (ask.name === 'hunks') return readHunksOf(this.diffs, ask)
+    if (ask.name === 'settings') return readSettingsOf(this.settings, ask)
     return readDocumentsOf(this.documents, ask)
   }
 
@@ -887,4 +896,19 @@ export function diffAdding(path: string, lines: readonly string[]): string {
     ...lines.map((line) => `+${line}`),
     '',
   ].join('\n')
+}
+
+/**
+ * A `settings` read, as a server's own Tade answers it: those of `settings.ts`'s
+ * list a test set, each with its `was`, and nothing else it holds; a read that
+ * names anything but the machine, or says anything in its query, refused.
+ */
+export function readSettingsOf(
+  rows: ReadonlyMap<string, { value: string; fallback: string; was: string }>,
+  ask: ReadAsk,
+): Readed {
+  if (ask.name !== 'settings' || !settingsAsked(ask))
+    return { body: null, refused: 'that read was not one this machine answers' }
+  const said = settingsSaid([...rows].map(([path, row]) => ({ path, ...row })))
+  return { body: JSON.stringify(said), refused: null }
 }

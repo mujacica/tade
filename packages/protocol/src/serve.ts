@@ -20,6 +20,7 @@ import {
   NO_PLACES,
   NO_PUSHES,
   NO_READS,
+  NO_SETTINGS_HERE,
   NO_SHARES,
   NO_SPEND,
   NO_TELLS,
@@ -102,6 +103,7 @@ import {
   type ReadAsk,
   type Readed,
   type Relayed,
+  SETTINGS_READS,
   SHARE_MS,
   type ShareAsk,
   VIEW_MS,
@@ -331,6 +333,8 @@ export interface BackendCapabilities {
   commits?: boolean
   /** Whether it answers a `read` naming its own place of one file's diff as hunks (`HUNK_READS`). */
   hunks?: boolean
+  /** Whether it answers a `read` naming its own place of the few settings a device draws (`SETTINGS_READS`). */
+  settings?: boolean
   /**
    * Whether it says which machine each task on a glance is on, and the other
    * places' tasks (`GlanceTask.machine`, `Glance.elsewhere`).
@@ -1668,6 +1672,7 @@ class Peer {
         documents: this.readsOwnDocuments,
         commits: this.readsOwnCommits,
         hunks: this.readsOwnHunks,
+        settings: this.readsOwnSettings,
         always: caps.always === true && caps.acts,
         holds: true,
       },
@@ -1697,6 +1702,7 @@ class Peer {
         ...(this.readsOwnDocuments ? {} : { documents: caps.why.documents ?? NO_DOCUMENTS_HERE }),
         ...(this.readsOwnCommits ? {} : { commits: caps.why.commits ?? NO_COMMITS_HERE }),
         ...(this.readsOwnHunks ? {} : { hunks: caps.why.hunks ?? NO_HUNKS_HERE }),
+        ...(this.readsOwnSettings ? {} : { settings: caps.why.settings ?? NO_SETTINGS_HERE }),
         ...(caps.always === true && caps.acts ? {} : { always: caps.why.always ?? NO_ALWAYS }),
         ...(this.saysOnGlance('places') ? {} : { places: caps.why.places ?? NO_PLACES }),
         ...(this.saysOnGlance('limits') ? {} : { limits: caps.why.limits ?? NO_LIMITS }),
@@ -1926,6 +1932,13 @@ class Peer {
   private get readsOwnHunks(): boolean {
     return (
       this.backend.capabilities.hunks === true && this.backend.read !== undefined && !this.isNode
+    )
+  }
+
+  /** Whether it answers a read of the few settings a device draws (`settings`). */
+  private get readsOwnSettings(): boolean {
+    return (
+      this.backend.capabilities.settings === true && this.backend.read !== undefined && !this.isNode
     )
   }
 
@@ -2437,6 +2450,23 @@ class Peer {
               id: frame.id,
               body: null,
               refused: caps(this.backend).hunks ?? NO_HUNKS_HERE,
+            })
+          const readed = await this.backend.read(this.asker, frame.place, frame.ask)
+          return this.out({
+            t: 'readed',
+            id: frame.id,
+            body: readed.body,
+            refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
+          })
+        }
+        // The few settings a device draws, which its own Tade answers: from any device but a node.
+        if (frame.place === HERE_PLACE && SETTINGS_READS.includes(frame.ask.name)) {
+          if (!this.readsOwnSettings || !this.backend.read)
+            return this.out({
+              t: 'readed',
+              id: frame.id,
+              body: null,
+              refused: caps(this.backend).settings ?? NO_SETTINGS_HERE,
             })
           const readed = await this.backend.read(this.asker, frame.place, frame.ask)
           return this.out({

@@ -119,6 +119,7 @@ import { peeker } from './peek-said.ts'
 import { hereName } from './places.ts'
 import { startAlone } from './queue.ts'
 import type { RecordDoor } from './record-door.ts'
+import { settingReads } from './setting-reads.ts'
 import { standingOf, startSizesOf } from './standing-said.ts'
 import { vocabulary } from './voice.ts'
 import { armingFor, type Paired, seenFrom, webAsking } from './web-asking.ts'
@@ -682,6 +683,7 @@ export class Away implements Subject {
           ...(this.boxes === null ? {} : { inBox: this.boxes }),
           baseOf: (task) => this.wire.live?.baseOf(task) ?? null,
         }),
+        settingReads(() => this.deps.settings.reachable()),
       )
       return read.body === null
         ? read

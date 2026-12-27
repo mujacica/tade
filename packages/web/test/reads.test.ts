@@ -5,11 +5,13 @@ import {
   NO_COMMIT_READS,
   NO_DOCUMENT_READS,
   NO_HUNK_READS,
+  NO_SETTINGS_READS,
   READ_PIECE,
   readHere,
   type WebCommitReads,
   type WebDocumentReads,
   type WebHunkReads,
+  type WebSettingsReads,
 } from '../src/reads.ts'
 import { noWork, type WorkOut, type WorkPageOut, type WorkWanted } from '../src/work.ts'
 import type { WebWorkFinding } from '../src/work-find.ts'
@@ -353,6 +355,48 @@ describe('a read of one file’s diff as hunks', () => {
       body: null,
       refused: NO_HUNK_READS,
     })
+  })
+})
+
+describe('a read of the few settings a device draws', () => {
+  const settings = (task: string, query = '', n: number | null = null): PlaceReadAsk => ({
+    name: 'settings',
+    task,
+    n,
+    query,
+  })
+  let asked = 0
+  const half: WebSettingsReads = {
+    said: async () => {
+      asked++
+      return '{"settings":[],"why":null}'
+    },
+  }
+  const read = (one: PlaceReadAsk, reads?: WebSettingsReads) =>
+    readHere(one, undefined, signal, MOST, undefined, undefined, undefined, reads)
+
+  it('is the settings half’s, for the machine and nothing in the query', async () => {
+    expect(await read(settings('here'), half)).toEqual({
+      body: '{"settings":[],"why":null}',
+      refused: null,
+    })
+    expect(asked).toBe(1)
+  })
+
+  it('refuses a path asked for by name, a task, and an event number, never asking the half', async () => {
+    asked = 0
+    for (const one of [
+      settings('here', 'path=surfaces.web.apns_key'),
+      settings('shop/fix-cart'),
+      settings('here', '', 3),
+    ]) {
+      expect((await read(one, half)).body).toBeNull()
+    }
+    expect(asked).toBe(0)
+  })
+
+  it('says why where this Tade says no settings', async () => {
+    expect(await read(settings('here'))).toEqual({ body: null, refused: NO_SETTINGS_READS })
   })
 })
 

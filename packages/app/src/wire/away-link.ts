@@ -23,6 +23,7 @@ import {
   HUNK_READS,
   type ReadAsk,
   type Readed,
+  SETTINGS_READS,
 } from '@tade/protocol/place'
 import type { PushAsk } from '@tade/protocol/push-tokens'
 import {
@@ -144,12 +145,19 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
     documents: deps.read !== undefined,
     commits: deps.read !== undefined,
     hunks: deps.read !== undefined,
+    // And the few settings a device draws, each with the `was` its `set` takes (`setting-reads.ts`).
+    settings: deps.read !== undefined,
     why: {
       ...LAPTOP_CAPABILITIES.why,
       ...(deps.look === undefined ? { looks: NOT_LOOKED } : {}),
       ...(deps.peek === undefined ? { peeks: NOT_PEEKED } : {}),
       ...(deps.read === undefined
-        ? { documents: NOT_DOCUMENTS, commits: NOT_COMMITS, hunks: NOT_HUNKS }
+        ? {
+            documents: NOT_DOCUMENTS,
+            commits: NOT_COMMITS,
+            hunks: NOT_HUNKS,
+            settings: NOT_SETTINGS,
+          }
         : {}),
     },
   }
@@ -158,6 +166,7 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
 const NOT_DOCUMENTS = 'this machine shows the documents its agents wrote on its Away page'
 const NOT_COMMITS = 'this machine shows a task’s commits on its Away page'
 const NOT_HUNKS = 'this machine shows a file’s diff on its Away page'
+const NOT_SETTINGS = 'this machine shows its settings on its Away page'
 
 const NOT_LOOKED = 'this machine says where its projects stand on its Away page'
 const NOT_PEEKED = 'this machine says what a checkout holds on its Away page'
@@ -508,14 +517,24 @@ export class AwayBackend implements LinkBackend {
   async read(_asker: Asker, place: string, ask: ReadAsk): Promise<Readed> {
     const commits = COMMIT_READS.includes(ask.name)
     const hunks = HUNK_READS.includes(ask.name)
-    if (place !== 'here' || !(commits || hunks || DOCUMENT_READS.includes(ask.name)))
+    const settings = SETTINGS_READS.includes(ask.name)
+    if (place !== 'here' || !(commits || hunks || settings || DOCUMENT_READS.includes(ask.name)))
       return {
         body: null,
         refused:
-          'a laptop answers only a read of its own documents, a task’s commits or a file’s diff here',
+          'a laptop answers only a read of its own documents, a task’s commits, a file’s diff or its settings here',
       }
     if (this.deps.read === undefined)
-      return { body: null, refused: commits ? NOT_COMMITS : hunks ? NOT_HUNKS : NOT_DOCUMENTS }
+      return {
+        body: null,
+        refused: commits
+          ? NOT_COMMITS
+          : hunks
+            ? NOT_HUNKS
+            : settings
+              ? NOT_SETTINGS
+              : NOT_DOCUMENTS,
+      }
     return this.deps.read(ask)
   }
 

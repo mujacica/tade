@@ -17,6 +17,8 @@ import {
   HUNKED_LONG_PATH,
   HUNKED_PATH,
   HUNKED_SAID,
+  SETTING_KEY,
+  SETTING_QUIET,
   serverConformance,
   startSizesFor,
   TOOL_CALLED,
@@ -25,7 +27,13 @@ import {
 import { sessionProof } from '@tade/protocol/frames'
 import { makeDeviceKey, signWith } from '@tade/protocol/keys'
 import { askToLink, pollOnce, waitToBeLinked } from '@tade/protocol/linking'
-import { diffAdding, readCommitsOf, readDocumentsOf, readHunksOf } from '@tade/protocol/scripted'
+import {
+  diffAdding,
+  readCommitsOf,
+  readDocumentsOf,
+  readHunksOf,
+  readSettingsOf,
+} from '@tade/protocol/scripted'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { SoftAuthenticator } from '../../web/test/authenticator.ts'
@@ -375,6 +383,18 @@ serverConformance('Tade Server', async () => {
         queueMore: 0,
       }))
       return null
+    },
+    // The person's Tade, holding its notifications' details off, quiet hours, and a key beside them.
+    setting: async () => {
+      const rows = new Map([
+        ['surfaces.web.push_details', { value: 'false', fallback: 'true', was: 's0details' }],
+        [
+          'surfaces.voice.attention.quiet',
+          { value: SETTING_QUIET, fallback: 'none', was: 's0quiet' },
+        ],
+        ['surfaces.web.apns_key', { value: SETTING_KEY, fallback: '', was: 's0key' }],
+      ])
+      server.holdReads('u_1', async (ask) => readSettingsOf(rows, ask))
     },
     // The person's Tade, reading a file's diff in a task's work as its side reads it.
     hunking: async () => {

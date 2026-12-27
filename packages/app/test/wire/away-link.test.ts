@@ -17,6 +17,8 @@ import {
   HUNKED_LONG_PATH,
   HUNKED_PATH,
   HUNKED_SAID,
+  SETTING_KEY,
+  SETTING_QUIET,
   serverConformance,
   TOOL_CALLED,
   VITALS_SAID,
@@ -303,6 +305,22 @@ serverConformance('a laptop’s Away', async () => {
       ])
       return { place: 'ipax', task: 'vrolta/ios-build', partial: false }
     },
+    // The window's own config: details off, quiet hours, and an APNs key kept beside them —
+    // read back through the rows its Settings draws.
+    setting: async () => {
+      const held = one.wire.opts.config
+      one.wire.opts.config = {
+        ...held,
+        surfaces: {
+          ...held.surfaces,
+          web: { ...held.surfaces.web, push_details: false, apns_key: SETTING_KEY },
+          voice: {
+            ...held.surfaces.voice,
+            attention: { ...held.surfaces.voice.attention, quiet: SETTING_QUIET },
+          },
+        },
+      }
+    },
     // The first task in a worktree of its own: one file gained lines, a key among them, and one
     // file gained more than a read carries — uncommitted, as an agent leaves them.
     hunking: async () => {
@@ -563,6 +581,64 @@ describe('tade/1 at a laptop’s Away: what only a laptop’s door is', () => {
     expect(acted).toMatchObject({ refused: null, again: false, outcome: { did: true } })
     const did = await waitFor(one.client, 'web_did')
     expect(did.at(-1)?.detail).toMatchObject({ device, tool: 'park', why: 'done' })
+    ws.close()
+  })
+
+  it('writes a setting read over tade/1 with the was the read said, and refuses a was that is not', async () => {
+    const one = await laptop()
+    const url = `http://127.0.0.1:${one.port}`
+    const { token } = await linked(one, url)
+    const ws = await hello(url, token)
+    const read = async (id: string) => {
+      ws.send(
+        JSON.stringify({
+          t: 'read',
+          id,
+          place: 'here',
+          ask: { name: 'settings', task: 'here', n: null, query: '' },
+        }),
+      )
+      const got = (await frame(ws, (one) => one.t === 'readed' && one.id === id)) as {
+        body: string
+      }
+      const said = JSON.parse(got.body) as {
+        settings: { path: string; value: string; was: string }[]
+      }
+      return said.settings.find((each) => each.path === 'surfaces.web.push_details')
+    }
+    const set = async (id: string, was: string, value: string) => {
+      ws.send(
+        JSON.stringify({
+          t: 'act',
+          id,
+          verb: 'set',
+          body: {
+            machine: 'here',
+            setting: 'surfaces.web.push_details',
+            value,
+            was,
+            key: `settings${id}0000`,
+            rev: 0,
+          },
+        }),
+      )
+      return frame(ws, (got) => got.t === 'acted' && got.id === id)
+    }
+    const before = await read('r1')
+    const next = before?.value === 'true' ? 'false' : 'true'
+    // A screen drawn at another value is refused, never applied, and says what holds now.
+    expect(await set('a0', 's000000000000', next)).toMatchObject({
+      refused: null,
+      outcome: { did: false, rev: before?.was },
+    })
+    expect((await read('r0'))?.value).toBe(before?.value)
+    expect(await set('a1', before?.was ?? '', next)).toMatchObject({
+      refused: null,
+      outcome: { did: true },
+    })
+    const after = await read('r2')
+    expect(after?.value).toBe(next)
+    expect(after?.was).not.toBe(before?.was)
     ws.close()
   })
 

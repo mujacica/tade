@@ -179,6 +179,10 @@ export const NO_ALWAYS =
 export const NO_HUNKS_HERE =
   'that Tade is older than this device and sends no file’s diff as hunks: update it'
 
+/** Why a server's own settings are not read: its welcome does not say `settings`. */
+export const NO_SETTINGS_HERE =
+  'that Tade is older than this device and says none of its settings: update it'
+
 /** Why a glance carries no machine on a task: the server's welcome does not say `machine`. */
 export const NO_MACHINE =
   'that Tade is older than this device and says no task’s machine: update it'
@@ -735,11 +739,16 @@ export class LinkClient {
     const hunks = own && ask.name === 'hunks'
     if (welcome !== null && hunks && welcome.caps.hunks !== true)
       throw new Error(welcome.why.hunks ?? NO_HUNKS_HERE)
+    // `place.ts`'s `SETTINGS_READS`, said again.
+    const settings = own && ask.name === 'settings'
+    if (welcome !== null && settings && welcome.caps.settings !== true)
+      throw new Error(welcome.why.settings ?? NO_SETTINGS_HERE)
     if (
       welcome !== null &&
       !documents &&
       !commits &&
       !hunks &&
+      !settings &&
       (own ? welcome.caps.work !== true : welcome.caps.reads !== true)
     )
       throw new Error(own ? (welcome.why.work ?? NO_WORK_HERE) : (welcome.why.reads ?? NO_READS))

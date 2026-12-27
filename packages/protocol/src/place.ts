@@ -427,9 +427,11 @@ export function fitPlaceView(view: PlaceView, most: number): PlaceView {
  * one project and the query `from=N` (`documents`), and one's
  * words a piece at a time, `task` its task and the query `name=…&from=N&file=…`
  * as `/api/documents/piece` takes it (`document piece`); one task's
- * newest commits, `task` its task and nothing in the query (`commits`); and
+ * newest commits, `task` its task and nothing in the query (`commits`);
  * one file's diff in a task's work as hunks, `task` its task and the query
- * `path=…`, with `&was=…` for what a renamed file was called (`hunks`).
+ * `path=…`, with `&was=…` for what a renamed file was called (`hunks`); and
+ * the few settings a device draws, `task` `here` and nothing in the query
+ * (`settings`, `settings.ts`).
  */
 export const READS = [
   'work',
@@ -439,6 +441,7 @@ export const READS = [
   'document piece',
   'commits',
   'hunks',
+  'settings',
 ] as const
 export type ReadName = (typeof READS)[number]
 
@@ -456,6 +459,13 @@ export const COMMIT_READS: readonly ReadName[] = ['commits']
  * `path=…[&was=…]`: what a welcome's `hunks` says a server answers of its own.
  */
 export const HUNK_READS: readonly ReadName[] = ['hunks']
+
+/**
+ * The few settings a device draws (`settings.ts`), each with the `was` its `set`
+ * takes, `task` `here` and an empty query: what a welcome's `settings` says a
+ * server answers of its own.
+ */
+export const SETTINGS_READS: readonly ReadName[] = ['settings']
 
 /** The most of a read's query: a route's, which is short. */
 export const READ_QUERY_MOST = 600

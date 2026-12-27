@@ -50,6 +50,7 @@ import {
 } from './place.ts'
 import { SCRIPTED_LANE, ScriptedServer } from './scripted.ts'
 import type { NodeSession } from './serve.ts'
+import { SETTINGS_READ_PATHS, SettingsSaid } from './settings.ts'
 import type { TaskStartSizes } from './standing.ts'
 
 // `tade/1`'s two conformance suites (design §8.4): **every server against a
@@ -224,6 +225,14 @@ export interface ServerUnderTest {
    */
   hunking?(): Promise<{ task: string }>
   /**
+   * Make the server's own Tade hold its notifications' details off
+   * (`surfaces.web.push_details` false), its quiet hours `SETTING_QUIET`, and
+   * `SETTING_KEY` as a key it keeps (`surfaces.web.apns_key`, or another
+   * secret it has). Absent on a server that says none of its settings, which
+   * must then say so in its welcome and refuse the read in words.
+   */
+  setting?(): Promise<void>
+  /**
    * Make the server's own Tade hold what a phone's machine pill and an iPad's
    * machine card draw: two sign-ins — `GLANCED_PLAN`'s, read, and one nobody
    * could read — and `GLANCED_USD` billed today. And another place on its
@@ -309,6 +318,11 @@ export const HUNKED_LONG = 900
 export const HUNKED_SAID = 'export const refundDays = 5'
 /** A key's shape, on a line of the first file: never sent. */
 export const HUNKED_KEY = 'ghp_0123456789abcdefABCDEF0123456789abcd'
+
+/** The quiet hours a server under test holds (`setting`). */
+export const SETTING_QUIET = '23:00-07:00'
+/** A key a server under test keeps beside them (`setting`): never in a settings read. */
+export const SETTING_KEY = 'MIGTAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBHkwdwIBAQQgSETTINGKEY0123456789'
 
 /** What a server under test billed today, exactly (`glancing`). */
 export const GLANCED_USD = 1.25
@@ -1802,6 +1816,62 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
         expect(none.hunks).toEqual([])
         expect(none.why).toBeTruthy()
       } else expect(outside.refused).toBeTruthy()
+      expect(raw.closed).toBeNull()
+    })
+
+    it('reads the few settings a device draws, each with its was, and never a key or another path', async () => {
+      const device = await linkDevice(server)
+      const { raw, welcome } = await socket(await sessionOf(server, device))
+      const settings = (task = 'here', query = '') => ({
+        name: 'settings' as const,
+        task,
+        n: null,
+        query,
+      })
+      if (!server.setting) {
+        expect(welcome.caps.settings).not.toBe(true)
+        expect(welcome.why.settings).toBeTruthy()
+        raw.send({ t: 'read', id: 's0', place: 'here', ask: settings() })
+        const said = await raw.next('readed', (frame) => frame.id === 's0')
+        expect(said.body).toBeNull()
+        expect(said.refused).toBeTruthy()
+        expect(raw.closed).toBeNull()
+        return
+      }
+      expect(welcome.caps.settings).toBe(true)
+      await server.setting()
+      raw.send({ t: 'read', id: 's1', place: 'here', ask: settings() })
+      const read = await raw.next('readed', (frame) => frame.id === 's1')
+      expect(read.refused).toBeNull()
+      const said = SettingsSaid.parse(JSON.parse(read.body ?? '{}'))
+      expect(said.why).toBeNull()
+      // Both of the list, in its order, and nothing else.
+      expect(said.settings.map((one) => one.path)).toEqual([...SETTINGS_READ_PATHS])
+      const [details, quiet] = said.settings
+      expect(details).toMatchObject({ kind: 'flag', value: 'false' })
+      expect(quiet).toMatchObject({ kind: 'hours', value: SETTING_QUIET })
+      for (const one of said.settings) expect(one.was.length).toBeGreaterThan(0)
+      expect(details?.was).not.toBe(quiet?.was)
+      // A key the machine keeps is never said, nor any of it.
+      expect(read.body).not.toContain(SETTING_KEY)
+      expect(read.body).not.toContain(SETTING_KEY.slice(30, 50))
+      expect(read.body).not.toContain('apns')
+      // Read again unchanged, each says the same was: a revision, not a nonce.
+      raw.send({ t: 'read', id: 's2', place: 'here', ask: settings() })
+      const again = SettingsSaid.parse(
+        JSON.parse((await raw.next('readed', (frame) => frame.id === 's2')).body ?? '{}'),
+      )
+      expect(again.settings.map((one) => one.was)).toEqual(said.settings.map((one) => one.was))
+      // Anything but the machine and an empty query is refused: never a path asked for by name.
+      for (const [id, ask] of [
+        ['s3', settings('here', 'path=surfaces.web.apns_key')],
+        ['s4', settings('demo/run')],
+      ] as const) {
+        raw.send({ t: 'read', id, place: 'here', ask })
+        const refused = await raw.next('readed', (frame) => frame.id === id)
+        expect(refused.body).toBeNull()
+        expect(refused.refused).toBeTruthy()
+      }
       expect(raw.closed).toBeNull()
     })
 

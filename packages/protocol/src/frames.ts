@@ -432,6 +432,13 @@ export const CAPABILITIES = [
    * under the limits a push has. Sent to no other device.
    */
   'notices',
+  /**
+   * The few settings a device draws (`place.ts`'s `settings` read,
+   * `settings.ts`): a server that says it in its welcome answers it for its own
+   * place (`here`) — a closed list, each with the `was` its `set` takes, never
+   * a key — and a device draws none of those rows where it does not.
+   */
+  'settings',
 ] as const
 export type Capability = (typeof CAPABILITIES)[number]
 

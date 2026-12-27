@@ -12,6 +12,8 @@ import {
   HUNKED_PATH,
   HUNKED_SAID,
   makeLinkClient,
+  SETTING_KEY,
+  SETTING_QUIET,
   serverConformance,
   startSizesFor,
   TOOL_CALLED,
@@ -300,6 +302,24 @@ serverConformance('scripted', async () => {
         elsewhereMore: 0,
       }
       return { place: 'ipax', task: 'vrolta/ios-build', partial: false }
+    },
+    // Its notifications' details off, quiet hours, and a key it keeps beside them, never read.
+    setting: async () => {
+      server.backend.settings.set('surfaces.web.push_details', {
+        value: 'false',
+        fallback: 'true',
+        was: 's0details',
+      })
+      server.backend.settings.set('surfaces.voice.attention.quiet', {
+        value: SETTING_QUIET,
+        fallback: 'none',
+        was: 's0quiet',
+      })
+      server.backend.settings.set('surfaces.web.apns_key', {
+        value: SETTING_KEY,
+        fallback: '',
+        was: 's0key',
+      })
     },
     // A file that gained a key among its lines, and one longer than a read carries.
     hunking: async () => {

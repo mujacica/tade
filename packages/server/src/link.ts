@@ -282,6 +282,8 @@ export class ServerBackend implements LinkBackend {
       commits: true,
       // And one file's diff in a task's work as hunks, read in its box, in projects the person may read.
       hunks: true,
+      // And the few settings a device draws, as its person's own Tade holds them (`settings.ts`).
+      settings: true,
       why: terminal ? {} : { terminal: nodes ? NO_NODE : NO_LANES },
       // No node yet is a wait, which a device decides by the code and not the words.
       ...(!terminal && nodes ? { codes: { terminal: 'no_node' as const } } : {}),
