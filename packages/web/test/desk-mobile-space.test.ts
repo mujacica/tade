@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StillDocument, type StillElement, StillEvent } from '../scripts/still-dom.ts'
 import { everyRow } from '../src/assets/next/folds.js'
 import { SHEET_SWIPE, sheetGestures } from '../src/assets/next/make.js'
@@ -29,6 +29,8 @@ let phone = true
 let document!: StillDocument
 
 beforeEach(() => {
+  // An agent's pane looks again every second (`agent-work.js`), past the test that opened it.
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
   phone = true
   document = new StillDocument()
   const doc = document
@@ -55,6 +57,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   for (const [name, value] of was)
     Object.defineProperty(globalThis, name, { value, configurable: true, writable: true })
 })
@@ -213,7 +216,7 @@ describe('one gesture for every sheet', () => {
   })
 })
 
-async function agentPane() {
+async function agentPane(queued = false) {
   const store = emptyStore()
   applySnapshot(
     store,
@@ -233,9 +236,10 @@ async function agentPane() {
     back: () => {},
   }
   const pane = paneOf(ctx)
-  const row =
-    rows.find((one) => one.kind === 'task' && one.group === 'work' && one.task != null) ??
-    rows.find((one) => one.kind === 'task' && one.task != null)
+  const row = queued
+    ? rows.find((one) => one.kind === 'task' && one.queued != null)
+    : (rows.find((one) => one.kind === 'task' && one.group === 'work' && one.task != null) ??
+      rows.find((one) => one.kind === 'task' && one.task != null))
   expect(row).toBeDefined()
   pane.update({ row, now: NOW, none: '', alone: true })
   for (let at = 0; at < 100; at += 1) {
@@ -302,6 +306,22 @@ describe('the compact agent header', () => {
     const phoneSheet = read('agent-head.css')
     expect(phoneSheet).not.toContain('> .mtabs {')
     expect(phoneSheet).toMatch(/\.agent-bar\.is-compact \.mtabs,/)
+  })
+
+  it('is the head of a queued agent too, so the page draws no second bar over it', async () => {
+    const pane = await agentPane(true)
+    expect(pane.node.querySelector('.agent-bar .agent-machine')).not.toBeNull()
+    expect(document.body.classList.contains('on-agent')).toBe(true)
+    // Its press is in words, so it is not squeezed into the icon presses' square.
+    const sheet = read('agent-head.css').replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(sheet).toContain('.mtools > .btn, .acts > .is-stop) {')
+    expect(sheet).not.toContain('.acts > .btn) {')
+  })
+
+  it('puts what does not fit beside a long fact name under it', () => {
+    const agent = read('agent.css').replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(agent).toMatch(/\.facts dl > div \{[^}]*flex-wrap: wrap/)
+    expect(agent).not.toMatch(/\.facts dt \{[^}]*flex: none/)
   })
 
   it('folds Machines into the strip without a scroll listener', async () => {
