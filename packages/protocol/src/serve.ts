@@ -372,6 +372,9 @@ export interface LinkBackend {
    * `backlogFrom`): at most that many lines before `caught`, the newest. Where
    * the bound passes over lines after a cursor the device gave (`after` above
    * nought), `cut` is called before any line, and the device is told `resync`.
+   * Where the stream cannot go on after it was handed back — the start of that
+   * backlog could not be read — `refused` says why, and the device is told so
+   * rather than left waiting for a `caught` that never comes.
    */
   follow(
     asker: Asker,
@@ -380,6 +383,7 @@ export interface LinkBackend {
     deliver: (item: Item) => void,
     caught: (seq: number) => void,
     cut: () => void,
+    refused?: (why: string) => void,
   ): Following | string
   /** Say into a conversation, once per key: the journal's `seq` for it, and whether it was said before. */
   say(
@@ -2499,6 +2503,12 @@ class Peer {
       // Its cursor was further back than the backlog a stream hands over: what
       // the device holds has a hole, so it is told to forget it, as for an epoch.
       () => this.out({ t: 'resync', sub: id, epoch }),
+      (why) => {
+        // Only while this is still the sub of that id: one closed or replaced since is not told.
+        if (this.following.get(id) !== followed) return
+        this.following.delete(id)
+        this.out({ t: 'refused', id, why: why.slice(0, 300) || 'not followed' })
+      },
     )
     if (typeof followed === 'string') {
       this.out({ t: 'refused', id, why: followed })

@@ -282,16 +282,17 @@ export class AwayBackend implements LinkBackend {
     deliver: (item: Item) => void,
     caught: (seq: number) => void,
     cut: () => void,
+    refused?: (why: string) => void,
   ): Following | string {
     const reading = laptopReading(stream, asker.user)
     if (typeof reading === 'string') return reading
     const most = backlogMost(stream)
-    const refused = (cause: unknown) =>
-      this.noted?.({
-        type: 'refused',
-        device: asker.device,
-        why: `the journal could not be read: ${String(cause).slice(0, 160)}`,
-      })
+    // Where the backlog's start could not be read: noted here, and the device told rather than left waiting.
+    const failed = (cause: unknown) => {
+      const why = `the journal could not be read: ${String(cause).slice(0, 160)}`
+      this.noted?.({ type: 'refused', device: asker.device, why })
+      refused?.(why)
+    }
     if (most === null) return this.following(asker, reading, after, deliver, caught)
     // A `tasks` or `usage` stream from null is every such line this machine
     // ever wrote — 384 MB on 26 Dec — so it begins at the newest `most`.
@@ -309,7 +310,7 @@ export class AwayBackend implements LinkBackend {
         if (from > after && after > 0) cut()
         return this.following(asker, reading, from, deliver, caught)
       },
-      refused,
+      failed,
     )
   }
 

@@ -398,6 +398,7 @@ export class ServerBackend implements LinkBackend {
     deliver: (item: Item) => void,
     caught: (seq: number) => void,
     cut: () => void,
+    refused?: (why: string) => void,
   ): Following | string {
     const sees = this.opts.sees
     const reading = readingOf(
@@ -433,12 +434,12 @@ export class ServerBackend implements LinkBackend {
         if (from > after && after > 0) cut()
         return following(from)
       },
-      (cause) =>
-        this.noted?.({
-          type: 'refused',
-          device: asker.device,
-          why: `the journal could not be read: ${String(cause).slice(0, 160)}`,
-        }),
+      // Noted here, and the device told rather than left waiting for a `caught` that never comes.
+      (cause) => {
+        const why = `the journal could not be read: ${String(cause).slice(0, 160)}`
+        this.noted?.({ type: 'refused', device: asker.device, why })
+        refused?.(why)
+      },
     )
   }
 
