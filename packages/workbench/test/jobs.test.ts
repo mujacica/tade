@@ -45,6 +45,8 @@ import {
 // by what is counted — a job's line in the journal — never by a fixed sleep.
 
 const WAIT_MS = 20_000
+/** A command that says its process group, then waits: `sh` is the group's first. */
+const SAYS_GROUP = 'echo $$ > group.part; mv group.part group; exec sleep 30'
 
 let jobs: Jobs | null = null
 let log: EventLog | null = null
@@ -208,7 +210,7 @@ describe('a background command', () => {
     const job = await jobs.start({
       kind: 'command',
       what: 'slow',
-      command: 'sleep 30',
+      command: SAYS_GROUP,
       cwd: home,
       minutes: 1,
       by: 'orchestrator',
@@ -218,15 +220,36 @@ describe('a background command', () => {
     // keeper writes it past a deadline, and the beat reads it.
     const folder = join(home, 'runs', 'jobs', job.id)
     const keeper = await readPid(folder)
-    writeFileSync(
-      join(folder, 'exit.json'),
-      JSON.stringify({ code: null, signal: 'SIGKILL', timedOut: true, stopped: false }),
-    )
-    await until(() => jobs.running().length === 0, 'its end')
-    expect(jobs.all()[0]?.ended).toMatchObject({ how: 'stopped', why: 'past its time limit of 1m' })
-    expect(told[0]).toContain('past its time limit of 1m')
-    // The keeper still holding the sleep is ended here, as the deadline would have.
-    if (keeper !== null && alive(keeper)) process.kill(-keeper, 'SIGKILL')
+    const groupFile = join(home, 'group')
+    let group = 0
+    let commandLeft = false
+    try {
+      await until(() => existsSync(groupFile), 'its group')
+      group = Number(readFileSync(groupFile, 'utf8'))
+      writeFileSync(
+        join(folder, 'exit.json'),
+        JSON.stringify({ code: null, signal: 'SIGKILL', timedOut: true, stopped: false }),
+      )
+      await until(() => jobs.running().length === 0, 'its end')
+      expect(jobs.all()[0]?.ended).toMatchObject({
+        how: 'stopped',
+        why: 'past its time limit of 1m',
+      })
+      expect(told[0]).toContain('past its time limit of 1m')
+    } finally {
+      // End the keeper, whose signal handler ends the command's own group as the deadline would.
+      if (keeper !== null && alive(keeper)) process.kill(keeper, 'SIGTERM')
+      if (group > 0) {
+        try {
+          await until(() => keeper === null || !alive(keeper), 'its keeper to end')
+          commandLeft = alive(group)
+        } finally {
+          // A failed cleanup must not leave the sleeper behind.
+          if (alive(group)) process.kill(-group, 'SIGKILL')
+        }
+      }
+    }
+    expect(commandLeft).toBe(false)
   })
 
   it('records a keeper error and does not write a second end for a stopped keeper', async () => {
@@ -336,9 +359,6 @@ describe('a background command', () => {
 })
 
 describe('a background command that will not end by itself', () => {
-  /** A command that says its process group, then waits: `sh` is the group's first. */
-  const SAYS_GROUP = 'echo $$ > group.part; mv group.part group; exec sleep 30'
-
   async function held() {
     const all = await opened()
     const { home, jobs } = all
