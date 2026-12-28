@@ -104,6 +104,7 @@ import { AccountSwaps } from './wire/swaps.ts'
 import { talkWire } from './wire/talk-wire.ts'
 import { TaskRequests } from './wire/task-requests.ts'
 import { ThreadReads } from './wire/thread-reads.ts'
+import { type ThreadSkillsDeps, threadSkillFor, threadSkills } from './wire/thread-skills.ts'
 import { ThreadTalk, type ThreadTools, threadTyping } from './wire/thread-talk.ts'
 import { Threads } from './wire/threads.ts'
 import { TurnsEnded } from './wire/turns-ended.ts'
@@ -111,7 +112,7 @@ import { Undecided } from './wire/undecided.ts'
 import { laneForUpdates, type ServerUpdating, Updates, type UpdateTools } from './wire/updates.ts'
 import { AgentWaitsWire } from './wire/waits.ts'
 import { Away, type AwayDeps } from './wire/web.ts'
-import { talkingThrough } from './wire/web-asking.ts'
+import { talkingThrough, talkSkills } from './wire/web-asking.ts'
 import { steeringFor } from './wire/web-beat.ts'
 import { knownHere } from './wire/web-lanes.ts'
 import { revokeShare, shareStoreFor, sharesShown, sharingFor } from './wire/web-shares.ts'
@@ -949,21 +950,32 @@ export class Heart {
       },
       now: () => this.now(),
     })
+    // Whose skills a thread's line may call: its agent's, else its orchestrator's (`thread-skills.ts`).
+    const threadSkillsOf: ThreadSkillsDeps = {
+      agent: (task) => this.wire.opts.client.agentSkills(task),
+      hasAgent: async (thread) =>
+        (await threadAgentsKnown(this.wire.opts.client)).has(thread as `topic:${string}`),
+      talk: (thread) => talkSkills(this.orchestrators.of(threadIn(thread))),
+    }
     // A page talks to Tade, whichever conversation this machine's window has in front.
     this.away = new Away(talkWire(this.wire, TADE), {
       threads: {
         reads: threadReads,
         acting: threadReads.acting(),
         threadOfTask: (task) => this.threads.threadOfTask(task),
-        // A device's words in a thread go where the person's typed there go (`ThreadTalk.typed`).
+        // A device's words in a thread go where the person's typed there go (`ThreadTalk.typed`),
+        // with the skill they call, looked up again here among whoever they reach's own.
         say: async (thread, text, key, device) => {
           try {
-            await this.threadTalk.typed(thread, text, { device, key })
+            const called = await threadSkillFor(thread, text, threadSkillsOf)
+            if ('refused' in called) return called.refused
+            await this.threadTalk.typed(thread, text, { device, key }, called.skill)
             return null
           } catch (err) {
             return err instanceof Error ? err.message.slice(0, 300) : String(err).slice(0, 300)
           }
         },
+        skills: (thread) => threadSkills(thread, threadSkillsOf),
       },
       sharing: this.sharing,
       host: () => this.hereFigures.now(),

@@ -271,6 +271,34 @@ function awayOn() {
   return { ...fixture, devices: fixture.devices.slice(0, 1) }
 }
 
+/** A project linked to a company's account, and what its agents reached for outside it. */
+function reachedFacts() {
+  const config = ConfigSchema.parse({
+    accounts: { northwind: { harness: 'durable' } },
+    projects: {
+      checkout: { root: '~/src/checkout', links: [{ account: 'northwind' }] },
+      search: { root: '~/src/search' },
+    },
+  })
+  const report = (name: string, program: string, path: string, at: number, blocked = false) => ({
+    task: 'checkout/retry-stripe',
+    place: 'project',
+    name,
+    program,
+    path,
+    blocked,
+    at: NOW - at * 60_000,
+  })
+  return {
+    ...settingsFacts(),
+    settings: onTheLaptop(settingsOf(config)),
+    folderReports: [
+      report('search', 'rg', '/Users/you/src/search/src/index.ts', 4),
+      report("Tade's own files", 'cat', '/Users/you/.tade/config.yaml', 31),
+    ],
+  }
+}
+
 const bumpFacts = {
   ...settingsFacts(),
   bumpHistory: {
@@ -366,6 +394,21 @@ export const SETTINGS_SCREENS: Scenario[] = [
       'they do, and what it may spend a day.',
     state: { ...base(), panel: { ...settingsPanel('projects', '', 'search'), row: 4 } },
     frame: frame({ panel: settingsFacts() }),
+  },
+  {
+    name: 'settings-project-reached-outside',
+    about:
+      'A linked project’s Other folders, and under it what its agents reached for outside it — ' +
+      'whose, by what and where — each with Allow, and Block while it is only reported.',
+    state: {
+      ...base(),
+      panel: {
+        ...settingsPanel('projects', '', 'checkout'),
+        scroll: 46,
+        following: false,
+      },
+    },
+    frame: frame({ panel: reachedFacts() }),
   },
   {
     name: 'settings-project-in-a-group',

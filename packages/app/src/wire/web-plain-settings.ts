@@ -1,9 +1,13 @@
 import { createHash } from 'node:crypto'
 import {
+  allowedWith,
   type DeclaredReaches,
+  type FolderReport,
   GROUPS,
   inGroups,
   isChanged,
+  lettable,
+  reportSaid,
   type Setting,
   type SettingChange,
   type SettingGroup,
@@ -69,6 +73,8 @@ export interface SettingsAround {
   declared?: DeclaredReaches
   /** The paths not at what Tade does on its own (`Settings.changed`); each row's `isChanged` where absent. */
   changed?: readonly string[]
+  /** What a linked project's agents reached for outside it (`folder-reports.ts`), read for its page. */
+  reached?: (project: string) => readonly FolderReport[] | 'unavailable'
 }
 
 /** Whether a row is somebody's: the ● mark, and the Changed filter. */
@@ -183,7 +189,7 @@ export function settingsPage(
   }
   const shown = filled.find((one) => one.id === asked.id)
   if (shown === undefined) return { ...base, why: 'gone' }
-  return { ...base, ...groupPage(shown, asked.scope, wanted, bumps, mine) }
+  return { ...base, ...groupPage(shown, asked.scope, wanted, bumps, mine, around.reached) }
 }
 
 type Placed = { shown: SettingsGroupFilled; group: SettingGroup; one: Setting }
@@ -274,6 +280,7 @@ function groupPage(
   wanted: PlainWanted,
   bumps: BumpHistory | 'unavailable' | undefined,
   mine: Mine,
+  reached?: SettingsAround['reached'],
 ): Partial<PlainPage> {
   const scopes = shown.sections.flatMap((group) => group.scoped?.scopes ?? [])
   const on = scopes.find((one) => one.id === scope) ?? scopes[0]
@@ -308,6 +315,9 @@ function groupPage(
       parts.push(partOf(`${group.id}:${title}`, title, { rows }))
     if (group.id === BUMP_GROUP) parts.push(bumpPart(group.settings, bumps))
   }
+  const outside =
+    on === undefined || reached === undefined ? null : reachedPart(shown, on.id, reached)
+  if (outside !== null) parts.push(outside)
   if (folded.length > 0)
     parts.push(partOf('advanced', `Advanced · ${folded.length}`, { rows: folded, folded: true }))
   return {
@@ -330,6 +340,68 @@ function groupPage(
     ),
   }
 }
+
+/**
+ * What a linked project's agents reached for outside it, under its rows, each with Allow — its
+ * path written into the project's `allow.folders` — and Block, which turns blocking on for the
+ * project: both the `set` of a row the page has, against that row's revision as drawn, so a
+ * press after it moved is refused. Only on a project with links, which is where its rows are.
+ */
+function reachedPart(
+  shown: SettingsGroupFilled,
+  project: string,
+  reached: NonNullable<SettingsAround['reached']>,
+): PlainPart | null {
+  const rowAt = (path: string) =>
+    shown.sections.flatMap((group) =>
+      group.settings.flatMap((one) => (one.path === path ? [{ group, one }] : [])),
+    )[0]
+  const allow = rowAt(`projects.${project}.allow.folders`)
+  const mode = rowAt(`projects.${project}.other_folders`)
+  if (allow === undefined || mode === undefined) return null
+  const reports = reached(project)
+  if (reports === 'unavailable')
+    return partOf('reached', REACHED_TITLE, {
+      said: 'What its agents reached for could not be read now.',
+    })
+  if (reports.length === 0) return null
+  const blocking = (mode.one.value || mode.one.fallback) === 'block'
+  const had = allow.one.value.split(/\s+/).filter((one) => one !== '')
+  const rows = reports.map((one) =>
+    rowOf(`reached:${one.place}:${one.name}:${one.program}:${one.blocked}`, reportSaid(one), {
+      said: one.path,
+      tone: one.blocked ? '' : 'warn',
+      facts: [{ name: 'By', words: one.task, tone: '' as const }],
+      presses: [
+        ...(lettable(one)
+          ? [
+              pressOf('set', 'Allow', settingRev(allow.group, allow.one), {
+                typed: { setting: allow.one.path, value: allowedWith(had, one.path) },
+                about: `let ${project}'s agents read ${one.path}`,
+              }),
+            ]
+          : []),
+        ...(blocking
+          ? []
+          : [
+              pressOf('set', 'Block', settingRev(mode.group, mode.one), {
+                typed: { setting: mode.one.path, value: 'block' },
+                about: `refuse what ${project}'s agents reach for outside it, this and the rest`,
+                sure: `Block everything ${project}'s agents reach for outside it? Press again`,
+              }),
+            ]),
+      ],
+    }),
+  )
+  return partOf('reached', REACHED_TITLE, {
+    said: blocking
+      ? 'Blocked now. Allow lets one through.'
+      : 'Reported, not stopped. Allow lets one through; Block refuses them all.',
+    rows,
+  })
+}
+
+const REACHED_TITLE = 'Reached outside'
 
 /** A detector's row says how often it fired; the rest are as they are. */
 function counted(

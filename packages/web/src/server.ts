@@ -108,7 +108,7 @@ import { carryShared, shareBase, sharesHere } from './shared.ts'
 import { followShell } from './shell-follow.ts'
 import { carryShell, shellBefore, shellCursor, shellNamed } from './shells.ts'
 import { signInHere } from './signing-in.ts'
-import { SKILLS_THERE, skillsHere } from './skills.ts'
+import { SKILLS_THERE, skillsHere, threadSkillsHere } from './skills.ts'
 import { cursorOf } from './stream.ts'
 import { type Listener, type Origin, reachOf, sameHost } from './surface.ts'
 import { talkAsked } from './talks.ts'
@@ -812,6 +812,12 @@ export function webServer(opts: ServerOptions): WebServer {
         if (reach.place !== undefined) return json(res, SKILLS_THERE)
         const task = found.route.name === 'agent skills' ? taskIn(found.params) : null
         return json(res, await skillsHere(task, task === null ? reach : reachOf(device), opts))
+      }
+      case 'thread skills': {
+        const reach = reachAsked(req.url ?? '/', device)
+        if (reach === null) return answer(res, refuse('no_such'))
+        if (reach.place !== undefined) return json(res, SKILLS_THERE)
+        return json(res, await threadSkillsHere(queryOf(req.url ?? '/').get('thread'), opts))
       }
       case 'talk answer':
         return json(res, await answerHere(found.params, opts))

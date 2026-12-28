@@ -34,6 +34,7 @@ import {
 import { detailLines, detailTitle } from './detail.ts'
 import { domainLines } from './domain.ts'
 import { pageGroup, pagesOf } from './page.ts'
+import { isOtherFolders, reachedLines } from './reached.ts'
 import { scopeHere } from './scopes.ts'
 import { drawSide } from './side.ts'
 import {
@@ -699,6 +700,12 @@ export function settings(panel: SettingsPanel, ctx: PanelContext): PanelDrawing 
     // handed out is decided where the switch is (`sharesLines`).
     if (setting.path === 'shares.enabled' && ctx.shares) {
       body.push(...sharesLines(ctx.shares, ctx, form), blank(form))
+    }
+    // And under a linked project's Other folders, what its agents reached for, with Allow and Block.
+    const reachedBy = isOtherFolders(setting.path)
+    if (reachedBy !== null && ctx.folderReports) {
+      const blocking = (setting.value || setting.fallback) === 'block'
+      body.push(...reachedLines(ctx.folderReports, reachedBy, blocking, ctx, form), blank(form))
     }
     // And under the public name, the records it needs — the look `tade host
     // domain` prints, on the same ground, for the same reason.

@@ -1,5 +1,5 @@
 import type { SettingGroup } from '@tade/core'
-import type { ReloadJob } from '@tade/core/pure'
+import type { FolderReport, ReloadJob } from '@tade/core/pure'
 import type { BumpHistory } from '../bump-history.ts'
 import type { LineComment } from '../comments.ts'
 import type { ParsedDiff } from '../diff.ts'
@@ -125,6 +125,11 @@ export interface PanelContext {
   bumpHistory?: BumpHistory | 'unavailable' | null
   /** What was done to the setting whose detail is open, out of the journal. */
   settingHistory?: HistoryShown | null
+  /**
+   * What the chosen project's agents reached for outside it (`folder-reports.ts`), drawn under its
+   * rows on Settings › Projects with Allow and Block; absent where it has no links or none is read yet.
+   */
+  folderReports?: readonly FolderReport[] | 'unavailable' | null
   /** Every account agents can run as, each harness's own sign-in first. */
   accounts: readonly AccountShown[]
   /** The harness's own sign-in is turned off (`workers.own_sign_in`), so none of them is it. */

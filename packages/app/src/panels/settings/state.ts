@@ -830,6 +830,9 @@ function clicked(
   if (verb?.startsWith('away-')) return { panel, submit: true, choice: control }
   // A live link's Revoke, under Settings › Shares' switch: carried out by whoever keeps them.
   if (verb === 'share-revoke') return { panel, submit: true, choice: control }
+  // Allow and Block under what a project's agents reached for: written by the settings wire.
+  if (verb === 'reached-allow' || verb === 'reached-block')
+    return { panel, submit: true, choice: control }
   switch (verb) {
     case 'done':
       return close

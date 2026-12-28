@@ -338,6 +338,14 @@ export const ROUTES: readonly Route[] = [
     mutates: false,
   },
   { method: 'GET', path: '/api/talk/skills', name: 'talk skills', needs: 'read', mutates: false },
+  // And those of whoever a thread's line goes to (`?thread=`): its agent, else its orchestrator.
+  {
+    method: 'GET',
+    path: '/api/thread/skills',
+    name: 'thread skills',
+    needs: 'read',
+    mutates: false,
+  },
   // **One agent's own words and work** (`work.ts`): a page of events before or
   // after a number, what comes after one as a stream, and a piece of one long
   // text. Out of its harness's own record, read by position on a thread of its

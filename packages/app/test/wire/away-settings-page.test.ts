@@ -235,3 +235,74 @@ describe('project groups', () => {
     expect(rowsOf(none)[0]?.presses[0]?.words).toBe('Make a group')
   })
 })
+
+describe('what a linked project’s agents reached for', () => {
+  const linked = (over: Record<string, unknown> = {}) =>
+    settingsOf(
+      ConfigSchema.parse({
+        accounts: { northwind: { harness: 'durable' } },
+        projects: {
+          ledger: { root: '/src/ledger', links: [{ account: 'northwind' }], ...over },
+          notes: { root: '/src/notes' },
+        },
+      }),
+    )
+  const report = (path: string, blocked = false) => ({
+    task: 'ledger/fix',
+    place: 'project',
+    name: 'tides',
+    program: 'cat',
+    path,
+    blocked,
+    at: 1,
+  })
+  const reachedOn = (
+    rows: ReturnType<typeof settingsOf>,
+    reports: unknown,
+    where = 'projects/ledger',
+  ) =>
+    settingsPage(rows, { at: where, find: '', from: 0 }, undefined, {
+      reached: () => reports as never,
+    }).parts.find((part) => part.key === 'reached')
+
+  it('are listed under its rows, Allow writing the path into its allowed folders and Block blocking', () => {
+    const rows = linked({ allow: { folders: ['/src/shared'] } })
+    const part = reachedOn(rows, [report('/src/tides/a'), report('http://127.0.0.1:7777')])
+    expect(part?.title).toBe('Reached outside')
+    const [first, web] = part?.rows ?? []
+    expect(first).toMatchObject({
+      name: 'tides, by cat (reported, not stopped)',
+      said: '/src/tides/a',
+    })
+    const allow = first?.presses.find((one) => one.words === 'Allow')
+    expect(allow?.verb).toBe('set')
+    expect(allow?.typed).toEqual({
+      setting: 'projects.ledger.allow.folders',
+      value: '/src/shared /src/tides/a',
+    })
+    const shown = rowsOf(settingsPage(rows, { at: 'projects/ledger', find: '', from: 0 }))
+    // Against the very row's revision, so a press after it moved is refused.
+    expect(allow?.was).toBe(
+      shown.find((one) => one.key === 'projects.ledger.allow.folders')?.presses[0]?.was,
+    )
+    const block = first?.presses.find((one) => one.words === 'Block')
+    expect(block?.typed).toEqual({ setting: 'projects.ledger.other_folders', value: 'block' })
+    expect(block?.sure).not.toBe('')
+    // Tade's own web page is no folder to let through.
+    expect(web?.presses.map((one) => one.words)).toEqual(['Block'])
+  })
+
+  it('offer no Block once blocking is on, and none at all on a project with no links', () => {
+    const blocking = reachedOn(linked({ other_folders: 'block' }), [report('/src/tides/a', true)])
+    expect(blocking?.said).toContain('Blocked now')
+    expect(blocking?.rows[0]?.presses.map((one) => one.words)).toEqual(['Allow'])
+    expect(reachedOn(linked(), [report('/a')], 'projects/notes')).toBeUndefined()
+    expect(reachedOn(linked(), [])).toBeUndefined()
+  })
+
+  it('say they could not be read rather than nothing', () => {
+    expect(reachedOn(linked(), 'unavailable')?.said).toBe(
+      'What its agents reached for could not be read now.',
+    )
+  })
+})

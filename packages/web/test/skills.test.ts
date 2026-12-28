@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { WebAsking } from '../src/asking.ts'
 import { reachFor } from '../src/reach.ts'
 import type { WebReading } from '../src/reading.ts'
-import { type SkillsOut, skillsHere, type WebSkills } from '../src/skills.ts'
+import { type SkillsOut, skillsHere, threadSkillsHere, type WebSkills } from '../src/skills.ts'
 
 // What a page is answered when it asks what a message may call by name.
 
@@ -64,5 +64,34 @@ describe('the skills a page is listed', () => {
     expect(asked).toEqual([])
     const none = await skillsHere('harbor/berths', reach, { readingFor: reading(true) })
     expect(none.why).toContain('lists no skills')
+  })
+})
+
+describe('the skills listed in a thread', () => {
+  it('are whoever its lines go to, asked of the window by the thread', async () => {
+    const asked: string[] = []
+    const half: WebSkills = {
+      ...skills().half,
+      thread: async (thread) => {
+        asked.push(thread)
+        return listed('thread-skill')
+      },
+    }
+    const got = await threadSkillsHere('topic:k7f2', { skills: half })
+    expect(got.skills[0]?.word).toBe('thread-skill')
+    expect(asked).toEqual(['topic:k7f2'])
+  })
+
+  it('are none for what is no thread, and say why where the window lists none in one', async () => {
+    const { half } = skills()
+    expect(await threadSkillsHere(null, { skills: half })).toEqual({
+      skills: [],
+      commands: [],
+      why: null,
+    })
+    expect((await threadSkillsHere('nonsense', { skills: half })).skills).toEqual([])
+    expect((await threadSkillsHere('topic:k7f2', { skills: half })).why).toContain(
+      'no skills in a thread',
+    )
   })
 })

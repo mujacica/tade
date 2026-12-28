@@ -590,6 +590,7 @@ export interface Frame {
       | 'connect'
       | 'bumpHistory'
       | 'settingHistory'
+      | 'folderReports'
     >
   >
   /** Tade's home, as you would type it, for showing where worktrees go. */

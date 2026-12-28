@@ -972,7 +972,12 @@ function accountRows(config: Config, { at, name, who, own: answers, group }: Pla
  */
 function allowRows(config: Config, name: string): Setting[] {
   if (!hasLinks(config, name)) return []
-  const row = (key: 'env' | 'connections', title: string, means: string, placeholder: string) => ({
+  const row = (
+    key: 'env' | 'connections' | 'folders',
+    title: string,
+    means: string,
+    placeholder: string,
+  ) => ({
     path: `projects.${name}.allow.${key}`,
     title,
     means,
@@ -995,6 +1000,13 @@ function allowRows(config: Config, name: string): Setting[] {
       'Connections allowed',
       `MCP servers, notion or confluence turned on for ${name}'s agents, who can then read everything that sign-in can, other projects' things too`,
       'linear notion',
+    ),
+    // What an Allow on one it reached for writes (`folder-reports.ts`), and where it is undone.
+    row(
+      'folders',
+      'Folders allowed',
+      `folders and files outside ${name} its agents may read all the same, each a whole path; what they reached for is listed beside these, with Allow`,
+      '~/src/shared',
     ),
     {
       path: `projects.${name}.other_folders`,

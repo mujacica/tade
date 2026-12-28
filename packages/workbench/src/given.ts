@@ -7,12 +7,14 @@ import {
   type Config,
   connectionGiven,
   envGiven,
+  folderReports,
   foldersSaid,
   hasLinks,
   type Note,
   notesGiven,
   projectsNamed,
   realPath,
+  reportSaid,
   type TadeEvent,
 } from '@tade/core'
 
@@ -80,30 +82,23 @@ export function givenSays(from: ToGive, project: string): string {
     ...(allowed.length > 0 ? [`You allowed: ${allowed.join(', ')}.`] : []),
     ...(held.length > 0 ? [howToAllow(project)] : []),
     foldersSaid(config, project, from.platform ?? process.platform),
-    ...reachedSays(from.reached ?? [], project),
+    ...reachedSays(from.reached ?? [], project, config),
   ].join('\n')
 }
 
-/** How many of the places its agents reached for are listed: the newest. */
-const REACHED_MOST = 20
-
 /** What a project's agents reached for outside it, each place and program once, the newest last. */
-export function reachedSays(events: readonly TadeEvent[], project: string): string[] {
-  const seen = new Map<string, string>()
-  for (const { task, detail } of events) {
-    if (task?.split('/')[0] !== project) continue
-    const { name, program, path, blocked } = detail
-    const key = `${blocked} ${name} ${program}`
-    seen.delete(key)
-    const how = blocked === true ? 'blocked' : 'reported, not stopped'
-    seen.set(key, `  - ${name}, by ${program} (${how}): ${path}`)
-  }
-  const lines = [...seen.values()]
+export function reachedSays(
+  events: readonly TadeEvent[],
+  project: string,
+  config?: Config,
+): string[] {
+  const lines = folderReports(events, config ?? { projects: {} }, project)
+    .reverse()
+    .map((one) => `  - ${reportSaid(one)}: ${one.path}`)
   if (lines.length === 0) return []
-  const more = lines.length - REACHED_MOST
   return [
-    `They reached for${more > 0 ? ` (the newest ${REACHED_MOST} of ${lines.length})` : ''}:`,
-    ...lines.slice(-REACHED_MOST),
+    'They reached for:',
+    ...lines,
     `Let one through with \`tade links allow ${project} <folder or file>\`.`,
   ]
 }

@@ -49,6 +49,8 @@ export async function skillFor(
 export function webSkills(deps: {
   agent: (task: string) => Promise<SkillsHere>
   talk: (whose?: string) => Promise<SkillsHere>
+  /** Whoever a thread's line goes to (`thread-skills.ts`); absent where this window holds no threads. */
+  thread?: ((thread: string) => Promise<SkillsHere>) | undefined
   known: () => readonly string[]
 }): WebSkills {
   const out = (here: SkillsHere, commands: SkillsOut['commands']): SkillsOut => {
@@ -66,11 +68,17 @@ export function webSkills(deps: {
     }))
     return { skills, commands, why: here.why }
   }
+  const threadOut =
+    (read: (thread: string) => Promise<SkillsHere>) =>
+    async (key: string): Promise<SkillsOut> =>
+      out(await read(key), [])
   return {
     // A message to an agent is never one of the window's commands.
     agent: async (task) => out(await deps.agent(task), []),
     // The page signs Tade's own in, and no other.
     talk: async (whose) => out(await deps.talk(whose), whose === undefined ? [SIGN_IN] : []),
+    // A thread's line is never one of the page's commands either.
+    ...(deps.thread === undefined ? {} : { thread: threadOut(deps.thread) }),
   }
 }
 

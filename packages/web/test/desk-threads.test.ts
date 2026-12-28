@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StillDocument, type StillElement, StillEvent } from '../scripts/still-dom.ts'
 import { readThreadSay } from '../src/asked.ts'
 import { HOME, pathOf, placeOf } from '../src/assets/next/place.js'
@@ -425,6 +425,8 @@ function machine() {
           ? { status: 409, body: { error: 'there', said: 'there is no channel there' } }
           : { status: 200, body: { did: true, rev: 'topic:fan01', said: 'started' } }
       if (method === 'POST') return { status: 200, body: { did: true, said: 'answered' } }
+      if (path.startsWith('/api/thread/skills'))
+        return { status: 200, body: { skills: answers.skills ?? [], commands: [], why: null } }
       const of = new URL(path, 'http://here').searchParams.get('of') ?? ''
       if (answers.unread === of) return { status: 503, body: { error: 'broke' } }
       return { status: 200, body: answers[of] }
@@ -887,5 +889,31 @@ describe('the screen', () => {
     const said = m.asked.find((one) => one.path === '/api/ask/thread')
     expect(said?.body).toMatchObject({ thread: APNS.key, said: 'Generic', was: 'thread', rev: 3 })
     expect(box.value).toBe('')
+  })
+
+  it('lists on a slash what whoever the thread’s lines go to can be asked for, and Enter chooses', async () => {
+    // Its sheet is there, so nothing waits for one to load.
+    const sheet = doc.createElement('link')
+    sheet.className = 'trigger-sheet'
+    doc.head.append(sheet)
+    const m = machine()
+    m.answers.skills = [
+      { word: 'deploy', name: 'deploy', about: 'Ships it.', from: 'tade', off: null },
+    ]
+    m.at({ of: 'channel:general', at: APNS.key })
+    await settled()
+    const talk = m.shell.node.querySelector('.th-talk') as StillElement
+    const box = talk.querySelector('.th-box textarea') as StillElement
+    box.value = '/de'
+    box.dispatchEvent(Object.assign(new StillEvent('input'), { inputType: 'insertText' }))
+    await vi.waitUntil(() => talk.querySelector('.trigger-row') !== null, { timeout: 10_000 })
+    // Asked of this thread, whoever answers in it: its agent's skills, else its orchestrator's.
+    const read = m.asked.find((one) => one.path.startsWith('/api/thread/skills'))
+    expect(read?.path).toBe(`/api/thread/skills?thread=${encodeURIComponent(APNS.key)}`)
+    expect(talk.querySelector('.trigger-row b')?.textContent).toBe('/deploy')
+    box.dispatchEvent(Object.assign(new StillEvent('keydown'), { key: 'Enter' }))
+    expect(box.value).toBe('/deploy ')
+    // Chosen, never sent: the words are still the person's to finish.
+    expect(m.asked.some((one) => one.path === '/api/ask/thread')).toBe(false)
   })
 })

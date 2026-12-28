@@ -933,6 +933,7 @@ export class Away implements Subject {
           const one = this.deps.talkWith?.(whose)
           return one ? talkSkills(one.talk) : { skills: [], why: 'it is not here any more' }
         },
+        thread: this.deps.threads?.skills,
         known: () => this.known(),
       }),
       trees: trees.trees,

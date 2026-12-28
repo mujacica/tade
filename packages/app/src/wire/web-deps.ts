@@ -1,4 +1,5 @@
 import type { Job } from '@tade/core'
+import type { SkillsHere } from '@tade/harnesses-core'
 import type {
   FootIn,
   Host,
@@ -180,5 +181,7 @@ export interface AwayDeps {
     /** The thread a task's lines go to, or null while its route is unread. */
     threadOfTask?(task: string): string | null
     say(thread: string, text: string, key: string, device: string): Promise<string | null>
+    /** The skills a line typed in a thread may call, whoever it goes to (`thread-skills.ts`). */
+    skills?(thread: string): Promise<SkillsHere>
   }
 }

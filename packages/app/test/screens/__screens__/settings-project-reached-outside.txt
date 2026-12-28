@@ -1,0 +1,34 @@
+ ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  ▄▄╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮    
+   ✓│  find a setting…            │ Projects                                what is different about this project?  │────
+  ▀▀│ □ Changed only           0  │ for   checkout    search                                                       │    
+  ▄▄│                             │                                                                                │    
+   #│  How agents work           ▕│     ◉ as all projects do (in-order)                                           ▕│    
+  ▀▀│    push never · approvals… ▕│     ○ in-order                                                                ▕│    
+────│                            ▕│     ○ evenly                                                                  ▕│    
+▖ ▄▄│  Models & money            ▕│                                                                               ▕│    
+▌  M│    Tade on its default · … ▕│ Variables allowed              none                                           ▕│    
+▘ ▀▀│                            ▕│                                                                               ▕│    
+    │  Reaching you              ▕│ Connections allowed            none                                           ▕│    
+    │    away off · reach loopb… ▕│                                                                               ▕│    
+    │                            ▕│ Folders allowed                none                                           ▕│    
+    │▌ Projects              ▲ 1 ▕│                                                                               ▕│    
+    │▌   2 open                  ▕│ Other folders                  report                               ▾         ▕│    
+    │▌                           ▕│                                                                               ▕│    
+    │  Project groups            ▕│ Reached outside                                                       Block   ▕│╮   
+────│    none yet                ▕│   search, by rg (reported, not stopped)                               Allow   ▕││   
+   ⊞│                            ▕│     /Users/you/src/search/src/index.ts                                        █││   
+   ⌥│  This machine              ▕│   Tade's own files, by cat (reported, not stopped)                    Allow   █│╯   
+   ○│    laptop · may sleep      ▕│     /Users/you/.tade/config.yaml                                              █│    
+━   │                            ▕│                                                                               █│   ━
+    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               █│    
+    │  Tade itself               ▕│ ▸ Advanced · 4   setup deadline, full run, show what ci says, checks at once  █│   ▕
+    │    telemetry · extensions… ▕│                                                                               █│   ▕
+    │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
+    │                            ▕│                                                   Open config.yaml     Done    │   ▕
+ ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Ask Tade anything                                                                                                      
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+                 away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

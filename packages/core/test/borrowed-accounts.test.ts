@@ -582,7 +582,7 @@ describe('links between projects and accounts', () => {
     })
 
     it('is allowed by the person alone, in Settings only where it does something', () => {
-      for (const one of ['env', 'connections', 'notes'])
+      for (const one of ['env', 'connections', 'notes', 'folders'])
         expect(settingReach(`projects.ledger.allow.${one}`).reach).toBe('never')
       const rows = settingsOf(allowing({ env: ['A_KEY'] }))
         .flatMap((group) => group.settings)
@@ -590,8 +590,10 @@ describe('links between projects and accounts', () => {
       expect(rows.map((one) => [one.path, one.value])).toEqual([
         ['projects.ledger.allow.env', 'A_KEY'],
         ['projects.ledger.allow.connections', ''],
+        ['projects.ledger.allow.folders', ''],
         ['projects.tides.allow.env', ''],
         ['projects.tides.allow.connections', ''],
+        ['projects.tides.allow.folders', ''],
       ])
       const idle = parseConfig('projects:\n  tides: { root: /t, allow: { env: [A_KEY] } }\n')
       expect(idle.ok ? idle.warnings.join() : '').toContain('projects.tides.allow does nothing')

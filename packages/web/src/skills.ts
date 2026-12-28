@@ -1,3 +1,4 @@
+import { threadKind } from '@tade/core/pure'
 import type { Reach } from './reach.ts'
 import { inTime } from './request.ts'
 import type { ServerOptions } from './serving.ts'
@@ -33,6 +34,8 @@ export interface WebSkills {
   agent(task: string): Promise<SkillsOut>
   /** The conversation with Tade, or with another orchestrator by its id (`talks.ts`). */
   talk(whose?: string): Promise<SkillsOut>
+  /** Whoever a line typed in a thread goes to: its agent, else its orchestrator. Absent, none. */
+  thread?(thread: string): Promise<SkillsOut>
 }
 
 /** How long the window may take to look. */
@@ -51,6 +54,20 @@ export async function skillsHere(
     return none('this machine lists no skills')
   const read = task === null ? opts.skills.talk(reach.talk) : opts.skills.agent(task)
   return inTime(read, SKILLS_MS, none('the machine took too long to look for them'))
+}
+
+/** A thread's, by its key: a thread no line goes to has nothing to list. */
+export async function threadSkillsHere(
+  thread: string | null,
+  opts: Pick<ServerOptions, 'skills'>,
+): Promise<SkillsOut> {
+  if (thread === null || threadKind(thread) === null) return none(null)
+  if (opts.skills?.thread === undefined) return none('this machine lists no skills in a thread')
+  return inTime(
+    opts.skills.thread(thread),
+    SKILLS_MS,
+    none('the machine took too long to look for them'),
+  )
 }
 
 /** For an agent of another machine on the rail: this one's skills are never listed for it. */

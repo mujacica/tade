@@ -604,6 +604,9 @@ describe('the real folder', () => {
     // channels, a channel's details behind ⋯ instead of tabs, and one head on a phone;
     // the columns' second back links and the agent card went, about 1.6 KiB net, all read
     // when Threads is first opened, so the first visit takes none of it: 145,494 bytes measured.
+    // The same bound held with a thread's reply box listing on a slash what whoever answers in it
+    // can be asked for (`threads-screen.js`, about 0.3 KiB): 145,171 bytes measured on 2026-12-28,
+    // the first visit 138,092 and the install 439,596.
     expect(after).toBeLessThan(143 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     // IBM Plex Mono went without its hinting tables (`cvt`, `fpgm`, `prep`) the same

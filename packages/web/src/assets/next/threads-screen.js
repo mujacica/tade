@@ -28,6 +28,7 @@ import {
   threadsPath,
   yoursOf,
 } from './threads.js'
+import { triggerOn } from './trigger.js'
 
 /** How often what is open is read again while it is on the screen. */
 const AGAIN_MS = 4_000
@@ -60,9 +61,10 @@ function emptyOf(glyph, act, does) {
   }
 }
 
-/** Enter sends, as a conversation's box does; Shift+Enter is a new line. */
-function enterSends(box, send) {
+/** Enter sends, as a conversation's box does; Shift+Enter is a new line. A list open over it goes first. */
+function enterSends(box, send, list = null) {
   box.addEventListener('keydown', (event) => {
+    if (list?.key(event)) return
     if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
       event.preventDefault()
       void send()
@@ -280,7 +282,22 @@ export function threadsScreen(ctx, shell) {
   const send = button('', { kind: 'main', icon: 'send', label: 'Send' })
   send.setAttribute('type', 'submit')
   const boxSaid = el('p', { class: 'quiet', attrs: { role: 'status' } })
-  into(box, into(el('div', { class: 'th-field' }), words, send), boxSaid)
+  const replyField = into(el('div', { class: 'th-field' }), words, send)
+  into(box, replyField, boxSaid)
+  // What whoever the reply goes to can be asked for by name, listed on a slash: the thread's
+  // agent's skills where it has one, its orchestrator's otherwise (`/api/thread/skills`).
+  const slash = triggerOn(words, {
+    opens: /^\s*\//,
+    sources: (made) => [
+      made.slashOf(ctx, () => `/api/thread/skills?thread=${encodeURIComponent(ctx.place().at)}`),
+    ],
+    over: replyField,
+    put: (said) => {
+      words.value = said
+    },
+    failed: (why) => textIn(boxSaid, why),
+  })
+  words.addEventListener('input', (event) => slash.typed(event))
   const talkNone = emptyOf('?')
   into(talk, into(el('header'), talkHead, talkActs), lines, talkNone.node, talkSaid, box)
 
@@ -360,6 +377,7 @@ export function threadsScreen(ctx, shell) {
     const said = words.value
     const thread = ctx.place().at
     if (said.trim() === '' || thread === '') return
+    slash.close()
     send.disabled = true
     textIn(boxSaid, 'Sending…')
     const key = unheard?.said === said ? unheard.key : keyOf()
@@ -375,7 +393,7 @@ export function threadsScreen(ctx, shell) {
     held.thread.at = 0
     if (view !== null) update(view)
   }
-  enterSends(words, reply)
+  enterSends(words, reply, slash)
 
   function drawRail(place, open) {
     const shown = railOf(held.places.body)
@@ -588,7 +606,11 @@ export function threadsScreen(ctx, shell) {
       void act(thread, 'seen')
     }
     // Kept at the newest line until the person scrolls up.
-    if (lines.dataset.of !== thread?.key) atEnd = true
+    if (lines.dataset.of !== thread?.key) {
+      atEnd = true
+      // Another thread may be another's to answer: its skills are read again on the next slash.
+      slash.close()
+    }
     lines.dataset.of = thread?.key ?? ''
     // Its first message, then how many replies, as Slack's thread opens; a day's rule among them.
     const days = []

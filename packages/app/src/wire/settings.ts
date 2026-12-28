@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import {
   accountFor,
+  allowedWith,
   type ChangedLine,
   type Config,
   clearedByHarness,
@@ -57,6 +58,7 @@ import type { SharesShown } from '../panels/context.ts'
 import type { HistoryShown } from '../panels/settings/detail.ts'
 import { LOOK_AGAIN } from '../panels/settings/domain.ts'
 import { onSection, pageOf } from '../panels/settings/page.ts'
+import { scopeHere } from '../panels/settings/scopes.ts'
 import {
   ASK_TADE,
   actsOf,
@@ -83,6 +85,7 @@ import {
   type Wiring,
   why,
 } from './context.ts'
+import { shownReports } from './folder-reports.ts'
 import { ModelAdviceLook } from './model-advice.ts'
 import {
   askedSetting,
@@ -203,7 +206,19 @@ export class Settings implements Subject {
         ? { bumpHistory: shownBumps(this.wire) }
         : {}),
       ...(panel.detail !== null ? { settingHistory: this.historyOf(panel.detail) } : {}),
+      ...this.reportsShown(panel, settings),
     }
+  }
+
+  /**
+   * What the project chosen on Settings › Projects had its agents reach for outside it, where it
+   * has links and nothing else covers the page (`folder-reports.ts`).
+   */
+  private reportsShown(panel: SettingsPanel, settings: readonly SettingGroup[]): Frame['panel'] {
+    if (panel.category !== pageOf('projects') || panel.search !== '' || panel.detail !== null)
+      return {}
+    const shown = shownReports(this.wire, scopeHere(panel.scope, panel.category, settings))
+    return shown === null ? {} : { folderReports: shown }
   }
 
   /**
@@ -371,6 +386,17 @@ export class Settings implements Subject {
     if (choice.startsWith('updates:')) await this.deps.updateAction(choice)
     if (choice === LOOK_AGAIN) this.domain.again()
     if (choice.startsWith('away-')) await this.deps.away().carry(choice)
+    // Allow and Block under what a project's agents reached for: its rows, through the one write.
+    const reached = /^reached-(allow|block):([a-z0-9][a-z0-9-]*):(.*)$/s.exec(choice)
+    if (reached) {
+      const [, how, project = '', path = ''] = reached
+      if (how === 'block') await this.save(panel, `projects.${project}.other_folders`, 'block')
+      else {
+        const had = this.wire.opts.config.projects[project]?.allow?.folders ?? []
+        await this.save(panel, `projects.${project}.allow.folders`, allowedWith(had, path))
+      }
+      return
+    }
     if (choice.startsWith('share-revoke:')) {
       const why = await this.deps.shares?.().revoke(choice.slice('share-revoke:'.length))
       if (typeof why === 'string') notify(this.wire, why)

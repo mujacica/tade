@@ -25,6 +25,7 @@ import { wasHushed } from '../schedules-view.ts'
 import { startSizes } from '../start-size-route.ts'
 import { readBumps } from './bump-history.ts'
 import { tilde, type Wiring } from './context.ts'
+import { readReached, reportsOf } from './folder-reports.ts'
 import { scheduleModel, sizesForSchedule } from './schedule-size.ts'
 import type { Settings } from './settings.ts'
 import { type AgentFolder, agentBranches } from './web-agent-branch.ts'
@@ -186,10 +187,13 @@ export function plainWired(
               return 'unavailable' as const
             })
           : undefined
+      // What a linked project's agents reached for, under its rows: read only for Projects.
+      const reached = at?.kind === 'group' && at.id === 'projects' ? await readReached(wire) : null
       return settingsPage(of.settings.reachable(), wanted, bumps, {
         changed: of.settings.changed(),
         declared: wire.opts.extensions?.reaches() ?? {},
         ...(history === undefined ? {} : { history }),
+        ...(reached === null ? {} : { reached: (project) => reportsOf(reached, wire, project) }),
       })
     },
     usage: (wanted) =>
