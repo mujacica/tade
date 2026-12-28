@@ -19,12 +19,12 @@
    ▾│  Project groups            ▕│▌                         never: nothing of search reaches its remote; branch: ▕│    
     │    none yet                ▕│▌                         agents push the branch they are on; branch-and-revi… ▕│    
     │                            ▕│▌                                                                              ▕│    
-   ▸│  This machine            ● ▕│ Worktree setup            what the project says                               ▕│    
-    │    laptop · awake          ▕│                                                                               ▕│    
-━   │                            ▕│ Agents at once             ‹   as many as are started   ›                     ▕│   ━
-    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    
-    │  Tade itself               ▕│ Close agents when done     ◉ as all projects do (off)     ○ on     ○ off      ▕│   ▕
-    │    telemetry · extensions… ▕│                                                                               ▕│   ▕
+   ▸│ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ Worktree setup            what the project says                               ▕│    
+    │  Tade itself               ▕│                                                                               ▕│    
+━   │    telemetry · extensions… ▕│ Shared build folder       where each tool builds                              ▕│   ━
+    │                            ▕│                                                                               ▕│    
+    │                            ▕│ Agents at once             ‹   as many as are started   ›                     ▕│   ▕
+    │                            ▕│                                                                               ▕│   ▕
     │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕

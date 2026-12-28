@@ -12,6 +12,7 @@ import { str } from '@earendil-works/pi-schema'
 import { lastingNode } from '@tade/core'
 import { type CommitsMade, trailerSaid } from './commits-made.ts'
 import { fenceIn, fencePrelude } from '@tade/core/search-fence'
+import { buildsIn, buildsPrelude } from '@tade/core/shared-builds'
 import { WORKER_ENV } from '@tade/harnesses-core'
 import type { KeptExit, KeptSpec } from './keeper.ts'
 
@@ -29,7 +30,8 @@ import type { KeptExit, KeptSpec } from './keeper.ts'
 // process group, exactly as Pi Durable's would. Only a host letting go (`letGo`) leaves it running.
 //
 // The search fence goes in front of every command its agent writes (`fencedLine`): the folders Tade
-// declared in its environment (`WORKER_ENV.fence`), which no recursive read may start at or above.
+// declared in its environment (`WORKER_ENV.fence`), which no recursive read may start at or above;
+// and its project's shared build folder, where Tade declared one (`WORKER_ENV.builds`).
 
 /** The keeper program, which background jobs are held by too (`@tade/workbench`'s `jobs.ts`). */
 export const KEEPER_PATH = fileURLToPath(new URL('./keeper.ts', import.meta.url))
@@ -232,12 +234,14 @@ export function describedArguments(base: { parameters: unknown }) {
 
 /**
  * The line a command runs as: behind the search fence its environment declares
- * (`search-fence.ts`), only where the shell is bash, whose functions hold it.
- * The command itself is unchanged, and so is anything with no fence declared.
+ * (`search-fence.ts`), and handed its project's shared build folder where one
+ * is declared (`shared-builds.ts`), only where the shell is bash, whose
+ * functions hold both. The command itself is unchanged, and so is anything
+ * with neither declared.
  */
 export function fencedLine(command: string, env: Record<string, string>, program: string): string {
   if (!program.endsWith('bash')) return command
-  return `${fencePrelude(fenceIn(env[WORKER_ENV.fence]))}${command}`
+  return `${fencePrelude(fenceIn(env[WORKER_ENV.fence]))}${buildsPrelude(buildsIn(env[WORKER_ENV.builds]))}${command}`
 }
 
 /** `bash`, held by a keeper: Pi Durable's own name, description and arguments, `replay: 'safe'`, and a `description` to be drawn by. */

@@ -124,7 +124,14 @@ in step.
   only on a branch with nothing ahead of the base or squashed in and nothing uncommitted
   (`doneWorktreeKept`), removed unforced, its branch and file kept and marked `swept` — status
   lists it `merged`, `worktreesAgain` skips it, `launchAgent` puts it back (`worktreeBack`). Why
-  one was kept goes in the line as `kept`, said again only when it changes. Below `disk.warn_below_gb` or
+  one was kept goes in the line as `kept`, said again only when it changes. And a project's
+  **shared build folders** (`projects.<name>.builds.shared`, core's `shared-builds.ts`): each
+  declared tool's folder under it, only once a build Tade handed it wrote `USED_STAMP` there, nobody
+  holds its lock and nothing in it changed for a day (`buildFolderKept`). A build tool is a row of
+  `BUILD_TOOLS` — its option, its variable, its subfolder, whether Tade locks it (not where the tool
+  locks its own, as Cargo does) — handed through `WORKER_ENV.builds` to the harness's `bash`
+  (`buildsPrelude`), and a locked one waits in `build-lock.ts`, claimed as the checks claim a checkout.
+  Below `disk.warn_below_gb` or
   `_percent` free the window tells the orchestrator once (`disk_low`, `diskLowSays`): the biggest
   folders, Tade's against a person's, and what a dry run could take. The suite points
   `CLAUDE_CODE_TMPDIR` at its own root (`test/own-tmp.ts`), so a test's sweep never sees yours.

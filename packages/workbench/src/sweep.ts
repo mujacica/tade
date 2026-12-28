@@ -3,8 +3,11 @@ import { lstat, readdir, readFile, rm, utimes } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { createGzip } from 'node:zlib'
+import { holderAt } from '@tade/checks-core'
 import {
   archivesToPrune,
+  buildFolderKept,
+  buildLockPath,
   CONVERSATIONS_KEPT_BY_DEFAULT,
   CONVERSATIONS_SETTLE_DAYS,
   type Config,
@@ -26,11 +29,13 @@ import {
   type SweptKind,
   type SweptTally,
   savedDir,
+  sharedBuildFolders,
   type TadeEvent,
   type TaskId,
   taskDocumentsDir,
   transcriptsToSettle,
 } from '@tade/core'
+import { USED_STAMP } from '@tade/core/shared-builds'
 import { ifMissing, type ScratchSession, type WorkerAdapter } from '@tade/harnesses-core'
 import { git, probeGit, resolveBase } from '@tade/status'
 import type { LaneRecord } from './registry.ts'
@@ -81,6 +86,10 @@ import { markSwept, readTaskFile } from './tasks.ts'
 //   branch and the task file stay, the file marked (`TaskFile.swept`), and
 //   starting its agent again puts the worktree back (`worktreeBack`). One
 //   kept is said, with why (`kept`), whenever what is kept changes.
+// - **Shared build folders** (`projects.<name>.builds.shared`) of an open
+//   project, each declared tool's folder under it: only one a build Tade
+//   handed it stamped, nobody holds the lock on, and nothing in it changed for
+//   a day (`buildFolderKept`). The next build makes it again.
 //
 // Every pass that took something, met something it could not look at, or
 // kept a finished task's worktree for a different reason than the last pass
@@ -172,6 +181,7 @@ export async function sweepDisk(
     ['batch', () => pass.batches()],
     ['saved', () => pass.savedPatches()],
     ['worktrees', () => pass.worktrees(events)],
+    ['builds', () => pass.builds()],
   ] as const) {
     if (ask.signal.aborted) {
       pass.trouble.push('Tade closed before the sweep was done')
@@ -193,6 +203,7 @@ class Pass {
     batch: none(),
     saved: none(),
     worktrees: none(),
+    builds: none(),
   }
   private readonly patches: string[] = []
   private readonly kept: { task: string; because: string }[] = []
@@ -621,6 +632,40 @@ class Pass {
       await markSwept(this.deps.home, task, { branch, worktree: path, at: new Date(this.now) })
     }
     this.took('worktrees', path, bytes)
+  }
+
+  // --- shared build folders
+
+  async builds(): Promise<void> {
+    const config = this.deps.config()
+    for (const project of Object.values(config.projects)) {
+      const shared = project.builds?.shared
+      if (!shared) continue
+      for (const { folder } of sharedBuildFolders(expandHome(shared))) {
+        if (this.ask.signal.aborted) return
+        const there = await lstat(folder).catch(ifMissing(null))
+        // Never through a link: a folder somebody pointed elsewhere is not Tade's to follow.
+        if (!there?.isDirectory()) continue
+        const stamp = await lstat(join(folder, USED_STAMP)).catch(ifMissing(null))
+        const held = await holderAt(buildLockPath(this.deps.home, folder))
+        const inside = (await readdir(folder).catch(ifMissing([]))).map((name) =>
+          join(folder, name),
+        )
+        const touched = (await newestOf([folder, ...inside])) ?? there.mtimeMs
+        const because = buildFolderKept(
+          {
+            stamped: stamp?.isFile() === true,
+            held: held ? held.what || `process ${held.pid}` : null,
+            touched,
+          },
+          this.now,
+        )
+        if (because !== null) continue
+        const bytes = await sizeOf(folder, this.ask.signal)
+        if (this.ask.apply) await remove(folder, this.ask.signal)
+        this.took('builds', folder, bytes)
+      }
+    }
   }
 
   /** Away through git where it is one of the checkout's, so git forgets it too; the branch stays. */

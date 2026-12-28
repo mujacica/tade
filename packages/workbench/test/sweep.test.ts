@@ -11,7 +11,9 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
+import { claim } from '@tade/checks-core'
 import {
+  buildLockPath,
   ConfigSchema,
   type EventFilter,
   type EventInput,
@@ -20,6 +22,7 @@ import {
   type TadeEvent,
   taskDir,
   taskDocumentsDir,
+  USED_STAMP,
 } from '@tade/core'
 import type { ScratchSession, WorkerAdapter } from '@tade/harnesses-core'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -99,7 +102,11 @@ function leaving(base: string, records: string, open: ReadonlySet<string>): Work
 }
 
 function world(
-  opts: { transcripts?: 'archive' | 'delete' | 'keep'; lanes?: Partial<LaneRecord>[] } = {},
+  opts: {
+    transcripts?: 'archive' | 'delete' | 'keep'
+    lanes?: Partial<LaneRecord>[]
+    builds?: string
+  } = {},
 ) {
   const repo = mkrepo()
   const home = repo.home
@@ -108,7 +115,9 @@ function world(
   const open = new Set<string>()
   const events: TadeEvent[] = []
   const settings = ConfigSchema.parse({
-    projects: { shop: { root: repo.root } },
+    projects: {
+      shop: { root: repo.root, ...(opts.builds ? { builds: { shared: opts.builds } } : {}) },
+    },
     conversations: {
       keep:
         opts.transcripts === undefined || opts.transcripts === 'archive'
@@ -494,6 +503,45 @@ describe('the worktrees of finished tasks', () => {
     expect(existsSync(folder)).toBe(true)
     expect(existsSync(closed)).toBe(true)
     expect(done.kept).toEqual([])
+  })
+})
+
+describe('a project’s shared build folders', () => {
+  it('takes one a build Tade handed it stamped and nobody built in for a day; never one unstamped or held', async () => {
+    const shared = tmp('tade-sweep-builds-')
+    const w = world({ builds: shared })
+    const derived = join(shared, 'DerivedData')
+    const cargo = join(shared, 'cargo')
+    mkdirSync(join(derived, 'Build'), { recursive: true })
+    writeFileSync(join(derived, USED_STAMP), 'shop/fix\n')
+    writeFileSync(join(derived, 'Build', 'app.o'), 'x'.repeat(20_000))
+    // Somebody's own folder where the shared path points: never stamped, never Tade's.
+    mkdirSync(cargo)
+    writeFileSync(join(cargo, 'mine'), 'x')
+    aged(derived, 2)
+    aged(cargo, 30)
+    // Held: somebody is building in it, however old it looks.
+    const held = await claim(buildLockPath(w.home, derived), { what: 'shop/other' })
+    if ('held' in held) throw new Error('the lock should have been free')
+    expect((await w.sweep()).tallies.builds.count).toBe(0)
+    await held.release()
+
+    const done = await w.sweep()
+    expect(done.tallies.builds.paths).toEqual([derived])
+    expect(done.tallies.builds.bytes).toBeGreaterThan(20_000)
+    expect(existsSync(derived)).toBe(false)
+    expect(existsSync(join(cargo, 'mine'))).toBe(true)
+    expect(w.swept().at(-1)?.detail.builds).toMatchObject({ count: 1, paths: [derived] })
+  })
+
+  it('keeps one built in within the day', async () => {
+    const shared = tmp('tade-sweep-builds-')
+    const w = world({ builds: shared })
+    const derived = join(shared, 'DerivedData')
+    mkdirSync(derived, { recursive: true })
+    writeFileSync(join(derived, USED_STAMP), 'shop/fix\n')
+    expect((await w.sweep()).tallies.builds.count).toBe(0)
+    expect(existsSync(derived)).toBe(true)
   })
 })
 

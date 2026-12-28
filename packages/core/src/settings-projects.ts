@@ -217,7 +217,7 @@ const MACHINE_ANSWERS =
  */
 function projectAnswers(config: Config, name: string, boxed: boolean): Setting[] {
   const place = projectPlace(config, name, boxed)
-  const rows = answerRows(config, place, boxed)
+  const rows = [...answerRows(config, place, boxed), sharedBuildsRow(config, name)]
   const group = groupOf(config, name)
   if (Object.keys(config.groups).length === 0) return rows
   const shared = new Map(
@@ -546,6 +546,26 @@ function testCommandRow(place: Place): Setting {
     live: true,
     keywords: ['test', 'check', 'command'],
     scope: place.name,
+  }
+}
+
+/**
+ * One folder a project's builds share. A project's alone — a group has none — and read when an
+ * agent starts (`@tade/workbench`'s `builds.ts`), so an agent already working keeps the folder it
+ * was handed.
+ */
+function sharedBuildsRow(config: Config, name: string): Setting {
+  return {
+    path: `projects.${name}.builds.shared`,
+    saidAs: ['shared build folder', 'build folder', 'derived data', 'deriveddata'],
+    title: 'Shared build folder',
+    means: `one folder ${name}'s agents build in: xcodebuild is given -derivedDataPath under it and waits its turn, CARGO_TARGET_DIR points under it, and a folder nobody built in for a day is cleaned up; empty leaves each build where its tool puts it`,
+    value: config.projects[name]?.builds?.shared ?? '',
+    fallback: 'where each tool builds',
+    type: { kind: 'text', placeholder: `~/builds/${name}` },
+    live: true,
+    keywords: [name, 'build', 'builds', 'xcode', 'derived data', 'cargo', 'target', 'disk'],
+    scope: name,
   }
 }
 

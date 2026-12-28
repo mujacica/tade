@@ -418,6 +418,24 @@ export const ProjectConfigSchema = z.strictObject({
    * On macOS alone.
    */
   other_folders: z.enum(OTHER_FOLDERS).optional(),
+  /**
+   * One folder this project's builds share (`shared-builds.ts`): each
+   * declared tool builds in its own folder under it (`BUILD_TOOLS` —
+   * `xcodebuild -derivedDataPath`, `CARGO_TARGET_DIR`), Xcode's behind a
+   * lock Tade holds, and one nobody built in for a day is swept. Absolute or
+   * under `~`, kept as written and expanded where it is read.
+   */
+  builds: z
+    .strictObject({
+      shared: z
+        .string()
+        .min(1)
+        .refine((path) => path.startsWith('/') || path === '~' || path.startsWith('~/'), {
+          message: 'a shared build folder is a full path, or one under ~',
+        })
+        .optional(),
+    })
+    .optional(),
 })
 
 /**

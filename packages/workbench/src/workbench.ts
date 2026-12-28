@@ -242,6 +242,7 @@ import {
   SKILLS_IN_BOX,
 } from './boxed.ts'
 import { guardBudget } from './budget.ts'
+import { buildsEnv } from './builds.ts'
 import { checksQueueWait, externalProblem, stoppedInstruction } from './bump-detectors.ts'
 import { carryPiece, mcpForBox } from './carried.ts'
 import { reopenChat } from './chats.ts'
@@ -3670,6 +3671,8 @@ export class Workbench {
     const port = await worktreePortEnv(this.home, req.task)
     // What its `bash` may not search the whole of: Tade's declaration, never the harness's guess.
     const fence = await fenceEnv(this.config, req.task, req.cwd)
+    // Where its project's builds go, and the lock they wait for (`builds.ts`): declared, never sniffed.
+    const builds = buildsEnv(this.config, this.home, req.task)
     const spec = {
       run: lane as RunId,
       task: req.task,
@@ -3686,7 +3689,7 @@ export class Workbench {
         ? { fallback }
         : {}),
       ...(thinking ? { thinking } : {}),
-      env: { ...port, ...fence },
+      env: { ...port, ...fence, ...builds },
       // Nothing in its commits may say whose they are, so its host writes it down.
       ...(this.plainFor(req.task) && !isChatTask(req.task)
         ? { recordCommits: { home: this.home } }
@@ -4378,6 +4381,10 @@ export class Workbench {
       instructions: this.config.agents.instructions,
       push,
       ...(testCommand ? { testCommand } : {}),
+      // Not in a box, whose builds are its own.
+      ...(configured?.builds?.shared && !inBox
+        ? { sharedBuilds: expandHome(configured.builds.shared) }
+        : {}),
       // In a box too: checks_run runs them there, through its node (`inBox`).
       ...(checks ? { checks } : {}),
       ...(inBox ? (inBox.setup ? { setup: inBox.setup } : {}) : await setupTold(this.home, task)),

@@ -11,6 +11,7 @@ import type { YouProfile } from './personality-you.ts'
 import type { ThreadNamed } from './places.ts'
 import { type PushMode, workspaceFor } from './project.ts'
 import { NEVER_GO_QUIET } from './quiet.ts'
+import { buildsTold } from './shared-builds.ts'
 
 // What the orchestrator is told about your world before it says anything.
 //
@@ -612,6 +613,8 @@ export interface AgentPromptInput {
   context: string | null
   /** How this project checks its work, when the config says. */
   testCommand?: string
+  /** The one folder this project's builds share (`projects.<name>.builds.shared`), expanded. */
+  sharedBuilds?: string
   /**
    * The setup its new worktree ran in its lane before it started, and where what it printed is.
    * `told` is how it ended, said in place of the general line where that ending was known before
@@ -741,6 +744,7 @@ export function composeAgentPrompt(given: AgentPromptInput): string {
       input.checks?.hold ?? false,
       input.checks?.batch,
     ) ?? (input.testCommand ? `This project checks its work with \`${input.testCommand}\`.` : null),
+    input.sharedBuilds ? buildsTold(input.sharedBuilds) : null,
     input.reads ? READS_TELLS[input.reads] : null,
     input.context
       ? `Whoever started this task left what you need to know in ${input.context}, with links to where the work came from. Read it before anything else.`

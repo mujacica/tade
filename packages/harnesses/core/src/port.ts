@@ -594,6 +594,13 @@ export const WORKER_ENV = {
    * which knows the projects; a harness whose shell holds it reads it here.
    */
   fence: 'TADE_SEARCH_FENCE',
+  /**
+   * Its project's shared build folder, for its `bash` (`@tade/core`'s
+   * `shared-builds.ts`, `buildsPrelude`): which tools are handed it, with
+   * what option, and the lock a build waits for. Declared by Tade, which
+   * knows the project; a harness whose shell holds it reads it here.
+   */
+  builds: 'TADE_SHARED_BUILDS',
 } as const
 
 /** The program that ends a headless harness when Tade is gone. */

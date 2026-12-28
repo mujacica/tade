@@ -322,7 +322,9 @@ const NEVER: readonly (readonly [string | RegExp, string])[] = [
  * lane whose task is finished, which `tade_run_stop` can do already; `sync`
  * only ever fast-forwards a checkout nobody's uncommitted work is in the way
  * of (`sync.ts`); `worker` names a route among the routes there are;
- * `no_attribution` only changes what Tade writes of itself.
+ * `no_attribution` only changes what Tade writes of itself;
+ * `builds.shared` says where builds go, and the sweep only ever takes a folder
+ * under it that a build Tade handed it stamped (`buildFolderKept`).
  *
  * **`title` is `asked` and deliberately not `open`**: a display name moves
  * nothing, but what a tab says is how somebody knows *which project they are
@@ -360,6 +362,7 @@ const ALLOWED_UNDER: readonly RegExp[] = [
   // change what no words reach.
   /^groups\.[a-z0-9-]+(?:\.projects\.[a-z0-9-]+)?$/,
   /^projects\.[a-z0-9-]+\.(?:group|same_as_group)$/,
+  /^projects\.[a-z0-9-]+\.builds\.shared$/,
 ]
 
 /** Whether `path` is `prefix` or lives under it. */
