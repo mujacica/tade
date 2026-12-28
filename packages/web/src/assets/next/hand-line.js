@@ -38,11 +38,12 @@ export function handButtonOf(ctx, label, opts = {}) {
   const line = handLineOf(ctx)
   let place = null
   let words = () => ''
+  let project = null
   const press = button(label, {
     kind: opts.kind ?? '',
     does: () => {
       if (place === null) return
-      const got = handTo(words())
+      const got = handTo(words(), project)
       handedFrom(place, got.key)
       if (got.key === null) textIn(nope, got.said)
       ctx.paint()
@@ -52,9 +53,10 @@ export function handButtonOf(ctx, label, opts = {}) {
   into(node, press, line.node, nope)
   return {
     node,
-    /** What it is about now: its place, and its message. Null hides it. */
-    update(at, message = () => '') {
+    /** What it is about now: its place, its message, and its project. Null hides it. */
+    update(at, message = () => '', about = null) {
       place = at
+      project = about
       words = message
       node.hidden = at === null
       line.update(at)

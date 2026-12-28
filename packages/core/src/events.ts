@@ -161,12 +161,53 @@ export const EventType = z.enum([
    */
   'review_settled',
   /**
+   * A gate on finished work began a look at a task (`gate.ts`): `gate`, `run`,
+   * `why`, `until` — when a look that never ends stops holding. Written on the
+   * task it judges, which counts as not finished while it checks.
+   */
+  'gate_checking',
+  /**
+   * What a gate's look came to: `gate`, `run`, `state` (the check row's),
+   * `summary`, `points` (a short line each), `shots` (outside the task's
+   * folder). Only `failed` holds the task from counting as finished.
+   */
+  'gate_judged',
+  /**
+   * A person settled a gate's red verdict: `gate`, `run`, `how` (`overruled` or
+   * `sent back`), `by`. The task counts as finished again, or is worked again.
+   */
+  'gate_settled',
+  /**
    * A finished agent's lane was closed by `close_when_done`: `done_by`, who
    * finished it; `setting`, the key that said to, or `boxed` for a server's
    * box, which goes with its task whatever the key says; `lost`, that its process had
    * already gone with the window. What is closed is the lane and nothing else.
    */
   'agent_closed',
+  /**
+   * Work the orchestrator started in the background so its turn could end
+   * (`jobs.ts`): `job` (its id), `kind` (`command` or `helper`), `what` (its
+   * own few words), `command` or `agent`, `cwd`, `limit_s`. Never `task`:
+   * a job is no task's and has no branch.
+   */
+  'job_started',
+  /**
+   * It ended by itself: `job`, `code`, `signal`, `took_ms`, and `bytes`
+   * of what it printed. What it printed is in its folder, never here.
+   */
+  'job_finished',
+  /**
+   * It was ended: `job`, `by` (who asked), and `why` in words — asked, past
+   * its time limit, its memory, writing too fast, reading outside the projects,
+   * or Tade closing.
+   */
+  'job_stopped',
+  /**
+   * A job a window before this one left running whose end nobody saw: its
+   * keeper died with the machine, or Tade closed before it could say. `job`
+   * and `why`; said once, so the count never carries a job that is gone.
+   */
+  'job_lost',
   /**
    * An agent handed over the document its task produces before finishing:
    * `produces` (the path), `bytes`, `missing`, `asked` — the one thing it needs
@@ -558,6 +599,14 @@ export const EventType = z.enum([
    */
   'harness_fault',
   /**
+   * An agent of a linked project reached for a folder that is not its
+   * project's (`folders.ts`): `place` (what kind) and `name` (whose), the
+   * `program`, the first `path`, and `blocked`, which is false where it was
+   * only reported and so read. Once per place and program while an agent is
+   * held. `theirs`: for the person, never sent anywhere nor read to an agent.
+   */
+  'folder_reached',
+  /**
    * A new worktree's setup was stopped at its deadline and the agent started on
    * whatever it had installed by then (`SetupEnded`, `core/src/prepare.ts`):
    * the command, the deadline, how long it ran and where its log is. Written
@@ -748,6 +797,12 @@ export const EventType = z.enum([
   /** A finished task was looked back over, so it is never looked at twice. */
   'reflected',
   /**
+   * A TUI panel or an away-view page was opened: `panel` (its stable name),
+   * `surface` (`tui` or `away`), and, for Settings, `category`. This is a
+   * trace sample for the usage fold, never task state or an interruption.
+   */
+  'panel_opened',
+  /**
    * What the orchestrator was told when it started — its tools, instructions
    * and notes, as fingerprints — and whether its conversation holds that or
    * what it was first told (`holds`). Written down because a harness that pins
@@ -793,6 +848,15 @@ export const EventType = z.enum([
    * it take" stays answerable after the work is merged and cleaned up.
    */
   'check_ran',
+  /**
+   * Tade made an agent's commit in a shared checkout whose commit hook is red
+   * there, because the hook passed on exactly that commit's tree in a tree of
+   * Tade's own (`own-diff.ts`): `project`, `sha`, `paths`, `sentence` (the
+   * `Tade-Checked:` trailer it carries), `run` (the clean run), `breaking`
+   * (each uncommitted path the checkout is red over, with whose: `tasks`) and
+   * `told` (the agents told). Never `--no-verify`: the red run stays recorded red.
+   */
+  'commit_let_through',
   /**
    * A commit was seen for the first time, and what it changed. Written once
    * per commit, by sha, so a look that reads the same history twice counts it
@@ -1136,6 +1200,65 @@ export const EventType = z.enum([
    * instruction.
    */
   'thread_message',
+  // threads and places: what the person told about where threads live (`places.ts`)
+  /**
+   * A channel made: a long-lasting place that belongs to no project
+   * (`place`: `channel:<id>`, the id minted once so a rename never breaks a
+   * link), its `name` and `by` — the person, or the orchestrator on their
+   * words (`said`). A section is a project's and is never made by hand.
+   */
+  'place_made',
+  /** A channel renamed (`place`, `name`): its id stays. */
+  'place_renamed',
+  /** A channel, or a project's section, archived (`place`): out of the list, never deleted. */
+  'place_archived',
+  /** An archived place brought back (`place`). */
+  'place_restored',
+  /** A place or a thread pinned to the top of the Threads area (`place` or `thread`). */
+  'place_pinned',
+  'place_unpinned',
+  /** A place muted (`place`): it raises no count, notice or push; its questions still reach the Inbox. */
+  'place_muted',
+  'place_unmuted',
+  /**
+   * A channel shows every thread of a kind (`rule`: `kind` — task, finding,
+   * review, effort — `projects`, and a glob `match`), now and backwards: a fold.
+   */
+  'place_follows',
+  'place_unfollows',
+  /** A channel bound to one on a platform, on a Server (`place`, `integration`, `external`). */
+  'place_bound',
+  'place_unbound',
+  /**
+   * A topic thread begun by the person or the orchestrator: `thread`
+   * (`topic:<id>`, minted once), `home` (a place), `title`, and `said`, the
+   * words it began with, verbatim.
+   */
+  'thread_started',
+  /** A thread named (`thread`, `title`): its key stays. */
+  'thread_renamed',
+  /** A topic moved to another home (`thread`, `from`, `into`). A task's thread is linked instead. */
+  'thread_moved',
+  /** A thread shown in another place (`into`) or linked to a subject (`subject`: `pr:…`, `sentry:…`). */
+  'thread_linked',
+  'thread_unlinked',
+  /** A thread followed: its unread count is loud. */
+  'thread_followed',
+  'thread_unfollowed',
+  /** A thread muted: it raises no count; a question in it still reaches the Inbox. */
+  'thread_muted',
+  'thread_unmuted',
+  /** A thread archived (`thread`): out of the list, still found by search. */
+  'thread_archived',
+  'thread_restored',
+  /**
+   * Somebody looked at a thread (`thread`, `upTo` in ms, `surface`, `by`):
+   * what unread is folded from, as `inbox_seen` is for the Inbox. Never
+   * compacted: dropped, old lines would be unread again.
+   */
+  'thread_seen',
+  /** A summary beside a thread (`thread`, `upTo`, `n`, `text`), never in place of a word. */
+  'thread_summary',
   /**
    * Tade Server: a user's orchestrator began a turn (`busy: true`) or its
    * turn ended (`busy: false`, with `why` where it was stopped or its Tade
@@ -1144,6 +1267,15 @@ export const EventType = z.enum([
    * thinking and can stop the turn the line began. **No words.**
    */
   'orchestrator_turn',
+  /**
+   * A user's orchestrator reached for a tool and it settled, in
+   * `conversation`: `tool`, `named` (what whoever lent it calls it), `brief`
+   * (the arguments that say which call, credentials out, paths shortened, cut
+   * to a row) and `outcome`. Carried on that conversation's stream
+   * (`@tade/protocol`'s `TOOL_TYPE`) so a device folds it to one row. **Never
+   * what it answered.**
+   */
+  'orchestrator_tool',
   /**
    * Tade Server: a conversation on a platform (`integration`, `place`,
    * `thread`: a Slack thread) is a task's from now on, because the task was
@@ -1294,8 +1426,19 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   task_done: 'notable',
   // Routine: what it means is the `task_done` the rule writes after it.
   review_settled: 'routine',
+  // Notable: the task reads as being checked, and nothing waiting on it starts.
+  gate_checking: 'notable',
+  // Notable: what it found is said in the task's thread; the Inbox item is its own line.
+  gate_judged: 'notable',
+  gate_settled: 'notable',
   // Notable: an agent ending, by rule, with nobody having pressed anything.
   agent_closed: 'notable',
+  // Notable, all four: the orchestrator is told each end, and what ran on
+  // this machine unasked by a person is worth finding again.
+  job_started: 'notable',
+  job_finished: 'notable',
+  job_stopped: 'notable',
+  job_lost: 'notable',
   // Blocking: an agent has stopped until the person decides. One that hands a
   // draft over and carries on is written `notable` at the call.
   document_ready: 'blocking',
@@ -1411,6 +1554,8 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   // Notable: Tade's own trouble, which the orchestrator is told about at once
   // as a proposal (`faults.ts`); never blocking, the agent carries on.
   harness_fault: 'notable',
+  // Routine: read back with `tade links given`, where the person decides what to block or allow.
+  folder_reached: 'routine',
   // Notable: a half-installed tree fails every check for a reason that is not
   // the change, and whoever reads the failure should be able to find why.
   setup_cut_short: 'notable',
@@ -1457,6 +1602,8 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   context_said: 'routine',
   // Nobody needs to be told that Tade thought about something.
   reflected: 'trace',
+  // A high-frequency UI sample, read by `tade usage`; never news or a sound.
+  panel_opened: 'trace',
   orchestrator_told: 'routine',
   orchestrator_compacted: 'routine',
   orchestrator_heard: 'routine',
@@ -1469,6 +1616,8 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   // dropped when a subscriber falls behind. A statistic with holes in it that
   // nothing announces is worse than no statistic.
   check_ran: 'routine',
+  // Notable: a commit went past a red hook, and that has to be findable later.
+  commit_let_through: 'notable',
   commit_seen: 'routine',
   // Routine, for the same reason `commit_seen` is: a fact written down once so
   // it can be read back, not something to interrupt anybody with. The change
@@ -1556,6 +1705,35 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   thread_message: 'routine',
   // Routine: a device draws it as a spinner, and two a turn are no news.
   orchestrator_turn: 'routine',
+  // Routine: one folded row on a device, a few a turn.
+  orchestrator_tool: 'routine',
+  // Routine, every one: told by the person about where threads live, read back by the fold.
+  place_made: 'routine',
+  place_renamed: 'routine',
+  place_archived: 'routine',
+  place_restored: 'routine',
+  place_pinned: 'routine',
+  place_unpinned: 'routine',
+  place_muted: 'routine',
+  place_unmuted: 'routine',
+  place_follows: 'routine',
+  place_unfollows: 'routine',
+  place_bound: 'routine',
+  place_unbound: 'routine',
+  thread_started: 'routine',
+  thread_renamed: 'routine',
+  thread_moved: 'routine',
+  thread_linked: 'routine',
+  thread_unlinked: 'routine',
+  thread_followed: 'routine',
+  thread_unfollowed: 'routine',
+  thread_muted: 'routine',
+  thread_unmuted: 'routine',
+  thread_archived: 'routine',
+  thread_restored: 'routine',
+  thread_seen: 'routine',
+  thread_summary: 'routine',
+
   // Notable: a thread became a task's, which is what "where did this come from" asks.
   conversation_attached: 'notable',
   // Routine: a receipt, read back to find a message again.

@@ -101,6 +101,7 @@ export function documentIn(home: string, one: Document, known: readonly string[]
     bytes: one.bytes,
     asked: clean(one.asked),
     summary: clean(one.summary),
+    ...(one.documentTitle === undefined ? {} : { title: clean(one.documentTitle) }),
     finished: one.finished,
     followed: one.followed,
     decided:
@@ -157,14 +158,14 @@ export function documentsFor(held: DocumentsHeld): WebDocuments {
       }
     },
 
-    async piece({ task, name, from, file }) {
+    async piece({ task, name, from, file, most }) {
       const one = found(task, name)
       if (typeof one === 'string') return noDocument(one)
       const row = rowOf(one)
       if (one.state !== 'written') return noDocument(one.state, row)
       try {
         if (!(await isOwn(held.home, one))) return noDocument('gone', row)
-        const got = await pieceOf(one.path, from, file)
+        const got = await pieceOf(one.path, from, file, most)
         if (typeof got === 'string') return noDocument(got, row)
         const { text } = cleanPiece(got, held.known())
         return { ...got.at, row, words: shortenPaths(text, held.places(task)), why: null }
@@ -230,6 +231,7 @@ async function pieceOf(
   path: string,
   from: number,
   file: string,
+  most = DOCUMENT_PIECE,
 ): Promise<Read | 'moved' | 'not text' | 'long line'> {
   const handle = await opened(path)
   try {
@@ -238,14 +240,14 @@ async function pieceOf(
     if (file !== '' && file !== which) return 'moved'
     const start = Math.min(from, size)
     const first = Math.max(0, start - DOCUMENT_ASIDE)
-    const length = Math.min(size, start + DOCUMENT_PIECE + DOCUMENT_ASIDE) - first
+    const length = Math.min(size, start + most + DOCUMENT_ASIDE) - first
     const buffer = Buffer.alloc(length)
     const { bytesRead } = await handle.read(buffer, 0, length, first)
     const bytes = buffer.subarray(0, bytesRead)
     if (bytes.includes(0)) return 'not text'
     const mine = bytes.subarray(start - first)
-    const last = start + mine.length >= size && mine.length <= DOCUMENT_PIECE
-    const room = mine.subarray(0, last ? mine.length : lineEnd(mine, DOCUMENT_PIECE))
+    const last = start + mine.length >= size && mine.length <= most
+    const room = mine.subarray(0, last ? mine.length : lineEnd(mine, most))
     // A line longer than a piece: nothing of it can be shown without cutting a key in two.
     if (room.length === 0 && mine.length > 0) return 'long line'
     const text = room.toString('utf8')

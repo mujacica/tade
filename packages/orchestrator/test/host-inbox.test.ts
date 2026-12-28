@@ -97,6 +97,33 @@ describe('the questions the orchestrator reaches', () => {
     expect(lines).toHaveLength(1)
   })
 
+  it('refuses to answer a Tade Server surface proposal, leaving it to the person', async () => {
+    const id = 'surface-proposal:0123456789abcdef01234567'
+    lines.push({
+      seq: 1,
+      ts: new Date(NOW).toISOString(),
+      type: 'question_asked',
+      urgency: 'blocking',
+      task: null,
+      lane: null,
+      run: null,
+      detail: {
+        id,
+        by: 'tade',
+        to: 'person',
+        question: 'Is this Slack account you?',
+        options: ['Yes, it’s me', 'Not me'],
+        proposal: 'p1',
+      },
+    })
+    await expect(
+      methods['inbox/answer']!({ id, answer: 'Yes, it’s me', picked: 0 }),
+    ).rejects.toThrow('Only the person can answer this in their Inbox')
+    expect(askedIn(lines)[0]?.answered).toBeNull()
+    expect(lines).toHaveLength(1)
+    expect(steered).toEqual([])
+  })
+
   it('puts a question to the person as an item with its options and the one recommended', async () => {
     const said = await methods['inbox/ask']!({
       question: 'Which direction?',

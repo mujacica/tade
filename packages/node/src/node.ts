@@ -1099,6 +1099,7 @@ export class NodeAgent {
       harness: spec.harness,
       routes: routesFor(spec.route, Object.values(spec.git ?? {})),
       allow: allowFor(spec.route, spec.allow),
+      ...(spec.repo ? { branch: spec.repo.branch } : {}),
       trace: () => this.traces.get(spec.id) ?? null,
       ...(spec.budgetUsd !== undefined ? { taskUsd: spec.budgetUsd } : {}),
       ...(spec.capMinutes !== undefined ? { capMinutes: spec.capMinutes } : {}),
@@ -1907,6 +1908,13 @@ export class NodeAgent {
     const { run, held } = this.runOn(lane)
     await this.awake(held.start.id, 'steer')
     await held.supervision.steer(run, message, opts)
+  }
+
+  /** What a lane's agent was steered and has not read yet, read now, by its harness's own adapter. */
+  async hurry(lane: string): Promise<void> {
+    const { run, held } = this.runOn(lane)
+    await this.awake(held.start.id, 'hurry')
+    await held.supervision.hurry(run)
   }
 
   /**

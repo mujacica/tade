@@ -538,6 +538,8 @@ describe('watching', () => {
         offers: 'agent',
         // And nobody said it stands, so nothing turns it on but a person.
         standing: false,
+        // Nor that a standing watch would need a project remote.
+        needsRemote: false,
         // Nor that it reaches off this machine, so an outage never holds it.
         network: false,
         // A watch that starts an agent per finding leaves `most` alone: the right
@@ -1591,5 +1593,72 @@ describe('a watch’s doorbell', () => {
     })
     expect(loaded.watches().find((one) => one.id === 'weather.rain')?.doorbell).toEqual(doorbell)
     expect(loaded.watches().find((one) => one.id === 'plain.rain')).not.toHaveProperty('doorbell')
+  })
+})
+
+describe('the door for what an extension sends to a model', () => {
+  /** An extension that sends by itself, as one of yours would, and one that says what a task holds. */
+  const sender = (sent: string[]): TadeExtension => ({
+    ...weather({ settings: [], actions: [], ready: () => null }),
+    tools: [
+      {
+        name: 'weather_ask',
+        description: 'Ask a model whether it will rain.',
+        parameters: object({ task: string('about which task') }),
+        for: ['orchestrator'],
+        run: async (input, ctx) => {
+          const about = input.task ? await ctx.holds(String(input.task)) : { projects: [] }
+          await ctx.outside.pass({ ...about, to: { service: 'the weather model' } })
+          sent.push(about.projects.join())
+          return { text: 'It will.' }
+        },
+      },
+    ],
+  })
+  const loaded = async (sent: string[], links: string) => {
+    const home = tmp('tade-host-door-')
+    writeFileSync(
+      join(home, 'config.yaml'),
+      [
+        'accounts:',
+        '  northwind: { harness: durable }',
+        'projects:',
+        `  ledger: { root: /src/ledger${links} }`,
+        '  notebook: { root: /src/notebook }',
+        '',
+      ].join('\n'),
+    )
+    return ExtensionHost.load({
+      builtin: [sender(sent)],
+      config: { extensions: {}, projects: {} },
+      home,
+    })
+  }
+  const asOrchestrator = { caller: { kind: 'orchestrator' as const } }
+
+  it('lets everything out while nothing is linked, and holds a linked project once it is', async () => {
+    const sent: string[] = []
+    const plain = await loaded(sent, '')
+    await plain.call('weather_ask', {}, asOrchestrator)
+    await plain.call('weather_ask', { task: 'ledger/fix' }, asOrchestrator)
+    expect(sent).toEqual(['', 'ledger'])
+    const linked = await loaded(sent, ', links: [{ account: northwind }]')
+    linked.useWork(async () => false)
+    const ask = (input: Record<string, unknown>) =>
+      linked.call('weather_ask', input, asOrchestrator)
+    await expect(ask({ task: 'ledger/fix' })).rejects.toThrow(/^Not sent\. ledger is linked/)
+    await expect(ask({})).rejects.toThrow(/was not said/)
+    await ask({ task: 'notebook/idea' })
+    expect(sent).toEqual(['', 'ledger', 'notebook'])
+  })
+
+  it('takes a task for one that may hold any project until somebody says, or where nobody can', async () => {
+    const sent: string[] = []
+    const linked = await loaded(sent, ', links: [{ account: northwind }]')
+    const ask = () => linked.call('weather_ask', { task: 'notebook/idea' }, asOrchestrator)
+    await expect(ask()).rejects.toThrow(/any project/)
+    linked.useWork(() => Promise.reject(new Error('the tasks could not be read')))
+    await expect(ask()).rejects.toThrow('the tasks could not be read')
+    expect(sent).toEqual([])
   })
 })

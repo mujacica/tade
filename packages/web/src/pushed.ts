@@ -4,12 +4,14 @@ import { type From, NotOffered, NotThere, type Outcome, TooMuch } from './acting
 import type { Admitted, Standing } from './acts.ts'
 import { ENDPOINT_BOUND, endpointAllowed } from './endpoint.ts'
 import { type Refusal, refuse } from './errors.ts'
+import { DEVICE_TOKEN } from './pushes.ts'
 import {
   AUTH_BOUND,
   AUTH_BYTES,
   KEY_BOUND,
   P256DH_BYTES,
   type PushCall,
+  type TokenCall,
   type WebPushing,
 } from './pushing.ts'
 import { trusted } from './surface.ts'
@@ -91,10 +93,20 @@ const PushBody = z.strictObject({
  */
 const ForgetBody = z.strictObject({})
 
+/**
+ * What one register carries: the service, the token, and which of Apple's two
+ * hosts takes it. Strict, and no device id, for `PushBody`'s reasons.
+ */
+const TokenBody = z.strictObject({
+  service: z.literal('apns'),
+  token: z.string().regex(DEVICE_TOKEN),
+  sandbox: z.boolean(),
+})
+
 /** One asked-for change to where a device is reached, parsed and ready. */
 export interface Pushing {
-  /** `subscribe` or `forget`: the word in the journal, and the method's name. */
-  verb: 'subscribe' | 'forget'
+  /** `subscribe`, `register` or `forget`: the word in the journal, and the method's name. */
+  verb: 'subscribe' | 'register' | 'forget'
   /** Tade's own words for what this asks for. Never the endpoint. */
   said: string
   run(pushing: WebPushing, from: From): Promise<Outcome>
@@ -126,6 +138,22 @@ export function readSubscribe(body: unknown): ReadingPush {
   }
 }
 
+/** A native app's device token, read out of a body. */
+export function readRegister(body: unknown): ReadingPush {
+  const got = TokenBody.safeParse(body)
+  if (!got.success) return { ok: false, why: 'not a device token' }
+  const call: TokenCall = got.data
+  return {
+    ok: true,
+    pushing: {
+      verb: 'register',
+      // The service and never the token, which is that phone's address there.
+      said: `will be told through APNs${call.sandbox ? ' (sandbox)' : ''}`,
+      run: (pushing, from) => pushing.register(call, from),
+    },
+  }
+}
+
 /** A forget, read out of a body. */
 export function readForget(body: unknown): ReadingPush {
   if (!ForgetBody.safeParse(body).success) return { ok: false, why: 'not a forget' }
@@ -140,7 +168,7 @@ export function readForget(body: unknown): ReadingPush {
 }
 
 /**
- * The two things a device may ask for, by the name in the path.
+ * The three things a device may ask for, by the name in the path.
  *
  * The keys are the method names on `WebPushing`, so
  * `test/separation.test.ts` can hold the interface and the table
@@ -148,6 +176,7 @@ export function readForget(body: unknown): ReadingPush {
  */
 export const PUSHINGS: Readonly<Record<string, (body: unknown) => ReadingPush>> = {
   subscribe: readSubscribe,
+  register: readRegister,
   forget: readForget,
 }
 

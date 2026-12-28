@@ -173,6 +173,8 @@ export function registerTasks(program: Command, io: Io, setExit: (code: number) 
           worktree: found.worktree,
           branch: found.branch,
           ...(opts.force ? { force: true } : {}),
+          by: 'cli',
+          why: 'tade task remove',
         })
         if (result.removed) {
           io.out(`${id} removed`)
@@ -227,6 +229,7 @@ export function registerTasks(program: Command, io: Io, setExit: (code: number) 
           })
           if (opts.json) io.out(JSON.stringify(lane, null, 2))
           else io.out(`${lane.id}  started  ${client.attachCommand(lane.id as LaneId)}`)
+          if (lane.passed && !opts.json) io.out(lane.passed)
           if (lane.over && !opts.json) {
             io.out(pastLimitSays(taskId.split('/')[0] ?? '', lane.over))
           }

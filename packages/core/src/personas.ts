@@ -153,7 +153,7 @@ export const REFUSED: readonly (readonly [string, string])[] = [
   ['network', 'what an agent may reach is not a start default'],
   ['push', 'whether finished work goes to a remote is the project’s, and nothing Tade runs pushes'],
   ['budget', 'what a project may spend in a day is the project’s'],
-  ['sandbox', 'Tade does not sandbox anything, and a field here would say it does'],
+  ['sandbox', 'what an agent is kept from is its project’s to say, never a start default'],
   [
     'harness',
     'which harness an agent runs in is resolved by the harness it is for, and a task made from a template has no field for it yet',

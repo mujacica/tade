@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -18,7 +18,7 @@ import { BATCH_BY, EventLog, readTaskFile, Workbench } from '@tade/workbench'
 import type { BoxedAgents } from '@tade/workbench/boxed'
 import { recordConfigChanges } from '@tade/workbench/config-changes'
 import { awaitTask, requestTask } from '@tade/workbench/task-requests'
-import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { stringify } from 'yaml'
 import { mkrepo, runGit, tmp } from '../../../test/fixtures/mkrepo.ts'
 import { CI_WORKFLOW, ciWorkflow } from '../../../test/fixtures/workflow.ts'
@@ -150,6 +150,27 @@ describe('what is said where nothing draws it', () => {
     expect(saidSince([], [offer])).toEqual([])
   })
 
+  it('is a tool that answered above a later line, as it answers, and not again', () => {
+    const call = (id: string, state: 'running' | 'ok'): Entry => ({
+      kind: 'tool',
+      id,
+      tool: `tool_${id}`,
+      detail: '',
+      state,
+      result: '',
+      progress: null,
+      at: 0,
+    })
+    // Two calls side by side; the second answers first, then the first answers in place.
+    const both = [call('a', 'running'), call('b', 'ok')]
+    const settledA = [call('a', 'ok'), both[1] as Entry]
+    expect(saidSince(both, settledA)).toEqual([settledA[0]])
+    expect(saidSince(settledA, settledA)).toEqual([])
+    expect(saidSince(settledA, [...settledA, tade('next')])).toEqual([tade('next')])
+    // A settled call read back out of the record above was never running here.
+    expect(saidSince(both, [call('old', 'ok'), ...both])).toEqual([])
+  })
+
   it('is written with its time, trouble marked as the conversation marks it, and made printable', () => {
     const at = new Date(2026, 9, 17, 9, 5).getTime()
     expect(saidLine(tade('started app/refunds: it was ready', at))).toBe(
@@ -276,6 +297,38 @@ describe('the heart, with no screen', () => {
   // the server off the way the Extensions page's own switch does — then and
   // there, not at a restart — and the orchestrator is started again on what it
   // can still call.
+  it('keeps, in a cleanup of finished agents, a task its Inbox still has a question about', async () => {
+    // On 25 Dec a finished task went, folder and shots and all, six minutes
+    // after the done-gate's red verdict on it was put to the person.
+    const worktree = repo.addTask('plans', { project: 'app', intent: 'order the plans' })
+    repo.addTask('other', { project: 'app', intent: 'something else' })
+    const one = await alone()
+    await client.log.append({ type: 'task_done', task: 'app/plans', detail: { by: 'agent' } })
+    await client.log.append({
+      type: 'question_asked',
+      task: 'app/plans',
+      detail: {
+        id: 'done-gate:r1',
+        question: 'app/plans: the done-gate found 1 not done',
+        options: ['Send it back to the agent', 'Overrule it', 'Leave it'],
+        to: 'person',
+        by: 'tade',
+      },
+    })
+    await one.live?.refresh()
+    expect(one.keptFromSweep('app/plans')).toMatch(/Inbox item open: app\/plans: the done-gate/)
+    expect(one.keptFromSweep('app/other')).toBeNull()
+    const [answer] = await one.removeAgents(['app/plans'])
+    expect(answer).toMatch(/^kept: /)
+    expect(existsSync(worktree)).toBe(true)
+    expect(await client.events({ types: ['task_removed'] })).toEqual([])
+    // What nothing holds goes, and its line says the orchestrator's cleanup took it.
+    const [went] = await one.removeAgents(['app/other'])
+    expect(went).toBeNull()
+    const [gone] = await client.events({ types: ['task_removed'], task: 'app/other' })
+    expect(gone?.detail).toMatchObject({ by: 'orchestrator', why: 'tade_run_cleanup' })
+  }, 30_000)
+
   it('keeps a project in step with origin by itself, and writes it down', async () => {
     // Origin is a clone a commit ahead, as a push from anywhere else leaves it.
     const there = join(tmp('tade-there-'), 'repo')
@@ -723,6 +776,37 @@ describe('the heart, with no screen', () => {
       ),
     )
   })
+
+  it('tells the orchestrator what waits on it with nobody looking, and builds no away collections for it', async () => {
+    // On 26 Dec what tells the orchestrator again (`undecided.ts`) folded the
+    // whole Inbox every beat through the away view's rows, so the collections
+    // a page reads — every check record — were built with no page open.
+    repo.addTask('fix-it', { project: 'app', intent: 'round half up', parked: true })
+    const one = await alone()
+    await client.log.append({
+      type: 'leftovers_reported',
+      task: 'app/finder',
+      detail: {
+        items: [
+          {
+            task: 'app/fix-it',
+            title: 'left: fix-it',
+            where: 'a.ts:1',
+            why: 'later',
+            sure: 'likely',
+          },
+        ],
+      },
+    })
+    // biome-ignore lint/suspicious/noExplicitAny: the private build, counted
+    const built = vi.spyOn(one.away as any, 'collections')
+    for (let n = 0; n < 3; n++) await one.live?.refresh()
+    await until('the leftover waits on the orchestrator', () =>
+      one.decisions.forOrchestrator().some((item) => item.key === 'proposal:app/fix-it'),
+    )
+    for (let n = 0; n < 3; n++) await one.live?.refresh()
+    expect(built).not.toHaveBeenCalled()
+  }, 30_000)
 
   it('folds what was handed over from outside, with nothing drawing the inbox', async () => {
     repo.addTask('refunds', { project: 'app', intent: 'refunds double-charge on retries' })

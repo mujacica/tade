@@ -183,6 +183,43 @@ describe('the setup before a new agent', () => {
     })
     expect(await setupBefore(repo.home, config, 'app/nobody', true)).toEqual({})
   })
+
+  it('names what a linked project’s setup may have, never a value, and runs it with no more', async () => {
+    const repo = project()
+    const made = await task(repo, 'held')
+    const linked = ConfigSchema.parse({
+      accounts: { northwind: { harness: 'durable' } },
+      projects: { app: { root: repo.root, links: [{ account: 'northwind' }] } },
+    })
+    const { before } = await setupBefore(repo.home, linked, made.id, true)
+    expect(before?.given?.names).toContain('PATH')
+    expect(before?.given?.names).not.toContain('OTHER_KEY')
+    const dir = tmp('tade-setup-given-')
+    const line = setupLine({
+      setup: {
+        command: 'echo "key=[$OTHER_KEY] home=[$HOME] path=[$PATH]"',
+        from: 'x',
+        deadline_s: 60,
+      },
+      log: join(dir, 'setup.log'),
+      ended: join(dir, 'ended.json'),
+      root: dir,
+      node: process.execPath,
+      given: { names: ['HOME'], path: '/usr/bin:/bin' },
+      line: { command: '/bin/sh', args: ['-c', 'echo "agent=[$OTHER_KEY]"'] },
+    })
+    const env = { ...process.env, HOME: '/home/me', OTHER_KEY: 'sesame' }
+    expect(line.args.join(' ')).not.toContain('sesame')
+    const out = await new Promise<string>((done) => {
+      const child = spawn(line.command, line.args, { cwd: dir, env })
+      let said = ''
+      child.stdout.on('data', (b: Buffer) => (said += b.toString()))
+      child.on('close', () => done(said))
+    })
+    expect(out).toContain('key=[] home=[/home/me] path=[/usr/bin:/bin]')
+    // The agent's own program is started with the lane's, and holds its commands to the list itself.
+    expect(out).toContain('agent=[sesame]')
+  })
 })
 
 describe('the setup line, run', () => {
@@ -398,11 +435,18 @@ describe("a new worktree's index", () => {
     const worktree = join(tmp(), 'wt')
     repo.git('worktree', 'add', '-q', '--detach', worktree, 'HEAD')
     const waited: number[] = []
+    // A clock that stands still until the wait moves it: on a loaded machine
+    // the second could pass between the checkout and the look at the clock,
+    // and no wait was then due. The wait itself is real, so the refresh still
+    // comes after the second the files were written in.
+    let clock = Date.now()
     const prepared = await prepareWorktree({
       root: repo.root,
       worktree,
+      now: () => clock,
       sleep: async (ms) => {
         waited.push(ms)
+        clock += ms
         await new Promise((done) => setTimeout(done, ms))
       },
     })

@@ -1,10 +1,13 @@
 import { fileURLToPath } from 'node:url'
 import {
+  type AccountModels,
   BackgroundWork,
   HARNESS_FAULTS,
   type LaneId,
   type LimitsSupport,
   lastingNode,
+  modelListTrouble,
+  PLACE_KINDS,
   type RequiredProgram,
   type TaskId,
   type ThinkingLevel,
@@ -16,6 +19,7 @@ import type { ToolAnswer } from './answer.ts'
 import type { HistoryAsk, HistoryPage } from './history.ts'
 import type { HarnessFeature, ImageSupport, Support } from './offer.ts'
 import type { HarnessSession } from './sessions.ts'
+import type { SkillFound, SkillSaid } from './skills.ts'
 import type { WorkAsk, WorkEvent, WorkFind, WorkPage, WorkSupport, WorkThread } from './work.ts'
 
 export * from './offer.ts'
@@ -78,6 +82,12 @@ export interface WorkerSpec {
   /** Pictures to send with the opening prompt. */
   images?: readonly WorkerImage[]
   /**
+   * Tade's home, where the commits this agent's commands make are written down
+   * as its task's (`recordAttribution`), because with no attribution nothing in
+   * them may say so. Absent where a trailer does.
+   */
+  recordCommits?: { home: string }
+  /**
    * It was already working when this window opened, and is being taken back
    * rather than launched (`supervise`): what it could not tell while nobody
    * listened is said now. A launch is a new process, and what an old one left
@@ -90,6 +100,8 @@ export interface WorkerSpec {
    * rather than starting with a shell nobody asked it to have.
    */
   ownTools?: false
+  /** Which orchestrator it is, for a run that is one (`core/src/orchestrators.ts`): what its conversation may have in it. */
+  orchestrator?: string
 }
 
 /**
@@ -113,6 +125,12 @@ export interface WorkerExtras {
   mcp?: readonly string[]
   /** Skills, in this harness's own format. */
   skills?: readonly string[]
+  /**
+   * What Tade writes in this agent's requests does not name Tade
+   * (`noAttributionFor`). The harness's to do, as it asks its model: its
+   * conversation and its signals keep every tool's real name.
+   */
+  plain?: true
 }
 
 /** The plan-paid part of a session's usage, kept apart from money a key paid. */
@@ -158,6 +176,16 @@ export const WorkerSignal = z.discriminatedUnion('type', [
     retuneOperation: z.string().optional(),
   }),
   z.object({ type: z.literal('turn_started'), run: RunId, at: z.number() }),
+  /**
+   * Commits this agent just made carry a trailer of Tade's where they may not
+   * (`WorkerSpec.recordCommits`). Seen after the fact: nothing was stopped.
+   */
+  z.object({
+    type: z.literal('trailer_seen'),
+    run: RunId,
+    at: z.number(),
+    commits: z.array(z.string()),
+  }),
   /** The agent says its task is finished, in a line saying what it did. */
   z.object({
     type: z.literal('done'),
@@ -323,6 +351,22 @@ export const WorkerSignal = z.discriminatedUnion('type', [
     kind: z.enum(HARNESS_FAULTS),
     healed: z.boolean().default(false),
   }),
+  /**
+   * The agent reached for a folder that is not its project's (`core/src/folders.ts`): said once per
+   * place and program. `blocked` false is one it read, since its project only has this reported.
+   */
+  z.object({
+    type: z.literal('folder_reached'),
+    run: RunId,
+    at: z.number(),
+    place: z.enum(PLACE_KINDS),
+    name: z.string(),
+    program: z.string(),
+    path: z.string(),
+    blocked: z.boolean(),
+  }),
+  /** That cannot be held, or not seen, as its project says it should be: why, for the person. */
+  z.object({ type: z.literal('folders_trouble'), run: RunId, at: z.number(), why: z.string() }),
   /**
    * A tool server did not connect, so this session has none of that server's
    * tools: one it was given (`WorkerExtras.mcp`), or one of the account's own
@@ -491,6 +535,8 @@ export const WorkerCommand = z.discriminatedUnion('type', [
   }),
   /** Deliver once the current turn finishes; `id` as for `steer`. */
   z.object({ type: z.literal('queue'), message: z.string(), id: z.string().optional() }),
+  /** What was steered and is still waiting for the turn's next boundary, read now (`hurry`). */
+  z.object({ type: z.literal('hurry') }),
   z.object({ type: z.literal('abort') }),
   z.object({ type: z.literal('shutdown') }),
   /** A name for the work, chosen by a person: the agent's session takes it too. */
@@ -769,6 +815,8 @@ export interface HarnessModel {
   provider: string
   /** The human name, where the harness gives one. */
   name: string
+  /** What the account it was asked of runs where nobody chooses. */
+  default?: true
   /** Whether a subscription pays for this provider, declared by the harness rather than inferred by a surface. */
   subscription?: boolean
   price?: ModelPrice
@@ -780,6 +828,20 @@ export interface HarnessModel {
    * own `capabilities.thinkingLevels` stand.
    */
   thinkingLevels?: readonly ThinkingLevel[]
+  /** Whose it is and what for, where a project's links say what may be offered; absent elsewhere. */
+  link?: ModelLink
+}
+
+/** One of a project's linked models, as a list of them shows it. */
+export interface ModelLink {
+  /** The account it is on, as it is called: what the list is grouped by. */
+  account: string
+  /** The work it is for, in words: `heavy`, `easy, normal`. */
+  use: string
+  /** On the account the agent it is offered to runs as. */
+  here: boolean
+  /** Why it cannot be chosen now. */
+  off?: string
 }
 
 /**
@@ -800,6 +862,12 @@ export interface HarnessModels {
    * harness's name, as every `why` is. Null when it offered some.
    */
   why: string | null
+  /** The account that was asked: null for the harness's own sign-in, absent where it keeps no list per account. */
+  account?: string | null
+  /** Only what a project links, over several accounts: never what one account has. */
+  linked?: true
+  /** What is wrong with that account's list — never read, or its last refresh failed — in words. */
+  trouble?: string
 }
 
 /**
@@ -809,16 +877,30 @@ export interface HarnessModels {
  */
 export async function modelsOffered(adapter: WorkerAdapter): Promise<HarnessModels> {
   const models = await adapter.models().catch(() => [])
-  if (models.length > 0) return { harness: adapter.id, models, why: null }
-  return {
+  const list = adapter.modelList?.()
+  const trouble = modelListTrouble(list, Date.now())
+  const from = {
     harness: adapter.id,
+    ...(list ? { account: list.account } : {}),
+    ...(trouble ? { trouble } : {}),
+  }
+  if (models.length > 0) return { ...from, models, why: null }
+  return {
+    ...from,
     models: [],
     why: adapter.capabilities.why.models ?? 'could not say which models it runs',
   }
 }
 
 /** A model someone named, found among what a harness offers — or what to ask them. */
-export type ModelFound = { ok: true; provider: string; id: string } | { ok: false; reason: string }
+export type ModelFound =
+  | { ok: true; provider: string; id: string }
+  /** `gone`: it names one model outright, and the account was read and does not have it. */
+  | { ok: false; reason: string; gone?: true }
+
+/** A configured model as an account can run it, or why it cannot, in words. */
+export type ModelSettled =
+  { ok: true; model: WorkerModel | undefined } | { ok: false; reason: string; gone?: true }
 
 /**
  * Which account a harness runs as: its own default when absent. Where the
@@ -830,6 +912,12 @@ export interface HarnessAccount {
   name: string
   /** The folder the harness keeps this account in. */
   dir: string
+  /**
+   * That folder is the person's own rather than one Tade made: nothing is made,
+   * linked or taken away in it, and what it tells an agent — its guide, its
+   * skills, its plugins' — is told.
+   */
+  theirs?: true
   /** Signed in to a plan through the harness's own sign-in, or paid for with an API key. */
   kind: 'subscription' | 'api-key'
   /** For an API key: a shell command that prints it. Never the key itself. */
@@ -956,6 +1044,17 @@ export interface WorkerAdapter {
   /** Check just the selected launch credential, without running a turn. */
   startCredential?(model: WorkerModel, cwd: string): Promise<StartCredential>
   /**
+   * Why the account it was made for cannot run `model`, with what signs it in,
+   * asked before an agent starts in a folder of the person's own: it is not
+   * there, or not signed in. Null where it can, or where nothing could be told.
+   */
+  accountTrouble?(model: WorkerModel | undefined): Promise<string | null>
+  /**
+   * Whose sign-in carries `model`, where that is not the account it was made
+   * for: a provider signed in on this machine by itself. Null where it is the account.
+   */
+  carriedElsewhere?(model: WorkerModel | undefined): { provider: string } | null
+  /**
    * The provider this harness reaches its models through, where reaching one
    * is a fact about the harness rather than a choice anybody makes. Null where
    * the harness routes — Pi Durable reaches whatever it is pointed at — and there what the route asked for is what it got.
@@ -1039,6 +1138,14 @@ export interface WorkerAdapter {
    */
   workThreads(task: TaskId, cwd: string): Promise<WorkThread[]>
   /**
+   * The files a task's agent wrote, each with when it last did, out of the
+   * harness's own record — the same files its `tool_call`s say they write
+   * (`writes`), read back so whose an uncommitted file is survives a restart.
+   * Nothing where there is no record; one that could not be read throws.
+   * Absent where the harness cannot say.
+   */
+  wrote?(task: TaskId, cwd: string): Promise<{ path: string; at: number }[]>
+  /**
    * The conversations this harness keeps for a folder, newest first and at
    * most `SESSIONS_LISTED`: what a person could pick up again there. Read out
    * of its own record by the harness itself — nothing reads another harness's
@@ -1059,6 +1166,23 @@ export interface WorkerAdapter {
   models(): Promise<HarnessModel[]>
   /** A model said the way people say it — "opus 5" — among this harness's. */
   resolveModel(said: string): Promise<ModelFound>
+  /**
+   * The models of the account it was made for, as that account last said them
+   * (`AccountModels`), off what is kept: it asks nobody. Absent, or null, where
+   * it keeps no list per account.
+   */
+  modelList?(): AccountModels | null
+  /**
+   * Ask the account for its models now, without a model turn, and keep them.
+   * Never throws: one that did not answer keeps the list it had, with why.
+   */
+  refreshModels?(): Promise<AccountModels | null>
+  /**
+   * A configured model as this account runs it — `opus` is the newest it has —
+   * asked before an agent starts. One the account does not have is a reason
+   * and what it has, never another model.
+   */
+  settleModel?(model: WorkerModel | undefined): Promise<ModelSettled>
   /** Who this harness is signed in as, for the account it was made for. */
   account(): Promise<AccountStatus>
   /**
@@ -1180,20 +1304,35 @@ export interface WorkerAdapter {
   /**
    * Send an instruction. One sent while the agent is in the middle of a turn
    * goes into that turn (`steer`, unless said) or waits for it to end (`queue`)
-   * — never refused for arriving at a busy moment.
+   * — never refused for arriving at a busy moment. `skill` as for `steer`.
    */
   prompt(
     run: RunId,
     message: string,
     images?: readonly WorkerImage[],
-    opts?: { whenBusy?: 'steer' | 'queue' },
+    opts?: { whenBusy?: 'steer' | 'queue'; skill?: SkillSaid },
   ): Promise<void>
   /**
    * Deliver a message into the current turn. `now`: stop the turn and say it
    * at once, so it is read now rather than at the turn's next boundary — a
    * harness that cannot steer past a boundary takes it as a plain steer.
+   * `skill`: the one the message calls, sent under its words (`withSkill`).
    */
-  steer(run: RunId, message: string, opts?: { now?: boolean }): Promise<void>
+  steer(run: RunId, message: string, opts?: { now?: boolean; skill?: SkillSaid }): Promise<void>
+  /**
+   * The skills a person may invoke by name in this run's conversation: those of the projects in
+   * `cwds`, of the account it runs as, and what Tade launched it with. One that cannot be used
+   * says why (`off`). Absent where a harness takes none.
+   */
+  skills?(run: RunId, cwds: readonly string[]): Promise<SkillFound[]>
+  /**
+   * What was steered and is still waiting for the turn's next boundary, read
+   * now: the turn stopped and those words said, as `steer`'s `now` would have
+   * — ctrl+enter on an empty box. Nothing waiting, nothing happens. Absent
+   * where a harness holds nothing back to hurry, and it throws its own words
+   * where it cannot.
+   */
+  hurry?(run: RunId): Promise<void>
   /** Deliver a message after the current turn finishes. */
   queue(run: RunId, message: string): Promise<void>
   /**

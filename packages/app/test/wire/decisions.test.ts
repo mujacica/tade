@@ -49,6 +49,8 @@ function windowWith(
     /** The projects open here; every one where not said. */
     projects?: readonly string[]
     finished?: readonly string[]
+    /** The tasks a gate holds (`QueueFacts.gated`). */
+    gated?: readonly string[]
     looked?: boolean
     readBrief?: (one: Document) => Promise<string | null>
     /** How long an answer is held; 0, sent at once, unless a test is about the hold. */
@@ -107,6 +109,7 @@ function windowWith(
       queueFacts: () => ({
         events,
         finished: new Map((linked.finished ?? []).map((one) => [one, {}])),
+        gated: new Set(linked.gated ?? []),
       }),
       hasLooked: linked.looked ?? false,
       events: [],
@@ -490,6 +493,30 @@ describe('answering', () => {
       }),
     ])
     expect(w.told).toEqual(['The person answered "A or B?" from the Inbox: B.'])
+  })
+
+  it('answers a Tade Server surface proposal silently, for the server to read', async () => {
+    const id = 'surface-proposal:0123456789abcdef01234567'
+    const asked = line(1, 'question_asked', {
+      id,
+      question: 'Is this Slack account you?',
+      options: ['Yes, it’s me', 'Not me'],
+      to: 'person',
+      by: 'tade',
+      proposal: 'p1',
+    })
+    const w = windowWith([], [asked])
+    await w.decisions.actions()[DECISIONS_ACTIONS.pick]?.(`0 asked:${id}`)
+    expect(w.appended).toEqual([
+      expect.objectContaining({
+        type: 'question_answered',
+        detail: { id, answer: 'Yes, it’s me', picked: 0, by: 'you' },
+      }),
+    ])
+    // The server's surface layer reads the answer and links the account; nobody here acts again.
+    expect(w.told).toEqual([])
+    expect(w.steered).toEqual([])
+    expect(w.noted).toEqual([])
   })
 
   it('answers an agent’s question in the person’s own words from the card’s box, and tells its agent', async () => {
@@ -1332,6 +1359,27 @@ describe('handed to Tade', () => {
     })
   })
 
+  it('never gives back what a gate holds: Tade is told again, and the person is not', async () => {
+    // A done-gate red on a task, handed over: the 26 Dec item that came back three times.
+    const red = task({
+      id: 'shop/plans',
+      project: 'shop',
+      state: 'blocked',
+      reason: { kind: 'clause', said: 'done-gate red · 1 looks wrong' },
+    })
+    const w = windowWith([red], [], '/nowhere', { gated: ['shop/plans'] })
+    expect(w.decisions.waiting().map((one) => one.key)).toEqual(['blocked:shop/plans'])
+    w.decisions.handedWith('send it back', 'abc', ['blocked:shop/plans'])
+    await settle()
+    w.decisions.turned(false)
+    w.decisions.turned(true)
+    await settle()
+    await settle()
+    expect(w.appended.map((one) => one.type)).toEqual(['inbox_handed'])
+    expect(w.told.at(-1)).toMatch(/shop\/plans, held by a gate.*stays with you, not them/)
+    // That it stays Tade's in the fold is core's (`waiting.test.ts`, a gate's red).
+  })
+
   it('gives nothing back that the turn settled', async () => {
     const events = [asked]
     const w = windowWith([], events)
@@ -1438,7 +1486,7 @@ describe('the card’s keys and Later', () => {
     })
   })
 
-  it('reads the document with o where it is about one, and opens its agent where not', async () => {
+  it('opens a document card’s agent with its door, and still reads the document with o', async () => {
     const home = await mkdtemp(join(tmpdir(), 'tade-open-'))
     const path = join(home, 'plan.md')
     await writeFile(path, '# the plan\n')
@@ -1449,10 +1497,24 @@ describe('the card’s keys and Later', () => {
       detail: { produces: path, asked: 'A or B?', waits: true },
     }
     const w = windowWith([], [ready], home)
+    w.set(
+      withTasks(withProjects(initialState(), ['sentry']), [
+        { task: 'sentry/other', state: 'working' },
+        { task: 'sentry/plan', state: 'blocked' },
+      ]),
+    )
     const read: string[] = []
     w.decisions.reads = (one) => read.push(one)
-    const [item] = w.decisions.waiting()
-    w.decisions.actions()[DECISIONS_ACTIONS.open]?.(item?.key ?? '')
+    const item = w.decisions.waiting()[0]!
+
+    w.decisions.actions()[DECISIONS_ACTIONS.agent]?.(item.key)
+    expect(read).toEqual([])
+    expect(w.state.side).toBe('agents')
+    expect(w.state.project).toBe('sentry')
+    expect(w.state.focused).toBe('sentry/plan')
+
+    w.set({ side: 'decisions', decision: item.key })
+    w.decisions.actions()[DECISIONS_ACTIONS.open]?.(item.key)
     expect(read).toEqual([path])
   })
 })

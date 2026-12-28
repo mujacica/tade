@@ -125,6 +125,8 @@ export interface Document {
   summary: string
   /** The document's opening Summary, as read at handoff rather than on a later frame. */
   documentSummary?: string
+  /** Its `# title`, read with the Summary at handoff; absent where it opened with none. */
+  documentTitle?: string
   /** When it finished, or was handed over, as the journal wrote it. */
   at: string
   /** What its agent asked the person to decide when it handed it over; empty when nothing. */
@@ -344,6 +346,9 @@ export function documentsIn(events: readonly TadeEvent[]): Document[] {
         summary: was?.summary ?? '',
         ...(typeof event.detail.documentSummary === 'string'
           ? { documentSummary: event.detail.documentSummary }
+          : {}),
+        ...(typeof event.detail.documentTitle === 'string' && event.detail.documentTitle !== ''
+          ? { documentTitle: event.detail.documentTitle }
           : {}),
         asked: said(event.detail.asked),
         finished: false,

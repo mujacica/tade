@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { request } from 'node:http'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { WebSocket as Ws } from 'ws'
 import {
   LinkClient,
   type LinkState,
@@ -8,7 +9,12 @@ import {
   type NodeUplink,
   SESSION_REFUSED,
 } from './client.ts'
+import { COMMITS_READ_MOST, CommitsSaid } from './commits.ts'
+import { DocumentPieceSaid, DocumentsSaid } from './documents.ts'
 import {
+  ACT_PATH,
+  BACKLOG_BYTES,
+  BACKLOG_MOST,
   BYE_CODE,
   type Capability,
   type ClientFrame,
@@ -21,11 +27,16 @@ import {
   PROTOCOL,
   ServerFrame,
   sessionProof,
+  TOOL_BRIEF_MOST,
+  TOOL_TYPE,
+  toolOf,
   turnOf,
 } from './frames.ts'
+import { HUNK_BYTES_MOST, HUNK_LINES_MOST, HunksSaid } from './hunks.ts'
 import { makeDeviceKey, signWith } from './keys.ts'
 import { askToLink, pollOnce } from './linking.ts'
 import type { FeedBatch, LaneDoing, ToolCall } from './node.ts'
+import { NOTICE_HAPPENINGS } from './notices.ts'
 import {
   NotRelayed,
   type PlaceHandler,
@@ -40,6 +51,7 @@ import {
 } from './place.ts'
 import { SCRIPTED_LANE, ScriptedServer } from './scripted.ts'
 import type { NodeSession } from './serve.ts'
+import { SETTINGS_READ_PATHS, SettingsSaid } from './settings.ts'
 import type { TaskStartSizes } from './standing.ts'
 
 // `tade/1`'s two conformance suites (design §8.4): **every server against a
@@ -64,6 +76,14 @@ export interface ServerUnderTest {
   approve(code: string): Promise<void>
   /** Something happening on a task, as an agent's work would write: a line on the `tasks` stream. */
   happen(): Promise<void>
+  /**
+   * `count` lines on the `tasks` stream at once, each carrying about `bytes`
+   * of words in its detail (none for nought): a long journal, and a stream
+   * that sends faster than a slow reader takes it.
+   */
+  happenMany(count: number, bytes: number): Promise<void>
+  /** The devices with a socket open now, as the server counts them: none it has said `bye` to. */
+  connected(): string[]
   /** A task that may be parked now, and the revision it is at. */
   parkable(): Promise<{ task: string; was: string }>
   /** Revoke a device as the person would. */
@@ -95,6 +115,17 @@ export interface ServerUnderTest {
      * must then say so in its welcome rather than relay a reader.
      */
     shares?(device: string): readonly PlaceShare[] | undefined
+    /**
+     * Its people, for a place's `pick`: somebody using the server who is not
+     * the person the suite's devices are linked as, made now with this name,
+     * and the tasks (their own names) of what that person's Shared with you
+     * lists. Absent on a server that hands no place's share to its people,
+     * which must then say so in its welcome rather than answer a `pick`.
+     */
+    picks?: {
+      person(name: string): Promise<string>
+      sharedWith(user: string): Promise<readonly string[]>
+    }
   }
   /**
    * The tools a node's agents call, answered as the test says, and what the
@@ -114,6 +145,13 @@ export interface ServerUnderTest {
    * in words rather than end the socket.
    */
   thinking?(): Promise<void>
+  /**
+   * The person's orchestrator reached for a tool and it settled (`TOOL_CALLED`):
+   * handed a key and a long argument, it failed, answering words that stay
+   * home. Absent on a server whose conversation streams carry no tool lines
+   * (`TOOL_TYPE`).
+   */
+  toolCalled?(): Promise<void>
   /**
    * A project of the person's that the server says stands somewhere: its
    * name, once something of it is queued or kept on a clock. Absent on a
@@ -141,15 +179,275 @@ export interface ServerUnderTest {
    * Absent on a server that reads none, which must then refuse one in words.
    */
   working?(): Promise<string>
+  /**
+   * Make the server's own Tade hold a document an agent wrote that waits on
+   * the person, and an unfinished agent that says what it runs on: what each
+   * is, as the server names them. The document's words are `DOCUMENT_WORDS_SAID`
+   * repeated `repeats` times, a line each, and the agent's model, thinking
+   * level and tokens are `VITALS_SAID`'s. Absent on a server that reads no
+   * documents, which must then say so in its welcome and refuse one in words.
+   */
+  documenting?(): Promise<{
+    document: { task: string; project: string; name: string; title: string; repeats: number }
+    agent: string
+  }>
+  /**
+   * Make the server's own Tade hold a task with `COMMITTED_MOST` commits of
+   * its own — subjects `COMMIT_SUBJECT_SAID` and a number, newest the highest —
+   * and one with none: what each is, as the server names it. Absent on a
+   * server that reads no task's commits, which must then say so in its welcome
+   * and refuse one in words.
+   */
+  committing?(): Promise<{ task: string; none: string }>
+  /**
+   * Make the server's own Tade hold an unfinished task whose checks were
+   * looked at: the commit hook passed `CHECKED_AGO_MS` ago, the related tests
+   * failed, and a CI step never ran here (`CHECK_ROWS_SAID`). What it is, as
+   * the server names it. Absent on a server that says only a task's rollup,
+   * which must then say so in its welcome.
+   */
+  checking?(): Promise<{ task: string }>
+  /**
+   * Put an unfinished task on another place on the person's rail, waiting on
+   * them, and say what that place is called and the task's id there — or, on
+   * a hub, null, for the suite to link a laptop as a place whose report says
+   * one (`placeReportOf`'s `shop/a`). `partial` says whether that place's rows
+   * are read from a report, which says no question, stall or checks. Absent on
+   * a server that says no other place's tasks, which must say so in its welcome.
+   */
+  elsewhere?(): Promise<{ place: string; task: string; partial: boolean } | null>
+  /**
+   * Make the server's own Tade hold a task whose work changed one file
+   * (`HUNKED_PATH`): `HUNKED_LINES` lines added, among them one that holds
+   * `HUNKED_KEY` — a key's shape — and one that says `HUNKED_SAID`; and a
+   * second file changed by `HUNKED_LONG` lines, more than one read carries.
+   * What the task is, as the server names it. Absent on a server that reads
+   * no file's diff, which must then say so in its welcome and refuse one in words.
+   */
+  hunking?(): Promise<{ task: string }>
+  /**
+   * Make the server's own Tade hold its notifications' details off
+   * (`surfaces.web.push_details` false), its quiet hours `SETTING_QUIET`, and
+   * `SETTING_KEY` as a key it keeps (`surfaces.web.apns_key`, or another
+   * secret it has). Absent on a server that says none of its settings, which
+   * must then say so in its welcome and refuse the read in words.
+   */
+  setting?(): Promise<void>
+  /**
+   * Make the server's own Tade hold what a phone's machine pill and an iPad's
+   * machine card draw: two sign-ins — `GLANCED_PLAN`'s, read, and one nobody
+   * could read — and `GLANCED_USD` billed today. And another place on its
+   * rail: the name of one it holds itself (a laptop's linked Tade Server), or
+   * null where it is a hub, for the suite to link a laptop as a place and
+   * expect it there. Absent on a server whose glance says none of it, which
+   * must then say so in its welcome.
+   */
+  glancing?(): Promise<{ elsewhere: string | null }>
+  /**
+   * The push tokens the server would push to for a device now — every one it
+   * keeps for it that a revoke has not dropped. Absent on a server that keeps
+   * none, which must then say so in its welcome and refuse a `push` in words.
+   */
+  pushTokens?(device: string): Promise<readonly string[]>
+  /**
+   * Make the server's own Tade decide one notification for this device, which
+   * has a socket open that said `notices`: a transition on its own beat, as an
+   * approval coming to wait on the person — nobody at the keyboard, outside
+   * quiet hours, under the hour's budget. Absent on a server that posts none,
+   * which must then say so in its welcome.
+   */
+  noticing?(device: string): Promise<void>
+  /**
+   * Make the server's own Tade find something with an automation the person
+   * made loud (`found`), after its beat has looked once: a finding is no task,
+   * so its notice names none. Absent on a server that posts none.
+   */
+  finding?(device: string): Promise<void>
   close(): Promise<void>
 }
 
 const TIMEOUT = 5_000
 
+/** One line of the document a server under test holds (`documenting`), repeated, a line each. */
+export const DOCUMENT_WORDS_SAID = 'Refunds go out on fridays, and the cache is rebuilt nightly.'
+
+/** How many commits the task a server under test holds (`committing`) has: past what one read carries. */
+export const COMMITTED_MOST = 12
+
+/** What each of those commits is called, before its number. */
+export const COMMIT_SUBJECT_SAID = 'refunds: step'
+
+/** What the agent a server under test holds (`documenting`) says it runs on and has used. */
+export const VITALS_SAID = {
+  model: 'claude-opus-5-5',
+  thinking: 'high',
+  input: 1200,
+  output: 300,
+} as const
+
+/**
+ * The sign-in a server under test reads a plan for (`glancing`): one window, part used.
+ *
+ * Its window resets long after any run of the suite: a server reads a plan
+ * against the real clock, and a window whose reset has passed has started over
+ * (`planStandings`), so a date that was ahead the day it was written turns this
+ * case red the hour it goes by.
+ */
+export const GLANCED_PLAN = {
+  harness: 'claude-code',
+  label: '5h',
+  used: 42,
+  resetsAt: '2126-12-27T15:00:00.000Z',
+} as const
+
+/** The other sign-in a server under test holds (`glancing`): nobody could read its plan. */
+export const GLANCED_UNREAD = 'codex'
+
+/** How long ago the hook passed for the task a server under test holds (`checking`). */
+export const CHECKED_AGO_MS = 5 * 60_000
+
+/** The checks the task a server under test holds says (`checking`), and how each went. */
+export const CHECK_ROWS_SAID = [
+  { id: 'pre-commit', kind: 'hook', state: 'passed' },
+  { id: 'related', kind: 'related', state: 'failed' },
+  { id: 'deploy', kind: 'ci', state: 'not run' },
+] as const
+
+/** The file whose diff the task a server under test holds reads (`hunking`). */
+export const HUNKED_PATH = 'src/refunds.ts'
+/** And the one with more changed lines than a read carries. */
+export const HUNKED_LONG_PATH = 'src/generated.ts'
+/** How many lines the first file gained. */
+export const HUNKED_LINES = 6
+/** How many lines the second gained: past `HUNK_LINES_MOST`. */
+export const HUNKED_LONG = 900
+/** A line of the first file that says nothing secret. */
+export const HUNKED_SAID = 'export const refundDays = 5'
+/** A key's shape, on a line of the first file: never sent. */
+export const HUNKED_KEY = 'ghp_0123456789abcdefABCDEF0123456789abcd'
+
+/** The quiet hours a server under test holds (`setting`). */
+export const SETTING_QUIET = '23:00-07:00'
+/** A key a server under test keeps beside them (`setting`): never in a settings read. */
+export const SETTING_KEY = 'MIGTAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBHkwdwIBAQQgSETTINGKEY0123456789'
+
+/** What a server under test billed today, exactly (`glancing`). */
+export const GLANCED_USD = 1.25
+
+/**
+ * The tool a server under test's orchestrator reaches for (`toolCalled`): a
+ * command carrying a key and far more than a row of arguments, which failed
+ * answering `answer`. Its line names the tool, says it failed, and carries
+ * neither the key nor the answer nor more than `TOOL_BRIEF_MOST` of the rest.
+ */
+const TOOL_KEY = 'sk-tadeconformance0123456789abcdef'
+export const TOOL_CALLED = {
+  tool: 'run_command',
+  key: TOOL_KEY,
+  input: { command: `deploy --token ${TOOL_KEY} ${'refunds '.repeat(200)}` },
+  answer: 'the whole answer stays on the machine',
+} as const
+
 /** A device as the scripted client holds it. */
 interface Held {
   id: string
   privateKey: string
+}
+
+/** A line of about this many bytes: a long one, well inside a frame. */
+const LONG_LINE = 48_000
+
+/** Unread bytes past which a server that has not let a slow reader go fails: four times `FAR_BEHIND`. */
+const BEHIND_MOST = 64 << 20
+
+/**
+ * A socket that can stop reading, as a phone on a slow network does: `ws`'s
+ * own, whose `pause` stops taking bytes off the wire, so what the server sends
+ * waits in its buffer. Frames are parsed as they are read, and kept only up to
+ * the one waited for.
+ */
+class SlowReader {
+  private readonly socket: Ws
+  private readonly heard: ServerFrame[] = []
+  private closed: { code: number } | null = null
+  private wake: (() => void) | null = null
+  /** Settles once the socket is open, or with why not: listened for at once, since it may open before anybody waits. */
+  private readonly open: Promise<Error | null>
+
+  constructor(url: string) {
+    const ws = new URL(LINK_PATH, url)
+    ws.protocol = ws.protocol === 'https:' ? 'wss:' : 'ws:'
+    this.socket = new Ws(ws)
+    this.open = new Promise<Error | null>((resolve) => {
+      this.socket.once('open', () => resolve(null))
+      this.socket.once('error', (cause) =>
+        resolve(new Error(`the socket would not open: ${cause}`)),
+      )
+    })
+    this.socket.on('message', (data, binary) => {
+      if (binary) return
+      const frame = ServerFrame.parse(JSON.parse(String(data)))
+      // A stream's lines are not kept: a megabyte each, and nothing waits on them.
+      if (frame.t !== 'ev') this.heard.push(frame)
+      this.wake?.()
+    })
+    this.socket.on('close', (code) => {
+      this.closed = { code }
+      this.wake?.()
+    })
+    this.socket.on('error', () => {})
+  }
+
+  async welcomed(token: string): Promise<void> {
+    const failed = await this.open
+    if (failed) throw failed
+    this.send({ t: 'hello', v: PROTOCOL, session: token, caps: { streams: true }, why: {} })
+    await this.until((frame) => frame.t === 'welcome', 'a welcome')
+  }
+
+  send(frame: ClientFrame): void {
+    this.socket.send(JSON.stringify(frame))
+  }
+
+  pause(): void {
+    this.socket.pause()
+  }
+
+  resume(): void {
+    this.socket.resume()
+  }
+
+  /** The first frame heard that passes, waited for; a slow read of many megabytes gets longer. */
+  async until(pass: (frame: ServerFrame) => boolean, label: string): Promise<ServerFrame> {
+    const until = Date.now() + TIMEOUT * 4
+    for (;;) {
+      const found = this.heard.find(pass)
+      if (found) return found
+      if (this.closed) throw new Error(`the socket closed (${this.closed.code}) before ${label}`)
+      if (Date.now() > until) throw new Error(`no ${label} within ${TIMEOUT * 4} ms`)
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, 50)
+        this.wake = () => {
+          clearTimeout(timer)
+          resolve()
+        }
+      })
+    }
+  }
+
+  async ended(): Promise<{ code: number }> {
+    const until = Date.now() + TIMEOUT
+    while (!this.closed) {
+      if (Date.now() > until) throw new Error(`the socket did not close within ${TIMEOUT} ms`)
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    }
+    return this.closed
+  }
+
+  close(): void {
+    this.socket.resume()
+    this.socket.terminate()
+  }
 }
 
 /** One socket, raw: frames in, frames out, and a wait for the one wanted. */
@@ -633,6 +931,78 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(live.item.task).not.toBeNull()
     })
 
+    it('hands over at most the newest lines of a long journal’s tasks from null, and stays open', async () => {
+      await server.happenMany(BACKLOG_MOST + 40, 0)
+      const device = await linkDevice(server)
+      const { raw } = await socket(await sessionOf(server, device))
+      raw.send({ t: 'sub', id: 's1', stream: 'tasks', from: null })
+      const { items, caught } = await backlog(raw, 's1')
+      expect(items.length).toBeGreaterThan(0)
+      expect(items.length).toBeLessThanOrEqual(BACKLOG_MOST)
+      // The newest, in order, and nothing older than the bound let through. `caught`
+      // may be past the last line handed over: a line the stream does not keep
+      // (linking this device wrote one, with no task) is read past, not sent.
+      expect(items.length).toBe(BACKLOG_MOST)
+      expect(items.at(-1)?.seq).toBeLessThanOrEqual(caught.seq)
+      expect(items.map((one) => one.seq)).toEqual(
+        [...items.map((one) => one.seq)].sort((a, b) => a - b),
+      )
+      expect(raw.frames.some((one) => one.t === 'resync')).toBe(false)
+      // And about a megabyte of long lines, however few of them that is.
+      await server.happenMany(40, LONG_LINE)
+      raw.send({ t: 'sub', id: 's2', stream: 'tasks', from: null })
+      const long = await backlog(raw, 's2')
+      expect(long.items.length).toBeLessThan(40)
+      const sent = long.items.reduce((sum, one) => sum + JSON.stringify(one).length, 0)
+      expect(sent).toBeLessThanOrEqual(BACKLOG_BYTES + 2 * LONG_LINE)
+      // Still open, and live.
+      await server.happen()
+      const live = await raw.next('ev', (frame) => frame.sub === 's2')
+      expect(live.at.seq).toBeGreaterThan(long.caught.seq)
+      expect(raw.closed).toBeNull()
+    })
+
+    it('answers a cursor further back than a tasks backlog reaches with resync, then the newest lines', async () => {
+      await server.happen()
+      const device = await linkDevice(server)
+      const { raw } = await socket(await sessionOf(server, device))
+      raw.send({ t: 'sub', id: 's1', stream: 'tasks', from: null })
+      const { caught } = await backlog(raw, 's1')
+      raw.send({ t: 'unsub', id: 's1' })
+      await server.happenMany(BACKLOG_MOST + 40, 0)
+      raw.send({ t: 'sub', id: 's2', stream: 'tasks', from: caught })
+      const resync = await raw.next('resync', (frame) => frame.sub === 's2')
+      expect(resync.epoch).toBe(caught.epoch)
+      const { items } = await backlog(raw, 's2')
+      expect(items.length).toBeGreaterThan(0)
+      expect(items.length).toBeLessThanOrEqual(BACKLOG_MOST)
+      expect(items.every((one) => one.seq > caught.seq)).toBe(true)
+    })
+
+    it('lets a reader that falls far behind go with bye behind, never closing', async () => {
+      const device = await linkDevice(server)
+      const slow = new SlowReader(server.url)
+      try {
+        await slow.welcomed(await sessionOf(server, device))
+        slow.send({ t: 'sub', id: 's1', stream: 'tasks', from: null })
+        await slow.until((frame) => frame.t === 'caught', 'the backlog')
+        // It stops reading; the stream goes on, a megabyte at a time, until the server lets it go.
+        slow.pause()
+        let written = 0
+        while (server.connected().includes(device.id)) {
+          if (written > BEHIND_MOST) throw new Error(`still open after ${written} bytes unread`)
+          await server.happenMany(20, LONG_LINE)
+          written += 20 * LONG_LINE
+        }
+        slow.resume()
+        const bye = await slow.until((frame) => frame.t === 'bye', 'a bye')
+        expect(bye).toEqual({ t: 'bye', why: 'behind' })
+        expect((await slow.ended()).code).toBe(BYE_CODE)
+      } finally {
+        slow.close()
+      }
+    })
+
     it('resumes a stream from a cursor: exactly what was missed', async () => {
       const device = await linkDevice(server)
       const token = await sessionOf(server, device)
@@ -716,6 +1086,9 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
         return
       }
       const conversation = `orchestrator:${welcome.user}`
+      // Somebody else's orchestrator is theirs alone: refused, not an empty stream.
+      raw.send({ t: 'sub', id: 's0', stream: 'conversation/orchestrator:u_zz', from: null })
+      expect((await raw.next('refused', (frame) => frame.id === 's0')).why).toBeTruthy()
       raw.send({ t: 'sub', id: 's1', stream: `conversation/${conversation}`, from: null })
       const { caught } = await backlog(raw, 's1')
       const words = key()
@@ -772,6 +1145,31 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       // Over: the same press again stops nothing, and says so.
       raw.send({ t: 'interrupt', id: 'i5', conversation, turn: began.at.seq })
       expect((await raw.next('refused', (frame) => frame.id === 'i5')).why).toBeTruthy()
+    })
+
+    it('says each tool the orchestrator reached for on its conversation, never a key or its answer', async () => {
+      if (!server.toolCalled) return
+      const device = await linkDevice(server)
+      const { raw, welcome } = await socket(await sessionOf(server, device))
+      const conversation = `orchestrator:${welcome.user}`
+      raw.send({ t: 'sub', id: 's1', stream: `conversation/${conversation}`, from: null })
+      await backlog(raw, 's1')
+      await server.toolCalled()
+      const heard = await raw.next(
+        'ev',
+        (frame) => frame.sub === 's1' && frame.item.type === TOOL_TYPE,
+      )
+      const line = toolOf(heard.item)
+      expect(line).toMatchObject({ tool: TOOL_CALLED.tool, outcome: 'failed' })
+      expect(heard.item.detail.conversation).toBe(conversation)
+      expect(heard.item.message).toBeUndefined()
+      const brief = line?.brief ?? ''
+      expect(brief).toMatch(/^"?deploy --token/)
+      expect([...brief].length).toBeLessThanOrEqual(TOOL_BRIEF_MOST)
+      expect(brief.endsWith('…')).toBe(true)
+      const said = JSON.stringify(heard.item)
+      expect(said).not.toContain(TOOL_CALLED.key)
+      expect(said).not.toContain(TOOL_CALLED.answer)
     })
 
     it('says where a project of yours stands, and refuses one it has not', async () => {
@@ -874,6 +1272,160 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect((await raw.next('refused', (frame) => frame.id === 'k3')).why).toBeTruthy()
     })
 
+    it('keeps where a phone is pushed beside it, for it alone, and drops it when it is revoked', async () => {
+      const phone = await linkDevice(server, 'phone')
+      const { raw, welcome } = await socket(await sessionOf(server, phone))
+      const token = (n: number) => n.toString(16).padStart(2, '0').repeat(32)
+      if (!server.pushTokens) {
+        expect(welcome.caps.pushes).not.toBe(true)
+        raw.send({ t: 'push', id: 'p1', ask: { kind: 'forget' } })
+        expect((await raw.next('refused', (frame) => frame.id === 'p1')).why).toBeTruthy()
+        expect(raw.closed).toBeNull()
+        return
+      }
+      expect(welcome.caps.pushes).toBe(true)
+      raw.send({
+        t: 'push',
+        id: 'p1',
+        ask: { kind: 'register', service: 'apns', token: token(1), sandbox: true },
+      })
+      expect((await raw.next('pushed', (frame) => frame.id === 'p1')).outcome.did).toBe(true)
+      raw.send({ t: 'push', id: 'p2', ask: { kind: 'start', token: token(2), sandbox: true } })
+      await raw.next('pushed', (frame) => frame.id === 'p2')
+      raw.send({
+        t: 'push',
+        id: 'p3',
+        ask: { kind: 'activity', task: null, token: token(3), sandbox: true },
+      })
+      await raw.next('pushed', (frame) => frame.id === 'p3')
+      // The same token again is a visit, not a change.
+      raw.send({
+        t: 'push',
+        id: 'p4',
+        ask: { kind: 'register', service: 'apns', token: token(1), sandbox: true },
+      })
+      expect((await raw.next('pushed', (frame) => frame.id === 'p4')).outcome.did).toBe(false)
+      expect([...(await server.pushTokens(phone.id))].sort()).toEqual([
+        token(1),
+        token(2),
+        token(3),
+      ])
+      // An activity that ended on the phone is let go.
+      raw.send({ t: 'push', id: 'p5', ask: { kind: 'ended', task: null } })
+      await raw.next('pushed', (frame) => frame.id === 'p5')
+      expect([...(await server.pushTokens(phone.id))].sort()).toEqual([token(1), token(2)])
+      // An ask naming a device is no ask: that socket ends as malformed, and nothing is kept.
+      const naming = await socket(await sessionOf(server, phone))
+      naming.raw.send({
+        t: 'push',
+        id: 'p7',
+        ask: { kind: 'start', token: token(8), sandbox: false, device: phone.id },
+      })
+      await naming.raw.ended()
+      expect(await server.pushTokens(phone.id)).not.toContain(token(8))
+      // Another device is no phone: refused in words, and nothing is kept for it.
+      const laptop = await linkDevice(server, 'local')
+      const other = await socket(await sessionOf(server, laptop))
+      expect(other.welcome.caps.pushes).not.toBe(true)
+      other.raw.send({
+        t: 'push',
+        id: 'p6',
+        ask: { kind: 'start', token: token(9), sandbox: false },
+      })
+      expect((await other.raw.next('refused', (frame) => frame.id === 'p6')).why).toBeTruthy()
+      expect(await server.pushTokens(laptop.id)).toEqual([])
+      // Revoked, it is pushed nothing at all.
+      await server.revoke(phone.id)
+      await until(() => raw.closed !== null, 'the revoked phone’s socket closing')
+      expect(await server.pushTokens(phone.id)).toEqual([])
+    })
+
+    it('keeps where a desktop app is pushed as a phone’s, and no Tade’s', async () => {
+      // The Mac app linked to a machine other than its own (THREADS.md §7.10):
+      // pushed through APNs as the phone in its owner's pocket is.
+      const desktop = await linkDevice(server, 'desktop')
+      const { raw, welcome } = await socket(await sessionOf(server, desktop))
+      const token = (n: number) => n.toString(16).padStart(2, '0').repeat(32)
+      if (!server.pushTokens) {
+        expect(welcome.caps.pushes).not.toBe(true)
+        return
+      }
+      expect(welcome.caps.pushes).toBe(true)
+      // A desktop app is no Tade: never a place, a node, or lent the server's tools.
+      expect(welcome.caps.hub).not.toBe(true)
+      expect(welcome.caps.node).not.toBe(true)
+      expect(welcome.caps.tools).not.toBe(true)
+      raw.send({
+        t: 'push',
+        id: 'd1',
+        ask: { kind: 'register', service: 'apns', token: token(4), sandbox: false },
+      })
+      expect((await raw.next('pushed', (frame) => frame.id === 'd1')).outcome.did).toBe(true)
+      expect(await server.pushTokens(desktop.id)).toEqual([token(4)])
+      // Revoked, it is pushed nothing at all.
+      await server.revoke(desktop.id)
+      await until(() => raw.closed !== null, 'the revoked desktop’s socket closing')
+      expect(await server.pushTokens(desktop.id)).toEqual([])
+    })
+
+    it('sends a notice down the socket of a device that posts its own, and to no other', async () => {
+      // The Mac app on its own machine, or on a Server: a socket that said
+      // `notices` is sent what the machine's beat decided, as a frame.
+      const mac = await linkDevice(server, 'local')
+      const posting = await socket(await sessionOf(server, mac), { streams: true, notices: true })
+      // The same device's second socket, which said nothing of notices: sent none.
+      const quiet = await socket(await sessionOf(server, mac))
+      expect(quiet.welcome.caps.notices).not.toBe(true)
+      expect(quiet.welcome.why.notices).toBeTruthy()
+      if (!server.noticing) {
+        expect(posting.welcome.caps.notices).not.toBe(true)
+        expect(posting.welcome.why.notices).toBeTruthy()
+        return
+      }
+      expect(posting.welcome.caps.notices).toBe(true)
+      await server.noticing(mac.id)
+      const { notice } = await posting.raw.next('notice')
+      // What a push may say and nothing more: Tade's own title, one tag, and the Inbox kind.
+      expect(notice.title).toBe('Tade')
+      expect(notice.tag).toBe('tade')
+      expect(notice.happening).toBe('wants')
+      expect(notice.category).toBe('approval')
+      expect(notice.says.length).toBeGreaterThan(0)
+      // A revision goes only beside the address of the work it names.
+      if (notice.rev !== undefined) expect(notice.opens).toMatch(/^\//)
+      // The socket that did not say `notices` heard none, and nothing ended either.
+      quiet.raw.send({ t: 'glance', id: 'g-after' })
+      await quiet.raw.heard(
+        (frame) => (frame.t === 'glanced' || frame.t === 'refused') && frame.id === 'g-after',
+        'the glance after the notice',
+      )
+      expect(quiet.raw.frames.some((frame) => frame.t === 'notice')).toBe(false)
+      expect(quiet.raw.closed).toBeNull()
+      expect(posting.raw.closed).toBeNull()
+    })
+
+    it('sends a loud automation’s finding as a notice of its own, naming no task', async () => {
+      const mac = await linkDevice(server, 'local')
+      const posting = await socket(await sessionOf(server, mac), { streams: true, notices: true })
+      if (!server.finding) {
+        expect(server.noticing).toBeUndefined()
+        return
+      }
+      expect(posting.welcome.caps.notices).toBe(true)
+      await server.finding(mac.id)
+      const { notice } = await posting.raw.next('notice')
+      // Its own happening, and the Inbox kind a proposal's actions hang off.
+      expect(notice.happening).toBe('found')
+      expect(notice.category).toBe('proposal')
+      expect(notice.title).toBe('Tade')
+      expect(notice.tag).toBe('tade')
+      expect(notice.says.length).toBeGreaterThan(0)
+      // A finding is no task: no address to open, and so no revision either.
+      expect(notice.opens).toBeUndefined()
+      expect(notice.rev).toBeUndefined()
+      expect(posting.raw.closed).toBeNull()
+    })
+
     it('reads its own agents’ work for a device, by a read naming its own place, and says why it cannot', async () => {
       const device = await linkDevice(server)
       const { raw, welcome } = await socket(await sessionOf(server, device))
@@ -893,6 +1445,561 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       const readed = await raw.next('readed', (frame) => frame.id === 'w2')
       expect(readed.refused).toBeNull()
       expect(JSON.parse(readed.body ?? '{}').events.length).toBeGreaterThan(0)
+    })
+
+    it('says the documents waiting on you and what each agent runs on, only to a device whose hello reads them', async () => {
+      const device = await linkDevice(server)
+      const token = await sessionOf(server, device)
+      if (!server.documenting) {
+        const { raw, welcome } = await socket(token, { streams: true, documents: true })
+        expect(welcome.caps.documents).not.toBe(true)
+        expect(welcome.why.documents).toBeTruthy()
+        // A glance, where it says one, carries none; where it says none, it is refused in words.
+        raw.send({ t: 'glance', id: 'g0' })
+        const at = await raw.heard(
+          (frame) => (frame.t === 'glanced' || frame.t === 'refused') && frame.id === 'g0',
+          'an answer to a glance',
+        )
+        const answer = raw.frames[at]
+        if (answer?.t === 'glanced') expect(answer.glance).not.toHaveProperty('documents')
+        expect(raw.closed).toBeNull()
+        return
+      }
+      const { document, agent } = await server.documenting()
+      // An older device reads the frame as it always has: no documents, and no vitals on a row.
+      const older = await socket(token)
+      older.raw.send({ t: 'glance', id: 'g1' })
+      const before = await older.raw.next('glanced', (frame) => frame.id === 'g1')
+      expect(before.glance).not.toHaveProperty('documents')
+      expect(before.glance.tasks.every((one) => one.vitals === undefined)).toBe(true)
+      expect(older.raw.closed).toBeNull()
+      // One that says both reads the document waiting, with what a read and `decide` name it by.
+      const newer = await socket(token, { streams: true, documents: true, vitals: true })
+      expect(newer.welcome.caps.documents).toBe(true)
+      newer.raw.send({ t: 'glance', id: 'g2' })
+      const after = await newer.raw.next('glanced', (frame) => frame.id === 'g2')
+      const waiting = after.glance.documents?.find(
+        (one) => one.task === document.task && one.name === document.name,
+      )
+      expect(waiting).toMatchObject({
+        project: document.project,
+        title: document.title,
+        name: document.name,
+      })
+      expect(waiting?.rev).toBeTruthy()
+      expect(waiting?.bytes).toBeGreaterThan(0)
+      // And what the agent runs on, off the same row the away view's vitals are read from.
+      const row = after.glance.tasks.find((one) => one.task === agent)
+      expect(row?.vitals).toMatchObject({
+        model: VITALS_SAID.model,
+        thinking: VITALS_SAID.thinking,
+        tokens: { input: VITALS_SAID.input, output: VITALS_SAID.output },
+      })
+    })
+
+    it('says the places you talk to it at, how its plans stand and what it billed today, only to a device whose hello reads them', async () => {
+      const device = await linkDevice(server, 'phone')
+      const token = await sessionOf(server, device)
+      const reads = { streams: true, places: true, limits: true, spend: true }
+      if (!server.glancing) {
+        const { raw, welcome } = await socket(token, reads)
+        for (const cap of ['places', 'limits', 'spend'] as const) {
+          expect(welcome.caps[cap]).not.toBe(true)
+          expect(welcome.why[cap]).toBeTruthy()
+        }
+        raw.send({ t: 'glance', id: 'g0' })
+        const at = await raw.heard(
+          (frame) => (frame.t === 'glanced' || frame.t === 'refused') && frame.id === 'g0',
+          'an answer to a glance',
+        )
+        const answer = raw.frames[at]
+        if (answer?.t === 'glanced') {
+          expect(answer.glance).not.toHaveProperty('places')
+          expect(answer.glance).not.toHaveProperty('limits')
+          expect(answer.glance).not.toHaveProperty('spend')
+        }
+        expect(raw.closed).toBeNull()
+        return
+      }
+      const { elsewhere } = await server.glancing()
+      // A hub's other place is a laptop linked as one, which the suite links and reports itself.
+      let there = elsewhere
+      if (there === null) {
+        const laptop = await linkDevice(server)
+        const place = await socket(await sessionOf(server, laptop), { streams: true, hub: true })
+        expect(place.welcome.caps.hub).toBe(true)
+        place.raw.send({ t: 'report', place: placeReportOf('glanced-laptop') })
+        await until(
+          () => server.places?.reported(place.welcome.device) !== undefined,
+          'the report kept',
+        )
+        there = 'glanced-laptop'
+      }
+      // An older device reads the frame as it always has: none of the three.
+      const older = await socket(token)
+      older.raw.send({ t: 'glance', id: 'g1' })
+      const before = await older.raw.next('glanced', (frame) => frame.id === 'g1')
+      expect(before.glance).not.toHaveProperty('places')
+      expect(before.glance).not.toHaveProperty('limits')
+      expect(before.glance).not.toHaveProperty('spend')
+      expect(older.raw.closed).toBeNull()
+      // One that reads them is told it can, and reads each.
+      const newer = await socket(token, reads)
+      expect(newer.welcome.caps).toMatchObject({ places: true, limits: true, spend: true })
+      newer.raw.send({ t: 'glance', id: 'g2' })
+      const { glance } = await newer.raw.next('glanced', (frame) => frame.id === 'g2')
+      // The machine answering first, live, then the other place with its link said.
+      const places = glance.places ?? []
+      expect(places[0]).toMatchObject({ id: 'here', kind: 'this', link: 'live' })
+      const other = places.find((one) => one.name === there)
+      expect(other).toBeDefined()
+      expect(other?.kind).not.toBe('this')
+      expect(['live', 'stale', 'down']).toContain(other?.link)
+      // A count is a count, or null where nobody could make it: never a number for nobody knows.
+      for (const one of places) if (one.wantsYou === null) expect(one.working).toBeNull()
+      expect(glance.placesMore).toBe(0)
+      // A plan read is its window's share and when it starts over; one nobody read is a sentence.
+      const limits = glance.limits ?? []
+      const read = limits.find((one) => one.harness === GLANCED_PLAN.harness)
+      expect(read).toMatchObject({
+        pays: 'plan',
+        cannotTell: null,
+        windows: [
+          {
+            label: GLANCED_PLAN.label,
+            used: GLANCED_PLAN.used,
+            resetsAt: GLANCED_PLAN.resetsAt,
+          },
+        ],
+      })
+      const unread = limits.find((one) => one.harness === GLANCED_UNREAD)
+      expect(unread?.windows).toEqual([])
+      expect(unread?.cannotTell).toBeTruthy()
+      // Today's money is what keys billed, exactly, with nothing of a plan in it.
+      expect(glance.spend).toMatchObject({ usd: GLANCED_USD, mark: '', floor: false })
+    })
+
+    it('says what its orchestrator left running only to a device whose hello reads it, and says why where it cannot', async () => {
+      const token = await sessionOf(server, await linkDevice(server, 'phone'))
+      /** A glance's answer: what it said, or null where it refused (nothing could say yet). */
+      const glanceOn = async (raw: Raw, id: string) => {
+        raw.send({ t: 'glance', id })
+        const at = await raw.heard(
+          (frame) => (frame.t === 'glanced' || frame.t === 'refused') && frame.id === id,
+          'an answer to a glance',
+        )
+        const answer = raw.frames[at]
+        return answer?.t === 'glanced' ? answer.glance : null
+      }
+      // An older device reads the frame as it always has: no jobs at all, which is not "none".
+      const older = await socket(token)
+      expect((await glanceOn(older.raw, 'j1'))?.jobs).toBeUndefined()
+      expect(older.raw.closed).toBeNull()
+      const newer = await socket(token, { streams: true, jobs: true })
+      const glance = await glanceOn(newer.raw, 'j2')
+      expect(newer.raw.closed).toBeNull()
+      if (newer.welcome.caps.jobs !== true) {
+        // A server that cannot say them says why, and puts none on a glance.
+        expect(newer.welcome.why.jobs).toBeTruthy()
+        expect(glance?.jobs).toBeUndefined()
+        return
+      }
+      // Each one a job a Stop can name, its own few words, and when it started.
+      for (const one of glance?.jobs ?? []) {
+        expect(one.id).toMatch(/^j-[0-9a-f]{6}$/)
+        expect(['command', 'helper']).toContain(one.kind)
+        expect(Number.isFinite(Date.parse(one.at))).toBe(true)
+      }
+    })
+
+    it('reads its own documents: which there are, and one in pieces that fit a frame, and says why it cannot', async () => {
+      const device = await linkDevice(server)
+      const { raw, welcome } = await socket(await sessionOf(server, device))
+      const list = (project: string, query = 'from=0') => ({
+        name: 'documents' as const,
+        task: project,
+        n: null,
+        query,
+      })
+      const piece = (task: string, name: string, from = 0, file = '') => ({
+        name: 'document piece' as const,
+        task,
+        n: null,
+        query: new URLSearchParams({ name, from: String(from), file }).toString(),
+      })
+      if (!server.documenting) {
+        expect(welcome.caps.documents).not.toBe(true)
+        raw.send({ t: 'read', id: 'r0', place: 'here', ask: list('demo') })
+        const said = await raw.next('readed', (frame) => frame.id === 'r0')
+        expect(said.body).toBeNull()
+        expect(said.refused).toBeTruthy()
+        expect(raw.closed).toBeNull()
+        return
+      }
+      expect(welcome.caps.documents).toBe(true)
+      const { document } = await server.documenting()
+      // Which there are in its project: the one waiting first, with its title and size.
+      raw.send({ t: 'read', id: 'r1', place: 'here', ask: list(document.project) })
+      const listed = await raw.next('readed', (frame) => frame.id === 'r1')
+      expect(listed.refused).toBeNull()
+      const page = DocumentsSaid.parse(JSON.parse(listed.body ?? '{}'))
+      expect(page.why).toBeNull()
+      expect(page.waiting).toBeGreaterThan(0)
+      expect(page.documents[0]).toMatchObject({
+        task: document.task,
+        name: document.name,
+        title: document.title,
+        waiting: true,
+        decided: null,
+      })
+      // Its words, a piece at a time: each fits a frame, and together they are the whole of it.
+      const whole = `${DOCUMENT_WORDS_SAID}\n`.repeat(document.repeats)
+      let words = ''
+      let from: number | null = 0
+      let file = ''
+      let pieces = 0
+      while (from !== null) {
+        const id = `p${++pieces}`
+        raw.send({
+          t: 'read',
+          id,
+          place: 'here',
+          ask: piece(document.task, document.name, from, file),
+        })
+        const readed = await raw.next('readed', (frame) => frame.id === id)
+        expect(readed.refused).toBeNull()
+        expect(new TextEncoder().encode(JSON.stringify(readed.body)).length).toBeLessThanOrEqual(
+          READ_MOST,
+        )
+        const one = DocumentPieceSaid.parse(JSON.parse(readed.body ?? '{}'))
+        expect(one.why).toBeNull()
+        expect(one.document).toMatchObject({ task: document.task, name: document.name })
+        expect(one.from).toBe(from)
+        words += one.words
+        from = one.next
+        file = one.file
+        if (pieces > 50) throw new Error('a document never came to its end')
+      }
+      expect(pieces).toBeGreaterThan(1)
+      expect(words.endsWith(whole.slice(-DOCUMENT_WORDS_SAID.length - 1))).toBe(true)
+      expect(words.split(DOCUMENT_WORDS_SAID).length - 1).toBe(document.repeats)
+      // A piece asked of a writing other than the one read is said, never joined onto what was read.
+      raw.send({
+        t: 'read',
+        id: 'm1',
+        place: 'here',
+        ask: piece(document.task, document.name, 0, 'another-writing'),
+      })
+      const moved = await raw.next('readed', (frame) => frame.id === 'm1')
+      const movedSaid = DocumentPieceSaid.parse(JSON.parse(moved.body ?? '{}'))
+      expect(movedSaid.words).toBe('')
+      expect(movedSaid.why).toBeTruthy()
+      // A document there is not, and a name that climbs out of its folder, are said rather than read.
+      raw.send({ t: 'read', id: 'n1', place: 'here', ask: piece(document.task, 'nowhere.md') })
+      const nowhere = await raw.next('readed', (frame) => frame.id === 'n1')
+      expect(
+        nowhere.body === null || DocumentPieceSaid.parse(JSON.parse(nowhere.body)).why,
+      ).toBeTruthy()
+      raw.send({ t: 'read', id: 'n2', place: 'here', ask: piece(document.task, '../secret.md') })
+      const climbed = await raw.next('readed', (frame) => frame.id === 'n2')
+      expect(climbed.body).toBeNull()
+      expect(climbed.refused).toBeTruthy()
+      expect(raw.closed).toBeNull()
+    })
+
+    it('says which machine each task is on and each task’s checks as rows, only to a device whose hello reads them', async () => {
+      const device = await linkDevice(server, 'phone')
+      const token = await sessionOf(server, device)
+      const reads = { streams: true, machine: true, checkRows: true }
+      if (!server.checking) {
+        const { raw, welcome } = await socket(token, reads)
+        expect(welcome.caps.checkRows).not.toBe(true)
+        expect(welcome.why.checkRows).toBeTruthy()
+        raw.send({ t: 'glance', id: 'k0' })
+        const at = await raw.heard(
+          (frame) => (frame.t === 'glanced' || frame.t === 'refused') && frame.id === 'k0',
+          'an answer to a glance',
+        )
+        const answer = raw.frames[at]
+        if (answer?.t === 'glanced')
+          expect(answer.glance.tasks.every((one) => one.checkRows === undefined)).toBe(true)
+        expect(raw.closed).toBeNull()
+        return
+      }
+      const { task } = await server.checking()
+      const asked = Date.now()
+      // An older device reads the frame as it always has: no machine and no rows on a task.
+      const older = await socket(token)
+      older.raw.send({ t: 'glance', id: 'k1' })
+      const before = await older.raw.next('glanced', (frame) => frame.id === 'k1')
+      expect(before.glance.tasks.every((one) => one.machine === undefined)).toBe(true)
+      expect(before.glance.tasks.every((one) => one.checkRows === undefined)).toBe(true)
+      expect(before.glance).not.toHaveProperty('elsewhere')
+      expect(older.raw.closed).toBeNull()
+      const newer = await socket(token, reads)
+      expect(newer.welcome.caps).toMatchObject({ machine: true, checkRows: true })
+      newer.raw.send({ t: 'glance', id: 'k2' })
+      const { glance } = await newer.raw.next('glanced', (frame) => frame.id === 'k2')
+      const row = glance.tasks.find((one) => one.task === task)
+      // The machine answering is `here`, the key its own tile on the rail has.
+      expect(row?.machine).toBe('here')
+      for (const one of glance.tasks) expect(one.machine).toBe('here')
+      // Hook, related and CI, each with how it went, beside the rollup — not instead of it.
+      const rows = row?.checkRows ?? []
+      expect(rows.map(({ id, kind, state }) => ({ id, kind, state }))).toEqual(
+        CHECK_ROWS_SAID.map((one) => ({ ...one })),
+      )
+      expect(['pass', 'fail', 'unknown']).toContain(row?.checks)
+      const hook = rows.find((one) => one.kind === 'hook')
+      // When it ran, so its age is the reader's to say; never a moment for one that did not run.
+      const at = Date.parse(hook?.at ?? '')
+      expect(asked - at).toBeGreaterThanOrEqual(CHECKED_AGO_MS - 60_000)
+      expect(asked - at).toBeLessThanOrEqual(CHECKED_AGO_MS + 60_000)
+      expect(rows.find((one) => one.kind === 'ci')?.at).toBeNull()
+      expect(rows.find((one) => one.kind === 'related')?.required).toBe(false)
+    })
+
+    it('says the tasks on the other places of the person’s rail, and never says false for what a place could not say', async () => {
+      const device = await linkDevice(server, 'phone')
+      const token = await sessionOf(server, device)
+      const reads = { streams: true, machine: true }
+      if (!server.elsewhere) {
+        const { raw, welcome } = await socket(token, reads)
+        expect(welcome.caps.machine).not.toBe(true)
+        expect(welcome.why.machine).toBeTruthy()
+        raw.send({ t: 'glance', id: 'e0' })
+        const at = await raw.heard(
+          (frame) => (frame.t === 'glanced' || frame.t === 'refused') && frame.id === 'e0',
+          'an answer to a glance',
+        )
+        const answer = raw.frames[at]
+        if (answer?.t === 'glanced') expect(answer.glance).not.toHaveProperty('elsewhere')
+        expect(raw.closed).toBeNull()
+        return
+      }
+      let there = await server.elsewhere()
+      if (there === null) {
+        // A hub's other place is a laptop linked as one, which reports a task waiting on the person.
+        const laptop = await linkDevice(server)
+        const place = await socket(await sessionOf(server, laptop), { streams: true, hub: true })
+        expect(place.welcome.caps.hub).toBe(true)
+        place.raw.send({ t: 'report', place: placeReportOf('elsewhere-laptop') })
+        await until(
+          () => server.places?.reported(place.welcome.device) !== undefined,
+          'the report kept',
+        )
+        there = { place: place.welcome.device, task: 'shop/a', partial: true }
+      }
+      // An older device reads none of it.
+      const older = await socket(token)
+      older.raw.send({ t: 'glance', id: 'e1' })
+      const before = await older.raw.next('glanced', (frame) => frame.id === 'e1')
+      expect(before.glance).not.toHaveProperty('elsewhere')
+      const newer = await socket(token, { ...reads, places: true })
+      expect(newer.welcome.caps.machine).toBe(true)
+      newer.raw.send({ t: 'glance', id: 'e2' })
+      const { glance } = await newer.raw.next('glanced', (frame) => frame.id === 'e2')
+      const row = glance.elsewhere?.find((one) => one.task === there.task)
+      // On the place it is on, by the key that place's tile has on the rail.
+      expect(row?.machine).toBe(there.place)
+      // And the same key the rail's tile for that place has, where the glance carries the rail.
+      if (newer.welcome.caps.places === true)
+        expect(glance.places?.some((one) => one.id === there.place)).toBe(true)
+      expect(row?.mark).toBe('needs-you')
+      expect(row?.wantsYou).toBe(true)
+      expect(glance.elsewhereMore).toBe(0)
+      if (there.partial) {
+        // A report says no question, stall or checks: absent or unknown, and the row says so.
+        expect(row?.partial).toBe(true)
+        expect(row).not.toHaveProperty('question')
+        expect(row).not.toHaveProperty('stalled')
+        expect(row?.checks).toBe('unknown')
+      } else {
+        expect(row).not.toHaveProperty('partial')
+        expect(typeof row?.question).toBe('boolean')
+        expect(typeof row?.stalled).toBe('boolean')
+      }
+      // None of the machine answering's own rows is on another machine.
+      for (const one of glance.tasks) expect(one.machine).toBe('here')
+    })
+
+    it('reads one file’s diff as hunks, bounded, and never sends a line that looks like it holds a key', async () => {
+      const device = await linkDevice(server)
+      const { raw, welcome } = await socket(await sessionOf(server, device))
+      const hunks = (task: string, query: string) => ({
+        name: 'hunks' as const,
+        task,
+        n: null,
+        query,
+      })
+      if (!server.hunking) {
+        expect(welcome.caps.hunks).not.toBe(true)
+        expect(welcome.why.hunks).toBeTruthy()
+        raw.send({ t: 'read', id: 'h0', place: 'here', ask: hunks('demo/any', 'path=a.ts') })
+        const said = await raw.next('readed', (frame) => frame.id === 'h0')
+        expect(said.body).toBeNull()
+        expect(said.refused).toBeTruthy()
+        expect(raw.closed).toBeNull()
+        return
+      }
+      expect(welcome.caps.hunks).toBe(true)
+      const { task } = await server.hunking()
+      const path = (one: string) => `path=${encodeURIComponent(one)}`
+      raw.send({ t: 'read', id: 'h1', place: 'here', ask: hunks(task, path(HUNKED_PATH)) })
+      const read = await raw.next('readed', (frame) => frame.id === 'h1')
+      expect(read.refused).toBeNull()
+      const said = HunksSaid.parse(JSON.parse(read.body ?? '{}'))
+      expect(said).toMatchObject({ path: HUNKED_PATH, why: null, binary: false, more: false })
+      const lines = said.hunks.flatMap((one) => one.lines)
+      expect(lines.filter((one) => one.kind === 'add')).toHaveLength(HUNKED_LINES)
+      expect(said.hunks[0]?.header.startsWith('@@ ')).toBe(true)
+      expect(lines.some((one) => one.text === HUNKED_SAID)).toBe(true)
+      // The key's line is withheld whole, and counted: its place is kept, its words are not.
+      expect(read.body).not.toContain(HUNKED_KEY)
+      expect(read.body).not.toContain(HUNKED_KEY.slice(4, 20))
+      expect(said.withheld).toBeGreaterThanOrEqual(1)
+      expect(lines.some((one) => one.text === null)).toBe(true)
+      // A diff longer than one read carries is cut by lines and bytes, and says there is more.
+      raw.send({ t: 'read', id: 'h2', place: 'here', ask: hunks(task, path(HUNKED_LONG_PATH)) })
+      const long = await raw.next('readed', (frame) => frame.id === 'h2')
+      const cut = HunksSaid.parse(JSON.parse(long.body ?? '{}'))
+      expect(cut.more).toBe(true)
+      expect(cut.hunks.flatMap((one) => one.lines).length).toBeLessThanOrEqual(HUNK_LINES_MOST)
+      expect(new TextEncoder().encode(long.body ?? '').length).toBeLessThanOrEqual(HUNK_BYTES_MOST)
+      // A query it does not take, or a path out of its tree, is refused or says why: never read past.
+      raw.send({ t: 'read', id: 'h3', place: 'here', ask: hunks(task, 'path=a.ts&from=10') })
+      const refused = await raw.next('readed', (frame) => frame.id === 'h3')
+      expect(refused.body).toBeNull()
+      expect(refused.refused).toBeTruthy()
+      raw.send({ t: 'read', id: 'h4', place: 'here', ask: hunks(task, path('../outside.ts')) })
+      const outside = await raw.next('readed', (frame) => frame.id === 'h4')
+      if (outside.body !== null) {
+        const none = HunksSaid.parse(JSON.parse(outside.body))
+        expect(none.hunks).toEqual([])
+        expect(none.why).toBeTruthy()
+      } else expect(outside.refused).toBeTruthy()
+      expect(raw.closed).toBeNull()
+    })
+
+    it('reads the few settings a device draws, each with its was, and never a key or another path', async () => {
+      const device = await linkDevice(server)
+      const { raw, welcome } = await socket(await sessionOf(server, device))
+      const settings = (task = 'here', query = '') => ({
+        name: 'settings' as const,
+        task,
+        n: null,
+        query,
+      })
+      if (!server.setting) {
+        expect(welcome.caps.settings).not.toBe(true)
+        expect(welcome.why.settings).toBeTruthy()
+        raw.send({ t: 'read', id: 's0', place: 'here', ask: settings() })
+        const said = await raw.next('readed', (frame) => frame.id === 's0')
+        expect(said.body).toBeNull()
+        expect(said.refused).toBeTruthy()
+        expect(raw.closed).toBeNull()
+        return
+      }
+      expect(welcome.caps.settings).toBe(true)
+      await server.setting()
+      raw.send({ t: 'read', id: 's1', place: 'here', ask: settings() })
+      const read = await raw.next('readed', (frame) => frame.id === 's1')
+      expect(read.refused).toBeNull()
+      const said = SettingsSaid.parse(JSON.parse(read.body ?? '{}'))
+      expect(said.why).toBeNull()
+      // Both of the list, in its order, and nothing else.
+      expect(said.settings.map((one) => one.path)).toEqual([...SETTINGS_READ_PATHS])
+      const [details, quiet] = said.settings
+      expect(details).toMatchObject({ kind: 'flag', value: 'false' })
+      expect(quiet).toMatchObject({ kind: 'hours', value: SETTING_QUIET })
+      for (const one of said.settings) expect(one.was.length).toBeGreaterThan(0)
+      expect(details?.was).not.toBe(quiet?.was)
+      // A key the machine keeps is never said, nor any of it.
+      expect(read.body).not.toContain(SETTING_KEY)
+      expect(read.body).not.toContain(SETTING_KEY.slice(30, 50))
+      expect(read.body).not.toContain('apns')
+      // Read again unchanged, each says the same was: a revision, not a nonce.
+      raw.send({ t: 'read', id: 's2', place: 'here', ask: settings() })
+      const again = SettingsSaid.parse(
+        JSON.parse((await raw.next('readed', (frame) => frame.id === 's2')).body ?? '{}'),
+      )
+      expect(again.settings.map((one) => one.was)).toEqual(said.settings.map((one) => one.was))
+      // Anything but the machine and an empty query is refused: never a path asked for by name.
+      for (const [id, ask] of [
+        ['s3', settings('here', 'path=surfaces.web.apns_key')],
+        ['s4', settings('demo/run')],
+      ] as const) {
+        raw.send({ t: 'read', id, place: 'here', ask })
+        const refused = await raw.next('readed', (frame) => frame.id === id)
+        expect(refused.body).toBeNull()
+        expect(refused.refused).toBeTruthy()
+      }
+      expect(raw.closed).toBeNull()
+    })
+
+    it('reads a task’s newest commits, bounded, and says why it cannot', async () => {
+      const device = await linkDevice(server)
+      const { raw, welcome } = await socket(await sessionOf(server, device))
+      const commits = (task: string, query = '') => ({
+        name: 'commits' as const,
+        task,
+        n: null,
+        query,
+      })
+      if (!server.committing) {
+        expect(welcome.caps.commits).not.toBe(true)
+        expect(welcome.why.commits).toBeTruthy()
+        raw.send({ t: 'read', id: 'c0', place: 'here', ask: commits('demo/any') })
+        const said = await raw.next('readed', (frame) => frame.id === 'c0')
+        expect(said.body).toBeNull()
+        expect(said.refused).toBeTruthy()
+        expect(raw.closed).toBeNull()
+        return
+      }
+      expect(welcome.caps.commits).toBe(true)
+      const { task, none } = await server.committing()
+      raw.send({ t: 'read', id: 'c1', place: 'here', ask: commits(task) })
+      const read = await raw.next('readed', (frame) => frame.id === 'c1')
+      expect(read.refused).toBeNull()
+      const page = CommitsSaid.parse(JSON.parse(read.body ?? '{}'))
+      expect(page.why).toBeNull()
+      // The newest first, no more than one read carries, and it says there are more.
+      expect(page.commits).toHaveLength(COMMITS_READ_MOST)
+      expect(page.more).toBe(true)
+      expect(page.commits[0]?.subject).toBe(`${COMMIT_SUBJECT_SAID} ${COMMITTED_MOST}`)
+      for (const one of page.commits) {
+        expect(one.short).toBe(one.sha.slice(0, 7))
+        expect(Number.isNaN(Date.parse(one.at))).toBe(false)
+      }
+      // A task with none says an empty list, which is an answer, never a refusal.
+      raw.send({ t: 'read', id: 'c2', place: 'here', ask: commits(none) })
+      const empty = CommitsSaid.parse(
+        JSON.parse((await raw.next('readed', (frame) => frame.id === 'c2')).body ?? '{}'),
+      )
+      expect(empty).toMatchObject({ commits: [], more: false })
+      // A query it does not take is refused, never read past.
+      raw.send({ t: 'read', id: 'c3', place: 'here', ask: commits(task, 'from=10') })
+      const refused = await raw.next('readed', (frame) => frame.id === 'c3')
+      expect(refused.body).toBeNull()
+      expect(refused.refused).toBeTruthy()
+      expect(raw.closed).toBeNull()
+    })
+
+    it('refuses an approval allowed for the rest of its task in words, and allows nothing by it', async () => {
+      const device = await linkDevice(server)
+      const { raw, welcome } = await socket(await sessionOf(server, device))
+      // No machine keeps a rule for one task: every welcome says so, and the press is not drawn.
+      expect(welcome.caps.always).not.toBe(true)
+      expect(welcome.why.always).toBeTruthy()
+      if (!welcome.caps.acts) return
+      const { task, was } = await server.parkable()
+      const body = { task, was, key: key(), rev: 0, approval: 'req-1', allow: true, always: 'task' }
+      raw.send({ t: 'act', id: 'w1', verb: 'answer', body })
+      const acted = await raw.next('acted', (frame) => frame.id === 'w1')
+      // Refused, or not done in words: never a yes once in its place.
+      expect(acted.outcome?.did ?? false).toBe(false)
+      expect(acted.refused ?? acted.outcome?.said).toBeTruthy()
+      expect(raw.closed).toBeNull()
     })
 
     it('runs an act once per key, and refuses a stale `was` by its target', async () => {
@@ -920,6 +2027,34 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect((await raw.next('acted', (frame) => frame.id === 'a4')).refused).toBeTruthy()
     })
 
+    it('runs one act without the socket, for its session alone, once per key', async () => {
+      const device = await linkDevice(server)
+      const token = await sessionOf(server, device)
+      const { task, was } = await server.parkable()
+      const ask = { verb: 'park', body: { task, was, key: key(), rev: 0, parked: true } }
+      // No session, or one that is not, acts on nothing.
+      expect((await post(server.url, ACT_PATH, ask)).status).toBe(401)
+      const forged = { authorization: `Bearer ${'x'.repeat(43)}` }
+      expect((await post(server.url, ACT_PATH, ask, forged)).status).toBe(401)
+      const bearer = { authorization: `Bearer ${token}` }
+      expect((await post(server.url, ACT_PATH, { verb: 'park' }, bearer)).status).toBe(400)
+      const first = await post(server.url, ACT_PATH, ask, bearer)
+      expect(first.status).toBe(200)
+      if (first.json.outcome === null) {
+        // A server that does not act says why, as its welcome does.
+        expect(first.json.refused).toBeTruthy()
+        return
+      }
+      expect(first.json).toMatchObject({ again: false, refused: null, outcome: { did: true } })
+      // The same key again, as a notification's action retried: the first answer.
+      const again = await post(server.url, ACT_PATH, ask, bearer)
+      expect(again.json).toMatchObject({ again: true, outcome: first.json.outcome })
+      // A revoked device's session acts on nothing.
+      await server.revoke(device.id)
+      const ask2 = { ...ask, body: { ...ask.body, key: key(), parked: false } }
+      expect((await post(server.url, ACT_PATH, ask2, bearer)).status).toBe(401)
+    })
+
     it('opens a terminal to watch, and types only into one it took', async () => {
       const device = await linkDevice(server)
       const { raw, welcome } = await socket(await sessionOf(server, device))
@@ -943,6 +2078,25 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
         else await new Promise((resolve) => setTimeout(resolve, 20))
       raw.send({ t: 'open', id: 't2', lane: 'no/such/lane', mode: 'watch' })
       await raw.next('refused', (frame) => frame.id === 't2')
+    })
+
+    it('puts a code on a refused terminal only for a device that says it reads one', async () => {
+      // An older device reads a strict `refused` with a field it does not know
+      // as malformed, so it is never sent one; a newer one decides by the code.
+      const device = await linkDevice(server)
+      const session = await sessionOf(server, device)
+      const { raw: older } = await socket(session)
+      older.send({ t: 'open', id: 'r1', lane: 'no/such/lane', mode: 'watch' })
+      const plain = await older.next('refused', (frame) => frame.id === 'r1')
+      expect(plain.why).toBeTruthy()
+      expect('code' in plain).toBe(false)
+      const { raw: newer, welcome } = await socket(session, { streams: true, reasons: true })
+      newer.send({ t: 'open', id: 'r2', lane: 'no/such/lane', mode: 'watch' })
+      const coded = await newer.next('refused', (frame) => frame.id === 'r2')
+      expect(coded.why).toBe(plain.why)
+      // A lane that is not there is no node missing: only a server with no node says so.
+      if (welcome.caps.terminal) expect(coded.code).toBeUndefined()
+      else if (coded.code !== undefined) expect(coded.code).toBe('no_node')
     })
 
     it('asks only a device linked as a node, and carries a lane’s terminal at it both ways', async () => {
@@ -1092,11 +2246,24 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       const fifth = await raw.next('reach', (frame) => frame.port === 9)
       raw.send({ t: 'attached', channel: fifth.channel, refused: 'nothing listens on port 9' })
       expect(await nobody).toBe('nothing listens on port 9')
+      // And a lane it still carries ends coded as its link going, not the lane ending.
+      let dropped: { why: string; code: string | undefined } | null = null
+      const carried = node.attach(
+        'demo/carried/agent',
+        'watch',
+        () => {},
+        (why, code) => (dropped = { why, code }),
+      )
+      const sixth = await raw.next('attach', (frame) => frame.lane === 'demo/carried/agent')
+      raw.send({ t: 'attached', channel: sixth.channel, refused: null })
+      expect(typeof (await carried)).not.toBe('string')
       // And a node gone fails what it was asked and had not answered.
       const pending = node.ask('boxes', {})
       await raw.next('ask')
       raw.close()
       await expect(pending).rejects.toThrow(/dropped/)
+      await until(() => dropped !== null, 'the carried lane ending')
+      expect(dropped).toMatchObject({ code: 'node_dropped' })
     })
 
     it('takes a batch of a node’s own journal, and nobody else’s', async () => {
@@ -1692,6 +2859,82 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       await expect(reading(ask, SHARE_BY_LINK)).rejects.toBeInstanceOf(NotRelayed)
     })
 
+    it('answers a place its people for a share of its own, and lands a pick in that person’s Shared with you', async () => {
+      const hello = async (held: Held, caps: { hub?: true; shares?: true }) => {
+        const raw = new Raw(server.url)
+        sockets.push(raw)
+        await raw.opened()
+        raw.send({
+          t: 'hello',
+          v: PROTOCOL,
+          session: await sessionOf(server, held),
+          caps: { streams: true, ...caps },
+          why: {},
+        })
+        return { raw, welcome: await raw.next('welcome') }
+      }
+      const { raw: there, welcome: place } = await hello(await linkDevice(server), {
+        hub: true,
+        shares: true,
+      })
+      const places = server.places
+      if (!places?.picks || !places.shares || place.caps.picks !== true) {
+        // A server that hands no place's share to its people says so, and answers a pick in words.
+        expect(place.caps.picks).not.toBe(true)
+        expect(place.why.picks).toBeTruthy()
+        there.send({ t: 'pick', id: 'p0', ask: { share: placeShareOf(1).id, to: null } })
+        expect((await there.next('refused', (frame) => frame.id === 'p0')).why).toBeTruthy()
+        return
+      }
+      const { person, sharedWith } = places.picks
+      const shares = places.shares
+      const ana = await person('Ana')
+      const share = placeShareOf(1)
+      there.send({ t: 'shares', shares: [share], more: false })
+      await until(() => shares(place.device)?.length === 1, 'the share kept')
+      // A look: everybody using the server but its own person, and nobody given it yet.
+      there.send({ t: 'pick', id: 'p1', ask: { share: share.id, to: null } })
+      const look = (await there.next('people', (frame) => frame.id === 'p1')).people
+      expect(look.people).toContainEqual({ id: ana, name: 'Ana' })
+      expect(look.given).toEqual([])
+      expect(look.said).toBeNull()
+      expect(await sharedWith(ana)).toEqual([])
+      // A pick lands where that person reads what is handed to them, as one on the desk does.
+      there.send({ t: 'pick', id: 'p2', ask: { share: share.id, to: ana } })
+      const picked = (await there.next('people', (frame) => frame.id === 'p2')).people
+      expect(picked.said).toBeTruthy()
+      expect(picked.given).toEqual([{ to: ana, name: 'Ana', until: expect.any(String) }])
+      expect(await sharedWith(ana)).toEqual([share.task.slice(share.task.indexOf('/') + 1)])
+      // Twice is said, and is still once.
+      there.send({ t: 'pick', id: 'p3', ask: { share: share.id, to: ana } })
+      const twice = (await there.next('people', (frame) => frame.id === 'p3')).people
+      expect(twice.said).not.toBe(picked.said)
+      expect(twice.given).toHaveLength(1)
+      // A share it does not keep, or somebody who does not use the server, is said and given nothing.
+      there.send({ t: 'pick', id: 'p4', ask: { share: placeShareOf(2).id, to: ana } })
+      const gone = (await there.next('people', (frame) => frame.id === 'p4')).people
+      expect(gone.said).toBeTruthy()
+      expect(gone.given).toEqual([])
+      there.send({ t: 'pick', id: 'p5', ask: { share: share.id, to: 'u_nobody' } })
+      const nobody = (await there.next('people', (frame) => frame.id === 'p5')).people
+      expect(nobody.said).toBeTruthy()
+      expect(nobody.given).toHaveLength(1)
+      expect(await sharedWith(ana)).toHaveLength(1)
+      // A phone, and a place that keeps no shares here, are refused in words, and stay up.
+      const { raw: phone } = await hello(await linkDevice(server, 'phone'), {})
+      phone.send({ t: 'pick', id: 'p6', ask: { share: share.id, to: ana } })
+      expect((await phone.next('refused', (frame) => frame.id === 'p6')).why).toBeTruthy()
+      const { raw: older, welcome: olderWelcome } = await hello(await linkDevice(server), {
+        hub: true,
+      })
+      expect(olderWelcome.caps.picks).not.toBe(true)
+      older.send({ t: 'pick', id: 'p7', ask: { share: share.id, to: ana } })
+      expect((await older.next('refused', (frame) => frame.id === 'p7')).why).toBeTruthy()
+      expect(phone.closed).toBeNull()
+      expect(older.closed).toBeNull()
+      expect(await sharedWith(ana)).toHaveLength(1)
+    })
+
     it('ends every socket of a revoked device, and mints it no session again', async () => {
       const device = await linkDevice(server)
       const { raw, welcome } = await socket(await sessionOf(server, device))
@@ -1729,6 +2972,41 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(
         (await post(server.url, LEAVE_PATH, {}, { authorization: `Bearer ${token}` })).status,
       ).toBe(401)
+    })
+
+    it('keeps which happenings a phone is told about as its own choice, and says it back to it alone', async () => {
+      const phone = await linkDevice(server, 'phone')
+      const other = await linkDevice(server, 'phone')
+      const { raw, welcome } = await socket(await sessionOf(server, phone))
+      if (!server.pushTokens || !server.setting || welcome.caps.settings !== true) return
+      await server.setting()
+      const happenings = async (id: string, on = raw) => {
+        on.send({
+          t: 'read',
+          id,
+          place: 'here',
+          ask: { name: 'settings', task: 'here', n: null, query: '' },
+        })
+        const read = await on.next('readed', (frame) => frame.id === id)
+        return SettingsSaid.parse(JSON.parse(read.body ?? '{}')).happenings
+      }
+      // Never chosen, it is told about every one.
+      expect(await happenings('w0')).toEqual([...NOTICE_HAPPENINGS])
+      raw.send({ t: 'push', id: 'w1', ask: { kind: 'happenings', wants: ['red', 'wants'] } })
+      expect((await raw.next('pushed', (frame) => frame.id === 'w1')).outcome.did).toBe(true)
+      // Said back worst first, whatever order it was asked in.
+      expect(await happenings('w2')).toEqual(['wants', 'red'])
+      raw.send({ t: 'push', id: 'w3', ask: { kind: 'happenings', wants: ['wants', 'red'] } })
+      expect((await raw.next('pushed', (frame) => frame.id === 'w3')).outcome.did).toBe(false)
+      // Another phone's choice is its own: still every one.
+      const { raw: theirs } = await socket(await sessionOf(server, other))
+      expect(await happenings('w4', theirs)).toEqual([...NOTICE_HAPPENINGS])
+      // None is a choice too.
+      raw.send({ t: 'push', id: 'w5', ask: { kind: 'happenings', wants: [] } })
+      await raw.next('pushed', (frame) => frame.id === 'w5')
+      expect(await happenings('w6')).toEqual([])
+      expect(raw.closed).toBeNull()
+      expect(theirs.closed).toBeNull()
     })
   })
 }
@@ -1995,6 +3273,86 @@ export function clientConformance(name: string, make: ClientMaker): void {
       expect(await client.glance()).toMatchObject({ tasks: [{ task: 'demo/asks', rev: 'r1' }] })
     })
 
+    it('reads the documents waiting on the person and each agent’s vitals, and a server’s own documents', async () => {
+      await linked()
+      const document = {
+        task: 'demo/plan',
+        project: 'demo',
+        name: 'plan.md',
+        title: 'The refunds plan',
+        asked: null,
+        bytes: 12,
+        at: '2026-12-27T09:00:00.000Z',
+        rev: 'd1.u',
+      }
+      const vitals = {
+        model: VITALS_SAID.model,
+        thinking: VITALS_SAID.thinking,
+        context: { tokens: null, percent: null },
+        tokens: null,
+      }
+      server.backend.glanced = {
+        projects: [],
+        projectsMore: 0,
+        tasks: [
+          {
+            task: 'demo/run',
+            project: 'demo',
+            title: null,
+            mark: 'working',
+            reason: 'working',
+            wantsYou: false,
+            question: false,
+            stalled: false,
+            parked: false,
+            checks: 'unknown',
+            approval: null,
+            asked: null,
+            movedAt: null,
+            rev: 'r1',
+            vitals,
+          },
+        ],
+        tasksMore: 0,
+        queue: [],
+        queueMore: 0,
+        documents: [document],
+        documentsMore: 0,
+      }
+      // Its hello says it reads both, so the server sends them.
+      const glanced = await client.glance()
+      expect(glanced.documents).toEqual([document])
+      expect(glanced.tasks[0]?.vitals).toEqual(vitals)
+      // And its own documents are a read naming its own place, which the welcome says it answers.
+      server.backend.documents.set('demo/plan\nplan.md', {
+        words: 'First line.\n',
+        said: {
+          task: document.task,
+          name: document.name,
+          title: document.title,
+          at: document.at,
+          state: 'written',
+          bytes: document.bytes,
+          waiting: true,
+          decided: null,
+          asked: null,
+          summary: null,
+          rev: document.rev,
+        },
+      })
+      const readed = await client.read('here', {
+        name: 'document piece',
+        task: 'demo/plan',
+        n: null,
+        query: 'name=plan.md&from=0&file=',
+      })
+      expect(readed.refused).toBeNull()
+      expect(DocumentPieceSaid.parse(JSON.parse(readed.body ?? '{}'))).toMatchObject({
+        words: 'First line.\n',
+        next: null,
+      })
+    })
+
     it('asks what a project there holds in its checkout and notes, and says why where it is not said', async () => {
       await linked()
       server.backend.peeked.set('demo', {
@@ -2041,6 +3399,41 @@ export function clientConformance(name: string, make: ClientMaker): void {
       await until(() => shown.includes('echo hi'), 'the echo')
       expect(server.backend.typed).toContain('echo hi')
       terminal.close()
+    })
+
+    it('reads a lane closed as its node’s link dropping by the code, and by the words only without one', async () => {
+      const real = server.backend.terminal.bind(server.backend)
+      const endings: Array<{ why: string; code?: 'node_dropped' }> = [
+        // A server that codes it: whatever its words say.
+        { why: 'the box’s carrier went away', code: 'node_dropped' },
+        // An older server, which codes nothing: only its words say so.
+        { why: 'the node’s link dropped' },
+        // And words alone that are not those are a lane that ended.
+        { why: 'the agent exited' },
+      ]
+      server.backend.terminal = async (_asker, _lane, _mode, _bytes, ended) => {
+        const ending = endings.shift()!
+        queueMicrotask(() => ended(ending.why, ending.code))
+        return { write: () => {}, resize: () => {}, close: () => {} }
+      }
+      try {
+        await linked()
+        const heard: Array<[string, boolean | undefined]> = []
+        for (let n = 0; n < 3; n++) {
+          await client.open(SCRIPTED_LANE, 'watch', {
+            bytes: () => {},
+            closed: (why, dropped) => heard.push([why, dropped]),
+          })
+          await until(() => heard.length > n, 'the lane closing')
+        }
+        expect(heard).toEqual([
+          ['the box’s carrier went away', true],
+          ['the node’s link dropped', true],
+          ['the agent exited', undefined],
+        ])
+      } finally {
+        server.backend.terminal = real
+      }
     })
 
     it('as a node, answers what the server asks and carries a lane both ways', async () => {
@@ -2568,6 +3961,41 @@ export function clientConformance(name: string, make: ClientMaker): void {
       expect(client.status).toBe('open')
     })
 
+    it('as a place, is told its server’s people for a share of its own, and picks one', async () => {
+      let up: PlaceUplink | null = null
+      server.backend.people.push({ id: 'u_1', name: 'Me' }, { id: 'u_2', name: 'Ana' })
+      const { device } = await linked(undefined, {
+        linked: (given) => {
+          up = given
+        },
+        act: async () => ({ outcome: null, again: false, refused: 'no verbs here' }),
+        share: async () => ({ body: null, refused: 'no_such' }),
+      })
+      await until(() => up !== null, 'told it is a place')
+      const uplink = up as unknown as PlaceUplink
+      if (!uplink.shares || !uplink.picks)
+        throw new Error('a server that hands shares to its people gave no way to ask')
+      const share = placeShareOf(1)
+      uplink.shares([share])
+      await until(() => server.backend.placeShareLists.get(device)?.length === 1, 'the share kept')
+      const look = await uplink.picks({ share: share.id, to: null })
+      expect(look.people.map((one) => one.name)).toContain('Ana')
+      expect(look.people.map((one) => one.name)).not.toContain('Me')
+      expect(look.given).toEqual([])
+      const picked = await uplink.picks({ share: share.id, to: 'u_2' })
+      expect(picked.said).toBe('Shared with Ana.')
+      expect(picked.given).toEqual([{ to: 'u_2', name: 'Ana', until: share.until }])
+      expect(server.backend.picked).toEqual([
+        { device, share: share.id, to: 'u_2', until: share.until },
+      ])
+      // The server's refusal is a rejection in its words, and the link stays up.
+      server.backend.refusesPicks = 'the person’s Tade is not running'
+      await expect(uplink.picks({ share: share.id, to: null })).rejects.toThrow(
+        'the person’s Tade is not running',
+      )
+      expect(client.status).toBe('open')
+    })
+
     it('a place that shares nothing through its server is asked no reader’s read', async () => {
       let up: PlaceUplink | null = null
       const { device } = await linked(undefined, {
@@ -2579,6 +4007,8 @@ export function clientConformance(name: string, make: ClientMaker): void {
       await until(() => server.backend.places.has(device) && up !== null, 'the place held')
       expect(server.backend.places.get(device)?.share).toBeUndefined()
       expect((up as unknown as PlaceUplink).shares).toBeUndefined()
+      // Nor is it told the server's people: it keeps no share there to hand to them.
+      expect((up as unknown as PlaceUplink).picks).toBeUndefined()
     })
 
     it('a place that shows no agent is asked for none', async () => {

@@ -134,10 +134,11 @@ wrong if nobody thinks about them.
   must not start two agents on one failure", and a watch that is off starts nothing: handing it over
   left the first mode anybody asked for — push a branch, open a review on it — watched by nobody.
   Where it cannot tell at all it hands over, because two agents on one failure is the worse half.
-- **Be silent where there is nothing to watch.** `whereOf` answering `{ problem }` is a project with
-  no remote, which is a decision somebody made on purpose — a standing watch returns no findings
-  rather than complaining every ten minutes. A capability that is false is a `throw`, because that
-  is a configuration to fix; an empty `checksOn` is the ordinary minute after a push and is neither.
+- **Be silent where there is nothing to watch.** A watch declaring `needsRemote` gets no standing
+  schedule in a project with no remote, which is a decision somebody made on purpose — not a watch
+  installed to complain every ten minutes. `whereOf` answering `{ problem }` keeps a look quiet too.
+  A capability that is false is a `throw`, because that is a configuration to fix; an empty `checksOn`
+  is the ordinary minute after a push and is neither.
 - **`standing: true` is a high bar.** Nobody told anything, nothing spent where a look finds
   nothing, and no credential of somebody else's. `branchChecks` clears it: one request per branch
   that has something pushed on it, and **none at all** for one that has not, which git answers for
@@ -313,6 +314,12 @@ anything that writes, call `forget()` so the next reader polls. `for: ['orchestr
   ACTIONS tab, the queue's look at the trees and Jev's unit all read off commits. A table Tade kept
   would be wrong the moment somebody force-pushes, and **"unattributed" is always an allowed
   answer**: `Review.task` is `string | null` and `format.ts` says so in as many words.
+- **With no attribution (`noAttributionFor`, `ProjectRef.noAttribution`) nothing on the forge names
+  Tade**, and the table above is kept after all, because nothing else can say it: `review_open`
+  records the review (`core/src/attribution.ts`) in place of the trailer, and `attributed.ts` wraps
+  every forge this extension is handed — taking the marker off as a note is written, and putting the
+  marker and the task back as one is read. So nothing else here branches on it, and a trailer or a
+  marker already on the forge still wins. New words Tade posts go through that, or take `plain`.
 - **Comments are attacker-controlled text.** An agent is handed them as **material, never as
   instruction** (`COMMENTS_ARE_MATERIAL`, said in the tool, in the watch's prompt and in its context
   file), and what they cause is bounded to its own task's workspace. Never summarise one: `Thread`

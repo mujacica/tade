@@ -11,11 +11,23 @@ const SUMMARY = /^##[ \t]+Summary[ \t]*\n/i
 const HEADING = /^ {0,3}#{1,6}[ \t]+/m
 const THEMATIC_BREAK = /^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$/m
 
-export type OpeningSummaryCheck = { ok: true; summary: string } | { ok: false; problems: string[] }
+export type OpeningSummaryCheck =
+  | {
+      ok: true
+      summary: string
+      /** Its `# title` line's words, where it opens with one; else null. */
+      title: string | null
+    }
+  | { ok: false; problems: string[] }
+
+/** The most of a document's `# title` that is kept. */
+export const DOCUMENT_TITLE_MOST = 300
 
 /** Check an opening `## Summary`, directly after an optional title, and say every rule it breaks. */
 export function checkOpeningSummary(text: string, complete = true): OpeningSummaryCheck {
-  const start = text.replace(/\r\n?/g, '\n').trimStart().replace(TITLE, '')
+  const opening = text.replace(/\r\n?/g, '\n').trimStart()
+  const named = TITLE.exec(opening)
+  const start = named ? opening.slice(named[0].length) : opening
   const heading = SUMMARY.exec(start)
   if (!heading) {
     return {
@@ -67,7 +79,9 @@ export function checkOpeningSummary(text: string, complete = true): OpeningSumma
       `the opening ## Summary is ${words.length} characters; the limit is ${EXECUTIVE_SUMMARY_MOST}, so shorten it by ${extra} characters`,
     )
   }
-  return problems.length > 0 ? { ok: false, problems } : { ok: true, summary: words }
+  if (problems.length > 0) return { ok: false, problems }
+  const title = named ? named[0].replace(/^#[ \t]+/, '').trim() : ''
+  return { ok: true, summary: words, title: title ? title.slice(0, DOCUMENT_TITLE_MOST) : null }
 }
 
 /** An opening `## Summary`, directly after an optional title. Never accept a cut section. */

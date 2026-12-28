@@ -1,6 +1,6 @@
+import { branchOfTask } from '@tade/core'
 import type { ExtensionWatch } from '@tade/extensions-core'
 import { asLookFailed, RINGS, whereOf } from './forge.ts'
-import { branchOfTask } from './push.ts'
 
 // Whether the review a task opened was merged or closed: what the `settled`
 // done rule is met by (design §8.3 — "PR merged or closed: task_done, sandbox
@@ -47,7 +47,7 @@ export const settled: ExtensionWatch = {
     for (const task of waiting) {
       // A forge that did not answer is a look that failed, never "still open".
       const review = await where.forge
-        .reviewOf(where.repo, branchOfTask(task))
+        .reviewOf(where.repo, await branchOfTask(ctx.home, task))
         .catch((err: unknown) => Promise.reject(asLookFailed(err, where)))
       if (!review || (review.state !== 'merged' && review.state !== 'closed')) continue
       // A review on its branch naming another task is not this task's.

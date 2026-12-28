@@ -219,6 +219,50 @@ describe('words said now to a durable agent', () => {
     expect(told.filter((line) => line.startsWith('lost') || line.startsWith('unsure'))).toEqual([])
   })
 
+  it('sent with enter and still waiting are read now, once, when hurried', async () => {
+    const { root } = await busy()
+    const { one, told } = inbox()
+    one.open(root)
+    looking(one, root)
+    one.say('just push', 'steer', 'a')
+    one.say('and let CI run it', 'steer', 'b')
+    await until(async () => (await one.count()) === 2)
+    expect(await userWords(root)).toEqual(['run the suite'])
+
+    expect(one.hurry()).toBe(true)
+    await until(() => told.includes('delivered a') && told.includes('delivered b'))
+    await root.waitForIdle(context)
+    // In the order they came, each once: never twice for being taken back and said again.
+    expect(await userWords(root)).toEqual(['run the suite', 'just push', 'and let CI run it'])
+    expect(told.filter((line) => line.startsWith('delivered'))).toEqual([
+      'delivered a',
+      'delivered b',
+    ])
+    expect(told.filter((line) => line.startsWith('lost'))).toEqual([])
+    // Nothing owed now: hurrying does nothing.
+    expect(one.hurry()).toBe(false)
+  })
+
+  it('with nothing owed leave the turn alone', async () => {
+    const { root } = await busy()
+    const { one } = inbox()
+    one.open(root)
+    expect(one.hurry()).toBe(false)
+    expect(await userWords(root)).toEqual(['run the suite'])
+  })
+
+  it('hurried before the conversation is open stop its turn once it is', async () => {
+    const { root } = await busy()
+    const { one, told } = inbox()
+    one.say('owed', 'steer', 'o')
+    expect(one.hurry()).toBe(true)
+    one.open(root)
+    looking(one, root)
+    await until(() => told.includes('delivered o'))
+    await root.waitForIdle(context)
+    expect(await userWords(root)).toEqual(['run the suite', 'owed'])
+  })
+
   it('said before the conversation is open go first once it is', async () => {
     const { root } = await busy()
     const { one, told } = inbox()

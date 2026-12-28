@@ -1,5 +1,6 @@
 import type { Part } from './parts.ts'
 import type { Delta, Snapshot } from './protocol.ts'
+import { isTalkKey } from './reach.ts'
 import type { Told } from './serving.ts'
 import {
   type Cursor,
@@ -230,7 +231,11 @@ export class Streams {
    * place rather than redrawing with no explanation.
    */
   open(req: OpenRequest): Opened {
-    const mine = this.peers.filter((peer) => peer.device === req.device)
+    // One orchestrator's conversation is followed beside the page's own stream, never in place of it.
+    const talk = isTalkKey(req.key ?? req.device)
+    const mine = this.peers.filter(
+      (peer) => peer.device === req.device && isTalkKey(peer.key) === talk,
+    )
     if (mine.length >= this.perDevice) {
       req.sink.write(STREAM_OPENING)
       req.sink.write(

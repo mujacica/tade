@@ -9,10 +9,15 @@ import {
   finishedFrom,
   type GitSnapshot,
   LOCAL,
+  noSpend,
+  type PlanSource,
   type Queued,
   type QueueState,
+  type Spend,
   type TadeEvent,
+  type TaskSize,
   taskDir,
+  type WatchFinding,
   type Workspace,
   writeSetting,
 } from '@tade/core'
@@ -25,15 +30,18 @@ import {
   type WebReading,
   writeDevices,
 } from '@tade/web'
+import type { Place, PlaceSource } from '@tade/web/places'
 import { Workbench, type WorkSource } from '@tade/workbench'
 import type { AccountView } from '@tade/workbench/accounts'
 import { parse } from 'yaml'
 import { copyRepo, mkrepo, tmp } from '../../../../test/fixtures/mkrepo.ts'
-import type { ActionsView } from '../../src/frame.ts'
+import type { ActionsView, CheckView } from '../../src/frame.ts'
 import type { Live } from '../../src/live.ts'
 import { type AppState, initialState, withTasks } from '../../src/model.ts'
+import { notesShown } from '../../src/notes-shown.ts'
 import { awayPanel } from '../../src/panels/away/state.ts'
 import { NEVER_RAN } from '../../src/schedule-fold.ts'
+import type { ServerHeld, ServerSource } from '../../src/servers.ts'
 import type { Transcript } from '../../src/transcript.ts'
 import type { Wiring } from '../../src/wire/context.ts'
 import { Earlier } from '../../src/wire/earlier.ts'
@@ -123,6 +131,15 @@ export interface Machine {
   /** An agent is running on this task, as the world and the harness say. */
   running(task: string, harness?: string): void
   /**
+   * What this task's agent last said it runs on (`Live.vitals`) and what it
+   * has spent (`Live.spendByTask`): what the row's vitals are read from.
+   */
+  runsOn(
+    task: string,
+    said: { model: string; thinking: string; contextTokens: number; contextPercent: number },
+    tokens: { input: number; output: number },
+  ): void
+  /**
    * The registry's own agent lane for this task: set it alive or kept with its
    * spec, or leave `alive` out to read it. Undefined for a task with none.
    */
@@ -150,6 +167,12 @@ export interface Machine {
    * out.
    */
   checked(task: string, rollup: 'pass' | 'fail'): void
+  /** What the last look at this task's checks said, row by row, as the ACTIONS tab draws them. */
+  checkedRows(task: string, checks: readonly CheckView[], rollup: ActionsView['rollup']): void
+  /** The linked Tade Servers this window holds (`linkedServers.held`): what their glances said. */
+  serversAre(servers: readonly ServerHeld[]): void
+  /** This task works in a tree of its own at `root`, changed from `base` (`Live.worktreeOf`, `baseOf`). */
+  worksIn(task: string, root: string, base: string | null): void
   /** An approval is waiting on this task, by that id. */
   waiting(task: string, requestId: string, tool?: string): void
   /**
@@ -168,8 +191,12 @@ export interface Machine {
   decided: { run: string; requestId: string; allow: boolean; reason?: string }[]
   /** What was said to an agent, in the order it was said; `now` where it was to be read now. */
   told: { task: string; said: string; now?: true }[]
+  /** The tasks whose agents were hurried (`hurryAgent`), in the order they were. */
+  hurried: string[]
   /** Re-read the journal into the faked `Live`, and drop the memoised beat. */
   refresh(): Promise<void>
+  /** A watch schedule found this, as its looks would have written it down (`Live.watchedOf`). */
+  finds(schedule: string, finding: WatchFinding): void
   /** Open the panel, which is what `panel()` draws only when it is open. */
   show(): void
   /** What a device said to Tade, in the order it was said. */
@@ -182,9 +209,18 @@ export interface Machine {
   sentWith: Sent[]
   /** What was kept as the person's own words (`theirSaid`). */
   theirs: string[]
+  /** The machine rail the window holds now (`MachineOptions.rail`): what `Snapshot.places` is read from. */
+  railIs(places: readonly Place[]): void
+  /** What each sign-in said of its plan, as the harnesses hand it over (`planUsage`). */
+  plansAre(plans: readonly PlanSource[]): void
+  /** What was spent today, machine-wide (`Live.spendToday`'s total), and by model. */
+  spentToday(spend: Spend | null, byModel?: Record<string, Spend>): void
 }
 
 export interface MachineOptions {
+  /** The orchestrators a page may choose between, and each one's conversation (`Orchestrators`). */
+  talks?: AwayDeps['talks']
+  talkWith?: AwayDeps['talkWith']
   acting?: boolean
   /** The factory floor, where a test wants requests, doors, runs or workflows in it. */
   factory?: () => FactoryHeld
@@ -206,10 +242,12 @@ export interface MachineOptions {
   intake?: boolean
   /** Talking to Tade on, as `surfaces.web.orchestrator` turns it on. */
   talking?: boolean
+  /** The model each size starts on (`workers.sizes`), where a test reads a start's sizes. */
+  sizes?: Partial<Record<TaskSize, string>>
   /** The conversation the window holds, where a test needs lines in it. */
   transcript?: Transcript
-  /** Whether a turn is in flight, and whose. */
-  busy?: boolean
+  /** Whether a turn is in flight, and whose: asked each time where it is a function. */
+  busy?: boolean | (() => boolean)
   whose?: string
   /** What `askRemote` does, where a test wants it to fail or to record the arm. */
   ask?: (said: string, arm: Arm) => Promise<void>
@@ -244,6 +282,23 @@ export interface MachineOptions {
   agentHistory?: (task: string, ask: HistoryAsk) => Promise<HistoryPage>
   /** What only a window has of the plain screens, where a test presses one. */
   plain?: AwayDeps['plain']
+  /** What waits on the person, where a test needs the Inbox in the projection. */
+  inbox?: AwayDeps['inbox']
+  /**
+   * The person's own words written down as the window writes them (`theirSaid`
+   * → `Keyboard.remember`): a `said` line, where a test reads the journal for it.
+   */
+  writesSaid?: boolean
+  /** Notifications on (`surfaces.web.install` and `push`), as a phone's app is pushed. */
+  pushes?: boolean
+  /** Linked Tade Servers the window holds (`linkedServers`), as `serversAre` sets them. Off, none. */
+  linked?: boolean
+  /**
+   * A machine rail (`AwayDeps.places`), as the heart hands one over: the
+   * places `railIs` sets, carrying no verb anywhere. Off, the window has
+   * none, as an older Tade had.
+   */
+  rail?: boolean
 }
 
 /** Off here unless a test turns one on, though each is on by default: nothing rides along. */
@@ -253,6 +308,12 @@ const ONLY_WHAT_IS_ASKED = {
   push: false,
   push_details: false,
 } as const
+
+/** One quiet hour a few hours from now, written as a person writes them: never the hour a test runs in. */
+function quietNotNow(): string {
+  const from = (new Date().getHours() + 6) % 24
+  return `${from}:00-${(from + 1) % 24}:00`
+}
 
 /** The repository every machine starts from, built once a file and copied (`copyRepo`). */
 let template: ReturnType<typeof mkrepo> | null = null
@@ -287,12 +348,25 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
           acting: over.acting ?? true,
           orchestrator: over.talking === true,
           ...ONLY_WHAT_IS_ASKED,
+          ...(over.pushes === true ? { install: true, push: true } : {}),
         },
         ...(over.intake === true ? { intake: INTAKE } : {}),
+        // Quiet hours that are never now where a test is pushed to: a notice
+        // is the clock's otherwise, and the suite runs at any hour.
+        ...(over.pushes === true ? { voice: { attention: { quiet: quietNotNow() } } } : {}),
       },
+      ...(over.sizes === undefined ? {} : { workers: { sizes: over.sizes } }),
     })
   const watched: string[] = [first.id]
   const agents = new Map<string, string>()
+  /** What each task's agent said it runs on, and what it spent: what `runsOn` sets. */
+  const saidOn = new Map<
+    string,
+    {
+      said: { model: string; thinking: string; contextTokens: number; contextPercent: number }
+      tokens: { input: number; output: number }
+    }
+  >()
   const lanes: AgentLanes = new Map()
   // As a harness hands one over: the summary is the call itself, as `describeToolCall` writes it.
   const pending: {
@@ -315,7 +389,16 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
   const reviews = new Map<string, GitSnapshot>()
   const decided: Machine['decided'] = []
   const told: Machine['told'] = []
+  const hurried: Machine['hurried'] = []
   let events: TadeEvent[] = []
+  let rail: readonly Place[] = []
+  let plans: readonly PlanSource[] = []
+  let spent: Spend | null = null
+  let spentOn: Record<string, Spend> = {}
+  let servers: readonly ServerHeld[] = []
+  const trees = new Map<string, { root: string; base: string | null }>()
+  const found = new Map<string, WatchFinding[]>()
+  let revision = 0
 
   const live = {
     get events() {
@@ -338,8 +421,19 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
     seenActions: (task: string) => looked.get(task) ?? null,
     // No schedule here has come due yet, which is what `Live` answers for one.
     runsOf: () => NEVER_RAN,
-    watchedOf: () => ({ since: null, seen: new Set<string>(), looks: [], findings: [] }),
-    spendToday: () => ({ byTask: {} }),
+    watchedOf: (schedule: string) => ({
+      since: null,
+      seen: new Set<string>(),
+      looks: [],
+      findings: found.get(schedule) ?? [],
+    }),
+    // Moves as the journal is read again: what a fold kept on it (`FoundKept`) is made again.
+    get revision() {
+      return revision
+    },
+    // Nothing spent unless a test says so, which is what `Live` answers before its first fold.
+    spendToday: () =>
+      spent === null ? { byTask: {}, byModel: {} } : { byTask: {}, byModel: spentOn, total: spent },
     // No API key is set here, which is what `Live` answers for none.
     apiKeySpend: () => [],
     // The usage lines, folded, as the scorecards read each task's cost from them.
@@ -356,14 +450,21 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
       events,
       now: Date.now(),
     }),
-    notes: () => [],
+    // The workbench's own notes, as `Live.notes` reads them: what a peek says of a project.
+    notes: (project: string | null) => notesShown(client.recallAll(), project),
     plans: [],
     titles: {},
     tasks: [],
     machineUpSince: null,
     spendSince: null,
     talk: null,
-    worktreeOf: () => repo.root,
+    worktreeOf: (task: string) => trees.get(task)?.root ?? repo.root,
+    // What a peek reads of a checkout, as `Live` answers before it has looked: nothing yet.
+    files: () => null,
+    marksAt: () => ({}),
+    branchAt: () => null,
+    changesAt: () => null,
+    baseOf: (task: string | null) => (task === null ? null : (trees.get(task)?.base ?? null)),
     // What an agent's menu reads, as `Live` answers it for a task in the
     // project's own checkout: its branch, no changes counted, and nothing it
     // said it runs on.
@@ -375,7 +476,12 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
       links: [],
     }),
     changes: () => [],
-    vitals: () => null,
+    vitals: (task: string) => saidOn.get(task)?.said ?? null,
+    spendByTask: () => {
+      const out: Record<string, Spend> = {}
+      for (const [task, one] of saidOn) out[task] = { ...noSpend(), ...one.tokens }
+      return out
+    },
     useConfig: () => {},
     // What `Agents.removeAll` asks of `Live` around a removal. Nothing here is
     // a list held between looks — the world is read from the files each time,
@@ -396,6 +502,10 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
       ...(over.record === undefined ? {} : { record: over.record }),
       ...(over.earlierHeld === undefined ? {} : { earlierHeld: over.earlierHeld }),
       ...(over.work === undefined ? {} : { work: over.work }),
+      // The linked Tade Servers, as the window holds them: only what a test said they last glanced.
+      ...(over.linked === true
+        ? { linkedServers: { held: () => servers } as unknown as ServerSource }
+        : {}),
       get config() {
         return held
       },
@@ -412,6 +522,8 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
           // workbench's.
           const door = laneDoor(name, lanes, agents, client)
           if (door !== undefined) return door
+          // What each sign-in said of its plan, folded by the window's own `planStandings`.
+          if (name === 'planUsage') return () => plans
           if (name === 'runs') {
             return () => [...agents].map(([task, harness]) => ({ task, harness, run: task }))
           }
@@ -430,6 +542,11 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
               if (at >= 0) pending.splice(at, 1)
               decided.push({ run, requestId, ...how })
               return Promise.resolve()
+            }
+          }
+          if (name === 'hurryAgent') {
+            return async (task: string) => {
+              hurried.push(task)
             }
           }
           if (name === 'steerAgent') {
@@ -467,12 +584,16 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
   const away = new Away(wire, {
     ...(over.history === undefined ? {} : { earlier: () => earlier.more() }),
     ...(over.plain === undefined ? {} : { plain: over.plain }),
+    ...(over.inbox === undefined ? {} : { inbox: over.inbox }),
+    ...(over.rail === true ? { places: railSource(() => rail) } : {}),
+    ...(over.talks === undefined ? {} : { talks: over.talks }),
+    ...(over.talkWith === undefined ? {} : { talkWith: over.talkWith }),
     decided: () => {},
     news: (one) => news.push(one),
     talk: {
       arm: () =>
         over.busy === true ? { how: 'remote', device: DEVICE, projects: null, may: [] } : LOCAL,
-      busy: () => over.busy === true,
+      busy: () => (typeof over.busy === 'function' ? over.busy() : over.busy === true),
       whose: () => over.whose ?? '',
       askRemote: async (text: string, arm: Arm, files: readonly string[] = []) => {
         armed.push(arm)
@@ -484,7 +605,11 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
         said.push({ text, device })
         sentWith.push(sent)
       },
-      theirSaid: (text: string) => theirs.push(text),
+      theirSaid: (text: string) => {
+        theirs.push(text)
+        if (over.writesSaid === true)
+          void client.log.append({ type: 'said', task: null, detail: { text } })
+      },
     },
     factory: over.factory ?? (() => nothingHandedOver()),
     // A fixture must not be kinder than reality: a key written here goes into
@@ -538,8 +663,10 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
     sentWith,
     decided,
     told,
+    hurried,
     watch: (task) => void watched.push(task),
     running: (task, harness = 'pi') => void agents.set(task, harness),
+    runsOn: (task, said, tokens) => void saidOn.set(task, { said, tokens }),
     lane: (task, alive) => {
       if (alive !== undefined) lanes.set(task, alive)
       return lanes.get(task)
@@ -570,6 +697,30 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
         running: null,
         notes: [],
       } as unknown as ActionsView),
+    checkedRows: (task, checks, rollup) =>
+      void looked.set(task, {
+        task,
+        branch: null,
+        base: null,
+        ahead: null,
+        behind: null,
+        dirty: 0,
+        shared: true,
+        commit: 'abc1234',
+        mine: [],
+        others: [],
+        review: null,
+        checks,
+        rollup,
+        source: 'its commit hook',
+        unread: [],
+        running: null,
+        notes: [],
+      }),
+    serversAre: (next) => {
+      servers = next
+    },
+    worksIn: (task, root, base) => void trees.set(task, { root, base }),
     queuedPane: (task, standing) => {
       state = withTasks(state, [
         {
@@ -631,10 +782,24 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
     },
     refresh: async () => {
       events = await client.events({})
+      revision++
       away.beat()
+    },
+    finds: (schedule, finding) => {
+      found.set(schedule, [...(found.get(schedule) ?? []), finding])
     },
     show: () => {
       state = { ...state, panel: awayPanel() }
+    },
+    railIs: (places) => {
+      rail = places
+    },
+    plansAre: (next) => {
+      plans = next
+    },
+    spentToday: (spend, byModel = {}) => {
+      spent = spend
+      spentOn = byModel
     },
   }
   return made
@@ -815,4 +980,20 @@ export async function waitFor(client: Workbench, type: string): Promise<Record<s
     await new Promise((done) => setTimeout(done, 10))
   }
   return []
+}
+
+/** A rail of the places a test says, carrying no verb anywhere: the window's `links` source, stood in for. */
+function railSource(places: () => readonly Place[]): PlaceSource {
+  return {
+    name: 'links',
+    capabilities: {
+      acts: false,
+      tells: false,
+      views: false,
+      reads: false,
+      why: { acts: 'this harness carries nothing to another place' },
+    },
+    places,
+    act: () => Promise.reject(new Error('this harness carries nothing to another place')),
+  }
 }

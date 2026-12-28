@@ -1,6 +1,8 @@
 // Share: one press makes a link to a task's document or change and copies it
 // (`make.js`'s `shareButton`); what came of it is drawn where the press was —
-// the link, how long it lasts, read-only one toggle, and Revoke. Every press
+// the link, how long it lasts, read-only one toggle, and Revoke — and, where
+// a linked Tade Server hands this machine's shares to its people, a person
+// there to hand it to, its people asked for once the sheet is up. Every press
 // is the machine's own (`/api/shares`, `shared.ts`). Read when Share is first
 // pressed, never on a first visit.
 
@@ -111,6 +113,7 @@ export async function shareMade(ctx, what, holder) {
     into(el('div', { class: 'share-acts' }), label, revoke),
   )
   classOn(holder, 'is-made', true)
+  if (got.picks) people(ctx, got.made.id, holder)
   return {
     link,
     copied: (going) =>
@@ -137,6 +140,31 @@ export async function shareMade(ctx, what, holder) {
         },
       ),
   }
+}
+
+/** The linked server's people for share `id`, drawn under it; `to` handed it first. */
+async function people(ctx, id, holder, to = null) {
+  const row =
+    holder.querySelector('.share-people') ??
+    into(holder, el('div', { class: 'share-acts share-people' })).lastChild
+  const got = await sharesAsk(ctx, { press: 'people', id, to })
+  const there = got?.there
+  if (!there) return textIn(row, got?.cannot ?? 'Tade did not answer.')
+  const pick = el('select', { attrs: { 'aria-label': `Share with somebody on ${there.server}` } })
+  for (const one of there.people)
+    if (!there.given.some((given) => given.to === one.id))
+      into(pick, el('option', { attrs: { value: one.id }, text: one.name }))
+  const holders = there.given.map((one) => one.name).join(', ')
+  const more = there.more ? ` · ${there.more} more on its desk` : ''
+  row.replaceChildren(
+    el('p', {
+      class: 'share-said',
+      text: `${there.said ?? (holders ? `With ${holders}` : `On ${there.server}`)}${more}`,
+    }),
+    ...(pick.firstChild
+      ? [pick, button('Share', { does: () => people(ctx, id, holder, pick.value) })]
+      : []),
+  )
 }
 
 const putAway = (holder) =>

@@ -1,16 +1,20 @@
+import { mkdirSync } from 'node:fs'
 import { connect, type Socket } from 'node:net'
+import { dirname } from 'node:path'
 import { BACKGROUND_CONTEXT } from '@earendil-works/chord/context'
 import { createModels } from '@earendil-works/pi-ai/models'
 import { fauxAssistantMessage, fauxProvider, fauxText } from '@earendil-works/pi-ai/providers/faux'
 import { createRegistry, Harness, MemoryStorage } from '@earendil-works/pi-durable'
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
-import type { WorkerCommand, WorkerSignal } from '@tade/harnesses-core'
+import { type WorkerCommand, type WorkerSignal, withSkill } from '@tade/harnesses-core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { DurableAdapter, runSocket } from '../src/adapter.ts'
 import { Inbox } from '../src/inbox.ts'
+import { storePath } from '../src/record.ts'
 import { textOf, Watcher } from '../src/signals.ts'
 import { DONE, type TadeDoor, tadeTool } from '../src/tools.ts'
+import { stored } from './stored.ts'
 
 // A steer that arrives while a durable lane is still opening. Its socket dials Tade first thing,
 // and its conversation opens seconds later — fifteen and more while a sign-in is checked — and
@@ -173,7 +177,7 @@ describe('the durable adapter steering a lane', () => {
     const signals: WorkerSignal[] = []
     adapter.onSignal('t/agent', (signal) => signals.push(signal))
     await adapter.supervise({ run: 't/agent', task: 't' as never, cwd: runDir, prompt: '' })
-    return { adapter, signals, path: runSocket(runDir, 't/agent') }
+    return { adapter, signals, path: runSocket(runDir, 't/agent'), runDir }
   }
 
   it('holds a steer sent before its lane connected, and settles it once the lane has it', async () => {
@@ -196,6 +200,40 @@ describe('the durable adapter steering a lane', () => {
     await until(() => adapter.unread('t/agent') === 0)
   })
 
+  it('reads a steer the store shows in the conversation after its delivered signal was missed', async () => {
+    const { adapter, path, runDir } = await supervised()
+    const steering = adapter.steer('t/agent', 'read this first')
+    const end = await lane(path)
+    end.say({ type: 'received', id: null })
+    await until(() => end.heard.length === 1)
+    const sent = end.heard[0] as Extract<WorkerCommand, { type: 'steer' }>
+    if (!sent.id) throw new Error('the steer had no id')
+    end.say({ type: 'received', id: sent.id })
+    await steering
+    expect(adapter.unread('t/agent')).toBe(1)
+
+    // The agent host was handed on before it could say `delivered`. Its replacement did not hold
+    // the inbox entry, but Pi Durable committed the same request into the conversation.
+    const store = storePath(runDir, 't')
+    mkdirSync(dirname(store), { recursive: true })
+    const conversation = await stored(store, runDir, [fauxAssistantMessage(fauxText('answer'))])
+    closing.push(conversation.close)
+    const submission = await conversation.root.submit(
+      { type: 'input', content: 'read this first', requestId: `tade-${sent.id}` },
+      context,
+    )
+    await submission.wait(context)
+    expect(adapter.unread('t/agent')).toBe(0)
+
+    // Reconciling one delivered steer does not clear another the store has not received.
+    const pending = adapter.steer('t/agent', 'still queued')
+    await until(() => end.heard.length === 2)
+    const next = end.heard[1] as Extract<WorkerCommand, { type: 'steer' }>
+    end.say({ type: 'received', id: next.id })
+    await pending
+    expect(adapter.unread('t/agent')).toBe(1)
+  })
+
   it('says a steer to be read now as one, and a plain one without it', async () => {
     const { adapter, path } = await supervised()
     const end = await lane(path)
@@ -209,6 +247,37 @@ describe('the durable adapter steering a lane', () => {
     expect(second).toMatchObject({ type: 'steer', message: 'stop and read this', now: true })
     for (const one of [first, second]) end.say({ type: 'received', id: one?.id })
     await Promise.all([plain, now])
+  })
+
+  it('tells its lane to hurry, and a steer it still holds goes as one to be read now', async () => {
+    const { adapter, path } = await supervised()
+    const held = adapter.steer('t/agent', 'when you get to it')
+    await adapter.hurry('t/agent')
+    const end = await lane(path)
+    end.say({ type: 'received', id: null })
+    await until(() => end.heard.length === 1)
+    const sent = end.heard[0] as Extract<WorkerCommand, { type: 'steer' }>
+    expect(sent).toMatchObject({ type: 'steer', message: 'when you get to it', now: true })
+    end.say({ type: 'received', id: sent.id })
+    await held
+    await adapter.hurry('t/agent')
+    await until(() => end.heard.length === 2)
+    expect(end.heard[1]).toEqual({ type: 'hurry' })
+  })
+
+  it('sends a skill whole under the words that call it', async () => {
+    const { adapter, path } = await supervised()
+    const skill = { name: 'deploy', path: '/s/deploy/SKILL.md', text: 'Run it.' }
+    const said = adapter.steer('t/agent', '/deploy the site', { skill })
+    const end = await lane(path)
+    end.say({ type: 'received', id: null })
+    await until(() => end.heard.length === 1)
+    const sent = end.heard[0] as Extract<WorkerCommand, { type: 'steer' }>
+    expect(sent.message).toBe(withSkill('/deploy the site', skill))
+    end.say({ type: 'received', id: sent.id })
+    await said
+    // What is still owed is told back as the person said it.
+    expect(adapter.takeUnsent('t/agent')).toEqual([{ words: '/deploy the site', typed: true }])
   })
 
   it('throws rather than answering ok when its lane never has the words', async () => {

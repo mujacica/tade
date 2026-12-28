@@ -219,6 +219,12 @@ export const REMOTE_TOOLS: Readonly<Record<string, Reaching>> = {
   // words to the orchestrator there.
   tade_server_act: { kind: 'local', because: EXECUTES },
   tade_server_say: { kind: 'local', because: EXECUTES },
+  // Threads and channels, through the window's Threads place: lines every
+  // surface draws, and a channel made on the person's words (`CHANNEL_REACH`).
+  tade_thread: { kind: 'local', because: PUBLISHES },
+  // Every thread's title and where it is, and its agent's folder: wider than a device's own view.
+  tade_threads: { kind: 'local', because: READS_WIDE },
+  tade_background: { kind: 'local', because: EXECUTES },
 
   // Grants, credentials, and who is asked.
   tade_setting_change: { kind: 'local', because: GRANTS },
@@ -269,6 +275,7 @@ export const REMOTE_TOOLS: Readonly<Record<string, Reaching>> = {
   // draws: a read wider than a device's own view, like the rest of this group.
   tade_documents: { kind: 'local', because: READS_WIDE },
   tade_notes: { kind: 'local', because: READS_WIDE },
+  tade_file_read: { kind: 'local', because: READS_WIDE },
   tade_terminal_read: { kind: 'local', because: READS_WIDE },
   tade_terminal_search: { kind: 'local', because: READS_WIDE },
   // What every agent said and did, out of their records: wider than any device's own view.
@@ -406,6 +413,8 @@ export const REMOTE_METHODS: Readonly<Record<string, Reaching>> = {
   'worker/steer': never(STEERS),
   'memory/remember': never(STEERS),
   'memory/retire': never(DECIDES_FOR_SOMEBODY),
+  'memory/read': never(READS_WIDE),
+  'file/read': never(READS_WIDE),
   'worker/stop': never(TIDIES),
   'worker/remove': never(CONFIRMS),
   'task/park': never(TIDIES),
@@ -466,6 +475,15 @@ export const REMOTE_METHODS: Readonly<Record<string, Reaching>> = {
   'servers/conversation': never(READS_WIDE),
   'servers/act': never(EXECUTES),
   'servers/say': never(EXECUTES),
+  'threads/act': never(PUBLISHES),
+  'threads/list': never(READS_WIDE),
+  // A topic's agent is an agent started or stopped on this machine, as `chat/open` and `worker/stop` are.
+  'thread/agent': never(EXECUTES),
+  'thread/stop': never(TIDIES),
+  // A background job is a command or an agent running on this machine, as a terminal's run is.
+  'jobs/start': never(EXECUTES),
+  'jobs/stop': never(TIDIES),
+  'jobs/list': never(READS_WIDE),
   'worker/list': never(READS_WIDE),
   'events/read': never(READS_WIDE),
   'chat/list': never(READS_WIDE),

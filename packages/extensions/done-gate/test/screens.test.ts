@@ -113,6 +113,33 @@ describe('picking the shots', () => {
     )
   })
 
+  it('places the server desk’s linking pages on the linking screens, by Tade’s own map', () => {
+    const linking = ['slack-card', 'page-slack', 'you-accounts', 'join'].flatMap((look) =>
+      ['phone', 'desk'].map((size) => `linking-${look}-${size}-light.png`),
+    )
+    const got = picked([...FILES, ...linking], {
+      changed: ['packages/server/src/desk/link-account.js'],
+      screens: TADE_SCREENS,
+      loads: LOADS,
+    })
+    // The pages it draws first — the link page, then the card that opens it — then the rest.
+    expect(got.shots.slice(0, 4).map((one) => one.file)).toEqual([
+      'linking-page-slack-phone-light.png',
+      'linking-page-slack-desk-light.png',
+      'linking-slack-card-phone-light.png',
+      'linking-slack-card-desk-light.png',
+    ])
+    expect(got.said).toContain('packages/server/src/desk/link-account.js is drawn on')
+    const people = picked([...FILES, ...linking], {
+      changed: ['packages/server/src/desk/people-view.js'],
+      screens: TADE_SCREENS,
+      loads: LOADS,
+    })
+    expect(new Set(people.shots.slice(0, 4).map((one) => lookOf(one.file)))).toEqual(
+      new Set(['linking-you-accounts', 'linking-join']),
+    )
+  })
+
   it('falls back to every screen in order, capped, where nothing places a file', () => {
     const got = picked(FILES, { changed: ['src/elsewhere.css'], screens: {}, loads: null })
     expect(got.shots).toHaveLength(MOST)

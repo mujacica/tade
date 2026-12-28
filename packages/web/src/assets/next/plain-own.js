@@ -66,10 +66,18 @@ const ACCOUNTS = '/api/accounts'
 /** What asks for the machine's accounts. */
 export const ACCOUNTS_ASKED = { do: 'look' }
 
+/** A folder the person has; left empty, the one Tade makes. */
+const folderAsk = (value = '', empty = true) =>
+  ask('folder', 'A folder you have, like ~/.claude-work', 'line', { value, empty })
+
 export function accountsPage(answer) {
   const call = (words, body, over) => press(words, { path: ACCOUNTS, body }, over)
   const all = answer.accounts ?? []
-  const harnesses = [...new Map(all.map((one) => [one.harness, one])).values()]
+  const off = answer.own === false
+  const found = [...new Map(all.map((one) => [one.harness, one])).values()]
+  // With the own sign-in off and none added, there is still what adds one.
+  const none = { harness: 'durable', title: 'Accounts', canAdd: true, why: null }
+  const harnesses = found.length === 0 && off ? [none] : found
   return page('accounts', {
     said:
       answer.accounts === null ? (answer.said ?? 'Its harnesses could not be asked.') : answer.keys,
@@ -88,12 +96,16 @@ export function accountsPage(answer) {
                       value: 'subscription',
                       options: [
                         { value: 'subscription', words: 'A plan', note: '' },
-                        { value: 'api-key', words: 'An API key', note: '' },
+                        // An API key's agents run on the own sign-in.
+                        ...(off ? [] : [{ value: 'api-key', words: 'An API key', note: '' }]),
                       ],
                     }),
+                    folderAsk(),
                   ],
                 },
               ),
+              ...(off ? [call('Use your own sign-in', { do: 'own', on: true })] : []),
+              ...(all.length > 0 ? [call('Refresh models', { do: 'models' })] : []),
             ]
           : [],
         rows: all
@@ -111,6 +123,7 @@ function accountRow(one, call) {
     tone: one.problem !== null ? 'bad' : one.signedIn ? '' : 'warn',
     facts: [
       ...(one.who === null ? [] : [fact('As', one.who)]),
+      ...(one.folder ? [fact('Folder', one.folder)] : []),
       ...(one.plan === null ? [] : [fact('Plan', one.plan)]),
       ...(one.problem === null ? [] : [fact('Problem', one.problem, 'bad')]),
       ...(one.windows.length === 0 ? [fact('Used', 'not known')] : []),
@@ -118,6 +131,7 @@ function accountRow(one, call) {
         fact(each.label, `${Math.round(each.used)}% used`, each.used >= 90 ? 'bad' : ''),
       ),
       fact('Agents now', String(one.agents)),
+      ...(one.models ? [fact('Models', one.models)] : []),
       ...(one.projects.length === 0 ? [] : [fact('Projects', one.projects.join(', '))]),
       ...(one.forNewAgents ? [fact('New agents', 'use this one')] : []),
       ...(one.install === null ? [] : [fact('To install it', one.install)]),
@@ -135,6 +149,28 @@ function accountRow(one, call) {
                 asks: [
                   ask('name', 'What to call it', 'line', { value: one.ownName ?? '', empty: true }),
                 ],
+              },
+            ),
+            call(
+              'Move to a folder',
+              { do: 'move-own' },
+              {
+                asks: [
+                  folderAsk('', false),
+                  ...(one.ownName ? [] : [ask('name', 'What to call it')]),
+                ],
+              },
+            ),
+            call('Turn off', { do: 'own', on: false }, { sure: 'Turn it off? Press again' }),
+          ]
+        : []),
+      ...(one.name !== null && one.kind === 'subscription'
+        ? [
+            call(
+              'Folder',
+              { do: 'folder', account: one.name },
+              {
+                asks: [folderAsk(one.folder ?? '')],
               },
             ),
           ]
@@ -162,7 +198,13 @@ function accountRow(one, call) {
       ...(one.name === null
         ? []
         : [
-            call('Remove', { do: 'remove', account: one.name }, { sure: 'Remove it? Press again' }),
+            call(
+              'Remove',
+              { do: 'remove', account: one.name },
+              {
+                sure: `Remove it? ${one.folder ? `${one.folder} stays, signed in. ` : ''}Press again`,
+              },
+            ),
           ]),
     ],
   })

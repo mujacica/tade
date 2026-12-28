@@ -107,3 +107,63 @@ describe('phone space at iPhone and Android widths', () => {
     expect(compact).not.toMatch(/#[0-9a-f]{3,8}\b/i)
   })
 })
+
+// A landscape tablet with the agents beside it (26 Dec): its pane was as narrow
+// as a phone's, and the head drew the agent's name a letter a line with Stop
+// over it and no conversation under it. In a browser, `browser-desk-agent.ts`'s
+// `head` look measures it at every size; here, the rules that make it so.
+describe('an agent head as narrow as a tablet with the agents beside it', () => {
+  const HEAD = new Set([
+    '.wtop',
+    '.mh',
+    '.is-line',
+    '.is-long',
+    '.about',
+    '.about-name',
+    '.todo',
+    '.todo-now',
+    '.pane',
+    '.mruns',
+    '.acts',
+    '.mtools',
+    '.macct',
+  ])
+  /** Every declaration of `property` on exactly `selector`, in the cascade's order. */
+  const all = (sheet: string, selector: string, property: string) =>
+    sheet
+      .split('}')
+      .filter((rule) =>
+        rule
+          .slice(0, rule.indexOf('{'))
+          .split(',')
+          .some((one) => one.trim() === `.f ${selector}`),
+      )
+      .flatMap((rule) => rule.slice(rule.indexOf('{') + 1).split(';'))
+      .map((one) => one.split(':'))
+      .filter(([name]) => name?.trim() === property)
+      .map(([, ...value]) => value.join(':').trim())
+  const last = (sheet: string, selector: string, property: string) =>
+    all(sheet, selector, property).at(-1) ?? null
+
+  it.each([
+    [1000, 703],
+    [1000, 667],
+    [768, 1024],
+    [932, 430],
+  ])('keeps its name to one cut line at %ix%i', (width, height) => {
+    const sheet = sheetFor({ width, height, pointer: 'coarse', scope: 'f' }, HEAD)
+    for (const title of ['.wtop .mh h2', '.is-line .about-name h2']) {
+      expect(last(sheet, title, 'white-space'), title).toBe('nowrap')
+      expect(last(sheet, title, 'text-overflow'), title).toBe('ellipsis')
+      expect(last(sheet, title, 'overflow-wrap'), title).toBe('normal')
+      expect(all(sheet, title, 'word-break'), title).toEqual([])
+    }
+    // Never squeezed to nothing: room for a few words, and the rest wraps under it.
+    expect(last(sheet, '.wtop .mh h2', 'min-width')).not.toBe('0')
+    expect(last(sheet, '.wtop .mh', 'flex-wrap')).toBe('wrap')
+    expect(last(sheet, '.is-line > .about', 'min-width')).not.toBe('0')
+    expect(last(sheet, '.is-line .about-name', 'overflow-wrap')).toBe(null)
+    // The to-do line over the work says how far it is, and its list the rest.
+    expect(last(sheet, '.is-line .todo-now', 'display')).toBe('none')
+  })
+})

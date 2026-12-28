@@ -161,8 +161,8 @@ export function narrowedArm(arm: Arm): arm is Extract<Arm, { how: 'remote' }> {
  * `local` after the next one started.
  */
 export interface Arming {
-  /** The arm this call is part of, read at the call. */
-  arm(): Arm
+  /** The arm this call is part of, read at the call: of a turn of Tade's, or of the one with this id. */
+  arm(orchestrator?: string): Arm
   /**
    * What a remote turn's "where are we" is answered with: that device's own
    * projection.

@@ -1,3 +1,5 @@
+import { queueStateOf, taskOrigin } from '@tade/core'
+import { anotherActs, NEVER_TOLD } from '../away.ts'
 import {
   byDestination,
   forAgent,
@@ -17,6 +19,7 @@ import type { FilePanel } from '../panels/file/state.ts'
 import type { PanelInputs } from '../panels.ts'
 import { youSaid } from '../transcript.ts'
 import { flash, notify, type Subject, type Wiring, why } from './context.ts'
+import { wireAbout } from './talk-wire.ts'
 
 // Comments on lines of a diff: kept here, by the review they are on, until
 // they are sent — together, however many files they are spread over. And
@@ -25,7 +28,10 @@ import { flash, notify, type Subject, type Wiring, why } from './context.ts'
 // quoting each passage (`forDocument`).
 //
 // Where each goes was chosen on the comment itself: Tade by default, as a turn
-// of the person's own, or straight to an agent over `steer`. What each is told
+// of the person's own, or straight to an agent over `steer` — and to one that
+// has stopped, finished work included, as the message it is opened again with
+// where it left off, if it was told something before (`Agents.tellReopening`,
+// the same door as Send all on a page). What each is told
 // is `comments.ts`'s, and the one rule that matters is kept there: only the
 // words are the person's, so only the words go under their heading and into
 // `said`.
@@ -57,16 +63,31 @@ export function reviewOf(shown: Pick<Shown, 'task' | 'document'>): string {
   return shown.document ? `${shown.document.task}\u001f${shown.document.name}` : shown.task
 }
 
+/** The task a review is of, out of its key (`reviewOf`). */
+const taskOf = (review: string): string => review.split('\u001f')[0] ?? review
+
 /** What this subject needs of the rest of the window. */
 export interface CommentsDeps {
   /** The change the open diff panel shows: whose, which file, and what git said about it. */
   shown(): Shown | null
   /** The orchestrator asked as a turn of the person's: their words, and Tade's paragraph above them. */
-  ask(words: string, about: string): Promise<string>
+  ask(words: string, about: string, task: string): Promise<string>
   /** Whether there is an orchestrator to ask yet: comments for it wait, kept, until there is. */
-  listening(): boolean
+  listening(task: string): boolean
   /** Their words, written down as they said them (`said`). */
-  remember(words: string): void
+  remember(words: string, task: string): void
+  /**
+   * Say a message to a task's agent, opening a stopped one again where it left
+   * off first, if it was told something before (`Agents.tellReopening`).
+   */
+  tell(task: string, message: string): Promise<'told' | 'reopened' | 'untold' | 'nowhere' | 'busy'>
+  /** Why Send may not open this task's stopped agent though it was told before (`sendRefused`), or null. */
+  refused(task: string): string | null
+  /**
+   * Whether sending to this task's agent opens it again: the page's own answer
+   * (`ableOn`'s `reopen`), so the window and the Desk say the same. Absent, never.
+   */
+  reopens?(task: string, verb: 'review' | 'annotate'): boolean
 }
 
 /** A review's comments as a panel is handed them, kept by identity between frames. */
@@ -99,6 +120,7 @@ export class Comments implements Subject {
         here: this.here(all, shown.path),
         total: all.length,
         ...(shown.document ? { passages: true } : {}),
+        ...(this.reopening(all, shown) ? { reopens: true } : {}),
       },
       commentTo: this.choices(shown),
     }
@@ -114,6 +136,14 @@ export class Comments implements Subject {
       commentTo: this.choices(shown),
       ...(shown.document ? { passages: true } : {}),
     }
+  }
+
+  /** Whether Send opens an agent again: one the kept comments go to has stopped and was told before. */
+  private reopening(all: readonly LineComment[], shown: Shown): boolean {
+    const reopens = this.deps.reopens
+    if (all.length === 0 || reopens === undefined) return false
+    const verb = shown.document ? 'annotate' : 'review'
+    return byDestination(all).some((one) => one.to !== 'tade' && reopens(one.to.agent, verb))
   }
 
   /** How many are kept on a review (its task): what its Send would send. */
@@ -177,23 +207,24 @@ export class Comments implements Subject {
     for (const group of byDestination(all)) {
       const count = `${group.comments.length} comment${group.comments.length === 1 ? '' : 's'}`
       if (group.to === 'tade') {
-        if (!this.deps.listening()) {
+        if (!this.deps.listening(taskOf(task))) {
           left.push(...group.comments)
           notify(this.wire, `the orchestrator is not listening yet — ${count} for Tade kept`)
           continue
         }
         // Their words alone are what they said: never the hunk, which an agent wrote.
-        for (const comment of group.comments) this.deps.remember(comment.words)
-        this.wire.put(
+        for (const comment of group.comments) this.deps.remember(comment.words, comment.task)
+        const wire = wireAbout(this.wire, taskOf(task))
+        wire.put(
           withTranscript(
-            this.wire.state,
-            youSaid(this.wire.state.transcript, saidOf(group.comments), this.wire.now()),
+            wire.state,
+            youSaid(wire.state.transcript, saidOf(group.comments), wire.now()),
           ),
         )
         const { about, words } = forTade(group.comments)
         // The turn is the orchestrator's to answer, in the conversation, like
         // anything typed on the line: nothing here waits for it.
-        void this.deps.ask(words, about)
+        void this.deps.ask(words, about, taskOf(task))
         told.push(`${count} to Tade`)
         continue
       }
@@ -211,9 +242,22 @@ export class Comments implements Subject {
               })),
               name,
             )
+      // `reopens`, as Send all is drawn by: never open what another act starts.
+      const refused = this.deps.refused(agent)
+      if (refused !== null) {
+        left.push(...group.comments)
+        notify(this.wire, `${this.nameOf(agent)} was not told ${count}: ${refused}`)
+        continue
+      }
       try {
-        await this.wire.opts.client.steerAgent(agent, message)
-        told.push(`${count} to ${this.nameOf(agent)}`)
+        const came = await this.deps.tell(agent, message)
+        if (came === 'told' || came === 'reopened') {
+          const again = came === 'reopened' ? ', opened again where it left off' : ''
+          told.push(`${count} to ${this.nameOf(agent)}${again}`)
+          continue
+        }
+        left.push(...group.comments)
+        notify(this.wire, `${this.nameOf(agent)} was not told ${count}: ${notToldSays(came)}`)
       } catch (err) {
         left.push(...group.comments)
         notify(this.wire, `${this.nameOf(agent)} was not told ${count}: ${why(err)}`)
@@ -261,7 +305,8 @@ export class Comments implements Subject {
     }
     const project = task ? task.split('/')[0] : this.wire.state.project
     // The change's own agent whether or not it is running: it is the one the
-    // person means, and one that has stopped says so when it is sent to.
+    // person means, and one that has stopped is opened again by Send where it
+    // was told something before, and says why not where it was not.
     const own = panes.filter((pane) => pane.task === task)
     const rest = panes.filter(
       (pane) => pane.task !== task && pane.lane !== null && pane.project === project,
@@ -281,6 +326,36 @@ export class Comments implements Subject {
 }
 
 const NONE: readonly LineComment[] = []
+
+/**
+ * Why Send — the window's, or a share's Send to agent — may not open this
+ * task's stopped agent, though it was told before: what is another act's to
+ * start (`anotherActs`, the half of `reopens` the door's `toldAnything` does
+ * not ask), over the facts Send all's row is built from, out of Live's last
+ * look. Null where it may go, and for one running, which is told and not
+ * opened; a task Tade has not looked at is refused, since nothing can say.
+ */
+export function sendRefused(wire: Pick<Wiring, 'opts' | 'live'>, task: string): string | null {
+  if (wire.opts.client.runs().some((run) => run.task === task)) return null
+  const live = wire.live
+  const one = live?.world?.projects.flatMap((project) => project.tasks).find((t) => t.id === task)
+  if (!live || !one) return `Tade has not looked at ${task} yet`
+  const facts = live.queueFacts()
+  const queued = live.queued.find((item) => item.task === task)
+  return anotherActs({
+    queue: queued ? queueStateOf(queued, facts).kind : '',
+    origin: taskOrigin(one.by).kind,
+    parked: one.parked === true,
+    finished: facts.finished.has(task),
+  })
+}
+
+/** Why an agent that has stopped was not opened again to be told: Send's, and a share's Send to agent. */
+export function notToldSays(came: 'untold' | 'nowhere' | 'busy'): string {
+  if (came === 'untold') return NEVER_TOLD
+  if (came === 'nowhere') return 'where it works is not known'
+  return 'it is being opened already'
+}
 
 function boxOf(panel: FilePanel): Composing | null {
   return panel.asking?.kind === 'comment' ? panel.asking.box : null

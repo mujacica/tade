@@ -31,7 +31,7 @@ const ASKED_BY = 'agent'
 
 export class AgentWaitsWire {
   private readonly wire: Wiring
-  private readonly waits: AgentWaits = noAgentWaits()
+  private readonly waits: AgentWaits
   /** Lines heard before the journal was read, folded after it. */
   private early: TadeEvent[] | null = []
   private reading: Promise<void> | null = null
@@ -43,8 +43,10 @@ export class AgentWaitsWire {
   /** Wakes being said. */
   private readonly waking = new Set<Promise<void>>()
 
-  constructor(wire: Wiring) {
+  constructor(wire: Wiring, gated?: (project: string) => string | null) {
     this.wire = wire
+    // A wait on a task its gate holds is not woken until the gate is settled.
+    this.waits = noAgentWaits(gated)
   }
 
   heard(event: TadeEvent): void {

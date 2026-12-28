@@ -92,6 +92,8 @@ export async function actOnFound(
         await client.watchFound(one.id, finding, { problem: why(err) }).catch(() => {})
         throw err
       })
+      // Asking took longer than closing waits for a look: nothing is begun now.
+      if (client.isClosing) break
       // A finding about a task already here goes back to that task's agent
       // (`WatchAgent.resumes`): a comment or a red check on the review it
       // opened. Where it cannot be, it is ordinary work below — never lost.
@@ -146,7 +148,7 @@ export async function actOnFound(
       came.failed.push(`${finding.title} (${why(err)})`)
     }
   }
-  if (came.proposed.length > 0) {
+  if (came.proposed.length > 0 && !client.isClosing) {
     const watch = one.does.kind === 'watch' ? one.does.watch : null
     came.offered = offerProposals(wire, how.orchestrator, {
       from: { name: one.name, project: one.project, who: madeByWords(one.by), watch },
@@ -386,6 +388,7 @@ export interface ProposalQueue {
     change: string
     after?: readonly { task: string; why: string }[]
     by?: 'you' | 'orchestrator'
+    why?: string
   }): Promise<string>
   advance(): Promise<string[]>
 }
@@ -515,10 +518,20 @@ async function decideAlone(
         ? `${message}\n\nWhat was found is in your context file, under "${added.heading}".`
         : message,
     )
-    await queue.change({ task: req.task, change: 'remove', by: queueBy })
+    await queue.change({
+      task: req.task,
+      change: 'remove',
+      by: queueBy,
+      why: `proposal decided steer, on ${on}`,
+    })
     answer = `${on}'s agent is told, and ${req.task} is dropped`
   } else {
-    await queue.change({ task: req.task, change: 'remove', by: queueBy })
+    await queue.change({
+      task: req.task,
+      change: 'remove',
+      by: queueBy,
+      why: 'proposal decided leave',
+    })
     answer = `${req.task} is dropped: nothing started`
   }
   await client.log.append({

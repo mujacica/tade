@@ -6,6 +6,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { durableConversation } from '../../../test/fixtures/durable.ts'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 import { adapterOf, workCan, workOptions } from '../src/agent-work.ts'
+import type { BoxedAgents } from '../src/boxed.ts'
+import { EventLog } from '../src/events.ts'
 import { HARNESS_ADAPTERS } from '../src/harnesses.ts'
 import { Workbench } from '../src/workbench.ts'
 
@@ -13,9 +15,12 @@ import { Workbench } from '../src/workbench.ts'
 // handed: the same record its own window would read.
 
 let client: Workbench | null = null
+let journal: EventLog | null = null
 afterEach(async () => {
   await client?.close().catch(() => {})
   client = null
+  await journal?.close()
+  journal = null
 })
 
 describe('where an agent’s work is read from', () => {
@@ -47,6 +52,26 @@ describe('where an agent’s work is read from', () => {
     expect(source.can.messages).toBeNull()
     expect(source.can.helpers).toMatch(/^durable /)
   }, 60_000)
+
+  it('gives a page read in a box its harness metadata, without making a local lane', async () => {
+    const repo = mkrepo()
+    const home = tmp('tade-boxed-agent-work-')
+    writeFileSync(join(home, 'config.yaml'), `projects:\n  app:\n    root: ${repo.root}\n`)
+    const agents: BoxedAgents = {
+      start: async (agent) => ({ node: 'n', box: 'b', lane: `${agent.task}/agent` }),
+      stop: async () => true,
+    }
+    journal = await EventLog.open({ path: join(home, 'events.jsonl') })
+    client = await Workbench.open({ home, version: '9.9.9', held: { journal, agents } })
+    const task = 'app/boxed' as TaskId
+    await client.startAgent({ task, cwd: repo.root, prompt: 'go', pastLimit: true })
+    expect(await client.agentWork(task)).toBeNull()
+    const source = await client.boxedWorkSource(task)
+    expect(source).toMatchObject({ harness: 'durable', task, can: { messages: null } })
+    expect(source).not.toHaveProperty('cwd')
+    expect(structuredClone(source)).toEqual(source)
+    expect(await client.boxedWorkSource('app/other')).toBeNull()
+  })
 
   it('carries the account an agent runs as, and nothing that cannot cross to a thread', () => {
     const opts = { runDir: 'r', socketDir: 's', approvals: 'bypass' as const, type: async () => {} }

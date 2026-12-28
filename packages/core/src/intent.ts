@@ -54,7 +54,10 @@ export interface Vocabulary {
   projects: string[]
 }
 
-const STATUS = /^(where are we|what'?s (going on|happening)|status|how are (we|things))\b/
+// A status shortcut is the whole bare question, not the start of a question
+// about a topic. Scoped names are handled separately below.
+const STATUS =
+  /^(?:where are we(?: at)?|what'?s (?:going on|happening)|status|how are (?:we(?: doing)?|things))(?:\s+(?:now|then|so far))?[?.!]*$/
 const STATUS_SCOPED = /^(what about|how is|how'?s|status (of|for))\s+(?<scope>.+?)[?.]?$/
 const FOCUS = /^(show me|pull up|open|bring up)\s+(?<task>.+?)[?.]?$/
 const STEER = /^(tell|ask)\s+(?<rest>.+)$/

@@ -2,6 +2,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Heart, Said } from '@tade/app/heart'
 import { hereOf } from '@tade/app/wire/here'
+import { peeker } from '@tade/app/wire/peek-said'
+import { standingOf, startSizesOf } from '@tade/app/wire/standing-said'
 import { serverWhole } from '@tade/app/wire/web-plain-whole'
 import {
   type Arm,
@@ -27,6 +29,7 @@ import {
   workbenchExtensions,
   writtenTools,
 } from '@tade/orchestrator'
+import { PUSHED_KINDS } from '@tade/protocol/client'
 import type { ConversationId } from '@tade/protocol/frames'
 import type { LaneDoing } from '@tade/protocol/node'
 import type { Server } from '@tade/server'
@@ -41,18 +44,19 @@ import { NotOffered } from '@tade/web'
 import { Workbench } from '@tade/workbench'
 import type { BoxedAgents, BoxedDoing } from '@tade/workbench/boxed'
 import { parse } from 'yaml'
+import { agentsWork } from './agents-work.ts'
 import { changeAsYou, parkAsYou } from './change-queued.ts'
 import { type Orchestrating, orchestrating } from './orchestrating.ts'
 import { closeAll } from './quitting.ts'
 import { environmentExtension, environmentSetupStart } from './server-environment.ts'
+import { sayFailedTurn } from './server-failed-turn.ts'
 import { asTheApp, rightsAt } from './server-github.ts'
 import { glanceOf } from './server-glance.ts'
 import { heldIntake } from './server-intake.ts'
 import { serverKnowledge } from './server-knowledge.ts'
-import { peeker } from './server-peek.ts'
 import { reviewOfTask } from './server-reviews.ts'
 import { saidOnServer } from './server-said.ts'
-import { standingOf, startSizesOf } from './server-standing.ts'
+import { toolsSaidOn } from './server-tools-said.ts'
 
 // Your Tade, on a server (design §4): today's whole Tade with no screen — the
 // heart (`@tade/app/heart`) over a workbench, the orchestrator and its tools —
@@ -208,6 +212,19 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         const origin = server.linked?.originNow
         return origin ? mcpCallbackUrl(origin, declared.name) : ''
       },
+      // A call that found this person's sign-in missing: a private Connect button where they
+      // asked, and their turn told to go on once they have signed in (`link-mcp.ts`).
+      onSignIn: (name) => {
+        // Its catalogue title where it has one (`Linear`), its name otherwise.
+        const title = mcp.servers.find((one) => one.declaration.name === name)?.title ?? name
+        void server
+          .needsToolSignIn(user, name, title)
+          .catch((cause: unknown) =>
+            trouble(
+              `a Connect ${title} button could not be shown: ${cause instanceof Error ? cause.message : String(cause)}`,
+            ),
+          )
+      },
     },
   })
   // Intake is a server's alone (design §16): its GitHub and Linear doors, and
@@ -243,11 +260,14 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
   let projectsNow = config.projects
   // Whether a hosted node may take a box, and its month's budget: the owner's, as last read.
   let burstNow = config.boxes.burst
+  // The CPU and memory each new agent box gets, read by the same look as its tunnels.
+  let boxLimitsNow = config.boxes.limits
   const allowNow = async (): Promise<readonly string[]> => {
     const now = await loadConfig(configPath)
     if (now.ok) {
       projectsNow = now.config.projects
       burstNow = now.config.boxes.burst
+      boxLimitsNow = now.config.boxes.limits
     }
     return (now.ok ? now.config : config).boxes.allow
   }
@@ -272,6 +292,10 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
           }
         })
       : () => {}
+  // A start the gate refused for want of a sign-in (`start-gate.ts`), kept until that sign-in is
+  // done and the server asks this Tade to start it again (`holdStarts`), when the gate is asked
+  // anew. In memory: after a restart the next try is refused again, and a fresh button sent.
+  const refusedStarts = new Map<string, Parameters<BoxedAgents['start']>[0]>()
   const client = await Workbench.open({
     home,
     held: {
@@ -291,7 +315,11 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
           const refused = await server.startRefused(user, agent.task, async () =>
             agent.repo ? rightsAt(agent.repo, { config, env: process.env }) : null,
           )
-          if (refused !== null) throw new Error(refused)
+          if (refused !== null) {
+            refusedStarts.set(agent.task, agent)
+            throw new Error(refused)
+          }
+          refusedStarts.delete(agent.task)
           // By the GitHub App's bot, with the person who asked as co-author,
           // where it pushes (§8.3): as people.yaml keeps them now.
           const asker = server.users.users.find((one) => one.id === user)
@@ -309,6 +337,10 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
             : null
           if (made?.warning) trouble(made.warning)
           const allow = await allowNow()
+          const limits = {
+            cpus: boxLimitsNow.cpus,
+            memoryBytes: Math.round(boxLimitsNow.memory * 1024 ** 3),
+          }
           // Its project's environment where one passed its tests at the commit it
           // starts from (design §14.2); a box made plain otherwise, which is said.
           const project = agent.task.split('/')[0] ?? ''
@@ -331,6 +363,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
             ...(agent.told ? { told: agent.told } : {}),
             ...(made ? { repo: made.repo } : {}),
             ...(allow.length ? { allow } : {}),
+            limits,
             ...(agent.budgetUsd !== undefined ? { budgetUsd: agent.budgetUsd } : {}),
             ...(agent.capMinutes !== undefined ? { capMinutes: agent.capMinutes } : {}),
             ...(agent.calls !== undefined ? { calls: agent.calls } : {}),
@@ -364,6 +397,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
             ...(agent.told ? { told: agent.told } : {}),
           }),
         steer: (task, message, opts) => server.nodes.steer(task, message, opts),
+        hurry: (task) => server.nodes.hurry(task),
         budget: (task, budgetUsd) => server.nodes.budget(task, budgetUsd),
         calls: (task, calls) => server.nodes.calls(task, calls),
         doingOf: (task) => {
@@ -434,10 +468,34 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     ...(opts.harnesses ? { harnesses: opts.harnesses } : {}),
   })
   forExtensions = extensionWorkbench(client)
+  // Once its sign-in is done, a refused start is made again through the workbench, as it was
+  // asked — its opening instruction, its model — and the gate is asked anew on the way.
+  const unstarted = server.holdStarts(user, async (task) => {
+    const agent = refusedStarts.get(task)
+    if (!agent) throw new Error(`${task} was not waiting to start here: ask for it again`)
+    const [made] = await client.log.read({ task, types: ['task_created'] })
+    const cwd = typeof made?.detail.worktree === 'string' ? made.detail.worktree : home
+    await client.startAgent({
+      task: task as TaskId,
+      cwd,
+      prompt: agent.prompt,
+      ...(agent.model ? { model: { id: agent.model } } : {}),
+    })
+  })
   const looking = makeCollector('child')
+  const work = agentsWork()
   const conversation = `orchestrator:${user}` as ConversationId
   let surface = 'server'
   const closings: { name: string; close: () => Promise<unknown> }[] = []
+  closings.push({ name: 'the reading of agents’ records', close: async () => work.close() })
+  closings.push({ name: 'its starts after a sign-in', close: async () => unstarted() })
+  // Its turn told to go on once a tool server's sign-in it waited on is done: told to its
+  // orchestrator once the heart holds one, and said as not running until then.
+  let heartTell = async (_text: string): Promise<void> => {
+    throw new Error('its orchestrator is not running yet')
+  }
+  const untold = server.holdToolSignIns(user, (text) => heartTell(text))
+  closings.push({ name: 'its tool server sign-ins', close: async () => untold() })
   const closeEverything = () =>
     closeAll({
       together: [
@@ -514,10 +572,23 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     // not do, said back into the conversation the person spoke in — each as
     // whose it is, as local Tade's line draws them: the orchestrator's reply is
     // its own, a notice or a problem is the server's.
+    // The tools it reached for, said on the conversation as each settles, each once
+    // (`server-tools-said.ts`).
+    const toolLines = toolsSaidOn(server, user, home, trouble)
+    const toolsSaid = () => toolLines.say(heldHeart?.state.transcript.entries ?? [])
+    let heldHeart: Heart | null = null
     const said = (line: Said) => {
+      toolsSaid()
       if (line.kind === 'tool' || line.kind === 'you') return
       if (line.kind === 'said' && line.by !== 'orchestrator') return
       const author = line.kind === 'said' ? `orchestrator:${user}` : 'system'
+      // A turn that ended in an error is said where they asked as a sentence, and the owner
+      // is told the raw reason (`server-failed-turn.ts`).
+      if (
+        line.kind === 'problem' &&
+        sayFailedTurn(server, { user, person, conversation, surface }, line.text, trouble)
+      )
+        return
       // Claude Code's "Not logged in · Please run /login" is said as what to
       // do about it, by the server; and its node asked again, since a key kept
       // since is something to run on.
@@ -579,6 +650,8 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         cwd: home,
         // What agents said, out of the server's one index, inside what this person may see.
         said: saidOnServer(server, user),
+        // And agents' own records read, for the pages that follow one.
+        work,
         status: looking,
         extensions,
         extensionWorkbench: forExtensions,
@@ -647,6 +720,10 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
       said,
     )
     closings.unshift({ name: 'the heart', close: () => heart.stop() })
+    heldHeart = heart
+    // What was there as it started was the record's: never said again.
+    toolLines.already(heart.state.transcript.entries)
+    heartTell = (text) => heart.orchestrator.tell(text)
     // Words that come while the orchestrator is still starting wait for it, in
     // order, rather than being answered "still starting": on a server nobody is
     // at a keyboard to say them again.
@@ -733,8 +810,10 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     // And where each project stands past its tasks — its queued work, schedules
     // and checks, each with the `was` those verbs compare — asked by `look`.
     // Its agents' work, older history and all, for a machine linked to the server (`work`).
+    // Every agent this Tade starts is in a box on the server's nodes: a file's diff is read there.
+    heart.away.workInBoxes((task) => client.inBox(task))
     const reads = heart.away.readsHere()
-    const unread = server.holdReads(user, (ask) => reads(ask))
+    const unread = server.holdReads(user, (ask, by) => reads(ask, by))
     // **Its Away, at the server's own address** (Away replaces the desk at `/`,
     // 23 Dec): this Tade's own page, drawn by the same parts as a laptop's,
     // for this user's devices by their tade/1 session (`linked-door.ts`).
@@ -755,10 +834,38 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     )
     // And what waits on the person and how each queue stands — the Desk's
     // "For you" and a project's queue — off the away view's own projection.
-    const unglanced = server.glances.hold(user, async () => glanceOf(heart.away.own()))
+    // With each task's checks as the ACTIONS tab last read them; its rail is the hub's (`glances.ts`).
+    const beside = heart.away.glanceBeside()
+    const unglanced = server.glances.hold(user, async () =>
+      glanceOf(heart.away.own(), { checks: beside.checks }),
+    )
+    // And where their phones are pushed (`push` over tade/1): kept among this
+    // Tade's own subscriptions, and pushed only to a phone — or a desktop app,
+    // the Mac's (THREADS.md §7.10) — linked here and not revoked, asked of the
+    // server's list at every beat.
+    const unpushed = server.pushes.hold(
+      user,
+      heart.away.pushesThere(() =>
+        (server.linked?.devicesOf(user) ?? [])
+          .filter((one) => PUSHED_KINDS.has(one.kind) && one.revoked !== true)
+          .map((one) => ({ id: one.id, label: one.label })),
+      ),
+    )
+    // And a notice for each of their devices with a socket open here that posts
+    // its own (`notices`): this person's alone, down the server's own sockets.
+    const unposted = heart.away.postsThere({
+      devices: () => {
+        const mine = new Set((server.linked?.devicesOf(user) ?? []).map((one) => one.id))
+        return (server.linked?.noticed() ?? []).filter((device) => mine.has(device))
+      },
+      post: (device, notice) =>
+        (server.linked?.devicesOf(user) ?? []).some((one) => one.id === device)
+          ? (server.linked?.notify(device, notice) ?? 0)
+          : 0,
+    })
     // And what a project's checkout and notes hold for the agent in front of a
     // window there — CHANGES, FILES, GIT and NOTES — by this Tade's own side's
-    // rule (`hereOf`), an agent's checkout read in its box (`server-peek.ts`).
+    // rule (`hereOf`), an agent's checkout read in its box (`peek-said.ts`).
     const unpeeked = server.looks.holdPeek(
       user,
       peeker({
@@ -1009,6 +1116,8 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         unheld()
         unlooked()
         unglanced()
+        unpushed()
+        unposted()
         unpeeked()
         unread()
         unaway()

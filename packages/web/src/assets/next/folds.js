@@ -9,7 +9,7 @@
 
 import { shortClockOf, signInLabel } from '../figures.js'
 import { queueSaid } from '../glyphs.js'
-import { intakeWaiting, projectsOf, queueIn, rowsOf } from '../store.js'
+import { byText, intakeWaiting, projectsOf, queueIn, rowsOf } from '../store.js'
 import { docIdOf, inFilter } from './place.js'
 import { agentDoing, docWants } from './words.js'
 
@@ -192,7 +192,7 @@ export function sorted(a, b) {
   if (rank !== 0) return rank
   if (a.group === 'queue') return queueOrder(a) - queueOrder(b) || byText(a.key, b.key)
   const oldest = OLDEST_FIRST.has(a.group)
-  const none = oldest ? Number.POSITIVE_INFINITY : Number.NEGATIVE_INFINITY
+  const none = oldest ? Infinity : -Infinity
   const by = (a.at ?? none) - (b.at ?? none)
   return (oldest ? by : -by) || byText(a.key, b.key)
 }
@@ -203,8 +203,6 @@ const queueOrder = (row) => {
   const order = row.queued?.order ?? 9_999
   return (at === -1 ? KIND_ORDER.length : at) * 100_000 + order
 }
-
-const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
 
 /**
  * The For you list: the rows inside the filter, in sections.
@@ -229,7 +227,8 @@ export function sectionsOf(rows, place) {
     .map((one) => one.name)
   return names.map((name) => ({
     key: `p:${name}`,
-    word: name,
+    // Of no project: Tade's, as the window names it (`waitingName`).
+    word: name || 'Tade',
     open: true,
     project: true,
     rows: held.filter((row) => row.project === name && OPEN.has(row.group)),
@@ -300,19 +299,22 @@ export const pressureOf = (used) =>
   used >= PLAN_TIGHT ? 'fail' : used >= PLAN_WARM ? 'need' : 'done'
 
 /**
- * The plan limits: one entry for each sign-in, once however many harnesses use
- * it, with the newest answer about it. One that could not say is said so.
+ * The limits: one entry for each sign-in there is, whatever it is recorded as
+ * paying by, with the newest answer about it. Two names for one subscription
+ * are one entry under both. One that could not say is said so.
  */
 export function limitsOf(store) {
   const newest = new Map()
-  const plans = rowsOf(store, 'plans').filter((row) => row.pays === 'plan')
+  const plans = rowsOf(store, 'plans')
   for (const row of plans) {
     const key = row.identity ?? row.id
     const held = newest.get(key)
-    if (held !== undefined && (timeOf(held.row.at) ?? 0) >= (timeOf(row.at) ?? 0)) continue
-    newest.set(key, { key, row, name: signInLabel(row, plans) })
+    const names = new Set([...(held?.names ?? []), signInLabel(row, plans)])
+    const older = held !== undefined && (timeOf(held.row.at) ?? 0) >= (timeOf(row.at) ?? 0)
+    newest.set(key, { key, row: older ? held.row : row, names })
   }
   return [...newest.values()]
+    .map((one) => ({ ...one, name: [...one.names].sort(byText).join(', ') }))
     .sort((a, b) => byText(a.name, b.name) || byText(a.key, b.key))
     .map(({ key, row, name }) => {
       // `?? []`: a page reloaded ahead of a machine that has not restarted yet.
@@ -327,6 +329,8 @@ export function limitsOf(store) {
           row.windows.length > 0 || reset.length > 0
             ? null
             : (row.cannotTell ?? 'its limits were not read yet'),
+        // Never a reason to leave it out: only whether limits are still to come.
+        pays: row.pays,
         // Read back out of the journal: each share is at least what was used then.
         remembered: row.remembered === true,
         at: timeOf(row.at),

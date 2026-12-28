@@ -1,3 +1,4 @@
+import { taskOfCommit } from '@tade/core'
 import { git } from './git.ts'
 
 // What has been committed, and how much of it there was.
@@ -8,7 +9,10 @@ import { git } from './git.ts'
 // the same trailer and adds what `--numstat` says beside it, so "how much did
 // this project's agents actually write" has an answer that is not a guess.
 //
-// A commit with no trailer is nobody's. That is always an allowed answer here,
+// Where a project keeps Tade's name out of its commits, Tade's own record says
+// whose each is instead (`core/src/attribution.ts`), and is handed in.
+//
+// A commit neither names is nobody's. That is always an allowed answer here,
 // exactly as it is for reviews: guessing by author or by timestamp would
 // attribute a person's own commit to whichever agent happened to be running.
 //
@@ -45,7 +49,11 @@ export interface SeenCommit {
  * itself says by printing `-` for both counts: inventing a line count for a
  * PNG would put noise into every total it appears in.
  */
-export function commitStatsFrom(stdout: string): SeenCommit[] {
+export function commitStatsFrom(
+  stdout: string,
+  /** Whose the commits with no trailer are, where Tade kept it (`readAttribution`). */
+  recorded?: ReadonlyMap<string, string>,
+): SeenCommit[] {
   const out: SeenCommit[] = []
   for (const record of stdout.split(RECORD)) {
     if (record === '') continue
@@ -53,7 +61,7 @@ export function commitStatsFrom(stdout: string): SeenCommit[] {
     if (sha.trim() === '') continue
     // Several trailers on one commit is somebody copying a message: the first
     // is the one that was meant, the same reading the window already takes.
-    const task = (trailer.split(TRAILERS)[0] ?? '').trim()
+    const task = taskOfCommit(sha.trim(), trailer.split(TRAILERS)[0], recorded)
     let added = 0
     let removed = 0
     let files = 0
@@ -69,7 +77,7 @@ export function commitStatsFrom(stdout: string): SeenCommit[] {
     out.push({
       sha: sha.trim(),
       at: Number.isFinite(seconds) ? seconds * 1000 : 0,
-      task: task === '' ? null : task,
+      task,
       added,
       removed,
       files,
@@ -83,6 +91,8 @@ export interface ReadCommitsOptions {
   limit: number
   /** Only commits at or after this, when there is somewhere sensible to start. */
   since?: number | undefined
+  /** Whose the commits with no trailer are, where Tade kept it (`readAttribution`). */
+  recorded?: ReadonlyMap<string, string> | undefined
 }
 
 /**
@@ -101,5 +111,5 @@ export async function readCommits(root: string, opts: ReadCommitsOptions): Promi
     '--numstat',
     ...(opts.since === undefined ? [] : [`--since=${new Date(opts.since).toISOString()}`]),
   ])
-  return log.ok ? commitStatsFrom(log.stdout) : []
+  return log.ok ? commitStatsFrom(log.stdout, opts.recorded) : []
 }

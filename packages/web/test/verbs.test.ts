@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { From, Outcome, ParkCall, WebActing } from '../src/acting.ts'
-import { ANNOTATE_MOST, BOUNDS, projectRev, REVIEW_MOST, taskRev } from '../src/acting.ts'
+import {
+  ANNOTATE_MOST,
+  BOUNDS,
+  NotOffered,
+  projectRev,
+  REVIEW_MOST,
+  taskRev,
+} from '../src/acting.ts'
 import { clockRev, queueRev } from '../src/desk.ts'
 import { BODY_MAX } from '../src/request.ts'
 import {
@@ -15,6 +22,7 @@ import { SOURCE_MOST } from '../src/trees.ts'
 import {
   ACCOUNT,
   ADD,
+  ALWAYS_NOT_KEPT,
   ANNOTATE,
   ANNOTATE_BODY_MOST,
   ANSWER,
@@ -45,6 +53,7 @@ import {
   type Verb,
   verbFor,
 } from '../src/verbs.ts'
+import { BRANCH } from '../src/verbs-machine.ts'
 import { actingStub, BASE, facts } from './harness.ts'
 
 // The table of what a device may ask for, and the shape of an ask.
@@ -90,6 +99,7 @@ const BODIES: Readonly<Record<string, Record<string, unknown>>> = {
   park: { ...EVERY, parked: true },
   answer: { ...EVERY, approval: 'req-1', allow: true },
   steer: { ...EVERY, said: 'try the other migration' },
+  hurry: { ...EVERY },
   queue: { ...EVERY, change: 'pause' },
   done: { ...EVERY, confirm: true, summary: 'the migration runs' },
   stop: { ...EVERY, confirm: true },
@@ -162,7 +172,7 @@ const BODIES: Readonly<Record<string, Record<string, unknown>>> = {
   timer: { ...PROJECT, clock: 'nightly', change: 'run', name: '' },
   retell: { ...PROJECT, task: 'tade/one', change: 'told', words: 'do it' },
   move: { ...PROJECT, task: 'tade/one', to: 'vps' },
-  branch: { ...PROJECT, change: 'switch', branch: 'main' },
+  branch: { ...PROJECT, task: 'tade/one', change: 'rename', branch: 'main' },
   // The presses a device was missing (`verbs-presses.ts`).
   proposal: {
     ...PROJECT,
@@ -173,6 +183,7 @@ const BODIES: Readonly<Record<string, Record<string, unknown>>> = {
     message: '',
   },
   finished: { ...MACHINE, confirm: true },
+  quit: { ...MACHINE, job: 'j-abc123' },
   schedule: {
     ...PROJECT,
     name: 'the schedule typed',
@@ -290,6 +301,8 @@ describe('the verb table', () => {
         ['park', 'steer'],
         ['answer', 'steer'],
         ['steer', 'steer'],
+        // What it was told already, read now: `steer`'s `now`, with no words of its own.
+        ['hurry', 'steer'],
         ['queue', 'steer'],
         ['done', 'steer'],
         // The lifecycle, each at a scope of its own that neither acting
@@ -359,6 +372,8 @@ describe('the verb table', () => {
         // Inbox items looked at on a phone: whether they read as new, as `later` is about when.
         ['seen', 'steer'],
         ['finished', 'agents'],
+        // Ending what the orchestrator left running, as stopping an agent is.
+        ['quit', 'agents'],
         ['schedule', 'agents'],
         ['hush', 'steer'],
         ['where', 'projects'],
@@ -437,6 +452,16 @@ describe('the verb table', () => {
 })
 
 describe('reading a body', () => {
+  it('renames only an agent’s own branch', () => {
+    const body = { ...PROJECT, task: 'tade/one', change: 'rename', branch: 'fix' }
+    expect(BRANCH.read(body).ok).toBe(true)
+    for (const change of ['switch', 'new', 'pull'])
+      expect(BRANCH.read({ ...body, change }).ok, change).toBe(false)
+    expect(BRANCH.read({ ...body, task: '' }).ok).toBe(false)
+    expect(BRANCH.read({ ...body, task: 'other/one' }).ok).toBe(false)
+    expect(BRANCH.read({ ...body, branch: '' }).ok).toBe(false)
+  })
+
   it('refuses a field nobody declared, rather than ignoring it', () => {
     // Strict, so a crafted body cannot carry something along in the hope that
     // a later field name becomes meaningful.
@@ -664,6 +689,7 @@ describe('the lifecycle verbs', () => {
       'later',
       'seen',
       'finished',
+      'quit',
       'skill',
       'server',
       'run',
@@ -1111,6 +1137,7 @@ describe('the route table', () => {
       '/api/act/park',
       '/api/act/answer',
       '/api/act/steer',
+      '/api/act/hurry',
       '/api/act/queue',
       '/api/act/done',
       '/api/act/stop',
@@ -1155,6 +1182,7 @@ describe('the route table', () => {
       '/api/act/later',
       '/api/act/seen',
       '/api/act/finished',
+      '/api/act/quit',
       '/api/act/schedule',
       '/api/act/hush',
       '/api/act/where',
@@ -1289,5 +1317,40 @@ describe('a project\u2019s own revision', () => {
 describe('answering what an agent put up in its lane', () => {
   it('is no verb: an older page’s reply is never read as one', () => {
     expect(verbFor('reply')).toBeNull()
+  })
+})
+
+describe('allowing an approval for the rest of its task', () => {
+  const body = { ...EVERY, approval: 'req-1', allow: true }
+
+  it('is read, so a press for it is refused in words rather than as malformed', () => {
+    const got = ANSWER.read({ ...body, always: 'task' })
+    expect(got.ok).toBe(true)
+    // A different payload from a yes once, so one key never stands for both.
+    const once = ANSWER.read(body)
+    if (!got.ok || !once.ok) throw new Error('answer did not parse')
+    expect(got.asked.payload).not.toBe(once.asked.payload)
+  })
+
+  it('is refused whole, and never carried out as a yes once', async () => {
+    let answered = 0
+    const acting = actingStub({
+      answer: () => {
+        answered += 1
+        return Promise.resolve({ did: true, rev: 'x', said: 'allowed' })
+      },
+    })
+    const got = ANSWER.read({ ...body, always: 'task' })
+    if (!got.ok) throw new Error('answer did not parse')
+    const run = got.asked.run(acting, { how: 'remote', device: '00112233445566aa' })
+    await expect(run).rejects.toBeInstanceOf(NotOffered)
+    await expect(run).rejects.toThrow(ALWAYS_NOT_KEPT)
+    expect(answered).toBe(0)
+  })
+
+  it('is only beside a yes, and only for a task', () => {
+    expect(ANSWER.read({ ...body, allow: false, always: 'task' }).ok).toBe(false)
+    expect(ANSWER.read({ ...body, always: 'session' }).ok).toBe(false)
+    expect(ANSWER.read({ ...body, always: true }).ok).toBe(false)
   })
 })

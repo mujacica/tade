@@ -39,6 +39,13 @@ export type Report =
   | { is: 'view'; key: number; ask: number; seq: number; view: LaneScreen | null }
   | { is: 'piece'; key: number; ask: number; piece: Piece | null }
   | { is: 'held'; ask: number; bytes: number }
+  /**
+   * What the lane's terminal answers a program that asked it something — where
+   * the cursor is (`ESC [ 6 n`), what kind of terminal it is (`ESC [ c`) — to be
+   * written back to the program as a real terminal would. Never for output the
+   * emulator was only seeded with: that program asked long ago and was answered.
+   */
+  | { is: 'reply'; key: number; data: string; binary: boolean }
 
 /** One screen, as a capture hands it over, and the numbers beside it. */
 export interface Frame {

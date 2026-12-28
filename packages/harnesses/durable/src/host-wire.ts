@@ -32,6 +32,8 @@ export const LaneToHost = z.discriminatedUnion('type', [
   }),
   /** Words a person typed on the lane's own line; `now`, to be read now (`Inbox.now`). */
   z.object({ type: z.literal('typed'), text: z.string(), now: z.boolean().optional() }),
+  /** ctrl+enter with nothing typed: what was sent and is not read yet, read now (`Inbox.hurry`). */
+  z.object({ type: z.literal('hurry') }),
   /** Escape: stop the turn under way. */
   z.object({ type: z.literal('stop') }),
   /**

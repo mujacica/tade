@@ -1,33 +1,101 @@
-// What the foot bar says, as the window's foot says it (`view/foot.ts`): the
-// plan window with the least room and when it starts again, and what today
-// came to — every turn `≈ at list`, subscriptions included, beside what keys
+// What the foot bar says: every account once with how much of each limit is
+// used and when it resets, or how many have no room, and what today came to — every turn `≈ at list`, subscriptions included, beside what keys
 // were actually billed. Pure, so `test/desk-foot.test.ts` holds it.
 
-import { projectsOf } from '../store.js'
-import { pressureOf, shareSaid } from './folds.js'
+import { byText, projectsOf } from '../store.js'
+import { PLAN_TIGHT, PLAN_WARM, pressureOf } from './folds.js'
 import { untilSaid } from './words.js'
 
+/** A share used, in words: whether it is close to its limit is never the colour's alone to say. */
+const usedSaid = (limit, used) =>
+  `${limit.remembered ? 'at least ' : ''}${used}% used${
+    used >= 100
+      ? ', full'
+      : used >= PLAN_TIGHT
+        ? ', nearly full'
+        : used >= PLAN_WARM
+          ? ', filling up'
+          : ''
+  }`
+
+/** An account with nothing reported: a plan's is still to come, a key may have none. */
+const quietSaid = (limit) =>
+  limit.pays === 'per-token' ? 'no limits reported' : 'no limits reported yet'
+
 /**
- * The windows the foot draws, tightest first: every running window of every
- * sign-in that could say, with whose it is. A sign-in that could not say is
- * left out here — Usage says why — and so is a window that started over.
+ * Every account once, with all its limits together, the fullest first and one
+ * that has reported nothing last — there, and never as 0%.
  */
-export function meteredOf(limits, now, most = 2) {
-  return limits
-    .filter((one) => one.why === null)
-    .flatMap((one) =>
-      one.windows.map((window) => ({
-        key: `${one.key}|${window.label}`,
-        name: one.name,
-        label: window.label,
-        used: window.used,
-        said: shareSaid(one, window.used),
-        tone: pressureOf(window.used),
-        resets: untilSaid(window.resetsAt, now).replace(/^starts again /, ''),
-      })),
+export function accountsSaid(limits, now) {
+  const fullest = (one) => Math.max(-1, ...one.windows.map((window) => window.used))
+  return [...limits]
+    .sort(
+      (a, b) =>
+        Number(a.why !== null) - Number(b.why !== null) ||
+        fullest(b) - fullest(a) ||
+        byText(a.name, b.name),
     )
-    .sort((a, b) => b.used - a.used || (a.key < b.key ? -1 : 1))
-    .slice(0, most)
+    .map((one) => ({
+      key: one.key,
+      name: one.name,
+      known: one.why === null,
+      why: one.why ?? '',
+      parts:
+        one.why !== null
+          ? [{ label: '', used: null, said: quietSaid(one), tone: 'quiet', resets: '' }]
+          : [
+              ...one.windows.map((window) => ({
+                label: window.label,
+                used: window.used,
+                said: usedSaid(one, window.used),
+                tone: pressureOf(window.used),
+                resets: untilSaid(window.resetsAt, now).replace('starts again', 'resets'),
+              })),
+              ...one.reset.map((window) => ({
+                label: window.label,
+                used: null,
+                said: 'has reset',
+                tone: 'quiet',
+                resets: 'not reported since',
+              })),
+            ],
+    }))
+}
+
+/** The foot's type is mono: 0.6 of its 13px. And what the sheet draws between its words. */
+const CH = 7.8
+const GAP = 12
+
+/**
+ * What the foot has room for, in pixels: as many accounts as fit, then when
+ * each one's limits reset, given to the fullest first. `more` is
+ * how many have no room, which the foot says.
+ */
+export function footFits(accounts, room) {
+  const sum = (parts, of) => parts.reduce((all, one) => all + of(one), 0)
+  const base = (one) =>
+    Math.min(200, one.name.length * CH) +
+    sum(one.parts, (part) => GAP + (part.label.length + 1 + part.said.length) * CH) +
+    GAP
+  let shown = accounts.length
+  let left = room - sum(accounts, base)
+  while (left < 0 && shown > 0) {
+    shown -= 1
+    left = room - sum(accounts.slice(0, shown), base) - 17 * CH - GAP
+  }
+  const given = (cost) => {
+    const fits = cost > 0 && cost <= left
+    if (fits) left -= cost
+    return fits
+  }
+  const rows = accounts.slice(0, shown)
+  const times = rows.map((one) =>
+    given(sum(one.parts, (part) => (part.resets === '' ? 0 : part.resets.length + 2) * CH)),
+  )
+  return {
+    shown: rows.map((one, at) => ({ ...one, times: times[at] })),
+    more: accounts.length - shown,
+  }
 }
 
 const ZERO = {
@@ -124,22 +192,36 @@ export function extensionsSaid(foot) {
     }))
 }
 
-/**
- * The whole machine, as its watch last looked (`host`): how busy its
- * processors are and how much of its memory is used, `cpu 23% · mem 71%`.
- * Nothing where it has not looked — never a nought for a figure nobody read.
- */
+const GB = 1024 ** 3
+
+/** Bytes as `12 GB` or `512 MB`. */
+export function bytesSaid(bytes) {
+  if (!Number.isFinite(bytes)) return ''
+  if (bytes >= GB) return `${(bytes / GB).toFixed(bytes >= 10 * GB ? 0 : 1)} GB`
+  return `${Math.round(bytes / 1024 ** 2)} MB`
+}
+
+/** The machine's last readings; a figure not read is left out. */
 export function machineSaid(host) {
-  if (host === null || host === undefined) return null
+  if (!host) return null
   const parts = []
   if (typeof host.cpu === 'number') parts.push(`cpu ${Math.round(host.cpu)}%`)
   const memory = host.memory
-  const share =
-    memory !== null && memory !== undefined && memory.total > 0
-      ? Math.round((memory.used / memory.total) * 100)
-      : null
+  const share = memory?.total > 0 ? Math.round((memory.used / memory.total) * 100) : null
   if (share !== null) parts.push(`mem ${share}%`)
+  const disk = host.disk
+  if (disk) parts.push(`disk ${bytesSaid(disk.free)} free`)
   if (parts.length === 0) return null
-  const tight = (host.cpu ?? 0) >= 90 || (share ?? 0) >= 90
+  // Under a tenth free, as the resources strip warns.
+  const tight = (host.cpu ?? 0) >= 90 || (share ?? 0) >= 90 || (disk && disk.free * 10 < disk.total)
   return { said: parts.join(' · '), tone: tight ? 'need' : 'quiet' }
+}
+
+/** No connection word while live; a warning otherwise. */
+export function liveSaid(how, fresh, clock) {
+  if (how === 'live') return ''
+  const at = fresh === null ? null : clock(fresh.at)
+  if (how === 'stale') return at === null ? 'Old snapshot' : `Old snapshot, as of ${at}`
+  if (how === 'connecting') return 'Connecting…'
+  return at === null ? 'Not connected' : `Not connected since ${at}`
 }

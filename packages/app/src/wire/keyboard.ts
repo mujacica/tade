@@ -37,6 +37,7 @@ import {
   normalKey,
   pasteKey,
   sendsNow,
+  threadsKeyOf,
 } from '../keys.ts'
 import { resolveLayout } from '../layout.ts'
 import {
@@ -58,6 +59,7 @@ import {
   setListening,
   somethingTyped,
   startHistorySearch,
+  THREAD_TAB,
 } from '../model.ts'
 import type { PanelOutcome } from '../panels/outcome.ts'
 import { type PanelInputs, panelKey } from '../panels.ts'
@@ -65,7 +67,11 @@ import { pasteGoes } from '../pasting.ts'
 import type { Offered } from '../pending.ts'
 import { hovered, type Reach, scrollable } from '../scroll.ts'
 import type { Skin } from '../skin.ts'
+import { terminalSplitShown } from '../split.ts'
+import { AUTOMATIONS_ACTIONS } from '../view/automations.ts'
 import { boxWidth, cardWidth, DECISIONS_ACTIONS, wordsFor } from '../view/decisions.ts'
+import { besideFirst } from '../view/split.ts'
+import { THREADS_ACTIONS, threadsStep } from '../view/threads.ts'
 import { type Subject, saidDetail, type Wiring } from './context.ts'
 import { doIntent, type IntentTargets, type SearchOr } from './intents.ts'
 
@@ -149,6 +155,8 @@ export interface KeyboardDeps {
   act(said: string): void
   /** Anything else: a sentence for Tade, handed to the surface. */
   say(said: string): void
+  /** What the Threads place shows now, for its `j`, `k` and enter (`threadsStep`); undefined while it is read. */
+  threads(): Frame['threads']
 }
 
 export class Keyboard implements Subject {
@@ -427,9 +435,12 @@ export class Keyboard implements Subject {
       return { consume: true }
     // Nothing focused means the orchestrator is, and it is a thing you type
     // at: a window with no agents used to swallow every keystroke.
+    // The Threads place in front: its keys (`THREADS_KEYS`) move down its list
+    // and act on what is open; any other letter is a line to Tade, below.
+    if (this.wire.state.side === 'threads' && this.threadsKey(data)) return { consume: true }
     // `u` with the Inbox in front and no card: the last answer, taken back or handed to Tade.
     if (
-      inboxInFront(this.wire.state) &&
+      this.wire.state.side === 'decisions' &&
       this.wire.state.decision === null &&
       parseKey(data) === INBOX_KEYS.undo
     ) {
@@ -511,6 +522,38 @@ export class Keyboard implements Subject {
       this.wire.put({ ...this.wire.state, inboxMode: 'box' })
       this.wire.draw()
     }
+  }
+
+  /**
+   * A key in the Threads place, with the window holding the keyboard: whether
+   * it was one of the place's (`threadsKeyOf`). Each runs what its row or
+   * button runs, so a key and a click are the one act; `T` opens the line to
+   * Tade, as `ctrl+/` does. One with nothing to do here is still spent, never
+   * typed as a letter on the line.
+   */
+  private threadsKey(data: string): boolean {
+    if (isKeyRelease(data)) return false
+    const what = threadsKeyOf(parseKey(data) ?? '')
+    if (what === null) return false
+    const state = this.wire.state
+    const step = (by: -1 | 0 | 1) => {
+      const action = threadsStep(state, this.deps.threads(), by)
+      if (action !== null) this.deps.run(action)
+    }
+    if (what === 'next') step(1)
+    else if (what === 'previous') step(-1)
+    else if (what === 'open') step(0)
+    else if (what === 'new') this.deps.run(THREADS_ACTIONS.newThread)
+    else if (what === 'pin') this.deps.run(THREADS_ACTIONS.pin)
+    else if (what === 'mute') this.deps.run(THREADS_ACTIONS.mute)
+    else if (what === 'automations') this.deps.run(AUTOMATIONS_ACTIONS.toggle)
+    else {
+      const outcome = keyOutcome({ kind: 'orchestrator' }, state, this.wire.now())
+      if (outcome?.state) this.wire.put(outcome.state)
+      this.sync()
+      this.wire.draw()
+    }
+    return true
   }
 
   /** What is in the answer box for `key`, as the state keeps it. */
@@ -795,11 +838,11 @@ export class Keyboard implements Subject {
    * Kept, verbatim, for up and ctrl+r: in this window at once, and in the
    * journal so the next window has it too.
    */
-  remember(said: string, at?: number): void {
+  remember(said: string, at?: number, whose: { with?: string } = {}): void {
     this.history = remembered(this.history, said, HISTORY_MAX)
     this.editor.addToHistory(said)
     void this.wire.opts.client.log
-      .append({ type: 'said', task: null, detail: saidDetail(said, at) })
+      .append({ type: 'said', task: null, detail: saidDetail(said, at, whose) })
       .catch(() => {})
   }
 
@@ -911,7 +954,10 @@ export class Keyboard implements Subject {
    * characters typed are off the right edge.
    */
   private lineWidth(terminal: number): number {
-    return resolveLayout(this.wire.layout(), { width: terminal, height: 0 }).stripWidth
+    const whole = resolveLayout(this.wire.layout(), { width: terminal, height: 0 }).stripWidth
+    // The Threads tab with a terminal beside it: the line is the thread's half.
+    const split = this.wire.state.bottom === THREAD_TAB ? terminalSplitShown(this.wire.state) : null
+    return split?.direction === 'beside' && whole >= 24 ? besideFirst(whole, split.ratio) : whole
   }
 
   input(width: number): Pick<Frame, 'input'> {

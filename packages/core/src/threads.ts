@@ -1,0 +1,1151 @@
+import { CHATS, chatName, chatNumberOf, HERE, isChatTask, topicOfAgent } from './chat.ts'
+import type { TadeEvent } from './events.ts'
+import {
+  globMatches,
+  type PlaceKey,
+  type Places,
+  placeKey,
+  projectOfPlace,
+  sectionOf,
+  TADE_HERE_PLACE,
+  type ThreadTold,
+  toldOf,
+} from './places.ts'
+import type { SchedulePosts } from './schedule.ts'
+import type { Waiting } from './waiting.ts'
+
+// Threads: one conversation about one subject, with one home, linked — never
+// copied — into other places (THREADS.md §3).
+//
+// **A thread is a fold, not a store.** Its lines are the journal lines whose
+// subject is its key: an agent's question on its task, a watch's finding by its
+// key, the person's words said in it. Where it is drawn is the fold of the
+// place lines (`places.ts`). Nothing about a thread is kept anywhere but the
+// journal, so "status is a query, not a memory" holds here too, and every
+// surface — the window, the away view, a phone — draws the same threads.
+//
+// **Where a line lands is `threadOf`, and only it decides.** It reads the line,
+// what was told about places, and what earlier lines already said (which
+// question is in which thread, which task was made in a topic); it decides
+// nothing a person has not said. No passive classifier: nothing reads a thread
+// and decides to answer it, and nothing guesses a home from words.
+//
+// **Each project is a section with a default thread of its own**,
+// `general:<project>`: what is said about the project that has no subject yet.
+// What is nobody's project — chats, a question about nothing — lands in
+// `#tade-here`. A channel shows a thread when the person linked it there by
+// hand or a follow rule of the channel's matches it, and the thread keeps its
+// home: one card, many places, one `Waiting` row.
+//
+// Pure: no I/O, no clock reads (take `now`), no async.
+
+/** What a thread is about, by the first word of its key. */
+export const THREAD_KINDS = [
+  'task',
+  'effort',
+  'finding',
+  'review',
+  'run',
+  'asked',
+  'topic',
+  'general',
+] as const
+export type ThreadKind = (typeof THREAD_KINDS)[number]
+
+/**
+ * A thread's key: its subject, and the same on every surface — `task:<project>/<name>`,
+ * `effort:<id>`, `finding:<schedule>:<key>`, `review:<project>/<n>`,
+ * `run:<schedule>:<date>`, `asked:<id>`, `topic:<id>`, `general:<project>`.
+ */
+export type ThreadKey = `${ThreadKind}:${string}`
+
+/** Bounded as a `tade/1` conversation id is (`thread:<key>` within 240 characters). */
+export const THREAD_KEY_MOST = 232
+
+/** The kind of a thread's key, or null where it is not one. */
+export function threadKind(key: string): ThreadKind | null {
+  const colon = key.indexOf(':')
+  if (colon <= 0 || colon === key.length - 1 || key.length > THREAD_KEY_MOST) return null
+  const kind = key.slice(0, colon)
+  return THREAD_KINDS.find((one) => one === kind) ?? null
+}
+
+/** What follows a key's kind: `tade/fix` of `task:tade/fix`. */
+export const threadName = (key: string): string => key.slice(key.indexOf(':') + 1)
+
+/** A task's own thread. */
+export const taskThread = (task: string): ThreadKey => `task:${task}`
+/** A project's default thread. */
+export const generalThread = (project: string): ThreadKey => `general:${project}`
+/** A watch's finding's thread, by the schedule that found it and the finding's key. */
+export const findingThread = (schedule: string, key: string): ThreadKey =>
+  `finding:${schedule}:${key}`
+
+/** Who said a line in a thread, as every surface marks it. */
+export type ThreadBy = 'you' | 'orchestrator' | 'agent' | 'tade' | 'watch' | 'device'
+
+/**
+ * How a line is drawn: words somebody said; a notice that tells and asks
+ * nothing; a card, which is an Inbox item answered in place; or a summary
+ * beside the words.
+ */
+export type ThreadLineKind = 'said' | 'notice' | 'card' | 'summary'
+
+/** One line of a thread. `says` is somebody's words or Tade's, as material: drawn through `printable`. */
+export interface ThreadLine {
+  seq: number
+  at: number
+  type: string
+  by: ThreadBy
+  kind: ThreadLineKind
+  says: string
+  /** The question it puts or answers (`question_asked`'s id), where it is one. */
+  asked?: string
+  /** The task it is about, where that is not the thread's own (a line in an effort or a topic). */
+  task?: string | null
+}
+
+/** Where a line lands: its thread, the thread's home, and what is known of it from the line. */
+export interface Routed {
+  thread: ThreadKey
+  home: PlaceKey
+  project: string | null
+  /** What the line itself says the thread is called, where it says (a finding's title, a topic's). */
+  title?: string
+}
+
+/** A schedule as routing needs it: the project it works in. */
+export interface ScheduleHome {
+  id: string
+  project: string
+  name?: string
+  /** What a run does (`Schedule.does.kind`): a run that asks the orchestrator lands in the project's default thread. */
+  does?: string
+  /** Where its runs and findings land (`Schedule.posts`); omitted, where they always did. */
+  posts?: SchedulePosts | undefined
+}
+
+/** A run's own thread, `run:<schedule>:<when it came due>`, to the second: one per run. */
+export const runThread = (schedule: string, due: number): ThreadKey =>
+  `run:${schedule}:${new Date(due).toISOString().slice(0, 19)}Z`
+
+/** Where a schedule's run or finding lands, as the runner writes it on the line itself. */
+export interface Landing {
+  thread: ThreadKey
+  /** Its home, read where the thread's key cannot say one: a run's or a finding's. */
+  home: PlaceKey
+}
+
+const saysWhere = (posts: SchedulePosts | undefined): posts is SchedulePosts =>
+  posts !== undefined && (posts.place !== undefined || posts.thread !== undefined)
+
+/**
+ * Where one run of a schedule lands (THREADS.md §3.7), or null where it says
+ * nothing and lands where it always did (`threadOf`). `thread: 'new'` is a
+ * thread of its own each run; a thread's key is that thread every run; a place
+ * alone is a section's default thread, or — a channel having none — the
+ * schedule's own thread there, `run:<schedule>`. Written on the run's line by
+ * the runner, so changing `posts` later never moves a run that already ran.
+ */
+export function runLanding(
+  schedule: Pick<ScheduleHome, 'id' | 'project' | 'posts'>,
+  due: number,
+): Landing | null {
+  // Nobody's schedule (`project: 'here'`) has no default thread to fall back
+  // on: saying nothing, it posts in #tade-here, in a thread of its own there.
+  const posts =
+    schedule.project === HERE && !saysWhere(schedule.posts)
+      ? { place: TADE_HERE_PLACE }
+      : schedule.posts
+  if (!saysWhere(posts)) return null
+  const place = posts.place ? placeKey(posts.place) : null
+  const home = place ?? homeOfProject(schedule.project)
+  if (posts.thread === 'new') return { thread: runThread(schedule.id, due), home }
+  if (posts.thread && threadKind(posts.thread) !== null)
+    return { thread: posts.thread as ThreadKey, home }
+  const project = place === null ? schedule.project : projectOfPlace(place)
+  return { thread: project ? generalThread(project) : `run:${schedule.id}`, home }
+}
+
+/**
+ * Where something a schedule's watch found lands, or null where it says
+ * nothing: its own finding thread, homed in the place the schedule names — or,
+ * where it names a thread, that thread ("tell me here when its checks fail").
+ * A finding is already a thread of its own, so `thread: 'new'` asks nothing more.
+ */
+export function findingLanding(
+  schedule: Pick<ScheduleHome, 'id' | 'project' | 'posts'>,
+  key: string,
+): Landing | null {
+  const posts = schedule.posts
+  if (!saysWhere(posts)) return null
+  const home = (posts.place ? placeKey(posts.place) : null) ?? homeOfProject(schedule.project)
+  if (posts.thread && posts.thread !== 'new' && threadKind(posts.thread) !== null)
+    return { thread: posts.thread as ThreadKey, home }
+  return { thread: findingThread(schedule.id, key), home }
+}
+
+/**
+ * A run's thread's title: what the runner wrote on its line, else its
+ * schedule's name — with the day it came due where each run has a thread of its
+ * own, so a channel's list of them can be told apart.
+ */
+function runTitle(
+  thread: ThreadKey,
+  detail: Record<string, unknown>,
+  schedules: ReadonlyMap<string, ScheduleHome>,
+): string | undefined {
+  const name = text(detail.title) || schedules.get(text(detail.schedule))?.name || ''
+  if (name === '') return undefined
+  const perRun = threadName(thread).includes(':')
+  const day = text(detail.due).slice(0, 10)
+  return perRun && day ? `${name} · ${day}` : name
+}
+
+/** The landing a line carries (`runLanding`, `findingLanding`), or null where it carries none. */
+function landingOf(detail: Record<string, unknown>): Landing | null {
+  const thread = text(detail.thread)
+  const home = placeKey(detail.home)
+  if (threadKind(thread) === null || home === null) return null
+  return { thread: thread as ThreadKey, home }
+}
+
+/**
+ * The schedules a section, a channel or a thread shows under Automations
+ * (THREADS.md §3.7): a section's every schedule of its project and those
+ * posting into it; a channel's those whose `posts.place` it is; a thread's
+ * those posting into it, and the schedule a run or a finding thread came from.
+ */
+export function automationsIn<T extends Pick<ScheduleHome, 'id' | 'project' | 'posts'>>(
+  where: string,
+  schedules: readonly T[],
+): T[] {
+  const place = placeKey(where)
+  if (place !== null) {
+    const project = projectOfPlace(place)
+    return schedules.filter(
+      (one) => one.posts?.place === place || (project !== null && one.project === project),
+    )
+  }
+  const kind = threadKind(where)
+  if (kind === null) return []
+  const from = kind === 'run' || kind === 'finding' ? threadName(where).split(':')[0] : null
+  return schedules.filter((one) => {
+    if (one.id === from || one.posts?.thread === where) return true
+    // A place and no thread lands in that place's default thread, or its own there.
+    return one.posts?.thread === undefined && runLanding(one, 0)?.thread === where
+  })
+}
+
+/**
+ * What earlier lines said that later ones are routed by, carried through the
+ * fold: the thread each question went to, the thread a task's lines go to
+ * where it is not its own, the efforts tasks are in, and the thread the person
+ * last wrote in.
+ */
+export interface RouteMemory {
+  asked: Map<string, ThreadKey>
+  /** A task whose lines go to another thread: a topic it was made in, a finding that proposed it. */
+  taskHome: Map<string, ThreadKey>
+  /** The effort a task is in, as its `task_created` said. */
+  effortOf: Map<string, string>
+  /** The projects each effort spans, as its `effort_named` said. */
+  effortProjects: Map<string, string[]>
+  /** Where the person last wrote, for a question the orchestrator put about nothing. */
+  lastWrote: ThreadKey | null
+}
+
+/** An empty memory, for routing from the start of a journal. */
+export function routeMemory(places?: Places): RouteMemory {
+  return {
+    asked: new Map(),
+    taskHome: new Map(
+      [...(places?.attached ?? [])].filter(
+        (pair): pair is [string, ThreadKey] => threadKind(pair[1]) !== null,
+      ),
+    ),
+    effortOf: new Map(),
+    effortProjects: new Map(),
+    lastWrote: null,
+  }
+}
+
+const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '')
+const timeOf = (ts: string): number => {
+  const at = Date.parse(ts)
+  return Number.isNaN(at) ? 0 : at
+}
+const projectOfTask = (task: string): string => {
+  const slash = task.indexOf('/')
+  return slash < 0 ? task : task.slice(0, slash)
+}
+/** Chats and thread agents are nobody's project: their threads are `#tade-here`'s. */
+const nobodys = (project: string): boolean => project === CHATS || project === HERE
+
+/** The home a project's thread is in: its section, or `#tade-here` for what is nobody's. */
+function homeOfProject(project: string | null): PlaceKey {
+  return project === null || project === '' || nobodys(project)
+    ? TADE_HERE_PLACE
+    : sectionOf(project)
+}
+
+/** The home and project of a thread from its key alone, where its key says. */
+export function homeOfKey(
+  key: string,
+  places: Places,
+  schedules: ReadonlyMap<string, ScheduleHome> = new Map(),
+  memory?: Pick<RouteMemory, 'effortProjects'>,
+): { home: PlaceKey; project: string | null } {
+  const told = places.threads.get(key)
+  if (told?.movedTo) return { home: told.movedTo, project: projectOfPlace(told.movedTo) }
+  const kind = threadKind(key)
+  const name = threadName(key)
+  if (kind === 'task' || kind === 'review') {
+    const project = projectOfTask(name)
+    return { home: homeOfProject(project), project: nobodys(project) ? null : project }
+  }
+  if (kind === 'general') return { home: homeOfProject(name), project: name }
+  if (kind === 'topic' && told?.started) {
+    return { home: told.started.home, project: projectOfPlace(told.started.home) }
+  }
+  if (kind === 'finding' || kind === 'run') {
+    const schedule = schedules.get(
+      name.slice(0, name.indexOf(':') < 0 ? undefined : name.indexOf(':')),
+    )
+    const project = schedule?.project ?? null
+    return { home: homeOfProject(project), project: project && nobodys(project) ? null : project }
+  }
+  if (kind === 'effort') {
+    const project = memory?.effortProjects.get(name)?.[0] ?? null
+    return { home: homeOfProject(project), project }
+  }
+  return { home: TADE_HERE_PLACE, project: null }
+}
+
+/**
+ * A task's thread as earlier lines left it: a topic or finding it belongs to,
+ * else its own. A thread agent's is its topic, read off its id (`here/k7f2` →
+ * `topic:k7f2`), so its approvals and whatever else routes by task land there
+ * with nothing remembered; a legacy chat's stays `task:chats/<n>`.
+ */
+function threadOfTask(task: string, memory: RouteMemory): ThreadKey {
+  return topicOfAgent(task) ?? memory.taskHome.get(task) ?? taskThread(task)
+}
+
+/**
+ * The thread an Inbox item's `about` names: a document's or a proposal's task,
+ * a question's own thread, or null where it names nothing routing knows.
+ */
+function aboutThread(about: string, memory: RouteMemory): ThreadKey | null {
+  const doc = /^(?:doc|document):([^:]+)(?::.*)?$/.exec(about)
+  if (doc?.[1]) return threadOfTask(doc[1], memory)
+  for (const prefix of ['proposal:', 'approval:', 'held:', 'blocked:', 'stuck:', 'red:']) {
+    if (!about.startsWith(prefix)) continue
+    const rest = about.slice(prefix.length)
+    // An approval's key carries its request after the task: `approval:<task>:<id>`.
+    const task = prefix === 'approval:' ? rest.slice(0, rest.lastIndexOf(':')) || rest : rest
+    if (task.includes('/')) return threadOfTask(task, memory)
+  }
+  if (about.startsWith('asked:')) return memory.asked.get(about.slice('asked:'.length)) ?? null
+  return null
+}
+
+/**
+ * Where one journal line lands (THREADS.md §3.2), or null for a line that is
+ * no thread's — a lane's bytes, a look that found nothing, a run of a schedule
+ * that proposed nothing. `memory` is what earlier lines said, and is moved on
+ * by this line: route a journal in order, one memory throughout.
+ */
+export function threadOf(
+  event: TadeEvent,
+  places: Places,
+  memory: RouteMemory,
+  schedules: ReadonlyMap<string, ScheduleHome> = new Map(),
+): Routed | null {
+  const detail = event.detail
+  const routed = (thread: ThreadKey, title?: string): Routed => ({
+    thread,
+    ...homeOfKey(thread, places, schedules, memory),
+    ...(title ? { title } : {}),
+  })
+  const onTask = (): Routed | null => (event.task ? routed(threadOfTask(event.task, memory)) : null)
+  // A run's or a finding's thread is homed where the line says: its key names only the schedule.
+  const landedAt = (thread: ThreadKey, landed: Landing | null, title?: string): Routed => {
+    const own = homeOfKey(thread, places, schedules, memory)
+    const kind = threadKind(thread)
+    const home = landed !== null && (kind === 'run' || kind === 'finding') ? landed.home : own.home
+    return {
+      thread,
+      home,
+      project: own.project ?? projectOfPlace(home),
+      ...(title ? { title } : {}),
+    }
+  }
+  switch (event.type) {
+    case 'task_created': {
+      if (!event.task) return null
+      const effort = text(detail.effort)
+      if (effort) memory.effortOf.set(event.task, effort)
+      return onTask()
+    }
+    case 'effort_named': {
+      const effort = text(detail.effort)
+      if (!effort) return null
+      const projects = Array.isArray(detail.projects)
+        ? detail.projects.map(text).filter((one) => one !== '')
+        : []
+      memory.effortProjects.set(effort, projects)
+      return routed(`effort:${effort}`, effort)
+    }
+    case 'question_asked': {
+      const id = text(detail.id)
+      if (!id) return null
+      // Asked again under the same id is the orchestrator passing it on: the same thread.
+      const was = memory.asked.get(id)
+      if (was) return routed(was)
+      const about = text(detail.about)
+      const fromAbout = about ? aboutThread(about, memory) : null
+      // An agent's own question is a card in its task's thread; one about an
+      // item is in that item's; one the orchestrator put about nothing goes
+      // where the person last wrote, else the task it is on, else `#tade-here`.
+      const thread =
+        fromAbout ??
+        (detail.by === 'agent' && event.task ? threadOfTask(event.task, memory) : null) ??
+        (detail.by !== 'agent' ? memory.lastWrote : null) ??
+        (event.task ? threadOfTask(event.task, memory) : null) ??
+        (`asked:${id}` as ThreadKey)
+      memory.asked.set(id, thread)
+      return routed(thread, thread.startsWith('asked:') ? text(detail.question) : undefined)
+    }
+    case 'question_answered':
+    case 'question_withdrawn': {
+      const thread = memory.asked.get(text(detail.id))
+      return thread ? routed(thread) : null
+    }
+    case 'watch_found': {
+      const schedule = text(detail.schedule)
+      const key = text(detail.key)
+      if (!schedule || !key) return null
+      // Where its schedule said, as the runner wrote it on the line; else its own thread.
+      const landed = landingOf(detail)
+      const thread = landed?.thread ?? findingThread(schedule, key)
+      // The work it proposed is the finding's: its task's lines are this thread's.
+      if (event.task && detail.proposed === true) memory.taskHome.set(event.task, thread)
+      // A finding's own thread is named for it; a thread it was told into keeps its name.
+      return landedAt(
+        thread,
+        landed,
+        threadKind(thread) === 'finding' ? text(detail.title) : undefined,
+      )
+    }
+    case 'schedule_fired': {
+      // A run whose schedule says where it posts lands there, and the work it
+      // made talks there too: one conversation, as a topic's task is.
+      const landed = landingOf(detail)
+      if (landed !== null && detail.ran === true) {
+        // Never a project's default thread, though: an agent's whole conversation is not general.
+        if (event.task && threadKind(landed.thread) !== 'general')
+          memory.taskHome.set(event.task, landed.thread)
+        // Only a run's own thread is named for its schedule: never a default thread or a topic.
+        const title =
+          threadKind(landed.thread) === 'run'
+            ? runTitle(landed.thread, detail, schedules)
+            : undefined
+        return landedAt(landed.thread, landed, title)
+      }
+      // A run that made work is its task's; one that asked Tade is its project's
+      // default thread's; a watch's look, and a run that did nothing, say nothing.
+      if (event.task) return onTask()
+      const schedule = schedules.get(text(detail.schedule))
+      if (detail.ran !== true || schedule?.does !== 'ask') return null
+      return routed(generalThread(schedule.project))
+    }
+    case 'schedule_changed': {
+      // A watch paused past its hourly cap, or resumed from one, says so where
+      // it posts (`capThread`); any other change to a schedule is no thread's.
+      const landed = landingOf(detail)
+      return landed === null ? null : landedAt(landed.thread, landed)
+    }
+    case 'leftovers_reported':
+      return onTask()
+    case 'check_ran': {
+      // A red check is the thread of the task whose run found it; a green one tells nobody.
+      if (detail.state !== 'failed') return null
+      // Whose run it was: a task, or a gate's look at one (`done-gate:<task>`).
+      const by = text(detail.by).replace(/^[a-z-]+:(?=[^/:]+\/)/, '')
+      if (/^[^/:]+\/[^/]+$/.test(by)) return routed(threadOfTask(by, memory))
+      return event.project ? routed(generalThread(event.project)) : null
+    }
+    case 'said':
+    case 'said_back': {
+      const thread = text(detail.thread)
+      if (threadKind(thread) === null) return null
+      if (event.type === 'said') memory.lastWrote = thread as ThreadKey
+      return routed(thread as ThreadKey)
+    }
+    case 'thread_started': {
+      const thread = text(detail.thread)
+      if (!thread.startsWith('topic:') || threadKind(thread) === null) return null
+      return routed(thread as ThreadKey, text(detail.title))
+    }
+    case 'conversation_attached': {
+      const thread = text(detail.thread)
+      if (detail.integration !== 'tade' || !event.task || threadKind(thread) === null) return null
+      memory.taskHome.set(event.task, thread as ThreadKey)
+      return routed(thread as ThreadKey)
+    }
+    case 'thread_summary': {
+      const thread = text(detail.thread)
+      return threadKind(thread) === null ? null : routed(thread as ThreadKey)
+    }
+    case 'task_done':
+    case 'document_ready':
+    case 'document_triaged':
+    case 'document_answered':
+    case 'person_answered':
+    case 'permission_request':
+    case 'permission_granted':
+    case 'permission_denied':
+    case 'proposal_decided':
+    case 'review_settled':
+    case 'ci_settled':
+    case 'message_sent':
+    case 'failed':
+    case 'thread_message':
+      return onTask()
+    default:
+      return null
+  }
+}
+
+/** Every kind of line `threadOf` may place: what a surface reads from the whole journal for threads. */
+export const THREAD_READS = [
+  'task_created',
+  'effort_named',
+  'question_asked',
+  'question_answered',
+  'question_withdrawn',
+  'watch_found',
+  'schedule_fired',
+  'schedule_changed',
+  'leftovers_reported',
+  'check_ran',
+  'said',
+  'said_back',
+  'thread_started',
+  'conversation_attached',
+  'thread_summary',
+  'task_done',
+  'document_ready',
+  'document_triaged',
+  'document_answered',
+  'person_answered',
+  'permission_request',
+  'permission_granted',
+  'permission_denied',
+  'proposal_decided',
+  'review_settled',
+  'ci_settled',
+  'message_sent',
+  'failed',
+  'thread_message',
+] as const
+
+/** How many lines of one thread are kept in the fold: the newest, with how many went before. */
+export const THREAD_LINES_KEPT = 200
+
+/** One thread, as every surface draws it. */
+export interface Thread {
+  key: ThreadKey
+  kind: ThreadKind
+  home: PlaceKey
+  /** The places it is shown in beyond its home: linked by hand, or by a channel's follow rule. */
+  linkedInto: PlaceKey[]
+  /** The project it is of, or null for a thread that is nobody's. */
+  project: string | null
+  /** What it is called: told by the person, else what its subject says. Material: drawn through `printable`. */
+  title: string
+  /** The task it is about, where it is one task's (a task's, or a topic or finding with a task made from it). */
+  task: string | null
+  /** The newest lines, oldest first, at most `THREAD_LINES_KEPT`. */
+  lines: ThreadLine[]
+  /** How many lines went before the ones kept. */
+  left: number
+  /** When it began and when anything last happened in it (ms). */
+  first: number
+  last: number
+  /** Lines nobody said here after what the person last looked at: never their own. */
+  unread: number
+  /** Inbox items whose thread this is and that wait on the person. */
+  waiting: number
+  /** What it is linked to by hand: `pr:…`, `sentry:…`, a document. */
+  subjects: readonly string[]
+  pinned: boolean
+  followed: boolean
+  muted: boolean
+  archived: boolean
+  /** Quiet past `QUIET_MS` in a section and pinned nowhere: drawn under Older. */
+  older: boolean
+  /** A chat from before threads (`task:chats/<n>`): drawn marked *chat* (THREADS-FLOW.md §4.8). */
+  chat?: true
+}
+
+/**
+ * A chat from before threads, as the journal remembers it (`oldChats`): its
+ * thread is `task:chats/<n>` in `#tade-here`, titled by the first thing said in
+ * it where anything kept that, and it folds under Older like a quiet section's.
+ */
+export interface OldChatThread {
+  /** Its task, `chats/5`. */
+  task: string
+  /** The first line said in it, or empty where nothing kept one. */
+  title: string
+  /** When it was first opened, and when anything last happened in it (ms). */
+  first: number
+  last: number
+}
+
+/** How long a thread in a section may be quiet before it folds under Older (THREADS.md §9 Q6). */
+export const QUIET_MS = 14 * 24 * 60 * 60_000
+
+/** Who a line is by, as its journal line says. */
+function byOf(event: TadeEvent): ThreadBy {
+  const by = text(event.detail.by)
+  if (event.type === 'said') return 'you'
+  if (event.type === 'said_back') return 'orchestrator'
+  if (event.type === 'watch_found') return 'watch'
+  if (by.startsWith('device ')) return 'device'
+  if (by === 'agent') return 'agent'
+  if (by === 'orchestrator') return 'orchestrator'
+  if (by === 'you' || by === 'person') return 'you'
+  return 'tade'
+}
+
+/** A line's words as a thread draws them: somebody's own where it carries them, else Tade's. */
+function lineOf(event: TadeEvent): Omit<ThreadLine, 'seq' | 'at' | 'type'> {
+  const d = event.detail
+  const by = byOf(event)
+  const of = (kind: ThreadLineKind, says: string, more: Partial<ThreadLine> = {}) => ({
+    by,
+    kind,
+    says,
+    ...more,
+  })
+  switch (event.type) {
+    case 'task_created':
+      return of('notice', text(d.intent_spoken) || 'started', { by: 'tade', task: event.task })
+    case 'effort_named':
+      return of('said', text(d.intent_spoken) || text(d.effort), { by: 'you' })
+    case 'question_asked': {
+      const passing = text(d.passing)
+      return of('card', passing && !text(d.question) ? `passed on: ${passing}` : text(d.question), {
+        asked: text(d.id),
+      })
+    }
+    case 'question_answered':
+      return of('said', text(d.answer), { asked: text(d.id), by: byOf(event) })
+    case 'question_withdrawn':
+      return of('notice', `withdrawn: ${text(d.withdrawing)}`, { asked: text(d.id) })
+    case 'watch_found':
+      return of(d.proposed === true ? 'card' : 'notice', text(d.title))
+    case 'schedule_fired':
+      return of('notice', text(d.title) || `${text(d.schedule)} ran`, { by: 'watch' })
+    case 'schedule_changed':
+      return of('notice', text(d.says) || `${text(d.schedule)} ${text(d.change)}d`)
+    case 'leftovers_reported': {
+      const items = Array.isArray(d.items) ? d.items.length : 0
+      return of('notice', `reported ${items} thing${items === 1 ? '' : 's'} it did not fix`, {
+        by: 'agent',
+      })
+    }
+    case 'check_ran':
+      return of('notice', `${text(d.check) || 'a check'} failed`, { by: 'tade' })
+    case 'said':
+      return of('said', text(d.text))
+    case 'said_back':
+      return of('said', text(d.text) || `replied (line ${String(d.n ?? '?')})`)
+    case 'thread_started':
+      return of('said', text(d.said) || text(d.title), { by: byOf(event) })
+    case 'conversation_attached':
+      return of('notice', `${event.task ?? 'a task'} was made here`, {
+        by: 'tade',
+        task: event.task,
+      })
+    case 'thread_summary':
+      return of('summary', text(d.text) || `summary up to line ${String(d.n ?? '?')}`)
+    case 'task_done':
+      return of('notice', text(d.summary) || 'finished', { by: by === 'tade' ? 'agent' : by })
+    case 'document_ready':
+      return of('card', text(d.asked) || text(d.documentSummary) || 'handed over its document', {
+        by: 'agent',
+      })
+    case 'document_triaged':
+      return of('said', text(d.decided) || 'decided', {
+        by: text(d.by) === 'person' ? 'you' : byOf(event),
+      })
+    case 'document_answered':
+      return of('said', text(d.words), { by: 'you' })
+    case 'person_answered':
+      return of('said', text(d.words), { by: 'you' })
+    case 'permission_request':
+      return of('card', text(d.summary) || text(d.asked) || 'asks to go on', { by: 'agent' })
+    case 'permission_granted':
+      return of('notice', `allowed: ${text(d.tool) || text(d.summary).split('\n')[0]}`)
+    case 'permission_denied':
+      return of('notice', `denied: ${text(d.tool) || text(d.summary).split('\n')[0]}`)
+    case 'proposal_decided':
+      return of('notice', `${text(d.decision) || 'decided'}: ${text(d.because)}`)
+    case 'review_settled':
+      return of('notice', `its review was ${text(d.state) || 'settled'}`)
+    case 'ci_settled':
+      return of('notice', d.state === 'passed' ? 'CI passed' : 'CI failed', { by: 'tade' })
+    case 'message_sent':
+      return of('said', text(d.said), { by: 'tade' })
+    case 'failed':
+      return of('notice', text(d.reason) || text(d.error) || 'failed', { by: 'tade' })
+    case 'thread_message':
+      return of(
+        'notice',
+        `${text(d.author) || 'somebody'} wrote on ${text(d.surface) || 'a platform'}`,
+      )
+    default:
+      return of('notice', event.type.replace(/_/g, ' '))
+  }
+}
+
+/** The names a follow rule's `match` is tried against, for a thread of each kind. */
+function namesOf(
+  thread: Pick<Thread, 'key' | 'kind'>,
+  watchOf: (key: string) => string | null,
+): string[] {
+  const name = threadName(thread.key)
+  if (thread.kind === 'task') return [name, name.slice(name.indexOf('/') + 1)]
+  if (thread.kind === 'finding') {
+    const watch = watchOf(thread.key)
+    const rest = name.slice(name.indexOf(':') + 1)
+    return watch ? [name, `${watch}:${rest}`] : [name]
+  }
+  return [name]
+}
+
+/** What the fold needs besides the journal. */
+export interface ThreadInput {
+  places: Places
+  /** The projects open here: each is a section, with its default thread. */
+  projects: readonly string[]
+  /** The schedules, so a finding or a run is homed in its schedule's project. */
+  schedules?: readonly ScheduleHome[]
+  /** What waits (`waitingItems`), so each thread counts what in it waits on the person. */
+  waiting?: readonly Waiting[]
+  /** The chats from before threads: each is a thread in `#tade-here` (THREADS-FLOW.md §4.8). */
+  chats?: readonly OldChatThread[]
+  now: number
+}
+
+/** Every thread, and how to find one an item or a task is in. */
+export interface ThreadFold {
+  threads: Thread[]
+  byKey: ReadonlyMap<string, Thread>
+  /** The thread a task's lines go to: a topic or finding it was made from, else its own. */
+  threadOfTask(task: string): ThreadKey
+  /** The thread a question was put in. */
+  threadOfAsked(id: string): ThreadKey | null
+}
+
+/**
+ * The fold kept as lines arrive: routed and added one at a time, and finished
+ * — homed, linked, counted, titled — only when somebody looks (`finish`). A
+ * window holds one over the whole journal's thread lines and adds what the
+ * beat brings, so a new line costs a route and a push rather than the whole
+ * journal again: 103k thread lines took 73 ms to add and 15 ms to finish on
+ * 27 Dec, against 114 ms folded from nothing every time.
+ *
+ * What was told about places is handed in as it stands (`tell`, and again to
+ * `finish`): a thread's home, its links, pins and unread are worked out from
+ * it at the finish, so a person pinning or looking at a thread never means
+ * routing the journal again. The one told thing routing reads — a task made
+ * in a topic — is its own journal line (`conversation_attached`), routed here.
+ */
+export class ThreadFolder {
+  private places: Places
+  private readonly schedules: ReadonlyMap<string, ScheduleHome>
+  private readonly memory: RouteMemory
+  private readonly all = new Map<string, Thread>()
+  private readonly watches = new Map<string, string>()
+  /** The newest line added, by its seq: what a caller adds after. */
+  seq = 0
+
+  constructor(places: Places, schedules: readonly ScheduleHome[] = []) {
+    this.places = places
+    this.schedules = new Map(schedules.map((one) => [one.id, one]))
+    this.memory = routeMemory(places)
+  }
+
+  /** What was told about places now: what the next lines are homed by until the finish. */
+  tell(places: Places): void {
+    this.places = places
+  }
+
+  private make(key: ThreadKey, routed: Omit<Routed, 'thread'>, at: number): Thread {
+    const kind = threadKind(key) ?? 'topic'
+    const thread: Thread = {
+      key,
+      kind,
+      home: routed.home,
+      linkedInto: [],
+      project: routed.project,
+      title: routed.title ?? '',
+      task: kind === 'task' ? threadName(key) : null,
+      lines: [],
+      left: 0,
+      first: at,
+      last: at,
+      unread: 0,
+      waiting: 0,
+      subjects: [],
+      pinned: false,
+      followed: false,
+      muted: false,
+      archived: false,
+      older: false,
+    }
+    this.all.set(key, thread)
+    return thread
+  }
+
+  /** One line, routed and added, or passed over where it is no thread's. Lines are added in seq order. */
+  add(event: TadeEvent): void {
+    if (event.seq <= this.seq) return
+    this.seq = event.seq
+    const memory = this.memory
+    const routed = threadOf(event, this.places, memory, this.schedules)
+    if (routed === null) return
+    const at = timeOf(event.ts)
+    const all = this.all
+    const thread = all.get(routed.thread) ?? this.make(routed.thread, routed, at)
+    // A task found to be a topic's or a finding's after its own lines began
+    // (`conversation_attached`, a proposal's `watch_found`): its own thread so
+    // far is folded into that one, so it is one conversation and not two.
+    const own = event.task ? all.get(taskThread(event.task)) : undefined
+    if (own && own !== thread && event.task && memory.taskHome.get(event.task) === thread.key) {
+      thread.lines = [...own.lines, ...thread.lines].sort((a, b) => a.seq - b.seq)
+      thread.left += own.left
+      thread.first = Math.min(own.first || at, thread.first || at)
+      all.delete(own.key)
+    }
+    if (!thread.title && routed.title) thread.title = routed.title
+    if (event.type === 'watch_found' && text(event.detail.watch))
+      this.watches.set(routed.thread, text(event.detail.watch))
+    // A task made in a topic or proposed by a finding is that thread's task;
+    // a thread agent answering in its topic is no task at all.
+    if (
+      thread.task === null &&
+      event.task &&
+      !isChatTask(event.task) &&
+      thread.kind !== 'effort' &&
+      thread.kind !== 'general'
+    )
+      thread.task = event.task
+    thread.first = thread.first === 0 ? at : Math.min(thread.first, at)
+    thread.last = Math.max(thread.last, at)
+    thread.lines.push({ seq: event.seq, at, type: event.type, ...lineOf(event) })
+    if (thread.lines.length > THREAD_LINES_KEPT) {
+      thread.lines.shift()
+      thread.left++
+    }
+  }
+
+  /** The thread a task's lines go to: a topic or finding it was made from, else its own. */
+  threadOfTask(task: string): ThreadKey {
+    return threadOfTask(task, this.memory)
+  }
+
+  /**
+   * Every thread as of the lines added: each open project's default thread,
+   * topics told and never said in, what is linked where, what is unread and
+   * what waits. Worked out again whole each time, so it can be asked as often
+   * as anybody looks and never drifts from the lines.
+   */
+  finish(input: Omit<ThreadInput, 'schedules' | 'places'> & { places?: Places }): ThreadFold {
+    if (input.places) this.places = input.places
+    const { places, memory, all } = this
+    for (const project of input.projects) {
+      const key = generalThread(project)
+      if (!all.has(key))
+        this.make(key, { ...homeOfKey(key, places, this.schedules), title: 'general' }, 0)
+    }
+    // A chat from before threads is a thread whether or not a line of it is a
+    // thread line: none of a chat's own lines was, so its title and its times
+    // are what the journal kept of it (`oldChats`), never a copy of its words.
+    for (const chat of input.chats ?? []) {
+      if (chatNumberOf(chat.task) === null) continue
+      const key = taskThread(chat.task)
+      const thread =
+        all.get(key) ?? this.make(key, homeOfKey(key, places, this.schedules, memory), chat.first)
+      thread.chat = true
+      if (!thread.title && chat.title) thread.title = chat.title
+      thread.first = thread.first === 0 ? chat.first : Math.min(thread.first, chat.first)
+      thread.last = Math.max(thread.last, chat.last)
+    }
+    // Topics told and never said in, and threads linked by hand with no line yet, are threads too.
+    for (const [key, told] of places.threads) {
+      if (all.has(key) || threadKind(key) === null) continue
+      if (!told.started && told.linked.length === 0) continue
+      this.make(
+        key as ThreadKey,
+        homeOfKey(key, places, this.schedules, memory),
+        told.started?.at ?? 0,
+      )
+    }
+    const ofTask = (task: string): ThreadKey => threadOfTask(task, memory)
+    const ofAsked = (id: string): ThreadKey | null => memory.asked.get(id) ?? null
+    const waitingIn = new Map<string, number>()
+    for (const item of input.waiting ?? []) {
+      if (item.owner !== 'person') continue
+      const key = waitingThread(item, ofTask, ofAsked)
+      if (key !== null) waitingIn.set(key, (waitingIn.get(key) ?? 0) + 1)
+    }
+    const pins = new Set(places.pinned)
+    const live = places.channels.filter((one) => one.follows.length > 0)
+    for (const thread of all.values()) {
+      const told: ThreadTold = toldOf(places, thread.key)
+      // Homed again from what is told now: a topic moved since its first line is where it was moved.
+      if (thread.kind === 'topic' || told.movedTo) {
+        const homed = homeOfKey(thread.key, places, this.schedules, memory)
+        thread.home = homed.home
+        thread.project = homed.project
+      }
+      thread.title = told.title ?? (thread.title || defaultTitle(thread))
+      const linked: PlaceKey[] = []
+      const link = (place: PlaceKey) => {
+        if (place !== thread.home && !linked.includes(place)) linked.push(place)
+      }
+      // An effort is linked into every project it spans, automatically.
+      if (thread.kind === 'effort')
+        for (const project of memory.effortProjects.get(threadName(thread.key)) ?? [])
+          link(homeOfProject(project))
+      for (const into of told.linked) link(into)
+      if (live.length > 0) {
+        const names = namesOf(thread, (key) => this.watches.get(key) ?? null)
+        for (const channel of live) {
+          if (linked.includes(channel.key) || channel.key === thread.home) continue
+          const follows = channel.follows.some(
+            (rule) =>
+              rule.kind === thread.kind &&
+              (rule.projects.length === 0 ||
+                (thread.project !== null && rule.projects.includes(thread.project))) &&
+              (rule.match === null || names.some((name) => globMatches(rule.match ?? '', name))),
+          )
+          if (follows) link(channel.key)
+        }
+      }
+      thread.linkedInto = linked
+      thread.subjects = told.subjects
+      thread.pinned = pins.has(thread.key)
+      thread.followed = told.followed || thread.lines.some((line) => line.by === 'you')
+      thread.muted = told.muted
+      thread.archived = told.archived
+      let unread = 0
+      for (const line of thread.lines) if (line.at > told.seenUpTo && line.by !== 'you') unread++
+      thread.unread = unread
+      thread.waiting = waitingIn.get(thread.key) ?? 0
+      // A chat from before threads folds in `#tade-here` as a section's quiet thread does.
+      const inSection =
+        (thread.home.startsWith('project:') || thread.chat === true) && linked.length === 0
+      thread.older =
+        inSection &&
+        !thread.pinned &&
+        thread.kind !== 'general' &&
+        thread.waiting === 0 &&
+        input.now - thread.last > QUIET_MS
+    }
+    // Newest first; two threads whose last lines share a millisecond (a
+    // schedule catching up missed runs) by their last line's seq, newest first,
+    // and by key only where even that ties (threads with no line).
+    const lastSeq = (thread: Thread): number => thread.lines.at(-1)?.seq ?? 0
+    const threads = [...all.values()].sort(
+      (a, b) =>
+        b.last - a.last || lastSeq(b) - lastSeq(a) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0),
+    )
+    return { threads, byKey: all, threadOfTask: ofTask, threadOfAsked: ofAsked }
+  }
+}
+
+/**
+ * Every thread, folded out of the journal's lines in order. Each project open
+ * here has its default thread, whether or not anything was said there; a
+ * thread with no line and nothing told is not one.
+ */
+export function threadsFrom(events: readonly TadeEvent[], input: ThreadInput): ThreadFold {
+  const folder = new ThreadFolder(input.places, input.schedules)
+  for (const event of events) folder.add(event)
+  return folder.finish(input)
+}
+
+/** What a thread is called where nobody named it and its subject said nothing. */
+function defaultTitle(thread: Pick<Thread, 'key' | 'kind'>): string {
+  const name = threadName(thread.key)
+  if (thread.kind === 'task' && chatNumberOf(name) !== null) return chatName(name, '')
+  if (thread.kind === 'task') return name.slice(name.indexOf('/') + 1)
+  if (thread.kind === 'general') return 'general'
+  return name
+}
+
+/**
+ * The thread an Inbox item is in (THREADS.md §4): a task's item its task's
+ * thread — or the topic or finding the task belongs to — a question its own
+ * thread, a persona `#tade-here`'s, a request its project's default thread.
+ */
+export function waitingThread(
+  item: Pick<Waiting, 'key' | 'kind' | 'task' | 'project' | 'asked'>,
+  ofTask: (task: string) => ThreadKey,
+  ofAsked: (id: string) => ThreadKey | null,
+): ThreadKey | null {
+  if (item.kind === 'asked' && item.asked) {
+    return (
+      ofAsked(item.asked) ?? (item.task ? ofTask(item.task) : (`asked:${item.asked}` as ThreadKey))
+    )
+  }
+  if (item.task) return ofTask(item.task)
+  if (item.kind === 'request' && item.project) return generalThread(item.project)
+  return null
+}
+
+/** An Inbox item with the thread it links to, its home, and the places it is linked into. */
+export interface WaitingInThread {
+  thread: ThreadKey
+  home: PlaceKey
+  linkedInto: readonly PlaceKey[]
+}
+
+/**
+ * Where each Inbox item's card is in the threads, by its key: what the Inbox
+ * row's `↳` link says and where *Open in thread* lands. An item in no thread
+ * the fold holds (a persona, another machine's) is not in the map.
+ */
+export function waitingThreads(
+  items: readonly Waiting[],
+  fold: ThreadFold,
+): Map<string, WaitingInThread> {
+  const out = new Map<string, WaitingInThread>()
+  for (const item of items) {
+    const key = waitingThread(item, fold.threadOfTask, fold.threadOfAsked)
+    const thread = key ? fold.byKey.get(key) : undefined
+    if (key === null || thread === undefined) continue
+    out.set(item.key, { thread: key, home: thread.home, linkedInto: thread.linkedInto })
+  }
+  return out
+}
+
+/** One place as the Threads area lists it: a section or a channel, with what is in it. */
+export interface PlaceView {
+  key: PlaceKey
+  /** A section's project, or a channel's name. Material where a person named it. */
+  name: string
+  kind: 'section' | 'channel'
+  /** The threads shown in it, home or linked, newest first. */
+  threads: readonly Thread[]
+  unread: number
+  waiting: number
+  muted: boolean
+  archived: boolean
+  pinned: boolean
+  /** A channel's follow rules, as told. */
+  follows: readonly { kind: string; projects: readonly string[]; match: string | null }[]
+}
+
+/** The Threads area, top to bottom (THREADS.md §3.1). */
+export interface ThreadArea {
+  /** Pinned threads and places, from anywhere, in the order pinned. */
+  pinned: readonly ({ kind: 'thread'; thread: Thread } | { kind: 'place'; place: PlaceView })[]
+  /** The person's channels, `#tade-here` first; archived ones under `archived`. */
+  channels: readonly PlaceView[]
+  /** One section per open project, in the order given. */
+  sections: readonly PlaceView[]
+  /** Sections of projects not open here that still hold threads, and sections archived by hand. */
+  closed: readonly PlaceView[]
+  archived: readonly PlaceView[]
+}
+
+/**
+ * The area the Threads place draws, out of the fold and the places. A muted
+ * thread or place counts nothing unread — and still counts what waits, because
+ * a question is never muted.
+ */
+export function threadArea(
+  fold: ThreadFold,
+  places: Places,
+  projects: readonly string[],
+): ThreadArea {
+  const byPlace = new Map<string, Thread[]>()
+  for (const thread of fold.threads) {
+    for (const place of [thread.home, ...thread.linkedInto]) {
+      const list = byPlace.get(place) ?? []
+      list.push(thread)
+      byPlace.set(place, list)
+    }
+  }
+  const pins = new Set(places.pinned)
+  const view = (
+    key: PlaceKey,
+    name: string,
+    kind: PlaceView['kind'],
+    muted: boolean,
+    archived: boolean,
+    follows: PlaceView['follows'] = [],
+  ): PlaceView => {
+    const threads = (byPlace.get(key) ?? []).filter((one) => !one.archived)
+    return {
+      key,
+      name,
+      kind,
+      threads,
+      unread: muted
+        ? 0
+        : threads.reduce((sum, one) => sum + (one.muted ? 0 : Math.min(one.unread, 1)), 0),
+      waiting: threads.reduce((sum, one) => sum + one.waiting, 0),
+      muted,
+      archived,
+      pinned: pins.has(key),
+      follows,
+    }
+  }
+  const channels = places.channels.map((one) =>
+    view(one.key, one.name, 'channel', one.muted, one.archived, one.follows),
+  )
+  const open = new Set(projects)
+  const sections = projects
+    .filter((project) => !places.archivedSections.has(project))
+    .map((project) =>
+      view(sectionOf(project), project, 'section', places.mutedSections.has(project), false),
+    )
+  const others = [...byPlace.keys()]
+    .filter((key) => key.startsWith('project:'))
+    .map((key) => key.slice('project:'.length))
+    .filter((project) => !open.has(project) || places.archivedSections.has(project))
+    .sort()
+  const closed = others.map((project) =>
+    view(
+      sectionOf(project),
+      project,
+      'section',
+      places.mutedSections.has(project),
+      places.archivedSections.has(project),
+    ),
+  )
+  const everyPlace = new Map([...channels, ...sections, ...closed].map((one) => [one.key, one]))
+  const pinned: ThreadArea['pinned'][number][] = []
+  for (const key of places.pinned) {
+    const place = everyPlace.get(key as PlaceKey)
+    if (place) pinned.push({ kind: 'place', place })
+    const thread = fold.byKey.get(key)
+    if (thread && !thread.archived) pinned.push({ kind: 'thread', thread })
+  }
+  return {
+    pinned,
+    channels: channels.filter((one) => !one.archived),
+    sections,
+    closed: closed.filter((one) => !one.archived),
+    archived: [...channels.filter((one) => one.archived), ...closed.filter((one) => one.archived)],
+  }
+}

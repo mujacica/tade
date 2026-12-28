@@ -254,6 +254,14 @@ describe('the Inbox, grouped by the machine’s fold', () => {
     expect(inboxGroupOf(foldedRows([review], null, keyOf)[0]!)).toBe('proposed')
   })
 
+  it('names the group of what is of no project Tade, as the window’s Inbox does, by project', () => {
+    const rows = foldedRows([row({ key: 'app/p', group: 'off' })], inbox, keyOf)
+    const sections = inboxOf(rows, { ...HOME, byProject: true }, new Map(), NOW)
+    // The question Tade put is of no project: its group is named, never a bare count.
+    expect(sections.map((one) => one.word)).toEqual(['Tade', 'app'])
+    expect(sections[0]?.rows.map((one) => one.kind)).toEqual(['asked'])
+  })
+
   it('never counts what Tade decides first, and makes a question a row with its press', () => {
     const rows = foldedRows([row({ key: 'app/p', group: 'off' })], inbox, keyOf)
     expect(needCount(rows)).toBe(1)

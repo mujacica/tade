@@ -39,6 +39,7 @@ and that record.
 | `packages/workbench/src/runners.ts` | `RUNNERS`, `makeRunner`: the one registry |
 | `packages/workbench/src/checks.ts` | `checksAt`, `runProjectChecks`, `checksGate`, `quickLook`, `pushOrCommit` |
 | `packages/core/src/batches.ts` | `batchDue`, `nextToTry`, `culpritOf`: when a batch runs, and whose commit broke a red one — pure |
+| `packages/workbench/src/own-diff.ts` | `uncommittedIn`, `whoseRed`, `notOwnPaths`, `letThroughSentence`, `commitOwn`: a red hook that is somebody else's, named, and the agent's own tree committed past it |
 | `packages/workbench/src/batch.ts` | `treeAt`, `runBatch`, `coveredBy`, `narrowingCommand`, `narrowRed`: the batch's own tree, and narrowing in it |
 | `packages/app/src/wire/batches.ts` | `Batches`: the heart's pass, so `tade serve` runs it too, and a red batch made one proposal |
 | `scripts/related.ts` | Tade's own `pnpm test:related`: the tests that import a changed path (`related-graph.ts`) or read it or its folder as text (`related-reads.ts`) |
@@ -210,6 +211,15 @@ and that record.
   source, using CI's floor logic. If these extra tests would take most of the suite, it runs the usual
   related tests but exits 77 on a pass, saying coverage stood aside. CI still judges whole-suite
   coverage, the ratchet and the exclusion table.
+- **A red hook in the shared checkout that is not the agent's is named, and its commit made by
+  Tade** (`own-diff.ts`, `checks_run` with `commit`). After a related run of named `paths` in the
+  batch tree, the hook runs again in the checkout as a commit of them (`asCommitOf`). Green alone and
+  red there: whose uncommitted paths it is over is named (`whoseRed`, from what each harness said it
+  wrote, and nobody Tade can say where none did), they are told, and Tade commits **exactly the tree
+  the clean run read** (`commitOwn`: `commit-tree`, `update-ref` from that HEAD). It refuses if HEAD
+  moved, a path's bytes changed, a merge is in progress, a named path is another agent's
+  (`notOwnPaths`), or its own tree is red. The sentence is the `Tade-Checked:` trailer and
+  `commit_let_through`. Agents never get `--no-verify` or a hooks path; this is the one way past.
 - **Batched, the full checks run once for every batch of commits** (`checks.full: batched`, and unset
   where the project has a `related` check — `batchedFor`, only ever in a shared checkout, where one
   full run at HEAD covers every task committed before it). The agent is told the related run is what
@@ -245,7 +255,7 @@ and that record.
   the narrowing (`changedAt`): either is "cannot tell", never a commit — a hook timeout that hangs on
   load once blamed a commit whose parent had passed. A suite that named no failing test (a
   coverage floor) cannot be narrowed and says so rather than running whole again. Whose commit it is
-  is its `Tade-Task:` trailer (`coveredBy`), never a guess. It becomes **one** parked task `by:
+  is its `Tade-Task:` trailer (`coveredBy`), or Tade's record where it may carry none, never a guess. It becomes **one** parked task `by:
   extension:checks`, put to the orchestrator now (`putToOrchestrator`) naming the commit, the task and
   every step, with steering that task's agent offered first — **never one agent per covered task**.
 - **`checks.before` is honest about what it can hold.** Under `approvals.mode: 'policy'` an agent's
@@ -278,6 +288,14 @@ and that record.
   are GitHub's and GitLab's words and appear only inside an implementation; on screen a person
   reads their own by declaration (`Runner.words`). Branch on `capabilities` — `containers`,
   `services`, `matrix`, `secrets`, `cancel`, `fidelity` — never on `runner.id`.
+- **What CI does before a check is done before it here** (`Check.prepare`, `before.ts`, the local
+  runner's `prepare.ts`). A step whose command writes `$GITHUB_ENV` or `$GITHUB_PATH`, the earlier
+  steps it names (`steps.<id>.…`), an `actions/cache` and the step that fills it on a miss are
+  facts the file states, so they are run first — once a run, in a shell with those files — and
+  what they wrote reaches every later step and the check; a cache is kept under Tade's home by its
+  key (`RunnerOptions.keep`), never in the project. A step that needs a secret, any other action,
+  or a condition or key that asks what only CI knows is **not run and said in the check's log**;
+  one that fails makes the check red, naming it. These steps are still in `unread`, not checks.
 - **A matrix is one check, run once, here.** The reading must never turn a 2×OS matrix into two
   checks. So an `env:` value that is nothing but a key the job's `strategy.matrix` states
   (`VITEST_SHARD: ${{ matrix.shard }}/4`) is the row this run does not have, not a runner-only step

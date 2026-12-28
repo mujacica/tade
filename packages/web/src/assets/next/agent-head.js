@@ -472,8 +472,8 @@ export function mobileHeaderOf({
       const back = [...head.children].find((one) => one.classList.contains('back')) ?? null
       if (!low && back !== null && name.previousSibling !== back) back.after(name)
     },
-    update({ agent }) {
-      document.body.classList.toggle('on-agent', agent)
+    update({ agent, open = agent }) {
+      document.body.classList.toggle('on-agent', open)
       aboutToggle.hidden = !agent
       const task = row()?.task ?? null
       textIn(vitals, agent ? phoneVitalsOf(task, now()) : '')

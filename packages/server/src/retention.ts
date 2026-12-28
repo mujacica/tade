@@ -11,8 +11,10 @@ import { taskDir } from '@tade/core/home'
 //
 // The journal is kept whole: it holds names, counts and ids, never a
 // transcript, so its lines about what was deleted stay and every total with
-// them. A person's own folder (notes, their orchestrator's conversation,
-// documents) is kept as long as they are, and goes only by erasure.
+// them. On a server, a person's own folder (notes, their orchestrator's
+// conversation, documents) is kept as long as they are, and goes only by
+// erasure. A laptop's tade/1 reply copy is the exception: its newest 256
+// replies compact with the local journal's pointers (`workbench/laptop-replies.ts`).
 
 /** What of a finished task holds words, and goes when its time is up. */
 export const TRANSCRIPTS = ['sessions', 'thread.jsonl', 'conversation.jsonl'] as const

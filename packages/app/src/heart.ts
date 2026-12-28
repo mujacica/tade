@@ -1,8 +1,28 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { type Arming, agentBack, loadConfig, printable, type TadeEvent, titlesOf } from '@tade/core'
+import {
+  type Arming,
+  agentBack,
+  keptFromCleanup,
+  loadConfig,
+  orchestratorsOf,
+  perCompany,
+  printable,
+  TADE,
+  type TadeEvent,
+  titlesOf,
+  writtenFor,
+} from '@tade/core'
 import { machineWatch } from '@tade/extension-resources'
-import type { ExtensionWorkbench } from '@tade/extensions-core'
+import { type ExtensionWorkbench, gatedOf } from '@tade/extensions-core'
 import type { WebSharing } from '@tade/web'
+import {
+  bringBackOldChat,
+  oldChats,
+  stopThreadAgent as stopThreadAgentOp,
+  threadAgentIn,
+  threadAgentsKnown,
+} from '@tade/workbench'
+import { ThreadWords } from '@tade/workbench/thread-words'
 import { placeCollections } from './away-there.ts'
 import {
   type FaceCapabilities,
@@ -16,7 +36,7 @@ import {
 import { colourWith } from './highlight.ts'
 import { agentEnded, eventNews, stillUp } from './inbox.ts'
 import type { LayoutPrefs } from './layout.ts'
-import { shareAtOf } from './link-at.ts'
+import { pickAtOf, shareAtOf } from './link-at.ts'
 import { Live } from './live.ts'
 import { keptThere, withoutHidden } from './machines.ts'
 import {
@@ -25,17 +45,21 @@ import {
   notice,
   onEvent,
   type TaskSnapshot,
+  threadTypedInto,
   withProjects,
   withTasks,
   withTerminals,
   withTranscript,
 } from './model.ts'
+import { talkingWith, talkOf } from './talks.ts'
 import { type Entry, REPEAT_MS, tadeDid } from './transcript.ts'
+import { ModelLists } from './wire/account-models.ts'
 import { AccountsHere } from './wire/accounts-here.ts'
 import { agentMenuDoors } from './wire/agent-doors.ts'
 import { Agents, type AgentsDeps } from './wire/agents.ts'
 import { Batches } from './wire/batches.ts'
 import { CloseWhenDone } from './wire/close-when-done.ts'
+import { sendRefused } from './wire/comments.ts'
 import {
   type AppOptions,
   clockOf,
@@ -43,21 +67,24 @@ import {
   notify,
   saidDetail,
   type Thinker,
+  tilde,
   type Wiring,
   why,
   wiringFor,
 } from './wire/context.ts'
 import { Decisions } from './wire/decisions.ts'
 import { DiskWatch } from './wire/disk.ts'
-import { Earlier } from './wire/earlier.ts'
 import { Faults } from './wire/faults.ts'
+import { heldFindings } from './wire/findings.ts'
 import { type Tellable, tellNow, tellOrKeep } from './wire/handed.ts'
 import { requireHighlighter } from './wire/highlighter.ts'
 import { type HereFigures, hereFiguresFor } from './wire/host-figures.ts'
 import { Intake } from './wire/intake.ts'
 import { Inventories, type InventoryTools } from './wire/inventory.ts'
+import { BackgroundJobs, type BackgroundTools } from './wire/jobs.ts'
 import { Links } from './wire/links.ts'
-import { Orchestrator, type OrchestratorDeps } from './wire/orchestrator.ts'
+import type { Orchestrator, OrchestratorDeps } from './wire/orchestrator.ts'
+import { Orchestrators } from './wire/orchestrators.ts'
 import { OwnCode } from './wire/own-code.ts'
 import { nodeGoneSays, OwnNode } from './wire/own-node.ts'
 import { OwnVersion } from './wire/own-version.ts'
@@ -73,8 +100,12 @@ import { Settings, type SettingsDeps, type SettingTools } from './wire/settings.
 import { Stalls } from './wire/stalls.ts'
 import { Stucks } from './wire/stuck.ts'
 import { AccountSwaps } from './wire/swaps.ts'
+import { talkWire } from './wire/talk-wire.ts'
 import { TaskRequests } from './wire/task-requests.ts'
+import { ThreadTalk, type ThreadTools, threadTyping } from './wire/thread-talk.ts'
+import { Threads } from './wire/threads.ts'
 import { TurnsEnded } from './wire/turns-ended.ts'
+import { Undecided } from './wire/undecided.ts'
 import { laneForUpdates, type ServerUpdating, Updates, type UpdateTools } from './wire/updates.ts'
 import { AgentWaitsWire } from './wire/waits.ts'
 import { Away, type AwayDeps } from './wire/web.ts'
@@ -357,9 +388,13 @@ export function screenless(heart: () => Beating): Face {
       // a line typed on another machine's tab — are a `said` line here as at
       // a keyboard, because that is what `namedBy` reads. With no screen there
       // is no history to keep beside it.
-      remember: (said, at) => {
+      remember: (said, at, whose) => {
         void heart()
-          .wire.opts.client.log.append({ type: 'said', task: null, detail: saidDetail(said, at) })
+          .wire.opts.client.log.append({
+            type: 'said',
+            task: null,
+            detail: saidDetail(said, at, whose),
+          })
           .catch((err: unknown) => {
             process.stderr.write(`the person's words could not be written down: ${String(err)}\n`)
           })
@@ -420,7 +455,22 @@ export function saidSince(was: readonly Entry[], now: readonly Entry[]): Said[] 
   // said long ago: only what came after the last line there is new.
   const last = was.at(-1)
   const from = last === undefined ? -1 : now.indexOf(last)
-  return now.slice(from + 1).filter((entry): entry is Said => !before.has(entry) && settled(entry))
+  // A tool call that answered in place, above a line that came after it — calls
+  // run side by side settle in any order — was said too: otherwise it waits,
+  // unsaid, for whatever line comes next, and a turn may have none.
+  const running = new Set(
+    was.flatMap((entry) => (entry.kind === 'tool' && entry.state === 'running' ? [entry.id] : [])),
+  )
+  const answered = now
+    .slice(0, from + 1)
+    .filter(
+      (entry): entry is Said =>
+        entry.kind === 'tool' && running.has(entry.id) && !before.has(entry) && settled(entry),
+    )
+  return [
+    ...answered,
+    ...now.slice(from + 1).filter((entry): entry is Said => !before.has(entry) && settled(entry)),
+  ]
 }
 
 export class Heart {
@@ -430,8 +480,6 @@ export class Heart {
   private looked: Live | null = null
   /** What hears every line Tade says, where nothing draws it; none under a face. */
   private readonly said: ((line: Said) => void) | null
-  /** The orchestrator as everything here tells it (`toldOrSaid`). */
-  private readonly told: Tellable
   /** Something only for the orchestrator came while it was not running, and nothing draws. */
   private owed = false
   /** The faces attached besides the machine's own, in the order they came. */
@@ -466,6 +514,8 @@ export class Heart {
   readonly saidReading: SaidReading | null
   /** Work moved off a plan running low, and back (`workers.swap`, `swaps.ts`). */
   readonly swaps: AccountSwaps
+  /** Each account's own list of models, asked again daily (`wire/account-models.ts`). */
+  readonly modelLists: ModelLists
   /** What agents that are done left on the disk, swept; and the disk, watched. */
   readonly disk: DiskWatch
   /** Tool calls the harness or Tade failed, put to the orchestrator once per kind. */
@@ -486,8 +536,11 @@ export class Heart {
   readonly agents: Agents
   /** Finished agents' lanes, closed by themselves where the setting says (`close_when_done`). */
   private readonly closing: CloseWhenDone
-  /** The thing you talk to: what it is told, what it answers, and whose turn it is. */
-  readonly orchestrator: Orchestrator
+  /**
+   * The ones you talk to: what each is told, what it answers, and whose turn it is. Tade's
+   * alone, or a company's beside it (`wire/orchestrators.ts`).
+   */
+  readonly orchestrators: Orchestrators
   /** Who is told the orchestrator's turn moved (`onTurn`), and what they were last told. */
   private readonly turnListeners = new Set<(busy: boolean) => void>()
   private turnWas = false
@@ -498,6 +551,17 @@ export class Heart {
    * side's list, this machine's tile on the rail, and what is handed to Tade.
    */
   readonly decisions: Decisions
+  /**
+   * The Threads place (`wire/threads.ts`): every thread, folded from the
+   * journal and kept, and the told lines that say where threads live.
+   */
+  readonly threads: Threads
+  /** A line typed in a thread, and `tade_thread` (`wire/thread-talk.ts`). */
+  readonly threadTalk: ThreadTalk
+  /** What the orchestrator left running so its turn could end (`wire/jobs.ts`). */
+  readonly background: BackgroundJobs
+  /** What waits on each orchestrator, told it again until decided (`undecided.ts`). */
+  private readonly undecided = new Map<string, Undecided>()
   /** Shares (`wire/web-shares.ts`): one store, read by the away view's reader's door and the Inbox. */
   readonly sharing: WebSharing
   /** Whether Tade's own checkout moved under it since it started, where it runs from one (`own-code.ts`). */
@@ -523,12 +587,6 @@ export class Heart {
   readonly sync: ProjectSync
   /** What this machine has, and what each of the person's others said it has (`inventory.ts`). */
   readonly inventory: Inventories
-  /**
-   * What was said to the orchestrator before what the conversation holds, read
-   * back out of its record: by a face scrolled to the top, and by a page on a
-   * phone scrolled past what it holds — so the heart's, with or without a face.
-   */
-  readonly earlier: Earlier
   /** What `tade_updates` and `tade_reload` are answered with where there is no screen; made when asked. */
   private updates: Updates | null = null
 
@@ -559,9 +617,10 @@ export class Heart {
     this.settings = new Settings(this.wire, {
       ...face.settings,
       tellThinking: (level) => this.orchestrator.tellThinking(level),
+      thinkers: () => this.configured(),
       moveThinker: (afterTurn) => this.orchestrator.moveAccount(afterTurn),
       silence: () => {
-        this.orchestrator.stopSpeaking()
+        for (const one of this.orchestrators.all()) one.stopSpeaking()
         face.settings.silence()
       },
       away: () => this.away,
@@ -570,38 +629,52 @@ export class Heart {
         shown: () => sharesShown(this.sharing, this.wire.now()),
         revoke: (id) => revokeShare(this.sharing, id),
       }),
-      ask: (said) => this.orchestrator.say(said),
-    })
-    this.orchestrator = new Orchestrator(this.wire, {
-      ...face.orchestrator,
-      useConfig: (config) => this.settings.use(config),
-      nobodyHere: () => this.away.nobodyHere(),
-      // News about a task ends with its link, so what the orchestrator says can carry it.
-      linkOf: (task) => this.links.here({ kind: 'task', task }),
-      // What the person handed from the Inbox goes with their words, and comes
-      // back when the turn that heard them leaves it unsettled.
-      sent: (said, device, keys) => this.decisions.handedWith(said, device, keys),
-      turned: (over) => this.decisions.turned(over),
-      moved: () => {
-        this.away.talkMoved()
-        this.turnMoved()
+      // How Tade is set up is Tade's to say, whichever conversation is in front.
+      ask: (said) => {
+        this.orchestrators.show(TADE)
+        this.orchestrator.say(said)
       },
     })
-    this.told = toldOrSaid(
-      this.orchestrator,
-      said === null
-        ? null
-        : nobodyToTell(
-            () => this,
-            said,
-            () => {
-              this.owed = true
-            },
-          ),
+    this.orchestrators = new Orchestrators(
+      this.wire,
+      (id) => ({
+        ...face.orchestrator,
+        ...(id === TADE || opts.needThinker === undefined
+          ? {}
+          : { need: () => opts.needThinker?.(id) ?? Promise.resolve() }),
+        remember: (said, at) => face.orchestrator.remember(said, at, this.orchestrators.whose(id)),
+        useConfig: (config) => this.settings.use(config),
+        nobodyHere: () => this.away.nobodyHere(),
+        // News about a task ends with its link, so what the orchestrator says can carry it.
+        linkOf: (task) => this.links.here({ kind: 'task', task }),
+        // What the person handed from the Inbox goes with their words, and comes
+        // back when the turn that heard them leaves it unsettled.
+        sent: (said, device, keys) => this.decisions.handedWith(said, device, keys, id),
+        turned: (over) => this.decisions.turned(over, id),
+        compacted: () => this.undecidedOf(id).compacted(),
+        moved: () => {
+          if (id !== TADE) return
+          this.away.talkMoved()
+          this.turnMoved()
+        },
+      }),
+      (one) =>
+        toldOrSaid(
+          one,
+          said === null
+            ? null
+            : nobodyToTell(
+                () => this,
+                said,
+                () => {
+                  if (one.id === TADE) this.owed = true
+                },
+              ),
+        ),
     )
     this.queue = new Queue(this.wire, {
       there: () => face.agents.there(),
-      orchestrator: () => this.told,
+      orchestrator: this.orchestrators.about,
       comingBack: () => this.agents.comingBack(),
       deviceName: (id) => this.away?.deviceName(id) ?? null,
       schedules: {
@@ -612,16 +685,18 @@ export class Heart {
     })
     this.schedules = new Schedules(this.wire, {
       there: () => face.agents.there(),
-      news: (words) => this.told.note(words),
-      orchestrator: () => this.told,
+      news: (words, about) => this.orchestrators.about(about).note(words),
+      orchestrator: this.orchestrators.about,
       advanceQueue: () => void this.advanceQueue(),
+      // Where a schedule posts, named as a person names a place (`#releases`, a project).
+      placeOf: (named) => this.threadTalk.place(named),
     })
     this.intake = new Intake(this.wire)
-    this.batches = new Batches(this.wire, () => this.told)
+    this.batches = new Batches(this.wire, this.orchestrators.about)
     this.stalls = new Stalls(this.wire, { comingBack: () => this.agents.comingBack() })
-    this.turnsEnded = new TurnsEnded(this.wire, () => this.told)
+    this.turnsEnded = new TurnsEnded(this.wire, this.orchestrators.about)
     this.stucks = new Stucks(this.wire, {
-      orchestrator: () => this.told,
+      orchestrator: this.orchestrators.about,
       of: (task) => this.wire.opts.client.stuckOf(task),
       startFresh: async (task, why) => {
         const cwd = this.wire.live?.worktreeOf(task)
@@ -633,13 +708,16 @@ export class Heart {
         await this.wire.live?.refresh()
       },
     })
-    this.waits = new AgentWaitsWire(this.wire)
+    this.waits = new AgentWaitsWire(this.wire, (project) => this.gated()(project))
     this.saidReading = opts.said ?? saidThrough(this.wire, opts.work)
     // The workbench answers agents' tools and the orchestrator's: it searches through this.
     opts.client.useSaid?.(this.saidReading?.search ?? null)
     this.swaps = new AccountSwaps(this.wire, () => this.orchestrator.followSwap())
-    this.disk = new DiskWatch(this.wire, () => this.told)
-    this.faults = new Faults(this.wire, () => this.told)
+    this.modelLists = new ModelLists(this.wire, () => {
+      void face.settings.refreshModels().then(() => this.draw())
+    })
+    this.disk = new DiskWatch(this.wire, this.orchestrators.about)
+    this.faults = new Faults(this.wire, this.orchestrators.about)
     this.projects = new Projects(this.wire, {
       ...face.projects,
       useConfig: (loaded) => this.settings.use(loaded),
@@ -661,6 +739,19 @@ export class Heart {
       useConfig: (config) => this.settings.use(config),
       changeQueue: (task, change) => this.queue.change(task, change),
       closesWhenDone: (task) => this.closing.owes(task),
+      keptFromSweep: (task) => this.keptFromSweep(task),
+      // The same workbench operations as `tade_thread agent` and `stop`.
+      startThreadAgent: async (thread, req) => {
+        const { agent, back, said } = await threadAgentIn(this.wire.opts.client, thread, req)
+        return {
+          agent: agent.task,
+          harness: agent.harness,
+          cwd: tilde(agent.cwd),
+          back,
+          ...(said ? { said } : {}),
+        }
+      },
+      stopThreadAgent: (thread) => stopThreadAgentOp(this.wire.opts.client, thread),
     })
     // `tade serve` hands its extensions' window in at the start, the window later.
     if (opts.extensionWorkbench) this.useExtensionWorkbench(opts.extensionWorkbench)
@@ -668,21 +759,21 @@ export class Heart {
     this.accounts = new AccountsHere(this.wire, {
       use: () => this.settings.use(this.wire.opts.client.config),
       reread: () => face.settings.loadAccounts(),
+      moveThinker: () => this.orchestrator.moveAccount(true),
     })
     this.closing = new CloseWhenDone(this.wire, {
-      orchestrator: this.orchestrator,
+      orchestrator: this.orchestrators.about,
       close: (task) => this.agents.closeFinished(task),
       // Nobody is looking at anything where nothing draws, whatever is focused.
       looking: (task) => said === null && this.current.focused === task,
     })
-    this.earlier = new Earlier(this.wire)
     this.hereFigures = hereFiguresFor(this.wire, (said) => {
       notify(this.wire, said)
       this.wire.draw()
     })
-    this.sync = projectSyncFor(this.wire, () => this.told)
+    this.sync = projectSyncFor(this.wire, this.orchestrators.about)
     this.inventory = new Inventories(this.wire, {
-      news: (words) => this.told.note(words),
+      news: (words) => this.orchestrators.about().note(words),
     })
     this.ownCode = new OwnCode(this.opts.checkout ?? null)
     const shares = shareStoreFor({
@@ -699,9 +790,15 @@ export class Heart {
       events: () => this.wire.live?.queueFacts().events ?? null,
       known: (task) => this.away.taskRevOf(task) !== null,
       steering: (task) => steeringFor(this.wire.opts.client, task),
-      steer: (task, message) => this.wire.opts.client.steerAgent(task, message),
+      running: (task) => this.wire.opts.client.runs().some((run) => run.task === task),
+      // The owner's Send to agent opens a stopped agent as their own Send does.
+      tellReopening: (task, message, by) => this.agents.tellReopening(task, message, by),
+      refused: (task) => sendRefused(this.wire, task),
       // A linked Tade Server that keeps this machine's shares is where a new link opens.
       at: () => shareAtOf(this.servers.linked()),
+      // And whose people there a share may be handed to, over `tade/1` (`pick`).
+      picksAt: () => pickAtOf(this.servers.linked()),
+      people: (server, ask) => this.servers.serverPeople(server, ask),
     })
     this.decisions = new Decisions(this.wire, {
       sharing: this.sharing,
@@ -709,8 +806,10 @@ export class Heart {
       acting: () => this.away.serverActing(),
       revOf: (task) => this.away.taskRevOf(task),
       decideProposal: (req) => this.queue.tools().decide(req),
-      note: (text) => this.told.note(text),
-      tell: (text) => this.told.tell(text),
+      idFor: (about) => this.orchestrators.idFor(about),
+      note: (text, id) => this.orchestrators.tellable(id).note(text),
+      tell: (text, id) => this.orchestrators.tellable(id).tell(text),
+      front: (id) => void this.orchestrators.show(id),
       steer: (task, message, opts) => this.wire.opts.client.steerAgent(task, message, opts),
       // Read on the beat, by when the servers are here; less what is hidden here.
       machines: () => withoutHidden(this.servers.machines(), this.wire.state.there),
@@ -720,7 +819,83 @@ export class Heart {
       known: () => knownHere(this.wire, this.wire.opts.config),
       copyLink: (of) => this.links.copy(of),
     })
-    this.away = new Away(this.wire, {
+    this.threads = new Threads(this.wire, {
+      waiting: () => this.decisions.waiting(),
+      // `/task` in a thread: the start `+ New agent` is, said once however often it arrives.
+      startTask: (req) => this.agents.startAsked(req),
+      // `/summary` in a thread: the orchestrator asked, and it files the summary there.
+      summarise: (thread) => this.threadTalk.summarise(thread),
+      // `/every` and `/watch`: a schedule posting where they were said, as the person.
+      schedule: (req) => this.schedules.set(req),
+      // The chats from before threads, under Older in #tade-here: read a page a turn, once.
+      oldChats: () =>
+        oldChats(this.wire.opts.client, {
+          between: () => new Promise<void>((resolve) => setImmediate(resolve)),
+        }),
+    })
+    this.orchestrators.threadAbout = () => {
+      const thread = threadTypedInto(this.wire.state)
+      return thread === null ? undefined : this.threads.about(thread)
+    }
+    const threadIn = (thread: string): string =>
+      this.orchestrators.idFor(this.threads.about(thread))
+    const words = new ThreadWords(this.wire.opts.home, (input) => {
+      const thread = input.detail?.thread
+      const whose = typeof thread === 'string' ? this.orchestrators.whose(threadIn(thread)) : {}
+      return this.wire.opts.client.log.append({
+        ...input,
+        detail: { ...input.detail, ...whose },
+      } as typeof input)
+    })
+    // The keys already said in threads, so a say sent twice is said once across a restart.
+    void this.wire.opts.client
+      .events({ types: ['said'] })
+      .then((said) => words.remember(said))
+      .catch((err: unknown) => this.wire.note(err))
+    this.threadTalk = new ThreadTalk({
+      threads: this.threads,
+      words,
+      log: this.wire.opts.client.log,
+      tasks: () => (this.wire.live?.tasks ?? []).map((task) => task.task),
+      projects: () => Object.keys(this.wire.opts.config.projects),
+      steer: async (task, message) => {
+        const sent = await this.agents.tellReopening(task, message, null)
+        if (sent === 'told' || sent === 'reopened') return sent
+        throw new Error(
+          `${task} was not told: ${sent === 'untold' ? 'it was never started' : sent === 'nowhere' ? 'Tade does not know where it works' : 'it is being opened already'}`,
+        )
+      },
+      ask: (message, above, thread) => this.orchestrators.of(threadIn(thread)).ask(message, above),
+      said: (text, thread) => this.orchestrators.of(threadIn(thread)).didInThread(text),
+      // A topic's own agent is the workbench's, by the topic (`threadAgentIn`).
+      startAgent: async (thread, req) => {
+        const { agent } = await threadAgentIn(this.wire.opts.client, thread, req)
+        return { agent: agent.task, harness: agent.harness, cwd: tilde(agent.cwd) }
+      },
+      // Whether a topic's bare line is its agent's, and whether it must be brought back first.
+      agentIn: async (thread) => {
+        const one = (await threadAgentsKnown(this.wire.opts.client)).get(
+          thread as `topic:${string}`,
+        )
+        return one === undefined ? null : one.running ? 'running' : 'stopped'
+      },
+      // A chat from before threads, typed to in its thread: back under its old id first.
+      bringBackChat: async (task) => {
+        const client = this.wire.opts.client
+        if (client.lane(`${task}/agent` as never)?.alive) return null
+        const back = await bringBackOldChat(client, task)
+        await this.wire.live?.refresh()
+        return { said: back.said, resumed: back.resumed }
+      },
+    })
+    // Tade's alone: one that has anything kept from it is offered none (`host-scope.ts`).
+    this.background = new BackgroundJobs({
+      wire: this.wire,
+      told: () => this.orchestrators.tellable(TADE),
+      threadTalk: () => this.threadTalk,
+    })
+    // A page talks to Tade, whichever conversation this machine's window has in front.
+    this.away = new Away(talkWire(this.wire, TADE), {
       sharing: this.sharing,
       host: () => this.hereFigures.now(),
       labels: () => this.inventory.labels(),
@@ -744,8 +919,10 @@ export class Heart {
         const held = this.wire.opts.linkedServers?.held().find((one) => one.name === place)
         return held === undefined ? null : placeCollections(held, this.now())
       },
-      earlier: () => this.earlier.more(),
-      theirs: () => this.earlier.said(),
+      earlier: () => this.orchestrators.earlierOf().more(),
+      // What the orchestrator left running, for the page's foot and the glance.
+      background: () => this.background.running(),
+      theirs: () => this.orchestrators.earlierOf().said(),
       said: () => this.saidReading,
       inbox: (known) => this.decisions.forAway(known),
       reloadOwed: () => this.facelessUpdates().facts().updates?.reload === true,
@@ -774,10 +951,15 @@ export class Heart {
         runNow: (id) => this.schedules.runNow(id, true),
       },
       decided: (allow) => this.agents.decide(allow),
-      news: (words) => this.told.note(words),
+      news: (words) => this.orchestrators.about().note(words),
       // The conversation, through the one subject that holds it: `Talking` is
       // five methods, so what a route can reach is that list and not `say`.
-      talk: talkingThrough(() => this.orchestrator),
+      talk: {
+        ...talkingThrough(() => this.orchestrator),
+        arm: (id) => this.orchestrators.of(id).arm(),
+      },
+      talks: () => this.orchestrators.listed(),
+      talkWith: (id) => this.orchestrators.talkWith(id),
       // The factory floor, as the inbox subject already folds it: no page starts work.
       factory: () => this.intake.factory(),
       // The one door a setting is written by: the key nothing types, a carry, a connect page.
@@ -805,6 +987,8 @@ export class Heart {
         persona: (call, by) => this.decisions.personaAs(call, by),
         later: (call, by) => this.decisions.laterAs(call, by),
         seen: (call, by) => this.decisions.seenAs(call, by),
+        // A background job stopped from the page's foot or the phone.
+        quit: (call, by) => this.background.quitAs(call, by),
       },
       // A sign-in made from the person's own phone's `/login`, once any turn is over.
       restartOrchestrator: () => this.orchestrator.moveAccount(true),
@@ -818,7 +1002,7 @@ export class Heart {
         ...face.servers,
         copyLink: (server, task) => this.links.copy({ kind: 'task', task }, server),
       },
-      (words) => this.told.note(words),
+      (words) => this.orchestrators.about().note(words),
     )
   }
 
@@ -837,6 +1021,32 @@ export class Heart {
     return heart
   }
 
+  /** Tade's own, and the only one where there is one for every project. */
+  get orchestrator(): Orchestrator {
+    return this.orchestrators.of(TADE)
+  }
+
+  /** What waits on one orchestrator, said to it again. */
+  private undecidedOf(id: string): Undecided {
+    const found = this.undecided.get(id)
+    if (found) return found
+    const made = new Undecided(this.wire, {
+      // Never `waiting()`: that folds the away view's rows, built for nobody (`forOrchestrator`).
+      waiting: () =>
+        this.decisions.forOrchestrator().filter((one) => this.decisions.whose(one) === id),
+      orchestrator: () => this.orchestrators.tellable(id),
+      busy: () => this.orchestrators.of(id).busy(),
+    })
+    this.undecided.set(id, made)
+    return made
+  }
+
+  /** The config moved: which orchestrators there are, and what each hears of, moves with it. */
+  private configured(): void {
+    this.orchestrators.configured()
+    void this.opts.thinkersConfigured?.().catch((err: unknown) => this.wire.note(err))
+  }
+
   /** The state as it is: what a face draws, and what the work writes. */
   get state(): AppState {
     return this.current
@@ -844,10 +1054,28 @@ export class Heart {
 
   /** The only writer, for the face as for the work; what was said goes to `said`, if anything hears. */
   put(next: AppState): void {
-    const was = this.current.transcript.entries
+    const was = this.current
     // Where you stand on another machine is kept in its view, whichever door moved it.
-    this.current = keptThere(next)
-    if (this.said) for (const line of saidSince(was, next.transcript.entries)) this.said(line)
+    this.current = this.following(was, keptThere(next))
+    if (!this.said) return
+    for (const id of new Set([TADE, next.talking, ...Object.keys(next.talks)]))
+      for (const line of saidSince(
+        talkOf(was, id).transcript.entries,
+        talkOf(this.current, id).transcript.entries,
+      ))
+        this.said(line)
+  }
+
+  /** Opening a project puts whoever's it is in front, and an open line goes with the one left. */
+  private following(was: AppState, next: AppState): AppState {
+    // With no screen nobody opens a project, and what reads the state reads Tade's.
+    if (this.said !== null || !perCompany(this.opts.config) || next.project === was.project)
+      return next
+    if (next.talking !== was.talking) return next
+    const id = this.orchestrators.idFor(next.project)
+    if (id === next.talking) return next
+    this.orchestrators.lookedAt(id)
+    return talkingWith(next, id)
   }
 
   /** The world as last looked at, or null before the beat has started. */
@@ -925,8 +1153,9 @@ export class Heart {
 
   /** A write as an attached face: where it looks stays its own, and the facts are every face's. */
   private putAs(guest: Guest, next: AppState): void {
-    guest.own = ownOf(keptThere(next))
-    this.put(sharedFrom(next, this.current))
+    const taken = this.following(this.seen(guest), keptThere(next))
+    guest.own = ownOf(taken)
+    this.put(sharedFrom(taken, this.current))
   }
 
   /**
@@ -984,6 +1213,8 @@ export class Heart {
     // tab you can be standing in when you start work.
     const config = this.opts.config
     this.put(withProjects(this.current, Object.keys(config.projects), titlesOf(config)))
+    // What the window before left running: carried on, or said lost.
+    void this.background.jobs.open().catch((err: unknown) => this.wire.note(err))
     // What Tade's own checkout is as it starts, before an agent can commit to it.
     void this.ownCode.begin()
     void this.ownVersion.begin()
@@ -992,7 +1223,7 @@ export class Heart {
     // whenever somebody looks at the accounts.
     if (config.surfaces.web.enabled) {
       void this.wire.opts.client.accounts().catch((err: unknown) => {
-        this.told.note(`Who each sign-in is could not be asked: ${why(err)}`)
+        this.orchestrators.about().note(`Who each sign-in is could not be asked: ${why(err)}`)
       })
     }
     const live = await Live.start({
@@ -1008,28 +1239,33 @@ export class Heart {
       ...(this.opts.keyReadings ? { keyReadings: this.opts.keyReadings } : {}),
       // The look's one sample is what Tade is using, too: no `ps` of the watch's own.
       onProcesses: ({ at, rows }) => machineWatch.offer(at, rows),
+      // Which projects' finished tasks wait on a gate's word, as what is on says now.
+      gated: (project) => this.gated()(project),
       onTasks: (tasks, moved) => {
         this.put(withTasks(this.current, tasks))
         // Every other face takes the beat as well: a focus on an agent that has
         // gone moves for it as it does here, by the same rule.
         for (const guest of this.guests)
           guest.own = ownOf(withTasks(seenBy(this.current, guest.own), tasks))
-        this.orchestrator.noteTasks(tasks)
+        const orchestrators = this.orchestrators.all()
+        for (const one of orchestrators) one.noteTasks(tasks)
         face.sawTasks(tasks)
         void this.queue.recordRulesMet()
         void this.closing.beat()
         // A server's boxed agents taken back up once a node can be asked, each once.
         this.agents.reopenBoxes()
         void this.schedules.runDue().then(() => this.advanceQueue())
-        void this.orchestrator.reflect(tasks)
+        for (const one of orchestrators) void one.reflect(tasks)
         void this.batches.beat()
         this.stalls.beat(this.now())
         this.turnsEnded.beat(this.now())
         this.stucks.beat()
         this.waits.beat(this.now())
         this.swaps.beat(this.now())
+        this.modelLists.beat(this.now())
         this.disk.beat()
         this.faults.beat(this.now())
+        for (const one of orchestrators) this.undecidedOf(one.id).beat(this.now())
         void this.sync.beat()
         this.inventory.beat()
         this.away.beat()
@@ -1059,6 +1295,7 @@ export class Heart {
       onEvent: (event) => {
         this.put(onEvent(this.current, event, this.now()))
         this.heard(event)
+        this.threads.heard(event)
         face.heard(event)
       },
       onWarning: (message) => {
@@ -1098,18 +1335,33 @@ export class Heart {
    */
   private heard(event: TadeEvent): void {
     this.turnsEnded.heard(event)
+    this.background.heard(event)
     this.stucks.heard(event)
     this.waits.heard(event)
     this.faults.heard(event)
-    const told = this.closing.heard(event) || tellNow(this.wire, this.told, event)
-    const news = told ? null : eventNews(event, () => knownHere(this.wire, this.wire.opts.config))
-    if (news) this.orchestrator.note(news)
+    const id = this.whoseEvent(event)
+    const told = this.orchestrators.tellable(id)
+    const wire = perCompany(this.opts.config) ? talkWire(this.wire, id) : this.wire
+    const heard = this.closing.heard(event) || tellNow(wire, told, event)
+    const news = heard ? null : eventNews(event, () => knownHere(this.wire, this.wire.opts.config))
+    if (news) this.orchestrators.of(id).note(news)
     // Gone only where its lane is: an agent whose lane is alive again — reopened before this line
     // was heard, as roam-search was 24s after its close on ipax — is not told gone (`stillUp`).
     const ended = agentEnded(event)
-    if (ended && !stillUp(this.wire.opts.client, ended.task)) this.orchestrator.noteEnded(ended)
+    if (ended && !stillUp(this.wire.opts.client, ended.task))
+      for (const one of this.orchestrators.all()) one.noteEnded(ended)
     // Up again — a run, or a box started or come back to — and so not gone (`agentBack`).
-    if (agentBack(event) && event.task) this.orchestrator.noteStarted(event.task)
+    if (agentBack(event) && event.task)
+      for (const one of this.orchestrators.all()) one.noteStarted(event.task)
+  }
+
+  /** Whom a journal line is for: whoever's its task or project is, else whoever it was written by. */
+  private whoseEvent(event: TadeEvent): string {
+    const { project } = event.detail
+    const about = event.task ?? (typeof project === 'string' ? project : null)
+    if (about !== null) return this.orchestrators.idFor(about)
+    const by = writtenFor(event)
+    return by !== null && orchestratorsOf(this.opts.config).includes(by) ? by : TADE
   }
 
   /**
@@ -1200,9 +1452,49 @@ export class Heart {
     return this.schedules.tools()
   }
 
-  /** Remove a batch of agents through the same hidden, parallel path as the window. */
-  removeAgents(tasks: readonly string[]): Promise<readonly (string | null)[]> {
-    return this.agents.removeAll(tasks)
+  /** The answer `gatedOf` gave, and when: asked per line folded, so worked out at most once a second. */
+  private gatedAt: { at: number; of: (project: string) => string | null } | null = null
+
+  /** Which gate holds each project's finished tasks, as the watches and schedules on now say. */
+  private gated(): (project: string) => string | null {
+    const now = this.now()
+    if (this.gatedAt && now - this.gatedAt.at < 1_000) return this.gatedAt.of
+    const of = gatedOf(
+      this.wire.opts.extensions?.watches() ?? [],
+      this.wire.opts.client.schedules(),
+    )
+    this.gatedAt = { at: now, of }
+    return of
+  }
+
+  /**
+   * Remove a batch of agents through the same hidden, parallel path as the
+   * window: `tade_run_cleanup`, a sweep by state, so a task something is still
+   * open for is kept and its answer says why (`keptFromCleanup`).
+   */
+  async removeAgents(tasks: readonly string[]): Promise<readonly (string | null)[]> {
+    const kept = new Map(
+      tasks.flatMap((task) => {
+        const why = this.keptFromSweep(task)
+        return why ? [[task, `kept: ${why}`] as const] : []
+      }),
+    )
+    const going = tasks.filter((task) => !kept.has(task))
+    const answers =
+      going.length > 0
+        ? await this.agents.removeAll(going, { by: 'orchestrator', why: 'tade_run_cleanup' })
+        : []
+    const went = new Map(going.map((task, i) => [task, answers[i] ?? null]))
+    return tasks.map((task) => kept.get(task) ?? went.get(task) ?? null)
+  }
+
+  /** Why a sweep of finished or idle agents keeps this one, or null: what is open for it here. */
+  keptFromSweep(task: string): string | null {
+    return keptFromCleanup(task, {
+      inbox: this.decisions.waiting(),
+      gated: this.wire.live?.queueFacts().gated ?? new Set(),
+      findings: heldFindings(this.wire) ?? [],
+    })
   }
 
   /** What the orchestrator's settings and project tools do, answered here. */
@@ -1222,6 +1514,30 @@ export class Heart {
   /** What the orchestrator's `tade_machines` and `tade_env_move` do, answered here. */
   inventoryTools(): InventoryTools {
     return this.inventory.tools()
+  }
+
+  /**
+   * A line typed while a thread is open in the Threads place: that thread's
+   * (`thread-talk.ts`), and true. False for anything else, which goes on as
+   * it always did — a command, or no thread open.
+   */
+  sayInThread(said: string): boolean {
+    const thread = threadTyping(this.wire.state, said)
+    if (thread === null) return false
+    this.orchestrators
+      .of(this.orchestrators.idFor(this.threads.about(thread)))
+      .sayInThread(thread, said, (key, line) => this.threadTalk.typed(key, line))
+    return true
+  }
+
+  /** What the orchestrator's `tade_thread` does, through the Threads place's own doors (`thread-talk.ts`). */
+  threadTools(): ThreadTools {
+    return this.threadTalk.tools()
+  }
+
+  /** What the orchestrator's `tade_background` does (`wire/jobs.ts`). */
+  backgroundTools(): BackgroundTools {
+    return this.background.tools()
   }
 
   /** What the orchestrator's linked-server tools do, over the window's own link (`server-tools.ts`). */
@@ -1290,19 +1606,29 @@ export class Heart {
    * Hand the heart the orchestrator, once it has started — said, because
    * until then a sentence Tade's own grammar does not recognise has nowhere to go.
    */
-  attachThinker(thinker: Thinker): void {
-    this.orchestrator.attach(thinker)
+  attachThinker(thinker: Thinker, id: string = TADE): void {
+    this.orchestrators.of(id).attach(thinker)
     // Where nothing draws, nobody will say the next thing that would carry
     // what came for it while it was starting: that is told now, once. A window
     // has somebody at it, and what waits goes with their next words.
-    if (!this.owed) return
+    if (!this.owed || id !== TADE) return
     this.owed = false
-    tellOrKeep(this.wire, this.told, WHILE_STARTING, 'what came while it was starting')
+    tellOrKeep(
+      this.wire,
+      this.orchestrators.about(),
+      WHILE_STARTING,
+      'what came while it was starting',
+    )
+  }
+
+  /** One of them goes on in another conversation: what was on screen of the one before goes. */
+  thinkerApart(id: string): void {
+    this.orchestrators.apart(id)
   }
 
   /** Write down the model the orchestrator ended up on when none was chosen, so it stays on it. */
-  keepThinkerModel(model: { provider?: string; id: string }): void {
-    this.orchestrator.keepModel(model)
+  keepThinkerModel(model: { provider?: string; id: string }, id: string = TADE): void {
+    this.orchestrators.of(id).keepModel(model)
   }
 
   /** The orchestrator switched its own model, because it was asked to: kept for the next start. */
@@ -1311,8 +1637,8 @@ export class Heart {
   }
 
   /** The orchestrator could not be started, said where somebody would have waited for it. */
-  thinkerFailed(reason: string): void {
-    this.orchestrator.failed(reason)
+  thinkerFailed(reason: string, id: string = TADE): void {
+    this.orchestrators.of(id).failed(reason)
   }
 
   /** What extensions may ask of this window: a lane `lost` only if it is coming back (`Agents.forExtensions`). */
@@ -1323,10 +1649,23 @@ export class Heart {
   /** What stopping closes, each named, for whoever says on the way out what did not close. */
   closes(): { name: string; close: () => Promise<void> }[] {
     return [
+      // Every background job ends with Tade and is said to have (`job_stopped`), never orphaned.
+      { name: 'the background jobs', close: () => this.background.jobs.close() },
       { name: 'the away view', close: () => this.away.stop() },
       { name: 'the status look', close: async () => this.looked?.stop() },
       { name: 'the linked servers', close: () => this.servers.stop() },
+      { name: 'the watches still looking', close: () => this.schedules.stop() },
+      // The looks a watch counted and did not write (`quietLook`), so a
+      // closed window's count of them is what it was open.
+      { name: 'the quiet looks', close: () => this.writeQuietLooks() },
     ]
+  }
+
+  /** Each watch's looks not written yet, as one line apiece: the newest, carrying the rest. */
+  private async writeQuietLooks(): Promise<void> {
+    for (const { schedule, look } of this.wire.live?.unwritten() ?? []) {
+      await this.wire.opts.client.watchChecked(schedule, look)
+    }
   }
 
   /** Stop listening, and stop the beat. The agents are the workbench's, and go on. */

@@ -1,9 +1,10 @@
 import { lstat } from 'node:fs/promises'
 import { git, gitBytes } from '@tade/status'
-import { Moved, NotOffered, type Outcome, type ReviewCall, type WebActing } from '@tade/web'
+import type { From, Outcome, ReviewCall, WebActing } from '@tade/web'
 import { forAgent, hunkFor, type LineComment } from '../comments.ts'
 import { parseDiff } from '../diff.ts'
-import { type ActingDeps, after, onTask } from './web-acting.ts'
+import { type ActingDeps, onTask } from './web-acting.ts'
+import { type SendDeps, sendTo } from './web-send.ts'
 import {
   gone,
   measuredFrom,
@@ -26,16 +27,18 @@ import {
 // has gone, or it was never this tree's) leaves that comment its anchor and
 // its words, and no hunk.
 //
-// **The door is `steer`'s**: the same two looks before anything goes — an
-// agent is running, and its harness can take a message (`steering`) — and the
-// same refusal where it went between the look and the write. Like `steer`, it
-// writes no line of its own: `web_did` is the record, and the words are in the
-// conversation the agent read them in.
+// **The door is `web-send.ts`'s**: `steer`'s while an agent is running — the
+// same two looks before anything goes, an agent and a harness that can take a
+// message (`steering`), and the same refusal where it went between the look
+// and the write — and where it has stopped, the message it is opened again
+// with, where it left off, if it was told something before; never the first
+// thing an agent is told. Like `steer`, it writes no line of its own:
+// `web_did` is the record, and the words are in the conversation the agent
+// read them in.
 
 export type ReviewActing = Pick<WebActing, 'review'>
 
-export interface ReviewDeps extends Pick<ActingDeps, 'seen' | 'steering'> {
-  tade: Pick<ActingDeps['tade'], 'steerAgent'>
+export interface ReviewDeps extends Pick<ActingDeps, 'seen'>, SendDeps {
   held: Pick<TreesHeld, 'config' | 'live'>
 }
 
@@ -43,26 +46,14 @@ export interface ReviewDeps extends Pick<ActingDeps, 'seen' | 'steering'> {
 export const HUNKS_MOST = 1024 * 1024
 
 export function reviewActing(deps: ReviewDeps): ReviewActing {
-  return { review: (call) => review(deps, call) }
+  return { review: (call, from) => review(deps, call, from) }
 }
 
-async function review(deps: ReviewDeps, call: ReviewCall): Promise<Outcome> {
+async function review(deps: ReviewDeps, call: ReviewCall, from: From): Promise<Outcome> {
   return onTask(deps, call, async (facts) => {
-    if (facts.agents === 0) throw new NotOffered(`no agent is running on ${call.task}`)
-    const how = deps.steering(call.task)
-    if (how.how === null) throw new NotOffered(how.why)
     const comments = await withHunks(deps, call)
     const count = `${comments.length} comment${comments.length === 1 ? '' : 's'}`
-    try {
-      await deps.tade.steerAgent(call.task, forAgent(comments, call.task, 'desk'))
-    } catch (err) {
-      throw new Moved(err instanceof Error ? err.message : String(err), after(facts))
-    }
-    return {
-      did: true,
-      rev: after(facts),
-      said: how.how === 'now' ? `sent its agent ${count}` : `sent its agent ${count}, ${how.how}`,
-    }
+    return sendTo(deps, call.task, facts, from, forAgent(comments, call.task, 'desk'), count)
   })
 }
 

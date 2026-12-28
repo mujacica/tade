@@ -5,7 +5,7 @@ import { makeDeviceKey, signWith } from '@tade/protocol/keys'
 import { Server } from '@tade/server'
 import type { BoxedAgents } from '@tade/workbench/boxed'
 import { readTaskFile } from '@tade/workbench/tasks'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, onTestFailed, vi } from 'vitest'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 import {
   STAND_IN,
@@ -38,11 +38,36 @@ afterEach(async () => {
   for (const close of closing.splice(0).reverse()) await close().catch(() => {})
 })
 
-async function until(what: string, check: () => boolean | Promise<boolean>, ms = 60_000) {
-  const end = Date.now() + ms
-  while (!(await check())) {
-    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`)
-    await new Promise((resolve) => setTimeout(resolve, 25))
+/**
+ * Waits told by what local Tade hears rather than asked of the clock: each is
+ * looked at again when a reply or a task's line arrives, and the test's own
+ * timeout is the only ceiling. A deadline of their own was a second clock: the
+ * orchestrator's first reply, a pi started on the stand-in, took longer than
+ * its thirty seconds on a machine running suites beside it, while nothing was
+ * wrong. Which wait was still open is said if the test fails.
+ */
+function heard() {
+  const looks = new Set<() => void>()
+  let waiting: string | null = null
+  onTestFailed(() => {
+    if (waiting) console.error(`server-plan was still waiting for ${waiting}`)
+  })
+  return {
+    told: () => {
+      for (const look of looks) look()
+    },
+    until: (what: string, check: () => boolean) =>
+      new Promise<void>((resolve) => {
+        waiting = what
+        const look = () => {
+          if (!check()) return
+          looks.delete(look)
+          waiting = null
+          resolve()
+        }
+        looks.add(look)
+        look()
+      }),
   }
 }
 
@@ -110,10 +135,12 @@ it('plans 27 agents in 8 phases on the server from local Tade, holds them, and l
   await local.ready()
 
   // What local Tade watches: Tade's replies, and every task's lines.
+  const { told, until } = heard()
   const replies: string[] = []
   local.subscribe('conversation/orchestrator:u_1', null, {
     item: (item) => {
       if (item.message?.role === 'tade' && item.message.text) replies.push(item.message.text)
+      told()
     },
   })
   const started = new Set<string>()
@@ -122,12 +149,13 @@ it('plans 27 agents in 8 phases on the server from local Tade, holds them, and l
     item: (item) => {
       if (item.type === 'run_started' && item.task) started.add(item.task)
       if (item.type === 'task_done' && item.task) finished.add(item.task)
+      told()
     },
   })
   const say = async (words: string) => {
     const before = replies.length
     await local.say('orchestrator:u_1', words)
-    await until(`a reply to "${words}"`, () => replies.length > before, 30_000)
+    await until(`a reply to "${words}"`, () => replies.length > before)
     return replies.at(-1) ?? ''
   }
 

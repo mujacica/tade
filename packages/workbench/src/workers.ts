@@ -14,6 +14,7 @@ import {
   type TaskId,
   type ThinkingLevel,
   type Tier,
+  trailerWarning,
   usageGrainOf,
   usageKeyOf,
   usageMerged,
@@ -25,12 +26,14 @@ import {
   PermissionNotPendingError,
   type RunId,
   type SessionUsage,
+  type SkillSaid,
   type WorkerAdapter,
   type WorkerExtras,
   type WorkerHandle,
   type WorkerImage,
   type WorkerModel,
   WorkerNotFoundError,
+  WorkerRefusedError,
   type WorkerSignal,
 } from '@tade/harnesses-core'
 import { type AgentTurns, agentTurns, noReporter, type Reporter, scrub } from '@tade/telemetry'
@@ -82,6 +85,8 @@ export interface StartRunRequest {
   pastLimit?: boolean
   /** Written by the workbench when it did: the limit, and how many now run. */
   over?: PastLimit
+  /** Which of its project's links it starts on, and those passed over with why (`link-start.ts`). */
+  link?: { at: number; skipped: readonly string[] }
   /**
    * Who writes down what its model calls cost. `egress` for a run behind the
    * egress proxy on a key route: the proxy sees every call — subagents and a
@@ -304,6 +309,8 @@ export class WorkerSupervisor {
   private readonly turns = new Map<string, 'running' | 'idle'>()
   /** By run: a turn begun and not ended — `turns` stays `running` through one. */
   private readonly inTurn = new Set<string>()
+  /** By run: the latest problem its harness said in the turn, for an end that gives no reason. */
+  private readonly problems = new Map<string, string>()
   /**
    * By run: what it left running past its turn, as a harness that can say
    * (`capabilities.background`) last said — absent for one that cannot, which
@@ -526,6 +533,7 @@ export class WorkerSupervisor {
         approvals: this.approvals.mode,
         // A person's start past `max_parallel`, and by how much, so it is never silent.
         ...(request.over ? { over: request.over } : {}),
+        ...(request.link ? { link: request.link } : {}),
         // Told something, so its conversation is one to come back to (`wasTold`).
         ...(request.prompt ? { told: true } : {}),
         // Whose record its spend is, where it is not its harness's (`reconcileSpend` reads it).
@@ -551,12 +559,34 @@ export class WorkerSupervisor {
     return (task ? all.filter((p) => p.task === task) : all).sort((a, b) => a.at - b.at)
   }
 
-  /** `now`: the turn stopped and the words said at once (`WorkerAdapter.steer`). */
-  async steer(run: RunId, message: string, opts: { now?: boolean } = {}): Promise<void> {
+  /**
+   * `now`: the turn stopped and the words said at once (`WorkerAdapter.steer`). `skill` goes to
+   * the harness beside the words, so what is written down is what was said.
+   */
+  async steer(
+    run: RunId,
+    message: string,
+    opts: { now?: boolean; skill?: SkillSaid } = {},
+  ): Promise<void> {
     this.require(run)
     this.told(run, message)
-    await this.adapterOf(run).steer(run, message, opts.now ? { now: true } : undefined)
+    const how = {
+      ...(opts.now ? { now: true } : {}),
+      ...(opts.skill ? { skill: opts.skill } : {}),
+    }
+    await this.adapterOf(run).steer(run, message, opts.now || opts.skill ? how : undefined)
     await this.sent(run, 'steer', message)
+  }
+
+  /** What was steered and is not read yet, read now (`WorkerAdapter.hurry`); its harness's words where it cannot. */
+  async hurry(run: RunId): Promise<void> {
+    this.require(run)
+    const adapter = this.adapterOf(run)
+    if (!adapter.hurry)
+      throw new WorkerRefusedError(
+        'its harness holds nothing back to hurry: what is steered is read as it comes',
+      )
+    await adapter.hurry(run)
   }
 
   async queue(run: RunId, message: string): Promise<void> {
@@ -743,6 +773,7 @@ export class WorkerSupervisor {
     const spent = [...this.heldUsage.keys()].flatMap((run) => this.takeUsage(run))
     this.runs.clear()
     this.turns.clear()
+    this.problems.clear()
     this.pendingApprovals.clear()
     await this.writeUsage(spent)
     for (const adapter of Object.values(this.adapters)) await adapter.detach()
@@ -810,6 +841,7 @@ export class WorkerSupervisor {
     this.runs.delete(run)
     this.turns.delete(run)
     this.inTurn.delete(run)
+    this.problems.delete(run)
     this.background.delete(run)
     this.upInLane.delete(run)
   }
@@ -930,11 +962,13 @@ export class WorkerSupervisor {
         return
       case 'turn_done': {
         const spent = this.takeUsage(run)
+        const reason =
+          signal.reason || (signal.status === 'error' ? this.problems.get(run) : undefined)
         this.inTurn.delete(run)
+        this.problems.delete(run)
         // A question is never left up past its turn.
         this.upInLane.delete(run)
-        if (signal.signedOut || (signal.reason && externalProblem(signal.reason)))
-          this.doing.outside(run)
+        if (signal.signedOut || (reason && externalProblem(reason))) this.doing.outside(run)
         const infrastructure = this.doing.ended(run, { at: signal.at, status: signal.status })
         this.timing.done(run, { status: signal.status, at: signal.at })
         // In the same tick as the turn's usage, so a `failed` told just after
@@ -949,10 +983,10 @@ export class WorkerSupervisor {
               status: signal.status,
               at: signal.at,
               ...(infrastructure ? { infrastructure } : {}),
-              // Why it failed, as its provider said: without it a turn that errors every time is
-              // undiagnosable from the journal (`turnWhy`).
-              ...(signal.status === 'error' && signal.reason
-                ? { why: turnWhy(signal.reason, homedir()) }
+              // Why it failed, as its provider or the problem just before its end said. An error
+              // with no words says that, rather than looking like one whose cause was recorded.
+              ...(signal.status === 'error'
+                ? { why: turnWhy(reason || 'no reason given', homedir()) }
                 : {}),
             },
           }),
@@ -969,7 +1003,10 @@ export class WorkerSupervisor {
       case 'turn_started': {
         // pi says this again when its socket reconnects mid-turn: one turn.
         const began = !this.inTurn.has(run)
-        if (began) this.upInLane.delete(run)
+        if (began) {
+          this.upInLane.delete(run)
+          this.problems.delete(run)
+        }
         // Seen from its start, so whether it got anywhere can be said at its end.
         if (began) this.doing.started(run)
         this.inTurn.add(run)
@@ -1065,6 +1102,14 @@ export class WorkerSupervisor {
         // finally has one: before its first turn, and before anything it does
         // could ever have cost money.
         await this.noteModel(run, state, signal.model)
+        return
+      case 'trailer_seen':
+        await this.log.append({
+          type: 'warning',
+          task,
+          run,
+          detail: { message: trailerWarning(task ?? 'an agent', signal.commits) },
+        })
         return
       case 'refusal_fallback': {
         // Declared, never sniffed: only a harness that says it moves on a
@@ -1195,6 +1240,25 @@ export class WorkerSupervisor {
           },
         })
         return
+      case 'folder_reached': {
+        const { place, name, program, path, blocked } = signal
+        const detail = { place, name, program, path, blocked, theirs: true }
+        await this.log.append({ type: 'folder_reached', task, run, detail })
+        return
+      }
+      case 'folders_trouble':
+        await this.log.append({
+          type: 'warning',
+          task,
+          run,
+          detail: { message: `${task}: ${signal.why}`, theirs: true },
+        })
+        return
+      case 'problem':
+        // The durable harness says a model's error here as well as on `turn_done`; an older or
+        // different shape may put the words only here. Keep them for the end of this turn.
+        this.problems.set(run, signal.text)
+        return
       default:
         // Streamed messages are noise in the journal; tool calls are recorded
         // when they are decided.
@@ -1221,6 +1285,11 @@ export class WorkerSupervisor {
   /** What each task's agent wrote while this window watched, by task (`Doings.wroteBy`). */
   wrote(): Map<string, Wrote[]> {
     return this.doing.wroteBy()
+  }
+
+  /** What a task's agent wrote before this window watched, out of its harness's record (`Doings.recalled`). */
+  recalled(task: string, wrote: readonly Wrote[]): void {
+    this.doing.recalled(task, wrote)
   }
 
   /**

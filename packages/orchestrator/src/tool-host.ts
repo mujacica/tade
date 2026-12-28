@@ -15,8 +15,10 @@ import {
   OWN_SIGN_IN,
   type Plan,
   pastLimitSays,
+  perCompany,
   planReport,
   stuckSays,
+  TADE,
   TASK_KINDS,
   TaskId,
   type TaskKind,
@@ -25,15 +27,16 @@ import {
 } from '@tade/core'
 import { commandIn, type WorkerImage } from '@tade/harnesses-core'
 import {
+  bringBackOldChat,
   chatSessions,
   chatsFrom,
+  chatTaskNamed,
   clipped,
   inboxFrom,
   inboxItem,
   intakeWouldRun,
   openChat,
   readTaskFile,
-  reopenClosedChat,
   saidAsked,
   saidText,
   taskContextPath,
@@ -42,10 +45,12 @@ import {
   type Workbench,
   wouldRunSays,
 } from '@tade/workbench'
+import { asOrchestrator } from '@tade/workbench/acting-as'
 import { setTaskStartSize } from '@tade/workbench/tasks'
 import { approvalMethods } from './host-approvals.ts'
 import { documentMethods } from './host-documents.ts'
 import { inboxMethods } from './host-inbox.ts'
+import { type JobsHost, jobMethods } from './host-jobs.ts'
 import { lessonMethods } from './host-lessons.ts'
 import {
   type InventoryHost,
@@ -56,8 +61,11 @@ import {
 import { noteMethods } from './host-notes.ts'
 import { personaMethods } from './host-personas.ts'
 import { doneRuleOf, scheduleMethods, taskSizeOf } from './host-queue.ts'
+import { answered, callAllowed, failed, readForIt, scopedTade } from './host-scope.ts'
 import { type ServersHost, serverMethods } from './host-servers.ts'
 import { templateMethods } from './host-templates.ts'
+import { createdIn, type ThreadsHost, threadMethods } from './host-threads.ts'
+import { wordsAllowed } from './host-words.ts'
 import { type Arming, allowMethod, allowTool, waiting } from './origin.ts'
 
 // How the orchestrator's tools reach the workbench.
@@ -75,6 +83,8 @@ import { type Arming, allowMethod, allowTool, waiting } from './origin.ts'
 
 export interface ToolHostOptions {
   tade: Workbench
+  /** Which orchestrator's tools these are (`host-scope.ts`); Tade's unless said. */
+  orchestrator?: string
   /** Where the socket goes. One per host, so two windows never collide. */
   path: string
   /** A terminal was opened or used, so the window can put it in front of you. */
@@ -142,6 +152,10 @@ export interface ToolHostOptions {
       size?: TaskSize
       done?: DoneRule
       missed?: 'once' | 'skip'
+      /** Where its runs land in the threads: a place, and `new` or a thread's key. */
+      posts?: { place?: string; thread?: string }
+      /** A watch's findings pushed and rung, not only counted in its thread. */
+      loud?: boolean
     }): Promise<string>
     /** What was decided about work a schedule or a watch made parked for the orchestrator. */
     decide(req: {
@@ -210,6 +224,10 @@ export interface ToolHostOptions {
   inventory?: InventoryHost
   /** The linked Tade Servers, read and acted on over the window's link: the window's (`host-servers.ts`). */
   servers?: ServersHost
+  /** The threads, acted on through the window's Threads place (`host-threads.ts`). */
+  threads?: ThreadsHost
+  /** Background jobs, run and told back by the window (`host-jobs.ts`). */
+  jobs?: JobsHost
   /**
    * What the extensions say should happen before the orchestrator starts an
    * agent with something to do (`@tade/extensions-core` `hold.ts`; design
@@ -260,28 +278,34 @@ export class ToolHost {
     this.opts = opts
   }
 
-  static async listen(opts: ToolHostOptions): Promise<ToolHost> {
+  static async listen(whole: ToolHostOptions): Promise<ToolHost> {
+    // Everything below is answered out of what this orchestrator may hear of.
+    const id = whole.orchestrator ?? TADE
+    const opts = { ...whole, tade: scopedTade(whole.tade, id) }
     const { tade } = opts
     const methods: Record<string, Handler> = {
+      // Made in a topic (`thread`), it is attached there: `host-threads.ts`.
       'task/create': (p) =>
-        tade.createTask({
-          project: String(p.project),
-          slug: String(p.slug),
-          intent: String(p.intent),
-          ...(p.root ? { root: String(p.root) } : {}),
-          ...(p.base ? { base: String(p.base) } : {}),
-          ...(p.context ? { context: String(p.context) } : {}),
-          ...(Array.isArray(p.links) ? { links: linksOf(p.links) } : {}),
-          ...(p.done ? { done: doneRuleOf(p.done) } : {}),
-          ...(p.produces ? { produces: String(p.produces) } : {}),
-          ...(p.size ? { size: taskSizeOf(p.size) } : {}),
-          ...(Array.isArray(p.needs) ? { needs: p.needs.map(String) } : {}),
-          ...(Array.isArray(p.follows) ? { follows: p.follows.map(String) } : {}),
-          ...((TASK_KINDS as readonly unknown[]).includes(p.kind)
-            ? { kind: p.kind as TaskKind }
-            : {}),
-          by: 'orchestrator',
-        }),
+        createdIn(tade, p.thread, () =>
+          tade.createTask({
+            project: String(p.project),
+            slug: String(p.slug),
+            intent: String(p.intent),
+            ...(p.root ? { root: String(p.root) } : {}),
+            ...(p.base ? { base: String(p.base) } : {}),
+            ...(p.context ? { context: String(p.context) } : {}),
+            ...(Array.isArray(p.links) ? { links: linksOf(p.links) } : {}),
+            ...(p.done ? { done: doneRuleOf(p.done) } : {}),
+            ...(p.produces ? { produces: String(p.produces) } : {}),
+            ...(p.size ? { size: taskSizeOf(p.size) } : {}),
+            ...(Array.isArray(p.needs) ? { needs: p.needs.map(String) } : {}),
+            ...(Array.isArray(p.follows) ? { follows: p.follows.map(String) } : {}),
+            ...((TASK_KINDS as readonly unknown[]).includes(p.kind)
+              ? { kind: p.kind as TaskKind }
+              : {}),
+            by: 'orchestrator',
+          }),
+        ),
       'task/done': async (p) => {
         await tade.markDone(String(p.task), {
           by: 'orchestrator',
@@ -299,6 +323,8 @@ export class ToolHost {
       ...machineMethods(() => opts.updates),
       ...inventoryMethods(() => opts.inventory),
       ...serverMethods(() => opts.servers),
+      ...threadMethods(tade, () => opts.threads),
+      ...jobMethods(() => opts.jobs),
       'queue/plan': async (p) => queueOf(opts).plan(planOf(p)),
       'queue/list': async () => queueOf(opts).describe(),
       // Stored workflows: `host-templates.ts`, where the boundary is.
@@ -659,6 +685,8 @@ export class ToolHost {
       },
       // Allowing a hard command takes the person's phrase: `host-approvals.ts`.
       ...approvalMethods(tade),
+      // A file of its own projects, for one with no shell (`host-scope.ts`).
+      'file/read': (p) => readForIt(whole.tade, id, p),
       // Notes: `host-notes.ts`, where the boundary is.
       ...noteMethods(tade),
       'events/read': (p) => tade.events(p as never),
@@ -685,10 +713,18 @@ export class ToolHost {
           ...(found.problems.length > 0 ? { problems: found.problems } : {}),
         }
       },
+      // A chat from before threads ran in a harness Tade no longer runs, so it
+      // comes back as the window brings one back (`bringBackOldChat`): on its
+      // conversation where that is still kept, and otherwise as a new one told
+      // what survives of it — never refused for its harness being gone.
       'chat/reopen': async (p) => {
-        const back = await reopenClosedChat(tade, String(p.chat ?? ''))
+        const name = String(p.chat ?? '')
+        const task = chatTaskNamed(name)
+        if (!task)
+          throw new Error(`${name} is not a chat: a chat is named by its number, like chats/5`)
+        const back = await bringBackOldChat(tade, task)
         opts.onTerminal?.(back.chat.id)
-        return { ...back.chat, said: back.said }
+        return { ...back.chat, resumed: back.resumed, said: back.said }
       },
       'chat/open': async (p) => {
         const opened = await openChat(tade, {
@@ -745,7 +781,7 @@ export class ToolHost {
     await mkdir(dirname(opts.path), { recursive: true, mode: 0o700 })
     await rm(opts.path, { force: true })
     const server = createServer()
-    const host = new ToolHost(opts.path, server, methods, opts)
+    const host = new ToolHost(opts.path, server, methods, { ...opts, tade: whole.tade })
     server.on('connection', (socket) => host.accept(socket))
     await new Promise<void>((resolve, reject) => {
       server.once('error', reject)
@@ -826,14 +862,21 @@ export class ToolHost {
           throw new Error(allowed.said)
         }
       }
-      reply(socket, { jsonrpc: '2.0', id, result: (await handler(params, arm)) ?? null })
+      reply(socket, { jsonrpc: '2.0', id, result: await this.answer(handler, method, params, arm) })
     } catch (err) {
       // A tool that fails must say why in words the model can act on, not
       // drop the connection and leave it guessing.
       reply(socket, {
         jsonrpc: '2.0',
         id,
-        error: { code: -32000, message: err instanceof Error ? err.message : String(err) },
+        error: {
+          code: -32000,
+          message: failed(
+            this.opts.tade,
+            this.opts.orchestrator ?? TADE,
+            err instanceof Error ? err.message : String(err),
+          ),
+        },
       })
     }
   }
@@ -853,7 +896,23 @@ export class ToolHost {
         throw new OutOfReach(allowed.said)
       }
     }
-    return handler(params, arm)
+    return this.answer(handler, method, params, arm)
+  }
+
+  /** A call as this orchestrator may make it, and its answer as it may be told it. */
+  private async answer(
+    handler: Handler,
+    method: string,
+    params: Record<string, unknown>,
+    arm: Arm,
+  ) {
+    const { tade, orchestrator = TADE } = this.opts
+    const asked = callAllowed(tade, orchestrator, method, params)
+    // What it writes to an agent, where projects are linked to accounts (`host-words.ts`).
+    await wordsAllowed(scopedTade(tade, orchestrator), method, asked)
+    const acting = perCompany(tade.config) ? orchestrator : null
+    const result = await asOrchestrator(acting, () => handler(asked, arm))
+    return answered(tade, orchestrator, method, result ?? null, asked)
   }
 
   async close(): Promise<void> {

@@ -45,6 +45,8 @@ export interface Choice {
    * for another harness is a name that harness never heard of.
    */
   harness?: string
+  /** Whose model it is, marked as the setting's own is (`modelRowAccount`). */
+  account?: string | null
 }
 
 /** The choices matching what was typed: every word, in any order. */
@@ -65,6 +67,12 @@ export interface SettingsPanel {
   kind: 'settings'
   /** One of the groups (`GROUPS`), `accounts` or `updates`. */
   category: string
+  /**
+   * The name the opening door gave, before `pageOf` folds an old section name
+   * into its group. Optional for panels made by older callers; the usage trace
+   * uses it to tell two sections that share a group apart.
+   */
+  requested?: string
   /** Only the rows not at their default, whatever group each is in: `c`, and the box down the side. */
   changed: boolean
   /** The page's `Advanced · n` fold is open. */
@@ -193,6 +201,7 @@ export function settingsPanel(category = 'agents', search = '', scope = ''): Set
   return {
     kind: 'settings',
     category: pageOf(category),
+    requested: category,
     changed: false,
     // A page asked for by a section nobody can see while it is folded, opens
     // with its fold open: `voice` is the everyday rows, `task-bumps` the fold.
@@ -252,8 +261,11 @@ export const ASK_TADE = 'ask-tade'
  */
 export function choicesFor(setting: Setting, models: readonly Choice[]): Choice[] {
   if (setting.type.kind === 'model') {
-    const harness = setting.type.harness
-    return models.filter((model) => model.harness === undefined || model.harness === harness)
+    const { harness, account } = setting.type
+    return models.filter(
+      (model) =>
+        model.harness === undefined || (model.harness === harness && model.account === account),
+    )
   }
   if (setting.type.kind === 'choice') {
     const about = setting.type.about ?? {}
@@ -415,7 +427,10 @@ export function settingsKey(
   if (next?.kind !== 'settings') return outcome
   const walked =
     next.row !== panel.row || next.category !== panel.category || next.focus !== panel.focus
-  return walked ? { ...outcome, panel: { ...next, following: true } } : outcome
+  if (!walked) return outcome
+  // An act asked twice is asked again once the keyboard has left its row.
+  const confirm = next.confirm?.startsWith('groups.') ? null : next.confirm
+  return { ...outcome, panel: { ...next, confirm, following: true } }
 }
 
 function settingsPress(
@@ -529,8 +544,10 @@ function settingsPress(
   if (data === 'c' && panel.detail === null) return changedOnly(panel, !panel.changed)
   // What one setting is, in full: its default, who may change it, every project's own answer.
   if (data === '?' && here && panel.focus === 'form') return detailOf(panel, here.path)
-  if (panel.detail !== null && data === 'r' && here && here.value !== '')
-    return settle(panel, here.path, '')
+  // Its own answer taken away: in a setting's detail, and on a project's page, where the
+  // answer of its group or the machine then applies.
+  if (data === 'r' && here && here.value !== '' && panel.focus === 'form')
+    if (panel.detail !== null || here.answered) return settle(panel, here.path, '')
 
   // The selector at the top of a page that is one of many: ←→ walks them, and
   // ↓ goes into that one's settings. A pane of its own, kept above the form
@@ -587,7 +604,7 @@ function settingsPress(
   }
   if (panel.category === ACCOUNTS && own) {
     const action = (inputs.accountActions ?? [])[panel.row]
-    return key === 'enter' && action ? accountChoice(panel, action.id) : stay(panel)
+    return key === 'enter' && action ? accountChoice(panel, action.id, action.folder) : stay(panel)
   }
   if (panel.category === UPDATES && own) {
     const action = (inputs.updateActions ?? [])[panel.row]
@@ -617,6 +634,7 @@ function onPage(panel: SettingsPanel, category: string): SettingsPanel {
   return {
     ...panel,
     category,
+    requested: category,
     row: 0,
     scroll: 0,
     scope: '',
@@ -712,10 +730,20 @@ function chooseSuggestion(panel: SettingsPanel, path: string, value: string): Pa
   }
 }
 
+/** An act pressed: done, or asked once more first where it says to (`sure`). */
+function acted(panel: SettingsPanel, setting: Setting): PanelOutcome {
+  if (setting.type.kind !== 'act') return stay(panel)
+  if (setting.type.sure !== '' && panel.confirm !== setting.path)
+    return stay({ ...panel, confirm: setting.path, saved: null, error: null })
+  return settle({ ...panel, confirm: null }, setting.path, '')
+}
+
 /** What a key does to the setting the keyboard is on. */
 function operate(panel: SettingsPanel, setting: Setting, key: string | undefined): PanelOutcome {
   const type = setting.type
   switch (type.kind) {
+    case 'act':
+      return key === 'enter' || key === 'space' ? acted(panel, setting) : stay(panel)
     case 'flag':
       if (key === 'enter' || key === 'space' || key === 'left' || key === 'right') {
         return settle(panel, setting.path, setting.value === 'true' ? 'false' : 'true')
@@ -774,6 +802,12 @@ export function settingsClick(
   return write === null ? outcome : alsoWriting(panel, outcome, write)
 }
 
+/** The page's rows by path, as `underHand` finds one. */
+const itemIds = (panel: SettingsPanel, groups: readonly SettingGroup[]) =>
+  visibleItems(panel, groups).map((one) => ({
+    id: one.kind === 'setting' ? one.setting.path : '',
+  }))
+
 /** The keyboard on the press that was clicked, where it is one the keys walk. */
 function underHand(
   panel: SettingsPanel,
@@ -808,7 +842,11 @@ function clicked(
     // behind, the next Enter pressed whatever row the keyboard was last on —
     // pi's sign-in, at the top of Accounts, after a click on Claude Code's.
     case 'account':
-      return accountChoice(underHand(panel, inputs.accountActions ?? [], control), control)
+      return accountChoice(
+        underHand(panel, inputs.accountActions ?? [], control),
+        control,
+        inputs.accountActions?.find((one) => one.id === control)?.folder,
+      )
     case 'updates': {
       // Both the row and the button: clicking a button on a page of them
       // should put the keyboard where the click was, so the next Enter
@@ -885,6 +923,10 @@ function clicked(
       const [path, value] = arg.split('=')
       return path !== undefined && value !== undefined ? settle(panel, path, value) : stay(panel)
     }
+    case 'act':
+      return setting
+        ? acted(underHand(panel, itemIds(panel, groups), setting.path), setting)
+        : stay(panel)
     case 'toggle':
       return setting
         ? settle(panel, setting.path, setting.value === 'true' ? 'false' : 'true')

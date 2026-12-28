@@ -26,7 +26,7 @@ function accountSaid(name: string): string {
 /**
  * One account's harness row: what it is an account of. Setting it on a name
  * not written yet adds the account (`accountToAdd`); setting it empty takes
- * the account away — signed out, its folder removed, and every project that
+ * the account away — signed out, its folder removed unless it is the person's, and every project that
  * named it back on the machine's. Both are the workbench's own acts, done by
  * the window (`accountActed`), and a harness an account already has is never
  * changed: that is another account.
@@ -73,23 +73,31 @@ function accountRows(config: Config): Setting[] {
           [said, 'subscription'],
         ],
       },
-      {
-        path: `accounts.${name}.share`,
-        title: `${said} shares your settings`,
-        means: 'start it with your own settings, skills and plugins rather than bare',
-        value: String(account.share),
-        fallback: 'true',
-        type: { kind: 'flag' },
-        live: false,
-        saidTogether: [
-          [said, 'share'],
-          [said, 'bare'],
-        ],
-      },
+      // One in the person's own folder is given nothing of `~/.claude`.
+      ...(account.folder ? [] : [shareRow(name, said, account.share)]),
     ]
   })
 }
 
+/** Whether an account in a folder Tade made starts with the person's own settings. */
+function shareRow(name: string, said: string, share: boolean): Setting {
+  return {
+    path: `accounts.${name}.share`,
+    title: `${said} shares your settings`,
+    means: 'start it with your own settings, skills and plugins rather than bare',
+    value: String(share),
+    fallback: 'true',
+    type: { kind: 'flag' },
+    live: false,
+    saidTogether: [
+      [said, 'share'],
+      [said, 'bare'],
+    ],
+  }
+}
+
+/** The same, added in a folder the person already has. */
+const NEW_FOLDER_ROW = /^accounts\.([a-z0-9][a-z0-9-]*)\.folder$/
 /** The row an account that is not there yet would have: setting its harness adds it. */
 const NEW_ACCOUNT_ROW = /^accounts\.([a-z0-9][a-z0-9-]*)\.harness$/
 
@@ -100,6 +108,19 @@ const NEW_ACCOUNT_ROW = /^accounts\.([a-z0-9][a-z0-9-]*)\.harness$/
  * no such row, or names one there is.
  */
 export function accountToAdd(config: Config, path: string): Setting | null {
+  const inFolder = NEW_FOLDER_ROW.exec(path)?.[1]
+  if (inFolder && inFolder !== 'default' && !Object.hasOwn(config.accounts, inFolder)) {
+    return {
+      path,
+      title: accountSaid(inFolder),
+      means: `there is no ${inFolder} account yet, and this adds it in a folder you already have, which is left as it is`,
+      value: '',
+      fallback: 'no such account',
+      type: { kind: 'text', placeholder: '~/.claude-work' },
+      live: true,
+      saidAs: [accountSaid(inFolder)],
+    }
+  }
   const name = NEW_ACCOUNT_ROW.exec(path)?.[1]
   if (!name || name === 'default' || Object.hasOwn(config.accounts, name)) return null
   const row = harnessRow(name, '')
@@ -301,9 +322,14 @@ function gateAndVoiceRows(config: Config): Setting[] {
  * What only the person's own words reach and had no row: their accounts, the
  * MCP servers, each extension's switch. `extensions` are the names the window
  * knows of — the loaded ones and the folder's — beside any the config names.
+ * A brokered server's `extensions.mcp-<name>` settings hold its credentials,
+ * not a second switch: `mcp.servers.<name>.enabled` is the only one.
  */
 export function openedGroup(config: Config, extensions: readonly string[] = []): SettingGroup {
-  const names = [...new Set([...extensions, ...Object.keys(config.extensions)])].sort()
+  const brokered = new Set(Object.keys(config.mcp.servers).map((name) => `mcp-${name}`))
+  const names = [...new Set([...extensions, ...Object.keys(config.extensions)])]
+    .filter((name) => !brokered.has(name))
+    .sort()
   return {
     id: 'opened',
     title: 'What only your words change',

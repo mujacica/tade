@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { linkAtOf, linkHere, linkThere, shareAtOf } from '../src/link-at.ts'
+import { linkAtOf, linkHere, linkThere, pickAtOf, shareAtOf } from '../src/link-at.ts'
 import { searchKey, searchPanel } from '../src/panels/search/state.ts'
 import { LINK_CHOICE, type SearchEntry } from '../src/search.ts'
 
@@ -34,6 +34,16 @@ describe('where a link handed out here goes', () => {
     ]
     expect(shareAtOf(keeping)).toBe('https://tade.example.com')
     expect(shareAtOf(keeping.slice(0, 2))).toBeNull()
+  })
+
+  it('hands a share to the people of that same Server alone, where its welcome said `picks`', () => {
+    const ipax = { name: 'ipax', url: 'https://tade.example.com', keepsShares: true, link: 'live' }
+    expect(pickAtOf([{ ...ipax, takesPicks: true }])).toBe('ipax')
+    // An older Server keeps the shares and hands them to nobody: the link alone.
+    expect(pickAtOf([ipax])).toBeNull()
+    // Never a second Server's people for a link that opens at the first.
+    expect(pickAtOf([ipax, { ...ipax, name: 'other', takesPicks: true }])).toBeNull()
+    expect(pickAtOf([{ ...ipax, takesPicks: true, link: 'down' }])).toBeNull()
   })
 
   it('is a Server’s own address for its own work, with no machine named', () => {

@@ -11,7 +11,14 @@ import {
   SHARES_MOST,
   shareTitle,
 } from '@tade/core/pure'
-import { SHARE_BY_LINK, SHARE_REFUSED, type ShareReadName } from '@tade/protocol/place'
+import {
+  type PickAsk,
+  PLACE_PEOPLE_MOST,
+  type PlacePeople,
+  SHARE_BY_LINK,
+  SHARE_REFUSED,
+  type ShareReadName,
+} from '@tade/protocol/place'
 import { bodyOf, type Device, send } from '@tade/protocol/serve'
 import { CSP } from '@tade/web/headers'
 import type { Hub, ShareThere } from './hub.ts'
@@ -26,6 +33,8 @@ import { PICK_CANNOT, type SharePick, type SharePicks } from './share-picks.ts'
 // - **Your shares**: your own laptops' live shares, each with whom it is
 //   handed to, and a press to hand one to somebody else or take it back
 //   (`POST /v1/shares`). Nobody may pick from anybody's laptop but their own.
+//   The laptop's own Share sheet picks too, over `tade/1` (`placePicks`):
+//   the same people and the same pick, as that laptop's person.
 // - **The reader's door** (`/s#<token>`, `/api/shared…`): a link a linked
 //   laptop handed out opens here, at the server's address, so it opens from
 //   anywhere while the laptop is linked. The page is the away view's own
@@ -252,32 +261,18 @@ export class ShareDoor {
     let said: string | null = null
     if (press) {
       const body = await bodyOf(req)
-      const hub = this.ctx.hub()
       if (
         body?.press === 'pick' &&
         typeof body.place === 'string' &&
         typeof body.share === 'string'
       ) {
-        const to = typeof body.to === 'string' ? body.to : ''
-        const there = hub?.shareOf(body.place, body.share, this.ctx.devicesOf) ?? null
-        const person = this.ctx.people().find((one) => one.id === to)
-        // Only from your own laptop: a share of anybody else's is no share of yours to hand on.
-        if (there === null || there.user !== user) said = PICK_CANNOT.gone
-        else if (person === undefined) said = PICK_CANNOT.nobody
-        else {
-          const days = typeof body.days === 'number' ? body.days : SHARE_DAYS
-          const done = await picks.pick({
-            owner: user,
-            device: there.device,
-            share: there.share.id,
-            to,
-            // Never more than the share itself allows.
-            comments: there.share.comments && body.comments !== false,
-            days,
-            ends: there.share.ends,
-          })
-          said = 'cannot' in done ? done.cannot : `Shared with ${calledOf(person, to)}.`
-        }
+        said = await this.pick(user, {
+          place: body.place,
+          share: body.share,
+          to: typeof body.to === 'string' ? body.to : '',
+          days: typeof body.days === 'number' ? body.days : SHARE_DAYS,
+          comments: body.comments !== false,
+        })
       } else if (body?.press === 'unpick' && typeof body.id === 'string') {
         said = (await picks.unpick(body.id, user)) ? 'They no longer see it.' : PICK_CANNOT.gone
       } else
@@ -289,6 +284,73 @@ export class ShareDoor {
     }
     send(res, 200, this.sharesHere(user, said) satisfies SharesHere)
     return true
+  }
+
+  /**
+   * One of `user`'s own laptop's shares handed to a person using the server,
+   * whether pressed on the desk or on that laptop's own Share sheet: what it
+   * came to, in Tade's words.
+   */
+  private async pick(
+    user: string,
+    ask: { place: string; share: string; to: string; days: number; comments: boolean },
+  ): Promise<string> {
+    const there = this.ctx.hub()?.shareOf(ask.place, ask.share, this.ctx.devicesOf) ?? null
+    const person = this.ctx.people().find((one) => one.id === ask.to)
+    // Only from your own laptop: a share of anybody else's is no share of yours to hand on.
+    if (there === null || there.user !== user) return PICK_CANNOT.gone
+    if (person === undefined) return PICK_CANNOT.nobody
+    const done = await this.ctx.picks.pick({
+      owner: user,
+      device: there.device,
+      share: there.share.id,
+      to: ask.to,
+      // Never more than the share itself allows.
+      comments: there.share.comments && ask.comments,
+      days: ask.days,
+      ends: there.share.ends,
+    })
+    return 'cannot' in done ? done.cannot : `Shared with ${calledOf(person, ask.to)}.`
+  }
+
+  /**
+   * A linked laptop's own Share sheet (`tade/1`'s `pick`, answered `people`):
+   * the people one of its shares may be handed to and whom it is handed to,
+   * or one of them picked for it, as that laptop's person — the very pick
+   * their desk makes, for `SHARE_DAYS` and as the share lets its readers
+   * comment, so it shows in that person's Shared with you the same.
+   */
+  async placePicks(place: { device: string; user: string }, ask: PickAsk): Promise<PlacePeople> {
+    // As the desk asks of a session: its person uses the server now, or nothing is theirs to hand on.
+    if (!this.ctx.people().some((one) => one.id === place.user))
+      throw new Error('the person this machine is linked as does not use this server now')
+    await this.ctx.picks.open()
+    const said =
+      ask.to === null
+        ? null
+        : await this.pick(place.user, {
+            place: place.device,
+            share: ask.share,
+            to: ask.to,
+            days: SHARE_DAYS,
+            comments: true,
+          })
+    const here = this.sharesHere(place.user, said)
+    const share = here.mine.find((one) => one.place === place.device && one.id === ask.share)
+    return {
+      people: here.people.slice(0, PLACE_PEOPLE_MOST).map(personOut),
+      more: Math.max(0, here.people.length - PLACE_PEOPLE_MOST),
+      given: (share?.people ?? [])
+        .slice(0, PLACE_PEOPLE_MOST)
+        .map((one) => ({ to: one.to, name: nameOut(one.name, one.to), until: one.until })),
+      said,
+    }
+  }
+
+  /** What `user`'s Shared with you lists now: what the desk draws. */
+  async withYou(user: string): Promise<SharedWithYou[]> {
+    await this.ctx.picks.open()
+    return this.sharesHere(user, null).withYou
   }
 
   private sharesHere(user: string, said: string | null): SharesHere {
@@ -424,6 +486,19 @@ export class ShareDoor {
       ? refused(res, word as (typeof SHARE_REFUSED)[number])
       : refused(res, 'not_now', word || `${there.name} said nothing of it`)
   }
+}
+
+// A name is one line on a screen: no control character at all.
+// biome-ignore lint/suspicious/noControlCharactersInRegex: they are what is put out of it.
+const CONTROLS = /[\0-\x1f\x7f]/g
+
+/** A person's name as a laptop is told it: one line, as long as a reader's name may be, else their id. */
+function nameOut(name: string, id: string): string {
+  return name.replace(CONTROLS, ' ').trim().slice(0, SHARE_NAME_MOST) || id
+}
+
+function personOut(person: { id: string; name: string }): { id: string; name: string } {
+  return { id: person.id, name: nameOut(person.name, person.id) }
 }
 
 /** What a share is called, as the window calls it (`shareTitle`). */

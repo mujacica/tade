@@ -439,10 +439,13 @@ describe('an agent’s screen', () => {
     await page.open('refill-limiter')
     expect(page.node.querySelectorAll('.ti').length).toBeGreaterThan(8)
     expect(made).toHaveLength(1)
-    // One state: its pill says what it is doing, the same words as the line over its box.
-    const pill = page.saidIn('.head-state')
-    expect(pill).toMatch(/ · \d/)
-    expect(page.saidIn('.ti-doing')).toContain(pill)
+    // What it is doing is said once, as its lane says it: the live line at the foot of
+    // its work, the last row over its box; its pill says only its state's word.
+    expect(page.saidIn('.head-state')).toBe('Working')
+    expect(page.saidIn('.ti-doing')).toMatch(/ · \d/)
+    expect(page.node.querySelectorAll('.tlist > .ti').at(-1)?.classList.contains('ti-doing')).toBe(
+      true,
+    )
     expect(made[0]?.path).toContain('/api/agent/parcel-api/refill-limiter/work/stream?')
     made[0]?.on.get('work')?.({
       data: JSON.stringify({
@@ -613,6 +616,9 @@ describe('an agent’s screen', () => {
         : null,
     )
     await page.open('refill-limiter')
+    // As it opens, not at the interval's first beat: a phone drew an empty band there.
+    await settled()
+    expect(page.node.querySelector('.tlist')?.textContent).toContain('Told in words')
     vi.advanceTimersByTime(3_000)
     await settled()
     expect(page.node.querySelector('.tlist')?.textContent).toContain('Told in words')
@@ -768,6 +774,27 @@ describe('a message to it', () => {
     // Enter, at the turn's next boundary: no `now`.
     await page.send('then that')
     expect(page.posts().at(-1)?.body).not.toHaveProperty('now')
+  })
+
+  it('with nothing typed, has it read now on ctrl+enter or ctrl+s what it was told and has not read yet', async () => {
+    const page = pane({ [WORKING]: deskWork() })
+    await page.open('refill-limiter')
+    const key = (name: string, over: object = {}) =>
+      page.input.dispatchEvent(Object.assign(new StillEvent('keydown'), { key: name, ...over }))
+    const before = page.posts().length
+    key('Enter', { ctrlKey: true })
+    await settled()
+    expect(page.posts().length).toBe(before + 1)
+    expect(page.posts().at(-1)?.path).toBe('/api/act/hurry')
+    expect(page.posts().at(-1)?.body).not.toHaveProperty('said')
+    key('s', { ctrlKey: true })
+    await settled()
+    expect(page.posts().at(-1)?.path).toBe('/api/act/hurry')
+    // Enter on an empty box still sends nothing.
+    const after = page.posts().length
+    key('Enter')
+    await settled()
+    expect(page.posts().length).toBe(after)
   })
 
   it('says its keys where somebody asks: on its send press and to a screen reader', async () => {

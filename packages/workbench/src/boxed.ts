@@ -52,6 +52,8 @@ export interface BoxedTold {
   skills?: BoxedCarried[]
   extensions?: BoxedCarried[]
   mcp?: string[]
+  /** What Tade writes in its requests does not name Tade (`WorkerExtras.plain`). */
+  plain?: true
 }
 
 /** The task's repository, as its box checks it out. */
@@ -110,6 +112,9 @@ export interface BoxedDoing {
   background?: BackgroundWork[]
 }
 
+/** Why a boxed agent is offered no skill by name: its files are its node's to read. */
+export const SKILLS_IN_BOX = 'a skill cannot be called by name in an agent that works in a box yet'
+
 /** Why a part of a boxed agent cannot be reached, where whatever holds the boxes offers no way to it. */
 export const NOT_FROM_HERE =
   'is not reached from here: whatever holds these boxes offers no way to it'
@@ -147,6 +152,8 @@ export interface BoxedAgents {
   holds?(task: string): Promise<boolean>
   /** Words said to a task's agent, into its turn; `now`, read at once (`steerAgent`). */
   steer?(task: string, message: string, opts?: { now?: boolean }): Promise<void>
+  /** What a task's agent was steered and has not read yet, read now (`hurryAgent`). */
+  hurry?(task: string): Promise<void>
   /**
    * What a task's running agent may now spend in its whole life, handed to
    * its box's proxy (design §12.4's "+$10"). Throws where nothing holds its box.

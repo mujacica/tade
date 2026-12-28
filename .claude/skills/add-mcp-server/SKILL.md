@@ -183,6 +183,14 @@ allow-list, a server turned off and a credential gone are answered there, at the
 `scope: window` servers are lent. **The laptop's own server of the same name wins.** A lent `use`
 is never sent again on a new socket: a dropped link is a failed call that says it may have run.
 
+## Which projects' agents get it
+
+What a server answers cannot be narrowed to a project, so **agents of a project linked to accounts
+are offered no server until the person turns it on for that project** (`projects.<name>.allow.connections`,
+`tade links allow <project> <server>`), one lent by a Tade Server included. The extension host asks
+`connectionGiven` when it lists the tools, the skills and the prompt, and again at the call. A project
+with no links, the orchestrator and the window have what they always had.
+
 ## What not to build
 
 Named in the design and still true: no per-harness fan-out; no writing anybody else's MCP config

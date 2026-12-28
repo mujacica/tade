@@ -5,6 +5,7 @@ import {
   cardOf,
   changedHere,
   KEYS_AND_AGENTS,
+  modelListSaid,
   printable,
   projectOverrides,
   settingLabel,
@@ -17,7 +18,7 @@ import { awayLines } from '../away/view.ts'
 import { cap, padTo, sideWidth, withFocus, wrapTo } from '../cells.ts'
 import type { PanelContext, PanelDrawing, SharesShown } from '../context.ts'
 import { BAR, beside, column, type Line, panelSize, TWO_PANE, tabRow } from '../frame.ts'
-import { accountActions } from './accounts.ts'
+import { accountActions, harnessesShown } from './accounts.ts'
 import { bumpLines } from './bumps.ts'
 import { connectLines, connectsHere } from './connect.ts'
 import {
@@ -259,7 +260,8 @@ export function settings(panel: SettingsPanel, ctx: PanelContext): PanelDrawing 
   let anchor: { line: number; col: number; setting: Setting } | null = null
 
   if (panel.category === ACCOUNTS && own) {
-    const actions = accountActions(ctx.accounts)
+    const ownOff = ctx.ownOff === true
+    const actions = accountActions(ctx.accounts, ownOff)
     const focused = panel.focus === 'form' ? (actions[panel.row]?.id ?? null) : null
     const named = Math.min(22, Math.max(6, form - 30))
     /** The last line that was a row of buttons, so two never end up touching. */
@@ -313,7 +315,20 @@ export function settings(panel: SettingsPanel, ctx: PanelContext): PanelDrawing 
       }
       put()
     }
-    const harnesses = [...new Set(ctx.accounts.map((one) => one.harness))]
+    // What an act said, whole, where the foot's one line would cut it: what
+    // still runs as the own sign-in, and how to move each, is a list.
+    const told = panel.error ?? panel.saved
+    if (told && visibleWidth(told) > form - 4) {
+      for (const line of wrapTo(told, form - 2, 40))
+        body.push(
+          new Row(form, skin)
+            .space()
+            .text(line, panel.error ? skin.waiting : skin.hint)
+            .build(),
+        )
+      body.push(blank(form))
+    }
+    const harnesses = harnessesShown(ctx.accounts, ownOff)
     for (const harness of harnesses) {
       // Headed as your sign-ins, never by the harness: there is one, and which
       // it is is Tade's business, not the person's.
@@ -349,8 +364,10 @@ export function settings(panel: SettingsPanel, ctx: PanelContext): PanelDrawing 
         // project (`projects.<name>.accounts`), and set on its Projects page.
         // And the orchestrator, where there is another sign-in it could be on.
         const whose = [
+          one.folder ? `in ${one.folder}` : '',
           one.projects && one.projects.length > 0 ? `new agents in ${one.projects.join(', ')}` : '',
           one.forOrchestrator && mine.length > 1 ? 'the orchestrator' : '',
+          one.models ? printable(modelListSaid(one.models, ctx.now)) : '',
         ].filter((part) => part !== '')
         if (whose.length > 0) {
           const said = whose.join(' · ')
@@ -387,7 +404,7 @@ export function settings(panel: SettingsPanel, ctx: PanelContext): PanelDrawing 
       }
       body.push(blank(form))
     }
-    if (ctx.accounts.length === 0)
+    if (ctx.accounts.length === 0 && !ownOff)
       for (const line of wrapTo('Asking who is signed in…', form - 2, 4)) {
         body.push(new Row(form, skin).space().text(line, skin.hint).build())
       }
@@ -525,7 +542,8 @@ export function settings(panel: SettingsPanel, ctx: PanelContext): PanelDrawing 
     const differ =
       own && setting.scope === undefined ? projectOverrides(setting.path, ctx.settings) : []
     const changed = changedHere(setting)
-    const aside = form >= 72 ? differAside(differ) : null
+    const aside = form >= 72 ? (differAside(differ) ?? answeredAside(setting, panel)) : null
+    const clears = aside !== null && setting.answered?.from === 'project'
     const marks = aside ? visibleWidth(aside) + 4 : changed ? 3 : 0
     const room = Math.max(
       4,
@@ -547,8 +565,11 @@ export function settings(panel: SettingsPanel, ctx: PanelContext): PanelDrawing 
     if (restart || changed || aside) {
       line.right((r) => {
         if (aside) {
-          r.text('● ', skin.done)
-          r.text(aside, skin.hint, { kind: 'control', id: `detail:${setting.path}` })
+          if (setting.answered === undefined || changed) r.text('● ', skin.done)
+          r.text(aside, skin.hint, {
+            kind: 'control',
+            id: `${clears ? 'reset' : 'detail'}:${setting.path}`,
+          })
           r.space()
         } else if (changed) r.text('●', skin.done).space()
         if (restart) r.text(restart, skin.hint).space()
@@ -661,6 +682,19 @@ export function settings(panel: SettingsPanel, ctx: PanelContext): PanelDrawing 
         if (note.mark) r.text(i === 0 ? note.mark : ' ', note.tone).space()
         lines.push(r.text(piece, skin.hint).build())
       })
+    }
+    // Where a project's value comes from, for the row you are on, and what pressing an act
+    // or moving a project between groups would change, before anybody presses it.
+    if (focused && panel.detail === null && !listOpen) {
+      const under = (text: string, most: number) => {
+        for (const piece of wrapTo(printable(text), Math.max(4, form - 5), most))
+          lines.push(beneath(3, NO_POINTER).text(piece, skin.hint).build())
+      }
+      if (setting.answered) under(answeredSays(setting.answered), 2)
+      if (setting.says) {
+        under(`${setting.says.name}:`, 1)
+        for (const line of setting.says.lines) under(`  ${line}`, 4)
+      }
     }
     // The row under every setting, which belongs to that setting: the band
     // covers it, clicking it lands on the setting, and the marker runs down it.
@@ -812,10 +846,23 @@ function keysSaid(panel: SettingsPanel): string {
 /** Which projects answer a machine setting for themselves, as said beside its row: `2 projects: never ›`. */
 function differAside(differ: readonly Setting[]): string | null {
   if (differ.length === 0) return null
-  const values = new Set(differ.map((one) => one.value))
+  const values = new Set(differ.map((one) => one.value || one.fallback))
   const what = values.size === 1 ? `: ${[...values][0]}` : ' differ'
   const who = differ.length === 1 ? (differ[0]?.scope ?? '1 project') : `${differ.length} projects`
   return `${who}${what} ›`
+}
+
+/** Who answers a project's row, beside it: `Client A group`, or its own, which a press clears. */
+function answeredAside(setting: Setting, panel: SettingsPanel): string | null {
+  if (!setting.answered || panel.detail !== null || panel.changed || panel.search !== '')
+    return null
+  const { by, from } = setting.answered
+  return from === 'project' ? `${by} · clear` : by.replace(/^the /, '')
+}
+
+/** The same in a sentence, for the row you are on, with how to give its own answer up. */
+function answeredSays({ by, under, from }: NonNullable<Setting['answered']>): string {
+  return from === 'project' ? `From ${by}. r clears it, and ${under} answers.` : `From ${by}.`
 }
 
 /** Where a row found by a search lives: `This machine › Journal`. */

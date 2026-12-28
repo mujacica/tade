@@ -113,25 +113,33 @@ describe('the insets, as the harness answers a stylesheet', () => {
 })
 
 describe('the harness itself', () => {
-  it('ships no browser dependency into this repository', () => {
-    // Playwright's install pulls hundreds of megabytes of browser onto every
-    // contributor's machine and into every CI job, so the harness is optional
-    // **on the machine** and says so when it is absent.
+  it('pins the browser harness packages as web dev dependencies only', () => {
     const root = JSON.parse(
       readFileSync(join(import.meta.dirname, '..', '..', '..', 'package.json'), 'utf8'),
     )
     const mine = JSON.parse(readFileSync(join(import.meta.dirname, '..', 'package.json'), 'utf8'))
+    expect(mine.devDependencies.playwright).toBe(PLAYWRIGHT_AT)
+    expect(mine.devDependencies['axe-core']).toBe(AXE_CORE)
+    for (const name of ['playwright', 'axe-core']) {
+      expect(mine.dependencies[name], name).toBeUndefined()
+      expect(root.dependencies?.[name], name).toBeUndefined()
+      expect(root.devDependencies[name], name).toBeUndefined()
+    }
     const named = Object.keys({
       ...root.dependencies,
       ...root.devDependencies,
       ...mine.dependencies,
       ...mine.devDependencies,
     })
-    for (const not of ['playwright', '@playwright/test', 'axe-core', 'puppeteer'])
-      expect(named, not).not.toContain(not)
+    for (const not of ['@playwright/test', 'puppeteer']) expect(named, not).not.toContain(not)
   })
 
-  it('says how to install what it needs, with the exact versions, in the recipe', () => {
+  it('resolves both harness packages from @tade/web without an override', () => {
+    for (const name of ['playwright', 'axe-core'])
+      expect(() => import.meta.resolve(name), name).not.toThrow()
+  })
+
+  it('says how to install the pinned harness and browser in the recipe', () => {
     const skill = join(import.meta.dirname, '../../../.claude/skills/add-away-surface/SKILL.md')
     expect(readFileSync(skill, 'utf8')).toContain(INSTALL)
   })
@@ -159,13 +167,21 @@ describe('the harness itself', () => {
     // The real script, in its own process, with a browser that cannot be there:
     // the same verdict on a runner with nothing installed and on a laptop with
     // Playwright and three browsers.
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      TADE_BROWSER: '/nowhere/at/all/not-a-browser',
+    }
+    delete env.TADE_PLAYWRIGHT
+    delete env.TADE_AXE
     const answer = await run('node', [join(SCRIPTS, 'browser-desk-door.ts')], {
       timeout: 60_000,
-      env: { ...process.env, TADE_BROWSER: '/nowhere/at/all/not-a-browser' },
+      env,
     }).catch((problem: { code?: number; stdout?: string }) => problem)
     const out = 'stdout' in answer ? (answer.stdout ?? '') : ''
     expect(out).toContain('UNRUN')
     expect(out).not.toContain('PASSED')
+    expect(out).toContain('/nowhere/at/all/not-a-browser')
+    expect(out).toContain('pnpm exec playwright install chromium')
     expect('code' in answer ? answer.code : 0).toBe(2)
   }, 70_000)
 })

@@ -58,6 +58,7 @@ const EXT = import.meta.url.endsWith('.ts') ? '.ts' : '.js'
 const HOST_MODULES: readonly string[] = [
   './agent',
   './calls',
+  './folder-block',
   './host-wire',
   './lane-view',
   '../vendor/pi-claude-code/claude-cli',

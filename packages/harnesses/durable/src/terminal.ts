@@ -11,6 +11,7 @@ import {
   type Screen,
   TICK_MS,
   toggled,
+  waiting,
 } from './draw.ts'
 import { LaneInput } from './input.ts'
 
@@ -55,6 +56,11 @@ export interface Keys {
    * and the words start the next one (`Inbox.now`); idle, it is the same as Enter.
    */
   now(text: string): void
+  /**
+   * ctrl+enter (or ctrl+s) with nothing typed, while words already sent are not read yet: those
+   * are read now, as if they had been sent with ctrl+enter (`Inbox.hurry`).
+   */
+  hurry(): void
   /** Escape with nothing typed: stop the turn. */
   stop(): void
 }
@@ -166,7 +172,8 @@ export class LaneTerminal {
    * The line you type on: pi's editor, with the keys that are the lane's taken first — Escape
    * clears what is typed (what is selected first) and, with the box empty, stops the turn; ctrl+c
    * throws away what was typed, ctrl+e (or ctrl+o) unfolds, ctrl+l prints
-   * everything again. Enter sends; ctrl+enter or ctrl+s sends now (`sendsNow`); ↑ and ↓ walk what
+   * everything again. Enter sends; ctrl+enter or ctrl+s sends now (`sendsNow`), and with the box
+   * empty hurries what was sent and is not read yet (`Keys.hurry`); ↑ and ↓ walk what
    * was said and ctrl+r searches it (`input.ts`); everything else is the editor's.
    */
   listen(keys: Keys, stdin: NodeJS.ReadStream = process.stdin): void {
@@ -203,6 +210,7 @@ export class LaneTerminal {
       } else if (sendsNow(data)) {
         const text = input.take()
         if (text) keys.now(text)
+        else if (waiting(this.screen)) keys.hurry()
       } else if (matchesKey(data, 'ctrl+c')) input.clear()
       // ctrl+e in the window, where ctrl+o is Tade's own; ctrl+o too, where nothing takes it.
       else if (matchesKey(data, 'ctrl+e') || matchesKey(data, 'ctrl+o')) {

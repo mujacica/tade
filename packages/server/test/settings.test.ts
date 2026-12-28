@@ -317,6 +317,7 @@ describe('the desk’s Settings, as every surface groups it', () => {
       'How agents work',
       'Models & money',
       'Reaching you',
+      'Project groups',
       'This machine',
       'Tade itself',
       'Server',
@@ -335,6 +336,8 @@ describe('the desk’s Settings, as every surface groups it', () => {
     const under = (title: string) => server.sections.find((one) => one.title === title)?.paths
     expect(under('Boxes')).toEqual([
       'boxes.allow',
+      'boxes.limits.cpus',
+      'boxes.limits.memory',
       'boxes.previews',
       'boxes.burst.allowed',
       'boxes.burst.month_usd',

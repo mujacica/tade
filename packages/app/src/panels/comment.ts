@@ -27,6 +27,15 @@ export interface Composing {
   to: CommentTo
 }
 
+/**
+ * What Send says on a panel's foot: how many it sends, and that it opens an
+ * agent again where one they go to has stopped (`ableOn`'s `reopen`), so the
+ * press never starts something somebody did not see it would.
+ */
+export function sendSays(drafted: number, reopens = false): string {
+  return reopens ? `Send ${drafted}, reopening` : `Send ${drafted}`
+}
+
 /** Who a comment can go to, and what the box calls each: Tade first, then the agents. */
 export interface CommentChoice {
   to: CommentTo

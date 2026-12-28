@@ -40,7 +40,8 @@ import { xhtmlOf } from './still-xhtml.ts'
 // a comparison of markup can say.
 //
 // **It needs a browser and says `unrun` without one**, like the harness it
-// sits beside (`browser-desk.ts`): Playwright is not in the lockfile, on purpose.
+// sits beside (`browser-desk.ts`). Playwright is a pinned dev dependency of
+// @tade/web; Chromium is installed separately.
 
 export interface StillCheck {
   /** `<device> <path>`. */

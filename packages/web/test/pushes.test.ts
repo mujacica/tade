@@ -67,9 +67,9 @@ describe('the subscriptions, folded out of the lines', () => {
     expect(pushes).toHaveLength(2)
     // A browser that renewed is a later row, and the newer one is the one to
     // keep: the old endpoint stops working the moment it does.
-    expect(pushes.find((one) => one.device === DEVICE)?.endpoint).toBe(
-      'https://fcm.googleapis.com/fcm/send/new',
-    )
+    expect(pushes.find((one) => one.device === DEVICE)).toMatchObject({
+      endpoint: 'https://fcm.googleapis.com/fcm/send/new',
+    })
   })
 
   it('reads a forget as a subscription that is no longer one, with the reason kept', () => {
@@ -156,6 +156,88 @@ describe('the subscriptions, folded out of the lines', () => {
   })
 })
 
+describe('a native app’s device token, beside the subscriptions', () => {
+  const TOKEN = 'ab'.repeat(32)
+  function registered(over: Record<string, unknown> = {}): PushLine {
+    return {
+      kind: 'registered',
+      device: DEVICE,
+      at: new Date(NOW).toISOString(),
+      service: 'apns',
+      token: TOKEN,
+      sandbox: false,
+      ...over,
+    } as PushLine
+  }
+
+  it('reads one row per device, a token replacing a subscription and the other way round', () => {
+    const { pushes } = pushesIn(lines(subscribed(), registered(), subscribed({ device: OTHER })))
+    expect(pushes).toHaveLength(2)
+    expect(pushes.find((one) => one.device === DEVICE)).toMatchObject({
+      service: 'apns',
+      token: TOKEN,
+      sandbox: false,
+      forgotten: null,
+    })
+    const back = pushesIn(lines(registered(), subscribed()))
+    expect(back.pushes[0]?.service).toBe('web')
+  })
+
+  it('keeps each device’s choice of happenings, the later one winning, gone with a forget', () => {
+    const chose = (wants: string[], device = DEVICE) =>
+      ({ kind: 'happenings', device, at: 'x', wants }) as PushLine
+    const read = pushesIn(lines(registered(), chose(['red']), chose(['wants', 'done'])))
+    expect(read.wants).toEqual([{ device: DEVICE, wants: ['wants', 'done'] }])
+    expect(read.skipped).toBe(0)
+    // A device with no row chooses too: the Mac app posts its own and is pushed nothing.
+    expect(pushesIn(lines(chose([], OTHER))).wants).toEqual([{ device: OTHER, wants: [] }])
+    const forgot = pushesIn(
+      lines(registered(), chose(['red']), {
+        kind: 'forgot',
+        device: DEVICE,
+        at: 'x',
+        why: 'signed out',
+      }),
+    )
+    expect(forgot.wants).toEqual([])
+  })
+
+  it('is forgotten by the same line, and refused by `sendable` once its device is gone', () => {
+    const forgot = pushesIn(
+      lines(registered(), {
+        kind: 'forgot',
+        device: DEVICE,
+        at: 'x',
+        why: 'gone at the push service',
+      }),
+    )
+    expect(forgot.pushes[0]?.forgotten).toBe('gone at the push service')
+    const { pushes } = pushesIn(lines(registered()))
+    expect(sendable(pushes, []).orphaned).toEqual([DEVICE])
+    expect(sendable(pushes, [{ id: DEVICE, revoked: null }]).pushes).toHaveLength(1)
+  })
+
+  it('skips a token that is not one, a service it does not know and a field it did not declare', () => {
+    for (const bad of [
+      registered({ token: 'AB'.repeat(32) }),
+      registered({ token: 'ab'.repeat(10) }),
+      registered({ token: `${'ab'.repeat(32)}a` }),
+      registered({ service: 'fcm' }),
+      registered({ sandbox: 'yes' }),
+      registered({ extra: 1 }),
+    ]) {
+      expect(pushesIn(lines(bad)).skipped, JSON.stringify(bad).slice(60)).toBe(1)
+    }
+  })
+
+  it('is written 0600 by the same append', async () => {
+    const at = await home()
+    await appendPush(at, registered())
+    expect((await stat(pushesPath(at))).mode & 0o077).toBe(0)
+    expect((await readPushes(at)).pushes[0]).toMatchObject({ service: 'apns', token: TOKEN })
+  })
+})
+
 describe('the file itself', () => {
   it('is in the home, never in a project', async () => {
     const at = await home()
@@ -186,7 +268,7 @@ describe('the file itself', () => {
   })
 
   it('is no subscriptions at all where there is no file', async () => {
-    expect(await readPushes(await home())).toEqual({ pushes: [], skipped: 0 })
+    expect(await readPushes(await home())).toEqual({ pushes: [], lives: [], wants: [], skipped: 0 })
   })
 
   it('reads back what was written', async () => {

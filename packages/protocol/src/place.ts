@@ -63,6 +63,14 @@ import { MACHINE_LABELS_MOST, MachineLabel } from './machines.ts'
 // so **a share opens one thing, and nothing it reaches carries an agent's
 // power**: no verb, no word to a model, no terminal. A reader's comment goes
 // down the same way and waits in the laptop's Inbox.
+//
+// **Its person hands one to somebody on the server from the laptop too**
+// (`pick` up, answered `people` down), only to a server whose welcome says
+// `picks`: the server's people for that share — everybody using the server
+// but the laptop's own person, and whom it is handed to — or one of them
+// picked, by the very rules a pick on the server's desk is made by, so it
+// shows in their Shared with you the same. Only ever one of that laptop's own
+// shares, as its person: the server reads the person off the device.
 
 /** A revision a verb echoes as `was`: opaque, and only ever compared. */
 const Rev = z.string().min(1).max(64)
@@ -413,11 +421,51 @@ export function fitPlaceView(view: PlaceView, most: number): PlaceView {
  * router would follow (spike C). Each takes the query its route takes, and
  * answers with the JSON its route answers — made there by the same code, so
  * an agent of another machine is drawn by the very view this machine's own
- * is. Only `work` today: an agent's own events (`…/work`), a piece of one long
- * text of one (`…/work/at/N`), and what is found in them (`…/work/find`).
+ * is. An agent's own events (`…/work`), a piece of one long text of one
+ * (`…/work/at/N`), and what is found in them (`…/work/find`); and the
+ * documents agents wrote (`documents.ts`): which there are, `task` naming
+ * one project and the query `from=N` (`documents`), and one's
+ * words a piece at a time, `task` its task and the query `name=…&from=N&file=…`
+ * as `/api/documents/piece` takes it (`document piece`); one task's
+ * newest commits, `task` its task and nothing in the query (`commits`);
+ * one file's diff in a task's work as hunks, `task` its task and the query
+ * `path=…`, with `&was=…` for what a renamed file was called (`hunks`); and
+ * the few settings a device draws, `task` `here` and nothing in the query
+ * (`settings`, `settings.ts`).
  */
-export const READS = ['work', 'work text', 'work find'] as const
+export const READS = [
+  'work',
+  'work text',
+  'work find',
+  'documents',
+  'document piece',
+  'commits',
+  'hunks',
+  'settings',
+] as const
 export type ReadName = (typeof READS)[number]
+
+/** The reads of the documents agents wrote, which a welcome's `documents` says a server answers of its own. */
+export const DOCUMENT_READS: readonly ReadName[] = ['documents', 'document piece']
+
+/**
+ * One task's newest commits (`commits.ts`), `task` its task and an empty
+ * query: what a welcome's `commits` says a server answers of its own.
+ */
+export const COMMIT_READS: readonly ReadName[] = ['commits']
+
+/**
+ * One file's diff as hunks (`hunks.ts`), `task` its task and the query
+ * `path=…[&was=…]`: what a welcome's `hunks` says a server answers of its own.
+ */
+export const HUNK_READS: readonly ReadName[] = ['hunks']
+
+/**
+ * The few settings a device draws (`settings.ts`), each with the `was` its `set`
+ * takes, `task` `here` and an empty query: what a welcome's `settings` says a
+ * server answers of its own.
+ */
+export const SETTINGS_READS: readonly ReadName[] = ['settings']
 
 /** The most of a read's query: a route's, which is short. */
 export const READ_QUERY_MOST = 600
@@ -538,6 +586,44 @@ export const SHARE_REFUSED = ['no_such', 'locked', 'slow_down', 'malformed'] as 
  */
 export const SHARE_BY_LINK = 'link'
 
+/** The most people one `people` frame names: the rest are counted (`PlacePeople.more`). */
+export const PLACE_PEOPLE_MOST = 100
+
+/** How long a place waits on its server's people: a look, so never long. */
+export const PICK_MS = 15_000
+
+/** A person on the server, as it names one. */
+const PersonId = z.string().regex(/^u_[a-z0-9]{1,32}$/)
+
+// A name is one line on a screen: no control character at all.
+// biome-ignore lint/suspicious/noControlCharactersInRegex: they are what is refused.
+const ONE_LINE = /^[^\0-\x1f\x7f]+$/
+const PersonName = z.string().min(1).max(SHARE_NAME_MOST).regex(ONE_LINE)
+
+/**
+ * What a place asks of its server about one of its own shares (`pick`): who it
+ * is handed to and who it may be (`to` null), or that person picked for it —
+ * exactly as its owner's pick on the server's desk, by the server's own rules.
+ */
+export const PickAsk = z.strictObject({ share: ShareId, to: PersonId.nullable() })
+export type PickAsk = z.infer<typeof PickAsk>
+
+/**
+ * The server's people, as a place's `pick` is answered (`people`): everybody
+ * using the server but the place's own person, by id and name, the first
+ * `PLACE_PEOPLE_MOST` and how many more; whom that share is handed to now and
+ * until when; and what a pick came to, in the server's words.
+ */
+export const PlacePeople = z.strictObject({
+  people: z.array(z.strictObject({ id: PersonId, name: PersonName })).max(PLACE_PEOPLE_MOST),
+  more: z.int().nonnegative(),
+  given: z
+    .array(z.strictObject({ to: PersonId, name: PersonName, until: When }))
+    .max(PLACE_PEOPLE_MOST),
+  said: z.string().min(1).max(300).nullable(),
+})
+export type PlacePeople = z.infer<typeof PlacePeople>
+
 /** What a local Tade says to its server unasked, while it is linked as a place. */
 export interface PlaceUplink {
   report(report: PlaceReport): void
@@ -547,6 +633,12 @@ export interface PlaceUplink {
    * read of one down. Sent again on every link, and whenever one moves.
    */
   shares?(shares: readonly PlaceShare[]): void
+  /**
+   * The server's people for one of its own shares, or one of them picked for
+   * it (`pick`, answered `people`): present only where the server's welcome
+   * says `picks`. Rejects with the server's words, or past `ms`.
+   */
+  picks?(ask: PickAsk, ms?: number): Promise<PlacePeople>
   /**
    * Whether the server's welcome says `tells`: it relays words down and reads
    * what an agent waits on in a report. Where not, a report goes without it

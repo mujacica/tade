@@ -223,6 +223,32 @@ describe('documents and proposals', () => {
     expect(waitingCounts(theirs)).toEqual({ total: 1, unseen: 1 })
   })
 
+  it('makes a gate’s red verdict and the stop it holds its task at one item, with the gate’s options', () => {
+    const verdict = event('question_asked', 'shop/plans', {
+      id: 'done-gate:r1',
+      question: 'shop/plans: the done-gate found 1 not done',
+      options: ['Send it back to the agent', 'Overrule it', 'Leave it'],
+      to: 'person',
+      by: 'tade',
+      about: 'blocked:shop/plans',
+    })
+    const held = task({
+      task: 'shop/plans',
+      mark: 'needs-you',
+      reason: 'done-gate red · 1 not done',
+    })
+    const items = fold([verdict], [held])
+    expect(items).toHaveLength(1)
+    expect(items[0]).toMatchObject({
+      key: 'blocked:shop/plans',
+      task: 'shop/plans',
+      owner: 'person',
+      says: 'shop/plans: the done-gate found 1 not done',
+      options: ['Send it back to the agent', 'Overrule it', 'Leave it'],
+      asked: 'done-gate:r1',
+    })
+  })
+
   it('makes a document and the question about it one item, however its `about` names it', () => {
     const path = '/h/.tade/projects/unsampled/documents/cheaper/options.md'
     const ready = event(
@@ -752,6 +778,87 @@ describe('handed to Tade', () => {
       4,
     )
     expect(fold([hand(2), later], [], SOON)[0]).toMatchObject({ owner: 'person', back: false })
+  })
+})
+
+describe('a gate’s red, answered or handed over', () => {
+  // The 26 Dec day: a done-gate red holds the task at `blocked:`, its question
+  // joins that stop, and the person answers it and hands it over — and then the
+  // tool that should settle it fails.
+  const held = 'shop/plans'
+  const stop = task({ task: held, mark: 'needs-you', reason: 'done-gate red', since: T0 })
+  const asks = event(
+    'question_asked',
+    held,
+    {
+      id: 'done-gate:r1',
+      question: 'the done-gate found 1 looks wrong',
+      options: ['Send it back to the agent', 'Overrule it', 'Leave it'],
+      about: `blocked:${held}`,
+      to: 'person',
+      by: 'tade',
+    },
+    1,
+  )
+  const answered = event(
+    'question_answered',
+    held,
+    { id: 'done-gate:r1', answer: 'Send it back to the agent', picked: 0, by: 'you' },
+    3,
+  )
+  const handed = event('inbox_handed', null, { keys: [`blocked:${held}`], said: 'send it back' }, 2)
+  const back = event('inbox_back', null, { keys: [`blocked:${held}`], why: 'turn ended' }, 4)
+  const gatedFold = (events: readonly TadeEvent[], now = NOW, gated = new Set([held])) =>
+    waitingItems({
+      tasks: [stop],
+      asked: askedIn(events),
+      handed: inboxHandedIn(events),
+      seen: inboxSeenIn(events),
+      gated,
+      now,
+    })
+
+  it('is Tade’s once the person answers it, and never back with them unsettled', () => {
+    const [item] = gatedFold([asks, answered])
+    expect(item).toMatchObject({ owner: 'orchestrator', group: 'tade', back: false })
+    expect(waitingCounts(gatedFold([asks, answered])).total).toBe(0)
+  })
+
+  it('stays with Tade when handed over, whatever its turn left and however long it takes', () => {
+    const late = T0 + 2 * MINUTE + HANDED_MOST_MS + 10 * MINUTE
+    for (const events of [
+      [asks, handed, back],
+      [asks, handed, back, answered],
+    ]) {
+      for (const now of [NOW, late]) {
+        expect(gatedFold(events, now)[0]).toMatchObject({ owner: 'orchestrator', back: false })
+      }
+    }
+  })
+
+  it('is the person’s again only once the gate stops holding and asks again', () => {
+    // Settled: the gate holds nothing, and its stop is gone from the tasks.
+    expect(
+      waitingItems({ tasks: [], asked: askedIn([asks, answered]), gated: new Set(), now: NOW }),
+    ).toEqual([])
+    // Red again on a later look: a new question, the person's to answer.
+    const again = event(
+      'question_asked',
+      held,
+      { ...asks.detail, id: 'done-gate:r2', question: 'the done-gate found 1 not done' },
+      10,
+    )
+    expect(gatedFold([asks, answered, again])[0]).toMatchObject({
+      owner: 'person',
+      asked: 'done-gate:r2',
+    })
+  })
+
+  it('still comes back unsettled on a task no gate holds', () => {
+    expect(gatedFold([asks, handed, back], NOW, new Set())[0]).toMatchObject({
+      owner: 'person',
+      back: true,
+    })
   })
 })
 

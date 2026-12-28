@@ -46,6 +46,9 @@ export interface Cut {
  * the check.
  */
 export const CUT_ALLOWED: readonly Cut[] = [
+  // What a skill does, in the list a slash opens over a box: one line each, asked
+  // for on 2026-12-28. The row the arrows are on, and one that is off, wrap whole.
+  { selector: '.trigger-about', how: 'ellipsis', mark: null },
   // A call's line of over 240 characters while its row is closed, with `more`
   // beside it; opening the row opens the line whole (`foldIn`, conversation.js).
   { selector: '.ui-call-words.is-folded', how: 'clamp', mark: '.ui-call-more' },
@@ -97,6 +100,10 @@ export const CUT_ALLOWED: readonly Cut[] = [
   { selector: '.agent-bar.is-compact .mh h2', how: 'ellipsis', mark: null },
   // An agent's name on its one line over the work: the same title, shortened first.
   { selector: '.wtop .mh h2', how: 'ellipsis', mark: null },
+  // The same name on the line over the work of a low screen (`is-line`), which
+  // drew it a letter a line where the press beside it was wide (26 Dec): it opens
+  // what is known of the agent, under its whole name.
+  { selector: '.is-line .about-name h2', how: 'ellipsis', mark: null },
 ]
 
 /** What `CUT` found: each element drawn cut, each rule asking to, and the folds with their mark. */
@@ -157,16 +164,16 @@ export const MANUAL: readonly string[] = [
 /**
  * The two versions the harness's verdicts were written against, exactly.
  *
- * **Neither is in the lockfile, on purpose** (`browser.test.ts` holds that), so
- * without a pin the machine's install decides the verdict: axe-core 4.14.0 made
- * `label-content-name-mismatch` serious, and the same page went from passing to
- * 93 failures with nobody changing a line of it. axe-core is the one that is
- * refused when it differs, because its rules *are* the verdict; Playwright only
- * drives the browser, so it is named for the install line and not checked.
+ * Both are pinned dev dependencies of @tade/web, held to these constants by
+ * `browser.test.ts`, so the machine's install cannot decide the verdict:
+ * axe-core 4.14.0 made `label-content-name-mismatch` serious, and the same page
+ * went from passing to 93 failures with nobody changing a line of it. axe-core
+ * is refused when it differs, because its rules *are* the verdict; Playwright
+ * only drives the browser, so its version is pinned but not checked.
  */
-export const AXE_CORE = '4.14.0'
+export const AXE_CORE = '4.14.1'
 export const PLAYWRIGHT_AT = '1.64.1'
-export const INSTALL = `pnpm add -D -w playwright@${PLAYWRIGHT_AT} axe-core@${AXE_CORE} && pnpm exec playwright install chromium`
+export const INSTALL = 'pnpm install && pnpm exec playwright install chromium'
 
 /** Why the harness will not run under the axe-core this machine has, or null when it will. */
 export function axeRefused(installed: string): string | null {

@@ -93,6 +93,7 @@ export interface Offered {
 export function resolveSaid(
   said: string,
   offered: readonly Offered[],
+  runs: Runs = NO_RUNS,
 ): { ok: true; provider: string; id: string } | { ok: false; reason: string } {
   const words = said.trim()
   const family = words.startsWith('family/') ? words.slice('family/'.length) : words
@@ -114,12 +115,21 @@ export function resolveSaid(
     const among = SUBSCRIPTIONS.has(ref.provider)
       ? offered.filter((one) => SUBSCRIPTIONS.has(one.provider))
       : offered
-    const named = byWords(ref.modelId, ref.modelId, among)
+    const named = byWords(ref.modelId, ref.modelId, among, runs)
     if (named.ok) return named
     return { ok: false, reason: `the durable harness has no ${words} signed in here` }
   }
-  return byWords(said, words, offered)
+  return byWords(said, words, offered, runs)
 }
+
+/**
+ * What a sign-in says it can run, as `provider/id`, for the providers that said: Claude Code's
+ * own model list (its discovery, or its fallback list before one), never pi-ai's catalog, which
+ * names models before a plan can use them. On 26 December `opus` became `claude-opus-5-6`, the
+ * newest in the catalog, and the server's orchestrator answered Slack `no_model` with it.
+ */
+export type Runs = ReadonlySet<string>
+const NO_RUNS: Runs = new Set()
 
 /**
  * Claude Code's own aliases, each the newest model of its line (`opus` is Opus 5.5 today): a
@@ -127,10 +137,18 @@ export function resolveSaid(
  */
 const CLAUDE_ALIASES: ReadonlySet<string> = new Set(['opus', 'sonnet', 'haiku'])
 
-/** The newest of the models a Claude alias names — `claude-opus-5-5` over `claude-opus-5` — or null. */
-function newestOf(alias: string, among: readonly Offered[]): Offered | null {
+/**
+ * The newest of the models a Claude alias names — `claude-opus-5-5` over `claude-opus-5` — that
+ * its sign-in can run, or null. A provider whose sign-in said what it runs (`runs`) is held to
+ * that; one that said nothing is taken at its catalog's word.
+ */
+function newestOf(alias: string, among: readonly Offered[], runs: Runs = NO_RUNS): Offered | null {
   const line = new RegExp(`^claude-${alias}-(\\d+(?:-\\d+)?)$`)
-  const versioned = among.flatMap((one) => {
+  const said = new Set([...runs].map((one) => one.slice(0, one.indexOf('/'))))
+  const runnable = among.filter(
+    (one) => !said.has(one.provider) || runs.has(`${one.provider}/${one.id}`),
+  )
+  const versioned = runnable.flatMap((one) => {
     const version = line.exec(one.id)?.[1]
     return version ? [{ one, version: version.split('-').map(Number) }] : []
   })
@@ -150,6 +168,7 @@ function byWords(
   said: string,
   words: string,
   offered: readonly Offered[],
+  runs: Runs = NO_RUNS,
 ): { ok: true; provider: string; id: string } | { ok: false; reason: string } {
   const squash = (text: string) => text.toLowerCase().replace(/[^a-z0-9]/g, '')
   const wanted = squash(words)
@@ -164,7 +183,7 @@ function byWords(
   const pick =
     among.find((one) => squash(one.id) === wanted) ??
     (among.length === 1 ? among[0] : null) ??
-    (CLAUDE_ALIASES.has(alias) ? newestOf(alias, among) : null)
+    (CLAUDE_ALIASES.has(alias) ? newestOf(alias, among, runs) : null)
   if (pick) return { ok: true, provider: pick.provider, id: pick.id }
   if (among.length > 1) {
     return {

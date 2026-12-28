@@ -7,6 +7,7 @@ import {
   CUT_ALLOWED,
   cutFound,
   type Finding,
+  INSTALL,
   insetsAsVars,
   said,
 } from '../test/browser-plan.ts'
@@ -18,7 +19,6 @@ import { AXE, CUT, DUO_SHAPE } from './browser-snippets.ts'
 // bands, and what is measured of a page at each.
 
 export const SCRATCH = fileURLToPath(new URL('../../../node_modules/.cache/', import.meta.url))
-const PLAYWRIGHT = process.env.TADE_PLAYWRIGHT ?? 'playwright'
 export const shots = (() => {
   const at = process.argv.indexOf('--shots')
   return at === -1 ? null : (process.argv[at + 1] ?? null)
@@ -62,7 +62,15 @@ export interface Page {
     }) => void,
   ): void
   keyboard: { press(key: string): Promise<void>; type(text: string): Promise<void> }
-  mouse: { move(x: number, y: number): Promise<void>; wheel(x: number, y: number): Promise<void> }
+  mouse: {
+    move(x: number, y: number, opts?: object): Promise<void>
+    down(): Promise<void>
+    up(): Promise<void>
+    wheel(x: number, y: number): Promise<void>
+    click(x: number, y: number): Promise<void>
+  }
+  touchscreen: { tap(x: number, y: number): Promise<void> }
+  setViewportSize(size: { width: number; height: number }): Promise<void>
   setInputFiles(selector: string, files: object[]): Promise<void>
   url(): string
   goBack(): Promise<unknown>
@@ -93,7 +101,9 @@ export interface Engine {
 /** A browser, or null with the reason written down where there is none here. */
 export async function engine(args: readonly string[] = []): Promise<Engine | null> {
   try {
-    const loaded = (await import(PLAYWRIGHT)) as {
+    const loaded = (await import(
+      process.env.TADE_PLAYWRIGHT ?? import.meta.resolve('playwright')
+    )) as {
       chromium: { launch(opts: object): Promise<Engine> }
     }
     const path = process.env.TADE_BROWSER
@@ -105,7 +115,8 @@ export async function engine(args: readonly string[] = []): Promise<Engine | nul
       ...(path === undefined ? {} : { executablePath: path }),
     })
   } catch (problem) {
-    findings.push({ check: 'desk', where: '—', verdict: 'unrun', said: said(problem) })
+    const why = `${said(problem)}\nFrom packages/web, run: ${INSTALL}`
+    findings.push({ check: 'desk', where: '—', verdict: 'unrun', said: why })
     return null
   }
 }
@@ -181,9 +192,9 @@ export async function uncut(page: Page, where: string): Promise<void> {
 }
 
 /**
- * `axe-core`'s own source, to run inside the page, or why there is none. It is
- * not in this repository's lockfile, as Playwright is not: `TADE_AXE` is where
- * it is, or it is found beside Playwright's own install line (`INSTALL`).
+ * `axe-core`'s own source, to run inside the page, or why there is none. It
+ * resolves from @tade/web's pinned dev dependencies; `TADE_AXE` overrides that
+ * resolution, and any other version is refused with the install line (`INSTALL`).
  */
 const axe = (async (): Promise<{ source: string } | { why: string }> => {
   const own = process.env.TADE_AXE
@@ -339,7 +350,13 @@ const KEPT = (insets: { top: number; right: number; left: number }) => `(() => {
 const OWN = 28
 
 /** The page's shape at one size: what runs off, what is too small to press. */
-export async function measured(page: Page, size: Size, where: string): Promise<void> {
+export async function measured(
+  page: Page,
+  size: Size,
+  where: string,
+  /** Less than `ROOM`, for what is open for a moment over the conversation. */
+  room = ROOM,
+): Promise<void> {
   const [top, right, bottom, left] = size.insets
   const shape = (await page.evaluate(DUO_SHAPE({ top, right, bottom, left }, null))) as {
     sideways: number
@@ -360,7 +377,7 @@ export async function measured(page: Page, size: Size, where: string): Promise<v
     note('edges', where, apart <= EDGES_APART, at)
   }
   for (const high of dialog ? [] : ((await page.evaluate(ROOMS)) as number[]))
-    note('room', where, high >= ROOM, `${high}px of the conversation is in view`)
+    note('room', where, high >= room, `${high}px of the conversation is in view`)
   const kept = (await page.evaluate(KEPT({ top, right, left }))) as {
     side: string
     kept: number

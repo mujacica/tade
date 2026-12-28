@@ -1,6 +1,7 @@
 import {
   ACTING_IS_NOT_YOU,
   ACTING_IS_NOT_YOU_SHORT,
+  APNS_KEY_IS_THE_TEAMS,
   AWAY_IS_WHILE_OPEN,
   alwaysOpenHere,
   DEVICES_SEEN_BY_AGENTS,
@@ -27,6 +28,8 @@ import {
   PUSH_SAYS_NOTHING,
   PUSH_SAYS_NOTHING_SHORT,
   passkeyHoursOf,
+  THIS_MAC_IS_LOOPBACK,
+  THIS_MAC_IS_LOOPBACK_SHORT,
   UNSENT_IS_KEPT,
 } from './away.ts'
 import type { Config } from './config.ts'
@@ -37,7 +40,7 @@ import type { SettingGroup } from './settings.ts'
 /** The heading the capability rows are drawn under: what a paired device may do. */
 export const DEVICE_MAY = 'A paired device may'
 
-// The away view's fifteen controls, as a person changes them.
+// The away view's sixteen controls, as a person changes them.
 //
 // Its own half of `settingsOf`, split off for the reason the projects half
 // was: that file reached the size a file is allowed to be. It is a seam rather
@@ -54,7 +57,8 @@ export const DEVICE_MAY = 'A paired device may'
 // the whole of it, every domain sentence included, because it is still what
 // search, `tade config` and `tade_settings` read.
 //
-// **All fifteen are `live: true`.** `enabled` brings the listener up or
+// **All sixteen are `live: true`.** `this_mac` too: it brings up the loopback
+// listener alone, or closes it, as `enabled` does. `enabled` brings the listener up or
 // closes it at once (`Away.follow`). The ones the listener is built from — who
 // can reach it, the port, the names, the passkey's hours, every capability — waited
 // for a restart, because the route table and the epoch a connected phone holds
@@ -116,6 +120,21 @@ export function awayGroup(config: Config, keptBy: string | null = null): Setting
         // `true` both ways (`Away.follow`): off to on has no listener to tear
         // down, and on to off is the direction owed at once.
         live: true,
+      },
+      {
+        path: 'surfaces.web.this_mac',
+        // Beside `enabled` because it is the one other thing that brings a
+        // listener up, and a second row rather than a third value of it: the
+        // Mac app on the Mac you sit at must never be what serves Away to the
+        // wifi. Approving its code in this window turns it on.
+        title: 'Mac app on this Mac',
+        means: `on: the loopback listener alone, even with the away view off, so Tade’s Mac app on this machine can pair and stay paired; approving its code in this window turns this on. ${THIS_MAC_IS_LOOPBACK}; off: nothing listens for it unless the away view is on`,
+        short: THIS_MAC_IS_LOOPBACK_SHORT,
+        value: String(web.this_mac),
+        fallback: 'false',
+        type: { kind: 'flag' },
+        live: true,
+        keywords: ['mac', 'macos', 'desktop', 'app', 'menu bar', 'notification', 'loopback'],
       },
       {
         path: 'surfaces.web.bind',
@@ -226,6 +245,53 @@ export function awayGroup(config: Config, keptBy: string | null = null): Setting
         type: { kind: 'text', placeholder: 'generated — clear this to mint a new one' },
         live: true,
         keywords: ['vapid', 'key', 'secret', 'sign', 'signing', 'revoke', 'rotate'],
+      },
+      {
+        path: 'surfaces.web.apns_key',
+        // The developer team's `.p8`, shown as itself like every key Tade
+        // keeps, and pasted rather than generated: it belongs to whoever signs
+        // the app. `$TADE_APNS_KEY` wins over it (`findSecret`).
+        title: 'APNs signing key',
+        short: `${SEEN_BY_AGENTS}; the app team’s .p8, or $TADE_APNS_KEY`,
+        means: `${APNS_KEY_IS_THE_TEAMS} ${KEYS_AND_AGENTS}`,
+        value: web.apns_key,
+        fallback: 'not set — nothing is sent to the app',
+        type: { kind: 'text', placeholder: 'paste the .p8 — or export TADE_APNS_KEY' },
+        live: true,
+        keywords: ['apns', 'apple', 'ios', 'iphone', 'ipad', 'p8', 'native', 'app', 'key'],
+      },
+      {
+        path: 'surfaces.web.apns_key_id',
+        title: 'APNs key id',
+        short: 'the .p8’s ten-character key id',
+        means: `the ten-character id Apple shows beside the .p8. ${APNS_KEY_IS_THE_TEAMS}`,
+        value: web.apns_key_id,
+        fallback: 'not set',
+        type: { kind: 'text', placeholder: 'ABCDE12345' },
+        live: true,
+        keywords: ['apns', 'apple', 'kid', 'key id', 'ios'],
+      },
+      {
+        path: 'surfaces.web.apns_team_id',
+        title: 'APNs team id',
+        short: 'the developer team’s ten-character id',
+        means: `the developer team’s ten-character id. ${APNS_KEY_IS_THE_TEAMS}`,
+        value: web.apns_team_id,
+        fallback: 'not set',
+        type: { kind: 'text', placeholder: 'ABCDE12345' },
+        live: true,
+        keywords: ['apns', 'apple', 'team', 'developer', 'ios'],
+      },
+      {
+        path: 'surfaces.web.apns_topic',
+        title: 'APNs app bundle id',
+        short: 'the native app’s bundle id, which every notification names',
+        means: `the native app’s bundle id, which every notification names as its topic. ${APNS_KEY_IS_THE_TEAMS}`,
+        value: web.apns_topic,
+        fallback: 'not set',
+        type: { kind: 'text', placeholder: 'sh.tade.mobile' },
+        live: true,
+        keywords: ['apns', 'apple', 'bundle', 'topic', 'ios'],
       },
       {
         path: 'surfaces.web.acting',

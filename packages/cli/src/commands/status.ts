@@ -6,6 +6,9 @@ import {
   defaultConfigPath,
   type Finished,
   finishedFrom,
+  GATE_READS,
+  gatesFrom,
+  heldFinished,
   loadConfig,
   TURN_READS,
   tadeHome,
@@ -13,6 +16,7 @@ import {
   WAIT_READS,
   type Workspace,
   waitingFrom,
+  withGates,
 } from '@tade/core'
 import { collectStatus, serverHomeSays } from '@tade/status'
 import { readJournal } from '@tade/workbench/events'
@@ -56,7 +60,13 @@ export function registerStatus(program: Command, io: Io, setExit: (code: number)
       // reads `working` here while it is drawn done there.
       // And what each agent said it waits for (`tade_wait`), which wakes it.
       const types = [
-        ...new Set([...TURN_READS, ...BACKGROUND_READS, ...WAIT_READS, 'task_done' as const]),
+        ...new Set([
+          ...TURN_READS,
+          ...BACKGROUND_READS,
+          ...WAIT_READS,
+          ...GATE_READS,
+          'task_done' as const,
+        ]),
       ]
       const journal = await readJournal(tadeHome(), { types })
       const liveness = await laneLivenessFromFile(
@@ -76,9 +86,14 @@ export function registerStatus(program: Command, io: Io, setExit: (code: number)
         ports: true,
         liveness,
       })
-      const finished = finishedFrom(journal)
-      if (opts.json) io.out(JSON.stringify(withFinished(ws, finished), null, 2))
-      else for (const line of formatStatus(ws, finished)) io.out(line)
+      // What a gate holds is not finished, and reads as being checked or waiting
+      // on its verdict. Read without knowing which projects are gated: a look
+      // begun or a verdict written says so on its own.
+      const gates = gatesFrom(journal)
+      const finished = heldFinished(finishedFrom(journal), gates, Date.now())
+      const seen = withGates(ws, gates, Date.now())
+      if (opts.json) io.out(JSON.stringify(withFinished(seen, finished), null, 2))
+      else for (const line of formatStatus(seen, finished)) io.out(line)
     })
 }
 

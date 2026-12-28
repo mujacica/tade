@@ -36,6 +36,7 @@ export const NODE_VERBS = [
   'boxes',
   'decide',
   'steer',
+  'hurry',
   'answer',
   'sign-in',
   'sign-in-code',
@@ -110,6 +111,15 @@ const Tunnel = z
   )
 
 /**
+ * The branch a box works on and may push: `tade/<name>`, or a plain name where
+ * nothing in the repository may say Tade made it. Never the branch everybody's
+ * work lands on, whatever a server sends.
+ */
+const BoxBranch = z
+  .string()
+  .regex(/^(?!(?:main|master|trunk|head)$)(?:tade\/)?[a-z0-9][a-z0-9._-]{0,99}$/)
+
+/**
  * A task's repository, checked out by the node on its branch, outside the box, into a
  * folder of the box's own that it sees at the same path (`@tade/node`'s `checkout.ts`).
  */
@@ -121,7 +131,7 @@ export const BoxRepo = z.strictObject({
     .max(4_096)
     .regex(/^(\/|https:\/\/)/),
   /** The branch it works on: the task's own, made at `base` where the repository has none. */
-  branch: z.string().regex(/^tade\/[a-z0-9][a-z0-9._-]{0,99}$/),
+  branch: BoxBranch,
   /** The commit the task's work stands on, where its branch is made. */
   base: z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/),
   /**
@@ -339,6 +349,11 @@ export const BoxExtras = z.strictObject({
    * that is where a key would be, and no key is ever in a box.
    */
   mcp: z.array(z.string().max(100_000)).max(20).optional(),
+  /**
+   * `WorkerExtras.plain`. Sent only when true, so any other launch still reaches
+   * an older node, which refuses this one rather than naming Tade in silence.
+   */
+  plain: z.literal(true).optional(),
   /**
    * Skills and extensions too big to ride in a launch, put on the node first
    * by their hash (`carry`): each a `Carried` written as JSON, which the node
@@ -701,7 +716,7 @@ export type Limits = z.infer<typeof Limits>
  */
 export const Bundle = z.strictObject({
   box: BoxId,
-  branch: z.string().regex(/^tade\/[a-z0-9][a-z0-9._-]{0,99}$/),
+  branch: BoxBranch,
   have: z.array(z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/)).max(200),
   offset: z.int().min(0),
 })
@@ -775,6 +790,7 @@ export const NODE_BODIES = {
   boxes: Boxes,
   decide: Decide,
   steer: Steer,
+  hurry: z.strictObject({ lane: LaneName }),
   answer: AnswerInLane,
   'sign-in': SignIn,
   'sign-in-code': SignInCode,
@@ -820,6 +836,7 @@ export const NODE_ANSWERS = {
   boxes: z.strictObject({ boxes: z.array(BoxHeld) }),
   decide: z.strictObject({ lane: LaneName, request: z.string() }),
   steer: z.strictObject({ lane: LaneName }),
+  hurry: z.strictObject({ lane: LaneName }),
   answer: z.strictObject({ lane: LaneName }),
   'sign-in': z.strictObject({
     id: BoxId,

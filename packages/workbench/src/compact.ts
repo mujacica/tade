@@ -14,9 +14,11 @@ import { JOURNAL_OVER_SAID } from '@tade/core/standing'
 import { Cursors } from '@tade/core/watch-looks'
 import type { IndexedRow } from './event-index.ts'
 
-// Compacting the journal: dropping the lines that were only ever a sample of
-// something still sitting where it was, and keeping every line that is the
-// only record there is of itself.
+// Compacting the journal: dropping the lines that were only samples, and
+// keeping every line that is the only record there is of itself. Lane bytes
+// stay in scrollback; panel opens are trace samples, and `tade usage` says
+// when their remaining counts are lower bounds rather than pretending the
+// dropped opens never happened.
 //
 // Why this and not a roll. Rolling bounds the file and not the fold, and every
 // statistic here is a fold over all of history — `spendFrom`, `runtimeFrom`,
@@ -25,11 +27,11 @@ import type { IndexedRow } from './event-index.ts'
 // smaller on the day it happens, which is the one failure this codebase names
 // as worse than no statistic at all; or readers that do, and the fold is
 // exactly as long as it was, the roll having bought a second file to forget.
-// Dropping the samples buys the same smaller file with neither cost, and
-// leaves one replayable sequence behind rather than a sequence split across
+// Dropping the samples buys a smaller file, and leaves one replayable
+// sequence behind rather than a sequence split across
 // files that `seq`, `scanTail` and the index rebuild would all have to learn.
 //
-// What this does not bound is the part nobody may delete. After the samples
+// What this ordinary pass does not bound is the part nobody may delete. After the samples
 // are gone the journal is commits, checks, turns, what they cost and what you
 // said, and it grows with the work — about a megabyte a day on the machine
 // this was measured on. That is said out loud when the file is still over its
@@ -69,8 +71,12 @@ export interface Compaction {
    * read through, which a compaction that declined may not have done.
    */
   read: number
-  /** Lines dropped: the oldest sampled byte counts, and nothing else. */
+  /** Journal lines dropped: old samples, and reply pointers compacted with their file. */
   dropped: number
+  /** Reply words dropped beside those pointers, when the laptop's copy was compacted. */
+  laptopReplies?: number
+  /** A sidecar the journal was compacted without, said rather than left silent. */
+  warning?: string
   /**
    * Watch looks written again with `sinceSame` in place of a cursor that had
    * not moved (`Cursors`), as they now are: what the index writes again.
@@ -617,7 +623,7 @@ async function rewrite(
  * everywhere else that reads this file: a torn write after a crash is
  * something to step over, never a reason to throw somebody's journal away.
  */
-function parsed(line: string): TadeEvent | null {
+export function parsed(line: string): TadeEvent | null {
   try {
     return JSON.parse(line) as TadeEvent
   } catch {
@@ -626,7 +632,7 @@ function parsed(line: string): TadeEvent | null {
 }
 
 /** Every non-blank line of the file, as it was written. */
-async function* lines(path: string): AsyncGenerator<string> {
+export async function* lines(path: string): AsyncGenerator<string> {
   const stream = createReadStream(path, { encoding: 'utf8' })
   try {
     for await (const line of createInterface({ input: stream, crlfDelay: Infinity })) {
@@ -642,7 +648,7 @@ export interface JournalWeight {
   path: string
   bytes: number
   lines: number
-  /** Lines that were only ever a sample of bytes still in a lane's scrollback. */
+  /** Lines that were samples: lane byte counts and trace panel opens. */
   sampled: number
   sampledBytes: number
   /**

@@ -60,6 +60,11 @@ export type StartRepo =
 export interface StartDecision {
   /** Why it does not start, in words; null where it does. */
   refused: string | null
+  /**
+   * The sign-in that would answer the refusal, where one would (`link-providers.ts`): a member
+   * with no GitHub account linked is asked to connect one, and the task waits on it.
+   */
+  needs?: 'github'
   /** The journal line saying so, on a team's server; null where nothing was asked worth writing. */
   line: EventInput | null
 }
@@ -99,8 +104,12 @@ export async function decideStart(ask: StartAsk): Promise<StartDecision> {
   }
   const logins = githubLogins(ask.people, ask.user)
   if (logins.length === 0) {
-    const why = `${ask.user} has no GitHub account linked, so whether they may write to ${repo.name} cannot be asked: link one on the desk (You › Accounts)`
-    return { refused: why, line: line({ asked: 'write', repo: repo.name }, why) }
+    const why = `${ask.user} has no GitHub account linked, so whether they may write to ${repo.name} cannot be asked: connect one (the Connect GitHub button, or You › Accounts on the desk)`
+    return {
+      refused: why,
+      needs: 'github',
+      line: line({ asked: 'write', repo: repo.name, needs: 'github' }, why),
+    }
   }
   const said: string[] = []
   for (const login of logins) {

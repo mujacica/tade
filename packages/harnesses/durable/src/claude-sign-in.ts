@@ -2,11 +2,12 @@ import { existsSync } from 'node:fs'
 import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { runProgram } from '@tade/core'
+import { folderMissing, realFolder, runProgram, type SignedInAs } from '@tade/core'
 import {
   type AccountStatus,
   type HarnessAccount,
   type HarnessProbe,
+  identityOf,
   type SignIn,
   type SignInHere,
   signInHere,
@@ -148,7 +149,7 @@ export class ClaudeSignIn {
   }
 
   /** Who it is signed in as, as `claude auth status` says: it reads, and asks nothing of anybody. */
-  async status(): Promise<AccountStatus> {
+  async status(): Promise<AccountStatus & { answered?: true }> {
     const none = { signedIn: false, who: null, plan: null, method: null }
     if (this.account?.kind === 'api-key') {
       return {
@@ -158,6 +159,9 @@ export class ClaudeSignIn {
         problem: this.account.key ? null : 'this account has no API key yet',
       }
     }
+    // Asked of a folder that is not there, Claude Code makes it: not asked.
+    const missing = this.missing()
+    if (missing) return { ...none, problem: missing }
     // Signed out, it says so and exits 1: the answer is on standard output either way.
     const ran = await runProgram(this.bin, ['auth', 'status', '--json'], {
       timeoutMs: 10_000,
@@ -170,11 +174,16 @@ export class ClaudeSignIn {
       const text = (key: string) => (typeof said[key] === 'string' ? (said[key] as string) : null)
       const signedIn = said.loggedIn === true
       return {
+        answered: true as const,
         signedIn,
         who: text('email') ?? text('orgName'),
         plan: text('subscriptionType'),
         method: text('authMethod'),
-        problem: signedIn ? null : 'not signed in yet',
+        problem: signedIn
+          ? null
+          : this.account?.theirs
+            ? `not signed in yet: \`tade accounts sign-in ${this.account.name}\``
+            : 'not signed in yet',
         until: signedIn ? await this.signedInUntil() : null,
       }
     } catch (err) {
@@ -203,7 +212,15 @@ export class ClaudeSignIn {
     }
   }
 
+  /** Why the person's own folder cannot be asked anything: it is not there. */
+  missing(): string | null {
+    if (!this.account?.theirs || realFolder(this.configDir) !== null) return null
+    return folderMissing(this.configDir)
+  }
+
   async signOut(): Promise<void> {
+    const missing = this.missing()
+    if (missing) throw new Error(missing)
     const ran = await runProgram(this.bin, ['auth', 'logout'], {
       timeoutMs: 30_000,
       env: this.accountEnv(),
@@ -216,9 +233,10 @@ export class ClaudeSignIn {
   /**
    * A folder of its own, private to you, that Claude Code has been through its first run in, with
    * your own settings, skills and plugins linked in when shared. Its sign-in is its own.
+   * A folder of the person's own is ready as it is, and nothing is put in it.
    */
   async prepareAccount(share: boolean): Promise<void> {
-    if (!this.ownFolder()) return
+    if (!this.ownFolder() || this.account?.theirs) return
     const dir = this.configDir
     await mkdir(dir, { recursive: true, mode: 0o700 })
     if (share) {
@@ -251,7 +269,8 @@ export class ClaudeSignIn {
     return this.configDir !== defaultConfigDir(homedir())
   }
 
-  private accountEnv(): NodeJS.ProcessEnv {
+  /** What `claude` is asked in, as this account: never a key of the person's own, nor their session. */
+  accountEnv(): NodeJS.ProcessEnv {
     const env = { ...this.env }
     delete env.ANTHROPIC_API_KEY
     delete env.ANTHROPIC_AUTH_TOKEN
@@ -259,4 +278,16 @@ export class ClaudeSignIn {
     if (this.ownFolder()) env.CLAUDE_CONFIG_DIR = this.configDir
     return env
   }
+}
+
+/** Who the `claude` this environment starts is signed in as, as links compare it (`LinkCheck`). */
+export async function signedInAs(
+  env: Readonly<Record<string, string | undefined>>,
+): Promise<SignedInAs> {
+  const status = await new ClaudeSignIn({
+    env: { ...env },
+    bin: env.PI_CLAUDE_CODE_COMMAND || 'claude',
+    ...(env.PI_CLAUDE_CODE_CONFIG_DIR ? { configDir: env.PI_CLAUDE_CODE_CONFIG_DIR } : {}),
+  }).status()
+  return { mark: identityOf('durable', status), problem: status.problem ?? null }
 }

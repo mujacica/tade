@@ -1,4 +1,5 @@
 import type { Conversation, Submission } from '@earendil-works/pi-durable'
+import { withoutSkill } from '@tade/harnesses-core'
 
 // Words for a durable agent, from the moment its lane has them until they are in its conversation.
 //
@@ -13,7 +14,10 @@ import type { Conversation, Submission } from '@earendil-works/pi-durable'
 
 type Context = Parameters<Conversation['submit']>[1]
 
-/** What the lane tells Tade about words with an id; words a person typed here have none. */
+/**
+ * What the lane tells Tade about words with an id; words a person typed here have none. Told as
+ * they were said, without the skill that went with them (`withSkill`).
+ */
 export interface InboxSays {
   /** The lane has Tade's words: drawn at once, as not read yet, whatever the agent is doing. */
   received(id: string, words: string): void
@@ -58,7 +62,7 @@ export class Inbox {
     const key = id ?? `here-${++this.keys}`
     const one: Owed = { id: id ?? null, words, whenBusy, submission: null, again: 0 }
     this.owed.set(key, one)
-    if (id) this.says.received(id, words)
+    if (id) this.says.received(id, withoutSkill(words))
     if (this.root) this.admit(key, one)
   }
 
@@ -80,17 +84,36 @@ export class Inbox {
     this.owed.clear()
     this.owed.set(key, one)
     for (const [k, v] of rest) this.owed.set(k, v)
-    if (id) this.says.received(id, words)
+    if (id) this.says.received(id, withoutSkill(words))
     // Not open yet: `open` stops whatever its conversation is running, and says these first.
     if (this.root) this.first(this.root, key, one)
     else this.pending = key
   }
 
-  /** The turn stopped, and `one` said before everything else owed (`now`). */
-  private first(root: Conversation, key: string, one: Owed): void {
+  /**
+   * ctrl+enter with nothing typed: what is owed and still waiting for the turn's next boundary is
+   * read now, as if it had been said with ctrl+enter. Each is taken back and the turn stopped, as
+   * `now` does, then said again in the order it came — once: what the agent has placed already
+   * stays where it is, and where nothing is still waiting the turn is left alone. Not open yet,
+   * the oldest is said first and the turn stopped by `open`. False where nothing is owed.
+   */
+  hurry(): boolean {
+    const oldest = this.owed.keys().next()
+    if (oldest.done) return false
+    if (!this.root) this.pending ??= oldest.value
+    else this.first(this.root, null, null)
+    return true
+  }
+
+  /**
+   * The turn stopped, and `one` said before everything else owed (`now`). With no `one`
+   * (`hurry`), the turn is stopped only where something owed was still waiting to be placed.
+   */
+  private first(root: Conversation, key: string | null, one: Owed | null): void {
     const rest = [...this.owed].filter(([k]) => k !== key)
     this.saying = this.saying.then(async () => {
       const taken: [string, Owed][] = []
+      let withdrew = false
       for (const [k, v] of rest) {
         const submission = v.submission
         if (!submission || this.owed.get(k) !== v) continue
@@ -102,17 +125,22 @@ export class Inbox {
         } catch (err) {
           this.says.unsure?.((err as Error).message)
         }
-        if (took === 'aborted') v.again++
+        if (took === 'aborted') {
+          v.again++
+          withdrew = true
+        }
         // Placed already, or settled: `check` says which.
         else v.submission = submission
       }
+      // Nothing was still waiting: the agent has it all, and its turn goes on.
+      if (!one && !withdrew) return
       try {
         await root.abort(this.context)
       } catch (err) {
         // Said anyway, as a steer into the turn that would not stop.
         this.says.unsure?.(`could not stop the turn: ${(err as Error).message}`)
       }
-      await this.submit(root, key, one)
+      if (key && one) await this.submit(root, key, one)
       for (const [k, v] of rest) if (!v.submission) taken.push([k, v])
       for (const [k, v] of taken) await this.submit(root, k, v)
     })
@@ -139,7 +167,7 @@ export class Inbox {
 
   /** Tade's words the lane has and the agent has not read yet, oldest first: for a lane opening. */
   waiting(): string[] {
-    return [...this.owed.values()].flatMap((one) => (one.id ? [one.words] : []))
+    return [...this.owed.values()].flatMap((one) => (one.id ? [withoutSkill(one.words)] : []))
   }
 
   /** How many messages are not in the conversation yet, looked at now. */
@@ -188,7 +216,7 @@ export class Inbox {
       )
     } catch (err) {
       this.owed.delete(key)
-      this.says.lost(one.id, one.words, (err as Error).message)
+      this.says.lost(one.id, withoutSkill(one.words), (err as Error).message)
       return
     }
     await this.check(key, one)
@@ -209,9 +237,13 @@ export class Inbox {
     this.owed.delete(key)
     // Placed, answered, or ended with its entry in the conversation: its model has it.
     if (status.status === 'placed' || status.status === 'done' || status.entry) {
-      if (one.id) this.says.delivered(one.id, one.words)
+      if (one.id) this.says.delivered(one.id, withoutSkill(one.words))
       return
     }
-    this.says.lost(one.id, one.words, 'reason' in status ? String(status.reason) : 'it was dropped')
+    this.says.lost(
+      one.id,
+      withoutSkill(one.words),
+      'reason' in status ? String(status.reason) : 'it was dropped',
+    )
   }
 }

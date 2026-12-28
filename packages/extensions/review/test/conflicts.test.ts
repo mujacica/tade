@@ -5,6 +5,7 @@ import { makeScriptedForge, type ScriptedReview } from '@tade/forge-scripted'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { githubReplay } from '../../../../test/fixtures/forge/github.ts'
 import { mkrepo, runGit, tmp } from '../../../../test/fixtures/mkrepo.ts'
+import { UNLINKED } from '../../../../test/fixtures/open-door.ts'
 import { conflictKey, conflictsIn, conflictWork, readConflictKey } from '../src/conflicts.ts'
 import { reviewExtension } from '../src/extension.ts'
 import { forget } from '../src/forge.ts'
@@ -73,6 +74,7 @@ function contextFor(
 ): ExtensionContext {
   return {
     extension: 'review',
+    ...UNLINKED,
     settings: options.settings ?? {},
     projects: [{ name: 'api', root }],
     project: () => ({ name: 'api', root }),

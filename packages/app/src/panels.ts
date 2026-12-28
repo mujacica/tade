@@ -7,7 +7,6 @@ export type { UpdatesShown }
 import type { LineComment } from './comments.ts'
 import type { ParsedDiff } from './diff.ts'
 import { type AwayPanel, awayClick, awayKey } from './panels/away/state.ts'
-import { type ChatRow, type ChatsPanel, chatsClick, chatsKey } from './panels/chats/state.ts'
 import type { CommentChoice } from './panels/comment.ts'
 import { type DiffPanel, diffClick, diffKey } from './panels/diff/state.ts'
 import {
@@ -34,7 +33,7 @@ import {
 } from './panels/extensions/state.ts'
 import type { InlineRow } from './panels/file/inline.ts'
 import { type FilePanel, fileClick, fileDismiss, fileKey } from './panels/file/state.ts'
-import { type MenuItem, type MenuPanel, menuClick, menuKey } from './panels/menu/state.ts'
+import { type MenuItem, type MenuPanel, menuClick, menuGone, menuKey } from './panels/menu/state.ts'
 import { type ModelChoice, type ModelPanel, modelClick, modelKey } from './panels/models/state.ts'
 import { close, type PanelOutcome, stay } from './panels/outcome.ts'
 import { type OpenProjectPanel, type OpenRow, openClick, openKey } from './panels/project/state.ts'
@@ -50,10 +49,6 @@ import {
   type UpdateAction,
 } from './panels/settings/state.ts'
 import {
-  type BranchPanel,
-  type BranchRow,
-  branchClick,
-  branchKey,
   type CloseDonePanel,
   type ConfirmPanel,
   type ConfirmRemovePanel,
@@ -113,7 +108,6 @@ export type Panel =
   | SearchPanel
   | FilePanel
   | PromptPanel
-  | BranchPanel
   | ConfirmPanel
   | ForgetServerPanel
   | FindPanel
@@ -126,7 +120,6 @@ export type Panel =
   | ModelPanel
   | RowSummaryPanel
   | WorkflowPanel
-  | ChatsPanel
   | WaitsPanel
   | SaidPanel
 
@@ -169,8 +162,6 @@ export interface PanelInputs {
   passages?: boolean
   /** Who a comment can go to, in the order tab goes through them. */
   commentTo?: readonly CommentChoice[]
-  /** The project's branches, for switching. */
-  branches?: readonly BranchRow[]
   /** How many lines the find panel's query matches. */
   found?: number
   /** The extensions, for moving through their actions. */
@@ -188,8 +179,6 @@ export interface PanelInputs {
   listRoom?: number
   /** Models there are to choose from. */
   models?: readonly ModelChoice[]
-  /** The conversations a chat can be brought back on, in the order the keyboard walks them. */
-  chatRows?: readonly ChatRow[]
   /** What queued work could wait on, in the order the waits panel lists them. */
   waitRows?: readonly WaitRow[]
   /** The tools Tade wrote for itself, on or off. */
@@ -244,7 +233,6 @@ export function panelKey(
   if (panel.kind === 'file') return fileKey(panel, key, data, inputs)
   if (panel.kind === 'keys') return keysKey(panel, key, inputs.bindings)
   if (panel.kind === 'model') return modelKey(panel, key, data, inputs.models ?? [])
-  if (panel.kind === 'chats') return chatsKey(panel, key, inputs.chatRows ?? [])
   if (panel.kind === 'waits') return waitsKey(panel, key, data, inputs.waitRows ?? [])
   if (panel.kind === 'extension-setup') return setupKey(panel, key, data, inputs.setupFields ?? [])
   if (panel.kind === 'extension-view') {
@@ -270,7 +258,6 @@ export function panelKey(
   if (panel.kind === 'menu') return menuKey(panel, key, inputs.items ?? [])
   if (panel.kind === 'prompt') return promptKey(panel, key, data)
   if (panel.kind === 'find') return findKey(panel, key, data, inputs.found ?? 0)
-  if (panel.kind === 'branch') return branchKey(panel, key, data, inputs.branches ?? [])
   if (panel.kind === 'confirm') return confirmKey(panel, key)
   if (panel.kind === 'confirm-remove') return confirmRemoveKey(panel, key)
   if (panel.kind === 'close-done') return confirmKey(panel, key)
@@ -293,6 +280,7 @@ export function panelDismiss(panel: Panel, inputs: PanelInputs = {}): PanelOutco
   // lose, so it is dismissed the way its own Done button is: what is in the
   // field is saved, and the page goes when that has happened.
   if (panel.kind === 'settings') return settingsClick(panel, DONE, inputs)
+  if (panel.kind === 'menu') return menuGone(panel)
   return close
 }
 
@@ -304,7 +292,6 @@ export function panelClick(panel: Panel, control: string, inputs: PanelInputs = 
   if (panel.kind === 'file') return fileClick(panel, control, inputs)
   if (panel.kind === 'keys') return keysClick(panel, control, inputs.bindings)
   if (panel.kind === 'model') return modelClick(panel, control, inputs.models ?? [])
-  if (panel.kind === 'chats') return chatsClick(panel, control, inputs.chatRows ?? [])
   if (panel.kind === 'waits') return waitsClick(panel, control, inputs.waitRows ?? [])
   if (panel.kind === 'extension-view') {
     return extensionViewClick(panel, control, {
@@ -330,7 +317,6 @@ export function panelClick(panel: Panel, control: string, inputs: PanelInputs = 
   if (panel.kind === 'menu') return menuClick(panel, control)
   if (panel.kind === 'find') return findClick(panel, control, inputs.found ?? 0)
   if (panel.kind === 'prompt') return promptClick(panel, control)
-  if (panel.kind === 'branch') return branchClick(panel, control, inputs.branches ?? [])
   if (panel.kind === 'confirm-remove') return confirmRemoveClick(panel, control)
   if (panel.kind === 'confirm' || panel.kind === 'close-done' || panel.kind === 'forget-server')
     return confirmClick(panel, control)

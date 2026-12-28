@@ -1,4 +1,4 @@
-import { closeWaitsOn, closeWhenDoneFor, type TadeEvent } from '@tade/core'
+import { answeredAt, closeWaitsOn, closeWhenDoneFor, type TadeEvent } from '@tade/core'
 import { eventNews, eventTell } from '../inbox.ts'
 import { withTranscript } from '../model.ts'
 import { problem, tadeDid } from '../transcript.ts'
@@ -30,7 +30,7 @@ import type { Tellable } from './handed.ts'
 export const CLOSE_RETRY_MS = 60_000
 
 export interface CloseWhenDoneDeps {
-  orchestrator: Tellable
+  orchestrator: (about: string) => Tellable
   /** End the agent's lane and nothing else. */
   close(task: string): Promise<void>
   /** Whether a person has this agent in front of them. */
@@ -140,11 +140,9 @@ export class CloseWhenDone {
     this.notBefore.delete(`close:${task}`)
     this.said.delete(`close:${task}`)
     // After it happened: a line for a close that then failed is worse than none.
-    const own = this.wire.opts.config.projects[projectOf(task)]?.close_when_done
     const setting = closeWhenDoneFor(this.wire.opts.config, projectOf(task))
-      ? own
-        ? `projects.${projectOf(task)}.close_when_done`
-        : 'agents.close_when_done'
+      ? (answeredAt(this.wire.opts.config, projectOf(task), 'close_when_done') ??
+        'agents.close_when_done')
       : 'boxed'
     await client.log
       .append({
@@ -164,7 +162,7 @@ export class CloseWhenDone {
   private async report(task: string, done: TadeEvent): Promise<void> {
     if (this.told.has(done.seq) || this.telling.has(done.seq)) return
     const key = `told:${task}`
-    const orchestrator = this.deps.orchestrator
+    const orchestrator = this.deps.orchestrator(task)
     if (!orchestrator.started) {
       // It is usually on its way, so this is only said once it has not come.
       if (!this.notBefore.has(key)) this.notBefore.set(key, this.wire.now() + CLOSE_RETRY_MS)
@@ -203,7 +201,7 @@ export class CloseWhenDone {
     for (const [task, done] of this.held) {
       if (this.closes(task) || this.telling.has(done.seq)) continue
       this.held.delete(task)
-      this.deps.orchestrator.note(eventNews(done) ?? `${task} finished`)
+      this.deps.orchestrator(task).note(eventNews(done) ?? `${task} finished`)
     }
   }
 

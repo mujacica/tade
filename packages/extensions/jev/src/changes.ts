@@ -1,6 +1,13 @@
 import { readdir, readFile } from 'node:fs/promises'
 import { basename, join, resolve } from 'node:path'
-import { projectDir, taskDir, taskFolder } from '@tade/core'
+import {
+  branchOfTask,
+  projectDir,
+  readAttribution,
+  taskDir,
+  taskFolder,
+  taskOfCommit,
+} from '@tade/core'
 import type { ExtensionContext, ProjectRef } from '@tade/extensions-core'
 import { parse as parseYaml } from 'yaml'
 
@@ -310,7 +317,8 @@ export async function taskFile(path: string): Promise<TaskSaid | null> {
     if (!parsed || typeof parsed !== 'object') return null
     const id = typeof parsed.id === 'string' ? parsed.id : ''
     const base = typeof parsed.base === 'string' ? parsed.base : ''
-    return id ? { id, base, shared: parsed.workspace === 'checkout' } : null
+    const branch = typeof parsed.branch === 'string' ? { branch: parsed.branch } : {}
+    return id ? { id, base, shared: parsed.workspace === 'checkout', ...branch } : null
   } catch {
     return null
   }
@@ -322,6 +330,8 @@ export interface TaskSaid {
   base: string
   /** `checkout` when the task shares the project's own checkout with others. */
   shared: boolean
+  /** The branch Tade made for it, where its name does not say whose it is. */
+  branch?: string
 }
 
 /**
@@ -341,6 +351,8 @@ export async function tasksIn(
   if (resolve(where.path) === resolve(where.root)) {
     return all.filter((one) => one.shared).sort((a, b) => a.id.localeCompare(b.id))
   }
+  const kept = where.branch ? all.filter((one) => one.branch === where.branch) : []
+  if (kept.length > 0) return kept
   const here = basename(where.path)
   const branch = where.branch?.replace(/^tade\//, '').replaceAll('/', '-') ?? ''
   const folders = new Set(
@@ -382,7 +394,8 @@ export async function baseRefOf(ctx: ExtensionContext, root: string): Promise<st
 const COMMIT_LIMIT = 50
 
 /**
- * Who wrote each commit in a range, out of the `Tade-Task:` trailer.
+ * Who wrote each commit in a range, out of the `Tade-Task:` trailer, or Tade's
+ * own record where the project keeps Tade's name out of its commits.
  *
  * Read back, never guessed — the same fact the ACTIONS tab and the queue's
  * look at the trees read, and the only thing on a shared branch that says
@@ -412,13 +425,14 @@ export async function commitsByTask(
   let signed = 0
   let total = 0
   if (!log.ok) return { byTask, signed, total, read: false }
+  const { commits: recorded } = await readAttribution(ctx.home)
   for (const record of log.out.split('\x1e')) {
     const [sha, at, body] = record.replace(/^\s+/, '').split('\x1f')
     if (!sha) continue
     total += 1
-    if (!body) continue
-    const said = /^Tade-Task:[ \t]*(.+)$/m.exec(body)
-    const task = said?.[1]?.trim()
+    // Its trailer, or Tade's own record where nothing in it may say.
+    const said = /^Tade-Task:[ \t]*(.+)$/m.exec(body ?? '')
+    const task = taskOfCommit(sha, said?.[1], recorded)
     if (!task) continue
     signed += 1
     const mine = byTask.get(task) ?? []
@@ -460,6 +474,8 @@ export function whoseWork(of: {
   others: readonly { task: string; commits: number }[]
   /** Of those, how many carry no trailer at all. */
   unsigned: number
+  /** Whose they are is Tade's own record to say, not a trailer (`ProjectRef.noAttribution`). */
+  recorded?: boolean
 }): string | null {
   if (!of.read) {
     return `Nothing here could read whose the commits in \`${of.ref}\` are, so this is not known to be your own change.`
@@ -474,7 +490,7 @@ export function whoseWork(of: {
     return `\`${of.ref}\` holds no commits at all, so nothing below is anybody's change in particular.`
   }
   if (of.mine === 0) {
-    return `None of the ${of.commits} commits in \`${of.ref}\` carry your \`Tade-Task:\` trailer, so this is not your own change.${whose} Ask with no ref to read only your own.`
+    return `None of the ${of.commits} commits in \`${of.ref}\` ${of.recorded ? 'are recorded as yours' : 'carry your `Tade-Task:` trailer'}, so this is not your own change.${whose} Ask with no ref to read only your own.`
   }
   return `${of.mine} of the ${of.commits} commits in \`${of.ref}\` are yours; the rest are not.${whose} Ask with no ref to read only your own.`
 }
@@ -488,7 +504,7 @@ export function whoseWork(of: {
  */
 export async function whoseIn(
   ctx: ExtensionContext,
-  unit: Pick<Unit, 'root' | 'base' | 'head'>,
+  unit: Pick<Unit, 'project' | 'root' | 'base' | 'head'>,
   asking: string,
   ref: string,
 ): Promise<string | null> {
@@ -504,7 +520,13 @@ export async function whoseIn(
       .map(([task, commits]) => ({ task, commits: commits.length }))
       .sort((a, b) => b.commits - a.commits || a.task.localeCompare(b.task)),
     unsigned: total - signed,
+    recorded: recordedIn(ctx, unit.project),
   })
+}
+
+/** Whether whose a project's commits are is kept by Tade rather than written in them. */
+export function recordedIn(ctx: Pick<ExtensionContext, 'projects'>, project: string): boolean {
+  return ctx.projects.find((one) => one.name === project)?.noAttribution === true
 }
 
 /**
@@ -517,11 +539,14 @@ export async function whoseIn(
  * nobody signed is named rather than given to anybody: it may be this agent's
  * own, and nothing here can say.
  */
-export function ownSaid(unit: Pick<Unit, 'base' | 'head' | 'commits' | 'beside'>): string | null {
+export function ownSaid(
+  unit: Pick<Unit, 'base' | 'head' | 'commits' | 'beside'>,
+  recorded = false,
+): string | null {
   if (unit.commits.length === 0) return null
   const shas = unit.commits.map((sha) => sha.slice(0, 8))
   const listed = shas.length > 6 ? `${shas.slice(0, 3).join(' ')} … ${shas.at(-1)}` : shas.join(' ')
-  const own = `Read its own ${plural(unit.commits.length, 'commit')} by its \`Tade-Task:\` trailer (${listed})`
+  const own = `Read its own ${plural(unit.commits.length, 'commit')} by ${recorded ? 'Tade’s own record' : 'its `Tade-Task:` trailer'} (${listed})`
   const beside = unit.beside
   if (!beside) return `${own}.`
   const rest = [
@@ -655,7 +680,7 @@ async function branchUnits(
   const refs = await git(ctx, project.root, [
     'for-each-ref',
     '--format=%(refname:short)',
-    'refs/heads/tade',
+    'refs/heads/',
   ])
   if (!refs.ok) return []
   const branches = new Set(refs.out.split('\n').map((line) => line.trim()))
@@ -664,7 +689,7 @@ async function branchUnits(
   const units: Unit[] = []
   for (const task of await tasksOf(ctx.home, project.name)) {
     if (read.has(task.id)) continue
-    if (!branches.has(`tade/${task.id.slice(task.id.indexOf('/') + 1)}`)) continue
+    if (!branches.has(await branchOfTask(ctx.home, task.id))) continue
     const unit = await branchUnit(ctx, project, task.id)
     if (unit) units.push(unit)
   }
@@ -815,7 +840,7 @@ export async function branchUnit(
 ): Promise<Unit | null> {
   const said = await taskFile(join(taskDir(ctx.home, task), 'task.yaml'))
   if (!said) return null
-  const branch = `tade/${task.slice(task.indexOf('/') + 1)}`
+  const branch = await branchOfTask(ctx.home, task)
   const at = await git(ctx, project.root, [
     'rev-parse',
     '--verify',
@@ -910,6 +935,7 @@ async function nearestRef(
   ])
   if (!listed.ok) return null
   const ids = new Set(own.tasks.map((task) => task.id))
+  const { commits: recorded } = await readAttribution(ctx.home)
   let nearest: { tip: string; after: number } | null = null
   const seen = new Set<string>()
   for (const line of listed.out.split('\n')) {
@@ -925,6 +951,7 @@ async function nearestRef(
       tip,
     ])
     if (signed.out.split('\n').some((one) => ids.has(one.trim()))) continue
+    if (ids.has(recorded.get(tip) ?? '')) continue
     const count = await git(ctx, root, ['rev-list', '--count', `${tip}..${head}`])
     const after = Number(count.out.trim())
     if (!count.ok || !Number.isFinite(after)) continue

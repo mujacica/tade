@@ -1,5 +1,6 @@
 import type { AppState } from './model.ts'
 import type { Skin } from './skin.ts'
+import { talkingWith, talkOf } from './talks.ts'
 
 // A heart takes any number of faces (`heart.ts`), and this is what is whose.
 //
@@ -32,6 +33,7 @@ export const FACE_OWN = [
   'machine',
   'standingSince',
   'focused',
+  'talking',
   'transcriptScroll',
   'paneScroll',
   'actionsScroll',
@@ -47,6 +49,9 @@ export const FACE_OWN = [
   'hidingDone',
   'side',
   'decision',
+  'threads',
+  'bottomThread',
+  'threadScroll',
   'ticked',
   'inboxWords',
   'inboxMode',
@@ -103,6 +108,7 @@ export const FACE_SHARED = [
   'titles',
   'projectOrder',
   'transcript',
+  'talks',
   'attached',
   'listening',
   'lastInputAt',
@@ -141,6 +147,10 @@ export function ownOf(state: AppState): FaceOwn {
 
 /** The state a face draws: the heart's facts, and where that face is looking. */
 export function seenBy(heart: AppState, own: FaceOwn): AppState {
+  // Another conversation in front of it than of the machine's window: the line open there
+  // is the machine's keyboard's, and none is open here.
+  if (own.talking !== heart.talking)
+    return { ...talkingWith(heart, own.talking), ...own, dictation: null }
   return { ...heart, ...own }
 }
 
@@ -150,6 +160,13 @@ export function seenBy(heart: AppState, own: FaceOwn): AppState {
  * before the write, whose own fields are the machine's window's.
  */
 export function sharedFrom(written: AppState, kept: AppState): AppState {
+  if (written.talking !== kept.talking)
+    return {
+      ...talkingWith({ ...written, dictation: null }, kept.talking),
+      ...ownOf(kept),
+      dictation: kept.dictation,
+      orchestratorDraft: talkOf(written, kept.talking).orchestratorDraft,
+    }
   return { ...written, ...ownOf(kept) }
 }
 
@@ -197,6 +214,12 @@ export interface FaceCapabilities {
    * another lane's.
    */
   readonly fronts: boolean
+  /**
+   * Whether a person is looking at this face, so its panel opens belong in
+   * the usage trace. Optional for older and scripted faces; production faces
+   * declare it. `fronts` then says whether the surface is the TUI or away.
+   */
+  readonly recordsPanels?: boolean
   /** Why, for each it cannot: the sentence said where somebody asked for it. */
   readonly why: Partial<Record<Exclude<keyof FaceCapabilities, 'why'>, string>>
 }
@@ -207,6 +230,7 @@ export const ON_THIS_MACHINE: FaceCapabilities = {
   clipboard: true,
   editor: true,
   fronts: true,
+  recordsPanels: true,
   why: {},
 }
 
@@ -216,7 +240,9 @@ export const NOBODY_LOOKING: FaceCapabilities = {
   clipboard: false,
   editor: false,
   fronts: false,
+  recordsPanels: false,
   why: {
+    recordsPanels: 'nobody is looking at this face, so it opens no panel for the usage trace',
     links: 'nothing draws here, so there is no browser in front of anybody to open it in',
     clipboard: 'nothing draws here, so there is no clipboard of anybody’s to put it on',
     editor: 'nothing draws here, so there is no screen for an editor to take',
@@ -234,6 +260,7 @@ export const ON_ANOTHER_MACHINE: FaceCapabilities = {
   clipboard: false,
   editor: false,
   fronts: false,
+  recordsPanels: true,
   why: {
     links: 'this face is on another machine, and a link opened here would open on nobody’s screen',
     clipboard:

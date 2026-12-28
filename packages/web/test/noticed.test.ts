@@ -3,6 +3,9 @@ import { describe, expect, it } from 'vitest'
 import {
   type Change,
   changesBetween,
+  type FoundNow,
+  findingLoud,
+  foundBetween,
   HAPPENINGS,
   keyOf,
   NOTICE_TAG,
@@ -147,9 +150,11 @@ describe('what a notification is allowed to say', () => {
     expect(decided.notice.title).toBe(NOTICE_TITLE)
     expect(decided.notice.tag).toBe(NOTICE_TAG)
     expect(decided.notice.body).toBe('Work wants your answer')
-    // Three fields and no more: a `url` or a `data` would be a project and a
-    // task in something a push service keeps and a lock screen draws.
-    expect(Object.keys(decided.notice).sort()).toEqual(['body', 'tag', 'title'])
+    // Four fields and no more: a `url` or a `data` would be a project and a
+    // task in something a push service keeps and a lock screen draws. The
+    // category is an Inbox kind, Tade's own word.
+    expect(Object.keys(decided.notice).sort()).toEqual(['body', 'category', 'tag', 'title'])
+    expect(decided.notice.category).toBe('approval')
   })
 
   it('names the work only where details are on, and never more than the name', () => {
@@ -311,6 +316,41 @@ describe('everything that stops one being sent', () => {
   })
 })
 
+describe('what an action from a notification needs', () => {
+  it('names the Inbox kind of the worst change, whatever the details setting', () => {
+    const cases: [Partial<TaskNow>, string][] = [
+      [{ waiting: true }, 'approval'],
+      [{ state: 'blocked' }, 'blocked'],
+      [{ queue: 'held' }, 'held'],
+      [{ state: 'failed' }, 'stuck'],
+      [{ finished: true }, 'done'],
+    ]
+    for (const [now, category] of cases) {
+      const decided = noticeFor(changesBetween(before(task()), [task(now)]), noticing())
+      expect(decided.send && decided.notice.category, category).toBe(category)
+    }
+  })
+
+  it('carries the work’s revision only beside its address, which is only with details on', () => {
+    const was = before(task({ rev: 'r1' }))
+    const changes = changesBetween(was, [task({ waiting: true, rev: 'r2' })])
+    const named = noticeFor(changes, noticing({ details: true }))
+    expect(named.send && named.notice.rev).toBe('r2')
+    const generic = noticeFor(changes, noticing())
+    expect(generic.send && generic.notice.rev).toBeUndefined()
+    // Two named things are a count, so neither revision goes.
+    const two = before(task({ id: 'a/one', rev: 'x' }), task({ id: 'a/two', rev: 'y' }))
+    const several = noticeFor(
+      changesBetween(two, [
+        task({ id: 'a/one', waiting: true, rev: 'x2' }),
+        task({ id: 'a/two', waiting: true, rev: 'y2' }),
+      ]),
+      noticing({ details: true }),
+    )
+    expect(several.send && several.notice.rev).toBeUndefined()
+  })
+})
+
 describe('the bytes a notification is sent as', () => {
   const notice = { title: NOTICE_TITLE, body: 'two things want you', tag: NOTICE_TAG }
 
@@ -349,5 +389,82 @@ describe('the bytes a notification is sent as', () => {
     expect(rootOf('localhost:7654')).toBe('http://localhost:7654/')
     expect(rootOf('127.0.0.1:7654')).toBe('http://127.0.0.1:7654/')
     expect(rootOf('[::1]:7654')).toBe('http://[::1]:7654/')
+  })
+})
+
+describe('a finding is quiet unless its automation is loud or it proposes work (THREADS.md §3.8)', () => {
+  const found = (over: Partial<FoundNow> = {}): FoundNow => ({
+    key: 'sentry-errors\nSHOP-1A',
+    project: 'shop',
+    title: 'TypeError in checkout',
+    proposed: false,
+    loud: false,
+    ...over,
+  })
+
+  it('is loud only where its automation was made loud or it proposes work', () => {
+    expect(findingLoud(found())).toBe(false)
+    expect(findingLoud(found({ loud: true }))).toBe(true)
+    expect(findingLoud(found({ proposed: true }))).toBe(true)
+  })
+
+  it('is news once, loud, and never on the first beat', () => {
+    expect(foundBetween(null, [found({ loud: true })])).toEqual([])
+    expect(foundBetween(new Set(), [found()])).toEqual([])
+    expect(foundBetween(new Set(), [found({ loud: true })])).toEqual([
+      {
+        task: 'sentry-errors\nSHOP-1A',
+        project: 'shop',
+        what: 'found',
+        title: 'TypeError in checkout',
+      },
+    ])
+    expect(foundBetween(new Set(['sentry-errors\nSHOP-1A']), [found({ loud: true })])).toEqual([])
+  })
+
+  it('is a notice under every limit a transition has, and comes after them', () => {
+    const changes = foundBetween(new Set(), [found({ proposed: true })])
+    const noticing: Noticing = {
+      now: 0,
+      settings: SETTINGS,
+      sentInLastHour: 0,
+      lastInputAt: null,
+      localHour: 14,
+      details: false,
+      already: new Set(),
+    }
+    const sent = noticeFor(changes, noticing)
+    expect(sent).toMatchObject({
+      send: true,
+      notice: { body: 'Something is new from an automation', category: 'proposal' },
+    })
+    expect(noticeFor(changes, { ...noticing, localHour: 23 })).toEqual({
+      send: false,
+      why: 'quiet hours',
+    })
+    expect(HAPPENINGS.at(-1)).toBe('found')
+  })
+})
+
+describe('which happenings a device chose (tade/1’s happenings)', () => {
+  const red: Change = { task: 'checkout/a', project: 'checkout', what: 'red', title: 'A' }
+  const done: Change = { task: 'checkout/b', project: 'checkout', what: 'done', title: 'B' }
+
+  it('tells a device only of what it chose, and says and marks nothing else', () => {
+    const sent = noticeFor([red, done], noticing({ wants: new Set(['done']) }))
+    expect(sent).toMatchObject({ send: true, notice: { body: 'Work has finished' } })
+    expect(sent.send && sent.keys).toEqual([keyOf(done)])
+  })
+
+  it('is silence where nothing is of a kind it chose', () => {
+    expect(noticeFor([red], noticing({ wants: new Set(['wants']) }))).toEqual({
+      send: false,
+      why: 'not one this device asked about',
+    })
+    expect(noticeFor([red], noticing({ wants: new Set() })).send).toBe(false)
+  })
+
+  it('tells one that never chose about every one', () => {
+    expect(noticeFor([red, done], noticing()).send && true).toBe(true)
   })
 })

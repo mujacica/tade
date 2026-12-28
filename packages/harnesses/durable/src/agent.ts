@@ -18,11 +18,17 @@ import {
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node'
 import { createEditTool, createReadTool, createWriteTool } from '@earendil-works/pi-durable/tools'
-import { runProgram } from '@tade/core'
-import { type SessionUsage, WORKER_ENV, type WorkerCommand } from '@tade/harnesses-core'
+import { runProgram, senderOfTask } from '@tade/core'
+import {
+  type SessionUsage,
+  WORKER_ENV,
+  type WorkerCommand,
+  withoutSkill,
+} from '@tade/harnesses-core'
 import { ownProcessor, pictureProcessor } from '@tade/harnesses-core/fit'
-import { createClaudeCodeProvider } from '../vendor/pi-claude-code/provider.ts'
 import { claudeAccount, codexAccount, signInOf } from './account.ts'
+import { AccountGate, gated, stayedSays } from './account-gate.ts'
+import { AccountList } from './account-list.ts'
 import { answerWaiting, askTool } from './ask.ts'
 import { BoxEnvServer } from './box-env.ts'
 import {
@@ -36,6 +42,9 @@ import {
 } from './boxed.ts'
 import { keptBash } from './calls.ts'
 import { reread } from './catalog.ts'
+import { claudeProvider } from './claude-models.ts'
+import { CommitsMade } from './commits-made.ts'
+import { blockFor, type FolderBlock } from './folder-block.ts'
 import { Decision, gateExtension } from './gate.ts'
 import { healingExtension, statusFaults, toolNames } from './heal.ts'
 import type { HostToLane } from './host-wire.ts'
@@ -53,7 +62,8 @@ import {
   refusalMove,
   wanted,
 } from './models.ts'
-import { promptExtension, promptParts } from './prompt.ts'
+import { PlainRequests, plainModels } from './plain.ts'
+import { folderTold, promptExtension, promptParts, withSkills } from './prompt.ts'
 import { openLaunchRoot } from './resume.ts'
 import { lastRetune, retuneRoot } from './retune-root.ts'
 import type { Drawn, Said } from './said.ts'
@@ -166,6 +176,14 @@ export class Agent {
    */
   private readonly boxed: Boxed | null
   private boxEnv: BoxEnvServer | null = null
+  /** What its commands commit, written down as its task's; null where a trailer says it. */
+  private commits: CommitsMade | null = null
+  /** What Claude Code is told for it: fixed, so the gate reads the folder requests leave from. */
+  private readonly claude: Record<string, string>
+  /** Asked before every request (`account-gate.ts`). None in a box, whose way out is its server's. */
+  private readonly gate: AccountGate | null
+  /** What holds it to its project's folders, or sees it reach outside them. None in a box. */
+  private readonly folders: { block: FolderBlock; whose: string } | null
 
   constructor(opts: AgentOptions) {
     this.opts = opts
@@ -175,6 +193,31 @@ export class Agent {
     // Decided at launch and never when Tade goes: see `TADE_APPROVALS`.
     this.gated = this.env[WORKER_ENV.approvals] === 'policy'
     this.boxed = boxedOf(this.env)
+    this.claude = this.claudeEnv()
+    this.gate = this.boxed
+      ? null
+      : new AccountGate({
+          launch: this.launch,
+          sender: senderOfTask(this.env[WORKER_ENV.task] ?? ''),
+          env: { ...process.env, ...this.claude },
+        })
+    this.folders = this.gate
+      ? blockFor({
+          gate: this.gate,
+          launch: this.launch,
+          cwd: opts.cwd,
+          task: this.env[WORKER_ENV.task] ?? '',
+          run: this.run,
+          calls: opts.calls,
+          env: () => this.commandEnv(),
+          // Tade's alone, for the person: it may name another project.
+          say: (said) => {
+            if (!this.link?.connected) return false
+            this.up(said)
+            return true
+          },
+        })
+      : null
     this.models = this.boxed ? lentModels(this.boxed) : this.claudeOnly()
     this.watcher = new Watcher({
       now: Date.now,
@@ -203,6 +246,7 @@ export class Agent {
           onConnect: () => {
             // First, before anything else: this agent says when it has Tade's words (`inbox.ts`).
             this.up({ type: 'received', id: null })
+            this.folders?.block.flush()
             this.view?.send({ type: 'framed', framed: true })
             for (const waiter of this.reconnecting) waiter(true)
             this.reconnecting.clear()
@@ -227,6 +271,22 @@ export class Agent {
    */
   retold(env: Record<string, string>): void {
     this.env = agentEnv(env)
+  }
+
+  /** What its commands run under: the lane's environment, or what a linked project's agents get of it. */
+  private commandEnv(): Record<string, string> {
+    return this.gate?.given(this.env).env ?? this.env
+  }
+
+  /**
+   * The same for Pi Durable's own way to run one, which lays it over the
+   * host's: where not all of it is given, the rest is taken out.
+   */
+  private shellEnv(): NodeJS.ProcessEnv {
+    const given = this.gate?.given(this.env)
+    if (!given || given.whole) return this.env
+    const without = Object.fromEntries(Object.keys(process.env).map((name) => [name, undefined]))
+    return { ...without, ...given.env }
   }
 
   /** Whether a turn is under way: the host starts again on new code only between turns. */
@@ -286,7 +346,7 @@ export class Agent {
         if (await answerWaiting(this.harness, this.root.id, words, context)) {
           if (id) {
             this.up({ type: 'received', id })
-            this.up({ type: 'delivered', id, words })
+            this.up({ type: 'delivered', id, words: withoutSkill(words) })
           }
           return
         }
@@ -297,6 +357,11 @@ export class Agent {
     }
     if (how === 'now') this.inbox.now(words, id)
     else this.inbox.say(words, how, id)
+  }
+
+  /** ctrl+enter on a lane's empty line: what it was sent and has not read yet, read now. */
+  hurry(): void {
+    if (this.inbox.hurry()) this.routeEpoch++
   }
 
   /** Escape on a lane. */
@@ -415,6 +480,9 @@ export class Agent {
       case 'queue':
         void this.said(command.message, 'followUp', command.id)
         return
+      case 'hurry':
+        this.hurry()
+        return
       case 'abort':
         this.stop()
         return
@@ -424,7 +492,11 @@ export class Agent {
         return
       case 'decision': {
         const taskId = this.parked.get(command.requestId)
-        if (!taskId || !this.harness) return
+        if (!taskId || !this.harness) {
+          const why = !taskId ? 'the call is not held by this agent' : 'the harness is not open'
+          this.opts.log(`dropped decision for call ${command.requestId}: ${why}`)
+          return
+        }
         this.parked.delete(command.requestId)
         const value = { allow: command.allow, reason: command.reason }
         void this.harness
@@ -506,6 +578,7 @@ export class Agent {
     if (!move || !this.root) return
     const to = refName(move.to)
     try {
+      await this.mayMove(move.to)
       await this.reach(move.to)
       await this.root.configure({ model: move.to }, context)
     } catch (err) {
@@ -554,6 +627,11 @@ export class Agent {
     const model = { provider: command.provider, modelId: command.id }
     let submitted = false
     try {
+      const why = await this.gate?.refused(model.provider, model.modelId)
+      if (why) {
+        answer(why)
+        return
+      }
       await this.reach(model)
       const auth = await this.models.checkAuth(model.provider, {
         signal: AbortSignal.timeout(LOGIN_CHECK_MS),
@@ -594,6 +672,7 @@ export class Agent {
   private async configure(model: ModelRef, thinking: string | null): Promise<void> {
     this.routeChanges++
     try {
+      await this.mayMove(model)
       await this.reach(model)
       await this.root?.configure(
         { model, ...(thinking ? { thinkingLevel: thinking as never } : {}) },
@@ -682,7 +761,7 @@ export class Agent {
       { timeoutMs: LOGIN_CHECK_MS, env: this.env, cwd: this.opts.cwd },
     )
     // Signed out, it says so and exits 1: the answer is on standard output either way.
-    return claudeAccount(ran.stdout, dir ? basename(dir) : null)
+    return claudeAccount(ran.stdout, this.launch.folder?.name ?? (dir ? basename(dir) : null))
   }
 
   /** pi's ChatGPT sign-in, out of `auth.json`: its plan and address, and nothing else of it. */
@@ -715,7 +794,9 @@ export class Agent {
   /** Claude through this agent's Claude Code sign-in, and nothing else. */
   private claudeOnly(): Models {
     const only = createModels()
-    only.setProvider(createClaudeCodeProvider(this.claudeEnv()) as never)
+    only.setProvider(
+      claudeProvider(this.claude, new AccountList(this.launch.models, null)) as never,
+    )
     return only
   }
 
@@ -727,10 +808,18 @@ export class Agent {
         ...(this.launch.auth ? { authPath: this.launch.auth } : {}),
         allowModelNetwork: false,
       })
-      runtime.registerNativeProvider(createClaudeCodeProvider(this.claudeEnv()) as never)
+      runtime.registerNativeProvider(
+        claudeProvider(this.claude, new AccountList(this.launch.models, null)) as never,
+      )
       return runtime
     })()
     return this.everything
+  }
+
+  /** Throws why a model's provider may not carry this conversation, before it is moved there. */
+  private async mayMove(model: ModelRef): Promise<void> {
+    const why = await this.gate?.refused(model.provider, model.modelId)
+    if (why) throw new Error(why)
   }
 
   /** Have the providers a model needs before the Harness asks for it. A boxed agent has its one. */
@@ -751,6 +840,12 @@ export class Agent {
     await this.harness
       ?.close(context)
       .catch((err: Error) => this.opts.log(`its store did not close cleanly: ${err.message}`))
+    await this.folders?.block
+      .close()
+      .catch((err: Error) => this.opts.log(`its files' process did not close: ${err.message}`))
+    await this.commits
+      ?.close(this.opts.lettingGo())
+      .catch((err: Error) => this.opts.log(`its commits were not read to the end: ${err.message}`))
     await this.boxEnv
       ?.close()
       .catch((err: Error) => this.opts.log(`its box's environment did not close: ${err.message}`))
@@ -807,6 +902,7 @@ export class Agent {
     const registry = createRegistry()
     const images = await pictureProcessor()
     const box = this.boxed ? new BoxEnvServer(this.boxed.line) : null
+    const block = this.folders?.block
     this.boxEnv = box
     if (box) {
       // In a box: Pi Durable's own tools through the box's environment, `bash` included, and
@@ -816,6 +912,17 @@ export class Agent {
         promptExtension(await boxedPromptParts(box.env(cwd), cwd, this.launch.skills, context)),
       )
     } else {
+      const record = this.launch.recordCommits
+      this.commits = record
+        ? new CommitsMade({
+            ...record,
+            cwd,
+            dir: this.opts.calls,
+            onTrailer: (commits) => this.up({ type: 'trailer_seen', commits: [...commits] }),
+            onTrouble: (err) =>
+              this.trouble('whose its commits are could not be written down', err),
+          })
+        : null
       // Pi Durable's coding tools, `bash` held by a keeper so its commands outlive the host.
       registry.install(
         defineExtension({
@@ -826,21 +933,46 @@ export class Agent {
             createEditTool(),
             keptBash({
               dir: this.opts.calls,
-              envOf: () => this.env,
+              envOf: () => this.commandEnv(),
               lettingGo: this.opts.lettingGo,
+              commits: this.commits,
+              ...(block && this.folders
+                ? { whose: this.folders.whose, held: (shell, args) => block.command(shell, args) }
+                : {}),
             }),
           ],
         }),
       )
       registry.install(
-        healingExtension({ cwd, processor: ownProcessor, tools: () => toolNames(registry) }),
+        healingExtension({
+          cwd,
+          processor: ownProcessor,
+          tools: () => toolNames(registry),
+          files: async () => (await block?.env(cwd)) ?? null,
+        }),
       )
-      registry.install(promptExtension(promptParts(cwd, this.launch.skills)))
+      const told = this.launch.folder
+        ? folderTold(this.launch.folder.dir, (said) => this.show({ kind: 'note', text: said }))
+        : null
+      // Read as it would read them where it is blocked: its guide may be a link to somewhere else.
+      const files = block?.blocks() ? await block.env(cwd) : null
+      const parts = files
+        ? await boxedPromptParts(files, cwd, this.launch.skills, context)
+        : promptParts(cwd, this.launch.skills, told)
+      registry.install(
+        promptExtension(
+          files && told
+            ? { ...parts, own: told.guide, skills: withSkills(parts.skills, told) }
+            : parts,
+        ),
+      )
     }
     this.stopStatus = statusFaults((said) => this.say(said))
-    registry.install(
-      tadeExtension(tadeSpecs(listed(this.env[WORKER_ENV.tools])), this.door(), askTool),
-    )
+    const specs = tadeSpecs(listed(this.env[WORKER_ENV.tools]))
+    registry.install(tadeExtension(specs, this.door(), askTool))
+    const asked = this.launch.plain
+      ? plainModels(new PlainRequests(specs, { skills: this.launch.skills, cwd }))
+      : (models: Models) => models
     registry.install(
       gateExtension({
         gated: this.gated,
@@ -862,12 +994,16 @@ export class Agent {
     const harness = await Harness.open(
       storage,
       {
-        models: () => this.models,
+        // The gate is the outer one: what it refuses is not reworded, and never sent.
+        models: () => gated(asked(this.models), this.gate),
         registry,
         // Its own environment, never the host's: its box's, or the lane's, which its commands ran
         // under before.
-        env: ({ cwd: at }) =>
-          box ? box.env(at ?? cwd) : new NodeExecutionEnv({ cwd: at ?? cwd, shellEnv: this.env }),
+        env: async ({ cwd: at }) =>
+          box
+            ? box.env(at ?? cwd)
+            : ((await block?.env(at ?? cwd)) ??
+              new NodeExecutionEnv({ cwd: at ?? cwd, shellEnv: this.shellEnv() })),
         onReport: (report) => this.reported(report),
       },
       context,
@@ -878,7 +1014,15 @@ export class Agent {
     void harness.closed.then((end) => {
       if (end.kind === 'failed' && !this.ending) void this.end(1, 'its store failed')
     })
-    const root = await openLaunchRoot(harness, this.launch, cwd, context)
+    const root = await openLaunchRoot(
+      harness,
+      this.launch,
+      cwd,
+      context,
+      undefined,
+      this.gate?.sender,
+    )
+    this.gate?.watch(harness, root, context)
     this.root = root
     if (!this.boxed) this.retuneOperation = await lastRetune(root, context)
     const agent = await root.agent(context)
@@ -911,9 +1055,13 @@ export class Agent {
             return false
           })
       : false
-    if (model && missing) {
-      if (this.launch.strictRoute)
-        throw new Error(`${provider} has no credential for the selected route`)
+    if (model && missing && this.launch.strictRoute)
+      throw new Error(`${provider} has no credential for the selected route`)
+    if (model && missing && this.gate?.inUse()) {
+      const said = stayedSays(refName(model))
+      this.show({ kind: 'problem', text: said })
+      this.up({ type: 'problem', text: said })
+    } else if (model && missing) {
       this.models = await this.allModels()
       const available = (await this.models.getAvailable()).map((one) => ({
         provider: one.provider,

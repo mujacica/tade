@@ -20,6 +20,7 @@ import { approvalRows, offersAllow } from './approval.ts'
 import { chosenView, type MachineView, machineViews, standingsOf } from './machine-view.ts'
 import { MARKS, noneYet, type ProjectMark, type ProjectStanding, standingOf } from './standing.ts'
 import { clock, shortened } from './text.ts'
+import { placeLabel } from './threads.ts'
 
 // Along the top: the projects you are in one of, the agent that needs you, and
 // the key you talk with.
@@ -628,10 +629,16 @@ export function renderTop(
   // tab is lit by it and none is drawn — a row of them read as the Inbox
   // being one project's. The wordmark, what is open, and the figures at the
   // right, which are everybody's anyway; no `+`, which opens a project.
-  if (state.side === 'decisions') {
+  if (state.side === 'decisions' || state.side === 'threads') {
+    const place = state.side === 'threads' ? state.threads.place : null
     const left = (r: Row): void => {
       wordmark(r)
-      r.text('Inbox', skin.you).space(2).text('every project', skin.hint)
+      if (state.side === 'decisions')
+        r.text('Inbox', skin.you).space(2).text('every project', skin.hint)
+      else
+        r.text('Threads', skin.you)
+          .space(2)
+          .text(place === null ? 'every project' : placeLabel(place, threadsArea(frame)), skin.hint)
     }
     const fitsInbox = (show: Fits): boolean => {
       const probe = new Row(width, skin)
@@ -815,4 +822,16 @@ export function searchIsTheLanes(state: AppState, frame: Frame): boolean {
   else return true
   // Nothing read yet reads as the window's scrolling, as it does in the pane.
   return (view?.scrolling ?? 'window') !== 'window'
+}
+
+/** The Threads area as the frame has it, or null while it is read. */
+function threadsArea(
+  frame: Frame,
+): NonNullable<Frame['threads']> extends infer T
+  ? T extends { area: infer A }
+    ? A | null
+    : null
+  : null {
+  const facts = frame.threads
+  return facts === undefined || 'loading' in facts ? null : facts.area
 }

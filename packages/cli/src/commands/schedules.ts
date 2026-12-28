@@ -68,6 +68,7 @@ export function registerSchedules(program: Command, io: Io, setExit: (code: numb
                 ? {
                     watched: {
                       since: watched.since,
+                      looked: watched.looked,
                       looks: watched.looks.slice(0, 10),
                       findings: watched.findings,
                     },
@@ -107,7 +108,7 @@ export function registerSchedules(program: Command, io: Io, setExit: (code: numb
           const started = watched.findings.filter((finding) => finding.task).length
           io.out(
             // What a look found, or a source's own error: printed as text.
-            `  last looked ${clock(look.at)}: ${printable(describeLook(look))} · found ${watched.findings.length} in all, work started on ${started}`,
+            `  last looked ${clock(look.at)}: ${printable(describeLook(look))} · looked ${watched.looked ?? watched.looks.length} times, found ${watched.findings.length} in all, work started on ${started}`,
           )
         }
       }

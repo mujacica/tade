@@ -227,6 +227,11 @@ export class FakeAdapter implements WorkerAdapter {
   async steer(run: RunId, message: string, opts?: { now?: boolean }): Promise<void> {
     this.steered.push({ run, message, ...(opts === undefined ? {} : { now: opts.now }) })
   }
+  /** The runs hurried (`WorkerAdapter.hurry`), in the order they were. */
+  readonly hurried: string[] = []
+  async hurry(run: RunId): Promise<void> {
+    this.hurried.push(run)
+  }
   async queue(): Promise<void> {}
   /** What is still kept for each run, given up once. */
   readonly unsent = new Map<string, { words: string; typed: boolean }[]>()

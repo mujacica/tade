@@ -1,12 +1,15 @@
-import { createHash } from 'node:crypto'
-import { join } from 'node:path'
 import {
+  type AccountModels,
+  type AccountsTold,
+  accountDir,
   type Config,
   type InstallCommand,
   type InstallersHere,
   installWith,
+  onOwnSignIn,
   orchestratorAccount,
   ownSignInName,
+  ownSignInOn,
   type PlanChoice,
   type PlanSaid,
   type PlanSource,
@@ -18,9 +21,17 @@ import {
   type TadeEvent,
   windowLabel,
 } from '@tade/core'
-import type { AccountStatus, HarnessAccount, PlanLimits, WorkerAdapter } from '@tade/harnesses-core'
+import {
+  type AccountStatus,
+  type HarnessAccount,
+  identityOf,
+  type PlanLimits,
+  type WorkerAdapter,
+} from '@tade/harnesses-core'
 import { accountKey, HARNESS_ADAPTERS } from './harnesses.ts'
 import { harnessProgram, installersHere, programHere } from './installers.ts'
+
+export { identityOf }
 
 // The accounts agents can run as: each harness's own sign-in, and the ones a
 // person added beside it. Read by the window and by `tade accounts`, which
@@ -38,12 +49,16 @@ export interface AccountView {
    */
   ownName: string | null
   kind: 'subscription' | 'api-key'
+  /** The person's own folder it is, as they wrote it; null for one Tade made and for the own sign-in. */
+  folder: string | null
   /** Whether this harness can have accounts beside its own. */
   canAdd: boolean
   /** Why not, in its words, when it cannot. */
   why: string | null
   status: AccountStatus
   limits: PlanLimits | null
+  /** The models it last said it has; absent where its harness keeps no list per account. */
+  models?: AccountModels
   /** Agents running as it now. */
   agents: number
   /** The one this harness's new agents run as, in every project that does not say otherwise. */
@@ -111,7 +126,8 @@ export function signIns(config: Config): { harness: string; name: string | null 
   for (const harness of Object.keys(HARNESS_ADAPTERS)) {
     // One that runs on another harness's sign-ins has none of its own to list (`signsInAs`).
     if (signsInAs(harness) !== harness) continue
-    out.push({ harness, name: null })
+    // Turned off, it is no account: not listed, its plan not read, nothing swapped onto it.
+    if (ownSignInOn(config)) out.push({ harness, name: null })
     for (const [name, account] of Object.entries(config.accounts)) {
       if (account.harness === harness) out.push({ harness, name })
     }
@@ -332,19 +348,33 @@ export function carryRefused(
 }
 
 /**
- * An account as its harness is given it: its folder under Tade's home, and
+ * An account as its harness is given it: its folder — the person's, or one under Tade's home — and
  * for one paid for with an API key, the command that reads that key from
  * where Tade keeps it — never the key.
  */
-export function harnessAccount(config: Config, home: string, name: string): HarnessAccount {
+export function harnessAccount(
+  config: { accounts: AccountsTold },
+  home: string,
+  name: string,
+): HarnessAccount {
   const account = config.accounts[name]
   if (!account) throw new Error(`no account called ${name}`)
   return {
     name,
-    dir: join(home, 'accounts', name),
+    dir: accountDir(home, name, account),
+    ...(account.folder ? { theirs: true as const } : {}),
     kind: account.kind,
     ...(account.kind === 'api-key' ? { key: secretCommand(home, accountKey(name)) } : {}),
   }
+}
+
+/** An API-key account while the own sign-in, which its agents run on, is off. */
+const RUNS_ON_OWN: AccountStatus = {
+  signedIn: false,
+  who: null,
+  plan: null,
+  method: 'api-key',
+  problem: 'its key runs on your own sign-in, which is turned off',
 }
 
 /**
@@ -369,25 +399,32 @@ export async function listAccounts(
   for (const { harness, name } of signIns(config)) {
     const uses = signInUse(config, harness, name)
     const adapter = opts.adapterFor(harness, name)
-    const status: AccountStatus = await adapter.account().catch((err: unknown) => ({
-      signedIn: false,
-      who: null,
-      plan: null,
-      method: null,
-      problem: (err as Error).message,
-    }))
-    // A PATH lookup, and only on the harness's own row: an added account is
-    // the same program, said once where the harness is.
-    const program = name === null ? harnessProgram(adapter, harness) : undefined
+    const off = !ownSignInOn(config) && onOwnSignIn(config, name)
+    const status: AccountStatus = off
+      ? RUNS_ON_OWN
+      : await adapter.account().catch((err: unknown) => ({
+          signedIn: false,
+          who: null,
+          plan: null,
+          method: null,
+          problem: (err as Error).message,
+        }))
+    // A PATH lookup, and only on the harness's first row: every other account
+    // is the same program, said once.
+    const first = !views.some((one) => one.harness === harness)
+    const program = first ? harnessProgram(adapter, harness) : undefined
+    const models = adapter.modelList?.() ?? null
     views.push({
       harness,
       name,
       ownName: name === null ? ownSignInName(config, harness) : null,
       kind: name ? (config.accounts[name]?.kind ?? 'subscription') : 'subscription',
+      folder: (name ? config.accounts[name]?.folder : undefined) ?? null,
       canAdd: adapter.capabilities.accounts,
       why: adapter.capabilities.accounts ? null : (adapter.capabilities.why.accounts ?? null),
       status,
       limits: adapter.limits(),
+      ...(models ? { models } : {}),
       agents: opts.agentsOn?.(adapter) ?? 0,
       forNewAgents: uses.newAgents,
       projects: uses.projects,
@@ -401,14 +438,14 @@ export async function listAccounts(
   return views
 }
 
-/**
- * Whose subscription a sign-in is, as a mark: the harness, how it is signed
- * in and who it said it is, hashed and cut short — so two machines signed in
- * as the same compare equal, and nothing that reads a plan is handed the
- * address itself. Null where it is not signed in or did not say who.
- */
-export function identityOf(harness: string, status: AccountStatus): string | null {
-  if (!status.signedIn || status.who === null || status.who.trim() === '') return null
-  const said = [harness, status.method ?? '', status.who.trim().toLowerCase()].join('\n')
-  return createHash('sha256').update(said).digest('hex').slice(0, 16)
+/** How soon a list whose last ask failed is asked again because somebody looked. */
+const LOOKED_MS = 60_000
+
+/** Whether a signed-in account's list is another person's, or failed a while ago: asked again as somebody looks. */
+export function signInMoved(view: AccountView, now: number): boolean {
+  const list = view.models
+  if (!list) return false
+  const who = identityOf(view.harness, view.status)
+  if (list.triedAt === null || (who !== null && who !== list.who)) return true
+  return list.problem !== null && now - list.triedAt >= LOOKED_MS
 }

@@ -15,13 +15,16 @@ import {
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node'
 import { createCodingTools } from '@earendil-works/pi-durable/tools'
-import { runProgram } from '@tade/core'
+import { runProgram, senderOfTask } from '@tade/core'
 import { type SessionUsage, WORKER_ENV, type WorkerCommand } from '@tade/harnesses-core'
 import { ownProcessor, pictureProcessor } from '@tade/harnesses-core/fit'
 import { closeClaudeProcesses } from '../vendor/pi-claude-code/claude-cli.ts'
-import { createClaudeCodeProvider } from '../vendor/pi-claude-code/provider.ts'
 import { claudeAccount, codexAccount, signInOf } from './account.ts'
+import { AccountGate, gated, stayedSays } from './account-gate.ts'
+import { AccountList } from './account-list.ts'
+import { boxedPromptParts } from './boxed.ts'
 import { reread } from './catalog.ts'
+import { claudeProvider } from './claude-models.ts'
 import {
   BANNER_SAYS,
   bannerSettled,
@@ -33,6 +36,7 @@ import {
   withBanner,
   withStatus,
 } from './draw.ts'
+import { blockFor } from './folder-block.ts'
 import { Decision, gateExtension } from './gate.ts'
 import { healingExtension, statusFaults, toolNames } from './heal.ts'
 import { Inbox } from './inbox.ts'
@@ -47,7 +51,7 @@ import {
   refName,
   wanted,
 } from './models.ts'
-import { promptExtension, promptParts } from './prompt.ts'
+import { folderTold, promptExtension, promptParts, withSkills } from './prompt.ts'
 import { openLaunchRoot } from './resume.ts'
 import type { Drawn, Said } from './said.ts'
 import { sessionOf, sessionUsageOf, Watcher } from './signals.ts'
@@ -169,6 +173,7 @@ const link = SOCKET
         term.framed(true)
         // First, before anything else: this lane says when it has Tade's words (`inbox.ts`).
         link?.send({ type: 'received', run: RUN, at: Date.now(), id: null })
+        block.flush()
         for (const waiter of reconnecting) waiter(true)
         reconnecting.clear()
         if (!root) return
@@ -296,6 +301,9 @@ function obey(command: WorkerCommand): void {
     case 'queue':
       inbox.say(command.message, 'followUp', command.id)
       return
+    case 'hurry':
+      inbox.hurry()
+      return
     case 'abort':
       void root?.abort(context).catch((err: Error) => trouble('could not stop the turn', err))
       return
@@ -346,6 +354,8 @@ function obey(command: WorkerCommand): void {
 
 async function configure(model: ModelRef, thinking: string | null): Promise<void> {
   try {
+    const why = await gate.refused(model.provider, model.modelId)
+    if (why) throw new Error(why)
     await reach(model)
     await root?.configure(
       { model, ...(thinking ? { thinkingLevel: thinking as never } : {}) },
@@ -425,7 +435,7 @@ async function claudeSaid(): Promise<string> {
     { timeoutMs: LOGIN_CHECK_MS },
   )
   // Signed out, it says so and exits 1: the answer is on standard output either way.
-  return claudeAccount(ran.stdout, dir ? basename(dir) : null)
+  return claudeAccount(ran.stdout, launch.folder?.name ?? (dir ? basename(dir) : null))
 }
 
 /** pi's ChatGPT sign-in, out of `auth.json`: its plan and address, and nothing else of it. */
@@ -442,6 +452,40 @@ function reported(report: Report): void {
   say({ type: 'problem', text: `${report.kind}${error ? `: ${error}` : ''}` })
 }
 
+/** Asked before every request (`account-gate.ts`). */
+const gate = new AccountGate({
+  launch,
+  sender: senderOfTask(process.env[WORKER_ENV.task] ?? ''),
+  env: process.env,
+})
+
+// What its commands inherit, taken out of this process's own: a linked project's agent gets the
+// fixed list and what the person allowed (`core/src/given.ts`).
+{
+  const inherited: Record<string, string> = {}
+  for (const [key, value] of Object.entries(process.env))
+    if (value !== undefined) inherited[key] = value
+  const { env } = gate.given(inherited)
+  for (const name of Object.keys(inherited)) if (!(name in env)) delete process.env[name]
+  if (env.PATH !== undefined) process.env.PATH = env.PATH
+}
+
+/** What holds it to its project's folders (`folder-block.ts`), its commands included: they run in the same process. */
+const { block } = blockFor({
+  gate,
+  launch,
+  cwd: process.cwd(),
+  task: process.env[WORKER_ENV.task] ?? '',
+  run: RUN,
+  calls: join(dirname(launch.store), 'calls'),
+  env: () => ({ ...process.env }) as Record<string, string>,
+  say: (said) => {
+    if (!link?.connected) return false
+    link.send({ ...said, run: RUN, at: Date.now() })
+    return true
+  },
+})
+
 /** The providers the Harness reaches, read at every request: swapped when an agent leaves Claude Code. */
 let models: Models = claudeOnly()
 let everything: Promise<Models> | null = null
@@ -449,7 +493,7 @@ let everything: Promise<Models> | null = null
 /** Claude through the Claude Code sign-in, and nothing else: all a Claude agent needs. */
 function claudeOnly(): Models {
   const only = createModels()
-  only.setProvider(createClaudeCodeProvider() as never)
+  only.setProvider(claudeProvider(undefined, new AccountList(launch.models, null)) as never)
   return only
 }
 
@@ -469,7 +513,9 @@ function allModels(): Promise<Models> {
         allowModelNetwork: false,
       })
       // As whichever account this lane's `CLAUDE_CONFIG_DIR` names: the lane's, never the window's.
-      runtime.registerNativeProvider(createClaudeCodeProvider() as never)
+      runtime.registerNativeProvider(
+        claudeProvider(undefined, new AccountList(launch.models, null)) as never,
+      )
       return runtime
     })()
   }
@@ -493,6 +539,7 @@ async function end(code: number): Promise<void> {
   // Closed rather than killed: a step half-done is stored as half-done, and the next lane on
   // this store carries on from it.
   await harness?.close(context).catch(() => {})
+  await block.close()
   await closeClaudeProcesses().catch(() => {})
   process.exit(code)
 }
@@ -515,6 +562,9 @@ term.listen({
     link?.send({ type: 'typed_in_lane', run: RUN, at: Date.now(), words: text })
     inbox.now(text)
   },
+  hurry() {
+    inbox.hurry()
+  },
   stop() {
     void root?.abort(context).catch((err: Error) => trouble('could not stop the turn', err))
   },
@@ -525,10 +575,26 @@ async function open(): Promise<void> {
   const registry = createRegistry()
   registry.install(createCodingTools({ images: await pictureProcessor() }))
   registry.install(
-    healingExtension({ cwd, processor: ownProcessor, tools: () => toolNames(registry) }),
+    healingExtension({
+      cwd,
+      processor: ownProcessor,
+      tools: () => toolNames(registry),
+      files: () => block.env(cwd),
+    }),
   )
   statusFaults(say)
-  registry.install(promptExtension(promptParts(cwd, launch.skills)))
+  const told = launch.folder
+    ? folderTold(launch.folder.dir, (text) => show({ kind: 'note', text }))
+    : null
+  const files = block.blocks() ? await block.env(cwd) : null
+  const parts = files
+    ? await boxedPromptParts(files, cwd, launch.skills, context)
+    : promptParts(cwd, launch.skills, told)
+  registry.install(
+    promptExtension(
+      files && told ? { ...parts, own: told.guide, skills: withSkills(parts.skills, told) } : parts,
+    ),
+  )
   registry.install(tadeExtension(tadeSpecs(listed(process.env[WORKER_ENV.tools])), door))
   registry.install(
     gateExtension({
@@ -551,14 +617,17 @@ async function open(): Promise<void> {
   harness = await Harness.open(
     storage,
     {
-      models: () => models,
+      models: () => gated(models, gate),
       registry,
-      env: ({ cwd: at }) => new NodeExecutionEnv({ cwd: at ?? cwd }),
+      env: async ({ cwd: at }) =>
+        (await block.env(at ?? cwd)) ?? new NodeExecutionEnv({ cwd: at ?? cwd }),
       onReport: reported,
     },
     context,
   )
-  root = await openLaunchRoot(harness, launch, cwd, context)
+  const conversation = await openLaunchRoot(harness, launch, cwd, context, undefined, gate.sender)
+  gate.watch(harness, conversation, context)
+  root = conversation
   const agent = await root.agent(context)
   let model = agent.model ?? null
   if (model) await reach(model)
@@ -570,7 +639,11 @@ async function open(): Promise<void> {
         .then((found) => found === undefined)
         .catch(() => false)
     : false
-  if (model && missing) {
+  if (model && missing && gate.inUse()) {
+    const said = stayedSays(refName(model))
+    show({ kind: 'problem', text: said })
+    link?.send({ type: 'problem', run: RUN, at: Date.now(), text: said })
+  } else if (model && missing) {
     models = await allModels()
     const available = (await models.getAvailable()).map((one) => ({
       provider: one.provider,

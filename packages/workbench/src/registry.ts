@@ -13,6 +13,7 @@ import {
   lowered,
   revivedCommand,
   type Setup,
+  type SetupGiven,
   setupLine,
   taskDir,
 } from '@tade/core'
@@ -160,7 +161,7 @@ export interface SpawnRequest {
    * What runs in the lane before it, once: a new worktree's setup
    * (`setupLine`). Never written down, for the opening instruction's reason.
    */
-  before?: { setup: Setup; log: string; ended: string; root: string }
+  before?: { setup: Setup; log: string; ended: string; root: string; given?: SetupGiven }
   env?: Record<string, string>
   cols?: number
   rows?: number
@@ -612,6 +613,12 @@ export class LaneRegistry {
   onExit(id: LaneId, listener: (exit: { code: number | null; signal: number | null }) => void) {
     this.requireAlive(id)
     return this.driver.onExit(id, listener)
+  }
+
+  /** Have a lane's record name another account: what its agent goes back to, never what it runs as now. */
+  async setAccount(id: LaneId, account: string): Promise<void> {
+    this.require(id).account = account
+    await this.save()
   }
 
   async close(id: LaneId): Promise<void> {

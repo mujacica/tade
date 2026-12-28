@@ -1,8 +1,17 @@
-import type { FootIn, Host, InboxIn, PlaceSource, WebAccounts, WebSharing } from '@tade/web'
+import type { Job } from '@tade/core'
+import type {
+  FootIn,
+  Host,
+  InboxIn,
+  PlaceSource,
+  TalkListed,
+  WebAccounts,
+  WebSharing,
+} from '@tade/web'
 import type { Waking } from './doorbell.ts'
 import type { SaidReading } from './said.ts'
 import type { Settings } from './settings.ts'
-import type { Talking } from './web-asking.ts'
+import type { Talking, TalkWith } from './web-asking.ts'
 import type { AwayHeld, FactoryHeld } from './web-beat.ts'
 import type { Lifecycle } from './web-lifecycle.ts'
 import type { PlainFace } from './web-plain.ts'
@@ -40,6 +49,12 @@ export interface AwayDeps {
    * with the keys known here (`footOut`). Absent, a page's foot says none.
    */
   foot?: () => readonly FootIn[]
+  /**
+   * The orchestrator's background jobs (`wire/jobs.ts`), running: counted in
+   * a page's foot with a Stop each, and on a glance. Cleaned in the
+   * projection (`backgroundOut`). Absent, a page draws none.
+   */
+  background?: () => readonly Job[]
   /**
    * The machine rail's places (`wire/places.ts`): what the snapshot draws as
    * tiles, and where a verb naming another place is carried. Absent, the
@@ -82,6 +97,10 @@ export interface AwayDeps {
    * it would be a second way to read one value.
    */
   talk: Talking
+  /** The orchestrators a page may choose between, where there are several (`talks.ts`). */
+  talks?: () => TalkListed[] | undefined
+  /** One of them's conversation, by its id; null where there is none such. */
+  talkWith?: (id: string) => TalkWith | null
   /**
    * Read the page of the conversation before what the window holds, out of
    * the orchestrator's record (`Earlier.more`), for a page scrolled up past
@@ -148,5 +167,8 @@ export interface AwayDeps {
    * answered as DECISIONS does (`Decisions`), one method each. Absent, each is
    * `not_offered`.
    */
-  presses?: Pick<PressDoors, 'schedule' | 'decide' | 'question' | 'persona' | 'later' | 'seen'>
+  presses?: Pick<
+    PressDoors,
+    'schedule' | 'decide' | 'question' | 'persona' | 'later' | 'seen' | 'quit'
+  >
 }

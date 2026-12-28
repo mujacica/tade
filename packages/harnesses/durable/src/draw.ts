@@ -412,6 +412,12 @@ export function inOrder(lines: readonly RecordLine[]): RecordLine[] {
   return out
 }
 
+/** How many words sent are drawn as not read yet: what ctrl+enter on an empty box hurries. */
+export function waiting(screen: Screen): number {
+  return screen.entries.filter((entry) => entry.kind === 'you' && entry.pending && !entry.lost)
+    .length
+}
+
 /** The oldest words drawn as not read yet that say `text`: -1 where there are none. */
 function pendingOf(screen: Screen, text: string): number {
   return screen.entries.findIndex(
@@ -1478,12 +1484,21 @@ function statusLines(screen: Screen, width: number, paint: Paint, now: number): 
  * means one thing at a time (`listen` in `terminal.ts`): with something typed it clears it, and
  * with the box empty it stops the turn — so it is said only while there is a turn to stop. While a
  * turn runs there is a key that sends what is typed now (`sendsNow` in `terminal.ts`), where Enter
- * waits for the turn's next boundary.
+ * waits for the turn's next boundary. With the box empty and words sent not read yet, that key
+ * sends those now (`Keys.hurry`), and says so first.
  */
-function keysForms(busy: boolean, typed: boolean): string[] {
+function keysForms(busy: boolean, typed: boolean, waits = 0): string[] {
   const history = typed ? [] : ['↑ ctrl+r history']
   const last = typed ? ['esc clears'] : busy ? ['esc stops'] : []
   const said = (...keys: string[]) => ['enter sends', ...keys, ...last].join(' · ')
+  if (busy && !typed && waits > 0) {
+    const what = waits === 1 ? 'the waiting message' : `the ${waits} waiting messages`
+    return [
+      `ctrl+enter sends ${what} now · ${last.join(' · ')}`,
+      `ctrl+enter sends ${what} now`,
+      'ctrl+enter sends them now',
+    ]
+  }
   if (!busy)
     return [said('shift+enter new line', ...history), ...(typed ? [] : [said(...history), said()])]
   return [
@@ -1495,8 +1510,8 @@ function keysForms(busy: boolean, typed: boolean): string[] {
 }
 
 /** The keys over the box, the longest form that fits the lane's width. */
-function keysOver(busy: boolean, typed: boolean, width: number): string {
-  const forms = keysForms(busy, typed)
+function keysOver(busy: boolean, typed: boolean, width: number, waits = 0): string {
+  const forms = keysForms(busy, typed, waits)
   return forms.find((form) => visibleWidth(form) + 12 <= width) ?? (forms.at(-1) as string)
 }
 
@@ -1540,7 +1555,7 @@ function boxLines(
     ? searchSaid(typed.search)
     : typed.above > 0
       ? `↑ ${typed.above} more`
-      : keysOver(screen.thinking !== null, something, width)
+      : keysOver(screen.thinking !== null, something, width, waiting(screen))
   const lines = [ruleWith(lit ? keys : '', width, tone, paint)]
   typed.rows.forEach((row, i) => {
     const lead = i === 0 ? `${paint.you('❯')} ` : '  '

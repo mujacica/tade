@@ -14,6 +14,7 @@
 // Pure: rows in, sections out (`test/desk-inbox.test.ts`). The rows are
 // `folds.js`'s, and so is every answer about what state work is in.
 
+import { byText } from '../store.js'
 import { docIdOf, inFilter } from './place.js'
 
 /** Where proposed work is decided: the Proposed work screen, To decide. */
@@ -340,9 +341,7 @@ export function answeredSections(done, left = null) {
 /** What a row is known by in the order: a row moving group arrives in the new one. */
 const seenKey = (group, row) => `${group}\u001f${row.key}`
 
-const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
-const oldestFirst = (a, b) =>
-  (a.at ?? Number.POSITIVE_INFINITY) - (b.at ?? Number.POSITIVE_INFINITY) || byText(a.key, b.key)
+const oldestFirst = (a, b) => (a.at ?? Infinity) - (b.at ?? Infinity) || byText(a.key, b.key)
 
 /**
  * Write down where each row is first drawn: `seen` is the page's own map, kept
@@ -387,7 +386,8 @@ export function inboxOf(rows, place, seen, now, answered = [], left = null) {
         .sort((a, b) => rank.get(a.inbox) - rank.get(b.inbox) || a.n - b.n)
       return {
         key: `p:${name}`,
-        word: name,
+        // Of no project: Tade's, as the window names it (`waitingName`).
+        word: name || 'Tade',
         open: true,
         project: true,
         rows: mine.filter((row) => !UNCOUNTED.has(row.inbox)),

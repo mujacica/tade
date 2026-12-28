@@ -170,6 +170,26 @@ export interface LaneScreen {
    * was launched into it.
    */
   pointing: LanePointing
+  /**
+   * How the program wants its cursor drawn: shown or hidden (DECTCEM,
+   * `ESC [ ? 25 h`/`l`), and its shape and whether it blinks (DECSCUSR,
+   * `ESC [ n SP q`). Absent where the driver cannot say, which reads as a
+   * blinking block, shown — every terminal's default.
+   */
+  cursorStyle?: CursorStyle
+  /**
+   * A command is running in it: the shell said so (OSC 133 `C`, and not yet
+   * `D`), or where it never says, a program other than the one the lane
+   * started has the foreground. Absent where the driver cannot say.
+   */
+  busy?: boolean
+}
+
+/** How a lane's program asked for its cursor to be drawn. */
+export interface CursorStyle {
+  shown: boolean
+  shape: 'block' | 'underline' | 'bar'
+  blinks: boolean
 }
 
 /**

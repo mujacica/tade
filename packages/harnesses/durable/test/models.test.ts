@@ -109,6 +109,28 @@ describe('a model said the way people say it', () => {
     })
   })
 
+  // 26 Dec, ipax: `opus` took the catalog's newest, `claude-opus-5-6`, which the Claude Code
+  // sign-in could not run, and the server's orchestrator answered Slack `no_model`.
+  it('takes an alias as the newest its sign-in says it runs, not the newest in the catalog', () => {
+    const offered: Offered[] = [
+      ...OFFERED,
+      {
+        provider: CLAUDE_CODE,
+        id: 'claude-opus-5-6',
+        name: 'Claude Opus 5.6 on a Claude Code plan',
+      },
+    ]
+    const runs = new Set([`${CLAUDE_CODE}/claude-opus-5-5`, `${CLAUDE_CODE}/claude-sonnet-5`])
+    expect(resolveSaid('opus', offered, runs)).toEqual({
+      ok: true,
+      provider: CLAUDE_CODE,
+      id: 'claude-opus-5-5',
+    })
+    expect(resolveSaid('anthropic/opus', offered, runs)).toMatchObject({ id: 'claude-opus-5-5' })
+    // Where the sign-in has said nothing, the catalog's newest stands.
+    expect(resolveSaid('opus', offered)).toMatchObject({ id: 'claude-opus-5-6' })
+  })
+
   it('reads a full name it cannot place by the model it names', () => {
     expect(resolveSaid('anthropic/opus', OFFERED)).toEqual({
       ok: true,
@@ -219,5 +241,47 @@ describe('the models the adapter offers', () => {
       env: {},
     })
     expect((await bare.resolveModel('openrouter/moonshotai/kimi-k3')).ok).toBe(false)
+  })
+
+  it('resolve `opus` to what Claude Code runs, though the catalog offers a newer one', async () => {
+    const { mkdirSync, writeFileSync } = await import('node:fs')
+    const { join } = await import('node:path')
+    const { tmp } = await import('../../../../test/fixtures/mkrepo.ts')
+    const { DurableAdapter } = await import('../src/adapter.ts')
+    const offered = (
+      await new DurableAdapter({
+        runDir: tmp('tade-durable-o-'),
+        home: tmp('tade-durable-o-h-'),
+        env: {},
+      }).models()
+    )
+      .map((one) => one.id)
+      .filter((id) => id.startsWith(`${CLAUDE_CODE}/claude-opus-`))
+    // Before any discovery: the vendored provider's own list, whose Opus is 5.5.
+    const bare = new DurableAdapter({
+      runDir: tmp('tade-durable-o-run-'),
+      home: tmp('tade-durable-o-bare-'),
+      env: {},
+    })
+    expect(offered).toContain(`${CLAUDE_CODE}/claude-opus-5-6`)
+    expect(await bare.resolveModel('opus')).toEqual({
+      ok: true,
+      provider: CLAUDE_CODE,
+      id: 'claude-opus-5-5',
+    })
+    // After discovery: what Claude Code said it runs, kept in pi's model store.
+    const home = tmp('tade-durable-o-home-')
+    const dir = join(home, '.pi', 'agent')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(
+      join(dir, 'models-store.json'),
+      JSON.stringify({ 'claude-code': { models: [{ id: 'claude-opus-5' }] } }),
+    )
+    const found = new DurableAdapter({ runDir: tmp('tade-durable-o-run-'), home, env: {} })
+    expect(await found.resolveModel('opus')).toEqual({
+      ok: true,
+      provider: CLAUDE_CODE,
+      id: 'claude-opus-5',
+    })
   })
 })

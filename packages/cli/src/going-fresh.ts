@@ -19,6 +19,8 @@ export const HAND_OVER_MS = 10 * 60_000
 
 export interface GoingFresh {
   home: string
+  /** The folder its conversations are kept in (`orchestratorFolder`). */
+  folder?: () => string
   /** The orchestrator running here now, looked at again after every wait. */
   current: () => Orchestrator | null
   /** Start it again on what the home says now: the conversation `conversations.jsonl` names. */
@@ -65,7 +67,7 @@ export async function goFresh(g: GoingFresh): Promise<string> {
   }
   // Written before it starts again: a start that never got as far as telling
   // it tells it at the next (`carried`).
-  await writeFreshStart(g.home, start)
+  await writeFreshStart(g.home, start, g.folder?.())
   g.said(start)
   await g.restart()
   // Its first turn, so what was carried over is in the conversation at once —

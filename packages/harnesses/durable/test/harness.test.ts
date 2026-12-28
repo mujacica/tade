@@ -133,7 +133,7 @@ describe('a picture larger than a model takes', () => {
       summary: string
     }
     expect(result.ok).toBe(true)
-    expect(result.summary).toContain('Read image file [image/png]')
+    expect(result.summary).toContain('Read image file shot.png [image/png]')
     expect(result.summary).not.toContain('no image processor')
     expect(result.summary).not.toContain('<harness>')
   })

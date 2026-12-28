@@ -1,4 +1,5 @@
 import type { Arm, Arming } from '@tade/core'
+import type { SkillSaid, SkillsHere } from '@tade/harnesses-core'
 import {
   type AskCall,
   chatRev,
@@ -14,6 +15,8 @@ import {
   type WebAsking,
 } from '@tade/web'
 import { parseCommand } from '../commands.ts'
+import type { Transcript } from '../transcript.ts'
+import { skillFor } from './web-skills.ts'
 
 // The window's end of talking: what a message actually does, and the arm it
 // does it under.
@@ -87,7 +90,7 @@ export function seenFrom(
  * would not go in.
  */
 export function armingFor(deps: {
-  arm: () => Arm
+  arm: (id?: string) => Arm
   /** That device as the list has it **now**, or null where it is no longer paired. */
   paired: (device: string) => Paired | null
   seen: (arm: Arm) => Promise<unknown>
@@ -95,7 +98,7 @@ export function armingFor(deps: {
   note: (said: string) => void
 }): Arming {
   return {
-    arm: () => narrowed(deps.arm(), deps.paired),
+    arm: (id) => narrowed(deps.arm(id), deps.paired),
     seen: (arm) => deps.seen(arm),
     refused: (arm, method, why) => {
       if (arm.how !== 'remote') return
@@ -121,14 +124,16 @@ export function armingFor(deps: {
  * access away from a route.
  */
 export interface Talking {
-  /** How far the turn in flight reaches, or `LOCAL` between turns. */
-  arm(): Arm
+  /** How far the turn in flight reaches, or `LOCAL` between turns: Tade's, or of the one with this id. */
+  arm(id?: string): Arm
   /** Whether a turn is in flight. */
   busy(): boolean
   /** Whose turn is in flight, as `byOf` writes it. Empty for none. */
   whose(): string
   /** Hand a device's words over under an arm. Throws with what to say. */
-  askRemote(said: string, arm: Arm, files?: readonly string[]): Promise<void>
+  askRemote(said: string, arm: Arm, files?: readonly string[], skill?: SkillSaid): Promise<void>
+  /** The skills it may be asked for by name, but for `taken`, which are commands. */
+  skills?(taken: Iterable<string>): Promise<SkillsHere>
   /** Stop the turn in flight. False where the harness cannot. */
   stopTurn(): Promise<boolean>
   /** A device's words, in the conversation, marked as theirs. */
@@ -148,6 +153,14 @@ export interface Talking {
   heldBack?(text: string, device: string, sent?: Sent): Promise<string | null>
 }
 
+/** One orchestrator's conversation as a page reads it and talks in it (`Orchestrators.talkWith`). */
+export interface TalkWith {
+  talk: Talking
+  transcript(): Transcript
+  earlier(): Promise<boolean>
+  theirs(): Promise<ReadonlySet<string>>
+}
+
 /**
  * The conversation, through whoever holds it once there is one.
  *
@@ -163,7 +176,8 @@ export function talkingThrough(held: () => Talking): Talking {
     arm: () => held().arm(),
     busy: () => held().busy(),
     whose: () => held().whose(),
-    askRemote: (said, arm, files) => held().askRemote(said, arm, files),
+    askRemote: (said, arm, files, skill) => held().askRemote(said, arm, files, skill),
+    skills: async (taken) => (await held().skills?.(taken)) ?? { skills: [], why: null },
     stopTurn: () => held().stopTurn(),
     remoteSaid: (text, device, sent) => held().remoteSaid(text, device, sent),
     theirSaid: (text) => held().theirSaid(text),
@@ -225,6 +239,10 @@ function stillOwner(held: Paired): boolean {
 export const LOG_IN_IS_HERE =
   "Signing the orchestrator in from away is done on your phone's own page: /login there opens its sign-in. At the machine, type /login on Tade's own line, or run `tade accounts sign-in --orchestrator` in a shell on it."
 
+/** What a thread's commands are answered with from away: the window has Threads, a page has not yet. */
+export const THREADS_ARE_HERE =
+  "Threads are the machine's own window's for now: type the command on Tade's own line there, in the thread it is about, or /threads to open them."
+
 /**
  * What each of the window's slash commands (`actions`) is answered with when
  * it is typed on the away view's line: where that is done from a device.
@@ -254,6 +272,19 @@ export const FROM_AWAY: Readonly<Record<string, string>> = {
   '/plans': 'Plans are here: open Find and choose Requests from outside. They are its Runs tab.',
   '/decisions':
     'What waits on you is the Inbox here, every machine’s: its first tile, with one item in front to answer.',
+  '/threads': THREADS_ARE_HERE,
+  '/task': THREADS_ARE_HERE,
+  '/agent': THREADS_ARE_HERE,
+  '/link': THREADS_ARE_HERE,
+  '/move': THREADS_ARE_HERE,
+  '/summary': THREADS_ARE_HERE,
+  '/pin': THREADS_ARE_HERE,
+  '/mute': THREADS_ARE_HERE,
+  '/rename': THREADS_ARE_HERE,
+  '/archive': THREADS_ARE_HERE,
+  '/channel': THREADS_ARE_HERE,
+  '/every': THREADS_ARE_HERE,
+  '/watch': THREADS_ARE_HERE,
   '/help': 'Everything this page can do is in Find. Its keys are the machine’s own window’s only.',
   '/quit':
     "Closing the window is done at the machine: type /quit on Tade's own line there. Agents carry on if they can.",
@@ -267,6 +298,12 @@ export const FROM_AWAY: Readonly<Record<string, string>> = {
  */
 export function answeredHere(said: string): string | null {
   return FROM_AWAY[parseCommand(said).name.toLowerCase()] ?? null
+}
+
+/** The orchestrator's skills. A command of the window's is never one, whatever a skill is called. */
+export async function talkSkills(talk: Pick<Talking, 'skills'>): Promise<SkillsHere> {
+  const taken = Object.keys(FROM_AWAY).map((name) => name.slice(1))
+  return (await talk.skills?.(taken)) ?? { skills: [], why: null }
 }
 
 /** What talking needs of the window: a few doors, and no path among them. */
@@ -291,7 +328,9 @@ export interface AskingDeps {
    * narrowed is `NotOffered`, an orchestrator that is not running is a throw
    * with its own words, and a turn that started is nothing at all.
    */
-  ask: (said: string, arm: Arm, files: readonly string[]) => Promise<void>
+  ask: (said: string, arm: Arm, files: readonly string[], skill?: SkillSaid) => Promise<void>
+  /** The skills a message may call by name (`talkSkills`). Absent, a message is only words. */
+  skills?: () => Promise<SkillsHere>
   /**
    * Stop the turn in flight, if its harness can. `false` where it cannot,
    * which is a `not_offered` and not a silent nothing.
@@ -314,6 +353,27 @@ export interface AskingDeps {
   /** `Talking.heldBack`: what a yes that fits two things is answered with, or null. */
   heldBack?: (text: string, device: string, sent: Sent) => Promise<string | null>
   now: () => number
+  /** The same of another orchestrator, by its id (`talks.ts`); null where there is none such. */
+  to?: (id: string) => Talking | null
+}
+
+/** What an ask reaches: the conversation of the orchestrator it names, or Tade's. */
+function reached(deps: AskingDeps, to: string | undefined): AskingDeps {
+  if (to === undefined) return deps
+  const talk = deps.to?.(to) ?? null
+  if (talk === null) throw new NotThere('that orchestrator is not here any more')
+  return {
+    ...deps,
+    seen: () => ({ busy: talk.busy() }),
+    ask: (said, arm, files, skill) => talk.askRemote(said, arm, files, skill),
+    // Its own, never Tade's: what it may be asked for by name is of the projects it hears of.
+    skills: () => talkSkills(talk),
+    stop: () => talk.stopTurn(),
+    said: (text, device, sent) => talk.remoteSaid(text, device, sent),
+    theirs: (text) => talk.theirSaid(text),
+    handed: (said, device, keys) => talk.handed?.(said, device, keys),
+    heldBack: async (text, device, sent) => (await talk.heldBack?.(text, device, sent)) ?? null,
+  }
 }
 
 /**
@@ -323,11 +383,12 @@ export interface AskingDeps {
  * listener came up, so turning the setting **off** has to mean something
  * before it is built again (`web-follow.ts`), which is also when on applies.
  */
-export function webAsking(deps: AskingDeps): WebAsking {
+export function webAsking(whole: AskingDeps): WebAsking {
   return {
-    unlocked: () => deps.talking(),
+    unlocked: () => whole.talking(),
 
     async ask(call: AskCall, from: From): Promise<Outcome> {
+      const deps = reached(whole, call.to)
       const arm = armOf(deps, from)
       // The window's commands are the window's, never a sentence
       // (`FROM_AWAY`). Answered here, after the arm (a device revoked a second
@@ -349,6 +410,11 @@ export function webAsking(deps: AskingDeps): WebAsking {
         const path = (await deps.files?.path(id)) ?? null
         if (path === null) throw new NotThere('a file that came with it is not here')
         files.push(path)
+      }
+      // The skill it calls goes with it, or nothing does: read before anything is written.
+      const called = await skillFor(call.said, deps.skills)
+      if ('refused' in called) {
+        return { did: false, rev: chatRev({ busy: deps.seen().busy }), said: called.refused }
       }
       // A bare yes while a command waits and the orchestrator has spoken is for
       // neither, whichever page it was typed on: the person is told how to
@@ -379,12 +445,13 @@ export function webAsking(deps: AskingDeps): WebAsking {
           deps.handed?.(call.said, arm.device, call.inbox)
         }
       }
-      await deps.ask(call.said, arm, files)
+      await deps.ask(call.said, arm, files, called.skill)
       const after = deps.seen()
       return { did: true, rev: chatRev({ busy: after.busy }), said: 'Tade is answering' }
     },
 
     async keep(file: HandedFile, from: From): Promise<string> {
+      const deps = whole
       // The device is asked of the list as it is for words: one signed out a
       // second ago leaves nothing here.
       pairedNow(deps, from)
@@ -393,6 +460,7 @@ export function webAsking(deps: AskingDeps): WebAsking {
     },
 
     async stop(call: StopCall, from: From): Promise<Outcome> {
+      const deps = reached(whole, call.to)
       // The device is asked of the list for the same reason it is on `ask`: a
       // device that has been revoked stops nothing.
       pairedNow(deps, from)

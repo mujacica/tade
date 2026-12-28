@@ -1,4 +1,5 @@
 import {
+  answersFor,
   approvedFrom,
   atOnceIn,
   describeQueueState,
@@ -7,6 +8,7 @@ import {
   intakeFrom,
   intakeOf,
   inWrittenOrder,
+  isCapped,
   isNoRoom,
   joined,
   NeedsUnmet,
@@ -26,7 +28,8 @@ import {
   type Wait,
   waitsElsewhere,
 } from '@tade/core'
-import { type HandedOn, handOnWaits, readTaskFile } from '@tade/workbench'
+import { type HandedOn, handOnWaits, readTaskFile, theirLine } from '@tade/workbench'
+import { NoLinkRuns } from '@tade/workbench/link-start'
 import { ScheduledRouteHold } from '@tade/workbench/scheduled-route'
 import { acknowledge } from '../flash.ts'
 import type { Frame } from '../frame.ts'
@@ -75,6 +78,7 @@ import { intakeStarting, probingNow } from './queue-holds.ts'
 import type { ScheduleRequest } from './schedules.ts'
 import type { ThereDoor } from './server-agent.ts'
 import { askStartSize, sizeItems, taskStartSizes } from './start-size.ts'
+import { wireAbout } from './talk-wire.ts'
 
 // Queued work is a task that has not started, and this is what starts it.
 //
@@ -105,7 +109,7 @@ export interface QueueDeps {
    * The orchestrator: `note` what it has not heard yet, to go with the next
    * thing said, and `tell` what it needs now rather than then.
    */
-  orchestrator(): Tellable
+  orchestrator(about?: string | null): Tellable
   /** Agents about to take a slot that no run lists yet (`Agents.comingBack`). */
   comingBack(): readonly string[]
   /** The schedules, which the queue's tools answer for as well. */
@@ -121,7 +125,8 @@ export interface QueueDeps {
 /** What the orchestrator's queue tools do, answered from this window. */
 export interface QueueTools {
   advance(): Promise<string[]>
-  describe(): Promise<string>
+  /** `hears` says which projects whoever asks may be told of; every one unless given. */
+  describe(hears?: (project: string) => boolean): Promise<string>
   change(req: {
     task?: string
     schedule?: string
@@ -143,6 +148,8 @@ export interface QueueTools {
     /** For `start` by the orchestrator: the person's words asking for it, which take it past `max_parallel`. */
     said?: string
     by?: 'you' | 'orchestrator'
+    /** For `remove`: what it was removed for, written on `task_removed` beside `by`. */
+    why?: string
   }): Promise<string>
   plan(plan: Plan): Promise<string>
   schedule(req: ScheduleRequest): Promise<string>
@@ -248,6 +255,8 @@ export class Queue implements Subject {
   private readonly waitSaid = new Map<string, string>()
   /** The work whose start was refused for want of a node, said once until it starts (`NO_NODE`). */
   private readonly nodeWaitSaid = new Set<string>()
+  /** What was said of work none of its project's links can run, by task (`NoLinkRuns.key`). */
+  private readonly linkWaitSaid = new Map<string, string>()
   /** What each piece of queued work was last said to wait on for its needs (`needs.ts`): said once a reason. */
   private readonly needsSaid = new Map<string, string>()
 
@@ -255,9 +264,9 @@ export class Queue implements Subject {
     this.wire = wire
     this.deps = deps
     this.forecast = new Forecast(wire, {
-      tell: (text) => deps.orchestrator().tell(text),
-      news: (said) => deps.orchestrator().note(said),
-      said: (text) => this.said(text),
+      tell: (text, project) => deps.orchestrator(project).tell(text),
+      news: (said, project) => deps.orchestrator(project).note(said),
+      said: (text, project) => this.said(text, project),
     })
   }
 
@@ -326,8 +335,8 @@ export class Queue implements Subject {
     }
     if (this.needsSaid.get(item.task) === because) return
     this.needsSaid.set(item.task, because)
-    this.said(`${item.task} waits: ${because}`)
-    this.deps.orchestrator().note(`${item.task} waits for a machine: ${because}`)
+    this.said(`${item.task} waits: ${because}`, item.task)
+    this.deps.orchestrator(item.task).note(`${item.task} waits for a machine: ${because}`)
   }
 
   private async doAdvance(): Promise<string[]> {
@@ -347,8 +356,8 @@ export class Queue implements Subject {
       if (seen.unread === undefined) this.unread.delete(project)
       else if (!this.unread.has(project)) {
         this.unread.add(project)
-        this.said(unreadSays(project, seen.unread))
-        this.deps.orchestrator().note(unreadSays(project, seen.unread))
+        this.said(unreadSays(project, seen.unread), project)
+        this.deps.orchestrator(project).note(unreadSays(project, seen.unread))
       }
     }
     for (const item of items) {
@@ -366,7 +375,7 @@ export class Queue implements Subject {
       if (!how) continue
       if (holdSaid(item.task, state, facts.events)) continue
       await this.wire.opts.client.holdQueued(item.task, state.because, how).catch(() => {})
-      this.said(`${item.task} is held: ${state.because}`)
+      this.said(`${item.task} is held: ${state.because}`, item.task)
       if (this.answering.has(item.task)) continue
       // Who answers is read now, not at start: Settings replaces the config.
       const told = {
@@ -391,7 +400,7 @@ export class Queue implements Subject {
           if (advice.stood) {
             tellOrKeep(
               this.wire,
-              this.deps.orchestrator(),
+              this.deps.orchestrator(item.task),
               advice.lines.join('\n'),
               `what Jev read about ${item.task}`,
             )
@@ -409,9 +418,10 @@ export class Queue implements Subject {
       ...this.wire.opts.client.runs().map((run) => run.task as string),
       ...this.deps.comingBack(),
     ]
-    for (const [project, settings] of Object.entries(this.wire.opts.config.projects)) {
-      if (!settings.max_parallel) continue
-      room.set(project, settings.max_parallel - atOnceIn(project, running, facts.finished))
+    for (const project of Object.keys(this.wire.opts.config.projects)) {
+      const most = answersFor(this.wire.opts.config, project).max_parallel
+      if (!most) continue
+      room.set(project, most - atOnceIn(project, running, facts.finished))
     }
     const started: string[] = []
     // What came from outside this machine is asked again here, for the reason
@@ -444,8 +454,8 @@ export class Queue implements Subject {
         const because = `its task file could not be read again before starting (${why(err)}), so the next look tries again`
         if (this.waitSaid.get(task) !== because) {
           this.waitSaid.set(task, because)
-          this.said(`${task} waits: ${because}`)
-          this.deps.orchestrator().note(`${task} waits: ${because}`)
+          this.said(`${task} waits: ${because}`, task)
+          this.deps.orchestrator(task).note(`${task} waits: ${because}`)
         }
         continue
       }
@@ -460,8 +470,8 @@ export class Queue implements Subject {
         // Not a hold: nobody has to answer it, and the next look decides again.
         if (this.waitSaid.get(task) !== says.because) {
           this.waitSaid.set(task, says.because)
-          this.said(`${task} waits: ${says.because}`)
-          this.deps.orchestrator().note(`${task} waits: ${says.because}`)
+          this.said(`${task} waits: ${says.because}`, task)
+          this.deps.orchestrator(task).note(`${task} waits: ${says.because}`)
         }
         continue
       }
@@ -492,14 +502,15 @@ export class Queue implements Subject {
         })
         started.push(task)
         this.nodeWaitSaid.delete(task)
+        this.linkWaitSaid.delete(task)
         if (outside) probing ??= task
         this.startNumber.set(task, ++this.starts)
         // A person's start past the limit says so, beside the journal's `over`.
         const past = lane.over ? pastLimitSays(item.project, lane.over) : null
         if (past) this.pastSaid.set(task, `${task} ${past}`)
-        const answer = [because, lane.routeNote, past].filter(Boolean).join('; ')
-        this.deps.orchestrator().note(`started ${task}: ${answer}`)
-        this.said(`started ${task}: ${answer}`)
+        const answer = [because, lane.passed, lane.routeNote, past].filter(Boolean).join('; ')
+        this.deps.orchestrator(task).note(`started ${task}: ${answer}`)
+        this.said(`started ${task}: ${answer}`, task)
       } catch (err) {
         this.starting.delete(task)
         // Parked since this pass looked — a watch, a template or intake parks
@@ -512,12 +523,22 @@ export class Queue implements Subject {
           await this.holdStart(task, err.message, err.plan, facts.events)
           continue
         }
+        // None of its project's links can run it now: it waits, held by why
+        // (`linkWait`), and is tried again. Said once a reason, to both.
+        if (err instanceof NoLinkRuns) {
+          if (this.linkWaitSaid.get(task) !== err.key) {
+            this.linkWaitSaid.set(task, err.key)
+            this.said(`${task} waits: ${err.message}`)
+            this.deps.orchestrator().note(`${task} waits: ${err.message}`)
+          }
+          continue
+        }
         // Refused for want of a node — the server's node was between links,
         // a reinstall restarting it — is no failed start: the `nowhere` hold
         // has it while none is linked, and the next look starts it once one
         // is (`troubleStarting`). Said once, as a wait is.
         if (why(err) === NO_NODE) {
-          if (!this.nodeWaitSaid.has(task)) this.said(`${task} waits: ${NO_NODE}`)
+          if (!this.nodeWaitSaid.has(task)) this.said(`${task} waits: ${NO_NODE}`, task)
           this.nodeWaitSaid.add(task)
           continue
         }
@@ -533,7 +554,7 @@ export class Queue implements Subject {
           continue
         // Held with why, and said: work that silently never starts looks like waiting.
         await this.wire.opts.client.holdQueued(task, why(err), { start: 'failed' }).catch(() => {})
-        this.said(`${task} could not start: ${why(err)}`)
+        this.said(`${task} could not start: ${why(err)}`, task)
         const held = { because: `it could not start: ${why(err)}` }
         const told = { holds: this.wire.opts.config.queue.holds }
         this.tellHeld(task, heldMessage(task, held, told))
@@ -604,14 +625,16 @@ export class Queue implements Subject {
   tools(): QueueTools {
     return {
       advance: () => this.advance(),
-      describe: async () => {
+      describe: async (hears) => {
         await this.wire.live?.refresh()
         const live = this.wire.live
         if (!live) return 'Tade is still opening.'
         const now = this.wire.now()
-        const schedules = this.deps.schedules.views()
+        const heard = <T extends { project: string }>(all: readonly T[]) =>
+          hears ? all.filter((one) => hears(one.project)) : all
+        const schedules = heard(this.deps.schedules.views())
         return [
-          describeQueue(live.queued, live.queueFacts(), clockOf),
+          describeQueue(heard(live.queued), live.queueFacts(), clockOf),
           ...(schedules.length > 0
             ? [
                 '',
@@ -647,7 +670,7 @@ export class Queue implements Subject {
             `dependents says what becomes of what waited on work being removed, so it goes with remove, not ${req.change}`,
           )
         }
-        if (req.change === 'remove') return this.remove(req.task, req.by, req.dependents)
+        if (req.change === 'remove') return this.remove(req.task, req.by, req.dependents, req.why)
         if (!change) {
           throw new Error(
             `${req.change} is not something to do to queued work: ${[...QUEUE_CHANGES, 'remove'].join(', ')}`,
@@ -803,7 +826,12 @@ export class Queue implements Subject {
           warnings: made.warnings,
         })
         return joinAdvice(answer, advising, (text) =>
-          tellOrKeep(this.wire, this.deps.orchestrator(), text, 'what Jev read in a plan'),
+          tellOrKeep(
+            this.wire,
+            this.deps.orchestrator(made.made[0]?.project ?? null),
+            text,
+            'what Jev read in a plan',
+          ),
         )
       },
     }
@@ -814,10 +842,22 @@ export class Queue implements Subject {
     schedule?: string
     change: string
     name?: string
+    said?: string
     by?: 'you' | 'orchestrator'
   }): Promise<string> {
     const id = req.schedule ?? ''
     const by = req.by ?? 'orchestrator'
+    // A watch paused past its hourly cap resumes on the person's word
+    // (`watch-cap.ts`): the orchestrator passes their line, checked here.
+    const one = this.wire.opts.client.schedules().find((each) => each.id === id)
+    if (req.change === 'resume' && by === 'orchestrator' && one && isCapped(one)) {
+      await theirLine(
+        { log: this.wire.opts.client.log },
+        req.said ?? '',
+        'word to resume it',
+        `${one.name} went past its hourly cap, so it is back on only on the person's word: pass the line of theirs that asks for it, word for word, as said — and where they have not said one, ask them`,
+      )
+    }
     if (req.change === 'start') {
       const name = this.wire.opts.client.schedules().find((each) => each.id === id)?.name ?? id
       const said = await this.deps.schedules.runNow(id, true)
@@ -855,7 +895,7 @@ export class Queue implements Subject {
     try {
       const { item, trouble } = await this.queuedNow(task)
       if (item === null) throw new Error(trouble ?? `${task} is not queued any more`)
-      return await this.remove(task, 'you')
+      return await this.remove(task, 'you', 'hold', 'queued work removed from a device')
     } finally {
       this.handing.delete(task)
     }
@@ -872,6 +912,7 @@ export class Queue implements Subject {
     task: string | undefined,
     by?: 'you' | 'orchestrator',
     dependents: 'hold' | 'inherit' = 'hold',
+    why = 'queued work removed',
   ): Promise<string> {
     if (!task) throw new Error('remove is for one piece of work: say which')
     const facts = this.wire.live?.factsOf(task)
@@ -893,6 +934,8 @@ export class Queue implements Subject {
           branch: facts.branch,
           task,
           force: true,
+          by: by ?? 'orchestrator',
+          why,
         })
         if (!result.removed) throw new Error(result.reason)
         live?.removed([task])
@@ -1003,7 +1046,7 @@ export class Queue implements Subject {
   private roomSays(task: string): string | null {
     const live = this.wire.live
     const item = live?.queued.find((one) => one.task === task)
-    const limit = item ? this.wire.opts.config.projects[item.project]?.max_parallel : undefined
+    const limit = item ? answersFor(this.wire.opts.config, item.project).max_parallel : undefined
     if (!live || !item || !limit) return null
     if (queueStateOf(item, live.queueFacts()).kind !== 'ready') return null
     return `${item.project} is at its limit of ${limit}: a start the person asks for goes past it, so pass their words asking for it as said.`
@@ -1190,7 +1233,7 @@ export class Queue implements Subject {
       this.wire.note(err)
       return
     }
-    this.said(`${task} is held: ${because}`)
+    this.said(`${task} is held: ${because}`, task)
     const told = { holds: this.wire.opts.config.queue.holds }
     this.tellHeld(task, heldMessage(task, { because, plan }, told))
   }
@@ -1200,13 +1243,12 @@ export class Queue implements Subject {
    * look tells it again (`holdSaid`): lost here, nobody would ever hear it.
    */
   private tellHeld(task: string, text: string): void {
-    tellOrKeep(this.wire, this.deps.orchestrator(), text, `${task} is held`)
+    tellOrKeep(this.wire, this.deps.orchestrator(task), text, `${task} is held`)
   }
 
   /** Something the queue did, where you would look for it. */
-  private said(text: string): void {
-    this.wire.put(
-      withTranscript(this.wire.state, tadeDid(this.wire.state.transcript, text, this.wire.now())),
-    )
+  private said(text: string, about: string | null = null): void {
+    const wire = wireAbout(this.wire, about)
+    wire.put(withTranscript(wire.state, tadeDid(wire.state.transcript, text, wire.now())))
   }
 }

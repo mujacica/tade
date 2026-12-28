@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { watchedFrom } from '@tade/core'
 import type { ExtensionContext } from '@tade/extensions-core'
 import { describe, expect, it } from 'vitest'
+import { UNLINKED } from '../../../../test/fixtures/open-door.ts'
 import { forgetRead, held, recordOf } from '../src/record.ts'
 import { statusLine } from '../src/report.ts'
 import { NOW } from './harness.ts'
@@ -43,6 +44,7 @@ function look(seq: number, schedule: string, minutesAgo: number, problem?: strin
 function context(home: string): ExtensionContext {
   return {
     extension: 'jev',
+    ...UNLINKED,
     settings: {},
     projects: [],
     project: () => {

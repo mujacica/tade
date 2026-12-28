@@ -405,6 +405,20 @@ describe('a place kept for the machine, while its run waits for the batch tree',
     }
   }
 
+  /**
+   * Told by the run itself that it waits in line for the batch tree, its place
+   * already written: before it gets there it asks Node whether it runs
+   * TypeScript and reads its checks, which on a loaded machine took longer
+   * than any ceiling a poll of the queue folder set.
+   */
+  const treeWait = () => {
+    let told = () => {}
+    const seen = new Promise<void>((resolve) => {
+      told = resolve
+    })
+    return { seen, told: () => told() }
+  }
+
   const waitsIn = (dir: string) => {
     try {
       return readdirSync(dir).some((name) => name.endsWith('.wait'))
@@ -447,16 +461,21 @@ describe('a place kept for the machine, while its run waits for the batch tree',
     const { repo, at } = project()
     const shell = await keptPastItsTurn(repo.home, 'shop/one')
     const ran: string[] = []
-    const batch = (by: string, waitMs: number) =>
-      runBatch({ ...at, userHome: repo.home, commit: repo.head(), by, waitMs }).then((done) =>
-        ran.push('runs' in done ? by : `${by} gave up`),
-      )
+    const inLine = treeWait()
+    const batch = (by: string, waitMs: number, onTreeWait?: () => void) =>
+      runBatch({
+        ...at,
+        userHome: repo.home,
+        commit: repo.head(),
+        by,
+        waitMs,
+        ...(onTreeWait ? { onTreeWait } : {}),
+      }).then((done) => ran.push('runs' in done ? by : `${by} gave up`))
     const two = batch('shop/two', 5_000)
     await vi.waitFor(() => expect(waitsIn(queueDir(repo.home))).toBe(true), { timeout: 5_000 })
-    const one = batch('shop/one', 20_000)
-    await vi.waitFor(() => expect(waitsIn(runQueueDir(treeTurn(repo.home)))).toBe(true), {
-      timeout: 5_000,
-    })
+    const one = batch('shop/one', 20_000, inLine.told)
+    await inLine.seen
+    expect(waitsIn(runQueueDir(treeTurn(repo.home)))).toBe(true)
     await shell.release()
     await Promise.all([two, one])
     expect(ran).toEqual(['shop/two', 'shop/one'])
@@ -495,19 +514,24 @@ describe('a place kept for the machine, while its run waits for the batch tree',
       },
     )
     await vi.waitFor(() => expect(waitsIn(queueDir(repo.home))).toBe(true), { timeout: 5_000 })
-    const batch = (by: string, waitMs: number) =>
-      runBatch({ ...at, userHome: repo.home, commit: repo.head(), by, waitMs }).then((done) =>
-        ran.push('runs' in done ? by : `${by} gave up`),
-      )
+    const inLine = treeWait()
+    const batch = (by: string, waitMs: number, onTreeWait?: () => void) =>
+      runBatch({
+        ...at,
+        userHome: repo.home,
+        commit: repo.head(),
+        by,
+        waitMs,
+        ...(onTreeWait ? { onTreeWait } : {}),
+      }).then((done) => ran.push('runs' in done ? by : `${by} gave up`))
     const two = batch('shop/two', 30_000)
     await vi.waitFor(
       () => expect(waitsIn(runQueueDir(recordsDir(repo.home, 'shop', null)))).toBe(true),
       { timeout: 30_000 },
     )
-    const one = batch('shop/one', 60_000)
-    await vi.waitFor(() => expect(waitsIn(runQueueDir(treeTurn(repo.home)))).toBe(true), {
-      timeout: 5_000,
-    })
+    const one = batch('shop/one', 60_000, inLine.told)
+    await inLine.seen
+    expect(waitsIn(runQueueDir(treeTurn(repo.home)))).toBe(true)
     await shell.release()
     await Promise.all([there, two, one])
     expect(ran).toEqual(['shop/three', 'shop/two', 'shop/one'])

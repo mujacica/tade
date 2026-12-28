@@ -1,5 +1,6 @@
 import {
   AGENT_STARTS,
+  answersFor,
   atOnceIn,
   type Config,
   chatTaskOf,
@@ -10,12 +11,19 @@ import {
   type PastLimit,
   pastLimitSays,
   TaskSize,
+  threadAgentOf,
   WORKTREE_MISSING,
   waitingDocuments,
 } from '@tade/core'
 import type { ExtensionWorkbench } from '@tade/extensions-core'
 import { slugify } from '@tade/voice-core'
-import { type LaneRecord, lostChats, reopenChat, type Workbench } from '@tade/workbench'
+import {
+  type LaneRecord,
+  lostChats,
+  reopenChat,
+  toldAnything,
+  type Workbench,
+} from '@tade/workbench'
 import { Pool } from '@tade/workbench/pool'
 import { setTaskStartSize } from '@tade/workbench/tasks'
 import { acknowledge } from '../flash.ts'
@@ -27,6 +35,7 @@ import {
   notice,
   openCard,
   shownName,
+  threadTypedInto,
   whichProject,
   withTasks,
 } from '../model.ts'
@@ -66,6 +75,18 @@ import { askStartSize, sizeItems, taskStartSizes } from './start-size.ts'
  * (`settleRunsLater`).
  */
 const REMOVING_AT_ONCE = 4
+
+/**
+ * Who asked for a removal and through which door, written on its `task_removed`
+ * line: on 25 Dec finished tasks went in batches and the journal could not say
+ * whether a person, the orchestrator or a device had asked.
+ */
+export interface Removing {
+  by: string
+  why: string
+}
+
+const REMOVED_HERE: Removing = { by: 'you', why: 'removed in the window' }
 
 // The agents: making one, opening one again, stopping it, answering it, and
 // taking it away. What one *runs on* is `wire/routes.ts`, which its own menu
@@ -119,6 +140,24 @@ export interface AgentsDeps {
   routes(): AgentRoutes
   /** Where a row of another machine's goes (`there.ts`); null where the window links nothing. */
   there(): ThereDoor | null
+  /** Why closing finished agents keeps this one (`keptFromCleanup`), or null; absent keeps none. */
+  keptFromSweep?(task: string): string | null
+  /**
+   * Start or bring back a topic's own agent, through `threadAgentIn`, the
+   * operation behind `tade_thread agent`. Absent, `/agent` says it cannot.
+   */
+  startThreadAgent?(
+    thread: string,
+    req: { prompt: string },
+  ): Promise<{
+    agent: string
+    harness: string
+    cwd: string
+    back: boolean
+    said?: string
+  }>
+  /** Stop a topic's own agent through `stopThreadAgent`, behind `tade_thread stop`. */
+  stopThreadAgent?(thread: string): Promise<void>
 }
 
 /** What its harness lets a person ask of an agent, and the two pickers. */
@@ -227,11 +266,19 @@ export class Agents implements Subject {
       },
       'close-done': () => {
         // Nothing finished is nothing to clean up: said, rather than an empty
-        // question nobody can answer.
-        const done = doneTasks(this.wire.state)
+        // question nobody can answer. One something is still open for — an
+        // Inbox item, a judge's finding — stays (`keptFromCleanup`).
+        const finished = doneTasks(this.wire.state)
+        const done = finished.filter((pane) => this.deps.keptFromSweep?.(pane.task) == null)
         this.wire.put(
           done.length === 0
-            ? notice(this.wire.state, 'no agent here has finished yet', this.wire.now())
+            ? notice(
+                this.wire.state,
+                finished.length === 0
+                  ? 'no agent here has finished yet'
+                  : 'every finished agent here still has something open for it',
+                this.wire.now(),
+              )
             : {
                 ...this.wire.state,
                 // The ones carrying a document nobody has read, named before
@@ -258,6 +305,7 @@ export class Agents implements Subject {
       },
       ...this.toastActions(),
       '/new': (rest) => this.newAgent(rest),
+      '/agent': (rest) => this.startThreadAgent(rest),
       '/stop': (rest) => this.stopAgent(rest),
       '/open': (rest) => {
         const task = this.findTask(rest)
@@ -606,7 +654,7 @@ export class Agents implements Subject {
       this.wire.state.panel.task === panel.task
     )
       this.wire.put({ ...this.wire.state, panel: null })
-    const [error] = await this.removeAll([panel.task])
+    const [error] = await this.removeAll([panel.task], REMOVED_HERE)
     if (error) {
       notify(this.wire, error)
       this.wire.draw()
@@ -625,7 +673,7 @@ export class Agents implements Subject {
       return open?.kind === 'confirm-remove' && open.task === panel.task
     }
     const opened = asked()
-    const error = await this.removeOne(panel.task, (checking) => {
+    const error = await this.removeOne(panel.task, REMOVED_HERE, (checking) => {
       if (asked()) this.wire.put({ ...this.wire.state, panel: { ...panel, busy: true, checking } })
       else notify(this.wire, checking)
       this.wire.draw()
@@ -658,7 +706,7 @@ export class Agents implements Subject {
    * on every device, as a press here is.
    */
   async removeExactly(task: string, by: string): Promise<void> {
-    const [error] = await this.removeAll([task])
+    const [error] = await this.removeAll([task], { by, why: 'removed from a device' })
     if (error) throw new Error(error)
     notify(this.wire, `${by} removed ${task} — its worktree and branch with it`)
     this.wire.draw()
@@ -675,12 +723,12 @@ export class Agents implements Subject {
    * whole look at status. What must still be one at a time is the workbench's
    * to say — git's removals in one repository (`takeAway`).
    */
-  removeAll(tasks: readonly string[]): Promise<(string | null)[]> {
+  removeAll(tasks: readonly string[], how: Removing): Promise<(string | null)[]> {
     const live = this.wire.live
     live?.hide(tasks)
     this.hidden(tasks.length)
     const one = async (task: string): Promise<string | null> => {
-      const error = await this.removals.run(() => this.removeOne(task)).catch(why)
+      const error = await this.removals.run(() => this.removeOne(task, how)).catch(why)
       if (error) live?.unhide([task])
       else live?.removed([task])
       this.hidden(-1)
@@ -716,7 +764,11 @@ export class Agents implements Subject {
    * Stop one agent and take its task off the list, its worktree and branch
    * with it. Says what stopped it from happening, or nothing when it did.
    */
-  private async removeOne(task: string, checking?: (said: string) => void): Promise<string | null> {
+  private async removeOne(
+    task: string,
+    how: Removing,
+    checking?: (said: string) => void,
+  ): Promise<string | null> {
     const door = this.doorFor(task)
     if (door) return door.remove(task, checking)
     const facts = this.wire.live?.factsOf(task)
@@ -737,6 +789,8 @@ export class Agents implements Subject {
         branch: facts.branch,
         task,
         force: true,
+        by: how.by,
+        why: how.why,
       })
       return result.removed ? null : result.reason
     } catch (err) {
@@ -776,10 +830,12 @@ export class Agents implements Subject {
     this.wire.put({ ...this.wire.state, panel: null })
     const here = panel.tasks.filter((task) => !isThere(task))
     const errors = new Map<string, string | null>()
-    const went = this.removeAll(here).then((answers) => {
+    const how = { by: 'you', why: 'closed the finished agents in the window' }
+    const went = this.removeAll(here, how).then((answers) => {
       for (const [i, task] of here.entries()) errors.set(task, answers[i] ?? null)
     })
-    for (const task of panel.tasks.filter(isThere)) errors.set(task, await this.removeOne(task))
+    for (const task of panel.tasks.filter(isThere))
+      errors.set(task, await this.removeOne(task, how))
     await went
     const failed: string[] = []
     for (const task of panel.tasks) {
@@ -853,6 +909,8 @@ export class Agents implements Subject {
     by = 'you',
     asked?: string,
   ): Promise<{ id: string; past: string | null }> {
+    // Asked before anything is made: with no link to run it, nothing is.
+    await this.wire.opts.client.linkReady(project, size)
     // A name is never used twice: pi keeps a conversation by the task's name,
     // so a new agent given an old one's would carry on its conversation.
     const before = await this.wire.opts.client.events({ types: ['task_created'] }).catch(() => [])
@@ -892,7 +950,8 @@ export class Agents implements Subject {
         pastLimit: true,
       })
       await this.wire.live?.refresh()
-      return { id: task.id, past: lane.over ? pastLimitSays(project, lane.over) : null }
+      const past = [lane.over ? pastLimitSays(project, lane.over) : null, lane.passed ?? null]
+      return { id: task.id, past: past.filter(Boolean).join(', ') || null }
     }
     throw new Error(`every name like ${stem} is taken in ${project}`)
   }
@@ -1212,7 +1271,7 @@ export class Agents implements Subject {
   /** Whether opening this stopped agent, unasked, would go past its project's limit. */
   private projectFullFor(task: string): boolean {
     const project = projectOf(task)
-    const limit = this.wire.opts.config.projects[project]?.max_parallel
+    const limit = answersFor(this.wire.opts.config, project).max_parallel
     if (!limit) return false
     const finished = this.wire.live?.queueFacts().finished
     const client = this.wire.opts.client
@@ -1276,6 +1335,53 @@ export class Agents implements Subject {
     return 'opened'
   }
 
+  /**
+   * Tell a task's agent what a person sent it — their comments on its change or
+   * on its document — and where it has stopped, finished work included, open it
+   * again where it left off and tell it then: the conversation is the work so
+   * far, so it is `reopenAgent` and then the words, as a wake (`waits.ts`) or a
+   * watch's finding (`proposals.ts`) opens one, never a start carrying them as
+   * its first instruction.
+   *
+   * **Only an agent that was told something before** (`toldAnything`, read off
+   * the journal at the act): one never told anything would take the comments
+   * for what to do and start the work, which is a start's to do — that is
+   * `untold`, and nothing is opened. `nowhere` where the window does not know
+   * where it works, `busy` where it is being opened already. A person sent
+   * them, from wherever they are, so the limit does not refuse it; `by` is the
+   * device, or null for this window's own keyboard. Throws what the doors throw.
+   */
+  async tellReopening(
+    task: string,
+    message: string,
+    by: string | null,
+  ): Promise<'told' | 'reopened' | 'untold' | 'nowhere' | 'busy'> {
+    const client = this.wire.opts.client
+    if (client.runs().some((run) => run.task === task)) {
+      await client.steerAgent(task, message)
+      return 'told'
+    }
+    const heard = await client.events({ types: ['run_started', 'turn_started'], task })
+    if (!toldAnything(heard)) return 'untold'
+    const worktree = this.wire.live?.worktreeOf(task)
+    if (!worktree) return 'nowhere'
+    if (this.opening.has(task)) return 'busy'
+    this.opening.add(task)
+    try {
+      const lane = await client.reopenAgent({ task: task as never, cwd: worktree, pastLimit: true })
+      await client.steerAgent(task, message)
+      await this.wire.live?.refresh()
+      const past = lane.over ? `, ${pastLimitSays(projectOf(task), lane.over, 'opened')}` : ''
+      // Said where you look, so it never happens silently: from away, by whom.
+      const who = by === null ? 'opened' : `${by} opened`
+      notify(this.wire, `${who} ${task} where it left off, to tell it what was sent${past}`)
+    } finally {
+      this.opening.delete(task)
+    }
+    this.wire.draw()
+    return 'reopened'
+  }
+
   private async started(task: string): Promise<boolean> {
     return (
       this.wire.opts.client.lane(`${task}/agent` as never)?.alive === true ||
@@ -1292,8 +1398,61 @@ export class Agents implements Subject {
     await setTaskStartSize(this.wire.opts.home, task, size)
   }
 
+  /** Start the open topic's agent, told the words after `/agent` first. */
+  private async startThreadAgent(said: string): Promise<void> {
+    const thread = threadTypedInto(this.wire.state)
+    if (thread === null || threadAgentOf(thread) === null) {
+      notify(this.wire, 'Open a topic in Threads first: /agent works in a topic.')
+      this.wire.draw()
+      return
+    }
+    const prompt = said.trim()
+    if (prompt === '') {
+      notify(this.wire, 'Say what it should do: /agent what it should do')
+      this.wire.draw()
+      return
+    }
+    if (this.deps.startThreadAgent === undefined) {
+      notify(this.wire, 'This window starts no thread agents.')
+      this.wire.draw()
+      return
+    }
+    try {
+      const started = await this.deps.startThreadAgent(thread, { prompt })
+      await this.wire.live?.refresh()
+      flash(
+        this.wire,
+        started.back
+          ? `${started.agent} is back on its conversation`
+          : `${started.agent} is in this thread, in ${started.cwd} with ${started.harness}`,
+      )
+      if (started.said) notify(this.wire, `${started.agent}: ${started.said}`)
+    } catch (err) {
+      notify(this.wire, why(err))
+    }
+    this.wire.draw()
+  }
+
   /** Stop the agent you are watching, or the one you name. Its work stays. */
   async stopAgent(said: string): Promise<void> {
+    const open = threadTypedInto(this.wire.state)
+    const topic = open !== null && threadAgentOf(open) !== null ? open : null
+    if (topic !== null && said.trim() === '') {
+      if (this.deps.stopThreadAgent === undefined) {
+        notify(this.wire, 'This window stops no thread agents.')
+        this.wire.draw()
+        return
+      }
+      try {
+        await this.deps.stopThreadAgent(topic)
+        await this.wire.live?.refresh()
+        flash(this.wire, `${threadAgentOf(topic)} stopped — the thread and its conversation stay`)
+      } catch (err) {
+        notify(this.wire, why(err))
+      }
+      this.wire.draw()
+      return
+    }
     const task = this.findTask(said) ?? this.wire.state.focused
     if (!task) {
       notify(this.wire, 'which agent? /stop name')

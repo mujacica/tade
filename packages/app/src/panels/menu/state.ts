@@ -1,8 +1,9 @@
 import { OWN_SIGN_IN_SHORT, signsInAs, THINKING_LEVELS, windowUsed } from '@tade/core/pure'
 import type { WorkerCapabilities } from '@tade/harnesses-core'
 import { type Offer, offer } from '@tade/harnesses-core/offer'
+import type { Panel } from '../../panels.ts'
 import type { StartSizeChoice } from '../../start-size.ts'
-import { close, type PanelOutcome, stay } from '../outcome.ts'
+import { type PanelOutcome, stay } from '../outcome.ts'
 import type { AccountShown } from '../settings/accounts.ts'
 
 // What can be done with the thing you right-clicked, as a list to pick from.
@@ -23,6 +24,10 @@ export type MenuSubject =
   | { kind: 'terminal'; id: string }
   /** The `+` at the end of the lower pane's tabs: what to open there. */
   | { kind: 'bottom-new' }
+  /** The strip's background-jobs chip: each job the orchestrator left running, with a Stop. */
+  | { kind: 'background' }
+  /** The lower pane's Threads tab, on the thread it shows. */
+  | { kind: 'thread-tab'; thread: string }
   /** Pictures dropped or pasted on the window, waiting to be given to someone. */
   | { kind: 'images'; paths: string[] }
   /** Which account an agent runs as: `current` empty for its harness's own sign-in. */
@@ -33,6 +38,11 @@ export type MenuSubject =
   | { kind: 'note'; at: string; text: string }
   /** How hard an agent thinks: `current` as it last said, or what new agents are given. */
   | { kind: 'thinking'; task: string; current: string | null }
+  /**
+   * Who on the linked Tade Server a share just made here is handed to
+   * (`wire/links.ts`): `share` is its id in this machine's store.
+   */
+  | { kind: 'share-with'; share: string }
   /** A schedule in the SMART QUEUE. */
   | { kind: 'schedule'; id: string }
   | { kind: 'schedule-size'; id: string; choices: readonly StartSizeChoice[] }
@@ -101,7 +111,15 @@ export interface MenuPanel {
    */
   anchor: { row: number; col: number; control?: true } | null
   busy: false
+  /** The panel it was opened in place of, put back however it closes (`menuGone`). */
+  back?: Panel
 }
+
+/** A menu closing: back to the panel it replaced, where it had one. */
+export const menuGone = (panel: MenuPanel): PanelOutcome => ({
+  panel: panel.back ?? null,
+  submit: false,
+})
 
 /** What a menu offers. Unavailable items stay listed, with the reason. */
 export interface MenuItem {
@@ -117,54 +135,74 @@ export interface MenuItem {
 }
 
 /**
- * What the `+` at the end of the lower pane's tabs offers: a shell, or an
- * agent to talk to in one of the harnesses this machine has.
+ * What the `+` at the end of the lower pane's tabs offers: a thread, a thread
+ * with an agent of its own in it, or a shell (THREADS-FLOW.md §6).
  *
- * A menu rather than a second button, because the two are the same act — open
- * something in the lower pane — and because the harnesses are a list that
- * grows. A harness that cannot run here keeps its row with the reason
- * (`off`), the way the harness picker does: a choice that silently is not
- * there teaches nobody why.
+ * A menu rather than a button each, because they are the same act — open
+ * something in the lower pane. What a chat was is the second row: a thread
+ * with an agent in it and no project, given a home and a title. Which harness
+ * the agent runs on is Tade's business, as it was a chat's; there is one.
+ * The keys are said beside the two that have one, read from the bindings.
  */
 export function bottomNewItems(
-  harnesses: readonly { id: string; title: string; about: string; ready: boolean }[],
+  keys: { thread?: string; terminal?: string } = {
+    thread: 'ctrl+shift+t',
+    terminal: 'ctrl+t',
+  },
 ): MenuItem[] {
   return [
-    { id: 'terminal', label: 'Terminal', note: 'ctrl+t' },
-    // One row per harness, each called a chat: which harness it is on is
-    // Tade's business, and there is one.
-    ...harnesses.map((harness, at) => ({
-      id: `chat:${harness.id}`,
-      label: harnesses.length === 1 ? 'Chat' : `Chat (${harness.id})`,
-      ...(at === 0 ? { divider: true } : {}),
-      ...(harness.ready ? {} : { off: harness.about }),
-    })),
-    // A chat closed by accident is a conversation its harness still keeps:
-    // brought back from a list, because which one is the whole question.
-    { id: 'reopen-chat', label: 'Bring a chat back…', divider: true },
+    { id: 'thread', label: 'New thread', ...(keys.thread ? { note: keys.thread } : {}) },
+    { id: 'thread-agent', label: 'New thread with an agent' },
+    {
+      id: 'terminal',
+      label: 'Terminal',
+      divider: true,
+      ...(keys.terminal ? { note: keys.terminal } : {}),
+    },
   ]
 }
 
 /**
- * What can be done with a chat, from its tab.
+ * What can be done with the thread in the Threads tab, from its tab.
  *
- * Shorter than a terminal's by what a chat is not. Nothing runs a command in
- * it — you type at it, and the orchestrator steers it. Nothing clears it: the
- * screen is a conversation. Nothing renames it either, because its name is
- * its harness and its id, and the id is what the orchestrator steers it by.
- *
- * Closing says what closing does. The agent ends; the conversation it was
- * having is its harness's and stays exactly where it is, which is the one
- * thing somebody hesitating over this item wants to know.
+ * Stopping its agent says what stopping does: the thread stays, and so does
+ * the conversation its harness keeps, so typing in it brings the agent back.
+ * Closing the tab is not on it: the tab is a view, and the orchestrator's tab
+ * beside it is where you go instead. `agent` is how a topic's own agent
+ * stands — running, stopped, or never started — and null for a thread that
+ * cannot have one (a task's agent is its task's, steered from its own pane).
+ * A terminal opens beside the thread as one opens beside a terminal, and while
+ * one is there (`split`) the same place closes it again.
  */
-export function chatMenuItems(split = false): MenuItem[] {
+export function threadTabMenuItems(
+  agent: 'running' | 'stopped' | 'none' | null,
+  pinned = false,
+  muted = false,
+  split = false,
+): MenuItem[] {
   return [
-    { id: 'find', label: 'Find…' },
+    { id: 'open', label: 'Open in Threads', note: '⏎' },
+    { id: 'pin', label: pinned ? 'Unpin' : 'Pin', divider: true },
+    { id: 'mute', label: muted ? 'Unmute' : 'Mute' },
+    { id: 'move', label: 'Move…' },
+    ...(agent === 'running'
+      ? [
+          {
+            id: 'stop-agent',
+            label: 'Stop agent',
+            note: 'the thread and its conversation stay',
+            divider: true,
+          },
+        ]
+      : agent === 'stopped'
+        ? [{ id: 'start-agent', label: 'Start agent', note: 'on its conversation', divider: true }]
+        : agent === 'none'
+          ? [{ id: 'start-agent', label: 'Start an agent here', divider: true }]
+          : []),
     split
       ? { id: 'unsplit', label: 'Unsplit', divider: true }
-      : { id: 'split-beside', label: 'Split: a new terminal beside', divider: true },
-    ...(split ? [] : [{ id: 'split-below', label: 'Split: a new terminal below' }]),
-    { id: 'close', label: 'Close', note: 'the conversation stays', danger: true, divider: true },
+      : { id: 'split-beside', label: 'Split: a terminal beside', divider: true },
+    { id: 'archive', label: 'Archive', danger: true, divider: true },
   ]
 }
 
@@ -484,9 +522,9 @@ export function changeMenuItems(change: {
 }
 
 /**
- * What can be done with the branch under GIT. The project's own checkout can
- * be switched; an agent's branch is where its work is, so it is renamed rather
- * than switched out from under it.
+ * What can be done with the branch under GIT. An agent's branch is where its
+ * work is, so it is renamed rather than switched out from under it; either
+ * branch's name and folder can be copied.
  */
 export function branchMenuItems(branch: { agent: boolean; name: string }): MenuItem[] {
   if (branch.agent) {
@@ -498,10 +536,7 @@ export function branchMenuItems(branch: { agent: boolean; name: string }): MenuI
     ]
   }
   return [
-    { id: 'switch', label: 'Switch branch…' },
-    { id: 'new', label: 'New branch…' },
-    { id: 'pull', label: 'Pull', note: 'fast-forward' },
-    { id: 'copy', label: 'Copy branch name', divider: true },
+    { id: 'copy', label: 'Copy branch name', ...(branch.name ? {} : { off: 'none yet' }) },
     { id: 'copy-path', label: 'Copy path' },
   ]
 }
@@ -778,7 +813,7 @@ export function menuKey(
   key: string | undefined,
   items: readonly MenuItem[],
 ): PanelOutcome {
-  if (key === 'escape') return close
+  if (key === 'escape') return menuGone(panel)
   const usable = items.map((item, at) => ({ item, at })).filter(({ item }) => !item.off)
   if (key === 'down' || key === 'tab' || key === 'up' || key === 'shift+tab') {
     const here = usable.findIndex(({ at }) => at === panel.index)

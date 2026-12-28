@@ -11,6 +11,7 @@ import type { EventType, TadeEvent } from '@tade/core/events'
 import { HOOK_SOURCES, type HookSource } from '@tade/core/hooks'
 import { OwnLabels } from '@tade/core/machine-labels'
 import { refusalOf } from '@tade/core/refused'
+import { findSecret } from '@tade/core/secrets'
 import { SLACK_TOKENS } from '@tade/core/slack-tokens'
 import { capOf } from '@tade/core/stuck'
 import {
@@ -50,6 +51,7 @@ import { parseDocument } from 'yaml'
 import { ServerActs, type Standing, signInDoor } from './acting.ts'
 import { API_PREFIX, Api, type HeldTasks } from './api.ts'
 import { AUDIT_KINDS, AUDITED, type Audited, type AuditKind, audited } from './audit.ts'
+import { Connect } from './connect.ts'
 import { CONVERSATION_TYPES, Conversations } from './conversations.ts'
 import { Desk } from './desk.ts'
 import type { HeldInbox } from './desk-intake.ts'
@@ -78,8 +80,14 @@ import {
 import { Hub } from './hub.ts'
 import { Lending, type NodeAsk } from './lending.ts'
 import { LentTools } from './lent-tools.ts'
+import { Pushes } from './pushes.ts'
+import './link-github.ts'
+import './link-slack.ts'
 import { type Lanes, ServerBackend } from './link.ts'
+import { mcpProvider, mcpProviderName, mcpProviders } from './link-mcp.ts'
+import { type LinkProvider, providersFor } from './link-providers.ts'
 import { Looks } from './looks.ts'
+import { mcpSignIns } from './mcp-oauth.ts'
 import { Nodes } from './nodes.ts'
 import { ServerNotes } from './notes.ts'
 import { PREVIEW_LINES, Previews } from './previews.ts'
@@ -95,9 +103,15 @@ import { shownRoute } from './shown.ts'
 import { localNode, SignIns } from './sign-in.ts'
 import { listen, type Parked, type Queued } from './socket.ts'
 import { decideStart, type StartAsk } from './start-gate.ts'
-import { type Review, SURFACE_TYPES, Surfaces, TURN_SURFACE_TYPES } from './surfaces.ts'
+import {
+  INBOX_TYPES,
+  type Review,
+  SURFACE_TYPES,
+  Surfaces,
+  TURN_SURFACE_TYPES,
+} from './surfaces.ts'
 import { Team } from './team.ts'
-import { peopleAsk } from './team-asks.ts'
+import { joinUrl, peopleAsk } from './team-asks.ts'
 import { Turns } from './turns.ts'
 import { restartHow, SERVER_UNIT_NAME, unitHere } from './unit.ts'
 
@@ -281,6 +295,11 @@ export interface ServerOptions {
   journal?: Pick<JournalOptions, 'batch' | 'maxSegmentBytes' | 'ring'>
   clock?: () => number
   version?: string
+  /**
+   * The services a person signs in to just in time (`connect.ts`): providers to use in place
+   * of the registry's own, by name — a test's, against a fake — and how they fetch.
+   */
+  links?: { providers?: readonly LinkProvider[]; fetch?: typeof fetch }
   /**
    * Where what could not even be written down is said: the journal refusing a
    * warning about the journal. Standard error unless said, which is the log
@@ -483,6 +502,8 @@ export class Server {
    * over the integrations handed to it (`surfaces.add`, design §8.1).
    */
   readonly surfaces: Surfaces
+  /** Signing people in to a service just in time, with a button, then carrying on (`connect.ts`). */
+  readonly connect: Connect
   /**
    * Its projects' environments (design §14.2): blueprints proposed and
    * applied, built on a node, named in every box start that can use one.
@@ -499,7 +520,11 @@ export class Server {
   readonly glances = new Glances({
     // A project restricted to others is not named, counted or queued for this user (`grants.ts`).
     mayRead: (user, project) => mayRead(this.people, this.identityNow.mode, user, project),
+    // The rail is this server's and the person's own laptops, as the desk draws it (R2).
+    places: (user) => this.placesFor(user),
   })
+  /** Where each user's phones are pushed, as their Tade here keeps it (`pushes.ts`). */
+  readonly pushes = new Pushes()
   /** The MCP servers each user's Tade here lends their linked machines, while `mcp.server_held` is on. */
   readonly lent = new LentTools()
   /** Where its own work is timed; nowhere unless `tade server run` said. */
@@ -518,6 +543,8 @@ export class Server {
   private acts: ServerActs | null = null
   /** The local Tades linked here as places on their owners' rails (`hub.ts`), once devices are listened for. */
   private hub: Hub | null = null
+  /** Shares: a laptop's links opened here, and one handed to a person here (`desk-shares.ts`). */
+  shareDoor!: ShareDoor
   /** What the machine this server runs on is labelled with, looked at every so often (`machine-labels.ts`). */
   private readonly ownLabels = new OwnLabels()
   /** The API and the MCP server (`api.ts`), once it listens for devices. */
@@ -573,6 +600,7 @@ export class Server {
     trouble: (message: string) => void
     report: Reporter
     selfUpdate?: Partial<SelfUpdateOptions>
+    links?: ServerOptions['links']
   }) {
     this.home = parts.home
     this.identityNow = parts.identity
@@ -646,7 +674,73 @@ export class Server {
           })
         ).reverse(),
     })
+    // Asking for a sign-in just in time (`connect.ts`): the providers made from what the config
+    // keeps now, read when a button is minted or pressed, never held from a start.
+    const links = parts.links
+    this.connect = new Connect({
+      // And every tool server that signs in through a browser, one provider each (`link-mcp.ts`).
+      providers: () =>
+        providersFor(
+          {
+            origin: () => this.link?.originNow ?? null,
+            secret: (path) => this.secretAt(path),
+            fetch: links?.fetch ?? fetch,
+          },
+          [...this.toolServers, ...(links?.providers ?? [])],
+        ),
+      origin: () => this.link?.originNow ?? null,
+      people: () => this.people,
+      active: (user) => this.team.user(user) !== null,
+      mode: () => this.identityNow.mode,
+      link: (user, identity, by, how) => this.team.link(user, identity, by, how),
+      trouble: parts.trouble,
+    })
+    this.connect.resumers.set('message', async (resume, user) => {
+      if (resume.kind === 'message') await this.surfaces.linked(resume.id, user)
+    })
+    // A turn that needed a tool server's sign-in: its orchestrator told it may go on.
+    this.connect.resumers.set('turn', async (resume, user, pending) => {
+      if (resume.kind !== 'turn') return
+      const tell = this.turnTellers.get(user)
+      if (!tell) throw new Error(`${user}’s Tade is not running to carry its turn on`)
+      const label = this.connect.labelOf(pending.provider)
+      const title = label?.replace(/^Connect /, '') ?? pending.provider.replace(/^mcp:/, '')
+      await tell(
+        `${title} is connected now: the person signed in to it. Go on with what you were doing when it needed the sign-in.`,
+      )
+    })
+    // A task its gate refused for want of this sign-in: started again by its user's Tade.
+    this.connect.resumers.set('task', async (resume, user) => {
+      if (resume.kind !== 'task') return
+      const start = this.starters.get(user)
+      if (!start) throw new Error(`${user}’s Tade is not running to start ${resume.task} again`)
+      await start(resume.task)
+    })
     this.surfaces = new Surfaces({
+      // A first speaker nobody linked is offered a private Link-your-account button (`connect.ts`).
+      linkButton: (provider, whose, resume) => this.connect.button(provider, whose, resume),
+      // A team's access requests (phase 4): every admin and the owner approve, and an approval
+      // is an invitation carrying the account they asked from, sent to them as its link.
+      access: {
+        approvers: () =>
+          this.team
+            .active()
+            .filter((one) => one.role === 'owner' || one.role === 'admin')
+            .map((one) => one.id),
+        approve: async (by, identity, name) => {
+          const made = await this.team.approve(by, { identity, ...(name ? { name } : {}) })
+          const origin = this.link?.originNow
+          if (!origin) throw new Error('the server has no address to send them to')
+          return { join: joinUrl(origin, made.secret) }
+        },
+      },
+      // Their accounts for the app's own page: a tool server counts as linked where its grant is kept.
+      accounts: (user) =>
+        this.connect.accounts(user, async (provider) => {
+          if (!provider.startsWith('mcp:')) return false
+          const rows = await mcpSignIns({ home: this.home, user })
+          return rows.some((one) => `mcp:${one.name}` === provider && one.signedIn === true)
+        }),
       append: (input) => this.append(input),
       subscribe: (listener, types) => this.journal.subscribe(listener, { types: [...types] }),
       conversations: this.conversations,
@@ -809,7 +903,97 @@ export class Server {
       repo,
     })
     if (decided.line) await this.append(decided.line)
+    // A refusal a sign-in answers is a Connect button for that person, on the thread the task
+    // was begun in, and the task waits for it (`connect.ts`): their link asks the gate again.
+    if (decided.refused !== null && decided.needs)
+      await this.askToConnect(decided.needs, user, task, decided.refused)
     return decided.refused
+  }
+
+  /** The tool servers that sign in through a browser, as Connect providers (`link-mcp.ts`). */
+  private toolServers: LinkProvider[] = []
+
+  /** Each user's Tade's way to tell its orchestrator something, for a turn a sign-in carries on. */
+  private readonly turnTellers = new Map<string, (text: string) => Promise<void>>()
+
+  /**
+   * A user's Tade's tool servers that sign in through a browser, and how to tell its orchestrator
+   * a sign-in is done: what a Connect button for one carries a paused turn on with. The way to let go.
+   */
+  holdToolSignIns(user: string, tell: (text: string) => Promise<void>): () => void {
+    this.turnTellers.set(user, tell)
+    void mcpProviders({ home: this.home, user, origin: () => this.link?.originNow ?? null }).then(
+      (made) => {
+        const names = new Set(made.map((one) => one.name))
+        this.toolServers = [...this.toolServers.filter((one) => !names.has(one.name)), ...made]
+      },
+      (cause: unknown) =>
+        this.trouble(
+          `the tool servers that sign in through a browser could not be read: ${words(cause)}`,
+        ),
+    )
+    return () => {
+      if (this.turnTellers.get(user) === tell) this.turnTellers.delete(user)
+    }
+  }
+
+  /**
+   * A call in `user`'s Tade found their sign-in to a tool server missing (`onSignIn`): a private
+   * Connect button on the thread their turn came from, carrying the turn on once they sign in.
+   * Said once per server while a button is out; false where none could be shown.
+   */
+  async needsToolSignIn(user: string, server: string, title: string): Promise<boolean> {
+    const provider = mcpProviderName(server)
+    if (this.connect.buttons.waiting(provider, { user }) > 0) return false
+    if (!this.toolServers.some((one) => one.name === provider))
+      this.toolServers.push(
+        mcpProvider(server, title, { home: this.home, origin: () => this.link?.originNow ?? null }),
+      )
+    const url = this.connect.button(
+      provider,
+      { user },
+      { kind: 'turn', user, conversation: `orchestrator:${user}` },
+    )
+    if (url === null) return false
+    return this.surfaces.askToConnectTurn(user, url, title)
+  }
+
+  /**
+   * Who starts a task again once the sign-in its gate asked for is done: each user's own Tade,
+   * while it holds the server (`holdStarts`). None, and the person is told to ask again.
+   */
+  private readonly starters = new Map<string, (task: string) => Promise<void>>()
+
+  /** A user's Tade starting their tasks again once a sign-in answers the gate; the way to let go. */
+  holdStarts(user: string, start: (task: string) => Promise<void>): () => void {
+    this.starters.set(user, start)
+    return () => {
+      if (this.starters.get(user) === start) this.starters.delete(user)
+    }
+  }
+
+  /**
+   * A Connect button for `user`, carrying `task` on once they sign in: shown to them alone on
+   * the thread the task was begun in (`Surfaces.askToConnect`), or in the owner's own words
+   * where it was begun nowhere a platform holds. A provider the server cannot sign anybody in
+   * to is said to the owner as what to set up, never shown as a button that cannot work.
+   */
+  private async askToConnect(provider: string, user: string, task: string, why: string) {
+    const ready = await this.connect.ready(provider)
+    if (ready !== null) {
+      await this.append({
+        type: 'warning',
+        actor: 'system',
+        for: this.owner,
+        detail: {
+          message: `${user} was refused ${task} for want of a sign-in to ${provider}, which this server cannot offer: ${ready}`,
+        },
+      })
+      return
+    }
+    const url = this.connect.button(provider, { user }, { kind: 'task', task })
+    if (url === null) return
+    await this.surfaces.askToConnect(task, user, url, provider, why)
   }
 
   /**
@@ -968,6 +1152,7 @@ export class Server {
         segments: redacted.segments,
         ...(redacted.chain ? { chain: redacted.chain } : {}),
         messages: files.messages,
+        torn: files.torn,
         tasks: files.tasks,
         folder: files.folder,
         devices,
@@ -1048,6 +1233,28 @@ export class Server {
    * server with no config serves no previews and keeps the default login; one
    * it cannot read is said.
    */
+  /**
+   * A credential the config keeps at a setting path, the environment first (`findSecret`), or
+   * null: what a sign-in provider reads its client id and secret by, at the moment it asks.
+   */
+  private async secretAt(path: string): Promise<string | null> {
+    const loaded = await loadConfig(join(this.home, 'config.yaml'))
+    if (!loaded.ok) return null
+    const parts = path.split('.')
+    const key = parts.pop() as string
+    let settings: unknown = loaded.config
+    for (const part of parts) settings = (settings as Record<string, unknown> | undefined)?.[part]
+    const variables = Object.values(SLACK_TOKENS).find((one) => one.key === key)?.env ?? []
+    const found = findSecret({
+      settings: settings as Record<string, unknown> | undefined,
+      key,
+      env: process.env,
+      variables: [...variables],
+    })
+    const value = found?.value.trim() ?? ''
+    return value === '' ? null : value
+  }
+
   private configNow(): { previews: string; passkeyHours: number } {
     const path = join(this.home, 'config.yaml')
     let mtime: number
@@ -1167,6 +1374,7 @@ export class Server {
         trouble,
         report: opts.report ?? noReporter(),
         ...(opts.selfUpdate ? { selfUpdate: opts.selfUpdate } : {}),
+        ...(opts.links ? { links: opts.links } : {}),
       })
       for (const message of said)
         await journal.append({ type: 'warning', actor: 'system', detail: { message } })
@@ -1199,6 +1407,12 @@ export class Server {
       server.surfaces.remember(
         (
           await journal.range({ where: { types: SURFACE_TYPES }, order: 'desc', limit: 5_000 })
+        ).reverse(),
+      )
+      // Which proposals kept on the desk have a question open in the owner's Inbox.
+      server.surfaces.remember(
+        (
+          await journal.range({ where: { types: INBOX_TYPES }, order: 'desc', limit: 2_000 })
         ).reverse(),
       )
       // Which threads a turn left drawn working, if it stopped mid-turn: idle once it is over.
@@ -1378,6 +1592,8 @@ export class Server {
       clock,
       refuses: (user, task) => actRefusal(this.people, this.identityNow.mode, user, task),
       owner: (user) => this.people.users.some((one) => one.id === user && one.role === 'owner'),
+      // A document of a project restricted to others is not read for this user (`grants.ts`).
+      sees: (user, project) => mayRead(this.people, this.identityNow.mode, user, project),
       places: (user) => this.placesFor(user),
       // The server's own door for a tool server's browser sign-in, the one the
       // desk's Setup row presses (`mcp-oauth.ts`): begun for the asking user,
@@ -1408,16 +1624,21 @@ export class Server {
         })
         return { close: () => follower.close() }
       },
+      newest: ({ after, where, limit }) =>
+        this.journal.range({ where, order: 'desc', after, limit }),
       conversations: this.conversations,
       // A task's lines and its conversations only to whoever may see its project now.
       sees: (user, project) => mayRead(this.people, this.identityNow.mode, user, project),
       turns: this.turns,
       looks: this.looks,
       glances: this.glances,
+      pushes: this.pushes,
       acts,
       ...(opts.lanes ? { lanes: opts.lanes } : {}),
       nodes: this.nodes,
       hub,
+      // A laptop's own Share sheet picks somebody here through the very door the desk does.
+      picks: (place, ask) => this.shareDoor.placePicks(place, ask),
       machines: (user) => this.machinesFor(user),
       lent: this.lent,
       // A node's journal, given over tade/1: held as its feed, as the local socket hands one in.
@@ -1502,6 +1723,7 @@ export class Server {
       origin: () => this.link?.originNow ?? '',
       clock,
     })
+    this.shareDoor = shares
     // The API and the MCP server (design §6.1, §14.2): a device's session acts
     // as its person, through the very verbs, conversations and reads the desk uses.
     const api = new Api({
@@ -1740,6 +1962,17 @@ export class Server {
       },
       environment: (project) => this.environments.stateOf(project),
       rebuild: (project, by) => this.environments.again(project, by),
+      // The link page's button, the sign-in it starts and the service's return (`connect.ts`).
+      connect: this.connect,
+      // A tool server's sign-in finished at its own door: whatever its button carried, carried on.
+      mcpFinished: (user, server) =>
+        void this.connect
+          .credentialKept(user, mcpProviderName(server))
+          .catch((cause: unknown) =>
+            this.trouble(
+              `what waited on ${user}’s sign-in to ${server} did not carry on: ${words(cause)}`,
+            ),
+          ),
       noted: (what) => note(what.type, what.detail),
     })
     this.desk = desk

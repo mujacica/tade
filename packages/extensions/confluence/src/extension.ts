@@ -141,6 +141,8 @@ const oneAtATime = oneLookAtATime()
 export const confluenceExtension: TadeExtension = {
   name: 'confluence',
   title: 'Confluence',
+  // Nothing says which project a page is about: every page the account may read is.
+  connection: true,
   description:
     'The Confluence Cloud pages your Atlassian account may read, kept as documents in the knowledge layer and searched by their words.',
   workflow: [

@@ -50,6 +50,28 @@ async function until(check: () => boolean | Promise<boolean>, timeout = 30_000):
   }
 }
 
+describe('the account the orchestrator starts as', () => {
+  it('is never the own sign-in while that is off, nor a folder that is gone', async () => {
+    const home = tmp('tade-orch-account-')
+    const start = (over: object) =>
+      Orchestrator.start({
+        home,
+        runDir: join(home, 'runs'),
+        config: ConfigSchema.parse(over),
+      } as never)
+    await expect(start({ workers: { own_sign_in: false } })).rejects.toThrow(
+      /the orchestrator would run as your own sign-in, which is turned off/,
+    )
+    const folder = join(home, 'nope')
+    await expect(
+      start({
+        accounts: { work: { harness: 'durable', folder } },
+        orchestrator: { account: 'work' },
+      }),
+    ).rejects.toThrow(/the orchestrator runs as work: .*is not there/)
+  })
+})
+
 describe('Orchestrator', () => {
   let tade: Workbench
   let tools: ToolHost
@@ -426,8 +448,10 @@ describe('Orchestrator', () => {
       cwd: repo.root,
       model: { provider: 'no-such-provider', id: 'nothing' },
     })
-    expect(await orchestrator.askFor('where are we', 30_000)).toMatch(
-      /^The orchestrator could not answer: .*no-such-provider\/nothing is not available/,
+    // As a sentence, with no provider code or model id in it (`failedAnswer`).
+    const answer = await orchestrator.askFor('where are we', 30_000)
+    expect(answer).toBe(
+      'I could not answer that: the model it is set to run on is not one its sign-in can use.',
     )
   }, 90_000)
 
@@ -441,9 +465,7 @@ describe('Orchestrator', () => {
     })
     chat.onEvent((event) => events.push(event))
     const answer = await chat.askFor('change your model to opus 5', 20_000)
-    expect(answer).toMatch(
-      /^The orchestrator could not answer: .*Mid-conversation reasoning effort/,
-    )
+    expect(answer).toMatch(/^I could not answer that: .*Mid-conversation reasoning effort/)
     expect(events.some((event) => event.type === 'error')).toBe(true)
     expect(chat.stopped).toBeNull()
   })

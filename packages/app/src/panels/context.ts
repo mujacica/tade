@@ -16,8 +16,6 @@ import type { Drawn, Pointer } from '../ui.ts'
 import type { ViewedFile } from '../viewer.ts'
 import type { AwayView } from './away/view.ts'
 import { away } from './away/view.ts'
-import type { ChatsView } from './chats/state.ts'
-import { chats } from './chats/view.ts'
 import type { CommentChoice } from './comment.ts'
 import { diff } from './diff/view.ts'
 import { evaluations } from './evaluations/view.ts'
@@ -40,9 +38,7 @@ import type { HistoryShown } from './settings/detail.ts'
 import type { DomainView } from './settings/domain.ts'
 import type { Choice, UpdatesShown } from './settings/state.ts'
 import { settings } from './settings/view.ts'
-import type { BranchRow } from './small/state.ts'
 import {
-  branches,
   closeDone,
   confirm,
   confirmRemove,
@@ -121,11 +117,15 @@ export interface PanelContext {
     total: number
     /** The file is a document a task produced: a comment is on a passage of it. */
     passages?: boolean
+    /** Send opens an agent again where it left off: one they go to has stopped (`sendSays`). */
+    reopens?: boolean
   } | null
   /** Who a comment can go to: Tade, then the agent whose change it is, then the rest. */
   commentTo?: readonly CommentChoice[]
   /** Models an agent can be started on. */
   choices: readonly Choice[]
+  /** What is wrong with an account's list of models, marked as its choices are: never read, or old. */
+  modelTroubles?: readonly { harness: string; account?: string | null; said: string }[]
   /** Every setting, grouped, as it is now. */
   settings: readonly SettingGroup[]
   /** Recorded task size bumps and detector fires; absent until the journal answers. */
@@ -134,6 +134,8 @@ export interface PanelContext {
   settingHistory?: HistoryShown | null
   /** Every account agents can run as, each harness's own sign-in first. */
   accounts: readonly AccountShown[]
+  /** The harness's own sign-in is turned off (`workers.own_sign_in`), so none of them is it. */
+  ownOff?: boolean
   /**
    * What the Updates page knows: what is installed here and, once somebody
    * has asked, what is current. Null until the page has looked.
@@ -193,10 +195,6 @@ export interface PanelContext {
    * agent, which keeps working in its host and opens again where it was.
    */
   running: number
-  /** The project's branches, for switching its checkout. */
-  branches: readonly BranchRow[]
-  /** The branch the project's checkout is on. */
-  checkout: string | null
   /** How many lines of the terminal being searched match. */
   found: number
   /** What the terminal being searched is called. */
@@ -251,7 +249,7 @@ export interface PanelContext {
    * own words for why; `asking` while what it runs is being asked again and
    * the list is what it said last. Null before any picker has been opened.
    */
-  modelsFrom: { harness: string; why: string | null; asking?: boolean } | null
+  modelsFrom: { harness: string; why: string | null; asking?: boolean; trouble?: string } | null
   /** What the model panel is choosing for, as it is called: `the orchestrator`, `agent-1`. */
   modelTarget: string
   /** The model it is on now. */
@@ -261,8 +259,6 @@ export interface PanelContext {
    * a subscription and whose, or which key. Absent where nobody looked.
    */
   payers?: Readonly<Record<string, Payer>>
-  /** What a chat can be brought back on, for the chats panel; null before it has been opened. */
-  chats?: ChatsView | null
   /** What queued work could wait on, for the waits panel; null where nothing is open on it. */
   waits?: WaitsView | null
   /** What an agent said or did, read in place, for the panel a search result opens; null while it is read. */
@@ -318,8 +314,6 @@ export function drawPanel(panel: Panel, ctx: PanelContext): PanelDrawing {
       return { panel: fileView(panel, ctx), popups: [] }
     case 'prompt':
       return { panel: prompt(panel, ctx), popups: [] }
-    case 'branch':
-      return { panel: branches(panel, ctx), popups: [] }
     case 'confirm':
       return { panel: confirm(panel, ctx), popups: [] }
     case 'forget-server':
@@ -344,8 +338,6 @@ export function drawPanel(panel: Panel, ctx: PanelContext): PanelDrawing {
       return { panel: workflow(panel, ctx), popups: [] }
     case 'model':
       return { panel: models(panel, ctx), popups: [] }
-    case 'chats':
-      return { panel: chats(panel, ctx), popups: [] }
     case 'waits':
       return { panel: waits(panel, ctx), popups: [] }
     case 'said':

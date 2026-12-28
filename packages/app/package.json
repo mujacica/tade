@@ -9,9 +9,11 @@
     "./*": "./src/*.ts"
   },
   "dependencies": {
-    "@earendil-works/pi-tui": "1.11.0",
+    "@earendil-works/pi-tui": "1.12.0",
     "highlight.js": "11.13.0",
     "@tade/core": "workspace:*",
+    "@tade/protocol": "workspace:*",
+    "@tade/server": "workspace:*",
     "@tade/input": "workspace:*",
     "@tade/checks-core": "workspace:*",
     "@tade/workbench": "workspace:*",

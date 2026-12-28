@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs'
+import { appendFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Workbench } from '@tade/workbench'
 import { describe, expect, it } from 'vitest'
@@ -29,9 +29,16 @@ describe('the window, and a comment on a line of a change', () => {
   })
 
   /** A task that changed `ledger.ts`, opened from CHANGES with its diff drawn in — or read as a patch. */
-  async function openChange(asked: string[] | null, patch = false): Promise<void> {
+  async function openChange(asked: string[] | null, patch = false, by = ''): Promise<void> {
     repo.commit('a ledger', { 'ledger.ts': BEFORE })
-    const worktree = repo.addTask('ledger', { project: 'app', intent: 'the rate is wrong' })
+    const worktree = repo.addTask('ledger', {
+      project: 'app',
+      intent: 'the rate is wrong',
+      parked: by !== '',
+    })
+    // Whose request it is, where it is somebody else's: the task file says.
+    if (by !== '')
+      appendFileSync(join(repo.home, 'projects/app/tasks/ledger/task.yaml'), `by: ${by}\n`)
     writeFileSync(join(worktree, 'ledger.ts'), AFTER)
     terminal.rows = 44
     terminal.columns = 120
@@ -118,10 +125,22 @@ describe('the window, and a comment on a line of a change', () => {
   it('sends one straight to the agent whose change it is, chosen on the comment', async () => {
     const asked: string[] = []
     const steered: { task: string; message: string }[] = []
+    const opened: string[] = []
     client.steerAgent = async (task: string, message: string) => {
       steered.push({ task, message })
     }
+    // Its agent ran, was told what to do and has stopped: Send opens it again
+    // where it left off, and then tells it — never a start carrying the words.
+    client.reopenAgent = async (req) => {
+      opened.push(req.task)
+      return {} as never
+    }
     await openChange(asked)
+    await client.log.append({
+      type: 'run_started',
+      task: 'app/ledger',
+      detail: { adapter: 'durable', told: true },
+    })
 
     terminal.press('c')
     await until('the box', () => terminal.written.includes('On line 1'))
@@ -136,6 +155,7 @@ describe('the window, and a comment on a line of a change', () => {
     terminal.press('s')
 
     await until('the agent told', () => steered.length === 1)
+    expect(opened).toEqual(['app/ledger'])
     expect(steered[0]?.task).toBe('app/ledger')
     expect(steered[0]?.message).toContain('ledger.ts:1\n```diff')
     expect(steered[0]?.message).toContain('```\nuse the constant')
@@ -144,10 +164,12 @@ describe('the window, and a comment on a line of a change', () => {
     expect(await client.events({ types: ['said'] })).toEqual([])
   })
 
-  it('keeps a comment an agent could not be told, and says why', async () => {
+  it('keeps a comment for an agent never told anything, which it does not start, and says why', async () => {
     const asked: string[] = []
-    client.steerAgent = async (task: string) => {
-      throw new Error(`no agent running on ${task}`)
+    const opened: string[] = []
+    client.reopenAgent = async (req) => {
+      opened.push(req.task)
+      return {} as never
     }
     await openChange(asked)
     terminal.press('c')
@@ -160,8 +182,9 @@ describe('the window, and a comment on a line of a change', () => {
     // The reason in the conversation, which the panel was over.
     terminal.press('\x1b')
     await until('the reason', () =>
-      screenOf(terminal.written).some((row) => row.includes('no agent running on app/ledger')),
+      screenOf(terminal.written).some((row) => row.includes('never told anything')),
     )
+    expect(opened).toEqual([])
     // And still there to send, because nothing typed is lost to an agent that
     // stopped: the change opened again has it.
     expect(screenOf(terminal.written).some((one) => one.includes('Send 1'))).toBe(false)
@@ -170,6 +193,33 @@ describe('the window, and a comment on a line of a change', () => {
     await until('it still kept', () =>
       screenOf(terminal.written).some((one) => one.includes('Send 1')),
     )
+  })
+
+  it('keeps a comment for a request from outside nobody approved, which Send does not open', async () => {
+    const opened: string[] = []
+    client.reopenAgent = async (req) => {
+      opened.push(req.task)
+      return {} as never
+    }
+    // Approved once, told what to do, stopped, and parked again: `reopens` refuses it.
+    await openChange(null, false, 'intake:github')
+    await client.log.append({
+      type: 'run_started',
+      task: 'app/ledger',
+      detail: { adapter: 'durable', told: true },
+    })
+    terminal.press('c')
+    await until('the box', () => terminal.written.includes('On line 1'))
+    type('later')
+    terminal.press('\t')
+    terminal.press('\r')
+    await until('it kept', () => terminal.written.includes('Send 1'))
+    terminal.press('s')
+    terminal.press('\x1b')
+    await until('the reason', () =>
+      screenOf(terminal.written).some((row) => row.includes('came from outside this machine')),
+    )
+    expect(opened).toEqual([])
   })
 
   it('writes on a line of the patch reader too, and sends it the same way', async () => {

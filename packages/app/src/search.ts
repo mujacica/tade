@@ -1,5 +1,11 @@
 import type { Document } from '@tade/core'
-import { type Addressed, printable, waitingDocuments } from '@tade/core/pure'
+import {
+  type Addressed,
+  printable,
+  type Thread,
+  type ThreadBy,
+  waitingDocuments,
+} from '@tade/core/pure'
 import type { Match, SearchRoot } from './finder.ts'
 import {
   groupsOf,
@@ -27,6 +33,7 @@ export type SearchKind =
   | 'agent'
   | 'plan'
   | 'document'
+  | 'thread'
   | 'file'
   | 'match'
   | 'said'
@@ -87,6 +94,7 @@ export const GROUPS: readonly { kind: SearchKind; title: string }[] = [
   { kind: 'agent', title: 'AGENTS' },
   { kind: 'plan', title: 'PLANS' },
   { kind: 'document', title: 'DOCUMENTS' },
+  { kind: 'thread', title: 'THREADS' },
   { kind: 'file', title: 'FILES' },
   { kind: 'match', title: 'IN FILES' },
   { kind: 'said', title: 'AGENTS SAID' },
@@ -218,6 +226,8 @@ export interface SearchSources {
   files: readonly SearchFile[]
   /** Every document the open projects' tasks produced, which are too many to be entries. */
   documents?: readonly SearchDocument[]
+  /** Every thread, with the words in its file, once the fold and the files have answered. */
+  threads?: readonly SearchThread[]
   /** Lines found inside files for the text being searched, once git has answered. */
   matches: readonly Match[]
   /**
@@ -612,6 +622,7 @@ const SHOWN: Record<SearchKind, number> = {
   agent: 6,
   plan: 4,
   document: 12,
+  thread: 8,
   file: 12,
   match: 12,
   said: 8,
@@ -630,7 +641,10 @@ const NARROWED = 200
  */
 export function searchResults(raw: string, sources: SearchSources): SearchEntry[] {
   const query = parseQuery(raw)
+  const filtered = threadQuery(query.text).filters.length > 0
   const wanted = (kind: SearchKind): boolean => {
+    // `in:` `from:` `is:` `has:` are about threads, and what else is here has none of them.
+    if (filtered) return kind === 'thread'
     switch (query.scope) {
       case 'agents':
         return kind === 'agent' || kind === 'approval' || kind === 'said'
@@ -674,6 +688,10 @@ export function searchResults(raw: string, sources: SearchSources): SearchEntry[
     }
     if (group.kind === 'document') {
       out.push(...documentResults(query, sources.documents ?? [], limit('document')))
+      continue
+    }
+    if (group.kind === 'thread') {
+      out.push(...threadResults(query.text, sources.threads ?? [], limit('thread')))
       continue
     }
     if (group.kind === 'terminal') {
@@ -951,6 +969,224 @@ function terminalResults(
     }
   }
   return out.slice(0, limit)
+}
+
+// ── Threads ─────────────────────────────────────────────────────────────────
+//
+// Words said in a thread are found (THREADS.md §8 row 1.8): its title, the
+// lines the fold routed to it (`said` lines among them), and the words in its
+// own `thread.jsonl` — the person's, and Tade's replies, whose `said_back`
+// carries only a line number. Read from the fold and the files each time search
+// opens, never from an index Tade would have to keep right. An archived thread
+// is still found: archiving takes it off the list, never out of search.
+//
+// Filters narrow, and with one in the box only threads are shown:
+// `in:#releases` `in:tade` (a place it is in, home or linked), `from:@tade`
+// `from:@you` `from:@<agent>` (whose words), `is:waiting|pinned|muted|
+// followed|unread|archived`, `has:pr|sentry|task|…` (what it is linked to).
+
+/** A thread as search reads it: the fold's thread, where it is shown, and the words in its file. */
+export interface SearchThread {
+  thread: Thread
+  /** The places it is in, home first, as the Threads place names them: `tade`, `#releases`. */
+  places: readonly string[]
+  /** Its file's lines (`ThreadWord`), oldest first: none where nothing was written there. */
+  words: readonly { at: string; author: string; text: string }[]
+}
+
+/** One filter: `in:`, `from:`, `is:` or `has:`, and what it names, lower-cased and bare. */
+export interface ThreadFilter {
+  key: 'in' | 'from' | 'is' | 'has'
+  value: string
+}
+
+const FILTER = /^(in|from|is|has):(.+)$/i
+
+/** The words to look for and the filters, out of what is in the box. */
+export function threadQuery(text: string): { words: string[]; filters: ThreadFilter[] } {
+  const words: string[] = []
+  const filters: ThreadFilter[] = []
+  for (const word of text.split(/\s+/)) {
+    if (word === '') continue
+    const filter = FILTER.exec(word)
+    if (filter?.[1] && filter[2]) {
+      filters.push({
+        key: filter[1].toLowerCase() as ThreadFilter['key'],
+        value: filter[2].toLowerCase().replace(/^[#@]/, ''),
+      })
+    } else words.push(word.toLowerCase())
+  }
+  return { words, filters }
+}
+
+/** A line found in a thread: whose, when, and its words. */
+interface ThreadSaid {
+  by: string[]
+  at: number
+  text: string
+  who: string
+}
+
+/** The names `from:` matches a fold line by. */
+function namesOfBy(by: ThreadBy, task: string | null): string[] {
+  if (by === 'you' || by === 'device') return ['you', 'me']
+  if (by === 'orchestrator' || by === 'tade') return ['tade']
+  if (by === 'watch') return ['watch']
+  if (task === null) return ['agent']
+  return ['agent', task.toLowerCase(), task.slice(task.indexOf('/') + 1).toLowerCase()]
+}
+
+/** The names `from:` matches a file's line by: its author as the Server's `Line` says it. */
+function namesOfAuthor(author: string, task: string | null): string[] {
+  const lower = author.toLowerCase()
+  if (lower === 'you' || lower === 'person') return ['you', 'me']
+  if (lower === 'tade' || lower === 'orchestrator') return ['tade']
+  if (lower === 'agent') return namesOfBy('agent', task)
+  return [lower]
+}
+
+/** Every line of a thread that could be found, the fold's and the file's. */
+function linesOf(one: SearchThread): ThreadSaid[] {
+  const { thread } = one
+  const out: ThreadSaid[] = []
+  for (const line of thread.lines) {
+    if (line.says === '') continue
+    const task = line.task ?? thread.task
+    out.push({ by: namesOfBy(line.by, task), at: line.at, text: line.says, who: line.by })
+  }
+  for (const word of one.words) {
+    if (typeof word.text !== 'string' || word.text === '') continue
+    const at = Date.parse(word.at)
+    out.push({
+      by: namesOfAuthor(word.author ?? '', thread.task),
+      at: Number.isFinite(at) ? at : 0,
+      text: word.text,
+      who: word.author ?? '',
+    })
+  }
+  return out
+}
+
+/** Whether a thread is in what an `in:`, `is:` or `has:` filter names. */
+function threadPasses(one: SearchThread, filter: ThreadFilter): boolean {
+  const { thread } = one
+  const { value } = filter
+  switch (filter.key) {
+    case 'in':
+      return (
+        one.places.some((place) => place.toLowerCase().replace(/^#/, '') === value) ||
+        [thread.home, ...thread.linkedInto].some(
+          (key) => key.slice(key.indexOf(':') + 1).toLowerCase() === value,
+        )
+      )
+    case 'is':
+      switch (value) {
+        case 'waiting':
+          return thread.waiting > 0
+        case 'pinned':
+          return thread.pinned
+        case 'muted':
+          return thread.muted
+        case 'followed':
+          return thread.followed
+        case 'unread':
+          return thread.unread > 0
+        case 'archived':
+          return thread.archived
+        default:
+          // A state nobody can be in narrows to nothing, rather than being passed over.
+          return false
+      }
+    case 'has':
+      if (value === 'task') return thread.task !== null
+      return thread.subjects.some((subject) => subject.toLowerCase().startsWith(`${value}:`))
+    default:
+      return true
+  }
+}
+
+/** Whether a line has every word, and is by whoever every `from:` names. */
+function lineAnswers(line: ThreadSaid, words: readonly string[], from: readonly string[]): boolean {
+  if (from.some((name) => !line.by.includes(name))) return false
+  const lower = line.text.toLowerCase()
+  return words.every((word) => lower.includes(word))
+}
+
+/** The glyph a thread wears in the Threads place, so a row here reads as the same thread. */
+function threadMark(thread: Thread): string {
+  if (thread.waiting > 0) return '?'
+  if (thread.kind === 'topic') return '★'
+  if (thread.kind === 'finding') return '◆'
+  if (thread.kind === 'general') return '#'
+  if (thread.kind === 'effort') return '⧉'
+  return '·'
+}
+
+/** What opening a thread from search is called, for the app to take apart again. */
+export function threadId(key: string): string {
+  return `thread\0${key}`
+}
+
+export function parseThreadId(id: string): string | null {
+  const [verb, key] = id.split('\0')
+  return verb === 'thread' && key ? key : null
+}
+
+/**
+ * The threads that answer what was typed, one row each: its words found in its
+ * title or a line of it — the newest such line shown under it — and every
+ * filter holding. Waiting on you first, then the newest. With filters and no
+ * words, every thread they let through; with neither, none, as with files.
+ */
+export function threadResults(
+  text: string,
+  threads: readonly SearchThread[],
+  limit: number,
+): SearchEntry[] {
+  const { words, filters } = threadQuery(text)
+  if (filters.length === 0 && words.join(' ').length < TEXT_MIN) return []
+  const from = filters.filter((one) => one.key === 'from').map((one) => one.value)
+  const narrow = filters.filter((one) => one.key !== 'from')
+  const found: { one: SearchThread; line: ThreadSaid | null; at: number }[] = []
+  for (const one of threads) {
+    if (!narrow.every((filter) => threadPasses(one, filter))) continue
+    const lines = linesOf(one)
+    let line: ThreadSaid | null = null
+    for (const each of lines) {
+      if (lineAnswers(each, words, from) && (line === null || each.at >= line.at)) line = each
+    }
+    const title = one.thread.title.toLowerCase()
+    const byTitle =
+      from.length === 0 && words.length > 0 && words.every((word) => title.includes(word))
+    if (line === null && !byTitle && !(words.length === 0 && from.length === 0)) continue
+    found.push({ one, line, at: line?.at ?? one.thread.last })
+  }
+  found.sort(
+    (a, b) =>
+      Number(b.one.thread.waiting > 0) - Number(a.one.thread.waiting > 0) ||
+      b.at - a.at ||
+      (a.one.thread.key < b.one.thread.key ? -1 : 1),
+  )
+  return found.slice(0, limit).map(({ one, line }) => {
+    const { thread } = one
+    const label = printable(thread.title) || thread.key
+    const note = [
+      thread.waiting > 0 ? 'waiting on you' : null,
+      thread.archived ? 'archived' : null,
+    ].filter(Boolean)
+    return {
+      id: threadId(thread.key),
+      kind: 'thread' as const,
+      label,
+      ...(one.places.length > 0 ? { detail: one.places.map((p) => printable(p)).join(' · ') } : {}),
+      ...(note.length > 0 ? { note: note.join(' · ') } : {}),
+      mark: threadMark(thread),
+      ...(thread.waiting > 0 ? { tone: 'waiting' as const } : {}),
+      ...(line ? { preview: printable(`${line.who}: ${line.text}`.replace(/\s+/g, ' ')) } : {}),
+      complete: text,
+      hits: [],
+    }
+  })
 }
 
 // ── What agents said and did ────────────────────────────────────────────────

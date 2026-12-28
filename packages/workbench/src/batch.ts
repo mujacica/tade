@@ -29,18 +29,22 @@ import {
   waitingAhead,
 } from '@tade/checks-core'
 import {
+  answersFor,
   type Config,
   type Culprit,
   checksFor,
   culpritOf,
+  envGiven,
   type Narrowing,
   nextToTry,
   projectDir,
+  readAttribution,
   readingOf,
   recordsDir,
   runProgram,
   shellQuote,
   type Tried,
+  taskOfCommit,
   withLook,
 } from '@tade/core'
 import { git } from '@tade/status'
@@ -173,6 +177,24 @@ export async function withPathsOf(
   opts: { root: string; commit: string; paths: readonly string[] },
   dir: string,
 ): Promise<{ tree: string } | { problem: string }> {
+  const made = await treeWithPaths(opts, join(dir, '.git', 'objects'))
+  if ('problem' in made) return made
+  const put = await git(dir, ['read-tree', '--reset', '-u', made.tree], GIT_MS)
+  if (!put.ok) {
+    return { problem: `the paths could not be put in the batch tree: ${firstLine(put.stderr)}` }
+  }
+  return made
+}
+
+/**
+ * The tree `withPathsOf` puts in the batch tree, worked out and nothing else:
+ * its objects into `objects` where one is given, the checkout's own store
+ * where not — which is what a commit of it needs (`own-diff.ts`).
+ */
+export async function treeWithPaths(
+  opts: { root: string; commit: string; paths: readonly string[] },
+  objects?: string,
+): Promise<{ tree: string } | { problem: string }> {
   let doing = ''
   for (const [head, what] of [
     ['MERGE_HEAD', 'merge'],
@@ -201,7 +223,7 @@ export async function withPathsOf(
   try {
     const env = {
       GIT_INDEX_FILE: join(made, 'index'),
-      GIT_OBJECT_DIRECTORY: join(dir, '.git', 'objects'),
+      ...(objects ? { GIT_OBJECT_DIRECTORY: objects } : {}),
     }
     // Each step on its own line: in a pipe, a listing that failed would read
     // as nothing to bring, and the run would pass over a change it never saw.
@@ -238,10 +260,6 @@ export async function withPathsOf(
       return {
         problem: `the paths could not be read out of the checkout: ${ran.timedOut ? 'git ran out of time' : firstLine(ran.stderr)}`,
       }
-    }
-    const put = await git(dir, ['read-tree', '--reset', '-u', tree], GIT_MS)
-    if (!put.ok) {
-      return { problem: `the paths could not be put in the batch tree: ${firstLine(put.stderr)}` }
     }
     return { tree }
   } finally {
@@ -300,7 +318,7 @@ export async function prepared(
 ): Promise<{ problem: string; missing?: string } | null> {
   const reading = readingOf(
     await sourcesIn(dir, opts.root),
-    opts.config.projects[opts.project]?.prepare,
+    answersFor(opts.config, opts.project).prepare,
   )
   if (reading.files.length > 0) {
     await bringFiles({
@@ -359,7 +377,15 @@ export async function prepared(
  * needs that this machine's PATH does not have, so it is a skip rather than a
  * failure to try again every batch.
  */
-export type Batch = { runs: CheckLog[] } | { problem: string; busy?: boolean; missing?: string }
+export type Batch =
+  | {
+      runs: CheckLog[]
+      /** The commit it ran at: HEAD as it was once the tree was this run's, for a run of `paths`. */
+      commit?: string
+      /** For a run of `paths`, the tree it read: that commit with the checkout's copies of them. */
+      tree?: string
+    }
+  | { problem: string; busy?: boolean; missing?: string }
 
 // A Node that cannot run TypeScript, for a project that runs its `.ts` on Node
 // itself. Debian's and Ubuntu's `nodejs` package is built without it (22.22.1
@@ -451,7 +477,15 @@ function treeTurn(home: string, project: string): string {
  * (`holdKept`).
  */
 export async function takeTree(
-  opts: { home: string; project: string; root: string; by?: string; signal?: AbortSignal },
+  opts: {
+    home: string
+    project: string
+    root: string
+    by?: string
+    signal?: AbortSignal
+    /** Told who has the tree at every look while this waits for it, its place in line already taken. */
+    onTreeWait?: (held: LockHolder) => void
+  },
   what: string,
   waitMs: number,
 ): ReturnType<typeof waitForRunLock> {
@@ -474,7 +508,14 @@ export async function takeTree(
     waitMs,
     where: tree,
     ...(by ? { as: by } : {}),
-    ...(holding ? { meanwhile: (held: LockHolder) => holding(STILL_MS, held) } : {}),
+    ...(holding || opts.onTreeWait
+      ? {
+          meanwhile: async (held: LockHolder) => {
+            opts.onTreeWait?.(held)
+            await holding?.(STILL_MS, held)
+          },
+        }
+      : {}),
   })
   // Gone because whoever asked has gone, there is nobody to hold it for.
   if ('held' in turn && holding && !opts.signal?.aborted) await holding(HELD_MS, turn.held)
@@ -528,8 +569,12 @@ export async function runBatch(opts: {
   /** The related run of these, as they are in the checkout, instead of the full checks. */
   paths?: readonly string[]
   waitMs?: number
+  /** Asked by an agent, which is told of no other project's run (`RunRequest.ownOnly`). */
+  ownOnly?: boolean
   signal?: AbortSignal
   onWait?: (ahead: Holders) => void
+  /** Told who has the batch tree, at every look while this waits for it in line (`takeTree`). */
+  onTreeWait?: (held: LockHolder) => void
   onRun?: (run: CheckRun) => void
 }): Promise<Batch> {
   const paths = opts.paths ?? []
@@ -558,6 +603,7 @@ export async function runBatch(opts: {
       ? treeOfPaths({ ...opts, commit, paths })
       : treeAt({ ...opts, commit }))
     if ('problem' in tree) return tree
+    const read = 'tree' in tree && typeof tree.tree === 'string' ? { tree: tree.tree } : {}
     const runs = await runProjectChecks({
       config: opts.config,
       project: opts.project,
@@ -570,11 +616,12 @@ export async function runBatch(opts: {
       waitMs: Math.max(0, deadline - Date.now()),
       ...(opts.only ? { only: opts.only } : {}),
       ...(paths.length > 0 ? { related: true, paths } : {}),
+      ...(opts.ownOnly ? { ownOnly: true } : {}),
       ...(opts.signal ? { signal: opts.signal } : {}),
       ...(opts.onWait ? { onWait: opts.onWait } : {}),
       ...(opts.onRun ? { onRun: opts.onRun } : {}),
     })
-    return { runs }
+    return { runs, commit, ...read }
   } catch (err) {
     // Busy — somebody's run has the checkout or the machine — is the ordinary
     // case and the next look's to try again; anything else is said.
@@ -609,7 +656,7 @@ async function treeOfPaths(opts: {
   root: string
   commit: string
   paths: readonly string[]
-}): Promise<BatchTree> {
+}): Promise<BatchTree | { dir: string; tree: string }> {
   const at = await checkedOutAt(opts)
   if ('problem' in at) return at
   const put = await withPathsOf(opts, at.dir)
@@ -622,13 +669,13 @@ async function treeOfPaths(opts: {
     await copyFile(hook, installedHook(at.dir))
   }
   // By the tree with the paths in it: a manifest among them is a new install.
-  return (await prepared({ ...opts, commit: put.tree }, at.dir)) ?? at
+  return (await prepared({ ...opts, commit: put.tree }, at.dir)) ?? { ...at, tree: put.tree }
 }
 
 /** One commit a batch covered: what it is, and whose by its trailer. */
 export interface CoveredCommit {
   commit: string
-  /** The `Tade-Task:` trailer: whose it is, read, never guessed. Null is unattributed. */
+  /** Its `Tade-Task:` trailer, or Tade's own record: whose it is, never guessed. Null is unattributed. */
   task: string | null
   subject: string
 }
@@ -648,7 +695,7 @@ export async function coveredBy(opts: {
   const read = await readChecks({
     name: opts.project,
     root: opts.root,
-    test: opts.config.projects[opts.project]?.test_command,
+    test: answersFor(opts.config, opts.project).test_command,
     chosen: checksFor(opts.config, opts.project).run_here,
   })
   const plan = planFor(read.checks)
@@ -684,12 +731,13 @@ export async function coveredBy(opts: {
     GIT_MS,
   )
   const fields = log.ok ? log.stdout.split('\0') : []
+  const { commits: recorded } = await readAttribution(opts.home)
   const commits: CoveredCommit[] = []
   for (let i = 0; i + 2 < fields.length; i += 3) {
     const commit = (fields[i] ?? '').trim()
     if (!/^[0-9a-f]{40}$/.test(commit)) continue
-    const task = (fields[i + 1] ?? '').split(',')[0]?.trim() ?? ''
-    commits.push({ commit, task: task || null, subject: (fields[i + 2] ?? '').trim() })
+    const task = taskOfCommit(commit, fields[i + 1]?.split(',')[0], recorded)
+    commits.push({ commit, task, subject: (fields[i + 2] ?? '').trim() })
   }
   commits.reverse()
   const green = base !== null
@@ -831,7 +879,10 @@ export async function narrowRed(opts: {
       }
       const ran = await runProgram('sh', ['-c', opts.command], {
         cwd: tree.dir,
-        env: { ...process.env, [SLOT_ENV]: slot.path },
+        env: {
+          ...envGiven(opts.config, opts.project, process.env).env,
+          [SLOT_ENV]: slot.path,
+        },
         timeoutMs: NARROW_MS,
       })
       const said: Tried =

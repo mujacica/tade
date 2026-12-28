@@ -29,6 +29,69 @@ import { noFound, workFindWanted } from './work-find.ts'
 /** The most of one piece of a long text a read carries, in characters: well inside a frame at four bytes each. */
 export const READ_PIECE = 12 * 1024
 
+/**
+ * The documents agents wrote, as a read asks them (`tade/1`'s `documents` and
+ * `document piece`): the window's half, out of the fold its own Away's
+ * `/api/documents` answers with, cleaned there, each answer the protocol's own
+ * JSON (`@tade/protocol`'s `documents.ts`) and fitted to `most` bytes there.
+ */
+export interface WebDocumentReads {
+  /** One page of one project's, those waiting on the person first. */
+  list(project: string, from: number, most: number): Promise<string>
+  /** One piece of one document's words, from `from` of its file, of the writing `file` names. */
+  piece(task: string, name: string, from: number, file: string, most: number): Promise<string>
+}
+
+/**
+ * One task's newest commits, as a read asks them (`tade/1`'s `commits`): the
+ * window's half, out of the very read its own Desk lists a task's commits
+ * with, cleaned there, its answer the protocol's own JSON
+ * (`@tade/protocol`'s `commits.ts`).
+ */
+export interface WebCommitReads {
+  newest(task: string): Promise<string>
+}
+
+/**
+ * One file's diff in a task's work as hunks, as a read asks them (`tade/1`'s
+ * `hunks`): the window's half, out of the very diff its own side reads of the
+ * file, cleaned there, its answer the protocol's own JSON (`@tade/protocol`'s
+ * `hunks.ts`), bounded there.
+ */
+export interface WebHunkReads {
+  of(task: string, path: string, was: string | null): Promise<string>
+}
+
+/**
+ * The few settings a device draws, as a read asks them (`tade/1`'s
+ * `settings`): the window's half, out of the rows its own Settings draws, each
+ * with the revision its `set` takes, its answer the protocol's own JSON
+ * (`@tade/protocol`'s `settings.ts`) — that file's closed list and nothing else.
+ */
+export interface WebSettingsReads {
+  /** The list, and which transitions `device` — the one that asked — is told about. */
+  said(device?: string): Promise<string>
+}
+
+/** Why the settings are not read here, in a page's words: this Tade reads none. */
+export const NO_SETTINGS_READS = 'this Tade does not say its settings to a device'
+
+/** Why a file's diff is not read here as hunks, in a page's words: this Tade reads none. */
+export const NO_HUNK_READS = 'this Tade does not read a file’s diff'
+
+/** Why a task's commits are not read here, in a page's words: this Tade reads none. */
+export const NO_COMMIT_READS = 'this Tade does not read a task’s commits'
+
+/** A project's name, as a `documents` read names one in `task`. */
+const PROJECT = /^[a-z0-9][a-z0-9-]{0,199}$/
+/** A task's id, as a `document piece` read names one. */
+const TASK = /^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9._-]*$/
+/** A whole number in a query, as `/api/documents` takes one. */
+const WHOLE = /^\d{1,12}$/
+
+/** Why the documents are not read here, in a page's words: this Tade reads none. */
+export const NO_DOCUMENT_READS = 'this Tade does not read documents'
+
 /** What a read came to here: the route's JSON, or why it was not one. */
 export type ReadHere = { body: string; refused: null } | { body: null; refused: string }
 
@@ -40,14 +103,55 @@ const malformed: ReadHere = { body: null, refused: 'that read was not one this m
  */
 const bytes = (text: string) => new TextEncoder().encode(JSON.stringify(text)).length
 
-/** Answer one read with this machine's own work half, cut to `most` bytes. */
+/**
+ * Answer one read with this machine's own work half — or its documents half,
+ * for a read of the documents agents wrote — cut to `most` bytes.
+ */
 export async function readHere(
   ask: PlaceReadAsk,
   work: WebWorkFinding | undefined,
   signal: AbortSignal,
   most: number,
+  documents?: WebDocumentReads,
+  commits?: WebCommitReads,
+  hunks?: WebHunkReads,
+  settings?: WebSettingsReads,
+  /** The device that asked, where one did: whose own choices a `settings` read says. */
+  by?: string,
 ): Promise<ReadHere> {
   const query = new URLSearchParams(ask.query)
+  if (ask.name === 'settings') {
+    // The machine, and nothing of the query: the list is the whole of what it answers.
+    if (ask.task !== 'here' || ask.query !== '' || ask.n !== null) return malformed
+    if (!settings) return { body: null, refused: NO_SETTINGS_READS }
+    return { body: await settings.said(by), refused: null }
+  }
+  if (ask.name === 'hunks') {
+    // A task, a path inside its tree, and what it was called where it was renamed: nothing else.
+    const path = query.get('path') ?? ''
+    const was = query.get('was')
+    if (
+      !TASK.test(ask.task) ||
+      ask.task.length > 200 ||
+      path === '' ||
+      path.length > 1_000 ||
+      (was !== null && (was === '' || was.length > 1_000)) ||
+      [...query.keys()].some((key) => key !== 'path' && key !== 'was') ||
+      query.getAll('path').length > 1 ||
+      query.getAll('was').length > 1
+    )
+      return malformed
+    if (!hunks) return { body: null, refused: NO_HUNK_READS }
+    return { body: await hunks.of(ask.task, path, was), refused: null }
+  }
+  if (ask.name === 'commits') {
+    // A task, and nothing of the query: the newest are the whole of what it answers.
+    if (!TASK.test(ask.task) || ask.task.length > 200 || ask.query !== '') return malformed
+    if (!commits) return { body: null, refused: NO_COMMIT_READS }
+    return { body: await commits.newest(ask.task), refused: null }
+  }
+  if (ask.name === 'documents' || ask.name === 'document piece')
+    return readDocuments(ask, query, documents, most)
   if (ask.name === 'work') {
     const wanted = workWanted(query)
     if (wanted === null) return malformed
@@ -70,6 +174,39 @@ export async function readHere(
       : { body: null, refused: 'what was found is too long to carry; search for more words' }
   }
   return malformed
+}
+
+/** A read of the documents agents wrote: only what its route would take, and nothing else of the query. */
+async function readDocuments(
+  ask: PlaceReadAsk,
+  query: URLSearchParams,
+  documents: WebDocumentReads | undefined,
+  most: number,
+): Promise<ReadHere> {
+  const given = new Set(query.keys())
+  const from = query.get('from') ?? '0'
+  if (!WHOLE.test(from)) return malformed
+  if (ask.name === 'documents') {
+    if (!PROJECT.test(ask.task) || [...given].some((key) => key !== 'from')) return malformed
+    if (!documents) return { body: null, refused: NO_DOCUMENT_READS }
+    return { body: await documents.list(ask.task, Number(from), most), refused: null }
+  }
+  const name = query.get('name') ?? ''
+  const file = query.get('file') ?? ''
+  const named = name.split('/')
+  if (
+    !TASK.test(ask.task) ||
+    ask.task.length > 200 ||
+    name.length === 0 ||
+    name.length > 300 ||
+    /[\\\0]/.test(name) ||
+    !named.every((part) => part !== '' && part !== '.' && part !== '..') ||
+    file.length > 64 ||
+    [...given].some((key) => key !== 'name' && key !== 'from' && key !== 'file')
+  )
+    return malformed
+  if (!documents) return { body: null, refused: NO_DOCUMENT_READS }
+  return { body: await documents.piece(ask.task, name, Number(from), file, most), refused: null }
 }
 
 /**

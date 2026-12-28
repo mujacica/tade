@@ -12,9 +12,10 @@ import {
   type WorkFind,
   type WorkItem,
   type WorkPage,
+  withoutSkill,
 } from '@tade/harnesses-core'
 import { ASK } from './ask.ts'
-import { resultText, textOf } from './signals.ts'
+import { resultSaid, textOf } from './signals.ts'
 
 // A durable agent's own words and work, read out of its Pi Durable store rather than a copy.
 //
@@ -122,6 +123,20 @@ export class Store {
     }
   }
 
+  /** The newest submission for a Tade request id, including a retry's `~n` suffix. */
+  submission(requestId: string): { status: string; entry: number | string | null } | null {
+    const row = this.db
+      .prepare(
+        `SELECT status, json_extract(record, '$.entry') AS entry FROM submissions
+         WHERE conversation_id = ? AND (request_id = ? OR request_id LIKE ?)
+         ORDER BY id DESC LIMIT 1`,
+      )
+      .get(ROOT, requestId, `${requestId}~%`) as
+      | { status: string; entry: number | string | null }
+      | undefined
+    return row ?? null
+  }
+
   /** Whether `id` is a generation's task: words it wrote while it ran were numbered by it. */
   generation(id: number): boolean {
     return (
@@ -223,7 +238,7 @@ export function entryItems(record: string): WorkItem[] {
   if (!message) return []
   const items: WorkItem[] = []
   if (message.role === 'user') {
-    const text = textOf(message.content)
+    const text = withoutSkill(textOf(message.content))
     if (text) items.push({ kind: 'sent', at, text, images: [] })
   } else if (message.role === 'assistant') {
     const named = typeof entry.byTaskId === 'number' ? `g${entry.byTaskId}` : `e${entry.id}`
@@ -254,7 +269,7 @@ export function entryItems(record: string): WorkItem[] {
   } else if (message.role === 'toolResult') {
     const call = typeof message.toolCallId === 'string' ? message.toolCallId : `${entry.id}`
     const ok = message.isError === true ? false : message.isError === false ? true : null
-    const text = resultText(message.content)
+    const text = resultSaid(message)
     items.push({ kind: 'result', at, call, ok, text })
     // What a question came to: its answer, or why it was not asked.
     if (message.toolName === ASK) items.push({ kind: 'answered', at, call, ok, answers: [], text })

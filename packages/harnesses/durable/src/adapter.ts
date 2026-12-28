@@ -1,14 +1,18 @@
 import { type ChildProcess, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import {
+  type AccountModels,
   lastingNode,
+  modelOf,
+  neverRead,
   type RequiredProgram,
+  signInSaid,
   type TaskId,
   THINKING_LEVELS,
   type ThinkingLevel,
@@ -28,8 +32,10 @@ import {
   type HarnessSpend,
   type HistoryAsk,
   type HistoryPage,
+  identityOf,
   type LaunchSpec,
   type ModelFound,
+  type ModelSettled,
   NO_HISTORY,
   NO_WORK,
   openingWords,
@@ -44,6 +50,9 @@ import {
   SignalChannel,
   type SignIn,
   type SignInHere,
+  type SkillFound,
+  type SkillSaid,
+  type StartCredential,
   steeredWords,
   type ToolAnswer,
   WORKER_ENV,
@@ -63,12 +72,17 @@ import {
   type WorkFind,
   type WorkPage,
   type WorkThread,
+  withoutSkill,
+  withSkill,
 } from '@tade/harnesses-core'
+import { AccountList } from './account-list.ts'
 import { type Catalog, catalogFor } from './catalog.ts'
+import { type ClaudeNamed, claudeNamed, placeClaude } from './claude-named.ts'
 import { ClaudeSignIn } from './claude-sign-in.ts'
+import { profileName } from './folder-block.ts'
 import { hostPaths, type LaneToHost } from './host-wire.ts'
 import { endOnHost, gaveUpSaid, heldOnHost, reachHost } from './lane-view.ts'
-import type { DurableLaunch } from './launch.ts'
+import { DurableLaunch } from './launch.ts'
 import { keptLimits, limitsIn, newer } from './limits.ts'
 import {
   CLAUDE_CODE,
@@ -76,12 +90,14 @@ import {
   type ModelRef,
   type Offered,
   OPENAI_CODEX,
+  refName,
   refOf,
   resolveSaid,
   SUBSCRIPTIONS,
   wanted,
 } from './models.ts'
-import { availableModels, supportedThinkingLevels } from './pi-models.ts'
+import { availableModels, credentials, supportedThinkingLevels } from './pi-models.ts'
+import { skillsToCall } from './prompt.ts'
 import {
   archiveConversation,
   archivedIn,
@@ -100,8 +116,9 @@ import {
   limitsInStore,
   sessionInStore,
   spentInStore,
+  wroteInStore,
 } from './store-history.ts'
-import { findInStore, workInStore } from './store-read.ts'
+import { findInStore, SCHEMA, Store, workInStore } from './store-read.ts'
 import { HeadlessOut, lineOf } from './wire.ts'
 
 // Drives an agent on Pi Durable (`@earendil-works/pi-durable`): Earendil's durable harness, where
@@ -132,6 +149,12 @@ export interface DurableAdapterOptions {
   approvals?: 'bypass' | 'policy'
   /** The Claude Code account its agents run as: the harness's own sign-in when absent. */
   account?: HarnessAccount
+  /**
+   * Where each account's own list of models is kept (`AccountModels`), a file each. Absent for an
+   * adapter that runs as no account, which is a box's: its models are its route's, and pi-ai's
+   * catalog says them.
+   */
+  modelsDir?: string
   /** pi's sign-ins for every other provider: pi's own `auth.json` when absent. */
   auth?: string
   /** For tests: whose home Claude Code's own sign-in is found in. */
@@ -196,6 +219,12 @@ const RECEIVED_MS = 30_000
 
 /** How long a closing window waits for the host to take the agents whose lanes had not reached it. */
 const HAND_MS = 10_000
+
+/**
+ * How old a list may be before a name it does not have has it asked again: a model that came out
+ * this morning is found, and a typo is not a process per call.
+ */
+const MISSED_MS = 10 * 60_000
 
 /** How the policy reads pi's own tools: the same four every pi agent has. */
 const EFFECTS: Readonly<Record<string, ToolEffect>> = {
@@ -303,6 +332,11 @@ export class DurableAdapter implements WorkerAdapter {
 
   /** The Claude Code sign-in this adapter's agents run as: asked who it is, signed in, signed out. */
   private readonly claude: ClaudeSignIn
+  /** Its account's own models; null for an adapter that runs as none (`modelsDir`). */
+  private readonly kept: AccountList | null
+  private asking: Promise<AccountModels> | null = null
+  /** Why its account's models could not be read, once said; null while they can. */
+  private listTrouble: string | null = null
   private readonly runs = new Map<string, Run>()
   private readonly listeners = new Map<string, Set<WorkerSignalListener>>()
   private readonly opts: DurableAdapterOptions & {
@@ -327,6 +361,14 @@ export class DurableAdapter implements WorkerAdapter {
       ...(opts.home ? { home: opts.home } : {}),
       ...(opts.env ? { env: opts.env } : {}),
     })
+    const name = opts.account?.name ?? null
+    this.kept = opts.modelsDir
+      ? new AccountList(
+          join(opts.modelsDir, `${name ?? 'default'}.json`),
+          name,
+          this.opts.onWarning,
+        )
+      : null
   }
 
   /**
@@ -409,11 +451,16 @@ export class DurableAdapter implements WorkerAdapter {
     return []
   }
 
+  /** Out of the task's own store: every file a write or an edit that worked named. */
+  async wrote(task: string, _cwd: string): Promise<{ path: string; at: number }[]> {
+    return wroteInStore(this.storeOf(task))
+  }
+
   /**
-   * The families first, then the models each plan reaches, from pi-ai's own catalog: Claude's as
-   * Claude Code offers them, OpenAI's as a ChatGPT login does. Not asked whether each is signed in —
-   * that is a `claude` and a token refresh, and a picker asks this every time it opens; a model
-   * with no sign-in falls back when its agent starts (`fallbackFor`), and says so. Then what pi's
+   * The families first, then the models each plan reaches: Claude's as this account said them
+   * (`modelList`), and none where it was never read; OpenAI's from pi-ai's own catalog, as a ChatGPT
+   * login has them. Read off what is kept, never asked here: a picker asks this every time it opens.
+   * A model with no sign-in falls back when its agent starts (`fallbackFor`), and says so. Then what pi's
    * own `models.json` and model store add (`availableModels`) — an OpenRouter or a local endpoint
    * somebody set up — which a route or the orchestrator may name; left out, a name like that was
    * refused and the agent fell back to Claude Code with nothing said.
@@ -425,18 +472,25 @@ export class DurableAdapter implements WorkerAdapter {
 
   private async offeredModels(): Promise<HarnessModel[]> {
     const { getBuiltinModels } = await import('@earendil-works/pi-ai/providers/all')
-    const claude: HarnessModel[] = getBuiltinModels('anthropic' as never)
-      .filter((model) => model.id.startsWith('claude-'))
-      .map((model) => {
-        const thinkingLevels = supportedThinkingLevels(model)
-        return {
-          id: `${CLAUDE_CODE}/${model.id}`,
-          provider: CLAUDE_CODE,
-          name: `${model.name} on a Claude Code plan`,
-          contextWindow: model.contextWindow,
-          ...(thinkingLevels ? { thinkingLevels } : {}),
-        }
-      })
+    const list = this.kept?.now()
+    const claude: HarnessModel[] = list
+      ? list.models.map(({ route: _route, ...one }) => ({
+          ...one,
+          name:
+            this.opts.account?.kind === 'api-key' ? one.name : `${one.name} on a Claude Code plan`,
+        }))
+      : getBuiltinModels('anthropic' as never)
+          .filter((model) => model.id.startsWith('claude-'))
+          .map((model) => {
+            const thinkingLevels = supportedThinkingLevels(model)
+            return {
+              id: `${CLAUDE_CODE}/${model.id}`,
+              provider: CLAUDE_CODE,
+              name: `${model.name} on a Claude Code plan`,
+              contextWindow: model.contextWindow,
+              ...(thinkingLevels ? { thinkingLevels } : {}),
+            }
+          })
     const codex: HarnessModel[] = getBuiltinModels(OPENAI_CODEX as never).map((model) => {
       const thinkingLevels = supportedThinkingLevels(model)
       return {
@@ -458,15 +512,22 @@ export class DurableAdapter implements WorkerAdapter {
         .filter((one) => one.thinkingLevels)
         .map((one) => [one.id, one.thinkingLevels] as const),
     )
-    const families: HarnessModel[] = Object.entries(FAMILIES).map(([name, family]) => {
-      const target = family.model ?? FAMILIES.default?.model
+    const families: HarnessModel[] = Object.entries(FAMILIES).flatMap(([name, family]) => {
+      const meant = refOf(family.model ?? FAMILIES.default?.model)
+      const model = this.onAccount(meant)
+      const target = model ? refName(model) : undefined
+      // Nobody can say what a Claude family would run on an account nobody read.
+      if (list?.readAt === null && meant?.provider === CLAUDE_CODE) return []
+      const named = allDirect.find((one) => one.id === target)?.name
       const thinkingLevels = target ? levelsById.get(target) : undefined
-      return {
-        id: `family/${name}`,
-        provider: 'family',
-        name: `${name}: ${family.about}`,
-        ...(thinkingLevels ? { thinkingLevels } : {}),
-      }
+      return [
+        {
+          id: `family/${name}`,
+          provider: 'family',
+          name: `${name}: ${model === meant ? family.about : (named ?? target)}`,
+          ...(thinkingLevels ? { thinkingLevels } : {}),
+        },
+      ]
     })
     return [...families, ...allDirect].map((one) => ({
       ...one,
@@ -475,13 +536,19 @@ export class DurableAdapter implements WorkerAdapter {
   }
 
   async resolveModel(said: string): Promise<ModelFound> {
+    const named = await this.claudeSaid(said)
+    if (named && this.kept) {
+      this.catalog().start()
+      return this.place(this.kept, named)
+    }
     const offer = async (): Promise<Offered[]> =>
       (await this.offeredModels()).map((one) => ({
         provider: one.provider,
         id: one.id.slice(one.provider.length + 1),
         name: one.name,
       }))
-    const found = resolveSaid(said, await offer())
+    const runs = await this.claudeRuns()
+    const found = resolveSaid(said, await offer(), runs)
     const ref = refOf(said)
     const catalog = this.catalog()
     if (found.ok && (!ref || (found.provider === ref.provider && found.id === ref.modelId))) {
@@ -491,7 +558,147 @@ export class DurableAdapter implements WorkerAdapter {
     // Try the named provider before conceding to a fuzzy match or refusing a new name.
     await catalog.freshen({ missing: true, ...(ref ? { providers: [ref.provider] } : {}) })
     catalog.start()
-    return resolveSaid(said, await offer())
+    return resolveSaid(said, await offer(), runs)
+  }
+
+  /** The models its account last said it has, off what is kept (`AccountModels`). */
+  modelList(): AccountModels | null {
+    return this.kept?.now() ?? null
+  }
+
+  /**
+   * Ask its account for its models and keep them: Claude Code's own list for a sign-in, Anthropic's
+   * for an API key, neither of which is a model turn. One that did not answer keeps the list it had —
+   * unless somebody else is signed in there now, whose list that never was.
+   */
+  async refreshModels(): Promise<AccountModels | null> {
+    return this.kept ? this.asked(this.kept) : null
+  }
+
+  private asked(list: AccountList): Promise<AccountModels> {
+    this.asking ??= this.askModels(list).finally(() => {
+      this.asking = null
+    })
+    return this.asking
+  }
+
+  private async askModels(list: AccountList): Promise<AccountModels> {
+    const was = list.now(true)
+    let who: string | null = null
+    let signedIn = false
+    let next: AccountModels
+    try {
+      const status = await this.account()
+      signedIn = status.signedIn
+      if (!signedIn) throw new Error(status.problem ?? 'not signed in')
+      who = identityOf(DURABLE, status)
+      const { askAnthropic, askClaude } = await import('./claude-models.ts')
+      const account = this.opts.account
+      const models =
+        account?.kind === 'api-key'
+          ? await askAnthropic(account.key)
+          : await askClaude(this.claude.accountEnv())
+      const at = Date.now()
+      next = { account: was.account, who, readAt: at, triedAt: at, problem: null, models }
+    } catch (err) {
+      const kept = who === null || was.who === null || who === was.who
+      next = {
+        ...(kept ? was : neverRead(was.account)),
+        who: who ?? was.who,
+        triedAt: Date.now(),
+        problem: (err as Error).message,
+      }
+    }
+    // Signed out is the Accounts page's to say; one signed in that will not list its models is news.
+    if (signedIn && next.problem !== null && next.problem !== this.listTrouble)
+      this.opts.onWarning(
+        `could not read the models of ${signInSaid(was.account)}${next.readAt === null ? '' : ', so its last list stands'}: ${next.problem}`,
+      )
+    this.listTrouble = next.problem
+    try {
+      list.keep(next)
+    } catch (err) {
+      this.opts.onWarning(`could not keep the models of ${signInSaid(was.account)}: ${String(err)}`)
+    }
+    return next
+  }
+
+  /** Its list, asked for first where it never was, or where it is old and lacks what was wanted. */
+  private async listFor(kept: AccountList, missing = false): Promise<AccountModels> {
+    const list = kept.now()
+    if (process.env.PI_OFFLINE || this.opts.env?.PI_OFFLINE) return list
+    const ago = Date.now() - (list.triedAt ?? 0)
+    const due = list.readAt === null || missing
+    return due && (list.triedAt === null || ago >= MISSED_MS) ? this.asked(kept) : list
+  }
+
+  /** A Claude model somebody named, where this account is what runs it: not one an Anthropic key pays for. */
+  private async claudeSaid(said: string): Promise<ClaudeNamed | null> {
+    if (!this.kept) return null
+    const named = claudeNamed(said, this.kept.now())
+    if (named?.provider !== 'anthropic') return named
+    const keys = await credentials(this.opts.home ?? homedir(), this.opts.env ?? process.env)
+    return keys.anthropic === undefined ? named : null
+  }
+
+  private async place(kept: AccountList, named: ClaudeNamed): Promise<ModelFound> {
+    const found = placeClaude(await this.listFor(kept), named, Date.now())
+    if (found.ok || !found.gone) return found
+    return placeClaude(await this.listFor(kept, true), named, Date.now())
+  }
+
+  async settleModel(model: WorkerModel | undefined): Promise<ModelSettled> {
+    const { kept } = this
+    if (!kept) return { ok: true, model }
+    const said = spelled(model)
+    if (said === null) {
+      // A family, or nobody's choice: read first, so what it runs is one the account has (`onAccount`).
+      if (wanted(model, undefined).model?.provider === CLAUDE_CODE) await this.listFor(kept)
+      return { ok: true, model }
+    }
+    const named = await this.claudeSaid(said)
+    if (!named) return { ok: true, model }
+    const found = await this.place(kept, named)
+    if (!found.ok) return found
+    // Nobody read it: a model named outright goes as it was written.
+    if (kept.now().readAt === null && named.provider !== null) return { ok: true, model }
+    return { ok: true, model: { provider: found.provider, id: found.id } }
+  }
+
+  /** A launch's model and thinking, a family's or an alias's as this account has it, off what is kept. */
+  private chosen(model: WorkerModel | undefined, thinking: ThinkingLevel | undefined) {
+    const said = spelled(model)
+    const named = said !== null && this.kept ? claudeNamed(said, this.kept.now()) : null
+    const found =
+      named && named.provider !== 'anthropic' && this.kept
+        ? placeClaude(this.kept.now(), named, Date.now())
+        : null
+    const run = wanted(found?.ok ? { provider: found.provider, id: found.id } : model, thinking)
+    return run.family === null ? run : { ...run, model: this.onAccount(run.model) }
+  }
+
+  /** A family's model where the account has it; else what the account runs by itself. Nobody chose it. */
+  private onAccount(model: ModelRef | null): ModelRef | null {
+    const list = this.kept?.now()
+    if (!model || model.provider !== CLAUDE_CODE || !list || list.readAt === null) return model
+    if (modelOf(list, refName(model))) return model
+    return refOf(list.models.find((one) => one.default)?.id ?? list.models[0]?.id)
+  }
+
+  /**
+   * The models Claude Code says its sign-in runs (`Runs`): what its own discovery kept in pi's
+   * model store, else the vendored provider's list before any discovery — never pi-ai's catalog,
+   * which offered Opus 5.6 before a plan could use it.
+   */
+  private async claudeRuns(): Promise<Set<string>> {
+    const discovered = (
+      await availableModels(this.opts.home ?? homedir(), this.opts.env ?? process.env)
+    ).filter((one) => one.provider === CLAUDE_CODE)
+    if (discovered.length > 0) return new Set(discovered.map((one) => one.id))
+    const { CLAUDE_CODE_MODELS } = await import('../vendor/pi-claude-code/model-catalog.ts')
+    return new Set(
+      (CLAUDE_CODE_MODELS as { id: string }[]).map((one) => `${CLAUDE_CODE}/${one.id}`),
+    )
   }
 
   /** The keeper of pi's catalog this adapter reads (`catalog.ts`): one per pi folder, shared. */
@@ -517,16 +724,18 @@ export class DurableAdapter implements WorkerAdapter {
   }
 
   launchModel(model: WorkerModel | undefined): WorkerModel | undefined {
-    const ref = wanted(model, undefined).model
+    const ref = this.chosen(model, undefined).model
     return ref ? { provider: ref.provider, id: ref.modelId } : undefined
   }
 
-  startCredential(model: WorkerModel, cwd: string) {
+  startCredential(model: WorkerModel, cwd: string): Promise<StartCredential> {
     const ref = wanted(model, undefined).model
     if (!ref) throw new Error('the launch model does not name a provider')
     const env = this.opts.env ?? process.env
     const account = this.opts.account
     const dir = account?.kind === 'subscription' ? account.dir : env.CLAUDE_CONFIG_DIR
+    const missing = this.claude.missing()
+    if (missing) return Promise.resolve({ kind: 'blocked', because: missing })
     return askStartCredential(
       ref,
       this.opts.auth,
@@ -540,6 +749,26 @@ export class DurableAdapter implements WorkerAdapter {
       },
       cwd,
     )
+  }
+
+  /**
+   * Its folder not there, or not signed in where the model is Claude's: every other one is
+   * signed in elsewhere. What Claude Code would not say is not a sign-out, and stops nothing.
+   */
+  async accountTrouble(model: WorkerModel | undefined): Promise<string | null> {
+    if (!this.opts.account?.theirs) return null
+    const missing = this.claude.missing()
+    if (missing) return missing
+    const ref = wanted(model, undefined).model
+    if (ref && ref.provider !== CLAUDE_CODE) return null
+    const status = await this.claude.status()
+    return status.signedIn || !status.answered ? null : status.problem
+  }
+
+  /** Claude is its account's; every other provider is signed in on the machine by itself. */
+  carriedElsewhere(model: WorkerModel | undefined): { provider: string } | null {
+    const provider = wanted(model, undefined).model?.provider ?? CLAUDE_CODE
+    return provider === CLAUDE_CODE ? null : { provider }
   }
 
   /** Who the Claude Code account it runs as is signed in as: Claude Code's own answer. */
@@ -565,7 +794,9 @@ export class DurableAdapter implements WorkerAdapter {
     if (!this.limitsRead) {
       this.limitsRead = true
       try {
-        this.planLimits = newer(this.planLimits, limitsIn(this.limitsFile()) ?? this.storedLimits())
+        // What any agent's store kept may be another account's: never said of a named folder.
+        const stored = () => (this.opts.account?.theirs ? null : this.storedLimits())
+        this.planLimits = newer(this.planLimits, limitsIn(this.limitsFile()) ?? stored())
       } catch (err) {
         // A file that is there and could not be read: said, and the next answer brings a reading.
         this.opts.onWarning(`could not read the plan its agents kept: ${(err as Error).message}`)
@@ -622,6 +853,7 @@ export class DurableAdapter implements WorkerAdapter {
     return forgetRunFiles(join(this.opts.runDir, DURABLE), runs, (run) => [
       basename(this.launchFile(run)),
       basename(this.filesDir(run)),
+      profileName(run),
     ])
   }
 
@@ -648,23 +880,30 @@ export class DurableAdapter implements WorkerAdapter {
    * so it is safe to write down and launch again — and launched again, it comes back to the store.
    */
   launchSpec(spec: WorkerSpec): LaunchSpec {
-    const chosen = wanted(spec.model, spec.thinking)
+    const chosen = this.chosen(spec.model, spec.thinking)
     const said: DurableLaunch = {
       store: storePath(this.opts.runDir, spec.task),
       limits: this.limitsFile(),
+      models: this.opts.modelsDir
+        ? join(this.opts.modelsDir, `${this.opts.account?.name ?? 'default'}.json`)
+        : null,
+      ...this.folderTold(),
+      account: this.opts.account?.name ?? null,
       model: chosen.model,
       modelGiven: spec.model !== undefined,
       strictRoute: spec.strictRoute,
       family: chosen.family,
       // A fallback the harness was not handed is no fallback: the route's wish
       // is read only where the capability was declared (`workbench.ts`).
-      fallback: spec.fallback ? wanted(spec.fallback, undefined).model : null,
+      fallback: spec.fallback ? this.chosen(spec.fallback, undefined).model : null,
       thinking: chosen.thinking,
       instructions: spec.extras?.instructions?.trim() ?? '',
       skills: [...(spec.extras?.skills ?? [])],
       auth: this.opts.auth ?? null,
       // A lane takes Tade's tools over its socket, and always has its own.
       modules: [],
+      recordCommits: spec.recordCommits ? { home: spec.recordCommits.home, task: spec.task } : null,
+      plain: spec.extras?.plain === true,
       withoutOwnTools: false,
     }
     mkdirSync(join(this.opts.runDir, DURABLE), { recursive: true, mode: 0o700 })
@@ -672,7 +911,7 @@ export class DurableAdapter implements WorkerAdapter {
     const env = this.runEnv(spec)
     const opening = spec.prompt
       ? promptWithImages(
-          openingWords(spec.prompt, this.capabilities),
+          withSkill(openingWords(spec.prompt, this.capabilities)),
           spec.images,
           this.filesDir(spec.run),
         )
@@ -697,7 +936,7 @@ export class DurableAdapter implements WorkerAdapter {
 
   async supervise(spec: WorkerSpec): Promise<WorkerHandle> {
     if (this.runs.has(spec.run)) throw new Error(`run already started: ${spec.run}`)
-    const chosen = wanted(spec.model, spec.thinking)
+    const chosen = this.chosen(spec.model, spec.thinking)
     await this.catalogBeforeStart(spec.alreadyRunning || chosen.family ? null : chosen.model)
     // A host that gave up handing its agents on left word, and only Tade can open them again.
     const gaveUp = await gaveUpSaid(hostPaths(join(this.opts.runDir, DURABLE)))
@@ -742,22 +981,32 @@ export class DurableAdapter implements WorkerAdapter {
    * modules it is handed (`extras.extensions`), loaded there as pi would load them.
    */
   async start(spec: WorkerSpec): Promise<WorkerHandle> {
-    const chosen = wanted(spec.model, spec.thinking)
+    // Nothing chosen: its account asked once what it has, so what it runs by itself is one of them.
+    if (spelled(spec.model) === null) await this.settleModel(spec.model)
+    const chosen = this.chosen(spec.model, spec.thinking)
     await this.catalogBeforeStart(chosen.family ? null : chosen.model)
     if (this.runs.has(spec.run)) throw new Error(`run already started: ${spec.run}`)
     const said: DurableLaunch = {
       store: storePath(this.opts.runDir, spec.task),
       limits: this.limitsFile(),
+      models: this.opts.modelsDir
+        ? join(this.opts.modelsDir, `${this.opts.account?.name ?? 'default'}.json`)
+        : null,
+      ...this.folderTold(),
+      account: this.opts.account?.name ?? null,
       model: chosen.model,
       modelGiven: spec.model !== undefined,
       family: chosen.family,
-      fallback: spec.fallback ? wanted(spec.fallback, undefined).model : null,
+      fallback: spec.fallback ? this.chosen(spec.fallback, undefined).model : null,
       thinking: chosen.thinking,
       instructions: spec.extras?.instructions?.trim() ?? '',
       skills: [...(spec.extras?.skills ?? [])],
       auth: this.opts.auth ?? null,
       modules: [...(spec.extras?.extensions ?? [])],
+      recordCommits: null,
+      plain: spec.extras?.plain === true,
       withoutOwnTools: spec.ownTools === false,
+      ...(spec.orchestrator ? { orchestrator: spec.orchestrator } : {}),
     }
     mkdirSync(join(this.opts.runDir, DURABLE), { recursive: true, mode: 0o700 })
     writeFileSync(this.launchFile(spec.run), `${JSON.stringify(said, null, 2)}\n`, { mode: 0o600 })
@@ -846,10 +1095,10 @@ export class DurableAdapter implements WorkerAdapter {
     run: RunId,
     message: string,
     images: readonly WorkerImage[] = [],
-    opts: { whenBusy?: 'steer' | 'queue' } = {},
+    opts: { whenBusy?: 'steer' | 'queue'; skill?: SkillSaid } = {},
   ): Promise<void> {
     const words = promptWithImages(
-      steeredWords(message, this.capabilities),
+      withSkill(steeredWords(message, this.capabilities), opts.skill),
       images,
       this.filesDir(run),
     )
@@ -866,22 +1115,92 @@ export class DurableAdapter implements WorkerAdapter {
     await this.tell(entry, opts.whenBusy === 'queue' ? 'queue' : 'steer', words)
   }
 
-  async steer(run: RunId, message: string, opts: { now?: boolean } = {}): Promise<void> {
+  async steer(
+    run: RunId,
+    message: string,
+    opts: { now?: boolean; skill?: SkillSaid } = {},
+  ): Promise<void> {
     await this.tell(
       this.require(run),
       'steer',
-      steeredWords(message, this.capabilities),
+      withSkill(steeredWords(message, this.capabilities), opts.skill),
       opts.now === true,
     )
   }
 
-  async queue(run: RunId, message: string): Promise<void> {
-    await this.tell(this.require(run), 'queue', steeredWords(message, this.capabilities))
+  /** Its projects' skills, those its launch file handed it, and those in its account's folder. */
+  async skills(run: RunId, cwds: readonly string[]): Promise<SkillFound[]> {
+    let tade: string[] = []
+    try {
+      const said: unknown = JSON.parse(await readFile(this.launchFile(run), 'utf8'))
+      tade = DurableLaunch.parse(said).skills
+    } catch (err) {
+      // No launch file is a run that was handed none; one that cannot be read is said.
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT')
+        this.opts.onWarning(`could not read what ${run} was launched with: ${String(err)}`)
+    }
+    const account = join(this.claude.configDir, 'skills')
+    return skillsToCall({ cwds, tade, account, trouble: this.opts.onWarning })
   }
 
-  /** How many messages a lane's agent is owed: sent, and not in its conversation yet. */
+  async queue(run: RunId, message: string): Promise<void> {
+    const words = withSkill(steeredWords(message, this.capabilities))
+    await this.tell(this.require(run), 'queue', words)
+  }
+
+  /**
+   * What its lane was sent and has not read yet, read now (`Inbox.hurry`). A steer still held
+   * here, its lane not hearing yet, goes as one to be read now when it is posted.
+   */
+  async hurry(run: RunId): Promise<void> {
+    const entry = this.require(run)
+    // A headless run holds nothing back: a steer is in its turn as it comes.
+    if (entry.child) return
+    let held = false
+    for (const one of entry.words.values())
+      if (one.type === 'steer' && !one.posted) {
+        one.now = true
+        held = true
+      }
+    if (held && !entry.channel?.connected) return
+    this.send(entry, { type: 'hurry' })
+  }
+
+  /**
+   * How many messages a lane's agent is owed: sent, and not in its conversation yet. The store
+   * decides where a host handoff missed `delivered`; a look that failed keeps the count, rather
+   * than reading as nothing owed.
+   */
   unread(run: RunId): number {
-    return this.runs.get(run)?.words.size ?? 0
+    const entry = this.runs.get(run)
+    if (!entry || entry.words.size === 0) return 0
+    const path = storePath(this.opts.runDir, entry.spec.task)
+    // A conversation still opening has no store yet; its words are simply still owed.
+    if (!existsSync(path)) return entry.words.size
+    let store: Store | null = null
+    try {
+      store = new Store(path)
+      if (store.version() === SCHEMA) {
+        for (const id of [...entry.words.keys()]) {
+          const submission = store.submission(`tade-${id}`)
+          if (
+            submission &&
+            (submission.status === 'placed' ||
+              submission.status === 'done' ||
+              submission.entry !== null)
+          )
+            entry.words.delete(id)
+        }
+      }
+    } catch (err) {
+      // A store that could not be read is not one that showed every message delivered.
+      this.opts.onWarning(
+        `could not read ${run}'s conversation to check its unread messages: ${(err as Error).message}`,
+      )
+    } finally {
+      store?.close()
+    }
+    return entry.words.size
   }
 
   /** What a lane was never given, or may not have read, as it is let go of. */
@@ -892,7 +1211,7 @@ export class DurableAdapter implements WorkerAdapter {
     entry.words.clear()
     for (const one of left)
       this.settle(one, new WorkerRefusedError('the agent was let go of first'))
-    return left.map((one) => ({ words: one.message, typed: one.posted }))
+    return left.map((one) => ({ words: withoutSkill(one.message), typed: one.posted }))
   }
 
   /**
@@ -1298,8 +1617,17 @@ export class DurableAdapter implements WorkerAdapter {
 
   /** Where this account's lanes leave their plan reading: one plan per account. */
   private limitsFile(): string {
-    const account = this.opts.account?.name ?? 'own'
+    // By the folder too where it is the person's: another folder is another plan.
+    const { name = 'own', dir, theirs } = this.opts.account ?? {}
+    const account = theirs ? `${name}\n${dir}` : name
     return join(this.opts.runDir, DURABLE, 'plans', `${hashOf(account)}.json`)
+  }
+
+  /** The person's own folder and what they call it, for the agent to read its guide and skills in. */
+  private folderTold(): Pick<DurableLaunch, 'folder'> {
+    const account = this.opts.account
+    if (!account?.theirs || account.kind !== 'subscription') return {}
+    return { folder: { name: account.name, dir: account.dir } }
   }
 
   private runEnv(spec: WorkerSpec): Record<string, string> {
@@ -1316,6 +1644,13 @@ export class DurableAdapter implements WorkerAdapter {
       ...(spec.title ? { [WORKER_ENV.title]: spec.title } : {}),
     }
   }
+}
+
+/** A model asked for outright, as one name; null for a family or none. */
+function spelled(model: WorkerModel | undefined): string | null {
+  if (!model || model.provider === 'family' || Object.hasOwn(FAMILIES, model.id)) return null
+  const prefix = model.provider ? `${model.provider}/` : ''
+  return model.id.startsWith(prefix) ? model.id : `${prefix}${model.id}`
 }
 
 function hashOf(text: string): string {

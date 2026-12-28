@@ -431,6 +431,46 @@ describe('the last look at a task, read without starting one', () => {
     expect(live.seenActions('app/refunds')?.task).toBe('app/refunds')
   }, 30_000)
 
+  it('reads a finished task a gate holds as not finished, its row saying it is checked or red', async () => {
+    const repo = mkrepo()
+    repo.addTask('plans', { project: 'app', intent: 'order the plans' })
+    const home = tmp('tade-live-gate-')
+    writeFileSync(join(home, 'config.yaml'), `projects:\n  app:\n    root: ${repo.root}\n`)
+    const client = await Workbench.open({ home })
+    const live = await Live.start({
+      client,
+      config: ConfigSchema.parse({ projects: { app: { root: repo.root } } }),
+      home,
+      tadeHome: repo.home,
+      pollMs: 600_000,
+      gated: () => 'done-gate',
+    })
+    opened.push({ live, client })
+    await live.looked
+    await client.log.append({ type: 'task_done', task: 'app/plans', detail: { by: 'agent' } })
+    // Finished, in a gated project: waiting for its gate's word, never done.
+    expect(live.queueFacts().finished.has('app/plans')).toBe(false)
+    expect(live.queueFacts().gated?.has('app/plans')).toBe(true)
+    await client.log.append({
+      type: 'gate_judged',
+      task: 'app/plans',
+      detail: { gate: 'done-gate', run: 'r1', state: 'failed', summary: '1 not done', points: [] },
+    })
+    await live.refresh()
+    const row = live.tasks.find((one) => one.task === 'app/plans')
+    expect(row).toMatchObject({ state: 'blocked', reason: expect.stringMatching(/done-gate red/) })
+    expect(row?.finished).toBeUndefined()
+    // Overruled by a person: finished again, everywhere it is read.
+    await client.log.append({
+      type: 'gate_settled',
+      task: 'app/plans',
+      detail: { gate: 'done-gate', run: 'r1', how: 'overruled', said: 'on purpose' },
+    })
+    await live.refresh()
+    expect(live.queueFacts().finished.has('app/plans')).toBe(true)
+    expect(live.tasks.find((one) => one.task === 'app/plans')?.finished).toBeDefined()
+  }, 30_000)
+
   it('counts what is not committed from what status said, rather than saying none', async () => {
     // The ACTIONS tab looked its count up under the task's name in a map kept
     // by checkout, never found it, and said "Nothing uncommitted." of every

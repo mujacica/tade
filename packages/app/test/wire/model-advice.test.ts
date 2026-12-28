@@ -205,6 +205,9 @@ describe('model suggestions through the settings and Inbox doors', () => {
       ...w.wire,
       live: {
         watchedOf: (id: string) => watchedFrom(watchLines, id),
+        // Neither look here repeats the last, so none is held (`quietLook`).
+        quietLook: () => {},
+        quietOf: () => undefined,
         refresh: async () => {
           watchLines = await client.events({ types: ['watch_checked', 'watch_found'] })
         },

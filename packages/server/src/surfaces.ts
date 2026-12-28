@@ -2,8 +2,10 @@ import { createHash } from 'node:crypto'
 import { estimateFrom, estimateSays, taskCostsFrom } from '@tade/core/estimate'
 import type { EventInput } from '@tade/core/event-input'
 import type { TadeEvent } from '@tade/core/events'
+import { judgedSays } from '@tade/core/gate'
 import { agentless, TASK_KINDS, type TaskKind } from '@tade/core/model'
 import { spendFrom } from '@tade/core/spend'
+import { SURFACE_QUESTION } from '@tade/core/surface-questions'
 import {
   type Connection,
   type ConversationRef,
@@ -32,7 +34,7 @@ import {
 import type { Conversations } from './conversations.ts'
 import type { People } from './home.ts'
 import { insightOf } from './insight.ts'
-import { type Mode, whoIs as userOfIdentity } from './people.ts'
+import { calledIn, type Mode, whoIs as userOfIdentity } from './people.ts'
 import { SlackMarks } from './slack-marks.ts'
 import type { Turns } from './turns.ts'
 
@@ -380,6 +382,40 @@ export interface SurfacesOptions {
     apply(project: string, id: string, was: string, by: string, surface: string): Promise<unknown>
     dismiss(project: string, id: string, by: string): Promise<unknown>
   }
+  /**
+   * The link page's address for a private Link-your-account button (`Connect.button`), for
+   * somebody nobody here is linked to, carrying their held message on once they link
+   * (`Surfaces.linked`): null where none can be made — no address, or no provider by the
+   * platform's name — and nobody is offered one, as before there were buttons.
+   */
+  linkButton?(
+    provider: string,
+    whose: { identity: string; name: string | null; workspace: string | null },
+    resume: { kind: 'message'; id: string },
+  ): string | null
+  /**
+   * How long a first speaker's held message waits for them to press it before the owner is
+   * asked instead (`LINK_FALLBACK_MS`): in case the card was missed.
+   */
+  linkFallbackMs?: number
+  /**
+   * On a team's server, somebody nobody here is linked to asking for access from the platform
+   * (account-linking design phase 4, decision 3a): who may approve (`approvers`), and an admin's
+   * approval, which answers the invitation link that makes them a member with that account
+   * linked once they make a passkey (`Team.approve`). None, and nobody is offered the button.
+   */
+  access?: {
+    approvers(): readonly string[]
+    approve(by: string, identity: string, name: string | null): Promise<{ join: string }>
+  }
+  /**
+   * A user's accounts, for the app's own page (`Integration.page`, Slack's App Home): each
+   * service the server can sign them in to, whether it is linked, and a Connect button's
+   * address for one that is not (`Connect.accounts`). None, and no page is drawn.
+   */
+  accounts?(
+    user: string,
+  ): Promise<readonly { label: string; linked: string | null; connect: string | null }[]>
   trouble(message: string): void
   clock?: () => number
   /** How a try again is waited, for a test that counts rather than sleeps; it ends early on `signal`. */
@@ -410,6 +446,13 @@ export const SURFACE_TYPES = [
   'surface_held',
   'task_done',
 ] as const
+
+/**
+ * The Inbox's questions and what ended them, read back apart from
+ * `SURFACE_TYPES`, since every agent's `tade_ask` is one too and would crowd
+ * a plan message out: which proposal kept on the desk is open in the Inbox.
+ */
+export const INBOX_TYPES = ['question_asked', 'question_answered', 'question_withdrawn'] as const
 
 /**
  * The lines that say which conversations a turn left drawn working, read back
@@ -466,8 +509,46 @@ export class Surfaces {
    * proposal taken on): only what it writes for them goes there (`forThread`).
    */
   private readonly behalf = new Map<string, string>()
+  /**
+   * Messages held for their author to link their account (a Link-your-account card out), by
+   * the platform's id for the message: answered as theirs once they link (`linked`), or put
+   * to the owner as before once `linkFallbackMs` passes with nobody pressing.
+   */
+  private readonly heldForLink = new Map<
+    string,
+    {
+      integration: Integration
+      envelope: Extract<Envelope, { kind: 'message' }>
+      mode: Mode
+      timer: ReturnType<typeof setTimeout>
+      /** The quiet line said for everybody, edited once they link. */
+      waiting: Receipt | null
+      first: string | null
+    }
+  >()
+  /**
+   * Access requests waiting on an admin, by identity: the question in each approver's Inbox, and
+   * what to tell the person once one answers. In memory: after a restart they ask again.
+   */
+  private readonly accessAsked = new Map<
+    string,
+    { integration: string; name: string | null; questions: Set<string>; decided: boolean }
+  >()
+  /** Each open access question, by its id: whose request it is. */
+  private readonly accessQuestion = new Map<string, string>()
+  /** Identities with a card out, by the message it holds: what they say meanwhile waits behind it. */
+  private readonly linkOut = new Map<string, string>()
   /** Whose-account questions put to the owner, by the identity they ask about: asked once each. */
   private readonly identityAsked = new Map<string, string>()
+  /**
+   * The Inbox's questions putting a proposal kept on the desk to the owner
+   * (`askInInbox`), by the question's id: the proposal's id. The Inbox every
+   * surface draws is a fold over `question_asked` lines, so a proposal the
+   * desk alone holds is in no Inbox the owner opens until one is written.
+   */
+  private readonly inboxAsked = new Map<string, string>()
+  /** Those of them answered, or closed, already. */
+  private readonly inboxAnswered = new Set<string>()
   /** The platforms whose presses are known to reach the server (`capabilities.presses`). */
   private readonly pressesSeen = new Set<string>()
   /** The platforms that refused a mark: said once, not again. */
@@ -516,6 +597,19 @@ export class Surfaces {
       }
       if (event.type === 'orchestrator_turn' && d.busy === false && event.for)
         this.working.delete(event.for)
+      if (
+        event.type === 'question_asked' &&
+        typeof d.id === 'string' &&
+        d.id.startsWith(SURFACE_QUESTION) &&
+        typeof d.proposal === 'string'
+      )
+        this.inboxAsked.set(d.id, d.proposal)
+      if (
+        (event.type === 'question_answered' || event.type === 'question_withdrawn') &&
+        typeof d.id === 'string' &&
+        this.inboxAsked.has(d.id)
+      )
+        this.inboxAnswered.add(d.id)
       if (at === null) continue
       if (event.type === 'surface_held' && typeof d.key === 'string') {
         const held = heldOf(event, at, event.for ?? this.ownerOf())
@@ -603,6 +697,99 @@ export class Surfaces {
     else if (this.proposals.get(id)?.desk) this.proposals.delete(id)
   }
 
+  /** Whether a proposal has a question open in the owner's Inbox. */
+  private openInInbox(id: string): boolean {
+    for (const [question, of] of this.inboxAsked)
+      if (of === id && !this.inboxAnswered.has(question)) return true
+    return false
+  }
+
+  /**
+   * A proposal kept on the desk alone, put in the owner's Inbox as a question
+   * (`question_asked`, by Tade, to the person): what the window's Inbox, a
+   * paired device's and the server's own Tade all fold, so the owner finds it
+   * wherever they look. Their name and where, never their words, which Tade
+   * does not write down. Its answer is heard as a line (`fromInbox`).
+   */
+  private async askInInbox(id: string, proposal: Proposal): Promise<void> {
+    if (proposal.decided || this.openInInbox(id)) return
+    const question = `${SURFACE_QUESTION}${createHash('sha256')
+      .update(`${id}\n${this.clock()}`)
+      .digest('hex')
+      .slice(0, 24)}`
+    this.inboxAsked.set(question, id)
+    const platform = PLATFORM_SAID[proposal.at.integration] ?? proposal.at.integration
+    const who = proposal.name?.replace(/\s+/g, ' ').trim() || 'somebody nobody here is linked to'
+    const where = `${proposal.workspace ? ` in ${proposal.workspace}` : ''} on ${platform}`
+    const says =
+      proposal.kind === 'identity'
+        ? `Is ${who}${where} you? They spoke to Tade there, and nobody in that workspace is linked to this Tade Server yet. Yes links that ${platform} account to you and answers what they said as yours; Not me treats them as somebody else.`
+        : `${who}${where} asked Tade for something, and is linked to nobody on this Tade Server. Take it on to answer them as your own turn, or decline it. What they said is on ${platform}, and on your server's desk.`
+    await this.opts
+      .append({
+        type: 'question_asked',
+        actor: `integration:${proposal.at.integration}`,
+        for: this.ownerOf(),
+        urgency: 'blocking',
+        detail: {
+          id: question,
+          question: says,
+          options: proposal.kind === 'identity' ? [...INBOX_ANSWERS] : [...REQUEST_ANSWERS],
+          recommended: null,
+          to: 'person',
+          by: 'tade',
+          proposal: id,
+        },
+      })
+      .catch((cause: unknown) => {
+        this.inboxAsked.delete(question)
+        this.warn(
+          `what waits on the owner from ${platform} was not put in their Inbox, so it is on the desk alone: ${words(cause)}`,
+        )
+      })
+  }
+
+  /**
+   * The owner answered a proposal's question in an Inbox — the window's, a
+   * paired device's, or the server's own Tade's: decided as their press on the
+   * desk is. One whose answer cannot be read, or came to nothing, is asked again.
+   */
+  private async fromInbox(event: TadeEvent): Promise<void> {
+    const question = typeof event.detail.id === 'string' ? event.detail.id : ''
+    if (this.accessQuestion.has(question)) return this.accessAnswered(event, question)
+    const id = this.inboxAsked.get(question)
+    if (id === undefined || this.inboxAnswered.has(question)) return
+    this.inboxAnswered.add(question)
+    const proposal = this.proposals.get(id)
+    if (!proposal || proposal.decided) return
+    const yes = inboxYes(event.detail.picked, event.detail.answer)
+    const platform = PLATFORM_SAID[proposal.at.integration] ?? proposal.at.integration
+    if (yes === null) {
+      this.warn(
+        `the answer in the Inbox to what waits on the owner from ${platform} said neither yes nor no, so it is asked again`,
+      )
+      return this.askInInbox(id, proposal)
+    }
+    const integration = this.integrations.get(proposal.at.integration)
+    if (!integration) {
+      this.warn(
+        `${proposal.at.integration} is not connected to this server now, so the answer in the Inbox waits on the desk until it is`,
+      )
+      return
+    }
+    const why = await this.settle(integration, id, yes, {
+      at: null,
+      id: keyOf('inbox', question),
+      user: this.ownerOf(),
+    })
+    if (why === null) return
+    this.warn(
+      `the answer in the Inbox to what waits on the owner from ${platform} came to nothing: ${why}`,
+    )
+    const still = this.proposals.get(id)
+    if (still && !still.decided) await this.askInInbox(id, still)
+  }
+
   /** Keep a proposal waiting, and only the newest: one past these is answered as forgotten. */
   private keepProposal(id: string, proposal: Proposal): void {
     this.proposals.set(id, proposal)
@@ -658,8 +845,13 @@ export class Surfaces {
         'blueprint_proposed',
         'blueprint_applied',
         'blueprint_dismissed',
+        'question_answered',
       ],
     )
+    // Kept on the desk before this start with no question open in the Inbox
+    // (a server from before there was one, or one whose answer came to nothing): asked there now.
+    for (const [id, one] of [...this.proposals])
+      if (!one.decided && one.desk && !this.openInInbox(id)) void this.askInInbox(id, one)
     this.undo = this.opts.doings((task, now) => this.heardDoing(task, now))
     this.quiet = setInterval(() => void this.stillGoing(), QUIET_LOOK_MS)
     this.quiet.unref?.()
@@ -822,6 +1014,8 @@ export class Surfaces {
 
   async close(): Promise<void> {
     this.closing.abort()
+    for (const one of this.heldForLink.values()) clearTimeout(one.timer)
+    this.heldForLink.clear()
     if (this.quiet) clearInterval(this.quiet)
     this.quiet = null
     this.unsubscribe?.()
@@ -1086,6 +1280,10 @@ export class Surfaces {
       this.turn(user, integration, envelope, text, `${integration.name}:${envelope.id}`)
       return
     }
+    if (envelope.kind === 'home') {
+      void this.drawHome(integration, envelope.author.id, user)
+      return
+    }
     if (envelope.kind === 'press') {
       // A press came: this platform's buttons reach the server, so they may be offered.
       this.pressesSeen.add(integration.name)
@@ -1129,6 +1327,10 @@ export class Surfaces {
     // A press on a blueprint card: only the owner's counts, and anybody else's is told so.
     if (envelope.value.startsWith(BLUEPRINT_PRESS)) {
       void this.blueprintPress(integration, envelope, user)
+      return
+    }
+    if (user === null && envelope.value.startsWith(ACCESS)) {
+      void this.askForAccess(integration, envelope)
       return
     }
     if (user === null) {
@@ -1354,10 +1556,512 @@ export class Surfaces {
     envelope: Extract<Envelope, { kind: 'message' }>,
     mode: Mode,
   ): Promise<void> {
+    if (await this.offerLinkCard(integration, envelope, mode)) return
+    return this.unlinkedAsBefore(integration, envelope, mode)
+  }
+
+  /** Somebody nobody linked, with no card out for them: the owner asked, a proposal, or how to link. */
+  private async unlinkedAsBefore(
+    integration: Integration,
+    envelope: Extract<Envelope, { kind: 'message' }>,
+    mode: Mode,
+  ): Promise<void> {
     if (await this.mayBeTheOwner(integration, envelope)) return
     if (mode === 'personal') return this.propose(integration, envelope)
     this.tellHowToLink(integration, envelope)
     if (mode === 'team') void this.offerByEmail(integration, envelope)
+  }
+
+  /**
+   * The first time somebody nobody here is linked to speaks to Tade (account-linking design
+   * §4.1): their message held and marked, a private Link-your-account card shown to them alone
+   * (`Said.only`; their DM where the platform has nothing private, `tell`), and one quiet line
+   * for everybody else, who cannot see the card. Their link answers the message as theirs
+   * (`linked`); with nobody pressing for `linkFallbackMs`, it is put to the owner as before.
+   * In personal mode only where nobody in their workspace is linked yet, since then they may be
+   * the owner: anybody else's request is a proposal, as it was. False where no card was shown,
+   * and the caller goes on as before there were cards.
+   */
+  private async offerLinkCard(
+    integration: Integration,
+    envelope: Extract<Envelope, { kind: 'message' }>,
+    mode: Mode,
+  ): Promise<boolean> {
+    const identity = `${integration.name}:${envelope.author.id}`
+    const out = this.linkOut.get(identity)
+    if (out !== undefined && this.heldForLink.has(out)) {
+      // A card is out: what they say meanwhile waits behind it, marked.
+      this.setMark(envelope.at, envelope.external, 'needs_you')
+      return true
+    }
+    if (!this.opts.linkButton || this.notTheirs.has(identity)) return false
+    if (mode === 'personal' && this.anybodyLinkedIn(integration.name, envelope.author.id))
+      return false
+    if (!integration.capabilities.privately && !integration.capabilities.tell) return false
+    let person: Awaited<ReturnType<Integration['who']>>
+    try {
+      person = await integration.who(envelope.author.id)
+    } catch (cause) {
+      this.warn(
+        `who ${envelope.author.id} is on ${integration.name} could not be asked, so they were not offered a link button: ${words(cause)}`,
+      )
+      return false
+    }
+    if (person === null || person.outside) return false
+    const url = this.opts.linkButton(
+      integration.name,
+      { identity, name: person.name, workspace: person.workspace ?? null },
+      { kind: 'message', id: envelope.id },
+    )
+    if (url === null) return false
+    const platform = PLATFORM_SAID[integration.name] ?? integration.name
+    const card = {
+      text: [
+        `*Link your ${platform} account to Tade.* I only work for people on this Tade Server, so I need to know who you are first. This links only your account.`,
+        'What you asked will be answered as soon as you have.',
+      ].join('\n'),
+      buttons: [
+        {
+          action: 'link',
+          label: 'Link your account',
+          value: 'link',
+          url,
+          style: 'primary' as const,
+        },
+        // A team's server: somebody with no account here asks an admin for one (phase 4).
+        ...(mode === 'team' && this.opts.access
+          ? [{ action: 'access', label: 'Request access', value: `${ACCESS}${envelope.author.id}` }]
+          : []),
+      ],
+    }
+    try {
+      if (integration.capabilities.privately)
+        await integration.say(
+          envelope.at,
+          { ...card, only: envelope.author.id },
+          `linkcard:${envelope.id}`,
+        )
+      else await integration.tell(envelope.author.id, card, `linkcard:${envelope.id}`)
+    } catch (cause) {
+      this.warn(
+        `a Link-your-account button could not be shown on ${integration.name}, so the owner is asked about them instead: ${words(cause)}`,
+      )
+      return false
+    }
+    const first = person.name?.split(/\s+/)[0] ?? null
+    const timer = setTimeout(
+      () => void this.linkLapsed(envelope.id),
+      this.opts.linkFallbackMs ?? LINK_FALLBACK_MS,
+    )
+    timer.unref?.()
+    this.heldForLink.set(envelope.id, { integration, envelope, mode, timer, waiting: null, first })
+    this.linkOut.set(identity, envelope.id)
+    this.talking.add(surfaceOf(envelope.at))
+    this.setMark(envelope.at, envelope.external, 'needs_you')
+    void this.queue(envelope.at, 'that it waits for them to link their account', async () => {
+      const waiting = await this.say(
+        envelope.at,
+        `linkwait:${envelope.id}`,
+        {
+          text: `Waiting for ${first ?? 'them'} to link their account to this Tade Server before I answer.`,
+        },
+        { user: this.ownerOf() },
+      )
+      const held = this.heldForLink.get(envelope.id)
+      if (held) held.waiting = waiting
+    })
+    return true
+  }
+
+  /**
+   * Nobody pressed a Link-your-account card in time: the owner is asked about them as before
+   * (`mayBeTheOwner`), or their request proposed, or they are told how to link. The card stays
+   * good until it runs out, and a link after this answers them as well.
+   */
+  private async linkLapsed(id: string): Promise<void> {
+    const held = this.heldForLink.get(id)
+    if (!held) return
+    this.heldForLink.delete(id)
+    const identity = `${held.integration.name}:${held.envelope.author.id}`
+    if (this.linkOut.get(identity) === id) this.linkOut.delete(identity)
+    const mode = this.opts.mode?.() ?? 'personal'
+    if (whoIs(this.opts.people(), held.integration.name, held.envelope.author.id, mode) !== null)
+      return
+    await this.unlinkedAsBefore(held.integration, held.envelope, mode)
+  }
+
+  /**
+   * Somebody pressed their Link-your-account card and linked (`Connect`): what they asked while
+   * it was held is answered as theirs, as if they had been linked when they said it, and the
+   * quiet line says so. A question about them already in the owner's Inbox is closed as yes.
+   */
+  async linked(id: string, user: string): Promise<void> {
+    const held = this.heldForLink.get(id)
+    const proposal = this.proposals.get(id)
+    let integration: Integration | undefined
+    let envelope: Extract<Envelope, { kind: 'message' }> | null = null
+    if (held) {
+      clearTimeout(held.timer)
+      this.heldForLink.delete(id)
+      integration = held.integration
+      envelope = held.envelope
+    } else if (proposal && !proposal.decided && proposal.kind === 'identity' && proposal.envelope) {
+      integration = this.integrations.get(proposal.at.integration)
+      envelope = proposal.envelope
+    }
+    if (!integration || envelope === null) return
+    const identity = `${integration.name}:${envelope.author.id}`
+    if (this.linkOut.get(identity) === id) this.linkOut.delete(identity)
+    this.identityAsked.delete(identity)
+    if (proposal && !proposal.decided) {
+      proposal.decided = true
+      await this.answeredOnDesk(proposal, id, 'yes')
+      this.proposals.delete(id)
+    }
+    const waiting = held?.waiting ?? null
+    if (waiting)
+      void this.queue(waiting.at, 'that they are linked', () =>
+        this.say(
+          waiting.at,
+          `linkwait:${id}:linked`,
+          {
+            text: `${held?.first ? `Thanks, ${held.first} — ` : ''}your account is linked to this Tade Server now. On it.`,
+            replaces: waiting,
+          },
+          { user },
+        ),
+      )
+    const text = envelope.about
+      ? [envelope.text, envelope.about].filter((one) => one.trim() !== '').join('\n\n')
+      : envelope.text
+    this.turn(user, integration, envelope, text, `${integration.name}:${envelope.id}`)
+  }
+
+  /**
+   * A sign-in some code found missing for a task (`NeedsSignIn`, design §4.7): a Connect button
+   * shown to its user alone on the thread the task was begun in — their DM where the platform
+   * has nothing private — and one quiet line there for everybody else. The task waits; their
+   * sign-in starts it again (`Connect`'s `task` resumer). False where the task was begun on no
+   * platform this holds, or the user is nobody there: the caller's refusal is all they hear.
+   */
+  async askToConnect(
+    task: string,
+    user: string,
+    url: string,
+    provider: string,
+    why: string,
+  ): Promise<boolean> {
+    const attached = this.tasks.get(task)
+    const at = attached?.at ?? this.askedBy.get(user)?.at ?? this.turnAsked.get(user)?.at
+    if (!at) return false
+    const integration = this.integrations.get(at.integration)
+    const person = this.linkedOn(user, at.integration)
+    if (!integration || person === null) return false
+    const service = PROVIDER_SAID[provider] ?? provider
+    const card = {
+      text: [
+        `*Connect ${service} to go on.* ${why[0]?.toUpperCase() ?? ''}${why.slice(1)}.`,
+        `This connects only your ${service} account, and I read only who you are there. \`${task}\` starts as soon as you have.`,
+      ].join('\n'),
+      buttons: [
+        {
+          action: 'link',
+          label: `Connect ${service}`,
+          value: 'link',
+          url,
+          style: 'primary' as const,
+        },
+      ],
+    }
+    const key = `connect:${provider}:${task}:${this.clock()}`
+    try {
+      if (integration.capabilities.privately)
+        await integration.say(at, { ...card, only: person }, key)
+      else if (integration.capabilities.tell) await integration.tell(person, card, key)
+      else return false
+    } catch (cause) {
+      this.warn(
+        `a Connect ${service} button could not be shown on ${integration.name}: ${words(cause)}`,
+      )
+      return false
+    }
+    void this.queue(at, `that ${task} waits on a sign-in`, () =>
+      this.say(
+        at,
+        `connectwait:${provider}:${task}`,
+        { text: `\`${task}\` waits for ${this.nameOf(user)} to connect ${service}.` },
+        { user, task },
+      ),
+    )
+    return true
+  }
+
+  /**
+   * Somebody opened the app's own page (Slack's App Home): their accounts, drawn for them alone
+   * (account-linking design phase 3) — each service linked with a ✓, or a Connect button for
+   * one the server can sign them in to; nothing changes until they press. Somebody nobody here
+   * is linked to is shown their Link-your-account button there instead, with no message held.
+   */
+  private async drawHome(
+    integration: Integration,
+    author: string,
+    user: string | null,
+  ): Promise<void> {
+    if (!integration.capabilities.pages) return
+    const platform = PLATFORM_SAID[integration.name] ?? integration.name
+    type Row = {
+      text: string
+      buttons?: { action: string; label: string; value: string; url: string; style?: 'primary' }[]
+    }
+    let rows: Row[]
+    if (user === null) {
+      const person = await integration.who(author).catch((cause: unknown) => {
+        this.warn(
+          `who ${author} is on ${integration.name} could not be asked, so their page was not drawn: ${words(cause)}`,
+        )
+        return null
+      })
+      if (person === null || person.outside) return
+      const url =
+        this.opts.linkButton?.(
+          integration.name,
+          {
+            identity: `${integration.name}:${author}`,
+            name: person.name,
+            workspace: person.workspace ?? null,
+          },
+          { kind: 'message', id: `home:${author}` },
+        ) ?? null
+      rows = [
+        {
+          text: `Your ${platform} account is not linked to anybody on this Tade Server yet, so nothing you say here runs.`,
+          ...(url
+            ? {
+                buttons: [
+                  {
+                    action: 'link',
+                    label: 'Link your account',
+                    value: 'link',
+                    url,
+                    style: 'primary' as const,
+                  },
+                ],
+              }
+            : {}),
+        },
+      ]
+    } else {
+      const accounts = (await this.opts.accounts?.(user)) ?? []
+      rows = [
+        { text: `Linked to *${calledIn(this.opts.people(), user)}* on this Tade Server ✓` },
+        ...accounts.map(
+          (one): Row => ({
+            text: one.linked ? `${one.label}: ${one.linked} ✓` : `${one.label}: not connected`,
+            ...(one.linked === null && one.connect
+              ? {
+                  buttons: [
+                    {
+                      action: 'link',
+                      label: `Connect ${one.label}`,
+                      value: 'link',
+                      url: one.connect,
+                    },
+                  ],
+                }
+              : {}),
+          }),
+        ),
+      ]
+    }
+    await integration
+      .page(author, { title: 'Your accounts', rows })
+      .catch((cause: unknown) =>
+        this.warn(
+          `${integration.name} would not draw somebody’s page of accounts: ${words(cause)}`,
+        ),
+      )
+  }
+
+  /**
+   * A turn of `user`'s needed a sign-in to a tool server they have not made: a Connect button
+   * shown to them alone on the thread their turn came from (their DM where the platform has
+   * nothing private). False where their turn came from no platform this holds: the turn's own
+   * refusal, with its sign-in address, is what they hear there.
+   */
+  async askToConnectTurn(user: string, url: string, title: string): Promise<boolean> {
+    const at = this.turnAsked.get(user)?.at ?? this.askedBy.get(user)?.at
+    if (!at) return false
+    const integration = this.integrations.get(at.integration)
+    const person = this.linkedOn(user, at.integration)
+    if (!integration || person === null) return false
+    const card = {
+      text: [
+        `*Connect ${title} to go on.* What you asked needs ${title}, and you have not signed in to it here.`,
+        'This connects only your account. I can see only what you can see there, and I carry on as soon as you have.',
+      ].join('\n'),
+      buttons: [
+        {
+          action: 'link',
+          label: `Connect ${title}`,
+          value: 'link',
+          url,
+          style: 'primary' as const,
+        },
+      ],
+    }
+    const key = `connect:mcp:${title}:${user}:${this.clock()}`
+    try {
+      if (integration.capabilities.privately)
+        await integration.say(at, { ...card, only: person }, key)
+      else if (integration.capabilities.tell) await integration.tell(person, card, key)
+      else return false
+    } catch (cause) {
+      this.warn(
+        `a Connect ${title} button could not be shown on ${integration.name}: ${words(cause)}`,
+      )
+      return false
+    }
+    return true
+  }
+
+  /**
+   * Somebody nobody here is linked to pressed Request access (team mode, phase 4): put to every
+   * admin and the owner as one question in their Inbox — Approve or Decline — and told it is.
+   * Asked once per person while it waits; somebody of another organisation, or a guest of the
+   * workspace (`outside`), is told it cannot be asked for, and nothing is put to anybody.
+   */
+  private async askForAccess(
+    integration: Integration,
+    press: Extract<Envelope, { kind: 'press' }>,
+  ): Promise<void> {
+    const access = this.opts.access
+    const identity = `${integration.name}:${press.author.id}`
+    const tell = (text: string, key: string) =>
+      this.queue(press.at, 'what came of an access request', () =>
+        this.say(press.at, key, { text, only: press.author.id }, { user: this.ownerOf() }),
+      )
+    if (!access || (this.opts.mode?.() ?? 'personal') !== 'team')
+      return void tell('This Tade Server is not taking new people.', `access:${press.id}`)
+    const person = await integration.who(press.author.id).catch((cause: unknown) => {
+      this.warn(
+        `who ${press.author.id} is on ${integration.name} could not be asked, so their access request was not put to anybody: ${words(cause)}`,
+      )
+      return null
+    })
+    if (person === null || person.outside)
+      return void tell(
+        'Only members of this workspace can ask for access to this Tade Server: guests and people of other organisations cannot.',
+        `access:${press.id}`,
+      )
+    const was = this.accessAsked.get(identity)
+    if (was && !was.decided)
+      return void tell(
+        'You asked already: an admin of this Tade Server has it in their Inbox.',
+        `access:${press.id}`,
+      )
+    const kept = {
+      integration: integration.name,
+      name: person.name,
+      questions: new Set<string>(),
+      decided: false,
+    }
+    this.accessAsked.set(identity, kept)
+    const platform = PLATFORM_SAID[integration.name] ?? integration.name
+    const who = person.name?.replace(/\s+/g, ' ').trim() || 'Somebody'
+    for (const approver of this.opts.access?.approvers() ?? []) {
+      const id = `${SURFACE_QUESTION}access-${createHash('sha256').update(`${identity}\n${approver}\n${this.clock()}`).digest('hex').slice(0, 20)}`
+      this.accessQuestion.set(id, identity)
+      kept.questions.add(id)
+      await this.opts
+        .append({
+          type: 'question_asked',
+          actor: `integration:${integration.name}`,
+          for: approver,
+          urgency: 'blocking',
+          detail: {
+            id,
+            question: `${who}${person.workspace ? ` in ${person.workspace}` : ''} on ${platform} asks for access to this Tade Server. Approve makes them a member, their ${platform} account linked, once they make a passkey from the link they are sent; Decline tells them no.`,
+            options: [...ACCESS_ANSWERS],
+            recommended: null,
+            to: 'person',
+            by: 'tade',
+          },
+        })
+        .catch((cause: unknown) => {
+          this.accessQuestion.delete(id)
+          kept.questions.delete(id)
+          this.warn(`an access request was not put in ${approver}’s Inbox: ${words(cause)}`)
+        })
+    }
+    if (kept.questions.size === 0) {
+      this.accessAsked.delete(identity)
+      return void tell(
+        'Your request could not be put to anybody here just now: try again later.',
+        `access:${press.id}`,
+      )
+    }
+    void tell(
+      'Asked: an admin of this Tade Server has your request in their Inbox. I’ll tell you here when they answer.',
+      `access:${press.id}`,
+    )
+  }
+
+  /**
+   * An admin answered an access request in their Inbox: Approve sends the person an invitation
+   * link in their DM, which makes them a member with this account linked once they make a
+   * passkey; Decline tells them. The first answer decides it; every other approver's question
+   * leaves their Inbox, said as answered by somebody else.
+   */
+  private async accessAnswered(event: TadeEvent, question: string): Promise<void> {
+    const identity = this.accessQuestion.get(question) as string
+    const asked = this.accessAsked.get(identity)
+    if (!asked || asked.decided) return
+    const yes = inboxYes(event.detail.picked, event.detail.answer)
+    if (yes === null) return
+    // Whose Inbox answered it: the line is written for them (`journalFor`).
+    const by = event.for ?? ''
+    if (!(this.opts.access?.approvers() ?? []).includes(by)) {
+      this.warn(
+        `an access request was answered by ${by}, who may not approve anybody, so it still waits`,
+      )
+      return
+    }
+    asked.decided = true
+    for (const other of asked.questions) {
+      this.accessQuestion.delete(other)
+      if (other === question) continue
+      await this.opts
+        .append({
+          type: 'question_withdrawn',
+          actor: 'system',
+          for: by,
+          detail: { id: other, why: `${this.nameOf(by)} answered it` },
+        })
+        .catch((cause: unknown) =>
+          this.warn(`an answered access request stays in an Inbox: ${words(cause)}`),
+        )
+    }
+    const integration = this.integrations.get(asked.integration)
+    const person = identity.slice(asked.integration.length + 1)
+    let text: string
+    if (yes) {
+      try {
+        const made = await this.opts.access?.approve(by, identity, asked.name)
+        text = `You have access to this Tade Server now. Make your passkey here to finish, and then what you say to me here is yours: ${made?.join}`
+      } catch (cause) {
+        asked.decided = false
+        this.warn(`an access request ${this.nameOf(by)} approved was not made: ${words(cause)}`)
+        return
+      }
+    } else text = 'An admin of this Tade Server declined your request for access.'
+    if (!integration?.capabilities.tell) return
+    await integration
+      .tell(person, { text }, `access-answer:${identity}:${yes ? 'yes' : 'no'}`)
+      .catch((cause: unknown) =>
+        this.warn(
+          `whoever asked for access on ${asked.integration} could not be told the answer: ${words(cause)}`,
+        ),
+      )
   }
 
   /** The workspace part of a platform's id for somebody (`T0123` of `T0123:U0456`), or '' for none. */
@@ -1440,6 +2144,8 @@ export class Surfaces {
         ...(person.workspace ? { workspace: person.workspace } : {}),
       },
     )
+    // In the owner's Inbox too, wherever they open it: the desk alone is a page nobody is told to look at.
+    await this.askInInbox(envelope.id, proposal)
     const platform = PLATFORM_SAID[integration.name] ?? integration.name
     const first = person.name?.split(/\s+/)[0]
     await this.queue(envelope.at, 'that who they are waits on the owner', () =>
@@ -1449,7 +2155,7 @@ export class Surfaces {
         {
           text: [
             `${first ? `Hi ${first} — ` : ''}I don’t know this ${platform} account yet, so I’ve asked the owner of this Tade Server to confirm who you are. Nothing starts until they do.`,
-            'If that’s you, open your Tade Server’s desk and answer it in the Inbox — I’ll pick this up from there.',
+            whereToAnswer(this.opts.origin()),
           ].join('\n'),
         },
         { user: this.ownerOf() },
@@ -1690,6 +2396,8 @@ export class Surfaces {
         desk: true,
       })
       await this.outbox(held, { gave_up: true, desk: true, proposed: held.asked })
+      const kept = this.proposals.get(held.key.slice(PROPOSED.length))
+      if (kept) await this.askInInbox(held.key.slice(PROPOSED.length), kept)
       return
     }
     this.warn(
@@ -2030,6 +2738,29 @@ export class Surfaces {
    */
   private async answeredOnDesk(proposal: Proposal, id: string, answer: string): Promise<void> {
     if (!proposal.desk) return
+    // Answered on the desk or by a press: its question leaves the Inbox, said by whom.
+    for (const [question, of] of this.inboxAsked) {
+      if (of !== id || this.inboxAnswered.has(question)) continue
+      this.inboxAnswered.add(question)
+      await this.opts
+        .append({
+          type: 'question_answered',
+          actor: `integration:${proposal.at.integration}`,
+          for: this.ownerOf(),
+          detail: {
+            id: question,
+            answer:
+              answer === 'gone'
+                ? 'What was asked is gone'
+                : INBOX_ANSWERS[answer === 'yes' ? 0 : 1],
+            picked: answer === 'gone' ? null : answer === 'yes' ? 0 : 1,
+            by: answer === 'gone' ? 'rule' : 'person',
+          },
+        })
+        .catch((cause: unknown) =>
+          this.warn(`a question answered on the desk stays in the Inbox: ${words(cause)}`),
+        )
+    }
     await this.outbox(
       {
         kind: 'proposal',
@@ -2418,6 +3149,10 @@ export class Surfaces {
   // --- what the journal says ---
 
   private heardLine(event: TadeEvent): void {
+    if (event.type === 'question_answered') {
+      void this.fromInbox(event)
+      return
+    }
     if (
       event.type === 'blueprint_proposed' ||
       event.type === 'blueprint_applied' ||
@@ -2514,6 +3249,21 @@ export class Surfaces {
     if (event.type === 'task_done') {
       if (task.standing !== 'stopped') this.markTask(task, 'done')
       void this.finished(task, event)
+    }
+    // A gate's red verdict on it, in its own thread: the tally, a line per point, the shots.
+    if (event.type === 'gate_judged' && event.detail.state === 'failed') {
+      const run = typeof event.detail.run === 'string' ? event.detail.run : String(event.seq)
+      void this.queue(task.at, `the done-gate's verdict on ${task.task}`, () =>
+        this.say(
+          task.at,
+          `gate:${task.task}:${run}`,
+          { text: `🔎 ${judgedSays(event)}` },
+          {
+            user: task.user,
+            task: task.task,
+          },
+        ),
+      )
     }
   }
 
@@ -2742,6 +3492,10 @@ const UP = ['box_started', 'box_reopened'] as const satisfies readonly TadeEvent
 
 /** What an answer to a proposal's value begins with. */
 const PROPOSAL = 'propose|'
+/** What a Request access button carries: the platform's id for whoever it was shown to. */
+const ACCESS = 'access|'
+/** An access request's options in an approver's Inbox. */
+const ACCESS_ANSWERS = ['Approve', 'Decline'] as const
 
 /**
  * How somebody who really is somebody else links an account of theirs: said
@@ -2759,6 +3513,14 @@ const OWNER_REPLIES =
 const BEHALF = ':propose:'
 
 /** How each platform is called in a sentence to a person. */
+/** How each sign-in provider is named in a sentence. */
+const PROVIDER_SAID: Readonly<Record<string, string>> = {
+  github: 'GitHub',
+  linear: 'Linear',
+  slack: 'Slack',
+  jira: 'Jira',
+}
+
 const PLATFORM_SAID: Readonly<Record<string, string>> = {
   scripted: 'Scripted',
   slack: 'Slack',
@@ -2836,6 +3598,40 @@ function sharedUnknown(integration: Integration, cause: unknown): string {
 
 /** What a proposal's own key, and its answers' keys, begin with. */
 const PROPOSED = 'propose:'
+
+/**
+ * How long a first speaker's held message waits on their Link-your-account card before the
+ * owner is asked instead: what design §4.1.5 calls the fallback for an owner who missed it.
+ */
+export const LINK_FALLBACK_MS = 10 * 60_000
+
+/** A whose-account question's options in the Inbox: yes first, as the desk draws them. */
+const INBOX_ANSWERS = ['Yes, it’s me', 'Not me'] as const
+/** A request's, for one kept on the desk alone. */
+const REQUEST_ANSWERS = ['Take it on', 'Decline'] as const
+
+/**
+ * Whether an Inbox answer is yes (the first option), no (the second), or
+ * neither: an answer typed in words is read only where it plainly says one.
+ */
+export function inboxYes(picked: unknown, answer: unknown): boolean | null {
+  if (picked === 0) return true
+  if (picked === 1) return false
+  const said = typeof answer === 'string' ? answer.trim().toLowerCase().replace(/[’']/g, '') : ''
+  if (/^(yes|y|yep|yeah|its me|that(s| is) me|me|take it on|approve)\b/.test(said)) return true
+  if (/^(no|n|nope|not me|decline)\b/.test(said)) return false
+  return null
+}
+
+/**
+ * Where whoever spoke goes to answer a whose-account question, if it is them:
+ * the desk's own address where it has one, and the Inbox on it.
+ */
+export function whereToAnswer(origin: string | null): string {
+  return origin
+    ? `If that’s you, open your Tade Server’s desk at ${origin} and answer it in the Inbox (or in the Inbox of Tade on your computer) — I’ll pick this up from there.`
+    : 'If that’s you, open your Tade Server’s desk and answer it in the Inbox (or in the Inbox of Tade on your computer) — I’ll pick this up from there.'
+}
 
 /** How many proposals are kept waiting at once. */
 const PROPOSALS_MOST = 500

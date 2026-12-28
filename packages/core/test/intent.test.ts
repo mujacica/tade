@@ -22,6 +22,10 @@ const cases: Case[] = [
   { said: 'status', want: 'status' },
   { said: "what's going on", want: 'status' },
   { said: 'how are things', want: 'status' },
+  { said: 'status now', want: 'status' },
+  { said: 'where are we so far?', want: 'status' },
+  { said: "what's going on then?", want: 'status' },
+  { said: 'how are we doing?', want: 'status' },
   {
     said: 'what about checkout',
     want: 'status',
@@ -153,6 +157,14 @@ const cases: Case[] = [
   { said: 'sparking migration', want: 'free' },
 
   // --- anything else falls through
+  // A topic after a status phrase is a real question for the orchestrator.
+  { said: 'how are we going on our engine work?', want: 'free' },
+  { said: "what's going on with the release", want: 'free' },
+  { said: 'how are we on vessel', want: 'free' },
+  { said: 'where are we with refunds?', want: 'free' },
+  // An unknown scope must not become a canned "nothing going on" answer.
+  { said: 'what about vessel', want: 'free' },
+  { said: 'status of vessel', want: 'free' },
   { said: 'what did the migration task actually change last week', want: 'free' },
   { said: 'park something nobody has heard of', want: 'free' },
   { said: 'show me nonsense', want: 'free' },

@@ -20,10 +20,12 @@ import { blank, box, type Drawn, overlay, type Pointer, Row, stack } from '../ui
 import { widthOf } from '../width.ts'
 import { actionRows } from './actions.ts'
 import { AT_MACHINE, cardOf, cardWidth, mostOver, type Offer, scrollKey } from './approval.ts'
+import { renderAutomations } from './automations.ts'
 import { renderDecision, renderTicked } from './decisions.ts'
 import { renderEmpty } from './empty.ts'
 import {
   carded,
+  cursorDrawn,
   laneLines,
   paneRegion,
   pointedIn,
@@ -38,6 +40,7 @@ import { barBeside, gutterBeside, paged } from './rows.ts'
 import { renderSchedule } from './schedule.ts'
 import { belowFirst, besideFirst, splitView } from './split.ts'
 import { shortened, shortModel } from './text.ts'
+import { automationsTitle, renderNoThread, renderThread } from './threads.ts'
 
 // The middle: the agent you are watching.
 //
@@ -68,6 +71,25 @@ export function renderMain(
     // Nothing chosen, or nothing waits: the Inbox's pane is the mark alone —
     // never the agent that happened to be open before, and nothing to press.
     return renderEmpty(state, frame, width, height, skin, pointer, true)
+  }
+  // The Threads place: the open thread, or what to do with none open — never the agent behind it.
+  if (state.side === 'threads') {
+    if (state.threads.automations === true) {
+      const drawn = renderAutomations(
+        state,
+        frame,
+        width,
+        height,
+        skin,
+        pointer,
+        automationsTitle(state, frame),
+      )
+      if (drawn !== null) return drawn
+    }
+    return (
+      renderThread(state, frame, width, height, skin, pointer) ??
+      renderNoThread(width, height, skin, pointer)
+    )
   }
   const pane = state.panes.find((p) => p.task === state.focused)
   if (!pane && state.showingPlan) return renderPlan(state, frame, width, height, skin, pointer)
@@ -370,8 +392,10 @@ export function renderMain(
       // offering it, and on such a lane the program's own meaning for that
       // cell is the one that counts.
       pointed ? null : frame.linkers,
-      // The block where what you type lands, on the lane the keyboard is on.
+      // The block where what you type lands, on the lane the keyboard is on,
+      // drawn as its program asked — hidden where it hid it.
       lane && typingIn(state) === 'pane' ? lane.cursor : null,
+      cursorDrawn(lane, true),
     )
     rows.push(...drawn.rows)
     regions = paneRegion(state, frame, {

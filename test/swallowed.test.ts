@@ -138,6 +138,7 @@ const ALLOWED: Record<string, number> = {
   // A queue (warm, and seeded): each step waits for the one before and carries on whatever it
   // threw, because that error is handed to the step's own caller, who awaits it.
   'packages/node/src/checkout.ts': 2,
+  'packages/workbench/src/thread-words.ts': 1,
   'packages/node/src/pieces.ts': 1,
   // A warning that could not be written about a build that could not be made:
   // the journal is where it would be said, so there is nowhere left to say it.
@@ -391,6 +392,8 @@ const ALLOWED: Record<string, number> = {
   // A browser that keeps nothing: the page follows the system's light or dark,
   // and a theme chosen holds until the page closes — nothing of anybody's work.
   'packages/web/src/assets/next/theme.js': 2,
+  // A browser that keeps nothing: the usage beside Tade is folded or open as it starts.
+  'packages/web/src/assets/next/talk-usage.js': 2,
   // A browser that keeps nothing: the answer says so, and closing the page asks first.
   'packages/web/src/assets/next/unsent.js': 2,
   // A browser that keeps nothing: Agents opens on the first project, and where the
@@ -452,7 +455,7 @@ const ALLOWED: Record<string, number> = {
   'packages/workbench/src/task-said.ts': 1,
   'packages/workbench/src/tasks.ts': 3,
   'packages/workbench/src/templates.ts': 1,
-  'packages/workbench/src/workbench.ts': 31,
+  'packages/workbench/src/workbench.ts': 30,
   'packages/workbench/src/workers.ts': 4,
 }
 

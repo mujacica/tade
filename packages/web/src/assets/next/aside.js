@@ -18,6 +18,16 @@ function insetsOf(probe) {
 /** A fold's two halves side by side, as `segments.css` asks it. */
 export const SPLIT = '(horizontal-viewport-segments: 2), (spanning: single-fold-vertical)'
 
+/** Compact, as `side.css` lays it out: the Inbox's list gives way to what is opened over it. */
+const COMPACT =
+  '(min-width: 721px) and (max-width: 1100px), (min-width: 721px) and (pointer: coarse)'
+
+/** Compact and pushed over the Inbox: its list, and the list's heading, are not drawn. */
+export const overInbox = () =>
+  globalThis.matchMedia(COMPACT).matches &&
+  document.body.classList.contains('on-inbox') &&
+  document.body.classList.contains('pushed')
+
 /** The queries the stylesheets lay the page out by: a paint follows each one's change. */
 export const LAYOUT_QUERIES = [
   '(max-width: 720px)',

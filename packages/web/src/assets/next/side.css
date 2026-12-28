@@ -593,52 +593,6 @@ body.held .pane .scroll {
   opacity: 0.6;
 }
 
-/* A machine's overview, and where things stand. */
-.machine-said {
-  margin: var(--s3) 0 var(--s1);
-}
-.machine-part {
-  margin-top: var(--s4);
-}
-.machine-facts {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-  gap: var(--s2);
-  margin: var(--s3) 0 0;
-}
-.machine-facts .fact {
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-  padding: var(--s3);
-}
-.machine-facts dt {
-  color: var(--dim);
-  font-size: var(--fs2);
-}
-.machine-facts dd {
-  margin: 2px 0 0;
-}
-.machine-facts .is-bad {
-  color: var(--st-fail);
-}
-.machine-links {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.machine-link {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s1) var(--s3);
-  min-height: 44px;
-  padding: var(--s1) 0;
-  border-bottom: 1px solid var(--line);
-}
-.machine-link:hover {
-  background: var(--hover);
-}
-
 /* The machine rail is a column of its own only on a wide window with another
    machine to choose; everywhere else the machine is the pill at the top's left. */
 /* `!important` because the dragged width is written on `<body>` itself (`sizes.js`),
@@ -828,7 +782,7 @@ body.on-inbox:not(.pushed):has(> .empty-pane:not([hidden])) > :is(.empty-pane, .
   body > .tabs .tab {
     min-height: 52px;
   }
-  body > .tabs .tab > span:not(.n) {
+  body > .tabs .tab > span:not(.n):not(.talk-name) {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -880,10 +834,15 @@ body.on-inbox:not(.pushed):has(> .empty-pane:not([hidden])) > :is(.empty-pane, .
 }
 /* A thumb's size on a touch screen, at every width (`browser-desk.ts` presses them all). */
 @media (pointer: coarse) {
-  /* The figures' thumb-high row reaches into the home indicator's band rather
-     than standing on top of all of it: only the indicator itself is kept clear. */
+  /* The figures' thumb-high row reaches into the home indicator's band: only the
+     indicator itself is kept clear. Its words, centred in the 44px row, end where the band
+     starts: 13px kept and 13.5px under a 17px line (`browser-desk-agent.ts`'s insets). */
   body {
-    --h-foot: max(44px, 30px + var(--sab));
+    --h-foot: max(44px, 44px - var(--home-indicator) + var(--sab));
+  }
+  /* The way to the accounts with no room here is pressed: the row stands clear of the band. */
+  body:has(.fb-more:not([hidden])) {
+    --home-indicator: 0px;
   }
   .footbar {
     padding-bottom: max(0px, var(--sab) - var(--home-indicator));
@@ -900,6 +859,7 @@ body.on-inbox:not(.pushed):has(> .empty-pane:not([hidden])) > :is(.empty-pane, .
     min-height: 44px;
   }
   .fb-money,
+  .fb-more,
   .fb-x,
   .fb-machine {
     min-height: 44px;

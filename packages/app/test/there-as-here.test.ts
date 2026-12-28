@@ -243,8 +243,12 @@ describe('an agent on a linked server, drawn frame against frame with the same a
 
   it('draws its screen read over the link where its lane is, before a terminal here is it', () => {
     const task = 'tade/door'
-    const local = drawnHere(task)
     const lines = agentScreen.split('\n')
+    // The lane here as deep as the screen, scrolled by the window, with no
+    // cursor drawn: what a screen read over the link is drawn as (`screenOf`).
+    const local = drawnHere(task, {
+      paneScreen: { lines: lines.length, cursor: { back: 0, column: -1 }, scrolling: 'window' },
+    })
     const remote = drawnThere(task, undefined, {
       remoteScreen: { task, at: null, lines, above: 0, why: null },
       // What a window with no terminal for it has in front: nothing of its own.

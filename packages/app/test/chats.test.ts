@@ -1,13 +1,19 @@
-import { CHATS, HARNESS_CHOICES, type TadeEvent } from '@tade/core'
+import { CHATS, type TadeEvent } from '@tade/core'
 import { describe, expect, it } from 'vitest'
-import { initialState, terminalsOf, withTerminals } from '../src/model.ts'
-import { type ChatRow, chatsPanel } from '../src/panels/chats/state.ts'
-import { bottomNewItems, chatMenuItems, terminalMenuItems } from '../src/panels/menu/state.ts'
-import { panelClick, panelKey } from '../src/panels.ts'
+import {
+  initialState,
+  showThreadTab,
+  THREAD_TAB,
+  terminalsOf,
+  withTerminals,
+} from '../src/model.ts'
+import { bottomNewItems, threadTabMenuItems } from '../src/panels/menu/state.ts'
 import { type SpendBy, spendView } from '../src/spend.ts'
 
-// Chats in the window: the tabs they are, the menu that opens one, and what
-// one costs — which has to read as neither a project's nor a task's.
+// Chats in the window, which are threads now (THREADS-FLOW.md §6): no tab of
+// their own, the `+` that opens a thread with an agent, the Threads tab's
+// menu — and what one costs, which has to read as neither a project's nor a
+// task's.
 
 const NOW = Date.parse('2026-09-13T12:00:00.000Z')
 
@@ -24,64 +30,94 @@ const usage = (task: string | null, detail: Record<string, unknown>): TadeEvent 
     detail,
   }) as TadeEvent
 
-describe('a chat’s tab in the lower pane', () => {
+describe('the lower pane, where chats were', () => {
   const tabs = [
     { id: 'app/terminals/1', project: 'app', name: 'terminal 1' },
     { id: 'shop/terminals/1', project: 'shop', name: 'terminal 1' },
     { id: `${CHATS}/1/agent`, project: '', name: 'pi 1' },
   ]
 
-  it('is there whichever project you are standing in, and a terminal’s is not', () => {
+  it('draws no tab for a chat: a chat is a thread, in the one Threads tab', () => {
     const inApp = withTerminals({ ...initialState(), project: 'app' }, tabs)
-    expect(terminalsOf(inApp).map((tab) => tab.name)).toEqual(['terminal 1', 'pi 1'])
-    const inShop = withTerminals({ ...initialState(), project: 'shop' }, tabs)
-    expect(terminalsOf(inShop).map((tab) => tab.id)).toEqual([
-      'shop/terminals/1',
-      `${CHATS}/1/agent`,
-    ])
+    expect(terminalsOf(inApp).map((tab) => tab.id)).toEqual(['app/terminals/1'])
+    const nowhere = withTerminals({ ...initialState(), project: null }, tabs)
+    expect(terminalsOf(nowhere).map((tab) => tab.id)).not.toContain(`${CHATS}/1/agent`)
   })
 
-  it('is there with no project open at all', () => {
-    const nowhere = withTerminals({ ...initialState(), project: null }, tabs)
-    expect(terminalsOf(nowhere).map((tab) => tab.id)).toContain(`${CHATS}/1/agent`)
+  it('keeps the Threads tab in front when the terminals change under it', () => {
+    const state = showThreadTab({ ...initialState(), project: 'app' }, 'topic:k7f2')
+    expect(withTerminals(state, tabs).bottom).toBe(THREAD_TAB)
   })
 })
 
 describe('the `+` at the end of the tabs', () => {
-  const items = bottomNewItems(HARNESS_CHOICES)
-
-  it('offers a terminal, one agent per harness, and a chat brought back', () => {
-    expect(items.map((item) => item.id)).toEqual([
-      'terminal',
-      ...HARNESS_CHOICES.map((harness) => `chat:${harness.id}`),
-      'reopen-chat',
+  it('offers a thread, a thread with an agent, and a terminal — and no chat, nor a picker', () => {
+    const items = bottomNewItems()
+    expect(items.map((item) => item.id)).toEqual(['thread', 'thread-agent', 'terminal'])
+    expect(items.map((item) => item.label)).toEqual([
+      'New thread',
+      'New thread with an agent',
+      'Terminal',
     ])
-    expect(items[0]?.note).toBe('ctrl+t')
+    expect(items[0]?.note).toBe('ctrl+shift+t')
+    expect(items[2]?.note).toBe('ctrl+t')
   })
 
-  it('keeps a harness that cannot run here, with the reason', () => {
-    const items = bottomNewItems([
-      { id: 'later', title: 'Later', about: 'is not built yet', ready: false },
-    ])
-    expect(items[1]).toMatchObject({ id: 'chat:later', off: 'is not built yet' })
+  it('says the keys as they are bound, and none where none is', () => {
+    const items = bottomNewItems({ thread: 'f6' })
+    expect(items[0]?.note).toBe('f6')
+    expect(items[2]?.note).toBeUndefined()
   })
 })
 
-describe('what a chat’s own tab menu offers', () => {
-  it('nothing that is a shell’s: no command to run, nothing to clear, no rename', () => {
-    const chat = chatMenuItems().map((item) => item.id)
-    expect(chat).not.toContain('run')
-    expect(chat).not.toContain('clear')
-    // Its name is its harness and its id, and the id is what steers it.
-    expect(chat).not.toContain('rename')
-    expect(terminalMenuItems().map((item) => item.id)).toEqual(
-      expect.arrayContaining(['run', 'clear', 'rename']),
+describe('what the Threads tab’s menu offers', () => {
+  const ids = (items: ReturnType<typeof threadTabMenuItems>) => items.map((item) => item.id)
+
+  it('stops a running agent, and says the thread and its conversation stay', () => {
+    const items = threadTabMenuItems('running')
+    expect(ids(items)).toEqual([
+      'open',
+      'pin',
+      'mute',
+      'move',
+      'stop-agent',
+      'split-beside',
+      'archive',
+    ])
+    expect(items.find((item) => item.id === 'stop-agent')?.note).toBe(
+      'the thread and its conversation stay',
     )
   })
 
-  it('says what closing one does, because that is the question somebody has', () => {
-    const close = chatMenuItems().find((item) => item.id === 'close')
-    expect(close).toMatchObject({ danger: true, note: 'the conversation stays' })
+  it('starts a stopped agent on its conversation, or one never started', () => {
+    expect(threadTabMenuItems('stopped').find((item) => item.id === 'start-agent')?.note).toBe(
+      'on its conversation',
+    )
+    expect(ids(threadTabMenuItems('none'))).toContain('start-agent')
+  })
+
+  it('offers no agent for a thread that cannot have one of its own, and never closing the tab', () => {
+    const items = ids(threadTabMenuItems(null, true, true))
+    expect(items).not.toContain('start-agent')
+    expect(items).not.toContain('stop-agent')
+    expect(items).not.toContain('close')
+    expect(threadTabMenuItems(null, true, true).map((item) => item.label)).toEqual(
+      expect.arrayContaining(['Unpin', 'Unmute']),
+    )
+  })
+})
+
+describe('a terminal beside the thread, from its menu', () => {
+  const ids = (items: ReturnType<typeof threadTabMenuItems>) => items.map((item) => item.id)
+
+  it('offers a terminal beside, and unsplitting while one is there', () => {
+    const split = threadTabMenuItems(null, false, false, false).find(
+      (item) => item.id === 'split-beside',
+    )
+    expect(split?.label).toBe('Split: a terminal beside')
+    const unsplit = ids(threadTabMenuItems(null, false, false, true))
+    expect(unsplit).toContain('unsplit')
+    expect(unsplit).not.toContain('split-beside')
   })
 })
 
@@ -126,6 +162,15 @@ describe('what a chat costs', () => {
     expect(row).toMatchObject({ kind: 'chat', usd: 0.5 })
   })
 
+  it('files a thread agent under `here`, a chat row of its own', () => {
+    const rows = spendView(
+      [...events, usage('here/k7f2', { model: 'claude-opus-5', tokens: 30, usd: 0.25 })],
+      { window: 'all', by: 'project', now: NOW, openedAt: NOW, projects: ['app'], budgets: {} },
+    ).rows
+    expect(rows.find((row) => row.label === 'here')).toMatchObject({ kind: 'chat', usd: 0.25 })
+    expect(rows.filter((row) => row.kind === 'project').map((row) => row.label)).toEqual(['app'])
+  })
+
   it('counts towards the sign-in and the provider it ran through, like any agent', () => {
     expect(view('account').rows.map((row) => row.label)).toContain('@work')
     expect(view('provider').rows.map((row) => row.label)).toContain('anthropic')
@@ -154,44 +199,5 @@ describe('what a chat costs', () => {
     // are counted as exactly that.
     expect(unknown).toMatchObject({ tokens: 900, usd: 0, priced: 'none' })
     expect(page.tokensUnpriced).toBe(900)
-  })
-})
-
-describe('bringing a chat back', () => {
-  const rows: ChatRow[] = [
-    {
-      key: 'closed:chats/5',
-      kind: 'closed',
-      name: 'claude-code 5',
-      cwd: '~',
-      at: NOW,
-      first: 'I spent my childhood playing SA:MP',
-    },
-    { key: 'other:x', kind: 'other', name: 'pi', cwd: '~', at: NOW, first: 'tidy my downloads' },
-  ]
-  const inputs = { chatRows: rows }
-
-  it('walks the list and brings back the one the keyboard is on, by its key', () => {
-    const down = panelKey(chatsPanel(), 'down', '', inputs)
-    expect(down.panel).toMatchObject({ kind: 'chats', index: 1 })
-    const chosen = panelKey(down.panel as never, 'enter', '', inputs)
-    expect(chosen).toMatchObject({ submit: true, choice: 'other:x', panel: { busy: true } })
-    // Never past either end.
-    expect(panelKey(chatsPanel(), 'up', '', inputs).panel).toMatchObject({ index: 0 })
-  })
-
-  it('brings back the row clicked, and only one at a time', () => {
-    expect(panelClick(chatsPanel(), 'row:0', inputs)).toMatchObject({
-      submit: true,
-      choice: 'closed:chats/5',
-    })
-    const busy = { ...chatsPanel(), busy: true }
-    expect(panelKey(busy, 'enter', '', inputs).submit).toBe(false)
-    expect(panelClick(busy, 'row:1', inputs).submit).toBe(false)
-    expect(panelClick(chatsPanel(), 'cancel', inputs).panel).toBeNull()
-  })
-
-  it('has nothing to bring back from an empty list', () => {
-    expect(panelKey(chatsPanel(), 'enter', '', { chatRows: [] }).submit).toBe(false)
   })
 })

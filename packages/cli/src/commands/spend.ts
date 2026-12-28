@@ -1,5 +1,6 @@
 import {
   ago,
+  answersFor,
   type Budget,
   checkBudget,
   defaultConfigPath,
@@ -8,6 +9,7 @@ import {
   modelsSaid,
   noSpend,
   onPlanOf,
+  ownSignInOn,
   type PlanPeak,
   type PlanStanding,
   PRICES_TAKEN,
@@ -107,13 +109,17 @@ export function registerSpend(program: Command, io: Io, setExit: (code: number) 
       // How close each plan ran to its ceiling: the fullest every window was
       // seen, out of the readings written down as turns ended.
       const planSaid = await readJournal(tadeHome(), { types: ['plan_said'] })
-      const plans = planPeaksFrom(planSaid, { since, runs: facts })
+      // Never the own sign-in's while that is turned off.
+      const ownOff = cfg.ok && !ownSignInOn(cfg.config)
+      const notOff = <T extends { account: string | null }>(all: T[]) =>
+        ownOff ? all.filter((one) => one.account !== null) : all
+      const plans = notOff(planPeaksFrom(planSaid, { since, runs: facts }))
       // And where each sign-in stands now, out of the last thing it said —
       // the same reading the window recalls (`plansSaidFrom`), projected to
       // now by the same rule. Not windowed by the range: the last reading is
       // the last one, however long ago it was, and between conversations it
       // is the only one there is.
-      const lastSaid = lastReadings(planSaid, now)
+      const lastSaid = notOff(lastReadings(planSaid, now))
 
       if (opts.json) {
         io.out(
@@ -171,7 +177,7 @@ export function registerSpend(program: Command, io: Io, setExit: (code: number) 
       }
       for (const name of projects) {
         const spend = report.byProject[name]
-        const note = against(spend, cfg.ok ? cfg.config.projects[name]?.budget : undefined)
+        const note = against(spend, cfg.ok ? answersFor(cfg.config, name).budget : undefined)
         io.out(`  ${line(name, width, spend, ran.byProject[name])}${note}`)
       }
       // The machine's own budget is the total's, every project together (`budget.ts`).

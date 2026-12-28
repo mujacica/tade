@@ -8,6 +8,7 @@ import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { money, shortClockOf } from '../figures.js'
 import { checkMark, originSaid, queueSaid, reviewMark, toolNamed } from '../glyphs.js'
 import { icon } from '../icons.js'
+import { primaryOf } from '../pane-primary.js'
 import { maybes, press, standing, sureOf } from './acts.js'
 import { agentHead } from './agent-head-later.js'
 import { cleanupAgents, historyOnly, paneActs } from './agent-lifecycle.js'
@@ -15,7 +16,7 @@ import { agentMenuOf } from './agent-menu.js'
 import { dockRoomOn, phoneNow, seatStop } from './agent-phone.js'
 import { menuTrigger } from './agent-row-actions.js'
 import { agentWork } from './agent-work.js'
-import { askFormOf, isOne, pressable } from './asking.js'
+import { askFormOf, commandIn, isOne, pressable } from './asking.js'
 import { NOT_KEPT } from './composer.js'
 import { GROUPS, MARK_WORDS, rowMark } from './folds.js'
 import { handedFrom, handing, handSaid, handTo, wantSaid } from './hand.js'
@@ -24,6 +25,7 @@ import { button, foldable, markIn, markOf, sureButton, topHeading } from './make
 import { paneFrame } from './pane-later.js'
 import { HOME, pathOf, shellPlace, timelinePlace, treePlace } from './place.js'
 import { dockSendOn, historyOf, saidKeysOf, sendsNow } from './said-keys.js'
+import { triggerOn } from './trigger.js'
 import { boxesOf, boxName } from './unsent.js'
 import { agoSaid, STEER_MOST } from './words.js'
 
@@ -96,7 +98,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
   let stopSeat = null
   const runsNow = (task) => {
     // Nothing to hide and no agent open: `agent-head.js` is not read for it.
-    if (task === null && runs === null) return
+    if (task === null && runs === null && row?.kind !== 'task') return
     const made = agentHead(() => {
       if (view !== null) pane.update(view)
     })
@@ -106,7 +108,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
       made.aboutOn(statePill, about)
       // Said now, not at the next paint: a page opened on an agent and one turned
       // into it are drawn the same (`on-agent`), whichever came first.
-      mobile.update({ agent: row?.kind === 'task' && !row.queued })
+      mobile.update({ agent: row?.kind === 'task' && !row.queued, open: row?.kind === 'task' })
       seat()
     }
     if (runs === null) {
@@ -331,7 +333,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
             : 'Its plan waits for you',
       )
       cmd.hidden = command === null
-      textIn(cmd, command?.text ?? '')
+      commandIn(cmd, command?.text ?? '')
       const notes = []
       if (approval !== null && command === null)
         notes.push(`Tade was told the tool, ${approval.tool}, and not what it would do.`)
@@ -363,7 +365,11 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
       yes.hidden = !whole
       // What the Desk cannot do itself here, asked of Tade in words.
       const hand = handOf(approval, can, whole, open, type)
-      tade.update(hand === null ? null : `${row.key}|${hand.what}`, () => hand.words)
+      tade.update(
+        hand === null ? null : `${row.key}|${hand.what}`,
+        () => hand.words,
+        row?.project ?? null,
+      )
       if (hand !== null) textIn(tade.node.querySelector('.btn-words'), hand.label)
     }
 
@@ -410,16 +416,30 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
     stopSeat.hidden = true
     into(field, input, stopSeat, send)
     // What this agent was sent, back on ↑, ↓ and ctrl+r, as on Tade's box and the window's line.
+    const put = (words) => {
+      input.value = words
+      if (row !== null) boxes.keep(boxName(row.key), input.value)
+      loose()
+      tell()
+      fit()
+    }
     const said = saidKeysOf(input, {
       history: () => historyOf(work.said()),
-      put: (words) => {
-        input.value = words
-        if (row !== null) boxes.keep(boxName(row.key), input.value)
-        loose()
-        tell()
-        fit()
-      },
+      put,
       send: () => void go(),
+    })
+    // What this agent can be asked for by name, listed on a slash.
+    const slash = triggerOn(input, {
+      opens: /^\s*\//,
+      sources: (list) => [
+        list.slashOf(
+          ctx,
+          () => `/api/agent/${row.id.split('/').map(encodeURIComponent).join('/')}/skills`,
+        ),
+      ],
+      over: field,
+      put,
+      failed: (why) => saidIn(came, why, false),
     })
     const loosely = el('p', { class: 'quiet', text: NOT_KEPT, attrs: { role: 'status' } })
     const loose = () => {
@@ -443,11 +463,12 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
     const go = async (now = false) => {
       const words = input.value
       if (!steerSaid(words).goes || send.disabled || row === null) return
+      slash.close()
       const to = row
       const why = asleep()
       if (why !== null) {
         const want = `${wantSaid('steer', { said: words }, { task: to.id })}. It cannot take a message from the Desk now (${why}), so start it again with this, or tell me why it cannot be`
-        const got = handTo(handSaid({ project: to.project, want }))
+        const got = handTo(handSaid({ project: to.project, want }), to.project)
         handedFrom(to.key, got.key)
         saidIn(came, got.said, got.ok)
         if (got.ok) {
@@ -471,12 +492,10 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
       event.preventDefault()
       void go()
     })
-    input.addEventListener('input', () => {
+    input.addEventListener('input', (event) => {
       said.typed()
-      if (row !== null) boxes.keep(boxName(row.key), input.value)
-      loose()
-      tell()
-      fit()
+      put(input.value)
+      slash.typed(event)
     })
     const tell = () => {
       const can = steerSaid(input.value)
@@ -484,13 +503,14 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
       classOn(send, 'is-quiet', !can.goes)
     }
     input.addEventListener('keydown', (event) => {
-      if (said.key(event)) return
-      // Enter sends where there is a shift to hold (on a phone a new line); ctrl+enter, read now.
+      if (slash.key(event) || said.key(event)) return
+      // Enter sends where there is a shift to hold (on a phone a new line); ctrl+enter, read now:
+      // on an empty box, what it was told and has not read yet (`hurry`).
       const fine = globalThis.matchMedia?.('(pointer: fine)').matches === true
       const now = sendsNow(event)
       if (!now && (event.key !== 'Enter' || event.shiftKey || event.isComposing || !fine)) return
       event.preventDefault()
-      void go(now)
+      void (now && input.value.trim() === '' && row ? does('hurry', {}, came) : go(now))
     })
     return {
       node: box,
@@ -506,6 +526,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
         if (input.value !== draftOf(row?.key)) this.reset()
       },
       reset() {
+        slash.close()
         input.value = draftOf(row?.key)
         came.hidden = true
         loose()
@@ -716,7 +737,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
       row = next.row
       const key = row?.key ?? null
       const agent = row?.kind === 'task' && !row.queued
-      mobile?.update({ agent })
+      mobile?.update({ agent, open: row?.kind === 'task' })
       head.hidden = row === null
       about.hidden = !agent
       work.node.hidden = !agent
@@ -806,35 +827,6 @@ const toWhom = (row, then) => {
 }
 /** What fits after `Message ` in a phone's box at its width. */
 const PLACEHOLDER_ROOM = 22
-
-/**
- * The one press an agent's head offers for the state it is in, or none: Stop
- * while it works, Start when it can open, or Done when its turn is over. A
- * question is answered where it asks; the rest is in the menu.
- */
-export function primaryOf(row, list) {
-  if (row === null) return null
-  const want = PRIMARY[row.group] ?? []
-  for (const verb of want) {
-    const one = list.find((each) =>
-      verb === 'queue-start'
-        ? each.verb === 'queue' && each.typed.change === 'start'
-        : each.verb === verb,
-    )
-    if (one !== undefined) return one
-  }
-  return null
-}
-
-const PRIMARY = {
-  work: ['stop'],
-  idle: ['done'],
-  review: ['done'],
-  fail: ['start', 'done'],
-  done: ['start'],
-  queue: ['queue-start', 'start'],
-  off: ['start'],
-}
 
 /** What its work has changed, on the screen for that. */
 const changesOf = (row) => pathOf(treePlace(HOME, { project: row.project, of: row.id }, 'changes'))
@@ -946,3 +938,5 @@ export function factsOf(row, now) {
   add('Made', `${agoSaid(Date.parse(task.createdAt), now)} ago`.replace('now ago', 'just now'))
   return list
 }
+
+export { primaryOf }

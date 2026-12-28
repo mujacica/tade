@@ -51,6 +51,11 @@ export interface McpOAuthOptions {
   configPath?: string
   fetch?: typeof fetch
   now?: () => number
+  /**
+   * Told once a user's sign-in to a server is finished and kept: what carries on whatever waited
+   * on it (a turn paused for it, account-linking design §4.7). Trouble here is its own to say.
+   */
+  finished?: (user: string, server: string) => void
 }
 
 /** The page the browser is left on, with the reason where it went wrong. */
@@ -265,6 +270,12 @@ export async function routeMcpCallback(
     )
     return true
   }
-  answer(res, 200, `${name} is connected`, 'The sign-in is kept, for you alone.')
+  options.finished?.(user, name)
+  answer(
+    res,
+    200,
+    `${name} is connected`,
+    'The sign-in is kept, for you alone. Whatever was waiting on it carries on now — go back to where you asked.',
+  )
   return true
 }

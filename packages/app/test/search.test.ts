@@ -1,4 +1,6 @@
-import type { Document } from '@tade/core'
+import { readFileSync } from 'node:fs'
+import type { Document, TadeEvent } from '@tade/core'
+import { placesFrom, threadArea, threadsFrom } from '@tade/core/pure'
 import { describe, expect, it } from 'vitest'
 import { ABOUT_ASKED, askedAbout, isSentence, shortlist, worthAsking } from '../src/meant.ts'
 import {
@@ -12,14 +14,19 @@ import {
   parseOpenId,
   parseQuery,
   parseSaidId,
+  parseThreadId,
   pathTyped,
   type SaidRow,
   type SearchEntry,
+  type SearchThread,
   saidId,
   searchDocuments,
   searchFile,
   searchResults,
+  threadId,
+  threadQuery,
 } from '../src/search.ts'
+import { placeLabel } from '../src/view/threads.ts'
 
 // What search finds, from made-up sources: no disk, no git.
 
@@ -733,5 +740,92 @@ describe('the documents tasks produced', () => {
       })
       expect(out[0]?.kind).toBe('path')
     })
+  })
+})
+
+describe('threads', () => {
+  // The fixture journal the thread router is tested on (THREADS.md §3.2), folded as the window
+  // folds it, and the words of one thread's file: Tade's reply to `topic:t1`, whose `said_back`
+  // carries only its line number.
+  const JOURNAL = new URL('../../../test/fixtures/journal/threads.jsonl', import.meta.url)
+  const events = readFileSync(JOURNAL, 'utf8')
+    .split('\n')
+    .filter((line) => line.trim() !== '')
+    .map((line) => JSON.parse(line) as TadeEvent)
+  const places = placesFrom(events)
+  const PROJECTS = ['tade', 'tade-mobile', 'vrolta', 'unsampled']
+  const fold = threadsFrom(events, {
+    places,
+    projects: PROJECTS,
+    now: Date.parse('2026-12-27T10:00:00.000Z'),
+  })
+  const area = threadArea(fold, places, PROJECTS)
+  const threads: SearchThread[] = fold.threads.map((thread) => ({
+    thread,
+    places: [thread.home, ...thread.linkedInto].map((key) => placeLabel(key, area)),
+    words:
+      thread.key === 'topic:t1'
+        ? [{ at: '2026-12-27T09:31:00.000Z', author: 'orchestrator', text: 'The tag waits on CI.' }]
+        : [],
+  }))
+  const look = (query: string) =>
+    searchResults(query, { entries, files, matches: [], threads }).filter(
+      (one) => one.kind === 'thread',
+    )
+  const keys = (query: string) => look(query).map((one) => parseThreadId(one.id))
+
+  it('finds words in a thread’s file, where the journal has only a line number', () => {
+    const [found] = look('tag waits')
+    expect(parseThreadId(found?.id ?? '')).toBe('topic:t1')
+    expect(found).toMatchObject({ label: 'Release 0.6.0', detail: '#releases', mark: '★' })
+    expect(found?.preview).toBe('orchestrator: The tag waits on CI.')
+  })
+
+  it('finds words in a said line, and what an agent said in its task’s thread', () => {
+    expect(look('track it')[0]?.preview).toBe('you: Track it here.')
+    expect(keys('sandbox gateway')).toContain('task:tade/apns-push-sender')
+  })
+
+  it('narrows by where a thread is shown, home or linked', () => {
+    expect(keys('sandbox')).toContain('task:tade/apns-push-sender')
+    expect(keys('sandbox in:#releases')).toEqual(['task:tade/apns-push-sender'])
+    expect(keys('sandbox in:tade')).toEqual(['task:tade/apns-push-sender'])
+    expect(keys('sandbox in:tade-mobile')).toEqual([])
+  })
+
+  it('narrows by whose words they are', () => {
+    expect(look('sandbox from:@you')[0]?.preview).toBe('you: sandbox')
+    expect(keys('sandbox from:@tade')).toEqual([])
+    expect(keys('tag waits from:@tade')).toEqual(['topic:t1'])
+    expect(keys('track it from:@tade')).toEqual([])
+  })
+
+  it('narrows by what a thread is and what it holds, and a filter alone lists what it lets through', () => {
+    expect(keys('is:pinned')).toEqual(['topic:t1'])
+    expect(keys('is:muted')).toEqual(['finding:github-tade:n-77'])
+    expect(keys('is:nonsense')).toEqual([])
+    expect(keys('has:task')).toContain('topic:t1')
+    expect(keys('has:pr')).toEqual([])
+  })
+
+  it('shows only threads once a filter is in the box, and nothing for fewer than three letters', () => {
+    const all = searchResults('is:pinned', { entries, files, matches: [], threads })
+    expect(new Set(all.map((one) => one.kind))).toEqual(new Set(['thread']))
+    expect(GROUPS.find((group) => group.kind === 'thread')?.title).toBe('THREADS')
+    expect(look('ta')).toEqual([])
+  })
+
+  it('reads its filters out of the box, lower-cased and bare', () => {
+    expect(threadQuery('Tag in:#Releases from:@tade is:waiting has:pr')).toEqual({
+      words: ['tag'],
+      filters: [
+        { key: 'in', value: 'releases' },
+        { key: 'from', value: 'tade' },
+        { key: 'is', value: 'waiting' },
+        { key: 'has', value: 'pr' },
+      ],
+    })
+    expect(parseThreadId(threadId('task:tade/x'))).toBe('task:tade/x')
+    expect(parseThreadId(saidId('tade/x', 1))).toBeNull()
   })
 })

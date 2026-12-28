@@ -30,7 +30,7 @@ import { settingsHome } from './settings-home.js'
 import { setupBoard } from './setup-board.js'
 
 /** The screens with something to look for in them. */
-const FINDS = ['settings', 'notes', 'search', 'branches']
+const FINDS = ['settings', 'notes', 'search']
 
 const fileOf = ({ project, path }) => pathOf(treePlace(HOME, { project, of: '' }, 'files', path))
 
@@ -326,8 +326,9 @@ export function plainScreen(ctx, shell) {
       const ask = handButtonOf(ctx, `Ask Tade: ${press.words}`)
       const at = `plain:${press.verb}:${press.about}:${press.tade}`
       const words = () => handSaid({ project: press.about || null, want: press.tade })
-      ask.update(at, words)
-      handed.set(at, () => ask.update(at, words))
+      const about = press.about || null
+      ask.update(at, words, about)
+      handed.set(at, () => ask.update(at, words, about))
       return into(
         el('span', { class: 'plain-off' }),
         ask.node,

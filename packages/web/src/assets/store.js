@@ -66,6 +66,8 @@ export function emptyStore() {
     foot: [],
     // API-key spend beside the foot's plans; an older Tade sends none.
     apiKeys: [],
+    // Tokens by model (`model-tokens.ts`); undefined is an older Tade, null not read yet.
+    models: undefined,
     // The machine rail (`places.ts`): null is an older Tade, which is this machine alone.
     places: null,
     // What waits on the person (`inbox-out.ts`): null is an older Tade, whose rows are grouped here.
@@ -98,7 +100,9 @@ export function applySnapshot(store, snapshot) {
   store.host = snapshot.host ?? null
   store.spendToday = snapshot.spendToday
   store.foot = snapshot.foot ?? []
+  store.background = snapshot.background ?? []
   store.apiKeys = snapshot.apiKeys ?? []
+  store.models = snapshot.models
   store.places = snapshot.places ?? null
   store.inbox = snapshot.inbox ?? null
   store.rev = snapshot.fresh.rev
@@ -132,7 +136,9 @@ export function applyDelta(store, delta) {
   if (delta.host !== undefined) store.host = delta.host
   if (delta.spendToday !== undefined) store.spendToday = delta.spendToday
   if (delta.foot !== undefined) store.foot = delta.foot
+  if (delta.background !== undefined) store.background = delta.background
   if (delta.apiKeys !== undefined) store.apiKeys = delta.apiKeys ?? []
+  if (delta.models !== undefined) store.models = delta.models
   if (delta.places !== undefined) store.places = delta.places
   if (delta.inbox !== undefined) store.inbox = delta.inbox
   store.rev = delta.rev
@@ -175,7 +181,7 @@ export function rowsOf(store, collection) {
   return [...store.rows[collection].keys()].sort(byText).map((id) => store.rows[collection].get(id))
 }
 
-const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
+export const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
 
 /**
  * The projects on Tade's list, in the order the window draws its tabs (`order`)

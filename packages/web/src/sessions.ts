@@ -114,6 +114,28 @@ export function mayBeSession(cookie: string | null): boolean {
 }
 
 /**
+ * A native client's session, out of `Authorization: Bearer <token>`, or null
+ * for a header that is not one in the shape a `tade/1` session is minted in.
+ *
+ * **Beside the cookie, not instead of it**, and the decision above still
+ * stands for a browser: an `EventSource` cannot set a header. Tade Mobile is
+ * no browser — it holds a device key in the Secure Enclave, signs a server
+ * nonce under Face ID for a session (`/v1/sessions`), and sends that session
+ * on each request itself — so its credential is the protocol's own, kept by
+ * the protocol's server as a digest, ended by revoking the device, and never
+ * a second thing this file keeps. A header nothing attaches on its own is
+ * also why it needs no CSRF token (`guard.ts`), and why it reaches a verb and
+ * nothing else there. One `Authorization` header, one token: a repeated
+ * header is null before here (`header`), and a token of another shape is
+ * refused before anything is looked up.
+ */
+export function bearerIn(header: string | null): string | null {
+  if (header === null) return null
+  const token = /^Bearer ([A-Za-z0-9_-]{32,128})$/.exec(header)?.[1]
+  return token ?? null
+}
+
+/**
  * The session a cookie is, or null — and null is the only other answer.
  *
  * Expired, revoked, for a device that is not there, for a host it was not

@@ -1,0 +1,52 @@
+# Modelled on sentry-blood's .github/workflows/ci.yml: what CI does before
+# `blood check` is what puts `blood` where the check looks for it.
+name: ci
+on:
+  push:
+  pull_request:
+jobs:
+  build-and-test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+      - run: pip install -r tests/requirements.txt
+      - name: Toolchain (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          "C:\LLVM\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+      - name: Pins
+        id: pins
+        run: |
+          . ./vendor.env
+          echo "blood=$BLOOD_COMMIT" >> "${GITHUB_OUTPUT:-/dev/stdout}"
+      - name: Where Blood goes
+        run: echo "SENTRY_BLOOD_TOOLCHAIN=$RUNNER_TEMP/blood" >> "${GITHUB_ENV:-/dev/stdout}"
+      - name: Signing key
+        run: echo "KEY=${{ secrets.SIGNING_KEY }}" >> "$GITHUB_ENV"
+      - name: Cache Blood
+        id: blood-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/blood
+          key: blood-${{ runner.os }}-${{ steps.pins.outputs.blood }}-v2
+      - name: Build Blood at the pinned fork commit
+        if: steps.blood-cache.outputs.cache-hit != 'true'
+        run: tools/vendor.sh blood
+      - name: Put Blood on PATH
+        run: |
+          dir=${SENTRY_BLOOD_TOOLCHAIN:-$HOME/.cache/sentry-blood}
+          echo "BLOOD=$dir/blood" >> "${GITHUB_ENV:-/dev/stdout}"
+          echo "$dir" >> "$GITHUB_PATH"
+          "$dir/blood" --version
+      - name: blood check
+        run: '"${BLOOD:-blood}" check'
+      - name: blood test
+        run: blood test

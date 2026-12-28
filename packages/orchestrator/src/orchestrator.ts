@@ -1,4 +1,5 @@
 import { stat } from 'node:fs/promises'
+import { basename, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type {
   Arm,
@@ -11,21 +12,30 @@ import type {
   Unsubscribe,
 } from '@tade/core'
 import {
+  accountModelsDir,
   byOf,
   cameFromAway,
   changedFrom,
   conversationsNewestFirst,
   extensionsRoot,
   FIRST_CONVERSATION,
+  failedAnswer,
+  folderTrouble,
   type Holding,
   heardIn,
   heldIn,
   LOCAL,
+  noAttributionFor,
   noteKey,
   notesToSay,
+  onOwnSignIn,
   orchestratorAccount,
   orchestratorRoute,
+  ownOffSays,
+  ownSignInOn,
   readFreshStarts,
+  TADE,
+  THEIR_WORDS,
   unheardNotes,
   wentQuiet,
   whoOf,
@@ -35,9 +45,13 @@ import {
   type HarnessModels,
   type HistoryAsk,
   type HistoryPage,
+  invocable,
   modelsOffered,
   NO_HISTORY,
   offer,
+  type SkillSaid,
+  type SkillsHere,
+  skillOwner,
   type ToolAnswer,
   type WorkerAdapter,
   type WorkerCapabilities,
@@ -161,6 +175,14 @@ export interface OrchestratorOptions {
    * harness's own reason, on a harness that cannot.
    */
   ownTools?: false
+  /** Which orchestrator it is (`core/src/orchestrators.ts`); Tade's unless said. `config` is then the one it may know of (`configFor`). */
+  id?: string
+  /** What it is called and whose it is, in its own instructions; none where it is the one for every project. */
+  whose?: string
+  /** Something is kept from it, so it has no command line and is offered no shell (`toolsTold`). */
+  apart?: boolean
+  /** Whether a line may be told to it, where something is kept from it: asked of each lesson. */
+  tells?: (line: string) => boolean
   /** A Tade Server's orchestrator: it alone is offered the tools that read intake. */
   intake?: true
   /**
@@ -247,6 +269,8 @@ export type OrchestratorEvent =
    */
   | { type: 'quiet'; tool: string }
   | { type: 'idle' }
+  /** Its conversation was summarised, asked or by its harness: what was put to it may be gone from it. */
+  | { type: 'compacted' }
   | { type: 'failed'; reason: string }
   /** A turn the model could not finish — a refused request — while the harness keeps running. */
   | { type: 'error'; reason: string }
@@ -278,6 +302,7 @@ function adapterFor(
         ? { account: harnessAccount(opts.config, opts.home, account) }
         : {}),
       socketDir: opts.runDir,
+      modelsDir: accountModelsDir(opts.home),
       approvals: 'bypass',
       // Tade's own interface: gating its tool calls on an approval would mean
       // asking permission to answer "where are we".
@@ -302,6 +327,24 @@ function adapterFor(
 function runsAs(opts: Pick<OrchestratorOptions, 'config' | 'account'>): string | null {
   if (opts.account !== undefined) return opts.account
   return opts.config ? orchestratorAccount(opts.config) : null
+}
+
+/**
+ * Why it may not start as the sign-in it would, or null: the own one while that
+ * is off, or a folder of the person's that is not there. Never another instead.
+ */
+function accountUnusable(opts: Pick<OrchestratorOptions, 'config' | 'account' | 'home'>) {
+  const { config } = opts
+  if (!config) return null
+  const name = runsAs(opts)
+  if (!ownSignInOn(config) && onOwnSignIn(config, name))
+    return ownOffSays(
+      'the orchestrator',
+      name,
+      'choose its account in Settings › Accounts, “Use for the orchestrator”',
+    )
+  const trouble = name ? folderTrouble(config, opts.home, name) : null
+  return trouble ? `the orchestrator runs as ${name}: ${trouble}` : null
 }
 
 /**
@@ -401,8 +444,22 @@ export async function carryHere(
  * The conversations it has talked in, newest first (`conversations.jsonl`),
  * read again at each ask: a few lines, written once a week at most.
  */
-async function conversationsOf(home: string): Promise<string[]> {
-  return conversationsNewestFirst(await readFreshStarts(home))
+async function conversationsOf(
+  opts: Pick<OrchestratorOptions, 'runDir'> & BeforeIt,
+): Promise<{ runDir: string; session: string }[]> {
+  const all = await Promise.all(
+    [opts.runDir, ...(opts.before ?? [])].map(async (runDir) =>
+      conversationsNewestFirst(await readFreshStarts(dirname(runDir), basename(runDir))).map(
+        (session) => ({ runDir, session }),
+      ),
+    ),
+  )
+  return all.flat()
+}
+
+/** The folders of conversations from before its own, read back after it (`orchestratorFolders`). */
+interface BeforeIt {
+  before?: readonly string[]
 }
 
 /** Where a page of its history ends, across its conversations: which one, and the harness's own place in it. */
@@ -435,16 +492,18 @@ function acrossOf(earlier: string | null | undefined): Across {
  * once.
  */
 function newestCopies(
-  opts: Pick<OrchestratorOptions, 'config' | 'home' | 'runDir' | 'env'>,
-): (session: string, cwd: string) => Promise<WorkerAdapter | null> {
-  const made = new Map<string | null, WorkerAdapter | null>()
-  const adapter = (name: string | null) => {
-    if (!made.has(name)) made.set(name, adapterFor(opts, name))
-    return made.get(name) ?? null
-  }
-  return async (session, cwd) => {
-    const first = adapter(runsAs(opts))
-    return first ? await newestCopy(opts, session, cwd, first, adapter) : null
+  opts: Pick<OrchestratorOptions, 'config' | 'home' | 'env'>,
+): (at: { runDir: string; session: string }, cwd: string) => Promise<WorkerAdapter | null> {
+  const made = new Map<string, WorkerAdapter | null>()
+  return async ({ runDir, session }, cwd) => {
+    const of = { ...opts, runDir }
+    const adapter = (name: string | null) => {
+      const key = `${runDir}\0${name ?? ''}`
+      if (!made.has(key)) made.set(key, adapterFor(of, name))
+      return made.get(key) ?? null
+    }
+    const first = adapter(runsAs(of))
+    return first ? await newestCopy(of, session, cwd, first, adapter) : null
   }
 }
 
@@ -462,20 +521,20 @@ function newestCopies(
  * starts at all.
  */
 export function orchestratorHistory(
-  opts: Pick<OrchestratorOptions, 'config' | 'home' | 'runDir' | 'env' | 'cwd'>,
+  opts: Pick<OrchestratorOptions, 'config' | 'home' | 'runDir' | 'env' | 'cwd'> & BeforeIt,
 ): (ask: HistoryAsk) => Promise<HistoryPage> {
   const copyOf = newestCopies(opts)
   return async (ask) => {
     const cwd = opts.cwd ?? process.cwd()
-    const conversations = await conversationsOf(opts.home)
+    const conversations = await conversationsOf(opts)
     let { back, before } = acrossOf(ask.before)
     for (;;) {
-      const session = conversations[back]
-      if (!session) return NO_HISTORY
+      const at = conversations[back]
+      if (!at) return NO_HISTORY
       // A record that could not be read throws, and the window says so.
-      const adapter = await copyOf(session, cwd)
+      const adapter = await copyOf(at, cwd)
       const page = adapter
-        ? await adapter.history(session, cwd, { limit: ask.limit, before })
+        ? await adapter.history(at.session, cwd, { limit: ask.limit, before })
         : NO_HISTORY
       const older = back + 1 < conversations.length
       if (page.items.length === 0 && page.earlier === null && older) {
@@ -499,19 +558,72 @@ export function orchestratorHistory(
  * (`WorkerAdapter.callAnswer`), asked the way `orchestratorHistory` is.
  */
 export function orchestratorAnswer(
-  opts: Pick<OrchestratorOptions, 'config' | 'home' | 'runDir' | 'env' | 'cwd'>,
+  opts: Pick<OrchestratorOptions, 'config' | 'home' | 'runDir' | 'env' | 'cwd'> & BeforeIt,
 ): (call: string) => Promise<ToolAnswer | null> {
   const copyOf = newestCopies(opts)
   return async (call) => {
     const cwd = opts.cwd ?? process.cwd()
-    for (const session of await conversationsOf(opts.home)) {
-      const adapter = await copyOf(session, cwd)
-      const answer = adapter ? await adapter.callAnswer(session, cwd, call) : null
+    for (const at of await conversationsOf(opts)) {
+      const adapter = await copyOf(at, cwd)
+      const answer = adapter ? await adapter.callAnswer(at.session, cwd, call) : null
       if (answer) return answer
     }
     return null
   }
 }
+
+/**
+ * One message of the person's that no reply has come after yet: their words
+ * as they said them, when, and from which device of theirs (null for this
+ * keyboard). `spokenSince` is set by the first words the conversation says
+ * after them, and an `idle` with it set is the reply having come.
+ */
+export interface Unanswered {
+  words: string
+  at: number
+  device: string | null
+  spokenSince: boolean
+  /**
+   * Whole messages still to pass before one can be a reply: one, for words
+   * steered in while the model was already writing — that message was begun
+   * before it read them.
+   */
+  skip?: number
+}
+
+/** The clock of a moment, as a person reads it: `10:47`. */
+function clockAt(at: number): string {
+  return new Date(at).toTimeString().slice(0, 5)
+}
+
+/**
+ * The person's unanswered words, said again after its conversation was
+ * summarised: verbatim, oldest first, and above whatever goes with them, so a
+ * summary can never be where the last of them went.
+ */
+export function unansweredSays(
+  list: readonly Pick<Unanswered, 'words' | 'at' | 'device'>[],
+): string {
+  return [
+    'Still unanswered — the person said these to you and no reply of yours has come after them. Your conversation was summarised since, so here they are again in their own words, oldest first: answer or act on each.',
+    ...list.map(
+      (one) =>
+        `- ${clockAt(one.at)}${one.device ? ` from their device ${one.device}` : ''}: "${one.words}"`,
+    ),
+  ].join('\n')
+}
+
+/** What Tade told it while the person's words went first, as the one message it goes as. */
+export function heldSays(texts: readonly string[]): string {
+  if (texts.length === 1) return texts[0] ?? ''
+  return [
+    `Tade held these ${texts.length} messages back while the person's words went first, and sends them together now:`,
+    ...texts,
+  ].join('\n\n— — —\n\n')
+}
+
+/** What a reminder of the person's unanswered words carries under it: nothing new of Tade's. */
+const REMINDED = 'Nothing else is new: Tade is only saying their words again.'
 
 /** How words from away are sent, where not as a paired device's are. */
 export interface FromAway {
@@ -521,6 +633,8 @@ export interface FromAway {
   ready?: () => Promise<void>
   /** Told where it waited for a turn and then could not be sent. */
   unsent?: (err: unknown) => void
+  /** The skill the words call, which goes to the model under them (`WorkerAdapter.prompt`). */
+  skill?: SkillSaid
 }
 
 export class Orchestrator {
@@ -610,6 +724,23 @@ export class Orchestrator {
   /** When it started: its own notes since are in its conversation already (`unheardNotes`). */
   private since = 0
   private onHeard: ((notes: readonly string[]) => void) | null = null
+  /**
+   * The person's words not answered yet (`Unanswered`): kept verbatim until a
+   * turn that heard them has said something and ended, and said again after
+   * every compaction until then. A summary folded three of them away on
+   * 26 December, and nothing ever acted on them.
+   */
+  private unanswered: Unanswered[] = []
+  /** A compaction happened since the unanswered words were last said in full: the next prompt says them. */
+  private unansweredOwed = false
+  /** A reminder of them is on its way (`remindUnanswered`), so two compactions send one. */
+  private reminding = false
+  /** How many of the person's messages are waiting to be said: Tade's own wait behind them (`held`). */
+  private personWaiting = 0
+  /** What Tade told it while the person's words went first (`personFirst`), sent after them as one message. */
+  private held: string[] = []
+  /** That message is on its way. */
+  private flushing = false
 
   private constructor(adapter: WorkerAdapter) {
     this.adapter = adapter
@@ -629,6 +760,8 @@ export class Orchestrator {
         `no harness called ${harness}: Tade runs ${Object.keys(HARNESS_ADAPTERS).join(', ')}`,
       )
     }
+    const unusable = accountUnusable(opts)
+    if (unusable) throw new Error(unusable)
     // Drawn by Tade rather than drawing itself: a harness that cannot be run
     // that way can run agents, and says so rather than starting something
     // nobody can see.
@@ -650,6 +783,8 @@ export class Orchestrator {
     const starting = startingModel(opts.model, named, found, harness)
     if (starting.warning) opts.onWarning?.(starting.warning)
     const model = starting.model
+    const trouble = await adapter.accountTrouble?.(model)
+    if (trouble) throw new Error(`the orchestrator runs as ${runsAs(opts)}: ${trouble}`)
 
     // Tade's own tools always load. The ones it wrote for itself load after
     // them, so a self-written tool can never shadow `status` or `approve` —
@@ -694,6 +829,8 @@ export class Orchestrator {
       )
     }
     if (instructions) mine.instructions = instructions
+    // It is nobody's project, so the machine's answer is its.
+    if (opts.config && noAttributionFor(opts.config, null)) mine.plain = true
 
     const orchestrator = new Orchestrator(adapter)
     orchestrator.runningAs = runsAs(opts)
@@ -711,6 +848,15 @@ export class Orchestrator {
     orchestrator.written = going ? orchestrator.heard : heardIn(opts.heardBefore ?? [])
     orchestrator.since = since
     orchestrator.onHeard = opts.onHeard ?? null
+    // What the person said to the one this takes over from and was never
+    // answered: said again, verbatim, with the first thing said to this one.
+    orchestrator.unanswered = (opts.after?.unansweredWords ?? []).map((one) => ({
+      ...one,
+      spokenSince: false,
+    }))
+    orchestrator.unansweredOwed = orchestrator.unanswered.length > 0
+    // And what Tade held back behind their words there: sent here once nothing goes first.
+    orchestrator.held = [...(opts.after?.heldBack ?? [])]
     for (const note of notes) orchestrator.known.set(noteKey(note), note)
     // Taken out of the options, which nothing below may hold on to: they name
     // the orchestrator this one is started after and the journals it was told
@@ -737,6 +883,7 @@ export class Orchestrator {
         signal.text.trim() !== ''
       ) {
         orchestrator.quietOn = null
+        if (signal.type === 'message') orchestrator.spoke()
       } else if (signal.type === 'turn_done' && signal.status !== 'ok') {
         orchestrator.quietOn = null
       }
@@ -783,6 +930,10 @@ export class Orchestrator {
         // while a call from the turn is still in the air.
         orchestrator.leased = null
         orchestrator.working = false
+        // Nothing is queued at an `idle`, so every word of theirs said before it
+        // was heard: one this turn spoke after is answered.
+        orchestrator.unanswered = orchestrator.unanswered.filter((one) => !one.spokenSince)
+        if (orchestrator.unanswered.length === 0) orchestrator.unansweredOwed = false
         // The turn is over, so this is the last moment anything can notice it
         // ended on a tool call and said nothing. Said before `idle`, because
         // `idle` is what stops the spinner and the reason has to be on screen
@@ -793,6 +944,7 @@ export class Orchestrator {
         for (const listener of orchestrator.idleListeners) listener()
         emit({ type: 'idle' })
         orchestrator.free()
+        orchestrator.flushHeld()
       } else if (signal.type === 'failed') {
         orchestrator.leased = null
         orchestrator.working = false
@@ -821,6 +973,11 @@ export class Orchestrator {
         // said again with the next message, as after `compact()`.
         orchestrator.heard = []
         orchestrator.heardSaid()
+        // One `compact()` asked for says so itself, once it is over.
+        if (orchestrator.compacting === null) {
+          orchestrator.summarised()
+          emit({ type: 'compacted' })
+        }
       } else if (signal.type === 'usage') {
         const { type: _type, run: _run, at: _at, ...usage } = signal
         onUsage?.({
@@ -858,6 +1015,7 @@ export class Orchestrator {
         // they are loaded into.
         env: toolEnv(opts),
         ...(opts.ownTools === false ? { ownTools: false as const } : {}),
+        orchestrator: opts.id ?? TADE,
       })
       .finally(() => closing?.removeEventListener('abort', stopping))
     // Closed just as it came up, before anything could shut it down.
@@ -872,6 +1030,7 @@ export class Orchestrator {
     // has looked at what the binary here takes.
     const held = going && adapter.capabilities.pins ? heldIn(opts.toldBefore ?? []) : told
     orchestrator.holding = { told, stale: changedFrom(held, told), known: held !== null }
+    orchestrator.flushHeld()
     return orchestrator
   }
 
@@ -940,12 +1099,15 @@ export class Orchestrator {
   private async say(
     text: string,
     images: readonly WorkerImage[],
-    opts?: { whenBusy?: 'steer' | 'queue' },
+    opts?: { whenBusy?: 'steer' | 'queue'; skill?: SkillSaid },
   ): Promise<void> {
     const briefing = this.briefing
     const carried = this.carried
     this.briefing = null
     this.carried = null
+    const owed =
+      this.unansweredOwed && this.unanswered.length > 0 ? unansweredSays(this.unanswered) : null
+    this.unansweredOwed = false
     const before = this.heard
     const notes = this.notesNow()
     // Taken as heard before it is sent, so a prompt said meanwhile does not
@@ -954,13 +1116,14 @@ export class Orchestrator {
     try {
       await this.adapter.prompt(
         ORCHESTRATOR_RUN,
-        this.framing(text, [carried, briefing, notes.text]),
+        this.framing(text, [carried, briefing, owed, notes.text]),
         images,
         opts,
       )
     } catch (error) {
       this.briefing ??= briefing
       this.carried ??= carried
+      if (owed) this.unansweredOwed = true
       if (this.heard === notes.heard) this.heard = before
       throw error
     }
@@ -972,6 +1135,143 @@ export class Orchestrator {
     const waited = this.freed
     this.freed = []
     for (const go of waited) go()
+  }
+
+  /** Something it did, to everyone listening. */
+  private emitEvent(event: OrchestratorEvent): void {
+    for (const listener of this.eventListeners) listener(event)
+  }
+
+  /**
+   * The person's own words, kept verbatim until a reply has come after them
+   * (`unanswered`). Out of the message as it went: under their heading where
+   * Tade's own lines are above them, and whole where nothing is.
+   */
+  private heardFromPerson(
+    message: string,
+    device: string | null,
+    midTurn: boolean,
+  ): Unanswered | null {
+    const heading = `${THEIR_WORDS}\n`
+    const at = message.lastIndexOf(heading)
+    const words = (at >= 0 ? message.slice(at + heading.length) : message).trim()
+    if (!words) return null
+    // Steered into a turn whose model is writing rather than waiting on a tool:
+    // the message it is on was begun before it read these.
+    const skip = midTurn && this.quietOn === null ? 1 : 0
+    const one: Unanswered = { words, at: Date.now(), device, spokenSince: false, skip }
+    this.unanswered.push(one)
+    return one
+  }
+
+  /** Words that never reached it are nobody's to answer. */
+  private unheard(one: Unanswered | null): void {
+    if (one) this.unanswered = this.unanswered.filter((each) => each !== one)
+  }
+
+  /** It said a whole message: a reply to the person's words it had read, and what Tade held may go. */
+  private spoke(): void {
+    for (const one of this.unanswered) {
+      if ((one.skip ?? 0) > 0) one.skip = (one.skip ?? 0) - 1
+      else one.spokenSince = true
+    }
+    this.flushHeld()
+  }
+
+  /** What Tade held back behind the person's words and has not sent, for the one taking over (`after`). */
+  get heldBack(): readonly string[] {
+    return this.held
+  }
+
+  /** The person's unanswered words, as `Orchestrator.start` hands them to the one taking over (`after`). */
+  get unansweredWords(): readonly Pick<Unanswered, 'words' | 'at' | 'device'>[] {
+    return this.unanswered.map(({ words, at, device }) => ({ words, at, device }))
+  }
+
+  /**
+   * Whether the person's words go first: some wait to be said, or were said
+   * into the turn in flight and nothing has been said back yet. What Tade
+   * tells it meanwhile is held (`held`) and sent after them as one message —
+   * told as follow-ups, each kept the turn going, and a device's words waiting
+   * for its `idle` waited behind all of them.
+   */
+  private get personFirst(): boolean {
+    return (
+      this.personWaiting > 0 || (this.working && this.unanswered.some((one) => !one.spokenSince))
+    )
+  }
+
+  /** What Tade held while the person went first, sent as one message once they no longer do. */
+  private flushHeld(): void {
+    if (this.held.length === 0 || this.personFirst || this.gone || this.flushing) return
+    const texts = this.held
+    this.held = []
+    this.flushing = true
+    void (async () => {
+      try {
+        await this.afterCompacting()
+        await this.opened()
+        const was = this.working
+        this.working = true
+        try {
+          await this.say(heldSays(texts), [], { whenBusy: 'queue' })
+        } catch (err) {
+          this.working = was
+          throw err
+        }
+      } catch (err) {
+        // Never dropped: kept, and sent at the next chance, which an `idle` is.
+        this.held = [...texts, ...this.held]
+        this.emitEvent({
+          type: 'problem',
+          text: `What Tade held back while the person's words went first could not be sent yet, and is kept for the next chance: ${err instanceof Error ? err.message : String(err)}`,
+        })
+      } finally {
+        this.flushing = false
+      }
+    })()
+  }
+
+  /**
+   * Its conversation was summarised: the person's unanswered words are said
+   * again, verbatim — steered into the turn in flight, or as a turn of their
+   * own — once any compaction is over. Never throws: a reminder that could not
+   * be sent is said where the conversation is drawn, and the words stay owed.
+   */
+  private summarised(): void {
+    if (this.unanswered.length === 0) return
+    this.unansweredOwed = true
+    if (this.reminding) return
+    this.reminding = true
+    void this.remind()
+      .catch((err: unknown) =>
+        this.emitEvent({
+          type: 'error',
+          reason: `the person's unanswered words could not be said to it again after its conversation was summarised: ${err instanceof Error ? err.message : String(err)}`,
+        }),
+      )
+      .finally(() => {
+        this.reminding = false
+      })
+  }
+
+  private async remind(): Promise<void> {
+    await this.afterCompacting()
+    // Said already, with whatever went to it meanwhile.
+    if (!this.unansweredOwed || this.unanswered.length === 0) return
+    // Never into a narrowed device's turn: said after it, as a turn of their own.
+    while (this.leased?.how === 'remote' && !this.gone) await this.turnOver()
+    if (this.gone) throw new Error(`The orchestrator is not running: ${this.gone}`)
+    if (!this.unansweredOwed) return
+    const was = this.working
+    this.working = true
+    try {
+      await this.say(REMINDED, [], was ? { whenBusy: 'steer' } : undefined)
+    } catch (err) {
+      this.working = was
+      if (!was) this.free()
+      throw err
+    }
   }
 
   /** Settled the next time the turn in flight is over (`free`). */
@@ -1100,6 +1400,10 @@ export class Orchestrator {
         // again with the next message.
         this.heard = []
         this.heardSaid()
+        // Nor the person's words in theirs, nor what was put to it: the first
+        // is said again here, the second by whoever put it (`compacted`).
+        this.summarised()
+        this.emitEvent({ type: 'compacted' })
       } finally {
         this.working = false
         this.compacting = null
@@ -1125,10 +1429,26 @@ export class Orchestrator {
   /** Say something, with pictures if there are any. Replies arrive through `onMessage`. */
   async ask(text: string, images: readonly WorkerImage[] = []): Promise<void> {
     if (this.gone) throw new Error(`The orchestrator is not running: ${this.gone}`)
-    await this.afterCompacting()
-    await this.opened()
-    this.working = true
-    await this.say(text, images)
+    // The person's words: mid-turn they are steered into the turn, which its
+    // harness reads at its next step, and what Tade tells it meanwhile waits
+    // behind them (`personFirst`).
+    this.personWaiting += 1
+    try {
+      await this.afterCompacting()
+      await this.opened()
+      // Kept before it is sent, so a reply quicker than the send is counted.
+      const heard = this.heardFromPerson(text, null, this.working)
+      this.working = true
+      try {
+        await this.say(text, images)
+      } catch (err) {
+        this.unheard(heard)
+        throw err
+      }
+    } finally {
+      this.personWaiting -= 1
+      this.flushHeld()
+    }
   }
 
   /**
@@ -1213,6 +1533,7 @@ export class Orchestrator {
       )
     }
     if (arm.how === 'local') throw new Error('a turn asked for from away is never a local arm')
+    if (this.steerable(arm)) return this.steerFrom(text, arm, images, began, as)
     if (this.inFlight || this.waiting) return this.queued(text, arm, images, began, as)
     try {
       await this.sendFrom(text, arm, images, began, as)
@@ -1230,6 +1551,62 @@ export class Orchestrator {
     return this.leased !== null || this.working
   }
 
+  /**
+   * Whether a device's words may go into the turn in flight rather than wait
+   * for it to be over: the person's own (`theirs`), into a turn that is not a
+   * compaction and not a narrowed device's, with nothing of a device's
+   * waiting ahead of them. Their reach is the keyboard's, so a turn of the
+   * keyboard's or of Tade's own reaches no further for having them in it —
+   * and waiting for its `idle` was how they waited behind ten minutes of
+   * someone else's tool calls on 26 December.
+   */
+  private steerable(arm: Arm): boolean {
+    return (
+      arm.how === 'owner' &&
+      arm.theirs === true &&
+      this.working &&
+      this.compacting === null &&
+      this.waiting === null &&
+      this.leased?.how !== 'remote'
+    )
+  }
+
+  /**
+   * The person's own words from a device, steered into the turn in flight:
+   * its harness hands them to the model at its next step, ahead of anything
+   * queued after the turn, the way `tade_steer` reaches an agent. The lease
+   * stays the turn's: the device reaches what the keyboard does.
+   */
+  private async steerFrom(
+    text: string,
+    arm: Arm,
+    images: readonly WorkerImage[],
+    began: (() => void) | undefined,
+    as: FromAway,
+  ): Promise<void> {
+    this.personWaiting += 1
+    const was = this.working
+    let heard: Unanswered | null = null
+    try {
+      began?.()
+      await as.ready?.()
+      heard = this.heardFromPerson(text, arm.how === 'local' ? null : arm.device, this.working)
+      this.working = true
+      await this.say(
+        as.message?.() ?? [cameFromAway(arm), '', wordsHeading(arm), text].join('\n'),
+        images,
+        { whenBusy: 'steer', ...(as.skill ? { skill: as.skill } : {}) },
+      )
+    } catch (err) {
+      this.unheard(heard)
+      this.working = was
+      throw err
+    } finally {
+      this.personWaiting -= 1
+      this.flushHeld()
+    }
+  }
+
   /** A device's words put behind the ones already waiting (`waiting`). */
   private queued(
     text: string,
@@ -1239,9 +1616,18 @@ export class Orchestrator {
     as: FromAway,
   ): void {
     const ahead = this.waiting
+    const theirs = arm.how === 'owner' && arm.theirs === true
+    if (theirs) this.personWaiting += 1
     const going = (async () => {
-      if (ahead) await Promise.allSettled([ahead])
-      await this.behind(text, arm, images, began, as)
+      try {
+        if (ahead) await Promise.allSettled([ahead])
+        await this.behind(text, arm, images, began, as)
+      } finally {
+        if (theirs) {
+          this.personWaiting -= 1
+          this.flushHeld()
+        }
+      }
     })()
     this.waiting = going
     void going.finally(() => {
@@ -1293,10 +1679,20 @@ export class Orchestrator {
     began?.()
     try {
       await as.ready?.()
-      await this.say(
-        as.message?.() ?? [cameFromAway(arm), '', wordsHeading(arm), text].join('\n'),
-        images,
-      )
+      const heard =
+        arm.how === 'owner' && arm.theirs === true
+          ? this.heardFromPerson(text, arm.device, false)
+          : null
+      try {
+        await this.say(
+          as.message?.() ?? [cameFromAway(arm), '', wordsHeading(arm), text].join('\n'),
+          images,
+          as.skill ? { skill: as.skill } : undefined,
+        )
+      } catch (err) {
+        this.unheard(heard)
+        throw err
+      }
     } catch (error) {
       // It never started, so nothing is in flight and the host must not stay
       // narrowed: a lease nothing will ever release is an orchestrator whose
@@ -1314,6 +1710,13 @@ export class Orchestrator {
    */
   async tell(text: string): Promise<void> {
     if (this.gone) throw new Error(`The orchestrator is not running: ${this.gone}`)
+    // Behind the person's words, and with everything else held meanwhile, as
+    // one message (`flushHeld`): taken now, so whoever told it is not kept
+    // waiting on somebody else's turn.
+    if (this.personFirst) {
+      this.held.push(text)
+      return
+    }
     await this.afterCompacting()
     await this.opened()
     this.working = true
@@ -1327,6 +1730,24 @@ export class Orchestrator {
    */
   models(): Promise<HarnessModels> {
     return modelsOffered(this.adapter)
+  }
+
+  /**
+   * The skills a person may invoke by name here: those of `projects`, a root by name — the ones
+   * this orchestrator holds, and no other — of the account it runs as, and what it was handed.
+   * `taken` are the window's own commands, which are never a skill's.
+   */
+  async skills(
+    projects: Readonly<Record<string, string>>,
+    taken: Iterable<string>,
+  ): Promise<SkillsHere> {
+    if (!this.adapter.skills)
+      return { skills: [], why: `${this.adapter.id} takes no skill by name` }
+    const names = new Map(Object.entries(projects).map(([name, root]) => [root, name]))
+    const found = await this.adapter.skills(ORCHESTRATOR_RUN, [...names.keys()])
+    const owner = (one: (typeof found)[number]) =>
+      skillOwner(one, (cwd) => names.get(cwd) ?? cwd, this.runningAs)
+    return { skills: invocable(found, owner, taken), why: null }
   }
 
   /** A model said the way people say it, among its harness's. Throws what to ask. */
@@ -1386,8 +1807,14 @@ export class Orchestrator {
     images: readonly WorkerImage[] = [],
   ): Promise<string> {
     // Listened for only once a compaction is over: whatever it does is not
-    // this answer, and its end is not this answer's end.
-    await this.afterCompacting()
+    // this answer, and its end is not this answer's end. The person's words
+    // all the while, so nothing of Tade's goes ahead of them (`personFirst`).
+    this.personWaiting += 1
+    try {
+      await this.afterCompacting()
+    } finally {
+      this.personWaiting -= 1
+    }
     const parts: string[] = []
     const errors: string[] = []
     // The tool a turn that said nothing ended on. A list, like the two above,
@@ -1413,9 +1840,9 @@ export class Orchestrator {
         return parts.join(' ').trim() || 'Still thinking about that one.'
       }
       if (this.gone && parts.length === 0) return `The orchestrator stopped: ${this.gone}`
-      if (parts.length === 0 && errors.length > 0) {
-        return `The orchestrator could not answer: ${errors.at(-1)}`
-      }
+      // Said as a sentence, never a provider's code and a model id (`failedAnswer`): a surface
+      // that speaks in turns is somebody listening, not the window's transcript.
+      if (parts.length === 0 && errors.length > 0) return failedAnswer(errors.at(-1) ?? '')
       const answer = parts.join(' ').trim()
       // The one thing a surface that speaks in turns must never be handed is
       // an empty string, which it can only read as "still thinking" and say

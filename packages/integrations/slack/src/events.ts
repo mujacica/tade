@@ -50,6 +50,15 @@ export function eventEnvelope(payload: Record<string, unknown>, self: Self): Env
   const type = str(event.type)
   const channel = str(event.channel)
   const user = str(event.user)
+  // The App Home opened on its Home tab: Tade draws that person's accounts there (`page`).
+  if (type === 'app_home_opened' && user !== null && str(event.tab) === 'home') {
+    return {
+      kind: 'home',
+      id: str(payload.event_id) ?? `home/${user}/${str(event.event_ts) ?? ''}`,
+      at: { integration: 'slack', place: channel ?? '', thread: '' },
+      author: { id: `${team}:${user}` },
+    }
+  }
   if (channel === null || user === null) return null
   const author = { id: `${str(event.user_team) ?? team}:${user}` }
   if (type === 'agent_session_stopped') {

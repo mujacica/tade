@@ -193,6 +193,16 @@ describe('probeGit on real repos', () => {
       ...noPr,
     })
     expect(far.snapshot?.mergedIntoBase).toBe(true)
+
+    // And the same where it carries no trailer, by what Tade recorded of it, never without.
+    const plain = r.addTask('plain', { project: 'p' })
+    const plainBase = r.head()
+    const sha = r.commit('done elsewhere, saying nothing', { 'plain.ts': 'far\n' })
+    runGit(plain, 'merge', '-q', '--ff-only', 'main')
+    const asked = { baseRef: 'main', taskBase: plainBase, task: 'p/plain', ...noPr }
+    expect((await probeGit(plain, asked)).snapshot?.mergedIntoBase).toBe(false)
+    const recorded = new Map([[sha, 'p/plain']])
+    expect((await probeGit(plain, { ...asked, recorded })).snapshot?.mergedIntoBase).toBe(true)
   })
 
   it('detects a squash merge, where the work is in the base but the commits are not', async () => {
@@ -309,6 +319,15 @@ describe('probeGit on real repos', () => {
     // A look nobody polls starts nothing to mend the next one, which there is
     // not: a `tade status` would wait on it to exit.
     expect(freshIndexRefreshing(r.root)).toBeNull()
+  })
+
+  it('a look given a git budget of its own holds every call to it, git status included', async () => {
+    const r = withBin()
+    lfsIsh(r, 'sleep 3; cat')
+    const short = await probeGit(r.root, { baseRef: null, ...noPr, gitMs: 1_000 })
+    expect(short.unread).toBe(
+      'git took longer than 1s, which is a busy machine rather than a broken one',
+    )
   })
 
   it('a look that could not see degrades to the last that could, and heals', async () => {

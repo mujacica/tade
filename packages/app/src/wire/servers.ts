@@ -26,14 +26,18 @@ import { type AppState, notice } from '../model.ts'
 import { type MenuItem, projectsMenuItems, remoteProjectMenuItems } from '../panels/menu/state.ts'
 import { forgetServerPanel } from '../panels/small/state.ts'
 import {
+  agentScreen,
   forgotSays,
+  HISTORY_QUERY,
   type PeekAskThere,
   type PeekThere,
+  type PeopleAsk,
+  type PeopleThere,
+  type PlaceRead,
   type ServerHeld,
   type ServerSource,
   type ServerTerminal,
   serverMachine,
-  serverScreen,
 } from '../servers.ts'
 import { showTalk, talkTab } from '../talk-tab.ts'
 import { refOf } from '../there.ts'
@@ -237,10 +241,24 @@ export class Servers implements Subject {
     }
   }
 
-  /** An agent on a linked server, opened on its conversation as its tasks were read: null where there is none. */
-  serverScreen(machine: string, task: string): RemoteScreen | null {
+  /**
+   * An agent on a linked server, opened with no terminal here: its history
+   * there as `read`, else the words said to it on that server's surfaces.
+   * Null where there is no such server.
+   */
+  serverScreen(machine: string, task: string, read: PlaceRead | null = null): RemoteScreen | null {
     const held = this.deps.linkedServers?.held().find((one) => one.name === machine)
-    return held === undefined ? null : serverScreen(held, task)
+    return held === undefined ? null : agentScreen(held, task, read)
+  }
+
+  /**
+   * A page of an agent's history on a linked server — the newest, or the one
+   * `query` asks for (`olderQuery`): null where nothing here reads one.
+   */
+  serverHistory(machine: string, task: string, query = HISTORY_QUERY): Promise<PlaceRead> | null {
+    const source = this.deps.linkedServers
+    if (!source?.read || !this.isServer(machine)) return null
+    return source.read(machine, { name: 'work', task, n: null, query })
   }
 
   /** Whether a machine is a linked server, whose verbs are asked over `tade/1` (`server-acts.ts`). */
@@ -333,6 +351,18 @@ export class Servers implements Subject {
     return source.peek(machine, ask)
   }
 
+  /**
+   * A linked server's people for one share here, or one of them picked for it
+   * (`pick`): rejects with why where that server hands this machine's shares
+   * to nobody, or is not one.
+   */
+  serverPeople(machine: string, ask: PeopleAsk): Promise<PeopleThere> {
+    const source = this.deps.linkedServers
+    if (!source?.people || !this.isServer(machine))
+      return Promise.reject(new Error(`${machine} hands no share of this machine to its people`))
+    return source.people(machine, ask)
+  }
+
   /** What an agent there may be asked from here: looked at, typed into, told, stopped, parked. */
   actions(): Actions {
     return {
@@ -374,7 +404,7 @@ export class Servers implements Subject {
     // A machine's tile is the agents' list there: off the Inbox, if it was open.
     this.deps.view?.((state) => {
       const stood = standOn(state, machine, machines)
-      return stood.side === 'decisions' ? { ...stood, side: 'agents' } : stood
+      return stood.side === 'agents' ? stood : { ...stood, side: 'agents' }
     })
   }
 
@@ -714,7 +744,8 @@ export function serversFor(
       (servers) =>
         new ServerAgents(wire, {
           machines: () => servers.machines(),
-          serverScreen: (machine, task) => servers.serverScreen(machine, task),
+          serverScreen: (machine, task, read) => servers.serverScreen(machine, task, read),
+          serverHistory: (machine, task, query) => servers.serverHistory(machine, task, query),
           serverTerminal: (machine, lane) => servers.serverTerminal(machine, lane),
           serverAct: (machine, verb, body) => servers.serverAct(machine, verb, body),
           serverNote: (machine, project, words) => servers.serverNote(machine, project, words),

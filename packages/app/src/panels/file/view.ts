@@ -21,7 +21,7 @@ import {
   TAB,
 } from '../../viewer.ts'
 import { tildeOf } from '../cells.ts'
-import { COMMENTED, commentBar, commentWhere } from '../comment.ts'
+import { COMMENTED, commentBar, commentWhere, sendSays } from '../comment.ts'
 import type { PanelContext } from '../context.ts'
 import { BAR, bar, panelSize } from '../frame.ts'
 import { changesIn } from './inline.ts'
@@ -320,7 +320,7 @@ export function fileView(panel: FilePanel, ctx: PanelContext): Drawn {
   // and the keys only where there is room for them too.
   const saving = edit?.dirty === true
   const drafted = ctx.comments?.total ?? 0
-  const sending = drafted > 0 ? `Send ${drafted}` : ''
+  const sending = drafted > 0 ? sendSays(drafted, ctx.comments?.reopens) : ''
   // A task's document is shared from where it is read (`Links.share`).
   const sharing = ctx.comments?.passages === true
   const buttons =

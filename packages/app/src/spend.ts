@@ -21,6 +21,7 @@ import {
   accountBucket,
   CHATS,
   checkBudget,
+  HERE,
   isChatTask,
   keySpendFrom,
   MONEY_MARK,
@@ -458,13 +459,19 @@ export function spendView(
   if (opts.by === 'project') {
     // Two of these buckets are not projects and must not be drawn as one.
     // `elsewhere` is what a figure with no task at all files under, which is
-    // the orchestrator's own turns; `chats` is the reserved first segment
-    // every chat's task carries, so what the agents nobody opened a project
-    // for cost has its own row and no repository's name on it.
+    // the orchestrator's own turns; `here` (and the older `chats`) is the
+    // reserved first segment every thread agent's and chat's id carries, so
+    // what the agents nobody opened a project for cost has its own row and no
+    // repository's name on it.
     rows = keysOf(report.byProject, ran.byProject).map((project) =>
       rowOf({
         label: project === 'elsewhere' ? 'orchestrator' : project,
-        kind: project === 'elsewhere' ? 'orchestrator' : project === CHATS ? 'chat' : 'project',
+        kind:
+          project === 'elsewhere'
+            ? 'orchestrator'
+            : project === HERE || project === CHATS
+              ? 'chat'
+              : 'project',
         spend: report.byProject[project],
         runtime: ran.byProject[project] ?? null,
       }),

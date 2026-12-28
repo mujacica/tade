@@ -104,42 +104,67 @@ async function taskFor(home: string, task: string): Promise<string | null | unde
   return typeof owner === 'string' ? owner : undefined
 }
 
-/** A conversation file with `user`'s lines' words blanked; how many it blanked. */
-async function blankLines(path: string, user: string): Promise<number> {
+/**
+ * A conversation file with `user`'s lines' words blanked: how many it blanked,
+ * and how many torn lines of theirs it dropped.
+ */
+async function blankLines(path: string, user: string): Promise<{ blanked: number; torn: number }> {
   const text = await readFile(path, 'utf8').catch(orMissing(null))
-  if (text === null) return 0
+  if (text === null) return { blanked: 0, torn: 0 }
   let blanked = 0
-  const lines = text.split('\n').map((line) => {
-    if (line.trim() === '') return line
-    try {
-      const one = JSON.parse(line) as { author?: unknown; text?: unknown }
-      if (one.author !== user || typeof one.text !== 'string' || one.text === '') return line
-      blanked++
-      return JSON.stringify({ ...one, text: '', erased: true })
-    } catch {
-      // A line that is not JSON is nobody's words this knows how to find: left as it is.
-      return line
+  let torn = 0
+  // Every writer (`Conversations.write`) puts `author` before `text`, so a
+  // torn line holding their words names them first; one cut before that holds
+  // none of anybody's words.
+  const theirs = `"author":${JSON.stringify(user)}`
+  const lines: string[] = []
+  for (const line of text.split('\n')) {
+    if (line.trim() === '') {
+      lines.push(line)
+      continue
     }
-  })
-  if (blanked > 0) await writeFile(path, lines.join('\n'), { mode: 0o600 })
-  return blanked
+    let one: { author?: unknown; text?: unknown }
+    try {
+      one = JSON.parse(line) as { author?: unknown; text?: unknown }
+    } catch {
+      // A torn line no reader can read (`Conversations` skips it) still holds
+      // the words on disk: one naming them goes, and is counted; any other is
+      // left as it is.
+      if (line.includes(theirs)) torn++
+      else lines.push(line)
+      continue
+    }
+    if (one.author !== user || typeof one.text !== 'string' || one.text === '') {
+      lines.push(line)
+      continue
+    }
+    blanked++
+    lines.push(JSON.stringify({ ...one, text: '', erased: true }))
+  }
+  if (blanked > 0 || torn > 0) await writeFile(path, lines.join('\n'), { mode: 0o600 })
+  return { blanked, torn }
 }
 
 /**
  * Everything in the server's files that is `user`'s, blanked or gone: their
  * lines in every task's thread and conversation, the words their own tasks
- * began with, and their own folder. Answers counts, never words.
+ * began with, and their own folder. Answers counts, never words: `torn` is
+ * the lines of theirs no reader could read, dropped rather than blanked.
  */
 export async function eraseFiles(
   home: string,
   user: string,
-): Promise<{ messages: number; tasks: number; folder: boolean }> {
+): Promise<{ messages: number; torn: number; tasks: number; folder: boolean }> {
   let messages = 0
+  let torn = 0
   let tasks = 0
   for (const task of await taskIds(home)) {
     const dir = taskDir(home, task)
-    messages += await blankLines(join(dir, 'thread.jsonl'), user)
-    messages += await blankLines(join(dir, 'conversation.jsonl'), user)
+    for (const name of ['thread.jsonl', 'conversation.jsonl']) {
+      const done = await blankLines(join(dir, name), user)
+      messages += done.blanked
+      torn += done.torn
+    }
     if ((await taskFor(home, task)) !== user) continue
     const path = join(dir, 'task.yaml')
     const doc = parseDocument(await readFile(path, 'utf8'))
@@ -151,7 +176,7 @@ export async function eraseFiles(
   const folder = userDir(home, user)
   const had = await readdir(folder).then(() => true, orMissing(false))
   await rm(folder, { recursive: true, force: true })
-  return { messages, tasks, folder: had }
+  return { messages, torn, tasks, folder: had }
 }
 
 /**

@@ -36,12 +36,16 @@ export interface FindAsk {
   before: string
   /** Where the last answer said to carry on from, or null to start. */
   from: string | null
+  /** Whose conversation (`talks.ts`): Tade's unless said. */
+  whose?: string
 }
 
 /** A stretch of the record: a place in it, or the lines around one line there. */
 export interface PlaceAsk {
   page: string
   around: string | null
+  /** Whose conversation (`talks.ts`): Tade's unless said. */
+  whose?: string
 }
 
 /** The window's half. `signal` is the page having stopped asking. */
@@ -76,6 +80,7 @@ export async function findHere(
   query: URLSearchParams,
   finding: WebFinding | undefined,
   signal: AbortSignal,
+  whose?: string,
 ): Promise<FoundPage> {
   const words = wordsIn(query.get('q'))
   const before = query.get('before') ?? ''
@@ -83,18 +88,27 @@ export async function findHere(
   if (finding === undefined) return NOT_FOUND('off')
   if (words.length === 0 || !LINE_ID.test(before)) return NOT_FOUND(null)
   if (from !== null && !PLACE.test(from)) return NOT_FOUND(null)
-  return await inTime(finding.find({ words, before, from }, signal), FIND_MS, NOT_FOUND('unread'))
+  return await inTime(
+    finding.find({ words, before, from, ...(whose === undefined ? {} : { whose }) }, signal),
+    FIND_MS,
+    NOT_FOUND('unread'),
+  )
 }
 
 export async function placeHere(
   query: URLSearchParams,
   finding: WebFinding | undefined,
   signal: AbortSignal,
+  whose?: string,
 ): Promise<ChatPlace> {
   const page = query.get('page') ?? ''
   const around = query.get('around')
   if (finding === undefined) return NO_PLACE('off')
   if (!PLACE.test(page)) return NO_PLACE(null)
   if (around !== null && !LINE_ID.test(around)) return NO_PLACE(null)
-  return await inTime(finding.place({ page, around }, signal), FIND_MS, NO_PLACE('unread'))
+  return await inTime(
+    finding.place({ page, around, ...(whose === undefined ? {} : { whose }) }, signal),
+    FIND_MS,
+    NO_PLACE('unread'),
+  )
 }

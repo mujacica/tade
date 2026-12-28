@@ -9,6 +9,7 @@ import {
   IntegrationRefused,
   IntegrationUnreachable,
   type Mark,
+  type Page,
   type Progress,
   type Question,
   type Read,
@@ -129,6 +130,9 @@ export const SHARED_FOR_MS = 60_000
 /** The events that say a channel was shared with another organisation, or stopped being. */
 const SHARING = new Set(['channel_shared', 'channel_unshared'])
 
+/** Slack's words for a private message the place would not take: it goes to their DM instead. */
+const NOT_THERE = new Set(['channel_not_found', 'not_in_channel', 'user_not_in_channel'])
+
 /** Slack's words for a reaction already on, already off, or on a message gone: nothing to do. */
 const DONE_ALREADY = new Set(['already_reacted', 'no_reaction', 'message_not_found'])
 
@@ -189,6 +193,8 @@ export class SlackIntegration implements Integration {
       commands: true,
       reread: true,
       tell: true,
+      privately: true,
+      pages: true,
       lookup: true,
       marks: true,
       // Over HTTP a press goes to the Interactivity URL, which is set apart from
@@ -406,6 +412,7 @@ export class SlackIntegration implements Integration {
   say(at: ConversationRef, said: Said, key: string): Promise<Receipt> {
     const before = this.keys.get(key)
     if (before) return before
+    if (said.only !== undefined) return this.privately(at, { ...said, only: said.only }, key)
     // Somebody to tell (`Said.mention`) is named first, as Slack mentions them: `<@U…>`.
     const named = said.mention?.slice(said.mention.indexOf(':') + 1).match(/^[A-Z0-9]+$/i)?.[0]
     const text = `${named ? `<@${named}> ` : ''}${slackText(said.text)}`
@@ -427,6 +434,45 @@ export class SlackIntegration implements Integration {
         throw cause
       },
     )
+    this.keys.set(key, made)
+    return made
+  }
+
+  /**
+   * Shown to one person alone in a conversation (`chat.postEphemeral`, `chat:write`): only
+   * they see it, until they leave the conversation, and it is never kept as Slack's, so it
+   * is not edited. Where Slack will not post it there — the app is not in the channel, or
+   * the person is not (`channel_not_found`, `not_in_channel`, `user_not_in_channel`) — it
+   * goes to their DM with the app instead (`tell`), as Junior's `deliverPrivateMessage`
+   * does at getsentry/junior@f6836eb.
+   */
+  private privately(
+    at: ConversationRef,
+    said: Said & { only: string },
+    key: string,
+  ): Promise<Receipt> {
+    const user = said.only.slice(said.only.indexOf(':') + 1)
+    const text = slackText(said.text)
+    const made = (async (): Promise<Receipt> => {
+      try {
+        const body = await this.api.call('chat.postEphemeral', this.opts.bot, {
+          channel: at.place,
+          user,
+          ...(at.thread === '' ? {} : { thread_ts: at.thread }),
+          text: topText(text),
+          blocks: blocksOf(text, said.buttons) ?? [],
+        })
+        return { at, external: String(body.message_ts ?? ''), key }
+      } catch (cause) {
+        if (!(cause instanceof IntegrationRefused) || !NOT_THERE.has(cause.said)) throw cause
+        this.keys.delete(key)
+        const { only: _only, ...rest } = said
+        return this.tell(said.only, rest, key)
+      }
+    })().catch((cause: unknown) => {
+      if (this.keys.get(key) === made) this.keys.delete(key)
+      throw cause
+    })
     this.keys.set(key, made)
     return made
   }
@@ -636,6 +682,27 @@ export class SlackIntegration implements Integration {
     })
   }
 
+  /**
+   * Draw a person's App Home (`views.publish`): Tade's own page in Slack, replaced whole, shown
+   * to them alone. A row's buttons are a section's own: each a link where it has a `url`.
+   */
+  async page(person: string, page: Page): Promise<void> {
+    const user = person.slice(person.indexOf(':') + 1)
+    const blocks: unknown[] = [
+      { type: 'header', text: { type: 'plain_text', text: page.title.slice(0, 150), emoji: true } },
+    ]
+    for (const row of page.rows.slice(0, 40)) {
+      const made = blocksOf(slackText(row.text), row.buttons)
+      blocks.push(
+        ...(made ?? [{ type: 'section', text: { type: 'mrkdwn', text: slackText(row.text) } }]),
+      )
+    }
+    await this.api.call('views.publish', this.opts.bot, {
+      user_id: user,
+      view: { type: 'home', blocks: blocks.slice(0, 100) },
+    })
+  }
+
   ask(at: ConversationRef, question: Question, key: string): Promise<Receipt> {
     return this.say(
       at,
@@ -680,10 +747,14 @@ export class SlackIntegration implements Integration {
     const team = typeof one.team_id === 'string' ? one.team_id : self.team
     // Slack confirms an address before it is a profile's (`users:read.email`).
     const email = typeof profile.email === 'string' ? profile.email.trim() : ''
+    // A guest (single- or multi-channel, `is_restricted`/`is_ultra_restricted`) is not a member
+    // of the workspace: treated as somebody of another organisation, who starts nothing and asks
+    // for no access (account-linking design phase 4; Linear refuses Slack guests too).
+    const guest = one.is_restricted === true || one.is_ultra_restricted === true
     return {
       id: `${team}:${user}`,
       name,
-      outside: team !== self.team || one.is_stranger === true,
+      outside: team !== self.team || one.is_stranger === true || guest,
       ...(team === self.team && self.workspace !== '' ? { workspace: self.workspace } : {}),
       ...(email !== '' ? { email } : {}),
     }

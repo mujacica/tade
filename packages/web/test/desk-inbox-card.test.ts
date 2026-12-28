@@ -3,7 +3,7 @@
 // (`inbox-card.js`, its pure parts in `inbox.js` and `inbox-press.js`).
 
 import { decisionBrief } from '@tade/core/pure'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StillDocument, type StillElement, StillEvent } from '../scripts/still-dom.ts'
 import type { Row } from '../src/assets/next/folds.js'
 import {
@@ -567,6 +567,7 @@ describe('the card’s own words', () => {
   let keyboard = true
 
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     keyboard = true
     const doc = new StillDocument()
     Object.defineProperty(globalThis, 'document', {
@@ -578,6 +579,7 @@ describe('the card’s own words', () => {
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     Object.defineProperty(globalThis, 'document', {
       value: was.document,
       configurable: true,
@@ -621,9 +623,9 @@ describe('the card’s own words', () => {
     }
     const enter = (over: object = {}) =>
       box.dispatchEvent(Object.assign(new StillEvent('keydown'), { key: 'Enter', ...over }))
-    const settled = () => new Promise((done) => setTimeout(done, 0))
-    // What is answered goes once the card's hold is over (`UNDO_MS`).
-    const sent = () => new Promise((done) => setTimeout(done, UNDO_MS + 50))
+    const settled = () => vi.advanceTimersByTimeAsync(0)
+    // Advance the hold and let its async send settle, never sleep past the test timeout.
+    const sent = () => vi.advanceTimersByTimeAsync(UNDO_MS)
     return { node, box, type, enter, posted, settled, sent }
   }
 

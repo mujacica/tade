@@ -518,6 +518,9 @@ describe('what may be asked of one task', () => {
       { origin: 'intake', parked: true, finished: true },
       { lane: 'running', agents: 1 },
       { lane: 'stopped', agents: 1 },
+      { lane: 'stopped', told: true },
+      { lane: 'stopped', agents: 1, told: true, steering: { how: null, why: 'nothing runs' } },
+      { told: true, queue: 'ready' },
     ] as const
     for (const world of worlds) {
       const made = ableOn(facts(world))
@@ -545,6 +548,38 @@ describe('what may be asked of one task', () => {
     expect(why('steer', { agents: 1, steering: { how: null, why: 'pi has no way' } })).toBe(
       'pi has no way',
     )
+  })
+
+  it('opens a stopped agent with comments only where it was told something before', () => {
+    const how = (verb: string, over: Partial<Parameters<typeof ableOn>[0]>) =>
+      ableOn(facts(over)).can.find((one) => one.verb === verb)?.how
+    // Finished, its lane stopped (still counted as a signal), told before: Send
+    // all opens it again where it left off, and says so before it is pressed.
+    const finished = {
+      finished: true,
+      lane: 'stopped' as const,
+      agents: 1,
+      told: true,
+      steering: { how: null, why: 'no agent is running on it' },
+    }
+    for (const verb of ['review', 'annotate']) {
+      expect(how(verb, finished), verb).toBe('reopen')
+      expect(how(verb, { ...finished, agents: 0 }), verb).toBe('reopen')
+      // Running, it is told as a steer is, and never says it opens anything.
+      expect(how(verb, { agents: 1, lane: 'running', told: true }), verb).toBe('now')
+      // Never told anything: comments would be its first instruction, so no.
+      expect(why(verb, { ...finished, told: false }), verb).toContain('never told anything')
+      // Queued work, and a stranger's request nobody approved, start by their own act.
+      expect(why(verb, { ...finished, finished: false, queue: 'ready' }), verb).toContain(
+        'queued work',
+      )
+      expect(
+        why(verb, { ...finished, finished: false, origin: 'intake', parked: true }),
+        verb,
+      ).toContain('outside this machine')
+    }
+    // A steer from the agent's screen is not a comment: it still needs one running.
+    expect(can(finished)).not.toContain('steer')
   })
 
   it('carries how a steer would happen, so a wait is said before somebody types', () => {

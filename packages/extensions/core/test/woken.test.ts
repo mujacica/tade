@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ExtensionHost } from '../src/host.ts'
-import { type WatchOffer, wokenBy } from '../src/offer.ts'
+import { gatedOf, type WatchOffer, wokenBy } from '../src/offer.ts'
 
 // What wakes a watch now rather than at its next turn, read off what it
 // declares: the rule the window applies to each tool that answers, each look
@@ -96,5 +96,36 @@ describe('what wakes a watch', () => {
     const [rain, sun] = host.watches()
     expect(rain?.wokenBy).toEqual({ tools: ['weather_ping'], events: ['task_done'] })
     expect(sun && 'wokenBy' in sun).toBe(false)
+  })
+})
+
+describe('which projects a gate holds', () => {
+  const gate = { ...offer('done-gate.finished'), gates: true }
+  const on = (project: string, watch: string, paused = false) => ({
+    project,
+    paused,
+    does: { kind: 'watch', watch },
+  })
+
+  it('is a project whose schedule of a declared gate is on, and nothing where it cannot look', () => {
+    const gated = gatedOf(
+      [gate, offer('jev.review')],
+      [
+        on('shop', 'done-gate.finished'),
+        on('paused', 'done-gate.finished', true),
+        on('other', 'jev.review'),
+      ],
+    )
+    expect(['shop', 'paused', 'other', 'none'].map(gated)).toEqual(['done-gate', null, null, null])
+    // Needs setting up, or off: a gate that cannot look holds nothing.
+    const broken = gatedOf(
+      [{ ...gate, problem: 'needs setup' }],
+      [on('shop', 'done-gate.finished')],
+    )
+    expect(broken('shop')).toBeNull()
+    // Read off what it declares, never its name.
+    expect(
+      gatedOf([offer('done-gate.finished')], [on('shop', 'done-gate.finished')])('shop'),
+    ).toBeNull()
   })
 })

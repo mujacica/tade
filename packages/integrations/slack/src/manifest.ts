@@ -44,9 +44,17 @@ export const BOT_EVENTS = [
   'message.channels',
   'message.groups',
   'agent_session_stopped',
+  'app_home_opened', // the Home tab opened: Tade draws that person's accounts there
   'channel_shared', // a channel shared with another organisation: what `shared()` remembered is asked again
   'channel_unshared',
 ] as const
+
+/**
+ * Sign in with Slack's user scopes (OpenID Connect): what the link page proves a Slack account
+ * is the person's with (`/hooks/slack/openid`, the server's `link-slack.ts`). Asked in their own
+ * flow, never beside the bot's: Slack refuses the two mixed.
+ */
+export const OPENID_SCOPES = ['openid', 'email', 'profile'] as const
 
 /** The bot scopes, each for what it is used for. */
 export const BOT_SCOPES = [
@@ -78,7 +86,8 @@ export function slackManifest(opts: ManifestOptions): Record<string, unknown> {
     },
     features: {
       app_home: {
-        home_tab_enabled: false,
+        // Your accounts: each linked, or with a Connect button (`Integration.page`).
+        home_tab_enabled: true,
         messages_tab_enabled: true,
         messages_tab_read_only_enabled: false,
       },
@@ -104,8 +113,16 @@ export function slackManifest(opts: ManifestOptions): Record<string, unknown> {
     // Where Slack sends the browser back after Allow (`/hooks/slack/oauth`), so
     // the server keeps the bot token itself and links whoever allowed it.
     oauth_config: {
-      ...(http ? { redirect_urls: [`${opts.origin}/hooks/slack/oauth`] } : {}),
-      scopes: { bot: [...BOT_SCOPES] },
+      // And where Sign in with Slack sends it back (`/link/slack/back`), for the link page.
+      ...(opts.origin
+        ? {
+            redirect_urls: [
+              ...(http ? [`${opts.origin}/hooks/slack/oauth`] : []),
+              `${opts.origin}/link/slack/back`,
+            ],
+          }
+        : {}),
+      scopes: { bot: [...BOT_SCOPES], user: [...OPENID_SCOPES] },
     },
     settings: {
       event_subscriptions: { ...at('/hooks/slack'), bot_events: [...BOT_EVENTS] },

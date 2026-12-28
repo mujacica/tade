@@ -58,6 +58,8 @@ export interface TurnFacts {
   began: number | null
   /** Something in this turn reached somebody, or the person was in it. */
   reached: boolean
+  /** The current run finished; a later steer is not unfinished work unless a new run reopens it. */
+  finished: boolean
   /** The turn that ended and reached nobody, until it is said or excused. */
   ended: EndedTurn | null
 }
@@ -105,7 +107,7 @@ export function turnEndStep(turns: Map<string, TurnFacts>, event: TadeEvent): vo
   const at = Date.parse(event.ts)
   switch (event.type) {
     case 'run_started':
-      turns.set(task, { began: null, reached: false, ended: null })
+      turns.set(task, { began: null, reached: false, finished: false, ended: null })
       return
     case 'run_exited':
     case 'task_removed':
@@ -113,7 +115,7 @@ export function turnEndStep(turns: Map<string, TurnFacts>, event: TadeEvent): vo
       turns.delete(task)
       return
   }
-  const one = turns.get(task) ?? { began: null, reached: false, ended: null }
+  const one = turns.get(task) ?? { began: null, reached: false, finished: false, ended: null }
   turns.set(task, one)
   if (event.type === 'turn_started') {
     one.began = Number.isFinite(at) ? at : null
@@ -121,7 +123,8 @@ export function turnEndStep(turns: Map<string, TurnFacts>, event: TadeEvent): vo
     return
   }
   if (event.type === 'turn_done') {
-    const quiet = event.detail.status === 'ok' && !one.reached && event.run !== null
+    const quiet =
+      event.detail.status === 'ok' && !one.reached && !one.finished && event.run !== null
     one.ended =
       quiet && Number.isFinite(at)
         ? { task, run: String(event.run), seq: event.seq, began: one.began, ended: at }
@@ -130,6 +133,9 @@ export function turnEndStep(turns: Map<string, TurnFacts>, event: TadeEvent): vo
     one.reached = false
     return
   }
+  // Finishing belongs to the run, not only its turn: a repeat tade_done writes
+  // no new line, so later turns must remember the task_done already seen.
+  if (event.type === 'task_done') one.finished = true
   if (!reaches(event)) return
   // After its end and before it was said, it excuses the turn that ended;
   // otherwise it belongs to the turn under way, or the one about to begin.

@@ -1,6 +1,12 @@
 import { createRequire } from 'node:module'
 import { runInNewContext } from 'node:vm'
-import type { LanePointing, LaneScreen, LaneScrolling, Piece } from '@tade/drivers-core'
+import type {
+  CursorStyle,
+  LanePointing,
+  LaneScreen,
+  LaneScrolling,
+  Piece,
+} from '@tade/drivers-core'
 import { type Frame, type Order, type Report, WATCH_MS } from './protocol.ts'
 
 // @xterm/headless is CommonJS with no ESM named exports.
@@ -51,6 +57,86 @@ interface Emulated {
   pushed: { seq: number; lines: number; styled: boolean; whole: boolean } | null
   pushedAt: number
   pumping: boolean
+  /**
+   * Whether what the program asks its terminal is answered. Off while the
+   * screen is being seeded from what a lane printed before these emulators
+   * were started: those questions were asked of the emulators that died, and
+   * answered then, and answering them again is typing into the program.
+   */
+  answers: boolean
+}
+
+/**
+ * What the program in a lane has said about itself that is not on its screen:
+ * how its cursor is to be drawn, and whether a command it started is running,
+ * as a shell that marks its prompts says (OSC 133). Kept beside the emulator
+ * by its parser's hooks, which see every sequence and consume none, because
+ * xterm keeps the first only privately and the second not at all.
+ */
+interface Said {
+  cursor: CursorStyle
+  /**
+   * Undefined until the shell has marked a command starting (`C`) at all: one
+   * that marks only its prompts would otherwise say idle all day, and hide the
+   * pty's own answer (`foregroundBusy`) behind it.
+   */
+  busy: boolean | undefined
+}
+
+const SAID = new WeakMap<XTerm, Said>()
+
+/** Every terminal's cursor before a program says otherwise: a block, shown, steady. */
+const CURSOR: CursorStyle = { shown: true, shape: 'block', blinks: false }
+
+/**
+ * DECSCUSR's numbers, as xterm reads them: 0 and 1 a blinking block, 2 a
+ * steady one, 3 and 4 an underline, 5 and 6 a bar. 0 is the terminal's own
+ * default, which is a person's preference this cannot see — so it is read as
+ * what Tade draws when nobody said anything, a steady block.
+ */
+function cursorShape(n: number): Pick<CursorStyle, 'shape' | 'blinks'> | null {
+  if (n === 0) return { shape: 'block', blinks: false }
+  if (n < 0 || n > 6) return null
+  return { shape: n <= 2 ? 'block' : n <= 4 ? 'underline' : 'bar', blinks: n % 2 === 1 }
+}
+
+/** Listen to what the program says about its cursor and its commands, and answer what it asks. */
+function hear(term: XTerm, answer: (data: string, binary: boolean) => void): void {
+  const said: Said = { cursor: { ...CURSOR }, busy: undefined }
+  SAID.set(term, said)
+  const modes = (params: (number | number[])[], shown: boolean) => {
+    if (params.includes(25)) said.cursor = { ...said.cursor, shown }
+    return false
+  }
+  term.parser.registerCsiHandler({ prefix: '?', final: 'h' }, (params) => modes(params, true))
+  term.parser.registerCsiHandler({ prefix: '?', final: 'l' }, (params) => modes(params, false))
+  term.parser.registerCsiHandler({ intermediates: ' ', final: 'q' }, (params) => {
+    const n = params[0]
+    const shape = cursorShape(typeof n === 'number' ? n : 0)
+    if (shape) said.cursor = { ...said.cursor, ...shape }
+    return false
+  })
+  // A hard reset puts the cursor back as every terminal starts it.
+  term.parser.registerEscHandler({ final: 'c' }, () => {
+    said.cursor = { ...CURSOR }
+    return false
+  })
+  // A shell's prompt marks: `A` a prompt begins, `B` the command line ends,
+  // `C` the command runs, `D` it finished. Running is from `C` to whichever
+  // comes next, because a command killed before it could say `D` still ends
+  // at the next prompt.
+  term.parser.registerOscHandler(133, (data) => {
+    const mark = data.split(';')[0]
+    if (mark === 'C') said.busy = true
+    else if (said.busy !== undefined && (mark === 'A' || mark === 'B' || mark === 'D'))
+      said.busy = false
+    return false
+  })
+  // What the program asked its terminal, answered as one answers it: where
+  // the cursor is, what kind of terminal this is, whether it is well. A program
+  // that asks waits for the answer — gh's prompts wait for ever.
+  term.onData((data) => answer(data, false))
+  term.onBinary((data) => answer(data, true))
 }
 
 /**
@@ -145,13 +231,14 @@ export class Emulators {
     // twice — the driver starting these again after they died — and the
     // screen it has is the one to keep.
     if (this.lanes.has(order.key)) return
+    const term = new Terminal({
+      cols: order.cols,
+      rows: order.rows,
+      scrollback: order.scrollback,
+      allowProposedApi: true,
+    })
     const lane: Emulated = {
-      term: new Terminal({
-        cols: order.cols,
-        rows: order.rows,
-        scrollback: order.scrollback,
-        allowProposedApi: true,
-      }),
+      term,
       received: order.seq,
       unparsed: [],
       lastAt: 0,
@@ -159,9 +246,19 @@ export class Emulators {
       pushed: null,
       pushedAt: 0,
       pumping: false,
+      answers: order.seed === '',
     }
+    hear(term, (data, binary) => {
+      if (lane.answers && lane.term) this.tell({ is: 'reply', key: order.key, data, binary })
+    })
     this.lanes.set(order.key, lane)
-    if (order.seed !== '') write(lane, order.seq, order.seed)
+    if (order.seed !== '') {
+      write(lane, order.seq, order.seed)
+      // Answering again from the first thing printed after the seed.
+      term.write('', () => {
+        lane.answers = true
+      })
+    }
   }
 
   private watch(key: number, lines: number, styled: boolean): void {
@@ -479,6 +576,17 @@ function viewOf(term: XTerm, last = lastWritten(term.buffer.active, term.rows)):
     cursor: { back: last - (buffer.baseY + buffer.cursorY), column: buffer.cursorX },
     scrolling: scrollingOf(buffer.type, term.modes.mouseTrackingMode),
     pointing: pointingOf(term.modes.mouseTrackingMode),
+    ...saidOf(term),
+  }
+}
+
+/** What the program said about its cursor and its commands, as a screen carries them. */
+function saidOf(term: XTerm): Pick<LaneScreen, 'cursorStyle' | 'busy'> {
+  const said = SAID.get(term)
+  if (!said) return {}
+  return {
+    cursorStyle: { ...said.cursor },
+    ...(said.busy === undefined ? {} : { busy: said.busy }),
   }
 }
 

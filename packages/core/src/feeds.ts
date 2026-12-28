@@ -47,6 +47,10 @@ export const FEED_TYPES: readonly EventType[] = [
   'task_done',
   // Why a task finished by its `settled` rule, beside the `task_done` it led to.
   'review_settled',
+  // A gate holding finished work: what the task reads as everywhere it is drawn.
+  'gate_checking',
+  'gate_judged',
+  'gate_settled',
   'agent_closed',
   'document_ready',
   'document_triaged',
@@ -110,6 +114,7 @@ export const FEED_TYPES: readonly EventType[] = [
   'plan_said',
   'context_said',
   'check_ran',
+  'commit_let_through',
   'commit_seen',
   'ignore_written',
   'ignore_removed',
@@ -153,6 +158,7 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
   jev_confirmed: 'a verdict on the exact task’s change, read only for this machine’s bump policy',
   output: 'a sample of a lane’s bytes, which compaction drops',
   input: 'a sample of what was typed, which compaction drops',
+  panel_opened: 'a local UI trace, which compaction may drop and no other machine folds',
   node_lost: 'written by the master about its nodes, whose own journal is where it already is',
   node_back: 'written by the master about its nodes, whose own journal is where it already is',
   node_drained: 'written by the master about its nodes, whose own journal is where it already is',
@@ -168,6 +174,12 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
   background_work:
     'what an agent of this machine left running, read only by this machine’s `tade status` (`backgroundFrom`)',
   watch_checked: 'a look on a clock that found nothing; what one found is `watch_found`',
+  job_started:
+    'work this machine’s orchestrator left running on this machine, folded only by its own window (`jobsFrom`); a glance carries the count',
+  job_finished: 'how one of this machine’s background jobs ended, for its own orchestrator',
+  job_stopped:
+    'one of this machine’s background jobs ended by rule or by asking, for its own orchestrator',
+  job_lost: 'one of this machine’s background jobs whose end nobody saw, said once here',
   // Folded into which sign-in this machine's starts run as (`swapsFrom`), so
   // another machine's would redirect sign-ins that are not its own.
   account_swapped:
@@ -202,6 +214,7 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
     'this machine forgetting a server it was linked to, which that server says of itself as `web_revoked`',
   notes_shared: 'an exchange between two machines, which would be news about being copied',
   remote_synced: 'an exchange between two machines, which would be news about being copied',
+  folder_reached: 'what an agent here reached for, at paths on this machine’s disk',
   scratch_saved: 'patches kept in this machine’s home, at a path on its disk',
   scratch_deleted: 'a temporary folder gone from this machine’s disk',
   scratch_kept: 'a temporary folder left on this machine’s disk',
@@ -213,12 +226,39 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
   inbox_handed: 'who holds an item in this machine’s Inbox: the person, or its orchestrator',
   inbox_back: 'who holds an item in this machine’s Inbox: the person, or its orchestrator',
   inbox_later: 'when an item in this machine’s Inbox comes back to the person',
+  place_made: 'where this machine’s threads live, which its own window and away view draw',
+  place_renamed: 'where this machine’s threads live, which its own window and away view draw',
+  place_archived: 'where this machine’s threads live, which its own window and away view draw',
+  place_restored: 'where this machine’s threads live, which its own window and away view draw',
+  place_pinned: 'where this machine’s threads live, which its own window and away view draw',
+  place_unpinned: 'where this machine’s threads live, which its own window and away view draw',
+  place_muted: 'where this machine’s threads live, which its own window and away view draw',
+  place_unmuted: 'where this machine’s threads live, which its own window and away view draw',
+  place_follows: 'where this machine’s threads live, which its own window and away view draw',
+  place_unfollows: 'where this machine’s threads live, which its own window and away view draw',
+  place_bound: 'where this machine’s threads live, which its own window and away view draw',
+  place_unbound: 'where this machine’s threads live, which its own window and away view draw',
+  thread_started: 'where this machine’s threads live, which its own window and away view draw',
+  thread_renamed: 'where this machine’s threads live, which its own window and away view draw',
+  thread_moved: 'where this machine’s threads live, which its own window and away view draw',
+  thread_linked: 'where this machine’s threads live, which its own window and away view draw',
+  thread_unlinked: 'where this machine’s threads live, which its own window and away view draw',
+  thread_followed: 'where this machine’s threads live, which its own window and away view draw',
+  thread_unfollowed: 'where this machine’s threads live, which its own window and away view draw',
+  thread_muted: 'where this machine’s threads live, which its own window and away view draw',
+  thread_unmuted: 'where this machine’s threads live, which its own window and away view draw',
+  thread_archived: 'where this machine’s threads live, which its own window and away view draw',
+  thread_restored: 'where this machine’s threads live, which its own window and away view draw',
+  thread_seen: 'where this machine’s threads live, which its own window and away view draw',
+  thread_summary: 'where this machine’s threads live, which its own window and away view draw',
   said_back:
     'a server’s reply in a conversation, whose words are in that server’s own file and travel by tade/1',
   thread_message:
     'a message on a server task’s thread, whose words are in that task’s own file and travel by tade/1',
   orchestrator_turn:
     'a server orchestrator’s turn beginning or ending, which its conversation’s stream carries by tade/1',
+  orchestrator_tool:
+    'a tool an orchestrator reached for, which its conversation’s stream carries by tade/1',
   conversation_attached:
     'a Slack thread made a server task’s, which only that server posts to and reads back',
   surface_posted: 'a receipt for what a server said on Slack, read back only by that server',

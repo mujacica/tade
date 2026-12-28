@@ -27,6 +27,8 @@ export interface DocumentIn {
   /** AUTHORED by its agent: what it asked the person, and what it said it was. */
   asked: string
   summary: string
+  /** Its `# title`, read with its Summary when it was handed over; absent where none was. */
+  title?: string | null
   /** Its task has finished, rather than waiting on the person. */
   finished: boolean
   /** Work made since that waits on its task: somebody acted on it. */
@@ -42,6 +44,8 @@ export const DocumentRowSchema = z.strictObject({
   bytes: z.int().nonnegative().nullable(),
   asked: SaidSchema.nullable(),
   summary: SaidSchema.nullable(),
+  /** Its `# title`, where it was handed over with one. Absent from an older Tade. */
+  title: SaidSchema.nullable().optional(),
   finished: z.boolean(),
   followed: z.array(z.string()),
   decided: z
@@ -91,6 +95,8 @@ export function documentRow(one: DocumentIn, budget: Pick<Budget, 'text'>): Docu
     bytes: one.bytes,
     asked: said(one.asked, budget),
     summary: said(one.summary, budget),
+    // Only where it was handed over with one: a row that has none is as it always was.
+    ...(one.title ? { title: said(one.title, budget) } : {}),
     finished: one.finished,
     followed: [...one.followed],
     decided:
@@ -201,7 +207,12 @@ const PictureWanted = z.strictObject({ task: ID, name: Name, src: z.string().min
 export type DocumentsKind = 'list' | 'piece' | 'picture'
 export interface DocumentsWanted {
   list: { from: number }
-  piece: { task: string; name: string; from: number; file: string }
+  /**
+   * `most`, where set, is the bytes of the file one piece takes in place of
+   * `DOCUMENT_PIECE`: what a read that must fit a frame asks (`tade/1`'s
+   * `document piece`). A request never sets it: its query is parsed without it.
+   */
+  piece: { task: string; name: string; from: number; file: string; most?: number }
   picture: { task: string; name: string; src: string }
 }
 

@@ -67,7 +67,18 @@ it('serves this Tade’s own Away at the server’s `/`, to a session of the per
   const tade: ServerTade = await openServerTade({ server, agents: boxes, trouble: () => {} })
   closing.push(() => tade.close())
   await tade.client.createTask({ project: PROJECT, slug: 'later', intent: 'later', parked: true })
-  await tade.heart.live?.refresh()
+  // Until a look has seen it, looked again after each that has not: on a
+  // loaded machine one look came back with the project and none of its tasks —
+  // a look whose git ran past its deadline says the project and a warning, not
+  // its tasks — and the page then rightly had no task to show. What is tested
+  // is the page, so it is asked once Tade has seen the task; the test's own
+  // timeout is the ceiling.
+  const seenBy = () =>
+    tade.heart.live?.world?.projects.some((one) =>
+      one.tasks.some((task) => task.id === `${PROJECT}/later`),
+    ) === true
+  do await tade.heart.live?.refresh()
+  while (!seenBy())
 
   // The page, its worker and its files are Away's now, served to anybody: they carry no data.
   const page = await fetch(`${origin}/`)
@@ -134,4 +145,8 @@ it('serves this Tade’s own Away at the server’s `/`, to a session of the per
   // Revoked at the server: refused at the next request.
   await server.linked!.revoke(device.id)
   expect((await asked('/api/snapshot')).status).toBe(401)
-}, 60_000)
+  // A server, its Tade and the orchestrator's pi are real processes and real
+  // sockets, a few seconds here and many times that on a machine running
+  // suites and agents beside it: the suite's own ceiling (`vitest.config.ts`),
+  // where a test is stuck rather than slow.
+}, 180_000)

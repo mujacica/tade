@@ -42,8 +42,12 @@ import {
 // Like every browser check here it is run by hand, never in CI, and says
 // `unrun` with the reason where there is no browser:
 //
-//   TADE_PLAYWRIGHT=/path/to/node_modules/playwright/index.mjs \
-//   TADE_BROWSER=/path/to/chrome node packages/web/scripts/browser-desk.ts --shots DIR
+//   cd packages/web && pnpm exec playwright install chromium
+//   node scripts/browser-desk.ts --shots DIR
+// TADE_PLAYWRIGHT and TADE_BROWSER override the package and browser used.
+
+/** The access question's id, as a Tade Server's surface layer names one. */
+const ACCESS_ASKED = 'surface-proposal:access-3f9a0c2d71e4b5a8c6d0'
 
 const LOOKS = [
   { name: 'you', path: '/' },
@@ -72,6 +76,9 @@ const LOOKS = [
   { name: 'gone', path: '/?t=parcel-api/not-here' },
   // Settings' first page, with how this device draws the page: light, dark or the system's.
   { name: 'settings', path: '/?v=settings', waits: '.theme-presses' },
+  // Somebody on Slack nobody here knows pressed Request access on their Link card: the
+  // admin's question, a row of the Inbox among what asks them (`Surfaces.askForAccess`).
+  { name: 'access-request', path: '/', waits: 'a.row:has-text("asks for access")' },
 ] as const
 
 const FIRST_START = 'harbor-web/empty-cart'
@@ -87,6 +94,7 @@ const acting: WebActing = {
   park: (call) => did('park', call),
   answer: (call) => did('answer', call),
   steer: (call) => did('steer', call),
+  hurry: (call) => did('hurry', call),
   queue: (call) => did('queue', call),
   done: (call) => did('done', call),
   stop: (call) => did('stop', call),
@@ -127,6 +135,7 @@ const acting: WebActing = {
   branch: (call) => did('branch', call),
   proposal: (call) => did('proposal', call),
   finished: (call) => did('finished', call),
+  quit: (call) => did('quit', call),
   schedule: (call) => did('schedule', call),
   hush: (call) => did('hush', call),
   where: (call) => did('where', call),
@@ -196,6 +205,14 @@ function inboxOf(tasks: readonly TaskIn[]) {
         question: 'Ship the release tonight, or wait for the Windows run?',
         options: ['Ship it tonight', 'Wait for Windows'],
         recommended: 1,
+      }),
+      // A team server's access request, as `Surfaces.askForAccess` puts it to an admin.
+      question(ACCESS_ASKED, {
+        question:
+          'Bea in Fake workspace on Slack asks for access to this Tade Server. Approve makes them a member, their Slack account linked, once they make a passkey from the link they are sent; Decline tells them no.',
+        options: ['Approve', 'Decline'],
+        by: 'orchestrator',
+        at: NOW - 90_000,
       }),
       question('q2', {
         question: 'Which label size should the printer use when nobody says?',
@@ -418,6 +435,9 @@ async function run(): Promise<void> {
             await spoken(page, where)
             if (size.name === 'phone' && look.name === 'machine') await agentRows(page, where)
             if (look.name === 'very-long-end') await scrolledUp(page, size, where)
+            if (look.name === 'approve' || look.name === 'question') await told(page, where)
+            if (look.name === 'long-command') await wrapped(page, where)
+            if (size.touch) await tabWhole(page, where)
             if (dark) await measured(page, size, where)
             // axe holds every word to 4.5:1 in both themes (`uncut`); the edge of a
             // button or a box is not words, and is held to its own 3:1 here.
@@ -556,6 +576,83 @@ async function scrolledUp(page: Page, size: Size, where: string): Promise<void> 
     at.top >= at.head && at.last <= at.foot + 0.5 && at.last <= at.room,
     `the last line ends at ${Math.round(at.last)}, its box at ${Math.round(at.foot)}, the band begins at ${at.room}`,
   )
+}
+
+/**
+ * An agent that asks has its conversation drawn above what it asks, as it opens:
+ * a harness that tells it in words was asked only at the interval's first beat,
+ * and a phone drew an empty band there until then (`agent-work.js`).
+ */
+async function told(page: Page, where: string): Promise<void> {
+  const rows = Number(
+    await page.evaluate(
+      `[...document.querySelectorAll('.work .tlist > *')].filter((one) => one.textContent.trim() !== '').length`,
+    ),
+  )
+  note('told', where, rows > 0, `${rows} rows of its conversation above what it asks`)
+}
+
+/**
+ * A long command wraps where it can, never mid-word: each line ends at a space,
+ * after a separator (\`/ . _ = , : -\`), or where its own line ends, and no line
+ * is a flag's dash alone.
+ */
+async function wrapped(page: Page, where: string): Promise<void> {
+  const bad = (await page.evaluate(`(() => {
+    const one = document.querySelector('.decide .cmdline')
+    if (one === null) return ['no command drawn']
+    const chars = []
+    const walker = document.createTreeWalker(one, NodeFilter.SHOW_TEXT)
+    for (let text = walker.nextNode(); text !== null; text = walker.nextNode()) {
+      for (let at = 0; at < text.nodeValue.length; at++) {
+        const range = document.createRange()
+        range.setStart(text, at)
+        range.setEnd(text, at + 1)
+        const box = [...range.getClientRects()].find((r) => r.width > 0)
+        chars.push({ c: text.nodeValue[at], top: box === undefined ? null : Math.round(box.top) })
+      }
+    }
+    const lines = []
+    let line = ''
+    let top = null
+    for (const one of chars) {
+      if (one.c === '\\n') { lines.push({ text: line, hard: true }); line = ''; top = null; continue }
+      if (one.top === null) continue
+      if (top !== null && one.top > top + 2) { lines.push({ text: line, hard: false }); line = '' }
+      top = one.top
+      line += one.c
+    }
+    lines.push({ text: line, hard: true })
+    const out = []
+    for (const [at, one] of lines.entries()) {
+      if (/^\\s*-+\\s*$/.test(one.text)) out.push('a dash alone: ' + JSON.stringify(one.text))
+      const next = lines[at + 1]
+      if (one.hard || next === undefined) continue
+      const end = one.text.at(-1) ?? ''
+      if (!/[\\s/._=,:-]/.test(end) && !/^\\s/.test(next.text)) out.push('mid-word: ' + JSON.stringify(one.text.slice(-12) + ' / ' + next.text.slice(0, 12)))
+    }
+    return out
+  })()`)) as string[]
+  note(
+    'wrapped',
+    where,
+    bad.length === 0,
+    bad.slice(0, 3).join('; ') || 'every line ends at a break point',
+  )
+}
+
+/** The project tab that is chosen is whole in its row, never cut by the row's edge. */
+async function tabWhole(page: Page, where: string): Promise<void> {
+  const cut = (await page.evaluate(`(() => {
+    const tab = document.querySelector('.ptabs-row .ptab.on')
+    if (tab === null || tab.getClientRects().length === 0) return null
+    const row = tab.parentElement.getBoundingClientRect()
+    const r = tab.getBoundingClientRect()
+    return r.left < row.left - 0.5 || r.right > row.right + 0.5
+      ? tab.textContent + ' at ' + Math.round(r.left) + '…' + Math.round(r.right) + ' in ' + Math.round(row.left) + '…' + Math.round(row.right)
+      : ''
+  })()`)) as string | null
+  if (cut !== null) note('tab', where, cut === '', cut || 'the chosen project is whole in its row')
 }
 
 /** The insets check itself: what is drawn under a band is said, and what nobody sees is not. */
@@ -873,6 +970,41 @@ async function pressed(made: Engine, origin: string, state: object): Promise<voi
   await hand.goto(`${origin}/?v=queue&p=harbor-web`)
   await hand.waitForTimeout(300)
   note('old queue address', 'phone', hand.url().includes('v=project&j=harbor-web'), hand.url())
+  // By project, every group is named — what is of no project is Tade's, as the window says it.
+  await hand.goto(`${origin}/?by=project`)
+  await hand.waitForSelector('.sec .grp-word')
+  const heads = (await hand.evaluate(
+    `[...document.querySelectorAll('.sec .grp-fold')].map((x) => [x.querySelector('.grp-word')?.textContent ?? '', x.querySelector('.grp-n')?.textContent ?? ''])`,
+  )) as [string, string][]
+  const bare = heads.filter(([word]) => word.trim() === '')
+  note(
+    'groups named',
+    'phone',
+    heads.length > 0 && bare.length === 0 && heads[0]?.[0] === 'Tade',
+    heads.map(([word, n]) => `${word || '(none)'} ${n}`).join(', '),
+  )
+  // No project tab's dot or name is cut by the row's edge. The row scrolls sideways, so a tab's
+  // padding may sit under it (the chosen tab made whole moves its neighbour a few px), never its words.
+  const cutTabs = (await hand.evaluate(`(() => {
+    const out = []
+    for (const tab of document.querySelectorAll('.ptabs-row .ptab')) {
+      if (tab.getClientRects().length === 0) continue
+      const row = tab.parentElement.getBoundingClientRect()
+      for (const part of tab.querySelectorAll('.pdot, .ptab-name')) {
+        const r = part.getBoundingClientRect()
+        const inside = r.left >= row.left - 0.5 && r.right <= row.right + 0.5
+        const outside = r.right <= row.left + 0.5 || r.left >= row.right - 0.5
+        if (!inside && !outside) out.push(tab.textContent.trim() + ' at ' + Math.round(r.left) + '…' + Math.round(r.right) + ' in ' + Math.round(row.left) + '…' + Math.round(row.right))
+      }
+    }
+    return out
+  })()`)) as string[]
+  note(
+    'tabs whole',
+    'phone',
+    cutTabs.length === 0,
+    cutTabs.join('; ') || 'no tab’s words cut by the row',
+  )
   await hand.goto(`${origin}/`)
   await hand.waitForSelector('a.row')
   // What waits on you opens its card (`inbox-card.js`): where it came from, its answers numbered.

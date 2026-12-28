@@ -23,9 +23,10 @@ import { untouched } from '../switch.js'
 import { forgetUnsent } from '../unsent.js'
 import { agentsSideOf, agentsView, projectNow, projectTabsOf, tabsView } from './agents.js'
 import { agentsAtHeld, backToList, goneTo } from './agents-at.js'
-import { layoutOn, SPLIT } from './aside.js'
+import { layoutOn, overInbox, SPLIT } from './aside.js'
 import { asker, sentence, stream } from './ask.js'
 import { copyBarOf } from './copy-hidden.js'
+import { dockOf } from './dock.js'
 import { docsPaneOf } from './docs-pane.js'
 import { emptyOf, emptyScreen } from './empty.js'
 import { fileLinksOn } from './file-links.js'
@@ -39,14 +40,13 @@ import {
   projectsIn,
   queuedIn,
 } from './folds.js'
-import { todayOf } from './foot.js'
+import { liveSaid, todayOf } from './foot.js'
 import { frameOf } from './frame.js'
 import { emptySaid, foldedRows, needCount } from './inbox.js'
 import { inboxHeldOf } from './inbox-held.js'
 import { rowPress } from './inbox-press.js'
 import { wireKeys } from './keys.js'
 import { listOf } from './list.js'
-import { loginScreen } from './login.js'
 import { chosenPlace, followIn, machineAtHeld, onMachine, QUIET, storesFor } from './machine-at.js'
 import { confirmsOn } from './make.js'
 import { filterOf, findOf } from './over.js'
@@ -85,7 +85,7 @@ import { keepRestartHidden, restartHiddenKept, restartPutAway } from './restart-
 import { reviewRows } from './review-rows.js'
 import { PANE_VIEWS, screensOf } from './screens.js'
 import { sizesOn } from './sizes.js'
-import { talkScreen } from './talk.js'
+import { talksIn } from './talks.js'
 import { themeKept, themeOn } from './theme.js'
 import { unreached } from './unreached.js'
 
@@ -153,6 +153,10 @@ const ctx = {
     const next = { ...place, view, task: null, item: null }
     go(view === 'agents' ? agentsAt.back(next, place) : next, 'push')
   },
+  talkWith: (id) => {
+    talk.choose(id)
+    ctx.screen('tade')
+  },
   /** The Inbox's tile on the rail: every machine's Inbox, on this machine's page. */
   inbox: () => go({ ...HOME, projects: place.projects, byProject: place.byProject }, 'push'),
   back: () => {
@@ -191,8 +195,8 @@ const ctx = {
     requestAnimationFrame(() => requestAnimationFrame(() => pane.type()))
   },
   /** Words typed where work is added, sent to Tade instead and its screen opened on them. */
-  toTade: (words) => {
-    talk.say(words)
+  toTade: (words, project = null) => {
+    talk.opened(project).say(words)
     ctx.screen('tade')
   },
   /** Whether talking to Tade is on here: a page with nothing to talk to offers no way to. */
@@ -253,7 +257,8 @@ const docs = docsPaneOf(ctx)
 const screens = screensOf(ctx)
 const filter = filterOf(ctx)
 const find = findOf(ctx)
-const talk = talkScreen(ctx)
+/** The conversations, with one of them in front (`talks.js`). */
+const talk = talksIn(ctx, { held, follow: (store, on) => following(store, on) })
 /**
  * Everything there is to find (`findable.js`): read the first time Find is
  * opened (`later.js`'s reason), so a first open never pays for it. Find opens at
@@ -311,17 +316,20 @@ function choose(id, agent = null) {
   follow()
   paint()
 }
+/** A stream beside this machine's own: another machine's, or one orchestrator's conversation. */
+const following = (store, on) =>
+  stream(store, ask, {
+    ...QUIET,
+    ...on,
+    changed: () => paint(),
+    broke: (said) => {
+      broke = said
+    },
+    signedOut: () => void signedOut(),
+  })
 const follow = () =>
   followIn(held, place, (id, store) => {
-    const there = stream(store, ask, {
-      ...QUIET,
-      place: () => id,
-      changed: () => paint(),
-      broke: (said) => {
-        broke = said
-      },
-      signedOut: () => void signedOut(),
-    })
+    const there = following(store, { place: () => id })
     there.open()
     return there
   })
@@ -384,7 +392,7 @@ function wireLinks() {
     else if (next.task !== null && narrow())
       (docOf(next.task) === null ? pane : docs).node.focus({ preventScroll: true })
     else if (next.view !== 'you' && next.task === null)
-      (onTalk() ? talk : screens).node.focus({ preventScroll: true })
+      (onTalk() ? talk.front() : screens).node.focus({ preventScroll: true })
   })
   addEventListener('popstate', () => {
     place = placeOf(location.search)
@@ -497,6 +505,8 @@ function draw() {
   const sections = inbox.sections(held.store, now)
   const front = inbox.front(sections, now, alone)
   const carded = front.row !== null && !onScreen() && !onTalk()
+  // First: the conversation's place is taken before anything here moves it.
+  dock?.update(onTalk(), held.store.had)
   document.body.classList.toggle('pushed', place.task !== null || (carded && place.item !== null))
   document.body.classList.toggle('on-screen', onScreen() || onTalk())
   document.body.classList.toggle('on-talk', onTalk())
@@ -513,15 +523,16 @@ function draw() {
     limits,
     now,
     bars: barsNow(how, now),
-    live: liveSaid(how),
-    isLive: how === 'live',
+    live: liveSaid(how, held.store.fresh, shortClockOf),
     machine: placesIn(held.store.places).find((one) => one.id === HERE)?.name ?? 'This machine',
     today: todayOf(held.store),
     foot: held.store.foot ?? [],
+    background: held.store.background ?? [],
     host: held.store.host,
     all,
     outside: all.need - counts.need,
     agentsAt: agentsAt.at(chosen === HERE),
+    talks: chosen === HERE ? talk.shown() : [],
   })
   list.update({
     sections,
@@ -558,10 +569,10 @@ function draw() {
   if (screen) screens.update({ store: held.store, rows, place, now, alone })
   else screens.rest()
   if (!screen && !pane.node.hidden)
-    pane.update({ row: open, now, none: noPaneSaid(), alone: alone && !split() })
+    pane.update({ row: open, now, none: noPaneSaid(), alone: (alone && !split()) || overInbox() })
   if (pane.node.hidden) pane.rest()
   docs.update({ row: held.store.had ? read : null, rows, place, now, alone })
-  talk.update({ store: held.store, rows, now, on: onTalk(), alone })
+  talk.update({ store: held.store, rows, now, on: onTalk(), alone, open })
   titleIn()
   agentsAt.seen(place, chosen === HERE)
   machineAt.seen(place)
@@ -687,13 +698,6 @@ function noPaneSaid() {
   return held.store.had ? 'Pick something to read it here.' : ''
 }
 
-function liveSaid(how) {
-  const at = held.store.fresh === null ? null : shortClockOf(held.store.fresh.at)
-  if (how === 'live' || how === 'stale') return at === null ? 'Live' : `Live, as of ${at}`
-  if (how === 'connecting') return 'Connecting…'
-  return at === null ? 'Not connected' : `Not connected since ${at}`
-}
-
 function barsNow(how, now) {
   const own = broke === null ? [] : [{ key: 'broke', lead: 'Could not read this.', under: broke }]
   const ending = endingBar(held.session?.until, now)
@@ -815,7 +819,10 @@ function unpaired() {
 
 /** Off this machine's door with no login that holds: the passkey and nothing else (`login.js`). */
 function login(devices) {
-  loginScreen({ ask, held, devices, took: tookDevices, signedOut })
+  // Not read, the page says it is taking long, with its way to try again (`index.html`).
+  import('./login.js').then(({ loginScreen }) =>
+    loginScreen({ ask, held, devices, took: tookDevices, signedOut }),
+  )
 }
 
 /** What the machine answers at the start, and whether it did. */
@@ -859,17 +866,8 @@ async function start() {
   void installed()
 }
 
-/** The dragged sizes (`sizes.js`), once the page is open. */
-let sizes = null
-
-/** How much room the window has for a region now: the pane keeps 360px beside the rail and a column, the strip's cover 240px. */
-function roomFor(name) {
-  const width = globalThis.innerWidth ?? Number.POSITIVE_INFINITY
-  const height = globalThis.innerHeight ?? Number.POSITIVE_INFINITY
-  if (name === 'orch') return height - 240 - 96
-  if (name === 'rail') return Number.POSITIVE_INFINITY
-  return width - (sizes?.now('rail') ?? 64) - 360
-}
+/** Where the orchestrator's panel stands (`dock.js`), once the page is open. */
+let dock = null
 
 /** The page, for a session the machine knows. */
 function opens(devices) {
@@ -877,7 +875,8 @@ function opens(devices) {
   held.ended = () => void signedOut()
   talk.restore()
   const sprite = document.querySelector('svg.sprite')
-  sizes = sizesOn(document.body, roomFor)
+  const sizes = sizesOn(document.body)
+  dock = dockOf(ctx, sizes, talk)
   document.body.replaceChildren(
     sprite,
     rail.node,
@@ -890,13 +889,14 @@ function opens(devices) {
     emptyPane.node,
     docs.node,
     screens.node,
-    talk.node,
+    talk.front().node,
     frame.foot.node,
     frame.tabs.node,
     sizes.grip('rail'),
     sizes.grip('side'),
     sizes.grip('list'),
     sizes.grip('orch'),
+    sizes.grip('orchw'),
     filter.node,
     find.node,
     sheet.node,

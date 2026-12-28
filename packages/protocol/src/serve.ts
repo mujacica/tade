@@ -4,20 +4,41 @@ import { createServer } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { type WebSocket, WebSocketServer } from 'ws'
 import {
+  NO_ALWAYS,
+  NO_CHECK_ROWS,
+  NO_COMMITS_HERE,
+  NO_DOCUMENTS_HERE,
   NO_GLANCES,
+  NO_HUNKS_HERE,
+  NO_INBOX_SAYS,
+  NO_JOBS,
+  NO_LIMITS,
   NO_LOOKS,
+  NO_MACHINE,
   NO_MACHINES,
+  NO_NOTICES,
   NO_PEEKS,
+  NO_PICKS,
+  NO_PLACES,
+  NO_PUSHES,
   NO_READS,
+  NO_SETTINGS_HERE,
   NO_SHARES,
+  NO_SPEND,
   NO_TELLS,
   NO_TOOLS,
   NO_TURNS,
   NO_VIEWS,
   NO_WORK_HERE,
+  NODE_DROPPED,
+  ONLY_PHONES,
+  PUSHED_KINDS,
   SESSION_REFUSED,
 } from './client.ts'
 import {
+  ACT_PATH,
+  type ActedOnce,
+  ActOnce,
   BYE_CODE,
   type Bye,
   type Capability,
@@ -38,6 +59,7 @@ import {
   NONCE_MS,
   type Outcome,
   PROTOCOL,
+  type Reason,
   SESSION_MS,
   type ServerFrame,
   SessionAsk,
@@ -45,7 +67,7 @@ import {
   sessionProof,
   streamOf,
 } from './frames.ts'
-import type { Glance } from './glance.ts'
+import { type Glance, glanceFor } from './glance.ts'
 import { fingerprintOf, publicKeyOf, signedBy } from './keys.ts'
 import { fitLent, type LentTool, type LentUse, type LentUsed } from './lent.ts'
 import { fitMachines, type MachineSaid } from './machines.ts'
@@ -63,11 +85,18 @@ import {
   type NodeVerb,
   type ToolCall,
 } from './node.ts'
+import type { PostedNotice } from './notices.ts'
 import { fitCalled } from './packed.ts'
 import type { PeekAsk, PeekNow } from './peek.ts'
 import {
+  COMMIT_READS,
+  DOCUMENT_READS,
+  HUNK_READS,
   NotRelayed,
+  type PickAsk,
+  PLACE_PEOPLE_MOST,
   PLACE_SHARES_MOST,
+  type PlacePeople,
   type PlaceReport,
   type PlaceSession,
   type PlaceShare,
@@ -76,11 +105,13 @@ import {
   type ReadAsk,
   type Readed,
   type Relayed,
+  SETTINGS_READS,
   SHARE_MS,
   type ShareAsk,
   VIEW_MS,
   type Viewed,
 } from './place.ts'
+import type { PushAsk } from './push-tokens.ts'
 import type { ProjectStanding } from './standing.ts'
 
 // The server end of `tade/1`: the HTTP before a session, the one WebSocket per
@@ -109,8 +140,10 @@ import type { ProjectStanding } from './standing.ts'
 // - **Streams by cursor**, with the epoch check: a cursor of another epoch is
 //   answered `resync` and the stream starts again from its start.
 // - **Backpressure**: a socket that is behind loses `trace` lines first; one
-//   far behind is closed, and its client resumes by cursor, so a `blocking`
-//   line is never dropped.
+//   far behind is closed with `bye('behind')` — never `closing`, which is the
+//   server stopping — and its client resumes by cursor, so a `blocking` line
+//   is never dropped. A `tasks` or `usage` stream's backlog is bounded by its
+//   backend (`backlogMost`), so a sub from null cannot be what puts it there.
 
 /** The place a read names to mean this server's own (`@tade/web`'s `HERE`). */
 const HERE_PLACE = 'here'
@@ -157,6 +190,18 @@ export interface TerminalSide {
 }
 
 /**
+ * A terminal refused with a code a client decides by (`REASONS`), beside the
+ * words people read: a plain string is a refusal with words alone.
+ */
+export interface Refusal {
+  why: string
+  code: Reason
+}
+
+/** A lane closing, and the code a client decides by where there is one (`REASONS`). */
+export type Ended = (why: string, code?: Reason) => void
+
+/**
  * A node, as the server holds it while its socket is open (`node.ts`): its
  * verbs asked and answered, and its lanes' terminals carried both ways.
  */
@@ -180,7 +225,7 @@ export interface NodeSession {
     lane: string,
     mode: 'watch' | 'take',
     bytes: (data: Uint8Array) => void,
-    ended: (why: string) => void,
+    ended: Ended,
     ms?: number,
   ): Promise<TerminalSide | string>
   /**
@@ -203,6 +248,7 @@ export {
   NO_LOOKS,
   NO_MACHINES,
   NO_PEEKS,
+  NO_PICKS,
   NO_READS,
   NO_SHARES,
   NO_TELLS,
@@ -219,6 +265,40 @@ export interface Asker {
   user: string
   device: string
   kind: DeviceKind
+  /**
+   * What the door this socket came in through decided of the request that
+   * opened it (`DoorAt.said`), for a backend whose listener is somebody
+   * else's — a laptop's Away, whose guard already read the request. Absent
+   * wherever no door said anything.
+   */
+  door?: unknown
+}
+
+/**
+ * The door one request came in at, as a server reached at more than one says
+ * it (`LinkServerOptions.doorOf`): a laptop's Away answers at loopback, its
+ * `.local` name and a public name, and each is its own door.
+ */
+export interface DoorAt {
+  /** The origin a device names in its proof here, and the one a browser's socket may come from. */
+  origin: string
+  /**
+   * What a session minted here is bound to: one is welcomed only on a socket
+   * of the same door, so a session minted where nothing more is asked is never
+   * carried to a door that asks a login.
+   */
+  bound: string
+  /** Until when a device may hold a session minted here, where this door decides it (`loginUntil`). */
+  loginUntil?: (device: Device) => number | null
+  /**
+   * `login`: a session `/v1/sessions` mints here lasts as long as the login
+   * it was minted in, not `SESSION_MS` — a door where the signature itself is
+   * the login (a laptop's Away off its own door, where a Face ID–locked device
+   * key stands in for the passkey), so the person is not asked again hourly.
+   */
+  lasting?: 'login'
+  /** What the door decided, carried on every `Asker` of a socket opened here. */
+  said?: unknown
 }
 
 export interface BackendCapabilities {
@@ -235,8 +315,50 @@ export interface BackendCapabilities {
   glances?: boolean
   /** Whether it says what a project's checkout and notes hold (`LinkBackend.peek`). */
   peeks?: boolean
+  /** Whether it keeps a phone's push tokens (`LinkBackend.push`). */
+  pushes?: boolean
+  /**
+   * Whether it decides notifications for a device that posts its own and hands
+   * them to `LinkServer.notify` (`notices.ts`): only a device whose hello said
+   * `notices` is told it may expect them.
+   */
+  notices?: boolean
   /** Whether it answers a `read` naming its own place (`work`): its own agents' work. */
   work?: boolean
+  /**
+   * Whether it answers a `read` naming its own place of the documents agents
+   * wrote (`place.ts`'s `DOCUMENT_READS`), and puts the documents waiting on
+   * the person on a glance (`Glance.documents`).
+   */
+  documents?: boolean
+  /** Whether it answers a `read` naming its own place of one task's newest commits (`COMMIT_READS`). */
+  commits?: boolean
+  /** Whether it answers a `read` naming its own place of one file's diff as hunks (`HUNK_READS`). */
+  hunks?: boolean
+  /** Whether it answers a `read` naming its own place of the few settings a device draws (`SETTINGS_READS`). */
+  settings?: boolean
+  /**
+   * Whether it says which machine each task on a glance is on, and the other
+   * places' tasks (`GlanceTask.machine`, `Glance.elsewhere`).
+   */
+  machine?: boolean
+  /** Whether it puts each task's check rows on a glance (`GlanceTask.checkRows`). */
+  checkRows?: boolean
+  /** Whether it puts what the Inbox says of each row's item on a glance (`GlanceTask.says`). */
+  inboxSays?: boolean
+  /** Whether it puts what its orchestrator left running on a glance (`Glance.jobs`). */
+  jobs?: boolean
+  /**
+   * Whether an approval may be answered for the rest of its task (`answer`'s
+   * `always: 'task'`). No backend keeps such a rule yet, so none says it.
+   */
+  always?: boolean
+  /** Whether it puts the places the person talks to Tade at on a glance (`Glance.places`). */
+  places?: boolean
+  /** Whether it puts how each sign-in's plan stands on a glance (`Glance.limits`). */
+  limits?: boolean
+  /** Whether it puts today's API spend on a glance (`Glance.spend`). */
+  spend?: boolean
   /** Whether it says what its machines are labelled with (`LinkBackend.machines`), and reads a place's `labels`. */
   machines?: boolean
   /**
@@ -272,8 +394,15 @@ export interface BackendCapabilities {
    * with one whose hello said `shares`.
    */
   shares?: boolean
+  /**
+   * Whether, as a hub that keeps shares, it answers a place's `pick` with its
+   * people and makes a pick asked for (`LinkBackend.placePicks`).
+   */
+  picks?: boolean
   /** A sentence for each it lacks (R3). */
   why: Partial<Record<Capability, string>>
+  /** Why it lacks one, as a code a client decides by where there is one (`REASONS`). */
+  codes?: Partial<Record<Capability, Reason>>
 }
 
 export interface LinkBackend {
@@ -289,6 +418,14 @@ export interface LinkBackend {
    * Follow a stream for one user: every line after `after` (a `seq`) that
    * this user may see, then every new one, each once and in order; `caught`
    * once the backlog is over. A string is why it will not.
+   *
+   * **A `tasks` or `usage` stream's backlog is bounded** (`backlogMost`,
+   * `backlogFrom`): at most that many lines before `caught`, the newest. Where
+   * the bound passes over lines after a cursor the device gave (`after` above
+   * nought), `cut` is called before any line, and the device is told `resync`.
+   * Where the stream cannot go on after it was handed back — the start of that
+   * backlog could not be read — `refused` says why, and the device is told so
+   * rather than left waiting for a `caught` that never comes.
    */
   follow(
     asker: Asker,
@@ -296,6 +433,8 @@ export interface LinkBackend {
     after: number,
     deliver: (item: Item) => void,
     caught: (seq: number) => void,
+    cut: () => void,
+    refused?: (why: string) => void,
   ): Following | string
   /** Say into a conversation, once per key: the journal's `seq` for it, and whether it was said before. */
   say(
@@ -353,6 +492,13 @@ export interface LinkBackend {
    */
   peek?(asker: Asker, ask: PeekAsk): Promise<PeekNow | string>
   /**
+   * Where this phone's app is pushed (`push-tokens.ts`): kept under
+   * `asker.device` and nobody else, and dropped once that device is revoked —
+   * what it came to, or why not in words. Only a device linked as a phone
+   * reaches it. Only where `capabilities.pushes`.
+   */
+  push?(asker: Asker, ask: PushAsk): Promise<Outcome | string>
+  /**
    * Run one verb, as the device's session: no verb asks for a passkey of its
    * own (the two doors), so whoever reached the socket logged in already.
    */
@@ -361,14 +507,17 @@ export interface LinkBackend {
     verb: string,
     body: unknown,
   ): Promise<{ outcome: Outcome | null; again: boolean; refused: string | null }>
-  /** A lane's terminal; `bytes` is handed what it shows. A string is why not. */
+  /**
+   * A lane's terminal; `bytes` is handed what it shows. A string is why not,
+   * and a `Refusal` why not with a code a client decides by.
+   */
   terminal(
     asker: Asker,
     lane: string,
     mode: 'watch' | 'take',
     bytes: (data: Uint8Array) => void,
-    ended: (why: string) => void,
-  ): Promise<TerminalSide | string>
+    ended: Ended,
+  ): Promise<TerminalSide | string | Refusal>
   /**
    * A node dialled in and was welcomed as one: what the backend asks of it
    * from now on, until the function it hands back is called — the socket
@@ -429,6 +578,16 @@ export interface LinkBackend {
     place: { device: string; name: string; user: string },
     shares: readonly PlaceShare[],
   ): void
+  /**
+   * The server's people for one of such a Tade's own shares, or one of them
+   * picked for it by the rules its desk picks by (`place.ts`'s `PickAsk`):
+   * as `place.user`, and only ever a share of that device's. Rejects with why
+   * in words. Only where `capabilities.picks`, for a place that keeps shares here.
+   */
+  placePicks?(
+    place: { device: string; name: string; user: string },
+    ask: PickAsk,
+  ): Promise<PlacePeople>
   /**
    * The asker's own words for the orchestrator of a place on their rail,
    * relayed down to it as theirs, once per key: that Tade's answer, or a
@@ -516,6 +675,19 @@ export interface LinkServerOptions {
    * logs it in again. Asked at every session, so a login is read as it is now.
    */
   loginUntil?: (device: Device) => number | null
+  /**
+   * The door a request reached the server at (`DoorAt`), for a server reached
+   * at more than one, as a laptop's Away is. Asked only of a request its
+   * embedding listener already held to its own door; where absent, every
+   * request is at the one `origin`.
+   */
+  doorOf?: (req: IncomingMessage) => DoorAt
+  /**
+   * A device asked for a code (`/v1/devices/link`): told once it is waiting,
+   * with the request it came on, for a server whose person approves somewhere
+   * other than a desk — a laptop's window, by `claim`.
+   */
+  asked?: (code: string, ask: LinkAsk, req: IncomingMessage) => void
 }
 
 const digest = (secret: string) => createHash('sha256').update(secret).digest('hex')
@@ -544,8 +716,8 @@ const NONCES_HELD = 16
 
 /** Bytes buffered on a socket past which trace lines are dropped. */
 const BEHIND = 1 << 20
-/** Past which the socket is closed, to resume by cursor. */
-const FAR_BEHIND = 16 << 20
+/** Past which the socket is closed with `bye('behind')`, to resume by cursor. */
+export const FAR_BEHIND = 16 << 20
 
 export class LinkServer {
   readonly http: HttpServer
@@ -579,7 +751,10 @@ export class LinkServer {
    * first's away, which its client could only read as the device being revoked.
    */
   private readonly nonces = new Map<string, Map<string, number>>()
-  private readonly sessions = new Map<string, { device: string; user: string; until: number }>()
+  private readonly sessions = new Map<
+    string,
+    { device: string; user: string; at: number; until: number; bound: string }
+  >()
   /**
    * When each device's last session was refused for its signature, until it is given one: what
    * tells a node that is running and refused from one that is not running at all. Only devices
@@ -650,6 +825,63 @@ export class LinkServer {
   /** The origin devices name in their proofs: the one said, or the loopback address it listens on. */
   get originNow(): string {
     return this.origin
+  }
+
+  /**
+   * Answer one request another listener accepted and has already held to its
+   * own door — a laptop's Away (`@tade/app`'s `away-link.ts`) — exactly as
+   * `http` would: every route, the rate limit and the backend's own.
+   */
+  answer(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    return this.request(req, res).catch((cause: unknown) => {
+      if (!res.headersSent) send(res, 500, { why: 'the server failed answering this' })
+      else res.end()
+      this.backend.noted?.({ type: 'refused', device: null, why: String(cause).slice(0, 200) })
+    })
+  }
+
+  /** Take the socket of an upgrade another listener accepted and held to its own door, as `http` would. */
+  take(req: IncomingMessage, socket: Duplex, head: Buffer): void {
+    this.upgrade(req, socket, head)
+  }
+
+  /**
+   * The devices with a socket open now, each once: what an embedder asks
+   * whether to let go of. A socket the server has said `bye` to is not one,
+   * though its close may wait on a reader that has stopped reading.
+   */
+  connected(): string[] {
+    const out = new Set<string>()
+    for (const peer of this.peers) if (peer.device !== null && !peer.over) out.add(peer.device.id)
+    return [...out]
+  }
+
+  /**
+   * The devices with a socket open now that post their own notifications: a
+   * hello that said `notices`, at a backend that decides them. What the
+   * backend's beat decides for, as it decides for a phone's push token.
+   */
+  noticed(): string[] {
+    const out = new Set<string>()
+    for (const peer of this.peers)
+      if (peer.device !== null && !peer.over && peer.postsNotices) out.add(peer.device.id)
+    return [...out]
+  }
+
+  /**
+   * One notification for a device to post itself, down every socket it holds
+   * that said `notices` (`notices.ts`): the backend's own decision, never asked
+   * for by a frame. How many sockets it went down — nought for a device with
+   * none open now, which a beat reads as not sent, so nothing is marked told.
+   */
+  notify(device: string, notice: PostedNotice): number {
+    let sent = 0
+    for (const peer of this.peers) {
+      if (peer.device?.id !== device || peer.over || !peer.postsNotices) continue
+      peer.out({ t: 'notice', notice })
+      sent++
+    }
+    return sent
   }
 
   /**
@@ -774,7 +1006,7 @@ export class LinkServer {
   sessionFor(device: string): { token: string; until: string } {
     const one = this.byId.get(device)
     if (!one || one.revoked) throw new Error('no such device')
-    return this.mintSession(one)
+    return this.mintSession(one, null, this.door())
   }
 
   /** Revoke a device: told first, then every session it holds and every socket it has ends now. */
@@ -794,12 +1026,18 @@ export class LinkServer {
     return true
   }
 
-  /** Who a session token is, still; null where it is not one. For the backend's own routes. */
-  sessionOf(token: string): { device: Device; until: number } | null {
+  /**
+   * Who a session token is, still; null where it is not one. For the backend's
+   * own routes. `bound` is the door it was minted at (`DoorAt.bound`): an
+   * embedder that takes a session at a door of its own asks it is that one.
+   */
+  sessionOf(token: string): { device: Device; at: number; until: number; bound: string } | null {
     const session = this.sessions.get(digest(token))
     if (!session || this.clock() >= session.until) return null
     const device = this.byId.get(session.device)
-    return device && !device.revoked ? { device, until: session.until } : null
+    return device && !device.revoked
+      ? { device, at: session.at, until: session.until, bound: session.bound }
+      : null
   }
 
   /** End every socket and stop listening. */
@@ -815,19 +1053,40 @@ export class LinkServer {
 
   private mintSession(
     device: Device,
-    through: number | null = null,
+    through: number | null,
+    door: DoorAt,
   ): { token: string; until: string } {
     const token = randomBytes(32).toString('base64url')
     // Never past the device's login, where one decides it: the session ends with it.
-    const login = this.opts.loginUntil?.(device) ?? null
+    const login = this.loginOf(device, door)
     const until =
       through !== null
         ? through
         : Math.min(this.clock() + (this.opts.sessionMs ?? SESSION_MS), login ?? Infinity)
     for (const [key, session] of this.sessions)
       if (this.clock() >= session.until) this.sessions.delete(key)
-    this.sessions.set(digest(token), { device: device.id, user: device.user, until })
+    this.sessions.set(digest(token), {
+      device: device.id,
+      user: device.user,
+      // When it was minted: off a laptop's own door, the moment the device
+      // proved itself, which its login is measured from (`proven`).
+      at: this.clock(),
+      until,
+      bound: door.bound,
+    })
     return { token, until: new Date(until).toISOString() }
+  }
+
+  /** Until when a device may hold a session at a door: the door's own word, or the server's. */
+  private loginOf(device: Device, door: DoorAt): number | null {
+    const own = door.loginUntil ?? this.opts.loginUntil
+    return own?.(device) ?? null
+  }
+
+  /** The door a request came in at: the embedder's answer, or the one origin. */
+  private door(req?: IncomingMessage): DoorAt {
+    const said = req === undefined ? undefined : this.opts.doorOf?.(req)
+    return said ?? { origin: this.origin, bound: this.origin }
   }
 
   // --- HTTP ---
@@ -855,6 +1114,7 @@ export class LinkServer {
     if (post && path === '/v1/sessions/challenge') return this.challenge(req, res)
     if (post && path === '/v1/sessions') return this.session(req, res)
     if (post && path === LEAVE_PATH) return this.leave(req, res)
+    if (post && path === ACT_PATH) return this.actOnce(req, res)
     if (this.opts.route && (await this.opts.route(req, res, url))) return
     send(res, 404, { why: 'no such route' })
   }
@@ -891,6 +1151,7 @@ export class LinkServer {
       expires_in: LINK_MS / 1000,
     }
     send(res, 201, given)
+    this.opts.asked?.(code, parsed.data, req)
   }
 
   /**
@@ -978,7 +1239,8 @@ export class LinkServer {
   }
 
   private async session(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const minted = this.mintFrom(await bodyOf(req))
+    const door = this.door(req)
+    const minted = this.mintFrom(await bodyOf(req), door.lasting ?? 'session', door)
     if ('refused' in minted) return send(res, minted.status, { why: minted.refused })
     send(res, 201, { token: minted.token, until: new Date(minted.until).toISOString() })
   }
@@ -993,6 +1255,7 @@ export class LinkServer {
   mintFrom(
     ask: unknown,
     lasting: 'session' | 'login' = 'session',
+    door: DoorAt = this.door(),
   ): { token: string; until: number } | { refused: string; status: number } {
     const parsed = SessionAsk.safeParse(ask)
     if (!parsed.success) return { refused: 'malformed', status: 400 }
@@ -1007,19 +1270,19 @@ export class LinkServer {
     if (!device || device.revoked) return { refused: SESSION_REFUSED.device, status: 404 }
     if (until === undefined || this.clock() >= until)
       return { refused: SESSION_REFUSED.nonce, status: 401 }
-    if (!signedBy(device.key, sessionProof(this.origin, id, nonce), signature)) {
+    if (!signedBy(device.key, sessionProof(door.origin, id, nonce), signature)) {
       this.refused.set(id, this.clock())
       return { refused: SESSION_REFUSED.signature, status: 401 }
     }
     this.refused.delete(id)
     // A key that signs is not a login: a browser's ran out, and only its passkey mints again.
-    const login = this.opts.loginUntil?.(device) ?? null
+    const login = this.loginOf(device, door)
     if (login !== null && this.clock() >= login)
       return { refused: SESSION_REFUSED.login, status: 401 }
     // A page's cookie lasts its passkey login (`lasting: 'login'`): the page
     // cannot read it to mint again, and every request asks it again here, so
     // a revoke still ends it at the next one.
-    const minted = this.mintSession(device, lasting === 'login' ? login : null)
+    const minted = this.mintSession(device, lasting === 'login' ? login : null, door)
     return { token: minted.token, until: Date.parse(minted.until) }
   }
 
@@ -1043,6 +1306,39 @@ export class LinkServer {
     send(res, 200, { left: held.device.id })
   }
 
+  /**
+   * One act without the socket (`ACT_PATH`): a notification's action. Its
+   * session is the whole of who it is, held to the door it was minted at as
+   * a socket's `hello` is, so one minted where nothing more is asked is never
+   * an act where a login is; then the backend's own `act`, exactly as a
+   * socket's — the same verb table, key and `was` — with the door's word on
+   * its `Asker`. Nothing about it is a second way in: what may not open a
+   * socket here may not act here either.
+   */
+  private async actOnce(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const body = await bodyOf(req)
+    const token = /^Bearer (\S+)$/.exec(req.headers.authorization ?? '')?.[1]
+    const held = token === undefined ? null : this.sessionOf(token)
+    const door = this.door(req)
+    if (held === null || held.bound !== door.bound) return send(res, 401, { why: 'no_session' })
+    const parsed = ActOnce.safeParse(body)
+    if (!parsed.success) return send(res, 400, { why: 'malformed' })
+    const asker: Asker = {
+      user: held.device.user,
+      device: held.device.id,
+      kind: held.device.kind,
+      ...(door.said === undefined ? {} : { door: door.said }),
+    }
+    const acted: ActedOnce = this.backend.capabilities.acts
+      ? await this.backend.act(asker, parsed.data.verb, parsed.data.body)
+      : {
+          outcome: null,
+          again: false,
+          refused: this.backend.capabilities.why.acts ?? 'no acts here',
+        }
+    send(res, 200, acted)
+  }
+
   // --- the socket ---
 
   private upgrade(req: IncomingMessage, socket: Duplex, head: Buffer): void {
@@ -1053,16 +1349,17 @@ export class LinkServer {
     // Local Tade and nodes send none. The session in the first frame is what decides; this is
     // defence in depth against another site's page.
     const origin = req.headers.origin
-    const allowed = new Set([this.origin, ...(this.opts.origins ?? [])])
+    const door = this.door(req)
+    const allowed = new Set([door.origin, ...(this.opts.origins ?? [])])
     if (origin !== undefined && !allowed.has(origin)) {
       socket.write('HTTP/1.1 403 Forbidden\r\nconnection: close\r\n\r\n')
       return void socket.destroy()
     }
-    this.wss.handleUpgrade(req, socket, head, (ws) => this.serve(ws))
+    this.wss.handleUpgrade(req, socket, head, (ws) => this.serve(ws, door))
   }
 
-  private serve(ws: WebSocket): void {
-    const peer = new Peer(ws, this.backend, this.clock)
+  private serve(ws: WebSocket, door: DoorAt): void {
+    const peer = new Peer(ws, this.backend, this.clock, door.said)
     this.peers.add(peer)
     const helloBy = setTimeout(() => peer.bye('no_session'), this.opts.helloMs ?? HELLO_MS)
     ws.on('close', () => {
@@ -1084,7 +1381,9 @@ export class LinkServer {
         if (frame.t !== 'hello') return peer.bye('no_session')
         const session = this.sessions.get(digest(frame.session))
         const device = session ? this.byId.get(session.device) : undefined
-        if (!session || !device || device.revoked) return peer.bye('no_session')
+        // Minted at another door is no session here: never carried past a login this door asks.
+        if (!session || !device || device.revoked || session.bound !== door.bound)
+          return peer.bye('no_session')
         if (this.clock() >= session.until) return peer.bye('expired')
         return peer.welcome(device, session.until, {
           place: frame.caps.hub === true,
@@ -1094,6 +1393,17 @@ export class LinkServer {
           shares: frame.caps.shares === true,
           startSizes: frame.caps.startSizes === true,
           asks: frame.caps.asks === true,
+          reasons: frame.caps.reasons === true,
+          documents: frame.caps.documents === true,
+          vitals: frame.caps.vitals === true,
+          places: frame.caps.places === true,
+          limits: frame.caps.limits === true,
+          spend: frame.caps.spend === true,
+          machine: frame.caps.machine === true,
+          checkRows: frame.caps.checkRows === true,
+          inboxSays: frame.caps.inboxSays === true,
+          jobs: frame.caps.jobs === true,
+          notices: frame.caps.notices === true,
         })
       }
       if (frame.t === 'hello') return peer.bye('malformed')
@@ -1101,7 +1411,13 @@ export class LinkServer {
         // Only a session of this same device moves this socket's end; anything else ends it.
         const session = this.sessions.get(digest(frame.session))
         const device = session ? this.byId.get(session.device) : undefined
-        if (!session || !device || device.revoked || device.id !== peer.device.id)
+        if (
+          !session ||
+          !device ||
+          device.revoked ||
+          device.id !== peer.device.id ||
+          session.bound !== door.bound
+        )
           return peer.bye('no_session')
         if (this.clock() >= session.until) return peer.bye('expired')
         return peer.renew(session.until)
@@ -1148,6 +1464,8 @@ class Peer {
   private offersPlace = false
   /** Whether this socket's hello said it takes words for its orchestrator (`tells`). */
   private offersTells = false
+  /** Whether this socket's hello said it posts its own notifications (`notices`). */
+  private offersNotices = false
   /** Whether this socket's hello said it answers a look at one of its agents (`views`). */
   private offersViews = false
   /** Whether this socket's hello said it answers a read of its own halves (`reads`). */
@@ -1160,6 +1478,21 @@ class Peer {
   private readsStartSizes = false
   /** Older clients read the questions on a strict `glanced` frame as malformed (`asks`). */
   private readsAsks = false
+  /** Older clients read the documents on a strict `glanced` frame as malformed (`documents`). */
+  private readsDocuments = false
+  /** Older clients read an agent's vitals on a strict `glanced` frame's task as malformed (`vitals`). */
+  private readsVitals = false
+  /** Older clients read the places, plan limits and spend on a strict `glanced` frame as malformed. */
+  private readsPlaces = false
+  private readsLimits = false
+  private readsSpend = false
+  /** Older clients read a task's machine, other places' tasks and check rows on a strict `glanced` frame as malformed. */
+  private readsMachine = false
+  private readsCheckRows = false
+  private readsInboxSays = false
+  private readsJobs = false
+  /** Older clients read a `code` on a strict `refused` or `closed` frame as malformed (`reasons`). */
+  private readsReasons = false
   /** Verbs relayed down to this socket's local Tade and not yet answered, by the frame's id. */
   private readonly relaying = new Map<
     string,
@@ -1183,18 +1516,31 @@ class Peer {
   >()
   private expiry: ReturnType<typeof setTimeout> | null = null
   private ended = false
+  /** Whether this socket is over: said `bye` to, or closed. */
+  get over(): boolean {
+    return this.ended
+  }
   /** Trace lines this socket was too far behind to be sent. */
   dropped = 0
 
-  constructor(ws: WebSocket, backend: LinkBackend, clock: () => number) {
+  /** What the embedding listener's door decided of the request that opened this socket. */
+  private readonly door: unknown
+
+  constructor(ws: WebSocket, backend: LinkBackend, clock: () => number, door?: unknown) {
     this.ws = ws
     this.backend = backend
     this.clock = clock
+    this.door = door
   }
 
   private get asker(): Asker {
     const device = this.device as Device
-    return { user: device.user, device: device.id, kind: device.kind }
+    return {
+      user: device.user,
+      device: device.id,
+      kind: device.kind,
+      ...(this.door === undefined ? {} : { door: this.door }),
+    }
   }
 
   out(frame: ServerFrame): void {
@@ -1219,11 +1565,11 @@ class Peer {
     // A node gone: every question it had not answered fails, and every lane it carried ends.
     for (const one of this.asking.values()) one.reject(new Error('the node’s link dropped'))
     this.asking.clear()
-    for (const done of this.attaching.values()) done('the node’s link dropped')
+    for (const done of this.attaching.values()) done(NODE_DROPPED)
     this.attaching.clear()
     for (const lane of this.nodeLanes.values()) {
       letGo(lane)
-      lane.ended('the node’s link dropped')
+      lane.ended(NODE_DROPPED, 'node_dropped')
     }
     this.nodeLanes.clear()
     // And every tool it had called is given up, as its `uncall` gives one up:
@@ -1263,6 +1609,17 @@ class Peer {
       shares?: boolean
       startSizes?: boolean
       asks?: boolean
+      reasons?: boolean
+      documents?: boolean
+      vitals?: boolean
+      places?: boolean
+      limits?: boolean
+      spend?: boolean
+      machine?: boolean
+      checkRows?: boolean
+      inboxSays?: boolean
+      jobs?: boolean
+      notices?: boolean
     } = {
       place: false,
       tells: false,
@@ -1277,6 +1634,17 @@ class Peer {
     this.offersShares = offers.shares === true
     this.readsStartSizes = offers.startSizes === true
     this.readsAsks = offers.asks === true
+    this.readsDocuments = offers.documents === true
+    this.readsVitals = offers.vitals === true
+    this.readsPlaces = offers.places === true
+    this.readsLimits = offers.limits === true
+    this.readsSpend = offers.spend === true
+    this.readsMachine = offers.machine === true
+    this.readsCheckRows = offers.checkRows === true
+    this.readsInboxSays = offers.inboxSays === true
+    this.readsJobs = offers.jobs === true
+    this.readsReasons = offers.reasons === true
+    this.offersNotices = offers.notices === true
     const caps = this.backend.capabilities
     this.expireAt(until)
     this.out({
@@ -1295,9 +1663,18 @@ class Peer {
         turns: caps.turns === true && this.backend.interrupt !== undefined,
         looks: caps.looks === true && this.backend.look !== undefined,
         glances: caps.glances === true && this.backend.glance !== undefined,
+        places: this.saysOnGlance('places'),
+        limits: this.saysOnGlance('limits'),
+        spend: this.saysOnGlance('spend'),
+        machine: this.saysOnGlance('machine'),
+        checkRows: this.saysOnGlance('checkRows'),
+        inboxSays: this.saysOnGlance('inboxSays'),
+        jobs: this.saysOnGlance('jobs'),
         machines: caps.machines === true && this.backend.machines !== undefined,
         tools: this.lendsTools,
         peeks: caps.peeks === true && this.backend.peek !== undefined,
+        pushes: this.takesPushes,
+        notices: this.postsNotices,
         renew: true,
         background: true,
         turnExternal: true,
@@ -1306,7 +1683,13 @@ class Peer {
         views: this.relaysViews,
         reads: this.relaysReads,
         shares: this.keepsShares,
+        picks: this.takesPicks,
         work: this.readsOwnWork,
+        documents: this.readsOwnDocuments,
+        commits: this.readsOwnCommits,
+        hunks: this.readsOwnHunks,
+        settings: this.readsOwnSettings,
+        always: caps.always === true && caps.acts,
         holds: true,
       },
       why: {
@@ -1330,9 +1713,39 @@ class Peer {
         ...(this.relaysViews ? {} : { views: NO_VIEWS }),
         ...(this.relaysReads ? {} : { reads: NO_READS }),
         ...(this.keepsShares ? {} : { shares: NO_SHARES }),
+        ...(this.takesPicks ? {} : { picks: caps.why.picks ?? NO_PICKS }),
         ...(this.readsOwnWork ? {} : { work: NO_WORK_HERE }),
+        ...(this.readsOwnDocuments ? {} : { documents: caps.why.documents ?? NO_DOCUMENTS_HERE }),
+        ...(this.readsOwnCommits ? {} : { commits: caps.why.commits ?? NO_COMMITS_HERE }),
+        ...(this.readsOwnHunks ? {} : { hunks: caps.why.hunks ?? NO_HUNKS_HERE }),
+        ...(this.readsOwnSettings ? {} : { settings: caps.why.settings ?? NO_SETTINGS_HERE }),
+        ...(caps.always === true && caps.acts ? {} : { always: caps.why.always ?? NO_ALWAYS }),
+        ...(this.saysOnGlance('places') ? {} : { places: caps.why.places ?? NO_PLACES }),
+        ...(this.saysOnGlance('limits') ? {} : { limits: caps.why.limits ?? NO_LIMITS }),
+        ...(this.saysOnGlance('spend') ? {} : { spend: caps.why.spend ?? NO_SPEND }),
+        ...(this.saysOnGlance('machine') ? {} : { machine: caps.why.machine ?? NO_MACHINE }),
+        ...(this.saysOnGlance('checkRows')
+          ? {}
+          : { checkRows: caps.why.checkRows ?? NO_CHECK_ROWS }),
+        ...(this.saysOnGlance('inboxSays')
+          ? {}
+          : { inboxSays: caps.why.inboxSays ?? NO_INBOX_SAYS }),
+        ...(this.saysOnGlance('jobs') ? {} : { jobs: caps.why.jobs ?? NO_JOBS }),
         // A backend that cannot say a project's checkout says so, whatever it wrote (R3).
         ...(caps.peeks === true && this.backend.peek !== undefined ? {} : { peeks: NO_PEEKS }),
+        ...(this.takesPushes
+          ? {}
+          : {
+              pushes: PUSHED_KINDS.has(device.kind) ? (caps.why.pushes ?? NO_PUSHES) : ONLY_PHONES,
+            }),
+        ...(this.postsNotices
+          ? {}
+          : {
+              notices:
+                caps.notices === true
+                  ? 'only a device whose hello says notices is sent one to post'
+                  : (caps.why.notices ?? NO_NOTICES),
+            }),
         ...(caps.machines === true && this.backend.machines !== undefined
           ? {}
           : { machines: NO_MACHINES }),
@@ -1436,6 +1849,19 @@ class Peer {
     )
   }
 
+  /**
+   * Whether this socket's place is answered its server's people and may pick
+   * one for a share of its own (`picks`): a place that keeps its shares here,
+   * at a backend that answers it.
+   */
+  private get takesPicks(): boolean {
+    return (
+      this.keepsShares &&
+      this.backend.capabilities.picks === true &&
+      this.backend.placePicks !== undefined
+    )
+  }
+
   /** A reader's read of a share relayed down this socket, answered by its own id, never waited on past `ms`. */
   private shareDown(ask: ShareAsk, by: string, ms: number): Promise<Readed> {
     return new Promise<Readed>((resolve, reject) => {
@@ -1465,9 +1891,76 @@ class Peer {
    * backend that reads its own agents' work, for any device that is not a
    * node. Nothing is relayed: the server's own Tade answers it.
    */
+  /**
+   * Whether this socket is sent notifications to post itself (`notices.ts`):
+   * its hello said it posts them, at a backend that decides them. Never a
+   * node, which is no person's screen.
+   */
+  get postsNotices(): boolean {
+    return (
+      this.offersNotices &&
+      this.device !== null &&
+      this.device.kind !== 'node' &&
+      this.backend.capabilities.notices === true
+    )
+  }
+
+  /**
+   * Whether this socket's device may say where its app is pushed: a phone, or
+   * a desktop app linked from away (THREADS.md §7.10), to a backend that keeps
+   * tokens. Never a `local` one, which is a Tade on a Server or the Mac app at
+   * its own loopback, told down its open socket instead (`notices`).
+   */
+  private get takesPushes(): boolean {
+    return (
+      this.device !== null &&
+      PUSHED_KINDS.has(this.device.kind) &&
+      this.backend.capabilities.pushes === true &&
+      this.backend.push !== undefined
+    )
+  }
+
   private get readsOwnWork(): boolean {
     return (
       this.backend.capabilities.work === true && this.backend.read !== undefined && !this.isNode
+    )
+  }
+
+  /** Whether its glance carries `what`: only where it glances at all. */
+  private saysOnGlance(
+    what: 'places' | 'limits' | 'spend' | 'machine' | 'checkRows' | 'inboxSays' | 'jobs',
+  ): boolean {
+    const caps = this.backend.capabilities
+    return caps.glances === true && this.backend.glance !== undefined && caps[what] === true
+  }
+
+  /** Whether it answers a read of its own documents, and says them on a glance (`documents`). */
+  private get readsOwnDocuments(): boolean {
+    return (
+      this.backend.capabilities.documents === true &&
+      this.backend.read !== undefined &&
+      !this.isNode
+    )
+  }
+
+  /** Whether it answers a read of its own task's newest commits (`commits`). */
+  private get readsOwnCommits(): boolean {
+    return (
+      this.backend.capabilities.commits === true && this.backend.read !== undefined && !this.isNode
+    )
+  }
+
+  /** Whether it answers a read of one file's diff in its own task's work as hunks (`hunks`). */
+  private get readsOwnHunks(): boolean {
+    return (
+      this.backend.capabilities.hunks === true && this.backend.read !== undefined && !this.isNode
+    )
+  }
+
+  /** Whether it answers a read of the few settings a device draws (`settings`). */
+  private get readsOwnSettings(): boolean {
+    return (
+      this.backend.capabilities.settings === true && this.backend.read !== undefined && !this.isNode
     )
   }
 
@@ -1637,7 +2130,7 @@ class Peer {
     opening: (channel: number) => Extract<ServerFrame, { t: 'attach' | 'reach' }>,
     what: string,
     bytes: (data: Uint8Array) => void,
-    ended: (why: string) => void,
+    ended: Ended,
     ms: number,
   ): Promise<TerminalSide | string> {
     if (this.ended) return 'the node’s link dropped'
@@ -1778,8 +2271,20 @@ class Peer {
         const glanced = await this.backend.glance(this.asker)
         if (typeof glanced === 'string')
           return this.out({ t: 'refused', id: frame.id, why: glanced.slice(0, 300) || 'not said' })
-        const { asked: _asked, askedMore: _more, ...older } = glanced
-        return this.out({ t: 'glanced', id: frame.id, glance: this.readsAsks ? glanced : older })
+        // Each field an older device would read as malformed goes only to one whose hello reads it.
+        const glance = glanceFor(glanced, {
+          asks: this.readsAsks,
+          documents: this.readsDocuments && this.readsOwnDocuments,
+          vitals: this.readsVitals,
+          places: this.readsPlaces && this.saysOnGlance('places'),
+          limits: this.readsLimits && this.saysOnGlance('limits'),
+          spend: this.readsSpend && this.saysOnGlance('spend'),
+          machine: this.readsMachine && this.saysOnGlance('machine'),
+          checkRows: this.readsCheckRows && this.saysOnGlance('checkRows'),
+          inboxSays: this.readsInboxSays && this.saysOnGlance('inboxSays'),
+          jobs: this.readsJobs && this.saysOnGlance('jobs'),
+        })
+        return this.out({ t: 'glanced', id: frame.id, glance })
       }
       case 'machines': {
         if (!this.backend.capabilities.machines || !this.backend.machines)
@@ -1817,6 +2322,21 @@ class Peer {
         if (typeof peeked === 'string')
           return this.out({ t: 'refused', id: frame.id, why: peeked.slice(0, 300) || 'not said' })
         return this.out({ t: 'peeked', id: frame.id, peek: peeked })
+      }
+      case 'push': {
+        if (!this.takesPushes || !this.backend.push)
+          return this.out({
+            t: 'refused',
+            id: frame.id,
+            why:
+              this.device !== null && PUSHED_KINDS.has(this.device.kind)
+                ? (caps(this.backend).pushes ?? NO_PUSHES)
+                : ONLY_PHONES,
+          })
+        const pushed = await this.backend.push(this.asker, frame.ask)
+        if (typeof pushed === 'string')
+          return this.out({ t: 'refused', id: frame.id, why: pushed.slice(0, 300) || 'not said' })
+        return this.out({ t: 'pushed', id: frame.id, outcome: pushed })
       }
       case 'act': {
         if (!this.backend.capabilities.acts)
@@ -1912,6 +2432,74 @@ class Peer {
         })
       }
       case 'read': {
+        // The server's own documents, which its own Tade answers: from any device but a node.
+        if (frame.place === HERE_PLACE && DOCUMENT_READS.includes(frame.ask.name)) {
+          if (!this.readsOwnDocuments || !this.backend.read)
+            return this.out({
+              t: 'readed',
+              id: frame.id,
+              body: null,
+              refused: caps(this.backend).documents ?? NO_DOCUMENTS_HERE,
+            })
+          const readed = await this.backend.read(this.asker, frame.place, frame.ask)
+          return this.out({
+            t: 'readed',
+            id: frame.id,
+            body: readed.body,
+            refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
+          })
+        }
+        // A task's newest commits, which its own Tade answers: from any device but a node.
+        if (frame.place === HERE_PLACE && COMMIT_READS.includes(frame.ask.name)) {
+          if (!this.readsOwnCommits || !this.backend.read)
+            return this.out({
+              t: 'readed',
+              id: frame.id,
+              body: null,
+              refused: caps(this.backend).commits ?? NO_COMMITS_HERE,
+            })
+          const readed = await this.backend.read(this.asker, frame.place, frame.ask)
+          return this.out({
+            t: 'readed',
+            id: frame.id,
+            body: readed.body,
+            refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
+          })
+        }
+        // One file's diff in a task's work as hunks, which its own Tade answers: from any device but a node.
+        if (frame.place === HERE_PLACE && HUNK_READS.includes(frame.ask.name)) {
+          if (!this.readsOwnHunks || !this.backend.read)
+            return this.out({
+              t: 'readed',
+              id: frame.id,
+              body: null,
+              refused: caps(this.backend).hunks ?? NO_HUNKS_HERE,
+            })
+          const readed = await this.backend.read(this.asker, frame.place, frame.ask)
+          return this.out({
+            t: 'readed',
+            id: frame.id,
+            body: readed.body,
+            refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
+          })
+        }
+        // The few settings a device draws, which its own Tade answers: from any device but a node.
+        if (frame.place === HERE_PLACE && SETTINGS_READS.includes(frame.ask.name)) {
+          if (!this.readsOwnSettings || !this.backend.read)
+            return this.out({
+              t: 'readed',
+              id: frame.id,
+              body: null,
+              refused: caps(this.backend).settings ?? NO_SETTINGS_HERE,
+            })
+          const readed = await this.backend.read(this.asker, frame.place, frame.ask)
+          return this.out({
+            t: 'readed',
+            id: frame.id,
+            body: readed.body,
+            refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
+          })
+        }
         // The server's own agents' work, which its own Tade answers: from any device but a node.
         if (frame.place === HERE_PLACE && this.readsOwnWork && this.backend.read) {
           const readed = await this.backend.read(this.asker, frame.place, frame.ask)
@@ -1952,6 +2540,37 @@ class Peer {
           whole,
         )
         return
+      }
+      case 'pick': {
+        // Only a place that keeps its shares here, and only ever as its own person.
+        if (!this.takesPicks || !this.backend.placePicks)
+          return this.out({
+            t: 'refused',
+            id: frame.id,
+            why: this.isPlace ? (caps(this.backend).picks ?? NO_PICKS) : 'only a linked Tade picks',
+          })
+        const device = this.device as Device
+        let people: PlacePeople
+        try {
+          people = await this.backend.placePicks(
+            { device: device.id, name: device.label, user: device.user },
+            frame.ask,
+          )
+        } catch (cause) {
+          const why = cause instanceof Error ? cause.message : String(cause)
+          return this.out({ t: 'refused', id: frame.id, why: why.slice(0, 300) || 'not said' })
+        }
+        // Never past what a frame may carry: the rest of the people counted, not dropped.
+        return this.out({
+          t: 'people',
+          id: frame.id,
+          people: {
+            ...people,
+            people: people.people.slice(0, PLACE_PEOPLE_MOST),
+            more: people.more + Math.max(0, people.people.length - PLACE_PEOPLE_MOST),
+            given: people.given.slice(0, PLACE_PEOPLE_MOST),
+          },
+        })
       }
       case 'shared': {
         // Only an answer to a reader's read relayed down this very socket: another id is nothing here.
@@ -2130,7 +2749,8 @@ class Peer {
       after,
       (item) => {
         // Behind: trace goes first; far behind, the socket closes and its client resumes by cursor.
-        if (this.ws.bufferedAmount > FAR_BEHIND) return this.bye('closing')
+        // Said as `behind`, so a client tells a slow reader from a server stopping (`BYES`).
+        if (this.ws.bufferedAmount > FAR_BEHIND) return this.bye('behind')
         if (this.ws.bufferedAmount > BEHIND && item.urgency === 'trace') {
           this.dropped++
           return
@@ -2138,27 +2758,48 @@ class Peer {
         this.out({ t: 'ev', sub: id, at: { epoch, seq: item.seq }, item })
       },
       (seq) => this.out({ t: 'caught', sub: id, at: { epoch, seq } }),
+      // Its cursor was further back than the backlog a stream hands over: what
+      // the device holds has a hole, so it is told to forget it, as for an epoch.
+      () => this.out({ t: 'resync', sub: id, epoch }),
+      (why) => {
+        // Only while this is still the sub of that id: one closed or replaced since is not told.
+        if (this.following.get(id) !== followed) return
+        this.following.delete(id)
+        this.out({ t: 'refused', id, why: why.slice(0, 300) || 'not followed' })
+      },
     )
     if (typeof followed === 'string') {
       this.out({ t: 'refused', id, why: followed })
       return
     }
+    // Ended while it was handing the backlog over — too far behind, say — so nothing will close it later.
+    if (this.ended) {
+      followed.close()
+      return
+    }
     this.following.set(id, followed)
   }
 
+  /** A code, for a device whose hello said it reads one (`reasons`); nothing for any other. */
+  private coded(code: Reason | undefined): { code?: Reason } {
+    return code !== undefined && this.readsReasons ? { code } : {}
+  }
+
   private async open(id: string, lane: string, mode: 'watch' | 'take'): Promise<void> {
-    if (!this.backend.capabilities.terminal)
+    const caps = this.backend.capabilities
+    if (!caps.terminal)
       return this.out({
         t: 'refused',
         id,
-        why: this.backend.capabilities.why.terminal ?? 'no terminals here',
+        why: caps.why.terminal ?? 'no terminals here',
+        ...this.coded(caps.codes?.terminal),
       })
     const channel = this.freeChannel()
     if (channel === null) return this.out({ t: 'refused', id, why: 'too many terminals open' })
     // What the lane shows before it is handed over — its screen so far — is
     // held until the device has been told the channel, then sent in order.
     let early: Uint8Array[] | null = []
-    let endedEarly: string | null = null
+    let endedEarly: { why: string; code?: Reason } | null = null
     const send = (data: Uint8Array) => {
       if (this.ws.readyState === this.ws.OPEN) this.ws.send(withChannel(channel, data))
     }
@@ -2172,28 +2813,32 @@ class Peer {
           if (early) return void early.push(Uint8Array.from(data))
           if (this.lanes.has(channel)) send(data)
         },
-        (why) => {
+        (why, code) => {
           if (early) {
-            endedEarly ??= why
+            endedEarly ??= { why, ...(code !== undefined ? { code } : {}) }
             return
           }
           if (!this.lanes.delete(channel)) return
-          this.out({ t: 'closed', channel, why })
+          this.out({ t: 'closed', channel, why, ...this.coded(code) })
         },
       )
       .finally(() => this.reserved.delete(channel))
     if (this.ended) {
-      if (typeof side !== 'string') side.close()
+      if (typeof side !== 'string' && !('code' in side)) side.close()
       return
     }
     if (typeof side === 'string') return this.out({ t: 'refused', id, why: side })
+    if ('code' in side)
+      return this.out({ t: 'refused', id, why: side.why, ...this.coded(side.code) })
     this.lanes.set(channel, { side, mode })
     this.out({ t: 'opened', id, channel, lane, mode })
     const held = early
     early = null
     for (const data of held) send(data)
-    if (endedEarly !== null && this.lanes.delete(channel))
-      this.out({ t: 'closed', channel, why: endedEarly })
+    if (endedEarly !== null && this.lanes.delete(channel)) {
+      const { why, code } = endedEarly
+      this.out({ t: 'closed', channel, why, ...this.coded(code) })
+    }
   }
 
   /** Bytes typed into a lane — only one this socket took — or a lane a node carries, showing. */
@@ -2216,7 +2861,7 @@ class Peer {
  */
 interface NodeLane {
   bytes: (data: Uint8Array) => void
-  ended: (why: string) => void
+  ended: Ended
   held: boolean
   /** Pieces handed to the socket that it has not yet written. */
   unsent: number

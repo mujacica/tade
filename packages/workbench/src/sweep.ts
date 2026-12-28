@@ -93,7 +93,7 @@ const MOST_NAMED = 40
 const MOST_TROUBLE = 20
 /** A text file read for the picture it names, at most. */
 const MOST_READ = 1024 * 1024
-/** How long a git step of removing a worktree may take. */
+/** How long a git step of looking at or removing a worktree may take. */
 const GIT_MS = 60_000
 
 const DAY = 86_400_000
@@ -574,7 +574,10 @@ class Pass {
     // Quiet for the keep first: one finished a minute ago may well be opened again.
     const touched = await newestOf([path, join(path, '.git'), await gitIndexOf(path)])
     if (touched === null || this.now - touched < at.keep) return
-    const base = await resolveBase(checkout)
+    // Its own git budget, not a poll's: what this look says decides whether a
+    // worktree is removed, so a loaded machine must make it slower and never
+    // turn it into "git could not look", which keeps the worktree.
+    const base = await resolveBase(checkout, GIT_MS)
     if (base === null) {
       this.kept.push({ task, because: `${project} has no base branch to compare it with` })
       return
@@ -584,6 +587,7 @@ class Pass {
       taskBase: file.base,
       task,
       pr: false,
+      gitMs: GIT_MS,
     })
     const snapshot = looked.snapshot
     const because = doneWorktreeKept(

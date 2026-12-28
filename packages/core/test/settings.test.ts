@@ -17,6 +17,7 @@ import {
   wantedInstead,
 } from '../src/settings.ts'
 import { DEVICE_MAY } from '../src/settings-away.ts'
+import { openedGroup } from '../src/settings-opened.ts'
 import { SHARE_DAYS, SHARE_DAYS_MOST } from '../src/shares.ts'
 
 // The settings worth putting in front of somebody, and what writing one back
@@ -31,6 +32,22 @@ const find = (path: string, over: Record<string, unknown> = {}) => {
   if (!found) throw new Error(`no setting called ${path}`)
   return found
 }
+
+describe('a brokered server in the opened settings', () => {
+  it('offers its server switch, never a second extension switch', () => {
+    const group = openedGroup(
+      config({
+        mcp: { servers: { unsampled: { enabled: false } } },
+        extensions: { 'mcp-unsampled': { enabled: false }, weather: { enabled: true } },
+      }),
+      ['mcp-unsampled', 'weather'],
+    )
+    const paths = group.settings.map((setting) => setting.path)
+    expect(paths).toContain('mcp.servers.unsampled.enabled')
+    expect(paths).not.toContain('extensions.mcp-unsampled.enabled')
+    expect(paths).toContain('extensions.weather.enabled')
+  })
+})
 
 describe('what there is to change', () => {
   it('says what each one is now', () => {
@@ -187,6 +204,24 @@ describe('what there is to change', () => {
     expect(config(file).boxes.allow).toEqual([])
     // The schema still refuses what the proxy could not match exactly.
     expect(() => config({ boxes: { allow: ['https://github.com'] } })).toThrow()
+  })
+
+  it('sets the CPU and memory each new agent box gets, with gVisor swap still off', () => {
+    const cpus = find('boxes.limits.cpus')
+    const memory = find('boxes.limits.memory')
+    expect(cpus.value).toBe('2')
+    expect(cpus.fallback).toBe('2')
+    expect(memory.value).toBe('6')
+    expect(memory.fallback).toBe('6')
+    expect(memory.means).toContain('gVisor swap stays off')
+    const file: Record<string, unknown> = {}
+    applySetting(file, cpus.path, parseSetting(cpus, '4'))
+    applySetting(file, memory.path, parseSetting(memory, '8'))
+    expect(config(file).boxes.limits).toEqual({ cpus: 4, memory: 8 })
+    expect(find('boxes.limits.cpus', file).value).toBe('4')
+    expect(find('boxes.limits.memory', file).value).toBe('8')
+    expect(parseSetting(cpus, '0')).toBeUndefined()
+    expect(parseSetting(memory, '0')).toBeUndefined()
   })
 
   it('lets a person allow a server’s boxes to burst, and say what it may cost a month', () => {
@@ -942,7 +977,7 @@ describe('the Away page', () => {
   it('names each row in a few words, so nothing on the page is cut', () => {
     // The page cuts a name past half its width with an ellipsis, and eight
     // rows that each began *Let a paired device* were cut on every terminal.
-    expect(rows.length).toBe(14)
+    expect(rows.length).toBe(19)
     for (const one of rows) {
       expect(one.title.length, one.path).toBeLessThanOrEqual(24)
       expect(one.title, one.path).not.toMatch(/^Let a/)

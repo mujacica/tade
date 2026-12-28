@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { ConfigSchema } from '@tade/core'
 import type { Workbench } from '@tade/workbench'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
@@ -26,7 +27,11 @@ describe('updating and reloading, from the tool to the window', () => {
 
   async function listening(updates?: UpdateHost): Promise<string> {
     const path = join(tmp('tade-tools-'), 'tools.sock')
-    host = await ToolHost.listen({ tade: {} as Workbench, path, ...(updates ? { updates } : {}) })
+    host = await ToolHost.listen({
+      tade: { config: ConfigSchema.parse({}) } as Workbench,
+      path,
+      ...(updates ? { updates } : {}),
+    })
     return path
   }
 

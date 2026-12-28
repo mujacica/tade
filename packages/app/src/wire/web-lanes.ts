@@ -347,6 +347,7 @@ export function knownKeys(
     for (const variable of one.variables) add(env[variable])
   }
   add(findSecret({ settings: web, key: 'push_key', env, variables: ['TADE_PUSH_KEY'] })?.value)
+  add(findSecret({ settings: web, key: 'apns_key', env, variables: ['TADE_APNS_KEY'] })?.value)
   for (const [name, value] of Object.entries(env)) {
     if (NAMED_LIKE_A_KEY.test(name)) add(value)
   }

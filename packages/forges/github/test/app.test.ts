@@ -87,6 +87,18 @@ describe('making a GitHub App', () => {
     expect(form.asks.map((one) => one.what)).toContain('Issues: read')
   })
 
+  it('takes people back to the server after signing in with it, where a server asks, and asks no sign-in on install', () => {
+    const { forge } = make()
+    const plain = JSON.parse(forge.appForm(want).fields.manifest ?? '{}') as Record<string, unknown>
+    expect(plain.callback_urls).toBeUndefined()
+    const signedIn = 'https://tade.example.com/link/github/back'
+    const manifest = JSON.parse(
+      forge.appForm({ ...want, signedIn }).fields.manifest ?? '{}',
+    ) as Record<string, unknown>
+    expect(manifest.callback_urls).toEqual([signedIn])
+    expect(manifest.request_oauth_on_install).toBe(false)
+  })
+
   it('makes an app with no webhook where nothing could reach this machine', () => {
     const { forge } = make()
     const form = forge.appForm({ ...want, hook: null })
@@ -115,7 +127,7 @@ describe('making a GitHub App', () => {
           pem: pair.privateKey,
           webhook_secret: 'whsec',
           client_id: 'Iv1.x',
-          client_secret: 'never kept',
+          client_secret: 'gh-client-secret',
         },
       },
     })
@@ -128,6 +140,9 @@ describe('making a GitHub App', () => {
       url: 'https://github.com/apps/tade-vps',
       key: pair.privateKey,
       hookSecret: 'whsec',
+      // Its OAuth client, kept so a person can sign in with it to link their GitHub account.
+      clientId: 'Iv1.x',
+      clientSecret: 'gh-client-secret',
     })
     expect(whoAsked(replay, '/conversions')).toEqual(['nobody'])
     await expect(forge.appMade('code-1')).rejects.toMatchObject({ trouble: 'missing' })

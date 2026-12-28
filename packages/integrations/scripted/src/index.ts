@@ -8,6 +8,7 @@ import {
   type IntegrationCapabilities,
   IntegrationRefused,
   type Mark,
+  type Page,
   type PlanStep,
   type Progress,
   type Question,
@@ -50,6 +51,8 @@ const CAPABILITIES: IntegrationCapabilities = {
   commands: true,
   reread: true,
   tell: true,
+  privately: true,
+  pages: true,
   lookup: true,
   marks: true,
   presses: 'with-messages',
@@ -182,7 +185,13 @@ export class ScriptedIntegration implements Integration {
   /** The person presses a button by its value. */
   press(on: Receipt, value: string, author = 'P1'): void {
     const message = this.kept.get(this.ref(on.at))?.find((one) => one.external === on.external)
-    const button = message?.buttons.find((one) => one.value === value)
+    // Or one shown to this person alone in that conversation (`Said.only`), which keeps no message.
+    const button =
+      message?.buttons.find((one) => one.value === value) ??
+      this.privately
+        .filter((one) => one.to === author && sameConversation(one.at, on.at))
+        .flatMap((one) => one.said.buttons ?? [])
+        .find((one) => one.value === value)
     if (!button) throw new Error(`there is no button ${value} on ${on.external}`)
     this.deliver({
       kind: 'press',
@@ -228,6 +237,32 @@ export class ScriptedIntegration implements Integration {
         .filter((button) => button.url === undefined)
         .map((button) => button.value),
     }))
+  }
+
+  /**
+   * What was shown to one person alone (`Said.only`), oldest first: where, to whom, and what,
+   * buttons and all. Nobody else in the conversation sees these (`shown` leaves them out).
+   */
+  readonly privately: { at: ConversationRef; to: string; key: string; said: Said }[] = []
+
+  /** Each person's page of the app's own, as Tade last drew it (`page`). */
+  readonly pages = new Map<string, Page>()
+
+  /** Somebody opens the app's own page: a `home` envelope. */
+  openHome(person = 'P1'): void {
+    this.deliver({
+      kind: 'home',
+      id: `home-${this.next()}`,
+      at: { integration: this.name, place: `D-${person}`, thread: '' },
+      author: { id: person },
+    })
+  }
+
+  /** What one person alone was shown in a conversation (`Said.only`), oldest first. */
+  shownTo(at: ConversationRef, person: string): Said[] {
+    return this.privately
+      .filter((one) => one.to === person && sameConversation(one.at, at))
+      .map((one) => one.said)
   }
 
   /** Tade's messages in a conversation, as they are kept, buttons and all. */
@@ -282,6 +317,15 @@ export class ScriptedIntegration implements Integration {
   async say(at: ConversationRef, said: Said, key: string): Promise<Receipt> {
     const before = this.keys.get(key)
     if (before) return before
+    if (said.only !== undefined) {
+      this.calls.push('privately')
+      this.refused('privately')
+      // Shown to them alone, and not kept as the conversation's: there is nothing to edit.
+      const receipt = { at, external: this.next(), key }
+      this.privately.push({ at, to: said.only, key, said })
+      this.keys.set(key, receipt)
+      return receipt
+    }
     this.calls.push(said.replaces ? 'edit' : 'say')
     this.refused(said.replaces ? 'edit' : 'say')
     const list = this.kept.get(this.ref(at)) ?? []
@@ -331,6 +375,12 @@ export class ScriptedIntegration implements Integration {
     )
     this.told.push(receipt)
     return receipt
+  }
+
+  async page(person: string, page: Page): Promise<void> {
+    this.calls.push('page')
+    this.refused('page')
+    this.pages.set(person, page)
   }
 
   async answer(command: Extract<Envelope, { kind: 'command' }>, said: Said): Promise<void> {
@@ -444,6 +494,20 @@ export function scriptedFarEnd(): FarEnd {
     again: async () => integration.again(),
     shown: async (at) => integration.shown(at),
     progress: async (at) => integration.progress(at),
+    shownTo: async (at, person) => integration.shownTo(at, person).map((one) => one.text),
+    openHome: async () => integration.openHome('P1'),
+    page: async (person) => {
+      const page = integration.pages.get(person)
+      return page
+        ? {
+            title: page.title,
+            rows: page.rows.map((row) => ({
+              text: row.text,
+              buttons: (row.buttons ?? []).map((one) => one.label),
+            })),
+          }
+        : null
+    },
     refuseNext: (word) => integration.refuseNext(word),
     close: async () => {},
   }

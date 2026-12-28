@@ -455,6 +455,7 @@ async function looked(
           JSON.stringify(measured),
         )
       }
+      if (look.name === 'agent') await laned(page, where)
       if (look.name === 'agent-asks') {
         const whole = Number(await page.evaluate(WHOLE))
         note('answers', where, whole >= 2, `${whole} answers whole`)
@@ -480,6 +481,202 @@ async function looked(
     noise.slice(0, 3).join('; ') || 'nothing thrown or logged',
   )
   await context.close()
+}
+
+/**
+ * The sizes an agent's head was drawn a letter a line at (26 Dec, a landscape
+ * tablet with the agents beside it): with the list open, the pane is as narrow
+ * as a phone's, and the head is one line or the line over the work.
+ */
+const HEADS = [
+  { name: 'tablet-side', width: 1000, height: 703, touch: true, insets: [0, 0, 0, 0] },
+  { name: 'tablet-side-low', width: 1000, height: 667, touch: true, insets: [0, 0, 0, 0] },
+  { name: 'ipad-side', width: 1180, height: 820, touch: true, insets: [0, 0, 0, 0] },
+  { name: 'ipad', width: 820, height: 1180, touch: true, insets: [0, 0, 0, 0] },
+  { name: 'ipad-mini', width: 768, height: 1024, touch: true, insets: [0, 0, 0, 0] },
+  { name: 'ipad-pro', width: 834, height: 1194, touch: true, insets: [0, 0, 0, 0] },
+  { name: 'phone-max-side', width: 932, height: 430, touch: true, insets: [0, 59, 21, 59] },
+  ...SIZES,
+] as const
+
+/** The title's lines, the head's height, and whether Stop and the work are where they should be. */
+const HEAD = `(() => {
+  const pane = document.querySelector('.pane');
+  const title = [...pane.querySelectorAll('h2')].find((one) => one.checkVisibility());
+  const line = parseFloat(getComputedStyle(title).lineHeight);
+  const t = title.getBoundingClientRect();
+  const top = pane.querySelector('.wtop');
+  const head = top.classList.contains('is-line') ? top : pane.querySelector('.mh');
+  const stop = [...pane.querySelectorAll('.head-primary, .acts .btn')].find((one) => one.checkVisibility());
+  const s = stop?.getBoundingClientRect();
+  const p = pane.getBoundingClientRect();
+  const over = s !== undefined && s.left < t.right && t.left < s.right && s.top < t.bottom && t.top < s.bottom;
+  return {
+    lines: Math.round(t.height / line),
+    wide: Math.round(t.width),
+    head: Math.round(head.getBoundingClientRect().height),
+    work: Math.round(pane.querySelector('.work').getBoundingClientRect().height),
+    stop: s === undefined ? 'none' : over ? 'over the title' : s.right > p.right + 1 ? 'outside the pane' : 'clear',
+  };
+})()`
+
+/** One line of title, a head of at most three rows, Stop clear of it, and the work under it. */
+async function headed(made: Engine, origin: string, state: object): Promise<void> {
+  for (const size of HEADS) {
+    world()
+    const where = `head @ ${size.name}`
+    const context = await contextOf(made, size as Size, true, state)
+    try {
+      const page = await context.newPage()
+      // The agents beside it, as they are wherever there is room for them.
+      await page.goto(`${origin}/?v=agents&t=${WORKING}`)
+      await page.waitForSelector('.pane .mh:not([hidden])', { timeout: 8_000 })
+      await page.waitForTimeout(500)
+      const m = (await page.evaluate(HEAD)) as {
+        lines: number
+        wide: number
+        head: number
+        work: number
+        stop: string
+      }
+      const ok =
+        m.lines === 1 && m.wide >= 48 && m.head <= 160 && m.work >= 120 && m.stop === 'clear'
+      note('head', where, ok, JSON.stringify(m))
+      if (shots !== null) {
+        await mkdir(shots, { recursive: true })
+        await page.screenshot({ path: join(shots, `head-${size.name}.png`) })
+      }
+    } catch (problem) {
+      note('head', where, false, said(problem))
+    }
+    await context.close()
+  }
+}
+
+/**
+ * Its work as its lane draws it (`draw.ts`): a white `●` before each thing it
+ * said, its steps' grey line indented to the words under it, and what it does
+ * now the last row of its work, just over the box, as `⋮ Thinking · 1m 10s` in
+ * amber, its `⋮` three dots — never the head's pill, which says only its state's word.
+ */
+const LANED = `(() => {
+  const pane = document.querySelector('.pane');
+  const said = [...pane.querySelectorAll('.ti-reply .say-it > .said')].filter((one) => one.checkVisibility());
+  const dot = (one) => getComputedStyle(one, '::before');
+  // On its first line, whatever comes after it: a list under the words once drew it beside the list.
+  const first = (one) => Math.abs(one.getBoundingClientRect().top - (one.firstElementChild ?? one).getBoundingClientRect().top) < 2;
+  const range = document.createRange();
+  const onTop = (one) => { range.selectNodeContents(one); const box = range.getClientRects()[0]; return box !== undefined && first(one) };
+  const dots = said.filter((one) => dot(one).content === '"●"' && dot(one).color === getComputedStyle(one).color && dot(one).float === 'left' && onTop(one)).length;
+  const words = said[0]?.getBoundingClientRect().left ?? 0;
+  const fold = [...pane.querySelectorAll('.ti-calls .steps.fold > summary')].find((one) => one.checkVisibility());
+  const indent = fold === undefined ? null : Math.round(fold.getBoundingClientRect().left - words);
+  const grey = fold === undefined ? null : getComputedStyle(fold).color !== getComputedStyle(said[0]).color;
+  const items = [...pane.querySelectorAll('.work .tlist > .ti')].filter((one) => one.checkVisibility());
+  const doing = pane.querySelector('.ti-doing');
+  const last = items.at(-1) === doing;
+  const mark = doing?.querySelector('.doing-mark').textContent ?? null;
+  const scroll = pane.querySelector('.work-scroll').getBoundingClientRect();
+  const box = pane.querySelector('.dock .composer').getBoundingClientRect();
+  const d = doing?.getBoundingClientRect();
+  const over = d !== undefined && d.bottom <= scroll.bottom + 1 && d.bottom <= box.top;
+  const pill = pane.querySelector('.head-state')?.textContent ?? '';
+  const mono = getComputedStyle(pane.querySelector('.work-scroll')).fontFamily.startsWith('Plex');
+  const prompt = getComputedStyle(pane.querySelector('.dock .composer'), '::before').content;
+  return { said: said.length, dots, indent, grey, last, mark, over, pill, mono, prompt };
+})()`
+
+async function laned(page: Page, where: string): Promise<void> {
+  const m = (await page.evaluate(LANED)) as {
+    said: number
+    dots: number
+    indent: number | null
+    grey: boolean | null
+    last: boolean
+    mark: string | null
+    over: boolean
+    pill: string
+    mono: boolean
+    prompt: string
+  }
+  const ok =
+    m.said > 0 &&
+    m.dots === m.said &&
+    m.indent === 0 &&
+    m.grey === true &&
+    m.last &&
+    m.mark === '' &&
+    m.over &&
+    !/ · \d/.test(m.pill) &&
+    m.mono &&
+    m.prompt === '"❯"'
+  note('as its lane', where, ok, JSON.stringify(m))
+  await marked(page, where)
+}
+
+/**
+ * The live line's `⋮` reads as plainly as the words beside it: three dots as
+ * tall together as the label's capitals, each as thick as its strokes, in the
+ * label's own colour and at least 3:1 on the ground, as a mark must be, standing
+ * on the label's line. The face once drew it a hairline, and a phone in the
+ * light could not see it.
+ */
+const MARKED = `(() => {
+  const doing = document.querySelector('.pane .ti-doing .doing');
+  const label = doing.querySelector('.doing-what');
+  const mark = doing.querySelector('.doing-mark');
+  const drawn = getComputedStyle(mark);
+  // Three dots of its own colour, a 0.29em tile down a box 0.78em high.
+  const three = drawn.backgroundImage.startsWith('radial-gradient') && Math.round(parseFloat(drawn.height) / parseFloat(drawn.backgroundSize.split(' ')[1])) === 3;
+  const box = mark.getBoundingClientRect();
+  const style = getComputedStyle(label);
+  const pen = document.createElement('canvas').getContext('2d');
+  pen.font = style.fontWeight + ' ' + style.fontSize + ' ' + style.fontFamily;
+  const cap = pen.measureText('T').actualBoundingBoxAscent;
+  const bar = pen.measureText('|');
+  const stroke = bar.actualBoundingBoxRight + bar.actualBoundingBoxLeft;
+  const tall = box.height;
+  // Where the label's first line is: the foot of an empty inline box at its start.
+  const probe = document.createElement('span');
+  probe.style.cssText = 'display:inline-block;width:0;height:0';
+  label.prepend(probe);
+  const line = probe.getBoundingClientRect().bottom;
+  probe.remove();
+  const sits = +(box.bottom - line).toFixed(1);
+  // Each dot is solid to 90% of the box's width.
+  const thick = box.width * 0.9;
+  const rgb = (c) => c.match(/[\\d.]+/g).slice(0, 4).map(Number);
+  let ground = doing;
+  while (ground && (rgb(getComputedStyle(ground).backgroundColor)[3] ?? 1) === 0) ground = ground.parentElement;
+  const lum = (c) => { const [r, g, b] = rgb(c).slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }); return 0.2126 * r + 0.7152 * g + 0.0722 * b };
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05) };
+  const fill = drawn.color;
+  const back = getComputedStyle(ground ?? document.body).backgroundColor;
+  return { cap: +cap.toFixed(1), tall: +tall.toFixed(1), stroke: +stroke.toFixed(1), thick: +thick.toFixed(1), fill, color: style.color, contrast: +ratio(fill, back).toFixed(2), label: +ratio(style.color, back).toFixed(2), sits, three };
+})()`
+
+async function marked(page: Page, where: string): Promise<void> {
+  const m = (await page.evaluate(MARKED)) as {
+    cap: number
+    tall: number
+    stroke: number
+    thick: number
+    fill: string
+    color: string
+    contrast: number
+    label: number
+    sits: number
+    three: boolean
+  }
+  const ok =
+    m.tall >= m.cap &&
+    m.thick >= m.stroke &&
+    m.fill === m.color &&
+    m.contrast >= m.label &&
+    m.contrast >= 3 &&
+    Math.abs(m.sits) <= 2 &&
+    m.three
+  note('its mark', where, ok, JSON.stringify(m))
 }
 
 /** Every press has a name, and every id is one thing's. */
@@ -814,7 +1011,7 @@ async function sent(made: Engine, origin: string, state: object): Promise<void> 
   const pick = (words: string) => {
     const label = JSON.stringify(words)
     return page.click(
-      `.agent-actions .action-label:text-is(${label}), .wmenu[open] .btn:text-is(${label})`,
+      `.agent-actions .action-label:text-is(${label}), .wmenu[open] .btn .btn-words:text-is(${label})`,
     )
   }
   await pick('Thinking')
@@ -1045,6 +1242,8 @@ async function run(): Promise<void> {
   const { server, origin, tickets } = await serve(home)
   try {
     const state = await paired(made, origin, tickets)
+    await headed(made, origin, state)
+    if (process.argv.includes('--head-only')) return
     const only = process.argv.includes('--quick') ? [SIZES[0], SIZES[6]] : SIZES
     for (const size of only)
       for (const dark of [true, false]) await looked(made, origin, state, size, dark)

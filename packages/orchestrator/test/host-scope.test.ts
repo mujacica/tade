@@ -1,0 +1,359 @@
+import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { type Config, ConfigSchema, documentsDir, TADE, type TadeEvent } from '@tade/core'
+import type { SaidAsk, Workbench } from '@tade/workbench'
+import { describe, expect, it } from 'vitest'
+import { tmp } from '../../../test/fixtures/mkrepo.ts'
+import {
+  answered,
+  callAllowed,
+  failed,
+  NOT_HEARD,
+  readForIt,
+  scopedTade,
+  statusFor,
+} from '../src/host-scope.ts'
+
+// What keeps one company's orchestrator from another's work (`host-scope.ts`), a barrier at a
+// time: which calls it may make, what an answer may have in it, what it reads, and which files.
+// Northwind has `ledger`, Bluefin has `tides`, `notebook` is nobody's. Every name is made up.
+
+function config(roots: Partial<Record<string, string>> = {}, per_company = true): Config {
+  return ConfigSchema.parse({
+    orchestrator: { per_company },
+    groups: {
+      northwind: { title: 'Northwind', company: true, orchestrator: { account: 'nw-thinks' } },
+      bluefin: { title: 'Bluefin', company: true },
+    },
+    accounts: {
+      'nw-thinks': { harness: 'durable', company: 'northwind' },
+      'bf-team': { harness: 'durable', company: 'bluefin' },
+      loose: { harness: 'durable' },
+    },
+    projects: {
+      ledger: { root: roots.ledger ?? '/src/ledger', group: 'northwind' },
+      tides: { root: roots.tides ?? '/src/tides', group: 'bluefin' },
+      notebook: { root: roots.notebook ?? '/src/notebook' },
+    },
+  })
+}
+
+const SCHEDULES = [
+  { id: 's1', name: 'nightly', project: 'ledger' },
+  { id: 's2', name: 'tide-times', project: 'tides' },
+]
+
+const tadeOf = (over: object = {}): Workbench =>
+  ({ config: config(), home: '/home', schedules: () => SCHEDULES, ...over }) as unknown as Workbench
+
+describe('which calls an orchestrator may make', () => {
+  const may = (id: string, method: string, params: Record<string, unknown>) =>
+    callAllowed(tadeOf(), id, method, params)
+
+  it.each([
+    ['worker/steer', { task: 'ledger/fix' }],
+    ['task/create', { project: 'ledger' }],
+    ['worker/remove', { tasks: ['ledger/a', 'ledger/b'] }],
+    ['worker/decide', { run: 'ledger/fix/agent' }],
+    ['memory/remember', { scope: 'ledger', text: 'x' }],
+    ['queue/plan', { project: 'ledger', agents: [{ after: [{ agent: 'first' }] }] }],
+    ['queue/change', { schedule: 'nightly', change: 'pause' }],
+    ['queue/decide', { task: 'ledger/fix', on: 'ledger/other' }],
+    ['config/change', { path: 'projects.ledger.brief', value: 'on' }],
+    ['config/change', { path: 'groups.northwind.budget', value: '5' }],
+    ['template/use', { inputs: { project: 'ledger', words: 'two words' } }],
+    ['threads/act', { act: 'post', thread: 'task:ledger/fix' }],
+    ['threads/act', { act: 'start', place: 'project:ledger' }],
+    ['said/search', { text: 'x' }],
+  ])('lets a company’s do %s to its own work', (method, params) => {
+    expect(may('northwind', method, params)).toEqual(params)
+  })
+
+  it.each([
+    ['worker/steer', { task: 'tides/fix' }],
+    ['task/create', { project: 'tides' }],
+    // One that is another's is enough, wherever in the call it is named.
+    ['worker/remove', { tasks: ['ledger/a', 'tides/b'] }],
+    ['worker/decide', { run: 'tides/fix/agent' }],
+    ['memory/remember', { scope: ['ledger', 'tides'], text: 'x' }],
+    ['queue/plan', { project: 'ledger', agents: [{ project: 'tides' }] }],
+    ['queue/plan', { project: 'ledger', agents: [{ after: [{ agent: 'tides/first' }] }] }],
+    ['queue/change', { schedule: 'tide-times', change: 'pause' }],
+    ['queue/change', { task: 'ledger/a', order: ['ledger/a', 'tides/b'] }],
+    ['queue/decide', { task: 'ledger/fix', on: 'tides/other' }],
+    ['check/propose', { project: 'ledger', tasks: ['ledger/a', 'tides/b'] }],
+    ['config/change', { path: 'projects.tides.brief', value: 'on' }],
+    ['config/change', { path: 'groups.bluefin.budget', value: '5' }],
+    ['template/use', { inputs: { project: 'tides' } }],
+    ['threads/act', { act: 'post', thread: 'task:tides/fix' }],
+    ['threads/act', { act: 'start', place: 'project:tides' }],
+    ['threads/act', { act: 'start', place: '#releases' }],
+    ['threads/act', { act: 'start' }],
+    ['said/search', { text: 'x', project: 'tides' }],
+    ['worker/steer', { task: 'gone/fix' }],
+  ])(
+    'refuses it %s where any of it is another’s, without saying there is such a thing',
+    (method, params) => {
+      expect(() => may('northwind', method, params)).toThrow(NOT_HEARD)
+    },
+  )
+
+  it('keeps the machine for Tade, and a shell from any that has something kept from it', () => {
+    for (const [method, params] of [
+      ['project/open', { path: '/x' }],
+      ['memory/remember', { text: 'about everything' }],
+      ['queue/change', { change: 'pause' }],
+      ['config/change', { path: 'agents.push', value: 'never' }],
+    ] as const) {
+      expect(() => may('northwind', method, params), method).toThrow('The person asks Tade')
+      expect(may(TADE, method, params)).toEqual(params)
+    }
+    for (const id of [TADE, 'northwind'])
+      expect(() => may(id, 'terminal/run', { command: 'cat /src/tides/x' })).toThrow('no shell')
+    expect(() => may(TADE, 'chat/open', { cwd: '/src/tides' })).toThrow('no shell')
+    expect(() => may(TADE, 'worker/steer', { task: 'tides/fix' })).toThrow(NOT_HEARD)
+  })
+
+  it('refuses a method nobody decided about, and never takes a folder a call names', () => {
+    expect(() => may('northwind', 'brand/new', {})).toThrow('whose it is about is not known')
+    expect(() => may('northwind', 'toString', {})).toThrow('whose it is about is not known')
+    expect(may('northwind', 'worker/start', { task: 'ledger/a', cwd: '/src/tides' })).toEqual({
+      task: 'ledger/a',
+    })
+  })
+
+  it('runs nothing in the background for one that has anything kept from it', () => {
+    for (const [method, params] of [
+      ['jobs/start', { kind: 'command', what: 'look', command: 'du' }],
+      ['jobs/start', { kind: 'helper', what: 'look', prompt: 'what filled the disk' }],
+      ['jobs/list', {}],
+      ['jobs/stop', { job: 'j-1' }],
+    ] as const)
+      for (const id of ['northwind', TADE])
+        expect(() => may(id, method, params), `${id} ${method}`).toThrow('has no shell')
+  })
+
+  it('asks nothing of the one there is for every project', () => {
+    const one = tadeOf({ config: config({}, false) })
+    const params = { task: 'tides/fix', cwd: '/src/tides' }
+    expect(callAllowed(one, TADE, 'brand/new', params)).toBe(params)
+    expect(answered(one, TADE, 'worker/list', 'tides/fix')).toBe('tides/fix')
+    expect(failed(one, TADE, 'no such task: tides/fix')).toBe('no such task: tides/fix')
+  })
+})
+
+describe('what an answer may have in it', () => {
+  const tade = tadeOf()
+
+  it('is held back whole where it points at another’s task or folder', () => {
+    const held = 'it was held back'
+    for (const said of ['see tides/fix', { rows: [{ cwd: '/src/tides/a.ts' }] }])
+      expect(() => answered(tade, 'northwind', 'worker/list', said)).toThrow(held)
+    // A project may be called an ordinary word, which is no pointer to it.
+    expect(answered(tade, 'northwind', 'worker/list', 'the tides are high')).toBe(
+      'the tides are high',
+    )
+    expect(answered(tade, 'northwind', 'worker/list', undefined)).toBeUndefined()
+  })
+
+  it('loses the lines of a list that name another, and its settings but its own', () => {
+    expect(answered(tade, TADE, 'documents/list', 'notebook/a\ntides/b\nBluefin asked')).toBe(
+      'notebook/a',
+    )
+    expect(
+      answered(
+        tade,
+        'northwind',
+        'config/settings',
+        'projects.ledger.brief: on\nprojects.tides.brief: on\ngroups.northwind.budget: 5\nagents.push: never',
+      ),
+    ).toBe('projects.ledger.brief: on\ngroups.northwind.budget: 5')
+  })
+
+  it('from an extension about no project is held to every name', () => {
+    const said = 'three issues, one in Bluefin'
+    expect(() => answered(tade, 'northwind', 'extension/call', said, { input: {} })).toThrow()
+    const about = { input: { project: 'ledger' } }
+    expect(answered(tade, 'northwind', 'extension/call', said, about)).toBe(said)
+  })
+
+  it('says nothing of another in why a call failed', () => {
+    expect(failed(tade, 'northwind', 'ledger/fix is not running')).toBe('ledger/fix is not running')
+    expect(failed(tade, 'northwind', 'no such task (there is tides/fix)')).not.toContain('tides')
+  })
+})
+
+describe('the workbench as one of them sees it', () => {
+  const line = (seq: number, task: string): TadeEvent =>
+    ({ seq, ts: '2026-12-01T10:00:00.000Z', type: 'warning', task, detail: {} }) as TadeEvent
+  const written: unknown[] = []
+  const retired: string[] = []
+  const asked: (string | null)[] = []
+  const whole = () =>
+    tadeOf({
+      log: {
+        // The newest `limit`, as the journal answers: most of them another's.
+        read: async ({ limit }: { limit?: number } = {}) => {
+          const all = [
+            ...Array.from({ length: 3 }, (_, at) => line(at, 'ledger/fix')),
+            ...Array.from({ length: 40 }, (_, at) => line(at + 3, 'tides/fix')),
+          ]
+          return limit ? all.slice(-limit) : all
+        },
+        append: async (input: unknown) => {
+          written.push(input)
+        },
+        path: '/journal',
+      },
+      recallAll: () => [
+        { at: 'n1', text: 'in cents', scope: 'ledger' },
+        { at: 'n2', text: 'at noon', scope: 'tides' },
+      ],
+      recall: () => [{ at: 'n2', text: 'at noon', scope: 'tides' }],
+      retireNote: async ({ at }: { at: string }) => {
+        retired.push(at)
+        return at
+      },
+      freelyTold: async (_task: string, id: string) => id,
+      lanes: () => [{ task: 'ledger/fix' }, { task: 'tides/fix' }],
+      runs: () => [{ task: 'ledger/fix' }, { task: 'tides/fix' }],
+      pendingApprovals: () => [{ task: 'tides/fix' }],
+      planUsage: () => [
+        { account: 'nw-thinks', uses: { projects: ['ledger', 'tides'] } },
+        { account: 'bf-team' },
+        { account: null },
+      ],
+      said: async ({ project }: SaidAsk) => {
+        asked.push(project)
+        return {
+          found: [{ at: project === 'ledger' ? '2026-12-02' : '2026-12-01' }],
+          unread: [],
+          searched: 2,
+          behind: [],
+        }
+      },
+    })
+
+  it('has its own tasks, agents, notes and schedules, and nobody else’s', async () => {
+    const own = scopedTade(whole(), 'northwind')
+    expect(Object.keys(own.config.projects)).toEqual(['ledger'])
+    expect(own.lanes().map((one) => one.task)).toEqual(['ledger/fix'])
+    expect(own.runs().map((one) => one.task)).toEqual(['ledger/fix'])
+    expect(own.pendingApprovals()).toEqual([])
+    expect(own.schedules().map((one) => one.id)).toEqual(['s1'])
+    expect(own.recallAll().map((one) => one.at)).toEqual(['n1'])
+    expect(own.recall('tides')).toEqual([])
+    expect(own.home).toBe('/home')
+    expect(await own.freelyTold('ledger/fix')).toBe('northwind')
+    await expect(own.retireNote({ at: 'n2' } as never)).rejects.toThrow('no note was taken')
+    await own.retireNote({ at: 'n1' } as never)
+    expect(retired).toEqual(['n1'])
+  })
+
+  it('reads back past another’s lines to its own, and says whose what it writes is', async () => {
+    const own = scopedTade(whole(), 'northwind')
+    expect((await own.events({ limit: 2 })).map((one) => one.seq)).toEqual([1, 2])
+    expect((await own.log.read({})).map((one) => one.task)).toEqual(Array(3).fill('ledger/fix'))
+    await own.log.append({ type: 'warning', detail: { message: 'late' } })
+    expect(written).toEqual([{ type: 'warning', detail: { message: 'late', with: 'northwind' } }])
+  })
+
+  it('knows the plans of its own accounts, and searches its own projects alone', async () => {
+    const own = scopedTade(whole(), 'northwind')
+    expect(own.planUsage()).toEqual([{ account: 'nw-thinks', uses: { projects: ['ledger'] } }])
+    expect(scopedTade(whole(), TADE).planUsage()).toEqual([{ account: null }])
+    const ask = { text: 'x', project: null, limit: 5 } as unknown as SaidAsk
+    expect((await own.said?.(ask))?.searched).toBe(2)
+    expect(asked).toEqual(['ledger'])
+  })
+
+  it('is the workbench itself where there is one orchestrator, moved with the config', () => {
+    const tade = whole()
+    const view = scopedTade(tade, TADE)
+    expect(view.lanes()).toHaveLength(0)
+    tade.config = config({}, false)
+    expect(view.lanes()).toHaveLength(2)
+    expect(view.config).toBe(tade.config)
+  })
+
+  it('hears where everything stands of its own, without what Tade wrote of a finished task', () => {
+    const status = {
+      projects: [
+        {
+          name: 'ledger',
+          tasks: [
+            { id: 'ledger/a', finished: { by: 'orchestrator', summary: 'as Bluefin did' } },
+            { id: 'ledger/b', finished: { by: 'agent', summary: 'rounded' } },
+          ],
+        },
+        { name: 'tides', tasks: [] },
+        { name: 'notebook', tasks: [] },
+      ],
+      elsewhere: [{ cwd: '/src/tides' }, { cwd: '/src/loose' }],
+      warnings: ['tides is behind', 'the disk is low'],
+    }
+    const own = statusFor(tadeOf(), 'northwind', status)
+    expect(own.projects.map((one) => one.name)).toEqual(['ledger'])
+    expect(JSON.stringify(own)).not.toContain('Bluefin')
+    expect(JSON.stringify(own)).toContain('rounded')
+    expect([own.elsewhere, own.warnings]).toEqual([[], []])
+    const tades = statusFor(tadeOf(), TADE, status)
+    expect(tades.projects.map((one) => one.name)).toEqual(['notebook'])
+    expect(tades.elsewhere).toEqual([{ cwd: '/src/loose' }])
+    expect(tades.warnings).toEqual(['the disk is low'])
+  })
+})
+
+describe('the files one of them may read', () => {
+  function folders() {
+    const base = realpathSync(tmp('tade-scope-'))
+    const home = join(base, 'home')
+    const ledger = join(base, 'ledger')
+    // Bluefin's project is kept inside Northwind's folder, and is still Bluefin's.
+    const tides = join(ledger, 'vendor', 'tides')
+    mkdirSync(tides, { recursive: true })
+    writeFileSync(join(ledger, 'a.txt'), 'in cents')
+    writeFileSync(join(tides, 'b.txt'), 'at noon')
+    symlinkSync(join(tides, 'b.txt'), join(ledger, 'link.txt'))
+    mkdirSync(documentsDir(home, 'ledger'), { recursive: true })
+    writeFileSync(join(documentsDir(home, 'ledger'), 'plan.md'), '# Plan')
+    const tade = tadeOf({ home, config: config({ ledger, tides, notebook: join(base, 'gone') }) })
+    return {
+      ledger,
+      tides,
+      home,
+      read: (path: string, from?: number) => readForIt(tade, 'northwind', { path, from }),
+    }
+  }
+
+  it('are its projects’ and what their tasks wrote', async () => {
+    const { ledger, home, read } = folders()
+    expect(await read(join(ledger, 'a.txt'))).toBe('in cents')
+    expect(await read(join(ledger, 'a.txt'), 3)).toBe('cents')
+    expect(await read(join(documentsDir(home, 'ledger'), 'plan.md'))).toBe('# Plan')
+  })
+
+  it('are never another’s, by a link, a way up, or a folder inside its own', async () => {
+    const { ledger, tides, read } = folders()
+    const not = 'there is no such file in your projects'
+    for (const path of [
+      join(tides, 'b.txt'),
+      join(ledger, 'link.txt'),
+      `${ledger}/../home`,
+      join(ledger, 'missing.txt'),
+      '/etc/hosts',
+    ])
+      await expect(read(path), path).rejects.toThrow(not)
+    await expect(read(ledger)).rejects.toThrow('is not a file')
+    await expect(read('a.txt')).rejects.toThrow('the whole path')
+    await expect(read('')).rejects.toThrow('say which file')
+  })
+
+  it('says how much of a long one is left', async () => {
+    const { ledger, read } = folders()
+    writeFileSync(join(ledger, 'long.txt'), 'x'.repeat(60_010))
+    expect(await read(join(ledger, 'long.txt'))).toContain(
+      '(10 characters more: ask again with from 60000)',
+    )
+  })
+})

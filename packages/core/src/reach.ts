@@ -156,6 +156,8 @@ const ASKED: readonly (readonly [string | RegExp, string])[] = [
   // person types it (`askedSetting` refuses one), and signing in is the
   // harness's own, in a browser.
   ['accounts', 'an account is a sign-in: whose money and whose permissions agents run with'],
+  // `~/.claude` as an account at all: off, whatever ran as it runs as another.
+  ['workers.own_sign_in', 'your own sign-in is whose money and whose permissions agents run with'],
   [
     /^workers\.routes\.[a-z0-9-]+\.(?:harnesses\.[a-z0-9-]+\.)?provider$/,
     'a route’s provider is where an agent’s work is sent',
@@ -187,6 +189,8 @@ const ASKED: readonly (readonly [string | RegExp, string])[] = [
   // what is said back: the text read all day would like to be on that list,
   // which is why it takes the person's own line naming the setting.
   ['surfaces.intake', 'intake is whose words can make work on this machine, and what it says back'],
+  ['groups', 'a group’s answer is every project’s in it that does not give its own'],
+  ['new_group', 'a group is what several projects share, so making one takes your words'],
   // Where speech is sent to be written down, the variable its key is read
   // from, and the program run to do it.
   ['surfaces.voice.stt', 'it is where what you say is sent, or the program that hears it'],
@@ -207,7 +211,7 @@ const ROOT_BECAUSE = 'moving a project’s root moves where every agent in it wo
 const CREDENTIAL_AT: readonly RegExp[] = [
   /^accounts\.[a-z0-9-]+\.key$/,
   /^extensions\.[a-z0-9-]+\.(?:[a-z0-9_]*_)?(?:key|token|secret|password)$/,
-  /^surfaces\.web\.push_key$/,
+  /^surfaces\.web\.(?:push|apns)_key$/,
   /^backup\.password$/,
 ]
 export const CREDENTIAL_BECAUSE =
@@ -231,7 +235,33 @@ export function credentialAt(path: string): boolean {
  * an agent starts (anything `ALLOWED_UNDER` does not name). The first match
  * wins, so a longer path sits above the subtree it lives in.
  */
-const NEVER: readonly (readonly [string, string])[] = [
+const NEVER: readonly (readonly [string | RegExp, string])[] = [
+  // Who may see every project, and which accounts a project's code goes to
+  // (`links.ts`): what keeps one company's work from another's model.
+  [
+    /^(?:accounts\.[^.]+\.every_project|workers\.own_every_project)$/,
+    'an account that may see every project is one everything can be sent to, and only you mark one, with `tade accounts every-project`',
+  ],
+  [
+    /^projects\.[^.]+\.links(?:\.|$)/,
+    'a link is where a project’s code may be sent, and it is yours to make, with `tade links`',
+  ],
+  [
+    /^(?:accounts\.[^.]+\.(?:company|who)|workers\.own_(?:company|who)|groups\.[^.]+\.(?:company|tade_reaches))$/,
+    'a company is where its projects’ code may be sent and nowhere else, and it is yours to say, with `tade companies`',
+  ],
+  [
+    /^projects\.[^.]+\.allow(?:\.|$)/,
+    'what a linked project’s agents are given beside their own is yours to allow, with `tade links allow`',
+  ],
+  [
+    /^projects\.[^.]+\.other_folders$/,
+    'whether a linked project’s agents are blocked from other folders is yours to say, with `tade links folders`',
+  ],
+  [
+    'orchestrator.per_company',
+    'which orchestrators there are decides whose work each may hear of, and it is yours to say',
+  ],
   [
     'orchestrator.extensions',
     'that is the folder my own tools are read from, and what Tade commits of what it wrote',
@@ -250,6 +280,11 @@ const NEVER: readonly (readonly [string, string])[] = [
     'projects',
     'it is a command run as you in every worktree, or a key of a project nobody has decided about',
   ],
+  // The same keys said once for several projects (`groups.ts`), under the same rule.
+  [
+    'groups',
+    'it is a command run as you in every worktree of every project in the group, or a key of a group nobody has decided about',
+  ],
   // Where `tade host backup` sends this machine's home — every key and every
   // word Tade keeps — and the password it is read with.
   [
@@ -257,10 +292,11 @@ const NEVER: readonly (readonly [string, string])[] = [
     'a backup is every key and every word Tade keeps, sent where it names — where it goes and the password that opens it are a person’s',
   ],
   // What a server's boxes may tunnel to beside their route's own
-  // (`boxes.allow`): what every agent there may reach.
+  // (`boxes.allow`) and may consume (`boxes.limits`): what every agent there
+  // may reach, and how much of the machine each may take.
   [
     'boxes',
-    'what a box may reach is what every agent on the server may reach, and a page I read does not get to open a way out',
+    'what a box may reach or consume is what every agent on the server may reach or consume, and a page I read does not get to open a way out or take the machine’s resources',
   ],
   // What this machine is called (`machine.name`), which is whose its lines,
   // notes and backups are said to be: the record's own.
@@ -278,7 +314,7 @@ const NEVER: readonly (readonly [string, string])[] = [
 ]
 
 /**
- * The paths under `projects` that are `asked`: everything of a project's
+ * The paths under `projects` and `groups` that are `asked`: everything of a project's
  * block but the commands run as you before an agent starts or to test its
  * work (`prepare`, `test_command`). `root` is `asked` with its own sentence
  * (`ROOT`). A list rather than a pattern so that a key added to
@@ -288,12 +324,17 @@ const NEVER: readonly (readonly [string, string])[] = [
  * `max_parallel` says when the next agent starts; `close_when_done` ends a
  * lane whose task is finished, which `tade_run_stop` can do already; `sync`
  * only ever fast-forwards a checkout nobody's uncommitted work is in the way
- * of (`sync.ts`); `worker` names a route among the routes there are.
+ * of (`sync.ts`); `worker` names a route among the routes there are;
+ * `no_attribution` only changes what Tade writes of itself.
  *
  * **`title` is `asked` and deliberately not `open`**: a display name moves
  * nothing, but what a tab says is how somebody knows *which project they are
  * in* — `payments` written over the `docs` tab is somebody approving work in
  * the wrong repository — so the confusion has to be asked for out loud.
+ *
+ * **A group's keys (`groups.<name>`) are its projects' own, said once**, so each is
+ * `asked` or `never` as a project's is, and named only with the group's name
+ * (`namedByGroup`).
  *
  * **Which account a project's new agents run as (`accounts.<h>`)**, among
  * accounts that already exist: the person asked on 2026-10-17 that they "and
@@ -306,14 +347,22 @@ const NEVER: readonly (readonly [string, string])[] = [
 const ALLOWED_UNDER: readonly RegExp[] = [
   /^projects\.[a-z0-9-]+\.title$/,
   /^projects\.[a-z0-9-]+\.brief$/,
-  /^projects\.[a-z0-9-]+\.budget\./,
-  /^projects\.[a-z0-9-]+\.checks\./,
-  /^projects\.[a-z0-9-]+\.workspace$/,
-  /^projects\.[a-z0-9-]+\.max_parallel$/,
-  /^projects\.[a-z0-9-]+\.close_when_done$/,
-  /^projects\.[a-z0-9-]+\.sync$/,
-  /^projects\.[a-z0-9-]+\.accounts\.[a-z0-9-]+$/,
-  /^projects\.[a-z0-9-]+\.worker$/,
+  /^(?:projects|groups)\.[a-z0-9-]+\.budget\./,
+  /^(?:projects|groups)\.[a-z0-9-]+\.checks\./,
+  /^(?:projects|groups)\.[a-z0-9-]+\.workspace$/,
+  /^(?:projects|groups)\.[a-z0-9-]+\.max_parallel$/,
+  /^(?:projects|groups)\.[a-z0-9-]+\.close_when_done$/,
+  /^(?:projects|groups)\.[a-z0-9-]+\.no_attribution$/,
+  /^(?:projects|groups)\.[a-z0-9-]+\.sync$/,
+  /^(?:projects|groups)\.[a-z0-9-]+\.accounts\.[a-z0-9-]+$/,
+  /^(?:projects|groups)\.[a-z0-9-]+\.worker$/,
+  // A group's push is `asked` where one project's is `open`: it is every project's in it.
+  /^groups\.[a-z0-9-]+\.(?:push|title)$/,
+  /^groups\.[a-z0-9-]+\.orchestrator\.(?:account|model|provider|thinking)$/,
+  // Which projects share what, and removing a group: `neverMoved` holds one that would
+  // change what no words reach.
+  /^groups\.[a-z0-9-]+(?:\.projects\.[a-z0-9-]+)?$/,
+  /^projects\.[a-z0-9-]+\.(?:group|same_as_group)$/,
 ]
 
 /** Whether `path` is `prefix` or lives under it. */
@@ -383,7 +432,8 @@ export function settingReach(path: string, declared: DeclaredReaches = {}): Reac
   if (extension) return extension
   if (!ALLOWED_UNDER.some((allowed) => allowed.test(path))) {
     for (const [prefix, because] of NEVER) {
-      if (under(path, prefix)) return { reach: 'never', because }
+      if (typeof prefix === 'string' ? under(path, prefix) : prefix.test(path))
+        return { reach: 'never', because }
     }
   }
   for (const [at, because] of ASKED) {
@@ -454,6 +504,22 @@ export const WATCH_REACH: Reaches = {
   reach: 'asked',
   because:
     'a watch starts work on a clock, so it goes on or off when the person asks for that watch',
+}
+
+/**
+ * How far the orchestrator reaches into the channels (THREADS.md §3.3).
+ *
+ * Not a config key, and decided here for `WATCH_REACH`'s reason. A channel is
+ * a place the person keeps — `#releases`, `#incidents` — and what it is called
+ * is how they find it, so making or renaming one is `asked`: a line of theirs
+ * must ask for it (`theirLine`, checked in the window, `wire/thread-talk.ts`).
+ * A thread is not: starting a topic, posting, linking, moving one and filing a
+ * task into one are the orchestrator's own, said in the main conversation, and
+ * none of them widens what an agent may do or where anything is sent.
+ */
+export const CHANNEL_REACH: Reaches = {
+  reach: 'asked',
+  because: 'a channel is a place the person keeps, so it is made or renamed when they ask for it',
 }
 
 /**
@@ -821,7 +887,9 @@ function saidIn(line: string, phrase: string): boolean {
     const before = line[at - 1]
     const after = line[at + phrase.length]
     const word = (char: string | undefined) => char !== undefined && /[a-z0-9]/.test(char)
-    if (!word(before) && !word(after)) return true
+    // A path is not said by a longer one: `groups.client.push` is not `groups.client`.
+    const longer = phrase.includes('.') && after === '.' && word(line[at + phrase.length + 1])
+    if (!word(before) && !word(after) && !longer) return true
     at = line.indexOf(phrase, at + 1)
   }
   return false
@@ -972,12 +1040,16 @@ export function orchestratorPresses(
  * Whether a press on the orchestrator's own question names this setting: its
  * question or the option names the setting's path or its title, as written.
  * Narrower than `namedBy` on purpose — a press is a choice among words somebody
- * else wrote, so only the row itself, by path or title, counts.
+ * else wrote, so only the row itself, by path or title, counts. A group's row, and one
+ * moving a project between them, shares its title with every project's or is a project's
+ * name, so it is named as a line names it: with the group, and the project, said too.
  */
 export function pressNames(
-  setting: Pick<Setting, 'path' | 'title'>,
+  setting: Pick<Setting, 'path' | 'title' | 'saidAs' | 'saidTogether' | 'scope' | 'keywords'>,
   presses: readonly OrchestratorPress[],
 ): OrchestratorPress | null {
+  if (/^groups\.|^projects\.[^.]+\.(?:group|same_as_group)$/.test(setting.path))
+    return presses.find((press) => namedBy(setting, [`${press.question} ${press.option}`])) ?? null
   const names = [setting.path, setting.title]
     .map((one) => one.trim().toLowerCase())
     .filter((one) => one !== '')
@@ -988,4 +1060,90 @@ export function pressNames(
       ),
     ) ?? null
   )
+}
+
+/**
+ * Whether an answer says yes, no, or neither (THREADS-FLOW.md §3.4): what the
+ * orchestrator's one question about a channel — "make #disk for this? (yes ·
+ * put it in #tade-here · no)" — is answered with. `#tade-here` is a no to the
+ * channel, whatever else it says. Null for anything else, which answers nothing.
+ */
+export function saysYes(answer: string): boolean | null {
+  const said = answer.trim().toLowerCase()
+  if (said.includes('tade-here')) return false
+  if (/^(no|nope|nah|don'?t|do not|not now|never)\b/.test(said)) return false
+  if (/^(yes|yeah|yep|yup|sure|ok|okay|go ahead|do it|please|make it|sounds good)\b/.test(said))
+    return true
+  return null
+}
+
+/** The person's answer to the orchestrator's own question about making a channel. */
+export interface ChannelAnswer {
+  /** The question's id, as `tade_ask` gave it. */
+  id: string
+  /** Their words, or the option they pressed. */
+  answer: string
+  /** Yes, no, or an answer that is neither (`saysYes`). */
+  yes: boolean | null
+}
+
+/**
+ * How the person answered the orchestrator's newest question that names the
+ * channel `#<name>` (or its id), out of `lines` in journal order — its
+ * `question_asked`, `question_answered` and `said` lines. Null where it never
+ * asked, or they have not answered.
+ *
+ * This is how `CHANNEL_REACH` reads a "yes" (THREADS-FLOW.md §3.4): a bare yes
+ * names no channel, so it is theirs only as an answer to a question that did.
+ * An answer is one of theirs on that question — typed or pressed, in the window
+ * or on a paired device, or recorded by the orchestrator with their own line
+ * (`said`, checked when it was written) — or a `said` line after the question
+ * that is a yes or a no, before the orchestrator asked anything else, which a
+ * bare yes would answer instead; any other line is about something else. A question an
+ * agent asked never counts, however it was passed on: its words are not the
+ * orchestrator's proposal.
+ */
+export function channelAnswer(
+  name: string,
+  id: string,
+  lines: readonly WordsLine[],
+): ChannelAnswer | null {
+  const names = [...new Set([name, id].map((one) => `#${one.trim().toLowerCase()}`))].filter(
+    (one) => one !== '#',
+  )
+  const text = (value: unknown) => (typeof value === 'string' ? value : '')
+  const naming = (detail: Record<string, unknown>) => {
+    const options = Array.isArray(detail.options) ? detail.options.map(text) : []
+    const words = [text(detail.question), ...options].join('\n').toLowerCase()
+    return names.some((one) => saidIn(words, one))
+  }
+  let at = -1
+  for (let n = lines.length - 1; n >= 0 && at < 0; n--) {
+    const line = lines[n]
+    if (line?.type === 'question_asked' && line.detail.by === 'orchestrator' && naming(line.detail))
+      at = n
+  }
+  const asked = lines[at]?.detail
+  if (!asked) return null
+  const qid = text(asked.id)
+  const options = Array.isArray(asked.options) ? asked.options.map(text) : []
+  let typed = true
+  for (const line of lines.slice(at + 1)) {
+    const detail = line.detail
+    if (line.type === 'question_answered' && detail.id === qid) {
+      const by = text(detail.by)
+      const theirs = by === 'you' || by.startsWith('device ')
+      const answer = theirs ? text(detail.answer) : by === 'orchestrator' ? text(detail.said) : ''
+      if (answer.trim() === '') continue
+      const option = typeof detail.picked === 'number' ? options[detail.picked] : undefined
+      return { id: qid, answer, yes: saysYes(option ?? answer) }
+    }
+    if (line.type === 'question_asked' && detail.by === 'orchestrator') typed = false
+    if (line.type === 'said' && typed) {
+      const answer = text(detail.text)
+      const yes = saysYes(answer)
+      if (yes !== null) return { id: qid, answer, yes }
+    }
+  }
+  return null
 }

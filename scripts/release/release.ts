@@ -174,6 +174,15 @@ function smoke(tarball: string, version: string): void {
   }
 }
 
+export function releaseCommitMessage(
+  version: string,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
+  const subject = `Release ${version}`
+  const task = env.TADE_TASK_ID
+  return task ? `${subject}\n\nTade-Task: ${task}` : subject
+}
+
 function main(): number {
   const opts = parse(process.argv.slice(2))
   if (typeof opts === 'string') {
@@ -254,7 +263,15 @@ function main(): number {
   // release must carry the changelog and the version and nothing else. Named in
   // the commit too, or what somebody stages while its hook runs goes in with it.
   git(['add', '--', CHANGELOG, 'package.json'])
-  git(['commit', '--only', '-m', `Release ${opts.version}`, '--', CHANGELOG, 'package.json'])
+  git([
+    'commit',
+    '--only',
+    '-m',
+    releaseCommitMessage(opts.version),
+    '--',
+    CHANGELOG,
+    'package.json',
+  ])
   git(['tag', '-a', `v${opts.version}`, '-m', `${PUBLISHED} ${opts.version}`])
   say('')
   say(`Committed and tagged v${opts.version}. Nothing has left this machine.`)
@@ -267,4 +284,6 @@ function main(): number {
   return 0
 }
 
-process.exitCode = main()
+if (import.meta.url === `file://${process.argv[1]}`) {
+  process.exitCode = main()
+}

@@ -1,4 +1,4 @@
-import { CHATS, isChatTask } from './chat.ts'
+import { CHATS, isChatTask, isThreadAgent } from './chat.ts'
 import type { TadeEvent } from './events.ts'
 import { refusalOf } from './refused.ts'
 
@@ -237,8 +237,16 @@ export function summarise(events: TadeEvent[]): string {
     const worst = [...group].sort((a, b) => LOUDNESS[baseChannel(b)] - LOUDNESS[baseChannel(a)])[0]!
     // A task's own slug is the name somebody knows it by; a chat's last
     // segment is a number, and "1 finished" names nothing anybody can place.
+    // A thread agent's is its topic's id, which names nothing either.
     const last = task.split('/').at(-1)
-    const name = task === 'elsewhere' ? 'something' : isChatTask(task) ? `${CHATS} ${last}` : last
+    const name =
+      task === 'elsewhere'
+        ? 'something'
+        : isThreadAgent(task)
+          ? `the agent in topic ${last}`
+          : isChatTask(task)
+            ? `${CHATS} ${last}`
+            : last
     return `${name} ${describeEvent(worst)}`
   })
   const count = events.length
@@ -259,6 +267,8 @@ export function describeEvent(event: TadeEvent): string {
       return `is ${String(event.detail.state ?? 'changed')}`
     case 'run_started':
       return 'started'
+    case 'panel_opened':
+      return `opened the ${String(event.detail.panel ?? 'unknown')} panel`
     case 'agent_continued':
       return event.detail.restarted === 'node'
         ? 'was told to carry on after its node restarted'
@@ -275,6 +285,10 @@ export function describeEvent(event: TadeEvent): string {
       return event.detail.healed === true
         ? `hit a harness fault (${String(event.detail.kind ?? 'unknown')}) that was healed in place`
         : `hit a harness fault (${String(event.detail.kind ?? 'unknown')}): a tool call failed because of the harness, not its command`
+    case 'folder_reached':
+      return event.detail.blocked === true
+        ? 'was blocked from a folder outside its project'
+        : 'reached for a folder outside its project'
     case 'setup_cut_short':
       return `started on a setup that was stopped at its deadline (${String(event.detail.command ?? 'its setup')})`
     case 'message_unsent':

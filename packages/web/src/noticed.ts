@@ -1,7 +1,9 @@
 import { type AttentionSettings, inQuietHours, type TaskState } from '@tade/core'
 import { addressPath } from '@tade/core/addresses'
+import type { WaitingKind } from '@tade/core/pure'
+import { taskRev } from './acting.ts'
 import { hostOf } from './guard.ts'
-import type { TaskIn } from './input.ts'
+import { factsOf, type TaskIn } from './input.ts'
 import { loopbackHost } from './surface.ts'
 
 // What is worth waking a phone for, what it is allowed to say, and everything
@@ -49,8 +51,11 @@ import { loopbackHost } from './surface.ts'
 // shape and the anti-spam rule: four things happening at once is one buzz
 // saying four things happened, not four buzzes.
 
-/** The five transitions a phone is for. */
-export const HAPPENINGS = ['wants', 'stuck', 'held', 'red', 'done'] as const
+/**
+ * The transitions a phone is for: five a task makes, and `found`, a loud
+ * automation's finding (`findingLoud`), last because it waits on nobody.
+ */
+export const HAPPENINGS = ['wants', 'stuck', 'held', 'red', 'done', 'found'] as const
 export type Happening = (typeof HAPPENINGS)[number]
 
 /**
@@ -59,12 +64,19 @@ export type Happening = (typeof HAPPENINGS)[number]
  * Singular and plural written out rather than built, because "1 pieces of
  * work" is the bug a count and a suffix always eventually produces.
  */
-const SAYS: Readonly<Record<Happening, { one: string; many: (count: number) => string }>> = {
+const SAYS: Readonly<
+  Record<Happening, { one: string; many: (count: number) => string; who?: string }>
+> = {
   wants: { one: 'wants your answer', many: (n) => `${n} want your answer` },
   stuck: { one: 'has stopped and needs you', many: (n) => `${n} have stopped and need you` },
   held: { one: 'is held and will not start', many: (n) => `${n} are held and will not start` },
   red: { one: 'has gone red', many: (n) => `${n} have gone red` },
   done: { one: 'has finished', many: (n) => `${n} have finished` },
+  found: {
+    who: 'Something',
+    one: 'is new from an automation',
+    many: (n) => `${n} things are new from automations`,
+  },
 }
 
 /**
@@ -88,6 +100,12 @@ export interface TaskNow {
   queue: string
   /** What the work is called, for a detailed payload only. May be empty. */
   title: string
+  /**
+   * The task's own revision (`taskRev`): what a verb's `was` is checked
+   * against, so an act from a notification is refused once the work moved.
+   * Only ever sent with `push_details` on, beside the name. Absent is none.
+   */
+  rev?: string
 }
 
 /** One task's facts as the last beat saw them. What a transition is *from*. */
@@ -117,6 +135,7 @@ export function noticeable(task: TaskIn): TaskNow {
     finished: task.finished,
     queue: task.queue,
     title: task.title,
+    rev: task.rev ?? taskRev(factsOf(task)),
   }
 }
 
@@ -130,7 +149,7 @@ export function wasOf(task: TaskNow): TaskWas {
   }
 }
 
-/** One thing that happened to one task. */
+/** One thing that happened to one task, or one loud finding (`found`, keyed by the finding). */
 export interface Change {
   task: string
   /** The project it is in. */
@@ -138,6 +157,8 @@ export interface Change {
   what: Happening
   /** What the work is called, or empty. Only ever used with `push_details` on. */
   title: string
+  /** The task's revision, where known. Only ever used with `push_details` on. */
+  rev?: string
 }
 
 /**
@@ -165,7 +186,13 @@ export function changesBetween(
     if (before === undefined) continue
     const what = happened(before, task)
     if (what === null) continue
-    out.push({ task: task.id, project: task.project, what, title: task.title })
+    out.push({
+      task: task.id,
+      project: task.project,
+      what,
+      title: task.title,
+      ...(task.rev === undefined ? {} : { rev: task.rev }),
+    })
   }
   return out
 }
@@ -206,6 +233,45 @@ function done(task: TaskWas): boolean {
   return task.finished || task.state === 'merged'
 }
 
+/**
+ * Something an automation found, as this file reads one: what makes it loud
+ * and what a detailed notice may name, and nothing else.
+ */
+export interface FoundNow {
+  /** Its schedule and its own key: one finding, across every watch. */
+  key: string
+  project: string
+  /** What the source called it: outside text, only ever used with `push_details` on. */
+  title: string
+  /** It proposes work: a parked task put to the orchestrator (`found: 'agent'`). */
+  proposed: boolean
+  /** Its automation is loud: the person said "tell me on my phone" (`Schedule.does.loud`). */
+  loud: boolean
+}
+
+/**
+ * Whether a finding may reach anybody past its thread: **quiet unless its
+ * automation is loud or it proposes work** (THREADS.md §3.8). A finding that
+ * only tells raises its thread's and its place's count and nothing else — no
+ * push, no desktop notice, no ring. The one rule, read by the push beat here
+ * and by the window's OSC 777 (`app/src/wire/notify.ts`) alike.
+ */
+export function findingLoud(finding: Pick<FoundNow, 'proposed' | 'loud'>): boolean {
+  return finding.loud || finding.proposed
+}
+
+/**
+ * The findings worth a notice since the last beat: loud ones (`findingLoud`)
+ * whose key the last beat had not seen. `was` null is the first beat, which
+ * only learns what is there — as a task the last beat never saw is silence.
+ */
+export function foundBetween(was: ReadonlySet<string> | null, now: readonly FoundNow[]): Change[] {
+  if (was === null) return []
+  return now
+    .filter((one) => !was.has(one.key) && findingLoud(one))
+    .map((one) => ({ task: one.key, project: one.project, what: 'found', title: one.title }))
+}
+
 /** Everything that decides whether a notice is sent, and what it may say. */
 export interface Noticing {
   now: number
@@ -221,6 +287,12 @@ export interface Noticing {
   details: boolean
   /** Keys already notified, so one thing is one notification. */
   already: ReadonlySet<string>
+  /**
+   * The transitions this device is told about, its own choice (`tade/1`'s
+   * `happenings`): a change of any other kind is not this device's news.
+   * Absent where it never chose, which is every one.
+   */
+  wants?: ReadonlySet<string>
 }
 
 /** What one device is sent, or why nothing is. */
@@ -257,11 +329,79 @@ export interface Notice {
    * of work the body names. Absent wherever the body names none.
    */
   opens?: string
+  /**
+   * The Inbox kind it is about (`NOTICE_CATEGORIES`), which a native app maps
+   * to the actions a notification offers. Tade's own word, like the body's,
+   * so it goes whatever `push_details` says. Absent from what a browser is
+   * sent, which has no use for it.
+   */
+  category?: NoticeCategory
+  /**
+   * The named work's revision (`TaskNow.rev`): what an action from the
+   * notification echoes as `was`. Only beside `opens`, which is only with
+   * `push_details` on — a revision with no task is nothing to act on.
+   */
+  rev?: string
 }
 
 /** The one tag, and the one title. Tade's own words, and not configurable. */
 export const NOTICE_TAG = 'tade'
 export const NOTICE_TITLE = 'Tade'
+
+/** What a notification is about, as an Inbox kind — or `done`, which waits on nobody. */
+export type NoticeCategory = WaitingKind | 'done'
+
+/**
+ * Each transition as the Inbox kind it shows up as (`waitingItems`): an
+ * approval waiting, a task blocked on you, held work, a task that failed, and
+ * finished work, which has no Inbox kind because nothing waits.
+ */
+export const NOTICE_CATEGORIES: Readonly<Record<Happening, NoticeCategory>> = {
+  wants: 'approval',
+  stuck: 'blocked',
+  held: 'held',
+  red: 'stuck',
+  done: 'done',
+  // A loud finding: work proposed is a proposal, and so is one told loudly —
+  // the nearest Inbox kind to "an automation brought you this".
+  found: 'proposal',
+}
+
+/**
+ * A notice as a device that posts its own is sent it, over `tade/1`'s `notice`
+ * frame (`@tade/protocol`'s `notices.ts`, THREADS.md §7.10): the same notice a
+ * push carries, with the transition it is about said by name — the category
+ * is that transition's Inbox kind, one for one (`NOTICE_CATEGORIES`) — and
+ * every field held to the frame's bounds, so a long title is cut rather than
+ * a frame refused.
+ */
+export function postedOf(notice: Notice): {
+  happening: Happening
+  title: string
+  says: string
+  tag: string
+  category: NoticeCategory
+  opens?: string
+  rev?: string
+} {
+  const category = notice.category ?? 'done'
+  const happening =
+    HAPPENINGS.find((what) => NOTICE_CATEGORIES[what] === category) ?? ('done' as const)
+  // A revision goes only beside the address it is of, so one whose address
+  // was too long to carry goes with it.
+  const opens = notice.opens !== undefined && notice.opens.length <= 260 ? notice.opens : null
+  return {
+    happening,
+    title: notice.title.slice(0, 64),
+    says: notice.body.slice(0, 300) || 'something happened',
+    tag: notice.tag.slice(0, 64),
+    category,
+    ...(opens === null ? {} : { opens }),
+    ...(opens === null || notice.rev === undefined || notice.rev.length > 128
+      ? {}
+      : { rev: notice.rev }),
+  }
+}
 
 /**
  * Whether these changes are worth one notification, and what it says.
@@ -272,8 +412,13 @@ export const NOTICE_TITLE = 'Tade'
  * keyboard*, *quiet hours*, *the budget*, and *every one of these has already
  * been sent*.
  */
-export function noticeFor(changes: readonly Change[], noticing: Noticing): Noticed {
-  if (changes.length === 0) return { send: false, why: 'nothing changed' }
+export function noticeFor(all: readonly Change[], noticing: Noticing): Noticed {
+  if (all.length === 0) return { send: false, why: 'nothing changed' }
+  // **What this device chose first**: a change it did not ask about is not
+  // counted, named or marked sent, as if it had not happened here.
+  const wants = noticing.wants
+  const changes = wants === undefined ? all : all.filter((change) => wants.has(change.what))
+  if (changes.length === 0) return { send: false, why: 'not one this device asked about' }
   // **Presence first**, because it is the cheapest and the one that is true
   // most often: somebody at the keyboard can see all of this on the screen in
   // front of them.
@@ -295,13 +440,19 @@ export function noticeFor(changes: readonly Change[], noticing: Noticing): Notic
   const fresh = changes.filter((change) => !noticing.already.has(keyOf(change)))
   if (fresh.length === 0) return { send: false, why: 'already sent' }
   const named = namedIn(fresh, noticing.details)
+  const worst = HAPPENINGS.find((what) => fresh.some((change) => change.what === what)) ?? 'done'
   return {
     send: true,
     notice: {
       title: NOTICE_TITLE,
       body: bodyOf(fresh, noticing.details),
       tag: NOTICE_TAG,
-      ...(named === null ? {} : { opens: addressPath({ kind: 'task', task: named.task }) }),
+      category: NOTICE_CATEGORIES[worst],
+      // A finding is no task, so a notice naming one opens the page's root.
+      ...(named === null || named.what === 'found'
+        ? {}
+        : { opens: addressPath({ kind: 'task', task: named.task }) }),
+      ...(named?.rev === undefined || named.what === 'found' ? {} : { rev: named.rev }),
     },
     keys: fresh.map(keyOf),
   }
@@ -343,7 +494,7 @@ function bodyOf(changes: readonly Change[], details: boolean): string {
     const named = one === null ? '' : `${one.title} `
     // `Work wants your answer` with the setting off; `api-v2 wants your
     // answer` with a title and the setting on.
-    return `${named === '' ? 'Work ' : named}${says.one}${also}`
+    return `${named === '' ? `${says.who ?? 'Work'} ` : named}${says.one}${also}`
   }
   return `${says.many(mine.length)}${also}`
 }

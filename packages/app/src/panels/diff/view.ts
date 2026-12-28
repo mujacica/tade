@@ -4,7 +4,7 @@ import { fileText } from '../../highlight.ts'
 import { shift } from '../../hits.ts'
 import { blank, box, type Drawn, Row } from '../../ui.ts'
 import { TAB } from '../../viewer.ts'
-import { COMMENTED, commentBar, toLabel } from '../comment.ts'
+import { COMMENTED, commentBar, sendSays, toLabel } from '../comment.ts'
 import type { PanelContext } from '../context.ts'
 import { changesIn } from '../file/inline.ts'
 import { BAR, column, type Line, panelSize } from '../frame.ts'
@@ -178,7 +178,7 @@ export function diff(panel: DiffPanel, ctx: PanelContext): Drawn {
   const stepper = ` ${panel.file + 1}/${panel.files.length} `
   const buttons =
     1 +
-    (drafted > 0 ? `Send ${drafted}`.length + 5 : 0) +
+    (drafted > 0 ? sendSays(drafted, ctx.comments?.reopens).length + 5 : 0) +
     'Open in editor'.length +
     5 +
     'Ask the agent about this'.length +
@@ -196,7 +196,7 @@ export function diff(panel: DiffPanel, ctx: PanelContext): Drawn {
       },
       foot: [
         said,
-        sendFirst(row().space(), drafted)
+        sendFirst(row().space(), drafted, ctx.comments?.reopens)
           .button('Open in editor', { kind: 'control', id: 'editor' })
           .space()
           .button('Ask the agent about this', { kind: 'control', id: 'ask' })
@@ -241,7 +241,7 @@ const STEPS = [
  * the comments are waiting for. Not drawn with nothing kept, because a button
  * with nothing to act on is a button somebody presses to find out.
  */
-function sendFirst(row: Row, drafted: number): Row {
+function sendFirst(row: Row, drafted: number, reopens?: boolean): Row {
   if (drafted === 0) return row
-  return row.button(`Send ${drafted}`, { kind: 'control', id: 'send' }, 'go').space()
+  return row.button(sendSays(drafted, reopens), { kind: 'control', id: 'send' }, 'go').space()
 }

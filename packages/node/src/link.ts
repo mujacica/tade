@@ -192,6 +192,11 @@ export function nodeHandler(node: NodeAgent): NodeHandler {
           await node.steer(lane, message, now ? { now: true } : {})
           return { lane }
         }
+        case 'hurry': {
+          const { lane } = NODE_BODIES.hurry.parse(body)
+          await node.hurry(lane)
+          return { lane }
+        }
         case 'answer':
           // An older server's: no harness puts anything up in a lane to be answered by its options.
           throw new Error(ANSWER_RETIRED)

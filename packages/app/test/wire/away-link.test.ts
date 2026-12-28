@@ -1,0 +1,1030 @@
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { request } from 'node:http'
+import { join } from 'node:path'
+import { noSpend, ScheduleDoes, taskDocumentsDir } from '@tade/core'
+import {
+  CHECK_ROWS_SAID,
+  CHECKED_AGO_MS,
+  COMMIT_SUBJECT_SAID,
+  COMMITTED_MOST,
+  DOCUMENT_WORDS_SAID,
+  GLANCED_PLAN,
+  GLANCED_UNREAD,
+  GLANCED_USD,
+  HUNKED_KEY,
+  HUNKED_LINES,
+  HUNKED_LONG,
+  HUNKED_LONG_PATH,
+  HUNKED_PATH,
+  HUNKED_SAID,
+  SETTING_KEY,
+  SETTING_QUIET,
+  serverConformance,
+  TOOL_CALLED,
+  VITALS_SAID,
+} from '@tade/protocol/conformance'
+import { LINK_PATH, PROTOCOL, sessionProof } from '@tade/protocol/frames'
+import { makeDeviceKey, signWith } from '@tade/protocol/keys'
+import { askToLink, pollOnce } from '@tade/protocol/linking'
+import { afterEach, describe, expect, it } from 'vitest'
+import { gitEnv } from '../../../../test/fixtures/mkrepo.ts'
+import type { ServerHeld } from '../../src/servers.ts'
+import { LINK_DEVICES_FILE } from '../../src/wire/away-link.ts'
+import { closeAll, type Machine, machine, revOf, waitFor } from './away-harness.ts'
+import { realWriteKey } from './away-settings.ts'
+
+// The laptop's Away speaking `tade/1`: held to the protocol's own server suite
+// through a real Away listener, a real workbench and its journal — the same
+// suite a Tade Server is held to (`server/test/link.test.ts`), so a native
+// client has one protocol whichever machine it talks to. And what only a
+// laptop's door is: a code approved at the window, and a session only on this
+// machine's own door until a login from away is built.
+
+afterEach(closeAll)
+
+/** A proxy's name this machine is reached by, which is not this machine's own door. */
+const PROXIED = 'mac.example.ts.net'
+
+/**
+ * A `fetch` that names `host` in its `Host` header, as a proxy in front of the
+ * loopback listener does: `fetch` itself will not send one it did not choose.
+ */
+function asHost(host: string): typeof fetch {
+  return (input, init) =>
+    new Promise((resolve, reject) => {
+      const sent = request(
+        String(input),
+        {
+          method: init?.method ?? 'GET',
+          headers: { ...(init?.headers as Record<string, string>), host },
+        },
+        (res) => {
+          const chunks: Buffer[] = []
+          res.on('data', (chunk: Buffer) => chunks.push(chunk))
+          res.on('end', () => {
+            const headers = new Headers()
+            for (const [name, value] of Object.entries(res.headers)) {
+              if (typeof value === 'string') headers.set(name, value)
+            }
+            resolve(new Response(Buffer.concat(chunks), { status: res.statusCode, headers }))
+          })
+        },
+      )
+      sent.on('error', reject)
+      sent.end(typeof init?.body === 'string' ? init.body : undefined)
+    })
+}
+
+/** The laptop's own approve: the AWAY panel's yes for the code that is waiting. */
+async function approve(one: Machine, code: string): Promise<void> {
+  const until = Date.now() + 5_000
+  const held = one.away as unknown as { linking: { code: string } | null }
+  while (held.linking?.code !== code) {
+    if (Date.now() > until) throw new Error(`the window was never asked about ${code}`)
+    await new Promise((done) => setTimeout(done, 10))
+  }
+  await one.away.decide(true)
+}
+
+/** Its device revoked at the machine, as the panel's Sign out does. */
+async function revoke(one: Machine, device: string): Promise<void> {
+  await one.away.carry(`away-revoke:${device}`)
+}
+
+/** A machine with acting and talking on, listening, and a question waiting on the person. */
+async function laptop(
+  over: { busy?: () => boolean; stop?: () => Promise<boolean> } = {},
+): Promise<Machine> {
+  const one = await machine({
+    talking: true,
+    writesSaid: true,
+    pushes: true,
+    rail: true,
+    linked: true,
+    ...over,
+    // The sizes a start may take, as the protocol's suite reads them off a look.
+    sizes: { small: 'server-flash', medium: 'server-sol', large: 'server-opus' },
+    inbox: () => ({
+      waiting: [
+        {
+          key: 'asked:q-route',
+          rev: 'r1',
+          kind: 'asked',
+          group: 'asks',
+          owner: 'person',
+          project: 'app',
+          task: 'app/migration',
+          since: Date.now(),
+          says: 'Which model route?',
+          options: ['A', 'B'],
+          recommended: null,
+          asked: 'q-route',
+          seen: false,
+          doc: null,
+        },
+      ],
+      answered: [],
+    }),
+  })
+  await one.away.open()
+  return one
+}
+
+serverConformance('a laptop’s Away', async () => {
+  // The orchestrator, once it is thinking: what is said to it begins a turn
+  // that only a stop ends, each said as the window's subject says it moved.
+  let thinks = false
+  let busy = false
+  const one = await laptop({
+    busy: () => busy,
+    stop: async () => {
+      busy = false
+      one.away.talkMoved()
+      return true
+    },
+  })
+  const url = `http://127.0.0.1:${one.port}`
+  return {
+    url,
+    lane: null,
+    approve: (code) => approve(one, code),
+    happen: async () => {
+      await one.client.log.append({
+        type: 'task_named',
+        task: one.task,
+        detail: { name: 'the migration' },
+      })
+    },
+    happenMany: async (count, bytes) => {
+      await Promise.all(
+        Array.from({ length: count }, () =>
+          one.client.log.append({
+            type: 'task_named',
+            task: one.task,
+            detail: { name: 'the migration', ...(bytes > 0 ? { words: 'x'.repeat(bytes) } : {}) },
+          }),
+        ),
+      )
+    },
+    // The sockets `tade/1` holds open at this machine's Away, as the panel draws them live.
+    connected: () =>
+      (one.away as unknown as { link: { connected(): string[] } | null }).link?.connected() ?? [],
+    parkable: async () => {
+      await one.refresh()
+      return { task: one.task, was: revOf(one, one.task) }
+    },
+    revoke: (device) => revoke(one, device),
+    // Away is a window's: stopping it and opening it again on the same home is a restart.
+    restart: async () => {
+      await one.away.stop()
+      await one.away.open()
+    },
+    // The history is lost: the machine's journal begins a new epoch, as a fold or a restore does.
+    loseHistory: async () => {
+      const client = one.client as unknown as { machine: { epoch: { id: string; at: string } } }
+      client.machine.epoch = { id: 'f00df00df00df00d', at: new Date().toISOString() }
+    },
+    // A question waits on the person: the glance says its task, with its revision.
+    waiting: async () => {
+      one.running(one.task)
+      one.waiting(one.task, 'req-1')
+      await one.refresh()
+      return one.task
+    },
+    // Where a phone is pushed: among Away's own subscriptions, none once it is revoked.
+    pushTokens: async (device) => one.away.pushTokens(device),
+    // An approval comes to wait on the person between two beats: the window's
+    // own beat decides a notice and posts it down the device's socket.
+    noticing: async () => {
+      one.running(one.task)
+      await one.refresh()
+      one.waiting(one.task, `req-${Date.now()}`)
+      await one.refresh()
+    },
+    // A watch the person made loud finds something between two beats: the window's own beat
+    // decides a notice of it and posts it down the device's socket.
+    finding: async () => {
+      await one.client.setSchedule(
+        {
+          id: 'sentry-errors',
+          name: 'Sentry errors',
+          project: 'app',
+          said: 'tell me on my phone',
+          when: { every: '15m' },
+          does: ScheduleDoes.parse({
+            kind: 'watch',
+            watch: 'sentry.new-errors',
+            found: 'ask',
+            loud: true,
+          }),
+          missed: 'once',
+          by: 'you',
+          created: new Date().toISOString(),
+        },
+        'you',
+      )
+      await one.refresh()
+      one.finds('sentry-errors', {
+        at: Date.now(),
+        key: 'SHOP-1A',
+        title: 'TypeError in checkout',
+        task: null,
+        told: 'orchestrator',
+        problem: null,
+      })
+      await one.refresh()
+    },
+    thinking: async () => {
+      thinks = true
+      one.client.subscribe(
+        () => {
+          if (!thinks || busy) return
+          busy = true
+          one.away.talkMoved()
+        },
+        { types: ['said'] },
+      )
+    },
+    // The orchestrator reached for a tool and it failed: in the window's transcript, as it settles.
+    toolCalled: async () => {
+      const was = one.transcript()
+      const at = Date.now()
+      one.moved({
+        ...was,
+        entries: [
+          ...was.entries,
+          {
+            kind: 'tool',
+            id: `call-${at}`,
+            tool: TOOL_CALLED.tool,
+            detail: '',
+            input: TOOL_CALLED.input,
+            state: 'failed',
+            result: TOOL_CALLED.answer,
+            progress: null,
+            at,
+          },
+        ],
+      })
+    },
+    // Queued work in app, and a task that has not started yet, with the size it would start on.
+    standing: async () => {
+      // The task every machine here begins with has its lane, so only the new one has a start to size.
+      one.lane(one.task, true)
+      await one.client.createTask({ project: 'app', slug: 'next', intent: 'next', size: 'large' })
+      one.watch('app/next')
+      one.queued('app/next')
+      await one.refresh()
+      return 'app'
+    },
+    // The first task's checks as its ACTIONS tab last read them: the hook, the related tests, a CI step.
+    checking: async () => {
+      const at = Date.now() - CHECKED_AGO_MS
+      one.checkedRows(
+        one.task,
+        CHECK_ROWS_SAID.map((said) => ({
+          id: said.id,
+          kind: said.kind,
+          title: null,
+          run: null,
+          state: said.state,
+          required: said.kind !== 'related',
+          skip: said.kind === 'ci' ? 'it deploys' : null,
+          chosen: null,
+          needs: [],
+          summary: null,
+          seconds: said.state === 'not run' ? null : 4,
+          startedAt: null,
+          at: said.state === 'not run' ? null : at,
+          commit: said.state === 'not run' ? null : 'abc1234',
+          carried: false,
+          counts: [],
+          places: [],
+          more: 0,
+          tail: [],
+        })),
+        'unknown',
+      )
+      await one.refresh()
+      return { task: one.task }
+    },
+    // A Tade Server this laptop is linked to, whose own glance said a task there waits on the person:
+    // its tile on the rail and its glance are the window's one fold of it (`wire/places.ts`).
+    elsewhere: async () => {
+      one.railIs([
+        {
+          id: 'here',
+          name: 'This laptop',
+          kind: 'this',
+          state: 'live',
+          asOf: null,
+          said: null,
+          inbox: 0,
+          rev: null,
+          verbs: [],
+          projects: [],
+        },
+        {
+          id: 'ipax',
+          name: 'ipax',
+          kind: 'server',
+          state: 'live',
+          asOf: null,
+          said: null,
+          inbox: 1,
+          rev: null,
+          verbs: [],
+          projects: [],
+        },
+      ])
+      one.serversAre([
+        {
+          name: 'ipax',
+          glance: {
+            at: Date.now(),
+            said: {
+              projects: [],
+              projectsMore: 0,
+              tasks: [
+                {
+                  task: 'vrolta/ios-build',
+                  project: 'vrolta',
+                  title: 'iOS build',
+                  mark: 'needs-you',
+                  reason: 'asks which team',
+                  wantsYou: true,
+                  question: true,
+                  stalled: false,
+                  parked: false,
+                  checks: 'pass',
+                  approval: null,
+                  movedAt: '2026-12-27T09:00:00.000Z',
+                  rev: 'r7',
+                },
+              ],
+              tasksMore: 0,
+              queue: [],
+              queueMore: 0,
+            },
+          },
+        } as unknown as ServerHeld,
+      ])
+      return { place: 'ipax', task: 'vrolta/ios-build', partial: false }
+    },
+    // The window's own config: details off, quiet hours, and an APNs key kept beside them —
+    // read back through the rows its Settings draws.
+    setting: async () => {
+      const held = one.wire.opts.config
+      one.wire.opts.config = {
+        ...held,
+        surfaces: {
+          ...held.surfaces,
+          web: { ...held.surfaces.web, push_details: false, apns_key: SETTING_KEY },
+          voice: {
+            ...held.surfaces.voice,
+            attention: { ...held.surfaces.voice.attention, quiet: SETTING_QUIET },
+          },
+        },
+      }
+    },
+    // The first task in a worktree of its own: one file gained lines, a key among them, and one
+    // file gained more than a read carries — uncommitted, as an agent leaves them.
+    hunking: async () => {
+      const tree = join(one.home, 'trees', 'hunked')
+      execFileSync('git', ['-C', one.root, 'worktree', 'add', '-q', '-b', 'hunked', tree])
+      mkdirSync(join(tree, 'src'), { recursive: true })
+      const lines = [
+        HUNKED_SAID,
+        `const token = '${HUNKED_KEY}'`,
+        ...Array.from({ length: HUNKED_LINES - 2 }, (_, n) => `// step ${n}`),
+      ]
+      writeFileSync(join(tree, HUNKED_PATH), `${lines.join('\n')}\n`)
+      writeFileSync(
+        join(tree, HUNKED_LONG_PATH),
+        `${Array.from({ length: HUNKED_LONG }, (_, n) => `export const n${n} = ${n}`).join('\n')}\n`,
+      )
+      one.worksIn(one.task, tree, null)
+      return { task: one.task }
+    },
+    // Commits in the project's checkout carrying the first task's trailer, read as its Desk lists them.
+    committing: async () => {
+      for (let n = 1; n <= COMMITTED_MOST; n++) {
+        execFileSync(
+          'git',
+          [
+            '-C',
+            one.root,
+            'commit',
+            '--allow-empty',
+            '-q',
+            '-m',
+            `${COMMIT_SUBJECT_SAID} ${n}\n\nTade-Task: ${one.task}`,
+          ],
+          { env: gitEnv() },
+        )
+      }
+      await one.refresh()
+      return { task: one.task, none: 'app/nothing-yet' }
+    },
+    // A document app/plan handed over, waiting on the person, and the first task's agent saying what it runs on.
+    documenting: async () => {
+      const repeats = 600
+      const task = 'app/plan'
+      const path = join(taskDocumentsDir(one.home, task), 'plan.md')
+      mkdirSync(join(path, '..'), { recursive: true })
+      const words = `${DOCUMENT_WORDS_SAID}\n`.repeat(repeats)
+      writeFileSync(path, words)
+      await one.client.log.append({
+        type: 'document_ready',
+        task,
+        detail: {
+          produces: path,
+          bytes: Buffer.byteLength(words),
+          documentTitle: 'The refunds plan',
+          asked: 'A or B?',
+          waits: true,
+        },
+      })
+      one.running(one.task)
+      one.runsOn(
+        one.task,
+        {
+          model: VITALS_SAID.model,
+          thinking: VITALS_SAID.thinking,
+          contextTokens: 40_000,
+          contextPercent: 20,
+        },
+        { input: VITALS_SAID.input, output: VITALS_SAID.output },
+      )
+      await one.refresh()
+      return {
+        document: { task, project: 'app', name: 'plan.md', title: 'The refunds plan', repeats },
+        agent: one.task,
+      }
+    },
+    // This laptop's rail with a Tade Server it is linked to, and what its foot draws:
+    // a plan read, one nobody could read, and what a key billed today.
+    glancing: async () => {
+      one.railIs([
+        {
+          id: 'here',
+          name: 'This laptop',
+          kind: 'this',
+          state: 'live',
+          asOf: null,
+          said: null,
+          inbox: 1,
+          rev: null,
+          verbs: [],
+          projects: [],
+        },
+        {
+          id: 'hetzner',
+          name: 'hetzner',
+          kind: 'server',
+          state: 'stale',
+          asOf: Date.parse('2026-12-27T09:00:00Z'),
+          said: 'linking',
+          inbox: null,
+          rev: null,
+          verbs: [],
+          projects: [],
+        },
+      ])
+      one.plansAre([
+        {
+          harness: GLANCED_PLAN.harness,
+          account: null,
+          can: 'anytime',
+          pays: 'plan',
+          why: null,
+          said: {
+            at: Date.now(),
+            windows: [
+              {
+                label: GLANCED_PLAN.label,
+                used: GLANCED_PLAN.used,
+                resetsAt: Date.parse(GLANCED_PLAN.resetsAt),
+              },
+            ],
+          },
+        },
+        // Signed in, and nothing said of its plan yet: a sentence, never 0%.
+        {
+          harness: GLANCED_UNREAD,
+          account: null,
+          can: 'anytime',
+          pays: 'plan',
+          why: null,
+          said: null,
+        },
+      ])
+      one.spentToday({
+        ...noSpend(),
+        tokens: 9_000,
+        usd: GLANCED_USD,
+        usdExact: GLANCED_USD,
+        hasCost: true,
+        tokensOnPlan: 4_000,
+        usdOnPlan: 3.5,
+      })
+      await one.refresh()
+      return { elsewhere: 'hetzner' }
+    },
+    // A note about app: what its checkout and notes say.
+    peeking: async () => {
+      one.client.remember('refunds go out on fridays', 'app', 'you')
+      return 'app'
+    },
+    close: async () => {
+      await closeAll()
+    },
+  }
+})
+
+describe('tade/1 at a laptop’s Away: what only a laptop’s door is', () => {
+  it('keeps the Mac app’s loopback once its code is approved here, and nothing wider', async () => {
+    // The Mac app on this Mac (THREADS.md §6.3): a `local` device asking at
+    // this machine's own door, approved in the window — the person's act there.
+    const one = await machine({ realKeys: true })
+    // The harness's file names no port, and a key written for real reads the
+    // file back: what this machine listens on is written there first.
+    await realWriteKey(one.wire)('surfaces.web.port', one.port, '7654')
+    await realWriteKey(one.wire)('surfaces.web.enabled', true, 'false')
+    await one.away.open()
+    const url = `http://127.0.0.1:${one.port}`
+    expect(one.wire.opts.config.surfaces.web.this_mac).toBe(false)
+    // A phone approved here turns nothing on.
+    await linkedKey(one, url)
+    expect(one.wire.opts.config.surfaces.web.this_mac).toBe(false)
+    const key = makeDeviceKey()
+    const given = await askToLink({ url, key: key.publicKey, label: 'Mac', kind: 'local' })
+    await approve(one, given.user_code)
+    expect('linked' in (await pollOnce(url, given.device_code))).toBe(true)
+    await until(() => one.wire.opts.config.surfaces.web.this_mac, 'this_mac written')
+    expect(readFileSync(join(one.home, 'config.yaml'), 'utf8')).toContain('this_mac: true')
+    // Written down as the person's act at the window, beside the file.
+    let paths: unknown[] = []
+    await until(
+      () => paths.includes('surfaces.web.this_mac'),
+      'its config_changed line',
+      () =>
+        one.client.events({ types: ['config_changed'] }).then((lines) => {
+          paths = lines.map((line) => (line.detail as { path?: string }).path)
+        }),
+    )
+    expect(one.news.some((said) => said.includes('127.0.0.1 alone'))).toBe(true)
+    // Away turned off: the Mac app's door stays, on loopback alone, and still
+    // answers a link route.
+    await realWriteKey(one.wire)('surfaces.web.enabled', false, 'true')
+    // What `Settings.use` does after a write in the window; this harness's door follows nothing.
+    one.away.follow()
+    const held = one.away as unknown as {
+      server: { bound: string[] } | null
+      turning: Promise<void>
+    }
+    await held.turning
+    await until(() => (held.server?.bound.length ?? 0) > 0, 'the loopback listener up again')
+    for (const address of held.server?.bound ?? []) expect(address).toMatch(/^(127\.|\[?::1)/)
+    const asked = await post(url, '/v1/sessions/challenge', { device: 'd_nobody' })
+    expect(asked.status).not.toBe(0)
+  })
+
+  it('keeps nothing for a `local` device approved from off this machine’s door', async () => {
+    // A proxy's name on the loopback listener (`trusted_hosts`, as Tailscale
+    // serve or Caddy reach it) is a door away from this machine (`thisMachine`):
+    // a laptop asking there is somebody else's, never the Mac app on this Mac.
+    const one = await machine({ realKeys: true })
+    await realWriteKey(one.wire)('surfaces.web.port', one.port, '7654')
+    await realWriteKey(one.wire)('surfaces.web.enabled', true, 'false')
+    await realWriteKey(one.wire)('surfaces.web.trusted_hosts', [PROXIED], '')
+    await one.away.open()
+    const url = `http://127.0.0.1:${one.port}`
+    const proxied = asHost(PROXIED)
+    const key = makeDeviceKey()
+    const given = await askToLink({
+      url,
+      key: key.publicKey,
+      label: 'Mac',
+      kind: 'local',
+      fetch: proxied,
+    })
+    const held = one.away as unknown as { linking: { here: boolean } | null }
+    await until(() => held.linking !== null, 'the window asked')
+    expect(held.linking?.here).toBe(false)
+    await approve(one, given.user_code)
+    expect('linked' in (await pollOnce(url, given.device_code, proxied))).toBe(true)
+    expect(one.wire.opts.config.surfaces.web.this_mac).toBe(false)
+    expect(readFileSync(join(one.home, 'config.yaml'), 'utf8')).not.toContain('this_mac')
+    expect(one.news.some((said) => said.includes('127.0.0.1 alone'))).toBe(false)
+  })
+
+  it('asks the person at the window for a code, and a no links nothing', async () => {
+    const one = await laptop()
+    const url = `http://127.0.0.1:${one.port}`
+    const key = makeDeviceKey()
+    const given = await askToLink({
+      url,
+      key: key.publicKey,
+      label: 'Amir’s iPhone',
+      kind: 'phone',
+    })
+    const held = one.away as unknown as { linking: { code: string; label: string } | null }
+    await until(() => held.linking !== null, 'the window asked')
+    expect(held.linking).toMatchObject({ code: given.user_code, label: 'Amir’s iPhone' })
+    expect(one.news.some((said) => said.includes('wants to link over tade/1'))).toBe(true)
+    await one.away.decide(false)
+    expect(await pollOnce(url, given.device_code)).toEqual({ ended: 'expired_or_refused' })
+  })
+
+  it('lists a linked device among Away’s, and its socket ends when it is signed out there', async () => {
+    const one = await laptop()
+    const url = `http://127.0.0.1:${one.port}`
+    const { device, token } = await linked(one, url)
+    const facts = (
+      one.away as unknown as { panelFacts(): { devices: { id: string }[] } }
+    ).panelFacts()
+    expect(facts.devices.map((each) => each.id)).toContain(device)
+    const ws = await hello(url, token)
+    await revoke(one, device)
+    expect(await ended(ws)).toContain('revoked')
+    const paired = await waitFor(one.client, 'web_paired')
+    expect(paired.at(-1)?.detail).toMatchObject({ device, code: 'tade/1' })
+  })
+
+  it('carries an act as a page’s, with the journal saying which device did it', async () => {
+    const one = await laptop()
+    const url = `http://127.0.0.1:${one.port}`
+    const { device, token } = await linked(one, url)
+    const ws = await hello(url, token)
+    await one.refresh()
+    ws.send(
+      JSON.stringify({
+        t: 'act',
+        id: 'a1',
+        verb: 'park',
+        body: {
+          task: one.task,
+          was: revOf(one, one.task),
+          key: 'abcdefgh12345678',
+          rev: 0,
+          parked: true,
+        },
+      }),
+    )
+    const acted = await frame(ws, (got) => got.t === 'acted')
+    expect(acted).toMatchObject({ refused: null, again: false, outcome: { did: true } })
+    const did = await waitFor(one.client, 'web_did')
+    expect(did.at(-1)?.detail).toMatchObject({ device, tool: 'park', why: 'done' })
+    ws.close()
+  })
+
+  it('writes a setting read over tade/1 with the was the read said, and refuses a was that is not', async () => {
+    const one = await laptop()
+    const url = `http://127.0.0.1:${one.port}`
+    const { token } = await linked(one, url)
+    const ws = await hello(url, token)
+    const read = async (id: string) => {
+      ws.send(
+        JSON.stringify({
+          t: 'read',
+          id,
+          place: 'here',
+          ask: { name: 'settings', task: 'here', n: null, query: '' },
+        }),
+      )
+      const got = (await frame(ws, (one) => one.t === 'readed' && one.id === id)) as {
+        body: string
+      }
+      const said = JSON.parse(got.body) as {
+        settings: { path: string; value: string; was: string }[]
+      }
+      return said.settings.find((each) => each.path === 'surfaces.web.push_details')
+    }
+    const set = async (id: string, was: string, value: string) => {
+      ws.send(
+        JSON.stringify({
+          t: 'act',
+          id,
+          verb: 'set',
+          body: {
+            machine: 'here',
+            setting: 'surfaces.web.push_details',
+            value,
+            was,
+            key: `settings${id}0000`,
+            rev: 0,
+          },
+        }),
+      )
+      return frame(ws, (got) => got.t === 'acted' && got.id === id)
+    }
+    const before = await read('r1')
+    const next = before?.value === 'true' ? 'false' : 'true'
+    // A screen drawn at another value is refused, never applied, and says what holds now.
+    expect(await set('a0', 's000000000000', next)).toMatchObject({
+      refused: null,
+      outcome: { did: false, rev: before?.was },
+    })
+    expect((await read('r0'))?.value).toBe(before?.value)
+    expect(await set('a1', before?.was ?? '', next)).toMatchObject({
+      refused: null,
+      outcome: { did: true },
+    })
+    const after = await read('r2')
+    expect(after?.value).toBe(next)
+    expect(after?.was).not.toBe(before?.was)
+    ws.close()
+  })
+
+  it('refuses a code over plain http off this machine, and a session minted elsewhere', async () => {
+    const one = await laptop()
+    const url = `http://127.0.0.1:${one.port}`
+    // A browser page on another origin is refused before the protocol hears it.
+    const foreign = await fetch(new URL('/v1/devices/link', url), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: 'https://evil.example' },
+      body: JSON.stringify({ key: makeDeviceKey().publicKey, label: 'x', kind: 'phone' }),
+    })
+    expect(foreign.status).toBe(403)
+    // A form can never be one of its requests.
+    const form = await fetch(new URL('/v1/devices/link', url), {
+      method: 'POST',
+      headers: { 'content-type': 'text/plain' },
+      body: '{}',
+    })
+    expect(form.status).toBe(403)
+    // A session signed for another origin is no session here.
+    const { device, privateKey } = await linkedKey(one, url)
+    const nonce = (await post(url, '/v1/sessions/challenge', { device })).json.nonce as string
+    const minted = await post(url, '/v1/sessions', {
+      device,
+      nonce,
+      signature: signWith(privateKey, sessionProof('https://elsewhere.example', device, nonce)),
+    })
+    expect(minted.status).toBe(401)
+  })
+
+  it('takes a native client’s bearer session for a verb, a one-shot act, and nothing after a revoke', async () => {
+    const one = await laptop()
+    const url = `http://127.0.0.1:${one.port}`
+    const { device, token } = await linked(one, url)
+    await one.refresh()
+    const park = (key: string, parked: boolean) => ({
+      task: one.task,
+      was: revOf(one, one.task),
+      key,
+      rev: 0,
+      parked,
+    })
+    const bearer = { authorization: `Bearer ${token}` }
+    // A verb on Away's own route: no cookie, no Origin, no CSRF token.
+    const acted = await post(url, '/api/act/park', park('bearerkey0000001', true), bearer)
+    expect(acted.status).toBe(200)
+    expect(acted.json).toMatchObject({ did: true })
+    const did = await waitFor(one.client, 'web_did')
+    expect(did.at(-1)?.detail).toMatchObject({ device, tool: 'park', why: 'done' })
+    // A read is no bearer session's: it acts by a verb alone.
+    const read = await fetch(new URL('/api/snapshot', url), { headers: bearer })
+    expect(read.status).toBe(401)
+    // A token that is not one is no session.
+    const forged = { authorization: `Bearer ${'x'.repeat(43)}` }
+    expect((await post(url, '/api/act/park', park('bearerkey0000002', false), forged)).status).toBe(
+      401,
+    )
+    // The one-shot act a notification's action sends, on the protocol's own path.
+    await one.refresh()
+    const once = await post(
+      url,
+      '/v1/act',
+      { verb: 'park', body: park('bearerkey0000003', false) },
+      bearer,
+    )
+    expect(once.status).toBe(200)
+    expect(once.json).toMatchObject({ refused: null, outcome: { did: true } })
+    // Revoked at the machine: its session acts on nothing, either way.
+    await revoke(one, device)
+    await one.refresh()
+    expect((await post(url, '/api/act/park', park('bearerkey0000004', true), bearer)).status).toBe(
+      401,
+    )
+    const after = await post(
+      url,
+      '/v1/act',
+      { verb: 'park', body: park('bearerkey0000005', true) },
+      bearer,
+    )
+    expect(after.status).toBe(401)
+  })
+
+  it('serves nothing of the protocol once Away stops, and keeps its devices for the next', async () => {
+    const one = await laptop()
+    const url = `http://127.0.0.1:${one.port}`
+    const { device } = await linkedKey(one, url)
+    await one.away.stop()
+    await one.away.open()
+    const asked = await post(url, '/v1/sessions/challenge', { device })
+    expect(asked.status).toBe(200)
+    rmSync(join(one.home, LINK_DEVICES_FILE))
+  })
+
+  it('ends in words a turn left open, and one still open as Away stops, so no stop names it', async () => {
+    let busy = false
+    const one = await laptop({ busy: () => busy })
+    const turns = async () =>
+      (await one.client.events({ types: ['orchestrator_turn'] })).map((one) => one.detail)
+    busy = true
+    one.away.talkMoved()
+    await waitFor(one.client, 'orchestrator_turn')
+    await one.away.stop()
+    expect(await turns()).toEqual([
+      { conversation: 'orchestrator:u_1', busy: true },
+      { conversation: 'orchestrator:u_1', busy: false, why: 'this machine’s Away stopped' },
+    ])
+    // Tade closed mid-turn: its line is the newest, and opening Away again ends it.
+    await one.client.log.append({
+      type: 'orchestrator_turn',
+      task: null,
+      detail: { conversation: 'orchestrator:u_1', busy: true },
+    })
+    busy = false
+    await one.away.open()
+    const deadline = Date.now() + 5_000
+    while ((await turns()).length < 4 && Date.now() < deadline)
+      await new Promise((done) => setTimeout(done, 10))
+    expect((await turns()).at(-1)).toEqual({
+      conversation: 'orchestrator:u_1',
+      busy: false,
+      why: 'Tade closed during the turn',
+    })
+  })
+})
+
+describe('tade/1 at a laptop’s Away: Tade’s replies on the person’s conversation', () => {
+  /** A reply of the orchestrator's, settled in the window's transcript, as its subject says it moved. */
+  const replied = (one: Machine, text: string) => {
+    const was = one.transcript()
+    one.moved({
+      ...was,
+      entries: [
+        ...was.entries,
+        { kind: 'said', text, streaming: false, by: 'orchestrator', at: Date.now() },
+      ],
+    })
+  }
+  const file = (one: Machine) => join(one.home, 'users', 'u_1', 'orchestrator', 'messages.jsonl')
+
+  it('carries a reply after the person’s line, in order, its words from the file and a key taken out', async () => {
+    const one = await laptop()
+    const url = `http://127.0.0.1:${one.port}`
+    const { token } = await linked(one, url)
+    const ws = await hello(url, token)
+    const conversation = 'orchestrator:u_1'
+    ws.send(
+      JSON.stringify({ t: 'sub', id: 's1', stream: `conversation/${conversation}`, from: null }),
+    )
+    await frame(ws, (got) => got.t === 'caught')
+    await one.client.log.append({ type: 'said', task: null, detail: { text: 'what is running?' } })
+    const key = `sk-${'a1B2c3D4'.repeat(4)}`
+    replied(one, `two agents; the key is ${key}`)
+    const back = await frame(
+      ws,
+      (got) => (got.item as { type?: string } | undefined)?.type === 'said_back',
+    )
+    const items = ws.got
+      .filter((got) => (got as { t: string }).t === 'ev')
+      .map((got) => (got as { item: { type: string; seq: number; message?: unknown } }).item)
+      .filter((item) => item.type === 'said' || item.type === 'said_back')
+    expect(items.map((item) => item.type)).toEqual(['said', 'said_back'])
+    expect(items[0]!.seq).toBeLessThan(items[1]!.seq)
+    const message = (back.item as { message: { role: string; author: string; text: string } })
+      .message
+    expect(message).toMatchObject({ conversation, role: 'tade', author: conversation })
+    expect(message.text).toContain('two agents')
+    expect(message.text).not.toContain(key)
+    // Stored as it was carried: the key never reached the file, nor the journal any words.
+    expect(readFileSync(file(one), 'utf8')).not.toContain(key)
+    const [line] = await one.client.events({ types: ['said_back'] })
+    expect(line?.detail).toMatchObject({ conversation, n: 1 })
+    expect(line?.detail.text).toBeUndefined()
+    // Said once: the conversation moving again writes nothing more.
+    one.away.talkMoved()
+    await new Promise((done) => setTimeout(done, 50))
+    expect(await one.client.events({ types: ['said_back'] })).toHaveLength(1)
+    ws.close()
+  })
+
+  it('writes nothing while tade/1 is closed, and nothing said before it opened', async () => {
+    const one = await machine({ talking: true })
+    replied(one, 'said with nothing listening')
+    await one.away.open()
+    one.away.talkMoved()
+    await new Promise((done) => setTimeout(done, 50))
+    expect(await one.client.events({ types: ['said_back'] })).toEqual([])
+    expect(existsSync(file(one))).toBe(false)
+    await one.away.stop()
+    replied(one, 'said after it closed')
+    await new Promise((done) => setTimeout(done, 50))
+    expect(await one.client.events({ types: ['said_back'] })).toEqual([])
+  })
+})
+
+/** Wait for something the window does a moment later. */
+async function until(
+  test: () => boolean,
+  what: string,
+  look: () => Promise<void> = async () => {},
+): Promise<void> {
+  const deadline = Date.now() + 5_000
+  await look()
+  while (!test()) {
+    if (Date.now() > deadline) throw new Error(`never: ${what}`)
+    await new Promise((done) => setTimeout(done, 10))
+    await look()
+  }
+}
+
+/** A device linked at the window, and its key. */
+async function linkedKey(
+  one: Machine,
+  url: string,
+): Promise<{ device: string; privateKey: string }> {
+  const key = makeDeviceKey()
+  const given = await askToLink({ url, key: key.publicKey, label: 'phone', kind: 'phone' })
+  await approve(one, given.user_code)
+  const polled = await pollOnce(url, given.device_code)
+  if (!('linked' in polled)) throw new Error('not linked once approved')
+  return { device: polled.linked.device, privateKey: key.privateKey }
+}
+
+/** A device linked, with a session minted on this machine's own door. */
+async function linked(one: Machine, url: string): Promise<{ device: string; token: string }> {
+  const { device, privateKey } = await linkedKey(one, url)
+  const nonce = (await post(url, '/v1/sessions/challenge', { device })).json.nonce as string
+  const minted = await post(url, '/v1/sessions', {
+    device,
+    nonce,
+    signature: signWith(privateKey, sessionProof(new URL(url).origin, device, nonce)),
+  })
+  expect(minted.status).toBe(201)
+  return { device, token: minted.json.token as string }
+}
+
+async function post(
+  url: string,
+  path: string,
+  body: unknown,
+  headers: Record<string, string> = {},
+  // biome-ignore lint/suspicious/noExplicitAny: a JSON answer, read field by field as the test reads it
+): Promise<{ status: number; json: any }> {
+  const answer = await fetch(new URL(path, url), {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...headers },
+    body: JSON.stringify(body),
+  })
+  return { status: answer.status, json: await answer.json().catch(() => null) }
+}
+
+/** A socket as a device holds it: what it was sent, in order. */
+type Held = WebSocket & { got: unknown[] }
+
+/** A socket, welcomed. */
+async function hello(url: string, token: string): Promise<Held> {
+  const at = new URL(LINK_PATH, url)
+  at.protocol = 'ws:'
+  const ws = new WebSocket(at) as Held
+  ws.got = []
+  ws.onmessage = (message) => {
+    if (typeof message.data === 'string') ws.got.push(JSON.parse(message.data))
+  }
+  await new Promise<void>((resolve, reject) => {
+    ws.onopen = () => resolve()
+    ws.onerror = () => reject(new Error('the socket would not open'))
+  })
+  ws.send(
+    JSON.stringify({ t: 'hello', v: PROTOCOL, session: token, caps: { streams: true }, why: {} }),
+  )
+  await frame(ws, (got) => got.t === 'welcome')
+  return ws
+}
+
+/** The first frame that answers. */
+async function frame(
+  ws: Held,
+  wanted: (got: Record<string, unknown>) => boolean,
+): Promise<Record<string, unknown>> {
+  const deadline = Date.now() + 5_000
+  for (;;) {
+    const found = ws.got.find((one) => wanted(one as Record<string, unknown>))
+    if (found !== undefined) return found as Record<string, unknown>
+    if (Date.now() > deadline) throw new Error('the frame never came')
+    await new Promise((done) => setTimeout(done, 10))
+  }
+}
+
+/** Why a socket ended: its last `bye`, as it said it. */
+async function ended(ws: Held): Promise<string> {
+  const bye = await frame(ws, (got) => got.t === 'bye')
+  return String(bye.why)
+}

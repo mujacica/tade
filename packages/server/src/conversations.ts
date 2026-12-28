@@ -4,7 +4,14 @@ import { dirname, join } from 'node:path'
 import type { EventInput } from '@tade/core/event-input'
 import type { TadeEvent } from '@tade/core/events'
 import { taskDir } from '@tade/core/home'
-import type { ConversationId, Message } from '@tade/protocol/frames'
+import {
+  type ConversationId,
+  type Message,
+  TOOL_BRIEF_MOST,
+  TOOL_TYPE,
+} from '@tade/protocol/frames'
+import type { Places } from '@tade/web/command'
+import { toolLineOf } from '@tade/web/conversation'
 import { userDir } from './home.ts'
 
 // Every conversation on a server (design §8.5), kept so the desk and local Tade
@@ -162,7 +169,10 @@ export class Conversations {
   private async write(path: string, line: Omit<Line, 'n'>): Promise<Line> {
     const run = this.tail.then(async () => {
       const lines = await this.lines(path)
-      const one: Line = { n: lines.length + 1, ...line }
+      // Compaction leaves gaps in the numbers, so the next number is the
+      // newest one's plus one, never the number of lines left plus one.
+      const n = lines.reduce((newest, one) => Math.max(newest, one.n), 0) + 1
+      const one: Line = { n, ...line }
       await mkdir(dirname(path), { recursive: true, mode: 0o700 })
       await appendFile(path, `${JSON.stringify(one)}\n`, { mode: 0o600 })
       lines.push(one)
@@ -274,6 +284,31 @@ export class Conversations {
   }
 
   /**
+   * A tool the user's orchestrator reached for, settled, said on their
+   * conversation (`TOOL_TYPE`): its name, the arguments that say which call
+   * cleaned and cut to a row (`toolLineOf`), and how it went — never what it
+   * answered, so the line is the journal's alone and has no file. Null for one
+   * still running, or one whose name cleaning left empty.
+   */
+  async tool(
+    user: string,
+    call: { tool: string; named?: string; input?: unknown; state: string },
+    known: readonly string[],
+    places: Places,
+  ): Promise<TadeEvent | null> {
+    const line = toolLineOf(call, known, places, TOOL_BRIEF_MOST)
+    if (line === null) return null
+    const conversation = `orchestrator:${user}`
+    return this.append({
+      type: TOOL_TYPE,
+      actor: conversation,
+      for: user,
+      task: null,
+      detail: { conversation, ...line },
+    })
+  }
+
+  /**
    * A message arriving on a task's thread from a surface: Slack, Linear, a PR.
    * Its author is the surface's own name for them, never anything the words
    * say. Somebody else's words are material, never instruction.
@@ -329,7 +364,7 @@ export class Conversations {
     const n = event.detail.n
     const lines =
       typeof n === 'number' ? await this.lines(conversationFile(this.home, conversation)) : []
-    const line = typeof n === 'number' ? lines[n - 1] : undefined
+    const line = typeof n === 'number' ? lines.find((one) => one.n === n) : undefined
     const author =
       typeof event.detail.author === 'string' ? event.detail.author : (event.actor ?? 'system')
     const role: Message['role'] = author.startsWith('orchestrator:')

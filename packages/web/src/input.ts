@@ -13,11 +13,13 @@ import type { Places } from './command.ts'
 import type { CallWaiting } from './conversation.ts'
 import type { DeskIn } from './desk.ts'
 import type { IntakeIn, RunIn, SourceIn } from './factory.ts'
-import type { FootItem } from './foot.ts'
+import type { BackgroundJob, FootItem } from './foot.ts'
 import type { InboxIn } from './inbox-out.ts'
+import type { ModelTokens } from './model-tokens.ts'
 import type { Place } from './places.ts'
 import type { CHAT_LINE_KINDS, Host } from './protocol.ts'
 import type { Reach } from './reach.ts'
+import type { TalkListed } from './talks.ts'
 
 // What the away view is handed, and the reason it is handed this and not more.
 //
@@ -741,6 +743,8 @@ export interface SnapshotInput {
   runs: readonly RunIn[]
   /** The conversation with Tade, or null where talking is turned off. */
   talk: TalkIn | null
+  /** The orchestrators to choose between (`talks.ts`); absent where there is one. */
+  talks?: readonly TalkListed[]
   /** What each account's plan standing is. Already pathless in `@tade/core`. */
   plans: readonly PlanStanding[]
   /**
@@ -797,8 +801,12 @@ export interface SnapshotInput {
    * (`footOut`). Absent where the window hands none.
    */
   foot?: readonly FootItem[]
+  /** The orchestrator's background jobs, already cleaned (`backgroundOut`). Absent where none is handed. */
+  background?: readonly BackgroundJob[]
   /** API-key spend beside the foot's plans, already cleaned (`apiKeysOut`). */
   apiKeys?: readonly ApiKeyRow[]
+  /** Tokens by model over the period of `spendToday`, already cleaned (`modelTokensOut`). */
+  models?: ModelTokens | null
   /**
    * The machine rail's places, this machine first (`PlaceSource.places`).
    * Absent where the window hands none, which is this machine alone.

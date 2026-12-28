@@ -27,11 +27,11 @@ import type { Wiring } from './context.ts'
 /** What telling needs from the rest of the window. */
 export interface ForecastDeps {
   /** Tell the orchestrator now rather than with the next thing you say. */
-  tell(text: string): Promise<void>
+  tell(text: string, project: string): Promise<void>
   /** Something it has not heard yet: it goes with the next thing said. */
-  news(said: string): void
+  news(said: string, project: string): void
   /** A line in the conversation, where you would look for it. */
-  said(text: string): void
+  said(text: string, project?: string): void
 }
 
 export class Forecast {
@@ -74,15 +74,15 @@ export class Forecast {
       const { tell, gone } = conflictsToTell(project.name, project.conflicts, events)
       for (const conflict of gone) {
         if (!(await this.write(project.name, conflict, true))) continue
-        this.deps.news(conflictGoneSays(conflict))
+        this.deps.news(conflictGoneSays(conflict), project.name)
       }
       for (const conflict of tell) {
         if (!(await this.write(project.name, conflict, false))) continue
-        this.deps.said(conflictLine(conflict))
+        this.deps.said(conflictLine(conflict), project.name)
         const says = this.says(conflict, project.tasks, live.queued)
-        void this.deps.tell(says).catch((err) => {
+        void this.deps.tell(says, project.name).catch((err) => {
           // Written down above, so no later pass tells it again: kept, or lost.
-          this.deps.news(says)
+          this.deps.news(says, project.name)
           this.troubled(err, ', so it goes with the next thing you say')
         })
       }

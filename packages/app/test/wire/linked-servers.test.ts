@@ -209,6 +209,59 @@ describe('a linked server in the project list', () => {
     expect(rows().some((row) => row.includes('u_1 · desk'))).toBe(true)
   })
 
+  it('draws an agent there with no terminal here from its history there, not its surfaces’ words', async () => {
+    const page = JSON.stringify({
+      v: 1,
+      harness: 'durable',
+      record: 'R',
+      events: [
+        {
+          n: 1,
+          at: at(4),
+          taken: 0,
+          kind: 'reply',
+          text: { words: 'the retry charges twice', more: 0, text: 0 },
+        },
+      ],
+      earlier: null,
+      next: 1,
+      more: false,
+      why: null,
+    })
+    const read: { server: string; ask: unknown }[] = []
+    const servers = Object.assign(source([NEXT]), {
+      async read(server: string, ask: unknown) {
+        read.push({ server, ask })
+        return { body: page, refused: null }
+      },
+    })
+    await wired.start({ linkedServers: servers })
+    await until(said('its box down the rail'), () => boxOf('N') >= 0, 20_000)
+    await machineMenu()
+    await until(said('its projects in the menu'), () =>
+      rows()
+        .slice(1)
+        .some((row) => row.includes('shop')),
+    )
+    const project = wired.find('shop')
+    wired.click(project.col + 1, project.row)
+    await until(said('its agents down the side'), () => /refund(?!s)/.test(wired.sidebar()), 20_000)
+
+    pressRow(wired, 'refund')
+    await until(
+      said('its history in the pane'),
+      () => rows().some((row) => row.includes('the retry charges twice')),
+      20_000,
+    )
+    expect(read[0]).toEqual({
+      server: 'next',
+      ask: { name: 'work', task: 'shop/refund', n: null, query: 'limit=100' },
+    })
+    // Its own words, drawn in place of what was said to it on the server's surfaces.
+    expect(rows().some((row) => row.includes('look at the double charge first'))).toBe(false)
+    expect(rows().some((row) => /nothing has been said/i.test(row))).toBe(false)
+  })
+
   it('stands on a machine from its box, and drags the rail out or folds it with the leader then 0', async () => {
     await wired.start({ linkedServers: source([NEXT]) })
     await until(said('its box down the rail'), () => boxOf('N') >= 0, 20_000)

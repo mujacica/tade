@@ -81,6 +81,10 @@ export const LEFT_OUT: readonly { path: string; why: string }[] = [
     why: 'a compaction half-written; the journal is the whole of it',
   },
   {
+    path: 'users/u_1/orchestrator/messages.jsonl.compacting',
+    why: 'a reply compaction half-written; the reply file and journal are the whole of it',
+  },
+  {
     path: 'events.jsonl.survey',
     why: 'what the journal weighed, weighed again when it is compacted',
   },

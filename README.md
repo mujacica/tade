@@ -65,6 +65,9 @@ the agents spent — never graded by the agent that did it, and never remembered
   from every project and machine, answered with a number.
 - **Every machine on a rail.** Link a Tade Server and stand on it from your laptop: its projects, its
   agents and its own orchestrator.
+- **Threads under the Inbox.** One conversation per subject — a task, a finding, a topic you start —
+  each project a section with a default thread, plus channels of your own that follow threads across
+  projects. Every Inbox row links to the thread its question was asked in.
 
 ## Away and Tade Server
 
@@ -113,7 +116,7 @@ the agents spent — never graded by the agent that did it, and never remembered
 ![Extensions and MCP servers, the model picker, Accounts, task size bump settings, and search over every worktree](https://raw.githubusercontent.com/mujacica/tade/main/images/extensions.svg)
 
 - **Models and accounts.** Claude on your Claude Code plan, GPT on a ChatGPT login, anything else on
-  a key — and more than one account, chosen per project.
+  a key — and more than one account, chosen per project, each in a folder of its own you may already have.
 - **Extensions and MCP servers.** Checks, Dependencies, Jev, Reviews, Sentry and Resources ship with
   Tade; an MCP server you turn on hands its tools to every agent, gated by Tade.
 - **Done-gate**, off until you turn it on (`tade extensions enable done-gate`). When an agent says

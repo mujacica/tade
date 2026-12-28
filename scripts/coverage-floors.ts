@@ -86,9 +86,10 @@ export const FLOOR: Record<string, number> = {
   // user of their own had taken 117 lines out of `src` (9b6725f6).
   // Not measured when it came in (its tests were written, not run, under the rule that agents
   // run none): the first full run sets it — at or just under what it reads. 75 -> 78 at 79.3%,
-  // as the ratchet asked on CI.
-  'packages/harnesses/durable': 78,
-  'packages/extensions/sentry': 84,
+  // as the ratchet asked on CI. 78 -> 81 at 82.1% with each account's own list of models.
+  'packages/harnesses/durable': 81,
+  // 84 -> 90 at 91.9% on both OSes, as the ratchet asked, with the scope test's second pass.
+  'packages/extensions/sentry': 90,
   // Went up when `checks_propose` went: what a project checks is read from its
   // own CI and its own hook, so the tool that wrote it down had nothing left to
   // write, and the branchy half of this extension left with it. 89 -> 92 when
@@ -155,6 +156,10 @@ export const FLOOR: Record<string, number> = {
   // processes and are plain JavaScript, which this does not count.
   'packages/sandboxes/firecracker': 83,
   'packages/sandboxes/gvisor': 31,
+  // jail (vessel J2): 60 lines where no vessel `jail` is on the machine, as on
+  // CI, from its own tests against a fake jail; 92 on a Mac with one, where the
+  // conformance suite makes real Seatbelt boxes (`MOVES`).
+  'packages/sandboxes/jail': 59,
   // none: 89.7 when it came in (91 was mismeasured), 97.6 with its own tests,
   // where ending what a box left running is read from a /proc it is handed.
   // 97.1 once a box could be made from a snapshot, 98.6 with a box taken down
@@ -282,6 +287,8 @@ export const MOVES: Record<string, string> = {
     'its conformance suite runs only where Firecracker can make a microVM, with KVM',
   'packages/sandboxes/gvisor':
     'its conformance suite, limits and hang-up tests run only where rootless runsc can make a box',
+  'packages/sandboxes/jail':
+    'its conformance suite makes boxes only where vessel’s jail is installed (TADE_JAIL or jail on PATH)',
 }
 
 /**
@@ -317,7 +324,6 @@ export const UNSEEN: Record<string, string> = {
   // imported directly by a test.
   'packages/cli/src/bin.ts': 'the binary',
   'packages/cli/src/format.ts': 'prints for `tade status`, which its test runs as a process',
-  'packages/cli/src/with-workbench.ts': 'wraps a command in an open workbench',
   'packages/cli/src/commands/app.ts': 'a command of the binary',
   'packages/cli/src/commands/brief.ts': 'a command of the binary',
   'packages/cli/src/commands/chat.ts': 'a command of the binary',
@@ -338,6 +344,7 @@ export const UNSEEN: Record<string, string> = {
   'packages/cli/src/commands/server.ts': 'a command of the binary',
   'packages/cli/src/commands/setup.ts': 'a command of the binary',
   'packages/cli/src/commands/spend.ts': 'a command of the binary',
+  'packages/cli/src/commands/usage.ts': 'a command of the binary',
   'packages/cli/src/commands/stats.ts': 'a command of the binary',
   'packages/cli/src/commands/status.ts': 'a command of the binary',
   'packages/cli/src/commands/summary.ts': 'a command of the binary',
@@ -431,6 +438,7 @@ export const LOADED: Record<string, number> = {
   'packages/cli/src/commands/server.ts': 2,
   'packages/cli/src/commands/setup.ts': 1,
   'packages/cli/src/commands/spend.ts': 1,
+  'packages/cli/src/commands/usage.ts': 1,
   // Three: loading it filters the facets it offers (`OFFERED`), whose arrow runs then.
   'packages/cli/src/commands/stats.ts': 3,
   'packages/cli/src/commands/status.ts': 1,

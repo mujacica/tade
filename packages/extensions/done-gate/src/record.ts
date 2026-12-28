@@ -31,6 +31,11 @@ export interface Finished {
   /** What the checker said it cost at list price, on the plan: never money billed. */
   usd: number | null
   folder: string
+  /** What it ran on: the account, null for the own sign-in, and the exact model. */
+  account?: string | null
+  model?: string
+  /** Nobody chose that model, so the next run stays on it (`modelStood`). */
+  unchosen?: true
 }
 export interface Skipped {
   kind: 'skipped'
@@ -50,7 +55,19 @@ export interface Overruled {
   said: string
   by: string
 }
-export type Line = Queued | Started | Finished | Skipped | Overruled
+/** A person settled a run's red verdict: every point overruled, or the task sent back to its agent. */
+export interface Settled {
+  kind: 'settled'
+  at: number
+  task: string
+  run: string
+  how: 'overruled' | 'sent back'
+  said: string
+  by: string
+  /** Where it was sent back to: the task itself, or one made again from its record. */
+  to?: string
+}
+export type Line = Queued | Started | Finished | Skipped | Overruled | Settled
 
 export const recordPath = (home: string): string => join(home, 'done-gate', 'runs.jsonl')
 
@@ -83,23 +100,39 @@ export async function writeLine(home: string, line: Line): Promise<void> {
 /** How long a run may have been started without finishing before it is taken as lost: a window that closed under it. */
 export const LOST_MS = 30 * 60_000
 
-/** Where one task stands with the gate, folded out of the record. */
+/**
+ * Where one task stands with the gate, folded out of the record. A task that
+ * finished again after the gate was done with it — sent back, or put back to
+ * work some other way — is new again: `doneAt`, its newest `task_done`, is
+ * after the line that settled it. The budget (`per_task`) still says whether
+ * it runs.
+ */
 export function standingOf(
   lines: readonly Line[],
   task: string,
   now: number,
+  doneAt = 0,
 ): 'new' | 'queued' | 'running' | 'done' {
   let state: 'new' | 'queued' | 'running' | 'done' = 'new'
   let startedAt = 0
+  let doneSince = 0
   for (const line of lines) {
     if (line.task !== task) continue
-    if (line.kind === 'queued') state = state === 'new' ? 'queued' : state
+    if (line.kind === 'settled' || line.kind === 'overruled') {
+      if (state === 'done') doneSince = Math.max(doneSince, line.at)
+    } else if (line.kind === 'queued') state = state === 'new' ? 'queued' : state
     else if (line.kind === 'started') {
       state = 'running'
       startedAt = line.at
-    } else if (line.kind === 'finished') state = 'done'
-    else if (line.kind === 'skipped') state = line.final ? 'done' : 'queued'
+    } else if (line.kind === 'finished') {
+      state = 'done'
+      doneSince = line.at
+    } else if (line.kind === 'skipped') {
+      state = line.final ? 'done' : 'queued'
+      doneSince = line.at
+    }
   }
+  if (state === 'done' && doneAt > doneSince) return 'new'
   // Started and never finished, long ago: the window that ran it closed. It
   // waits again, and the budget (which counts starts) says whether it runs.
   if (state === 'running' && now - startedAt > LOST_MS) return 'queued'
@@ -121,6 +154,22 @@ export function lastFinished(lines: readonly Line[], task: string): Finished | n
   return (
     lines.findLast((line): line is Finished => line.kind === 'finished' && line.task === task) ??
     null
+  )
+}
+
+/** The model an account's runs stand on where nobody chose one: the last run's. Null before the first. */
+export function modelStood(lines: readonly Line[], account: string | null): string | null {
+  const last = lines.findLast(
+    (line): line is Finished =>
+      line.kind === 'finished' && line.unchosen === true && (line.account ?? null) === account,
+  )
+  return last?.model ?? null
+}
+
+/** Whether a person has settled one run, by overruling all of it or sending its task back. */
+export function settledRun(lines: readonly Line[], run: string): Settled | null {
+  return (
+    lines.findLast((line): line is Settled => line.kind === 'settled' && line.run === run) ?? null
   )
 }
 

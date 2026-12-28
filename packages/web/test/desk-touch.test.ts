@@ -24,6 +24,7 @@ const HAS = new Set([
   '.row',
   '.find-press',
   '.fb-money',
+  '.fb-more',
   '.card-step',
   '.side-head-act',
   '.side-row-more',
@@ -55,6 +56,8 @@ const HAS = new Set([
   '.composer',
   '.footbar',
   '.has-aside',
+  '.latest',
+  '.work',
 ])
 
 /** What a desk's sheet is read for besides: the machine rail's own parts. */
@@ -100,12 +103,42 @@ describe('a touch screen', () => {
   it('keeps the home indicator clear without the bottom tabs, unless the keyboard is up', () => {
     const sheet = sheetFor({ width: 390, height: 844, pointer: 'coarse', scope: 'f' }, HAS)
     expect(lastOf(sheet, '.still-body', 'padding-bottom')).toBeNull()
+    expect(sheet).toContain('.still-html.f:not(.keyboard-up) .list{padding-bottom: var(--sab)}')
+    // What scrolls ends above the band, so a row mid-scroll is never under it
+    // (browser-desk.ts measured the side's Work and Projects' rows there).
     expect(sheet).toContain(
-      '.still-html.f:not(.keyboard-up) :is(.list, .side){padding-bottom: var(--sab)}',
+      '.still-html.f:not(.keyboard-up) :is(.side, .screen:not(:has(> .dock)) > .scroll){margin-bottom: var(--sab)}',
     )
     expect(sheet).toContain(
-      '.still-html.f:not(.keyboard-up) :is(.tade .talk-dock, .pane > .dock){padding-bottom: max(var(--s2), var(--sab) - var(--s2))}',
+      '.still-html.f:not(.keyboard-up) :is(.tade .talk-dock, .pane > .dock, .screen > .dock){padding-bottom: max(var(--s2), var(--sab))}',
     )
+  })
+
+  it('keeps the document fixed and the real top inset inside its row', () => {
+    const sheet = sheetFor({ width: 951, height: 669, pointer: 'coarse', scope: 'f' }, HAS)
+    expect(lastOf(sheet, '.still-body', 'position')).toBe('fixed')
+    expect(lastOf(sheet, '.still-body', 'overscroll-behavior')).toBe('none')
+    expect(lastOf(sheet, '.still-body', '--h-top')).toBe('calc(52px + var(--sat))')
+    expect(lastOf(sheet, '.keyboard-up .still-body', 'top')).toBe('var(--room-top, 0px)')
+    // At 951×669 WebKit scrolled the old document to 84px and kept that offset
+    // after blur; the fixed body above makes the same programmatic scroll a no-op.
+  })
+
+  // Newest floats over the last lines on a phone, Tade's and an agent's, and is
+  // pressed like anything else: browser-desk-agent.ts measured it 66.5×24.
+  it('gives Newest a thumb on a phone', () => {
+    const sheet = sheetFor({ width: 390, height: 844, pointer: 'coarse', scope: 'f' }, HAS)
+    for (const selector of ['.tade > .latest', '.work > .latest']) {
+      expect(lastOf(sheet, selector, 'height')).toBe('var(--tap)')
+      expect(lastOf(sheet, selector, 'min-width')).toBe('var(--tap)')
+    }
+  })
+
+  it('charges the real top inset once above an agent', () => {
+    const open = sheetFor({ width: 951, height: 669, pointer: 'coarse', scope: 'f' }, HAS)
+    expect(lastOf(open, '.wtop.is-line', 'padding')).toBe('0 var(--s4) 0 0')
+    const short = sheetFor({ width: 844, height: 390, pointer: 'coarse', scope: 'f' }, HAS)
+    expect(lastOf(short, '.still-body.pushed .wtop.is-line', 'padding-top')).toBe('var(--sat)')
   })
 
   it('on its side, inside an agent, gives it the top bar and the strip', () => {
@@ -152,6 +185,9 @@ describe('a touch screen', () => {
   it('takes the band under it into the foot bar, never under it', () => {
     const sheet = sheetFor({ width: 951, height: 669, pointer: 'coarse', scope: 'f' }, HAS)
     expect(lastOf(sheet, '.still-body', '--h-foot')).toContain('var(--sab)')
+    // And the whole of it where the foot has a way to more accounts, which is pressed.
+    const more = '.still-body:has(.fb-more:not([hidden]))'
+    expect(lastOf(sheet, more, '--home-indicator')).toBe('0px')
   })
 })
 

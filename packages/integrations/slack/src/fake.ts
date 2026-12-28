@@ -77,10 +77,13 @@ const STATUSES = new Set(['active', 'processing', 'suspended', 'closed'])
 const WRITES = new Set([
   'conversations.open',
   'chat.postMessage',
+  'chat.postEphemeral',
   'chat.update',
   'agents.sessions.setStatus',
   'reactions.add',
   'reactions.remove',
+  // The App Home, which Slack refuses as any write: ratelimited, not_enabled (no Home tab), …
+  'views.publish',
 ])
 
 /**
@@ -99,11 +102,22 @@ export interface FakeMessage {
   text: string
   thread_ts?: string
   edits: string[]
-  /** Its buttons: `action_id` and `value`, as its blocks gave them. */
-  buttons: { action_id: string; value: string; url?: string }[]
+  /** Its buttons: `action_id`, `value` and the words on it, as its blocks gave them. */
+  buttons: { action_id: string; value: string; label: string; url?: string }[]
   reactions: string[]
   /** What it was posted with as `metadata`: `event_type` and `event_payload`. */
   metadata?: { event_type: string; event_payload: Record<string, unknown> }
+}
+
+/** A message shown to one person alone (`chat.postEphemeral`): Slack keeps no copy of it. */
+export interface Ephemeral {
+  channel: string
+  user: string
+  thread?: string
+  /** The `message_ts` Slack answered with, which a press on it names. */
+  ts: string
+  text: string
+  buttons: FakeMessage['buttons']
 }
 
 export interface Seen {
@@ -158,6 +172,8 @@ export class FakeSlack {
    * some away, as an app made before they were added lacks them.
    */
   scopes: string[] = [...BOT_SCOPES]
+  /** Codes Sign in with Slack handed back, each spent once by `openid.connect.token`. */
+  private readonly openIds = new Map<string, { client: string; user: string; nonce: string }>()
   /** Codes Allow handed back, each spent once by `oauth.v2.access`. */
   private readonly codes = new Map<string, { client: string; user: string }>()
   readonly signing = randomBytes(16).toString('hex')
@@ -178,6 +194,17 @@ export class FakeSlack {
   ])
   /** Methods to answer 429 the next n times, with this `Retry-After`. */
   readonly limit = new Map<string, { times: number; retryAfter: number }>()
+  /**
+   * What was shown to one person alone (`chat.postEphemeral`), oldest first: Slack keeps no
+   * copy anybody else can read, and neither does `messages`.
+   */
+  readonly ephemerals: Ephemeral[] = []
+  /** Each person's App Home as Tade last published it (`views.publish`). */
+  readonly homes = new Map<string, Record<string, unknown>>()
+  /** Channels the app is not in: `chat.postEphemeral` there is refused `not_in_channel`. */
+  readonly notIn = new Set<string>()
+  /** People who are guests of the workspace (`is_restricted`): single- or multi-channel. */
+  readonly guests = new Set<string>()
   /** Channels shared with another organisation (Slack Connect): `conversations.info`'s `is_ext_shared`. */
   readonly sharedChannels = new Set<string>()
   /**
@@ -271,6 +298,16 @@ export class FakeSlack {
     return code
   }
 
+  /**
+   * A person signing in with Slack (OpenID) to an app made here, with the nonce the sign-in
+   * was begun with: the code Slack would send the browser back with.
+   */
+  signIn(client: string, nonce: string, user = PERSON): string {
+    const code = `oid.${randomBytes(8).toString('hex')}`
+    this.openIds.set(code, { client, user, nonce })
+    return code
+  }
+
   /** An integration talking to this fake: over a socket, or over signed requests where `webhook` is set. */
   integration(over: Partial<SlackOptions> = {}): SlackIntegration {
     return new SlackIntegration({
@@ -308,6 +345,17 @@ export class FakeSlack {
    * `message.im` event. Each person's DM is its own conversation, as in Slack,
    * so a stranger never writes in the person's.
    */
+  /** Somebody opens the app's Home tab: an `app_home_opened` event. */
+  openHome(user = PERSON): void {
+    this.emit({
+      type: 'app_home_opened',
+      user,
+      channel: this.dmWith(user),
+      tab: 'home',
+      event_ts: this.ts(),
+    })
+  }
+
   dm(text: string, opts: { thread?: string; user?: string } = {}): FakeMessage {
     const user = opts.user ?? PERSON
     const channel = this.dmWith(user)
@@ -426,6 +474,33 @@ export class FakeSlack {
       ],
     }
     this.deliver('interactive', payload)
+  }
+
+  /**
+   * The person a private card was for presses one of its buttons: `block_actions` from an
+   * ephemeral message, whose container Slack marks `is_ephemeral` and which carries no
+   * `message` (Slack keeps none to send).
+   */
+  pressEphemeral(card: Ephemeral, value: string): void {
+    const button = card.buttons.find((one) => one.value === value)
+    if (!button) throw new Error(`there is no button ${value} on the card for ${card.user}`)
+    this.deliver('interactive', {
+      type: 'block_actions',
+      user: { id: card.user, team_id: this.users.get(card.user)?.team ?? TEAM },
+      team: { id: TEAM },
+      api_app_id: APP_ID,
+      container: {
+        type: 'message',
+        message_ts: card.ts,
+        channel_id: card.channel,
+        is_ephemeral: true,
+        ...(card.thread ? { thread_ts: card.thread } : {}),
+      },
+      channel: { id: card.channel },
+      actions: [
+        { type: 'button', action_id: button.action_id, value: button.value, action_ts: this.ts() },
+      ],
+    })
   }
 
   /**
@@ -776,6 +851,32 @@ export class FakeSlack {
         authed_user: { id: allowed.user },
       })
     }
+    // Sign in with Slack's code (`signIn`), traded for an id_token naming who signed in.
+    if (method === 'openid.connect.token') {
+      const made = this.made.find((one) => one.client === str('client_id'))
+      if (!made || made.secret !== str('client_secret')) return fail('invalid_client_id')
+      const signed = this.openIds.get(str('code'))
+      if (!signed || signed.client !== made.client) return fail('invalid_code')
+      this.openIds.delete(str('code'))
+      const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url')
+      const claims = {
+        iss: 'https://slack.com',
+        aud: made.client,
+        exp: Math.floor(Date.now() / 1000) + 3_600,
+        nonce: signed.nonce,
+        'https://slack.com/team_id': this.users.get(signed.user)?.team ?? TEAM,
+        'https://slack.com/user_id': signed.user,
+        email: this.users.get(signed.user)?.email,
+        email_verified: true,
+      }
+      return answer(200, {
+        ok: true,
+        access_token: `xoxp-openid-${randomBytes(6).toString('hex')}`,
+        token_type: 'Bearer',
+        // Unsigned (`alg: none`): the fake proves shapes, never Slack's keys.
+        id_token: `${part({ alg: 'none' })}.${part(claims)}.`,
+      })
+    }
     // A configuration token renewed by its refresh token, which is spent: the next one comes with it.
     if (method === 'tooling.tokens.rotate') {
       if (!this.refreshes.delete(str('refresh_token'))) return fail('invalid_refresh_token')
@@ -850,8 +951,18 @@ export class FakeSlack {
         return elements
           .filter((one) => (one as { type?: string }).type === 'button')
           .map((one) => {
-            const b = one as { action_id: string; value: string; url?: string }
-            return { action_id: b.action_id, value: b.value, ...(b.url ? { url: b.url } : {}) }
+            const b = one as {
+              action_id: string
+              value: string
+              url?: string
+              text?: { text?: string }
+            }
+            return {
+              action_id: b.action_id,
+              value: b.value,
+              label: b.text?.text ?? '',
+              ...(b.url ? { url: b.url } : {}),
+            }
           })
       })
 
@@ -924,6 +1035,35 @@ export class FakeSlack {
             ...(m.thread_ts ? { thread_ts: m.thread_ts } : {}),
           },
         })
+      }
+      case 'views.publish': {
+        const user = str('user_id')
+        if (!this.users.has(user)) return fail('user_not_found')
+        const view =
+          typeof args.view === 'string'
+            ? (JSON.parse(args.view) as Record<string, unknown>)
+            : ((args.view as Record<string, unknown>) ?? {})
+        if (view.type !== 'home') return fail('invalid_arguments')
+        this.homes.set(user, view)
+        return answer(200, { ok: true, view: { id: `V${this.ts()}`, ...view } })
+      }
+      case 'chat.postEphemeral': {
+        const channel = str('channel')
+        if (!this.messages.has(channel)) return fail('channel_not_found')
+        if (this.notIn.has(channel)) return fail('not_in_channel')
+        if (!this.users.has(str('user'))) return fail('user_not_found')
+        if (!str('text') && blocks.length === 0) return fail('no_text')
+        const thread = str('thread_ts')
+        const ts = this.ts()
+        this.ephemerals.push({
+          channel,
+          user: str('user'),
+          ...(thread ? { thread } : {}),
+          ts,
+          text: str('text'),
+          buttons: buttonsOf(),
+        })
+        return answer(200, { ok: true, message_ts: ts })
       }
       case 'chat.update': {
         const list = this.messages.get(str('channel'))
@@ -1050,6 +1190,7 @@ export class FakeSlack {
               ...(user.email ? { email: user.email } : {}),
             },
             ...(user.team === TEAM ? {} : { is_stranger: true }),
+            ...(this.guests.has(str('user')) ? { is_restricted: true } : {}),
           },
         })
       }
@@ -1187,6 +1328,34 @@ export async function slackFarEnd(
     again: async () => fake.again(),
     shown: async (at) => fake.shownIn(at),
     progress: async (at) => fake.progressIn(at),
+    openHome: async () => fake.openHome(PERSON),
+    page: async (person) => {
+      const view = fake.homes.get(person.slice(person.indexOf(':') + 1))
+      if (!view) return null
+      const blocks = (view.blocks ?? []) as Array<Record<string, unknown>>
+      const title = String((blocks[0]?.text as { text?: unknown } | undefined)?.text ?? '')
+      const rows: { text: string; buttons: string[] }[] = []
+      for (const block of blocks.slice(1)) {
+        if (block.type === 'section')
+          rows.push({ text: String((block.text as { text?: unknown }).text ?? ''), buttons: [] })
+        else if (block.type === 'actions' && rows.length > 0)
+          (rows.at(-1) as { buttons: string[] }).buttons.push(
+            ...((block.elements ?? []) as Array<{ text?: { text?: string } }>).map(
+              (one) => one.text?.text ?? '',
+            ),
+          )
+      }
+      return { title, rows }
+    },
+    shownTo: async (at, person) => {
+      const user = person.slice(person.indexOf(':') + 1)
+      return fake.ephemerals
+        .filter(
+          (one) =>
+            one.channel === at.place && one.user === user && (one.thread ?? '') === at.thread,
+        )
+        .map((one) => one.text)
+    },
     refuseNext: (word) => fake.refuseNext(word),
     close: async () => {
       await fake.stop()

@@ -1,3 +1,4 @@
+import { type Door, type Holds, NotSent } from '@tade/core'
 import { estimateUsd, priceFor } from '@tade/core/prices'
 import { jsonLines } from './lines.ts'
 
@@ -29,6 +30,8 @@ export interface DraftRequest {
   prompt: string
   /** The most it may write. */
   maxTokens: number
+  /** The projects anything in it is from. One that says none is not sent once projects are linked. */
+  about?: Holds
   signal: AbortSignal
 }
 
@@ -75,6 +78,8 @@ export interface Drafter {
 export interface DrafterOptions {
   /** The route's base URL (`ANTHROPIC_BASE_URL` as a lend hands it). */
   base?: string
+  /** Whose model it is, as a refusal calls it. */
+  called?: string
   /** A key sent as `x-api-key`: the lend's own, which the proxy strips. */
   key?: string
   /** A token sent as a bearer instead (OpenRouter's Anthropic route). */
@@ -242,19 +247,33 @@ class ScriptedDrafter implements Drafter {
   }
 }
 
-/** Every drafter, by name: the one place one is made. */
-export const DRAFTERS: Readonly<Record<string, MakeDrafter>> = {
+/** Every drafter, by name: `makeDrafter` is the one place one is made. */
+const DRAFTERS: Readonly<Record<string, MakeDrafter>> = {
   messages: (options) => new MessagesDrafter(options),
   scripted: (options) => new ScriptedDrafter(options),
 }
 
-export function makeDrafter(name: string, options: DrafterOptions): Drafter {
+/** A drafter by name. One that asks somebody else asks `door` before each draft. */
+export function makeDrafter(name: string, options: DrafterOptions, door: Door): Drafter {
   const make = DRAFTERS[name]
   if (!make)
     throw new Error(
       `there is no drafter called ${name} (there is ${Object.keys(DRAFTERS).join(', ')})`,
     )
-  return make(options)
+  const drafter = make(options)
+  if (!drafter.capabilities.remote) return drafter
+  const to = { service: options.called ?? 'the model answers are drafted on' }
+  return {
+    id: drafter.id,
+    capabilities: drafter.capabilities,
+    ready: () => drafter.ready(),
+    models: () => drafter.models(),
+    async draft(request) {
+      const why = await door.why({ ...(request.about ?? { projects: [] }), to })
+      if (why) throw new NotSent(why)
+      return drafter.draft(request)
+    },
+  }
 }
 
 /**
@@ -264,15 +283,20 @@ export function makeDrafter(name: string, options: DrafterOptions): Drafter {
  */
 export function drafterFromLend(
   env: Readonly<Record<string, string>>,
-  opts: { models?: Partial<Record<DraftTier, string>>; fetch?: typeof fetch } = {},
+  door: Door,
+  opts: Pick<DrafterOptions, 'models' | 'fetch' | 'called'> = {},
 ): Drafter | string {
   const base = env.ANTHROPIC_BASE_URL
   if (!base)
     return 'the model route lent here is not one answers can draft on: answers draft on an Anthropic or OpenRouter route'
-  return makeDrafter('messages', {
-    base,
-    ...(env.ANTHROPIC_AUTH_TOKEN ? { bearer: env.ANTHROPIC_AUTH_TOKEN } : {}),
-    ...(env.ANTHROPIC_API_KEY ? { key: env.ANTHROPIC_API_KEY } : {}),
-    ...opts,
-  })
+  return makeDrafter(
+    'messages',
+    {
+      base,
+      ...(env.ANTHROPIC_AUTH_TOKEN ? { bearer: env.ANTHROPIC_AUTH_TOKEN } : {}),
+      ...(env.ANTHROPIC_API_KEY ? { key: env.ANTHROPIC_API_KEY } : {}),
+      ...opts,
+    },
+    door,
+  )
 }

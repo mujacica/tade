@@ -10,9 +10,6 @@
   font-size: var(--fs2);
   white-space: nowrap;
 }
-.persona-mark[hidden] {
-  display: none;
-}
 .facts {
   display: grid;
   gap: var(--s2);
@@ -35,15 +32,12 @@
 }
 .facts dl > div {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--s1);
   min-width: 0;
 }
 .facts dt {
   color: var(--dim);
-  flex: none;
-}
-.facts dd {
-  min-width: 0;
 }
 .facts dd a {
   text-decoration: underline;
@@ -66,6 +60,10 @@
   border-radius: 8px;
   white-space: pre-wrap;
   overflow: auto;
+}
+/* It breaks after its separators (`pane.js`'s `commandIn`), and a flag's dash stays with its name. */
+.decide .cmdline .flag {
+  white-space: nowrap;
 }
 @media (pointer: coarse) {
   .facts dd a {
@@ -154,7 +152,10 @@
   gap: var(--s1);
 }
 
-.work {
+/* An agent's work, never a screen's own column (`.col.work`, `screens.js`): this
+   sheet comes with the first agent opened and stays, so a rule for every `.work`
+   laid each screen out again after it, Settings' two halves on top of each other. */
+.work:where(:not(.col)) {
   flex: 1;
   min-height: 0;
   display: flex;
@@ -353,78 +354,6 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   font-size: var(--fs2);
 }
 
-/* The search over it. */
-.wfind {
-  flex: none;
-  border-bottom: 1px solid var(--line);
-  display: flex;
-  flex-direction: column;
-  max-height: 55%;
-  min-height: 0;
-}
-.wfind-line {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: var(--s1) var(--s4) var(--s1) var(--s5);
-}
-.wfind-line .find-in {
-  font-size: var(--fs3);
-  padding: 0;
-}
-.wfind-line .btn {
-  min-width: 36px;
-  justify-content: center;
-  flex: none;
-}
-.wfind-line .is-up .ic {
-  transform: rotate(180deg);
-}
-.wfind-count {
-  font-size: var(--fs2);
-  white-space: nowrap;
-  padding: 0 var(--s2);
-}
-.wfound {
-  min-height: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
-  border-top: 1px solid var(--line);
-}
-.whit {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 2px var(--s3);
-  width: 100%;
-  text-align: left;
-  padding: var(--s2) var(--s5);
-  min-height: 44px;
-  font-size: var(--fs2);
-  border-bottom: 1px solid var(--line);
-}
-.whit:hover,
-.whit.is-at {
-  background: var(--hover);
-}
-.whit b {
-  font-weight: 600;
-}
-.whit .when {
-  color: var(--dim);
-  font-size: var(--fs2);
-}
-.whit .s {
-  grid-column: 1 / -1;
-  overflow-wrap: anywhere;
-}
-.wfound-foot {
-  padding: var(--s3) var(--s5);
-  display: grid;
-  gap: var(--s2);
-  justify-items: start;
-}
-
 /* The same dense action rows, anchored at a desk and at the foot on a phone. */
 .agent-actions {
   position: fixed;
@@ -610,27 +539,15 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   .todo-list {
     max-height: 22dvh;
   }
-  .wfind-line {
-    padding: 2px var(--s2) 2px var(--s4);
-  }
-  .whit,
-  .wfound-foot {
-    padding-left: var(--s4);
-    padding-right: var(--s4);
-  }
 }
 @media (pointer: coarse) {
-  .mh .mtools .btn,
-  .wfind-line .btn {
+  .mh .mtools .btn {
     min-width: 44px;
   }
   .about > summary,
   .helper > summary,
   .todo > summary {
     min-height: 44px;
-  }
-  .wfind-line .find-in {
-    font-size: var(--field);
   }
 }
 /* Too short for what it asks and its work at once: the pane itself scrolls. */
@@ -667,7 +584,13 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   flex-wrap: wrap;
   background: var(--bg);
   border-bottom: 1px solid var(--line);
-  padding: var(--sat) var(--s4) 0 0;
+  padding: 0 var(--s4) 0 0;
+}
+/* The global top bar owns the inset unless a short pushed screen hides it. */
+@media (min-width: 721px) and (max-height: 520px) {
+  body.pushed .wtop.is-line {
+    padding-top: var(--sat);
+  }
 }
 .is-line .mh {
   display: contents;
@@ -697,9 +620,13 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   flex-basis: 100%;
   border: 0;
 }
+/* The name keeps room for a few words of itself and is cut to one line, never
+   broken a letter a line: a wide neighbour (the to-do line, the run line) wraps
+   onto a row of its own instead (`.wtop.is-line` wraps), and the work keeps the
+   rest. Held by `browser-desk-agent.ts`'s `head` look. */
 .is-line > .about {
   flex: 1 1 0;
-  min-width: 0;
+  min-width: min(100%, 12rem);
   border: 0;
 }
 .is-line > .about > summary {
@@ -708,16 +635,19 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
 }
 .is-line .about-name {
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow: hidden;
 }
 .is-line .about-name h2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow-wrap: normal;
   font-size: var(--fs3);
   line-height: 19px;
 }
 .is-line.is-long .about-name h2 {
   font-size: var(--fs2);
   line-height: 16px;
-  word-break: break-all;
 }
 .is-line .state {
   gap: var(--s1);
@@ -728,8 +658,14 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   display: block;
 }
 .is-line > .todo {
+  flex: 0 1 auto;
+  min-width: 0;
   padding: 0;
   border: 0;
+}
+/* On the line only how far it is; the list it opens says what it does now. */
+.is-line .todo-now {
+  display: none;
 }
 .is-line > .todo > summary {
   min-width: 52px;
@@ -835,17 +771,24 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   margin-left: 0;
   order: 0;
 }
-/* One line: name, state, tabs; model, context, presses. The name gives way first. */
+/* One line: name, state, tabs; model, context, presses. The name gives way first,
+   and only to an ellipsis: what does not fit beside it (the tabs, the run line,
+   the presses) wraps onto a row of its own rather than squeezing it to nothing,
+   a letter a line, with Stop pushed out of the pane — a touch screen with the
+   agents beside it is that narrow. Held by `browser-desk-agent.ts`'s `head` look. */
 .wtop .mh {
   container-type: inline-size;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
+  row-gap: 0;
   min-height: 48px;
   padding-top: 0;
   padding-bottom: 0;
 }
 .wtop .mh h2 {
-  flex: 0 1 auto;
-  min-width: 0;
+  /* Counted as 8rem when the row is laid out, so it is cut to that before
+     anything wraps, and grows into whatever room the row has left. */
+  flex: 1 1 8rem;
+  min-width: min(8rem, 100%);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -885,7 +828,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
 .wtop:not(.is-line) > .about > summary {
   display: none;
 }
-@container (max-width: 1100px) {
+@container (max-width: 1240px) {
   .wtop .mh .macct,
   .wtop .mh .sub {
     display: none;

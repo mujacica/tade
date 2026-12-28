@@ -18,6 +18,15 @@ export const DurableLaunch = z.object({
   record: z.string().optional(),
   /** Where the lane leaves the last plan reading it heard, for the adapter's `limits()`. */
   limits: z.string().min(1),
+  /**
+   * The person's own Claude Code folder its account is, and that account's name: its guide and
+   * skills are told to the agent (`prompt.ts`). Absent for every other account.
+   */
+  folder: z.object({ name: z.string().min(1), dir: z.string().min(1) }).optional(),
+  /** The account it runs as, null for the own sign-in; absent in a file an older Tade wrote. */
+  account: z.string().min(1).nullable().optional(),
+  /** Its account's own list of models (`AccountModels`), read as it changes; null where it runs as none. */
+  models: z.string().nullable().default(null),
   /** The model a new conversation starts on, or a start gives a resumed conversation. */
   model: Ref.nullable(),
   /**
@@ -48,6 +57,18 @@ export const DurableLaunch = z.object({
    * Tade's own tools as. A lane takes its tools over its socket instead.
    */
   modules: z.array(z.string()).default([]),
+  /** Which orchestrator this is (`core/src/orchestrators.ts`): what it may hear of is read out of the config at every request. */
+  orchestrator: z.string().min(1).optional(),
+  /**
+   * Write down the commits its commands make as its task's, in this home
+   * (`WorkerSpec.recordCommits`, `commits-made.ts`). Null where a trailer says it.
+   */
+  recordCommits: z
+    .object({ home: z.string().min(1), task: z.string().min(1) })
+    .nullable()
+    .default(null),
+  /** Tade's name is taken out of what Tade writes in its requests (`WorkerExtras.plain`, `plain.ts`). */
+  plain: z.boolean().default(false),
   /** None of its own coding tools, only Tade's (`WorkerSpec.ownTools: false`). */
   withoutOwnTools: z.boolean().default(false),
 })

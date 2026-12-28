@@ -71,6 +71,6 @@ it('says what runs on a clock while a window has the home open', async () => {
     'new-errors  app  every hour, watches with sentry.new-errors, and starts work on what it finds',
   )
   expect(result.stdout).toMatch(
-    /last looked .+: found 3, 3 new, 1 waits for the next look · found 0 in all, work started on 0/,
+    /last looked .+: found 3, 3 new, 1 waits for the next look · looked 1 times, found 0 in all, work started on 0/,
   )
 }, 30_000)

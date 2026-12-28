@@ -33,6 +33,7 @@ import {
   type SourceIn,
   type TalkIn,
 } from '@tade/web'
+import { toldAnything } from '@tade/workbench'
 import {
   type awayCollections,
   findingIn,
@@ -418,6 +419,9 @@ export function beatParts(
   // which are the **whole** journal's — the window's recent five hundred would
   // count differently from the door that re-reads it at the act.
   const starts = startsOf(queueFacts.events)
+  // Whose agent was told something, out of the same whole journal: what lets
+  // comments sent to a stopped one open it again (`reopens`).
+  const told = toldOf(queueFacts.events)
   const extras = new Map<string, TaskExtra>()
   const pending = new Map<string, number>()
   for (const approval of live.pending) {
@@ -455,6 +459,7 @@ export function beatParts(
         // tools ask, so no surface offers what another hides.
         steering: steering(task.id),
         starts: starts.get(task.id) ?? 0,
+        told: told.has(task.id),
         since: sinceOf(
           live.stateSince?.(task.id) ?? null,
           approval?.at ?? null,
@@ -650,6 +655,19 @@ export function startsOf(events: readonly TadeEvent[]): Map<string, number> {
     starts.set(event.task, (starts.get(event.task) ?? 0) + 1)
   }
   return starts
+}
+
+/**
+ * The tasks whose agent was told something, by the workbench's own rule
+ * (`toldAnything`): a start that carried a prompt, or a turn. Out of what the
+ * queue reads, which carries no turns, so it may only ever say less than the
+ * act's own look at the journal (`Agents.tellReopening`) — a control the page
+ * leaves off, never one the act then refuses.
+ */
+export function toldOf(events: readonly TadeEvent[]): Set<string> {
+  const told = new Set<string>()
+  for (const event of events) if (event.task && toldAnything([event])) told.add(event.task)
+  return told
 }
 
 /**

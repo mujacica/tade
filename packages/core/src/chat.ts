@@ -39,9 +39,52 @@ export function chatNumberOf(id: string): number | null {
   return Number(said)
 }
 
-/** Whether this is a chat's task id — `chats/3` — rather than a task's. */
+/**
+ * Whether this is an agent with no task — a chat's id, `chats/3`, or a thread
+ * agent's, `here/k7f2` — rather than a task's. Every fold that must not treat
+ * one as a task (asking, waiting, leftovers, turn ends, the prompt) asks this.
+ */
 export function isChatTask(id: string): boolean {
-  return id.split('/').length === 2 && chatNumberOf(id) !== null
+  return (id.split('/').length === 2 && chatNumberOf(id) !== null) || isThreadAgent(id)
+}
+
+// Thread agents: an agent with no project, bound to one thread
+// (THREADS-FLOW.md §4). Its id carries its topic's id — `topic:k7f2` ↔
+// `here/k7f2` — so the thread it answers in is read off the id, with no map to
+// keep, and `here` takes `chats`' place as the reserved first segment every
+// fold reads a project from: its spend and runtime file under `here`. Old
+// `chats/<n>` ids keep reading as they did; new agents get `here/<id>`.
+
+/** The first segment of every thread agent's id, and a project name nothing may use. */
+export const HERE = 'here'
+
+/** A topic's id, as fits one segment of a `tade/1` task (`[a-z0-9][a-z0-9._-]{0,99}`). */
+const TOPIC_ID = /^[a-z0-9][a-z0-9._-]{0,99}$/
+
+/** `here/k7f2` → `k7f2`; `here/k7f2/agent` → `k7f2`. Null for anything else. */
+function topicIdOf(id: string): string | null {
+  const parts = id.split('/')
+  if (parts[0] !== HERE || !TOPIC_ID.test(parts[1] ?? '')) return null
+  if (parts.length > 3 || (parts.length === 3 && parts[2] !== 'agent')) return null
+  return parts[1] ?? null
+}
+
+/** Whether this is a thread agent's id — `here/k7f2` — rather than its lane or a task's. */
+export function isThreadAgent(id: string): boolean {
+  return id.split('/').length === 2 && topicIdOf(id) !== null
+}
+
+/** The thread agent a topic has: `topic:k7f2` → `here/k7f2`. Null for a key that is not a topic's. */
+export function threadAgentOf(topic: string): string | null {
+  if (!topic.startsWith('topic:')) return null
+  const id = topic.slice('topic:'.length)
+  return TOPIC_ID.test(id) ? `${HERE}/${id}` : null
+}
+
+/** The topic a thread agent answers in: `here/k7f2` or its lane `here/k7f2/agent` → `topic:k7f2`. */
+export function topicOfAgent(id: string): `topic:${string}` | null {
+  const topic = topicIdOf(id)
+  return topic === null ? null : `topic:${topic}`
 }
 
 /** Whether this is a chat's lane — `chats/3/agent`. */

@@ -143,7 +143,7 @@ export const INVITE_MS = 7 * 24 * 60 * 60_000
  */
 export function invite(
   people: People,
-  ask: { by: string; role: Invite['role']; name?: string; email?: string },
+  ask: { by: string; role: Invite['role']; name?: string; email?: string; linked?: string },
   now: number,
   secret: string = `ti_${randomBytes(24).toString('base64url')}`,
 ): { people: People; invite: Invite; secret: string } {
@@ -164,6 +164,7 @@ export function invite(
     until: new Date(now + INVITE_MS).toISOString(),
     ...(ask.name ? { name: ask.name } : {}),
     ...(ask.email ? { email: ask.email.toLowerCase() } : {}),
+    ...(ask.linked ? { linked: ask.linked } : {}),
   }
   return { people: { ...people, invites: [...kept, made] }, invite: made, secret }
 }
@@ -205,11 +206,17 @@ export function acceptInvite(
   if (email !== undefined && !EMAIL.test(email))
     throw new Error(`${JSON.stringify(email)} is not an address`)
   const name = said.name ?? taken.name
+  // An approved access request's account, linked as they join, where nobody took it meanwhile.
+  const linked =
+    taken.linked && !people.users.some((one) => one.linked?.includes(taken.linked as string))
+      ? taken.linked
+      : undefined
   const user: Person = {
     id: nextUserId(people),
     role: taken.role,
     ...(name ? { name } : {}),
     ...(email ? { email: email.toLowerCase() } : {}),
+    ...(linked ? { linked: [linked] } : {}),
   }
   return {
     people: {

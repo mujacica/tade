@@ -269,6 +269,16 @@ export interface Sandbox {
   snapshot(id: string): Promise<SnapshotInfo>
   /** Gone, with everything in it. Safe to call twice. */
   destroy(): Promise<void>
+  /**
+   * Every process in the box started under `mark` (`execStoppable`'s
+   * `TADE_LINE=<mark>`), and everything they started, killed — from outside
+   * the box, by the provider's own means. Optional: where a provider has none,
+   * `execStoppable` finds them from inside with `/proc` or `ps`. One whose box
+   * cannot run `ps` (a setuid program refused, as macOS's Seatbelt refuses
+   * every one) and has no `/proc` gives one. Rejects, in words, where some
+   * could not be killed.
+   */
+  stopMarked?(mark: string): Promise<void>
 }
 
 export interface SandboxProvider {

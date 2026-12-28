@@ -64,6 +64,15 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
   A report that could not be told keeps the lane open, is said once and is tried again. A finished
   task with nothing committed reads `failed` once its lane has gone, so anything reading `failed`
   asks `finished` too (`taskNews`, `reopenStopped`).
+- **A gate on finished work holds the task it judges, and only holds** (`core/src/gate.ts`): a
+  watch that declares `gates` (the done-gate) writes `gate_checking`, `gate_judged` and
+  `gate_settled` on the task through `ExtensionWorkbench.gate`. While it checks, and while its
+  verdict is red and nobody settled it, `heldFinished` takes the task out of what counts as
+  finished — the queue (`QueueFacts.gated` waits, never holds), a `tade_wait` on it, status and the
+  window's rows (`withGates`), `tade_run_cleanup` and `X` (`keptFromCleanup`, which also keeps a task
+  with an open Inbox item or an unanswered finding). The raw `finishedFrom` still decides whether
+  a done rule was met, so a held task is never finished twice; every hold waiting on a look ends at
+  its `until`. Its evidence is under the project (`runFolder`), never in the task's folder.
 - **A task is finished when the journal says so** (`task_done`), and the rule is the task's own:
   `done` in its task file — `said`, `idle`, `committed`, `merged`, `settled`, `manual` (`DONE_RULES` and
   `DONE_RULE_MEANS` in `core/src/model.ts`) — chosen by whoever made the task. Its agent says it
@@ -165,7 +174,7 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
   have been changing files for an hour. So the window looks (`lookAtTrees`) at the moment of
   starting — and only then, and only at the projects the rule already says something is ready in:
   what is changed and not committed, and what each agent with a run still open has committed since
-  it started, whose is read back out of the `Tade-Task:` trailer and never guessed. Overlap it did
+  it started, whose is read back out of the `Tade-Task:` trailer (or `attribution.ts`) and never guessed. Overlap it did
   not expect holds it (`collidesNow`), through the one hold path there is. Only in a shared
   checkout: with a worktree each, nothing is being changed under anybody, and what two branches do
   to one file is a merge, which the plan already said. **Evidence may only ever hold**: it reaches
@@ -260,7 +269,9 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
   stops half way never runs it twice; `watch_found` for every finding, a failed start included, so
   one finding never makes work twice; `watch_checked` for every look — how much it found, which was
   new, how much waits for the next look and where that look starts, or why it could not look — which
-  is how a watch keeps nothing itself. Starting queued work writes why (`queue_started`, with what
+  is how a watch keeps nothing itself. **Except a look that says what the last one said**
+  (`quietLook`): counted in the window, carried as `quiet` on the watch's next line and written at
+  close — it was half the journal. A count of looks is `lookCount` / `Watched.looked`, never lines. Starting queued work writes why (`queue_started`, with what
   it waited on, and `reopened` where its agent already had a conversation to pick back up), and
   holding it writes what held it (`queue_held`: what it was waiting on, a start that failed, or the
   files that had changed under it and whose).
@@ -499,6 +510,14 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
   stays as the net. Wakes are gathered for `WAKE_GATHER_MS` so what became true together is one
   look and one message. **`most` bounds agents started, never what is told**: a look with
   `found: 'ask'` tells everything new, and `set` refuses a `most` on one.
+- **No watch posts more than its cap in a rolling hour** (`core/src/watch-cap.ts`, `doLookWith`):
+  12 findings unless the schedule's `cap` says, counted off `Watched.findings` from the later of an
+  hour ago and its last resume. A look past it tells what fits and leaves the rest for the next
+  (`left`), then pauses the schedule with `by: PAUSED_BY_CAP` — an ordinary pause, so the queue and
+  Automations show it — whose `schedule_changed` line carries the thread it lands in (`capThread`)
+  and its words, and the Inbox reads it as a `stuck` item (`cappedWatches`, key `capped:<id>`,
+  answered **Resume**). It resumes on the person's word only: a press, or the orchestrator with
+  their line as `said` (`theirLine`, `wire/queue.ts`). Never silently.
 - **One door for turning a watch on, and one id for naming it.** Every way in goes through
   `Schedules.set` — the first minute, the Extensions page, `tade_watch_change` and `tade_schedule` —
   so `WATCH_REACH` is checked there (`mayWatch`) and not in each tool: a rule with a door beside it

@@ -1,5 +1,4 @@
-import { chatTaskOf, HARNESS_CHOICES, isChatLane, type LaneId } from '@tade/core'
-import { openChat } from '@tade/workbench'
+import { chatTaskOf, isChatLane, type LaneId } from '@tade/core'
 import { isAttachedLane } from '@tade/workbench/attached'
 import { acknowledge } from '../flash.ts'
 import type { Frame, LaneView } from '../frame.ts'
@@ -13,13 +12,7 @@ import {
   setHeld,
   showTerminal,
 } from '../model.ts'
-import {
-  attachedMenuItems,
-  bottomNewItems,
-  chatMenuItems,
-  laneMenuItems,
-  terminalMenuItems,
-} from '../panels/menu/state.ts'
+import { attachedMenuItems, laneMenuItems, terminalMenuItems } from '../panels/menu/state.ts'
 import { findPanel, promptPanel } from '../panels/small/state.ts'
 import type { PointerEvent } from '../pointer.ts'
 import { initialRouter, pending, type RouterState, route } from '../router.ts'
@@ -34,14 +27,12 @@ import {
   typingLane,
   unsplitPane,
 } from '../split.ts'
-import { ChatPicker } from './chat-picker.ts'
 import {
   type Actions,
   type Menus,
   notify,
   type Prompts,
   type Subject,
-  type Submits,
   type Wiring,
   why,
 } from './context.ts'
@@ -67,7 +58,11 @@ function same(a: LaneView | null, b: LaneView | null): boolean {
     a.cursor.back === b.cursor.back &&
     a.cursor.column === b.cursor.column &&
     a.scrolling === b.scrolling &&
-    a.pointing === b.pointing
+    a.pointing === b.pointing &&
+    a.busy === b.busy &&
+    a.cursorStyle?.shown === b.cursorStyle?.shown &&
+    a.cursorStyle?.shape === b.cursorStyle?.shape &&
+    a.cursorStyle?.blinks === b.cursorStyle?.blinks
   )
 }
 
@@ -112,8 +107,6 @@ export class Lanes implements Subject {
   private readonly fitting: Fitting
   /** A terminal's scrollback, read for finding in it. */
   private readonly find = new Finding()
-  /** Bringing a closed chat back, or another conversation as a chat: the `chats` panel. */
-  private readonly picker: ChatPicker
   private router: RouterState = initialRouter()
   /** Which agent the router's half-typed line belongs to. */
   private routerFor: string | null = null
@@ -123,7 +116,6 @@ export class Lanes implements Subject {
     this.deps = deps
     this.fitting = new Fitting(wire, { size: () => deps.size(), told: () => deps.soonTick() })
     this.held = new Held(wire, this.fitting, deps.skin)
-    this.picker = new ChatPicker(wire, (id) => this.showTerminal(id))
   }
 
   /** The two screens, as the frame draws them. */
@@ -205,7 +197,6 @@ export class Lanes implements Subject {
   /** What the find box over a terminal has to say: how many lines match, and whose they are. */
   panel(): Frame['panel'] {
     const panel = this.wire.state.panel
-    if (panel?.kind === 'chats') return { chats: this.picker.view() }
     if (panel?.kind !== 'find') return {}
     return {
       found: this.findMatches().length,
@@ -215,22 +206,13 @@ export class Lanes implements Subject {
   }
 
   inputs() {
-    return { found: this.findMatches().length, chatRows: this.picker.rows() }
-  }
-
-  submits(): Submits {
-    return { chats: (panel, choice) => this.picker.choose(panel, choice ?? '') }
+    return { found: this.findMatches().length }
   }
 
   actions(): Actions {
     return {
       // Answered once the tab is there, so the control is held down till then (`Router.run`).
       'new-terminal': () => this.openTerminal().then(() => {}),
-      // Typed as well as clicked, in the default harness: the `+` is a menu now.
-      'new-chat': () => this.openChat().then(() => {}),
-      // A chat that was closed, back on its conversation — or another one a
-      // harness keeps here — chosen from a list, since which is the question.
-      'reopen-chat': () => this.picker.open(),
       'find-terminal': async () => {
         const terminal = activeTerminal(this.wire.state)
         if (terminal) await this.openFind(terminal.id)
@@ -265,19 +247,9 @@ export class Lanes implements Subject {
           this.wire.state.terminals.find((one) => one.id === subject.id)?.name ?? 'terminal',
         items: (subject) => {
           const split = terminalSplitShown(this.wire.state) !== null
-          if (isAttachedLane(subject.id)) return attachedMenuItems()
-          return isChatLane(subject.id) ? chatMenuItems(split) : terminalMenuItems(split)
+          return isAttachedLane(subject.id) ? attachedMenuItems() : terminalMenuItems(split)
         },
         choose: (subject, item) => this.fromTerminalMenu(subject.id, item),
-      },
-      'bottom-new': {
-        title: () => 'Open below',
-        items: () => bottomNewItems(HARNESS_CHOICES),
-        choose: async (_subject, item) => {
-          if (item === 'terminal') await this.openTerminal()
-          else if (item === 'reopen-chat') this.picker.open()
-          else if (item.startsWith('chat:')) await this.openChat(item.slice('chat:'.length))
-        },
       },
       lane: {
         title: (subject) => subject.name,
@@ -619,6 +591,15 @@ export class Lanes implements Subject {
    */
   async captureTerminal(): Promise<boolean> {
     const terminal = activeTerminal(this.wire.state)
+    // The Threads tab with a terminal beside it: only that half is a lane to read.
+    const besideThread = terminal ? null : terminalSplitShown(this.wire.state)
+    if (besideThread && this.wire.state.bottomMode !== 'min') {
+      this.watch(null, 'terminal')
+      const half = { lane: besideThread.lane, rows: this.fitting.terminalHalves().second.rows }
+      this.watch(half.lane, 'splitTerminal')
+      await this.fitting.fit(half.lane, this.fitting.terminalHalves().second, true)
+      return this.readHalf('splitTerminal', half)
+    }
     if (!terminal || this.wire.state.bottomMode === 'min') {
       this.watch(null, 'terminal')
       this.watch(null, 'splitTerminal')
@@ -677,27 +658,6 @@ export class Lanes implements Subject {
     this.wire.put(next)
     this.deps.soonTick()
     this.wire.draw()
-  }
-
-  /**
-   * Open a chat — an agent with no task, in the lower pane — and put it in
-   * front, where you can type at it.
-   *
-   * No project is asked for and none is used, which is why this does not
-   * refuse the way `openTerminal` does when nothing is open. Where it stands
-   * and what it is told are `openChat`'s: the one door every way in goes
-   * through.
-   */
-  async openChat(harness?: string): Promise<string | null> {
-    try {
-      const opened = await openChat(this.wire.opts.client, harness ? { harness } : {})
-      await this.showTerminal(opened.id)
-      return opened.name
-    } catch (err) {
-      notify(this.wire, why(err))
-      this.wire.draw()
-      return null
-    }
   }
 
   /** Open a terminal in a project — the one you are in unless told — and put it in front. */

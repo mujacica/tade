@@ -1,4 +1,4 @@
-import type { CheckLog } from '@tade/checks-core'
+import type { CheckRun } from '@tade/checks-core'
 import type { ChecksIn, CheckTreeIn } from '@tade/web'
 import type { ActionsView } from './frame.ts'
 
@@ -42,7 +42,7 @@ export function checksIn(work: ActionsView | null, overridden: boolean): ChecksI
 export function checkTreeIn(
   project: string,
   task: string | null,
-  runs: readonly CheckLog[],
+  runs: readonly CheckRun[],
 ): CheckTreeIn {
   return {
     project,

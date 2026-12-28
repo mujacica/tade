@@ -1,4 +1,5 @@
 import { markOf, printable, WAITING_GROUP_WORDS, type Waiting } from '@tade/core/pure'
+import { type FoundNow, findingLoud } from '@tade/web/noticed'
 import type { Machine } from '../machines.ts'
 import { type AgentPane, shownName } from '../model.ts'
 
@@ -19,6 +20,11 @@ import { type AgentPane, shownName } from '../model.ts'
 // A linked machine that had not been heard from at the last look only learns
 // what is waiting there, as this one does at the first: a link coming up is
 // not a wait beginning.
+//
+// And what an automation found, **only where it is loud** — its automation was
+// made loud, or it proposes work — by the one rule a phone's push reads too
+// (`findingLoud`). A finding that only tells raises its thread's count and
+// nothing else: no notice here, as no push there.
 
 /**
  * Whether the terminal turns `OSC 777 ; notify` into a desktop notification.
@@ -87,6 +93,19 @@ export function wanting(panes: readonly AgentPane[]): Notice[] {
 }
 
 /**
+ * The loud findings (`findingLoud`) as a notice would say them: what the
+ * source called it is outside text, so it goes through `carried` like an
+ * agent's words, and the project says where.
+ */
+export function foundNotices(found: readonly FoundNow[]): Notice[] {
+  return found.filter(findingLoud).map((one) => ({
+    task: one.key,
+    title: one.proposed ? 'Tade · an automation proposes work' : 'Tade · an automation found',
+    body: `${one.title} — ${one.project}`,
+  }))
+}
+
+/**
  * Every agent on the linked machines that wants you now, as its project's tab
  * counts it (`remoteStanding`), keyed by machine so each machine's first look
  * is its own. Only machines that have said anything: one never heard from has
@@ -133,19 +152,35 @@ export class Notices {
   private readonly deps: NoticesDeps
   /** The agents that wanted you at the last look, by machine (`HERE` for this one); empty before the first. */
   private seen: ReadonlyMap<string, ReadonlySet<string>> = new Map()
+  /** Every finding the last look saw, loud or not, by key; null before the first. */
+  private foundSeen: ReadonlySet<string> | null = null
 
   constructor(deps: NoticesDeps) {
     this.deps = deps
   }
 
-  /** Look at this machine's panes and every linked machine's agents (the projects hidden here left out). */
-  look(panes: readonly AgentPane[], remotes: readonly Machine[] = []): void {
+  /**
+   * Look at this machine's panes and every linked machine's agents (the
+   * projects hidden here left out), and what the automations here have found.
+   */
+  look(
+    panes: readonly AgentPane[],
+    remotes: readonly Machine[] = [],
+    found: readonly FoundNow[] = [],
+  ): void {
     const now = new Map<string, Notice[]>([[HERE, wanting(panes)], ...wantingThere(remotes)])
     const before = this.seen
     this.seen = new Map(
       [...now].map(([machine, them]) => [machine, new Set(them.map((one) => one.task))]),
     )
+    const foundBefore = this.foundSeen
+    this.foundSeen = new Set(found.map((one) => one.key))
     if (!this.deps.away() || !this.deps.wanted()) return
+    if (foundBefore !== null) {
+      for (const one of foundNotices(found)) {
+        if (!foundBefore.has(one.task)) this.deps.write(notifySequence(one.title, one.body))
+      }
+    }
     for (const [machine, them] of now) {
       const was = before.get(machine)
       if (was === undefined) continue

@@ -1,3 +1,4 @@
+import type { Holds } from '@tade/core'
 import { cascade, type Told } from '@tade/extension-jev/cascade'
 import type { Judge } from '@tade/judges-core'
 import { checkCitations, citationDoubt, sourcesOf } from './citations.ts'
@@ -110,6 +111,8 @@ export interface AnswerOptions {
   drafter: Drafter | string
   /** Jev, or null where there is no key. */
   judge: Judge | null
+  /** The projects the question and the excerpts are from: who may be sent them (`outside-door.ts`). */
+  about?: Holds
   bar?: number
   budgetUsd?: number
   signal: AbortSignal
@@ -153,6 +156,7 @@ export async function answer(opts: AnswerOptions): Promise<Answered> {
   if (typeof opts.drafter === 'string')
     return research(`there is no model to draft with: ${opts.drafter}`)
   const drafter = opts.drafter
+  const about = opts.about ? { about: opts.about } : {}
 
   const prompt = `${excerptsText(gathered.excerpts)}\n\nQuestion: ${question}`
   const draftOn = async (tier: DraftTier, s: AbortSignal): Promise<Draft> => {
@@ -161,6 +165,7 @@ export async function answer(opts: AnswerOptions): Promise<Answered> {
       system: ANSWER_RULES,
       prompt,
       maxTokens: DRAFT_TOKENS,
+      ...about,
       signal: s,
     })
     spend({ step: 'draft', tier, model: draft.model, usd: draft.usd })
@@ -174,6 +179,7 @@ export async function answer(opts: AnswerOptions): Promise<Answered> {
       draft.text,
       gathered.excerpts,
       s,
+      opts.about,
     )
     lastGrounding = grounded
     spend({ step: 'judge', usd: grounded.usd, p: grounded.p })

@@ -151,8 +151,20 @@ export function execStoppable(
   const { mark, signal, ...exec } = options
   const marked = `${LINE_MARK}=${mark}`
   let stopped = false
-  /** Every process carrying the mark killed; rejects where that could not be done. */
-  const stopMarked = () =>
+  /**
+   * Every process carrying the mark killed; rejects where that could not be
+   * done. By the provider's own means where it has them (`Sandbox.stopMarked`),
+   * for the deadline and the signal alike; otherwise from inside the box.
+   */
+  const stopMarked = (): Promise<void> =>
+    box.stopMarked
+      ? box.stopMarked(mark).catch((cause: Error) => {
+          throw new Error(
+            `what was running in ${box.info.id} could not all be stopped: ${cause.message}`,
+          )
+        })
+      : stopFromInside()
+  const stopFromInside = () =>
     box
       .exec(['sh', '-c', STOP_MARKED, 'stop'], {
         timeoutMs: STOP_MS,

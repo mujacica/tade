@@ -155,6 +155,45 @@ describe('the Slack integration', () => {
     expect(await slack.who(PERSON)).toMatchObject({ id: `${TEAM}:${PERSON}`, outside: false })
   })
 
+  it('keeps what a private card shows, and hears a press on it as Slack sends one from an ephemeral message', async () => {
+    const fake = await fakeSlack()
+    const slack = fake.integration()
+    const pressed: string[] = []
+    const connection = await slack.connect((one) => {
+      if (one.kind === 'press') pressed.push(`${one.author.id}|${one.value}|${one.at.place}`)
+    })
+    closes.push(() => connection.close())
+    const at = { integration: 'slack', place: DM, thread: '' }
+    await slack.say(
+      at,
+      {
+        text: '*Link your Slack account to Tade.*',
+        only: `${TEAM}:${STRANGER}`,
+        buttons: [
+          { action: 'link', label: 'Link your account', value: 'link', url: 'https://t.test/l' },
+          { action: 'access', label: 'Request access', value: 'access:x' },
+        ],
+      },
+      'card',
+    )
+    const [card] = fake.ephemerals
+    // Drawn as Slack draws it: each button's own label, and the ts the card was posted at.
+    expect(card?.buttons.map((one) => one.label)).toEqual(['Link your account', 'Request access'])
+    expect(card?.ts).toMatch(/^\d+\.\d+$/)
+    fake.pressEphemeral(card!, 'access:x')
+    await until('the press', () => pressed.length > 0)
+    expect(pressed).toEqual([`${TEAM}:${STRANGER}|access:x|${DM}`])
+    expect(() => fake.pressEphemeral(card!, 'nothing')).toThrow('no button nothing')
+  })
+
+  it('says a guest of the workspace is outside, as somebody of another organisation is', async () => {
+    const fake = await fakeSlack()
+    const slack = fake.integration()
+    fake.guests.add(STRANGER)
+    expect(await slack.who(`${TEAM}:${STRANGER}`)).toMatchObject({ outside: true })
+    expect(await slack.who(`${TEAM}:${PERSON}`)).toMatchObject({ outside: false })
+  })
+
   it('says whether a channel is shared by asking Slack, keeps the answer until Slack says it changed, and throws where the app may not ask', async () => {
     const fake = await fakeSlack()
     const slack = fake.integration()
@@ -703,9 +742,14 @@ describe('the manifest', () => {
     expect(http).toMatchObject({
       // Back after Allow to the server, which keeps the bot token and links who allowed it.
       oauth_config: {
-        redirect_urls: ['https://tade.example/hooks/slack/oauth'],
+        // And back from Sign in with Slack to the link page, in a flow of its own.
+        redirect_urls: [
+          'https://tade.example/hooks/slack/oauth',
+          'https://tade.example/link/slack/back',
+        ],
         scopes: {
           bot: expect.arrayContaining(['users:read.email', 'reactions:write', 'im:write']),
+          user: ['openid', 'email', 'profile'],
         },
       },
       settings: {

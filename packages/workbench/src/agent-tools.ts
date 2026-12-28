@@ -4,19 +4,21 @@ import type { BoxedAgents } from './boxed.ts'
 import { readExecutiveSummary } from './document-summary.ts'
 import { LEFTOVERS, reportLeftovers } from './leftovers.ts'
 import { answeredByAgent, PERSON_ANSWERED } from './person-answered.ts'
-import { READ_FOR_BOX, readForBox } from './read-for-box.ts'
+import { READ_FOR_BOX, READ_FOR_BOX_TOOL, readForBox } from './read-for-box.ts'
 import { agentSearchesSaid, SAID, type SaidSearch } from './said.ts'
 import {
   PREVIEW_FROM_BOX,
+  PREVIEW_FROM_BOX_TOOL,
   previewFromBox,
   RECORD_FROM_BOX,
+  RECORD_FROM_BOX_TOOL,
   recordFromBox,
 } from './shown-from-box.ts'
 import { producedDetail } from './tasks.ts'
 import { agentWaits, WAIT } from './wait.ts'
 import type { Workbench } from './workbench.ts'
 import type { ExtensionCall } from './workers.ts'
-import { WRITE_FOR_BOX, writeForBox } from './write-for-box.ts'
+import { WRITE_FOR_BOX, WRITE_FOR_BOX_TOOL, writeForBox } from './write-for-box.ts'
 
 // The tools an agent calls that run in this process: Tade's own first, then
 // whichever extension's the name is. Tade's own are answered here and never
@@ -47,6 +49,14 @@ import { WRITE_FOR_BOX, writeForBox } from './write-for-box.ts'
 
 /** The tool's name, as every harness's own side registers it. */
 export const DOCUMENT_READY = 'tade_document_ready'
+
+/** Every tool of Tade's own only an agent in a box is lent: what `withReadForBox` lends is out of these. */
+export const BOX_TOOLS = [
+  READ_FOR_BOX_TOOL,
+  WRITE_FOR_BOX_TOOL,
+  PREVIEW_FROM_BOX_TOOL,
+  RECORD_FROM_BOX_TOOL,
+] as const
 
 /** What handing a document over needs: where tasks live, and the journal. */
 export interface ReadyDeps {
@@ -126,6 +136,8 @@ export async function documentReady(deps: ReadyDeps, call: ReadyCall): Promise<s
     throw new Error(`${checked.problems.join('; ')}. Then call tade_document_ready again.`)
   }
   const documentSummary = checked.summary
+  // Its `# title`, read with the summary: what a phone's Inbox card names it by.
+  const documentTitle = checked.title
   await deps.log.append({
     type: 'document_ready',
     task: call.task,
@@ -136,6 +148,7 @@ export async function documentReady(deps: ReadyDeps, call: ReadyCall): Promise<s
     detail: {
       produces: made.produces,
       documentSummary,
+      ...(documentTitle === null ? {} : { documentTitle }),
       ...(made.bytes === undefined ? {} : { bytes: made.bytes }),
       ...(asked ? { asked } : {}),
       waits,

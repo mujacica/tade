@@ -39,6 +39,7 @@ export const NEEDS = {
   park: 'steer',
   answer: 'steer',
   steer: 'steer',
+  hurry: 'steer',
   review: 'steer',
   annotate: 'steer',
   queue: 'steer',
@@ -84,6 +85,7 @@ export const NEEDS = {
   // The presses a device was missing.
   proposal: 'steer',
   finished: 'agents',
+  quit: 'agents',
   schedule: 'agents',
   hush: 'steer',
   where: 'projects',

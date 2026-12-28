@@ -1,0 +1,893 @@
+import { randomUUID } from 'node:crypto'
+import {
+  channelIdFor,
+  chatNumberOf,
+  FOLLOW_KINDS,
+  type FollowKind,
+  generalThread,
+  HERE,
+  type OldChatThread,
+  PLACE_LINES,
+  type PlaceKey,
+  type Places,
+  placeKey,
+  placesFrom,
+  projectOfPlace,
+  type ScheduleHome,
+  sectionOf,
+  type TadeEvent,
+  THREAD_READS,
+  ThreadFolder,
+  threadAgentOf,
+  threadArea,
+  threadIs,
+  threadKind,
+  type Waiting,
+  waitingThreads,
+} from '@tade/core'
+import { automationName, everyOf } from '../commands.ts'
+import type { Frame, ThreadsFacts } from '../frame.ts'
+import { openedThread, projects, THREAD_TAB, threadTypedInto } from '../model.ts'
+import { type PromptPanel, promptPanel } from '../panels/small/state.ts'
+import { AUTOMATIONS_ACTIONS } from '../view/automations.ts'
+import { THREADS_ACTIONS } from '../view/threads.ts'
+import { type AgentWords, agentWordsThrough } from './agent-words.ts'
+import { type Actions, notify, type Prompts, type Subject, type Wiring, why } from './context.ts'
+
+// The Threads place (THREADS.md §3): what is said about one subject, kept in
+// one place, and every project a section with a default thread of its own.
+//
+// **A fold, kept, and never a store.** The threads are `@tade/core`'s
+// `ThreadFolder` over the whole journal's thread lines (`THREAD_READS`), read
+// once with the journal's own reader a page a turn and added to as the beat
+// brings lines — a new line costs a route and a push, never the journal again.
+// Where they live is the fold of the place lines (`placesFrom`), which only a
+// person writes. Nothing here is remembered that the journal does not say.
+//
+// **What the person tells is a journal line, written here**: a channel made,
+// renamed, archived; a thread pinned, muted, followed, linked, seen; a topic
+// started. Each through the one door (`log.append`), with `by` saying whose,
+// so a channel the orchestrator made is never read as the person's.
+//
+// **Asked only while somebody looks**: the place open, or the Inbox's links.
+// Nothing is folded for nobody, and the first read waits for the window to
+// be up (`Live.start`), never the first frame.
+
+/** How many lines of the journal one turn of the event loop reads. */
+const PAGE = 2_000
+
+/** How long after a read that failed it is tried again: never once a frame against a broken journal. */
+export const READ_AGAIN_MS = 30_000
+
+/** A turn of the event loop, so a key or a frame is answered between two pages. */
+const aTurn = () => new Promise<void>((resolve) => setImmediate(resolve))
+
+/** Every kind of line the place reads, thread lines and place lines alike. */
+const READS: readonly string[] = [...new Set<string>([...THREAD_READS, ...PLACE_LINES])]
+const READ: ReadonlySet<string> = new Set(READS)
+
+/** What the Threads place hands the frame. */
+export type ThreadsShown = ThreadsFacts
+
+export interface ThreadsDeps {
+  /** What waits (`Decisions.waiting`): each thread counts what in it waits on the person. */
+  waiting(): readonly Waiting[]
+  /**
+   * Start an agent on the person's words, as `+ New agent` does (`Agents.startAsked`):
+   * what `/task` makes before saying the thread is its. Absent, `/task` says it cannot.
+   */
+  startTask?(req: { project: string; words: string; by: string; asked: string }): Promise<{
+    id: string
+  }>
+  /**
+   * Ask the orchestrator for a summary of a thread (`ThreadTalk.summarise`):
+   * what `/summary` does, and it files the summary itself. Absent, `/summary` says it cannot.
+   */
+  summarise?(thread: string): Promise<unknown>
+  /**
+   * What an agent said, out of its own record (`agent-words.ts`); absent, read through the
+   * window's door to agents' records, and null where it has none.
+   */
+  words?: AgentWords | null
+  /**
+   * The chats from before threads (`oldChats`), each a thread in `#tade-here`
+   * under Older (THREADS-FLOW.md §4.8). Read once, beside the journal; absent,
+   * there are none.
+   */
+  oldChats?(): Promise<readonly OldChatThread[]>
+  /**
+   * Make a schedule (`Schedules.set`), as the person: what `/every`, `/watch`
+   * and the Automations tab's buttons make, posting where they were said.
+   * Absent, they say they cannot. Answers with what it made, in words.
+   */
+  schedule?(req: AutomationRequest): Promise<string>
+}
+
+/** A schedule `/every` or `/watch` asks for: the part of `ScheduleRequest` they say. */
+export interface AutomationRequest {
+  name: string
+  project: string
+  said: string
+  by: 'you'
+  when?: { every: string; times?: string[]; on?: string[] }
+  ask?: string
+  watch?: string
+  found?: 'ask'
+  posts: { place?: string; thread?: string }
+}
+
+/**
+ * Where an automation made in a place or a thread posts (THREADS.md §3.7): in
+ * a thread, into that thread; in a place, a thread of its own each run there.
+ */
+export function postsHere(where: string): { place?: string; thread?: string } {
+  return placeKey(where) !== null ? { place: where, thread: 'new' } : { thread: where }
+}
+
+export class Threads implements Subject {
+  private readonly wire: Wiring
+  private readonly deps: ThreadsDeps
+  /** Every line read and heard, oldest first: what the places are folded from. */
+  private lines: TadeEvent[] = []
+  private folder: ThreadFolder | null = null
+  private places: Places | null = null
+  /** How many place lines the places were last folded from. */
+  private placeLines = -1
+  private reading: Promise<void> | null = null
+  private failed: string | null = null
+  /** When the last read failed (ms), so the next waits `READ_AGAIN_MS`. */
+  private failedAt = Number.NEGATIVE_INFINITY
+  private kept: {
+    seq: number
+    placeLines: number
+    waiting: readonly Waiting[]
+    projects: string
+    minute: number
+    shown: ThreadsShown
+  } | null = null
+
+  private readonly words: AgentWords | null
+  /** The chats from before threads, as read once; none until then, and none where the read failed. */
+  private chats: readonly OldChatThread[] = []
+  private chatsRead: 'no' | 'reading' | 'read' = 'no'
+  /** When the old chats were last read and failed (ms), so the next waits `READ_AGAIN_MS`. */
+  private chatsFailedAt = Number.NEGATIVE_INFINITY
+
+  constructor(wire: Wiring, deps: ThreadsDeps) {
+    this.wire = wire
+    this.deps = deps
+    this.words = deps.words !== undefined ? deps.words : agentWordsThrough(wire, wire.opts.work)
+  }
+
+  /** A line heard from the journal as it is written: added when the history has been read. */
+  heard(event: TadeEvent): void {
+    if (!READ.has(event.type)) return
+    if (this.folder === null) return
+    this.lines.push(event)
+    this.folder.add(event)
+  }
+
+  /**
+   * The chats from before threads, read once and folded in when they come; a
+   * read that failed is said at the machine and tried again after
+   * `READ_AGAIN_MS`, and until then they are not drawn — never drawn as none
+   * having been there, which the note says.
+   */
+  private readChats(): void {
+    const read = this.deps.oldChats
+    if (read === undefined || this.chatsRead !== 'no') return
+    if (this.wire.now() - this.chatsFailedAt < READ_AGAIN_MS) return
+    this.chatsRead = 'reading'
+    void read().then(
+      (chats) => {
+        this.chats = chats
+        this.chatsRead = 'read'
+        this.kept = null
+        this.wire.draw()
+      },
+      (err: unknown) => {
+        this.chatsRead = 'no'
+        this.chatsFailedAt = this.wire.now()
+        this.wire.note(
+          new Error(`threads: the chats from before threads could not be read: ${why(err)}`),
+        )
+      },
+    )
+  }
+
+  /** The whole journal's thread lines, read a page a turn; once, and again only after a failure. */
+  private read(): void {
+    this.readChats()
+    if (this.reading !== null || this.folder !== null) return
+    if (this.wire.now() - this.failedAt < READ_AGAIN_MS) return
+    const client = this.wire.opts.client
+    this.reading = (async () => {
+      const lines: TadeEvent[] = []
+      try {
+        await aTurn()
+        for await (const page of client.eventPages({ types: READS as never }, PAGE)) {
+          lines.push(...page)
+          await aTurn()
+        }
+      } catch (err) {
+        this.failed = `could not read the threads from the journal: ${why(err)}`
+        this.failedAt = this.wire.now()
+        this.reading = null
+        this.wire.draw()
+        return
+      }
+      this.failed = null
+      this.lines = lines
+      const places = placesFrom(lines)
+      const folder = new ThreadFolder(places, this.schedules())
+      for (const line of lines) folder.add(line)
+      this.places = places
+      this.placeLines = this.countPlaceLines()
+      this.folder = folder
+      this.wire.draw()
+    })()
+  }
+
+  private countPlaceLines(): number {
+    let n = 0
+    for (const line of this.lines)
+      if (line.type !== 'conversation_attached' && isPlaceLine(line)) n++
+    return n
+  }
+
+  /**
+   * The schedules, so a finding is homed in its schedule's project. One that
+   * cannot be read homes its findings in `#tade-here` and says why: a finding
+   * in the wrong place is worse said than silent.
+   */
+  private schedules(): ScheduleHome[] {
+    try {
+      return this.wire.opts.client.schedules().map((one) => ({
+        id: one.id,
+        project: one.project,
+        name: one.name,
+        does: one.does.kind,
+        ...(one.posts ? { posts: one.posts } : {}),
+      }))
+    } catch (err) {
+      this.wire.note(
+        new Error(
+          `threads: the schedules could not be read, so findings land in #tade-here: ${why(err)}`,
+        ),
+      )
+      return []
+    }
+  }
+
+  /** The places as told now: folded again only when a place line came in. */
+  private placesNow(): Places | null {
+    if (this.folder === null) return null
+    const count = this.countPlaceLines()
+    if (this.places === null || count !== this.placeLines) {
+      this.places = placesFrom(this.lines)
+      this.placeLines = count
+      this.folder.tell(this.places)
+    }
+    return this.places
+  }
+
+  /**
+   * Every thread, the area and the Inbox's links, folded once per line, place
+   * line, Inbox change and minute (unread and Older move with the clock); null
+   * while the journal is being read.
+   */
+  /** The task or project a thread is about, or null: a topic is about the project it is homed in. */
+  about(thread: string): string | null {
+    const is = threadIs(thread)
+    if (is !== 'here') return is
+    const home = this.shown()?.fold.byKey.get(thread)?.home
+    return home?.startsWith('project:') ? home.slice('project:'.length) : null
+  }
+
+  shown(): ThreadsShown | null {
+    this.read()
+    const folder = this.folder
+    const places = this.placesNow()
+    if (folder === null || places === null) return null
+    const waiting = this.deps.waiting()
+    const open = projects(this.wire.state)
+    const key = open.join('\n')
+    const minute = Math.floor(this.wire.now() / 60_000)
+    const kept = this.kept
+    if (
+      kept !== null &&
+      kept.seq === folder.seq &&
+      kept.placeLines === this.placeLines &&
+      kept.waiting === waiting &&
+      kept.projects === key &&
+      kept.minute === minute
+    ) {
+      return kept.shown
+    }
+    const fold = folder.finish({
+      places,
+      projects: open,
+      waiting,
+      chats: this.chats,
+      now: this.wire.now(),
+    })
+    const shown: ThreadsShown = {
+      area: threadArea(fold, places, open),
+      fold,
+      links: waitingThreads(waiting, fold),
+    }
+    this.kept = {
+      seq: folder.seq,
+      placeLines: this.placeLines,
+      waiting,
+      projects: key,
+      minute,
+      shown,
+    }
+    return shown
+  }
+
+  facts(): Partial<Frame> {
+    const state = this.wire.state
+    // Asked only while the place is open, the Inbox draws its links, or the
+    // lower pane's Threads tab shows a thread: never for nobody.
+    if (state.side !== 'threads' && state.side !== 'decisions' && state.bottomThread === null)
+      return {}
+    const shown = this.shown()
+    if (shown === null) return { threads: { loading: this.failed ?? 'reading the threads…' } }
+    const said = this.saidIn(shown)
+    return { threads: said === null ? shown : { ...shown, said } }
+  }
+
+  /**
+   * What the open thread's agent said, as the last look at its record found it: only for the
+   * thread somebody has open, and never a record read in the frame (`AgentWords.of`).
+   */
+  private saidIn(shown: ThreadsShown): ThreadsShown['said'] | null {
+    const key = drawnThread(this.wire.state)
+    if (this.words === null || key === null) return null
+    const agent = agentOfThread(shown.fold.byKey.get(key)?.task ?? null, key)
+    if (agent === null) return null
+    return { thread: key, words: this.words.of(agent) }
+  }
+
+  /** Write one told line as the person, and fold it in at once. */
+  private tell(type: string, detail: Record<string, unknown>): Promise<void> {
+    return this.told(type, detail, 'you')
+  }
+
+  /**
+   * Write one told line, as `by` — the person, or the orchestrator
+   * (`thread-talk.ts`) — through the door every button here goes through,
+   * and fold it in at once.
+   */
+  async told(
+    type: string,
+    detail: Record<string, unknown>,
+    by: string,
+    task: string | null = null,
+  ): Promise<void> {
+    const event = await this.wire.opts.client.log.append({
+      type: type as never,
+      task,
+      detail: { ...detail, by },
+    })
+    // The subscription hears it too; a line already added is never added twice.
+    this.heard(event)
+    this.wire.draw()
+  }
+
+  /**
+   * The threads once the journal has been read, for an act that must check
+   * against them (`thread-talk.ts`); a read that failed is thrown in its words.
+   */
+  async ready(): Promise<ThreadsShown> {
+    const first = this.shown()
+    if (first !== null) return first
+    // The one read in flight, which ends either way: a page a turn, then the fold or the failure.
+    if (this.reading !== null) await this.reading
+    const shown = this.shown()
+    if (shown === null) throw new Error(this.failed ?? 'the threads could not be read')
+    return shown
+  }
+
+  /** The thread open, or the place's default thread, or nothing. */
+  private current(): string | null {
+    const { place } = this.wire.state.threads
+    const thread = threadTypedInto(this.wire.state)
+    if (thread !== null) return thread
+    const project = place === null ? null : projectOfPlace(place as PlaceKey)
+    return project === null ? null : generalThread(project)
+  }
+
+  private open(next: Partial<typeof this.wire.state.threads>): void {
+    const state = this.wire.state
+    // Choosing a place or a thread shows its threads or lines; only `a` shows its Automations.
+    const moved = next.place !== undefined || next.thread !== undefined
+    const { automations: _shown, ...kept } = state.threads
+    const merged = { ...(moved ? kept : state.threads), ...next }
+    const { automations, ...rest } = merged
+    const threads = automations === true ? { ...rest, automations } : rest
+    // The lower pane's Threads tab is a view of the thread opened last (`openedThread`).
+    this.wire.put({
+      ...openedThread(state, threads.thread),
+      side: 'threads',
+      threads,
+      scroll: next.place !== undefined ? 0 : state.scroll,
+    })
+    this.seen()
+    this.wire.draw()
+  }
+
+  /** What the person looked at, written once a look: `thread_seen` up to its newest line. */
+  private seen(): void {
+    const key = this.wire.state.threads.thread
+    if (key === null) return
+    const thread = this.kept?.shown.fold.byKey.get(key)
+    if (thread === undefined || thread.unread === 0) return
+    void this.tell('thread_seen', { thread: key, upTo: thread.last, surface: 'window' }).catch(
+      (err: unknown) => this.wire.note(err),
+    )
+  }
+
+  actions(): Actions {
+    const act = (doing: () => Promise<void>) =>
+      doing().catch((err: unknown) => {
+        notify(this.wire, why(err))
+        this.wire.draw()
+      })
+    const buttons: Actions = {
+      [THREADS_ACTIONS.side]: () => this.open({}),
+      '/threads': (rest) => {
+        const named = rest.trim().replace(/^#/, '')
+        const channel = this.places?.channels.find((one) => one.id === named || one.name === named)
+        const place = named === '' ? null : channel ? channel.key : sectionOf(named)
+        this.open({ place, thread: null })
+      },
+      [THREADS_ACTIONS.place]: (place) =>
+        this.open({ place: place === '' ? null : place, thread: null }),
+      [THREADS_ACTIONS.thread]: (thread) => this.open({ thread }),
+      [THREADS_ACTIONS.back]: () => this.open({ thread: null }),
+      // From an Inbox row: the thread its card is in.
+      [THREADS_ACTIONS.fromItem]: (key) => {
+        const link = this.shown()?.links.get(key)
+        if (link === undefined) {
+          notify(this.wire, 'That item is in no thread here.')
+          this.wire.draw()
+          return
+        }
+        this.open({ place: link.home, thread: link.thread })
+      },
+      [THREADS_ACTIONS.pin]: (key) =>
+        act(async () => {
+          const target = key || this.current()
+          if (!target) return
+          const pinned = this.places?.pinned.includes(target) === true
+          const field = placeKey(target) === null ? { thread: target } : { place: target }
+          await this.tell(pinned ? 'place_unpinned' : 'place_pinned', field)
+          notify(this.wire, pinned ? 'Unpinned.' : 'Pinned to the top of Threads.')
+        }),
+      [THREADS_ACTIONS.mute]: (key) =>
+        act(async () => {
+          const target = key || this.current()
+          if (!target) return
+          if (placeKey(target) !== null) {
+            const channel = this.places?.channels.find((one) => one.key === target)
+            const project = projectOfPlace(target as PlaceKey)
+            const muted =
+              channel?.muted ??
+              (project !== null && this.places?.mutedSections.has(project) === true)
+            await this.tell(muted ? 'place_unmuted' : 'place_muted', { place: target })
+            notify(this.wire, muted ? 'Unmuted.' : 'Muted: its questions still reach the Inbox.')
+            return
+          }
+          const muted = this.kept?.shown.fold.byKey.get(target)?.muted === true
+          await this.tell(muted ? 'thread_unmuted' : 'thread_muted', { thread: target })
+          notify(this.wire, muted ? 'Unmuted.' : 'Muted: its questions still reach the Inbox.')
+        }),
+      [THREADS_ACTIONS.follow]: (key) =>
+        act(async () => {
+          const target = key || this.current()
+          if (!target || placeKey(target) !== null) return
+          const followed = this.places?.threads.get(target)?.followed === true
+          await this.tell(followed ? 'thread_unfollowed' : 'thread_followed', { thread: target })
+        }),
+      [THREADS_ACTIONS.archive]: (key) =>
+        act(async () => {
+          const target = key || this.current()
+          if (!target) return
+          if (placeKey(target) !== null) {
+            if (target === 'channel:tade-here')
+              throw new Error('#tade-here is renamed, never archived.')
+            await this.tell('place_archived', { place: target })
+            this.open({ place: null, thread: null })
+            return
+          }
+          await this.tell('thread_archived', { thread: target })
+          this.open({ thread: null })
+        }),
+      [THREADS_ACTIONS.newChannel]: () => this.ask('channel-new', 'New channel', 'NAME'),
+      [THREADS_ACTIONS.newThread]: () => this.ask('thread-new', 'New thread', 'TITLE'),
+      [THREADS_ACTIONS.rename]: () => {
+        const target = this.current()
+        const place = this.wire.state.threads.place
+        if (this.wire.state.threads.thread === null && place?.startsWith('channel:')) {
+          const name = this.places?.channels.find((one) => one.key === place)?.name ?? ''
+          this.ask('channel-rename', 'Rename channel', 'NAME', name, place)
+          return
+        }
+        if (target === null) return
+        const title = this.kept?.shown.fold.byKey.get(target)?.title ?? ''
+        this.ask('thread-rename', 'Rename thread', 'TITLE', title, target)
+      },
+      [THREADS_ACTIONS.link]: () => {
+        const target = this.wire.state.threads.thread
+        if (target === null) return
+        this.ask('thread-link', 'Show this thread in', '#CHANNEL', '', target)
+      },
+      // `/move`, asked for a place: what the Threads tab's Move… presses, about its thread.
+      [THREADS_ACTIONS.move]: (key) => {
+        const target = key || threadTypedInto(this.wire.state)
+        if (!target?.startsWith('topic:')) return
+        this.ask('thread-move', 'Move this thread to', '#CHANNEL', '', target)
+      },
+      // `a`, and the chips: the open place's or thread's Automations, and back to its threads.
+      [AUTOMATIONS_ACTIONS.toggle]: () => {
+        const { threads } = this.wire.state
+        if (threads.place === null && threads.thread === null) {
+          notify(this.wire, 'Open a place or a thread first: its Automations are what posts there.')
+          this.wire.draw()
+          return
+        }
+        this.open({ automations: threads.automations !== true })
+      },
+      [AUTOMATIONS_ACTIONS.every]: (where) => {
+        const target = where || this.automationsWhere()
+        if (target === null) return
+        this.ask('automation-every', 'Every', 'WHEN AND WHAT', '', target)
+      },
+      [AUTOMATIONS_ACTIONS.watch]: (where) => {
+        const target = where || this.automationsWhere()
+        if (target === null) return
+        this.ask('automation-watch', 'Watch', 'WATCH', '', target)
+      },
+      [THREADS_ACTIONS.followRule]: () => {
+        const place = this.wire.state.threads.place
+        if (!place?.startsWith('channel:')) return
+        this.ask('channel-follow', 'This channel follows', 'RULE', 'task tade release-*', place)
+      },
+    }
+    return { ...buttons, ...this.commands(buttons, act) }
+  }
+
+  /**
+   * The slash commands about the thread open (`commands.ts`'s `threadActions`):
+   * each the act its button is, so a command and a press write the one line.
+   * What is said after the word is what it is for; said with nothing, the ones
+   * that need words ask for them as the button does.
+   */
+  private commands(buttons: Actions, act: (doing: () => Promise<void>) => Promise<void>): Actions {
+    const press = (name: string) => buttons[name]?.('')
+    // The answer a button's prompt would have given, with the words already said.
+    const answer = (purpose: PromptPanel['purpose'], text: string, target?: string) =>
+      act(async () => {
+        const panel = { ...promptPanel(purpose, '', ''), ...(target ? { target } : {}) }
+        await this.prompts()[purpose]?.(panel, text, undefined)
+      })
+    return {
+      '/pin': () => press(THREADS_ACTIONS.pin),
+      '/mute': () => press(THREADS_ACTIONS.mute),
+      '/archive': () => press(THREADS_ACTIONS.archive),
+      '/rename': (rest) => {
+        if (rest.trim() === '') return press(THREADS_ACTIONS.rename)
+        const place = this.wire.state.threads.place
+        if (threadTypedInto(this.wire.state) === null && place?.startsWith('channel:'))
+          return answer('channel-rename', rest, place)
+        const target = this.current()
+        return target === null ? undefined : answer('thread-rename', rest, target)
+      },
+      '/channel': (rest) =>
+        rest.trim() === '' ? press(THREADS_ACTIONS.newChannel) : answer('channel-new', rest),
+      // The Automations tab's buttons, with the words already said: the one schedule either way.
+      '/every': (rest) => {
+        const where = this.automationsWhere()
+        if (where === null) return
+        if (rest.trim() === '') return buttons[AUTOMATIONS_ACTIONS.every]?.(where)
+        return answer('automation-every', rest, where)
+      },
+      '/watch': (rest) => {
+        const where = this.automationsWhere()
+        if (where === null) return
+        if (rest.trim() === '') return buttons[AUTOMATIONS_ACTIONS.watch]?.(where)
+        return answer('automation-watch', rest, where)
+      },
+      '/link': (rest) => {
+        const target = threadTypedInto(this.wire.state)
+        if (target === null) return
+        if (rest.trim() === '') return press(THREADS_ACTIONS.link)
+        const subject = subjectOf(rest)
+        if (subject === null) return answer('thread-link', rest, target)
+        return act(async () => {
+          await this.tell('thread_linked', { thread: target, subject })
+          notify(this.wire, `Linked to ${subject}.`)
+        })
+      },
+      '/move': (rest) =>
+        act(async () => {
+          const target = threadTypedInto(this.wire.state)
+          if (target === null) return
+          if (!target.startsWith('topic:'))
+            throw new Error(
+              "Only a topic moves: a task's thread is its project's. /link shows it in another place.",
+            )
+          const into = this.placeNamed(rest)
+          if (into === null) throw new Error('Move it where? /move #releases, or a project.')
+          const from = this.kept?.shown.fold.byKey.get(target)?.home ?? null
+          await this.tell('thread_moved', { thread: target, from, into })
+          this.open({ place: into, thread: target })
+        }),
+      '/summary': () =>
+        act(async () => {
+          const target = threadTypedInto(this.wire.state)
+          if (target === null) return
+          if (this.deps.summarise === undefined) throw new Error('This window has no orchestrator.')
+          notify(this.wire, 'Asked the orchestrator for a summary of this thread.')
+          this.wire.draw()
+          await this.deps.summarise(target)
+        }),
+      '/task': (rest) =>
+        act(async () => {
+          const target = threadTypedInto(this.wire.state)
+          if (target === null) return
+          const words = rest.trim()
+          if (words === '') throw new Error('Say what it should do: /task what it should do')
+          if (this.deps.startTask === undefined) throw new Error('This window starts no agents.')
+          const thread = this.kept?.shown.fold.byKey.get(target)
+          const project =
+            thread?.project ?? this.wire.state.project ?? projects(this.wire.state)[0] ?? null
+          if (project === null) throw new Error('No project to start it in: open one first.')
+          const { id } = await this.deps.startTask({
+            project,
+            words,
+            by: 'you',
+            asked: `thread:${target}:${randomUUID()}`,
+          })
+          // The task is this thread's from now on: its lines are drawn here (`threadOf`).
+          const event = await this.wire.opts.client.log.append({
+            type: 'conversation_attached',
+            task: id,
+            detail: { integration: 'tade', thread: target, place: thread?.home ?? null, by: 'you' },
+          })
+          this.heard(event)
+          notify(this.wire, `${id} is working on it, in this thread.`)
+          this.wire.draw()
+        }),
+    }
+  }
+
+  /** What an automation made now posts into: the thread open, else the place open. */
+  private automationsWhere(): string | null {
+    const { place, thread } = this.wire.state.threads
+    return threadTypedInto(this.wire.state) ?? thread ?? place
+  }
+
+  /**
+   * The project an automation posting into `where` works in: a thread's, a
+   * section's — else, for one that only asks, nobody's (`here`, THREADS-FLOW.md
+   * §4.6), and for a watch, which looks at a repository, the project in front,
+   * else the first open (§3.7).
+   */
+  private automationProject(where: string, asks = false): string {
+    const thread = this.kept?.shown.fold.byKey.get(where)
+    const place = placeKey(where)
+    const own = thread?.project ?? (place !== null ? projectOfPlace(place) : null)
+    if (own === null && asks) return HERE
+    const project = own ?? this.wire.state.project ?? projects(this.wire.state)[0] ?? null
+    if (project === null) throw new Error('No project for it to work in: open one first.')
+    return project
+  }
+
+  /** Make the schedule `/every` or `/watch` asked for, and say what was made. */
+  private async automate(req: Omit<AutomationRequest, 'by'>): Promise<void> {
+    if (this.deps.schedule === undefined) throw new Error('This window makes no schedules.')
+    const made = await this.deps.schedule({ ...req, by: 'you' })
+    notify(this.wire, made)
+  }
+
+  /** A place as somebody typed it: a channel by id or name, `project:…`, or a project's name. */
+  private placeNamed(text: string): PlaceKey | null {
+    const named = text.trim().replace(/^#/, '')
+    if (named === '') return null
+    const channel = this.places?.channels.find((one) => one.id === named || one.name === named)
+    return channel?.key ?? placeKey(named) ?? sectionOf(named)
+  }
+
+  private ask(
+    purpose: Parameters<typeof promptPanel>[0],
+    title: string,
+    label: string,
+    text = '',
+    target?: string,
+  ): void {
+    this.wire.put({
+      ...this.wire.state,
+      panel: { ...promptPanel(purpose, title, label, text), ...(target ? { target } : {}) },
+    })
+    this.wire.draw()
+  }
+
+  prompts(): Prompts {
+    const done = () => {
+      this.wire.put({ ...this.wire.state, panel: null })
+      this.wire.draw()
+    }
+    return {
+      'channel-new': async (_panel, text) => {
+        const taken = (this.places?.channels ?? []).map((one) => one.id)
+        const id = channelIdFor(text, taken)
+        if (id === null) throw new Error('A channel needs a name with a letter or a digit in it.')
+        const name = text.trim().replace(/^#+/, '')
+        await this.tell('place_made', { place: `channel:${id}`, name, said: text })
+        done()
+        this.open({ place: `channel:${id}`, thread: null })
+      },
+      'channel-rename': async (panel, text) => {
+        const name = text.trim().replace(/^#+/, '')
+        if (!panel.target || name === '') throw new Error('A channel needs a name.')
+        await this.tell('place_renamed', { place: panel.target, name })
+        done()
+      },
+      'channel-follow': async (panel, text) => {
+        if (!panel.target) return
+        const rule = followRuleOf(text)
+        if (rule === null) {
+          throw new Error(
+            `Say a kind (${FOLLOW_KINDS.join(', ')}), then the projects or *, then a match: task tade release-*`,
+          )
+        }
+        await this.tell('place_follows', { place: panel.target, rule })
+        done()
+      },
+      'thread-new': async (_panel, text) => {
+        const title = text.trim()
+        if (title === '') throw new Error('A thread needs a title.')
+        const place =
+          this.wire.state.threads.place ?? sectionOf(projects(this.wire.state)[0] ?? 'tade')
+        const thread = `topic:${randomUUID().slice(0, 8)}`
+        await this.tell('thread_started', { thread, home: place, title, said: title })
+        done()
+        this.open({ place, thread })
+      },
+      'thread-rename': async (panel, text) => {
+        const title = text.trim()
+        if (!panel.target || title === '') throw new Error('A thread needs a title.')
+        await this.tell('thread_renamed', { thread: panel.target, title })
+        done()
+      },
+      'thread-move': async (panel, text) => {
+        if (!panel.target) return
+        const into = this.placeNamed(text)
+        if (into === null) throw new Error('Move it where? #releases, or a project.')
+        const from = this.kept?.shown.fold.byKey.get(panel.target)?.home ?? null
+        await this.tell('thread_moved', { thread: panel.target, from, into })
+        done()
+      },
+      // `/every fri 16:00 what to do`, and Every…: Tade asked that each time, posting here.
+      'automation-every': async (panel, text) => {
+        if (!panel.target) return
+        const every = everyOf(text)
+        if (every === null)
+          throw new Error(
+            'Say when, then what: /every fri 16:00 summarise merged PRs · /every 2h check the build · /every weekday 09:00 …',
+          )
+        await this.automate({
+          name: automationName(every.what),
+          project: this.automationProject(panel.target, true),
+          said: text.trim(),
+          when: every.when,
+          ask: every.what,
+          posts: postsHere(panel.target),
+        })
+        done()
+      },
+      // `/watch sentry.new-errors`, and Watch…: a watch turned on, telling here what it finds.
+      'automation-watch': async (panel, text) => {
+        if (!panel.target) return
+        const watch = text.trim().split(/\s+/)[0] ?? ''
+        if (!/^[a-z0-9-]+\.[a-z0-9-]+$/.test(watch))
+          throw new Error('Say which watch: /watch sentry.new-errors · /watch review.checks-failed')
+        const thread = this.kept?.shown.fold.byKey.get(panel.target)
+        const here = thread?.title ?? panel.target.slice(panel.target.indexOf(':') + 1)
+        await this.automate({
+          name: `${watch} in ${here}`,
+          project: this.automationProject(panel.target),
+          said: text.trim(),
+          watch,
+          found: 'ask',
+          posts: postsHere(panel.target),
+        })
+        done()
+      },
+      'thread-link': async (panel, text) => {
+        if (!panel.target) return
+        const named = text.trim().replace(/^#/, '')
+        const channel = this.places?.channels.find((one) => one.id === named || one.name === named)
+        const into = channel?.key ?? placeKey(named) ?? (named ? sectionOf(named) : null)
+        if (into === null) throw new Error('Name a channel, #releases, or a project.')
+        await this.tell('thread_linked', { thread: panel.target, into })
+        done()
+      },
+    }
+  }
+}
+
+/**
+ * The agent whose words a thread draws: a task thread's own task's — a legacy chat's
+ * `task:chats/<n>` too — and otherwise a topic's thread agent, read off its key
+ * (`topic:k7f2` → `here/k7f2`, THREADS-FLOW.md §4.2). A task made in a topic is the
+ * topic's work, so its task speaks first.
+ */
+export function agentOfThread(task: string | null, key: string | null = null): string | null {
+  if (task !== null && task !== '') return task
+  return key === null ? null : threadAgentOf(key)
+}
+
+/** The chat from before threads a thread is, `task:chats/5` → `chats/5`; null for any other thread. */
+export function oldChatOfThread(key: string | null): string | null {
+  if (key === null || !key.startsWith('task:')) return null
+  const task = key.slice('task:'.length)
+  return task.split('/').length === 2 && chatNumberOf(task) !== null ? task : null
+}
+
+/**
+ * The thread drawn now, whose agent's words are worth reading: the lower pane's
+ * Threads tab's while it is in front, else the one open in the Threads place.
+ */
+function drawnThread(state: {
+  side: string
+  threads: { thread: string | null }
+  bottom: string
+  bottomThread: string | null
+}): string | null {
+  if (state.bottom === THREAD_TAB && state.bottomThread !== null) return state.bottomThread
+  return state.side === 'threads' ? state.threads.thread : null
+}
+
+/** Whether a line is one of what the person told about places. */
+function isPlaceLine(line: TadeEvent): boolean {
+  return (PLACE_LINES as readonly string[]).includes(line.type)
+}
+
+/**
+ * A follow rule as somebody typed it: a kind, the projects or `*` for every
+ * one, and a match — `task tade,tade-mobile release-*`. Null where it is none.
+ */
+export function followRuleOf(
+  text: string,
+): { kind: FollowKind; projects: string[]; match: string | null } | null {
+  const [kind, projectsWord, match] = text.trim().split(/\s+/)
+  const known = FOLLOW_KINDS.find((one) => one === kind)
+  if (known === undefined) return null
+  const projects =
+    projectsWord === undefined || projectsWord === '*'
+      ? []
+      : projectsWord.split(',').filter((one) => one !== '')
+  return { kind: known, projects, match: match ?? null }
+}
+
+/**
+ * What `/link` was told to link to, where it is a subject rather than a place:
+ * `pr 612`, `sentry TADE-1A`, `linear ENG-4`, `doc plan`, or already `pr:612`.
+ * Null for anything else, which is a place.
+ */
+export function subjectOf(text: string): string | null {
+  const said = text.trim()
+  const match = /^(pr|sentry|linear|doc)(?::|\s+)(\S.*)$/i.exec(said)
+  if (match === null) return null
+  const kind = (match[1] as string).toLowerCase()
+  const what = (match[2] as string).trim().replace(/^#/, '')
+  return what === '' ? null : `${kind}:${what}`
+}
+
+/** Whether a key the person typed names a thread. */
+export const isThreadKey = (key: string): boolean => threadKind(key) !== null

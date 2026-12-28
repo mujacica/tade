@@ -4,17 +4,36 @@ import {
   type Config,
   findSecret,
   IN_CONFIG,
+  type Workspace,
 } from '@tade/core'
+import type { Waiting } from '@tade/core/pure'
+import type { Outcome as LinkOutcome } from '@tade/protocol/frames'
+import { ACTIVITIES_MOST, type PushAsk } from '@tade/protocol/push-tokens'
 import type { From, Reach } from '@tade/web'
 import {
+  type ApnsKey,
+  type ApnsSender,
+  apnsKeyFrom,
+  apnsPusher,
   appendPush,
   type Change,
   changesBetween,
   type Device,
+  type DeviceTo,
   endpointAllowed,
   type Forgetting,
+  type FoundNow,
+  foundBetween,
   generateVapid,
+  HAPPENINGS,
+  type LiveItem,
+  type LiveRow,
+  type LiveTask,
+  liveItemsOf,
+  liveSendable,
+  liveTaskOf,
   type Notice,
+  type Noticed,
   NotThere,
   noticeable,
   noticeFor,
@@ -33,9 +52,12 @@ import {
   type TaskIn,
   type TaskNow,
   type TaskWas,
+  type TokenCall,
   type WebPushing,
   wasOf,
 } from '@tade/web'
+import { type Lines, type LinesTree, LiveLines } from './live-lines.ts'
+import { LiveBeat } from './web-live.ts'
 
 // The window's half of notifications: the signing key, the subscriptions, and
 // the one thing on the beat that decides whether a phone buzzes.
@@ -100,6 +122,9 @@ const KEPT_KEYS = 200
  */
 export const TRIES = 3
 
+/** The variable the APNs key is read from first: the environment always wins (`findSecret`). */
+export const APNS_KEY_ENV = 'TADE_APNS_KEY'
+
 /** Whether a row and a subscription are the same one: the endpoint and both keys. */
 export function sameSubscription(row: PushCall, call: PushCall): boolean {
   return row.endpoint === call.endpoint && row.p256dh === call.p256dh && row.auth === call.auth
@@ -121,6 +146,30 @@ export interface Pushes {
   attention: () => AttentionSettings
   /** The tasks as the projection has them this beat. */
   tasks: () => readonly TaskNow[]
+  /**
+   * What the automations have found, newest last, each with whether it is
+   * loud (`findingLoud`): a quiet one is read and never sent. None where not given.
+   */
+  found?: () => readonly FoundNow[]
+  /** The same tasks as a Live Activity reads them (`liveTaskOf`): none where not given. */
+  liveTasks?: () => readonly LiveTask[]
+  /**
+   * How many lines each of the tasks a device follows with a Live Activity
+   * has added and removed, as far as it has been counted (`LiveLines`): asked
+   * each beat with those tasks alone. None where not given.
+   */
+  liveLines?: (followed: ReadonlySet<string>) => ReadonlyMap<string, Lines>
+  /**
+   * What waits on the person, as the summary Live Activity and a notification
+   * say it (`liveItemsOf`): the Inbox's own items, in its order. None where not given.
+   */
+  liveItems?: () => readonly LiveItem[]
+  /**
+   * Whether this Away is served behind a Tade Server's address, where the
+   * server's own devices are pushed to whatever this home's `surfaces.web`
+   * says of a listener — a held Tade leaves that off.
+   */
+  served?: () => boolean
   /** The paired devices as they are **now**, so a phone signed out counts. */
   devices: () => readonly { id: string; revoked: string | null }[]
   /**
@@ -152,6 +201,19 @@ export interface Pushes {
   localHour?: () => number
   /** What sends one. The real one unless a test hands over a scripted one. */
   pusher?: (signing: Signing) => Pusher
+  /** What sends one to a native app's token. The real one unless a test hands over another. */
+  apns?: (key: ApnsKey) => ApnsSender
+  /**
+   * The devices with a socket open now that post their own notifications —
+   * the Mac app (`tade/1`'s `notices`) — and the door one goes down: how many
+   * sockets took it, nought for none. Only ever the person's own devices with
+   * a live session: a revoke ends a device's sockets (`LinkServer.revoke`).
+   * Absent where nothing speaks `tade/1`.
+   */
+  posts?: {
+    devices: () => readonly string[]
+    post: (device: string, notice: Notice) => number
+  }
 }
 
 /** What one device's notifications have cost and come to so far. */
@@ -171,14 +233,25 @@ interface Standing {
 export class WebPush {
   private readonly deps: Pushes
   private pushes: readonly Push[] = []
+  /** The Live Activity tokens, read with the subscriptions (`pushes.ts`'s `live` lines). */
+  private lives: readonly LiveRow[] = []
+  /** Which transitions each device chose to be told about (`happenings`); absent is every one. */
+  private wants = new Map<string, readonly string[]>()
+  private readonly live: LiveBeat
   private signing: Signing | null = null
   /** Whether a key has been looked for yet, so a missing one is asked once. */
   private looked = false
   /** Whether a key is being generated, so two beats do not generate two. */
   private generating: Promise<void> | null = null
   private was: Map<string, TaskWas> | null = null
+  /** The findings the last beat saw, by key: what a loud one is new against (`foundBetween`). */
+  private foundWas: Set<string> | null = null
   private readonly standing = new Map<string, Standing>()
   private sender: Pusher | null = null
+  /** The APNs sender, and what its key was made of, so a changed key is a new sender. */
+  private apnsSender: { made: string; key: ApnsKey; sender: ApnsSender } | null = null
+  /** The last APNs key that would not read, so it is said once and not every beat. */
+  private apnsSaid = ''
   private sendingTo = new Set<string>()
   /**
    * Devices whose row is being written off, so two beats write one line.
@@ -200,6 +273,29 @@ export class WebPush {
 
   constructor(deps: Pushes) {
     this.deps = deps
+    this.live = new LiveBeat({
+      sender: () => (this.apnsNow() === null ? null : (this.apnsSender?.sender ?? null)),
+      unlive: (row) => this.unlive(row.device, row.what, row.task),
+      tell: (detail, warning) =>
+        this.deps.tell(
+          warning === undefined
+            ? { type: 'web_pushed', detail }
+            : { type: 'warning', detail: { message: warning, ...detail } },
+        ),
+      now: () => this.deps.now(),
+    })
+  }
+
+  /** The tasks as a Live Activity reads them, the followed ones with their lines counted. */
+  private liveTasks(lives: readonly LiveRow[]): readonly LiveTask[] {
+    const tasks = this.deps.liveTasks?.() ?? []
+    const followed = new Set(lives.flatMap((one) => (one.task === null ? [] : [one.task])))
+    const lines = this.deps.liveLines?.(followed)
+    if (!lines || lines.size === 0) return tasks
+    return tasks.map((one) => {
+      const counted = lines.get(one.id)
+      return counted === undefined ? one : { ...one, ...counted }
+    })
   }
 
   /** A device's own page is in front of somebody, at `at` in this clock. */
@@ -211,6 +307,8 @@ export class WebPush {
   async open(): Promise<void> {
     const read = await readPushes(this.deps.home())
     this.pushes = read.pushes
+    this.lives = read.lives
+    this.wants = new Map(read.wants.map((one) => [one.device, one.wants]))
     if (read.skipped > 0) {
       this.deps.tell({
         type: 'warning',
@@ -247,6 +345,7 @@ export class WebPush {
       // a second ago meant it.
       unlocked: () => this.on(),
       subscribe: (call, from) => this.subscribe(call, from),
+      register: (call, from) => this.register(call, from),
       forget: (from) => this.forget(from),
     }
   }
@@ -260,33 +359,170 @@ export class WebPush {
    * service is somebody else's latency.
    */
   beat(): void {
+    // The devices that post their own, down the socket they hold open now —
+    // a session there is a device paired and not revoked, which the protocol
+    // asks at every hello and ends at a revoke — decided exactly as a push to
+    // them would be: no key, no push service between.
+    // Whose they are is the door's to say (`posts.devices`): a laptop's own
+    // link, or a Tade Server's sockets for this person alone.
+    const posting = this.posts() ? [...(this.deps.posts?.devices() ?? [])] : []
     if (!this.on()) {
-      // Turned off: the last beat's facts go too, so turning it back on starts
-      // from *now* rather than notifying about an hour nobody was told about.
+      // Turned off: no push, no Live Activity — and with nobody posting, the
+      // last beat's facts go too, so turning it back on starts from *now*
+      // rather than notifying about an hour nobody was told about. Posting
+      // alone (`this_mac`, no shell to push to) touches no subscription.
+      this.live.reset()
+      this.postAll(posting)
+      return
+    }
+    const devices = this.deps.devices()
+    const live = sendable([...this.pushes], devices)
+    const lives = liveSendable([...this.lives], devices)
+    this.forgetOrphans([...new Set([...live.orphaned, ...lives.orphaned])])
+    // The Live Activities first: a phone may follow agents with no
+    // notifications, and nothing below returns before them.
+    if (lives.lives.length === 0) this.live.reset()
+    else
+      this.live.beat(
+        lives.lives,
+        this.liveTasks(lives.lives),
+        this.deps.config().surfaces.web.push_details,
+        this.deps.liveItems?.() ?? [],
+      )
+    if (live.pushes.length === 0 && posting.length === 0) {
       this.was = null
+      this.foundWas = null
       return
     }
-    const live = sendable([...this.pushes], this.deps.devices())
-    this.forgetOrphans(live.orphaned)
-    if (live.pushes.length === 0) {
-      this.was = null
-      return
-    }
-    // A key is needed before anything can be sent, and generating one is a
-    // config write: started once, awaited by nobody, and the beat that follows
-    // it is the one that sends.
-    if (this.signingNow() === null) {
-      this.mint()
-      return
-    }
-    const tasks = this.deps.tasks()
-    const before = this.was
-    this.was = new Map(tasks.map((task) => [task.id, wasOf(task)]))
-    // The first beat has nothing to differ from. Silence, deliberately.
-    if (before === null) return
-    const changes = changesBetween(before, tasks)
+    // A key is needed before a browser can be sent anything, and generating
+    // one is a config write: started once, awaited by nobody, and the beat
+    // that follows it is the one that sends. A native app's token needs the
+    // team's APNs key instead, which is pasted rather than minted — and with
+    // none, those rows are passed over and nothing fails.
+    const signed = this.signingNow() !== null
+    if (!signed && live.pushes.some((one) => one.service === 'web')) this.mint()
+    const apns = live.pushes.some((one) => one.service !== 'web') && this.apnsNow() !== null
+    const reachable = live.pushes.filter((one) => (one.service === 'web' ? signed : apns))
+    if (reachable.length === 0 && posting.length === 0) return
+    const changes = this.changesNow()
     if (changes.length === 0) return
-    for (const push of live.pushes) void this.tellOne(push, changes)
+    for (const push of reachable) void this.tellOne(push, changes)
+    for (const device of posting) this.postOne(device, changes)
+  }
+
+  /**
+   * One device that posts its own notifications, told down its open socket
+   * (`tade/1`'s `notice`): the same decision a push to it would be, by the
+   * same limits — presence, quiet hours, the hourly budget and each thing
+   * once — kept per device beside its push's. Nothing awaited: the frame is
+   * written to the socket and that is the send. A device whose socket closed
+   * between the list and the send took nothing, so nothing is marked told.
+   */
+  private postOne(device: string, changes: readonly Change[]): void {
+    const posts = this.deps.posts
+    if (posts === undefined) return
+    const standing = this.standingOf(device)
+    const decided = this.decide(device, changes, standing)
+    if (!decided.send) return
+    if (posts.post(device, decided.notice) === 0) return
+    this.marked(standing, decided.keys)
+    this.deps.tell({
+      type: 'web_pushed',
+      detail: {
+        device,
+        about: decided.keys.map((key) => key.split('\n')[1] ?? '').join(' '),
+        changes: decided.keys.length,
+        via: 'socket',
+      },
+    })
+  }
+
+  /** A beat that only posts: the changes since the last, to every device that posts its own. */
+  private postAll(posting: readonly string[]): void {
+    if (posting.length === 0) {
+      this.was = null
+      this.foundWas = null
+      return
+    }
+    const changes = this.changesNow()
+    if (changes.length === 0) return
+    for (const device of posting) this.postOne(device, changes)
+  }
+
+  /**
+   * What changed since the last beat: the tasks' transitions, and the loud
+   * findings that are new (`foundBetween`) — a finding that only tells raises
+   * its thread's count and is never here. The first beat has nothing to differ
+   * from, so it learns what is there and says nothing: silence, deliberately.
+   */
+  private changesNow(): Change[] {
+    const tasks = this.deps.tasks()
+    const found = this.deps.found?.() ?? []
+    const before = this.was
+    const foundBefore = this.foundWas
+    this.was = new Map(tasks.map((task) => [task.id, wasOf(task)]))
+    this.foundWas = new Set(found.map((one) => one.key))
+    if (before === null) return []
+    return [...changesBetween(before, tasks), ...foundBetween(foundBefore, found)]
+  }
+
+  /** Whether one device is told about these changes, by every limit a notification has. */
+  private decide(device: string, changes: readonly Change[], standing: Standing): Noticed {
+    const now = this.deps.now()
+    return noticeFor([...changes], {
+      now,
+      settings: this.deps.attention(),
+      sentInLastHour: this.inLastHour(standing, now),
+      // A keypress at a screen of theirs quiets every device; this device's
+      // own page in front of somebody quiets this one alone.
+      lastInputAt: newest(this.deps.lastInputAt(), this.lookedAt.get(device) ?? null),
+      localHour: this.deps.localHour?.() ?? new Date(now).getHours(),
+      // The setting alone: every paired device reads what work is called.
+      details: this.deps.config().surfaces.web.push_details,
+      already: new Set(standing.keys),
+      // What this device chose to be told about, where it chose.
+      ...this.wantsFor(device),
+    })
+  }
+
+  /** This device's choice as `noticeFor` reads it: nothing where it never chose. */
+  private wantsFor(device: string): { wants?: ReadonlySet<string> } {
+    const chose = this.wants.get(device)
+    return chose === undefined ? {} : { wants: new Set(chose) }
+  }
+
+  /**
+   * Which transitions this device is told about, for the `settings` read:
+   * its own choice, or every one where it never chose.
+   */
+  happeningsOf(device: string): readonly string[] {
+    return this.wants.get(device) ?? HAPPENINGS
+  }
+
+  /**
+   * A notice a phone is sent with the Inbox item it names, where it names one
+   * task (`opens`, which is only with `push_details` on) and that task waits
+   * on the person: its words and its answers, never a generic sentence.
+   */
+  private withItem(notice: Notice): Notice & { item?: LiveItem } {
+    if (notice.opens === undefined) return notice
+    const task = notice.opens
+      .replace(/^\/t\//, '')
+      .split('/')
+      .map(decodeURIComponent)
+      .join('/')
+    const item = (this.deps.liveItems?.() ?? []).find((one) => one.task === task)
+    return item === undefined ? notice : { ...notice, item }
+  }
+
+  /** A send that went: counted against the hour, and its keys never sent again. */
+  private marked(standing: Standing, keys: readonly string[]): void {
+    standing.failures = 0
+    standing.sentAt.push(this.deps.now())
+    standing.keys.push(...keys)
+    if (standing.keys.length > KEPT_KEYS) {
+      standing.keys = standing.keys.slice(standing.keys.length - KEPT_KEYS)
+    }
   }
 
   /**
@@ -310,21 +546,8 @@ export class WebPush {
     // and `sendable` will say so on the next beat. Nothing is sent to one in
     // the meantime.
     if (reach === null) return
-    const mine = [...changes]
-    if (mine.length === 0) return
-    const now = this.deps.now()
-    const decided = noticeFor(mine, {
-      now,
-      settings: this.deps.attention(),
-      sentInLastHour: this.inLastHour(standing, now),
-      // A keypress at a screen of theirs quiets every device; this device's
-      // own page in front of somebody quiets this one alone.
-      lastInputAt: newest(this.deps.lastInputAt(), this.lookedAt.get(device) ?? null),
-      localHour: this.deps.localHour?.() ?? new Date(now).getHours(),
-      // The setting alone: every paired device reads what work is called.
-      details: this.deps.config().surfaces.web.push_details,
-      already: new Set(standing.keys),
-    })
+    if (changes.length === 0) return
+    const decided = this.decide(device, changes, standing)
     if (!decided.send) return
     this.sendingTo.add(device)
     try {
@@ -341,15 +564,20 @@ export class WebPush {
     keys: readonly string[],
     standing: Standing,
   ): Promise<void> {
-    const to: PushTo = {
-      endpoint: push.endpoint,
-      p256dh: push.p256dh,
-      auth: push.auth,
-      opens: this.deps.opens?.(push.device) ?? null,
-    }
     let answer: Awaited<ReturnType<Pusher['send']>>
     try {
-      answer = await this.senderNow().send(to, notice)
+      if (push.service === 'web') {
+        const to: PushTo = {
+          endpoint: push.endpoint,
+          p256dh: push.p256dh,
+          auth: push.auth,
+          opens: this.deps.opens?.(push.device) ?? null,
+        }
+        answer = await this.senderNow().send(to, notice)
+      } else {
+        const to: DeviceTo = { service: push.service, token: push.token, sandbox: push.sandbox }
+        answer = await this.apnsSenderNow().send(to, this.withItem(notice))
+      }
     } catch (error) {
       // A sender that threw is a failure like any other and never a reason a
       // beat throws: the window draws on this thread.
@@ -364,14 +592,9 @@ export class WebPush {
       return
     }
     if (answer.kind === 'sent') {
-      standing.failures = 0
-      standing.sentAt.push(this.deps.now())
       // **Marked only once it is sent.** Marking before would make a service
       // that was down the thing that silenced a transition for ever.
-      standing.keys.push(...keys)
-      if (standing.keys.length > KEPT_KEYS) {
-        standing.keys = standing.keys.slice(standing.keys.length - KEPT_KEYS)
-      }
+      this.marked(standing, keys)
       this.deps.tell({
         type: 'web_pushed',
         detail: {
@@ -422,7 +645,7 @@ export class WebPush {
     // the phone is alive, so a device left alone after `TRIES` failures is
     // tried again; what it was already told stays told.
     const held = this.pushes.find((one) => one.device === device && one.forgotten === null)
-    if (held !== undefined && sameSubscription(held, call)) {
+    if (held !== undefined && held.service === 'web' && sameSubscription(held, call)) {
       const standing = this.standing.get(device)
       if (standing !== undefined) standing.failures = 0
       return { did: false, rev: '', said: `is told through ${checked.host}, as it was` }
@@ -442,10 +665,159 @@ export class WebPush {
     return { did: true, rev: '', said: `will be told through ${checked.host}` }
   }
 
+  /**
+   * A native app's device token, written under the device that asked — the
+   * same row, binding and lifetime as a browser's subscription, and the one
+   * that replaces it: a device is told one way.
+   */
+  private async register(call: TokenCall, from: From): Promise<Outcome> {
+    const device = deviceOf(from)
+    if (!this.paired(device)) throw new NotThere('that device is no longer paired')
+    const said = `APNs${call.sandbox ? ' (sandbox)' : ''}`
+    const held = this.pushes.find((one) => one.device === device && one.forgotten === null)
+    // The app sends its token every launch: the same one again is a visit.
+    if (
+      held !== undefined &&
+      held.service === call.service &&
+      held.token === call.token &&
+      held.sandbox === call.sandbox
+    ) {
+      const standing = this.standing.get(device)
+      if (standing !== undefined) standing.failures = 0
+      return { did: false, rev: '', said: `is told through ${said}, as it was` }
+    }
+    await appendPush(this.deps.home(), {
+      kind: 'registered',
+      device,
+      at: new Date(this.deps.now()).toISOString(),
+      service: call.service,
+      token: call.token,
+      sandbox: call.sandbox,
+    })
+    await this.reread()
+    this.standing.delete(device)
+    return { did: true, rev: '', said: `will be told through ${said}` }
+  }
+
+  /**
+   * Where a phone's app asks to be pushed, over `tade/1` (`push-tokens.ts`):
+   * written under `device`, the one whose session asked, and nobody else —
+   * or why not, in words. The same rows, binding and lifetime as Away's own
+   * `register`, so a device revoked anywhere is pushed nothing.
+   */
+  async asked(device: string, ask: PushAsk): Promise<LinkOutcome | string> {
+    if (!this.on()) return 'notifications are off on this machine (surfaces.web.push)'
+    const from: From = { how: 'remote', device }
+    try {
+      if (ask.kind === 'register') return await this.register(ask, from)
+      if (ask.kind === 'forget') return await this.forget(from)
+      if (!this.paired(device)) return 'that device is no longer paired'
+      if (ask.kind === 'happenings') return await this.chose(device, ask.wants)
+      const what = ask.kind === 'start' ? 'start' : 'activity'
+      const task = ask.kind === 'start' ? null : ask.task
+      if (ask.kind === 'ended') {
+        const had = this.lives.some(
+          (one) => one.device === device && one.what === 'activity' && one.task === task,
+        )
+        if (had) await this.unlive(device, 'activity', task)
+        return { did: had, rev: '', said: had ? 'that activity is let go' : 'no such activity' }
+      }
+      const held = this.lives.find(
+        (one) => one.device === device && one.what === what && one.task === task,
+      )
+      // The app says its tokens each launch: the same one again is a visit.
+      if (held !== undefined && held.token === ask.token && held.sandbox === ask.sandbox)
+        return { did: false, rev: '', said: 'is pushed as it was' }
+      if (
+        held === undefined &&
+        what === 'activity' &&
+        new Set(
+          this.lives
+            .filter((one) => one.device === device && one.what === 'activity')
+            .map((one) => one.task),
+        ).size >= ACTIVITIES_MOST
+      )
+        return `a phone follows at most ${ACTIVITIES_MOST} activities at once`
+      await appendPush(this.deps.home(), {
+        kind: 'live',
+        device,
+        at: new Date(this.deps.now()).toISOString(),
+        what,
+        task,
+        token: ask.token,
+        sandbox: ask.sandbox,
+      })
+      await this.reread()
+      return {
+        did: true,
+        rev: '',
+        said:
+          what === 'start' ? 'may be shown what works and waits' : 'its activity will be pushed',
+      }
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error)
+    }
+  }
+
+  /**
+   * Which transitions this device is told about, its own choice and nobody
+   * else's: written under the device whose session asked. The same choice
+   * again is a visit.
+   */
+  private async chose(device: string, wants: readonly string[]): Promise<LinkOutcome> {
+    const ordered = HAPPENINGS.filter((what) => wants.includes(what))
+    const held = this.happeningsOf(device)
+    if (held.length === ordered.length && held.every((what, at) => what === ordered[at]))
+      return { did: false, rev: '', said: 'is told about the same as it was' }
+    await appendPush(this.deps.home(), {
+      kind: 'happenings',
+      device,
+      at: new Date(this.deps.now()).toISOString(),
+      wants: ordered,
+    })
+    await this.reread()
+    return {
+      did: true,
+      rev: '',
+      said:
+        ordered.length === 0 ? 'will be told about nothing' : `will be told: ${ordered.join(', ')}`,
+    }
+  }
+
+  /** Every token this device would be pushed to now: none for one revoked, signed out or forgotten. */
+  tokensFor(device: string): string[] {
+    const devices = this.deps.devices()
+    const alerts: string[] = []
+    for (const one of sendable([...this.pushes], devices).pushes)
+      if (one.device === device && one.service !== 'web') alerts.push(one.token)
+    const lives = liveSendable([...this.lives], devices).lives.filter(
+      (one) => one.device === device,
+    )
+    return [...alerts, ...lives.map((one) => one.token)]
+  }
+
+  /** One Live Activity token let go, and the kept list brought up to date. */
+  private async unlive(
+    device: string,
+    what: 'start' | 'activity',
+    task: string | null,
+  ): Promise<void> {
+    await appendPush(this.deps.home(), {
+      kind: 'unlive',
+      device,
+      at: new Date(this.deps.now()).toISOString(),
+      what,
+      task,
+    })
+    await this.reread()
+  }
+
   /** This device's own subscription, forgotten. There is no other it could name. */
   private async forget(from: From): Promise<Outcome> {
     const device = deviceOf(from)
-    const had = this.pushes.some((one) => one.device === device && one.forgotten === null)
+    const had =
+      this.pushes.some((one) => one.device === device && one.forgotten === null) ||
+      this.lives.some((one) => one.device === device)
     if (!had) return { did: false, rev: '', said: 'was not being told' }
     await this.forgetOne(device, 'taken back on the device')
     return { did: true, rev: '', said: 'will not be told' }
@@ -489,15 +861,32 @@ export class WebPush {
   private async reread(): Promise<void> {
     const read = await readPushes(this.deps.home())
     this.pushes = read.pushes
+    this.lives = read.lives
+    this.wants = new Map(read.wants.map((one) => [one.device, one.wants]))
   }
 
   /** Whether notifications are on, out of the config the window holds now. */
   private on(): boolean {
     const web = this.deps.config().surfaces.web
+    // Behind a Tade Server the listener is the server's, so only the push
+    // switch is this home's to say.
+    if (this.deps.served?.() === true) return web.push
     // The same three keys `surfaceOf` reads, and in the same order: a
     // notification is delivered to a service worker, and there is no worker
     // without the shell.
     return web.enabled && web.install && web.push
+  }
+
+  /**
+   * Whether a device that posts its own is told anything: `push`, read off the
+   * config the window holds now, with something listening for it — the away
+   * view, or the Mac app's loopback alone (`this_mac`). Not `install`: a
+   * notice goes down a socket the device opened, to no worker of a shell.
+   */
+  private posts(): boolean {
+    const web = this.deps.config().surfaces.web
+    if (this.deps.served?.() === true) return web.push
+    return (web.enabled || web.this_mac) && web.push
   }
 
   private paired(device: string): boolean {
@@ -602,6 +991,64 @@ export class WebPush {
     return this.sender
   }
 
+  /**
+   * The team's APNs key, out of the environment first and the config under
+   * it, or null where any of its four parts is unset — which is the ordinary
+   * case and is silence. A key that is set and will not read is said once,
+   * in Tade's words: `apnsKeyFrom`'s sentences never quote the key.
+   */
+  private apnsNow(): ApnsKey | null {
+    const web = this.deps.config().surfaces.web
+    const found = findSecret({
+      settings: web as unknown as Record<string, unknown>,
+      key: 'apns_key',
+      env: process.env,
+      variables: [APNS_KEY_ENV],
+    })
+    if (
+      found === null ||
+      web.apns_key_id === '' ||
+      web.apns_team_id === '' ||
+      web.apns_topic === ''
+    ) {
+      this.apnsSender = null
+      return null
+    }
+    const made = [found.value, web.apns_key_id, web.apns_team_id, web.apns_topic].join('\n')
+    if (this.apnsSender?.made === made) return this.apnsSender.key
+    try {
+      const key = apnsKeyFrom({
+        keyId: web.apns_key_id,
+        teamId: web.apns_team_id,
+        topic: web.apns_topic,
+        p8: found.value,
+      })
+      // The sender holds the key and its token, so a changed key is a new sender.
+      const sender = (this.deps.apns ?? ((one) => apnsPusher({ key: one })))(key)
+      this.apnsSender = { made, key, sender }
+      return key
+    } catch (error) {
+      this.apnsSender = null
+      if (this.apnsSaid !== made) {
+        this.apnsSaid = made
+        this.deps.tell({
+          type: 'warning',
+          detail: {
+            message: `the APNs key in ${found.from} cannot be used: ${error instanceof Error ? error.message : 'it does not read'}`,
+          },
+        })
+      }
+      return null
+    }
+  }
+
+  private apnsSenderNow(): ApnsSender {
+    if (this.apnsNow() === null || this.apnsSender === null) {
+      throw new Error('there is no APNs key')
+    }
+    return this.apnsSender.sender
+  }
+
   private standingOf(device: string): Standing {
     const held = this.standing.get(device)
     if (held !== undefined) return held
@@ -640,8 +1087,13 @@ export interface Pushed {
    * it feeds — and nothing in the window has to remember which five.
    */
   tasks: () => readonly TaskIn[]
+  /** What the automations found, each with whether it is loud (`foundNowOf`): none where not given. */
+  found?: () => readonly FoundNow[]
   /** The paired devices as they are now, so a phone signed out counts. */
   devices: () => readonly Device[]
+  /** What waits on the person, already cleaned, and this machine's name: absent where not held. */
+  waiting?: () => readonly Waiting[]
+  machine?: () => string
   /** One line for the journal, through the window's own writer. */
   tell: (told: Parameters<Pushes['tell']>[0]) => void
 }
@@ -664,11 +1116,21 @@ export function pushFor(
     opts: { home: string; config: Config }
     state: { lastKeyAt: number | null }
     now: () => number
+    /** The world as last looked at: where each task's tree is and what status read of it. */
+    live?: { readonly world: Workspace | null } | null
   },
-  deps: Pick<Pushes, 'writeKey' | 'pusher'>,
+  deps: Pick<Pushes, 'writeKey' | 'pusher' | 'apns' | 'served' | 'posts'>,
   away: Pushed,
 ): WebPush {
   const config = (): Config => wire.opts.config
+  const lines = new LiveLines((err) =>
+    away.tell({
+      type: 'warning',
+      detail: {
+        message: `a followed agent's lines could not be counted: ${String(err).slice(0, 160)}`,
+      },
+    }),
+  )
   return new WebPush({
     home: () => wire.opts.home,
     config,
@@ -678,6 +1140,24 @@ export function pushFor(
     // `attention.ts` is kept in one piece to prevent.
     attention: () => attentionFor('push', config().surfaces.voice.attention),
     tasks: () => away.tasks().map(noticeable),
+    ...(away.found ? { found: away.found } : {}),
+    liveTasks: () => away.tasks().map(liveTaskOf),
+    // Counted only for what is followed, and only once its tree moved (`live-lines.ts`).
+    liveLines: (followed) => {
+      const trees = new Map<string, LinesTree>()
+      for (const project of wire.live?.world?.projects ?? [])
+        for (const task of project.tasks)
+          if (followed.has(task.id) && task.git && task.worktree)
+            trees.set(task.id, { root: task.worktree, head: task.git.head, xy: task.git.xy })
+      return lines.beat(trees)
+    },
+    liveItems: () =>
+      liveItemsOf(
+        away.waiting?.() ?? [],
+        away.tasks().map(liveTaskOf),
+        away.machine?.() ?? 'this machine',
+      ),
+    ...(deps.served ? { served: deps.served } : {}),
     devices: away.devices,
     // **Read off the device list at the moment of the send**, so a device
     // revoked a second ago is sent nothing.
@@ -693,6 +1173,8 @@ export function pushFor(
     lastInputAt: () => wire.state.lastKeyAt,
     writeKey: deps.writeKey,
     ...(deps.pusher ? { pusher: deps.pusher } : {}),
+    ...(deps.apns ? { apns: deps.apns } : {}),
+    ...(deps.posts ? { posts: deps.posts } : {}),
     tell: away.tell,
     now: () => wire.now(),
   })

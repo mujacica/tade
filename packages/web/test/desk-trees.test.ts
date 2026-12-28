@@ -18,6 +18,7 @@ import {
   lineSaid,
   REVIEW_MOST as PAGE_REVIEW_MOST,
   REVIEW_WORDS_MOST,
+  reopens,
   reviewOf,
 } from '../src/assets/next/tree-line.js'
 import { mergeBand } from '../src/assets/next/tree-reviews.js'
@@ -2142,6 +2143,15 @@ describe('comments on lines, sent to the agent', () => {
     // Opened again, a line says the comment it has.
     tap(all.one('.dl.is-said'))
     expect(dialog(all).textContent).toContain('Your comment here: Two')
+  })
+
+  it('say before the press that Send all opens a stopped agent again, and only then', () => {
+    expect(reopens({ agent: 'refund-emails', how: 'reopen' })).toBe(
+      'refund-emails has stopped: Send all opens it again where it left off.',
+    )
+    for (const how of ['now', 'next-turn', 'restart', undefined]) {
+      expect(reopens({ agent: 'refund-emails', how })).toBe('')
+    }
   })
 
   it('come back when the page opens again, and never go past what one review may carry', async () => {

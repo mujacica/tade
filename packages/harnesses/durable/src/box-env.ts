@@ -70,6 +70,8 @@ export interface BoxLine {
   args: string[]
   env: Record<string, string>
   cwd: string
+  /** Whose files they are, where not the box's own: edits of one file take turns by it. */
+  files?: string
 }
 
 /**
@@ -86,12 +88,14 @@ const LOOKS_LIKE_A_KEY =
 
 /** How long the server in a box has to say it is ready. */
 const START_MS = 20_000
+/** What a reader or a watcher is asked last. */
+const ENDS: ReadonlySet<string> = new Set(['close', 'stop'])
 /** Where in the box's home its files go. */
 const IN_HOME = '.tade-durable'
 
-const SERVE = fileURLToPath(new URL('./box-serve.mjs', import.meta.url))
+export const SERVE = fileURLToPath(new URL('./box-serve.mjs', import.meta.url))
 /** Pi Durable's `env/` folder, whose files the server runs in the box. */
-const ENV_DIR = dirname(
+export const ENV_DIR = dirname(
   createRequire(import.meta.url).resolve('@earendil-works/pi-durable/env/node'),
 )
 
@@ -114,6 +118,8 @@ interface Pending {
   resolve: (result: unknown) => void
   output?: ShellExecOptions['onOutput']
   context: Context
+  /** The process it was asked of: another's ending is not this one's. */
+  child: ChildProcess
 }
 
 interface Encoded {
@@ -199,9 +205,26 @@ export class BoxEnvServer {
   private nextId = 1
   private nextView = 1
   private closed = false
+  /** Readers and watchers open in it, which end with it. */
+  private readonly open = new Set<number>()
+  private readonly idleMs: number | null
+  private idle: NodeJS.Timeout | null = null
 
-  constructor(box: BoxLine) {
+  /** With `idleMs`, its process ends once nothing was asked of it for so long; the next call starts one. */
+  constructor(box: BoxLine, opts: { idleMs?: number } = {}) {
     this.box = box
+    this.idleMs = opts.idleMs ?? null
+  }
+
+  private rest(): void {
+    if (this.idle) clearTimeout(this.idle)
+    this.idle = null
+    if (this.idleMs === null || this.pending.size > 0 || this.open.size > 0) return
+    this.idle = setTimeout(() => {
+      this.child?.stdin?.end()
+      this.child = null
+    }, this.idleMs)
+    this.idle.unref()
   }
 
   /** A new view onto the box, working in `cwd`: what the Harness asks for, per conversation. */
@@ -212,6 +235,7 @@ export class BoxEnvServer {
   /** The server stopped, and with it every command it still ran in the box. Safe twice. */
   async close(): Promise<void> {
     this.closed = true
+    if (this.idle) clearTimeout(this.idle)
     let child = this.child
     if (!child && this.starting) {
       try {
@@ -275,12 +299,16 @@ export class BoxEnvServer {
     child.removeAllListeners('exit')
     lines.on('line', (text) => this.heard(text))
     child.once('close', (code) => {
-      if (this.child === child) this.child = null
+      const current = this.child === child
+      if (current) this.child = null
       const why = `${this.box.id}'s environment ended (${code ?? 'killed'})${said.trim() ? `: ${said.trim().split('\n').pop()}` : ''}`
       for (const [id, waiting] of this.pending) {
+        if (waiting.child !== child) continue
         this.pending.delete(id)
         waiting.resolve(failed(waiting.kind, why))
       }
+      if (!current) return
+      this.open.clear()
       this.watchers.clear()
       this.early.clear()
     })
@@ -367,12 +395,19 @@ export class BoxEnvServer {
       this.pending.set(id, {
         kind,
         context,
+        child,
         ...(extra.output ? { output: extra.output } : {}),
         resolve: (result) => {
           signal?.removeEventListener('abort', onAbort)
+          const opened = (result as { value?: Encoded } | undefined)?.value?.$h
+          if (typeof opened === 'number') this.open.add(opened)
+          if (typeof request.target === 'number' && ENDS.has(request.method))
+            this.open.delete(request.target)
+          this.rest()
           resolve(result)
         },
       })
+      this.rest()
       child.stdin?.write(
         `${JSON.stringify({ t: 'call', id, ...request, args: encode(request.args), aborted: signal?.aborted === true })}\n`,
       )
@@ -440,7 +475,7 @@ export class BoxExecutionEnv implements ExecutionEnv {
     this.server = server
     this.view = view
     this.cwd = cwd
-    this.id = `tade-box:${server.box.id}`
+    this.id = server.box.files ?? `tade-box:${server.box.id}`
   }
 
   private ask<T>(method: string, args: unknown[], context: Context, kind?: Kind): Promise<T> {

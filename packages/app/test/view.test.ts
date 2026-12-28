@@ -10,10 +10,12 @@ import {
   focusTask,
   initialState,
   notice,
+  SPIN_MS,
   setDictation,
   setHeld,
   setListening,
   setQuestion,
+  spinner,
   type TaskSnapshot,
   toggleCheck,
   toggleDone,
@@ -1167,16 +1169,89 @@ describe('the bar down the right of what scrolls', () => {
     expect(drawn.rows.every((row) => plain(row)[99] !== '\u2588')).toBe(true)
   })
 
-  it('draws no cursor where typing would not go there', () => {
+  it('draws a hollow cursor where typing would not go there, and none while a panel has the keys', () => {
     const terminals = {
       ...withTerminals(state(), [{ id: 'checkout/terminals/1', project: 'checkout', name: 'x' }]),
       bottom: 'checkout/terminals/1',
       keyboard: 'pane' as const,
     }
-    const drawn = draw(terminals, {
-      ...tall(),
-      terminal: { screen: '$ ', view: { lines: 40, cursor: { back: 0, column: 2 } } },
-    })
+    const screen = { screen: '$ ', view: { lines: 40, cursor: { back: 0, column: 2 } } }
+    const drawn = draw(terminals, { ...tall(), terminal: screen })
+    // Not the solid block where the keys are, nor blinking: an outline of one,
+    // on the grey of the rules.
     expect(drawn.rows.some((row) => row.includes('48;5;255'))).toBe(false)
+    const hollow = drawn.rows.find((row) => row.includes('\x1b[48;5;240m \x1b[0m'))
+    expect(stripTerminalSequences(hollow ?? '').startsWith('$  ')).toBe(true)
+    // The orchestrator's line open is nobody typing at a terminal at all.
+    const line = draw({ ...terminals, dictation: '' }, { ...tall(), terminal: screen })
+    expect(line.rows.some((row) => row.includes('\x1b[48;5;240m \x1b[0m'))).toBe(false)
+  })
+
+  // A terminal draws its cursor as the program in it asked: vim's bar in insert
+  // mode, an underline, none at all while gh redraws a prompt — and blinking
+  // is the terminal's own attribute, so it costs the window no frames.
+  it('draws the cursor as its program asked for it, or not at all where it hid it', () => {
+    const terminals = {
+      ...withTerminals(state(), [{ id: 'checkout/terminals/1', project: 'checkout', name: 'x' }]),
+      bottom: 'checkout/terminals/1',
+      keyboard: 'terminal' as const,
+    }
+    const at = (cursorStyle: {
+      shown: boolean
+      shape: 'block' | 'underline' | 'bar'
+      blinks: boolean
+    }) =>
+      draw(terminals, {
+        ...tall(),
+        terminal: {
+          screen: '$ ls',
+          view: { lines: 40, cursor: { back: 0, column: 2 }, cursorStyle },
+        },
+      }).rows.find((row) => stripTerminalSequences(row).includes('$ ls')) ?? ''
+    const block = at({ shown: true, shape: 'block', blinks: true })
+    expect(block).toContain('\x1b[48;5;255m')
+    expect(block).toContain('\x1b[5m')
+    // A bar or an underline keeps the letter it sits on, underlined, unfilled.
+    for (const shape of ['bar', 'underline'] as const) {
+      const row = at({ shown: true, shape, blinks: false })
+      expect(row).not.toContain('\x1b[48;5;255m')
+      expect(row).not.toContain('\x1b[5m')
+      expect(row).toContain('\x1b[4ml')
+    }
+    const hidden = at({ shown: false, shape: 'block', blinks: false })
+    expect(hidden).not.toContain('\x1b[48;5;255m')
+    expect(hidden).not.toContain('\x1b[4m')
+    for (const row of [block, hidden]) expect(visibleWidth(row)).toBe(100)
+  })
+
+  it('turns a mark on the tab of a terminal running a command, and none at its prompt', () => {
+    const terminals = {
+      ...withTerminals(state(), [
+        { id: 'checkout/terminals/1', project: 'checkout', name: 'build' },
+      ]),
+      bottom: 'checkout/terminals/1',
+      keyboard: 'terminal' as const,
+    }
+    const tabOf = (busy: boolean | undefined, now = 0) =>
+      plain(
+        draw(terminals, {
+          ...tall(),
+          now,
+          terminal: {
+            screen: '$ pnpm test',
+            view: {
+              lines: 40,
+              cursor: { back: 0, column: 11 },
+              ...(busy === undefined ? {} : { busy }),
+            },
+          },
+        }).rows.find((row) => plain(row).includes('build')) ?? '',
+      )
+    expect(tabOf(true, 0)).toContain(`build ${spinner(0)}`)
+    expect(tabOf(true, SPIN_MS)).toContain(`build ${spinner(SPIN_MS)}`)
+    for (const quiet of [false, undefined]) {
+      expect(tabOf(quiet)).toContain('build')
+      expect(tabOf(quiet)).not.toContain(`build ${spinner(0)}`)
+    }
   })
 })

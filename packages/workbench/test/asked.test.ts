@@ -73,6 +73,9 @@ describe('tade_ask, from an agent', () => {
     await expect(
       askedByAgent(log, { run: 'r1', task: 'chats/3', input: { question: 'Go?' } }),
     ).rejects.toThrow('conversation with the person')
+    await expect(
+      askedByAgent(log, { run: 'r1', task: 'here/k7f2', input: { question: 'Go?' } }),
+    ).rejects.toThrow('conversation with the person')
     expect(lines).toEqual([])
   })
 })

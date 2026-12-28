@@ -115,6 +115,29 @@ afterAll(async () => {
   rmSync(dir, { recursive: true, force: true })
 })
 
+/**
+ * Until the node's journal says its proxy refused `host`, told by the line
+ * being written rather than polled: the fake asks for its tunnels as it starts,
+ * a node process that took over a second to get there on a machine running
+ * suites beside it, which is all a poll's default ceiling waits.
+ */
+async function refusedOn(node: NodeAgent, host: string): Promise<void> {
+  const said = (line: { type: string; detail: unknown }) =>
+    line.type === 'egress_refused' && JSON.stringify(line.detail).includes(host)
+  let stop = () => {}
+  const seen = new Promise<void>((resolve) => {
+    stop = node.onWritten((line) => {
+      if (said(line)) resolve()
+    })
+  })
+  try {
+    if ((await node.read(['egress_refused'])).some(said)) return
+    await seen
+  } finally {
+    stop()
+  }
+}
+
 async function opened(name: string) {
   const kept = new Map<string, string>()
   const home = join(dir, name)
@@ -158,9 +181,7 @@ describe('signing in to a ChatGPT subscription in a box', () => {
       expect(begun.link).toBe('https://auth.openai.com/codex/device')
       expect(begun.code).toBe('FAKE-0K7Q2')
       // Its way out reaches OpenAI's sign-in and nowhere else.
-      await expect
-        .poll(async () => JSON.stringify(await node.read(['egress_refused'])))
-        .toContain('evil.example.net')
+      await refusedOn(node, 'evil.example.net')
       expect(JSON.stringify(await node.read(['egress_refused']))).not.toContain('auth.openai.com')
       // A device sign-in is given nothing back: the person enters its code on the page.
       await expect(node.signInCode(begun.id, 'FAKE-0K7Q2')).rejects.toThrow('takes no code')

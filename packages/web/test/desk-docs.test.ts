@@ -828,6 +828,21 @@ describe('comments on its passages, sent to the task that wrote it', () => {
     expect(none.pick().hidden).toBe(true)
   })
 
+  it('say before the press that Send all opens a stopped agent again where it left off', async () => {
+    const stopped = await opened(agent([{ verb: 'annotate', how: 'reopen' }]))
+    await stopped.comment('A job every hour', 'One')
+    expect(stopped.button('Send all to search-plan')?.hidden).toBe(false)
+    expect(stopped.bar().textContent).toContain(
+      'search-plan has stopped: Send all opens it again where it left off.',
+    )
+    await stopped.press('Send all to search-plan')
+    expect(stopped.posts()[0]?.path).toBe('/api/act/annotate')
+    // Running, it says nothing of the kind.
+    const running = await opened()
+    await running.comment('A job every hour', 'One')
+    expect(running.bar().textContent).not.toContain('has stopped')
+  })
+
   it('never go past what one message may carry, and say by how much', () => {
     expect([PASSAGES_MOST, PASSAGE_MOST, PAGE_ANNOTATE_MOST]).toEqual([
       REVIEW_MOST,

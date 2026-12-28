@@ -1,5 +1,6 @@
 import type { ChecksConfig, Config } from './config.ts'
 import type { TadeEvent } from './events.ts'
+import { answersFor } from './groups.ts'
 
 // When a project's checks run on their own, and who may overrule that.
 //
@@ -8,9 +9,9 @@ import type { TadeEvent } from './events.ts'
 // An override is read back out of the journal rather than held anywhere, so
 // closing the window does not lose one and a crash mid-push does not either.
 
-/** How a project checks itself: the global rule, with the project's own answer over it. */
+/** How a project checks itself: the global rule, with the project's own answer over it, and its group's between. */
 export function checksFor(config: Config, project: string | null): ChecksConfig {
-  const own = (project ? config.projects[project]?.checks : undefined) ?? {}
+  const own = answersFor(config, project).checks ?? {}
   return { ...config.checks, ...own }
 }
 

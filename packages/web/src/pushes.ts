@@ -3,7 +3,14 @@ import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import { ENDPOINT_BOUND } from './endpoint.ts'
 
-// Which paired devices asked to be told, in `<home>/web-pushes.jsonl`:
+/** What a device token is: lowercase hex, whole bytes, 32 of them or a few more. */
+export const DEVICE_TOKEN = /^(?:[0-9a-f]{2}){32,100}$/
+
+/** The push services a native app's token may be for. One today; FCM is the next. */
+export const DEVICE_SERVICES = ['apns'] as const
+
+// Which paired devices asked to be told — a browser's subscription or a native
+// app's device token (`registered`) — in `<home>/web-pushes.jsonl`:
 // append-only, `0600`, a bad line skipped rather than thrown over.
 //
 // `devices.ts`'s file, shape and reasons, for a different kind of row — which
@@ -93,7 +100,91 @@ const ForgotLine = z.object({
   why: z.string().min(1).max(120),
 })
 
-const Line = z.discriminatedUnion('kind', [SubscribedLine, ForgotLine])
+/**
+ * A native app asking to be told: the device token its push service handed it.
+ *
+ * **The same row as a browser's subscription, for a different service** —
+ * bound to the paired device that asked, one per device (a later `registered`
+ * or `subscribed` replaces whichever came before, because a device is told one
+ * way), forgotten by the same `forgot` line and refused by the same `sendable`
+ * once the device is signed out. What differs is only where it goes: a token
+ * is not an address, so there is nothing here for `endpoint.ts` to check — the
+ * sender posts to its service's own host, never to anything the phone said.
+ *
+ * Strict, for `subscribed`'s reason: it says where this machine sends things.
+ */
+const RegisteredLine = z.strictObject({
+  kind: z.literal('registered'),
+  device: z.string().regex(/^[0-9a-f]{16}$/),
+  at: z.string(),
+  /** Which push service the token is for (`DEVICE_SERVICES`). */
+  service: z.literal('apns'),
+  /** The device token, lowercase hex: 32 bytes today, bounded for a longer one. */
+  token: z.string().regex(DEVICE_TOKEN),
+  /** A development build's token, which only Apple's sandbox host takes. */
+  sandbox: z.boolean(),
+})
+
+/**
+ * A Live Activity token of a native app's (`live-out.ts`): its push-to-start
+ * token (`start`, `task` null), or one running activity's update token — the
+ * summary (`task` null) or an agent it follows. **Beside the device's row, not
+ * in place of it**: a phone is told one way, and shown its activities as well.
+ * A later line for the same activity replaces the one before; a `forgot` for
+ * the device drops them all, so signing a phone out stops these too.
+ *
+ * Strict, for `subscribed`'s reason: it says where this machine sends things.
+ */
+const LiveLine = z.strictObject({
+  kind: z.literal('live'),
+  device: z.string().regex(/^[0-9a-f]{16}$/),
+  at: z.string(),
+  what: z.enum(['start', 'activity']),
+  task: z
+    .string()
+    .max(201)
+    .regex(/^[a-z0-9][a-z0-9._-]{0,99}\/[a-z0-9][a-z0-9._-]{0,99}$/)
+    .nullable(),
+  token: z.string().regex(DEVICE_TOKEN),
+  sandbox: z.boolean(),
+})
+
+/**
+ * One Live Activity token let go: the activity ended on the phone, Apple said
+ * its token is gone, or Tade ended it. Read past a key it does not know, for
+ * `forgot`'s reason: it only ever stops pushes.
+ */
+const UnliveLine = z.object({
+  kind: z.literal('unlive'),
+  device: z.string().regex(/^[0-9a-f]{16}$/),
+  at: z.string(),
+  what: z.enum(['start', 'activity']),
+  task: z.string().max(201).nullable(),
+})
+
+/**
+ * Which transitions a device is told about, its own choice (`tade/1`'s
+ * `happenings`): beside its row, not in it, so a device that posts its own
+ * notices and has no row chooses too. A later line replaces the one before;
+ * a `forgot` drops it with the rest. Read past a word it does not know, as
+ * `forgot` is: it only ever narrows what is sent, and an older Tade that
+ * skips the whole line tells that device everything, as before it chose.
+ */
+const WantsLine = z.object({
+  kind: z.literal('happenings'),
+  device: z.string().regex(/^[0-9a-f]{16}$/),
+  at: z.string(),
+  wants: z.array(z.string().min(1).max(20)).max(20),
+})
+
+const Line = z.discriminatedUnion('kind', [
+  SubscribedLine,
+  RegisteredLine,
+  ForgotLine,
+  LiveLine,
+  UnliveLine,
+  WantsLine,
+])
 
 /** Tade's own words for why a subscription stopped being one: what this Tade writes. */
 export type Forgetting =
@@ -105,17 +196,59 @@ export type Forgetting =
 
 /** A line as this Tade writes it, with only its own words for a forget. */
 export type PushLine =
-  z.infer<typeof SubscribedLine> | (z.infer<typeof ForgotLine> & { why: Forgetting })
+  | z.infer<typeof SubscribedLine>
+  | z.infer<typeof RegisteredLine>
+  | (z.infer<typeof ForgotLine> & { why: Forgetting })
+  | z.infer<typeof LiveLine>
+  | z.infer<typeof UnliveLine>
+  | z.infer<typeof WantsLine>
 
-/** One device's subscription, as the rest of the program asks about one. */
-export interface Push {
+/** What every device's row has, whichever way it is told. */
+interface PushRow {
   device: string
-  endpoint: string
-  p256dh: string
-  auth: string
   at: number
   /** Null while it is live; Tade's own word for why once it is not, perhaps a newer Tade's. */
   forgotten: string | null
+}
+
+/** A browser's subscription (Web Push). */
+export interface WebPushRow extends PushRow {
+  service: 'web'
+  endpoint: string
+  p256dh: string
+  auth: string
+}
+
+/** A native app's device token (APNs). */
+export interface TokenRow extends PushRow {
+  service: (typeof DEVICE_SERVICES)[number]
+  token: string
+  sandbox: boolean
+}
+
+/** One device's subscription, as the rest of the program asks about one. */
+export type Push = WebPushRow | TokenRow
+
+/** A Live Activity token: what starts the summary, or what updates one running activity. */
+export interface LiveRow {
+  device: string
+  what: 'start' | 'activity'
+  /** The agent an activity follows; null for the summary, and always for `start`. */
+  task: string | null
+  token: string
+  sandbox: boolean
+  at: number
+}
+
+/** The transitions one device chose to be told about (`WantsLine`). */
+export interface WantsRow {
+  device: string
+  wants: string[]
+}
+
+/** The key one Live Activity token is kept by, per device. */
+export function liveKey(row: Pick<LiveRow, 'what' | 'task'>): string {
+  return row.what === 'start' ? 'start' : `activity:${row.task ?? ''}`
 }
 
 /**
@@ -129,8 +262,10 @@ export interface Push {
  * `devicesIn`'s reason: a file one truncated write has damaged must still be
  * the list of your other subscriptions.
  */
-export function pushesIn(text: string): { pushes: Push[]; skipped: number } {
+export function pushesIn(text: string): PushesRead {
   const pushes = new Map<string, Push>()
+  const lives = new Map<string, Map<string, LiveRow>>()
+  const wants = new Map<string, string[]>()
   let skipped = 0
   for (const line of text.split('\n')) {
     if (line.trim() === '') continue
@@ -141,8 +276,43 @@ export function pushesIn(text: string): { pushes: Push[]; skipped: number } {
       skipped++
       continue
     }
+    if (parsed.kind === 'live') {
+      const row: LiveRow = {
+        device: parsed.device,
+        what: parsed.what,
+        task: parsed.what === 'start' ? null : parsed.task,
+        token: parsed.token,
+        sandbox: parsed.sandbox,
+        at: Date.parse(parsed.at),
+      }
+      const held = lives.get(parsed.device) ?? new Map<string, LiveRow>()
+      held.delete(liveKey(row))
+      held.set(liveKey(row), row)
+      lives.set(parsed.device, held)
+      continue
+    }
+    if (parsed.kind === 'unlive') {
+      lives.get(parsed.device)?.delete(liveKey(parsed))
+      continue
+    }
+    if (parsed.kind === 'happenings') {
+      wants.set(parsed.device, [...parsed.wants])
+      continue
+    }
+    if (parsed.kind === 'registered') {
+      pushes.set(parsed.device, {
+        service: parsed.service,
+        device: parsed.device,
+        token: parsed.token,
+        sandbox: parsed.sandbox,
+        at: Date.parse(parsed.at),
+        forgotten: null,
+      })
+      continue
+    }
     if (parsed.kind === 'subscribed') {
       pushes.set(parsed.device, {
+        service: 'web',
         device: parsed.device,
         endpoint: parsed.endpoint,
         p256dh: parsed.p256dh,
@@ -152,6 +322,9 @@ export function pushesIn(text: string): { pushes: Push[]; skipped: number } {
       })
       continue
     }
+    // Its Live Activity tokens and its choice go with it, whatever its row was.
+    lives.delete(parsed.device)
+    wants.delete(parsed.device)
     const held = pushes.get(parsed.device)
     // A `forgot` for a device nothing subscribed. Not a skip — the line parsed
     // and says something true — and not a subscription, because there is
@@ -159,16 +332,29 @@ export function pushesIn(text: string): { pushes: Push[]; skipped: number } {
     if (held === undefined) continue
     pushes.set(parsed.device, { ...held, forgotten: parsed.why })
   }
-  return { pushes: [...pushes.values()], skipped }
+  return {
+    pushes: [...pushes.values()],
+    lives: [...lives.values()].flatMap((held) => [...held.values()]),
+    wants: [...wants].map(([device, chose]) => ({ device, wants: chose })),
+    skipped,
+  }
+}
+
+/** What the file says: each device's row, its Live Activities, its choice, and what was skipped. */
+export interface PushesRead {
+  pushes: Push[]
+  lives: LiveRow[]
+  wants: WantsRow[]
+  skipped: number
 }
 
 /** The subscriptions in the file, or none at all where there is no file yet. */
-export async function readPushes(home: string): Promise<{ pushes: Push[]; skipped: number }> {
+export async function readPushes(home: string): Promise<PushesRead> {
   let text: string
   try {
     text = await readFile(pushesPath(home), 'utf8')
   } catch {
-    return { pushes: [], skipped: 0 }
+    return { pushes: [], lives: [], wants: [], skipped: 0 }
   }
   return pushesIn(text)
 }
@@ -238,4 +424,23 @@ export function sendable(
     out.push(push)
   }
   return { pushes: out, orphaned }
+}
+
+/**
+ * The Live Activity tokens that may be pushed to: each of a device still
+ * paired, by `sendable`'s rule — a revoked or unknown device's are nothing
+ * here, with no network, and named so the window writes them off.
+ */
+export function liveSendable(
+  lives: readonly LiveRow[],
+  devices: readonly Pairing[],
+): { lives: LiveRow[]; orphaned: string[] } {
+  const live = new Set(devices.filter((one) => one.revoked === null).map((one) => one.id))
+  const out: LiveRow[] = []
+  const orphaned = new Set<string>()
+  for (const row of lives) {
+    if (live.has(row.device)) out.push(row)
+    else orphaned.add(row.device)
+  }
+  return { lives: out, orphaned: [...orphaned] }
 }

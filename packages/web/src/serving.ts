@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { Duplex } from 'node:stream'
 import type { HookRung, NetworkAddress } from '@tade/core'
 import type { WebAccounts } from './accounts.ts'
 import type { WebActing } from './acting.ts'
@@ -8,6 +9,7 @@ import type { WebAnswers } from './answered.ts'
 import type { WebAsking } from './asking.ts'
 import type { WebAway } from './away-there.ts'
 import type { WebConnecting } from './connected.ts'
+import type { Device } from './devices.ts'
 import type { WebDocuments } from './documents.ts'
 import type { WebEarlier } from './earlier.ts'
 import type { MachineRoots } from './fields.ts'
@@ -28,7 +30,9 @@ import type { WebSentPicture } from './sent-picture.ts'
 import type { WebSharing } from './shared.ts'
 import type { WebShellActing, WebShells } from './shells.ts'
 import type { WebSigningIn } from './signing-in.ts'
-import type { Listener, Surface } from './surface.ts'
+import type { WebSkills } from './skills.ts'
+import type { Listener, Origin, Surface } from './surface.ts'
+import type { TalkListed } from './talks.ts'
 import type { Tickets } from './tickets.ts'
 import type { WebTrees } from './trees.ts'
 import type { WebVoice } from './voice.ts'
@@ -88,6 +92,7 @@ export type Told = (
         | 'web_subscribed'
         | 'web_pushed'
         | 'web_proved'
+        | 'panel_opened'
       detail: Record<string, string | number | boolean>
     }
   | { type: 'warning'; detail: { message: string } & Record<string, string | number | boolean> }
@@ -129,6 +134,8 @@ export interface ServerOptions {
    * window implements this and keeps a projector per device.
    */
   readingFor: (reach: Reach) => WebReading
+  /** The orchestrators there are to choose between, now (`talks.ts`); absent where there is ever one. */
+  talks?: () => readonly TalkListed[]
   /**
    * A Tade Server's own door (`linked-door.ts`): its devices come in by their
    * tade/1 session, carried in a cookie that `/api/session` mints and only it.
@@ -287,6 +294,8 @@ export interface ServerOptions {
    * says why.
    */
   menus?: WebMenus
+  /** The skills a message may call by name (`skills.ts`). Absent, none is listed. */
+  skills?: WebSkills
   /**
    * This machine's away view, for the page's own AWAY screen: a look, a code
    * written, a device signed out (`away-there.ts`). Absent, the route is the `404` of a path nobody wired.
@@ -304,6 +313,13 @@ export interface ServerOptions {
    * route and `/api/shares` is the `404` of a path nobody wired.
    */
   sharing?: WebSharing
+  /**
+   * `tade/1` at this listener (`link-door.ts`): the protocol's own server,
+   * embedded, which answers what the door lets through. Absent — a Tade
+   * Server's held Tade, whose server speaks it at its own address — the
+   * protocol's paths are the `404` of a path nobody built, and so is the socket.
+   */
+  link?: WebLink
   /** The tickets the pairing panel minted. */
   tickets: Tickets
   /**
@@ -339,6 +355,58 @@ export interface ServerOptions {
    * interface unless a test says otherwise, because no test may bind the LAN.
    */
   networkAt?: readonly string[]
+}
+
+/**
+ * What this listener hands a `tade/1` request it let through its door
+ * (`link-door.ts`): **a port, so this package never holds the protocol's
+ * server** — the window does (`@tade/app`'s `away-link.ts`), over
+ * `@tade/protocol`'s `LinkServer`, and this hands it requests it already held
+ * to the `Host`, the origin and the trusted-origin rule.
+ */
+export interface WebLink {
+  /** The socket's path: `@tade/protocol`'s `LINK_PATH`. */
+  readonly socket: string
+  /** Answer one of the protocol's POSTs, at the door the guard placed it at. */
+  answer(req: IncomingMessage, res: ServerResponse, door: LinkAt): Promise<void>
+  /** Take the socket, at the door the guard placed it at. */
+  take(req: IncomingMessage, socket: Duplex, head: Buffer, door: LinkAt): void
+  /**
+   * Who a native client's `Authorization: Bearer` session is (`bearerIn`), at
+   * the door this request came in at, or null: not one, run out, its device
+   * revoked, or minted at another door. Asked at every request, so a revoke
+   * is seen on the next one. `proved` is when its device key signed it in —
+   * what the guard measures the login off this machine's door from.
+   */
+  sessionOf?(token: string, door: LinkAt): LinkSession | null
+}
+
+/** A native client's session, as the protocol's server holds it (`WebLink.sessionOf`). */
+export interface LinkSession {
+  /** Its device, as one of Away's own. */
+  device: Device
+  /** When the device's key signed the session in. */
+  proved: number
+  /** When it ends: never past its login. */
+  until: number
+}
+
+/** Where a `tade/1` request came in, as the door decided it (`linkDoor`). */
+export interface LinkAt {
+  /** The origin a device names in its proof here (`sessionProof`), as `URL.origin` writes it. */
+  at: string
+  /** The origin as the guard worked it out: what every act's re-check is asked against. */
+  origin: Origin
+}
+
+/** What one `tade/1` act or message came to, as the protocol says it (`acted`, `said`). */
+export interface LinkCarried {
+  /** What came of it; `did: false` is an answer, such as a `was` the world moved past. */
+  outcome: { did: boolean; rev: string; said: string } | null
+  /** Answered out of the record: this key was carried before. */
+  again: boolean
+  /** Why it was not carried, in Tade's words. */
+  refused: string | null
 }
 
 /** The away view, as the window holds it. */
@@ -385,4 +453,14 @@ export interface WebServer {
    * notice, because resnapshotting is *correct*.
    */
   readonly epoch: string
+  /**
+   * A `tade/1` device's verb, carried exactly as a page's (`carryOut`): the
+   * same table, re-checks, receipts and journal line, as the device the list
+   * has now. Refused in words where acting is not on.
+   */
+  linkAct(device: Device, verb: string, body: unknown, door: LinkAt): Promise<LinkCarried>
+  /** A `tade/1` device's words to Tade, carried as a page's are (`carryAsk`). */
+  linkAsk(device: Device, words: { text: string; key: string }, door: LinkAt): Promise<LinkCarried>
+  /** A `tade/1` device's stop for the turn in flight, carried as a page's is (`carryAsk`'s `stop`). */
+  linkStop(device: Device, door: LinkAt): Promise<LinkCarried>
 }

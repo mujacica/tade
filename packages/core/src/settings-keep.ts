@@ -36,7 +36,7 @@ export function keepGroup(config: Config): SettingGroup {
         path: 'journal.max_mb',
         title: 'Journal size',
         means:
-          'megabytes; past it the oldest sampled byte counts are dropped on the next open — 86% of the lines, which nothing reads back — and nothing else ever is',
+          "megabytes; past it the oldest sampled byte counts are dropped on the next open — 86% of the lines, which nothing reads back; a laptop's tade/1 replies and their pointers also compact on open, the newest 256 kept",
         value: String(config.journal.max_mb),
         fallback: '16 MB',
         type: { kind: 'number', unit: 'MB' } as const,

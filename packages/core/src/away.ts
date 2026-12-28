@@ -161,20 +161,20 @@ export const AWAY_IS_WHILE_OPEN =
  */
 export const ACTING_IS_NOT_YOU =
   'Every device you pair is yours and acts as you. On the work here it can answer what an agent ' +
-  'is waiting on, tell one something, send it your comments on the lines of its change or the passages of its document, put work in a queue in your own words, hold or release ' +
+  'is waiting on, tell one something or have it read now what it was told, send it your comments on the lines of its change or the passages of its document, put work in a queue in your own words, hold or release ' +
   'queued work, move it up or down, pause a whole queue, a schedule or a watch, decide about a document, run a project’s ' +
   'own checks, overrule a red one for a reason that is written down, merge a review where the ' +
   'merge setting allows it, write a comment on one as you, approve one or resolve a conversation on it as you, mark work finished, stop an ' +
   'agent, start one — saying nothing to it, where it left off if it ran before — rename it, ' +
   'switch its model, change how hard it thinks, run it as another account or in another harness, let it spend $10 more, remove an agent with its worktree and branch, ' +
-  'close every finished agent, push a task’s branch — never forced — decide about proposed work, answer a question put to you by one of its options or in your own words, ' +
+  'close every finished agent, stop a command or a helper Tade left running in the background, push a task’s branch — never forced — decide about proposed work, answer a question put to you by one of its options or in your own words, ' +
   'leave an Inbox item for later or bring it back, say which Inbox items you looked at, ' +
   'use a persona Tade proposed or leave it, delete a document for a reason that is written down, ' +
   'and close a project: closing deletes nothing and stops nothing, but the project’s own ' +
   'settings go with it. It can also start a new agent in your own words, open a folder as a project, ' +
   'open or close a chat, write or forget a note, make a schedule, run, rename or remove a schedule or a watch, hush a watch’s trouble, ' +
   'choose whether a check runs here or is left to CI, ' +
-  'change what queued work is told or waits for, switch, make, rename or pull a project’s branch, ' +
+  'change what queued work is told or waits for, rename the branch of an agent that has a folder of its own, ' +
   'change a draft template and publish it, turn an ' +
   'extension or a tool server you have on or off, begin a tool server’s browser sign-in, write down a tool server of your own, off until it is turned on, run an extension’s own action, ' +
   'let a lesson Tade proposed for itself count or turn it down, update what Tade runs, reload Tade itself (the owner’s own device alone, never a paired guest), change any setting, edit a file in a project’s tree and save it, and pick up work that came from ' +
@@ -423,6 +423,12 @@ export const PUSH_NEEDS_A_GESTURE_SHORT = 'each phone still has to allow them it
  * every subscription is revoked at once without asking a push service
  * anything.
  */
+/** What is true of the APNs key, said where somebody pastes one. */
+export const APNS_KEY_IS_THE_TEAMS =
+  'The .p8 signing key from the Apple developer team that builds Tade’s native app, with its key ' +
+  'id, team id and the app’s bundle id beside it. Unset, nothing is sent to the app and nothing ' +
+  'fails; a browser’s notifications go on as they do.'
+
 export const PUSH_KEY_IS_GENERATED =
   'Generated on this machine the first time a notification is sent, and nowhere else: there is ' +
   'nothing to paste here. Clearing it mints a new one, which makes every subscription a phone ' +
@@ -472,6 +478,18 @@ export const PASSKEY_BEFORE_ACTING =
 /** The short clause, for the line under the row. */
 export const PASSKEY_BEFORE_ACTING_SHORT =
   'a copied session reads nothing and cannot act; an hour at least'
+
+/**
+ * What `surfaces.web.this_mac` opens, said wherever it is decided (Settings ›
+ * Away, `tade web pair --mac`): the loopback alone, and only while a window is
+ * open — and the one way in is a code approved here.
+ */
+export const THIS_MAC_IS_LOOPBACK =
+  'Tade’s Mac app on this machine reaches it on 127.0.0.1 alone, while the window is open: never the home network, a tailnet or a public name, even with the away view off, and a device gets in only by a code you approve in this window'
+
+/** The same, short enough for a row. */
+export const THIS_MAC_IS_LOOPBACK_SHORT =
+  'loopback alone, for the Mac app on this machine; its code is approved in this window'
 
 /**
  * **The fewest hours a passkey's proof lets a device act from the public
@@ -525,8 +543,25 @@ export function passkeyHoursOf(written: number): number {
  */
 export const WebSurface = z
   .strictObject({
-    /** Serve it at all. Nothing listens while this is false. */
+    /** Serve it at all. Nothing listens while this is false — but for `this_mac`'s loopback. */
     enabled: z.boolean().default(false),
+    /**
+     * Whether Tade's Mac app on this machine may reach it while `enabled` is
+     * off: **the loopback listener and nothing else** (THREADS.md §6.3) — no
+     * home network, no tailnet, no public name and no trusted hosts, whatever
+     * the keys beside it say, so the one thing reachable is this machine's own
+     * door, where a device is let in only by a code approved in the window.
+     *
+     * A decision of its own rather than `enabled`, because pairing the app on
+     * the Mac you sit at must never be what serves your control room to the
+     * wifi. Approving a `local` device's code in the window turns it on (the
+     * person's act at the machine), so turning Away off later leaves the app
+     * its door; `tade web pair --mac` turns it on so the app can ask, and
+     * `tade web off` turns it off with everything else. `THIS_MAC_IS_LOOPBACK`
+     * is what is said where it is decided. With `enabled` on it changes
+     * nothing: the listener is the one `enabled` brings up.
+     */
+    this_mac: z.boolean().default(false),
     /**
      * `loopback` is this machine alone, and is a secure context, so
      * every browser capability works. `lan` is every interface, in the
@@ -743,6 +778,37 @@ export const WebSurface = z
      * Empty is the default and means *not generated yet*, never an error.
      */
     push_key: z.string().default(''),
+    /**
+     * The developer team's APNs signing key — the `.p8` Apple hands out once —
+     * which is what lets this machine notify Tade's native app.
+     *
+     * A key like `push_key` (`config.yaml`, `0600`, readable back, the
+     * environment winning: `$TADE_APNS_KEY`), and **pasted, never generated**:
+     * it belongs to whoever signs the app, not to this machine. Empty is the
+     * default and means nothing is sent to a native app — and nothing fails:
+     * a browser's notifications go on as they do.
+     */
+    apns_key: z.string().default(''),
+    /** The `.p8`'s key id in the developer account: ten letters and digits. Empty for none. */
+    apns_key_id: z
+      .string()
+      .regex(/^(?:[A-Z0-9]{10})?$/, 'an APNs key id is ten letters and digits')
+      .default(''),
+    /** The developer team's id: ten letters and digits. Empty for none. */
+    apns_team_id: z
+      .string()
+      .regex(/^(?:[A-Z0-9]{10})?$/, 'an APNs team id is ten letters and digits')
+      .default(''),
+    /**
+     * The app's bundle id, which every notification names (`apns-topic`). A
+     * name and only a name, refused at the schema for anything that could
+     * end a header line. Empty for none.
+     */
+    apns_topic: z
+      .string()
+      .regex(/^(?:[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)?$/, 'an APNs topic is the app’s bundle id')
+      .max(155)
+      .default(''),
   })
   .prefault({})
 

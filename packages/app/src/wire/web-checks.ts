@@ -1,5 +1,5 @@
 import { stat } from 'node:fs/promises'
-import { besidePaths, type CheckLog, readRuns, recordsPath } from '@tade/checks-core'
+import { besidePaths, type CheckRun, readRunsWithoutTails, recordsPath } from '@tade/checks-core'
 import { recordsDir, type Workspace } from '@tade/core'
 import { type CheckTreeIn, inTime } from '@tade/web'
 import { checkTreeIn } from '../away-checks.ts'
@@ -10,10 +10,14 @@ import { checkTreeIn } from '../away-checks.ts'
 // **A held value and a look behind it**, the shape `Live.actions` has: the
 // beat takes the last read at once and never waits, and a read older than
 // `RECORDS_MS` starts one more in the background. Only a beat somebody asked
-// for builds the collections (`Away.collections`), so with nobody reading the
-// away view nothing here runs at all. A record is two hundred runs and a
-// megabyte and a half with their tails, so each is read again only when its
-// size or time changed (`stampOf`): a quiet project costs one `stat` a look.
+// for builds the collections (`Away.collections`) — and what waits on the
+// orchestrator (`undecided.ts`), which folds the same rows every beat, so this
+// runs where nobody reads the away view too. A record is two hundred runs and
+// two megabytes with their tails, none of which a strip of moments draws
+// (`checkTreeIn`), so it is read less them (`readRunsWithoutTails`): a start
+// where nothing moved reads the copy kept beside it, not the record. And each
+// is read again only when its size or time changed (`stampOf`): a quiet
+// project costs one `stat` a look.
 //
 // Nothing here decides anything about a check. How long one has been red, and
 // how much of it crosses, is the projection's (`checkTreesOf`).
@@ -25,8 +29,8 @@ export const RECORDS_MS = 15_000
 const LOOK_MS = 5_000
 
 export interface RecordsDeps {
-  /** A tree's runs, oldest first: `readRuns`, or a counted one in a test. */
-  read(dir: string): Promise<readonly CheckLog[]>
+  /** A tree's runs, oldest first, less their tails: `readRunsWithoutTails`, or a counted one in a test. */
+  read(dir: string): Promise<readonly CheckRun[]>
   /** What tells one version of a record from the next, or null where there is none. */
   stamp(dir: string): Promise<string | null>
   now(): number
@@ -87,7 +91,7 @@ export class CheckRecords {
 
   constructor(deps: Partial<RecordsDeps> = {}) {
     this.deps = {
-      read: deps.read ?? readRuns,
+      read: deps.read ?? readRunsWithoutTails,
       stamp: deps.stamp ?? stampOf,
       now: deps.now ?? Date.now,
       lookMs: deps.lookMs ?? LOOK_MS,

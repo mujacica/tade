@@ -92,6 +92,7 @@ describe('a document handed over by its agent', () => {
           produces: path,
           bytes: Buffer.byteLength(PLAN),
           documentSummary: SUMMARY,
+          documentTitle: 'The plan',
           asked: 'A or B?',
           waits: true,
         },
@@ -99,7 +100,12 @@ describe('a document handed over by its agent', () => {
     ])
     // On the list at once, asking its question: nothing waits for it to finish.
     const [one] = documentsIn(lines)
-    expect(one).toMatchObject({ path, asked: 'A or B?', finished: false })
+    expect(one).toMatchObject({
+      path,
+      asked: 'A or B?',
+      finished: false,
+      documentTitle: 'The plan',
+    })
     expect(waitingDocuments([one!], Date.now())).toHaveLength(1)
   })
 

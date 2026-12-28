@@ -61,9 +61,6 @@
 .over.phone-drawer::backdrop {
   background: var(--veil);
 }
-.over.phone-drawer[hidden] {
-  display: none;
-}
 .drawer-head {
   display: flex;
   flex: none;
@@ -149,6 +146,15 @@
   background: var(--sel);
   color: var(--ink);
 }
+.phone-drawer .talks {
+  gap: var(--s1);
+}
+.phone-drawer .talk-name {
+  text-align: left;
+}
+.phone-drawer .talk-tab i {
+  position: static;
+}
 .phone-drawer .tab .n {
   position: static;
   min-width: 24px;
@@ -195,11 +201,19 @@
 /* The phone has no foot: what is at the bottom keeps the home indicator clear
    itself, inside its own padding (`max`), never a band of the body under it. */
 @media (max-width: 720px) {
-  :root:not(.keyboard-up) :is(.list, .side) {
+  :root:not(.keyboard-up) .list {
     padding-bottom: var(--sab);
   }
-  :root:not(.keyboard-up) :is(.tade .talk-dock, .pane > .dock) {
-    padding-bottom: max(var(--s2), var(--sab) - var(--s2));
+  /* What scrolls ends above the band, so a row mid-scroll is never under it
+     (`browser-desk.ts`'s insets); the side paints the band in its own ground. */
+  :root:not(.keyboard-up) :is(.side, .screen:not(:has(> .dock)) > .scroll) {
+    margin-bottom: var(--sab);
+  }
+  :root:not(.keyboard-up) .side {
+    box-shadow: 0 var(--sab) var(--side);
+  }
+  :root:not(.keyboard-up) :is(.tade .talk-dock, .pane > .dock, .screen > .dock) {
+    padding-bottom: max(var(--s2), var(--sab));
   }
   /* The Inbox's own heading says it: the top keeps the projects to go to. */
   .top > .top-inbox {
@@ -279,7 +293,8 @@
   }
 
   /* Newest floats over the last lines. Absolute positioning takes no row;
-     --dock-h is measured from the composer, including any attachments. */
+     --dock-h is measured from the composer, including any attachments. It is
+     a thumb high: a press at 24px is one a finger misses (`browser-desk.ts`). */
   .tade > .latest {
     position: absolute;
     left: 50%;
@@ -291,10 +306,11 @@
     justify-content: center;
     align-self: center;
     width: auto;
-    height: 24px;
+    min-width: var(--tap);
+    height: var(--tap);
     min-height: 0;
     margin: 0;
-    padding: 2px var(--s2);
+    padding: 0 var(--s3);
     transform: translateX(-50%);
     border-radius: 999px;
     font-size: var(--fs1);
@@ -316,13 +332,15 @@
     visibility: visible;
     pointer-events: auto;
   }
+}
 
-  /* Safari can move the visual viewport as well as shrink it. The shell follows
-     both measurements, so the composer ends exactly above the keyboard. */
-  .keyboard-up body {
-    position: relative;
-    top: var(--room-top, 0px);
-  }
+/* The visual viewport, not the keyboard-covered layout viewport, bounds the
+   shell at every width. The fixed body follows its offset and height. */
+.keyboard-up body {
+  height: var(--room);
+  max-height: var(--room);
+  min-height: 0;
+  top: var(--room-top, 0px);
 }
 
 @keyframes phone-drawer-in {

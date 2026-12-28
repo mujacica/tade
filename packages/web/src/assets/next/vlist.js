@@ -41,10 +41,15 @@ export function itemAt(tops, y) {
   return Math.max(0, low)
 }
 
-/** The first and last item to have on the page, `null` where there is none. */
+/**
+ * The first and last item to have on the page, `null` where there is none.
+ * From the very top it is the first item, never the last of those that have no
+ * height yet: they all start at 0.
+ */
 export function rangeOf(tops, top, room, over = OVER) {
   if (tops.length < 2) return null
-  return { first: itemAt(tops, Math.max(0, top - over)), last: itemAt(tops, top + room + over) }
+  const from = top - over
+  return { first: from <= 0 ? 0 : itemAt(tops, from), last: itemAt(tops, top + room + over) }
 }
 
 /** Where the line that was at the top is now, so it can be put back; past ones that went. */
@@ -205,27 +210,33 @@ export function vlistOf(opts) {
     const room = scroll.clientHeight
     if (room === 0) return
     const wide = node.clientWidth
+    const spot = anchor === null ? null : backTo(anchor, was, index)
+    /** How far into its line the reader is: in another width, the same share of it. */
+    let into = () => spot.off
     if (wide !== width) {
       // Another width is another height for everything not on the page.
       width = wide
+      if (spot !== null && heights[spot.at] > 0) {
+        const share = spot.off / heights[spot.at]
+        into = () => share * heights[spot.at]
+      }
       measured.clear()
       respan()
     }
-    const spot = anchor === null ? null : backTo(anchor, was, index)
     for (let round = 0; round < 4; round += 1) {
       const top = pinned
         ? Math.max(0, tops[items.length] - room)
         : spot === null
           ? scroll.scrollTop
-          : tops[spot.at] + spot.off
+          : tops[spot.at] + into()
       place(rangeOf(tops, top, room))
       const moved = measure()
-      settle(pinned ? scroll.scrollHeight - room : spot === null ? top : tops[spot.at] + spot.off)
+      settle(pinned ? scroll.scrollHeight - room : spot === null ? top : tops[spot.at] + into())
       if (!moved) break
       // Measured: the padding is now the rest of it exactly.
       const range = rangeOf(tops, scroll.scrollTop, room)
       place(range)
-      settle(pinned ? scroll.scrollHeight - room : spot === null ? top : tops[spot.at] + spot.off)
+      settle(pinned ? scroll.scrollHeight - room : spot === null ? top : tops[spot.at] + into())
     }
     opts.moved?.()
   }
@@ -244,6 +255,12 @@ export function vlistOf(opts) {
       paint(anchor, was)
     },
     soon,
+    /** Do what gives it other room, with the line being read left where it was. */
+    through(does) {
+      const anchor = anchorNow()
+      does()
+      paint(anchor)
+    },
     toFoot() {
       pinned = true
       paint()

@@ -14,6 +14,7 @@ import {
   PUSH_NEEDS_A_GESTURE,
   printable,
   publicSocket,
+  THIS_MAC_IS_LOOPBACK,
   tadeHome,
 } from '@tade/core'
 import {
@@ -125,7 +126,11 @@ export function registerWeb(program: Command, io: Io, setExit: (code: number) =>
       // let every phone that was ever paired straight back in.
       await writeFromShell(
         defaultConfigPath(),
-        [{ key: 'surfaces.web.enabled', value: false }],
+        // The Mac app's loopback too: off is nothing listening.
+        [
+          { key: 'surfaces.web.enabled', value: false },
+          { key: 'surfaces.web.this_mac', value: false },
+        ],
         io.err,
       )
       const done = await listed(io, setExit, () => revokeAll(tadeHome(), new Date()))
@@ -154,8 +159,44 @@ export function registerWeb(program: Command, io: Io, setExit: (code: number) =>
     .command('pair')
     .description('Let a device in from this shell: a one-time code to scan')
     .option('--label <name>', 'what to call it in the device list')
+    .option(
+      '--mac',
+      'let Tade’s Mac app on this machine ask instead: loopback alone, its code approved in the window',
+    )
     .option('--json', 'machine-readable output')
-    .action(async (opts: { label?: string; json?: boolean }) => {
+    .action(async (opts: { label?: string; json?: boolean; mac?: boolean }) => {
+      if (opts.mac === true) {
+        // The Mac app links over `tade/1` and asks for its own code, which the
+        // person approves in the window: what is needed here is something for
+        // it to ask — the loopback listener alone (`this_mac`), never Away on
+        // the network.
+        await writeFromShell(
+          defaultConfigPath(),
+          [{ key: 'surfaces.web.this_mac', value: true }],
+          io.err,
+        )
+        const loaded = await loadConfig(defaultConfigPath())
+        const port = loaded.ok ? loaded.config.surfaces.web.port : 7654
+        const window = (await heldBy(tadeHome())) !== null
+        if (opts.json) {
+          io.out(
+            JSON.stringify(
+              { mac: true, url: `http://127.0.0.1:${port}`, answering: window },
+              null,
+              2,
+            ),
+          )
+          return
+        }
+        io.out(`the Mac app may ask at http://127.0.0.1:${port}`)
+        io.out(THIS_MAC_IS_LOOPBACK)
+        io.out(
+          window
+            ? 'approve its code in the window when it asks'
+            : 'nothing answers until a window is open: run `tade`, then approve its code there',
+        )
+        return
+      }
       const label = opts.label ?? ''
       if (label.length > 120) {
         io.err('a label is at most 120 characters')

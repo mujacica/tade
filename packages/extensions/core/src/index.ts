@@ -18,9 +18,10 @@ export {
   type SetupFieldView,
   type ToolSpec,
 } from './host.ts'
-export { type WakeCause, type WatchOffer, wokenBy } from './offer.ts'
+export { gatedOf, type WakeCause, type WatchOffer, wokenBy } from './offer.ts'
 export type * from './port.ts'
 export { boolean, inputProblem, list, number, object, oneOf, string } from './schema.ts'
+export { agentProject, NO_SUCH_PROJECT, NO_SUCH_TASK, taskIn } from './scope.ts'
 export {
   type DeclaredSetting,
   type MapRow,

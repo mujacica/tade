@@ -1,9 +1,11 @@
 import { type Asker, type Config, orderFirst, type Queued, type TadeEvent } from '@tade/core'
+import type { SkillSaid, SkillsHere } from '@tade/harnesses-core'
 import {
   type AnswerCall,
   byOf,
   type DoneCall,
   type From,
+  type HurryCall,
   Moved,
   NotOffered,
   NotThere,
@@ -26,6 +28,7 @@ import type { PlainActing } from './web-plain-acts.ts'
 import type { QueueActing } from './web-queue.ts'
 import type { ReviewActing } from './web-review.ts'
 import type { SaveActing } from './web-save.ts'
+import { skillFor } from './web-skills.ts'
 
 // The window's end of acting: what a verb actually does.
 //
@@ -61,8 +64,8 @@ import type { SaveActing } from './web-save.ts'
 // | `park` | `setParked`'s compare-and-set, under `aloneOn`, against the file |
 // | `answer` | the supervisor holds the request by id; a decision for one that has gone throws |
 // | `steer` | the registry answers whether a lane is alive; a dead one is refused, never typed at |
-// | `review` | `steer`'s door, after git is asked again for each hunk (`web-review.ts`) |
-// | `annotate` | `steer`'s door, after the journal is asked again for the document's writing (`web-annotate.ts`) |
+// | `review` | `web-send.ts`'s door — `steer`'s, or a stopped agent told before opened again — after git is asked again for each hunk (`web-review.ts`) |
+// | `annotate` | `web-send.ts`'s door, after the journal is asked again for the document's writing (`web-annotate.ts`) |
 // | `queue` | nothing, and nothing is needed: every choice folds to the same answer twice |
 // | `done` | the journal, read here: a second `task_done` is refused rather than appended |
 // | `stop` | the registry's own lane and the journal's count of starts, read at the act, one at a time per task (`web-lifecycle.ts`) |
@@ -97,6 +100,8 @@ export interface ActingDeps {
   seen: (task: string) => TaskFacts | null
   /** How this task's agent may be told something, as its harness says. */
   steering: (task: string) => Steering
+  /** The skills a message to this task's agent may call by name. Absent, it is only words. */
+  skills?: (task: string) => Promise<SkillsHere>
   /**
    * The queue as the window holds it, for the one choice that needs the list.
    *
@@ -140,7 +145,13 @@ export interface ActingDoors extends IntakeDoors {
   config: Config
   events(filter: { types?: readonly TadeEvent['type'][]; task?: string }): Promise<TadeEvent[]>
   markDone(task: string, how: { by: Asker; summary?: string }): Promise<void>
-  steerAgent(task: string, message: string, opts?: { now?: boolean }): Promise<void>
+  steerAgent(
+    task: string,
+    message: string,
+    opts?: { now?: boolean; skill?: SkillSaid },
+  ): Promise<void>
+  /** What a task's agent was told and has not read yet, read now (`Workbench.hurryAgent`). */
+  hurryAgent(task: string): Promise<void>
   /** The lanes the registry holds, dead ones with their specs included: lane truth at the act. */
   lanes(task?: string): readonly { id: string; alive: boolean }[]
   pendingApprovals(task?: string): readonly { run: string; requestId: string; tool: string }[]
@@ -183,6 +194,7 @@ export function webActing(
     park: (call, from) => park(deps, call, from),
     answer: (call, from) => answer(deps, call, from),
     steer: (call, from) => steer(deps, call, from),
+    hurry: (call, from) => hurry(deps, call, from),
     queue: (call, from) => queued(deps, call, from),
     done: (call, from) => done(deps, call, from),
   }
@@ -348,8 +360,14 @@ export function steer(deps: ActingDeps, call: SteerCall, _from: From): Promise<O
     if (facts.agents === 0) throw new NotOffered(`no agent is running on ${call.task}`)
     const how = deps.steering(call.task)
     if (how.how === null) throw new NotOffered(how.why)
+    // The skill it calls goes with it, or nothing does (`web-skills.ts`).
+    const called = await skillFor(call.said, () => deps.skills?.(call.task))
+    if ('refused' in called) return { did: false, rev: after(facts), said: called.refused }
     try {
-      await deps.tade.steerAgent(call.task, call.said, call.now === true ? { now: true } : {})
+      await deps.tade.steerAgent(call.task, call.said, {
+        ...(call.now === true ? { now: true } : {}),
+        ...(called.skill === undefined ? {} : { skill: called.skill }),
+      })
     } catch (err) {
       // The agent went between the look and the write. A refusal with what is
       // true now, never a retry and never a second route to the same lane.
@@ -370,6 +388,30 @@ export function steer(deps: ActingDeps, call: SteerCall, _from: From): Promise<O
       did: true,
       rev: after(facts),
       said: how.how === 'now' ? 'told its agent' : `told its agent, ${how.how}`,
+    }
+  })
+}
+
+/**
+ * What a running agent was told and has not read yet, read now: ctrl+enter on
+ * its empty box. Asked what `steer` asks — something running, a harness that
+ * takes a message — since it is `steer`'s `now` over words already sent.
+ * Nothing waiting, nothing happens, and that is still an answer.
+ */
+export function hurry(deps: ActingDeps, call: HurryCall, _from: From): Promise<Outcome> {
+  return onTask(deps, call, async (facts) => {
+    if (facts.agents === 0) throw new NotOffered(`no agent is running on ${call.task}`)
+    const how = deps.steering(call.task)
+    if (how.how === null) throw new NotOffered(how.why)
+    try {
+      await deps.tade.hurryAgent(call.task)
+    } catch (err) {
+      throw new Moved(err instanceof Error ? err.message : String(err), after(facts))
+    }
+    return {
+      did: true,
+      rev: after(facts),
+      said: 'what its agent was told and had not read yet, it reads now',
     }
   })
 }

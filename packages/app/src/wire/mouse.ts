@@ -28,6 +28,8 @@ import {
   selectProject,
   showOrchestrator,
   showTerminal,
+  showThreadTab,
+  THREAD_TAB,
   toggleCheck,
   toggleFolder,
   toggleSection,
@@ -90,7 +92,9 @@ function subjectOf(target: Target): MenuSubject | null {
     case 'bottom-tab':
       return target.tab === ORCHESTRATOR_TAB || isTalkTab(target.tab)
         ? null
-        : { kind: 'terminal', id: target.tab }
+        : target.tab === THREAD_TAB
+          ? null
+          : { kind: 'terminal', id: target.tab }
     default:
       return null
   }
@@ -319,6 +323,13 @@ export class Mouse {
     if (event.area === 'transcript' && event.rows < 0 && moved.transcript.earlier) {
       if (offsetOf(moved, 'transcript', event.reach.total, event.reach.shown) === 0) {
         this.deps.run('transcript-earlier')
+      }
+    }
+    // The same at the top of an agent's history on a server, drawn with no
+    // terminal here: the page before is read in (`ServerAgents.earlier`).
+    if (event.area === 'pane' && event.rows < 0 && historyThere(moved)) {
+      if (offsetOf(moved, 'pane', event.reach.total, event.reach.shown) === 0) {
+        this.deps.run('remote-earlier')
       }
     }
     if (moved === this.wire.state) return false
@@ -738,9 +749,11 @@ export class Mouse {
         this.wire.put(
           target.tab === ORCHESTRATOR_TAB
             ? showOrchestrator(this.wire.state)
-            : isTalkTab(target.tab)
-              ? showTalk(this.wire.state, target.tab)
-              : showTerminal(this.wire.state, target.tab),
+            : target.tab === THREAD_TAB
+              ? showThreadTab(this.wire.state)
+              : isTalkTab(target.tab)
+                ? showTalk(this.wire.state, target.tab)
+                : showTerminal(this.wire.state, target.tab),
         )
         break
       case 'terminal':
@@ -866,4 +879,10 @@ export class Mouse {
       height: Math.max(6, this.deps.size().rows),
     })
   }
+}
+
+/** Whether the pane is an agent on a server drawn from its history there: no terminal here is it. */
+function historyThere(state: AppState): boolean {
+  const place = state.focused === null ? elsewhereOf(state) : null
+  return place?.agent !== undefined && place.lane === undefined && place.tab === undefined
 }

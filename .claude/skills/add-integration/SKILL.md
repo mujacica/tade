@@ -33,7 +33,11 @@ words out; the server's surface layer decides what they are.
   address (`lookup`, `capabilities.lookup`) and linked. Where they cannot be, the first person to
   speak in a workspace nobody there is linked in is **one question to the owner** on the desk and
   in the Inbox (`kind: 'identity'`, "Is Amir in Acme you?"): yes links them and runs what they said
-  as their own; no makes them somebody else. Never a stranger linked by itself.
+  as their own; no makes them somebody else. Never a stranger linked by itself. **The desk alone is
+  not the Inbox**: every Inbox (the window's, over the link, a phone's) folds `question_asked`, so a
+  proposal kept on the desk is also written as one (`askInInbox`, id `surface-proposal:…`, by `tade`,
+  to the owner) and its `question_answered` decides it as a desk press does (`fromInbox`); a desk
+  answer closes the question. Only the person answers one: never the orchestrator (`surfaceQuestion`).
 - **Every press is answered**: one that cannot be acted on is said where it was pressed and is a
   `warning` (`refusePress`). Where presses come apart from messages (`capabilities.presses:
   apart`, Slack's Interactivity URL over HTTP), no button is offered until one has reached the

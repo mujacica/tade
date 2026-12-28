@@ -1,5 +1,7 @@
+import { type ApnsSender, apnsAnswerFor } from './apns-out.ts'
+import type { LivePush } from './live-out.ts'
 import type { Notice } from './noticed.ts'
-import { answerFor, type PushAnswer, type Pusher, type PushTo } from './push-out.ts'
+import { answerFor, type DeviceTo, type PushAnswer, type Pusher, type PushTo } from './push-out.ts'
 
 // A push service that is not one: every notification kept, nothing sent, no
 // socket opened and no credential needed.
@@ -27,26 +29,34 @@ import { answerFor, type PushAnswer, type Pusher, type PushTo } from './push-out
 // recorded as one.
 
 /** One notification this kept, as a test reads it back. */
-export interface Pushed {
-  to: PushTo
+export interface Pushed<To = PushTo> {
+  to: To
   notice: Notice
   answer: PushAnswer
 }
 
 /** A `Pusher` that records and answers, with a queue of statuses. */
-export interface ScriptedPusher extends Pusher {
+export interface ScriptedPusher<To = PushTo> extends Pusher<To> {
   /** Everything it was asked to send, oldest first. */
-  readonly sent: readonly Pushed[]
+  readonly sent: readonly Pushed<To>[]
   /** What the next send is answered with. Mutable, so a test can add to it. */
   answers: number[]
   /** Make the next send throw, once: the failure a sender must survive. */
   throwOnce(said: string): void
 }
 
-export function scriptedPusher(answers: readonly number[] = []): ScriptedPusher {
-  const sent: Pushed[] = []
+/**
+ * `read` is the service's own status table — `answerFor` for Web Push, and an
+ * APNs sender's test hands `apnsAnswerFor`'s — and what runs out is `ok`.
+ */
+export function scriptedPusher<To = PushTo>(
+  answers: readonly number[] = [],
+  read: (status: number) => PushAnswer = answerFor,
+  ok = 201,
+): ScriptedPusher<To> {
+  const sent: Pushed<To>[] = []
   let throwing: string | null = null
-  const it: ScriptedPusher = {
+  const it: ScriptedPusher<To> = {
     sent,
     answers: [...answers],
     throwOnce(said) {
@@ -61,10 +71,38 @@ export function scriptedPusher(answers: readonly number[] = []): ScriptedPusher 
         // because a notification did is the failure worth a test.
         return Promise.reject(new Error(said))
       }
-      const answer = answerFor(it.answers.shift() ?? 201)
+      const answer = read(it.answers.shift() ?? ok)
       sent.push({ to, notice, answer })
       return Promise.resolve(answer)
     },
   }
   return it
+}
+
+/** One Live Activity push the scripted APNs sender kept. */
+export interface Lived {
+  to: DeviceTo
+  push: LivePush
+  answer: PushAnswer
+}
+
+/** An APNs sender that is not one: notifications and Live Activity pushes kept, one queue of statuses. */
+export interface ScriptedApns extends ScriptedPusher<DeviceTo>, ApnsSender {
+  /** Every Live Activity push it was asked to send, oldest first. */
+  readonly lived: readonly Lived[]
+}
+
+/** `scriptedPusher` over Apple's own table (`apnsAnswerFor`, `410` as `Unregistered`), with `live` beside `send`. */
+export function scriptedApns(answers: readonly number[] = []): ScriptedApns {
+  const read = (status: number) => apnsAnswerFor(status, status === 410 ? 'Unregistered' : '')
+  const alerts = scriptedPusher<DeviceTo>(answers, read, 200)
+  const lived: Lived[] = []
+  return Object.assign(alerts, {
+    lived,
+    live(to: DeviceTo, push: LivePush): Promise<PushAnswer> {
+      const answer = read(alerts.answers.shift() ?? 200)
+      lived.push({ to, push, answer })
+      return Promise.resolve(answer)
+    },
+  })
 }

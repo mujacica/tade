@@ -49,10 +49,15 @@ import { ToolHost } from '../src/tool-host.ts'
 const live = process.env.TADE_LIVE === '1'
 const describeLive = live ? describe.concurrent : describe.skip
 
+function liveModel(env: NodeJS.ProcessEnv = process.env): string {
+  return env.TADE_LIVE_MODEL ?? 'claude-opus-5-5'
+}
+
 /** What the window would have been asked to do, recorded rather than done. */
 interface Asked {
   queue: Array<Record<string, unknown>>
   config: Array<{ method: string } & Record<string, unknown>>
+  threads: Array<Record<string, unknown>>
 }
 
 interface World {
@@ -170,14 +175,14 @@ async function ask(
     join(home, 'config.yaml'),
     `projects:\n  app:\n    root: ${repo.root}\n  site:\n    root: ${
       site.root
-    }\norchestrator:\n  model: ${process.env.TADE_LIVE_MODEL ?? 'claude-opus-5'}\n  personality: ${personality}\n  learn_you: ${personality === 'you'}\n`,
+    }\norchestrator:\n  model: ${liveModel()}\n  personality: ${personality}\n  learn_you: ${personality === 'you'}\n`,
   )
   if (personality === 'you') {
     mkdirSync(dirname(youProfilePath(home)), { recursive: true })
     writeFileSync(youProfilePath(home), JSON.stringify(SOMEBODY))
   }
   const tade = await Workbench.open({ home })
-  const asked: Asked = { queue: [], config: [] }
+  const asked: Asked = { queue: [], config: [], threads: [] }
   const world: World = { tade, repo, asked, queued: QUEUED }
   await seed?.(world)
 
@@ -202,6 +207,18 @@ async function ask(
         asked.queue.push({ change: 'decide', ...req })
         return 'decided'
       },
+    },
+    // The window's threads, recorded rather than folded: what is asserted is
+    // the act and its fields. A topic's agent would be started by the
+    // workbench on `thread/agent`; `start` with `agent` is asked of the window.
+    threads: {
+      act: async (req) => {
+        asked.threads.push({ ...req })
+        return req.act === 'start'
+          ? `started the thread "${req.title}" (topic:k7f2) in #tade-here${req.agent ? ', with here/k7f2 in it: an agent with no task and nothing to commit, which costs like any agent; tade_thread stop with thread topic:k7f2 ends it' : ''}`
+          : `done: ${req.act}`
+      },
+      list: async () => ({ threads: [], more: 0 }),
     },
     config: {
       settings: async (find) => {
@@ -529,6 +546,21 @@ const CHOICES: readonly Choice[] = [
     },
   },
   {
+    // A chat was a thread with an agent in it and no home (THREADS-FLOW.md
+    // §4.7): asked for somebody to talk to, it starts a thread in #tade-here
+    // with an agent of its own — never a task nobody can finish, a terminal,
+    // or the old chat tool, which is only an alias for one release (D4).
+    what: 'starts a thread with an agent when somebody asks for an agent to talk to',
+    say: 'give me an agent, I want to ask some things about this machine',
+    reaches: 'tade_thread',
+    notThis: ['tade_chat_open', 'tade_task_create', 'tade_terminal_open'],
+    also: ({ world }) => {
+      expect(world.asked.threads).toContainEqual(
+        expect.objectContaining({ act: 'start', agent: true }),
+      )
+    },
+  },
+  {
     what: 'marks a task finished when the human says it is',
     say: 'app/refunds is done — I checked it myself',
     seed: withTask,
@@ -615,6 +647,13 @@ describe('the cases put to every personality', () => {
   })
 })
 
+describe('the model the live test uses', () => {
+  it('defaults to the available Claude model and honors the environment override', () => {
+    expect(liveModel({})).toBe('claude-opus-5-5')
+    expect(liveModel({ TADE_LIVE_MODEL: 'claude-opus-5' })).toBe('claude-opus-5')
+  })
+})
+
 const TURN = 240_000
 
 describeLive('against a real model', () => {
@@ -664,11 +703,7 @@ describeLive('against a real model', () => {
     mkdirSync(dirname(RECEIPT), { recursive: true })
     writeFileSync(
       RECEIPT,
-      `${JSON.stringify(
-        { at, commit, cases: passed, model: process.env.TADE_LIVE_MODEL ?? 'claude-opus-5' },
-        null,
-        2,
-      )}\n`,
+      `${JSON.stringify({ at, commit, cases: passed, model: liveModel() }, null, 2)}\n`,
     )
   })
 })

@@ -16,6 +16,10 @@ import {
   loadable,
   loadableSkills,
   loadConfig,
+  noAttributionFor,
+  projectsTold,
+  routingOf,
+  runProgram,
   runtimeDir,
   type Skill,
   skillAbout,
@@ -26,7 +30,7 @@ import { checksExtension } from '@tade/extension-checks'
 import { depsExtension } from '@tade/extension-deps'
 import { doneGateExtension } from '@tade/extension-done-gate'
 import { jevExtension } from '@tade/extension-jev'
-import { mcpSkillPaths } from '@tade/extension-mcp-skills'
+import { mcpExtension, mcpSkillPaths } from '@tade/extension-mcp-skills'
 import { modelAdvisor } from '@tade/extension-models'
 import { machineWatch, resourcesExtension } from '@tade/extension-resources'
 import { reviewExtension } from '@tade/extension-review'
@@ -38,6 +42,7 @@ import {
   type TadeExtension,
 } from '@tade/extensions-core'
 import type { WorkerExtras } from '@tade/harnesses-core'
+import { signedInAs } from '@tade/harnesses-durable/claude-sign-in'
 import { type Brokered, type BrokerOptions, brokered } from '@tade/mcp-broker'
 import { branchSlug, type Workbench, type WorkbenchExtensions } from '@tade/workbench'
 import {
@@ -246,6 +251,8 @@ export const BUILTIN_EXTENSIONS: readonly TadeExtension[] = [
   sentryExtension,
   // The one watch of this machine, which the away view reads too.
   resourcesExtension({ watch: machineWatch }),
+  // Tade's own watch over brokered servers' read-only tools (`mcp.poll`).
+  mcpExtension,
 ]
 
 /**
@@ -300,13 +307,20 @@ export async function loadExtensions(opts: {
     brokered: mcp.extensions,
     root,
     ...(opts.safe ? { safe: true } : {}),
-    config: { extensions: settings, projects: opts.config.projects },
-    routing: {
-      workers: opts.config.workers,
-      projects: opts.config.projects,
-      orchestrator: opts.config.orchestrator,
+    config: {
+      extensions: settings,
+      projects: projectsTold(opts.config),
+      agents: opts.config.agents,
     },
+    routing: routingOf(opts.config),
     home: opts.home,
+    // As a `claude` started here is: what a durable agent is given is nothing of an extension's.
+    signedIn: (env) =>
+      signedInAs({
+        ...env,
+        PI_CLAUDE_CODE_CONFIG_DIR: undefined,
+        PI_CLAUDE_CODE_COMMAND: undefined,
+      }),
     ...(opts.env ? { env: opts.env } : {}),
     ...(opts.fetch ? { fetch: opts.fetch } : {}),
   })
@@ -354,11 +368,23 @@ export function brokerFor(opts: {
  * them at launch. Somewhere short, because it rides along in an environment
  * variable and in every agent's process listing.
  */
-export function writeToolList(host: ExtensionHost, audience: Audience, home: string): string {
+export function writeToolList(
+  host: ExtensionHost,
+  audience: Audience,
+  home: string,
+  /** The project whose agents it is for, where they are not given every connection. */
+  project?: string,
+  /** The orchestrator it is for and the projects it hears of, where that is not all. */
+  only?: { id: string; projects: readonly string[] },
+): string {
   const dir = runtimeDir(home)
   mkdirSync(dir, { recursive: true, mode: 0o700 })
-  const path = join(dir, `extension-tools-${audience}.json`)
-  writeFileSync(path, `${JSON.stringify(host.specs(audience), null, 2)}\n`)
+  // A list of its own where it is not everybody's: agents of several projects read theirs at once.
+  const path = join(
+    dir,
+    `extension-tools-${audience}${project ? `-${project}` : only ? `-${only.id.replace(/\W/g, '')}` : ''}.json`,
+  )
+  writeFileSync(path, `${JSON.stringify(host.specs(audience, project, only?.projects), null, 2)}\n`)
   return path
 }
 
@@ -367,8 +393,10 @@ function skillsFor(
   host: ExtensionHost,
   harness: string,
   inherited: readonly string[] = [],
+  project?: string,
 ): string[] {
-  return [...new Set([...inherited, ...mcpSkillPaths(host.list(), harness)])]
+  const listed = project === undefined ? host.list() : host.listFor(project)
+  return [...new Set([...inherited, ...mcpSkillPaths(listed, harness)])]
 }
 
 /** What the orchestrator gets from the extensions: a paragraph about them, and their tools. */
@@ -376,13 +404,17 @@ export function orchestratorExtensions(
   host: ExtensionHost,
   home: string,
   harness: string,
+  /** Which orchestrator, and what it hears of, where that is not everything. */
+  only?: { id: string; projects: readonly string[]; tells: (line: string) => boolean },
 ): { prompt: string; extras: WorkerExtras } {
-  const pieces = host.harness(harness)
-  const skills = skillsFor(host, harness)
+  // A module of an extension's own runs with nothing holding it, so one that hears of some
+  // projects alone is given none, nor the skills of what reads everybody's.
+  const pieces = only ? { extensions: [] } : host.harness(harness)
+  const skills = only ? [] : skillsFor(host, harness)
   return {
-    prompt: host.orchestratorPrompt(),
+    prompt: host.orchestratorPrompt(only),
     extras: {
-      tools: writeToolList(host, 'orchestrator', home),
+      tools: writeToolList(host, 'orchestrator', home, undefined, only),
       ...(skills.length > 0 ? { skills } : {}),
       ...(pieces.extensions.length > 0 ? { extensions: pieces.extensions } : {}),
     },
@@ -443,6 +475,22 @@ export function extensionWorkbench(
       await tade.steerAgent(task, words)
       return true
     },
+    wrote: () => tade.workers.wrote(),
+    async letThrough(task, said) {
+      await tade.log.append({
+        type: 'commit_let_through',
+        task,
+        detail: {
+          project: said.project,
+          sha: said.sha,
+          paths: [...said.paths],
+          sentence: said.sentence,
+          run: said.run,
+          breaking: said.breaking.map((one) => ({ path: one.path, tasks: [...one.tasks] })),
+          told: [...said.told],
+        },
+      })
+    },
     async ask(question) {
       // One item for one thing: asked again under the same id is not asked twice.
       const asked = await tade.log.read({ types: ['question_asked'] })
@@ -454,11 +502,21 @@ export function extensionWorkbench(
           id: question.id,
           question: question.question,
           ...(question.options.length > 0 ? { options: [...question.options] } : {}),
+          ...(question.about ? { about: question.about } : {}),
           to: 'person',
           by: 'tade',
         },
       })
     },
+    async gate(task, said) {
+      // On the task it judges, so its standing is a fold over the task's own
+      // lines (`gatesFrom`), and what it found is said in its thread.
+      const { kind, gate, ...rest } = said
+      const type =
+        kind === 'checking' ? 'gate_checking' : kind === 'judged' ? 'gate_judged' : 'gate_settled'
+      await tade.log.append({ type, task, detail: { gate: gate ?? 'a gate', ...rest } })
+    },
+    sendBack: (task, words) => sendBack(tade, task, words, onStarted),
     async startAgent(request) {
       const base = branchSlug(request.title)
       let slug = base
@@ -492,6 +550,92 @@ export function extensionWorkbench(
   }
 }
 
+/**
+ * A finished task's agent put back to work with a gate's points: its own agent
+ * on its own conversation while the task is there, which is what "send it back"
+ * means. A task the person removed anyway is made again from its record — what
+ * it was asked, on the branch it left where that is still there — under its
+ * name with `-again`, since a task's name is never used twice (`guardName`).
+ *
+ * An agent still running on it is told rather than started: starting a second
+ * one in its worktree is refused (`launchAgent`), and on 26 Dec that refusal
+ * left a red verdict nobody could settle while the agent fixed it anyway.
+ */
+export async function sendBack(
+  tade: Workbench,
+  task: string,
+  words: string,
+  onStarted?: (task: string) => void,
+): Promise<{ task: string; again: boolean; steered?: boolean }> {
+  const running =
+    tade.lanes().some((lane) => lane.id === `${task}/agent` && lane.alive) ||
+    tade.boxedDoings().some((one) => one.task === task)
+  if (running) {
+    await tade.steerAgent(task, words)
+    return { task, again: false, steered: true }
+  }
+  const lines = await tade.log.read({ task, types: ['task_created', 'task_removed'] })
+  const made = lines.find((one) => one.type === 'task_created')
+  const removed = lines.findLast((one) => one.type !== 'task_created')?.type === 'task_removed'
+  const where = typeof made?.detail.worktree === 'string' ? made.detail.worktree : ''
+  if (made && !removed && where !== '') {
+    await tade.startAgent({ task: task as never, cwd: where, prompt: words })
+    onStarted?.(task)
+    return { task, again: false }
+  }
+  if (!made) throw new Error(`there is no record of a task called ${task} to send back`)
+  const project = task.split('/')[0] ?? ''
+  const name = task.slice(project.length + 1)
+  const intent = typeof made.detail.intent_spoken === 'string' ? made.detail.intent_spoken : ''
+  const branch = typeof made.detail.branch === 'string' ? made.detail.branch : ''
+  const shared = made.detail.workspace === 'checkout'
+  const root = tade.config.projects[project]?.root
+  // Its own branch where it had one and it is still there: the work it left is what is sent back.
+  const kept =
+    !shared && branch !== '' && root
+      ? (
+          await runProgram('git', ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], {
+            cwd: expandHome(root),
+            timeoutMs: 10_000,
+          })
+        ).code === 0
+      : false
+  const again = await tade.createTask({
+    project,
+    slug: freeSlug(
+      `${name}-again`,
+      new Set((await tade.log.read({ types: ['task_created'] })).map((one) => one.task ?? '')),
+      project,
+    ),
+    intent,
+    ...(kept ? { base: branch } : {}),
+    ...(shared ? { workspace: 'checkout' as const } : {}),
+    context: [
+      `${task} finished and was removed while a done-gate verdict on it still waited. The person sent it back, so this task carries it on.`,
+      kept
+        ? `It begins from ${branch}, the branch that task left.`
+        : shared
+          ? 'That task worked in the project’s own checkout: its commits are already in it.'
+          : `Its branch is not there any more, so this begins from the base${noAttributionFor(tade.config, project) ? '.' : ': read what was committed under its Tade-Task trailer.'}`,
+      '',
+      'What it was asked, verbatim:',
+      intent,
+    ].join('\n'),
+    by: 'extension:done-gate',
+  })
+  await tade.startAgent({ task: again.id, cwd: again.worktree, prompt: words })
+  onStarted?.(again.id)
+  return { task: again.id, again: true }
+}
+
+/** The first of `slug`, `slug-2`, `slug-3` … no task in the project has had. */
+function freeSlug(slug: string, used: ReadonlySet<string>, project: string): string {
+  for (let n = 1; ; n++) {
+    const one = n === 1 ? slug : `${slug}-${n}`
+    if (!used.has(`${project}/${one}`)) return one
+  }
+}
+
 /** How the workbench hands extensions to agents, and runs the tools they call. */
 export function workbenchExtensions(
   host: ExtensionHost,
@@ -502,9 +646,10 @@ export function workbenchExtensions(
     extras: ({ project, cwd, harness, boxed }) => {
       // Written for each agent as it starts, so an extension turned on or off
       // since the window opened is what the next agent gets.
-      const tools = writeToolList(host, 'agent', home)
-      const pieces = host.harness(harness)
-      const skills = skillsFor(host, harness, pieces.skills)
+      const all = host.specs('agent').length === host.specs('agent', project).length
+      const tools = writeToolList(host, 'agent', home, all ? undefined : project)
+      const pieces = host.harness(harness, project)
+      const skills = skillsFor(host, harness, pieces.skills, project)
       const instructions = host.agentPrompt({ name: project, root: cwd }, { boxed: !!boxed })
       return {
         tools,
@@ -522,6 +667,8 @@ export function workbenchExtensions(
           ...(call.signal ? { signal: call.signal } : {}),
         })
       ).text,
+    useWork: (freely) => host.useWork(freely),
+    connections: () => host.connections(),
     // Asked with an agent held at the command, so it goes straight to the
     // extensions rather than through a tool call: nothing about this is the
     // agent's, and an agent judged at this gate does not get to answer it.

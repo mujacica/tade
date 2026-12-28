@@ -7,11 +7,10 @@
 
 import { money, onPlan, shortClockOf } from '../figures.js'
 import { joined, queueSaid } from '../glyphs.js'
-import { projectsOf, rowsOf } from '../store.js'
+import { byText, projectsOf, rowsOf } from '../store.js'
 import { nameOf, sorted } from './folds.js'
 import { inFilter } from './place.js'
 
-const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
 const capital = (said) => (said === '' ? '' : said[0].toUpperCase() + said.slice(1))
 const dayOf = (at) => new Date(at).toDateString()
 

@@ -1,21 +1,23 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { readRuns, rollup } from '@tade/checks-core'
-import { ConfigSchema, extensionEnabled, type TadeEvent } from '@tade/core'
+import { ConfigSchema, extensionEnabled, parseConfig, routingOf, type TadeEvent } from '@tade/core'
 import { COPY, COPY_AT } from '@tade/extension-jev'
-import { ExtensionHost, type ExtensionWorkbench } from '@tade/extensions-core'
+import { ExtensionHost, type ExtensionWorkbench, type GateSaid } from '@tade/extensions-core'
 import { extensionConformance } from '@tade/extensions-core/conformance'
 import { ScriptedJudge } from '@tade/judge-scripted'
 import { afterEach, describe, expect, it } from 'vitest'
 import { mkrepo, tmp } from '../../../../test/fixtures/mkrepo.ts'
+import { UNLINKED } from '../../../../test/fixtures/open-door.ts'
 import { askOf, askWords } from '../src/ask.ts'
-import { accountDir, accountName, claudeSaid, promptOf } from '../src/checker.ts'
+import { accountDir, accountName, accountTrouble, claudeSaid, promptOf } from '../src/checker.ts'
 import { copyPoints, wordsIn } from '../src/copy.ts'
 import {
   doneGateExtension,
   finishedIn,
   goingNow,
   INSTALL_TITLE,
+  sentBack,
   watchesProject,
 } from '../src/extension.ts'
 import { CHECK, runGate } from '../src/gate.ts'
@@ -23,6 +25,7 @@ import { DIGESTS, detect, engineProblem, tellsOf } from '../src/impeccable.ts'
 import { forgetJournals, journalLines } from '../src/journal.ts'
 import { dayStart, heldBy, windowsFor } from '../src/plan.ts'
 import {
+  type Finished,
   type Line,
   LOST_MS,
   lastFinished,
@@ -31,6 +34,7 @@ import {
   standingOf,
   startsFor,
   startsSince,
+  writeLine,
 } from '../src/record.ts'
 import {
   chosen,
@@ -114,10 +118,26 @@ function fakeClaude(
   // The prompt is the last argument; what it prints is what `claude -p --output-format json` does.
   writeFileSync(
     script,
-    `#!/bin/sh\nfor last; do :; done\nprintf '%s' "$last" > '${asked}'\ncat '${answers}'\n`,
+    `#!/bin/sh\nfor last; do :; done\nprintf '%s' "$last" > '${asked}'\nprintf '%s\\n' "$CLAUDE_CONFIG_DIR $*" | head -n 1 >> '${asked}.how'\ncat '${answers}'\n`,
   )
   chmodSync(script, 0o755)
   return asked
+}
+
+/** An account's own list of models, as Tade keeps it: read now, so nobody is asked. */
+function has(home: string, account: string | null, ...ids: string[]): void {
+  mkdirSync(join(home, 'models'), { recursive: true })
+  writeFileSync(
+    join(home, 'models', `${account ?? 'default'}.json`),
+    JSON.stringify({
+      account,
+      who: null,
+      readAt: Date.now(),
+      triedAt: Date.now(),
+      problem: null,
+      models: ids.map((id) => ({ id: `claude-code/${id}`, provider: 'claude-code', name: id })),
+    }),
+  )
 }
 
 /** A runner folder with the Playwright MCP the checker needs (it is never started: claude is fake). */
@@ -321,6 +341,23 @@ describe('the gate’s record', () => {
     expect(standingOf(lines, 'shop/not-ui', now)).toBe('done')
     expect(standingOf(lines, 'shop/lost', now)).toBe('queued')
     expect(standingOf(lines, 'shop/edge', now)).toBe('running')
+    // Finished again after the gate was done with it: new, for the budget to decide.
+    expect(standingOf(lines, 'shop/not-ui', now, now - 900)).toBe('done')
+    expect(standingOf(lines, 'shop/not-ui', now, now - 700)).toBe('new')
+    const sent: Line[] = [
+      ...lines.slice(0, 3),
+      {
+        kind: 'settled',
+        at: now,
+        task: 'shop/a',
+        run: 'a1',
+        how: 'sent back',
+        said: '',
+        by: 'you',
+      },
+    ]
+    expect(standingOf(sent, 'shop/a', now + 1, now - 1)).toBe('done')
+    expect(standingOf(sent, 'shop/a', now + 2, now + 1)).toBe('new')
   })
 
   it('counts starts per task and per day, and reads the newest finish and one run’s overrules', () => {
@@ -653,6 +690,28 @@ describe('the checker’s account', () => {
     expect(accountName(ctx({}))).toBeNull()
   })
 
+  it('runs in the folder the account is, and as nobody where that or the own sign-in cannot be', () => {
+    const dir = tmp('tade-dg-folder-')
+    const config = (workers: object, folder = dir) =>
+      ConfigSchema.parse({ accounts: { work: { harness: 'durable', folder } }, workers })
+    const on = (settings: Record<string, unknown>, of: ReturnType<typeof config>) => ({
+      home: '/tmp/tade-home',
+      settings,
+      routing: () => of,
+    })
+    const chosen = config({ accounts: { durable: 'work' } })
+    expect(accountDir(on({}, chosen))).toBe(dir)
+    expect(accountTrouble(on({}, chosen))).toBeNull()
+    expect(accountTrouble(on({}, config({})))).toBeNull()
+    expect(accountTrouble(on({}, config({ own_sign_in: false })))).toMatch(/turned off/)
+    expect(accountTrouble(on({ account: 'gone' }, chosen))).toMatch(/no account/)
+    const nowhere = config({ accounts: { durable: 'work' } }, join(dir, 'nope'))
+    expect(accountTrouble(on({}, nowhere))).toMatch(/is not there/)
+    // The own sign-in by the name it was given is still it, never a folder of that name.
+    const named = config({ default_names: { durable: 'home' } })
+    expect(accountDir(on({ account: 'home' }, named))).toBeNull()
+  })
+
   it('puts a named account under Tade’s home and leaves the own sign-in without a folder', () => {
     expect(accountDir(ctx({ account: 'personal' }, 'work'))).toBe(
       join('/tmp', 'tade-home', 'accounts', 'personal'),
@@ -737,6 +796,15 @@ describe('shots', () => {
     expect(shootCommand({ shoot: { shop: 'pnpm shoot' } }, 'shop', repo.root)).toBe('pnpm shoot')
     repo.write({ 'packages/web/scripts/browser-desk.ts': '' })
     expect(shootCommand({}, 'tade', repo.root)).toMatch(/browser-desk\.ts --quick --shots/)
+    expect(shootCommand({}, 'tade', repo.root)).not.toContain('browser-desk-linking')
+    // Where Tade has its server's linking harness, that is shot too, into the same folder,
+    // and a red away harness still leaves the linking screens drawn.
+    repo.write({ 'packages/server/scripts/browser-desk-linking.ts': '' })
+    const both = shootCommand({}, 'tade', repo.root) ?? ''
+    expect(both).toMatch(/browser-desk\.ts --quick --shots "\$DONE_GATE_SHOTS"; /)
+    expect(both).toContain(
+      'TADE_SHOTS="$DONE_GATE_SHOTS" node packages/server/scripts/browser-desk-linking.ts',
+    )
   })
 
   it('runs the project’s own command with the pinned Playwright, and says why where it drew nothing', async () => {
@@ -808,20 +876,27 @@ describe('Jev’s copy questions', () => {
   })
 
   it('adds a point that looks wrong past its bar, and nothing under it or with no judge', async () => {
-    const ctx = { env: {}, home: tmp('tade-dg-copy-'), fetch, settings: {} }
+    const ctx = { env: {}, home: tmp('tade-dg-copy-'), fetch, settings: {}, ...UNLINKED }
     const added = '<p>Unlock effortless, seamless productivity for teams of every size</p>'
     const judge = (yes: number) =>
       new ScriptedJudge({ answers: { copy_generated: yes, copy_too_much: 0.1 } })
-    const raised = await copyPoints(ctx, added, judge(0.9))
+    const raised = await copyPoints(ctx, 'shop', added, judge(0.9))
     expect(raised).toHaveLength(1)
     expect(raised[0]).toMatchObject({ id: 'copy_generated', grade: 'looks wrong' })
     expect(raised[0]?.evidence).toContain(COPY.find((one) => one.id === 'copy_generated')?.ask)
-    expect(await copyPoints(ctx, added, judge(COPY_AT - 0.01))).toEqual([])
+    expect(await copyPoints(ctx, 'shop', added, judge(COPY_AT - 0.01))).toEqual([])
     // No key anywhere: no judge, and nothing added or taken away.
-    expect(await copyPoints(ctx, added)).toEqual([])
-    expect(await copyPoints({ ...ctx, settings: { copy: false } }, added, judge(0.99))).toEqual([])
+    expect(await copyPoints(ctx, 'shop', added)).toEqual([])
+    expect(
+      await copyPoints({ ...ctx, settings: { copy: false } }, 'shop', added, judge(0.99)),
+    ).toEqual([])
     // A judge that fails says so as a point it could not tell, never a pass.
-    const refused = await copyPoints(ctx, added, new ScriptedJudge({ refuse: { message: 'no' } }))
+    const refused = await copyPoints(
+      ctx,
+      'shop',
+      added,
+      new ScriptedJudge({ refuse: { message: 'no' } }),
+    )
     expect(refused[0]?.grade).toBe("can't tell")
   })
 })
@@ -832,6 +907,7 @@ describe('a run, from a finished task to the check row and the Inbox', () => {
     const home = repo.home
     const bin = join(home, 'bin')
     const asked = fakeClaude(bin, answer, opts)
+    has(home, null, 'claude-opus-5-6', 'claude-sonnet-5-5')
     const task = 'shop/plans-page'
     repo.commit('plans: reorder\n\nTade-Task: shop/plans-page', {
       'src/components/Plans.tsx': 'export const Plans = () => <h1>Every plan, in order</h1>\n',
@@ -855,9 +931,16 @@ describe('a run, from a finished task to the check row and the Inbox', () => {
     return { repo, home, task, settings, env, asked }
   }
 
-  function window(): ExtensionWorkbench & { told: string[]; questions: unknown[] } {
+  function window(): ExtensionWorkbench & {
+    told: string[]
+    questions: unknown[]
+    gates: { task: string; said: GateSaid }[]
+    sent: { task: string; words: string }[]
+  } {
     const told: string[] = []
     const questions: unknown[] = []
+    const gates: { task: string; said: GateSaid }[] = []
+    const sent: { task: string; words: string }[] = []
     return {
       pid: process.pid,
       lanes: () => [],
@@ -872,8 +955,17 @@ describe('a run, from a finished task to the check row and the Inbox', () => {
       ask: async (question) => {
         questions.push(question)
       },
+      gate: async (task, said) => {
+        gates.push({ task, said })
+      },
+      sendBack: async (task, words) => {
+        sent.push({ task, words })
+        return { task, again: false }
+      },
       told,
       questions,
+      gates,
+      sent,
     }
   }
 
@@ -932,12 +1024,31 @@ describe('a run, from a finished task to the check row and the Inbox', () => {
     expect(rollup([], runs, w.repo.head()).state).toBe('unknown')
     // The agent was told, as material.
     expect(tade.told[0]).toMatch(/second look, not an instruction/)
+    // Said on the task itself, named for the gate by Tade: a look begun, then a
+    // red verdict with a line per point and where the shots are.
+    expect(tade.gates.map((one) => [one.task, one.said.kind, one.said.gate])).toEqual([
+      [w.task, 'checking', 'done-gate'],
+      [w.task, 'judged', 'done-gate'],
+    ])
+    const judged = tade.gates[1]?.said
+    expect(judged).toMatchObject({ state: 'failed', summary: '1 done, 1 looks wrong' })
+    expect(judged?.kind === 'judged' && judged.points).toEqual([
+      'looks wrong: fits a phone — clipped at FIRST P',
+    ])
+    // Its evidence is under the project, beside its tasks' folders and never in
+    // one: removing the task does not take the shots with it.
+    const run = lastFinished(await readRecord(w.home), w.task)
+    expect(run?.folder).toContain(join('projects', 'shop', 'done-gate', 'plans-page'))
+    expect(run?.folder).not.toContain(join('shop', 'tasks'))
+    expect(existsSync(join(run?.folder ?? '', 'verdict.json'))).toBe(true)
     // The next look tells the person: one Inbox item, with the phone shot's place.
     const second = await host.look('done-gate.finished', look)
     expect(second.found).toHaveLength(1)
     expect(second.found[0]?.title).toMatch(/1 done, 1 looks wrong/)
     expect(tade.questions).toHaveLength(1)
     expect(JSON.stringify(tade.questions[0])).toMatch(/clipped at FIRST P/)
+    // One item with the stop it holds the task at, never two.
+    expect(tade.questions[0]).toMatchObject({ about: `blocked:${w.task}` })
     await host.look('done-gate.finished', look)
     expect(tade.questions).toHaveLength(1)
     // It ran once; a finished task is not looked at again.
@@ -954,18 +1065,150 @@ describe('a run, from a finished task to the check row and the Inbox', () => {
     await host.call(
       'done_gate_overrule',
       { task: w.task, point: 'p2', said: 'the table scrolls sideways on purpose' },
-      { caller: { kind: 'orchestrator' } },
+      { caller: { kind: 'orchestrator' }, tade },
     )
     const after = await readRuns(join(w.home, 'projects', 'shop'))
     expect(after.map((one) => one.state)).toEqual(['failed', 'skipped'])
     expect(after[1]?.summary).toMatch(/scrolls sideways on purpose/)
     expect((await host.look('done-gate.finished', look)).found).toEqual([])
+    // Every point overruled settles it on the task, which counts as finished again.
+    expect(tade.gates.at(-1)?.said).toMatchObject({
+      kind: 'settled',
+      how: 'overruled',
+      by: 'orchestrator',
+    })
     const status = await host.call(
       'done_gate_status',
       { task: w.task },
       { caller: { kind: 'agent', task: w.task, project: 'shop', cwd: w.repo.root } },
     )
-    expect(status.text).toMatch(/1 overruled/)
+    expect(status.text).toMatch(/1 overruled · overruled/)
+    // A folder an older Tade kept inside the task's went with it, and is said gone.
+    rmSync(lastFinished(await readRecord(w.home), w.task)?.folder ?? '', { recursive: true })
+    const gone = await host.call(
+      'done_gate_status',
+      { task: w.task },
+      { caller: { kind: 'orchestrator' } },
+    )
+    expect(gone.text).toMatch(/\(gone with its task\)/)
+  })
+
+  it('sends a red task back to its own agent with the points, once, and looks again when it finishes again', async () => {
+    const w = world({
+      points: [{ id: 'p1', point: 'fits a phone', grade: 'not done', evidence: 'no phone row' }],
+    })
+    const host = await ExtensionHost.load({
+      builtin: [doneGateExtension],
+      config: {
+        extensions: { 'done-gate': w.settings },
+        projects: { shop: { root: w.repo.root } },
+      },
+      home: w.home,
+      env: w.env,
+      exec: execIn(w.env),
+    })
+    const tade = window()
+    const look = {
+      project: 'shop',
+      input: {},
+      since: null,
+      turnedOn: new Date(0).toISOString(),
+      tade,
+    }
+    await host.look('done-gate.finished', look)
+    await Promise.all(goingNow())
+    await host.look('done-gate.finished', look)
+    expect(tade.questions).toHaveLength(1)
+    const answer = await host.call(
+      'done_gate_send_back',
+      { task: w.task, said: 'and keep the header' },
+      { caller: { kind: 'orchestrator' }, tade },
+    )
+    expect(answer.text).toMatch(/working again/)
+    // Its own agent, with each point, the person's words, and where the shots are.
+    expect(tade.sent).toHaveLength(1)
+    expect(tade.sent[0]?.task).toBe(w.task)
+    expect(tade.sent[0]?.words).toMatch(/not done: fits a phone — no phone row/)
+    expect(tade.sent[0]?.words).toMatch(/keep the header/)
+    expect(tade.sent[0]?.words).toContain(join('done-gate', 'plans-page'))
+    expect(tade.gates.at(-1)?.said).toMatchObject({ kind: 'settled', how: 'sent back' })
+    // Settled: the next look asks nobody again and starts nothing.
+    expect((await host.look('done-gate.finished', look)).found).toEqual([])
+    expect((await readRecord(w.home)).filter((one) => one.kind === 'started')).toHaveLength(1)
+    // Finished again after it was sent back: looked at again, under the same budget.
+    journal(w.home, [
+      line('task_created', w.task, {
+        intent_spoken: 'Plans page is out of order',
+        worktree: w.repo.root,
+        workspace: 'checkout',
+      }),
+      line('task_done', w.task, { by: 'agent', summary: 'first' }, new Date(Date.now() - 60_000)),
+      line('task_done', w.task, { by: 'agent', summary: 'again' }, new Date(Date.now() + 1_000)),
+    ])
+    forgetJournals()
+    await host.look('done-gate.finished', look)
+    await Promise.all(goingNow())
+    expect((await readRecord(w.home)).filter((one) => one.kind === 'started')).toHaveLength(2)
+  })
+
+  it('settles a send back to an agent still running, and looks again past the day’s cap', async () => {
+    const w = world({
+      points: [{ id: 'p1', point: 'fits a phone', grade: 'not done', evidence: 'no phone row' }],
+    })
+    const host = await ExtensionHost.load({
+      builtin: [doneGateExtension],
+      config: {
+        // One run a day: the first look uses it up.
+        extensions: { 'done-gate': { ...w.settings, per_day: 1 } },
+        projects: { shop: { root: w.repo.root } },
+      },
+      home: w.home,
+      env: w.env,
+      exec: execIn(w.env),
+    })
+    const tade = window()
+    // Its agent is still running: the window tells it rather than starting one.
+    tade.sendBack = async (task, words) => {
+      tade.sent.push({ task, words })
+      return { task, again: false, steered: true }
+    }
+    const look = {
+      project: 'shop',
+      input: {},
+      since: null,
+      turnedOn: new Date(0).toISOString(),
+      tade,
+    }
+    await host.look('done-gate.finished', look)
+    await Promise.all(goingNow())
+    await host.look('done-gate.finished', look)
+    const answer = await host.call(
+      'done_gate_send_back',
+      { task: w.task },
+      { caller: { kind: 'orchestrator' }, tade },
+    )
+    expect(answer.text).toMatch(/still running, so it was told/)
+    // Settled as sent back: out of the Inbox and out of waiting on its verdict.
+    expect(tade.gates.at(-1)?.said).toMatchObject({ kind: 'settled', how: 'sent back' })
+    expect((await host.look('done-gate.finished', look)).found).toEqual([])
+    // It says it has finished again with the day's one run spent: looked at
+    // anyway, the look the person asked for, never left held and red.
+    journal(w.home, [
+      line('task_created', w.task, {
+        intent_spoken: 'Plans page is out of order',
+        worktree: w.repo.root,
+        workspace: 'checkout',
+      }),
+      line('task_done', w.task, { by: 'agent', summary: 'first' }, new Date(Date.now() - 60_000)),
+      line('task_done', w.task, { by: 'agent', summary: 'again' }, new Date(Date.now() + 1_000)),
+    ])
+    forgetJournals()
+    const again = await host.look('done-gate.finished', look)
+    expect(again.said ?? '').not.toMatch(/per_day/)
+    await Promise.all(goingNow())
+    expect((await readRecord(w.home)).filter((one) => one.kind === 'started')).toHaveLength(2)
+    // Looked at again, it is under the day's cap like any other from then on.
+    expect(sentBack(await readRecord(w.home), w.task)).toBe(false)
   })
 
   it('says it found nothing as a look, never a pass, and tells nobody', async () => {
@@ -979,6 +1222,7 @@ describe('a run, from a finished task to the check row and the Inbox', () => {
         env: w.env,
         now: Date.now,
         fetch,
+        ...UNLINKED,
         routing: () => undefined,
       },
       {
@@ -1007,6 +1251,7 @@ describe('a run, from a finished task to the check row and the Inbox', () => {
         env: w.env,
         now: Date.now,
         fetch,
+        ...UNLINKED,
         routing: () => undefined,
       },
       {
@@ -1017,10 +1262,18 @@ describe('a run, from a finished task to the check row and the Inbox', () => {
         uiFiles: [],
         base: null,
         run: 'r2',
+        // The window refusing to write it on the task: the run still stands, and says so.
+        judged: async () => {
+          throw new Error('the journal is closed')
+        },
       },
     )
     expect(finished).toMatchObject({ state: 'cancelled' })
     expect(finished.summary).toMatch(/error_max_budget_usd/)
+    expect((await readRecord(w.home)).at(-1)).toMatchObject({
+      kind: 'skipped',
+      why: expect.stringMatching(/could not be said on the task: Error: the journal is closed/),
+    })
   })
 
   it('leaves a finished task that changed no UI, and skips politely when the plan is near its limit', async () => {
@@ -1070,6 +1323,148 @@ describe('a run, from a finished task to the check row and the Inbox', () => {
     )
     expect(record.some((one) => one.kind === 'started')).toBe(false)
     expect(existsSync(w.asked)).toBe(false)
+  })
+})
+
+describe('the account and the model a run is on', () => {
+  /** One finished UI task in `shop`, a config that links it or not, and one look at it. */
+  async function looked(opts: {
+    links?: string
+    settings?: Record<string, unknown>
+    models?: Record<string, string[]>
+    before?: Partial<Line>[]
+    env?: Record<string, string>
+  }) {
+    const repo = mkrepo()
+    const { home } = repo
+    const asked = fakeClaude(join(home, 'bin'), {
+      points: [{ id: 'p1', grade: 'done', evidence: 'in order' }],
+    })
+    const task = 'shop/plans-page'
+    repo.commit(`plans\n\nTade-Task: ${task}`, { 'src/components/Plans.tsx': 'export {}\n' })
+    journal(home, [
+      line('task_created', task, {
+        intent_spoken: 'Plans in order',
+        worktree: repo.root,
+        workspace: 'checkout',
+      }),
+      line('task_done', task, {}),
+    ])
+    const yaml = [
+      'accounts:',
+      '  northwind: { harness: durable }',
+      '  bluefin: { harness: durable }',
+      'projects:',
+      `  shop: { root: ${repo.root}${opts.links ? `, links: ${opts.links}` : ''} }`,
+      '  tides: { root: /src/tides }',
+      '',
+    ].join('\n')
+    writeFileSync(join(home, 'config.yaml'), yaml)
+    for (const [account, ids] of Object.entries(
+      opts.models ?? { default: ['claude-sonnet-5-5'], northwind: ['claude-sonnet-5-6'] },
+    ))
+      has(home, account === 'default' ? null : account, ...ids)
+    for (const one of opts.before ?? []) await writeLine(home, one as Line)
+    const read = parseConfig(yaml)
+    if (!read.ok) throw new Error('the config of the test does not load')
+    const env = { PATH: `${join(home, 'bin')}:${process.env.PATH}`, ...opts.env }
+    const host = await ExtensionHost.load({
+      builtin: [doneGateExtension],
+      config: {
+        extensions: {
+          'done-gate': {
+            enabled: true,
+            runner: runner(home),
+            impeccable: join(home, 'none'),
+            copy: false,
+            ...opts.settings,
+          },
+        },
+        projects: read.config.projects,
+      },
+      routing: routingOf(read.config),
+      home,
+      env,
+      exec: execIn(env),
+    })
+    host.useWork(async () => false)
+    const answer = await host.look('done-gate.finished', {
+      project: 'shop',
+      input: {},
+      since: null,
+      turnedOn: new Date(0).toISOString(),
+    })
+    await Promise.all(goingNow())
+    const how = existsSync(`${asked}.how`) ? readFileSync(`${asked}.how`, 'utf8') : ''
+    return { said: answer.said ?? '', how, home, record: await readRecord(home) }
+  }
+
+  const ran = (over: Partial<Finished>): Partial<Line> => ({
+    kind: 'finished',
+    at: 1,
+    task: 'shop/before',
+    run: 'r0',
+    state: 'skipped',
+    summary: '',
+    usd: null,
+    folder: '/none',
+    ...over,
+  })
+
+  it('is the newest Sonnet its account has, by its id, and that is written down', async () => {
+    const one = await looked({
+      models: { default: ['claude-opus-5-6', 'claude-sonnet-5-5', 'claude-sonnet-5-6'] },
+    })
+    expect(one.how).toContain('--model claude-sonnet-5-6 ')
+    expect(one.record.find((each) => each.kind === 'finished')).toMatchObject({
+      account: null,
+      model: 'claude-sonnet-5-6',
+      unchosen: true,
+    })
+  })
+
+  it('stays on the one it has run on when a newer one appears, until somebody chooses', async () => {
+    const models = { default: ['claude-sonnet-5-5', 'claude-sonnet-5-6'] }
+    const before = [ran({ account: null, model: 'claude-sonnet-5-5', unchosen: true })]
+    expect((await looked({ models, before })).how).toContain('--model claude-sonnet-5-5 ')
+    const chosen = await looked({ models, before, settings: { model: 'claude-sonnet-5-6' } })
+    expect(chosen.how).toContain('--model claude-sonnet-5-6 ')
+  })
+
+  it('says plainly that the account has none, runs nothing, and uses up no run', async () => {
+    const none = await looked({ models: { default: ['claude-opus-5-6'] } })
+    expect(none.said).toMatch(/no model to run on: your own sign-in does not have sonnet/)
+    expect(none.said).toContain('extensions.done-gate.model')
+    expect(none.how).toBe('')
+    expect(none.record.some((one) => one.kind === 'started')).toBe(false)
+    const gone = await looked({
+      models: { default: ['claude-sonnet-5-6'] },
+      before: [ran({ account: null, model: 'claude-sonnet-5-5', unchosen: true })],
+    })
+    expect(gone.said).toMatch(/has run on claude-sonnet-5-5 and moves to no other by itself/)
+    expect(gone.how).toBe('')
+  })
+
+  it('is an account its project links, on that account’s model', async () => {
+    const one = await looked({ links: '[{ account: northwind }]' })
+    expect(one.how).toContain(`${join(one.home, 'accounts', 'northwind')} `)
+    expect(one.how).toContain('--model claude-sonnet-5-6 ')
+  })
+
+  it('is nothing where its project links none that may carry it, with why', async () => {
+    const one = await looked({ links: '[]' })
+    expect(one.said).toMatch(/shop is linked to no account that can run it/)
+    expect(one.how).toBe('')
+    expect(one.record.some((each) => each.kind === 'started')).toBe(false)
+  })
+
+  it('is never what an exported key would send it to instead', async () => {
+    const one = await looked({
+      links: '[{ account: northwind }]',
+      env: { ANTHROPIC_API_KEY: 'somebody-elses' },
+    })
+    // Taken out of what `claude` is given, so the account in the folder is who receives it.
+    expect(one.how).toContain('--model claude-sonnet-5-6 ')
   })
 })
 
