@@ -39,7 +39,7 @@ import { describe, it } from 'vitest'
 // being true. A file that only describes, in a folder that only holds
 // descriptions, rots in place and is believed anyway.
 //
-// It runs in `test:smoke`, which is what the commit hook runs: the answer
+// It runs in `test:smoke`, which is seconds rather than CI's hour: the answer
 // arrives while the paragraph is still being written, not an hour later in CI.
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))

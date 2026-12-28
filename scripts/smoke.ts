@@ -6,7 +6,7 @@ import config from '../vitest.config.ts'
 import { Graph, workspaceAt } from './related-graph.ts'
 import { pickSmoke } from './smoke-pick.ts'
 
-// The smoke tests: `pnpm test:smoke`, and the commit hook's last step.
+// The smoke tests: `pnpm test:smoke`.
 //
 //   node scripts/smoke.ts <path>…                  every smoke test under those paths
 //   TADE_SMOKE_COMMITTED=1 node scripts/smoke.ts …  only the ones what is being committed reaches

@@ -22,9 +22,8 @@ in its `.claude/skills/` recipe, or in a test. **Finishing work does not mean ap
   model: the only evidence one picks the right tool from our descriptions. Costs money, skipped by
   default; `pnpm release` refuses without a green receipt for HEAD.
 
-**The commit hook is the fast gate, and CI is the real one.** `.githooks/pre-commit` runs biome,
-`tsc` and `test:smoke` in seconds, because a hook people wait on is one they pass `--no-verify` to.
-A green hook never stands in for a green `pnpm check`.
+**The commit hook is the fast gate, and CI is the real one.** `.githooks/pre-commit` runs biome on
+the staged files and nothing else, in seconds; types and tests are `pnpm check`, before a push.
 
 **Run the suite on its own.** Its real git and PTY processes have short timeouts, so anything
 CPU-heavy beside it times them out. Never conclude the

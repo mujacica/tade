@@ -34,7 +34,7 @@ import { standInsIn } from './mocked-git.ts'
 // - **Fakes that are not tests' files**: the `scripted` siblings and the
 //   conformance suites under `src/`.
 //
-// It runs in `test:smoke`, which is what the commit hook runs.
+// It runs in `test:smoke`, the quick end of the suite.
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 

@@ -1,16 +1,18 @@
 #!/bin/sh
-# What a commit is held to on this machine, and deliberately not more.
+# What a commit is held to on this machine: formatting and lint, and nothing
+# else.
 #
-# Everything here runs over the whole repository in a few seconds, because a
-# hook people wait on is a hook people pass `--no-verify` to, and a gate
-# nobody runs is worse than no gate at all. So this is style, types and the
-# cheap end of the suite. What is not here is what makes `pnpm check` take
-# minutes: real git repositories, real PTYs, the app's frame loop. Those are CI's, and `pnpm check` is how you run them here.
+# A commit takes seconds, because a hook people wait on is a hook people pass
+# `--no-verify` to, and because several agents commit in this checkout at once:
+# types and the smoke tests in here were tsc over the whole repository and
+# vitest on ~150 files for every commit, side by side, and that was a large
+# share of the machine. Types and tests are the full run's — `pnpm check`,
+# once before a push, and CI.
 #
-# In a commit, every step reads what is being committed, written out of the
-# index, and never the working tree: several agents share one checkout, and
-# nobody's half-done file fails anybody else's commit. Nothing is stashed out
-# from under you in the middle of one.
+# In a commit it reads what is being committed, written out of the index, and
+# never the working tree: several agents share one checkout, and nobody's
+# half-done file fails anybody else's commit. Nothing is stashed out from
+# under you in the middle of one.
 #
 # Installed by `pnpm hooks`, which `pnpm install` runs for you. Skip one
 # commit with `git commit --no-verify`.
@@ -72,103 +74,4 @@ if [ -n "${GIT_INDEX_FILE:-}" ]; then
   fi
 else
   step "style and lint" pnpm exec biome ci . --diagnostic-level=error
-fi
-
-# The whole project, not the staged files: a one-line change in a port breaks
-# types in packages nobody touched, which is exactly the breakage worth
-# catching before it is pushed.
-#
-# In a commit, the whole project as it is being committed, not as the working
-# tree has it: over the working tree another agent's half-done file failed
-# everybody's commit, and it is no more in the commit than their untidy one is.
-# The index is written out whole — the tree the commit will have — and tsc runs
-# there. Installed packages are lent, not copied: the root's node_modules as
-# one link, and each package's own remade as the links it is, so
-# `@tade/core -> ../../../core` lands on the index's core, not the working
-# tree's. Run by hand, or by Tade's checks with no paths, there is no such
-# index, and it reads the tree.
-#
-# What it costs is about a second and a half on top of tsc: writing 2,800
-# files takes 0.7s with parallel checkout (2.5s with one worker), and the
-# links 0.7s from one node (2.2s through tar, more as a process each). The
-# tree's path is made physical because macOS's temporary directory is under a
-# link (/var is /private/var), and through the workspace links tsc reached
-# every package by both spellings and checked 900 files twice.
-committed_types() {
-  git -c checkout.workers=0 checkout-index -a --prefix="$tree/" || return 1
-  ln -s "$root/node_modules" "$tree/node_modules" || return 1
-  git ls-files -z -- '*/package.json' | node --input-type=module -e '
-    import { existsSync, mkdirSync, readdirSync, readlinkSync, readFileSync, symlinkSync } from "node:fs"
-    const lend = (from, into) => {
-      mkdirSync(into, { recursive: true })
-      for (const entry of readdirSync(from, { withFileTypes: true })) {
-        const at = `${from}/${entry.name}`
-        if (entry.isSymbolicLink()) symlinkSync(readlinkSync(at), `${into}/${entry.name}`)
-        else if (entry.isDirectory() && entry.name.startsWith("@")) lend(at, `${into}/${entry.name}`)
-      }
-    }
-    for (const manifest of readFileSync(0, "utf8").split("\0").filter(Boolean)) {
-      const modules = manifest.replace(/package\.json$/, "node_modules")
-      if (existsSync(modules)) lend(modules, `${process.argv[1]}/${modules}`)
-    }
-  ' "$tree" || return 1
-  (cd "$tree" && "$root/node_modules/.bin/tsc" -p tsconfig.json)
-}
-if [ -n "${GIT_INDEX_FILE:-}" ]; then
-  made=$(mktemp -d)
-  # Never a path that is not mktemp's: the trap removes it, and an empty one
-  # would make `cd` stay where it is, which is the repository.
-  if [ -z "$made" ] || [ ! -d "$made" ]; then
-    echo "pre-commit: could not make a directory to type-check the commit in" >&2
-    exit 1
-  fi
-  tree=$(cd "$made" && pwd -P)
-  trap 'rm -rf "$made" ${staged:+"$staged"}' EXIT
-  step "types" committed_types
-else
-  step "types" pnpm exec tsc -p tsconfig.json
-fi
-
-# The smoke end of the suite: the domain — state, config, prompts, speech,
-# done rules — plus the tests that hold this repository to its own word: that
-# `pnpm check` and the CI workflow Tade reads its checks out of still run the
-# same commands, that the guide, the file budgets and the notices are still
-# true, and that the R3 lint rule still bites.
-#
-# In a commit, they run in the tree the types step wrote out, for the same
-# reason: over the working tree another agent's half-done test failed
-# everybody's commit. The tests that hold the repository to its word ask
-# `git ls-files` what it has, so the tree is made a repository of its own: the
-# commit's index entries copied in, the objects borrowed from this one, and
-# HEAD set to this one's. Nothing it runs reaches this repository's index or
-# refs — the hook's GIT_INDEX_FILE is the commit's, and the tests never see it.
-# Run by hand, or by Tade's checks with no paths, they read the working tree.
-#
-# In a commit, only the smoke tests that import or read what is being
-# committed run (TADE_SMOKE_COMMITTED, `scripts/smoke-pick.ts`): all of them
-# were 117 files, which under several agents' load took minutes, and a commit
-# that slow loses the race for HEAD. A manifest or the vitest config in the
-# commit runs every one. By hand they all run, and the full checks run the rest.
-in_tree() (
-  cd "$tree" || exit 1
-  unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
-  "$@"
-)
-committed_smoke() {
-  objects=$(git rev-parse --path-format=absolute --git-path objects) || return 1
-  head=$(git rev-parse -q --verify HEAD) || head=
-  in_tree git init -q . || return 1
-  echo "$objects" > "$tree/.git/objects/info/alternates" || return 1
-  git ls-files -s -z > "$tree/.git/entries" || return 1
-  in_tree git update-index -z --index-info < "$tree/.git/entries" || return 1
-  if [ -n "$head" ]; then in_tree git update-ref HEAD "$head" || return 1; fi
-  # Run and never installed for: pnpm installs what it thinks is missing before
-  # it runs a script, and node_modules in there is a link to this checkout's.
-  in_tree env pnpm_config_verify_deps_before_run=false TADE_SMOKE_COMMITTED=1 \
-    pnpm run --silent test:smoke
-}
-if [ -n "${GIT_INDEX_FILE:-}" ]; then
-  step "smoke tests" committed_smoke
-else
-  step "smoke tests" pnpm run --silent test:smoke
 fi

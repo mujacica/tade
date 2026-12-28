@@ -18,9 +18,8 @@ import { endWhatItStarted, onEnding, ownTmp } from './own-tmp.ts'
 // Three runs go straight through, and each is a decision:
 //
 // - **A narrow one** (`NARROW` files or fewer): one file while fixing one test,
-//   one package, the smoke tests the commit hook runs. Cheap, and queueing
-//   them behind a two-minute suite would make every commit wait two minutes —
-//   which is how a hook comes to be passed `--no-verify`.
+//   one package, `pnpm test:smoke`. Cheap, and queueing them behind a
+//   two-minute suite would make every quick look wait two minutes.
 // - **One inside a run Tade started**, which already holds its slot and says
 //   which (`SLOT_ENV`, checked to be held by somebody alive, so a variable left
 //   in a shell is no pass).
@@ -29,15 +28,13 @@ import { endWhatItStarted, onEnding, ownTmp } from './own-tmp.ts'
 
 /**
  * The most files a run may have and still not wait, set by the two runs it is
- * for: the commit hook's (`test:smoke`), which must never queue behind a
- * suite, and one package at a time while working on it.
+ * for: `test:smoke`, and one package at a time while working on it. The
+ * commit hook ran the smoke tests until it was cut to biome alone, because
+ * several hooks at once running vitest on ~150 files was a large share of the
+ * machine.
  *
- * The smoke tests grow with `core`, whose tests are all of them but eleven:
- * 94 files when this was 150, and 113 when they passed its three quarters —
- * `one-suite.test.ts` fails there, which is when to move something out of
- * smoke or raise this with a reason. The reason it went to 200: `core` is the
- * domain, which the hook exists to run, so moving its tests out was the wrong
- * half; and `web`, the largest package after the window's, had grown to 161
+ * It went to 200 because `core` is the domain and the bulk of the smoke
+ * tests, so moving its tests out was the wrong half; and `web`, the largest package after the window's, had grown to 161
  * and no longer fitted the narrow run this is also for. The window's own
  * package, 366, and anything the size of the suite, 1,000-odd, take their
  * turn.

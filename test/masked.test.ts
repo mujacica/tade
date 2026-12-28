@@ -42,7 +42,7 @@ import { masksIn } from './masked.ts'
 //   left every capture falling back to the last screen, which a single late
 //   answer must do and does; that it would never stop is not in the code.
 //
-// It runs in `test:smoke`, which is what the commit hook runs.
+// It runs in `test:smoke`, the quick end of the suite.
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 
