@@ -1,7 +1,11 @@
-/* Settings, linked the first time a plain screen opens (`plain-screen.js`): its
-   groups beside what is open where there is room, and the home alone on a phone. */
-.plain-screen .col.is-settings {
-  --col: 72rem;
+/* Plain screens, linked when one opens (`plain-screen.js`): one readable,
+   left-aligned column, and layout that answers its width rather than the viewport's. */
+.plain-screen .scroll {
+  container-type: inline-size;
+}
+.plain-screen .col {
+  --col: 54rem;
+  margin: 0 auto 0 0;
 }
 .set-side,
 .set-main {
@@ -10,10 +14,10 @@
   gap: var(--s3);
   min-width: 0;
 }
-.col.is-settings .plain-find {
+.is-settings .plain-find {
   padding: 0;
 }
-.col.is-settings .find-in {
+.is-settings .find-in {
   max-width: none;
 }
 /* By the room the screen has, never the window's width: what is docked beside it
@@ -27,7 +31,7 @@
     gap: var(--s6);
     align-items: start;
   }
-  .col.is-settings .set-side {
+  .is-settings .set-side {
     position: sticky;
     top: 0;
   }
@@ -204,7 +208,6 @@
   font-size: var(--fs2);
 }
 .set-named {
-  margin: 0;
   font: 700 var(--fs5) / 1.2 var(--ui);
 }
 .set-named + .quiet {
@@ -240,7 +243,6 @@
   background: var(--card);
 }
 .set-over {
-  margin: 0;
   font-size: var(--fs1);
 }
 .plain-row.is-changed .plain-name {
@@ -272,9 +274,6 @@
   padding: var(--s3) var(--s4);
   border: 1px dashed var(--line2);
   border-radius: var(--r2);
-}
-.set-ask p {
-  margin: 0;
 }
 .set-ask .btn {
   color: var(--main);
@@ -347,8 +346,6 @@
   flex-wrap: wrap;
   gap: var(--s1) var(--s4);
   margin: calc(var(--s3) * -1) 0 0;
-  padding: 0;
-  list-style: none;
 }
 .ub-plans b {
   margin-right: var(--s1);
@@ -379,12 +376,7 @@
   font-weight: 650;
   margin-right: auto;
 }
-.ub-card > header > .quiet {
-  font-size: var(--fs2);
-}
-.ub-card > p,
 .ub-cost p {
-  margin: 0;
   font-size: var(--fs2);
 }
 .ub-card > p:empty {
@@ -449,11 +441,6 @@
 .ub-bars.is-many > :nth-child(even) span {
   visibility: hidden;
 }
-.ub-rows {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
 .ub-row {
   display: grid;
   grid-template-columns: minmax(0, 13rem) minmax(0, 1fr) 5.5rem 3.5rem 8rem;
@@ -466,11 +453,11 @@
   text-align: right;
   white-space: nowrap;
 }
-.ub-name {
-  overflow-wrap: anywhere;
-}
 .ub-row.is-other .ub-name {
   color: var(--dim);
+}
+.ub-meter {
+  overflow: hidden;
 }
 .ub-meter i,
 .ub-stack {
@@ -478,7 +465,7 @@
   border-radius: 3px;
 }
 .ub-meter i {
-  width: var(--w);
+  width: min(var(--w), 100%);
 }
 .ub-all {
   justify-self: end;
@@ -499,7 +486,6 @@
   width: var(--w);
 }
 .ub-facts {
-  margin: 0;
   font-size: var(--fs2);
 }
 .ub-facts > div,
@@ -509,9 +495,6 @@
   gap: var(--s3);
   min-height: 28px;
   align-items: center;
-}
-.ub-facts dd {
-  margin: 0;
 }
 .ub-split dt::before {
   content: "";
@@ -535,7 +518,8 @@
   background: var(--m-2);
 }
 .ub-stack :nth-child(5),
-.ub-split div:nth-child(5) dt::before {
+.ub-split div:nth-child(5) dt::before,
+.is-other .ub-meter i {
   background: var(--m-off);
 }
 .ub-cost b {
@@ -544,7 +528,7 @@
 .ub-cost .is-quiet {
   color: var(--dim);
 }
-@media (max-width: 720px) {
+@container (max-width: 720px) {
   .ub {
     gap: var(--s4);
   }

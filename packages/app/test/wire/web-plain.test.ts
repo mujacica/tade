@@ -462,6 +462,27 @@ describe('usage', () => {
     expect(usagePage(WANTED, () => view({})).usage?.nothing).toBe('Nothing today.')
   })
 
+  it('caps a folded rest row bigger than every shown row without changing their scale', () => {
+    const rows = Array.from({ length: 125 }, (_, at) => ({
+      ...money,
+      label: `agent-${at}`,
+      kind: 'agent',
+      model: null,
+      tokens: 1_000_000,
+      share: 1 / 125,
+      priced: 'none',
+      onPlan: 'none',
+      runtime: null,
+    }))
+    const ranked = usagePage(WANTED, () => view({ tokens: 125_000_000, rows })).usage?.ranked
+    expect(ranked?.other).toMatchObject({ name: '119 more', bar: 1, figure: '119.00M' })
+    expect(ranked?.rows[0]?.bar).toBe(1)
+    for (const one of [...(ranked?.rows ?? []), ...(ranked?.other ? [ranked.other] : [])]) {
+      expect(one.bar).toBeGreaterThan(0)
+      expect(one.bar).toBeLessThanOrEqual(1)
+    }
+  })
+
   it('puts a key in use beside the plans: provider, tokens and cost, with the provider’s own facts', () => {
     const page = usagePage(WANTED, () =>
       view({

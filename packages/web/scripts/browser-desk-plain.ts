@@ -10,7 +10,7 @@ import { OFF } from '../src/surface.ts'
 import { Tickets } from '../src/tickets.ts'
 import { VERBS } from '../src/verbs.ts'
 import { exitFor, said, sayReport, worstOf } from '../test/browser-plan.ts'
-import { ACCOUNTS, AWAY, PLAIN } from '../test/desk-plain-world.ts'
+import { ACCOUNTS, AWAY, PLAIN, USAGE_REST } from '../test/desk-plain-world.ts'
 import { deskInput } from '../test/desk-world.ts'
 import { NOW } from '../test/fixtures.ts'
 import {
@@ -55,7 +55,14 @@ async function serve(home: string) {
     surface: { ...OFF, enabled: true, port: 0, acting: true, talking: true, installing: false },
     acting,
     streams: new Streams(),
-    plain: { read: async (page, wanted) => PLAIN[page](wanted) },
+    plain: {
+      read: async (page, wanted) => {
+        const answer = PLAIN[page](wanted)
+        return page === 'usage' && wanted.at === 'rest/project'
+          ? { ...answer, usage: USAGE_REST }
+          : answer
+      },
+    },
     accounts: {
       carry: async (call) => {
         asked.push({ ...call })
@@ -102,6 +109,10 @@ async function serve(home: string) {
 const LOOK = (
   process.argv.find((one) => one.startsWith('--look='))?.slice('--look='.length) ?? ''
 ).split(',')
+/** Only the sizes with one of these in their name: `--size=phone,desk`. */
+const SIZE = (
+  process.argv.find((one) => one.startsWith('--size='))?.slice('--size='.length) ?? ''
+).split(',')
 
 /**
  * A device whose passkey works here. This check is served on the loopback
@@ -145,6 +156,16 @@ const LOOKS: Look[] = [
     name: `plain-${view}`,
     path: `?v=${view}`,
   })),
+  {
+    name: 'plain-usage-rest',
+    path: '?v=usage&at=rest/project',
+    does: async (page) => {
+      await page.waitForSelector('.ub-row.is-other', { state: 'attached', timeout: 8_000 })
+      await page.evaluate(
+        `document.querySelector('.ub-row.is-other')?.scrollIntoView({ block: 'center', inline: 'nearest' })`,
+      )
+    },
+  },
   {
     name: 'plain-set',
     path: '?v=settings',
@@ -252,6 +273,83 @@ async function go(page: Page, origin: string, path: string): Promise<void> {
   await page.waitForTimeout(600)
 }
 
+/** The shared reading column, and every Usage bar inside the track that holds it. */
+async function plainFit(page: Page, where: string, usage: boolean): Promise<void> {
+  const shape = (await page.evaluate(`(() => {
+    const scroll = document.querySelector('.plain-screen > .scroll')
+    const col = scroll?.querySelector(':scope > .col')
+    if (!(scroll instanceof HTMLElement) || !(col instanceof HTMLElement)) return null
+    const outside = scroll.getBoundingClientRect()
+    const column = col.getBoundingClientRect()
+    const row = col.querySelector('.ub-row')
+    const meter = row?.querySelector('.ub-meter')
+    const bars = [...col.querySelectorAll('.ub-meter')].map((track) => {
+      const bar = track.firstElementChild
+      if (!(bar instanceof HTMLElement)) return { name: '', inside: false }
+      const t = track.getBoundingClientRect()
+      const b = bar.getBoundingClientRect()
+      return {
+        name: track.parentElement?.textContent ?? '',
+        inside: b.left >= t.left - 1 && b.right <= t.right + 1,
+      }
+    })
+    return {
+      width: column.width,
+      left: Math.abs(column.left - outside.left - parseFloat(getComputedStyle(scroll).paddingLeft)),
+      sideways: Math.max(
+        scroll.scrollWidth - scroll.clientWidth,
+        document.scrollingElement ? document.scrollingElement.scrollWidth - innerWidth : 0,
+      ),
+      rows: col.querySelectorAll('.ub-row').length,
+      rowClient: row instanceof HTMLElement ? row.clientWidth : 0,
+      rowScroll: row instanceof HTMLElement ? row.scrollWidth : 0,
+      meterRow: meter instanceof HTMLElement ? getComputedStyle(meter).gridRowStart : '',
+      bars,
+    }
+  })()`)) as {
+    width: number
+    left: number
+    sideways: number
+    rows: number
+    rowClient: number
+    rowScroll: number
+    meterRow: string
+    bars: { name: string; inside: boolean }[]
+  } | null
+  if (shape === null) {
+    note('plain column', where, false, 'no plain reading column was drawn')
+    return
+  }
+  note(
+    'plain column',
+    where,
+    shape.width <= 865 && shape.left <= 1,
+    `${Math.round(shape.width)}px wide, ${Math.round(shape.left)}px from the reading edge`,
+  )
+  if (!usage) return
+  const bad = shape.bars.filter((one) => !one.inside)
+  const narrow = shape.width <= 720 && shape.meterRow !== '2'
+  const ok =
+    shape.rows > 0 &&
+    shape.sideways <= 1 &&
+    shape.rowScroll <= shape.rowClient + 1 &&
+    !narrow &&
+    bad.length === 0
+  const said =
+    shape.rows === 0
+      ? 'no ranked rows were drawn'
+      : shape.sideways > 1
+        ? `${Math.ceil(shape.sideways)}px of sideways scroll`
+        : shape.rowScroll > shape.rowClient + 1
+          ? `a row is ${shape.rowScroll - shape.rowClient}px wider than its column`
+          : narrow
+            ? 'a narrow column keeps the desktop row'
+            : bad.length > 0
+              ? bad.map((one) => one.name).join('; ')
+              : 'every bar is inside its track; no sideways scroll'
+  note('usage bars', where, ok, said)
+}
+
 async function looked(made: Engine, origin: string, state: object, size: Size, dark: boolean) {
   const looks = LOOKS.filter((one) => LOOK.some((part) => one.name.includes(part)))
   await lookedAs(
@@ -288,6 +386,15 @@ async function lookedAs(
     try {
       await go(page, origin, look.path)
       await look.does?.(page)
+      if (size.name === 'sidebar') {
+        // A narrow reading pane in a wide window: container rules, not the
+        // viewport's media queries, must lay its contents out.
+        await page.evaluate(`(() => {
+          document.body.style.gridTemplateColumns = '64px 420px minmax(0, 1fr)'
+          const pane = document.querySelector('main.pane.screen-pane')
+          if (pane instanceof HTMLElement) pane.style.gridColumn = '2'
+        })()`)
+      }
       if (shots !== null) {
         await mkdir(shots, { recursive: true })
         await page.screenshot({
@@ -297,6 +404,7 @@ async function lookedAs(
       await uncut(page, where)
       await spoken(page, where)
       await measured(page, size, where)
+      await plainFit(page, where, look.name.startsWith('plain-usage'))
     } catch (problem) {
       note('drawn', where, false, said(problem))
     }
@@ -609,6 +717,12 @@ async function missing(made: Engine, origin: string, state: object): Promise<voi
   }
 }
 
+const PLAIN_SIZES = [
+  ...SIZES,
+  { name: 'ultrawide', width: 3000, height: 1200, touch: false, insets: [0, 0, 0, 0] },
+  { name: 'sidebar', width: 1440, height: 900, touch: false, insets: [0, 0, 0, 0] },
+] as const
+
 async function run(): Promise<void> {
   const made = await engine()
   if (made === null) return
@@ -617,9 +731,10 @@ async function run(): Promise<void> {
   const { server, origin, tickets } = await serve(home)
   try {
     const state = await paired(made, origin, tickets)
-    const only = process.argv.includes('--quick') ? [SIZES[0], SIZES[6]] : SIZES
+    const available = process.argv.includes('--quick') ? [SIZES[0], SIZES[6]] : PLAIN_SIZES
+    const only = available.filter((one) => SIZE.some((part) => one.name.includes(part)))
     for (const size of only)
-      for (const dark of [true, false]) await looked(made, origin, state, size, dark)
+      for (const dark of [true, false]) await looked(made, origin, state, size as Size, dark)
     await used(made, origin, state)
     await proved(made, origin, state)
     await missing(made, origin, state)

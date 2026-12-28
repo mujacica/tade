@@ -123,6 +123,29 @@ export const USAGE: UsageBoard = {
   },
 }
 
+/** Usage with 125 equal rows: the folded 119 are 119 times any one shown row. */
+export const USAGE_REST: UsageBoard = {
+  ...USAGE,
+  ranked: {
+    title: 'Tokens by project',
+    led: '',
+    rows: Array.from({ length: 125 }, (_, at) =>
+      ranked(`project-${at + 1}`, 1, '528.80M', '0.8%', '—'),
+    ),
+    shown: 6,
+    other: {
+      key: 'other',
+      name: '119 more',
+      model: '',
+      bar: 1,
+      figure: '62.93B',
+      percent: '95%',
+      cost: '',
+      tone: 'quiet',
+    },
+  },
+}
+
 /** Proposed work to decide, with its four decisions, as `proposalRow` draws one. */
 function proposed(task: string, title: string, over: Partial<PlainRow>) {
   const because = askOf('because', 'Why, in a sentence', { kind: 'text' })

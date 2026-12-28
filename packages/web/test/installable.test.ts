@@ -759,6 +759,7 @@ describe('the real folder', () => {
     // The Threads place (`threads.js`, `threads-screen.js`, `threads.css`, about 6.6 KiB, read
     // when it opens), with the home-screen icons as a 1-bit palette of their two colours
     // (`scripts/icons.ts`), 5,612 bytes to 646, and IBM Plex Mono without its hinting.
-    expect(wire).toBeLessThan(440 * 1024)
+    // 2026-12-28, Amir: "why do we have those stupid limits? let's make it 512kb".
+    expect(wire).toBeLessThan(512 * 1024)
   })
 })

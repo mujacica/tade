@@ -183,7 +183,7 @@ export interface UsageRanked {
   key: string
   name: string
   model: string
-  /** Against the biggest row, which fills its bar. */
+  /** Against the biggest single row; the folded tail is capped: always 0 to 1. */
   bar: number
   figure: string
   percent: string

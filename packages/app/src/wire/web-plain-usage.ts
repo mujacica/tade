@@ -443,7 +443,9 @@ function rankedOf(view: SpendView): UsageBoard['ranked'] {
             key: 'other',
             name: `${rest.length} more`,
             model: '',
-            bar: top > 0 ? restShare / top : 0,
+            // The tail can hold more than any one row. Cap it rather than let
+            // it cover the figures or change the shown rows' scale under Show all.
+            bar: top > 0 ? Math.min(1, restShare / top) : 0,
             figure: big(rest.reduce((sum, one) => sum + one.tokens, 0)),
             percent: percent(restShare),
             cost: '',
