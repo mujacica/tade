@@ -179,7 +179,7 @@ describe('the orchestrator and a topic’s agent', () => {
       {
         thread: 'topic:k7f2',
         title: 'Fan noise',
-        home: '#tade-here',
+        home: '#general',
         task: null,
         unread: 0,
         waiting: 0,
@@ -229,7 +229,7 @@ describe('the orchestrator and a topic’s agent', () => {
       detail: {
         integration: 'tade',
         thread: 'topic:k7f2',
-        place: 'channel:tade-here',
+        place: 'channel:general',
         by: 'orchestrator',
       },
     })

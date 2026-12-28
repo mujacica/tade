@@ -234,7 +234,7 @@ describe('orchestrator tools', () => {
       threads: {
         act: async (req) => {
           asked.push(req)
-          return 'started the thread "Flights to Lisbon" (topic:3f2a91c0) in #tade-here'
+          return 'started the thread "Flights to Lisbon" (topic:3f2a91c0) in #general'
         },
         list: async () => ({ threads: [], more: 0 }),
       },

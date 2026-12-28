@@ -105,7 +105,7 @@ describe('the orchestrator’s chat tools, now threads', () => {
             threads: {
               act: async (req) => {
                 acted.push({ ...req })
-                return 'started the thread "why is my fan running" (topic:k7f2) in #tade-here, with here/k7f2 in it'
+                return 'started the thread "why is my fan running" (topic:k7f2) in #general, with here/k7f2 in it'
               },
               list: async () => ({ threads: listed, more: 0 }),
             },
@@ -134,7 +134,7 @@ describe('the orchestrator’s chat tools, now threads', () => {
 
   const NOW = 'This is a thread now'
 
-  it('opens a thread in #tade-here with an agent of its own, and says it is a thread now', async () => {
+  it('opens a thread in #general with an agent of its own, and says it is a thread now', async () => {
     const by = await tools()
     const opened = String(
       await by('tade_chat_open').run(
@@ -182,7 +182,7 @@ describe('the orchestrator’s chat tools, now threads', () => {
       {
         thread: 'topic:k7f2',
         title: 'Fan',
-        home: '#tade-here',
+        home: '#general',
         task: null,
         unread: 0,
         waiting: 0,

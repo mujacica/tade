@@ -215,7 +215,7 @@ async function ask(
       act: async (req) => {
         asked.threads.push({ ...req })
         return req.act === 'start'
-          ? `started the thread "${req.title}" (topic:k7f2) in #tade-here${req.agent ? ', with here/k7f2 in it: an agent with no task and nothing to commit, which costs like any agent; tade_thread stop with thread topic:k7f2 ends it' : ''}`
+          ? `started the thread "${req.title}" (topic:k7f2) in #general${req.agent ? ', with here/k7f2 in it: an agent with no task and nothing to commit, which costs like any agent; tade_thread stop with thread topic:k7f2 ends it' : ''}`
           : `done: ${req.act}`
       },
       list: async () => ({ threads: [], more: 0 }),
@@ -547,7 +547,7 @@ const CHOICES: readonly Choice[] = [
   },
   {
     // A chat was a thread with an agent in it and no home (THREADS-FLOW.md
-    // §4.7): asked for somebody to talk to, it starts a thread in #tade-here
+    // §4.7): asked for somebody to talk to, it starts a thread in #general
     // with an agent of its own — never a task nobody can finish, a terminal,
     // or the old chat tool, which is only an alias for one release (D4).
     what: 'starts a thread with an agent when somebody asks for an agent to talk to',
