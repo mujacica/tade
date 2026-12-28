@@ -1,6 +1,6 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import type { EventInput, TadeEvent } from '@tade/core'
+import { ConfigSchema, type EventInput, type TadeEvent } from '@tade/core'
 import type { LaneRecord, Workbench } from '@tade/workbench'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
@@ -50,7 +50,7 @@ describe('the orchestrator and a topic’s agent', () => {
     journal.filter((one) => !filter.types || filter.types.includes(one.type))
 
   const tade = {
-    config: { projects: { app: { root: '/work/app' } } },
+    config: ConfigSchema.parse({ projects: { app: { root: '/work/app' } } }),
     log: { append, read },
     events: read,
     lanes: () => open,
