@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseTemplate, readDraft, templateDirs, writeDraft } from '@tade/core'
-import { evaluationsFor, type PlainPage, type PlainPress } from '@tade/web'
+import type { PlainPage, PlainPress } from '@tade/web'
 import { NoLinkRuns } from '@tade/workbench/link-start'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
@@ -10,7 +10,6 @@ import {
   type ChatsShown,
   chatsPage,
   chatsRev,
-  evaluationsPage,
   intakePage,
   startPage,
 } from '../../src/wire/web-plain-rest.ts'
@@ -34,58 +33,6 @@ const pressesOf = (page: PlainPage): PlainPress[] => [
 type Doors = Parameters<typeof plainActing>[0]
 const doing = (over: Partial<Record<keyof Doors, unknown>>) =>
   plainActing({ known: () => [], face: () => ({}), ...over } as unknown as Doors)
-
-describe('the scorecards', () => {
-  it('says what is not read yet, rather than that there is none', () => {
-    const nothing = evaluationsFor(() => null)
-    expect(evaluationsPage(nothing, WANTED).why).toBe('early')
-    // A tab an older page asks for opens on the scorecards rather than on nothing.
-    expect(evaluationsPage(nothing, { ...WANTED, at: 'races' }).at).toBe('cards/model')
-    expect(evaluationsPage(nothing, { ...WANTED, at: 'cards' }).why).toBe('early')
-    expect(evaluationsPage(nothing, { ...WANTED, at: 'judge' }).why).toBe('early')
-  })
-
-  it('draws a scorecard with nothing recorded as that, and never as nought', () => {
-    const rate = { said: 'not recorded' }
-    const card = {
-      key: 'durable',
-      label: 'durable',
-      named: true,
-      tasks: 3,
-      done: rate,
-      landed: rate,
-      firstPushGreen: rate,
-      redsHere: null,
-      findings: null,
-    }
-    const out = {
-      ...evaluationsFor(() => null),
-      read: true,
-      total: card,
-      by: { harness: [card], model: [], persona: [], template: [] },
-      calibration: {
-        said: 'Questions',
-        questions: [
-          {
-            question: 'Is it tested?',
-            worth: 'too few',
-            tone: 'costs',
-            fired: 2,
-            open: 1,
-            said: '—',
-          },
-        ],
-      },
-    } as unknown as Parameters<typeof evaluationsPage>[0]
-    const facts = rowsOf(evaluationsPage(out, { ...WANTED, at: 'cards' }))[0]?.facts
-    expect(facts).toContainEqual({ name: 'Red runs here', words: 'nothing ran here', tone: '' })
-    expect(facts).toContainEqual({ name: 'Findings', words: 'nothing reads here', tone: '' })
-    const model = evaluationsPage(out, { ...WANTED, at: 'cards/model' })
-    expect(model.parts.find((part) => part.key === 'by')?.said).toBe('Nothing yet.')
-    const judge = rowsOf(evaluationsPage(out, { ...WANTED, at: 'judge' }))
-    expect(judge).toMatchObject([{ name: 'Is it tested?', tone: 'warn' }])
-  })
-})
 
 describe('chats', () => {
   const lane = {

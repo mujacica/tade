@@ -60,8 +60,7 @@ export function placed(place, method, path, body) {
 }
 
 /** The routes whose answers are a machine's work, not this device's session. */
-const OF_A_PLACE =
-  /^\/api\/(act|agent|tree|plain|documents|document|chat|inbox|talk|evaluations|shells)\b/
+const OF_A_PLACE = /^\/api\/(act|agent|tree|plain|documents|document|chat|inbox|talk|shells)\b/
 
 /** What a refusal says, for a line under a press. */
 export function sentence(answer) {

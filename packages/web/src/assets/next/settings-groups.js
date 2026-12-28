@@ -2,8 +2,7 @@
 // same on every surface. The machine sends them as its page's `tabs`, each
 // with its question, its state at a glance and how many of its rows are
 // changed, so nothing here knows a group by name but its icon. What is not a
-// setting — usage, automations, proposals, templates, evaluations, lessons,
-// branches — is a screen of its own, in the drawer (`DRAWER_SCREENS`).
+// setting — usage, automations, proposals, templates, branches — is a screen of its own, in the drawer (`DRAWER_SCREENS`).
 //
 // Pure: a group the machine names that this file has no icon for is drawn
 // with the plain one rather than lost (`test/desk-inbox.test.ts`).

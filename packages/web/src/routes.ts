@@ -441,9 +441,6 @@ export const ROUTES: readonly Route[] = [
     mutates: false,
   },
   { method: 'GET', path: '/api/devices', name: 'devices', needs: 'read', mutates: false },
-  // **The scorecards, read while somebody has the page open** (`evaluationsFor`).
-  // A `GET` that changes nothing.
-  { method: 'GET', path: '/api/evaluations', name: 'evaluations', needs: 'read', mutates: false },
 
   // Signing out. A mutation, because it destroys a credential — and **its own
   // only**: revoking another device is the window's, which is the rule that

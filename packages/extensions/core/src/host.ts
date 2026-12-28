@@ -18,7 +18,7 @@ import {
   senderOfTask,
 } from '@tade/core'
 import { ADVISE_TIMEOUT_MS, type Advice, type AdviseRequest } from './advise.ts'
-import { askFindings, askJudgeReplays, askReadings } from './findings.ts'
+import { askFindings, askReadings } from './findings.ts'
 import { type FolderFile, firstComment, folderFiles, folderMark, yourFolders } from './folders.ts'
 import type { Hold, HoldRequest } from './hold.ts'
 import type { WatchOffer } from './offer.ts'
@@ -1450,11 +1450,6 @@ export class ExtensionHost {
   /** Every reading a ready extension's judge has made (`askReadings`). */
   readings(): ReturnType<typeof askReadings> {
     return askReadings(this.ready())
-  }
-
-  /** What candidate judges answered when asked again (`askJudgeReplays`). */
-  judgeReplays(): ReturnType<typeof askJudgeReplays> {
-    return askJudgeReplays(this.ready())
   }
 
   /**

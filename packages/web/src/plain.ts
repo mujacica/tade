@@ -31,7 +31,6 @@ export const PLAIN_PAGES = [
   'updates',
   'chats',
   'folders',
-  'evaluations',
   'intake',
   'proposals',
   'finished',

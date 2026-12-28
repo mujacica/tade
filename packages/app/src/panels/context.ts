@@ -1,9 +1,7 @@
 import type { SettingGroup } from '@tade/core'
-import type { JudgeReplayFact } from '@tade/extensions-core'
 import type { BumpHistory } from '../bump-history.ts'
 import type { LineComment } from '../comments.ts'
 import type { ParsedDiff } from '../diff.ts'
-import type { EvalsView } from '../evaluations.ts'
 import type { Change, RowSummaryView, SaidView, Spend, WorkflowView } from '../frame.ts'
 import type { ScrollArea } from '../hits.ts'
 import type { Machines } from '../machines.ts'
@@ -18,7 +16,6 @@ import type { AwayView } from './away/view.ts'
 import { away } from './away/view.ts'
 import type { CommentChoice } from './comment.ts'
 import { diff } from './diff/view.ts'
-import { evaluations } from './evaluations/view.ts'
 import type { SetupFieldView } from './extensions/setup.ts'
 import type { ExtensionView, McpServerOffer, WrittenToolView } from './extensions/state.ts'
 import { extensionSetup, extensions, extensionView } from './extensions/view.ts'
@@ -93,10 +90,6 @@ export interface PanelContext {
   items: readonly MenuItem[]
   /** What a task has changed, for the question before removing it. */
   changes: readonly Change[]
-  /** The scorecards and the judge's calibration, once the journal has been read. */
-  evaluations: EvalsView | null
-  /** Candidate judges asked Jev's questions again, newest first (`Frame.judgesAgain`). */
-  judgesAgain: readonly JudgeReplayFact[] | null
   /** The frame's moment, which every age on a panel is counted to. */
   now: number
   /** Commits the task's branch has that its base does not. */
@@ -335,8 +328,6 @@ export function drawPanel(panel: Panel, ctx: PanelContext): PanelDrawing {
       return { panel: waits(panel, ctx), popups: [] }
     case 'said':
       return { panel: saidRead(panel, ctx), popups: [] }
-    case 'evaluations':
-      return { panel: evaluations(panel, ctx), popups: [] }
   }
 }
 

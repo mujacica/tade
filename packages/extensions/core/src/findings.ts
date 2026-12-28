@@ -1,10 +1,4 @@
-import type {
-  ExtensionContext,
-  JudgeFinding,
-  JudgeReading,
-  JudgeReplayFact,
-  TadeExtension,
-} from './port.ts'
+import type { ExtensionContext, JudgeFinding, JudgeReading, TadeExtension } from './port.ts'
 
 // What every judge an extension runs has raised, gathered for the window.
 //
@@ -38,19 +32,6 @@ export async function askReadings(
 ): Promise<{ readings: JudgeReading[]; problems: string[]; asked: number }> {
   const { found, problems, asked } = await askEach(ready, (one) => one.readings, timeoutMs)
   return { readings: found, problems, asked }
-}
-
-/**
- * What every candidate judge answered when asked again about recorded changes,
- * out of each extension's own record, asked the way findings are: a moment
- * each, and one that is late or fails left out and said.
- */
-export async function askJudgeReplays(
-  ready: readonly { extension: TadeExtension; ctx: ExtensionContext }[],
-  timeoutMs = FINDINGS_TIMEOUT_MS,
-): Promise<{ replays: JudgeReplayFact[]; problems: string[]; asked: number }> {
-  const { found, problems, asked } = await askEach(ready, (one) => one.judgeReplays, timeoutMs)
-  return { replays: found, problems, asked }
 }
 
 async function askEach<T>(

@@ -12,7 +12,6 @@ import {
 } from '@tade/core'
 import {
   BUDGET,
-  evaluationsFor,
   inTime,
   intakeRow,
   type PlainName,
@@ -35,21 +34,13 @@ import { wasHushed } from '../schedules-view.ts'
 import { startSizes } from '../start-size-route.ts'
 import { readBumps } from './bump-history.ts'
 import { tilde, type Wiring } from './context.ts'
-import { evaluationsNow } from './evaluations.ts'
 import { scheduleModel, sizesForSchedule } from './schedule-size.ts'
 import type { Settings } from './settings.ts'
 import { type AgentFolder, agentBranches } from './web-agent-branch.ts'
 import { type PlainDoors, plainActing } from './web-plain-acts.ts'
 import { notesPage } from './web-plain-notes.ts'
 import { actionsPart, finishedPage, proposalsPage } from './web-plain-presses.ts'
-import {
-  chatsPage,
-  evaluationsPage,
-  foldersPage,
-  foldersRev,
-  intakePage,
-  startPage,
-} from './web-plain-rest.ts'
+import { chatsPage, foldersPage, foldersRev, intakePage, startPage } from './web-plain-rest.ts'
 import { settingRev, settingsAt, settingsPage } from './web-plain-settings.ts'
 import { publishAt, publishPage, type TemplateShown, templatesPage } from './web-plain-templates.ts'
 import {
@@ -320,11 +311,6 @@ export function plainWired(
         wanted,
       )
     },
-    evaluations: (wanted) =>
-      evaluationsPage(
-        evaluationsFor(() => evaluationsNow(wire, 'all')?.evaluations ?? null),
-        wanted,
-      ),
     intake: (wanted) => intakePage(intakeOf(of.factory()), wanted),
     // The presses a device was missing, on screens of their own (`web-plain-presses.ts`).
     proposals: (wanted) => withProposalSizes(wire, proposalsPage(proposalsHere(wire), wanted)),

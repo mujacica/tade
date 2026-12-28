@@ -107,10 +107,6 @@ these: it is an extension (see `add-extension`), which agents can use too and th
   description and in `RULES`; it adds nothing to the tool list or to `origin.ts`'s tables, and the
   golden diff is two sentences.
 
-- **A tool that spends money for the person takes their ceiling.** `jev_replay` is
-  orchestrator-only and refuses a call with no `ceiling_usd` — a ceiling the model made up is a
-  ceiling nobody set, so the description tells it to ask them for one, in their words.
-
 ## A tool is reachable from away only if somebody decided it is
 
 `packages/orchestrator/src/origin.ts` holds **two closed tables**: which of Tade's own tools a

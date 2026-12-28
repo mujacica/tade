@@ -479,7 +479,7 @@ describe('Settings, in the five groups', () => {
 
   it('finds every plain screen: with Settings, in the drawer, or where it belongs', () => {
     // What is not a setting is a screen of its own, in the drawer, never under Settings.
-    expect(MORE).toEqual(expect.arrayContaining(['templates', 'evaluations', 'usage', 'schedules']))
+    expect(MORE).toEqual(expect.arrayContaining(['templates', 'usage', 'schedules']))
     expect(MORE).toEqual(expect.arrayContaining(['proposals', 'branches']))
     const elsewhere = ['settings', 'start', 'queued', 'notes', 'chats', 'search', 'folders']
     const reached = [...MORE, ...MACHINE_SCREENS, ...elsewhere, 'intake', 'finished']

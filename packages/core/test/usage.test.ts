@@ -36,8 +36,8 @@ describe('the feature usage fold', () => {
   it('counts each kind of use in the 0–30 and 31–90 day windows', () => {
     const report = usageFrom(
       [
-        line('panel_opened', 1, { panel: 'evaluations', surface: 'tui' }),
-        line('panel_opened', 2, { panel: 'evaluations', surface: 'away' }),
+        line('panel_opened', 1, { panel: 'settings', surface: 'tui' }),
+        line('panel_opened', 2, { panel: 'settings', surface: 'away' }),
         line('panel_opened', 45, { panel: 'settings', category: 'away', surface: 'tui' }),
         line('panel_opened', 45, { panel: 'branches', surface: 'away' }),
         line('tool_call', 1, { tool: 'tade_template_use' }),
@@ -46,18 +46,13 @@ describe('the feature usage fold', () => {
         line('watch_checked', 45, { quiet: 2 }),
         line('leftovers_reported', 1, { items: [{ task: 'a/one' }, { task: 'a/two' }] }),
         line('web_asked', 1, { tool: 'ask' }),
-        line('said', 1, { text: 'Please open Evaluations and Settings.' }),
-        line('panel_opened', 120, { panel: 'evaluations', surface: 'tui' }),
+        line('said', 1, { text: 'Please open Documents and Settings.' }),
+        line('panel_opened', 120, { panel: 'settings', surface: 'tui' }),
       ],
       NOW,
     )
 
-    expect(measure(report, 'evaluations', 'opens')).toMatchObject({
-      recent: 2,
-      previous: 0,
-      total: 3,
-    })
-    expect(measure(report, 'settings', 'opens')).toMatchObject({ recent: 0, previous: 1, total: 1 })
+    expect(measure(report, 'settings', 'opens')).toMatchObject({ recent: 2, previous: 1, total: 4 })
     expect(measure(report, 'branches', 'opens')).toMatchObject({ recent: 0, previous: 1, total: 1 })
     expect(measure(report, 'templates', 'tools')).toMatchObject({
       recent: 1,
@@ -82,15 +77,15 @@ describe('the feature usage fold', () => {
     })
     expect(measure(report, 'away', 'asks')).toMatchObject({ recent: 1, previous: 0, total: 1 })
     expect(measure(report, 'away', 'opens')).toMatchObject({ recent: 1, previous: 1, total: 2 })
-    expect(measure(report, 'evaluations', 'mentions')).toMatchObject({
+    expect(measure(report, 'documents', 'mentions')).toMatchObject({
       recent: 1,
       previous: 0,
       total: 1,
     })
-    expect(report.panels.find((one) => one.id === 'evaluations')).toMatchObject({
+    expect(report.panels.find((one) => one.id === 'settings')).toMatchObject({
       recent: 2,
-      previous: 0,
-      total: 3,
+      previous: 1,
+      total: 4,
     })
   })
 
@@ -132,7 +127,7 @@ describe('the feature usage fold', () => {
         line('lane_opened', 1, {}, { task: 'chats/1' }),
         line('warning', 1, { message: 'remotes is ignored: machine links are gone' }),
         line('leftovers_reported', 1, { items: null }),
-        line('panel_opened', 1, { panel: 'evaluations' }, { ts: 'not-a-date' }),
+        line('panel_opened', 1, { panel: 'branches' }, { ts: 'not-a-date' }),
       ],
       NOW,
     )
@@ -145,7 +140,7 @@ describe('the feature usage fold', () => {
     expect(measure(report, 'chats', 'lanes')).toMatchObject({ recent: 1, total: 1 })
     expect(measure(report, 'remotes', 'warnings')).toMatchObject({ recent: 1, total: 1 })
     expect(measure(report, 'proposed-work', 'reports')).toMatchObject({ recent: 0, total: 0 })
-    expect(measure(report, 'evaluations', 'opens')).toMatchObject({
+    expect(measure(report, 'branches', 'opens')).toMatchObject({
       recent: 0,
       previous: 0,
       total: 1,
@@ -153,7 +148,7 @@ describe('the feature usage fold', () => {
   })
 
   it('marks panel figures as lower bounds only after a compaction dropped samples', () => {
-    const opened = line('panel_opened', 1, { panel: 'evaluations' })
+    const opened = line('panel_opened', 1, { panel: 'branches' })
     const plain = usageFrom([opened], NOW)
     expect(plain.compacted).toBe(false)
     expect(plain.panels[0]?.sampled).toBe(true)

@@ -2,7 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { type DraftTier, drafterFromLend } from '@tade/answers'
 import { appsKept, type Config, extensionEnabled, OutsideDoor, runProgram } from '@tade/core'
-import { expandHome, projectDir } from '@tade/core/home'
+import { expandHome } from '@tade/core/home'
 import { NOTION_CONNECTION } from '@tade/core/notion-connection'
 import { findSecret } from '@tade/core/secrets'
 import { knowledgeExtension } from '@tade/extension-knowledge'
@@ -340,7 +340,6 @@ export function serverKnowledge(opts: {
         }
       : {}),
     answersFile: (who) => join(userDir(server.home, who), 'answers.jsonl'),
-    projectDir: (project) => projectDir(server.home, project),
   })
   return {
     extension,

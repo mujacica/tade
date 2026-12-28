@@ -116,7 +116,6 @@ import { commitReads } from './commit-reads.ts'
 import { type Actions, notify, type Subject, type Submits, type Wiring, why } from './context.ts'
 import { documentReads } from './document-reads.ts'
 import { hooksFor } from './doorbell.ts'
-import { evaluationsAnswer } from './evaluations.ts'
 import { FoundKept } from './found-loud.ts'
 import { hereOf } from './here.ts'
 import { hunkReads } from './hunk-reads.ts'
@@ -1951,7 +1950,6 @@ export class Away implements Subject {
           ? { rows: [], more: false }
           : answeredBefore(inbox, mine, after, BUDGET)
       },
-      evaluations: () => evaluationsAnswer(this.wire),
     }
   }
 

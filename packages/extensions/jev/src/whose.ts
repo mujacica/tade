@@ -9,10 +9,9 @@ import { oneAgents } from './stuck.ts'
 //
 // Older lines in `reviews.jsonl` filed a branch a checkout shares under every
 // task working there, and the record is never rewritten. So everything that
-// says whose a finding is reads it through here: `jev_findings`, the sweep and
-// `jev_replay`, which may take as long as git does, and the window's own
-// readers — the Jev page, the brief and the `findings` hook Evaluations and
-// the away view read — which are on the window's beat and may
+// says whose a finding is reads it through here: `jev_findings` and the sweep,
+// which may take as long as git does, and the window's own readers — the Jev
+// page, the brief and the `findings` hook the away view reads — which are on the window's beat and may
 // not (`whoseInTime`).
 
 /** Nothing read out of the record goes to git as anything but a commit id. */

@@ -84,7 +84,6 @@ import {
   UNNAMED_WORK,
 } from './questions.ts'
 import { forgetRead, recordOf, whoseRecordOf } from './record.ts'
-import { judgeReplayFacts, replayTools } from './replay.ts'
 import { answersTable, describe, statusLine } from './report.ts'
 import { heldIn, notAsked, raisedIn, readChange, reviewLine, reviewWatch } from './review.ts'
 import { readReviews, recordReview } from './reviews.ts'
@@ -729,7 +728,6 @@ export const jevExtension: TadeExtension = {
     // jev_findings, jev_account and jev_verdict: one subject read three ways,
     // and they live in `verdicts.ts` beside the rule they enforce.
     ...loopTools,
-    ...replayTools,
     {
       name: 'jev_read_request',
       description:
@@ -1491,7 +1489,7 @@ export const jevExtension: TadeExtension = {
       { title: 'What it is bad at', url: 'https://docs.typesafe.ai/model-jaggedness/jev-1.13' },
     ],
   }),
-  // What the record holds, for Evaluations and a paired phone: read, never asked.
+  // What the record holds, for a paired phone: read, never asked.
   findings: async (ctx) =>
     findingsOf((await whoseRecordOf(ctx, 10_000)).reviews).map((one) => ({
       key: one.key,
@@ -1515,8 +1513,6 @@ export const jevExtension: TadeExtension = {
       files: one.files,
       part: one.part,
     })),
-  // What candidate judges answered when asked again (`jev_replay`), for the Evaluations page.
-  judgeReplays: async (ctx) => judgeReplayFacts(ctx.home),
   status: async (ctx) => {
     const record = await recordOf(ctx, 10_000)
     if (record.reviews.length === 0 && record.looks.length === 0) return null

@@ -138,15 +138,8 @@ export const REELS: readonly Reel[] = [
   {
     file: 'jev.svg',
     title: 'tade — Jev',
-    about:
-      'Jev, the judge: what it read today and where every finding stands; Evaluations by model ' +
-      '— agents that landed work, first push green, what the judge raised and what a landed ' +
-      'agent cost; and how often each of the judge’s questions was right.',
-    frames: [
-      { scenario: 'what-jev-flagged', hold: 4 },
-      { scenario: 'evaluations-by-model', hold: 4 },
-      { scenario: 'evaluations-the-judge', hold: 4 },
-    ],
+    about: 'Jev, the judge: what it read today and where every finding stands.',
+    frames: [{ scenario: 'what-jev-flagged', hold: 4 }],
   },
   {
     file: 'extensions.svg',

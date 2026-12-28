@@ -1,10 +1,7 @@
 import { createHash } from 'node:crypto'
 import {
   askOf,
-  type CardOut,
-  type EvaluationsOut,
   type PlainPage,
-  type PlainRow,
   type PlainWanted,
   partOf,
   plainNone,
@@ -293,98 +290,6 @@ export function foldersPage(shown: FoldersShown, wanted: PlainWanted): PlainPage
     ),
   }
 }
-
-// ── evaluations ─────────────────────────────────────────────────────────────
-
-// No Harness: there is one, and it is not the person's to read (`EVAL_TABS`).
-const BY: readonly { id: keyof EvaluationsOut['by']; words: string }[] = [
-  { id: 'model', words: 'Model' },
-  { id: 'persona', words: 'Persona' },
-  { id: 'template', words: 'Template' },
-]
-
-export function evaluationsPage(out: EvaluationsOut, wanted: PlainWanted): PlainPage {
-  const tabs = ['cards', 'judge']
-  const at = wanted.at.split('/')[0] ?? ''
-  const on = tabs.includes(at) ? at : 'cards'
-  const by = BY.find((one) => one.id === wanted.at.split('/')[1])?.id ?? 'model'
-  const page = {
-    ...plainNone('evaluations', null),
-    at: on === 'cards' ? `cards/${by}` : on,
-    tabs: [
-      { at: 'cards', words: 'What lands work', on: on === 'cards' },
-      { at: 'judge', words: 'The automatic review', on: on === 'judge' },
-    ],
-    by:
-      on === 'cards'
-        ? BY.map((one) => ({ at: `cards/${one.id}`, words: one.words, on: one.id === by }))
-        : [],
-  }
-  if (!out.read) return { ...page, why: 'early' }
-  if (on === 'cards') {
-    return {
-      ...page,
-      ...plainPaged(
-        [
-          partOf('total', 'All of it', { rows: out.total === null ? [] : [cardRow(out.total)] }),
-          partOf('by', 'Each', {
-            said: out.by[by].length === 0 ? 'Nothing yet.' : '',
-            rows: out.by[by].map((one) => cardRow(one)),
-          }),
-        ],
-        wanted.from,
-      ),
-    }
-  }
-  const judge = out.calibration
-  return {
-    ...page,
-    ...plainPaged(
-      [
-        judge === null
-          ? partOf('none', '', { said: 'Nothing reads changes here.' })
-          : partOf('questions', judge.said, {
-              rows: judge.questions.map((one) =>
-                rowOf(one.question, one.question, {
-                  said: one.worth,
-                  tone: one.tone === 'costs' ? 'warn' : '',
-                  facts: [
-                    { name: 'Raised', words: `${one.fired}`, tone: '' },
-                    { name: 'Not judged yet', words: `${one.open}`, tone: '' },
-                    { name: 'Right', words: one.said, tone: '' },
-                  ],
-                }),
-              ),
-            }),
-      ],
-      wanted.from,
-    ),
-  }
-}
-
-const cardRow = (one: CardOut): PlainRow =>
-  rowOf(one.key, one.label, {
-    tone: one.named ? '' : 'quiet',
-    facts: [
-      { name: 'Tasks', words: `${one.tasks}`, tone: '' },
-      { name: 'Finished', words: one.done.said, tone: '' },
-      { name: 'Landed', words: one.landed.said, tone: '' },
-      { name: 'Green at the first push', words: one.firstPushGreen.said, tone: '' },
-      {
-        name: 'Red runs here',
-        words: one.redsHere === null ? 'nothing ran here' : `${one.redsHere}`,
-        tone: '',
-      },
-      {
-        name: 'Findings',
-        words:
-          one.findings === null
-            ? 'nothing reads here'
-            : `${one.findings.fired} on ${one.findings.on}, ${one.findings.wrong} wrong, ${one.findings.open} not judged`,
-        tone: '',
-      },
-    ],
-  })
 
 // ── requests from outside ───────────────────────────────────────────────────
 

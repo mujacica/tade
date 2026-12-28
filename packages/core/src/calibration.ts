@@ -9,7 +9,7 @@
 //
 // In core rather than in Jev because two readers need the one rule: Jev's own
 // page and tools (`extensions/jev/src/precision.ts`, which adds the per-day
-// table over its record), and the window's Evaluations surface, which reads
+// table over its record), and `tade stats`, which reads
 // what any judge raised through the `findings` hook and may never import an
 // extension by name. Two copies of `ENOUGH` would be two answers to when a
 // rate becomes a rate.

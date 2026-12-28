@@ -144,11 +144,6 @@ const FEATURES: readonly Feature[] = [
     panelOn(['personas']),
     saidOn(/\bpersonas?\b/i),
   ]),
-  feature('evaluations', 'Evaluations', [
-    panelOn(['evaluations']),
-    toolOn('replays', /^jev_replay$/, 'jev_replay calls'),
-    saidOn(/(\/evals?\b|\bevaluations?\b|\bjev_replay\b|\btade\s+eval\b)/i),
-  ]),
   feature('settings', 'Settings', [
     panelOn(['settings']),
     on('changes', 'setting changes', ['config_changed']),

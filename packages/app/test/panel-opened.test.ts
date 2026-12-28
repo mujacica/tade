@@ -8,17 +8,17 @@ import {
 } from '../src/faces.ts'
 import { initialState } from '../src/model.ts'
 import { openedPanel, panelOpenEvent } from '../src/panel-opened.ts'
-import { evaluationsPanel } from '../src/panels/evaluations/state.ts'
 import { settingsPanel } from '../src/panels/settings/state.ts'
+import { spendPanel } from '../src/panels/spend/state.ts'
 import type { Panel } from '../src/panels.ts'
 import { type AppOptions, wiringFor } from '../src/wire/context.ts'
 
 describe('recording a TUI panel open', () => {
   it('distinguishes an open from a refresh, and a settings page from its category', () => {
-    const evaluations = evaluationsPanel()
-    expect(openedPanel(null, evaluations)).toEqual({ panel: 'evaluations' })
-    expect(openedPanel(evaluations, { ...evaluations, scroll: 4 })).toBeNull()
-    expect(openedPanel(evaluations, null)).toBeNull()
+    const spend = spendPanel()
+    expect(openedPanel(null, spend)).toEqual({ panel: 'spend' })
+    expect(openedPanel(spend, { ...spend, scroll: 4 })).toBeNull()
+    expect(openedPanel(spend, null)).toBeNull()
 
     const agents = settingsPanel('agents')
     const voice = settingsPanel('voice')
@@ -76,17 +76,15 @@ describe('recording a TUI panel open', () => {
       typed: () => {},
       face: () => ON_THIS_MACHINE,
     })
-    const evaluations = evaluationsPanel()
-    wire.put({ ...state, panel: evaluations })
-    expect(state.panel).toBe(evaluations)
-    expect(appended).toEqual([
-      { type: 'panel_opened', detail: { panel: 'evaluations', surface: 'tui' } },
-    ])
+    const spend = spendPanel()
+    wire.put({ ...state, panel: spend })
+    expect(state.panel).toBe(spend)
+    expect(appended).toEqual([{ type: 'panel_opened', detail: { panel: 'spend', surface: 'tui' } }])
 
-    wire.put({ ...state, panel: { ...evaluations, scroll: 2 } })
+    wire.put({ ...state, panel: { ...spend, scroll: 2 } })
     expect(appended).toHaveLength(1)
     wire.put({ ...state, panel: null })
-    wire.put({ ...state, panel: evaluations })
+    wire.put({ ...state, panel: spend })
     expect(appended).toHaveLength(2)
   })
 
@@ -122,15 +120,15 @@ describe('recording a TUI panel open', () => {
       )
       return { wire, appended, state: () => state }
     }
-    const evaluations = evaluationsPanel()
+    const spend = spendPanel()
     const away = make(ON_ANOTHER_MACHINE)
-    away.wire.put({ ...away.state(), panel: evaluations })
+    away.wire.put({ ...away.state(), panel: spend })
     expect(away.appended).toEqual([
-      { type: 'panel_opened', detail: { panel: 'evaluations', surface: 'away' } },
+      { type: 'panel_opened', detail: { panel: 'spend', surface: 'away' } },
     ])
 
     const nobody = make(NOBODY_LOOKING)
-    nobody.wire.put({ ...nobody.state(), panel: evaluations })
+    nobody.wire.put({ ...nobody.state(), panel: spend })
     expect(nobody.appended).toEqual([])
   })
 
@@ -157,7 +155,7 @@ describe('recording a TUI panel open', () => {
       )
       return { wire, state: () => state }
     }
-    const evaluations = evaluationsPanel()
+    const spend = spendPanel()
     for (const append of [
       () => Promise.reject(new Error('disk full')),
       () => {
@@ -165,9 +163,9 @@ describe('recording a TUI panel open', () => {
       },
     ]) {
       const { wire, state } = make(append)
-      wire.put({ ...state(), panel: evaluations })
+      wire.put({ ...state(), panel: spend })
       await Promise.resolve()
-      expect(state().panel).toBe(evaluations)
+      expect(state().panel).toBe(spend)
       expect(state().notice).toContain('disk full')
     }
   })

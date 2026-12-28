@@ -238,8 +238,6 @@ export function draw(state: AppState, given: Frame, last: LastFrame | null = nul
     panes: state.panes,
     project: state.project,
     items: extra.items ?? [],
-    evaluations: frame.evaluations ?? null,
-    judgesAgain: frame.judgesAgain ?? null,
     now: frame.now ?? 0,
     changes: extra.changes ?? frame.changes ?? [],
     ahead: extra.ahead ?? null,

@@ -506,7 +506,7 @@ describe('whose a change is, is whose commits are in it', () => {
       fetch: offline,
       now: NOW + 2 * 3_600_000,
     })
-    // Evaluations and the away view read the `findings` hook, and what is
+    // The away view reads the `findings` hook, and what is
     // about a task is what names it: add-refunds has one open finding of its
     // own, not tidy-receipts' as well.
     const { findings, problems } = await loaded.findings()
@@ -593,58 +593,6 @@ describe('whose a change is, is whose commits are in it', () => {
       { timeout: 10_000 },
     )
     expect(reads).toHaveLength(1)
-  })
-
-  it('asks a candidate judge again about the range as it was read, under its own signer’s words', async () => {
-    const { repo, commit } = sharedCheckout()
-    const before = commit('add-refunds', { 'src/refund.ts': 'export const refund = () => {}\n' })
-    commit('tidy-receipts', { 'src/receipt.ts': 'export const receipt = 1\n' })
-    repo.write({ 'src/unsigned.ts': 'export const unsigned = 1\n' })
-    repo.git('add', '-A')
-    repo.git('commit', '-q', '-m', 'work nobody signed')
-    const head = repo.head()
-    // A range filed the way older code filed it, under every task in the
-    // checkout: tidy-receipts' commit, and one nobody signed.
-    recordReview(repo.home, {
-      at: new Date(NOW).toISOString(),
-      project: 'shop',
-      unit: `shop:${before.slice(0, 8)}..${head.slice(0, 8)}`,
-      tasks: ['shop/add-refunds', 'shop/tidy-receipts'],
-      base: before,
-      head,
-      version: 'jev-1.14.0',
-      rubric: RUBRIC,
-      files: 2,
-      part: null,
-      requests: 1,
-      cost_usd: 0.001,
-      answers: { error_swallowed: 0.9 },
-      where: { error_swallowed: 'src/receipt.ts' },
-      raised: ['error_swallowed'],
-      account: {},
-      verdict: {},
-    })
-    const seen: unknown[] = []
-    const candidate = await host({
-      home: repo.home,
-      projects: { shop: { root: repo.root } },
-      env: { TYPESAFE_API_KEY: 'k' },
-      fetch: typesafe({}, seen),
-    })
-    const answer = await candidate.call(
-      'jev_replay',
-      { ceiling_usd: 2 },
-      { caller: { kind: 'orchestrator' as const } },
-    )
-    expect(answer.text).toMatch(/asked again about 1 recorded change/)
-    const state = JSON.stringify(seen)
-    // Asked without anybody's words, which no question in the pack reads…
-    expect(state).not.toContain('tidy the receipt printer')
-    expect(state).not.toContain('add refunds to the till')
-    // …and about the whole range, as it was read: one signer is not a reading
-    // of only that signer's commits.
-    expect(state).toContain('src/receipt.ts')
-    expect(state).toContain('src/unsigned.ts')
   })
 })
 

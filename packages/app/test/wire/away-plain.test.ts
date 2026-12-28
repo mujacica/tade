@@ -654,12 +654,11 @@ describe('what only a window has', () => {
 describe('the rest', () => {
   it('are each read, or say why not, and never throw', async () => {
     const one = await ready()
-    for (const page of ['usage', 'templates', 'chats', 'evaluations', 'intake']) {
+    for (const page of ['usage', 'templates', 'chats', 'intake']) {
       const got = await read(one, page)
       expect(got.page, page).toBe(page)
       expect(got.why, page).not.toBe('trouble')
     }
-    for (const at of ['cards', 'judge']) await read(one, 'evaluations', `?at=${at}`)
   })
 
   it('say that a look failed, rather than that there is nothing', async () => {

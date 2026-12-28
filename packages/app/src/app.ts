@@ -27,7 +27,7 @@ import {
   type Wiring,
   type WorkerImageFile,
 } from './wire/context.ts'
-import { Evaluations } from './wire/evaluations.ts'
+import type { Earlier } from './wire/earlier.ts'
 import { Extensions } from './wire/extensions.ts'
 import { FaceScreen } from './wire/face-screen.ts'
 import { Files } from './wire/files.ts'
@@ -552,7 +552,6 @@ export class App {
       this.checks,
       new Spend(this.wire),
       this.plans,
-      new Evaluations(this.wire),
       this.notes,
       this.schedules,
       this.queue,

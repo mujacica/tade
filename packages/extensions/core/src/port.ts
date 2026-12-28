@@ -1,4 +1,4 @@
-import type { DeclaredReach, Door, Holds, JudgeReplayScore, Routing } from '@tade/core'
+import type { DeclaredReach, Door, Holds, Routing } from '@tade/core'
 import type { Advice, AdviseRequest } from './advise.ts'
 import type { Hold, HoldRequest } from './hold.ts'
 import type { ExtensionWatch } from './watch.ts'
@@ -217,22 +217,6 @@ export interface JudgeReading {
   files: number
   /** What it left out, in its own words; null where it read all of it. */
   part: string | null
-}
-
-/**
- * A candidate judge asked again about changes already read, as the judge that
- * ran it wrote it down: counts beside the recorded answers and the verdicts
- * people wrote (`judgeReplayScore`) — never a judge's verdict about a judge.
- */
-export interface JudgeReplayFact {
-  at: string
-  /** The judge asked, by its name in Tade, and the version that answered. */
-  judge: string
-  version: string
-  /** The versions whose readings it was set beside. */
-  against: readonly string[]
-  score: JudgeReplayScore
-  costUsd: number
 }
 
 /** Something on screen an extension knows how to open: a Sentry short id, say. */
@@ -992,13 +976,11 @@ export interface TadeExtension {
   /**
    * The findings a judge it runs has raised, read out of its own record — never
    * by asking a model, because the window asks on a clock. It is how
-   * Evaluations and a paired phone read findings without knowing whose they are.
+   * the window and a paired phone read findings without knowing whose they are.
    */
   findings?(ctx: ExtensionContext): Promise<readonly JudgeFinding[]>
   /** The readings its judge has made, out of the same record — never by asking. */
   readings?(ctx: ExtensionContext): Promise<readonly JudgeReading[]>
-  /** What candidate judges answered when asked again, out of its own record — never by asking. */
-  judgeReplays?(ctx: ExtensionContext): Promise<readonly JudgeReplayFact[]>
   /** What belongs in the brief, when anything does. */
   brief?(ctx: ExtensionContext): Promise<readonly BriefItem[]>
   /** Told to the orchestrator: when to reach for this, and how. */

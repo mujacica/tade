@@ -5,26 +5,26 @@
  ▌ !│ □ Changed only           5  │                                                                                │    
  ▌  │                             │  Tade on its default · agents on their default · budget none · tokens none …   │    
     │  How agents work           ▕│                                                                                │    
-   ⠋│    push never · approvals… ▕│   2 · Surface Jev circles notices for a decision; a judge alone cannot move   ▕│    
-    │                            ▕│   an agent                                                                    ▕│    
-    │▌ Models & money            ▕│                                                                               ▕│    
- ▸ S│▌   Tade on its default · … ▕│ Confirmed Jev finding           ████──── off                                  ▕│    
- ▸ A│▌                           ▕│   0 · Use cited, confirmed human or orchestrator verdicts about this task     ▕│    
- ▾ C│  Reaching you            ● ▕│                                                                               ▕│    
-  M │    away off · reach loopb… ▕│ No progress                     ────████ on                                   ▕│    
-  A │                            ▕│   0 · Detect fully observed successful turns with no attributable progress    ▕│    
+   ⠋│    push never · approvals… ▕│                                                                               ▕│    
+    │                            ▕│ Confirmed Jev finding           ████──── off                                  ▕│    
+    │▌ Models & money            ▕│   0 · Use cited, confirmed human or orchestrator verdicts about this task     ▕│    
+ ▸ S│▌   Tade on its default · … ▕│                                                                               ▕│    
+ ▸ A│▌                           ▕│ No progress                     ────████ on                                   ▕│    
+ ▾ C│  Reaching you            ● ▕│   0 · Detect fully observed successful turns with no attributable progress    ▕│    
+  M │    away off · reach loopb… ▕│                                                                               ▕│    
+  A │                            ▕│ Turns without progress            ‹   6   ›                                   ▕│    
   M │  Projects              ▲ 1 ▕│                                                                               ▕│    
-    │    2 differ from machine   ▕│ Turns without progress            ‹   6   ›                                   ▕│    
- ▾ F│                            ▕│                                                                               ▕│    
-   ▾│  This machine            ● ▕│ Over time                       ────████ on                                   ▕│    
-    │    laptop · awake          ▕│   0 · Detect active work far past the median for its size                     ▕│    
+    │    2 differ from machine   ▕│ Over time                       ────████ on                                   ▕│    
+ ▾ F│                            ▕│   0 · Detect active work far past the median for its size                     ▕│    
+   ▾│  This machine            ● ▕│                                                                               ▕│    
+    │    laptop · awake          ▕│ Median multiplier                 ‹   3   ›                                   ▕│    
     │                            ▕│                                                                               ▕│    
-   ▸│ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ Median multiplier                 ‹   3   ›                                   ▕│    
+   ▸│ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ Minimum sample size               ‹   10   ›                                  ▕│    
     │  Tade itself               ▕│                                                                               ▕│    
-━   │    telemetry · extensions… ▕│ Minimum sample size               ‹   10   ›                                  █│   ━
+━   │    telemetry · extensions… ▕│ Minimum active time               ‹   15   ›                                  █│   ━
     │                            ▕│                                                                               █│    
-    │                            ▕│ Minimum active time               ‹   15   ›                                  █│   ▕
-    │                            ▕│                                                                               ▕│   ▕
+    │                            ▕│                                                                               █│   ▕
+    │                            ▕│ Recent bumps                                                                  ▕│   ▕
     │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕

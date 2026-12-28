@@ -78,7 +78,6 @@ async function parts(
       },
     },
     answersFile: (user) => join(home, 'users', user, 'answers.jsonl'),
-    projectDir: (project) => join(home, 'projects', project),
     ...over,
   }
   const host = await ExtensionHost.load({
@@ -113,7 +112,6 @@ extensionConformance(
         remember: () => null,
       },
       answersFile: () => '/nonexistent/answers.jsonl',
-      projectDir: () => '/nonexistent',
     }),
   { project: mkdtempSync(join(tmpdir(), 'tade-conf-')) },
 )
@@ -351,98 +349,6 @@ describe('proposed notes', () => {
         .text,
     ).toMatch(/Dropped/)
     expect(remembered).toEqual([])
-  })
-})
-
-describe('knowledge_evals', () => {
-  it("runs a project's questions and reports them against the run before", async () => {
-    const { host, home } = await parts()
-    const dir = join(home, 'projects', 'payments')
-    expect((await host.call('knowledge_evals', { project: 'payments' }, asOrchestrator)).text).toBe(
-      'payments has no eval runs yet.',
-    )
-    expect(
-      (await host.call('knowledge_evals', { project: 'payments', run: true }, asOrchestrator)).text,
-    ).toMatch(/no eval questions/)
-    const { mkdirSync } = await import('node:fs')
-    mkdirSync(dir, { recursive: true })
-    writeFileSync(
-      join(dir, 'evals.yaml'),
-      'questions:\n  - id: integrate\n    ask: how does payments integrate with ledger?\n    scope: [acme/payments, acme/ledger]\n    expect:\n      cites: ["acme/ledger:src/server.ts"]\n',
-    )
-    const first = await host.call(
-      'knowledge_evals',
-      { project: 'payments', run: true },
-      asOrchestrator,
-    )
-    expect(first.text).toMatch(/1 of 1 questions passed \(no baseline/)
-    const second = await host.call(
-      'knowledge_evals',
-      { project: 'payments', run: true },
-      asOrchestrator,
-    )
-    expect(second.text).toMatch(/1 of 1 questions passed \(the run before 1 of 1\)/)
-  })
-
-  it('asks them again weekly on each route by itself, and says what passed at the pinned baseline and fails now', async () => {
-    let wrong = false
-    const cites = (r: { prompt: string }) =>
-      wrong
-        ? 'payments reaches ledger somehow.'
-        : [...r.prompt.matchAll(/^\[(\d+)\]/gm)]
-            .map((m) => `- payments reaches ledger here [${m[1]}].`)
-            .join('\n')
-    const { host, home } = await parts(
-      {
-        drafter: async () =>
-          makeDrafter('scripted', { answers: { cheap: cites, dear: cites } }, OPEN_DOOR),
-      },
-      { knowledge: { eval_routes: ['glm-5.3-flash→default', 'not a route'] } },
-    )
-    const look = {
-      project: 'payments',
-      input: {},
-      since: null,
-      turnedOn: '2026-12-13T08:00:00.000Z',
-    }
-    expect(host.watches().find((one) => one.id === 'knowledge.evals')).toMatchObject({
-      standing: true,
-      every: '7d',
-    })
-    // No questions written: nothing asked, nothing spent, and said.
-    expect(await host.look('knowledge.evals', look)).toMatchObject({
-      found: [],
-      said: 'no eval questions are written for payments',
-    })
-    const dir = join(home, 'projects', 'payments')
-    const { mkdirSync } = await import('node:fs')
-    mkdirSync(dir, { recursive: true })
-    writeFileSync(
-      join(dir, 'evals.yaml'),
-      'questions:\n  - id: integrate\n    ask: how does payments integrate with ledger?\n    scope: [acme/payments, acme/ledger]\n    expect:\n      cites: ["acme/ledger:src/server.ts"]\n',
-    )
-    // The first week: both routes pass, nothing to say but the route that does not read.
-    const first = await host.look('knowledge.evals', look)
-    expect(first.found).toEqual([])
-    expect(first.said).toBe('eval_routes that do not read, and were not run: not a route')
-    const report = await host.call('knowledge_evals', { project: 'payments' }, asOrchestrator)
-    const run = Number(/\(run (\d+)\)/.exec(report.text)?.[1])
-    expect(report.text).toContain('payments: 1 of 1 questions passed')
-    expect(report.text).toContain('payments on glm-5.3-flash→default: 1 of 1 questions passed')
-    // The person pins it; the next week every answer goes wrong.
-    await host.call('knowledge_evals', { project: 'payments', accept: run }, asOrchestrator)
-    wrong = true
-    const second = await host.look('knowledge.evals', look)
-    expect(second.found.map((one) => one.title)).toEqual([
-      "payments's eval question integrate passed at the baseline and fails now",
-      "payments's answers pass 0 of 1, under the baseline's 1 of 1",
-      "payments's eval question integrate passed at the baseline and fails now on glm-5.3-flash→default",
-      "payments's answers on glm-5.3-flash→default pass 0 of 1, under the baseline's 1 of 1",
-    ])
-    expect(second.found[0]?.detail).toContain('pinned baseline 1 of 1')
-    await expect(
-      host.call('knowledge_evals', { project: 'payments', accept: 7 }, asOrchestrator),
-    ).rejects.toThrow('there is no eval run 7')
   })
 })
 

@@ -5,7 +5,7 @@ import type { Answered } from './answer.ts'
 import { jsonLines } from './lines.ts'
 
 // What was answered, kept so *Correct this* can name the answer it corrects
-// and the evals and the desk can read what answers cost. One line per answer,
+// and the desk can read what answers cost. One line per answer,
 // append-only, in the asker's own folder (`users/<id>/answers.jsonl` on a
 // server), because a question is a person's own words and must go with them
 // on export and erasure — never in the journal, which holds no text.

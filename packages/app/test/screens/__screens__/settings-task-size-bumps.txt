@@ -17,7 +17,7 @@
     │    2 differ from machine   ▕│ Automatic bumps                 ────████ on                                   ▕│    
  ▾ F│                            ▕│                                                                               ▕│    
    ▾│  This machine            ● ▕│                                                                               ▕│    
-    │    laptop · awake          ▕│ ▾ Advanced · 27                                                               ▕│    
+    │    laptop · awake          ▕│ ▾ Advanced · 26                                                               ▕│    
     │                            ▕│                                                                               ▕│    
    ▸│  This machine            ● ▕│                                                                               ▕│    
     │    laptop · awake          ▕│ MODELS & MONEY                                                                ▕│    

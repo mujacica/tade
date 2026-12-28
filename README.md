@@ -102,13 +102,11 @@ the agents spent — never graded by the agent that did it, and never remembered
 
 ## Jev
 
-![Jev: what it read today and where every finding stands, evaluations by model, and how often each question was right](https://raw.githubusercontent.com/mujacica/tade/main/images/jev.svg)
+![Jev: what it read today and where every finding stands](https://raw.githubusercontent.com/mujacica/tade/main/images/jev.svg)
 
 - **A judge whose findings are answered.** A cheap model reads each change for injection, secrets,
   swallowed errors and the repository's own rules; the agent accounts for each finding and a person
   judges it.
-- **Evaluations.** Per model, persona and template: how many agents landed work, how often the first
-  push was green, and what a landed task cost.
 
 ## Integrations, models and extensions
 
@@ -133,7 +131,7 @@ never wrote down can stay in an environment variable, which always wins over the
 
 ## Planned
 
-- **Time from done to landed**, beside the cost per landed task on Evaluations (`evaluationsFrom`,
+- **Time from done to landed**, beside the cost per landed task in `tade stats` (`evaluationsFrom`,
   `core/src/evaluations.ts`).
 
 ## Install

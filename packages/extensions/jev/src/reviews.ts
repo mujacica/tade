@@ -277,8 +277,7 @@ export function readReviews(home: string): Review[] {
       tasks: Array.isArray(line.tasks) ? line.tasks.map(String) : [],
       base: String(line.base ?? ''),
       head: String(line.head ?? ''),
-      // A line written before this existed says nothing about which commits,
-      // and `jev_replay` reads its trailers again for it.
+      // A line written before this existed says nothing about which commits.
       ...(Array.isArray(line.commits) && line.commits.length > 0
         ? { commits: line.commits.map(String) }
         : {}),

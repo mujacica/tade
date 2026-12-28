@@ -809,8 +809,6 @@ export function webServer(opts: ServerOptions): WebServer {
       case 'talk file': {
         return pictured(res, await pictureHere(found.params.id ?? '', opts.saidPicture))
       }
-      case 'evaluations':
-        return json(res, opts.readingFor(reachOf(device)).evaluations())
       case 'devices':
         return json(
           res,

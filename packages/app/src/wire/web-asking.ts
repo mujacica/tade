@@ -268,7 +268,6 @@ export const FROM_AWAY: Readonly<Record<string, string>> = {
   '/away':
     'The devices let in are here: open Find and choose Devices. A new one is paired from there too.',
   '/workflows': 'Workflows are here: open Find and choose Templates.',
-  '/evals': 'Evaluations are here: open Find and choose Evaluations.',
   '/plans': 'Plans are here: open Find and choose Requests from outside. They are its Runs tab.',
   '/decisions':
     'What waits on you is the Inbox here, every machine’s: its first tile, with one item in front to answer.',

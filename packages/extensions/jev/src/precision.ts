@@ -15,8 +15,8 @@ import type { Review } from './reviews.ts'
 // Whether the rubric is worth running, as arithmetic — over Jev's own record.
 //
 // The rule itself (`ENOUGH`, a tally, a band, what a row is worth and how a
-// rate is said) is core's `calibration.ts`, because the window's Evaluations
-// surface reads the same table out of the `findings` hook and may not import
+// rate is said) is core's `calibration.ts`, because `tade stats`
+// reads the same table out of the `findings` hook and may not import
 // an extension. What is Jev's alone is here: the per-day table, which needs
 // the readings and what they cost, and which only Jev's record holds.
 

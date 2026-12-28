@@ -213,11 +213,6 @@ function windowActions(
       ready: true,
     },
     {
-      name: '/evals',
-      about: 'which harness, model, persona and template lands work, and the judge',
-      ready: true,
-    },
-    {
       name: '/plans',
       about: 'every plan, what wants you in each and how far along it is: /plans name for one',
       ready: true,

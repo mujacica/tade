@@ -16,7 +16,6 @@ import {
 } from '../src/model.ts'
 import { awayPanel } from '../src/panels/away/state.ts'
 import { diffPanel } from '../src/panels/diff/state.ts'
-import { evaluationsPanel } from '../src/panels/evaluations/state.ts'
 import { filePanel } from '../src/panels/file/state.ts'
 import { menuPanel } from '../src/panels/menu/state.ts'
 import { modelPanel } from '../src/panels/models/state.ts'
@@ -26,7 +25,6 @@ import { sourceLines, textLines, type ViewedFile } from '../src/viewer.ts'
 import { requireHighlighter } from '../src/wire/highlighter.ts'
 import { expectOnlyText, hostile, see } from './outside-text.ts'
 import { awayFixture } from './screens/scenarios/away.ts'
-import { EVALUATION_SCREENS } from './screens/scenarios/evaluations.ts'
 import { actions, base, NOW, utcClock } from './screens/scenarios/fixtures.ts'
 
 // Code is coloured with the machine's highlight.js, as the heart registers it.
@@ -354,27 +352,6 @@ describe('what a project, git and its checks said', () => {
       'context',
       'removed',
       'added',
-    )
-  })
-})
-
-describe('what was weighed', () => {
-  it('draws a judge asked again as text', () => {
-    const asked = EVALUATION_SCREENS.find((one) => one.name === 'evaluations-judges-asked-again')
-    const judges = asked?.frame.judgesAgain ?? []
-    expect(judges.length).toBeGreaterThan(0)
-    const hostiles = judges.map((one) => ({
-      ...one,
-      judge: hostile('judgename'),
-      against: [hostile('versionname')],
-    }))
-    expectOnlyText(
-      see(
-        { ...base(), panel: evaluationsPanel('judge') },
-        { evaluations: asked?.frame.evaluations, judgesAgain: hostiles, height: 80 },
-      ),
-      'judgename',
-      'versionname',
     )
   })
 })

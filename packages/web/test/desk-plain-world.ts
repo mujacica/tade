@@ -548,7 +548,6 @@ export const PLAIN: Record<PlainName, (wanted: PlainWanted) => PlainPage> = {
       }),
     ],
   }),
-  evaluations: () => plainNone('evaluations', 'early'),
   // As the window draws them (`web-plain-presses.ts`): every decision, and one each way.
   proposals: () => ({
     ...plainNone('proposals', null),

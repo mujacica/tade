@@ -175,13 +175,7 @@ describe('what an unauthenticated request can get', () => {
 
   it('is nothing else at all: every data route is a 401', async () => {
     const one = await start()
-    for (const path of [
-      '/api/snapshot',
-      '/api/chat',
-      '/api/inbox/answered',
-      '/api/devices',
-      '/api/evaluations',
-    ]) {
+    for (const path of ['/api/snapshot', '/api/chat', '/api/inbox/answered', '/api/devices']) {
       const answer = await ask(one, path)
       expect(answer.status, path).toBe(401)
       expect(said(answer).error, path).toBe('no_session')

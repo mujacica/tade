@@ -242,7 +242,6 @@ const ALLOWED: Record<string, number> = {
   'packages/extensions/deps/src/updates.ts': 4,
   'packages/extensions/jev/src/changes.ts': 2,
   'packages/extensions/jev/src/record.ts': 1,
-  'packages/extensions/jev/src/replay.ts': 3,
   'packages/extensions/jev/src/review.ts': 1,
   'packages/extensions/jev/src/reviews.ts': 3,
   // A start's record that will not write is not a reason to hold or not hold

@@ -1,6 +1,5 @@
 import { AGENT, type AgentIn, activityOf, agentOf, type MomentsIn } from './agent.ts'
 import { revise, tick } from './delta.ts'
-import { type EvaluationsFor, type EvaluationsOut, evaluationsFor } from './evaluations.ts'
 import { type AnsweredPage, answeredBefore } from './inbox-out.ts'
 import type { SnapshotInput } from './input.ts'
 import { BUDGET, type Budget } from './page.ts'
@@ -85,16 +84,6 @@ export interface WebReading {
    * conversation is drawn from this, so the window reads neither for it.
    */
   activity(task: string, held?: MomentsIn | null): ActivityOut
-  /**
-   * The scorecards and the judge's calibration, as this device may read them.
-   *
-   * Its own call rather than a field on the snapshot — it moves when work
-   * finishes, and nobody needs four tables of it twice a second — and one more: a
-   * scorecard is a sum, so it is folded over the projects this device reads
-   * rather than filtered afterwards (`evaluations.ts`). Money is behind
-   * `spend` and what the judge said behind `findings`.
-   */
-  evaluations(): EvaluationsOut
 }
 
 /**
@@ -132,8 +121,6 @@ export interface ProjectorOptions {
    * signal to go on looking at that lane, which only the window can act on.
    */
   agent?: (task: string) => AgentIn | null
-  /** The scorecards over the projects named, out of what the window already holds. */
-  evaluations?: EvaluationsFor
 }
 
 /**
@@ -175,9 +162,6 @@ export function projector(
     },
     activity(task: string, held: MomentsIn | null = null): ActivityOut {
       return activityOf(input.tasks, task, held ?? opts.agent?.(task) ?? null)
-    },
-    evaluations(): EvaluationsOut {
-      return evaluationsFor(opts.evaluations)
     },
     beat(next: SnapshotInput, at: number): Delta | null {
       input = next
