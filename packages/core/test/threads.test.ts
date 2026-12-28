@@ -707,3 +707,92 @@ describe('a question never makes a thread (Amir, 28 Dec)', () => {
     expect(tade?.unread).toBe(0)
   })
 })
+
+describe('a Tade Server’s threads, in the same model (THREADS.md §3.6, §8 row 3.3)', () => {
+  const T0 = Date.parse('2026-12-28T08:00:00.000Z')
+  const event = (
+    seq: number,
+    type: string,
+    task: string | null,
+    detail: Record<string, unknown> = {},
+  ): TadeEvent =>
+    ({
+      seq,
+      ts: new Date(T0 + seq * 1000).toISOString(),
+      type,
+      urgency: 'routine',
+      task,
+      lane: null,
+      run: null,
+      for: 'u_1',
+      detail,
+    }) as TadeEvent
+  // As `surfaces.ts` writes them: a task made in a Slack thread, the thread's words, the agent's steer.
+  const slack = { integration: 'slack', place: 'C0123', thread: '1735372800.000100' }
+  const begun = [
+    event(1, 'task_created', 'pay/refunds', { intent_spoken: 'fix the refunds' }),
+    event(2, 'conversation_attached', 'pay/refunds', { ...slack, intent: 'fix the refunds' }),
+    event(3, 'thread_message', 'pay/refunds', {
+      conversation: 'thread:pay/refunds',
+      surface: 'slack:C0123/1735372800.000100',
+      author: 'slack:T1:U9',
+      n: 1,
+    }),
+    event(4, 'said_back', 'pay/refunds', {
+      conversation: 'agent:pay/refunds',
+      surface: 'slack:C0123/1735372800.000100',
+      author: 'agent:pay/refunds',
+      n: 1,
+    }),
+  ]
+
+  it('homes a task begun in Slack in #general, marked slack, its project a filter', () => {
+    const fold = threadsFrom(begun, { places: placesFrom(begun), now: T0 + 60_000 })
+    const thread = fold.byKey.get('task:pay/refunds')
+    expect(thread).toMatchObject({
+      home: 'channel:general',
+      channels: ['channel:general'],
+      project: 'pay',
+      via: 'slack',
+      task: 'pay/refunds',
+    })
+    // One conversation: the task's lines, the Slack words and the agent's reply, in order.
+    expect(thread?.lines.map((one) => one.seq)).toEqual([1, 2, 3, 4])
+    expect(thread?.lines[1]?.says).toBe('pay/refunds was begun on slack')
+    // Never a platform's ids in what is drawn.
+    expect(thread?.lines[2]?.says).toBe('slack:T1:U9 wrote on slack')
+    const general = threadArea(fold, placesFrom(begun)).channels[0]
+    expect(general?.projects).toEqual(['pay'])
+    expect(general?.threads.map((one) => one.key)).toEqual(['task:pay/refunds'])
+    // A reply to the agent is never the orchestrator's own conversation.
+    expect(fold.byKey.has('general:here')).toBe(false)
+  })
+
+  it('leaves a project’s task begun in Tade where it was: in no channel until filed', () => {
+    const here = [event(1, 'task_created', 'pay/refunds', { intent_spoken: 'fix the refunds' })]
+    const fold = threadsFrom(here, { places: placesFrom(here), now: T0 })
+    expect(fold.byKey.get('task:pay/refunds')?.channels).toEqual([])
+    expect(fold.byKey.get('task:pay/refunds')?.via).toBeUndefined()
+  })
+
+  it('files a server conversation by its key: a thread by key, a task by either spelling', () => {
+    const said = [
+      event(1, 'said', null, { conversation: 'orchestrator:u_1', text: 'hello' }),
+      event(2, 'said', null, { conversation: 'thread:topic:k7f2', text: 'in a topic' }),
+      event(3, 'said', 'pay/refunds', { conversation: 'thread:task:pay/refunds', text: 'one' }),
+      event(4, 'said', 'pay/refunds', { conversation: 'thread:pay/refunds', text: 'two' }),
+    ]
+    const places = placesFrom(said)
+    const memory = routeMemory(places)
+    const threads = said.map((one) => threadOf(one, places, memory)?.thread)
+    expect(threads).toEqual(['general:here', 'topic:k7f2', 'task:pay/refunds', 'task:pay/refunds'])
+  })
+
+  it('names no platform out of a line that is not one', () => {
+    const odd = [
+      event(1, 'conversation_attached', 'pay/refunds', { ...slack, integration: 'Slack Corp!' }),
+    ]
+    const fold = threadsFrom(odd, { places: placesFrom(odd), now: T0 })
+    expect(fold.byKey.size).toBe(0)
+  })
+})

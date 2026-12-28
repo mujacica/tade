@@ -141,6 +141,8 @@ export interface Routed {
   project: string | null
   /** What the line itself says the thread is called, where it says (a finding's title, a topic's). */
   title?: string
+  /** The platform a task's conversation was begun on (`conversation_attached`, not `tade`): `slack`. */
+  via?: string
 }
 
 /** A schedule as routing needs it: the project it works in. */
@@ -310,6 +312,9 @@ const projectOfTask = (task: string): string => {
   const slash = task.indexOf('/')
   return slash < 0 ? task : task.slice(0, slash)
 }
+/** An integration's name, as a line may name one (`slack`, `linear`): anything else is no platform. */
+const PLATFORM = /^[a-z][a-z0-9-]{0,31}$/
+
 /** Where a thread is that no channel holds and no project owns: no place the area draws. */
 const UNFILED: PlaceKey = 'project:-'
 
@@ -371,6 +376,25 @@ export function homeOfKey(
  */
 function threadOfTask(task: string, memory: RouteMemory): ThreadKey {
   return topicOfAgent(task) ?? memory.taskHome.get(task) ?? taskThread(task)
+}
+
+/**
+ * The thread a Tade Server's conversation is (`tade/1`'s `ConversationId`),
+ * as its `said` and `said_back` lines name it: a task's agent or a task's
+ * thread its task's thread (`thread:<task>`, as a Server has always said
+ * it, or `thread:task:<task>`), any other thread's key itself, and a person's
+ * orchestrator — or nothing named — '' for the orchestrator's own.
+ */
+function threadOfConversation(conversation: string, memory: RouteMemory): string {
+  const colon = conversation.indexOf(':')
+  if (colon <= 0) return ''
+  const kind = conversation.slice(0, colon)
+  const rest = conversation.slice(colon + 1)
+  if (kind === 'agent') return rest.includes('/') ? threadOfTask(rest, memory) : ''
+  if (kind !== 'thread') return ''
+  if (threadKind(rest) === 'task') return threadOfTask(threadName(rest), memory)
+  if (threadKind(rest) !== null) return rest
+  return /^[^/:]+\/[^/:]+$/.test(rest) ? threadOfTask(rest, memory) : ''
 }
 
 /**
@@ -519,7 +543,7 @@ export function threadOf(
     case 'said':
     case 'said_back': {
       // Said with no thread open is the orchestrator's conversation, `#general`'s.
-      const said = text(detail.thread)
+      const said = text(detail.thread) || threadOfConversation(text(detail.conversation), memory)
       const thread = threadKind(said) === null ? ORCHESTRATOR_THREAD : (said as ThreadKey)
       if (event.type === 'said') memory.lastWrote = thread
       return routed(thread, thread === ORCHESTRATOR_THREAD ? 'Tade' : undefined)
@@ -531,6 +555,12 @@ export function threadOf(
     }
     case 'conversation_attached': {
       const thread = text(detail.thread)
+      // Begun on a platform (a Slack thread, on a Server): the task's own
+      // thread, homed where its project's section was — `#general` now, its
+      // project a filter — and marked with the platform (THREADS.md §3.6).
+      const via = text(detail.integration)
+      if (via !== 'tade' && PLATFORM.test(via) && event.task && !nobodys(projectOfTask(event.task)))
+        return { ...routed(threadOfTask(event.task, memory)), home: DEFAULT_PLACE, via }
       if (detail.integration !== 'tade' || !event.task || threadKind(thread) === null) return null
       memory.taskHome.set(event.task, thread as ThreadKey)
       return routed(thread as ThreadKey)
@@ -631,6 +661,8 @@ export interface Thread {
   channels: PlaceKey[]
   /** A chat from before threads (`task:chats/<n>`): drawn marked *chat* (THREADS-FLOW.md §4.8). */
   chat?: true
+  /** The platform its task was begun on (a Slack thread, on a Server): drawn marked with it. */
+  via?: string
 }
 
 /**
@@ -710,6 +742,11 @@ function lineOf(event: TadeEvent): Omit<ThreadLine, 'seq' | 'at' | 'type'> {
     case 'thread_started':
       return of('said', text(d.said) || text(d.title), { by: byOf(event) })
     case 'conversation_attached':
+      if (text(d.integration) !== 'tade')
+        return of('notice', `${event.task ?? 'a task'} was begun on ${text(d.integration)}`, {
+          by: 'tade',
+          task: event.task,
+        })
       return of('notice', `${event.task ?? 'a task'} was made here`, {
         by: 'tade',
         task: event.task,
@@ -747,9 +784,10 @@ function lineOf(event: TadeEvent): Omit<ThreadLine, 'seq' | 'at' | 'type'> {
     case 'failed':
       return of('notice', text(d.reason) || text(d.error) || 'failed', { by: 'tade' })
     case 'thread_message':
+      // The platform, never its ids: `slack:T…/C…/…` is `slack`.
       return of(
         'notice',
-        `${text(d.author) || 'somebody'} wrote on ${text(d.surface) || 'a platform'}`,
+        `${text(d.author) || 'somebody'} wrote on ${text(d.surface).split(':')[0] || 'a platform'}`,
       )
     default:
       return of('notice', event.type.replace(/_/g, ' '))
@@ -878,6 +916,11 @@ export class ThreadFolder {
       all.delete(own.key)
     }
     if (!thread.title && routed.title) thread.title = routed.title
+    // Begun on a platform: homed in `#general` from now on, whatever its first lines said.
+    if (routed.via !== undefined) {
+      thread.via = routed.via
+      thread.home = routed.home
+    }
     if (event.type === 'watch_found' && text(event.detail.watch))
       this.watches.set(routed.thread, text(event.detail.watch))
     // A task made in a topic or proposed by a finding is that thread's task;

@@ -504,6 +504,22 @@ function whoSaid(m, user) {
   return m.author
 }
 
+/**
+ * The platform a message came from, by its surface (`slack:T…/C…/…`, as
+ * `@tade/integrations-core`'s `surfaceOf` spells one): `slack`; null for one
+ * of Tade's own (`server`, `desk`, `phone`).
+ */
+function platformOf(surface) {
+  const found = /^([a-z][a-z0-9-]{0,31}):[^/]+\/./.exec(surface ?? '')
+  return found ? found[1] : null
+}
+
+/** The project a task's thread is of (`thread:<project>/<name>`, or by its key); null for any other. */
+function projectOfThread(conversation) {
+  const found = /^thread:(?:task:)?([a-z0-9][a-z0-9._-]*)\/[a-z0-9]/.exec(conversation)
+  return found ? found[1] : null
+}
+
 function streamOf(conversation) {
   return conversation.startsWith('thread:')
     ? `thread/${conversation.slice(7)}`
@@ -787,16 +803,33 @@ async function deskPage(start = 'tade', task = null, returned = null) {
         h('h1', {}, 'Tade'),
         h('span', { class: 'sub' }, 'the server’s own'),
       ),
-      ...talks.map(([conversation, last]) =>
-        talkRow({
+      ...talks.map(([conversation, last]) => {
+        const via = platformOf(last?.message?.surface)
+        const project = projectOfThread(conversation)
+        return talkRow({
           conversation,
           glyph: conversation.startsWith('thread:') ? '#' : '›',
           tone: conversation.startsWith('thread:') ? 'idle' : 'here',
           name: titleOf(conversation, user),
           age: agoOf(last?.ts),
           line: last?.message?.text ?? 'nothing said yet',
-        }),
-      ),
+          // Begun on a platform (a Slack thread): marked with it, and its project a filter (THREADS.md §3.6).
+          meta: [
+            via ? h('span', { class: 'pill quiet' }, via) : null,
+            project
+              ? h(
+                  'button',
+                  {
+                    class: 'pill proj',
+                    type: 'button',
+                    onclick: () => goTo({ ...place, view: 'project', project }),
+                  },
+                  project,
+                )
+              : null,
+          ].filter(Boolean),
+        })
+      }),
     )
     // Every task the `tasks` stream told of, and every agent somebody spoke with, newest first.
     const agents = new Map()

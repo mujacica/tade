@@ -157,9 +157,21 @@ export class Threads implements Subject {
     this.words = deps.words !== undefined ? deps.words : agentWordsThrough(wire, wire.opts.work)
   }
 
+  /**
+   * Whether a line is this Tade's person's (THREADS.md §3.6): on a team's
+   * Tade Server the owner's Tade reads the whole journal (`journalFor`), but
+   * its places and threads are the owner's alone — another member's channels,
+   * topics and Slack threads are theirs. A line naming nobody is the owner's,
+   * as every line a laptop carried over is; on a laptop every line is.
+   */
+  private mine(event: TadeEvent): boolean {
+    const scope = this.wire.opts.client.scope
+    return scope === null || event.for == null || event.for === scope.user
+  }
+
   /** A line heard from the journal as it is written: added when the history has been read. */
   heard(event: TadeEvent): void {
-    if (!READ.has(event.type)) return
+    if (!READ.has(event.type) || !this.mine(event)) return
     if (this.folder === null) return
     this.lines.push(event)
     this.folder.add(event)
@@ -204,7 +216,7 @@ export class Threads implements Subject {
       try {
         await aTurn()
         for await (const page of client.eventPages({ types: READS as never }, PAGE)) {
-          lines.push(...page)
+          for (const line of page) if (this.mine(line)) lines.push(line)
           await aTurn()
         }
       } catch (err) {

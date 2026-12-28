@@ -1,6 +1,7 @@
 import { appendFile, open, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { TadeEvent } from '@tade/core/events'
+import { threadKind } from '@tade/core/threads'
 import type { Given, Taken } from '@tade/journal'
 import type { Where } from '@tade/journal-index-core'
 import { backlogFrom, followingFrom, travelling } from '@tade/protocol/backlog'
@@ -47,7 +48,13 @@ import type {
 } from '@tade/protocol/serve'
 import type { ProjectStanding } from '@tade/protocol/standing'
 import type { ServerActs } from './acting.ts'
-import { CONVERSATION_TYPES, type Conversations, conversationOf, partsOf } from './conversations.ts'
+import {
+  CONVERSATION_TYPES,
+  type Conversations,
+  canonicalConversation,
+  conversationOf,
+  partsOf,
+} from './conversations.ts'
 import { type Glances, NOBODY_GLANCING } from './glances.ts'
 import type { Hub } from './hub.ts'
 import type { LentTools } from './lent-tools.ts'
@@ -130,11 +137,14 @@ export function readingOf(
           const conversation = conversationOf(event)
           if (conversation === null) return false
           const parts = partsOf(conversation)
-          return parts.kind === 'orchestrator' ? parts.user === user : sees(projectOf(parts.task))
+          if (parts.kind === 'orchestrator') return parts.user === user
+          // A thread that is no task's is its person's own Tade's: theirs alone.
+          if (parts.kind === 'keyed') return event.for === user
+          return sees(projectOf(parts.task))
         },
       }
     case 'conversation': {
-      const conversation: ConversationId = stream.conversation
+      const conversation: ConversationId = canonicalConversation(stream.conversation)
       const parts = partsOf(conversation)
       if (parts.kind === 'orchestrator') {
         if (parts.user !== user)
@@ -147,6 +157,13 @@ export function readingOf(
             conversationOf(event) === conversation ||
             ((event.type === TURN_TYPE || event.type === TOOL_TYPE) &&
               event.detail.conversation === conversation),
+        }
+      }
+      if (parts.kind === 'keyed') {
+        // Said by the person or their Tade, in the person's own thread (`ThreadWords`).
+        return {
+          where: { for: user, types: CONVERSATION_TYPES },
+          keep: (event) => conversationOf(event) === conversation,
         }
       }
       if (!sees(projectOf(parts.task))) return `${parts.task} is in a project you are not granted`
@@ -478,9 +495,11 @@ export class ServerBackend implements LinkBackend {
     text: string,
     key: string,
   ): Promise<{ seq: number; again: boolean } | string> {
-    // A thread that is no task's — a topic, a channel's run — is its person's Tade's to keep.
+    // A thread by its key — a topic, a channel's run, a task's filed in a channel — is
+    // its person's Tade's to keep, as its window's Threads place takes it (`ThreadTalk`);
+    // `thread:<task>`, as a Server has always said it, is the server's.
     const thread = conversation.startsWith('thread:') ? conversation.slice('thread:'.length) : null
-    if (thread !== null && THREAD_KEY.test(thread))
+    if (thread !== null && threadKind(thread) !== null)
       return this.opts.acts.threadSay(asker, thread, text, key)
     return this.opts.conversations.say(conversation, text, {
       user: asker.user,
@@ -554,6 +573,3 @@ export class ServerBackend implements LinkBackend {
     return lanes.open(lane, mode, bytes, ended)
   }
 }
-
-/** A thread's key that is no task's (`threads.ts`'s `ThreadKey`): `topic:…`, `general:…`, `run:…`. */
-const THREAD_KEY = /^(?:task|effort|finding|review|run|asked|topic|general):/

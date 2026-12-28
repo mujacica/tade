@@ -105,6 +105,14 @@ export const ThreadSaid = z.strictObject({
   /** A chat from before threads (`task:chats/<n>`), drawn marked *chat*. */
   chat: z.literal(true).optional(),
   /**
+   * The platform its task was begun on, on a Tade Server (`slack`): drawn
+   * marked with it, in `#general` with its project as a filter (THREADS.md §3.6).
+   */
+  via: z
+    .string()
+    .regex(/^[a-z][a-z0-9-]{0,31}$/)
+    .optional(),
+  /**
    * What a `thread` or `threadagent` verb about it echoes as `was`: moves with
    * its home, pins, mutes, follows, archive and agent, never with a new line,
    * so a press is refused only where what it toggles moved.

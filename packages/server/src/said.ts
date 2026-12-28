@@ -2,7 +2,7 @@ import type { TadeEvent } from '@tade/core/events'
 import type { SaidEntry, SaidHit, SaidIndex, Where } from '@tade/journal-index-core'
 import type { ConversationId, Message } from '@tade/protocol/frames'
 import { cleanText } from '@tade/web'
-import { CONVERSATION_TYPES, conversationOf, partsOf } from './conversations.ts'
+import { CONVERSATION_TYPES, conversationOf, partsOf, taskOfParts } from './conversations.ts'
 
 // Searching past conversations on a Tade Server (design §8.5): every line of
 // every conversation — a person's with their orchestrator, each task's agent,
@@ -81,7 +81,7 @@ export function saidOf(
   const text = cleanText(message.text, known).text
   if (text.trim() === '') return null
   const parts = partsOf(conversation)
-  const task = parts.kind === 'orchestrator' ? null : parts.task
+  const task = taskOfParts(parts)
   return {
     conversation,
     n: event.seq,

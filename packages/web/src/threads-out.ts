@@ -91,6 +91,8 @@ export interface ThreadOut {
   muted: boolean
   agent?: ThreadAgentOut
   chat?: true
+  /** The platform its task was begun on, on a Tade Server: `slack`. */
+  via?: string
   rev: string
 }
 
@@ -284,6 +286,7 @@ export function threadOut(thread: Thread, input: Pick<ThreadsIn, 'clean' | 'agen
     muted: thread.muted,
     ...(agent === undefined ? {} : { agent: agentOut(agent) }),
     ...(thread.chat === true ? { chat: true as const } : {}),
+    ...(thread.via === undefined ? {} : { via: thread.via }),
     rev: threadRev(thread, agent),
   }
 }

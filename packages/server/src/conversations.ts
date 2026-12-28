@@ -3,7 +3,8 @@ import { appendFile, mkdir, readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { EventInput } from '@tade/core/event-input'
 import type { TadeEvent } from '@tade/core/events'
-import { taskDir } from '@tade/core/home'
+import { taskDir, threadDir } from '@tade/core/home'
+import { threadKind, threadName } from '@tade/core/threads'
 import {
   type ConversationId,
   type Message,
@@ -22,6 +23,15 @@ import { userDir } from './home.ts'
 // | `orchestrator:u_1`  | the person; their orchestrator     | the person's: the journal's `said` line, as local Tade keeps them; Tade's: `users/u_1/orchestrator/messages.jsonl` |
 // | `agent:<task>`      | the person (a steer); the agent    | the steer's: `said`; the agent's: the task's `conversation.jsonl` |
 // | `thread:<task>`     | anybody, on any surface            | the task's `thread.jsonl`                   |
+// | `thread:<key>`      | the person; their Tade             | the person's own Tade's: `said` / `said_back` with `thread`, words in `threads/<key>/thread.jsonl` |
+//
+// **One thread model with local Tade** (THREADS.md §3.6, §8 row 3.3): a
+// thread's key is its subject, the same on every surface. A task's thread is
+// `thread:<task>`, as a Server has always said it, and `thread:task:<task>`
+// is the same conversation. Every other key — a topic, a run, a finding,
+// `general:here` — is no task's: the person's own Tade keeps it, as a
+// laptop's window does (`ThreadWords`, its `said` lines naming `thread`), so
+// it is theirs alone (`for`) and the server reads it, never writes it.
 //
 // **The journal says that something was said, never what** — except a
 // person's own words, which `said` has always held verbatim and erasure
@@ -58,15 +68,34 @@ export interface SayFrom {
   device?: string | null
 }
 
-/** What a conversation's id says, or why it is none here. */
-export function partsOf(
-  conversation: ConversationId,
-): { kind: 'orchestrator'; user: string } | { kind: 'agent' | 'thread'; task: string } {
+/** What a conversation's id says: a person's orchestrator, a task's agent or thread, or a thread that is no task's. */
+export type ConversationParts =
+  | { kind: 'orchestrator'; user: string }
+  | { kind: 'agent' | 'thread'; task: string }
+  | { kind: 'keyed'; key: string }
+
+/** What a conversation's id says (`ConversationParts`). */
+export function partsOf(conversation: ConversationId): ConversationParts {
   const at = conversation.indexOf(':')
   const kind = conversation.slice(0, at)
   const rest = conversation.slice(at + 1)
   if (kind === 'orchestrator') return { kind, user: rest }
+  if (kind === 'thread' && threadKind(rest) !== null) {
+    // A task's thread by its key is the task's thread a Server has always kept.
+    return threadKind(rest) === 'task'
+      ? { kind: 'thread', task: threadName(rest) }
+      : { kind: 'keyed', key: rest }
+  }
   return { kind: kind as 'agent' | 'thread', task: rest }
+}
+
+/**
+ * One conversation, however it is spelled: `thread:task:<task>` is
+ * `thread:<task>`, so a stream asked by either finds the lines of both.
+ */
+export function canonicalConversation(conversation: ConversationId): ConversationId {
+  const parts = partsOf(conversation)
+  return parts.kind === 'thread' ? (`thread:${parts.task}` as ConversationId) : conversation
 }
 
 /** Where a conversation's own file is. */
@@ -74,21 +103,44 @@ export function conversationFile(home: string, conversation: ConversationId): st
   const parts = partsOf(conversation)
   if (parts.kind === 'orchestrator')
     return join(userDir(home, parts.user), 'orchestrator', 'messages.jsonl')
+  // Where the person's own Tade writes it (`ThreadWords`, `threadFile`): its home is the server's.
+  if (parts.kind === 'keyed') return join(threadDir(home, parts.key), 'thread.jsonl')
   return join(
     taskDir(home, parts.task),
     parts.kind === 'thread' ? 'thread.jsonl' : 'conversation.jsonl',
   )
 }
 
+/** The task a conversation is about, or null for a person's orchestrator or a thread that is no task's. */
+export function taskOfParts(parts: ConversationParts): string | null {
+  return parts.kind === 'agent' || parts.kind === 'thread' ? parts.task : null
+}
+
 /** The types of line a conversation is read from. */
 export const CONVERSATION_TYPES = ['said', 'said_back', 'thread_message'] as const
 
-/** The conversation a journal line is part of; null for one that is part of none. */
+/**
+ * The conversation a journal line is part of; null for one that is part of
+ * none. A person's own Tade names a thread that is no task's by `thread`
+ * (`ThreadWords`), not `conversation`: that thread's conversation. A task's
+ * by its key is the task's thread (`canonicalConversation`).
+ */
 export function conversationOf(event: TadeEvent): ConversationId | null {
   if (!(CONVERSATION_TYPES as readonly string[]).includes(event.type)) return null
   const said = event.detail.conversation
-  return typeof said === 'string' ? (said as ConversationId) : null
+  if (typeof said === 'string') return canonicalConversation(said as ConversationId)
+  const thread = event.detail.thread
+  if (event.type === 'thread_message' || typeof thread !== 'string') return null
+  const kind = threadKind(thread)
+  if (kind === null) return null
+  return kind === 'task'
+    ? (`thread:${threadName(thread)}` as ConversationId)
+    : (`thread:${thread}` as ConversationId)
 }
+
+/** Why the server says nothing into a thread that is no task's: the person's own Tade keeps it. */
+export const NOT_KEPT_HERE =
+  'a thread that is no task’s is kept by your own Tade, which says what is said in it'
 
 const digest = (conversation: string, text: string) =>
   createHash('sha256').update(conversation).update('\n').update(text).digest('hex')
@@ -198,6 +250,8 @@ export class Conversations {
     const parts = partsOf(conversation)
     if (parts.kind === 'orchestrator' && parts.user !== from.user)
       return 'a conversation with somebody else’s orchestrator is theirs alone'
+    if (parts.kind === 'keyed') return NOT_KEPT_HERE
+    conversation = canonicalConversation(conversation)
     const sum = digest(conversation, text)
     const before = this.keys.get(from.key)
     if (before)
@@ -211,7 +265,7 @@ export class Conversations {
       const base = {
         actor: from.user,
         for: from.user,
-        task: parts.kind === 'orchestrator' ? null : parts.task,
+        task: taskOfParts(parts),
       }
       let event: TadeEvent
       if (parts.kind === 'thread') {
@@ -268,6 +322,7 @@ export class Conversations {
     const parts = partsOf(conversation)
     if (parts.kind === 'thread')
       throw new Error('a thread is written with `thread`, by whoever said it')
+    if (parts.kind === 'keyed') throw new Error(NOT_KEPT_HERE)
     const line = await this.write(conversationFile(this.home, conversation), {
       at: new Date().toISOString(),
       author: by.author,
@@ -353,6 +408,15 @@ export class Conversations {
     if (conversation === null) return undefined
     const surface = typeof event.detail.surface === 'string' ? event.detail.surface : 'server'
     if (event.type === 'said') {
+      // Said by a person's own Tade in a thread of theirs: its author is the person, by whom it is for.
+      if (partsOf(conversation).kind === 'keyed' && event.actor == null)
+        return {
+          conversation,
+          role: 'person',
+          author: event.for ?? 'u_1',
+          surface,
+          text: typeof event.detail.text === 'string' ? event.detail.text : null,
+        }
       return {
         conversation,
         role: 'person',
@@ -367,13 +431,16 @@ export class Conversations {
     const line = typeof n === 'number' ? lines.find((one) => one.n === n) : undefined
     const author =
       typeof event.detail.author === 'string' ? event.detail.author : (event.actor ?? 'system')
-    const role: Message['role'] = author.startsWith('orchestrator:')
-      ? 'tade'
-      : author.startsWith('agent:')
-        ? 'agent'
-        : /^u_[a-z0-9]+$/.test(author)
-          ? 'person'
-          : 'other'
+    // A person's own Tade answers in a thread of theirs as `tade` (`ThreadWords.reply`).
+    const keyedTade = author === 'tade' && partsOf(conversation).kind === 'keyed'
+    const role: Message['role'] =
+      author.startsWith('orchestrator:') || keyedTade
+        ? 'tade'
+        : author.startsWith('agent:')
+          ? 'agent'
+          : /^u_[a-z0-9]+$/.test(author)
+            ? 'person'
+            : 'other'
     return {
       conversation,
       role,

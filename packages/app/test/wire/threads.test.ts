@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { ThreadsFacts } from '../../src/frame.ts'
 import { type AppState, initialState, withProjects } from '../../src/model.ts'
 import { AUTOMATIONS_ACTIONS } from '../../src/view/automations.ts'
-import { THREADS_ACTIONS } from '../../src/view/threads.ts'
+import { THREADS_ACTIONS, threadUnder } from '../../src/view/threads.ts'
 import type { Wiring } from '../../src/wire/context.ts'
 import {
   type AutomationRequest,
@@ -39,6 +39,8 @@ function windowWith(
     startTask?: ConstructorParameters<typeof Threads>[1]['startTask']
     summarise?: ConstructorParameters<typeof Threads>[1]['summarise']
     schedule?: ConstructorParameters<typeof Threads>[1]['schedule']
+    /** A Tade Server's held Tade, for this user (`Workbench.scope`); a laptop's has none. */
+    scope?: { user: string; owner: boolean }
   } = {},
 ) {
   let now = NOW
@@ -57,6 +59,7 @@ function windowWith(
       home: '/nowhere',
       config: { projects: {} },
       client: {
+        scope: opts.scope ?? null,
         async *eventPages(filter: { types?: readonly string[] }) {
           reads++
           // A journal that cannot be read, as the real one can be: half a page, then the failure.
@@ -281,6 +284,82 @@ describe('the Threads subject', () => {
     expect(seen).toHaveLength(1)
     expect(seen[0]?.detail).toMatchObject({ thread: 'topic:t1', surface: 'window' })
     expect(window.threads.shown()?.fold.byKey.get('topic:t1')?.unread).toBe(0)
+  })
+})
+
+describe('on a team’s Tade Server: each person’s own places (THREADS.md §3.6)', () => {
+  const T = '2026-12-27T09:40:00.000Z'
+  const said = (seq: number, type: string, user: string | null, detail: object): TadeEvent =>
+    ({
+      seq,
+      ts: T,
+      type,
+      urgency: 'routine',
+      task: null,
+      lane: null,
+      run: null,
+      for: user,
+      detail,
+    }) as TadeEvent
+  const theirs = [
+    said(9_001, 'place_made', 'u_2', { place: 'channel:theirs', name: 'theirs', by: 'you' }),
+    said(9_002, 'thread_started', 'u_2', {
+      thread: 'topic:u2a',
+      home: 'channel:general',
+      title: 'Somebody else’s topic',
+      by: 'you',
+    }),
+  ]
+  const mine = said(9_003, 'thread_started', 'u_1', {
+    thread: 'topic:u1a',
+    home: 'channel:general',
+    title: 'Mine',
+    by: 'you',
+  })
+
+  it('folds only the owner’s lines and those naming nobody, though it reads the whole journal', async () => {
+    const window = windowWith([...lines(), ...theirs, mine], [], {
+      scope: { user: 'u_1', owner: true },
+    })
+    window.set({ side: 'threads' })
+    const shown = await read(window)
+    expect(shown.area.channels.map((one) => one.key)).not.toContain('channel:theirs')
+    expect(shown.fold.byKey.has('topic:u2a')).toBe(false)
+    expect(shown.fold.byKey.has('topic:u1a')).toBe(true)
+    // What arrives later is held to the same: somebody else's line is never folded in.
+    window.threads.heard(
+      said(9_004, 'thread_started', 'u_2', {
+        thread: 'topic:u2b',
+        home: 'channel:general',
+        title: 'x',
+        by: 'you',
+      }),
+    )
+    expect(window.threads.shown()?.fold.byKey.has('topic:u2b')).toBe(false)
+  })
+
+  it('marks a thread begun in Slack with the platform, where its kind would be', async () => {
+    const window = windowWith([
+      said(9_010, 'task_created', 'u_1', {}),
+      {
+        ...said(9_011, 'conversation_attached', 'u_1', {
+          integration: 'slack',
+          place: 'C0123',
+          thread: '1735.0001',
+        }),
+        task: 'pay/refunds',
+      } as TadeEvent,
+    ])
+    window.set({ side: 'threads' })
+    const thread = (await read(window)).fold.byKey.get('task:pay/refunds')
+    if (!thread) throw new Error('no thread for the Slack task')
+    expect(threadUnder(thread, 'channel:general')).toMatch(/^slack · pay/)
+  })
+
+  it('folds every line on a laptop, which has one person', async () => {
+    const window = windowWith([...lines(), ...theirs, mine])
+    window.set({ side: 'threads' })
+    expect((await read(window)).fold.byKey.has('topic:u2a')).toBe(true)
   })
 })
 

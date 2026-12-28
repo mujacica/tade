@@ -4,6 +4,7 @@ import type { Heart, Said } from '@tade/app/heart'
 import { hereOf } from '@tade/app/wire/here'
 import { peeker } from '@tade/app/wire/peek-said'
 import { standingOf, startSizesOf } from '@tade/app/wire/standing-said'
+import type { ThreadTalk } from '@tade/app/wire/thread-talk'
 import { serverWhole } from '@tade/app/wire/web-plain-whole'
 import {
   type Arm,
@@ -177,6 +178,44 @@ const taskOfLane = (lane: string): string | null =>
   lane.endsWith('/agent') ? lane.slice(0, -'/agent'.length) : null
 
 /** The surface a conversation's reply goes to: where the person last said something. */
+/** How long a device's words in a thread are waited for to be written down: as a laptop's Away waits. */
+const THREAD_SAID_MS = 5_000
+
+/**
+ * A device's words in one of its person's threads, said through their Tade's
+ * Threads place as a laptop's Away says them (`ThreadTalk.typed`): answered
+ * with the `said` line's seq once it is written — the orchestrator's answer
+ * comes on the thread's stream after — or why not, in words.
+ */
+export function saidInThread(
+  server: { journal: { subscribe: Server['journal']['subscribe'] } },
+  heart: { threadTalk: Pick<ThreadTalk, 'typed'> },
+  said: { thread: string; text: string; key: string; device: string },
+): Promise<{ seq: number; again: boolean } | string> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      unsubscribe()
+      resolve('said, though nothing here wrote it down')
+    }, THREAD_SAID_MS)
+    const unsubscribe = server.journal.subscribe(
+      (event) => {
+        if (event.detail.thread !== said.thread || event.detail.key !== said.key) return
+        clearTimeout(timer)
+        unsubscribe()
+        resolve({ seq: event.seq, again: false })
+      },
+      { types: ['said'] },
+    )
+    heart.threadTalk
+      .typed(said.thread, said.text, { device: said.device, key: said.key })
+      .catch((err: unknown) => {
+        clearTimeout(timer)
+        unsubscribe()
+        resolve((err instanceof Error ? err.message : String(err)).slice(0, 300))
+      })
+  })
+}
+
 function surfaceOf(detail: Record<string, unknown>): string {
   return typeof detail.surface === 'string' ? detail.surface : 'server'
 }
@@ -814,6 +853,14 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     heart.away.workInBoxes((task) => client.inBox(task))
     const reads = heart.away.readsHere()
     const unread = server.holdReads(user, (ask, by) => reads(ask, by))
+    // Words a device says in a thread by its key — a topic, a channel's run, a
+    // task filed in a channel — go where this person's typed there go
+    // (`ThreadTalk.typed`), as on a laptop's Away; the thread verbs are its
+    // acting half's already (`serverActing`). One model on every surface.
+    const unthreaded = server.holdThreads(user, {
+      say: (thread, text, key, device) =>
+        saidInThread(server, heart, { thread, text, key, device }),
+    })
     // **Its Away, at the server's own address** (Away replaces the desk at `/`,
     // 23 Dec): this Tade's own page, drawn by the same parts as a laptop's,
     // for this user's devices by their tade/1 session (`linked-door.ts`).
@@ -1120,6 +1167,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         unposted()
         unpeeked()
         unread()
+        unthreaded()
         unaway()
         unrung()
         untaken()

@@ -135,6 +135,7 @@ function ago(at: number, now: number): string {
 export function threadUnder(thread: Thread, place: string | null): string {
   const parts: string[] = []
   if (thread.chat) parts.push('chat')
+  else if (thread.via !== undefined) parts.push(thread.via)
   else if (thread.kind === 'finding' || thread.kind === 'run') {
     parts.push(thread.kind === 'run' ? 'automation' : 'finding')
   } else if (thread.kind === 'general') parts.push('conversation')
