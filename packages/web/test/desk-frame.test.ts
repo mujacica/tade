@@ -227,7 +227,8 @@ describe('the Inbox’s count', () => {
     const tab = (inbox(3).tabs.node as StillElement)
       .querySelectorAll('a.tab')
       .find((one) => one.textContent.startsWith('Inbox')) as StillElement
-    expect(tab.textContent).toBe('Inbox3')
+    expect(tab.textContent).toBe('Inbox 3')
+    expect(tab.getAttribute('aria-label')).toBe('Inbox 3')
     expect(tab.classList.contains('hot')).toBe(true)
   })
 

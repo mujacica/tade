@@ -182,7 +182,9 @@ function tabsOf(ctx, shown) {
   const links = shown.map((tab) => {
     const link = placeLink(ctx, 'tab', () => ctx.screen(tab.key))
     link.setAttribute('aria-label', tab.word)
-    into(link, icon(tab.icon), el('span', { text: tab.word }), el('span', { class: 'n' }))
+    // The space is a text node, not layout: axe and a screen reader read the
+    // same `Inbox 3` as the label, while flex ignores the whitespace itself.
+    into(link, icon(tab.icon), el('span', { text: tab.word }), ' ', el('span', { class: 'n' }))
     return link
   })
   const talks = talksList(ctx)

@@ -2880,6 +2880,17 @@ declare module '*/assets/next/make.js' {
   export const MARK_GLYPHS: Record<string, string>
   export const KEEP_IT: string
   export const SHEET_SWIPE: number
+  export function button(
+    words: string,
+    opts?: {
+      kind?: string
+      icon?: string
+      label?: string
+      key?: string
+      does?: (event: any) => void
+    },
+  ): any
+  export function tooltipsOn(root?: any): () => void
   export function sheetGestures(
     node: any,
     close: () => void,
