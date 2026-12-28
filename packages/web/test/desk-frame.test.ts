@@ -231,11 +231,14 @@ describe('the Inbox’s count', () => {
     expect(tab.classList.contains('hot')).toBe(true)
   })
 
-  it('says the plan windows and the day in one line, never a nought, and has no buttons', () => {
+  it('says the plan windows and the day in one line, never a nought, and leads to no page', () => {
     const foot = inbox(0).foot.node as StillElement
     expect(foot.textContent).not.toContain('$0.00')
-    // Settings is the drawer's, the screens the rail's: the foot is figures alone.
-    expect(foot.querySelectorAll('a.fb-b, button')).toHaveLength(0)
+    // Settings is the drawer's, the screens the rail's: the foot's only presses
+    // are its usage's — ‹ ›, and the account, which opens its card over the foot.
+    const presses = foot.querySelectorAll('a.fb-b, button')
+    expect(presses.map((one) => one.className)).toEqual(['fb-step', 'fb-acct', 'fb-step'])
+    expect(presses[1]?.getAttribute('aria-haspopup')).toBe('dialog')
     expect(foot.textContent).not.toMatch(/Extensions|Settings|Usage/)
   })
 
@@ -264,7 +267,10 @@ describe('the Inbox’s count', () => {
       outside: 0,
       background: [{ id: 'j-abc123', what: 'du', kind: 'command', at: '' }],
     })
-    const stop = (made.foot.node as StillElement).querySelector('button') as StillElement
+    // Still in the foot, beside the usage's own presses.
+    const stop = (made.foot.node as StillElement).querySelector(
+      'button:not(.fb-plan *)',
+    ) as StillElement
     expect(stop.textContent).toBe('■ du')
     stop.click()
     await expect.poll(() => said).toEqual(['Stopped du.'])
