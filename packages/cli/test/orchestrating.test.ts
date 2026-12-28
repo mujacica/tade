@@ -726,6 +726,11 @@ describe('an orchestrator for each company', () => {
         ...client.config,
         orchestrator: { ...client.config.orchestrator, per_company },
       }
+      // As a saved setting does: the file first, which each start reads again.
+      const path = join(home, 'config.yaml')
+      const saved = JSON.parse(readFileSync(path, 'utf8'))
+      saved.orchestrator.per_company = per_company
+      writeFileSync(path, JSON.stringify(saved))
       await tools.configured()
     }
     await set(true)

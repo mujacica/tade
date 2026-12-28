@@ -69,8 +69,11 @@ describe('what a narrowed turn may reach', () => {
     const listed = process.env.TADE_EXTENSION_TOOLS
     delete process.env.TADE_EXTENSION_TOOLS
     try {
-      const tools = orchestratorTools({ intake: true }).map((tool) => tool.name)
-      expect(Object.keys(REMOTE_TOOLS).sort()).toEqual([...tools].sort())
+      // One with something kept from it reads files with a tool of its own, and has no terminals.
+      const tools = [false, true].flatMap((scoped) =>
+        orchestratorTools({ intake: true, scoped }).map((tool) => tool.name),
+      )
+      expect(Object.keys(REMOTE_TOOLS).sort()).toEqual([...new Set(tools)].sort())
     } finally {
       if (listed !== undefined) process.env.TADE_EXTENSION_TOOLS = listed
     }

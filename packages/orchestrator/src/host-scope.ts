@@ -328,21 +328,21 @@ export function scopedTade(tade: Workbench, id: string): Workbench {
       if (kept.length >= limit || lines.length < most) return kept.slice(-limit)
     }
   }
-  const log = new Proxy(tade.log, {
-    get(target, name) {
-      if (name === 'read' || name === 'readAway') return read
-      if (name === 'append')
-        return (input: Parameters<typeof tade.log.append>[0]) =>
-          target.append({
-            ...input,
-            detail: { ...input.detail, ...forOrchestrator(tade.config, id) },
-          } as typeof input)
-      const value = Reflect.get(target, name, target) as unknown
-      return typeof value === 'function' ? value.bind(target) : value
-    },
-  })
+  const logFor = () =>
+    new Proxy(tade.log, {
+      get(target, name) {
+        if (name === 'read' || name === 'readAway') return read
+        if (name === 'append')
+          return (input: Parameters<typeof tade.log.append>[0]) =>
+            target.append({
+              ...input,
+              detail: { ...input.detail, ...forOrchestrator(tade.config, id) },
+            } as typeof input)
+        const value = Reflect.get(target, name, target) as unknown
+        return typeof value === 'function' ? value.bind(target) : value
+      },
+    })
   const own: Record<string, unknown> = {
-    log,
     events: read,
     eventsAway: read,
     freelyTold: (one: string) => tade.freelyTold(one, id),
@@ -369,11 +369,17 @@ export function scopedTade(tade: Workbench, id: string): Workbench {
   }
   return new Proxy(tade, {
     get(target, name) {
+      const straight = () => {
+        const value = Reflect.get(target, name, target) as unknown
+        return typeof value === 'function' ? value.bind(target) : value
+      }
+      // Asked at each use, since which orchestrators there are changes while this is held.
+      if (!perCompany(target.config)) return straight()
       if (name === 'config') return configFor(target.config, id)
+      if (name === 'log') return logFor()
       if (name === 'said') return target.said ? (ask: SaidAsk) => saidIn(target, id, ask) : null
       if (typeof name === 'string' && Object.hasOwn(own, name)) return own[name]
-      const value = Reflect.get(target, name, target) as unknown
-      return typeof value === 'function' ? value.bind(target) : value
+      return straight()
     },
   })
 }

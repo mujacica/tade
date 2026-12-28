@@ -1130,6 +1130,7 @@ export class Orchestrator implements Subject {
    * only whoever called can keep what it was telling.
    */
   async tell(text: string): Promise<void> {
+    if (!this.thinker && !this.deps.need) throw new Error('no orchestrator is running')
     if (!this.mayBeTold(text)) return
     await this.needed()
     const thinker = this.thinker
