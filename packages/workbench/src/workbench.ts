@@ -26,6 +26,8 @@ import {
   capThread,
   carriesTrailer,
   choicesFor,
+  companyOf,
+  companyOfAccount,
   composeAgentPrompt,
   conversationsKeptOf,
   cutShortTold,
@@ -40,6 +42,7 @@ import {
   folderTrouble,
   freelyTold,
   GIVE_UP,
+  groupTitle,
   HERE,
   harnessNow,
   hasLinks,
@@ -5115,6 +5118,11 @@ export class Workbench {
     if (name && this.config.accounts[name]?.harness !== harness) {
       throw new Error(`${name} is not a ${harness} account`)
     }
+    const owner = name === undefined ? null : companyOfAccount(this.config, name)
+    if (owner !== null && owner !== companyOf(this.config, project ?? null))
+      throw new Error(
+        `${name ?? 'your own sign-in'} is ${groupTitle(this.config, owner)}'s, and only ${groupTitle(this.config, owner)}'s projects run on it`,
+      )
     if (project === undefined) {
       await this.writeConfig(`workers.accounts.${harness}`, name ?? undefined)
     } else {

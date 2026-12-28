@@ -80,6 +80,12 @@ export const AccountRequest = z.discriminatedUnion('do', [
       }),
       z.strictObject({ do: z.literal('clear'), project: z.string().min(1) }),
       z.strictObject({ do: z.literal('every'), account: z.string().min(1), on: z.boolean() }),
+      z.strictObject({ do: z.literal('company'), group: z.string().min(1), on: z.boolean() }),
+      z.strictObject({
+        do: z.literal('give'),
+        account: z.string().min(1),
+        company: z.string().min(1).nullable(),
+      }),
       z.strictObject({
         do: z.enum(['allow', 'disallow']),
         project: z.string().min(1),

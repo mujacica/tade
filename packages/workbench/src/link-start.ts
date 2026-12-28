@@ -13,7 +13,9 @@ import {
   ownSignInOn,
   type PlanStanding,
   rowModel,
+  rowNotTheirs,
   rowSaid,
+  sendRefused,
   type TaskSize,
   type ThinkingLevel,
   UNSIZED,
@@ -158,6 +160,8 @@ export async function pickRow(on: RowHost, ask: RowAsk): Promise<RowPicked> {
     | { why: null; used: number; runs: { model?: WorkerModel; thinking?: ThinkingLevel } }
   > {
     const { account } = row
+    const notTheirs = rowNotTheirs(config, project, account)
+    if (notTheirs) return { why: notTheirs }
     if (account !== null && config.accounts[account]?.kind === 'api-key')
       return { why: 'paid for with an API key, which agents do not run on yet' }
     if (!ownSignInOn(config) && onOwnSignIn(config, account))
@@ -223,6 +227,11 @@ function noneSaid(config: Config, ask: RowAsk, size: TaskSize, skipped: readonly
   const { project } = ask
   if (skipped.length > 0)
     return `${project}, ${workSaid(size)}: no linked account can run this now, so nothing was started. ${skipped.join('. ')}. Try again once one can, choose another size, or link another with \`tade links add\`.`
+  // A company's project that links nobody has no rows: whose it is, and which it could link.
+  if (linkRows(config, project).length === 0) {
+    const none = sendRefused(config, { projects: [project], agentOf: project }, ask.account ?? null)
+    if (none) return `Nothing was started. ${none}`
+  }
   const account = ask.account === undefined ? '<account>' : (ask.account ?? 'default')
   const has = linkRows(config, project).map((row) => rowSaid(config, row))
   const what = ask.model
@@ -292,6 +301,7 @@ export async function linkedModels(
   const byAccount = new Map<string | null, Map<string, HarnessModel>>()
   const troubles = new Set<string>()
   for (const row of linkRows(config, project)) {
+    if (rowNotTheirs(config, project, row.account)) continue
     const adapter = on.adapter(row.account)
     const asking = asked.get(row.account) ?? modelsOffered(adapter)
     asked.set(row.account, asking)

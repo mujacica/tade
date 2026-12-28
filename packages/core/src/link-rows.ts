@@ -1,5 +1,6 @@
+import { companyOfAccount } from './companies.ts'
 import type { Config, ProjectLink } from './config.ts'
-import { answeredAt, answersFor } from './groups.ts'
+import { answeredAt, answersFor, companyOf, groupTitle } from './groups.ts'
 import { accountSaid, hasLinks, isOwn, type Linking } from './links.ts'
 import { TASK_SIZES, type TaskSize } from './task-size.ts'
 import type { ThinkingLevel } from './thinking.ts'
@@ -109,6 +110,23 @@ export function linkRows(config: Linking, project: string, size?: TaskSize): Lin
     .filter((row) => size === undefined || row.for.includes(size))
 }
 
+/**
+ * Why a row's account is none this project may use, or null: it is another company's, or no
+ * company's while the project is one's (`companies.ts`). Only a file written by hand has one.
+ */
+export function rowNotTheirs(
+  config: Linking,
+  project: string,
+  account: string | null,
+): string | null {
+  const owner = companyOfAccount(config, account)
+  const company = companyOf(config, project)
+  if (owner === company) return null
+  return owner === null
+    ? `it is not ${groupTitle(config, company ?? '')}'s, and ${project} runs only on ${groupTitle(config, company ?? '')}'s accounts`
+    : `it is ${groupTitle(config, owner)}'s, and carries only ${groupTitle(config, owner)}'s projects`
+}
+
 /** A row in a sentence: `bluefin-team · claude-opus-5-6`. `otherwise` is what is said of a row naming no model. */
 export function rowSaid(
   config: Linking,
@@ -146,7 +164,10 @@ export function modelLinked(
   model: string,
 ): boolean {
   return linkRows(config, project).some(
-    (row) => row.account === account && (row.model === undefined || nameCovers(row.model, model)),
+    (row) =>
+      row.account === account &&
+      rowNotTheirs(config, project, account) === null &&
+      (row.model === undefined || nameCovers(row.model, model)),
   )
 }
 

@@ -117,6 +117,9 @@ export const AccountName = z
   .regex(/^[a-z0-9][a-z0-9-]*$/)
   .refine((name) => name !== 'default', "'default' is each harness's own sign-in")
 
+/** What a project group is called in the file. */
+const GroupName = z.string().regex(/^[a-z0-9][a-z0-9-]*$/)
+
 /**
  * An account a harness can run as, beside its own default: a second sign-in
  * kept apart from the first, so agents on both can work at once.
@@ -151,6 +154,13 @@ export const Account = z.strictObject({
    * never in place of a link for an agent (`links.ts`). The person's alone to set.
    */
   every_project: z.boolean().optional(),
+  /**
+   * The company it belongs to, a project group by its name (`companies.ts`):
+   * one or none. It then carries that company's projects and nobody else's.
+   */
+  company: GroupName.optional(),
+  /** A mark of who was signed in (`identityOf`) when it was given to its company, as a link keeps one. */
+  who: z.string().min(1).optional(),
 })
 export type Account = z.infer<typeof Account>
 
@@ -286,8 +296,6 @@ const ProjectChecksConfigSchema = ChecksConfigSchema.omit({ suites: true }).exte
   ci: ChecksConfigSchema.shape.ci.unwrap().optional(),
 })
 
-const GroupName = z.string().regex(/^[a-z0-9][a-z0-9-]*$/)
-
 export const ProjectConfigSchema = z.strictObject({
   /**
    * Where the project's checkout is, absolute once read: `~/vrolta` in the
@@ -415,6 +423,8 @@ export const GroupConfigSchema = ProjectConfigSchema.omit({
 }).extend({
   /** What to call it on screen, where that is not its name: renaming changes this alone. */
   title: z.string().min(1).optional(),
+  /** The person marked it as a company: its projects go to its accounts alone (`companies.ts`). */
+  company: z.boolean().optional(),
   checks: ProjectChecksConfigSchema.omit({ run_here: true }).optional(),
 })
 export type GroupConfig = z.infer<typeof GroupConfigSchema>
@@ -686,6 +696,10 @@ export const ConfigSchema = z
         own_sign_in: z.boolean().default(true),
         /** The own sign-in may see every project, as `accounts.<name>.every_project` says of an added one. */
         own_every_project: z.boolean().optional(),
+        /** The company the own sign-in belongs to, as `accounts.<name>.company` says of an added one. */
+        own_company: GroupName.optional(),
+        /** And who was signed in to it then (`accounts.<name>.who`). */
+        own_who: z.string().min(1).optional(),
         /**
          * Moving work off a plan about to run out, to another signed-in
          * account of the same harness with room (`swap.ts`): new agents at
@@ -1338,13 +1352,16 @@ export const ConfigSchema = z
             message: `unknown route "${one.worker}" (have: ${routes.join(', ') || 'none'})`,
           })
         }
-        for (const [harness, account] of Object.entries(one.accounts ?? {})) {
+        for (const [harness, account] of Object.entries<string>(one.accounts ?? {})) {
           const message = accountIssue(harness, account)
           if (message)
             ctx.addIssue({ code: 'custom', path: [section, name, 'accounts', harness], message })
         }
       }
-    for (const [name, { group, links }] of Object.entries(config.projects)) {
+    for (const [name, { group, links }] of Object.entries(config.projects) as [
+      string,
+      ProjectConfig,
+    ][]) {
       if (group !== undefined && !Object.hasOwn(config.groups, group)) {
         ctx.addIssue({
           code: 'custom',

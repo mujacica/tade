@@ -208,6 +208,37 @@ describe('answering at the terminal', () => {
     expect(await given()).toContain('You allowed: TIDES_TEST_KEY.')
   }, 60_000)
 
+  it('makes a project group a company, and lists each with its accounts', async () => {
+    writeFileSync(
+      join(home, 'config.yaml'),
+      'accounts:\n  northwind: { harness: durable }\n  spare: { harness: durable }\nprojects:\n  ledger: { root: /src/ledger, group: nw }\ngroups:\n  nw: { title: Northwind }\n',
+    )
+    const listed = async (...args: string[]) => {
+      const out: string[] = []
+      const say = (line: string) => void out.push(line)
+      await run(['node', 'tade', 'companies', ...args], { out: say, err: say })
+      return out.join('\n')
+    }
+    expect(await listed()).toContain('tade companies mark')
+    // With nobody at the terminal it is said and not saved.
+    expect(await listed('mark', 'nw')).toContain('Nothing was saved')
+    await answered({ do: 'company', group: 'nw', on: true }, true)
+    await answered({ do: 'give', account: 'northwind', company: 'nw' }, true)
+    expect(await listed('add', 'nw', 'spare')).toContain("spare will be Northwind's")
+    expect(await listed('remove', 'nw', 'northwind')).toContain('northwind will be no company')
+    expect(await listed('clear', 'nw')).toContain('no company')
+    await answered(LINK, true)
+    expect(await listed()).toMatch(/Northwind: northwind\n +ledger +northwind/)
+    expect(JSON.parse(await listed('--json')).companies).toEqual([
+      {
+        company: 'nw',
+        title: 'Northwind',
+        accounts: ['northwind'],
+        projects: [{ project: 'ledger', links: ['northwind'] }],
+      },
+    ])
+  }, 60_000)
+
   it('asks nothing where it could not be done, and says why', async () => {
     const none = await answered({ ...LINK, account: 'nobody' }, true)
     expect(none.asked).toEqual([])

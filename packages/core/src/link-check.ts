@@ -60,8 +60,8 @@ export class LinkCheck {
     if (this.read?.text === text) return this.read.config
     const parsed = parseConfig(text, path)
     if (!parsed.ok) {
-      // A file that will not load and never says the word links nobody.
-      if (!this.sawLinks && !/links/.test(text)) return ConfigSchema.parse({})
+      // A file that will not load and never says either word links nobody.
+      if (!this.sawLinks && !/links|company/.test(text)) return ConfigSchema.parse({})
       return `Which accounts are linked could not be read: ${path} does not load. \`tade config --check\` says why.`
     }
     this.read = { text, config: parsed.config }
@@ -123,7 +123,7 @@ export class LinkCheck {
     }
     const changed = other()
     return changed
-      ? `${account ?? 'Your own sign-in'} is signed in as somebody else than when ${changed.project} was linked to it. If that is right, confirm it with \`tade links add ${changed.project} ${account ?? 'default'}\`.`
+      ? `${account ?? 'Your own sign-in'} is signed in as somebody else than when ${changed.when}. If that is right, confirm it with \`${changed.confirm}\`.`
       : null
   }
 }

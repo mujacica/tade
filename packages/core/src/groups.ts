@@ -18,8 +18,8 @@ import type { Config, GroupConfig, ProjectConfig } from './config.ts'
 // A budget or a limit on agents is **each project's own default**, never a total
 // the group shares: nothing here adds two projects up.
 
-/** What a project or a group can answer: every group key but its name. */
-export type Answers = Omit<GroupConfig, 'title'> & Pick<ProjectConfig, 'checks'>
+/** What a project or a group can answer: every group key but what is the group's own. */
+export type Answers = Omit<GroupConfig, 'title' | 'company'> & Pick<ProjectConfig, 'checks'>
 
 /** As much of a config as says what a project's answers are. */
 export type Grouped = Pick<Config, 'projects' | 'groups'>
@@ -67,8 +67,19 @@ export function answersFor(config: Grouped, project: string | null | undefined):
   const own = ownAnswers(config, project)
   const group = groupOf(config, project)
   if (group === null) return own
-  const { title: _, ...shared } = config.groups[group] ?? {}
-  return laidOver(shared, own) as Answers
+  return laidOver(sharedBy(config, group), own) as Answers
+}
+
+/** What a group answers for its projects, without what is only its own: its name, and that it is a company. */
+export function sharedBy(config: Pick<Config, 'groups'>, group: string): Answers {
+  const { title: _title, company: _company, ...shared } = config.groups[group] ?? {}
+  return shared
+}
+
+/** The company a project is in: its group, where the person marked that as one. Null for none. */
+export function companyOf(config: Grouped, project: string | null): string | null {
+  const group = groupOf(config, project)
+  return group !== null && config.groups[group]?.company === true ? group : null
 }
 
 function laidOver(under: object, over: object): Record<string, unknown> {
@@ -98,12 +109,14 @@ export function projectsTold(
   return Object.fromEntries(
     Object.entries(config.projects).map(([name, { root, links, allow }]) => {
       const { test_command, no_attribution } = answersFor(config, name)
+      // A company's project goes only where it links, so with none it links nobody.
+      const linked = links ?? (companyOf(config, name) === null ? undefined : [])
       return [
         name,
         {
           root,
           ...(test_command === undefined ? {} : { test_command }),
-          ...(links === undefined ? {} : { links }),
+          ...(linked === undefined ? {} : { links: linked }),
           ...(allow === undefined ? {} : { allow }),
           ...(no_attribution === undefined ? {} : { no_attribution }),
         },
@@ -149,7 +162,7 @@ export function sameAsGroup(config: Grouped, project: string): string[] {
   const group = groupOf(config, project)
   if (group === null) return []
   const own = ownAnswers(config, project)
-  const { title: _, ...shared } = config.groups[group] ?? {}
+  const shared = sharedBy(config, group)
   return answeredKeys(shared).filter((key) => {
     const said = answerAt(own, key)
     return said !== undefined && JSON.stringify(said) === JSON.stringify(answerAt(shared, key))

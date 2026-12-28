@@ -1,6 +1,6 @@
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
-import type { LaneId, TaskSize } from '@tade/core'
+import { ConfigSchema, type LaneId, type TaskSize } from '@tade/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { parse as parseYaml } from 'yaml'
 import {
@@ -167,6 +167,25 @@ describe('the link a start takes', () => {
     expect(passed).toContain('does not have')
     expect(passed).toContain('signed in as somebody else than when it was linked')
     expect(passed).toContain('tade accounts sign-in spare')
+  }, 60_000)
+
+  it('passes over an account of another company, and takes the next', async () => {
+    await open()
+    const { projects, accounts, ...rest } = client.config
+    const own = (name: string, company: string) => ({ ...accounts[name], company })
+    client.config = ConfigSchema.parse({
+      ...rest,
+      accounts: {
+        ...accounts,
+        'bluefin-team': own('bluefin-team', 'other'),
+        'bluefin-pro': own('bluefin-pro', 'bluefin'),
+      },
+      groups: { bluefin: { title: 'Bluefin', company: true }, other: { company: true } },
+      projects: { ...projects, tides: { ...projects.tides, group: 'bluefin' } },
+    })
+    const { on, passed } = await start('large')
+    expect(on).toEqual(['bluefin-pro', 'claude-opus-5-5'])
+    expect(passed).toContain("it is other's")
   }, 60_000)
 
   it('is, shared evenly, the least used of those with the first one’s model', async () => {
