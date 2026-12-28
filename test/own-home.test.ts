@@ -45,8 +45,7 @@ describe("a test never reaches the person's own Tade home", () => {
     const unset = ConfigSchema.parse({}).orchestrator.extensions
     expect(inPersonsTade(extensionsRoot(tadeHome(), unset))).toBe(false)
     expect(inPersonsTade(join(tadeHome(), 'skills'))).toBe(false)
-    for (const name of ['TADE_HOME', 'TADE_EXTENSIONS', 'TADE_SKILLS'])
-      expect(process.env[name]).toBeUndefined()
+    for (const name of ['TADE_HOME', 'TADE_EXTENSIONS']) expect(process.env[name]).toBeUndefined()
   })
 
   it("starts a zsh that reads no startup file of the person's", () => {

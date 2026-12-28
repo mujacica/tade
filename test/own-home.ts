@@ -45,7 +45,7 @@ import { afterEach, expect } from 'vitest'
 // It goes too.
 //
 // Tade's own home goes with it, and that one is the person's running Tade:
-// `TADE_HOME`, and `TADE_EXTENSIONS` and `TADE_SKILLS` that Tade hands its
+// `TADE_HOME`, and `TADE_EXTENSIONS` that Tade hands its
 // orchestrator's tools, would point a test straight back at it. Moving `~` was
 // all that kept every workbench a test opened from committing in the real
 // `~/.tade/extensions`, because the config's default was that path whatever
@@ -160,7 +160,7 @@ export const PROVIDER_KEYS = [
 export const HANDED_DOWN = [
   'TADE_HOME',
   'TADE_EXTENSIONS',
-  'TADE_SKILLS',
+  'TADE_SEARCH_FENCE',
   'TADE_RUN_SOCKET',
   'TADE_RUN_ID',
   'TADE_TASK_ID',
@@ -177,7 +177,6 @@ export const HANDED_DOWN = [
 const PERSONS_TADE = [
   process.env.TADE_HOME,
   process.env.TADE_EXTENSIONS,
-  process.env.TADE_SKILLS,
   process.env.HOME && join(process.env.HOME, '.tade'),
   passwdHome() && join(passwdHome() ?? '', '.tade'),
 ].flatMap((one) => (one ? [...new Set([resolve(one), real(one)])] : []))

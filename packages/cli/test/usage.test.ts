@@ -78,7 +78,6 @@ describe('tade usage', () => {
     const measure = (feature: string, id: string) =>
       report.features.find((one) => one.id === feature)?.measures.find((one) => one.id === id)
     expect(measure('settings', 'opens')).toMatchObject({ recent: 1, previous: 1 })
-    expect(measure('voice', 'opens')).toMatchObject({ recent: 0, previous: 1 })
     expect(measure('branches', 'opens')).toMatchObject({ recent: 0, previous: 1 })
     expect(measure('templates', 'tools')).toMatchObject({ recent: 1, previous: 0 })
     expect(measure('personas', 'tasks')).toMatchObject({ recent: 0, previous: 1 })
@@ -91,7 +90,6 @@ describe('tade usage', () => {
     expect(text.code).toBe(0)
     expect(text.stdout).toContain('Feature  Use, last 30 days (31–90 in brackets)')
     expect(text.stdout).toContain('Settings  panel opens 1 (1)')
-    expect(text.stdout).toContain('Voice  panel opens 0 (1)')
     expect(text.stdout).toMatch(/Panels .*settings 1 \(1\)/)
   }, 30_000)
 })
