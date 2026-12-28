@@ -1,4 +1,4 @@
- ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
+ ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ ╭─ File ─────────────────────────────────────────────────────────────────────────────────────────────────── esc ─╮   
    │ ~/src/checkout/README.md  markdown · 12 lines · 412 B                                    Formatted    Source   │───
@@ -29,6 +29,6 @@
    │ rows 1–12 of 12  ↑↓ scroll · space a page · e editor                  Copy path     Open in editor     Close   │  ▕
  ❯ ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯  ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Ask Tade anything                                                                  type, or hold    ctrl   +   space   
+ Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Mute     Keep awake                    claude-opus-5 ▾ │ high ▾ │ 2h 5m │ $1.40 billed ▾ 
+   Extensions     Settings     Keep awake           claude-opus-5 ▾ │ high ▾ │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

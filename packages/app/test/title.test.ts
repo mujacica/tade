@@ -39,7 +39,6 @@ describe('the window title', () => {
 
   it('says what the orchestrator is doing, not only the agents', () => {
     expect(windowTitle({ ...quiet, agents: 1, orchestrator: 'thinking' })).toContain('thinking')
-    expect(windowTitle({ ...quiet, orchestrator: 'listening' })).toContain('listening')
   })
 
   it('turns while anything works, so the title itself shows movement', () => {
@@ -59,8 +58,7 @@ describe('the window title', () => {
     expect(windowTitle({ ...busy, now: 0 })).toBe('⠋ tade · thinking')
   })
 
-  it('shows the microphone above everything else: that is never inferred', () => {
-    expect(titleMark({ ...quiet, working: 3, orchestrator: 'listening' })).toBe('⏺')
+  it('shows a decision waiting above a failure', () => {
     expect(titleMark({ ...quiet, waiting: 1, failed: 1 })).toBe('!')
     expect(titleMark({ ...quiet, failed: 1 })).toBe('✕')
   })

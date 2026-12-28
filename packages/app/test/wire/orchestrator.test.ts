@@ -1,8 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ConfigSchema, loadConfig } from '@tade/core'
-import { ScriptedRecorder, ScriptedTranscriber } from '@tade/voice-stt'
-import { Speaker } from '@tade/voice-tts'
 import type { Workbench } from '@tade/workbench'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
@@ -62,7 +60,7 @@ describe('the window, talking to the orchestrator', () => {
     await until('the first frame', () => terminal.written.includes('refunds'))
     terminal.written = ''
 
-    terminal.press('\x00') // opens the line you type into
+    terminal.press('\x1f') // opens the line you type into
     for (const char of 'why is refunds slow') terminal.press(char)
     terminal.press('\r')
 
@@ -101,11 +99,10 @@ describe('the window, talking to the orchestrator', () => {
     return decided
   }
 
-  /** A window with an orchestrator that can speak, typed at and spoken to. */
-  async function talked(heard: string[] = []) {
+  /** A window with an orchestrator that answers, typed at. */
+  async function talked() {
     const asked: string[] = []
     let speak: (event: ThinkerEvent) => void = () => {}
-    const recorder = new ScriptedRecorder()
     await start({
       thinker: {
         ask: async (text: string) => {
@@ -117,19 +114,13 @@ describe('the window, talking to the orchestrator', () => {
           return () => {}
         },
       },
-      ...(heard.length > 0 ? { recorder, transcriber: new ScriptedTranscriber(heard) } : {}),
     })
     await until('the first frame', () => terminal.written.includes('refunds'))
     return {
       asked,
       speak: (text: string) => speak({ type: 'message', text }),
-      say: async () => {
-        terminal.press('\x00')
-        await until('recording to start', () => recorder.started.length === 1)
-        terminal.press('\x00')
-      },
       type: (line: string) => {
-        terminal.press('\x00')
+        terminal.press('\x1f')
         for (const char of line) terminal.press(char)
         terminal.press('\r')
       },
@@ -148,26 +139,15 @@ describe('the window, talking to the orchestrator', () => {
     expect(terminal.written).not.toContain('Nothing is waiting')
   })
 
-  it('hears a spoken yes the same way', async () => {
-    const window = await talked(['Yes.'])
-    window.speak('Should I queue both?')
-    await window.say()
-    await until('the yes to reach it', () => window.asked.length === 1)
-    expect(window.asked).toEqual(['Yes.'])
+  it('leaves a yes unanswered when a command waits and it has spoken since', async () => {
+    const window = await talked()
+    const decided = commandWaiting(1)
+    window.speak('The build is green.')
+    window.type('yes')
+    await until('both said', () => terminal.written.includes('Your answer could be for'))
+    expect(decided).toEqual([])
+    expect(window.asked).toEqual([])
   })
-
-  for (const how of ['typed', 'spoken'] as const) {
-    it(`leaves a ${how} yes unanswered when a command waits and it has spoken since`, async () => {
-      const window = await talked(how === 'spoken' ? ['yes'] : [])
-      const decided = commandWaiting(1)
-      window.speak('The build is green.')
-      if (how === 'spoken') await window.say()
-      else window.type('yes')
-      await until('both said', () => terminal.written.includes('Your answer could be for'))
-      expect(decided).toEqual([])
-      expect(window.asked).toEqual([])
-    })
-  }
 
   it('gives a yes to the command when it has not spoken since', async () => {
     const window = await talked()
@@ -177,92 +157,6 @@ describe('the window, talking to the orchestrator', () => {
     await until('the command answered', () => decided.length === 1)
     expect(decided).toEqual([{ allow: true, said: 'yes' }])
     expect(window.asked).toEqual([])
-  })
-
-  it('says what the orchestrator answers once, as it streams in', async () => {
-    const said: string[] = []
-    const speaker = await Speaker.create({
-      soundDir: tmp('tade-app-sound-'),
-      platform: 'darwin',
-      run: async ({ command, args }) => {
-        if (command === 'say') said.push(args.at(-1) ?? '')
-      },
-    })
-    const listeners: Array<(event: ThinkerEvent) => void> = []
-    const answer = 'Refunds has an agent on it. Which opus: 4.6 or 5?'
-    await start({
-      // Somebody who unmuted it: a fresh Tade starts muted and says nothing.
-      config: ConfigSchema.parse({
-        projects: { app: { root: repo.root } },
-        surfaces: { voice: { muted: false } },
-      }),
-      speaker,
-      thinker: {
-        onEvent: (listener) => {
-          listeners.push(listener)
-          return () => {}
-        },
-        // As the orchestrator answers: in pieces, then the whole message, then the reply.
-        ask: async () => {
-          for (const text of ['Refunds has an agent on it. ', 'Which opus: 4.6 or 5?']) {
-            for (const listener of listeners) listener({ type: 'delta', text })
-          }
-          for (const listener of listeners) listener({ type: 'message', text: answer })
-          return answer
-        },
-      },
-    })
-    await until('the first frame', () => terminal.written.includes('refunds'))
-    terminal.press('\x00')
-    for (const char of 'why is refunds slow') terminal.press(char)
-    terminal.press('\r')
-
-    await until('the answer to be said', () => said.includes('Which opus: 4.6 or 5?'))
-    await new Promise((resolve) => setTimeout(resolve, 200))
-    expect(said).toEqual(['Refunds has an agent on it.', 'Which opus: 4.6 or 5?'])
-  })
-
-  it('says the answer of a turn that outlived the wait for it, when the turn ends', async () => {
-    const said: string[] = []
-    const speaker = await Speaker.create({
-      soundDir: tmp('tade-app-sound-'),
-      platform: 'darwin',
-      run: async ({ command, args }) => {
-        if (command === 'say') said.push(args.at(-1) ?? '')
-      },
-    })
-    const listeners: Array<(event: ThinkerEvent) => void> = []
-    let busy = true
-    await start({
-      config: ConfigSchema.parse({
-        projects: { app: { root: repo.root } },
-        surfaces: { voice: { muted: false } },
-      }),
-      speaker,
-      thinker: {
-        onEvent: (listener) => {
-          listeners.push(listener)
-          return () => {}
-        },
-        busy: () => busy,
-        // As `askFor` answers when its two minutes are up and the turn goes on.
-        ask: async () => 'Still thinking about that one.',
-      },
-    })
-    await until('the first frame', () => terminal.written.includes('refunds'))
-    terminal.press('\x00')
-    for (const char of 'decide every proposal') terminal.press(char)
-    terminal.press('\r')
-    await until('the wait to be said', () => said.includes('Still thinking about that one.'))
-
-    // The turn goes on, and its answer comes after the wait gave up.
-    const answer = 'All ten are decided.'
-    for (const listener of listeners) listener({ type: 'message', text: answer })
-    busy = false
-    for (const listener of listeners) listener({ type: 'idle' })
-
-    await until('the late answer to be said', () => said.includes(answer))
-    expect(said).toEqual(['Still thinking about that one.', answer])
   })
 
   it('tells the orchestrator what finished while nobody asked, with the next thing you say', async () => {
@@ -290,7 +184,7 @@ describe('the window, talking to the orchestrator', () => {
       () => screenOf(terminal.written).some((row) => row.includes('stopped · not fi')),
       15_000,
     )
-    terminal.press('\x00')
+    terminal.press('\x1f')
     for (const char of 'how is it going') terminal.press(char)
     terminal.press('\r')
     await until('the orchestrator asked', () => asked.length === 1)
@@ -339,7 +233,7 @@ describe('the window, talking to the orchestrator', () => {
     expect(message).toContain('give them an executive summary in the conversation')
     expect(message).toContain('pass it as summary to tade_ask')
     // And it is not said a second time with the next thing they say.
-    terminal.press('\x00')
+    terminal.press('\x1f')
     for (const char of 'and now') terminal.press(char)
     terminal.press('\r')
     await until('the orchestrator asked', () => asked.length === 1)
@@ -371,7 +265,7 @@ describe('the window, talking to the orchestrator', () => {
         row.includes('Could not tell the orchestrator a document was handed over'),
       ),
     )
-    terminal.press('\x00')
+    terminal.press('\x1f')
     for (const char of 'anything new') terminal.press(char)
     terminal.press('\r')
     await until('the orchestrator asked', () => asked.length === 1)
@@ -406,7 +300,7 @@ describe('the window, talking to the orchestrator', () => {
     await until('the failure said', () =>
       screenOf(terminal.written).some((row) => row.includes('Could not tell the orchestrator')),
     )
-    terminal.press('\x00')
+    terminal.press('\x1f')
     for (const char of 'anything new') terminal.press(char)
     terminal.press('\r')
     await until('the orchestrator asked', () => asked.length === 1)
@@ -445,7 +339,7 @@ describe('the window, talking to the orchestrator', () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(asked).toEqual([])
 
-    terminal.press('\x00')
+    terminal.press('\x1f')
     for (const char of 'how is it going') terminal.press(char)
     terminal.press('\r')
     await until('the orchestrator asked', () => asked.length === 1)
@@ -655,7 +549,7 @@ describe('the window, talking to the orchestrator', () => {
       },
     })
     await until('the first frame', () => terminal.written.includes('refunds'))
-    terminal.press('\x00')
+    terminal.press('\x1f')
     for (const char of 'run the tests') terminal.press(char)
     terminal.press('\r')
     // What you said is there before anything has answered it.
@@ -679,17 +573,15 @@ describe('the window, talking to the orchestrator', () => {
   })
 
   it('moves the pane when you ask to be shown something', async () => {
-    const transcriber = new ScriptedTranscriber(['show me search'])
-    const recorder = new ScriptedRecorder()
-    await start({ transcriber, recorder })
+    await start()
     await until('the first frame', () => terminal.written.includes('refunds'))
     // Focus starts on the first task.
     expect(terminal.written).toMatch(/▌ \S refunds/)
     terminal.written = ''
 
-    terminal.press('\x00')
-    await until('recording to start', () => recorder.started.length === 1)
-    terminal.press('\x00')
+    terminal.press('\x1f')
+    for (const char of 'show me search') terminal.press(char)
+    terminal.press('\r')
 
     // Asking to be shown something has to actually show it, rather than
     // telling you which command would.
@@ -785,7 +677,7 @@ describe('the window, talking to the orchestrator', () => {
     // At rest the tab says only its name.
     expect(turning.test(screenOf(terminal.written).join('\n'))).toBe(false)
 
-    terminal.press('\x00') // opens the line you type into
+    terminal.press('\x1f') // opens the line you type into
     for (const char of 'what is going on') terminal.press(char)
     terminal.press('\r')
 

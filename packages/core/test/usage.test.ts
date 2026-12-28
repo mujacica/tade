@@ -38,7 +38,7 @@ describe('the feature usage fold', () => {
       [
         line('panel_opened', 1, { panel: 'evaluations', surface: 'tui' }),
         line('panel_opened', 2, { panel: 'evaluations', surface: 'away' }),
-        line('panel_opened', 45, { panel: 'settings', category: 'voice', surface: 'tui' }),
+        line('panel_opened', 45, { panel: 'settings', category: 'away', surface: 'tui' }),
         line('panel_opened', 45, { panel: 'branches', surface: 'away' }),
         line('tool_call', 1, { tool: 'tade_template_use' }),
         line('task_created', 45, { persona: 'researcher' }),
@@ -58,7 +58,6 @@ describe('the feature usage fold', () => {
       total: 3,
     })
     expect(measure(report, 'settings', 'opens')).toMatchObject({ recent: 0, previous: 1, total: 1 })
-    expect(measure(report, 'voice', 'opens')).toMatchObject({ recent: 0, previous: 1, total: 1 })
     expect(measure(report, 'branches', 'opens')).toMatchObject({ recent: 0, previous: 1, total: 1 })
     expect(measure(report, 'templates', 'tools')).toMatchObject({
       recent: 1,
@@ -127,7 +126,6 @@ describe('the feature usage fold', () => {
         line('template_used', 1, { tasks: ['app/one', 'app/two'] }),
         line('task_created', 1, { template: 'fix-a-bug' }),
         line('task_created', 1, { parked: true }),
-        line('config_changed', 1, { path: 'surfaces.voice.muted' }),
         line('web_did', 1, { verb: 'branch' }),
         line('watch_found', 1, { watch: 'jev.review' }),
         line('lane_opened', 1),
@@ -141,7 +139,6 @@ describe('the feature usage fold', () => {
     expect(measure(report, 'templates', 'uses')).toMatchObject({ recent: 2, total: 2 })
     expect(measure(report, 'templates', 'tasks')).toMatchObject({ recent: 1, total: 1 })
     expect(measure(report, 'proposed-work', 'parked')).toMatchObject({ recent: 1, total: 1 })
-    expect(measure(report, 'voice', 'changes')).toMatchObject({ recent: 1, total: 1 })
     expect(measure(report, 'branches', 'away-acts')).toMatchObject({ recent: 1, total: 1 })
     expect(measure(report, 'jev', 'looks')).toMatchObject({ recent: 1, total: 1 })
     expect(measure(report, 'terminals', 'lanes')).toMatchObject({ recent: 1, total: 1 })

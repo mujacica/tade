@@ -56,7 +56,7 @@ describe('a credential', () => {
     expect(credential('surfaces.web.push_key')).toBe(true)
     // Push to talk is a key you press, and redacting `ctrl+space` would teach
     // people to distrust the redaction.
-    expect(credential('surfaces.voice.talk.key')).toBe(false)
+    expect(credential('surfaces.window.keys.search')).toBe(false)
     // The *name* of the variable a token is read from is not a token.
     expect(credential('extensions.sentry.token_env')).toBe(false)
   })

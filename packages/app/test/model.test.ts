@@ -43,7 +43,6 @@ import {
   sectionOpen,
   selectProject,
   setDictation,
-  setListening,
   shownProject,
   showOrchestrator,
   showPlan,
@@ -301,9 +300,8 @@ describe('what the window shows', () => {
     expect(told?.stalled).toBe(true)
   })
 
-  it('says what is waiting, and whether it is listening', () => {
+  it('says what is waiting', () => {
     expect(headline(state())).toBe('1 waiting')
-    expect(headline(setListening(state(), true))).toBe('⏺ listening · 1 waiting')
   })
 })
 
@@ -538,18 +536,11 @@ describe('dictation', () => {
   })
 
   it('opens empty, takes what is said, and closes again', () => {
-    // Typed today, filled by a transcriber later: the same line either way.
+    // Typed, or dictated by the computer's own dictation: the same line either way.
     const open = setDictation(state(), '')
     expect(open.dictation).toBe('')
     expect(setDictation(open, 'park the stripe one').dictation).toBe('park the stripe one')
     expect(setDictation(open, null).dictation).toBeNull()
-  })
-
-  it('is not the same thing as listening', () => {
-    // The line can be open with nothing said yet, so they are tracked apart.
-    const open = setDictation(state(), '')
-    expect(open.listening).toBe(false)
-    expect(setListening(open, true).dictation).toBe('')
   })
 })
 
@@ -557,15 +548,6 @@ describe('keys the shell claims', () => {
   it('switches panes', () => {
     expect(keyAction('tab', state())).toEqual({ kind: 'focus-next' })
     expect(keyAction('shift+tab', state())).toEqual({ kind: 'focus-previous' })
-  })
-
-  it('claims push-to-talk even while an agent has focus', () => {
-    expect(keyAction('talk-down', state())).toEqual({ kind: 'talk-start' })
-    expect(keyAction('talk-up', setListening(state(), true))).toEqual({ kind: 'talk-stop' })
-  })
-
-  it('ignores the release when nothing was being said', () => {
-    expect(keyAction('talk-up', state())).toEqual({ kind: 'none' })
   })
 
   it('answers with one key only while that pane is actually waiting', () => {

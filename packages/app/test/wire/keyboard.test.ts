@@ -123,8 +123,8 @@ describe('the window, taking a keystroke', () => {
     await until('the first frame', () => terminal.written.includes('refunds'))
     // At the orchestrator's line, ctrl+v as Ghostty sends it under kitty, and
     // its release. pi's editor has no ctrl+v of its own: it did nothing.
-    terminal.press('\x00')
-    await until('the line', () => terminal.written.includes('◉'))
+    terminal.press('\x1f')
+    await until('the line', () => terminal.written.includes('▏'))
     terminal.press('\x1b[118;5u')
     terminal.press('\x1b[118;5:3u')
     await until('the text on the line', () =>
@@ -173,13 +173,13 @@ process.stdin.on('data', (bytes) => {
     expect(read).toEqual(['read "\\u0016"', 'read "\\u0004"'])
   })
 
-  it('takes a keystroke and opens the dictation line', async () => {
+  it('takes a keystroke and opens the line', async () => {
     await start()
     await until('the first frame', () => terminal.written.includes('refunds'))
     terminal.written = ''
-    // ctrl+space, as a terminal without the Kitty protocol sends it.
-    terminal.press('\x00')
-    await until('the dictation line', () => terminal.written.includes('◉'))
+    // ctrl+/, the window's key for the line.
+    terminal.press('\x1f')
+    await until('the dictation line', () => terminal.written.includes('▏'))
   })
 
   it('holds a line addressed to Tade rather than typing it at the agent', async () => {
@@ -202,7 +202,7 @@ process.stdin.on('data', (bytes) => {
   it('selects the whole line with ctrl+a, and one backspace takes it', async () => {
     await start()
     await until('the first frame', () => terminal.written.includes('refunds'))
-    terminal.press('\x00') // opens the line you type into
+    terminal.press('\x1f') // opens the line you type into
     for (const char of 'why is refunds slow') terminal.press(char)
     await until('what was typed', () =>
       screenOf(terminal.written).some((row) => row.includes('why is refunds slow')),
@@ -228,7 +228,7 @@ process.stdin.on('data', (bytes) => {
       },
     })
     await until('the first frame', () => terminal.written.includes('refunds'))
-    terminal.press('\x00')
+    terminal.press('\x1f')
     for (const char of 'why is refunds slow') terminal.press(char)
     await until('what was typed', () =>
       screenOf(terminal.written).some((row) => row.includes('why is refunds slow')),
@@ -253,7 +253,7 @@ process.stdin.on('data', (bytes) => {
     })
     await until('the first frame', () => terminal.written.includes('refunds'))
 
-    terminal.press('\x00') // opens the line you type into
+    terminal.press('\x1f') // opens the line you type into
     for (const char of 'why is refunds slow') terminal.press(char)
     terminal.press('\r')
     await until('the first question', () => asked.length === 1)
@@ -289,7 +289,7 @@ process.stdin.on('data', (bytes) => {
     })
     await until('the first frame', () => terminal.written.includes('refunds'))
 
-    terminal.press('\x00') // opens the line you type into
+    terminal.press('\x1f') // opens the line you type into
     for (const char of 'why refunds slow') terminal.press(char)
     // Left, back to in front of "refunds": where the missing word goes.
     for (let i = 0; i < 'refunds slow'.length; i++) terminal.press('\x1b[D')
@@ -339,7 +339,7 @@ process.stdin.on('data', (bytes) => {
       },
     })
     await until('the first frame', () => terminal.written.includes('refunds'))
-    terminal.press('\x00')
+    terminal.press('\x1f')
     for (const char of 'why is refunds slow') terminal.press(char)
     terminal.press('\r')
     await until('it to be thinking', () =>
@@ -379,7 +379,7 @@ process.stdin.on('data', (bytes) => {
       },
     })
     await until('the first frame', () => terminal.written.includes('refunds'))
-    terminal.press('\x00')
+    terminal.press('\x1f')
     for (const char of 'why is refunds slow') terminal.press(char)
     terminal.press('\r')
     await until('it to be thinking', () =>
@@ -403,7 +403,7 @@ process.stdin.on('data', (bytes) => {
       },
     })
     await until('the first frame', () => terminal.written.includes('refunds'))
-    terminal.press('\x00')
+    terminal.press('\x1f')
     for (const char of 'why is refunds slow') terminal.press(char)
     await until('what was typed', () =>
       screenOf(terminal.written).some((row) => row.includes('why is refunds slow')),
@@ -433,7 +433,7 @@ process.stdin.on('data', (bytes) => {
     const first = await start({ thinker })
     await until('the first frame', () => terminal.written.includes('refunds'))
     for (const line of ['why is refunds slow', 'what changed in search']) {
-      terminal.press('\x00')
+      terminal.press('\x1f')
       for (const char of line) terminal.press(char)
       terminal.press('\r')
     }
@@ -447,7 +447,7 @@ process.stdin.on('data', (bytes) => {
       screenOf(terminal.written).some((row) => row.trimEnd() === ` ${text}`)
 
     // Up twice is the one before last; down comes back.
-    terminal.press('\x00')
+    terminal.press('\x1f')
     terminal.press('\x1b[A')
     terminal.press('\x1b[A')
     await until('the older line back', onLine('why is refunds slow'))
@@ -460,7 +460,7 @@ process.stdin.on('data', (bytes) => {
     terminal.written = ''
     await start({ thinker })
     await until('the first frame', () => terminal.written.includes('refunds'))
-    terminal.press('\x00')
+    terminal.press('\x1f')
     terminal.press('\x12')
     for (const char of 'refunds') terminal.press(char)
     await until('the match', () =>
@@ -543,9 +543,7 @@ process.stdin.on('data', (bytes) => {
       return from < 0 || foot < 0 ? '' : (rows[foot - 1] ?? '')
     }
     terminal.written = ''
-    terminal.press('\x00')
-    await until('the line', () => terminal.written.includes('◉'))
-    terminal.press('\x00')
+    terminal.press('\x1f')
     for (const char of '/decisions') terminal.press(char)
     terminal.press('\r')
     await until(
@@ -620,9 +618,7 @@ process.stdin.on('data', (bytes) => {
       Array.from(screenOf(terminal.written), (row) => row ?? '').some((row) => row.includes(text))
     /** The card's head, where `n of m` says which is in front. */
     const front = (n: number) => shown(`${n} of `)
-    terminal.press('\x00')
-    await until('the line', () => terminal.written.includes('◉'))
-    terminal.press('\x00')
+    terminal.press('\x1f')
     for (const char of '/decisions') terminal.press(char)
     terminal.press('\r')
     await until('the card', () => shown('Answer in your own'))
@@ -672,9 +668,7 @@ process.stdin.on('data', (bytes) => {
       Array.from(screenOf(terminal.written), (row) => (row ?? '').split('│').at(-1) ?? '').some(
         (row) => row.includes(text),
       )
-    terminal.press('\x00')
-    await until('the line', () => terminal.written.includes('◉'))
-    terminal.press('\x00')
+    terminal.press('\x1f')
     for (const char of '/decisions') terminal.press(char)
     terminal.press('\r')
     await until('the card', () => shown('clause-0 of'))
@@ -706,7 +700,7 @@ process.stdin.on('data', (bytes) => {
     await start()
     await until('the first frame', () => terminal.written.includes('refunds'))
     // Into the place by its command, as anybody without a mouse gets there.
-    terminal.press('\x00')
+    terminal.press('\x1f')
     for (const char of '/threads') terminal.press(char)
     terminal.press('\r')
     await until('the Threads place', () =>

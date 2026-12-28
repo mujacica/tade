@@ -1,4 +1,4 @@
- ▄▀   T A D E      checkout !⠋   ×  ≡   search ○    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
+ ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ○    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +        claude-opus-5 ▾     ×   
                                           █│────────────────────────────────────────────────────────────────────────────
@@ -29,6 +29,6 @@
                                                                                                                        ▕
  ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                  ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Ask Tade anything                                                                  type, or hold    ctrl   +   space   
+ Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Mute     Keep awake                    claude-opus-5 ▾ │ high ▾ │ 2h 5m │ $1.40 billed ▾ 
+   Extensions     Settings     Keep awake           claude-opus-5 ▾ │ high ▾ │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

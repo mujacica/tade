@@ -20,8 +20,8 @@ const at = (path: string) => SHEET_KEYS.findIndex((one) => one.path === path)
 const SEARCH = 'surfaces.window.keys.search'
 
 describe('the keys sheet', () => {
-  it('lists talking first, then every key the window keeps', () => {
-    expect(SHEET_KEYS[0]?.path).toBe('surfaces.voice.talk.key')
+  it('lists every key the window keeps, the number keys first', () => {
+    expect(SHEET_KEYS[0]?.path).toBe('surfaces.window.keys.agent_by_number')
     expect(SHEET_KEYS.map((one) => one.path)).toContain(SEARCH)
     expect(SHEET_KEYS.map((one) => one.path)).toContain('surfaces.window.keys.agent_by_number')
   })

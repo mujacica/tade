@@ -84,12 +84,4 @@ describe('the hold, in the strip', () => {
     )
     expect(pressable.length).toBeGreaterThan(0)
   })
-
-  it('leaves the sound saying what it always said', () => {
-    // The two are neighbours and one loop draws them; a change to either must
-    // not quietly become a change to the other.
-    const mute = button('mute') ?? BUTTONS[0]!
-    expect(labelled(mute, {})).toEqual({ label: 'Mute', look: 'danger' })
-    expect(labelled(mute, { muted: true })).toEqual({ label: 'Unmute', look: 'go' })
-  })
 })

@@ -21,9 +21,6 @@ export interface IntentTargets {
    * with the keyboard's program is `or.when`, and `or.keys` into it otherwise.
    */
   openSearch(or?: SearchOr): void
-  /** Push-to-talk, held or toggled. */
-  talkStart(): void
-  talkStop(): void
   /** Close the window, asking first. */
   quit(): void
   /** Keys into the lane with the keyboard, typed or pasted. */
@@ -50,10 +47,6 @@ export function doIntent(intent: Intent, to: IntentTargets): void {
       break
     case 'search':
       to.openSearch(intent.or)
-      break
-    case 'talk':
-      if (intent.down) to.talkStart()
-      else to.talkStop()
       break
     case 'quit':
       to.quit()

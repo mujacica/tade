@@ -25,8 +25,6 @@ import { copyText } from '@tade/input/clipboard'
 import type { ServerWhole } from '@tade/mcp-core'
 import type { StatusCollector } from '@tade/status'
 import type { Reporter } from '@tade/telemetry'
-import type { Recorder, Transcriber } from '@tade/voice-core'
-import type { Speaker } from '@tade/voice-tts'
 import type { Pusher, Signing } from '@tade/web'
 import type { Workbench } from '@tade/workbench'
 import type { UpdateLook } from '@tade/workbench/programs'
@@ -277,7 +275,7 @@ export interface AppOptions {
    * given.
    */
   hold?: Hold
-  /** Tade's state directory, where generated earcons are kept. */
+  /** Tade's state directory. */
   home: string
   cwd?: string
   /**
@@ -287,16 +285,6 @@ export interface AppOptions {
    */
   status?: StatusCollector
   terminal?: Terminal
-  speaker?: Speaker
-  /** Push-to-talk becomes speech when both of these are given. */
-  transcriber?: Transcriber
-  /**
-   * The machine's own transcriber for something said on a paired device, whose
-   * microphone is its own: there whether or not this machine has one, and asked
-   * whether it can hear each time. `transcriber` where it is not given.
-   */
-  hears?: Transcriber
-  recorder?: Recorder
   /**
    * Where anything the grammar does not recognise goes. Without it, free text
    * gets "I didn't catch that", which is a poor answer to a real question.

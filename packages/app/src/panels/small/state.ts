@@ -369,9 +369,8 @@ export interface SheetKey {
 
 const WINDOW_KEYS = 'surfaces.window.keys'
 
-/** Every key the sheet lists, in its order: talking first, then the window's own. */
+/** Every key the sheet lists, in its order: the window's own. */
 export const SHEET_KEYS: readonly SheetKey[] = [
-  { path: 'surfaces.voice.talk.key', title: 'Push to talk', means: '', fallback: 'ctrl+space' },
   {
     path: `${WINDOW_KEYS}.agent_by_number`,
     title: 'Agent by number',
@@ -397,13 +396,8 @@ export const SHEET_KEYS: readonly SheetKey[] = [
   ),
 ]
 
-/** What a sheet key is set to now: the window's keys as set, and the talk key beside them. */
-export function boundTo(
-  key: SheetKey,
-  bindings: Readonly<Record<string, string>>,
-  talk: string,
-): string {
-  if (!key.path.startsWith(`${WINDOW_KEYS}.`)) return talk || key.fallback
+/** What a sheet key is set to now, as `surfaces.window.keys` has it. */
+export function boundTo(key: SheetKey, bindings: Readonly<Record<string, string>>): string {
   return bindings[key.path.slice(WINDOW_KEYS.length + 1)] || key.fallback
 }
 
@@ -616,11 +610,7 @@ export function keysKey(
   }
   const here = SHEET_KEYS[panel.row]
   if (here?.modifier && (key === 'left' || key === 'right' || key === 'enter'))
-    return written(
-      panel,
-      here.path,
-      nextModifier(boundTo(here, bindings, ''), key === 'left' ? -1 : 1),
-    )
+    return written(panel, here.path, nextModifier(boundTo(here, bindings), key === 'left' ? -1 : 1))
   if (here && key === 'enter')
     return stay({ ...panel, capture: { path: here.path, key: null }, saved: null, error: null })
   // Space throws nothing here, so it reads on as it does on every sheet.
@@ -643,7 +633,7 @@ export function keysClick(
       if (!here) return stay(panel)
       const on = { ...panel, row, following: true }
       return here.modifier
-        ? written(on, here.path, nextModifier(boundTo(here, bindings, ''), 1))
+        ? written(on, here.path, nextModifier(boundTo(here, bindings), 1))
         : stay({ ...on, capture: { path: here.path, key: null }, saved: null, error: null })
     }
     case 'capture-use':

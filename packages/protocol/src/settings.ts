@@ -16,19 +16,19 @@ import { NOTICE_HAPPENINGS } from './notices.ts'
 /**
  * The settings a device may read, in the order it draws them:
  * - `surfaces.web.push_details`: whether a notification names the work (`flag`);
- * - `surfaces.voice.attention.quiet`: the quiet hours, which a phone's pushes
- *   keep too (`@tade/core`'s `attentionFor('push', …)`), as `22:00-08:00` (`hours`).
+ * - `surfaces.web.attention.quiet`: the quiet hours, which a phone's pushes
+ *   keep (`@tade/core`'s `attentionFor('push', …)`), as `22:00-08:00` (`hours`).
  */
 export const SETTINGS_READ_PATHS = [
   'surfaces.web.push_details',
-  'surfaces.voice.attention.quiet',
+  'surfaces.web.attention.quiet',
 ] as const
 export type SettingsReadPath = (typeof SETTINGS_READ_PATHS)[number]
 
 /** How each is written: a flag is `true` or `false`, hours `HH:MM-HH:MM` or empty. */
 export const SETTINGS_READ_KINDS: Readonly<Record<SettingsReadPath, 'flag' | 'hours'>> = {
   'surfaces.web.push_details': 'flag',
-  'surfaces.voice.attention.quiet': 'hours',
+  'surfaces.web.attention.quiet': 'hours',
 }
 
 /** One setting as the machine holds it. */

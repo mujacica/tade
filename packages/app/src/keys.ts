@@ -5,25 +5,9 @@ import { isKeyRelease, type KeyId, matchesKey, parseKey } from '@earendil-works/
 //
 // Everything the shell does not claim is typed into the focused agent, so the
 // set is deliberately small: an agent's own keybindings have to keep working.
-// That rules out plain space for push-to-talk — you could never type a space
-// into your agent again — so talk is ctrl+space, which is never a character.
-
-/** Held to talk. Not a printable character, so an agent never wanted it. */
-export const TALK = 'ctrl+space'
 
 export interface KeyContext {
-  /** The key you hold to talk, by its name. `ctrl+space` unless you chose another. */
-  talk?: string
-  /** Press to start and press to stop, even where holding would work. */
-  toggle?: boolean
-  /**
-   * The terminal reports key releases (Kitty protocol), so talk can be held.
-   * Without it we only ever see presses, and talk has to toggle instead.
-   */
-  kitty: boolean
-  /** Talk is currently open, which is what a toggle press would close. */
-  listening: boolean
-  /** The rest of the window's keys, by what they do: `surfaces.window.keys`. */
+  /** The window's keys, by what they do: `surfaces.window.keys`. */
   bindings?: Readonly<Record<string, string>>
 }
 
@@ -41,7 +25,6 @@ const PRESSED: Record<string, string> = {
   previous_unread_thread: 'previous-unread',
   next_unread_thread: 'next-unread',
   open_project: 'open-project',
-  mute: 'mute',
   extensions: 'extensions',
   settings: 'settings',
   fill_bottom: 'bottom-max',
@@ -67,7 +50,6 @@ export const DEFAULT_BINDINGS: Readonly<Record<string, string>> = {
   previous_unread_thread: 'alt+up',
   next_unread_thread: 'alt+down',
   open_project: 'ctrl+o',
-  mute: 'ctrl+m',
   extensions: 'ctrl+shift+e',
   settings: 'ctrl+,',
   fill_bottom: 'ctrl+shift+f',
@@ -115,19 +97,8 @@ export function afterLeader(data: string): string | null {
 export function appKey(data: string, ctx: KeyContext): string | null {
   const key = parseKey(data)
   if (!key) return null
-  const released = isKeyRelease(data)
-
-  if (key === (ctx.talk ?? TALK)) {
-    // Held, where the terminal can tell us and you have not asked otherwise;
-    // one press opens and the next closes everywhere else. Both end up as the
-    // same pair of events for the model.
-    if (ctx.kitty && !ctx.toggle) return released ? 'talk-up' : 'talk-down'
-    if (released) return null
-    return ctx.listening ? 'talk-up' : 'talk-down'
-  }
-
-  // Releases of anything else are protocol noise: the shell acts on presses.
-  if (released) return null
+  // Releases are protocol noise: the shell acts on presses.
+  if (isKeyRelease(data)) return null
 
   if (key === 'ctrl+c') return key
   // Escape is named, never claimed here: what it means depends on where you
@@ -318,17 +289,18 @@ const TAKEN: Record<string, string> = {
 }
 
 /** Keys worth suggesting: nothing an agent or a shell already wants. */
-export const TALK_SUGGESTIONS = ['ctrl+space', 'f5', 'ctrl+t'] as const
+export const KEY_SUGGESTIONS = ['ctrl+space', 'f5', 'ctrl+t'] as const
 
-export type TalkKeyCheck =
+export type KeyCheck =
   { ok: true; warning: null } | { ok: true; warning: string } | { ok: false; reason: string }
 
 /**
- * Whether a key can be the one you talk with. A key that types a character is
- * refused outright — you would never type it into your agent again. A key
- * something else uses is allowed with a warning that names what you would lose.
+ * Whether a key can be one of the window's. A key that types a character is
+ * refused outright — you would never type it into your agent again — unless it
+ * is claimed only while it means something (`printable`). A key something else
+ * uses is allowed with a warning that names what you would lose.
  */
-export function checkTalkKey(name: string, printable = false): TalkKeyCheck {
+export function checkKey(name: string, printable = false): KeyCheck {
   const key = name.trim().toLowerCase()
   if (key === '') return { ok: false, reason: 'Press a key.' }
   if (!printable && (key === 'space' || [...key].length === 1 || /^shift\+.$/.test(key))) {

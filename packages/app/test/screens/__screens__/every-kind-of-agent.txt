@@ -1,4 +1,4 @@
- ▄▀   T A D E      checkout ! ✕ ⠋ ● ○ ‖   ×  ≡     +         ! 1     ctrl   +   k   search      ctrl   +   space   talk 
+ ▄▀   T A D E      checkout ! ✕ ⠋ ● ○ ‖   ×  ≡     +             ! 1 waiting  ⠋ 1 working      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  7                H  X     +    █│ Update n…    agent    actions     +     claude-opus-5 ▾     high ▾     ×   
                                           █│────────────────────────────────────────────────────────────────────────────
@@ -29,6 +29,6 @@
                                                                                                                        ▕
  ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                  ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Ask Tade anything                                                                  type, or hold    ctrl   +   space   
+ Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Mute     Keep awake    claude-opus-5 ▾ · openrouter │ high ▾ │ 900k tok │ $1.90 billed ▾ 
+   Extensions     Settings     Keep awake             claude-opus-5 ▾ · openrouter │ high ▾ │ 900k tok │ $1.90 billed ▾ 

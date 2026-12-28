@@ -59,12 +59,10 @@ and setting up ends by actually opening a lane — because every other check is 
 ## Declaring that something needs a program
 
 1. Put a `RequiredProgram` on the implementation that shells out to it — `programs` on
-   `WorkspaceDriver`, `WorkerAdapter`, `Forge`, `Transcriber` or `Recorder`. Not in a
+   `WorkspaceDriver`, `WorkerAdapter` or `Forge`. Not in a
    list anywhere else: the point of the declaration is that a new harness arrives with its own
-   requirement and **no other file changes**. The speech ports are folded in by whoever has them
-   (`voiceDeclared`, handed to `programsNeeded`/`lookAtUpdates` as `also` by the CLI), because
-   `@tade/voice-core`'s manifest names the workbench and walking them from there is a cycle. Tade
-   Server's are too — a sandbox provider's `programs` (`DeclaringProvider`, `sandboxesDeclared`, `@tade/node`) and the tunnel's
+   requirement and **no other file changes**. Tade Server's are folded in by whoever has them
+   (handed to `programsNeeded`/`lookAtUpdates` as `also` by the CLI) — a sandbox provider's `programs` (`DeclaringProvider`, `sandboxesDeclared`, `@tade/node`) and the tunnel's
    (`tunnelDeclared`) — through the CLI's `serverDeclared`, only where a server or node home is here.
 2. Say all five things. `command` as it is run (`claude`, `gh`), `title` as a person reads it (`GitHub
    CLI`), `why` as a clause that finishes "it is needed for…", `versionArgs` that make it print its
@@ -82,7 +80,7 @@ and setting up ends by actually opening a lane — because every other check is 
    that program out (`behindIn`, `heldBack`), because neither shows the page first; its own button and
    its name still run it. A changelog that could not be read is a caution too.
 7. Run that implementation's conformance suite. `declarationProblems` is asserted by every port's
-   (`drivers/core`, `harnesses/core`, `forges/core`, `voice/core`), so a program nobody can look up
+   (`drivers/core`, `harnesses/core`, `forges/core`), so a program nobody can look up
    or ask — or one with a Homebrew line and nothing for Linux — is caught there.
 
 Declaring **nothing** is an answer: the pty driver needs no program of its own, and says so by
@@ -183,9 +181,7 @@ in under Tade by `programsNeeded`: `PROCESSES_PROGRAMS` (`ps`, `status/src/proce
 - **A program whose package nobody can vouch for declares `instead`.** A command that installs
   something else under the same name is worse than no command at all: `gh` says
   `cli.github.com has the package for your system` rather than offering an apt package that is in
-  GitHub's own repository on most releases. Fedora's `whisper-cpp` is the library alone and
-  Debian's `whisper-cli` is in testing only, so whisper.cpp offers Homebrew and tells Linux the
-  upstream build. `declarationProblems` refuses an `install` that names nothing to install and a
+  GitHub's own repository on most releases. `declarationProblems` refuses an `install` that names nothing to install and a
   `cask` with no `brew` name — the two shapes that read as an offer and are not one.
 - **Every platform gets its own answer, never another's** (`PerPlatform`). `instead` is one clause
   where it is true everywhere, or one per `process.platform` where it is not: git's
@@ -216,9 +212,8 @@ in under Tade by `programsNeeded`: `PROCESSES_PROGRAMS` (`ps`, `status/src/proce
   install tmux` was once said on Debian beside setup's apt line. Setup follows the configured driver's
   reason with the Programs list's line for what it declares (`driverNeeds`), harness lines carry
   `HarnessHere.install`, the Accounts surfaces carry `AccountView.install` (the same line, on the
-  harness's own row where its program is not here), the speech step and `tade voice` read the voice
-  ports' `programs`, and the harness and voice conformance suites refuse a reason naming an
-  installer (`namesAnInstaller`).
+  harness's own row where its program is not here), and the harness conformance suite refuses a
+  reason naming an installer (`namesAnInstaller`).
 - **Reloading into a new Tade says what it costs, in the driver's own words.** `wouldStop` reads
   `capabilities.detach` — never the driver's name — and only asks where lanes would not survive;
   the Updates page is handed the same fact as `lanesSurvive`. A reload counts the terminals as well
@@ -323,8 +318,6 @@ same `tade setup`. What changes is decided by facts about *this process*, never 
   the later of it and `expiresAt`, and only the two dates), and only off macOS, where the sign-in
   is in the Keychain and that is not Tade's to open. pi's own sign-ins (`auth.json`) renew by
   themselves and keep no end date.
-- **No speech is asked about** where `facts.unattended` is: the `voice` and `talk` steps are left
-  out of `readiness()`, because a server has no microphone.
 - **A harness's login is never copied between machines.** Each box signs in for itself, through its
   own `signInHere`, in a terminal somebody types into there.
 - **The exact apt line** is `installWith`'s: `apt-get update &&` first, because a fresh box's lists

@@ -57,17 +57,8 @@ export function keysSheet(panel: KeysPanel, ctx: PanelContext): PanelDrawing {
     const on = at === panel.row
     const target = { kind: 'control' as const, id: `capture:${key.path}` }
     const pointed = sameTarget(ctx.pointer.hover, target)
-    const bound = boundTo(key, ctx.bindings, ctx.talkKey)
-    const said =
-      key.path === 'surfaces.voice.talk.key'
-        ? ctx.releases && ctx.talkMode === 'hold'
-          ? 'hold'
-          : 'press, press again'
-        : key.modifier
-          ? bound === 'off'
-            ? 'off · enter turns it on'
-            : key.means
-          : key.means
+    const bound = boundTo(key, ctx.bindings)
+    const said = key.modifier && bound === 'off' ? 'off · enter turns it on' : key.means
     const caps = key.modifier && bound !== 'off' ? [...keyCaps(bound), '1–9'] : keyCaps(bound)
     const row = label(key.title, on)
     if (bound !== 'off') row.keys(caps, target)

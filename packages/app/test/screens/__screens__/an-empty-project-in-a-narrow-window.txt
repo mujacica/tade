@@ -1,4 +1,4 @@
- ▄▀   T A D E      checkout      +           ctrl   +   space   
+ ▄▀   T A D E      checkout   ×  ≡     +                        
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS                            +    █│                    
                                           █│                    
@@ -25,6 +25,6 @@
                                                                ▕
  ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its▕
 ────────────────────────────────────────────────────────────────
- Ask Tade anything          type, or hold    ctrl   +   space   
+ Ask Tade anything                                              
 ────────────────────────────────────────────────────────────────
-   Extensions     Settings     Mute     Keep awake              
+   Extensions     Settings     Keep awake       claude-opus-5 ▾ 

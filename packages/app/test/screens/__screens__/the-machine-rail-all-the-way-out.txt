@@ -1,4 +1,4 @@
- ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ●   ×  ≡     +                 ! 2  ⠋ 3   in 2 projects      ctrl   +   k   search      ctrl   +   space   talk 
+ ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ●   ×  ≡     +                           ! 2 waiting  ⠋ 3 working   in 2 projects      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   ▄▄▄                     │ ▾ AGENTS  2                         +    █│ checkout › refunds    agent    actions     +         claude-opus-5 ▾     high ▾     ×   
    ✓  Inbox               │                                          █│─────────────────────────────────────────────────────────────────────────────────────────
@@ -29,6 +29,6 @@
                                                                                                                                                                ▕
  ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                          ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Ask Tade anything                                                                                                          type, or hold    ctrl   +   space   
+ Ask Tade anything                                                                                                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Mute     Keep awake       away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+   Extensions     Settings     Keep awake                away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

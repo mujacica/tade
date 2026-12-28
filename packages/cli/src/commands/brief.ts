@@ -14,7 +14,6 @@ import {
 import { loadExtensions, proposedSkills } from '@tade/orchestrator'
 import { collectStatus } from '@tade/status'
 import { serverHomeSays } from '@tade/status/server-home'
-import { Speaker } from '@tade/voice-tts'
 import { readJournal } from '@tade/workbench/events'
 import { laneLivenessFromFile } from '@tade/workbench/lane-liveness'
 import type { Command } from 'commander'
@@ -28,7 +27,6 @@ export function registerBrief(program: Command, io: Io, setExit: (code: number) 
   program
     .command('brief')
     .description('Everything that matters, in one paragraph')
-    .option('--speak', 'say it out loud as well as printing it')
     .option('--no-pr', 'skip PR lookups via gh (they hit the network)')
     .option('-c, --config <path>', 'config file path', defaultConfigPath())
     .action(async (opts: { speak?: boolean; pr: boolean; config: string }) => {
@@ -104,10 +102,6 @@ export function registerBrief(program: Command, io: Io, setExit: (code: number) 
           for (const item of asks) io.out(`→ ${printable(item.ask ?? '')}`)
         }
         for (const problem of found.problems) io.err(`(could not ask ${printable(problem)})`)
-        if (opts.speak) {
-          const speaker = await Speaker.create({ soundDir: join(tadeHome(), 'sounds') })
-          await speaker.speak(brief.spoken)
-        }
       }
     })
 }

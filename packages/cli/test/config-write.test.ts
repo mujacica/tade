@@ -165,15 +165,15 @@ describe('a config patched from a terminal', () => {
     await patchFromShell(
       path,
       (config) => {
-        config.surfaces = { voice: { stt: { driver: 'openai' } } }
+        config.surfaces = { web: { push_details: false } }
         config.extensions = { jev: { key: 'jev-0123456789', enabled: true } }
       },
       unsaid,
     )
-    expect(readFileSync(path, 'utf8')).toContain('driver: openai')
+    expect(readFileSync(path, 'utf8')).toContain('push_details: false')
     const said = await details(home)
     expect(said).toEqual([
-      { path: 'surfaces.voice.stt.driver', was: '', now: 'openai', by: 'cli' },
+      { path: 'surfaces.web.push_details', was: '', now: 'false', by: 'cli' },
       { path: 'extensions.jev.key', was: 'not set', now: 'set', by: 'cli' },
       { path: 'extensions.jev.enabled', was: '', now: 'true', by: 'cli' },
     ])

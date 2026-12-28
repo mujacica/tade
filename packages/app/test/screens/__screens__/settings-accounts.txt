@@ -1,34 +1,34 @@
- ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
+ ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
     │  find a setting…            │ Accounts                                                                       │────
  ▌ !│ □ Changed only           5  │                                                                                │    
  ▌  │                             │ Your sign-ins                                                                 ▕│    
     │  How agents work           ▕│ ▸ its own sign-in       ● you@example.com · max · 34% of 5h · 3 agents        ▕│    
-   ⠋│    push never · approvals… ▕│                         3 models, read 2h ago                                 ▕│    
-    │                            ▕│     Sign in again…     Sign out     Name it…     Move to a folder…            ▕│    
-    │▌ Models & money            ▕│                                                                               ▕│    
- ▸ S│▌   Tade on its default · … ▕│     Turn off                                                                  ▕│    
- ▸ A│▌                           ▕│   work                  ○ not signed in yet                                   ▕│    
- ▾ C│  Reaching you            ● ▕│                         new agents in infra · models never read               ▕│    
-  M │    away off · muted        ▕│     Sign in…     Its folder…     Use for new agents     Remove                ▕│    
-  A │                            ▕│                                                                               ▕│    
-  M │  Projects              ▲ 1 ▕│     Add an account…     Add one in a folder you have…                         ▕│    
-    │    2 differ from machine   ▕│                                                                               ▕│    
- ▾ F│                            ▕│     Add an API-key account…     Refresh models                                ▕│    
-   ▾│  Project groups            ▕│                                                                               ▕│    
-    │    none yet                ▕│ Kept in config.yaml as you typed it, so you can read it back — and any        ▕│    
-    │                            ▕│ agent you run can read it too: agents run as you, and nothing sandboxes       ▕│    
-   ▸│  This machine            ● ▕│ them. To keep one out of the file, export its variable instead, which wins    ▕│    
-    │    laptop · awake          ▕│ and is never written down, or leave this unset.                               ▕│    
-━   │                            ▕│                                                                               ▕│   ━
-    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    
-    │  Tade itself               ▕│                                                                               ▕│   ▕
-    │    telemetry · extensions… ▕│                                                                               ▕│   ▕
+   ⠋│    push never · approvals… ▕│     Sign in again…     Sign out     Name it…                                  ▕│    
+    │                            ▕│   work                  ○ not signed in yet                                   ▕│    
+    │▌ Models & money            ▕│                         new agents in infra                                   ▕│    
+ ▸ S│▌   Tade on its default · … ▕│     Sign in…     Use for new agents     Remove                                ▕│    
+ ▸ A│▌                           ▕│                                                                               ▕│    
+ ▾ C│  Reaching you            ● ▕│     Add an account…     Add an API-key account…                               ▕│    
+  M │    away off · reach loopb… ▕│                                                                               ▕│    
+  A │                            ▕│ Kept in config.yaml as you typed it, so you can read it back — and any        ▕│    
+  M │  Projects              ▲ 1 ▕│ agent you run can read it too: agents run as you, and nothing sandboxes       ▕│    
+    │    2 differ from machine   ▕│ them. To keep one out of the file, export its variable instead, which wins    ▕│    
+ ▾ F│                            ▕│ and is never written down, or leave this unset.                               ▕│    
+   ▾│  This machine            ● ▕│                                                                               ▕│    
+    │    laptop · awake          ▕│                                                                               ▕│    
+    │                            ▕│                                                                               ▕│    
+   ▸│ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    
+    │  Tade itself               ▕│                                                                               ▕│    
+━   │    telemetry · extensions… ▕│                                                                               ▕│   ━
+    │                            ▕│                                                                               ▕│    
+    │                            ▕│                                                                               ▕│   ▕
+    │                            ▕│                                                                               ▕│   ▕
     │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Ask Tade anything                                                                  type, or hold    ctrl   +   space   
+ Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Mute     Keep awake                    claude-opus-5 ▾ │ high ▾ │ 2h 5m │ $1.40 billed ▾ 
+   Extensions     Settings     Keep awake           claude-opus-5 ▾ │ high ▾ │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

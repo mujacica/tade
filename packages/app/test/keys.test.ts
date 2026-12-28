@@ -4,37 +4,24 @@ import { appKey, forLane, normalKey, pasteKey, sendsNow } from '../src/keys.ts'
 // The shell claims as little as possible. Anything it names here is a key the
 // focused agent will never see, so each one has to earn its place.
 
-const held = { kitty: true, listening: false }
-const toggled = { kitty: false, listening: false }
+const held = {}
 
-/** ctrl+space, as a terminal actually sends it. */
-const TALK_PRESS = '\x1b[32;5u'
-const TALK_RELEASE = '\x1b[32;5:3u'
-
-describe('talk', () => {
-  it('is held down where the terminal reports releases', () => {
-    expect(appKey(TALK_PRESS, held)).toBe('talk-down')
-    expect(appKey(TALK_RELEASE, { ...held, listening: true })).toBe('talk-up')
-  })
-
-  it('toggles where it cannot, so it still works everywhere', () => {
-    expect(appKey(TALK_PRESS, toggled)).toBe('talk-down')
-    expect(appKey(TALK_PRESS, { ...toggled, listening: true })).toBe('talk-up')
-  })
-
+describe('a space', () => {
   it('is not a character an agent could have wanted', () => {
     // A literal space has to reach the agent, or you cannot type.
     expect(appKey(' ', held)).toBeNull()
   })
+
+  it('is no key of the window’s with ctrl either, now nobody holds it to talk', () => {
+    expect(appKey('\x1b[32;5u', held)).toBeNull()
+  })
 })
 
 describe('the window’s own keys', () => {
-  it('are ctrl keys: a new terminal, a new agent, a project, mute', () => {
+  it('are ctrl keys: a new terminal, a new agent, a project', () => {
     expect(appKey('\x14', held)).toBe('new-terminal')
     expect(appKey('\x0e', held)).toBe('new-agent')
     expect(appKey('\x0f', held)).toBe('open-project')
-    // ctrl+m is enter's own byte without the Kitty protocol: only with it is it mute.
-    expect(appKey('\x1b[109;5u', held)).toBe('mute')
     expect(appKey('\r', held)).toBeNull()
   })
 

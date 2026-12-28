@@ -116,12 +116,6 @@ export const KEY_BINDINGS: readonly {
     fallback: 'ctrl+o',
   },
   {
-    key: 'mute',
-    title: 'Mute',
-    means: 'quiet now, and back',
-    fallback: 'ctrl+m',
-  },
-  {
     key: 'extensions',
     title: 'Extensions',
     means: 'turn them on and off',

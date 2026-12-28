@@ -465,14 +465,8 @@ export class Window implements Subject {
       failed: count('failed') + there.failed,
       agents: this.wire.state.panes.length + there.agents,
       // The same rule the tab at the foot draws its mark from (`onATurn`), so
-      // the title and the window can never say two things about one turn. The
-      // microphone wins it: that is never something to have to infer.
-      orchestrator:
-        this.wire.state.listening && this.wire.state.talkingSince !== null
-          ? 'listening'
-          : onATurn(this.wire.state.transcript)
-            ? 'thinking'
-            : 'quiet',
+      // the title and the window can never say two things about one turn.
+      orchestrator: onATurn(this.wire.state.transcript) ? 'thinking' : 'quiet',
       where,
       now,
       looking: this.wire.live?.hasLooked !== true,

@@ -275,7 +275,7 @@ describe('copying a setting', () => {
 
   it('is the key being chosen while a key is being chosen', () => {
     const panel = after(
-      on('surfaces.voice.talk.key', { capture: { path: 'surfaces.voice.talk.key', key: null } }),
+      on('telemetry.dsn', { capture: { path: 'surfaces.window.keys.search', key: null } }),
       'ctrl+shift+c',
       '',
     )

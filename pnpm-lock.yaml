@@ -254,12 +254,6 @@ importers:
       '@tade/telemetry':
         specifier: workspace:*
         version: link:../telemetry
-      '@tade/voice-core':
-        specifier: workspace:*
-        version: link:../voice/core
-      '@tade/voice-tts':
-        specifier: workspace:*
-        version: link:../voice/tts
       '@tade/web':
         specifier: workspace:*
         version: link:../web
@@ -300,9 +294,6 @@ importers:
       '@tade/mcp-core':
         specifier: workspace:*
         version: link:../mcp/core
-      '@tade/voice-stt':
-        specifier: workspace:*
-        version: link:../voice/stt
 
   packages/checks/box:
     dependencies:
@@ -415,15 +406,6 @@ importers:
       '@tade/telemetry':
         specifier: workspace:*
         version: link:../telemetry
-      '@tade/voice-core':
-        specifier: workspace:*
-        version: link:../voice/core
-      '@tade/voice-stt':
-        specifier: workspace:*
-        version: link:../voice/stt
-      '@tade/voice-tts':
-        specifier: workspace:*
-        version: link:../voice/tts
       '@tade/web':
         specifier: workspace:*
         version: link:../web
@@ -1321,40 +1303,6 @@ importers:
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.3.0(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
-
-  packages/voice/core:
-    dependencies:
-      '@tade/core':
-        specifier: workspace:*
-        version: link:../../core
-      '@tade/status':
-        specifier: workspace:*
-        version: link:../../status
-      '@tade/voice-tts':
-        specifier: workspace:*
-        version: link:../tts
-      '@tade/workbench':
-        specifier: workspace:*
-        version: link:../../workbench
-
-  packages/voice/stt:
-    dependencies:
-      '@tade/core':
-        specifier: workspace:*
-        version: link:../../core
-      '@tade/voice-core':
-        specifier: workspace:*
-        version: link:../core
-    devDependencies:
-      vitest:
-        specifier: ^5.1.2
-        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.3.0(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
-
-  packages/voice/tts:
-    dependencies:
-      '@tade/core':
-        specifier: workspace:*
-        version: link:../../core
 
   packages/web:
     dependencies:

@@ -81,7 +81,7 @@ export function cursorDrawn(view: LaneView | null | undefined, focused: boolean)
  * whichever was last clicked into.
  */
 export function typingIn(state: AppState): 'pane' | 'terminal' | null {
-  if (state.panel || state.dictation !== null || state.listening) return null
+  if (state.panel || state.dictation !== null) return null
   return state.keyboard
 }
 

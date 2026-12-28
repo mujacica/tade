@@ -23,10 +23,6 @@ const facts = (over: Partial<ReadinessFacts> = {}): ReadinessFacts => ({
   orchestratorModel: 'claude-opus-5',
   driver: 'pty',
   driverOk: true,
-  talkChosen: true,
-  micOk: true,
-  speechOk: true,
-  speechReason: null,
   judgeChosen: true,
   extensions: [{ name: 'deps', title: 'Dependencies', chosen: true }],
   ...over,
@@ -81,27 +77,11 @@ describe('readiness', () => {
     expect(nextStep(steps)?.detail).toContain('pty')
   })
 
-  it('never lets speech block anything', () => {
-    const steps = readiness(
-      facts({ micOk: false, speechOk: false, speechReason: 'ffmpeg is not installed' }),
-    )
-    // Typing works perfectly well; this is not a reason to stop.
-    expect(isReady(steps)).toBe(true)
-    expect(steps.find((s) => s.id === 'voice')).toMatchObject({
-      done: false,
-      required: false,
-      detail: 'ffmpeg is not installed',
-    })
-  })
-
   it('asks in a sensible order', () => {
-    const steps = readiness(
-      facts({ projects: [], loggedIn: false, apiKeys: [], driverOk: false, speechOk: false }),
-    )
+    const steps = readiness(facts({ projects: [], loggedIn: false, apiKeys: [], driverOk: false }))
     // What Tade is built on and what it shells out to first, because
     // everything below them is answered by running something in a lane; the
-    // talk key late, so the window opens on the key you just picked; the judge
-    // after it, because it is the only step that costs money and the only one
+    // judge after them, because it is the only step that costs money and the only one
     // that sends anything anywhere; the extensions after that, so whatever the
     // judge step already answered is not asked a second time; and the keys
     // last of all, because which are wanted is decided by which are on.
@@ -111,8 +91,6 @@ describe('readiness', () => {
       'project',
       'model',
       'workspace',
-      'voice',
-      'talk',
       'judge',
       'extensions',
       'keys',
@@ -357,10 +335,6 @@ describe('readiness', () => {
         apiKeys: [],
         orchestratorModel: null,
         driverOk: false,
-        micOk: false,
-        speechOk: false,
-        speechReason: 'whisper.cpp is not installed',
-        talkChosen: false,
         judgeChosen: false,
         extensions: [{ name: 'deps', title: 'Dependencies', chosen: false }],
         native: [
@@ -390,13 +364,6 @@ describe('a server, with nobody logged in', () => {
 
   it('is never asked about where there is no such server — a Mac, a Linux desktop', () => {
     expect(readiness(facts()).map((step) => step.id)).not.toContain('unattended')
-  })
-
-  it('is never asked about speech or a key to talk with: nobody speaks to a server', () => {
-    const ids = readiness(facts({ unattended: box })).map((step) => step.id)
-    expect(ids).not.toContain('voice')
-    expect(ids).not.toContain('talk')
-    expect(readiness(facts()).map((step) => step.id)).toContain('voice')
   })
 
   it('comes last, says both commands, and never stops anything', () => {

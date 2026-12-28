@@ -19,7 +19,6 @@ import type { Declared } from '@tade/core/programs'
 import type { DeclaredSecret } from '@tade/extensions-core'
 import { loggedInProviders } from '@tade/harnesses-durable/pi-models'
 import { loadExtensions } from '@tade/orchestrator'
-import { makeRecorder, makeTranscriber, voiceDeclared } from '@tade/voice-stt'
 import { drivers } from '@tade/workbench'
 import {
   type HarnessHere,
@@ -103,12 +102,7 @@ export async function lookHere(home = tadeHome()): Promise<Look> {
   const [programs, native, harnesses, extensions, unattended] = await Promise.all([
     config
       ? serverDeclared()
-          .then((server) =>
-            programsNeeded(config, home, [
-              ...speechDeclared(config.surfaces.voice, box),
-              ...server,
-            ]),
-          )
+          .then((server) => programsNeeded(config, home, server))
           .then((needs) => lookAtPrograms(needs))
           .catch(() => [])
       : Promise.resolve([]),
@@ -132,24 +126,11 @@ export async function lookHere(home = tadeHome()): Promise<Look> {
 }
 
 /**
- * What the speech ports declare, as setting up lists it: nothing on a server,
- * where readiness has no speech steps — nobody speaks to a box with no
- * microphone — so whisper.cpp and ffmpeg there would be programs the
- * Programs step holds setting up on for a voice nobody will use.
- */
-export function speechDeclared(
-  voice: Parameters<typeof voiceDeclared>[0],
-  unattended: Unattended | null,
-): ReturnType<typeof voiceDeclared> {
-  return unattended ? [] : voiceDeclared(voice)
-}
-
-/**
  * What Tade Server's own steps declare — gVisor's runsc for the node's boxes,
  * Claude Code and Codex for its sign-ins, cloudflared for its tunnel —
  * folded into the same Programs list as every port's, where Tade Server is installed: its home or its node's is on this
- * machine. Elsewhere nothing, as speech is nothing on a server: a laptop has
- * no box to run and no tunnel to keep. Imported only when asked, so neither
+ * machine. Elsewhere nothing: a laptop has no box to run and no tunnel to
+ * keep. Imported only when asked, so neither
  * package is loaded for a question about anything else.
  */
 export async function serverDeclared(env: NodeJS.ProcessEnv = process.env): Promise<Declared[]> {
@@ -217,14 +198,8 @@ export async function gather(
 ): Promise<ReadinessFacts> {
   const loaded = await loadConfig(defaultConfigPath())
   const config = loaded.ok ? loaded.config : null
-  const voice = config?.surfaces.voice
   const driver = config?.workspace.driver ?? 'pty'
-  const [mic, speech, workspace] = await Promise.all([
-    makeRecorder(voice?.mic ?? {}).available(),
-    makeTranscriber(voice?.stt ?? {}, new OutsideDoor({ home: tadeHome() })).available(),
-    driverAvailability(driver),
-  ])
-  const text = readConfigText()
+  const workspace = await driverAvailability(driver)
   return {
     configExists: loaded.ok && loaded.exists,
     projects: Object.keys(config?.projects ?? {}),
@@ -247,13 +222,6 @@ export async function gather(
     // So the step can follow the driver's reason with this machine's line for
     // what it needs, read off `missing` like the Programs list's.
     driverNeeds: workspace.needs,
-    // Read from the file rather than the parsed config, which supplies a
-    // default: the question is whether a person chose, not what is in effect.
-    talkChosen: /^\s*talk:/m.test(text),
-    micOk: mic.ok,
-    speechOk: speech.ok,
-    speechReason: speech.ok ? null : speech.reason,
-    muted: voice?.muted,
     judgeKey: (process.env[judgeKeyVariable(config?.extensions?.jev)] ?? '').length > 0,
     // Whatever records that the extension is on or off is the answer: two
     // places saying whether a judge is on is the bug this avoids.
@@ -279,15 +247,6 @@ function firstLine(text: string): string {
 function judgeKeyVariable(settings: Record<string, unknown> | undefined): string {
   const said = settings?.key_env
   return typeof said === 'string' && said !== '' ? said : 'TYPESAFE_API_KEY'
-}
-
-/** The config as written, for telling a choice apart from a default. */
-function readConfigText(): string {
-  try {
-    return readFileSync(defaultConfigPath(), 'utf8')
-  } catch {
-    return ''
-  }
 }
 
 /**

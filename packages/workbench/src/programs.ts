@@ -133,10 +133,8 @@ export interface UpdateLook {
  * alternative is a list of names at this call site, which is the thing the
  * ports were given a declaration to avoid.
  *
- * `also` is what the speech ports declare (`voiceDeclared`, in
- * `@tade/voice-stt`), handed in by whoever has them: `@tade/voice-core`'s
- * manifest names this package, so walking the voice registries from here
- * would make the two depend on each other.
+ * `also` is what is declared outside the registries this package can walk
+ * (Tade Server's own steps, `serverDeclared`), handed in by whoever has them.
  */
 export async function programsNeeded(
   config: Config,

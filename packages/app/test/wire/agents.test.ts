@@ -1,7 +1,6 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ConfigSchema, type TaskId } from '@tade/core'
-import { Speaker } from '@tade/voice-tts'
 import { Workbench } from '@tade/workbench'
 import type { PendingApproval } from '@tade/workbench/workers'
 import { describe, expect, it, vi } from 'vitest'
@@ -469,11 +468,6 @@ describe('closing the last agent in a project', () => {
     two.addTask('retries', { project: 'two', intent: 'webhook retries' })
     const client = await Workbench.open({ home, harnesses: HARNESSES })
     const terminal = new FakeTerminal()
-    const speaker = await Speaker.create({
-      soundDir: tmp('tade-app-sound-'),
-      platform: 'darwin',
-      run: async () => {},
-    })
     const app = await App.start({
       client,
       config: ConfigSchema.parse({
@@ -483,7 +477,6 @@ describe('closing the last agent in a project', () => {
       home,
       cwd: two.root,
       terminal,
-      speaker,
       frameMs: 50,
       beatMs: BEAT_MS,
     })
@@ -561,11 +554,6 @@ describe('a project with nothing in it', () => {
     writeFileSync(join(home, 'config.yaml'), yaml('worktree'))
     const client = await Workbench.open({ home, harnesses: HARNESSES })
     const terminal = new FakeTerminal()
-    const speaker = await Speaker.create({
-      soundDir: tmp('tade-app-sound-'),
-      platform: 'darwin',
-      run: async () => {},
-    })
     const app = await App.start({
       client,
       config: ConfigSchema.parse({
@@ -575,7 +563,6 @@ describe('a project with nothing in it', () => {
       home,
       cwd: repo.root,
       terminal,
-      speaker,
       frameMs: 50,
       beatMs: BEAT_MS,
     })

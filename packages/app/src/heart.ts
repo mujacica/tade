@@ -354,13 +354,10 @@ export function screenless(heart: () => Beating): Face {
       lookAtWhatIsInstalled: () => {},
       setupChanged: () => {},
       openSetup: () => false,
-      silence: () => {},
       accountAction: nothing,
       updateAction: nothing,
-      testMicrophone: nothing,
       openFile: nothing,
       copy: async () => false,
-      releases: () => false,
       holdSleep: () => {},
     },
     agents: {
@@ -376,14 +373,7 @@ export function screenless(heart: () => Beating): Face {
     orchestrator: {
       // Nothing scrolls back where nothing is drawn.
       anchored: (next) => next,
-      voice: {
-        ready: () => false,
-        awaiting: () => null,
-        handle: async () => '',
-        speakChunk: () => {},
-        speakMessage: () => {},
-        flushSpeech: () => {},
-      },
+      said: { ready: () => false, awaiting: () => null, handle: async () => '' },
       // The person's own words that came another way — their own device, or
       // a line typed on another machine's tab — are a `said` line here as at
       // a keyboard, because that is what `namedBy` reads. With no screen there
@@ -619,10 +609,6 @@ export class Heart {
       tellThinking: (level) => this.orchestrator.tellThinking(level),
       thinkers: () => this.configured(),
       moveThinker: (afterTurn) => this.orchestrator.moveAccount(afterTurn),
-      silence: () => {
-        for (const one of this.orchestrators.all()) one.stopSpeaking()
-        face.settings.silence()
-      },
       away: () => this.away,
       // Settings › Shares' live links, made later in this constructor and read when drawn.
       shares: () => ({

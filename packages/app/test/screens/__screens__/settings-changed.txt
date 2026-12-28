@@ -1,34 +1,34 @@
- ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
+ ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
     │  find a setting…            │ 5 changed — not at their default, wherever each lives                          │────
  ▌ !│ ■ Changed only           5  │                                                                                │    
- ▌  │                             │▌Microphone                      MacBook Pro Microphone         ● ↻ on restart ▕│    
-    │  How agents work           ▕│▌                               ▁▁▁▁▁▁▁▁▁▁▁▁▁▁    Test                         ▕│    
-   ⠋│    push never · approvals… ▕│▌                               Reaching you › Voice — the input device, in    ▕│    
-    │                            ▕│▌                               the system's own terms; the default when unset ▕│    
-    │  Models & money            ▕│▌                                                                              ▕│    
- ▸ S│    Tade on its default · … ▕│ Quiet hours                     22:00    to  07:00             ● ↻ on restart ▕│    
- ▸ A│                            ▕│                                Reaching you › Voice                           ▕│    
- ▾ C│  Reaching you            ● ▕│                                                                               ▕│    
-  M │    away off · muted        ▕│ checkout — Budget a day          ‹   5   ›                                  ● ▕│    
-  A │                            ▕│                                Projects                                       ▕│    
-  M │  Projects              ▲ 1 ▕│                                                                               ▕│    
-    │    2 differ from machine   ▕│ search — Checks needed before   off                                  ▾      ● ▕│    
- ▾ F│                            ▕│                                Projects                                       ▕│    
-   ▾│  Project groups            ▕│                                                                               ▕│    
-    │    none yet                ▕│ Keep the machine awake         ────████ on                                  ● ▕│    
-    │                            ▕│                                This machine › Agents                          ▕│    
-   ▸│  This machine            ● ▕│                                                                               ▕│    
-    │    laptop · awake          ▕│                                                                               ▕│    
-━   │                            ▕│                                                                               ▕│   ━
-    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    
-    │  Tade itself               ▕│                                                                               ▕│   ▕
-    │    telemetry · extensions… ▕│                                                                               ▕│   ▕
+ ▌  │                             │▌Quiet hours                     22:00    to  07:00                          ● ▕│    
+    │  How agents work           ▕│▌                               Reaching you › Away view — when no             ▕│    
+   ⠋│    push never · approvals… ▕│▌                               notification is sent, however urgent; it wait… ▕│    
+    │                            ▕│▌                                                                              ▕│    
+    │  Models & money            ▕│ Notifications                    ‹   6   ›                                  ● ▕│    
+ ▸ S│    Tade on its default · … ▕│                                Reaching you › Away view                       ▕│    
+ ▸ A│                            ▕│                                                                               ▕│    
+ ▾ C│  Reaching you            ● ▕│ checkout — Budget a day          ‹   5   ›                                  ● ▕│    
+  M │    away off · reach loopb… ▕│                                Projects                                       ▕│    
+  A │                            ▕│                                                                               ▕│    
+  M │  Projects              ▲ 1 ▕│ search — Checks needed before   off                                  ▾      ● ▕│    
+    │    2 differ from machine   ▕│                                Projects                                       ▕│    
+ ▾ F│                            ▕│                                                                               ▕│    
+   ▾│  This machine            ● ▕│ Keep the machine awake         ────████ on                                  ● ▕│    
+    │    laptop · awake          ▕│                                This machine › Agents                          ▕│    
+    │                            ▕│                                                                               ▕│    
+   ▸│ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    
+    │  Tade itself               ▕│                                                                               ▕│    
+━   │    telemetry · extensions… ▕│                                                                               ▕│   ━
+    │                            ▕│                                                                               ▕│    
+    │                            ▕│                                                                               ▕│   ▕
+    │                            ▕│                                                                               ▕│   ▕
     │                            ▕│ ● not default · enter edit · ? meaning · / search · c all                      │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Ask Tade anything                                                                  type, or hold    ctrl   +   space   
+ Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Mute     Keep awake                    claude-opus-5 ▾ │ high ▾ │ 2h 5m │ $1.40 billed ▾ 
+   Extensions     Settings     Keep awake           claude-opus-5 ▾ │ high ▾ │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

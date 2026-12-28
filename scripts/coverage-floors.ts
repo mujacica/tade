@@ -50,7 +50,7 @@ const TABLE = 'scripts/coverage-floors.ts'
  */
 export const FLOOR: Record<string, number> = {
   // What is left of the CLI once the program itself is taken out (see UNSEEN):
-  // `commands/voice.ts` and `telemetry.ts` are the two with real gaps. 70 -> 77
+  // `telemetry.ts` is the one with real gaps. 70 -> 77
   // when the mark shown while the window opens came with its tests
   // (`splash.ts`, pure, and `opening.ts` under fake timers). 77 -> 80 with
   // `tade host caddy`, whose steps and look (`host-caddy.ts`) are tested whole.
@@ -225,8 +225,6 @@ export const FLOOR: Record<string, number> = {
   'packages/extensions/models': 96,
   'packages/extensions/deps': 94,
   'packages/mcp/stdio': 91,
-  // 92 -> 95 when CI's own merged reports read 96.1 on Linux and 96.6 on macOS.
-  'packages/voice/tts': 96,
   // 93 -> 94 when the emulators moved to a thread of their own and read
   // 96.4: what a frame promises is held in place by `emulator.test.ts`, and the
   // thread's three lines of wiring are named in UNSEEN.
@@ -241,11 +239,9 @@ export const FLOOR: Record<string, number> = {
   // and left the floor behind: 5.5 points of slack against the ratchet's 4.
   'packages/judges/jev': 98,
   'packages/mcp/broker': 94,
-  'packages/voice/core': 94,
   'packages/core': 95,
   'packages/forges/core': 95,
   'packages/judges/core': 95,
-  'packages/voice/stt': 95,
   'packages/checks/core': 96,
   // 96 -> 91 at 92.0 on both OSes once Pi Durable was the only harness
   // (886666fac): what is not run is the suite's half for what durable does not
@@ -320,7 +316,7 @@ export const UNSEEN: Record<string, string> = {
   // whose exit codes and stdio are the thing under test, and is invisible from
   // inside a worker. What stays measured is the CLI's modules: `native.ts`,
   // `node.ts`, `io.ts`, `version.ts`, `telemetry.ts`, `program.ts`,
-  // `commands/voice.ts`, `commands/setup-machine.ts` and `attach.ts` are all
+  // `commands/setup-machine.ts` and `attach.ts` are all
   // imported directly by a test.
   'packages/cli/src/bin.ts': 'the binary',
   'packages/cli/src/format.ts': 'prints for `tade status`, which its test runs as a process',

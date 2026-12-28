@@ -410,7 +410,7 @@ serverConformance('Tade Server', async () => {
       const rows = new Map([
         ['surfaces.web.push_details', { value: 'false', fallback: 'true', was: 's0details' }],
         [
-          'surfaces.voice.attention.quiet',
+          'surfaces.web.attention.quiet',
           { value: SETTING_QUIET, fallback: 'none', was: 's0quiet' },
         ],
         ['surfaces.web.apns_key', { value: SETTING_KEY, fallback: '', was: 's0key' }],

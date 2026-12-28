@@ -19,6 +19,6 @@
    │                            Disconnect everything   │  ▕
  ❯ ╰────────────────────────────────────────────────────╯✓✗▕
 ────────────────────────────────────────────────────────────
- Ask Tade anything      type, or hold    ctrl   +   space   
+ Ask Tade anything                                          
 ────────────────────────────────────────────────────────────
-   Extensions     Settings     Mute     Keep awake          
+   Extensions     Settings     Keep awake    $1.40 billed ▾ 

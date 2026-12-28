@@ -3,7 +3,6 @@ import {
   focusTask,
   initialState,
   setDictation,
-  setListening,
   type TaskSnapshot,
   toggleSection,
   withProjects,
@@ -410,19 +409,7 @@ export const WINDOW_SCREENS: Scenario[] = [
     state: { ...toggleSection(base(), 'notes'), scroll: 8 },
     frame: frame(),
   },
-  {
-    name: 'talking',
-    about: 'The microphone is open: the chip and the strip both say so, in red.',
-    state: {
-      ...setListening(base(), true),
-      talkingSince: NOW - 4_000,
-      levels: [
-        0.05, 0.1, 0.2, 0.4, 0.7, 0.9, 1, 0.9, 0.6, 0.35, 0.15, 0.1, 0.2, 0.4, 0.6, 0.75, 0.85, 0.7,
-        0.55, 0.35, 0.2, 0.1,
-      ],
-    },
-    frame: frame(),
-  },
+
   {
     name: 'typing-to-tade',
     about: 'The orchestrator line, open and being typed into.',
@@ -618,9 +605,9 @@ export const WINDOW_SCREENS: Scenario[] = [
   },
   {
     name: 'keys',
-    about: 'The keys Tade keeps, talking first.',
+    about: 'The keys Tade keeps.',
     state: { ...base(), panel: keysPanel() },
-    frame: frame({ panel: { talkKey: 'ctrl+space', talkMode: 'hold', releases: true } }),
+    frame: frame(),
   },
   {
     name: 'changing-a-key-on-the-sheet',
@@ -632,7 +619,7 @@ export const WINDOW_SCREENS: Scenario[] = [
         capture: { path: 'surfaces.window.keys.next_waiting', key: 'ctrl+g' },
       },
     },
-    frame: frame({ panel: { talkKey: 'ctrl+space', talkMode: 'hold', releases: true } }),
+    frame: frame(),
   },
   {
     name: 'closing',
@@ -761,12 +748,7 @@ export const WINDOW_SCREENS: Scenario[] = [
       },
     }),
   },
-  {
-    name: 'voice-off',
-    about: 'No microphone or speech engine: the chip says so, and offers setup.',
-    state: base(),
-    frame: frame({ voice: { keys: ['ctrl', 'space'], available: false } }),
-  },
+
   {
     name: 'first-open',
     about:
@@ -839,8 +821,8 @@ export const WINDOW_SCREENS: Scenario[] = [
   {
     name: 'buttons-that-want-you',
     about:
-      'The bottom row with something to say: an extension that needs setting up, counted in a badge beside a button drawn exactly like Settings, and the sound turned off, so the button offers to bring it back in the green half of the stop-and-go pair — black letters on a bright ground, a shade lighter under the pointer. The one screen where a coloured button is pointed at, which is how a hover nobody could see was found.',
-    state: { ...base(), hover: { kind: 'action', name: 'mute' } },
-    frame: frame({ muted: true, extensionsNeedYou: 1 }),
+      'The bottom row with something to say: an extension that needs setting up, counted in a badge beside a button drawn exactly like Settings, and Settings under the pointer, a shade lighter.',
+    state: { ...base(), hover: { kind: 'action', name: 'settings' } },
+    frame: frame({ extensionsNeedYou: 1 }),
   },
 ]

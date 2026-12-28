@@ -270,9 +270,8 @@ function providerRows(config: Config): Setting[] {
   ])
 }
 
-/** What approvals let through, and where speech is sent to be written down. */
-function gateAndVoiceRows(config: Config): Setting[] {
-  const stt = config.surfaces.voice.stt
+/** What approvals let through. */
+function gateRows(config: Config): Setting[] {
   return [
     {
       path: 'approvals.auto_allow',
@@ -283,36 +282,6 @@ function gateAndVoiceRows(config: Config): Setting[] {
       value: config.approvals.auto_allow.join(' '),
       fallback: 'none',
       type: { kind: 'text', placeholder: 'read grep', list: true },
-      live: false,
-    },
-    {
-      path: 'surfaces.voice.stt.base_url',
-      saidAs: ['speech to text address', 'transcription address', 'stt base url'],
-      title: 'Speech to text address',
-      means: 'where what you say is sent to be written down, when it is not the provider’s own',
-      value: stt.base_url ?? '',
-      fallback: 'the provider’s own',
-      type: { kind: 'text', placeholder: 'https://api.openai.com/v1' },
-      live: false,
-    },
-    {
-      path: 'surfaces.voice.stt.api_key_env',
-      saidAs: ['speech to text key variable', 'transcription key variable', 'stt api key env'],
-      title: 'Speech to text key variable',
-      means: 'the environment variable the transcription key is read from',
-      value: stt.api_key_env ?? '',
-      fallback: 'the provider’s own variable',
-      type: { kind: 'text', placeholder: 'OPENAI_API_KEY' },
-      live: false,
-    },
-    {
-      path: 'surfaces.voice.stt.binary',
-      saidAs: ['whisper program', 'whisper binary', 'stt binary'],
-      title: 'Whisper program',
-      means: 'the whisper-cpp program run on this machine to hear you',
-      value: stt.binary ?? '',
-      fallback: 'whisper-cli on your PATH',
-      type: { kind: 'text', placeholder: '/opt/homebrew/bin/whisper-cli' },
       live: false,
     },
   ]
@@ -346,7 +315,7 @@ export function openedGroup(config: Config, extensions: readonly string[] = []):
       'provider',
     ],
     settings: [
-      ...gateAndVoiceRows(config),
+      ...gateRows(config),
       ...providerRows(config),
       ...accountRows(config),
       ...Object.entries(config.mcp.servers)

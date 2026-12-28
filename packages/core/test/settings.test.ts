@@ -649,8 +649,8 @@ describe('keys and tokens', () => {
 describe('writing one back', () => {
   it('puts it where the schema expects it', () => {
     const file: Record<string, unknown> = {}
-    applySetting(file, 'surfaces.voice.attention.quiet', '22:00-08:00')
-    expect(file).toEqual({ surfaces: { voice: { attention: { quiet: '22:00-08:00' } } } })
+    applySetting(file, 'surfaces.web.attention.quiet', '22:00-08:00')
+    expect(file).toEqual({ surfaces: { web: { attention: { quiet: '22:00-08:00' } } } })
     // And the result is something the config will actually accept.
     expect(() => config(file)).not.toThrow()
   })
@@ -678,13 +678,13 @@ describe('writing one back', () => {
 
 describe('reading what was typed', () => {
   it('takes yes and no for a flag', () => {
-    const flag = find('surfaces.voice.muted')
+    const flag = find('surfaces.web.push_details')
     expect(parseSetting(flag, 'yes')).toBe(true)
     expect(parseSetting(flag, 'n')).toBe(false)
   })
 
   it('refuses a number that is not one', () => {
-    const budget = find('surfaces.voice.attention.budget')
+    const budget = find('surfaces.web.attention.budget')
     expect(parseSetting(budget, '12')).toBe(12)
     // Rejected rather than coerced: `NaN` written to the config would be a
     // setting that fails validation the next time Tade opens.
@@ -977,7 +977,7 @@ describe('the Away page', () => {
   it('names each row in a few words, so nothing on the page is cut', () => {
     // The page cuts a name past half its width with an ellipsis, and eight
     // rows that each began *Let a paired device* were cut on every terminal.
-    expect(rows.length).toBe(19)
+    expect(rows.length).toBe(21)
     for (const one of rows) {
       expect(one.title.length, one.path).toBeLessThanOrEqual(24)
       expect(one.title, one.path).not.toMatch(/^Let a/)
@@ -992,6 +992,8 @@ describe('the Away page', () => {
       'surfaces.web.offline',
       'surfaces.web.push',
       'surfaces.web.push_details',
+      'surfaces.web.attention.quiet',
+      'surfaces.web.attention.budget',
     ])
   })
 

@@ -133,7 +133,7 @@ Three answers and no fourth:
   with their sentence; signing in stays the harness's, in a browser), a route's and the
   orchestrator's own `provider`, all of `extensions` (its switch, its address, its token variable;
   an extension may still declare `never`, and its sentence is what the person is told), all of `mcp`,
-  `telemetry.dsn`, a project's `root`, `surfaces.web`, `surfaces.intake` and `surfaces.voice.stt`.
+  `telemetry.dsn`, a project's `root`, `surfaces.web` and `surfaces.intake`.
   Each widens what an agent may do, hands somebody tools or a credential, changes who is asked or
   changes where Tade sends something — which is why the sentence goes to the person when their words
   are asked for. Their rows are in `settings-opened.ts` (`openedGroup`, read by the window's
@@ -273,7 +273,7 @@ route runs is a choice among the routes there are — `workers.default`, `worker
 `projects.<name>.worker` (`ALLOWED_UNDER`). **Every key with a reader has a row**, so the
 orchestrator never meets "no setting called" for one: the ones that were `never` and had none —
 `approvals.auto_allow`, a route's and its own `provider`, accounts, `mcp.servers.*`, each
-extension's `enabled`, and `surfaces.voice.stt.base_url`, `api_key_env` and `binary` — are in
+extension's `enabled` — are in
 `settings-opened.ts`. What stays without one is `never`: `orchestrator.extensions` and a project's
 `prepare` and `test_command`, which run as you.
 

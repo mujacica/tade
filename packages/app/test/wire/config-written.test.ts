@@ -159,12 +159,12 @@ describe('the config the window writes outside the Settings page', () => {
 
   it('says it in the conversation where the journal will not take the line', async () => {
     const { wire, path, said } = wiring('', { refuses: 'the disk is full' })
-    writeRecorded(wire, 'surfaces.voice.muted', false)
+    writeRecorded(wire, 'surfaces.web.push_details', false)
     // Written all the same: the line is what is missing, and that is what is said.
-    expect(readFileSync(path, 'utf8')).toContain('muted: false')
+    expect(readFileSync(path, 'utf8')).toContain('push_details: false')
     await new Promise((resolve) => setImmediate(resolve))
     expect(said()).toContain(
-      'surfaces.voice.muted is written, but the journal would not take the line that says so (the disk is full), so nothing records what it was before.',
+      'surfaces.web.push_details is written, but the journal would not take the line that says so (the disk is full), so nothing records what it was before.',
     )
     await recordChange(wire, { path: 'agents.commit', was: '', now: 'never', by: 'window' })
     expect(said()).toContain('agents.commit is written')

@@ -1,4 +1,4 @@
- ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
+ ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  2  ╭─ Spend ─────────────────────────────────────────────────────────────────────────── esc ─╮us-5 ▾     ×   
               │ ~$1.88 mixed  2.5M tokens  1h 32m working · 2h 5m open · over 3 runs                    │───────────────
@@ -29,6 +29,6 @@
               │ ↑↓ reads · ←→ ranges · tab groups                                               Done    │              ▕
  ❯ what you sa╰─────────────────────────────────────────────────────────────────────────────────────────╯              ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Ask Tade anything                                                                  type, or hold    ctrl   +   space   
+ Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Mute     Keep awake        claude-opus-5 ▾ │ @personal ⇄ 7d ██████ 93% │ ~$1.88 billed ▾ 
+   Extensions     Settings     Keep awake         claude-opus-5 ▾ │ @personal ⇄ 7d ██████ 93% │ 2h 5m │ ~$1.88 billed ▾ 

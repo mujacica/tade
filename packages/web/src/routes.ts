@@ -145,8 +145,6 @@ export interface Route {
   press?: ConnectPress
   /** Which callback it is, where the source sends the browser back. */
   back?: ConnectBack
-  /** Whether its document may ask for the microphone: the Desk's alone, for a spoken message. */
-  hears?: true
   /**
    * Whether it is an address (`@tade/core`'s `addresses.ts`): a task, a
    * document, an Inbox item or a finding, answered by leading the browser to
@@ -181,11 +179,8 @@ function pageAt(path: string, name: string, page: string): Route {
   return { method: 'GET', path, name, needs: 'read', mutates: false, public: true, page }
 }
 
-/** A path answered with the Desk, whose document alone may ask for the microphone. */
-const deskAt = (path: string, name: string): Route => ({
-  ...pageAt(path, name, 'next/index.html'),
-  hears: true,
-})
+/** A path answered with the Desk. */
+const deskAt = (path: string, name: string): Route => pageAt(path, name, 'next/index.html')
 
 /** An address, led to the Desk: one `GET`, public, owning what is under it, carrying no data. */
 const addressAt = (path: string, name: string): Route => ({
@@ -425,8 +420,6 @@ export const ROUTES: readonly Route[] = [
   { method: 'GET', path: '/api/shells', name: 'shells', needs: 'read', mutates: false },
   { method: 'GET', path: '/api/shell/stream', name: 'shell stream', needs: 'read', mutates: false },
   { method: 'GET', path: '/api/shell/lines', name: 'shell lines', needs: 'read', mutates: false },
-  // Whether this machine can hear, and why not (`voice.ts`). It listens to nothing.
-  { method: 'GET', path: '/api/voice', name: 'voice', needs: 'read', mutates: false },
   // **One of the orchestrator's calls' whole answer, read when somebody opens
   // it** (`answered.ts`): out of the orchestrator's record. A conversation's
   // rows say whether a call answered and carry none of it, so nothing is cut
@@ -539,13 +532,12 @@ export const ACTS: readonly Route[] = VERBS.map((verb) => ({
  * takes a name and dispatches on it: a name that is not in `SAYINGS` has no
  * path, and a path that has no route is a `404`.
  */
-export const ASKS: readonly Route[] = [...Object.keys(SAYINGS), 'file', 'voice'].map((name) => ({
+export const ASKS: readonly Route[] = [...Object.keys(SAYINGS), 'file'].map((name) => ({
   method: 'POST' as const,
   path: `/api/ask/${name}`,
   name: `ask ${name}`,
   // All are `ask`: stopping the turn you started is part of starting one, and a
-  // file handed over (`handed.ts`) is part of the message that will name it —
-  // as something said out loud (`voice.ts`) is of the words it becomes.
+  // file handed over (`handed.ts`) is part of the message that will name it.
   needs: 'ask' as Scope,
   mutates: true,
   says: name,

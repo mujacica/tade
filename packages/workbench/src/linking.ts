@@ -485,7 +485,7 @@ export async function wouldStop(
   return [...said, ...stopsOutside(on.config, after)]
 }
 
-/** The same for what is sent outside the harness (`outside-door.ts`): a judge, and speech to text on a web service. */
+/** The same for what is sent outside the harness (`outside-door.ts`): a judge. */
 function stopsOutside(before: Config, after: Config): string[] {
   const stops = (holds: Holds, service: string) => {
     const to = { provider: service, service: true as const }
@@ -493,11 +493,6 @@ function stopsOutside(before: Config, after: Config): string[] {
   }
   const any: Holds = { projects: [], every: true }
   const said: string[] = []
-  const { driver } = before.surfaces.voice.stt
-  if ((driver === 'openai' || driver === 'groq') && stops(any, driver))
-    said.push(
-      `speaking to Tade, which is heard on ${driver}: what you say may be about any project. whisper-cpp hears you on this machine`,
-    )
   const { jev } = before.extensions
   const key = findSecret({
     settings: jev,

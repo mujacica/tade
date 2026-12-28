@@ -1,4 +1,4 @@
- ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
+ ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
     │  find a setting…            │ Tade itself           what Tade reports, and the keys and extensions it holds  │────
@@ -11,7 +11,7 @@
  ▸ S│    Tade on its default · … ▕│                                                                               █│    
  ▸ A│                            ▕│▌Crashes and warnings       ────████ on                           ↻ on restart █│    
  ▾ C│  Reaching you            ● ▕│▌                           Tade’s crashes and warnings as issues, with source █│    
-  M │    away off · muted        ▕│▌                           lines from its files, never yours                  █│    
+  M │    away off · reach loopb… ▕│▌                           lines from its files, never yours                  █│    
   A │                            ▕│▌                                                                              █│    
   M │  Projects              ▲ 1 ▕│ What happened around them  ────████ on                           ↻ on restart █│    
     │    2 differ from machine   ▕│                                                                               █│    
@@ -29,6 +29,6 @@
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Ask Tade anything                                                                  type, or hold    ctrl   +   space   
+ Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Mute     Keep awake                    claude-opus-5 ▾ │ high ▾ │ 2h 5m │ $1.40 billed ▾ 
+   Extensions     Settings     Keep awake           claude-opus-5 ▾ │ high ▾ │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

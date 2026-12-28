@@ -142,7 +142,7 @@ export interface Pushes {
   home: () => string
   /** The window's own config, read **at the beat**: a setting turned off counts. */
   config: () => Config
-  /** The limits, out of the same settings the earbud reads (`attentionFor`). */
+  /** The limits, out of the person's own two settings (`attentionFor`). */
   attention: () => AttentionSettings
   /** The tasks as the projection has them this beat. */
   tasks: () => readonly TaskNow[]
@@ -1134,11 +1134,11 @@ export function pushFor(
   return new WebPush({
     home: () => wire.opts.home,
     config,
-    // The **same** two personal keys the earbud reads, through the one
-    // overlay: quiet hours and an hourly budget are facts about the person,
-    // and a second reading of them with its own fallbacks is the drift
-    // `attention.ts` is kept in one piece to prevent.
-    attention: () => attentionFor('push', config().surfaces.voice.attention),
+    // The two personal keys, through the one overlay: quiet hours and an
+    // hourly budget are facts about the person, and a second reading of them
+    // with its own fallbacks is the drift `attention.ts` is kept in one piece
+    // to prevent.
+    attention: () => attentionFor('push', config().surfaces.web.attention),
     tasks: () => away.tasks().map(noticeable),
     ...(away.found ? { found: away.found } : {}),
     liveTasks: () => away.tasks().map(liveTaskOf),

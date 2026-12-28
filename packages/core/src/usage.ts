@@ -221,16 +221,6 @@ const FEATURES: readonly Feature[] = [
     panelOn(['chats', 'threads']),
     saidOn(/\bchats?\b/i),
   ]),
-  feature('voice', 'Voice', [
-    on('opens', 'panel opens', ['panel_opened'], {
-      sampled: true,
-      when: (event) =>
-        panel(event) === 'voice' || (panel(event) === 'settings' && category(event) === 'voice'),
-    }),
-    webOn('away', 'away voice asks and acts', ['voice']),
-    configOn('changes', 'voice setting changes', 'surfaces.voice'),
-    saidOn(/\b(voice|transcription|dictation)\b/i),
-  ]),
   feature('away', 'Away view / phone', [
     on('asks', 'away asks', ['web_asked']),
     on('acts', 'away acts', ['web_did']),

@@ -1,4 +1,4 @@
- ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
+ ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
     │  find a setting…            │ How agents work                                 what may they do without you?  │────
@@ -6,12 +6,12 @@
  ▌  │                             │  push never · approvals bypass · checks before push · red hold · wakes 8       │    
     │▌ How agents work           ▕│                                                                                │    
    ⠋│▌   push never · approvals… ▕│                                                                               ▕│    
-    │▌                           ▕│▌▾ Advanced · 4                                                                ▕│    
-    │  Models & money            ▕│▌                                                                              ▕│    
- ▸ S│    Tade on its default · … ▕│                                                                               ▕│    
- ▸ A│                            ▕│ HOW AGENTS WORK                                                               ▕│    
- ▾ C│  Reaching you            ● ▕│ Wakes in a row with nobody th…    ‹   8   ›                                   ▕│    
-  M │    away off · muted        ▕│                                                                               ▕│    
+    │▌                           ▕│                                                                               ▕│    
+    │  Models & money            ▕│ HOW AGENTS WORK                                                               ▕│    
+ ▸ S│    Tade on its default · … ▕│▌Wakes in a row with nobody th…    ‹   8   ›                                   ▕│    
+ ▸ A│                            ▕│▌                                how many times in a row an agent that waits   ▕│    
+ ▾ C│  Reaching you            ● ▕│▌                                (tade_wait) is woken by itself with nobody i… ▕│    
+  M │    away off · reach loopb… ▕│▌                                                                              ▕│    
   A │                            ▕│                                                                               ▕│    
   M │  Projects              ▲ 1 ▕│ CHECKS                                                                        ▕│    
     │    2 differ from machine   ▕│ Full run                                                                      ▕│    
@@ -29,6 +29,6 @@
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Ask Tade anything                                                                  type, or hold    ctrl   +   space   
+ Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Mute     Keep awake                    claude-opus-5 ▾ │ high ▾ │ 2h 5m │ $1.40 billed ▾ 
+   Extensions     Settings     Keep awake           claude-opus-5 ▾ │ high ▾ │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

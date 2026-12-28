@@ -693,7 +693,7 @@ describe('the window, and the lanes in it', () => {
   it('opens and names a terminal when told to in words', async () => {
     await start()
     await until('the first frame', () => terminal.written.includes('refunds'))
-    terminal.press('\x00') // opens the line you type into
+    terminal.press('\x1f') // opens the line you type into
     for (const char of 'open a terminal called logs') terminal.press(char)
     terminal.press('\r')
     await until('the terminal', () => client.terminals('app').some((one) => one.name === 'logs'))

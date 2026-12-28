@@ -2395,29 +2395,6 @@ declare module '*/assets/next/shell-screen.js' {
   ): { node: any; title: any; type(): void; update(view: any): void; close(): void }
 }
 
-declare module '*/assets/next/wav.js' {
-  export const RATE: number
-  export const MOST_MS: number
-  export function wavOf(samples: ArrayLike<number>): Uint8Array
-  export function base64Of(bytes: Uint8Array): string
-  export function micSaid(err: unknown): string
-  export function cannotRecord(world: any): string
-}
-
-declare module '*/assets/next/mic.js' {
-  export const HOLD: string
-  export const READ_IT: string
-  export function micOf(
-    ctx: unknown,
-    on: {
-      put(words: string): void
-      say(words: string, bad?: boolean): void
-      world?: any
-      now?(): number
-    },
-  ): { node: any; start(): Promise<void>; stop(): void; drop(): void; state(): string }
-}
-
 declare module '*/assets/next/composer.js' {
   export const WORDS_MOST: number
   export function sendSaid(words: string, files: number): { goes: boolean; said: string }

@@ -97,7 +97,7 @@ describe('the window, and work that would collide', () => {
       },
       tell: async () => {},
     })
-    terminal.press('\x00')
+    terminal.press('\x1f')
     for (const char of 'anything new') terminal.press(char)
     terminal.press('\r')
     await until('the orchestrator asked', () => asked.length === 1)

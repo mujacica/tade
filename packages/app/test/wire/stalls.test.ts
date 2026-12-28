@@ -93,7 +93,7 @@ describe('the window, and work that has stopped moving', () => {
       heard.join('\n').match(/directly or through others, on app\/first/g)?.length ?? 0
     for (const words of ['anything new', 'and now']) {
       const before = asked
-      terminal.press('\x00')
+      terminal.press('\x1f')
       for (const char of words) terminal.press(char)
       terminal.press('\r')
       await until('the orchestrator asked', () => asked === before + 1)

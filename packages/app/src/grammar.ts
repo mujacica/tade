@@ -1,13 +1,8 @@
 import {
-  type AttentionSettings,
   type Awaitable,
   answersAnything,
   bothAreOpen,
-  type Channel,
   couldMeanEither,
-  DEFAULT_ATTENTION,
-  decideAttention,
-  describeEvent,
   type Intent,
   type KnownTask,
   type LastWords,
@@ -15,34 +10,30 @@ import {
   parseUtterance,
   pastLimitSays,
   phraseNames,
-  REST_ON_SCREEN,
   type ResolveOptions,
   resolveAnswer,
   resolveTarget,
-  SPOKEN_LIMITS,
-  type Surface,
-  speakable,
-  speakableSoFar,
-  spokenSummary,
-  summarise,
-  type TadeEvent,
   type Target,
-  type Unsubscribe,
   type Vocabulary,
   type WorkHistory,
 } from '@tade/core'
-import type { Speaker, Tone } from '@tade/voice-tts'
+import { slugify } from './slug.ts'
 
-// Voice as a surface, not as the architecture. It listens to text (from a
-// transcriber, a dictation app, or a keyboard), works out which agent you
-// meant, and says back what happened.
+// What a line said to Tade means, before anything reaches a model: park, steer,
+// start, approve, confirm, remember, the terminals, the brief and settings. The
+// grammar itself is `@tade/core`'s `intent.ts`; this works out which agent a
+// verb was for, carries it out, and answers in a sentence. Anything it does not
+// recognise goes to the orchestrator in your own words.
 //
 // Three rules run through all of it: it never guesses which of several things
 // you meant, it asks instead; a bare yes can never carry out something
 // destructive; and every answer can explain itself.
+//
+// It was the voice surface's once, which is why it is a grammar of things
+// *said*: Tade no longer listens or speaks, and what a phone's or a computer's
+// own dictation types into the line arrives here like anything else typed.
 
-/** The slice of Tade this surface uses. `Workbench` satisfies it. */
-export interface VoiceWorkbench {
+export interface GrammarWorkbench {
   pendingApprovals(task?: string): Awaitable<
     Array<{
       run: string
@@ -63,7 +54,7 @@ export interface VoiceWorkbench {
   runs(): Awaitable<Array<{ run: string; task: string }>>
   /** Tell the agent working on a task something, without stopping it. */
   steerAgent(task: string, message: string): Promise<void>
-  /** Switch a running agent's model, said as people say it. Optional: a surface without it says so. */
+  /** Switch a running agent's model, said as people say it. Optional: a window without it says so. */
   setAgentModel?(task: string, said: string): Promise<{ provider: string; id: string }>
   parkTask(task: string, parked: boolean): Promise<{ task: string; parked: boolean }>
   createTask(request: {
@@ -83,20 +74,14 @@ export interface VoiceWorkbench {
     pastLimit?: boolean
   }): Promise<{ over?: PastLimit }>
   /**
-   * Watch the journal. What comes back is how to stop watching: a surface
-   * that cannot let go of the event stream leaks past its own lifetime, so
-   * this is required where `remember` is not.
-   */
-  subscribe(handler: (event: TadeEvent) => void): Awaitable<Unsubscribe>
-  /**
-   * Optional: write something down. Without it the surface says plainly that
+   * Optional: write something down. Without it the grammar says plainly that
    * it cannot remember, rather than pretending to.
    */
   remember?(text: string, scope: string | null, by?: string): Awaitable<unknown>
 }
 
-/** What voice can do with terminals. `name` is as said, or null for the one in front of you. */
-export interface VoiceTerminals {
+/** What the grammar can do with terminals. `name` is as said, or null for the one in front of you. */
+export interface GrammarTerminals {
   open(name: string | null): Promise<string>
   show(name: string | null): Promise<string>
   close(name: string | null): Promise<string>
@@ -104,11 +89,11 @@ export interface VoiceTerminals {
   /** Type a command in, unsent. */
   run(name: string | null, command: string): Promise<string>
   search(name: string | null, text: string): Promise<string>
-  /** Send a command typed by voice, if its words are the ones said; null when none is waiting. */
+  /** Send a command the grammar typed, if its words are the ones said; null when none is waiting. */
   confirm(phrase: string): Promise<string | null>
 }
 
-/** What the surface did with something you said, for the app to show. */
+/** What the grammar did with something you said, for the window to show. */
 export interface Turn {
   utterance: string
   /** `either`: a bare yes or no that could answer two things, so it answered neither. */
@@ -121,9 +106,8 @@ export interface Turn {
   at: number
 }
 
-export interface VoiceOptions {
-  tade: VoiceWorkbench
-  speaker: Speaker
+export interface GrammarOptions {
+  tade: GrammarWorkbench
   /** Live task and project names, for recognising what you said. */
   vocabulary: () => Promise<Vocabulary>
   /** Where things stand, in a sentence. */
@@ -131,7 +115,7 @@ export interface VoiceOptions {
   /** Where a task lives on disk, for parking it. */
   worktreeOf: (task: string) => Promise<string | null>
   /**
-   * Put a task in front of the human, and say how it went. Without it, asking
+   * Put a task in front of the person, and say how it went. Without it, asking
    * to be shown something can only be answered with directions.
    */
   show?: (task: string) => Promise<string>
@@ -151,7 +135,7 @@ export interface VoiceOptions {
    * `run` types the command without pressing enter: a misheard command must
    * never run on its own, so it waits for enter, or for "confirm" and its words.
    */
-  terminals?: VoiceTerminals
+  terminals?: GrammarTerminals
   /**
    * What an extension listens for — "how much is Tade using" — answered in a
    * sentence, or null when none of them does. Asked before the orchestrator.
@@ -164,14 +148,10 @@ export interface VoiceOptions {
    * Without it there is no orchestrator a yes could be for.
    */
   spoke?: () => LastWords | null
-  /** Called when the surface decides which agent you meant. */
+  /** Called once a line is answered, with which agent it decided you meant. */
   onTurn?: (turn: Turn) => void
   now?: () => number
-  /** Local hour, 0–23, for quiet hours. Supplied so machines agree. */
-  localHour?: () => number
-  surface?: Surface
-  settings?: AttentionSettings
-  /** Task you are currently typing in, which drops it to earcons. */
+  /** The task you are typing in, which is who "it" is. */
   focusedTask?: () => { task: string | null; lastInputAt: number | null }
 }
 
@@ -181,54 +161,14 @@ interface Pending {
   candidates: string[]
 }
 
-export class VoiceSurface {
-  private readonly opts: VoiceOptions
-  private readonly settings: AttentionSettings
-  private readonly spokenAt: number[] = []
-  /** Things that earned speech but were held back, for the next summary. */
-  private readonly held: TadeEvent[] = []
+export class Grammar {
+  private readonly opts: GrammarOptions
   /** A question we asked, waiting for you to pick one. */
   private pending: Pending | null = null
   private lastAddressed: string | null = null
-  private unsubscribe: Unsubscribe | null = null
-  /**
-   * What is being said, with everything waiting to be said after it: one
-   * voice at a time. A reply said over an announcement, or over itself, is
-   * noise, whichever of them was worth hearing.
-   */
-  private speaking: Promise<void> = Promise.resolve()
-  /**
-   * Which run of speech what is queued belongs to. Silencing moves it on, and
-   * everything queued under the old one is dropped where it waits: dropping
-   * the chain alone would only stop what had not been chained yet.
-   */
-  private generation = 0
-  /** The words of a streaming reply short of a sentence's end, not said yet. */
-  private unsaid = ''
-  /** Whether the message arriving now is being said as it streams. */
-  private streaming = false
-  /** Whether the reply to what was said last has been spoken as it arrived. */
-  private spokeReply = false
-  /** How much of the answer arriving now has been said out loud, for the limit. */
-  private saidOfAnswer = { sentences: 0, chars: 0, rest: false }
-  /** Whether the reply to what was said last came from the model, not the grammar. */
-  private fromModel = false
 
-  private constructor(opts: VoiceOptions) {
+  constructor(opts: GrammarOptions) {
     this.opts = opts
-    this.settings = opts.settings ?? DEFAULT_ATTENTION[opts.surface ?? 'voice']
-  }
-
-  static async start(opts: VoiceOptions): Promise<VoiceSurface> {
-    const surface = new VoiceSurface(opts)
-    surface.unsubscribe = await opts.tade.subscribe((event) => void surface.onEvent(event))
-    return surface
-  }
-
-  /** What has been spoken in the last hour, which is what the budget counts. */
-  get spokenInLastHour(): number {
-    const cutoff = this.now() - 3_600_000
-    return this.spokenAt.filter((at) => at >= cutoff).length
   }
 
   /** The question we are waiting on an answer to, if any. */
@@ -238,42 +178,9 @@ export class VoiceSurface {
       : null
   }
 
-  /** Everything held back, as one sentence. Empty when there is nothing. */
-  async flush(): Promise<string> {
-    if (this.held.length === 0) return ''
-    const text = summarise([...this.held])
-    this.held.length = 0
-    await this.say(text)
-    return text
-  }
-
-  async stop(): Promise<void> {
-    const unsubscribe = this.unsubscribe
-    this.unsubscribe = null
-    unsubscribe?.()
-  }
-
-  /**
-   * Quiet, now. What is being said is cut off where it is and what was queued
-   * behind it is dropped — not said later, when whatever made you reach for
-   * the mute button has passed.
-   */
-  async silence(): Promise<void> {
-    this.generation += 1
-    this.speaking = Promise.resolve()
-    this.unsaid = ''
-    this.streaming = false
-    this.spokeReply = false
-    this.startAnswer()
-    await this.opts.speaker.stop()
-  }
-
-  /** Handle one thing you said. Returns what was said back. */
+  /** Handle one line addressed to Tade. Returns what was answered. */
   async handle(utterance: string, files: readonly string[] = []): Promise<string> {
     const at = this.now()
-    this.spokeReply = false
-    this.fromModel = false
-    this.startAnswer()
     // Read now, with the line only just said: what is said back while this
     // waits on anything is not what the line was answering.
     const spoke = this.opts.spoke?.() ?? null
@@ -373,18 +280,6 @@ export class VoiceSurface {
   ): Promise<string> {
     if (task) this.lastAddressed = task
     this.opts.onTurn?.({ utterance, intent, task, why, reply, at })
-    if (this.spokeReply) {
-      // Said as it arrived: what is left of it, and never the whole of it again.
-      this.spokeReply = false
-      this.spokenAt.push(this.now())
-      this.flushSpeech()
-      await this.speaking
-    } else if (this.fromModel) {
-      // A whole answer, all at once: the finding, not the essay around it.
-      await this.say(spokenSummary(reply))
-    } else {
-      await this.say(reply)
-    }
     return reply
   }
 
@@ -440,7 +335,7 @@ export class VoiceSurface {
         return `Switching ${short(task)} to ${chosen.id}.`
       }
       case 'focus': {
-        // Showing you something is the surface's job: the window can move its
+        // Showing you something is the window's job: it can move its
         // own pane, and a driver whose lanes are real windows can raise one.
         // With neither, say where to look rather than pretending it happened.
         const shown = await this.opts.show?.(task)
@@ -512,12 +407,12 @@ export class VoiceSurface {
 
       case 'remember': {
         if (!this.opts.tade.remember) return "I can't remember things yet."
-        // Attached to whatever you were just talking about, and said out loud,
+        // Attached to whatever you were just talking about, and said so,
         // because filing it under the wrong task silently would be worse than
         // asking you to correct it.
         const scope = this.lastAddressed
-        const kept = await this.opts.tade.remember(intent.text, scope, 'voice')
-        // The same words twice are one note, and said so out loud.
+        const kept = await this.opts.tade.remember(intent.text, scope, 'window')
+        // The same words twice are one note, and said so.
         if ((kept as { already?: string } | null)?.already === 'noted') return 'Already noted.'
         return scope ? `Noted, about ${short(scope)}.` : 'Noted.'
       }
@@ -525,10 +420,7 @@ export class VoiceSurface {
       default: {
         const heard = await this.opts.extension?.(utterance)
         if (typeof heard === 'string') return heard
-        if (this.opts.ask) {
-          this.fromModel = true
-          return this.opts.ask(utterance, files)
-        }
+        if (this.opts.ask) return this.opts.ask(utterance, files)
         return "I didn't catch that."
       }
     }
@@ -541,7 +433,7 @@ export class VoiceSurface {
   private async decide(
     allow: boolean,
     said: string,
-    pending: Awaited<ReturnType<VoiceWorkbench['pendingApprovals']>>,
+    pending: Awaited<ReturnType<GrammarWorkbench['pendingApprovals']>>,
   ): Promise<string> {
     // Only `approve` and `deny` get here with an orchestrator to ask: a word
     // for a command that has gone is never handed to what could spend it on
@@ -573,7 +465,7 @@ export class VoiceSurface {
     const pending = await this.opts.tade.pendingApprovals()
     const matches = pending.filter((one) => phraseNames(phrase, one.summary))
     if (matches.length === 0) {
-      // Not an approval: perhaps the command voice typed into a terminal.
+      // Not an approval: perhaps the command the grammar typed into a terminal.
       const sent = await this.opts.terminals?.confirm(phrase)
       if (sent) return sent
       return `Nothing waiting matches "${phrase}".`
@@ -584,146 +476,6 @@ export class VoiceSurface {
     await this.opts.tade.decideApproval(request.run, request.requestId, { allow: true, said })
     this.lastAddressed = request.task
     return `Confirmed: ${request.summary}`
-  }
-
-  private async onEvent(event: TadeEvent): Promise<void> {
-    const focused = this.opts.focusedTask?.() ?? { task: null, lastInputAt: null }
-    const decision = decideAttention(
-      event,
-      {
-        now: this.now(),
-        surface: this.opts.surface ?? 'voice',
-        spokenInLastHour: this.spokenInLastHour,
-        focusedTask: focused.task,
-        lastKeyboardInputAt: focused.lastInputAt,
-        ...(this.opts.localHour ? { localHour: this.opts.localHour() } : {}),
-      },
-      this.settings,
-    )
-    if (decision.channel === 'speak') {
-      await this.say(`${short(event.task ?? '')} ${describeEvent(event)}`.trim())
-      return
-    }
-    await this.tone(event, decision.channel)
-  }
-
-  private async tone(event: TadeEvent, channel: Channel): Promise<void> {
-    if (channel !== 'earcon') return
-    const tone = toneFor(event)
-    if (tone) await this.opts.speaker.earcon(tone)
-    // Anything that would have been spoken waits for the next summary, so it
-    // is delayed rather than lost.
-    if (wouldSpeak(event)) this.held.push(event)
-  }
-
-  private async say(text: string): Promise<void> {
-    // Tade's own sentences are short already; what they are not is free of
-    // the marks a screen wants and an ear does not.
-    const words = speakable(text)
-    if (words === '') return
-    this.spokenAt.push(this.now())
-    await this.enqueue(words)
-  }
-
-  /**
-   * A piece of a reply as it streams in. Each sentence is said as soon as it
-   * ends, so a long answer starts being heard before it has finished arriving
-   * — its words only: a code block waits for its closing fence and is then
-   * dropped, because "backtick backtick backtick t s" is not an answer.
-   */
-  speakChunk(text: string): void {
-    if (!this.streaming) this.startAnswer()
-    this.streaming = true
-    this.spokeReply = true
-    this.unsaid += text
-    const { say, keep } = speakableSoFar(this.unsaid)
-    this.unsaid = keep
-    for (const sentence of say) this.sayOfAnswer(sentence)
-  }
-
-  /**
-   * A whole message, once all of it has arrived. One that streamed has been
-   * said already, all but its last words; only one that did not is said now.
-   */
-  speakMessage(text: string): void {
-    if (!this.streaming) {
-      this.startAnswer()
-      this.spokeReply = true
-      this.unsaid += text
-    }
-    this.flushSpeech()
-  }
-
-  /** Say what is left of a streaming reply, however short of a sentence it is. */
-  flushSpeech(): void {
-    const rest = this.unsaid
-    this.unsaid = ''
-    this.streaming = false
-    if (rest.trim() === '') return
-    const left = this.leftToSay()
-    if (!left) return
-    const words = spokenSummary(rest, left)
-    if (words !== '') this.count(words)
-  }
-
-  /** An answer is a new budget: what the last one used is not held against it. */
-  private startAnswer(): void {
-    this.saidOfAnswer = { sentences: 0, chars: 0, rest: false }
-  }
-
-  /**
-   * One sentence of an answer, while there is room for it. Past that, the
-   * rest is said to be on the screen — once — and left there. A spoken answer
-   * is a summary of what was found; the whole of it is to be read.
-   */
-  private sayOfAnswer(sentence: string): void {
-    const left = this.leftToSay()
-    if (!left) return
-    this.count(sentence.length > left.chars ? spokenSummary(sentence, left) : sentence)
-  }
-
-  /** What is left of this answer's budget, or null once it is spent. */
-  private leftToSay(): { sentences: number; chars: number } | null {
-    const said = this.saidOfAnswer
-    const sentences = SPOKEN_LIMITS.sentences - said.sentences
-    const chars = SPOKEN_LIMITS.chars - said.chars
-    if (sentences > 0 && chars > 0) return { sentences, chars }
-    if (!said.rest) {
-      said.rest = true
-      void this.enqueue(REST_ON_SCREEN)
-    }
-    return null
-  }
-
-  private count(words: string): void {
-    if (words === '') return
-    this.saidOfAnswer.sentences += 1
-    this.saidOfAnswer.chars += words.length
-    if (words.endsWith(REST_ON_SCREEN)) this.saidOfAnswer.rest = true
-    void this.enqueue(words)
-  }
-
-  /** Said once everything already waiting has been, never over it. */
-  private enqueue(text: string): Promise<void> {
-    const generation = this.generation
-    const spoken = this.speaking.then(async () => {
-      // Silenced while it waited its turn: dropped, not said afterwards.
-      if (generation !== this.generation) return
-      try {
-        await this.opts.speaker.speak(text)
-      } catch (err) {
-        // Said where it can be read, rather than going quiet.
-        const reason = err instanceof Error ? err.message : String(err)
-        this.opts.onTurn?.({
-          utterance: '',
-          intent: 'status',
-          reply: `Speech failed: ${reason}`,
-          at: this.now(),
-        })
-      }
-    })
-    this.speaking = spoken
-    return spoken
   }
 
   private now(): number {
@@ -748,38 +500,7 @@ function preference(intent: Intent): { prefer?: ResolveOptions['prefer'] } {
   return {}
 }
 
-/**
- * The sound for something worth a sound: waiting on you, or failing. An agent
- * answering is not — a beep every time one finished a turn was a beep every
- * few seconds, and the transcript already shows it.
- */
-function toneFor(event: TadeEvent): Tone | null {
-  if (event.type === 'permission_request') return 'blocked'
-  if (event.type === 'failed') return 'failed'
-  if (event.type === 'state_change') {
-    const state = String(event.detail.state)
-    if (state === 'blocked') return 'blocked'
-    if (state === 'failed') return 'failed'
-  }
-  return null
-}
-
-function wouldSpeak(event: TadeEvent): boolean {
-  return event.urgency === 'blocking' || event.type === 'state_change'
-}
-
 /** Task ids are `project/name`; say the name. */
 function short(task: string): string {
   return task.split('/').at(-1) ?? task
-}
-
-export function slugify(text: string): string {
-  const slug = text
-    .toLowerCase()
-    .replace(/[^a-z0-9\s-]/g, '')
-    .trim()
-    .split(/\s+/)
-    .slice(0, 4)
-    .join('-')
-  return slug.length > 0 ? slug : 'task'
 }

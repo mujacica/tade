@@ -209,7 +209,7 @@ describe('what the frame loop costs', () => {
         thinker: { ask: () => new Promise<string>(() => {}) },
       })
       await until('the first frame', () => terminal.written.includes('refunds'))
-      terminal.press('\x00')
+      terminal.press('\x1f')
       for (const char of 'what is going on') terminal.press(char)
       terminal.press('\r')
       await until('the orchestrator to be on a turn', () => turnsIn(terminal.written).size > 0)
@@ -241,7 +241,7 @@ describe('what the frame loop costs', () => {
         thinker: { ask: () => new Promise<string>(() => {}) },
       })
       await until('the first frame', () => terminal.written.includes('refunds'))
-      terminal.press('\x00')
+      terminal.press('\x1f')
       for (const char of 'what is going on') terminal.press(char)
       terminal.press('\r')
       await until('the orchestrator to be on a turn', () => turnsIn(terminal.written).size > 0)

@@ -9,7 +9,7 @@ const row = (path: string, value = 'v', was = 's1') => ({ path, value, fallback:
 it('says only the list’s paths, in its order, each once, and drops every other row', () => {
   const said = settingsSaid([
     row('surfaces.web.apns_key', 'MIGTAgEAMBMGByqGSM49'),
-    row('surfaces.voice.attention.quiet', '22:00-08:00', 's2'),
+    row('surfaces.web.attention.quiet', '22:00-08:00', 's2'),
     row('surfaces.web.push_details', 'false', 's3'),
     row('surfaces.web.push_details', 'true', 's4'),
   ])

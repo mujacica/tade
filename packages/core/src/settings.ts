@@ -268,14 +268,6 @@ export function settingsOf(
   /** Supported thinking levels per model id (`provider/id`), from the harness's model catalog. */
   modelLevels?: Readonly<Record<string, readonly ThinkingLevel[]>>,
 ): SettingGroup[] {
-  const voice = config.surfaces.voice
-  // `…/ggml-base.en.bin` is the base.en model: the name people know it by.
-  const whisperModel =
-    voice.stt.model
-      ?.split('/')
-      .at(-1)
-      ?.replace(/^ggml-/, '')
-      .replace(/\.bin$/, '') ?? 'base.en'
   // Each side of the model question asks its own harness, and says which.
   const thinkerHarness = config.orchestrator.harness
   const thinksAt = (harness: string): readonly ThinkingLevel[] => levels[harness] ?? THINKING_LEVELS
@@ -782,135 +774,6 @@ export function settingsOf(
         },
       ],
     },
-    {
-      id: 'voice',
-      title: 'Voice',
-      about: 'How you talk to Tade, and how it talks back.',
-      // The key you hold to talk is one of Tade's keys too, and the keys sheet
-      // (F1) changes it with them; here it is beside how you talk, and nowhere
-      // else in Settings.
-      settings: [
-        {
-          path: 'surfaces.voice.talk.key',
-          title: 'Push to talk',
-          means: 'the key you hold to talk; never one that types a character',
-          value: voice.talk.key,
-          fallback: 'ctrl+space',
-          type: { kind: 'key' },
-          live: true,
-        },
-        {
-          path: 'surfaces.voice.talk.mode',
-          saidAs: ['talk mode', 'push to talk mode'],
-          title: 'Mode',
-          means: 'hold needs a terminal that reports key releases; toggle works in any',
-          value: voice.talk.mode,
-          fallback: 'hold',
-          type: { kind: 'choice', options: ['hold', 'toggle'] },
-          live: true,
-        },
-        {
-          path: 'surfaces.voice.stt.driver',
-          title: 'Speech to text',
-          means: 'whisper-cpp runs on this machine; the others send audio to a provider',
-          value: voice.stt.driver,
-          fallback: 'whisper-cpp',
-          type: {
-            kind: 'choice',
-            options: ['whisper-cpp', 'openai', 'groq'],
-            list: true,
-            about: {
-              'whisper-cpp': {
-                group: 'On this machine',
-                note: 'private, no key',
-                label: `whisper · ${whisperModel} · on this machine`,
-              },
-              openai: {
-                group: 'In the cloud',
-                note: 'needs a key',
-                label: 'OpenAI · whisper-1',
-              },
-              groq: {
-                group: 'In the cloud',
-                note: 'needs a key',
-                label: 'Groq · whisper-large-v3',
-              },
-            },
-          },
-          live: false,
-        },
-        {
-          path: 'surfaces.voice.stt.language',
-          // Short, so the Voice page's names keep the column they had; the
-          // longer words are still how a line names it.
-          saidAs: ['spoken language', 'language you talk in'],
-          title: 'Language',
-          means: 'the language you talk in, as its two-letter code; the engine guesses when unset',
-          value: voice.stt.language ?? '',
-          fallback: 'the engine guesses',
-          type: { kind: 'text', placeholder: 'en' },
-          live: false,
-        },
-        {
-          path: 'surfaces.voice.stt.model',
-          saidAs: ['whisper model file', 'whisper model'],
-          title: 'Whisper model',
-          means: 'the local model whisper-cpp listens with, as a path to its file',
-          value: voice.stt.model ?? '',
-          fallback: 'base.en',
-          type: { kind: 'text', placeholder: '~/models/ggml-base.en.bin' },
-          live: false,
-        },
-        {
-          path: 'surfaces.voice.mic.device',
-          saidAs: ['microphone device', 'which microphone', 'mic device', 'input device'],
-          title: 'Microphone',
-          means: "the input device, in the system's own terms; the default when unset",
-          value: voice.mic.device ?? '',
-          fallback: 'the default microphone',
-          type: { kind: 'text', placeholder: ':0' },
-          live: false,
-        },
-        {
-          path: 'surfaces.voice.muted',
-          saidAs: ['orchestrator muted'],
-          title: 'Muted',
-          means: 'no speech and no sounds; the conversation still shows everything',
-          value: String(voice.muted),
-          fallback: 'true',
-          type: { kind: 'flag' },
-          live: true,
-        },
-        {
-          path: 'surfaces.voice.speak',
-          title: 'Spoken replies',
-          means: 'say the short of an answer out loud; off keeps the sounds and the text',
-          value: String(voice.speak),
-          fallback: 'true',
-          type: { kind: 'flag' },
-          live: true,
-        },
-        {
-          path: 'surfaces.voice.attention.budget',
-          saidAs: ['spoken interruptions', 'interruptions an hour', 'interruption budget'],
-          title: 'Interruptions',
-          means: 'spoken interruptions an hour; beyond it they wait and come back as one',
-          value: voice.attention.budget === undefined ? '' : String(voice.attention.budget),
-          fallback: '6',
-          type: { kind: 'number', unit: 'an hour, at most' },
-          live: false,
-        },
-        {
-          path: 'surfaces.voice.attention.quiet',
-          title: 'Quiet hours',
-          means: 'when Tade will not speak, however urgent',
-          value: voice.attention.quiet ?? '',
-          fallback: 'none',
-          type: { kind: 'hours' },
-          live: false,
-        },
-      ],
-    },
     windowGroup(config),
     awayGroup(config, keptBy),
     sharesGroup(config),
@@ -1156,7 +1019,7 @@ export function settingsOf(
       id: 'shortcuts',
       title: 'Shortcuts',
       about:
-        'The keys Tade keeps for itself; everything else goes to your agent. In a terminal or an agent with the keyboard every key is its own but talking, Search and Tade from a lane, then one of these. A full-screen program such as nano keeps Search’s key for itself; there, Tade from a lane then that key is Search. Keys with shift, and ctrl with a number or m, need a terminal with the Kitty keyboard protocol.',
+        'The keys Tade keeps for itself; everything else goes to your agent. In a terminal or an agent with the keyboard every key is its own but Search and Tade from a lane, then one of these. A full-screen program such as nano keeps Search’s key for itself; there, Tade from a lane then that key is Search. Keys with shift, and ctrl with a number, need a terminal with the Kitty keyboard protocol.',
       // “Keys” is what a person types to find this, and what the panel used to
       // be called — but it is also what an API key is, one group above.
       keywords: ['key', 'keys', 'keyboard', 'shortcut', 'binding', 'hotkey', 'sheet'],

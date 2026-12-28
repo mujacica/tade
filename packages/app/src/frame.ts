@@ -598,15 +598,11 @@ export interface Frame {
       | 'updatesBusy'
       | 'lanesSurvive'
       | 'configPath'
-      | 'releases'
       | 'budgetWarnings'
-      | 'levels'
       | 'openRows'
       | 'browsing'
       | 'homeDir'
       | 'entries'
-      | 'talkKey'
-      | 'talkMode'
       | 'running'
       | 'searching'
       | 'viewing'
@@ -636,8 +632,6 @@ export interface Frame {
       | 'settingHistory'
     >
   >
-  /** The key you hold to talk, and whether there is anything to hear you. */
-  voice?: { keys: readonly string[]; available: boolean }
   /** Tade's home, as you would type it, for showing where worktrees go. */
   home?: string
   /**
@@ -651,8 +645,6 @@ export interface Frame {
    * credential for it, which is a turn that will fail.
    */
   orchestratorAccount?: { provider: string | null; problem: string | null }
-  /** Nothing is said or played. */
-  muted?: boolean
   /**
    * The anti-sleep hold: whether the machine is being held awake now, and why
    * it is not where it cannot be (`NO_HOLD_HERE`, a spawn that failed).

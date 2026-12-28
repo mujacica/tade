@@ -117,14 +117,11 @@ export interface OrchestratorDeps {
   need?(): Promise<void>
   /** The conversation grown, kept where somebody scrolled back to (`Screens.anchored`). */
   anchored(next: AppState): AppState
-  /** What is said out loud, and what answers a sentence addressed to Tade. */
-  voice: {
+  /** What answers a sentence addressed to Tade before the model does (`grammar.ts`). */
+  said: {
     ready(): boolean
     awaiting(): AppState['question']
     handle(said: string, files: readonly string[]): Promise<string>
-    speakChunk(text: string): void
-    speakMessage(text: string): void
-    flushSpeech(): void
   }
   /** What you said is kept, verbatim, for up and ctrl+r. */
   /** `at` is when they were typed, where that is earlier than now. */
@@ -206,10 +203,6 @@ export class Orchestrator implements Subject {
    * which on a Tade Server nobody ever presses (`nobodyHere`).
    */
   private theirsAt: number | null = null
-  /** This turn is being read out loud as it streams. */
-  private speakingTurn = false
-  /** Waiting for its answer gave up while the turn went on: it is read out until its `idle`. */
-  private speakingLate = false
   /** Tasks being looked back at right now, so two polls cannot double up. */
   private readonly reflecting = new Set<string>()
   /** What happened that the orchestrator has not heard yet: it goes with the next thing said to it. */
@@ -394,12 +387,6 @@ export class Orchestrator implements Subject {
     this.newsWaiting = unended(this.newsWaiting, task)
   }
 
-  /** Nothing is speaking this turn: the mute was pressed. */
-  stopSpeaking(): void {
-    this.speakingTurn = false
-    this.speakingLate = false
-  }
-
   /**
    * Hand the window the orchestrator, once it has started.
    *
@@ -434,21 +421,6 @@ export class Orchestrator implements Subject {
         )
         if ((event.type === 'delta' || event.type === 'message') && event.text) {
           this.spokeAt = this.wire.now()
-        }
-        // Said as it streams. The whole message follows its pieces, and only
-        // closes them off: said again, every answer was heard twice at once.
-        if (this.speakingTurn && event.type === 'delta' && event.text) {
-          this.deps.voice.speakChunk(event.text)
-        } else if (this.speakingTurn && event.type === 'message' && event.text) {
-          this.deps.voice.speakMessage(event.text)
-        }
-        if (
-          this.speakingLate &&
-          (event.type === 'idle' || event.type === 'failed' || event.type === 'exited')
-        ) {
-          this.speakingLate = false
-          this.speakingTurn = false
-          this.deps.voice.flushSpeech()
         }
         this.wire.put(
           this.deps.anchored(
@@ -722,9 +694,6 @@ export class Orchestrator implements Subject {
       return ''
     }
     const images = files.flatMap((path) => readImage(path) ?? [])
-    this.speakingLate = false
-    this.speakingTurn =
-      this.wire.opts.config.surfaces.voice.speak && !this.wire.opts.config.surfaces.voice.muted
     // What happened since it last heard goes with what you said, so what
     // answers you knows it — and is shown, since it is part of what was asked.
     this.newsWaiting = this.newsWaiting.filter((one) => this.mayBeTold(one.text))
@@ -754,17 +723,6 @@ export class Orchestrator implements Subject {
         ),
       )
       return ''
-    } finally {
-      // Waiting gave up (`askFor`'s two minutes) while the turn goes on: what
-      // was said back is that it is still working, and the answer is still to
-      // come. Stopping here left it to arrive as text with nothing read aloud,
-      // so the turn stays spoken until its own `idle` closes it.
-      if (this.speakingTurn && this.thinker?.busy?.()) {
-        this.speakingLate = true
-      } else {
-        this.speakingTurn = false
-        this.deps.voice.flushSpeech()
-      }
     }
   }
 
@@ -869,7 +827,7 @@ export class Orchestrator implements Subject {
    *   `said` line of the person's is still in the journal and `namedBy` reads
    *   forty of them — which is why the real refusals are the two tables the
    *   arm is checked against at every tool call.
-   * - it is **not** `voice.handle`, so the spoken grammar never sees it. That
+   * - it is **not** `said.handle`, so the grammar never sees it. That
    *   grammar parks, steers and starts things directly, by-passing every gate
    *   the away view has; a sentence from a phone reaching it would be the
    *   verbs without the scope checks.
@@ -1023,7 +981,7 @@ export class Orchestrator implements Subject {
 
   /** Everything addressed to Tade arrives here, however it was said. */
   say(said: string): void {
-    if (said === '' || !this.deps.voice.ready()) return
+    if (said === '' || !this.deps.said.ready()) return
     this.deps.remember(said)
     this.deps.sent?.(said, null)
     // Shown the moment it is sent, not once something has answered it. The
@@ -1038,9 +996,9 @@ export class Orchestrator implements Subject {
       ),
     )
     this.wire.draw()
-    void sayingTo(this.id, () => this.deps.voice.handle(said, attached))
+    void sayingTo(this.id, () => this.deps.said.handle(said, attached))
       .then(() => {
-        this.wire.put(setQuestion(this.wire.state, this.deps.voice.awaiting()))
+        this.wire.put(setQuestion(this.wire.state, this.deps.said.awaiting()))
         this.wire.draw()
       })
       .catch((err: unknown) => {

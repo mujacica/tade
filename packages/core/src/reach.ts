@@ -191,9 +191,6 @@ const ASKED: readonly (readonly [string | RegExp, string])[] = [
   ['surfaces.intake', 'intake is whose words can make work on this machine, and what it says back'],
   ['groups', 'a group’s answer is every project’s in it that does not give its own'],
   ['new_group', 'a group is what several projects share, so making one takes your words'],
-  // Where speech is sent to be written down, the variable its key is read
-  // from, and the program run to do it.
-  ['surfaces.voice.stt', 'it is where what you say is sent, or the program that hears it'],
 ]
 
 /** Where a project lives: `asked` beside the rest of its block's commands, which are not. */
@@ -205,8 +202,8 @@ const ROOT_BECAUSE = 'moving a project’s root moves where every agent in it wo
  * person into the write themselves — in Settings or `tade config` — and the
  * orchestrator never asks anybody for one. Which variable a key is read from
  * (`token_env`, `key_env`, `api_key_env`) is not a value, and is `asked`.
- * Listed by where one lives rather than by its leaf alone, because
- * `surfaces.voice.talk.key` is a key on the keyboard.
+ * Listed by where one lives rather than by its leaf alone, because a leaf
+ * called `key` may be a key on the keyboard.
  */
 const CREDENTIAL_AT: readonly RegExp[] = [
   /^accounts\.[a-z0-9-]+\.key$/,
@@ -1007,7 +1004,7 @@ export function theirWords(lines: readonly WordsLine[]): { said: string[]; press
  */
 export function saysYes(answer: string): boolean | null {
   const said = answer.trim().toLowerCase()
-  if (said.includes('tade-here')) return false
+  if (said.includes('tade-here') || said.includes('#general')) return false
   if (/^(no|nope|nah|don'?t|do not|not now|never)\b/.test(said)) return false
   if (/^(yes|yeah|yep|yup|sure|ok|okay|go ahead|do it|please|make it|sounds good)\b/.test(said))
     return true

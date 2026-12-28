@@ -4,7 +4,6 @@ import { StdinBuffer, type Terminal } from '@earendil-works/pi-tui'
 import { ConfigSchema } from '@tade/core'
 import type { AccountStatus, WorkerAdapter } from '@tade/harnesses-core'
 import { makeCollector, type StatusCollector } from '@tade/status'
-import { Speaker } from '@tade/voice-tts'
 import { HARNESS_ADAPTERS, type HarnessOptions, recordAuthored, Workbench } from '@tade/workbench'
 import { afterEach, beforeEach } from 'vitest'
 import { copyRepo, mkrepo, tmp } from '../../../../test/fixtures/mkrepo.ts'
@@ -391,12 +390,6 @@ export function windowUnderTest(bind?: (wired: Wired) => void): Wired {
       over: Partial<AppOptions> = {},
       opts: { looked?: boolean; unseen?: boolean } = {},
     ): Promise<App> {
-      const speaker = await Speaker.create({
-        soundDir: tmp('tade-app-sound-'),
-        platform: 'darwin',
-        // Never actually make a noise in a test run.
-        run: async () => {},
-      })
       // Read off the title, as a person would: it says *looking…* until the
       // first look lands, and something else from the next look on.
       const from = terminal.titles.length
@@ -420,7 +413,6 @@ export function windowUnderTest(bind?: (wired: Wired) => void): Wired {
         home,
         cwd: repo.root,
         terminal,
-        speaker,
         frameMs: 50,
         beatMs: BEAT_MS,
         status,

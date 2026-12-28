@@ -1,34 +1,34 @@
- ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
+ ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
-    │  find a setting…            │ Reaching you                 how does Tade get your attention, here and away?  │────
+    │  find a setting…            │ Models & money                    what do they run on, as whom, for how much?  │────
  ▌ !│ □ Changed only           5  │                                                                                │    
- ▌  │                             │  away off · muted · reach loopback · home network · public none · passkey 1…   │    
+ ▌  │                             │  Tade on its default · agents on their default · budget none · tokens none …   │    
     │  How agents work           ▕│                                                                                │    
-   ⠋│    push never · approvals… ▕│ Push to talk               ctrl   +   space       Change…                     █│    
-    │                            ▕│                         ✓ hold works here                                     █│    
-    │  Models & money            ▕│                                                                               █│    
- ▸ S│    Tade on its default · … ▕│ Mode                      ◉ Hold to talk     ○ Press to start, press to stop  █│    
- ▸ A│                            ▕│                                                                               █│    
- ▾ C│▌ Reaching you            ● ▕│▌Speech to text           whisper · base.en · on this machine ▾   ↻ on restart █│    
-  M │▌   away off · muted        ▕│▌                        ╭─  ───────────────────────────────────── ▴ ─╮        ▕│    
-  A │▌                           ▕│ Microphone              │  ▏                                         │restart ▕│    
-  M │  Projects              ▲ 1 ▕│                         │ ON THIS MACHINE            private, no key │        ▕│    
-    │    2 differ from machine   ▕│                         │▌ whisper · base.en · on this machine     ✓ │        ▕│    
- ▾ F│                            ▕│ Muted                   │ IN THE CLOUD                   needs a key │        ▕│    
-   ▾│  Project groups            ▕│                         │  OpenAI · whisper-1                        │        ▕│    
-    │    none yet                ▕│ Spoken replies          │  Groq · whisper-large-v3                   │        ▕│    
-    │                            ▕│                         ╰────────────────────────────────────────────╯        ▕│    
-   ▸│  This machine            ● ▕│ Interruptions             ‹   6   ›                              ↻ on restart ▕│    
+   ⠋│    push never · approvals… ▕│ Accounts ›                                                                    █│    
+    │                            ▕│                                                                               █│    
+    │▌ Models & money            ▕│ Agent model                      the harness decides                  ▾       █│    
+ ▸ S│▌   Tade on its default · … ▕│                                                                               █│    
+ ▸ A│▌                           ▕│ Agent thinking                   the harness decides                  ▾       █│    
+ ▾ C│  Reaching you            ● ▕│                                                                               █│    
+  M │    away off · reach loopb… ▕│ SMALL TASKS                                                                   █│    
+  A │                            ▕│▌Model for small tasks            default — harness default for chang… ▾       █│    
+  M │  Projects              ▲ 1 ▕│▌                                the model small tasks start on where their    ▕│    
+    │    2 differ from machine   ▕│▌                                project names no route, ahead of the role's … ▕│    
+ ▾ F│                            ▕│▌                                                                              ▕│    
+   ▾│  This machine            ● ▕│ Thinking for small tasks         the harness decides                  ▾       ▕│    
     │    laptop · awake          ▕│                                                                               ▕│    
-━   │                            ▕│ Quiet hours              22:00    to  07:00                    ● ↻ on restart ▕│   ━
-    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    
-    │  Tade itself               ▕│                                                                               ▕│   ▕
-    │    telemetry · extensions… ▕│ NOTIFICATIONS                                                                 ▕│   ▕
+    │                            ▕│ MEDIUM TASKS                                                                  ▕│    
+   ▸│ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ Model for medium tasks           default — harness default for chang… ▾       ▕│    
+    │  Tade itself               ▕│                                                                               ▕│    
+━   │    telemetry · extensions… ▕│ Thinking for medium tasks        the harness decides                  ▾       ▕│   ━
+    │                            ▕│                                                                               ▕│    
+    │                            ▕│ LARGE TASKS                                                                   ▕│   ▕
+    │                            ▕│ Model for large tasks            default — harness default for chang… ▾       ▕│   ▕
     │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Ask Tade anything                                                                  type, or hold    ctrl   +   space   
+ Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Mute     Keep awake                    claude-opus-5 ▾ │ high ▾ │ 2h 5m │ $1.40 billed ▾ 
+   Extensions     Settings     Keep awake           claude-opus-5 ▾ │ high ▾ │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

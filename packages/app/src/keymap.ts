@@ -50,8 +50,6 @@ export type Intent =
    * into the lane otherwise (`search-or-lane`).
    */
   | { kind: 'search'; or?: { when: 'at-prompt' | 'full-screen'; keys: string } }
-  /** Push-to-talk pressed or let go: the machine's own microphone. */
-  | { kind: 'talk'; down: boolean }
   /** Close the window: only ever the machine's own keyboard's to ask. */
   | { kind: 'quit' }
   /** Keys for the lane with the keyboard, as a terminal would send them. */
@@ -72,7 +70,7 @@ export interface KeyOutcome {
 }
 
 /** What `help` says, in the strip. */
-export const KEYS_HELP = 'tab switches · ctrl+space talks · a/d answers · ctrl+c clears, then quits'
+export const KEYS_HELP = 'tab switches · a/d answers · ctrl+c clears, then quits'
 
 /**
  * What a key the window claimed (`keyAction`) does, or null for the ones the
@@ -95,20 +93,6 @@ export function keyOutcome(action: KeyAction, state: AppState, now: number): Key
       return { state: focusBy(state, 1), draw: true }
     case 'focus-previous':
       return { state: focusBy(state, -1), draw: true }
-    case 'talk-start': {
-      // What you say is what you would have typed, so it goes to the
-      // orchestrator of the machine you stand on (`orchestratorTabOf`), and
-      // its tab comes to the front — never this machine's while you are on
-      // a server, whose is the only one the lower pane draws.
-      const tab = orchestratorTabOf(state.machine)
-      return {
-        ...(state.bottom !== tab && { state: { ...state, bottom: tab } }),
-        does: { kind: 'talk', down: true },
-        draw: false,
-      }
-    }
-    case 'talk-stop':
-      return { does: { kind: 'talk', down: false }, draw: false }
     case 'approve':
       return { does: { kind: 'decide', allow: true }, draw: false }
     case 'deny':

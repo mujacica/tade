@@ -96,14 +96,12 @@ export const REELS: readonly Reel[] = [
     about:
       'The orchestrator: answering a request with each tool shown as it runs and one failing ' +
       'with the reason; changing approvals.mode on your own words; the plan, a column per step ' +
-      'and the reason for every wait; a watch that starts an agent on each new Sentry issue; ' +
-      'and push to talk.',
+      'and the reason for every wait; and a watch that starts an agent on each new Sentry issue.',
     frames: [
       { scenario: 'orchestrator-at-work', hold: 4 },
       { scenario: 'a-setting-changed-on-your-words', hold: 4 },
       { scenario: 'the-plan', hold: 4 },
       { scenario: 'a-watch', hold: 4 },
-      { scenario: 'talking', hold: 3 },
     ],
   },
   {
@@ -514,10 +512,10 @@ export const PICTURES: readonly Picture[] = [
     scenario: 'spend',
     crop: 'panel',
     about:
-      'Spend: every agent and the orchestrator with its model, tokens, share, runtime and cost, ' +
-      'money nobody priced marked where it is read and a plan’s own turns counted as the plan ' +
-      'they are, what that bought in commits and lines, how the project’s own checks have been ' +
-      'going, and each project against the budget you set it.',
+      'Usage and money over a week: what it cost and the range on one line, tokens, agent time, ' +
+      'what you said, agents and commits as big figures, tokens per day as bars, every agent ' +
+      'ranked by its share with its cost, the tokens by kind beside what the agents did, and ' +
+      'each plan, key and budget under them.',
   },
   {
     file: 'away-machines.svg',

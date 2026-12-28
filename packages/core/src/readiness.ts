@@ -19,8 +19,6 @@ export type StepId =
   | 'project'
   | 'model'
   | 'workspace'
-  | 'voice'
-  | 'talk'
   | 'judge'
   | 'extensions'
   | 'keys'
@@ -128,18 +126,6 @@ export interface ReadinessFacts {
   driver: string
   driverOk: boolean
   /**
-   * Whether the config names the key you talk with. Like the driver: the
-   * default works, but a key you will press a hundred times a day is worth
-   * being shown once.
-   */
-  talkChosen?: boolean
-  /** Speech, which is never required. */
-  micOk: boolean
-  speechOk: boolean
-  speechReason: string | null
-  /** Nothing is said or played until somebody unmutes it, which is how Tade starts. */
-  muted?: boolean
-  /**
    * A judge's key is in the environment. Never required, and never asked for
    * before Tade works: it is the only step that costs money and the only one
    * that sends anything anywhere.
@@ -245,10 +231,6 @@ export function readiness(facts: ReadinessFacts): Step[] {
     project(facts),
     model(facts),
     workspace(facts),
-    // Speech is heard by the machine somebody sits at. A server has no
-    // microphone and nobody speaking to it — what is said to it comes from the
-    // Mac's window over the link — so it is never asked about either.
-    ...(facts.unattended ? [] : [voice(facts), talk(facts)]),
     judge(facts),
     extensions(facts),
     // After the extensions, because which keys are wanted is decided by which
@@ -481,18 +463,6 @@ function workspace(facts: ReadinessFacts): Step {
   }
 }
 
-function voice(facts: ReadinessFacts): Step {
-  const done = facts.micOk && facts.speechOk
-  return {
-    id: 'voice',
-    title: 'Speech, if you want it',
-    done,
-    detail: done ? '' : (facts.speechReason ?? 'no microphone'),
-    // Typing works perfectly well; this is never a reason to stop.
-    required: false,
-  }
-}
-
 /**
  * A second opinion, if you want one. Last of all: Tade works with no judge —
  * not in a reduced mode, exactly as it does today, on the path every test
@@ -528,18 +498,6 @@ function extensions(facts: ReadinessFacts): Step {
       waiting.length === 0
         ? ''
         : `${waiting.length} of ${all.length} not picked yet: ${waiting.map((one) => one.title).join(', ')}`,
-    required: false,
-  }
-}
-
-/** The key you hold to talk. */
-function talk(facts: ReadinessFacts): Step {
-  const done = facts.talkChosen === true
-  return {
-    id: 'talk',
-    title: 'Push to talk',
-    done,
-    detail: done ? '' : 'ctrl+space, unless you choose another',
     required: false,
   }
 }

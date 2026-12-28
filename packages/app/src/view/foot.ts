@@ -49,35 +49,28 @@ import { threadTabLabel } from './thread-below.ts'
 /**
  * The footer's buttons: the few things that are not about an agent. Starting
  * one and opening a project have their own `+` where agents and projects are,
- * and search has ctrl+k beside the talk key.
+ * and search has ctrl+k.
  *
  * Two of them open a page and do nothing else, so they are the window's own
- * grey and look alike, because they are alike. The other two are things done
- * to the window's own world rather than pages to look at — the sound, and the
- * anti-sleep hold beside it — and both carry state, so what each says and
- * wears is `labelled` below, which carries the reasons.
+ * grey and look alike, because they are alike. The other is a thing done to
+ * the machine rather than a page to look at — the anti-sleep hold — and it
+ * carries state, so what it says and wears is `labelled` below, which carries
+ * the reasons.
  */
 export const BUTTONS: readonly { label: string; action: string }[] = [
   { label: 'Extensions', action: 'extensions' },
   { label: 'Settings', action: 'settings' },
-  { label: 'Mute', action: 'mute' },
   { label: 'Keep awake', action: 'awake' },
 ]
 
 /**
  * What one of them says and wears, given what is true now.
  *
- * **Sound.** Red to cut it off, green to bring it back. That way round
- * because the label is a verb and the colour is the same sentence — a red
- * button stops something, a green one starts it — and because the loud one is
- * then on screen only while there is sound to lose, with the green appearing
- * exactly when you are muted and looking for the way out.
- *
- * **The hold.** Red while it is held, for the same reason and the same pair:
- * pressing it lets the machine sleep again, and the loud one is on screen
- * exactly while sleep is being held off, which is the state worth seeing from
- * across the room. What it is *not* is green while it is off, which is the
- * one place this departs from the sound beside it. `go` is the press the
+ * **The hold.** Red while it is held, because the label is a verb and the
+ * colour is the same sentence — a red button stops something: pressing it
+ * lets the machine sleep again, and the loud one is on screen exactly while
+ * sleep is being held off, which is the state worth seeing from across the
+ * room. What it is *not* is green while it is off. `go` is the press the
  * window would like next, and an anti-sleep hold is deliberately not one Tade
  * asks anybody for — it is a choice somebody makes about their own machine.
  * So off it is the window's own grey, like the two pages: an ordinary control,
@@ -94,13 +87,8 @@ export const BUTTONS: readonly { label: string; action: string }[] = [
  */
 export function labelled(
   button: { label: string; action: string },
-  frame: Pick<Frame, 'muted' | 'awake'>,
+  frame: Pick<Frame, 'awake'>,
 ): { label: string; look: Look } {
-  if (button.action === 'mute') {
-    return frame.muted === true
-      ? { label: 'Unmute', look: 'go' }
-      : { label: 'Mute', look: 'danger' }
-  }
   if (button.action === 'awake') {
     if (frame.awake?.problem != null) return { label: 'No caffeinate', look: 'rest' }
     return frame.awake?.held === true

@@ -53,9 +53,6 @@ describe('what the person opened to their own words', () => {
     'surfaces.intake.enabled',
     'surfaces.intake.sources.github.from',
     'surfaces.intake.sources.github.reply',
-    'surfaces.voice.stt.base_url',
-    'surfaces.voice.stt.api_key_env',
-    'surfaces.voice.stt.binary',
   ]
 
   it('is asked, each with a sentence saying what it reaches', () => {
@@ -97,7 +94,7 @@ describe('what the person opened to their own words', () => {
       expect(settingReach(path, declared).because, path).toContain('never ask anybody for one')
     }
     // A key on the keyboard is not a credential.
-    expect(settingReach('surfaces.voice.talk.key').reach).toBe('asked')
+    expect(settingReach('surfaces.window.keys.search').reach).toBe('asked')
     expect(settingReach('extensions.sentry.token_env').reach).toBe('asked')
   })
 
@@ -599,6 +596,8 @@ describe('what the person’s own words reach under intake and the away view', (
       'surfaces.web.offline': 'asked',
       'surfaces.web.push': 'asked',
       'surfaces.web.push_details': 'asked',
+      'surfaces.web.attention.quiet': 'asked',
+      'surfaces.web.attention.budget': 'asked',
     })
     // Still named by what somebody would say, under the shorter titles.
     expect(namedBy(row('surfaces.web.install'), ['install the page on my phone'])).not.toBeNull()
@@ -661,12 +660,12 @@ describe('whether the person themselves named it', () => {
   })
 
   it('counts the path and the title, and no word of the path or the search on its own', () => {
-    // A segment of a path is a word of the house (`voice`, `before`,
+    // A segment of a path is a word of the house (`web`, `before`,
     // `agents`) and a search word is a synonym, and both named rows in
     // sentences about something else: "which input field is broken" named
     // the document an intake source fills, by its search word `input`.
-    const words = wordsFor({ path: 'surfaces.voice.stt.driver', title: 'Speech to text' })
-    expect(words).toEqual(['surfaces.voice.stt.driver', 'speech to text'])
+    const words = wordsFor({ path: 'surfaces.web.attention.quiet', title: 'Quiet hours' })
+    expect(words).toEqual(['surfaces.web.attention.quiet', 'quiet hours'])
     const document = { path: 'x.document', title: 'Which document it fills' }
     expect(namedBy({ ...document, keywords: ['input', 'body'] }, ['which input is broken'])).toBe(
       null,

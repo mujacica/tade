@@ -68,7 +68,6 @@ export const COMMANDS: readonly { names: readonly string[]; load: () => Promise<
     load: async () => (await import('./commands/schedules.ts')).registerSchedules,
   },
   { names: ['summary'], load: async () => (await import('./commands/summary.ts')).registerSummary },
-  { names: ['voice'], load: async () => (await import('./commands/voice.ts')).registerVoice },
   { names: ['web'], load: async () => (await import('./commands/web.ts')).registerWeb },
   { names: ['machine'], load: async () => (await import('./commands/machine.ts')).registerMachine },
   { names: ['update'], load: async () => (await import('./commands/update.ts')).registerUpdate },
@@ -123,7 +122,7 @@ export async function buildProgram(
 ): Promise<Command> {
   const program = new Command('tade')
     .description(
-      'A voice-first control room for running coding agents on your own machine.\n' +
+      'A control room for running coding agents on your own machine.\n' +
         'Run it with no arguments to open the window.',
     )
     .version(version())

@@ -75,9 +75,9 @@ describe('the rows it finds', () => {
     expect(paths('zzzunheardof')).toEqual([])
   })
 
-  it('shows a row that is in two groups once', () => {
-    const found = paths('talk key')
-    expect(found.filter((path) => path === 'surfaces.voice.talk.key')).toHaveLength(1)
+  it('shows a row once, however many of its words match', () => {
+    const found = paths('quiet hours notifications')
+    expect(found.filter((path) => path === 'surfaces.web.attention.quiet')).toHaveLength(1)
   })
 
   it('never finds a credential by what it is set to', () => {

@@ -1,6 +1,6 @@
 # Tade — agent guide
 
-Tade is a voice-first control room for coding agents: every agent is its own, on Pi Durable, held by
+Tade is a control room for coding agents: every agent is its own, on Pi Durable, held by
 an agent host and viewed in lanes; it derives task status from observable state and is driven by an
 orchestrator you talk to. The agent host and its stores own the conversations, git owns the work —
 which is why closing Tade is harmless. **You may be a Tade worker editing Tade itself.**
@@ -48,7 +48,7 @@ never run what throws others' work away: `git stash`, `git checkout`/`restore` o
 ## The four rules
 
 1. **R1: every port is an interface plus a registry.** A port lives with its subsystem —
-   `drivers/core`, `harnesses/core`, `voice/core`, `extensions/core` — next to the conformance suite
+   `drivers/core`, `harnesses/core`, `extensions/core` — next to the conformance suite
    its implementations must pass. Implementations are registered by name in one registry map; call
    sites never `new` a concrete one.
 2. **R2: no port interface uses an implementation's vocabulary.** It's `write(lane, bytes)`, never
@@ -73,7 +73,7 @@ attached to the decision it governs. Load the matching one rather than working f
 | the queue, schedules and watches · spend and plan limits | `change-the-queue` · `change-the-spend` |
 | a workflow template or a persona | `add-template-or-persona` |
 | the window · the README's pictures | `change-the-window` · `redraw-the-pictures` |
-| voice · transcription | `add-voice-intent` · `add-transcriber` |
+| what a line said to Tade means | `change-the-grammar` |
 | the release · what the machine must have | `cut-a-release` · `set-up-the-machine` |
 
 ## Invariants
@@ -397,7 +397,7 @@ Recipes: `set-up-the-machine` and `cut-a-release`.
 
 Every subsystem is a folder under `packages/`, its `core` the port and conformance suite and its
 siblings the implementations: `drivers/*` (`WorkspaceDriver` — `pty`), `harnesses/*`
-(`WorkerAdapter` — `durable`), `voice/*`, `judges/*` (`jev` answers), `forges/*`
+(`WorkerAdapter` — `durable`), `judges/*` (`jev` answers), `forges/*`
 (`github`), `checks/*` (`Runner`), `mcp/*` (`McpTransport`, naming, the broker), `extensions/core`
 (`TadeExtension`, its host), `telemetry` (`Reporter`). Most have a `scripted` sibling for tests.
 

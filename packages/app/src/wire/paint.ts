@@ -161,11 +161,6 @@ export class Repaint {
   }
 }
 
-/** Only some terminals report key releases, which is what holding a key needs. */
-export function kittyActive(terminal: Terminal): boolean {
-  return (terminal as { kittyProtocolActive?: boolean }).kittyProtocolActive === true
-}
-
 /**
  * The TUI, with its own pipeline and its write to the terminal timed — and
  * its frames paced by how fast the terminal takes them (`pace.ts`).

@@ -2,7 +2,7 @@ import { visibleWidth } from '@earendil-works/pi-tui/dist/utils.js'
 import type { Setting } from '@tade/core'
 import { printable } from '@tade/core/pure'
 import { type Hit, sameTarget, type Target } from '../../hits.ts'
-import { checkTalkKey, keyCaps, TALK_SUGGESTIONS } from '../../keys.ts'
+import { checkKey, KEY_SUGGESTIONS, keyCaps } from '../../keys.ts'
 import { box, type Drawn, keysWidth, Row } from '../../ui.ts'
 import { cap, wrapTo } from '../cells.ts'
 import type { PanelContext } from '../context.ts'
@@ -22,15 +22,10 @@ import {
 
 /**
  * What an option is called where its own word is not a sentence — by the
- * setting it belongs to, because the same word means two things: `hold` is
- * how you talk, and it is also what a red check does to a push.
+ * setting it belongs to, because the same word can mean two things. None
+ * needs one now; the option's own word is what is drawn.
  */
-const CHOICE_LABELS: Record<string, Record<string, string>> = {
-  'surfaces.voice.talk.mode': {
-    hold: 'Hold to talk',
-    toggle: 'Press to start, press to stop',
-  },
-}
+const CHOICE_LABELS: Record<string, Record<string, string>> = {}
 
 /** A choice shown as radios rather than a list. */
 export function spellsOut(setting: Setting): boolean {
@@ -417,24 +412,15 @@ export function captureBox(
   const inner = width - 2
   const pressed = asked.pressed
   const setting = asked.title ? { title: asked.title } : undefined
-  const talking = asked.path === 'surfaces.voice.talk.key'
   const printable = asked.printable
-  const check = pressed ? checkTalkKey(pressed, printable) : null
+  const check = pressed ? checkKey(pressed, printable) : null
   const row = () => new Row(inner, skin, ctx.pointer)
   const rows: { text: string; hits: Hit[] }[] = [
     { text: ' '.repeat(inner), hits: [] },
     row()
       .right((r) =>
         r
-          .text(
-            cap(
-              talking
-                ? 'Press the keys you want to hold to talk.'
-                : `Press the keys for ${setting?.title ?? 'this'}.`,
-              inner - 9,
-            ),
-            skin.you,
-          )
+          .text(cap(`Press the keys for ${setting?.title ?? 'this'}.`, inner - 9), skin.you)
           .space(8),
       )
       .build(),
@@ -479,7 +465,7 @@ export function captureBox(
   // put it in — walking them a second time by hand is how the two answers
   // come to disagree the next time the caps change shape.
   const hits: Hit[] = []
-  TALK_SUGGESTIONS.forEach((key, i) => {
+  KEY_SUGGESTIONS.forEach((key, i) => {
     if (i > 0) suggested.space()
     const from = suggested.used
     suggested.keys(keyCaps(key))
@@ -517,7 +503,7 @@ export function captureBox(
       )
       .build(),
   )
-  return box(talking ? 'Push to talk' : (setting?.title ?? 'Key'), rows, width, skin, {
+  return box(setting?.title ?? 'Key', rows, width, skin, {
     corner: 'esc',
   })
 }

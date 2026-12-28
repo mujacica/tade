@@ -1,4 +1,4 @@
- ▄▀   T A D E      checkout !   ×  ≡   search ✓    infra      +             ctrl   +   space   talk 
+ ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +          ! 1  ⠋ 1   in checkout    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ ╭─ Extensions ───────────────────────────────────────────────────────────────────────── esc ─╮   
    │  search extensions          │ screenshots  yours                                    ready  │───
@@ -15,6 +15,6 @@
    │▌                           ▕│ tab moves · ↑↓ reads · enter presses                 Done    │  ▕
  ❯ ╰────────────────────────────────────────────────────────────────────────────────────────────╯  ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- Ask Tade anything                                              type, or hold    ctrl   +   space   
+ Ask Tade anything                                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Mute     Keep awake         claude-opus-5 ▾ │ 2h 5m │ $1.40 billed ▾ 
+   Extensions     Settings     Keep awake         claude-opus-5 ▾ │ high ▾ │ 2h 5m │ $1.40 billed ▾ 

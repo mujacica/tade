@@ -1,34 +1,34 @@
- ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
+ ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
     │  find a setting…            │ Server                    what a Tade Server lets its boxes and its intake do  │────
  ▌ !│ □ Changed only          12  │                                                                                │    
  ▌  │                             │  intake on · what a server’s boxes may reach none · what one person may spe…   │    
-    │                            ▕│ from  GitHub    Linear                                                         │    
-   ⠋│  Models & money            ▕│                                                                                │    
-    │    Tade on its default · … █│ Accept work from outside                ────████ on                         ● █│    
-    │                            █│                                                                               █│    
- ▸ S│  Reaching you            ● █│ Connect GitHub                                                Open     Copy   █│    
- ▸ A│    away off · muted        █│   http://localhost:7654/connect                                               █│    
- ▾ C│                            █│   here, or from another machine through `ssh -L 7654:localhost:7654`          █│    
-  M │  Projects              ▲ 1 █│                                                                               █│    
-  A │    2 differ from machine   █│▌Accept requests                         ────████ on                         ● █│    
-  M │                            █│▌                                        on: requests github hands over may    █│    
-    │  Project groups            █│▌                                        become work in the projects below; o… ▕│    
- ▾ F│    none yet                █│▌                                                                              ▕│    
-   ▾│                            █│ Projects it may make work in             checkout                           ● ▕│    
-    │  This machine            ● █│                                                                               ▕│    
-    │    laptop · awake          █│ Whose requests count                     kim                                ● ▕│    
-   ▸│                            █│                                                                               ▕│    
-    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  █│ What an accepted request does             ◉ propose     ○ queue               ▕│    
-━   │  Tade itself               █│                                                                               ▕│   ━
-    │    telemetry · extensions… █│ Template                                 github-bug                         ● ▕│    
-    │                            █│                                                                               ▕│   ▕
-    │▌ Server                  ● █│ Which document it fills                  the obvious one                      ▕│   ▕
-    │▌   intake on · what a ser… █│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
-    │▌                           █│                                                   Open config.yaml     Done    │   ▕
+    │  How agents work           ▕│ from  GitHub    Linear                                                         │    
+   ⠋│    push never · approvals… ▕│                                                                                │    
+    │                            ▕│ Accept work from outside                ────████ on                         ● █│    
+    │  Models & money            ▕│                                                                               █│    
+ ▸ S│    Tade on its default · … ▕│ Connect GitHub                                                Open     Copy   █│    
+ ▸ A│                            ▕│   http://localhost:7654/connect                                               █│    
+ ▾ C│  Reaching you            ● ▕│   here, or from another machine through `ssh -L 7654:localhost:7654`          █│    
+  M │    away off · reach loopb… ▕│                                                                               █│    
+  A │                            ▕│▌Accept requests                         ────████ on                         ● █│    
+  M │  Projects              ▲ 1 ▕│▌                                        on: requests github hands over may    █│    
+    │    2 differ from machine   ▕│▌                                        become work in the projects below; o… ▕│    
+ ▾ F│                            ▕│▌                                                                              ▕│    
+   ▾│  This machine            ● ▕│ Projects it may make work in             checkout                           ● ▕│    
+    │    laptop · awake          ▕│                                                                               ▕│    
+    │                            ▕│ Whose requests count                     kim                                ● ▕│    
+   ▸│ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    
+    │  Tade itself               ▕│ What an accepted request does             ◉ propose     ○ queue               ▕│    
+━   │    telemetry · extensions… ▕│                                                                               ▕│   ━
+    │                            ▕│ Template                                 github-bug                         ● ▕│    
+    │▌ Server                  ● ▕│                                                                               ▕│   ▕
+    │▌   intake on · what a ser… ▕│ Which document it fills                  the obvious one                      ▕│   ▕
+    │▌                           ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
+    │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Ask Tade anything                                                                  type, or hold    ctrl   +   space   
+ Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Mute     Keep awake                    claude-opus-5 ▾ │ high ▾ │ 2h 5m │ $1.40 billed ▾ 
+   Extensions     Settings     Keep awake           claude-opus-5 ▾ │ high ▾ │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

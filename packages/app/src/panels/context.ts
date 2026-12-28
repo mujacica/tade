@@ -151,12 +151,8 @@ export interface PanelContext {
   lanesSurvive: boolean
   /** The config file, as you would type its path. */
   configPath: string
-  /** Whether this terminal reports key releases, which holding to talk needs. */
-  releases: boolean
   /** Projects over or near their budget today. */
   budgetWarnings: number
-  /** How loud the microphone is, while it is being tried. */
-  levels: readonly number[]
   /** The Open project list, with what is known about each row. */
   openRows: readonly OpenRowView[]
   /** The folder being browsed, as you would type it. */
@@ -185,9 +181,6 @@ export interface PanelContext {
      */
     inline: readonly InlineRow[] | null
   } | null
-  /** The key you talk with, and how. */
-  talkKey: string
-  talkMode: 'hold' | 'toggle'
   /** The window's other keys as set: `surfaces.window.keys`. */
   bindings: Readonly<Record<string, string>>
   /**

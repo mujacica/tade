@@ -764,6 +764,20 @@ export const WebSurface = z
      */
     push_details: z.boolean().default(true),
     /**
+     * What a notification may interrupt you for: the two halves that are about
+     * the person rather than the phone (`attentionFor('push', …)`). Under
+     * `surfaces.voice.attention` until voice went; an old file's are read here
+     * (`gone.ts`).
+     */
+    attention: z
+      .strictObject({
+        /** Notifications per hour. Beyond it, things wait. */
+        budget: z.int().nonnegative().optional(),
+        /** Local quiet hours, like `22:00-08:00`. Omit for none. */
+        quiet: z.string().optional(),
+      })
+      .prefault({}),
+    /**
      * The key notifications are signed with (RFC 8292), as the config holds it.
      *
      * A key like every other key Tade keeps — `config.yaml`, `0600`, readable

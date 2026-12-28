@@ -887,7 +887,7 @@ describe('the window, and the work waiting in it', () => {
         ),
       10_000,
     )
-    terminal.press('\x00')
+    terminal.press('\x1f')
     for (const char of 'anything new') terminal.press(char)
     terminal.press('\r')
     await until('the orchestrator asked', () => asked.length === 1)

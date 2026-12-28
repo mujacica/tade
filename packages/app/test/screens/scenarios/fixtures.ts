@@ -237,7 +237,6 @@ export const frame = (over: Partial<Frame> = {}): Frame => ({
     credential: 'signed in',
   },
   vitals: { model: 'anthropic/claude-opus-5', thinking: 'high', contextPercent: 41 },
-  voice: { keys: ['ctrl', 'space'], available: true },
   clock: utcClock,
   date: utcDate,
   ...over,

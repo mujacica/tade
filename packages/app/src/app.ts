@@ -1,10 +1,9 @@
 import { join } from 'node:path'
 import { ProcessTerminal, type Terminal } from '@earendil-works/pi-tui'
-import { type Arming, attentionFor, closeBy, TADE, type Unclosed } from '@tade/core'
+import { type Arming, closeBy, TADE, type Unclosed } from '@tade/core'
 import type { ExtensionWorkbench } from '@tade/extensions-core'
-import { VoiceSurface } from '@tade/voice-core'
-import { Speaker } from '@tade/voice-tts'
 import { type FaceCapabilities, faceSkin, NOBODY_LOOKING, ON_THIS_MACHINE } from './faces.ts'
+import { Grammar } from './grammar.ts'
 import { Heart, type Said } from './heart.ts'
 import { freeViewportKeys } from './keys.ts'
 import { knownTasks } from './live.ts'
@@ -34,6 +33,7 @@ import { FaceScreen } from './wire/face-screen.ts'
 import { Files } from './wire/files.ts'
 import { FoundKept } from './wire/found-loud.ts'
 import { frameOf } from './wire/frame.ts'
+import { SaidTo, spokenLine, vocabulary } from './wire/grammar.ts'
 import { Images } from './wire/images.ts'
 import type { Intake } from './wire/intake.ts'
 import type { InventoryTools } from './wire/inventory.ts'
@@ -49,7 +49,7 @@ import { Notes } from './wire/notes.ts'
 import { inboxRing, Notices, notifies } from './wire/notify.ts'
 import type { Orchestrator } from './wire/orchestrator.ts'
 import type { Orchestrators } from './wire/orchestrators.ts'
-import { kittyActive, Repaint, repaintScreen, type Screen, screenFor } from './wire/paint.ts'
+import { Repaint, repaintScreen, type Screen, screenFor } from './wire/paint.ts'
 import { Plans } from './wire/plans.ts'
 import type { Projects, ProjectTools } from './wire/projects.ts'
 import type { Queue, QueueTools } from './wire/queue.ts'
@@ -66,7 +66,6 @@ import { ThreadTab } from './wire/thread-tab.ts'
 import type { ThreadTools } from './wire/thread-talk.ts'
 import { unseenTerminal } from './wire/unseen.ts'
 import { Updates, type UpdateTools } from './wire/updates.ts'
-import { spokenLine, Voice, vocabulary } from './wire/voice.ts'
 import type { Away } from './wire/web.ts'
 import { Window } from './wire/window.ts'
 
@@ -152,8 +151,8 @@ export class App {
   private readonly notes: Notes
   /** Running a task's checks, reading what one printed, saying which run here. */
   private readonly checks: Checks
-  /** Push-to-talk, what is said back, and the mute that is now. */
-  private readonly voice: Voice
+  /** What a line said to Tade is made of before the orchestrator hears it (`grammar.ts`). */
+  private readonly said: SaidTo
   /** The away view: who may read Tade from off this machine, while this window is open. */
   private readonly away: Away
   /** Other machines' Tades this one is an owner of, linked while this window is open. */
@@ -193,8 +192,6 @@ export class App {
   /** The thing you talk to: what it is told, what it answers, and the screen it borrows. */
   /** Every orchestrator (`wire/orchestrators.ts`): Tade's, and a company's where each has one. */
   private readonly orchestrators: Orchestrators
-  /** Whom what the microphone is hearing is said to. */
-  private heardFor: string = TADE
   /** The extensions, the servers brokered as extensions, and the page that says what each is for. */
   private readonly extensions: Extensions
   /** The folder you are looking in, and the projects Tade already knows. */
@@ -249,13 +246,10 @@ export class App {
           lookAtWhatIsInstalled: () => void this.updates.lookAtWhatIsInstalled(),
           setupChanged: () => this.extensions.forgetSetup(),
           openSetup: (extension) => this.extensions.openSetup(extension),
-          silence: () => void this.voice.silence(),
           accountAction: (choice) => this.machine.accountAction(choice),
           updateAction: (choice) => this.updates.action(choice),
-          testMicrophone: () => this.voice.testMicrophone(),
           openFile: (path) => this.files.openPlace({ path }),
           copy: (text) => this.toClipboard(text),
-          releases: () => kittyActive(this.terminal),
           holdSleep: () => this.awake.apply(),
         },
         agents: {
@@ -270,13 +264,10 @@ export class App {
         projects: { rememberWindow: () => this.window.remember() },
         orchestrator: {
           anchored: (next) => this.screens.anchored(next),
-          voice: {
-            ready: () => this.voice.ready,
-            awaiting: () => this.voice.awaiting,
-            handle: (said, files) => this.voice.handle(said, files),
-            speakChunk: (text) => this.voice.speakChunk(text),
-            speakMessage: (text) => this.voice.speakMessage(text),
-            flushSpeech: () => this.voice.flushSpeech(),
+          said: {
+            ready: () => this.said.ready,
+            awaiting: () => this.said.awaiting,
+            handle: (said, files) => this.said.handle(said, files),
           },
           remember: (said, at) => this.keyboard.remember(said, at),
           credentialProblem: (provider, runsAs) => this.machine.credentialProblem(provider, runsAs),
@@ -400,10 +391,7 @@ export class App {
       answering: (id) => this.orchestrators.of(id).attached(),
     })
     this.servers = this.heart.servers
-    this.voice = new Voice(this.wire, {
-      submit: () => this.keyboard.submit(),
-      say: (said) => this.orchestrators.of(this.heardFor).say(said),
-      useConfig: (config) => this.settings.use(config),
+    this.said = new SaidTo(this.wire, {
       openTerminal: (name) => this.lanes.openTerminal(name),
       showTerminal: (id) => this.lanes.showTerminal(id),
       openFind: (id, query) => this.lanes.openFind(id, query),
@@ -428,7 +416,6 @@ export class App {
     this.keyboard = new Keyboard(this.wire, {
       tui: this.tui,
       size: () => this.room(),
-      kitty: () => kittyActive(this.terminal),
       skin: this.lineSkin,
       stopped: () => this.stopped,
       stop: () => void this.stop(),
@@ -436,12 +423,6 @@ export class App {
       applyPanel: (outcome) => this.router.applyPanel(outcome),
       fromClipboard: (picture, type) => void this.images.paste(picture, type),
       askWhereImagesGo: (paths) => this.images.askWhere(paths),
-      talkStart: () => {
-        // Whom it is said to is whom it was begun with, whatever is in front by the end of it.
-        this.heardFor = this.state.talking
-        void this.voice.talkStart()
-      },
-      talkStop: () => void this.voice.talkStop(),
       // The away view first, because its question has a sixty-second deadline
       // on it — opened on the device asking, never answering it unseen; with
       // nothing asking it hands the keys straight to the agents.
@@ -590,7 +571,6 @@ export class App {
         addThere: (machine, project, words) => this.servers.addOnServer(machine, project, words),
       }),
       this.projects,
-      this.voice,
       this.awake,
       this.images,
       this.away,
@@ -791,7 +771,6 @@ export class App {
     // named on the way out, never what keeps the prompt from coming back.
     const late = await closeBy(
       [
-        { name: 'the voice', close: () => this.voice.stop() },
         // The away view, the status look and the links: the heart's, named as the window named them.
         ...this.heart.closes(),
       ],
@@ -816,22 +795,9 @@ export class App {
     // Whatever the config says about sleep, made true of the machine.
     this.awake.apply()
 
-    const attention = this.opts.config.surfaces.voice.attention
-    this.voice.use(
-      await VoiceSurface.start({
+    this.said.use(
+      new Grammar({
         tade: this.opts.client,
-        // Yours, where it is a matter of taste. Everything else about what is worth interrupting
-        // you for is the engine's, and not a setting — and the overlay is `attentionFor`'s, so the
-        // phone reads the same quiet hours and the same budget out of the same two keys.
-        settings: attentionFor('voice', attention),
-        speaker: this.voice.muteable(
-          this.opts.speaker ??
-            (await Speaker.create({
-              soundDir: join(this.opts.home, 'sounds'),
-              // Nobody is at an unseen window to hear it, so it says nothing out loud.
-              ...(this.unseen && { voice: null, player: null, silence: null }),
-            })),
-        ),
         vocabulary: async () => vocabulary(live.tasks),
         status: async (scope) => this.orchestrators.spokenTo().describe(scope),
         worktreeOf: async (task) => live.worktreeOf(task),
@@ -843,14 +809,14 @@ export class App {
         history: async () => live.history,
         ask: (text, files) => this.orchestrators.spokenTo().ask(text, null, files),
         spoke: () => this.orchestrators.spokenTo().spoke(),
-        terminals: this.voice.terminals(),
+        terminals: this.said.terminals(),
         ...(this.opts.now ? { now: this.opts.now } : {}),
-        // Typing at an agent is what mutes speech for that task.
+        // The agent you are typing at is who "it" is.
         focusedTask: () => ({ task: this.state.focused, lastInputAt: this.state.lastInputAt }),
         onTurn: (turn) => {
           const one = this.orchestrators.spokenTo()
           const wire = talkWire(this.wire, one.id)
-          wire.put(setQuestion(addTurn(wire.state, turn, one.busy()), this.voice.awaiting))
+          wire.put(setQuestion(addTurn(wire.state, turn, one.busy()), this.said.awaiting))
           this.draw()
         },
       }),
@@ -924,11 +890,10 @@ export class App {
     const [paneScreen, terminal] = this.looked()
       ? await Promise.all([this.lanes.readPane(at), this.lanes.captureTerminal()])
       : [false, false]
-    // News: a lane drew something new, the microphone's clock, or a spinner turned.
+    // News: a lane drew something new, or a spinner turned.
     if (
       paneScreen ||
       terminal ||
-      this.state.talkingSince !== null ||
       this.window.turned() ||
       this.heart.decisions.pulseMoved(this.now())
     )

@@ -624,8 +624,8 @@ export const ConfigSchema = z
       .strictObject({
         harness: Harness.default('durable'),
         // The harness renders either its own terminal UI or a machine protocol,
-        // never both; Tade renders the orchestrator itself so voice and chat can
-        // share one session.
+        // never both; Tade renders the orchestrator itself so the window and a
+        // phone can share one session.
         provider: z.string().optional(),
         model: z.string().optional(),
         /** How hard it thinks before it answers; the harness's own default when unset. */
@@ -782,67 +782,6 @@ export const ConfigSchema = z
     // worse than one it doesn't have, because it reads like a promise.
     surfaces: z
       .strictObject({
-        voice: z
-          .strictObject({
-            /** How speech becomes text. */
-            stt: z
-              .strictObject({
-                // Local by default: what you say to your own machine about
-                // your own code should not have to leave it.
-                driver: z
-                  .enum(['whisper-cpp', 'openai', 'groq', 'scripted'])
-                  .default('whisper-cpp'),
-                /** Path to a local model, where the engine needs one. */
-                model: z.string().optional(),
-                base_url: z.string().optional(),
-                /** Keys are read from the environment, never stored here. */
-                api_key_env: z.string().optional(),
-                language: z.string().optional(),
-                binary: z.string().optional(),
-              })
-              .prefault({}),
-            /**
-             * What Tade is willing to interrupt you for. The engine decides
-             * per event; these are the two parts that are personal rather
-             * than structural.
-             */
-            attention: z
-              .strictObject({
-                /** Spoken interruptions per hour. Beyond it, things wait. */
-                budget: z.int().nonnegative().optional(),
-                /** Local quiet hours, like `22:00-08:00`. Omit for none. */
-                quiet: z.string().optional(),
-              })
-              .prefault({}),
-            /**
-             * The key you hold to talk, and whether holding it is how.
-             * Validated where it can be understood — as a key the terminal can
-             * send that does not type a character — by the window that reads it.
-             */
-            talk: z
-              .strictObject({
-                key: z.string().min(1).default('ctrl+space'),
-                /** hold where the terminal reports releases; toggle everywhere. */
-                mode: z.enum(['hold', 'toggle']).default('hold'),
-              })
-              .prefault({}),
-            /** Say replies and news out loud. Off keeps the earcons and the text. */
-            speak: z.boolean().default(true),
-            /**
-             * Nothing is said and nothing sounds: no speech, no earcons. The text stays.
-             * On until somebody unmutes it: a Tade nobody has heard yet starts quiet.
-             */
-            muted: z.boolean().default(true),
-            /** Where the speech comes from. */
-            mic: z
-              .strictObject({
-                driver: z.enum(['ffmpeg', 'scripted']).default('ffmpeg'),
-                /** Input device, in the backend's own terms. */
-                device: z.string().optional(),
-              })
-              .prefault({}),
-          })
-          .prefault({}),
         /** The box `ctrl+k` opens, and what it is allowed to know. */
         search: z
           .strictObject({
@@ -943,7 +882,6 @@ export const ConfigSchema = z
                 previous_unread_thread: z.string().min(1).default('alt+up'),
                 next_unread_thread: z.string().min(1).default('alt+down'),
                 open_project: z.string().min(1).default('ctrl+o'),
-                mute: z.string().min(1).default('ctrl+m'),
                 extensions: z.string().min(1).default('ctrl+shift+e'),
                 settings: z.string().min(1).default('ctrl+,'),
                 fill_bottom: z.string().min(1).default('ctrl+shift+f'),

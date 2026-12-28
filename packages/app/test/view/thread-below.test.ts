@@ -134,7 +134,7 @@ describe('which thread the tab shows', () => {
 })
 
 describe('its keys', () => {
-  const press = (data: string) => appKey(data, { kitty: true, listening: false })
+  const press = (data: string) => appKey(data, {})
 
   it('ctrl+j comes to the Threads tab from an empty line, and is a new line on a typed one', () => {
     expect(press('\x1b[106;5u')).toBe('threads-tab')
@@ -214,7 +214,7 @@ describe('the next and previous thread with something unread', () => {
   })
 
   it('is alt+up and alt+down, only while the Threads tab is in front', () => {
-    const press = (data: string) => appKey(data, { kitty: true, listening: false })
+    const press = (data: string) => appKey(data, {})
     expect(press('\x1b[1;3A')).toBe('previous-unread')
     expect(press('\x1b[1;3B')).toBe('next-unread')
     expect(keyAction('next-unread', onTopic())).toEqual({ kind: 'run', action: 'next-unread' })

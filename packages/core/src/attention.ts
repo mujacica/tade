@@ -81,10 +81,9 @@ export const DEFAULT_ATTENTION: Record<Surface, AttentionSettings> = {
  * the top.
  *
  * **One spelling of the overlay, because the two halves are facts about the
- * person rather than about the surface.** `surfaces.voice.attention` is where
- * quiet hours and the hourly budget are written — voice was first and the keys
- * stayed where they were — and they mean the same thing to a phone in another
- * room as they do to an earbud: *not between these hours*, and *not more than
+ * person rather than about the surface.** `surfaces.web.attention` is where
+ * quiet hours and the hourly budget are written — under `surfaces.voice` until
+ * voice went — and they mean the same thing to every surface that reads them: *not between these hours*, and *not more than
  * this many times*. A second copy of that reading, with its own fallbacks, is
  * exactly the drift this file is kept in one piece to prevent.
  *

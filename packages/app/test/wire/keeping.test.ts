@@ -112,7 +112,7 @@ describe('the orchestrator’s conversation, kept by the window', () => {
     await start({ thinker, config: config(80) })
     await until('the first frame', () => terminal.written.includes('refunds'))
     // Opening the line and typing: what is on it is somebody's question.
-    terminal.press('\x00')
+    terminal.press('\x1f')
     for (const char of 'how is') terminal.press(char)
     state.typing = true
     // Full only now, so nothing could have been done before the typing began.

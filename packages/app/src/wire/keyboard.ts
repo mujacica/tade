@@ -56,7 +56,6 @@ import {
   scrollBy,
   searchKey,
   setDictation,
-  setListening,
   somethingTyped,
   startHistorySearch,
   THREAD_TAB,
@@ -105,8 +104,6 @@ export interface KeyboardDeps {
   tui: TuiAltScreen
   /** How big the terminal is, for the click the editor is handed. */
   size(): { columns: number; rows: number }
-  /** Whether this terminal reports key releases, which is what holding a key needs. */
-  kitty(): boolean
   /** What the window looks like, for the line's own border and its selection. */
   skin: Skin
   /** The window is closing, or has closed: nothing typed matters any more. */
@@ -121,9 +118,6 @@ export interface KeyboardDeps {
   fromClipboard(picture: boolean, type: (data: string) => void): void
   /** Paths dropped on the window. */
   askWhereImagesGo(paths: string[]): void
-  /** Push-to-talk, held or toggled. */
-  talkStart(): void
-  talkStop(): void
   /**
    * Answering the agent in front, allowed or not — or opening the away panel on
    * a device asking. `unseen` is why the agent may not be allowed (`notSeen`).
@@ -325,16 +319,9 @@ export class Keyboard implements Subject {
         return { consume: true }
       }
     }
-    const kitty = this.deps.kitty()
-    const talk = this.wire.opts.config.surfaces.voice.talk
     const key =
-      appKey(data, {
-        kitty,
-        listening: this.wire.state.listening,
-        talk: talk.key,
-        toggle: talk.mode === 'toggle',
-        bindings: this.wire.opts.config.surfaces.window.keys,
-      }) ?? (this.wire.state.leading && !isKeyRelease(data) ? afterLeader(data) : null)
+      appKey(data, { bindings: this.wire.opts.config.surfaces.window.keys }) ??
+      (this.wire.state.leading && !isKeyRelease(data) ? afterLeader(data) : null)
     // ctrl+c at the answer box with words in it throws them away, as it does
     // on the orchestrator's line; with none it does what it does anywhere.
     if (box !== null && key === 'ctrl+c' && this.boxText(box) !== '') {
@@ -381,7 +368,7 @@ export class Keyboard implements Subject {
       case 'leave-line':
         // Only ever reached with nothing on the line, so nothing is lost.
         this.selection.letGo()
-        this.wire.put(setListening(leaveLine(this.wire.state), false))
+        this.wire.put(leaveLine(this.wire.state))
         this.wire.draw()
         return { consume: true }
       case 'discard':
@@ -412,7 +399,7 @@ export class Keyboard implements Subject {
       return { consume: true }
     }
     // A lane with the keyboard gets every key the window did not keep, as
-    // legacy bytes (`forLane`): `keyAction` kept only the leader, talking and Search.
+    // legacy bytes (`forLane`): `keyAction` kept only the leader and Search.
     const lanes = forLane(data)
     if (lanes === '') return { consume: true }
     if (lane !== null) return this.intoLane(lane, lanes, false)
@@ -644,8 +631,6 @@ export class Keyboard implements Subject {
         deps.decide(allow, allow ? notSeen(this.wire.state, deps.offered()) : null),
       interrupt: () => deps.interrupt(),
       openSearch: (or) => (or === undefined ? deps.openSearch() : this.searchOr(or)),
-      talkStart: () => deps.talkStart(),
-      talkStop: () => deps.talkStop(),
       quit: () => deps.quit(),
       typeInto: (data, pasted) => this.typeInto(data, pasted),
       act: (said) => deps.act(said),
@@ -901,16 +886,9 @@ export class Keyboard implements Subject {
     const said = this.editor.getExpandedText().trim()
     this.editor.setText('')
     this.selection.letGo()
-    // Emptied where it was open. Closed only where it never was: push-to-talk
-    // that ends with nothing to transcribe comes through here too, and that
-    // is not you typing.
+    // Emptied where it was open, and closed where it never was.
     const open = this.wire.state.dictation !== null
-    this.wire.put(
-      setListening(
-        setDictation({ ...this.wire.state, historySearch: null }, open ? '' : null),
-        false,
-      ),
-    )
+    this.wire.put(setDictation({ ...this.wire.state, historySearch: null }, open ? '' : null))
     this.wire.draw()
     // A command is carried out here; anything else is a sentence for Tade.
     if (said.startsWith('/')) {

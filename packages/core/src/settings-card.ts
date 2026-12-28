@@ -57,13 +57,11 @@ export const CARD: Readonly<Partial<Record<SettingsGroupId, Readonly<Record<stri
     },
     'reaching-you': {
       'surfaces.web.enabled': { label: '', on: 'away on', off: 'away off' },
-      'surfaces.voice.muted': { label: '', on: 'muted', off: 'speaking' },
       'surfaces.web.bind': { label: 'reach' },
       'surfaces.web.network': { label: '', on: 'home network', off: 'no home network' },
       'surfaces.web.public': { label: 'public', unset: 'none' },
       'surfaces.web.passkey_hours': { label: 'passkey', unit: 'h' },
       'surfaces.web.trusted_hosts': { label: 'trusted', unset: 'none' },
-      'surfaces.voice.stt.driver': { label: 'speech' },
     },
     'this-machine': {
       'machine.name': { label: '' },

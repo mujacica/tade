@@ -89,11 +89,9 @@ import {
   type WebRestarting,
   type WebSentPicture,
   type WebServer,
-  type WebVoice,
   type WebWorkFinding,
   webServer,
   withCalls,
-  withoutCredentials,
 } from '@tade/web'
 import { readHere } from '@tade/web/reads'
 import type { ChecksPage } from '@tade/web/trees'
@@ -128,7 +126,6 @@ import { startAlone } from './queue.ts'
 import type { RecordDoor } from './record-door.ts'
 import { settingReads } from './setting-reads.ts'
 import { standingOf, startSizesOf } from './standing-said.ts'
-import { vocabulary } from './voice.ts'
 import { armingFor, type Paired, seenFrom, talkSkills, webAsking } from './web-asking.ts'
 import { awayThereFrom } from './web-away-there.ts'
 import { type AwayHeld, nothingYet, partsFrom, talkFor, upSinceOf } from './web-beat.ts'
@@ -176,7 +173,6 @@ import { OrchestratorSignIn } from './web-sign-in.ts'
 import { webSkills } from './web-skills.ts'
 import { heard, toldTo } from './web-told.ts'
 import { type TreesWired, treesWired } from './web-trees-half.ts'
-import { webVoice } from './web-voice.ts'
 import { workFor } from './web-work.ts'
 
 /**
@@ -514,11 +510,6 @@ export class Away implements Subject {
     if (server === undefined) return null
     const held = this.wire.opts.linkedServers?.held().find((one) => one.name === server)
     return held?.link === 'live' ? {} : null
-  }
-
-  /** Keys and credentials taken out of words a page is sent (`screen.ts`). */
-  private scrub(text: string): string {
-    return withoutCredentials(text, this.known())
   }
 
   /** The keys that rule knows of, worked out at most once a beat. */
@@ -889,7 +880,6 @@ export class Away implements Subject {
         ? {}
         : { sharing: this.deps.sharing }),
       ...this.shellsHalf(),
-      voice: this.voiceHalf(),
       skills: webSkills({
         agent: (task) => this.wire.opts.client.agentSkills(task),
         talk: async (whose) => {
@@ -2167,20 +2157,6 @@ export class Away implements Subject {
     })
     this.shells = shells
     return { shells, shellActs: shells }
-  }
-
-  /** Something said on a page, heard here (`web-voice.ts`). */
-  private voiceHalf(): WebVoice {
-    const { hears, transcriber } = this.wire.opts
-    return webVoice({
-      transcriber: hears ?? transcriber,
-      vocabulary: () => {
-        const words = vocabulary(this.wire.live?.tasks ?? [])
-        return [...words.tasks, ...words.projects]
-      },
-      scrub: (text) => this.scrub(text),
-      trouble: (err) => this.wire.note(err),
-    })
   }
 
   /** The plain screens, read and pressed from a page (`web-plain.ts`). */

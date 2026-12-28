@@ -1,4 +1,4 @@
- ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
+ ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
     │  find a setting…            │ Projects                                what is different about this project?  │────
@@ -11,7 +11,7 @@
  ▸ S│    Tade on its default · … ▕│ Brief                     none                                   ↻ on restart █│    
  ▸ A│                            ▕│                                                                               █│    
  ▾ C│  Reaching you            ● ▕│ Where agents work                                                             █│    
-  M │    away off · muted        ▕│     ◉ as all projects do (checkout)                                           █│    
+  M │    away off · reach loopb… ▕│     ◉ as all projects do (checkout)                                           █│    
   A │                            ▕│     ○ checkout                                                                █│    
   M │▌ Projects              ▲ 1 ▕│     ○ worktree                                                                █│    
     │▌   2 differ from machine   ▕│                                                                               █│    
@@ -29,6 +29,6 @@
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Ask Tade anything                                                                  type, or hold    ctrl   +   space   
+ Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Mute     Keep awake                    claude-opus-5 ▾ │ high ▾ │ 2h 5m │ $1.40 billed ▾ 
+   Extensions     Settings     Keep awake           claude-opus-5 ▾ │ high ▾ │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

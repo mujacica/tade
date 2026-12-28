@@ -1,4 +1,4 @@
- ▄▀   T A D E      checkout    search    infra      +        ctrl   +   space   
+ ▄▀   T A D E      checkout !   ×  ≡   search ✓    infra      +                 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ ╭─ Model for the orchestrator ───────────────────────────────────── esc ─╮tio
    │  ▏type to narrow: opus, kimi, openrouter…                              │───
@@ -29,6 +29,6 @@
    │ ↑↓ choose · enter switches · 8 of 8                          Cancel    │  ▕
  ❯ ╰────────────────────────────────────────────────────────────────────────╯  ▕
 ────────────────────────────────────────────────────────────────────────────────
- Ask Tade anything                          type, or hold    ctrl   +   space   
+ Ask Tade anything                                                              
 ────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Mute     Keep awake       2h 5m │ $1.40 billed ▾ 
+   Extensions     Settings     Keep awake      claude-opus-5 ▾ │ $1.40 billed ▾ 

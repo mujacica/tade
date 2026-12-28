@@ -666,16 +666,6 @@ describe('standing on a machine from its box', () => {
 describe('what goes to which orchestrator, standing on a server', () => {
   const there = () => standOn(world(), 'vps', linked(server('vps')).machines)
 
-  it('talks to the orchestrator of the machine you stand on: its tab comes in front', () => {
-    // A terminal in front: what is said is still for that machine's orchestrator.
-    const spoken = keyOutcome({ kind: 'talk-start' }, { ...there(), bottom: 'checkout/shell' }, 0)
-    expect(spoken?.state?.bottom).toBe(talkTab('vps'))
-    expect(spoken?.does).toEqual({ kind: 'talk', down: true })
-    // Here, this machine's, as it always was.
-    const terminal = { ...world(), bottom: 'checkout/shell' }
-    expect(keyOutcome({ kind: 'talk-start' }, terminal, 0)?.state?.bottom).toBe(ORCHESTRATOR_TAB)
-  })
-
   it('keeps the brief and a device’s words in this machine’s conversation, behind the one in front', () => {
     const standing = there()
     expect(ownTalkInFront(standing)).toBe(standing)

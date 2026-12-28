@@ -27,19 +27,16 @@ import { Exit, type Io } from '../io.ts'
 import { setUpUnattended } from './host-service.ts'
 import { gather, type Look, lookHere } from './setup-facts.ts'
 import {
-  dictationSaid,
   harnessLines,
   patchConfig,
   report,
   sayNativeTrouble,
   setUpKeys,
   setUpPrograms,
-  setUpSpeechPrograms,
   setUpWorkspace,
   signInSomewhere,
 } from './setup-machine.ts'
 import { setUpWatches } from './setup-watches.ts'
-import { WHISPER_MODELS } from './voice.ts'
 
 // The first minute.
 //
@@ -64,8 +61,6 @@ const ORDER: StepId[] = [
   'project',
   'model',
   'workspace',
-  'voice',
-  'talk',
   'judge',
   'extensions',
   'keys',
@@ -82,7 +77,6 @@ const CHANGES_MACHINE = new Set<StepId>([
   'programs',
   'model',
   'workspace',
-  'voice',
   'judge',
   'extensions',
   'unattended',
@@ -98,9 +92,7 @@ function render(steps: readonly Step[]): string[] {
 export function registerSetup(program: Command, io: Io, setExit: (code: number) => void): void {
   program
     .command('setup')
-    .description(
-      'Set Tade up: the programs it runs, a project, a model, somewhere to run agents, speech',
-    )
+    .description('Set Tade up: the programs it runs, a project, a model, somewhere to run agents')
     .option('--check', 'report what is missing and exit, asking nothing')
     .option('--json', 'the same as data')
     .action(async (opts: { check?: boolean; json?: boolean }) => {
@@ -242,8 +234,6 @@ async function doStep(
   if (id === 'project') return setUpProject(ui, facts)
   if (id === 'model') return setUpModel(ui, facts, look, again)
   if (id === 'workspace') return setUpWorkspace(ui, look)
-  if (id === 'voice') return setUpVoice(ui, facts, look)
-  if (id === 'talk') return setUpTalkKey(ui)
   if (id === 'judge') return setUpJudge(ui)
   if (id === 'extensions') return setUpExtensions(ui, look)
   // Both of these read the look they were handed: the step before either of
@@ -347,29 +337,6 @@ async function pickModel(ui: Ui): Promise<string> {
     return ui.ask('model for the orchestrator', 'claude-opus-5')
   }
   return chosen
-}
-
-/**
- * The key you hold to talk. Offered from keys nothing in pi or a shell already
- * wants; any other can be pressed later in Settings › Voice.
- */
-async function setUpTalkKey(ui: Ui): Promise<void> {
-  const keys = ['ctrl+space', 'f5', 'ctrl+t'] as const
-  const picked = await ui.choose('Which key do you hold to talk?', [
-    'ctrl+space — the default, and nothing else uses it',
-    'F5 — one key, free in pi and your shell',
-    'ctrl+t — free in pi and most shells',
-  ])
-  const key = keys[picked] ?? 'ctrl+space'
-  await patchConfig(ui, (config) => {
-    const surfaces = (config.surfaces ?? {}) as Record<string, Record<string, unknown>>
-    const voice = (surfaces.voice ?? {}) as Record<string, unknown>
-    config.surfaces = {
-      ...surfaces,
-      voice: { ...voice, talk: { ...((voice.talk as object) ?? {}), key } },
-    }
-  })
-  ui.say(`  hold ${key} to talk — Settings › Voice changes it, and any key you can press is fine`)
 }
 
 /**
@@ -518,92 +485,4 @@ async function setExtension(ui: Ui, name: string, on: boolean): Promise<void> {
     const extensions = (config.extensions ?? {}) as Record<string, Record<string, unknown>>
     config.extensions = { ...extensions, [name]: { ...(extensions[name] ?? {}), enabled: on } }
   })
-}
-
-async function setUpVoice(ui: Ui, facts: ReadinessFacts, look: Look): Promise<void> {
-  ui.say(`Speech is optional — ${facts.speechReason ?? 'not set up'}.`)
-  ui.say('Whatever you choose, ctrl+space always opens a line you can type into.')
-  if (facts.muted !== false) {
-    ui.say(
-      'Tade starts muted and answers on screen; Unmute, at the foot of the window, lets it talk.',
-    )
-  }
-
-  const engines = [
-    'whisper.cpp — runs here, nothing leaves this machine',
-    'OpenAI — sends your audio to them, nothing to install',
-    'Groq — sends your audio to them, nothing to install',
-    dictationSaid(process.platform),
-    'nothing for now',
-  ] as const
-  const picked = await ui.choose('How should Tade hear you?', engines)
-
-  if (picked === 3) {
-    // These type into whatever is focused, so the dictation line receives them
-    // with no integration at all. Saying so is the whole setup.
-    ui.say('  nothing to set up: hold ctrl+space and dictate into the line as you would anywhere')
-    return
-  }
-  if (picked === 4) {
-    ui.say('  skipped — `tade setup` again when you want it')
-    return
-  }
-  if (picked === 1 || picked === 2) {
-    const driver = picked === 1 ? 'openai' : 'groq'
-    const key = picked === 1 ? 'OPENAI_API_KEY' : 'GROQ_API_KEY'
-    await patchConfig(ui, (config) => {
-      const surfaces = (config.surfaces ?? {}) as Record<string, Record<string, unknown>>
-      const voice = (surfaces.voice ?? {}) as Record<string, unknown>
-      config.surfaces = { ...surfaces, voice: { ...voice, stt: { driver } } }
-    })
-    ui.say(`  Tade will use ${driver}`)
-    if (!process.env[key]) ui.say(`  set ${key} in your shell before it can hear you`)
-    return
-  }
-
-  await setUpWhisper(ui, look)
-}
-
-/** Local speech: the programs, then a model, then which one to use. */
-async function setUpWhisper(ui: Ui, look: Look): Promise<void> {
-  if (!(await setUpSpeechPrograms(ui, look))) return
-
-  // English-only models are better at English for their size; the rest
-  // understand about a hundred languages. That is the actual choice, so it is
-  // the first question rather than a flag on a model name.
-  const anyLanguage = await ui.choose('Which languages will you speak?', [
-    'English only — smaller and better at it',
-    'any language',
-  ])
-  const models = WHISPER_MODELS.filter((model) => model.english === (anyLanguage === 0))
-  const picked = await ui.choose(
-    'Which model? Bigger hears better and runs slower.',
-    models.map((model) => `${model.name.padEnd(16)} ${model.size.padStart(7)}  ${model.note}`),
-  )
-  const model = models[picked]
-  if (!model) return
-
-  await patchConfig(ui, (config) => {
-    const surfaces = (config.surfaces ?? {}) as Record<string, Record<string, unknown>>
-    const voice = (surfaces.voice ?? {}) as Record<string, unknown>
-    config.surfaces = {
-      ...surfaces,
-      voice: { ...voice, stt: { driver: 'whisper-cpp', model: modelPathFor(model.name) } },
-    }
-  })
-
-  const bin = fileURLToPath(new URL('../bin.ts', import.meta.url))
-  const code = await ui.run(`downloading ${model.name} (${model.size})`, process.execPath, [
-    bin,
-    'voice',
-    'setup',
-    '--model',
-    model.name,
-  ])
-  ui.say(code === 0 ? `  ${model.name} is ready` : '  that download did not finish — try again')
-}
-
-/** Where `tade voice setup` puts a model, which the config has to point at. */
-function modelPathFor(name: string): string {
-  return join(tadeHome(), 'models', `ggml-${name}.bin`)
 }

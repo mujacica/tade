@@ -1,4 +1,4 @@
- ▄▀   T A D E    Inbox  every project         ! 2  ⠋ 3   in 2 projects      ctrl   +   space   talk 
+ ▄▀   T A D E    Inbox  every project        ! 2  ⠋ 3   in 2 projects      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ▖ ▄▄▄ │ INBOX  5 ●2       this Mac · 1 elsewhere ▕│                                                █
 ▌  5  │──────────────────────────────────────────▕│  tade › intake-webhooks         2 of 5   ‹  ›  █
@@ -35,6 +35,6 @@
                                                                                                    ▕
  ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                              ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- Ask Tade anything                                              type, or hold    ctrl   +   space   
+ Ask Tade anything                                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Mute     Keep awake         claude-opus-5 ▾ │ 2h 5m │ $1.40 billed ▾ 
+   Extensions     Settings     Keep awake         claude-opus-5 ▾ │ high ▾ │ 2h 5m │ $1.40 billed ▾ 

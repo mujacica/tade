@@ -44,7 +44,7 @@ describe('ctrl+v, by where the keyboard is', () => {
       to: 'tade',
       picture: false,
     })
-    const choosing = { ...settings, capture: { path: 'surfaces.voice.talk.key', key: null } }
+    const choosing = { ...settings, capture: { path: 'surfaces.window.keys.search', key: null } }
     expect(pasteGoes({ ...agent, panel: choosing }, 'ctrl+v')).toBeUndefined()
   })
 

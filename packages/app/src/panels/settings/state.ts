@@ -114,8 +114,6 @@ export interface SettingsPanel {
   /** What the last change did, or why it did not happen. */
   saved: string | null
   error: string | null
-  /** The microphone is being tried. */
-  testing: boolean
   /** An action that is asked twice, asked once: removing an account. */
   confirm: string | null
   /** The account being removed, by its action, until the removal answers. */
@@ -219,7 +217,6 @@ export function settingsPanel(category = 'agents', search = '', scope = ''): Set
     capture: null,
     saved: null,
     error: null,
-    testing: false,
     confirm: null,
     removing: null,
     busy: false,
@@ -862,10 +859,6 @@ function clicked(
     }
     case LOOK_AGAIN:
       return { panel: { ...panel, saved: null, error: null }, submit: true, choice: LOOK_AGAIN }
-    case 'mic-test':
-      return panel.testing
-        ? stay(panel)
-        : { panel: { ...panel, testing: true }, submit: true, choice: 'mic-test' }
     case 'search':
       return stay({ ...panel, focus: 'search' })
     case 'category':

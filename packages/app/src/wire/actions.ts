@@ -40,8 +40,7 @@ import { panelInputsOf } from './frame.ts'
 // mistake rather than a fallback, and the later subject in the list wins — so
 // the answer to "who runs `close-task:`" is always the same, whoever asks.
 
-const HELP =
-  'tab moves · / lists commands · ctrl+space talks · esc stops · ctrl+c clears, then quits'
+const HELP = 'tab moves · / lists commands · esc stops · ctrl+c clears, then quits'
 
 /** What the router needs of the window that no subject answers for. */
 export interface RouterDeps {

@@ -55,7 +55,7 @@ export const GROUPS: readonly SettingsGroupShown[] = [
     id: 'reaching-you',
     title: 'Reaching you',
     question: 'how does Tade get your attention, here and away?',
-    holds: ['voice', 'away', 'shares'],
+    holds: ['away', 'shares'],
   },
   {
     id: 'projects',
@@ -94,8 +94,8 @@ export const GROUPS: readonly SettingsGroupShown[] = [
 /**
  * The rows that live somewhere other than the group their file builds: the
  * machine's own facts out of Agents and Checks, the budgets beside the models
- * they pay for, the notifications beside the voice, and a server's rows in
- * its own group. By path, or a path's start followed by a dot.
+ * they pay for, the window's notifications beside the away view's, and a
+ * server's rows in its own group. By path, or a path's start followed by a dot.
  */
 export const ROW_HOMES: Readonly<Record<string, SettingsGroupId>> = {
   'agents.keep_awake': 'this-machine',
@@ -106,7 +106,6 @@ export const ROW_HOMES: Readonly<Record<string, SettingsGroupId>> = {
   'checks.suites': 'this-machine',
   'surfaces.window.notify': 'reaching-you',
   'surfaces.window.inbox_attention': 'reaching-you',
-  'surfaces.voice.talk.key': 'reaching-you',
   'transcripts.keep_days': 'server',
   boxes: 'server',
 }
@@ -206,8 +205,6 @@ export const ADVANCED: readonly string[] = [
   'checks.full',
   'checks.parallel',
   'checks.ci',
-  'surfaces.voice.stt.language',
-  'surfaces.voice.stt.model',
   'surfaces.window.sidebar_width',
   'surfaces.window.strip_height',
   'surfaces.window.check_updates',
@@ -259,7 +256,6 @@ export const SAFETY: readonly string[] = [
   'surfaces.web.public',
   'surfaces.web.passkey_hours',
   'surfaces.web.trusted_hosts',
-  'surfaces.voice.stt.driver',
   'surfaces.search.context',
   'orchestrator.learn_you',
   'telemetry.dsn',

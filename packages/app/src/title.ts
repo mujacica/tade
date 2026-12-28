@@ -31,7 +31,7 @@ export interface TitleFacts {
   /** Agents there are at all, whatever they are doing. */
   agents: number
   /** What the thing you talk to is doing. */
-  orchestrator: 'thinking' | 'listening' | 'quiet'
+  orchestrator: 'thinking' | 'quiet'
   /** Where you are: the task in front of you, or the project. */
   where: string | null
   /** The clock, which is what makes the indicator turn. */
@@ -43,11 +43,9 @@ export interface TitleFacts {
 /**
  * The one glyph in front, the way an agent's own mark works: it turns while
  * anything is working, so a glance at the title says whether Tade is moving.
- * The microphone wins it — that is never something to have to infer — and
- * after that work, then a decision waiting, then a failure, then rest.
+ * Work first, then a decision waiting, then a failure, then rest.
  */
 export function titleMark(facts: TitleFacts): string {
-  if (facts.orchestrator === 'listening') return '⏺'
   if (facts.working > 0 || facts.orchestrator === 'thinking') return spinner(facts.now)
   if (facts.waiting > 0) return '!'
   if (facts.failed > 0) return '✕'

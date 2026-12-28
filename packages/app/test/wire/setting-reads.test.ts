@@ -31,16 +31,16 @@ const groups: SettingGroup[] = [
     ],
   } as SettingGroup,
   {
-    id: 'voice',
-    title: 'Voice',
+    id: 'away',
+    title: 'Away',
     about: '',
     settings: [
-      one('surfaces.voice.attention.quiet', '23:00-07:00', {
+      one('surfaces.web.attention.quiet', '23:00-07:00', {
         type: { kind: 'hours' },
         fallback: 'none',
       }),
       // A project's override of the same path is never the machine's own.
-      one('surfaces.voice.attention.quiet', '01:00-02:00', { scope: 'shop' }),
+      one('surfaces.web.attention.quiet', '01:00-02:00', { scope: 'shop' }),
     ],
   } as SettingGroup,
 ]
@@ -60,7 +60,7 @@ it('says the list’s rows with the was set checks, and nothing else the machine
       ),
     },
     {
-      path: 'surfaces.voice.attention.quiet',
+      path: 'surfaces.web.attention.quiet',
       kind: 'hours',
       value: '23:00-07:00',
       fallback: 'none',

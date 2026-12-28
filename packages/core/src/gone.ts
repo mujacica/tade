@@ -194,6 +194,16 @@ export const CONVERSATIONS_KEPT =
   'how long a removed task’s conversation is kept is one setting now, conversations.keep'
 
 /**
+ * What became of `surfaces.voice`: Tade neither listens nor speaks. Nothing
+ * recorded anybody using it, and a phone or a Mac already turns speech into
+ * words in whatever box has the cursor — the line included. Its quiet hours
+ * and hourly budget were the phone's all along, and are read as
+ * `surfaces.web.attention` (`foldGone`).
+ */
+export const VOICE_IS_GONE =
+  'Tade no longer listens or speaks: your phone’s or your computer’s own dictation types into the line'
+
+/**
  * Watches Tade used to offer and does not any more, and what to say about
  * each: a schedule written for one — by hand, or as a standing watch — is
  * skipped rather than failing every look for ever, and said once.
@@ -253,6 +263,7 @@ const GONE: readonly (readonly [pattern: string, said: string])[] = [
   ['disk.warn_below_percent', LOW_DISK_IS_ONE_ROW],
   ['disk.transcripts', CONVERSATIONS_KEPT],
   ['disk.transcripts_days', CONVERSATIONS_KEPT],
+  ['surfaces.voice', VOICE_IS_GONE],
 ]
 
 /**
@@ -416,6 +427,33 @@ function renameGone(raw: unknown, warnings: string[]): void {
   }
 }
 
+/**
+ * Quiet hours and the hourly budget, out of `surfaces.voice` into
+ * `surfaces.web.attention`: the person's choice kept, and where both are
+ * written the new one stands. What is left of `surfaces.voice` is dropped by
+ * `GONE`, and said there.
+ */
+function foldVoiceAttention(raw: unknown, warnings: string[]): void {
+  const voice = objectAt(raw, 'surfaces.voice')
+  const old = voice?.attention
+  if (!voice || typeof old !== 'object' || old === null || Array.isArray(old)) return
+  delete voice.attention
+  const surfaces = objectAt(raw, 'surfaces') as Record<string, unknown>
+  // Nothing else in it, nothing else to say about it.
+  if (Object.keys(voice).length === 0) delete surfaces.voice
+  const web = (objectAt(raw, 'surfaces.web') ?? {}) as Record<string, unknown>
+  if ('attention' in web) {
+    warnings.push(
+      'surfaces.voice.attention is ignored: surfaces.web.attention is there too, and quiet hours and the budget are the phone’s now',
+    )
+    return
+  }
+  surfaces.web = { ...web, attention: old }
+  warnings.push(
+    'surfaces.voice.attention is read as surfaces.web.attention: quiet hours and the budget are the phone’s now',
+  )
+}
+
 /** The object at `at` in `raw`, or null where there is none. */
 function objectAt(raw: unknown, at: string): Record<string, unknown> | null {
   const node = reached(raw, at.split('.'))[0]?.node
@@ -431,8 +469,10 @@ function objectAt(raw: unknown, at: string): Record<string, unknown> | null {
  * - `conversations.archive`, `keep_days`, `keep_gb`: read as
  *   `conversations.keep` — `delete` where nothing was archived, else the days
  *   and gigabytes, `keep` where both were nought.
+ * - `surfaces.voice.attention`: read as `surfaces.web.attention`, the phone's.
  */
 function foldGone(raw: unknown, warnings: string[]): void {
+  foldVoiceAttention(raw, warnings)
   const telemetry = objectAt(raw, 'telemetry')
   if (telemetry && 'driver' in telemetry) {
     const driver = telemetry.driver

@@ -1,4 +1,4 @@
- ▄▀   T A D E      checkout    search    infra      +   
+ ▄▀   T A D E      checkout !   ×  ≡  ⋯2     +          
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ ╭─ Settings ───────── ~/.tade/config.yaml · esc ─╮t  
    │  find a sett…   │ Tade itself                  │───
@@ -17,6 +17,6 @@
    │▌               █│                      Done    │  ▕
  ❯ ╰────────────────────────────────────────────────╯d ▕
 ────────────────────────────────────────────────────────
- Ask Tade anything  type, or hold    ctrl   +   space   
+ Ask Tade anything                                      
 ────────────────────────────────────────────────────────
-   Extensions     Settings     Mute     Keep awake      
+   Extensions     Settings     Keep awake               

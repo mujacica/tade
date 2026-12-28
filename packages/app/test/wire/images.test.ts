@@ -45,7 +45,7 @@ describe('the window, taking a picture', () => {
     })
     await until('the first frame', () => terminal.written.includes('refunds'))
     // Open the line: the picture on the clipboard is offered.
-    terminal.press('\x00')
+    terminal.press('\x1f')
     await until('the offer', () =>
       screenOf(terminal.written).some((row) =>
         row.includes('Attach the screenshot on the clipboard'),
@@ -87,7 +87,7 @@ describe('the window, taking a picture', () => {
       },
     })
     await until('the first frame', () => terminal.written.includes('refunds'))
-    terminal.press('\x00')
+    terminal.press('\x1f')
     const attached = (name: string) =>
       screenOf(terminal.written).some((row) => row.includes(`▣ ${name}`))
     // ctrl+v under kitty: the picture, as pi takes one at an agent's prompt.
@@ -117,7 +117,7 @@ describe('the window, taking a picture', () => {
       },
     })
     await until('the first frame', () => terminal.written.includes('refunds'))
-    terminal.press('\x00')
+    terminal.press('\x1f')
     terminal.press('\x1b[118;5u')
     await until('attached', () =>
       screenOf(terminal.written).some((row) => row.includes('▣ tade-clipboard-')),
@@ -139,7 +139,7 @@ describe('the window, taking a picture', () => {
       },
     })
     await until('the first frame', () => terminal.written.includes('refunds'))
-    terminal.press('\x00')
+    terminal.press('\x1f')
     terminal.press('\x1b[118;5u')
     await until('said', () =>
       screenOf(terminal.written).some((row) =>
@@ -168,12 +168,12 @@ describe('the window, taking a picture', () => {
       },
     })
     await until('the first frame', () => terminal.written.includes('refunds'))
-    terminal.press('\x00')
+    terminal.press('\x1f')
     await until('the watch, once the line is open', () => watching === 1)
     // Escape on an empty line steps off it, and what the watch costs goes with it.
     terminal.press('\x1b')
     await until('the watch to stop with the line', () => watching === 0)
-    terminal.press('\x00')
+    terminal.press('\x1f')
     await until('a watch again', () => started === 2 && watching === 1)
     await app.stop()
     expect(watching).toBe(0)

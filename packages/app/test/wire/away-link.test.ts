@@ -431,10 +431,11 @@ serverConformance('a laptop’s Away', async () => {
         ...held,
         surfaces: {
           ...held.surfaces,
-          web: { ...held.surfaces.web, push_details: false, apns_key: SETTING_KEY },
-          voice: {
-            ...held.surfaces.voice,
-            attention: { ...held.surfaces.voice.attention, quiet: SETTING_QUIET },
+          web: {
+            ...held.surfaces.web,
+            push_details: false,
+            apns_key: SETTING_KEY,
+            attention: { ...held.surfaces.web.attention, quiet: SETTING_QUIET },
           },
         },
       }

@@ -179,7 +179,6 @@ const ALLOWED: Record<string, number> = {
   // One of these is still the finding on tade/updates-chip-and-reload: a cache
   // that could not be written, `rememberUpdates(…).catch(() => {})`.
   'packages/app/src/wire/updates.ts': 2,
-  'packages/app/src/wire/voice.ts': 1,
   'packages/app/src/wire/web-asking.ts': 1,
   'packages/app/src/wire/web-beat.ts': 1,
   'packages/app/src/wire/web-checks.ts': 1,
@@ -210,7 +209,7 @@ const ALLOWED: Record<string, number> = {
   // offered, and the bar says nobody would start it again. Off Linux there is
   // no /proc to read at all, and that is the ordinary answer, not a failure.
   'packages/cli/src/commands/serve-restart.ts': 1,
-  'packages/cli/src/commands/setup-facts.ts': 6,
+  'packages/cli/src/commands/setup-facts.ts': 5,
   'packages/cli/src/commands/setup-watches.ts': 1,
   'packages/cli/src/commands/setup.ts': 2,
   'packages/cli/src/commands/update.ts': 1,
@@ -363,10 +362,6 @@ const ALLOWED: Record<string, number> = {
   'packages/telemetry/src/open.ts': 2,
   'packages/telemetry/src/sentry.ts': 3,
   'packages/telemetry/src/shape.ts': 1,
-  'packages/voice/stt/src/openai.ts': 1,
-  'packages/voice/stt/src/recorder.ts': 2,
-  'packages/voice/stt/src/whisper.ts': 1,
-  'packages/voice/tts/src/speaker.ts': 1,
   'packages/web/src/acted.ts': 1,
   'packages/web/src/asked.ts': 1,
   'packages/web/src/assets.ts': 1,

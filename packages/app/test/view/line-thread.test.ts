@@ -22,7 +22,6 @@ const drawn = (state: AppState, withFacts = true): string[] =>
     2,
     PLAIN,
     NO_POINTER,
-    ['ctrl', 'space'],
     0,
   ).rows.map((row) => stripTerminalSequences(row))
 

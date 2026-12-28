@@ -1,5 +1,6 @@
-// The box that says something to Tade: its words, typed or spoken (`mic.js`), its
-// pictures and files, Send, and Stop while Tade is answering.
+// The box that says something to Tade: its words — typed, or dictated by the
+// phone's own keyboard — its pictures and files, Send, and Stop while Tade is
+// answering.
 //
 // **What was typed stays until it is sent.** The draft is this page's and not a
 // screen's, so going to an agent and back keeps it, and nothing the machine
@@ -11,7 +12,6 @@ import { isLogin, signInSheet } from '../sign-in.js'
 import { draftStore, reasonFor } from '../talk.js'
 import { isPicture, readFile, refusedFor } from './attach.js'
 import { button } from './make.js'
-import { micOf } from './mic.js'
 import { lostSaid } from './outbox.js'
 import { saidKeysOf } from './said-keys.js'
 import { triggerOn } from './trigger.js'
@@ -101,15 +101,6 @@ export function composerOf(ctx, on) {
     classOn(came, 'is-bad', bad)
     textIn(came, words)
   }
-  // What was said is put after what is typed, to be read before it is sent.
-  const mic = micOf(ctx, {
-    say,
-    put(words) {
-      const had = input.value.trimEnd()
-      put(had === '' ? words : `${had} ${words}`)
-      input.focus()
-    },
-  })
   // What was said before, back on ↑, ↓ and ctrl+r, as on the window's line.
   const said = saidKeysOf(input, {
     history: () => on.history?.() ?? [],
@@ -124,7 +115,7 @@ export function composerOf(ctx, on) {
     put: (words) => put(words),
     failed: (why) => say(why, true),
   })
-  into(row, attach, input, mic.node, stop, send)
+  into(row, attach, input, stop, send)
   into(field, chips, row)
   into(node, field, said.node, came, why, loose, picker)
 

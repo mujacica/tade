@@ -262,7 +262,6 @@ export async function start(
       | 'sentPicture'
       | 'shells'
       | 'shellActs'
-      | 'voice'
       | 'previews'
       | 'sharing'
       | 'linked'

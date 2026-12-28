@@ -129,7 +129,7 @@ describe('the five groups', () => {
     expect(home('budget.usd_per_day')).toBe('models-and-money')
     expect(home('orchestrator.model')).toBe('models-and-money')
     expect(home('surfaces.window.notify')).toBe('reaching-you')
-    expect(home('surfaces.voice.talk.key')).toBe('reaching-you')
+    expect(home('surfaces.web.attention.quiet')).toBe('reaching-you')
     expect(home('agents.push')).toBe('how-agents-work')
     expect(home('checks.before')).toBe('how-agents-work')
     expect(home('queue.holds')).toBe('how-agents-work')
@@ -169,7 +169,6 @@ describe('the marks a row carries', () => {
       'checks.on_red',
       'budget.usd_per_day',
       'surfaces.web.bind',
-      'surfaces.voice.stt.driver',
       'surfaces.search.context',
       'orchestrator.learn_you',
       'telemetry.dsn',
@@ -205,13 +204,6 @@ describe('one title per setting', () => {
       expect(rows.find((row) => row.path === machine)?.title).toBe(title)
       expect(rows.find((row) => row.path === `projects.app.${key}`)?.title).toBe(title)
     }
-  })
-
-  it('draws the key you hold to talk once, on Voice beside how you talk', () => {
-    const talk = server.filter((group) =>
-      group.settings.some((row) => row.path === 'surfaces.voice.talk.key'),
-    )
-    expect(talk.map((group) => group.id)).toEqual(['voice'])
   })
 })
 

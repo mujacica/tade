@@ -35,7 +35,6 @@ import type { Listener, Origin, Surface } from './surface.ts'
 import type { TalkListed } from './talks.ts'
 import type { Tickets } from './tickets.ts'
 import type { WebTrees } from './trees.ts'
-import type { WebVoice } from './voice.ts'
 import type { WebWorkFinding } from './work-find.ts'
 
 // What the window hands the away view, and what it hands back.
@@ -284,8 +283,6 @@ export interface ServerOptions {
   shells?: WebShells
   /** The one act on them. Absent, or with acting off, there is no such route. */
   shellActs?: WebShellActing
-  /** This machine's own transcriber (`voice.ts`). Absent, nothing is heard here. */
-  voice?: WebVoice
   /** What a project's work has come to (`trees.ts`). Absent, every answer says it is not read. */
   trees?: WebTrees
   /**

@@ -20,8 +20,8 @@ import {
   startSearch,
 } from '@tade/core/pure'
 import { TADE } from '@tade/core/tade-id'
-import type { Turn } from '@tade/voice-core'
 import { parseCommand } from './commands.ts'
+import type { Turn } from './grammar.ts'
 import type { ScrollArea, Target } from './hits.ts'
 import { type Spot, standingIn, whereYouWere } from './layout.ts'
 import type { Place, ThereView } from './machines.ts'
@@ -243,8 +243,6 @@ export interface AppState {
   talks: Readonly<Record<string, Talk>>
   /** Pictures that go to the orchestrator with the next thing you say. */
   attached: string[]
-  /** Push-to-talk is held. */
-  listening: boolean
   /** When you last typed into a pane, which is what holds focus still. */
   lastInputAt: number | null
   /**
@@ -421,12 +419,6 @@ export interface AppState {
    * request that was (`scrollKey`): the next one starts at its first line.
    */
   card: { of: string; offset: number }
-  /** When the microphone opened, while it is open. */
-  talkingSince: number | null
-  /** What was said is being turned into words. */
-  hearing: boolean
-  /** How loud the microphone heard you, a tenth of a second apart, while you talk. */
-  levels: number[]
   /** The panel floating over the window, if one is. */
   panel: Panel | null
   /** By task: the lane tab you chose, when it is not the agent. */
@@ -608,7 +600,6 @@ export function initialState(): AppState {
     railScroll: 0,
     terminalScroll: 0,
     attached: [],
-    listening: false,
     lastInputAt: null,
     lastKeyAt: null,
     presses: 0,
@@ -647,9 +638,6 @@ export function initialState(): AppState {
     planAcross: 0,
     page: { of: '', offset: 0 },
     card: { of: '', offset: 0 },
-    talkingSince: null,
-    hearing: false,
-    levels: [],
     panel: null,
     viewing: {},
     paneTab: {},
@@ -1933,25 +1921,20 @@ export function noteTyping(state: AppState, at: number): AppState {
   return { ...state, lastInputAt: at }
 }
 
-export function setListening(state: AppState, listening: boolean): AppState {
-  return { ...state, listening }
-}
-
 /** An exchange Tade finished, into the conversation; `busy` while the orchestrator's turn goes on (`fromTurn`). */
 export function addTurn(state: AppState, turn: Turn, busy = false): AppState {
   return { ...state, transcript: fromTurn(state.transcript, turn, busy) }
 }
 
 /**
- * Whether the conversation with the orchestrator is going on — being typed or
- * spoken to, or answering — so the bottom panel should make room to read it.
+ * Whether the conversation with the orchestrator is going on — a command
+ * being chosen, or an answer coming — so the bottom panel should make room to read it.
  */
 export function conversing(state: AppState): boolean {
   if (state.bottom !== ORCHESTRATOR_TAB) return false
   // Not for typing: opening the line must not move everything above it. A
   // command being chosen needs the room for its list.
   return (
-    state.listening ||
     (state.dictation?.startsWith('/') ?? false) ||
     onATurn(state.transcript) ||
     state.transcript.entries.some((entry) => entry.kind === 'tool' && entry.state === 'running')
@@ -2206,16 +2189,12 @@ export function paneTitle(pane: AgentPane): string {
 /** What the top-right of the window says. */
 export function headline(state: AppState): string {
   const waiting = state.panes.filter((pane) => pane.waiting).length
-  const parts = [state.listening ? '⏺ listening' : '']
-  if (waiting > 0) parts.push(`${waiting} waiting`)
-  return parts.filter(Boolean).join(' · ')
+  return waiting > 0 ? `${waiting} waiting` : ''
 }
 
 export type KeyAction =
   | { kind: 'focus-next' }
   | { kind: 'focus-previous' }
-  | { kind: 'talk-start' }
-  | { kind: 'talk-stop' }
   | { kind: 'approve' }
   | { kind: 'deny' }
   | { kind: 'help' }
@@ -2363,14 +2342,11 @@ export function somethingTyped(state: AppState): boolean {
 export function keyAction(key: string, state: AppState): KeyAction {
   // A lane with the keyboard gets every key: nano's ctrl+k cuts a line, a
   // shell's tab completes, Claude Code's shift+tab changes its mode. The window
-  // keeps three — talking, which nothing in a pane may ever swallow; the
-  // leader, after which one key means what it means everywhere else; and
-  // Search, which is how anybody gets anywhere, except where a full-screen
-  // program has the lane — and that is the whole of the rule, rather than a
-  // list of what a lane may have.
+  // keeps two — the leader, after which one key means what it means everywhere
+  // else; and Search, which is how anybody gets anywhere, except where a
+  // full-screen program has the lane — and that is the whole of the rule,
+  // rather than a list of what a lane may have.
   if (laneWithKeyboard(state) !== null) {
-    if (key === 'talk-down') return { kind: 'talk-start' }
-    if (key === 'talk-up') return state.listening ? { kind: 'talk-stop' } : { kind: 'none' }
     // An agent is never a full-screen program somebody is editing in, so its
     // ctrl+k is Search, and the leader first is its own. A shell's turns on
     // what is running in it, which only the driver can say: Search at its
@@ -2398,10 +2374,6 @@ export function keyAction(key: string, state: AppState): KeyAction {
   if (key === 'tab' && (state.dictation?.startsWith('/') ?? false)) return { kind: 'complete' }
   if (key === 'tab') return { kind: 'focus-next' }
   if (key === 'shift+tab') return { kind: 'focus-previous' }
-  // Push to talk is claimed even while an agent has focus: it must never be
-  // swallowed by whatever is running in a pane.
-  if (key === 'talk-down') return { kind: 'talk-start' }
-  if (key === 'talk-up') return state.listening ? { kind: 'talk-stop' } : { kind: 'none' }
   // ctrl+c throws away what you were about to send, and quits once there is
   // nothing left to throw away — which is what the agent's own editor does
   // too, and why "press it again" needs no timer here: the second press has
@@ -2416,7 +2388,7 @@ export function keyAction(key: string, state: AppState): KeyAction {
   if (key === 'rail') return state.leading ? { kind: 'rail' } : { kind: 'none' }
   const machine = /^machine-([1-9])$/.exec(key)
   if (machine && state.leading) return { kind: 'run', action: `stand-nth:${machine[1]}` }
-  if (key === 'keys' || key === 'mute') return { kind: 'run', action: key }
+  if (key === 'keys') return { kind: 'run', action: key }
   // ctrl+j is pi's newline too (`tui.input.newLine`): with words on the line it
   // is theirs, and the Threads tab only from a line with nothing on it.
   if (key === 'threads-tab')
@@ -2441,7 +2413,7 @@ export function keyAction(key: string, state: AppState): KeyAction {
  * panel open, the orchestrator's line, an approval card in front of the agent
  * (a card Tade drew, answered with `a` and `d`), or a pane with no lane in it.
  * The one reading of it: `keyAction` gives such a lane every key but the
- * leader, talking and — outside a full-screen program — Search, and the strip
+ * leader and — outside a full-screen program — Search, and the strip
  * says how to reach the window from it.
  */
 export function laneWithKeyboard(state: AppState): string | null {

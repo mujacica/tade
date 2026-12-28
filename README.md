@@ -35,19 +35,18 @@ the agents spent — never graded by the agent that did it, and never remembered
   diff drawn in, where you can fix it or comment on a line.
 - **Collisions forecast.** Two agents about to edit the same file, or branches that would not merge,
   wear `⇄` while either can still give way.
-- **Approvals on your terms.** Off by default; on, a risky command stops and asks — in the window, by
-  voice or on your phone.
+- **Approvals on your terms.** Off by default; on, a risky command stops and asks — in the window or
+  on your phone.
 
 <img alt="Agents down the side, one of each kind: working, idle, waiting for approval, failed, finished, queued, paused" src="https://raw.githubusercontent.com/mujacica/tade/main/images/agents.svg" width="260">
 
 ## The orchestrator
 
-![The orchestrator answering a request with each tool shown as it runs, changing a setting on your words, the plan, a watch, and push to talk](https://raw.githubusercontent.com/mujacica/tade/main/images/orchestrator.svg)
+![The orchestrator answering a request with each tool shown as it runs, changing a setting on your words, the plan and a watch](https://raw.githubusercontent.com/mujacica/tade/main/images/orchestrator.svg)
 
-- **Say or type what you want.** It starts, steers and stops agents, and shows every tool as it runs,
-  failures included, with the reason.
-- **Voice first.** Hold `ctrl+space` and talk; speech stays on your machine. Unmute and it answers
-  in a few spoken sentences.
+- **Type what you want, or dictate it.** It starts, steers and stops agents, and shows every tool as
+  it runs, failures included, with the reason. Your phone's or computer's own dictation types into
+  the line like any keyboard.
 - **Plans and a smart queue.** Ask for five things at once: what can run now runs, and the rest waits
   for exactly what it needs, each wait with its reason.
 - **Automations and watches.** "Every Monday, update our dependencies"; a watch looks first — a red
@@ -85,7 +84,7 @@ the agents spent — never graded by the agent that did it, and never remembered
 - **Tade Server.** Your own machine in the cloud running agents for you, behind your passkey: its
   Inbox, its agents, requests from GitHub, Linear or Slack, and the laptops linked to it.
 
-<img alt="The AWAY VIEW panel: this laptop at its localhost address and port with Open and Copy and no pairing or passkey, and phones at the Tailscale HTTPS name with a pairing QR code and passkey" src="https://raw.githubusercontent.com/mujacica/tade/main/images/away-machines.svg" width="49%"> <img alt="Spend: every agent with its model, tokens, runtime and cost, each subscription's window, and each project against its budget" src="https://raw.githubusercontent.com/mujacica/tade/main/images/spend.svg" width="49%">
+<img alt="The AWAY VIEW panel: this laptop at its localhost address and port with Open and Copy and no pairing or passkey, and phones at the Tailscale HTTPS name with a pairing QR code and passkey" src="https://raw.githubusercontent.com/mujacica/tade/main/images/away-machines.svg" width="49%"> <img alt="Usage and money: the week's cost and range on one line, big figures for tokens, agent time and commits, tokens per day as bars, and every agent ranked by its share and cost" src="https://raw.githubusercontent.com/mujacica/tade/main/images/spend.svg" width="49%">
 
 ![Tade Server's desk in dark and light: its Inbox, a linked Mac Studio's agents with Allow and Deny, Intake checks, and the phone's conversation with Tade and reply box](https://raw.githubusercontent.com/mujacica/tade/main/images/server-desk.svg)
 
@@ -125,7 +124,7 @@ the agents spent — never graded by the agent that did it, and never remembered
   `done-gate` check and an Inbox item. It never approves anything.
 - **Search.** `ctrl+k` finds agents, files and lines in every worktree, documents and actions.
 
-`ctrl+space` talk · `ctrl+k` search · `tab` next agent · `ctrl+n` new agent · `ctrl+t` terminal ·
+`ctrl+k` search · `tab` next agent · `ctrl+n` new agent · `ctrl+t` terminal ·
 `ctrl+/` orchestrator · `F1` every shortcut · `ctrl+,` settings
 
 **Agents run as you.** Nothing in Tade contains them, so an agent can read and change whatever you
@@ -155,7 +154,7 @@ tade                                         # the window; the first time, a sho
 otherwise compile a module that comes ready-built). Nothing is compiled: both native modules arrive
 ready-built for macOS and for Linux with glibc 2.28 or newer, on x64 and arm64 (not Alpine).
 `tade setup --check` looks at the machine again whenever you like. Optional: Claude Code (Claude on
-your plan), whisper.cpp and ffmpeg (speech), `gh`. Any modern terminal runs it; it works best in
+your plan), `gh`. Any modern terminal runs it; it works best in
 [Ghostty](https://ghostty.org).
 
 </details>

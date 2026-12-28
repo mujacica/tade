@@ -16,7 +16,6 @@ import {
   waitingDocuments,
 } from '@tade/core'
 import type { ExtensionWorkbench } from '@tade/extensions-core'
-import { slugify } from '@tade/voice-core'
 import {
   type LaneRecord,
   lostChats,
@@ -49,6 +48,7 @@ import {
 } from '../panels/small/state.ts'
 import { answering, unanswered } from '../pending.ts'
 import { approvalId } from '../reality.ts'
+import { slugify } from '../slug.ts'
 import { startSizes } from '../start-size-route.ts'
 import { isThere, nextWaiting, refOf, there } from '../there.ts'
 import { doing } from '../view/rows.ts'

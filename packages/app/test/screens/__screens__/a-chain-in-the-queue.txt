@@ -1,4 +1,4 @@
- ▄▀   T A D E      checkout ⠋ ◌4   ×  ≡     +                                     ⠋ 1 working      ctrl   +   k   search      ctrl   +   space   talk 
+ ▄▀   T A D E      checkout ⠋ ◌4   ×  ≡     +                                                               ⠋ 1 working      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  1                         +    █│ checkout › client  ◌ waiting                                               Start now     ‖ Pause     ×   
                                           █│──────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -35,6 +35,6 @@
                                                                                                                                                      ▕
  ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                                                ▕
 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Ask Tade anything                                                                                                type, or hold    ctrl   +   space   
+ Ask Tade anything                                                                                                                                    
 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Mute     Keep awake        claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+   Extensions     Settings     Keep awake      away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

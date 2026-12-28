@@ -391,17 +391,6 @@
 .talk-clip {
   color: var(--dim);
 }
-.talk-mic {
-  color: var(--dim);
-  touch-action: none;
-  -webkit-touch-callout: none;
-  user-select: none;
-  -webkit-user-select: none;
-}
-.talk-mic.is-on {
-  background: var(--amber);
-  color: var(--main-ink);
-}
 .chips {
   display: flex;
   flex-wrap: wrap;

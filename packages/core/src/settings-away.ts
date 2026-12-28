@@ -449,6 +449,28 @@ export function awayGroup(config: Config, keptBy: string | null = null): Setting
         live: true,
         keywords: ['details', 'payload', 'title', 'generic', 'redacted', 'privacy', 'lock screen'],
       },
+      {
+        path: 'surfaces.web.attention.quiet',
+        title: 'Quiet hours',
+        section: DEVICE_MAY,
+        means: 'when no notification is sent, however urgent; it waits for the morning',
+        value: web.attention.quiet ?? '',
+        fallback: '22:00-08:00',
+        type: { kind: 'hours' },
+        live: true,
+        keywords: ['quiet', 'night', 'do not disturb', 'sleep'],
+      },
+      {
+        path: 'surfaces.web.attention.budget',
+        saidAs: ['notifications an hour', 'interruptions an hour', 'interruption budget'],
+        title: 'Notifications',
+        section: DEVICE_MAY,
+        means: 'notifications an hour at most; beyond it they wait and come back as one',
+        value: web.attention.budget === undefined ? '' : String(web.attention.budget),
+        fallback: '4',
+        type: { kind: 'number', unit: 'an hour, at most' },
+        live: true,
+      },
     ],
   }
 }

@@ -112,7 +112,6 @@ import { cursorOf } from './stream.ts'
 import { type Listener, type Origin, reachOf, sameHost } from './surface.ts'
 import { talkAsked } from './talks.ts'
 import { isTreeKind, NOTHING, treeWanted } from './trees.ts'
-import { carryVoice, NO_VOICE } from './voice.ts'
 import { wholeOnly } from './whole.ts'
 import { noPiece, noWork, workCursor, workTextWanted, workWanted } from './work.ts'
 import { noFound, workFindWanted } from './work-find.ts'
@@ -601,7 +600,7 @@ export function webServer(opts: ServerOptions): WebServer {
       return
     }
     if (found.route.public === true && !found.route.mutates) {
-      if (!(await files.asset(req, res, path, found.route.hears))) {
+      if (!(await files.asset(req, res, path))) {
         answer(res, refuse('no_such'))
       }
       return
@@ -763,8 +762,6 @@ export function webServer(opts: ServerOptions): WebServer {
         return shellStream(req, res, device)
       case 'shell lines':
         return shellLines(req, res)
-      case 'voice':
-        return json(res, (await opts.voice?.standing()) ?? NO_VOICE)
       case 'chat': {
         const reach = reachAsked(req.url ?? '/', device)
         if (reach === null) return answer(res, refuse('no_such'))
@@ -1394,16 +1391,6 @@ export function webServer(opts: ServerOptions): WebServer {
         ...standing(device, at, () => asking.unlocked()),
       })
       return carried(res, at, handed, ({ task: _task, ...detail }) => ({
-        type: 'web_asked',
-        detail,
-      }))
-    }
-    if (says === 'voice') {
-      const voice = opts.voice
-      if (voice === undefined) return answer(res, refuse('no_such'))
-      const ctx = { voice, ...standing(device, at, () => asking.unlocked()) }
-      const heard = await carryVoice(at.req, ctx, goneSignal(res))
-      return carried(res, at, heard, ({ task: _task, ...detail }) => ({
         type: 'web_asked',
         detail,
       }))

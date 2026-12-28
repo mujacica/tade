@@ -1,4 +1,4 @@
- ▄▀   T A D E       vps    tade !⠋◌    web ✓   ≡    ! 2  in 2 projects      ctrl   +   space   talk 
+ ▄▀   T A D E       vps    tade !⠋◌    web ✓   ≡   ! 2  in 2 projects      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
   ▄▄▄█│ ▾ AGENTS                            +    ▕│                                                 
    ✓ █│                                          ▕│                                                 
@@ -23,6 +23,6 @@
                                                                                                    ▕
  ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                              ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────
- Ask Tade anything                                              type, or hold    ctrl   +   space   
+ Ask Tade anything                                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Mute     Keep awake         claude-opus-5 ▾ │ 2h 5m │ $1.40 billed ▾ 
+   Extensions     Settings     Keep awake         claude-opus-5 ▾ │ high ▾ │ 2h 5m │ $1.40 billed ▾ 

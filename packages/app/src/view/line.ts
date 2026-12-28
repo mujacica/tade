@@ -76,7 +76,6 @@ export function inputBox(
   height: number,
   skin: Skin,
   pointer: Pointer,
-  talkKeys: readonly string[],
   newer: number,
 ): Drawn {
   const open = state.dictation !== null
@@ -99,8 +98,6 @@ export function inputBox(
     const name = talkedTo(frame)
     if (name !== null) top.text('─ ', rule).text(`↳ ${name}`, skin.where).text(' ', rule)
   }
-  // Open to hear you, where there is no microphone to hold: said on the rule.
-  if (state.listening) top.text('─ ', rule).text('◉ listening', skin.bad).text(' ', rule)
   // A picture on the clipboard, offered: Cmd+V pastes only text, so it is attached here.
   if (open && frame.clipboardImage && state.attached.length === 0) {
     top
@@ -165,15 +162,12 @@ export function inputBox(
       line.text(`search: ${query}▏`, missing ? skin.waiting : skin.signal).space(2)
       line.text(missing ? 'nothing said like that' : (state.dictation ?? ''), skin.hint)
       line.right((r) => r.text('ctrl+r older · enter sends · → keeps · esc', skin.hint).space())
-    } else if (state.listening) {
-      line.text('◉ ', skin.bad).text(state.dictation ?? '', skin.you)
     } else if (open) {
       line.text(`${state.dictation}▏`, skin.you)
     } else if (state.held) {
       line.text(`◌ ${state.held}▏`, skin.hint)
     } else {
       line.text(invite(state, frame, thread), skin.hint)
-      line.right((r) => r.text('type, or hold ', skin.hint).keys(talkKeys).space())
     }
     const built = line.build()
     hits.push(...shift(built.hits, content.length + 1))

@@ -55,16 +55,27 @@ describe('parseConfig', () => {
     expect(r.config.projects.shop?.root).toBe('/src/shop')
   })
 
-  it('starts muted, and keeps a person’s own answer to it', () => {
-    // A Tade nobody has heard yet makes no sound until somebody unmutes it.
-    const fresh = parseConfig('')
-    expect(fresh.ok && fresh.config.surfaces.voice.muted).toBe(true)
-    const unmuted = parseConfig('surfaces: { voice: { muted: false } }')
-    expect(unmuted.ok && unmuted.config.surfaces.voice.muted).toBe(false)
-    const refused = parseConfig('surfaces: { voice: { muted: sometimes } }')
-    expect(refused.ok).toBe(false)
-    if (refused.ok) return
-    expect(refused.issues[0]?.path).toBe('surfaces.voice.muted')
+  it('reads the old voice settings as what is true now, and says so', () => {
+    const old = parseConfig(
+      'surfaces: { voice: { muted: false, stt: { driver: openai }, attention: { quiet: 23:00-07:00, budget: 3 } } }',
+    )
+    expect(old.ok).toBe(true)
+    if (!old.ok) return
+    // Quiet hours and the budget were always the phone's too: kept, under the phone.
+    expect(old.config.surfaces.web.attention).toEqual({ quiet: '23:00-07:00', budget: 3 })
+    expect(old.warnings.join('\n')).toContain(
+      'surfaces.voice.attention is read as surfaces.web.attention',
+    )
+    // The rest is gone, and said, never refused.
+    expect(old.warnings.join('\n')).toContain('surfaces.voice is ignored')
+    expect('voice' in old.config.surfaces).toBe(false)
+  })
+
+  it('keeps the new quiet hours where both are written', () => {
+    const both = parseConfig(
+      'surfaces: { voice: { attention: { quiet: 23:00-07:00 } }, web: { attention: { quiet: 21:00-06:00 } } }',
+    )
+    expect(both.ok && both.config.surfaces.web.attention.quiet).toBe('21:00-06:00')
   })
 
   it('accepts a fully populated config', () => {

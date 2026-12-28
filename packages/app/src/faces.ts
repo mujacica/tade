@@ -95,9 +95,8 @@ export const FACE_OWN = [
  *   the agents were dragged into order, written down and read by the lanes
  *   the machine reads: one arrangement, which every face draws.
  * - `toasts` and `flash` are said where the machine's own window is looking.
- * - `listening`, `talkingSince`, `hearing`, `levels`, `dictation`, `held`,
- *   `lastInputAt`, `lastKeyAt` and `presses` are the machine's keyboard and
- *   microphone: presence is the person's, wherever they are.
+ * - `dictation`, `held`, `lastInputAt`, `lastKeyAt` and `presses` are the
+ *   machine's keyboard: presence is the person's, wherever they are.
  * - `removing` is how many agents are still being removed behind a list that
  *   already left them out (`Agents.removeAll` hides them from `Live`, which
  *   every face draws): unlike `hidingDone`, not a view, so every face says it.
@@ -110,7 +109,6 @@ export const FACE_SHARED = [
   'transcript',
   'talks',
   'attached',
-  'listening',
   'lastInputAt',
   'lastKeyAt',
   'presses',
@@ -121,9 +119,6 @@ export const FACE_SHARED = [
   'flash',
   'answered',
   'hushed',
-  'talkingSince',
-  'hearing',
-  'levels',
   'toasts',
   'terminals',
   'splits',

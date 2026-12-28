@@ -1,8 +1,8 @@
 import { stripTerminalSequences, visibleWidth } from '@earendil-works/pi-tui'
 import { noRuntime } from '@tade/core'
-import type { Turn } from '@tade/voice-core'
 import { describe, expect, it } from 'vitest'
 import type { ActionsView, CheckView, CommitView } from '../src/frame.ts'
+import type { Turn } from '../src/grammar.ts'
 import { type Hit, hitAt, sameTarget, type Target } from '../src/hits.ts'
 import {
   type AppState,
@@ -13,7 +13,6 @@ import {
   SPIN_MS,
   setDictation,
   setHeld,
-  setListening,
   setQuestion,
   spinner,
   type TaskSnapshot,
@@ -647,13 +646,6 @@ describe('the orchestrator strip', () => {
     expect(renderApp(setDictation(state(), ''), frame()).join('\n')).toContain(' ▏')
   })
 
-  it('marks the line differently while the microphone is open', () => {
-    // The same line either way, but one of them is recording you, and that is
-    // not a thing to have to infer.
-    const talking = setListening(setDictation(state(), ''), true)
-    expect(renderApp(talking, frame()).join('\n')).toContain('◉')
-  })
-
   it('offers the commands as you type a slash', () => {
     const rows = renderApp(setDictation(state(), '/n'), frame()).join('\n')
     expect(rows).toContain('/new')
@@ -674,12 +666,6 @@ describe('the orchestrator strip', () => {
     const rows = renderApp(setHeld(state(), 'tade par'), frame())
     expect(rows.join('\n')).toContain('tade par')
     for (const row of rows) expect(visibleWidth(row)).toBe(80)
-  })
-
-  it('shows that it is listening', () => {
-    expect(renderApp(setListening(setDictation(state(), ''), true), frame()).join('\n')).toContain(
-      '◉',
-    )
   })
 
   it('shows the latest news', () => {

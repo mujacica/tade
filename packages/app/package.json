@@ -18,8 +18,6 @@
     "@tade/checks-core": "workspace:*",
     "@tade/workbench": "workspace:*",
     "@tade/status": "workspace:*",
-    "@tade/voice-core": "workspace:*",
-    "@tade/voice-tts": "workspace:*",
     "@tade/drivers-pty": "workspace:*",
     "yaml": "^2.9.1",
     "@tade/extensions-core": "workspace:*",
@@ -38,7 +36,6 @@
     "@tade/extension-resources": "workspace:*",
     "@tade/extension-sentry": "workspace:*",
     "@tade/mcp-core": "workspace:*",
-    "@tade/voice-stt": "workspace:*",
     "@tade/journal-index-scripted": "workspace:*"
   }
 }

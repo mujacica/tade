@@ -51,7 +51,7 @@ describe('away panel opens', () => {
     await get('/api/plain/settings?at=voice')
     await get('/api/plain/settings?at=voice')
     await get('/api/plain/settings?at=away')
-    await get('/api/plain/settings?at=row/surfaces.voice.muted')
+    await get('/api/plain/settings?at=row/surfaces.web.push_details')
 
     expect(one.told.filter((one) => one.type === 'panel_opened')).toEqual([
       {

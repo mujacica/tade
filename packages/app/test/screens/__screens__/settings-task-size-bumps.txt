@@ -1,4 +1,4 @@
- ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
+ ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
     │  find a setting…            │ Models & money                    what do they run on, as whom, for how much?  │────
@@ -10,14 +10,14 @@
     │▌ Models & money            ▕│ BUDGETS                                                                       ▕│    
  ▸ S│▌   Tade on its default · … ▕│ Budget a day                      ‹   no budget   ›           ● checkout: 5 › ▕│    
  ▸ A│▌                           ▕│                                                                               ▕│    
- ▾ C│  Reaching you            ● ▕│ Tokens a day                      ‹   no budget   ›                           ▕│    
-  M │    away off · muted        ▕│                                                                               █│    
+ ▾ C│  Reaching you            ● ▕│ Tokens a day                      ‹   no budget   ›                           █│    
+  M │    away off · reach loopb… ▕│                                                                               █│    
   A │                            ▕│                                                                               █│    
-  M │  Projects              ▲ 1 ▕│ TASK SIZE BUMPS                                                               █│    
+  M │  Projects              ▲ 1 ▕│ TASK SIZE BUMPS                                                               ▕│    
     │    2 differ from machine   ▕│ Automatic bumps                 ────████ on                                   ▕│    
  ▾ F│                            ▕│                                                                               ▕│    
-   ▾│  Project groups            ▕│                                                                               ▕│    
-    │    none yet                ▕│ ▾ Advanced · 27                                                               ▕│    
+   ▾│  This machine            ● ▕│                                                                               ▕│    
+    │    laptop · awake          ▕│ ▾ Advanced · 27                                                               ▕│    
     │                            ▕│                                                                               ▕│    
    ▸│  This machine            ● ▕│                                                                               ▕│    
     │    laptop · awake          ▕│ MODELS & MONEY                                                                ▕│    
@@ -29,6 +29,6 @@
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
- Ask Tade anything                                                                  type, or hold    ctrl   +   space   
+ Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Mute     Keep awake                    claude-opus-5 ▾ │ high ▾ │ 2h 5m │ $1.40 billed ▾ 
+   Extensions     Settings     Keep awake           claude-opus-5 ▾ │ high ▾ │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

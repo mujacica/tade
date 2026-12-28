@@ -1,11 +1,11 @@
- ▄▀   T A D E      checkout    search    infra      +        ctrl   +   space   
+ ▄▀   T A D E      checkout !   ×  ≡   search ✓    infra      +                 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ ╭─ Settings ───────────────────────────────── ~/.tade/config.yaml · esc ─╮tio
    │  find a settin…   │ Tade itself                                        │───
  ▌ │ □ Changed only 5  │                                                    │new
  ▌ │                   │  sends to nothing                                  │   
-   │  Projects    ▲ 1 ▕│                                                    │   
-   │    2 differ fro… ▕│ Updates ›                                         █│   
+   │  Reaching you  ● ▕│                                                    │   
+   │    away off · r… ▕│ Updates ›                                         █│   
    │                  ▕│                                                   █│   
    │  Project gro…    ▕│▌Send to                  $TADE_TELEMETRY_DSN…   ↻ █│╮  
  ▸ │    none yet      ▕│▌  a Sentry DSN of yours, from that project’s      ▕││  
@@ -19,6 +19,6 @@
    │▌                 █│                       Open config.yaml     Done    │  ▕
  ❯ ╰────────────────────────────────────────────────────────────────────────╯  ▕
 ────────────────────────────────────────────────────────────────────────────────
- Ask Tade anything                          type, or hold    ctrl   +   space   
+ Ask Tade anything                                                              
 ────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Mute     Keep awake       2h 5m │ $1.40 billed ▾ 
+   Extensions     Settings     Keep awake      claude-opus-5 ▾ │ $1.40 billed ▾ 

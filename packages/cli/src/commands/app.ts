@@ -33,7 +33,6 @@ import {
 } from '@tade/orchestrator'
 import { makeCollector } from '@tade/status'
 import { watchProcess } from '@tade/telemetry'
-import { makeRecorder, makeTranscriber, voiceDeclared } from '@tade/voice-stt'
 import { HomeBusyError, Workbench } from '@tade/workbench'
 import { lookAtCertificate } from '@tade/workbench/certificate'
 import { changeOf, heldIn, recordConfigChanges } from '@tade/workbench/config-changes'
@@ -132,14 +131,6 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
       // everything below rather than after it, so it is ready when the first
       // look asks.
       const looking = makeCollector('child')
-
-      // Speech is wired in only when it can actually work. Recording into an
-      // engine that has no model would lose what you said, so push-to-talk
-      // falls back to a typed line and `tade voice` says what is missing.
-      const voice = cfg.config.surfaces.voice
-      const recorder = makeRecorder(voice.mic)
-      const transcriber = makeTranscriber(voice.stt, new OutsideDoor({ home: tadeHome() }))
-      const canHear = (await recorder.available()).ok && (await transcriber.available()).ok
 
       const home = tadeHome()
       const safe = program.opts().safe === true
@@ -354,8 +345,6 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
           // Read here, once: the window never reads the environment for it.
           keptBy: keptByService(process.env, process.platform),
           status: looking,
-          ...(canHear ? { recorder, transcriber } : {}),
-          hears: transcriber,
           report,
           // The mark up while it opened stops where the window starts drawing.
           takingScreen: handOverOpening,
@@ -397,7 +386,7 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
           updates: async (config, at, ask) =>
             lookAtUpdates(config, at, {
               ask,
-              also: [...voiceDeclared(config.surfaces.voice), ...(await serverDeclared())],
+              also: await serverDeclared(),
             }),
           // Run from its repository, a change to Tade's own code there is a
           // reload owed; an installed Tade has no checkout and owes none.

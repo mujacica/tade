@@ -10,7 +10,7 @@ import {
   wentQuiet,
 } from '@tade/core/pure'
 import type { HistoryItem } from '@tade/harnesses-core'
-import type { Turn } from '@tade/voice-core'
+import type { Turn } from './grammar.ts'
 import { unwrapped } from './headings.ts'
 
 // What a tool answered, in its one line (`@tade/core`'s `tool-preview.ts`, which the away view's page is sent too).

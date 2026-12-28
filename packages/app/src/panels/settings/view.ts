@@ -614,40 +614,15 @@ export function settings(panel: SettingsPanel, ctx: PanelContext): PanelDrawing 
         detail(`${one.figures} · ${one.reason}`)
       })
     }
-    if (setting.path === 'surfaces.voice.mic.device') {
-      // Trying it is the only way to know the terminal may use it.
-      const indent = layout.stacked ? 3 : 1 + layout.label + GAP
-      const meter = beneath(indent, pointer)
-      const cells = Math.max(4, Math.min(14, form - indent - 12))
-      const heard = ctx.levels.slice(-cells)
-      const bars = '▁▂▃▄▅▆▇█'
-      meter.text(
-        heard.map((level) => bars[Math.max(0, Math.min(7, Math.round(level * 7)))]).join(''),
-        skin.busy,
-      )
-      meter.text('▁'.repeat(Math.max(0, cells - heard.length)), skin.chrome).space(2)
-      meter.button(
-        panel.testing ? 'Listening…' : 'Test',
-        { kind: 'control', id: 'mic-test' },
-        panel.testing ? 'off' : 'rest',
-      )
-      lines.push(meter.build())
-    }
     const listOpen = panel.dropdown?.path === setting.path
     if (listOpen) anchor = { line: body.length + lines.length - 1, col: controlCol, setting }
-    // The sentence under a setting, for the one you are on, and what the
-    // terminal allows for the talk key, which is not something to guess.
-    const talkKey = setting.path === 'surfaces.voice.talk.key'
+    // The sentence under a setting, for the one you are on.
     // A value wider than its field is written out here instead of what the
     // setting means: on a page of options and values, the one you cannot read
     // is worth more than the sentence you have already read.
     const wide = valueTooWide(setting, panel, beside ? room : Math.max(4, form - 4))
     const searched = panel.search !== '' || panel.changed
-    if (
-      panel.detail === null &&
-      !listOpen &&
-      (focused || searched || detector !== null || (talkKey && panel.search === ''))
-    ) {
+    if (panel.detail === null && !listOpen && (focused || searched || detector !== null)) {
       const history = ctx.bumpHistory
       const fires =
         history && history !== 'unavailable' && detector ? (history.counts[detector] ?? 0) : '—'
@@ -656,17 +631,13 @@ export function settings(panel: SettingsPanel, ctx: PanelContext): PanelDrawing 
       const where = searched ? settingWhere(setting, ctx.settings) : ''
       const means = setting.short ?? setting.means
       const description = !searched ? means : focused ? `${where} — ${means}` : where
-      const note = talkKey
-        ? ctx.releases
-          ? { mark: '✓', text: 'hold works here', tone: skin.done }
-          : { mark: '▲', text: 'no key releases here — talking toggles', tone: skin.waiting }
-        : wide
-          ? { mark: '', text: wide, tone: skin.hint }
-          : {
-              mark: '',
-              text: detector ? `${fires} · ${description}` : description,
-              tone: skin.hint,
-            }
+      const note = wide
+        ? { mark: '', text: wide, tone: skin.hint }
+        : {
+            mark: '',
+            text: detector ? `${fires} · ${description}` : description,
+            tone: skin.hint,
+          }
       // Said under the control where that leaves it room to be read, and
       // under the name where it does not.
       const aligned = 1 + layout.label + GAP
@@ -677,7 +648,7 @@ export function settings(panel: SettingsPanel, ctx: PanelContext): PanelDrawing 
       // of them at the outside, which is a seventy-character DSN written out
       // in a terminal too narrow to be using anyway, and past that `wrapTo`
       // marks what it left off rather than dropping it quietly.
-      wrapTo(note.text, room, wide && !talkKey ? 8 : 2).forEach((piece, i) => {
+      wrapTo(note.text, room, wide ? 8 : 2).forEach((piece, i) => {
         const r = beneath(indent, NO_POINTER)
         if (note.mark) r.text(i === 0 ? note.mark : ' ', note.tone).space()
         lines.push(r.text(piece, skin.hint).build())

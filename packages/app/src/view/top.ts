@@ -241,7 +241,6 @@ interface Fits {
   cut?: number
   search: boolean
   counts: Counts
-  word: boolean
   /**
    * A tab with nowhere left to go may go in the `⋯` beside the `+` rather
    * than the row being cut off at the edge of the terminal. Only the bottom
@@ -251,27 +250,23 @@ interface Fits {
 }
 
 /**
- * Room for the caps and nothing else, and a tab in the menu if even that will
- * not do. Dropping the word and the close on the tab you are in are the last
- * things left to drop, and it is the caps that say what to press — a bar that
- * gave up the talk key to keep the word `talk` would have it backwards.
+ * The wordmark and the `+` and nothing else, and a tab in the menu if even
+ * that will not do. The close on the tab you are in is the last thing left to
+ * drop.
  */
 const LAST: Fits = {
   tabs: 'none',
   manage: 'none',
   search: false,
   counts: 'none',
-  word: false,
   hide: true,
 }
 
 /**
  * Everything along the top, in the order it gives ground.
  *
- * The talk key is the one thing here that must survive a narrow terminal;
- * search is next. The counts shorten, then go, and the last things to go are
- * the word beside the caps and then the close on the tab you are in — never
- * the caps.
+ * Search is the one key here worth keeping longest. The counts shorten, then
+ * go, and the last thing to go is the close on the tab you are in.
  *
  * The tabs are in the same ladder, and their marks outlive the total at the
  * right: the total is a sum of them, and a sum nobody can place is what sent
@@ -281,9 +276,9 @@ const LAST: Fits = {
  * the two ends of one row against each other.
  */
 const LADDER: readonly Fits[] = [
-  { tabs: 'counts', manage: 'every', search: true, counts: 'full', word: true, hide: false },
-  { tabs: 'counts', manage: 'every', search: true, counts: 'short', word: true, hide: false },
-  { tabs: 'counts', manage: 'every', search: true, counts: 'waiting', word: true, hide: false },
+  { tabs: 'counts', manage: 'every', search: true, counts: 'full', hide: false },
+  { tabs: 'counts', manage: 'every', search: true, counts: 'short', hide: false },
+  { tabs: 'counts', manage: 'every', search: true, counts: 'waiting', hide: false },
   // Then the buttons on every tab but the one you are in, and giving them up
   // buys the whole right-hand group back — the same trade giving up the search
   // key makes further down. They go here, after the total at the right has
@@ -299,38 +294,28 @@ const LADDER: readonly Fits[] = [
   // stay put while the pointer sweeps the row — which is why it is the tab you
   // are in and not the one under the pointer, which would move every tab to
   // its right as the hand went past.
-  { tabs: 'counts', manage: 'here', search: true, counts: 'full', word: true, hide: false },
-  { tabs: 'counts', manage: 'here', search: true, counts: 'short', word: true, hide: false },
-  { tabs: 'counts', manage: 'here', search: true, counts: 'waiting', word: true, hide: false },
-  { tabs: 'marks', manage: 'here', search: true, counts: 'waiting', word: true, hide: false },
+  { tabs: 'counts', manage: 'here', search: true, counts: 'full', hide: false },
+  { tabs: 'counts', manage: 'here', search: true, counts: 'short', hide: false },
+  { tabs: 'counts', manage: 'here', search: true, counts: 'waiting', hide: false },
+  { tabs: 'marks', manage: 'here', search: true, counts: 'waiting', hide: false },
   // Giving up search buys the working count back, as it always did: down here
   // the counts are worth more than a key that has a shortcut of its own.
-  { tabs: 'marks', manage: 'here', search: false, counts: 'short', word: true, hide: false },
-  { tabs: 'marks', manage: 'here', search: false, counts: 'waiting', word: true, hide: false },
-  { tabs: 'busiest', manage: 'here', search: false, counts: 'waiting', word: true, hide: false },
-  { tabs: 'busiest', manage: 'here', search: false, counts: 'none', word: true, hide: false },
-  { tabs: 'none', manage: 'here', search: false, counts: 'none', word: true, hide: false },
-  { tabs: 'none', manage: 'here', search: false, counts: 'none', word: false, hide: false },
+  { tabs: 'marks', manage: 'here', search: false, counts: 'short', hide: false },
+  { tabs: 'marks', manage: 'here', search: false, counts: 'waiting', hide: false },
+  { tabs: 'busiest', manage: 'here', search: false, counts: 'waiting', hide: false },
+  { tabs: 'busiest', manage: 'here', search: false, counts: 'none', hide: false },
+  { tabs: 'none', manage: 'here', search: false, counts: 'none', hide: false },
   // Then the names of the tabs you are not in are cut, before the close on
   // the one you are in goes: a name cut to `sentry-op…` still says which tab
   // it is, and it is the same `…` an agent's name down the side is cut with.
   // Never the one you are in.
-  {
-    tabs: 'none',
-    manage: 'here',
-    cut: 10,
-    search: false,
-    counts: 'none',
-    word: false,
-    hide: false,
-  },
-  { tabs: 'none', manage: 'here', cut: 6, search: false, counts: 'none', word: false, hide: false },
-  // The row at its poorest with every project still on it: whole names alone,
-  // and the word beside the caps gone. Every name whole and on the row is
-  // worth more than the close, which is still the right-click on a tab; once
-  // a tab has to go in the `⋯` anyway, the close comes back, below.
-  { tabs: 'none', manage: 'none', search: false, counts: 'none', word: true, hide: false },
-  { tabs: 'none', manage: 'none', search: false, counts: 'none', word: false, hide: false },
+  { tabs: 'none', manage: 'here', cut: 10, search: false, counts: 'none', hide: false },
+  { tabs: 'none', manage: 'here', cut: 6, search: false, counts: 'none', hide: false },
+  // The row at its poorest with every project still on it: whole names alone.
+  // Every name whole and on the row is worth more than the close, which is
+  // still the right-click on a tab; once a tab has to go in the `⋯` anyway,
+  // the close comes back, below.
+  { tabs: 'none', manage: 'none', search: false, counts: 'none', hide: false },
   // Everything above here draws every project there is. Below it a tab goes in
   // the `⋯` beside the `+`, which says how many went and the most urgent thing
   // in any of them, and whose menu is the list of them.
@@ -342,18 +327,16 @@ const LADDER: readonly Fits[] = [
   // away, and that is worth more than a mark.
   //
   // And then the first thing putting a tab away buys is the marks back, which
-  // is why these three are the three above them again, in the same order: by
+  // is why these two are the two above them again, in the same order: by
   // the time a tab has gone there is room for the rest to say something, and a
   // tab that says nothing in a row that is already not showing everything
   // would be giving up twice over. The close on the tab you are in comes back
   // with them: a row that is putting tabs away is one with too many projects
   // in it, which is when closing one is what somebody came to do.
-  { tabs: 'busiest', manage: 'here', search: false, counts: 'none', word: true, hide: true },
-  { tabs: 'none', manage: 'here', search: false, counts: 'none', word: true, hide: true },
-  { tabs: 'none', manage: 'here', search: false, counts: 'none', word: false, hide: true },
+  { tabs: 'busiest', manage: 'here', search: false, counts: 'none', hide: true },
+  { tabs: 'none', manage: 'here', search: false, counts: 'none', hide: true },
   // Only where even that will not fit does the tab you are in give its buttons
-  // up, and the close is the right-click on the tab: the talk key's caps are
-  // the one thing on this row that is never given up.
+  // up, and the close is the right-click on the tab.
   LAST,
 ]
 
@@ -602,7 +585,7 @@ export function renderTop(
     }
     const said = many && show.counts !== 'none' ? whose(totalled, countedBy(show.counts)) : null
     if (said !== null) r.text(said, skin.hint).space(3)
-    // Search, beside talking: the two keys that work from anywhere. Where a
+    // Search: the key that works from anywhere. Where a
     // full-screen program has the keyboard and ctrl+k is its own, the one way
     // back to the window is said instead, and lit once it has been pressed —
     // as it is in any lane, since after it ctrl+k is the other thing; pressed,
@@ -621,7 +604,6 @@ export function renderTop(
       r.keys(keyCaps(frame.bindings?.search ?? 'ctrl+k')).space()
       r.text('search', sameTarget(state.hover, search) ? skin.link : skin.hint, search).space(3)
     }
-    talkChip(r, state, frame, skin, show.word)
     r.space()
   }
 
@@ -768,41 +750,6 @@ function remoteGroup(
     r.tab(label, target, lit, within)
     if (buttons) r.icon('≡', menu)
   }
-}
-
-/**
- * The key you talk with, always on screen, in whatever state talking is in.
- * Red while the microphone is open: that is never something to have to infer.
- */
-function talkChip(r: Row, state: AppState, frame: Frame, skin: Skin, word = true): void {
-  const voice = frame.voice ?? { keys: ['ctrl', 'space'], available: false }
-  const target: Target = { kind: 'action', name: 'voice' }
-  if (state.talkingSince !== null && state.listening) {
-    const seconds = Math.max(
-      0,
-      Math.floor(((frame.now ?? state.talkingSince) - state.talkingSince) / 1000),
-    )
-    r.text(` ● TX ${clock(seconds)} `, skin.transmit, target)
-    return
-  }
-  if (state.hearing) {
-    r.text('◌ transcribing…', skin.hint, target)
-    return
-  }
-  if (frame.muted) {
-    r.text('✕ muted', skin.bad, { kind: 'action', name: 'mute' }).space(2)
-  }
-  if (!voice.available) {
-    // Said, not left to be discovered by holding a key that does nothing.
-    r.text('× voice off', skin.bad, target).space()
-    r.button('Set up', target)
-    return
-  }
-  // Without the word the caps are the whole control, so they take the target:
-  // a chip nobody can click is not a chip that survived.
-  if (!word) return void r.keys(voice.keys, target)
-  r.keys(voice.keys).space()
-  r.text('talk', skin.hint, target)
 }
 
 /**

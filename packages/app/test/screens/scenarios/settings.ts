@@ -231,12 +231,8 @@ function settingsFacts(
       infra: { root: '~/src/infra' },
     },
     surfaces: {
-      voice: {
-        mic: { device: 'MacBook Pro Microphone' },
-        attention: { budget: 6, quiet: '22:00-07:00' },
-      },
       intake,
-      web,
+      web: { attention: { budget: 6, quiet: '22:00-07:00' }, ...web },
     },
   })
   return {
@@ -454,9 +450,9 @@ export const SETTINGS_SCREENS: Scenario[] = [
     state: {
       ...base(),
       panel: {
-        ...settingsPanel('voice'),
-        row: 2,
-        dropdown: { path: 'surfaces.voice.stt.driver', query: '', index: 0 },
+        ...settingsPanel('orchestrator'),
+        row: 3,
+        dropdown: { path: 'orchestrator.personality', query: '', index: 0 },
       },
     },
     frame: frame({ panel: settingsFacts() }),
@@ -520,18 +516,5 @@ export const SETTINGS_SCREENS: Scenario[] = [
       'which is the one shape that cannot overlap.',
     state: { ...base(), panel: { ...settingsPanel('telemetry'), row: 1 } },
     frame: frame({ width: 56, height: 22, panel: settingsFacts() }),
-  },
-  {
-    name: 'choosing-the-talk-key',
-    about: 'Pressing a key to talk with, and being told what it would take away.',
-    state: {
-      ...base(),
-      panel: {
-        // On Voice, beside how you talk: the one row of it Settings draws.
-        ...settingsPanel('voice'),
-        capture: { path: 'surfaces.voice.talk.key', key: 'ctrl+r' },
-      },
-    },
-    frame: frame({ panel: settingsFacts() }),
   },
 ]

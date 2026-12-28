@@ -16,7 +16,7 @@ import { inputBox, inputRows, talkedTo } from './line.ts'
 import { machineViews } from './machine-view.ts'
 import { barBeside } from './rows.ts'
 import { splitView } from './split.ts'
-import { clock, wrapWords } from './text.ts'
+import { wrapWords } from './text.ts'
 import { threadBelow } from './thread-below.ts'
 
 // The orchestrator's line: what it is thinking, what it last said, and the
@@ -33,43 +33,20 @@ export function renderStrip(
   skin: Skin,
   pointer: Pointer,
 ): Drawn {
-  const voice = frame.voice ?? { keys: ['ctrl', 'space'], available: false }
-  let bar: string
-  let barHits: Hit[] = []
-  const talking = state.listening && state.talkingSince !== null
-  const terminal = talking ? null : activeTerminal(state)
-  if (talking) {
-    const seconds = Math.max(0, Math.floor(((frame.now ?? 0) - (state.talkingSince ?? 0)) / 1000))
-    const left = new Row(width, skin)
-      .text('━ ', skin.chrome)
-      .text(' ● TX ', skin.transmit)
-      .space()
-      .text('listening', skin.you)
-      .space()
-      .text(clock(seconds), skin.hint)
-      .space()
-    const tail = ' release to send · esc cancels ━'
-    left.text('━'.repeat(Math.max(0, width - left.used - tail.length)), skin.chrome)
-    left.text(tail, skin.chrome)
-    bar = left.build().text
-  } else {
-    const tabs = bottomTabs(
-      state,
-      width,
-      skin,
-      pointer,
-      machineViews(state, frame),
-      activeTerminal(state) ? (frame.terminal?.view ?? null) : null,
-      frame.now ?? 0,
-      frame.threads,
-      frame.orchestrators,
-    )
-    bar = tabs.text
-    barHits = tabs.hits
-  }
-
-  const rows = [fit(bar, width)]
-  const hits: Hit[] = talking ? [rowHit(0, width, { kind: 'orchestrator' })] : barHits
+  const terminal = activeTerminal(state)
+  const tabs = bottomTabs(
+    state,
+    width,
+    skin,
+    pointer,
+    machineViews(state, frame),
+    terminal ? (frame.terminal?.view ?? null) : null,
+    frame.now ?? 0,
+    frame.threads,
+    frame.orchestrators,
+  )
+  const rows = [fit(tabs.text, width)]
+  const hits: Hit[] = tabs.hits
   if (height <= 1) return { rows: rows.slice(0, height), hits }
   // A row of room under the tabs, so what is below them is not pressed against them.
   rows.push(' '.repeat(width))
@@ -139,7 +116,7 @@ export function renderStrip(
     }
   }
 
-  if (state.bottom === THREAD_TAB && state.bottomThread !== null && !talking) {
+  if (state.bottom === THREAD_TAB && state.bottomThread !== null) {
     const split = terminalSplitShown(state)
     // The thread's own lines, for selecting in: its half starts at the panel's
     // left and top either way, so its rows are where they were drawn.
@@ -162,7 +139,7 @@ export function renderStrip(
           skin,
           pointer,
           first: (w, h) => {
-            const half = threadTab(state, frame, w, h, skin, pointer, voice.keys)
+            const half = threadTab(state, frame, w, h, skin, pointer)
             threadRegions = half.regions
             return half
           },
@@ -177,7 +154,7 @@ export function renderStrip(
               linkers: frame.linkers,
             }),
         })
-      : threadTab(state, frame, width, room, skin, pointer, voice.keys)
+      : threadTab(state, frame, width, room, skin, pointer)
     return {
       rows: [...rows, ...drawn.rows],
       hits: [...hits, ...shift(drawn.hits, 2)],
@@ -191,25 +168,6 @@ export function renderStrip(
       rows.push(fit(line, width))
     }
     while (rows.length < height) rows.push(' '.repeat(width))
-    return { rows: rows.slice(0, height), hits }
-  }
-
-  if (talking) {
-    // What the microphone hears, as it hears it — only where the recorder can
-    // tell. A meter that moves on its own would be a lie about the one thing
-    // you need to trust while talking.
-    const meter = state.levels.length > 0 ? levelMeter(state.levels, Math.min(width - 6, 48)) : null
-    const lines = [
-      ' '.repeat(width),
-      meter ? `   ${skin.busy(meter.heard)}${skin.chrome(meter.rest)}` : ' '.repeat(width),
-      ' '.repeat(width),
-      `${skin.transmit(' ◉ ')} ${skin.hint(`speak — ${talkedTo(frame) ?? 'Tade'} hears you until you let go`)}`,
-    ]
-    for (let gap = room - lines.length; gap > 0; gap--) rows.push(' '.repeat(width))
-    for (const line of lines.slice(-room)) {
-      hits.push(rowHit(rows.length, width, { kind: 'orchestrator' }))
-      rows.push(fit(line, width))
-    }
     return { rows: rows.slice(0, height), hits }
   }
 
@@ -309,7 +267,7 @@ export function renderStrip(
     hits.push(...shift(row.hits, rows.length))
     rows.push(row.text)
   }
-  const box = inputBox(state, frame, width, inputHeight, skin, pointer, voice.keys, scroll)
+  const box = inputBox(state, frame, width, inputHeight, skin, pointer, scroll)
   for (let i = 0; i < box.rows.length; i++) {
     hits.push(rowHit(rows.length + i, width, { kind: 'orchestrator' }))
   }
@@ -331,7 +289,6 @@ function threadTab(
   room: number,
   skin: Skin,
   pointer: Pointer,
-  talkKeys: readonly string[],
 ): Drawn {
   const inputHeight = Math.min(Math.max(2, room - 1), inputRows(state, frame).length + 1)
   const bodyRoom = Math.max(0, room - inputHeight)
@@ -357,7 +314,7 @@ function threadTab(
     regions = drawn.regions
     while (rows.length < bodyRoom) rows.push(' '.repeat(width))
   }
-  const box = inputBox(state, frame, width, inputHeight, skin, pointer, talkKeys, 0)
+  const box = inputBox(state, frame, width, inputHeight, skin, pointer, 0)
   for (let i = 0; i < box.rows.length; i++) {
     hits.push(rowHit(rows.length + i, width, { kind: 'orchestrator' }))
   }
@@ -378,20 +335,4 @@ function talkRows(talk: TalkShown, width: number, skin: Skin): string[] {
     rows.push(tone(`${n === 0 ? ' ◇ ' : '   '}${part}`))
   }
   return rows
-}
-
-/**
- * Recent loudness as a row of bars, newest on the right, padded on the left
- * with the floor so the meter keeps its width from the first moment.
- */
-export function levelMeter(
-  levels: readonly number[],
-  cells: number,
-): { heard: string; rest: string } {
-  const bars = '▁▂▃▄▅▆▇█'
-  const recent = levels.slice(-cells)
-  const heard = recent
-    .map((level) => bars[Math.max(0, Math.min(7, Math.round(level * 7)))])
-    .join('')
-  return { heard, rest: '▁'.repeat(Math.max(0, cells - recent.length)) }
 }

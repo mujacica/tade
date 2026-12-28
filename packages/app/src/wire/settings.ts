@@ -51,7 +51,7 @@ import { inTime, isCredential } from '@tade/web'
 import { CREDENTIAL, changeOf, foldConfigChanges, heldIn } from '@tade/workbench/config-changes'
 import { BUMP_GROUP } from '../bump-history.ts'
 import type { Frame } from '../frame.ts'
-import { checkTalkKey } from '../keys.ts'
+import { checkKey } from '../keys.ts'
 import { withTranscript } from '../model.ts'
 import type { SharesShown } from '../panels/context.ts'
 import type { HistoryShown } from '../panels/settings/detail.ts'
@@ -137,26 +137,16 @@ export interface SettingsDeps {
   setupChanged(): void
   /** Open an extension's own setup page; false where it has none to open, off or not loaded. */
   openSetup(extension: string): boolean
-  /** Muted now: cut off what is being said and drop what was queued behind it. */
-  silence(): void
   /** Say this to the orchestrator, as the person: what a search could not find, asked of Tade. */
   ask(said: string): void
   /** Add, sign into or forget an account, from the Accounts page. */
   accountAction(choice: string): Promise<void>
   /** Install or reload, from the Updates page. */
   updateAction(choice: string): Promise<void>
-  /** Three seconds that say whether this terminal may use the microphone. */
-  testMicrophone(): Promise<void>
   /** Open a file in your editor: the config, from the button that says where it is. */
   openFile(path: string): Promise<void>
   /** Put a setting's value on the clipboard. Never a credential — `copyHere` refuses those. */
   copy(text: string): Promise<boolean>
-  /**
-   * Whether this terminal reports key releases, which is what holding a key
-   * needs. Both pages here say so rather than promising a key that will not
-   * work.
-   */
-  releases(): boolean
   /** The anti-sleep hold is taken or dropped to match what the config now says. */
   holdSleep(): void
   /**
@@ -198,10 +188,7 @@ export class Settings implements Subject {
    */
   panel(): Frame['panel'] {
     const panel = this.wire.state.panel
-    if (panel?.kind === 'keys') {
-      const talk = this.wire.opts.config.surfaces.voice.talk
-      return { talkKey: talk.key, talkMode: talk.mode, releases: this.deps.releases() }
-    }
+    if (panel?.kind === 'keys') return {}
     if (panel?.kind !== 'settings') return {}
     if (panel.category === pageOf('models')) void this.advisor.look()
     const settings = this.advisor.rows(this.rows(), true)
@@ -209,7 +196,6 @@ export class Settings implements Subject {
       settings,
       lanesSurvive: this.wire.opts.client.driver.capabilities.detach,
       configPath: tilde(this.path),
-      releases: this.deps.releases(),
       budgetWarnings: 0,
       domain: this.domainShown(panel, settings),
       shares: this.deps.shares?.().shown() ?? null,
@@ -273,9 +259,6 @@ export class Settings implements Subject {
       settings: async () => {
         await this.open()
       },
-      voice: async () => {
-        await this.open('voice')
-      },
       budgets: async () => {
         await this.open('budgets')
       },
@@ -289,7 +272,7 @@ export class Settings implements Subject {
   submits(): Submits {
     return {
       // A key changed on the sheet, through the one write every setting goes
-      // through: refused there as anywhere (`checkTalkKey`), and said on the
+      // through: refused there as anywhere (`checkKey`), and said on the
       // sheet either way, which stays open on the key it changed.
       keys: async (_panel, choice) => {
         const [path, value] = (choice ?? '').split('\u0000')
@@ -386,7 +369,6 @@ export class Settings implements Subject {
       this.use(this.wire.opts.client.config)
     }
     if (choice.startsWith('updates:')) await this.deps.updateAction(choice)
-    if (choice === 'mic-test') await this.deps.testMicrophone()
     if (choice === LOOK_AGAIN) this.domain.again()
     if (choice.startsWith('away-')) await this.deps.away().carry(choice)
     if (choice.startsWith('share-revoke:')) {
@@ -653,7 +635,6 @@ export class Settings implements Subject {
    * would say "applies now" and apply to nothing.
    */
   use(config: Config): void {
-    const was = this.wire.opts.config.surfaces.voice.muted
     this.wire.opts.config = config
     this.wire.opts.client.config = config
     // What this machine is called, at once: the next carry, claim and push say it.
@@ -668,14 +649,9 @@ export class Settings implements Subject {
     // is the end of its session, and of its program where it runs one.
     this.wire.opts.extensions?.useServers(config.mcp.servers)
     void this.wire.opts.endServers?.(config.mcp.servers)
-    // Muted is quiet now, not at the end of the sentence: the moment you press
-    // it is the moment you needed it. What was queued behind goes with it, and
-    // the rest of the answer still arriving is not spoken either. Here rather
-    // than in the button, so muting from the settings does the same thing.
-    if (config.surfaces.voice.muted && !was) this.deps.silence()
-    // And the machine is held awake or let go, for the same reason: here
-    // rather than in the button, so the page, the button and a tool changing
-    // it on somebody's word all reach the machine the same way.
+    // The machine is held awake or let go here rather than in the button, so
+    // the page, the button and a tool changing it on somebody's word all reach
+    // the machine the same way.
     this.deps.holdSleep()
     // And the away view is listening or not, for the same reason: the switch is
     // where somebody expects the code to appear, not the next time Tade starts.
@@ -985,7 +961,7 @@ export class Settings implements Subject {
     try {
       before = readFileSync(this.path, 'utf8')
       if (setting?.type.kind === 'key') {
-        const check = checkTalkKey(value, setting.type.printable === true)
+        const check = checkKey(value, setting.type.printable === true)
         if (!check.ok) throw new Error(check.reason)
       }
       if (path === 'orchestrator.model' || (path.endsWith('.model') && COMPANYS_MODEL.test(path))) {

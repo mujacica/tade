@@ -68,7 +68,7 @@ description: Change what `tade app` shows, or which keys it claims — panes, th
 | `inbox.ts` | What Tade tells the orchestrator without being asked, and where you are when you ask (`whereYouAre`), and a line for each linked server (`machinesSaid`) | — |
 | `settings.ts` | Reading and writing a setting from the window, through core's one writer | a real disk |
 | `heart.ts` | The part that runs with no screen: the beat (`Live`) and, on it, the queue, schedules and watches, the batched full checks and intake's fold (`wire/intake.ts`, which only a Tade Server's held Tade has requests in); the orchestrator, the away view and its notifications; and the settings, projects and agents they act through — over the state every subject reads and writes. `App` is a face over it (`Face`); `tade serve` runs it alone (`Heart.alone`) | a terminal |
-| `app.ts` | Wiring only: pi-tui, the voice surface, the workbench, and the list of subjects | — |
+| `app.ts` | Wiring only: pi-tui, the grammar (`grammar.ts`), the workbench, and the list of subjects | — |
 | `screen.ts` | The screen Tade asks you things on: setup, settings, any command that needs a form | a terminal (rendering is pure) |
 
 **Work happens in the window.** A command that does something — start, stop or open an agent — takes
@@ -163,11 +163,11 @@ regions in a cycle now.
   which would show the top of an agent's screen and hide its newest output. The window composes its
   own rows and keeps the last N itself. Do the same for anything that grows.
 - **Claim as few keys as possible.** Whatever the window does not claim is typed straight into the
-  focused agent, so its own keybindings keep working. **Never claim a printable character** — that
-  is why push-to-talk is `ctrl+space` and not `space`: you have to be able to type a space.
+  focused agent, so its own keybindings keep working. **Never claim a printable character** — you
+  have to be able to type it into your agent (`checkKey`).
 - **A lane with the keyboard gets every key** — a terminal below, a split's half, the agent you
-  are watching (`laneWithKeyboard`, the one reading of it). `keyAction` keeps three there:
-  talking, the **leader** (`surfaces.window.keys.leader`, `ctrl+]`), after which one key means
+  are watching (`laneWithKeyboard`, the one reading of it). `keyAction` keeps two there:
+  the **leader** (`surfaces.window.keys.leader`, `ctrl+]`), after which one key means
   what it means anywhere else (`state.leading`) — escape is back to Tade's line, the leader again is
   the lane's — and **Search**, decided by what is running in the lane. An agent's (`agentHasKeyboard`:
   the agent on top, a chat, one on a linked server) is always Search, however it draws. A shell's is
@@ -593,19 +593,11 @@ a shell with `vim` open in it is the same situation as an agent that draws its o
   the rule it applies is that **the colour is what pressing it does**. `go`, the green half of the
   pair, is the press the window would *like* next: mute's way back is one, and an anti-sleep hold
   is not, so it sits grey until it is held and red while it is. Starting an agent and opening a
-  project have their `+` where agents and projects are; search's key sits by the talk key. Don't
+  project have their `+` where agents and projects are; search's key sits at the right of the top row. Don't
   colour a button for identity. The strip's chips follow the same rule from the other side: one is
   drawn only while it has something to say, at its own width, and
   its colour is what pressing it does — `updatesChip` says one thing at a time, a run going first,
   then the reload a moved Tade is owed, then how many could move.
-- **A voice says words, and only the front of them.** Everything the window speaks goes through
-  `speakable` (`core/src/speech.ts`) first: a code fence waits for its other half and is then dropped, a
-  path is said as its file, and no ear ever hears a backtick. An answer from the model is summarised
-  (`spokenSummary`) — a few sentences of the finding, then "the rest is on screen", because it is, and
-  reading a whole answer out is how people learn to stop listening. And **mute is now**: the sentence
-  being said is cut off where it is (`Speaker.stop`) and what was queued behind it is dropped
-  (`VoiceSurface.silence`), because the moment you press it is the moment you needed it. Neither is the
-  window's own arithmetic — add to those rather than trimming a string before you hand it over.
 - **Build rows with `Row`, never by concatenating strings.** `new Row(width, skin, pointer)` then
   `.text()`, `.button()`, `.tab()`, `.keys()`, `.field()`, `.check()`… and `.right(r => …)` for the
   group pinned to the right edge. Each control records its own hit while it draws, measured before
@@ -851,7 +843,7 @@ a shell with `vim` open in it is the same situation as an agent that draws its o
   would want.
 - **Terminals live in the workbench, not the window.** `Workbench.openTerminal`, `runInTerminal`,
   `readTerminal`, `searchTerminal`… are what the window, the orchestrator's tools (`ToolHost`) and
-  voice (`VoiceTerminals`) all call. The window only draws the tabs it is told about by `Live`, so a
+  the grammar (`GrammarTerminals`) all call. The window only draws the tabs it is told about by `Live`, so a
   terminal the orchestrator opened appears the same way one you clicked open does.
 - **A divider is a hit, dragged.** Lay a `{ kind: 'divider', edge }` under the line; `Window` takes
   the pointer's capture on press so every movement is a `drag`, and `resizeTo` turns a cell into a
@@ -1198,8 +1190,8 @@ one in the lower pane. It is the only other machine the window draws; no Tade li
   here, however that goes**: a refusal or a server that is down is a line on that tab, and no `said`
   line is written. Escape there means its turn (`talkBusy`), stopped over `tade/1` by the line that
   began it, so a press on one turn never stops the next. Unread is per server.
-- **What you type goes to the machine you stand on; what this machine says stays here.** Voice
-  (`talk-start`) and a pasted picture (`Images.attach`) are typing, so they bring the orchestrator of
+- **What you type goes to the machine you stand on; what this machine says stays here.** The line
+  (`orchestrator`) and a pasted picture (`Images.attach`) are typing, so they bring the orchestrator of
   the machine you stand on in front — and only words cross, so a picture says at the paste that it
   stays for this machine's orchestrator (`attachedSays`). The brief and a paired device's words are
   this machine's conversation: on a server they stay there, its box saying unread, and only here do

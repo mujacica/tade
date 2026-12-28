@@ -1,5 +1,4 @@
 import { type Asker, inWrittenOrder, type Schedule, type TadeEvent, wholeQueue } from '@tade/core'
-import { slugify } from '@tade/voice-core'
 import {
   type AddCall,
   byOf,
@@ -16,6 +15,7 @@ import {
   queueRev,
   type WebActing,
 } from '@tade/web'
+import { slugify } from '../slug.ts'
 import { type ActingDeps, after, onTask } from './web-acting.ts'
 import { onProject } from './web-lifecycle.ts'
 

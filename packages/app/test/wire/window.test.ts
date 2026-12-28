@@ -389,34 +389,6 @@ describe('answering where you are looking', () => {
   })
   const shown = (text: string) => screenOf(terminal.written).some((row) => row.includes(text))
 
-  it('flashes a press that worked over the foot, never in the conversation, and lets it go', async () => {
-    const clock = { at: Date.now() }
-    await start({ now: () => clock.at })
-    await until('the first frame', () => terminal.written.includes('refunds'))
-    // A fresh Tade starts muted, so the button it offers is the way back.
-    const unmute = find('Unmute')
-    click(unmute.col + 1, unmute.row)
-    const said = 'sound back on'
-    await until('the flash', () => shown(said))
-    const rows = screenOf(terminal.written)
-    // On the rule over the foot's own buttons, and nowhere else on screen.
-    expect(rows.filter((row) => row.includes(said))).toHaveLength(1)
-    expect(rows.findIndex((row) => row.includes(said))).toBe(find('Settings').row - 1)
-    // Nothing else asks for a frame: the window owes one when the flash runs out.
-    clock.at += FLASH_MS
-    await until('the flash to go', () => !shown(said))
-    // Kept for next time, and written down like a change from Settings.
-    await until('the line', async () =>
-      (await client.events({ types: ['config_changed'] })).some(
-        ({ detail }) =>
-          detail.path === 'surfaces.voice.muted' &&
-          detail.was === '' &&
-          detail.now === 'false' &&
-          detail.by === 'window',
-      ),
-    )
-  })
-
   it('marks the conversation’s tab when something lands in it behind a terminal', async () => {
     const listeners: Array<(event: ThinkerEvent) => void> = []
     const opened = await client.openTerminal({ project: 'app' })

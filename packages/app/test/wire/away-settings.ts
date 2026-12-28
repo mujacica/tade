@@ -26,14 +26,11 @@ const NOTHING_ELSE: SettingsDeps = {
   moveThinker: () => {},
   setupChanged: () => {},
   openSetup: () => false,
-  silence: () => {},
   ask: () => {},
   accountAction: () => Promise.resolve(),
   updateAction: () => Promise.resolve(),
-  testMicrophone: () => Promise.resolve(),
   openFile: () => Promise.resolve(),
   copy: () => Promise.resolve(false),
-  releases: () => false,
   holdSleep: () => {},
   // Nothing to follow: the harness builds the listener itself, so a setting
   // written through this door does not bring it up or down.
