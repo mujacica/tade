@@ -46,7 +46,7 @@ import { rowPress } from './inbox-press.js'
 import { wireKeys } from './keys.js'
 import { listOf } from './list.js'
 import { chosenPlace, followIn, machineAtHeld, onMachine, QUIET, storesFor } from './machine-at.js'
-import { confirmsOn } from './make.js'
+import { confirmsOn, tooltipsOn } from './make.js'
 import { filterOf, findOf } from './over.js'
 import { paneLater } from './pane-later.js'
 import { phoneDrawerOf, sheetsOf } from './phone-drawer.js'
@@ -122,6 +122,7 @@ let keptAt = 0
 
 // Light, dark or the system's, as this device chose in Settings (`theme.js`).
 themeOn(document.documentElement, themeKept())
+tooltipsOn()
 
 const ask = asker(held)
 answersWith(ask)

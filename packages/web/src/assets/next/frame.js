@@ -173,6 +173,7 @@ function tabsOf(ctx, shown) {
   const node = el('nav', { class: 'tabs', attrs: { 'aria-label': 'Screens' } })
   const links = shown.map((tab) => {
     const link = placeLink(ctx, 'tab', () => ctx.screen(tab.key))
+    link.setAttribute('aria-label', tab.word)
     into(link, icon(tab.icon), el('span', { text: tab.word }), el('span', { class: 'n' }))
     return link
   })
@@ -201,6 +202,8 @@ function tabsOf(ctx, shown) {
         const n = tab.count === true ? view.all.need : 0
         classOn(link, 'hot', tab.count === true && n > 0)
         textIn(link.lastChild, n > 0 ? String(n) : '')
+        const said = `${tab.word}${n > 0 ? ` ${n}` : ''}`
+        if (link.getAttribute('aria-label') !== said) link.setAttribute('aria-label', said)
         const href =
           tab.key === 'agents' && view.agentsAt
             ? view.agentsAt

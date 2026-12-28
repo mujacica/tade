@@ -59,7 +59,7 @@ export function moverOf(ctx, { head: headNow, sizes, at }) {
   const press = button('', {
     kind: 'bare dock-press',
     icon: 'panel-bottom',
-    label: 'Move the orchestrator',
+    label: 'Move the orchestrator panel: bottom, left or right',
     does: () => void open(),
   })
   press.setAttribute('aria-haspopup', 'menu')

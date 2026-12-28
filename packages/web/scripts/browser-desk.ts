@@ -614,6 +614,7 @@ async function run(): Promise<void> {
     }
     await judged(made, origin, state)
     await themed(made, origin, state)
+    await tooltips(made, origin, state)
     await railed(made, origin, state)
     await pressed(made, origin, state)
     await timed(made, origin, state)
@@ -899,6 +900,132 @@ async function themed(made: Engine, origin: string, state: object): Promise<void
       )
     } catch (problem) {
       note('theme', size.name, false, said(problem))
+    }
+    await context.close()
+  }
+}
+
+/** Every icon press's own words, over it rather than on it, at a desk in both themes. */
+async function tooltips(made: Engine, origin: string, state: object): Promise<void> {
+  for (const dark of [false, true]) {
+    const context = await contextOf(made, SIZES[6], dark, state)
+    const page = await context.newPage()
+    const where = `icon tooltip @ desk ${dark ? 'dark' : 'light'}`
+    try {
+      await page.goto(`${origin}/`)
+      await page.waitForSelector('.dock-press', { state: 'visible', timeout: 8_000 })
+      const at = (await page.evaluate(`(() => {
+        const box = document.querySelector('.dock-press').getBoundingClientRect()
+        return { x: box.left + box.width / 2, y: box.top + box.height / 2 }
+      })()`)) as { x: number; y: number }
+      const hover = async () => {
+        await page.mouse.move(0, 0)
+        await page.waitForTimeout(30)
+        await page.mouse.move(at.x, at.y)
+        await page.waitForTimeout(500)
+      }
+      await hover()
+      const shown = (await page.evaluate(`(() => {
+        const button = document.querySelector('.dock-press')
+        const tip = document.querySelector('.tade-tooltip')
+        if (tip === null) return null
+        const from = button.getBoundingClientRect()
+        const box = tip.getBoundingClientRect()
+        const style = getComputedStyle(tip)
+        return {
+          label: tip.textContent,
+          expected: button.getAttribute('aria-label'),
+          role: tip.getAttribute('role'),
+          described: (button.getAttribute('aria-describedby') ?? '').split(/\\s+/).includes(tip.id),
+          covers: !(box.right <= from.left || box.left >= from.right || box.bottom <= from.top || box.top >= from.bottom),
+          inside: box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight,
+          background: style.backgroundColor,
+          color: style.color,
+        }
+      })()`)) as {
+        label: string
+        expected: string
+        role: string
+        described: boolean
+        covers: boolean
+        inside: boolean
+        background: string
+        color: string
+      } | null
+      const label = 'Move the orchestrator panel: bottom, left or right'
+      note(
+        'tooltip label',
+        where,
+        shown?.label === label &&
+          shown.expected === label &&
+          shown.role === 'tooltip' &&
+          shown.described,
+        shown === null
+          ? 'no tooltip drawn'
+          : `${shown.label}; role ${shown.role}; described ${shown.described}`,
+      )
+      note(
+        'tooltip place',
+        where,
+        shown !== null && !shown.covers && shown.inside,
+        shown === null
+          ? 'no tooltip drawn'
+          : `covers its button ${shown.covers}; on screen ${shown.inside}`,
+      )
+      const ground = dark ? 'rgb(236, 236, 239)' : 'rgb(23, 24, 28)'
+      const ink = dark ? 'rgb(22, 23, 26)' : 'rgb(250, 250, 251)'
+      note(
+        'tooltip theme',
+        where,
+        shown?.background === ground && shown.color === ink,
+        shown === null ? 'no tooltip drawn' : `${shown.color} on ${shown.background}`,
+      )
+      if (shots !== null) {
+        await mkdir(shots, { recursive: true })
+        await page.screenshot({
+          path: join(shots, `icon-tooltip-desk-${dark ? 'dark' : 'light'}.png`),
+        })
+      }
+      await uncut(page, where)
+
+      await page.mouse.move(0, 0)
+      await page.evaluate(`document.querySelector('.dock-press').focus()`)
+      await page.waitForTimeout(500)
+      const focused = (await page.evaluate(
+        `document.querySelector('.tade-tooltip')?.textContent ?? ''`,
+      )) as string
+      note('tooltip focus', where, focused === label, focused || 'nothing drawn on keyboard focus')
+      await page.keyboard.press('Escape')
+      note(
+        'tooltip escape',
+        where,
+        (await page.evaluate(`document.querySelector('.tade-tooltip') === null`)) === true,
+        'Escape dismissed it',
+      )
+
+      await hover()
+      await page.evaluate(`document.querySelector('.list').dispatchEvent(new Event('scroll'))`)
+      note(
+        'tooltip scroll',
+        where,
+        (await page.evaluate(`document.querySelector('.tade-tooltip') === null`)) === true,
+        'a scroll dismissed it',
+      )
+      await hover()
+      await page.mouse.down()
+      note(
+        'tooltip press',
+        where,
+        (await page.evaluate(`document.querySelector('.tade-tooltip') === null`)) === true,
+        'a press dismissed it',
+      )
+      // Release away from the dock press: its click opens a lazily read menu,
+      // which is another check, not the dismissal being measured here.
+      await page.mouse.move(0, 0)
+      await page.mouse.up()
+      await page.keyboard.press('Escape')
+    } catch (problem) {
+      note('tooltip', where, false, said(problem))
     }
     await context.close()
   }

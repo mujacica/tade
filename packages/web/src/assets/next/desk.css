@@ -444,6 +444,25 @@ body:has(> .outside) {
 .btn-words:empty {
   display: none;
 }
+/* What an icon-only press does, drawn over the page in either theme. Its
+   position is measured in `make.js`; it never takes a press itself. */
+.tade-tooltip {
+  position: fixed;
+  z-index: 1000;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 16px));
+  padding: 6px 8px;
+  border: 1px solid var(--line2);
+  border-radius: var(--r);
+  background: var(--ink);
+  color: var(--bg);
+  box-shadow: 0 2px 12px var(--shade);
+  font: 500 var(--fs2) / 1.35 var(--ui);
+  letter-spacing: normal;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
 .more {
   color: var(--dim);
   font-size: var(--fs2);

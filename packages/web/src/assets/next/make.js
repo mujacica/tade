@@ -72,6 +72,286 @@ export function button(words, opts = {}) {
   return node
 }
 
+const TOOLTIP_WAIT = 400
+const TOOLTIP_HOLD = 500
+const TOOLTIP_GAP = 8
+const TOOLTIP_EDGE = 8
+let tooltipSerial = 0
+
+/** The words a control actually shows, not words clipped away for a narrow rail. */
+function shownWords(node) {
+  let words = ''
+  const walk = (one) => {
+    if (one.nodeType === 3) {
+      words += one.textContent ?? ''
+      return
+    }
+    if (one.nodeType !== 1 || one.hidden === true || one.classList.contains('sr-only')) return
+    const style = globalThis.getComputedStyle?.(one)
+    if (style !== undefined) {
+      const clipped = style.clipPath === 'inset(50%)' || style.clipPath === 'inset(50% 50% 50% 50%)'
+      const tiny =
+        style.position === 'absolute' &&
+        style.width === '1px' &&
+        style.height === '1px' &&
+        style.overflow === 'hidden'
+      if (
+        style.display === 'none' ||
+        style.visibility === 'hidden' ||
+        style.contentVisibility === 'hidden' ||
+        clipped ||
+        tiny
+      )
+        return
+    }
+    for (const child of one.childNodes ?? []) walk(child)
+  }
+  for (const child of node.childNodes ?? []) walk(child)
+  return words.replace(/\s+/g, ' ').trim()
+}
+
+/** A control's label where its words are not drawn: one rule for every icon press. */
+function iconLabel(node) {
+  if (!node?.matches?.('button, a[href], [role="button"]')) return null
+  if (node.isConnected === false) return null
+  if (node.closest('[hidden], [aria-hidden="true"]') !== null) return null
+  if (node.checkVisibility?.({ checkVisibilityCSS: true }) === false) return null
+  const label = node.getAttribute('aria-label')?.trim() ?? ''
+  return label !== '' && shownWords(node) === '' ? label : null
+}
+
+/** Put the overlay beside its control, above or below first, then at a side. */
+function placeTooltip(tip, node) {
+  const from = node.getBoundingClientRect()
+  const box = tip.getBoundingClientRect()
+  const width = document.documentElement.clientWidth || globalThis.innerWidth || 0
+  const height = document.documentElement.clientHeight || globalThis.innerHeight || 0
+  const clamp = (value, most) =>
+    Math.max(TOOLTIP_EDGE, Math.min(value, Math.max(TOOLTIP_EDGE, most)))
+  let left = clamp(from.left + from.width / 2 - box.width / 2, width - box.width - TOOLTIP_EDGE)
+  let top = from.top - box.height - TOOLTIP_GAP
+  if (top < TOOLTIP_EDGE) {
+    top = from.bottom + TOOLTIP_GAP
+    if (top + box.height > height - TOOLTIP_EDGE) {
+      const before = from.left - box.width - TOOLTIP_GAP
+      const after = from.right + TOOLTIP_GAP
+      if (before >= TOOLTIP_EDGE) left = before
+      else if (after + box.width <= width - TOOLTIP_EDGE) left = after
+      else left = clamp(left, width - box.width - TOOLTIP_EDGE)
+      top = clamp(from.top + from.height / 2 - box.height / 2, height - box.height - TOOLTIP_EDGE)
+    }
+  }
+  tip.style.left = `${Math.round(left)}px`
+  tip.style.top = `${Math.round(top)}px`
+  tip.style.visibility = 'visible'
+}
+
+/**
+ * Every icon-only press says what it does, read from its `aria-label` when shown.
+ * One delegated listener covers presses made later and labels changed by a paint:
+ * hover or keyboard focus after a short wait, a touch held a little longer, and
+ * gone on scroll, Escape or a press. A long touch does not also press the control.
+ */
+export function tooltipsOn(root = document) {
+  let waiting = null
+  let visible = null
+  let press = null
+  let pointing = false
+  let suppress = null
+  const nativeTitles = new Map()
+  const listeners = []
+
+  const quietTitle = (node) => {
+    const title = node.getAttribute('title')
+    if (title === null) return
+    if (!nativeTitles.has(node)) nativeTitles.set(node, title)
+    node.removeAttribute('title')
+  }
+  const restoreTitle = (node) => {
+    if (!nativeTitles.has(node)) return
+    const title = nativeTitles.get(node)
+    nativeTitles.delete(node)
+    if (node.getAttribute('title') === null) node.setAttribute('title', title)
+  }
+  const hide = () => {
+    if (waiting !== null) globalThis.clearTimeout(waiting.timer)
+    waiting = null
+    if (visible === null) return
+    const ids = (visible.node.getAttribute('aria-describedby') ?? '')
+      .split(/\s+/)
+      .filter((one) => one !== '' && one !== visible.id)
+    if (ids.length === 0) visible.node.removeAttribute('aria-describedby')
+    else visible.node.setAttribute('aria-describedby', ids.join(' '))
+    visible.tip.remove()
+    visible = null
+  }
+  const stopPress = () => {
+    if (press !== null) globalThis.clearTimeout(press.timer)
+    press = null
+  }
+  const dismiss = () => {
+    if (press?.long === true) suppress = press.node
+    stopPress()
+    hide()
+  }
+  const candidate = (target) => {
+    const from = target?.nodeType === 1 ? target : target?.parentElement
+    const node = from?.closest?.(
+      'button[aria-label], a[href][aria-label], [role="button"][aria-label]',
+    )
+    return iconLabel(node) === null ? null : node
+  }
+  const show = (node) => {
+    hide()
+    const label = iconLabel(node)
+    if (label === null) return
+    quietTitle(node)
+    const id = `tade-tooltip-${++tooltipSerial}`
+    const tip = el('div', {
+      class: 'tade-tooltip',
+      text: label,
+      attrs: { id, role: 'tooltip' },
+    })
+    tip.style.visibility = 'hidden'
+    const layer = node.closest('dialog[open]') ?? root.body
+    layer.append(tip)
+    const described = new Set(
+      (node.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean),
+    )
+    described.add(id)
+    node.setAttribute('aria-describedby', [...described].join(' '))
+    visible = { node, tip, id }
+    placeTooltip(tip, node)
+  }
+  const arm = (node, delay = TOOLTIP_WAIT) => {
+    if (waiting?.node === node || visible?.node === node) return
+    hide()
+    quietTitle(node)
+    waiting = {
+      node,
+      timer: globalThis.setTimeout(() => {
+        waiting = null
+        show(node)
+      }, delay),
+    }
+  }
+  const leave = (node, event) => {
+    if (event.relatedTarget != null && node.contains(event.relatedTarget)) return
+    if (waiting?.node === node || visible?.node === node) hide()
+    restoreTitle(node)
+  }
+  const on = (type, does, capture = true) => {
+    root.addEventListener(type, does, capture)
+    listeners.push([type, does, capture])
+  }
+
+  on('pointerover', (event) => {
+    if (event.pointerType === 'touch') return
+    const node = candidate(event.target)
+    if (node !== null) arm(node)
+  })
+  on('pointerout', (event) => {
+    const node = candidate(event.target)
+    if (node !== null) leave(node, event)
+  })
+  on('pointerdown', (event) => {
+    stopPress()
+    suppress = null
+    pointing = true
+    hide()
+    const node = candidate(event.target)
+    if (node !== null) quietTitle(node)
+    if (
+      node === null ||
+      event.pointerType !== 'touch' ||
+      event.isPrimary === false ||
+      (event.button ?? 0) !== 0
+    )
+      return
+    const id = event.pointerId ?? 1
+    press = {
+      node,
+      id,
+      x: event.clientX ?? 0,
+      y: event.clientY ?? 0,
+      long: false,
+      timer: globalThis.setTimeout(() => {
+        if (press?.id !== id) return
+        press.long = true
+        show(node)
+      }, TOOLTIP_HOLD),
+    }
+  })
+  on('pointermove', (event) => {
+    if (press === null || (event.pointerId ?? 1) !== press.id) return
+    if (
+      Math.hypot((event.clientX ?? press.x) - press.x, (event.clientY ?? press.y) - press.y) <= 10
+    )
+      return
+    stopPress()
+    hide()
+  })
+  on('pointerup', (event) => {
+    pointing = false
+    if (press === null || (event.pointerId ?? 1) !== press.id) return
+    const held = press
+    stopPress()
+    hide()
+    if (!held.long) return
+    suppress = held.node
+    globalThis.setTimeout(() => {
+      if (suppress === held.node) suppress = null
+    }, 0)
+  })
+  on('pointercancel', () => {
+    pointing = false
+    suppress = null
+    stopPress()
+    hide()
+  })
+  on('click', (event) => {
+    pointing = false
+    stopPress()
+    hide()
+    const node = candidate(event.target)
+    if (suppress !== null && (node === suppress || suppress.contains(event.target))) {
+      event.preventDefault()
+      event.stopPropagation()
+    }
+    suppress = null
+  })
+  on('contextmenu', (event) => {
+    if (press?.long !== true && suppress === null) return
+    event.preventDefault()
+    event.stopPropagation()
+  })
+  on('focusin', (event) => {
+    if (pointing) return
+    const node = candidate(event.target)
+    if (node !== null) arm(node)
+  })
+  on('focusout', (event) => {
+    const node = candidate(event.target)
+    if (node !== null) leave(node, event)
+  })
+  on('keydown', (event) => {
+    if (event.key !== 'Escape') return
+    dismiss()
+  })
+  on('scroll', dismiss)
+  globalThis.addEventListener?.('blur', dismiss)
+  globalThis.addEventListener?.('resize', dismiss)
+
+  return () => {
+    stopPress()
+    hide()
+    for (const [type, does, capture] of listeners) root.removeEventListener(type, does, capture)
+    globalThis.removeEventListener?.('blur', dismiss)
+    globalThis.removeEventListener?.('resize', dismiss)
+    for (const node of nativeTitles.keys()) restoreTitle(node)
+  }
+}
+
 /** A key, drawn as one. */
 export const kbd = (key) => el('kbd', { text: key, attrs: { 'aria-hidden': 'true' } })
 
