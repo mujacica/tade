@@ -43,7 +43,7 @@ export function sheetsLinked(): string[] {
     (one) => one[1] ?? '',
   )
   // A tree's screens' sheet, the terminals', the reading pane's and its agent's when they
-  // are opened, the usage beside Tade's words, the orchestrator's panel at a side, and the
+  // are opened, the foot's usage card, the orchestrator's panel at a side, and the
   // Threads place's, and a plain screen's (`plain-screen.js`'s `stylesOnce`: Usage's board is in it).
   return [
     ...linked,
@@ -52,7 +52,7 @@ export function sheetsLinked(): string[] {
     'next/shell.css',
     'next/agent.css',
     'next/agent-head.css',
-    'next/talk-usage.css',
+    'next/foot-card.css',
     'next/dock.css',
     'next/threads.css',
     'next/settings.css',

@@ -1,7 +1,7 @@
 // What stands around everything else, as the window's own regions: the rail
 // (`rail.js`), the project tabs along the top with Find, the agents sidebar
 // (`agents.js`), the pane, the orchestrator's strip (`talk.js`) and the foot
-// bar under it — every account's limits and what today came to — and the three screens down
+// bar under it — one account's limits at a time and what today came to — and the three screens down
 // the right (`tabsOf`), at every size. On a phone the same parts are stacked.
 // Built once and patched, never rebuilt.
 
@@ -10,8 +10,16 @@ import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { whenSaid } from '../figures.js'
 import { icon } from '../icons.js'
 import { deliver } from './acts.js'
-import { accountsSaid, extensionsSaid, footFits, machineSaid, todaySaid } from './foot.js'
+import {
+  accountIn,
+  accountSpoken,
+  accountsSaid,
+  extensionsSaid,
+  machineSaid,
+  todaySaid,
+} from './foot.js'
 import { button } from './make.js'
+import { sheetRead } from './pane-later.js'
 import { MORE } from './phone-drawer.js'
 import { filtered, filterSaid, HOME, onPlain, pathOf } from './place.js'
 
@@ -275,23 +283,21 @@ export function asideOf({ left = 0, right = 0, segments = [] } = {}) {
   return 0
 }
 
-/** The foot's own padding and the gaps between its parts (`frame.css`). */
-const FOOT_GAPS = 8 * 12
-
 /**
- * The foot bar: one line of figures — every account's limits, or how many had
- * no room (`footFits`), what the extensions keep there, today `≈ at list`
- * and billed, with a warning where this page is not live. No buttons but a Stop
- * for each job the orchestrator left running: the screens are the rail's,
- * Settings the drawer's. What does not fit is given up from the middle
- * (`frame.css`), never wrapped onto a second line.
+ * The foot bar: one line of figures — one account's limits as two bars, ‹ ›
+ * stepping through the others, what the extensions keep there, today `≈ at
+ * list` and billed, with a warning where this page is not live. The usage is
+ * the one place for it: resting on it, focusing it or tapping it opens a card
+ * over the foot with each limit's reset and the tokens by model
+ * (`foot-card.js`, read the first time). No buttons but those and a Stop for
+ * each job the orchestrator left running: the screens are the rail's,
+ * Settings the drawer's. What does not fit is given up (`frame.css`), never
+ * wrapped onto a second line.
  */
 function footOf(ctx) {
   const node = el('footer', { class: 'footbar' })
   const bg = el('span')
-  const meters = el('div', { class: 'fb-meters' })
-  // The accounts with no room here, counted: the way to all of them.
-  const more = el('a', { class: 'fb-more', attrs: { href: pathOf({ ...HOME, view: 'usage' }) } })
+  const plan = planOf(ctx)
   // What the extensions keep there, Jev's among them, then the machine's own figures.
   const extensions = el('div', { class: 'fb-ext' })
   const machine = el('a', {
@@ -313,7 +319,7 @@ function footOf(ctx) {
   const billed = el('span', { class: 'fb-billed' })
   into(money, list, billed)
   const live = el('span', { class: 'fb-live' })
-  into(node, meters, more, grow, bg, extensions, machine, money, live)
+  into(node, plan.node, grow, bg, extensions, machine, money, live)
   return {
     node,
     update(view) {
@@ -367,83 +373,125 @@ function footOf(ctx) {
       money.hidden = today.list === '' && today.billed === ''
       textIn(live, view.live)
       live.hidden = view.live === ''
-      // Last: what the others leave of the line is the accounts'. What the
-      // extensions keep goes before any account does, the machine's before the last.
-      const accounts = accountsSaid(view.limits, view.now)
-      const fitted = () => {
-        const taken = [bg, extensions, machine, money, live].reduce(
-          (all, one) => all + one.offsetWidth,
-          0,
-        )
-        return footFits(accounts, node.clientWidth - taken - FOOT_GAPS)
-      }
-      extensions.hidden = false
-      let fits = fitted()
-      let tight = false
-      if (fits.more > 0) {
-        extensions.hidden = true
-        fits = fitted()
-      }
-      if (fits.more > 0 && fits.shown.length === 0) {
-        machine.hidden = true
-        fits = fitted()
-        // It made room for none: back, unless the line is too long with it.
-        if (fits.shown.length === 0) {
-          machine.hidden = host === null
-          tight = true
-        }
-      }
-      metersIn(meters, fits)
-      more.hidden = fits.more === 0
-      textIn(
-        more,
-        fits.shown.length === 0
-          ? `${fits.more} ${fits.more === 1 ? 'account' : 'accounts'}`
-          : `+${fits.more} more ${fits.more === 1 ? 'account' : 'accounts'}`,
-      )
-      if (tight && node.scrollWidth > node.clientWidth) machine.hidden = true
+      plan.update(accountsSaid(view.limits, view.now), view.now)
     },
   }
 }
 
-/** The accounts in the foot that `footFits` gave room to. */
-function metersIn(meters, fits) {
-  keyed(
-    meters,
-    fits.shown,
-    (one) => one.key,
-    () => into(el('span', { class: 'meter' }), el('span', { class: 'm-name' }), el('span')),
-    (item, one) => {
-      const [name, parts] = item.children
-      textIn(name, one.name)
-      keyed(
-        parts,
-        one.parts,
-        (part) => part.label,
-        () =>
-          into(
-            el('span'),
-            el('span', { class: 'm-label' }),
-            el('b', { class: 'm-used' }),
-            el('span', { class: 'm-reset' }),
-          ),
-        (node, part) => {
-          const [label, used, reset] = node.children
-          node.className = `m-part is-${part.tone}`
-          textIn(label, part.label === '' ? '' : `${part.label} `)
-          textIn(used, part.said)
-          textIn(reset, one.times && part.resets !== '' ? `, ${part.resets}` : '')
-        },
-      )
-      // Whole on the pointer, where there was no room to say when each resets.
-      const said = one.parts
-        .map((part) =>
-          [`${part.label} ${part.said}`.trim(), part.resets].filter(Boolean).join(', '),
-        )
-        .join('; ')
-      if (item.title !== said) item.title = said
-    },
+/** One limit's bar: its window, the share drawn, and the share. */
+const barNode = () =>
+  into(
+    el('span', { class: 'm-part' }),
+    el('span', { class: 'm-label' }),
+    into(el('span', { class: 'm-track', attrs: { 'aria-hidden': 'true' } }), el('i')),
+    el('b', { class: 'm-used' }),
   )
+
+/** A bar as `barNode` made it, for one limit; the card draws its own the same way. */
+export function barIn(node, part) {
+  const [label, track, used] = node.children
+  const klass = `m-part is-${part.tone}`
+  if (node.className !== klass) node.className = klass
+  textIn(label, part.label)
+  textIn(used, part.said)
+  const width = `${Math.min(100, part.used ?? 0)}%`
+  if (track.firstChild.style.width !== width) track.firstChild.style.width = width
+  const title = [`${part.label} ${part.spoken}`.trim(), part.resets].filter(Boolean).join(', ')
+  if (node.title !== title) node.title = title
+}
+
+/**
+ * The foot's usage: one account, its limits as bars and no words, ‹ › either
+ * side to step round the others where there are several (← → too, while it
+ * has the focus), starting on the fullest. What the words used to say is the
+ * screen reader's (`accountSpoken`) and the card's.
+ */
+function planOf(ctx) {
+  const node = el('div', {
+    class: 'fb-plan',
+    attrs: { role: 'group', 'aria-label': 'Usage' },
+  })
+  const step = (by, label, words) =>
+    el('button', {
+      class: 'fb-step',
+      text: words,
+      attrs: { type: 'button', 'aria-label': label, 'data-by': String(by) },
+    })
+  const back = step(-1, 'Previous account', '‹')
+  const next = step(1, 'Next account', '›')
+  const name = el('span', { class: 'm-name' })
+  const bars = el('span', { class: 'm-bars' })
+  const spoken = el('span', { class: 'sr-only' })
+  const press = into(
+    el('button', {
+      class: 'fb-acct',
+      attrs: { type: 'button', 'aria-haspopup': 'dialog', 'aria-expanded': 'false' },
+    }),
+    name,
+    bars,
+    spoken,
+  )
+  into(node, back, press, next)
+  let accounts = []
+  let chosen = null
+  let now = 0
+  /** The card (`foot-card.js`): read the first time the usage is rested on, focused or tapped. */
+  let card = null
+  const draw = () => {
+    const one = accountIn(accounts, chosen)
+    node.hidden = one === null
+    if (one === null) return
+    chosen = one.key
+    back.hidden = accounts.length < 2
+    next.hidden = accounts.length < 2
+    textIn(name, one.name)
+    keyed(bars, one.parts, (part) => part.label, barNode, barIn)
+    textIn(spoken, accountSpoken(one))
+    card?.update?.()
+  }
+  const stepBy = (by) => {
+    const one = accountIn(accounts, chosen, by)
+    if (one === null) return
+    chosen = one.key
+    draw()
+    ctx.announce(accountSpoken(one))
+  }
+  const wake = (event) => {
+    if (card !== null || event.target?.closest?.('.fb-step')) return
+    card = 'reading'
+    const wanted = event.type
+    Promise.all([import('./foot-card.js'), sheetRead('foot-card-sheet', 'foot-card.css')]).then(
+      ([{ cardOn }]) => {
+        card = cardOn(node, press, {
+          step: stepBy,
+          view: () => ({ accounts, chosen, store: ctx.store(), now }),
+        })
+        card.wake(wanted)
+      },
+      (err) => {
+        card = null
+        ctx.announce(`Usage could not be read (${err?.message ?? err}).`)
+      },
+    )
+  }
+  for (const type of ['mouseenter', 'focusin', 'click']) node.addEventListener(type, wake)
+  node.addEventListener('click', (event) => {
+    const by = event.target?.closest?.('.fb-step')?.getAttribute('data-by')
+    if (by) stepBy(Number(by))
+  })
+  node.addEventListener('keydown', (event) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+    event.preventDefault()
+    stepBy(event.key === 'ArrowLeft' ? -1 : 1)
+  })
+  return {
+    node,
+    update(next, at) {
+      accounts = next
+      now = at
+      draw()
+    },
+  }
 }
 
 /** The machine figure's tip: what it shows, and when Tade last started (a reload starts it again). */

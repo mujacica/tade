@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { limitsOf } from '../src/assets/next/folds.js'
 import {
+  accountIn,
+  accountSpoken,
   accountsSaid,
   extensionsSaid,
-  footFits,
   liveSaid,
   machineSaid,
   todayOf,
@@ -15,8 +16,8 @@ import { deskInput } from './desk-world.ts'
 import { NOW, reach } from './fixtures.ts'
 import { usageStore } from './usage-world.ts'
 
-// The foot bar's words: every account with its limits and when each resets, or
-// how many had no room, and today every turn `≈ at list` beside
+// The foot bar's words: one account at a time, each limit a bar and its share
+// alone, the words it used to say a screen reader's; and today every turn `≈ at list` beside
 // what keys billed — a plan-only day is nought billed, an idle day says nothing.
 
 const spend = (over: object = {}) => ({
@@ -46,44 +47,50 @@ describe('the accounts', () => {
   it('are each there once, the fullest first and one that reported nothing last', () => {
     expect(said.map((one) => one.name)).toEqual(['@personal', '@side', '@work'])
     expect(said[0]?.parts.map((one) => [one.label, one.said, one.resets, one.tone])).toEqual([
-      ['5h', 'at least 96% used, nearly full', 'resets in 4 h 48 min', 'fail'],
-      ['7d', 'at least 61% used', 'resets in 3 days', 'done'],
+      ['5h', '≥96%', 'resets in 4 h 48 min', 'fail'],
+      ['7d', '≥61%', 'resets in 3 days', 'done'],
     ])
   })
 
-  it('show the limits of one recorded as paid per token', () => {
-    expect(said[1]?.parts.map((one) => [one.label, one.said])).toEqual([
-      ['5h', '78% used, filling up'],
-      ['7d', '0% used'],
+  it('label a bar with its window and share alone, the words kept for a screen reader', () => {
+    expect(said[1]?.parts.map((one) => [one.label, one.said, one.spoken])).toEqual([
+      ['5h', '78%', '78% used, filling up'],
+      ['7d', '0%', '0% used'],
     ])
+    for (const one of said)
+      for (const part of one.parts)
+        expect(part.said).not.toMatch(/used|filling|nearly|full|reset|reported/)
+    expect(accountSpoken(said[0]!)).toBe(
+      '@personal: 5h at least 96% used, nearly full, resets in 4 h 48 min; 7d at least 61% used, resets in 3 days',
+    )
   })
 
-  it('never say 0% of one that has not reported', () => {
+  it('never say 0% of one that has not reported, but a dash', () => {
     expect(said[2]).toMatchObject({ known: false, why: 'none of its agents has replied' })
-    expect(said[2]?.parts.map((one) => [one.used, one.said])).toEqual([
-      [null, 'no limits reported yet'],
+    expect(said[2]?.parts.map((one) => [one.used, one.said, one.spoken])).toEqual([
+      [null, '—', 'no limits reported yet'],
     ])
   })
 
-  it('say a limit that started over as reset, with no share', () => {
+  it('draw a limit that started over as a dash, and say it reset', () => {
     const [one] = limits
     if (one === undefined) throw new Error('no limits')
     const over = { ...one, why: null, windows: [], reset: [{ label: '5h', at: NOW - 60_000 }] }
     expect(accountsSaid([over], NOW)[0]?.parts).toMatchObject([
-      { label: '5h', used: null, said: 'has reset', resets: 'not reported since' },
+      { label: '5h', used: null, said: '—', spoken: 'has reset', resets: 'not reported since' },
     ])
   })
 
-  it('lose no account without a count of it, at any width', () => {
-    for (let room = -100; room < 2_400; room += 25) {
-      const fits = footFits(said, room)
-      expect(fits.shown.length + fits.more, `${room}px`).toBe(3)
-      // The fullest is the last to go.
-      if (fits.shown.length > 0) expect(fits.shown[0]?.name).toBe('@personal')
-    }
-    expect(footFits(said, 2_400)).toMatchObject({ more: 0 })
-    expect(footFits(said, 2_400).shown.map((one) => one.times)).toEqual([true, true, false])
-    expect(footFits(said, 0)).toEqual({ shown: [], more: 3 })
+  it('step round from the fullest either way, and hold one chosen while it is there', () => {
+    const at = (key: string | null, by = 0) => accountIn(said, key, by)?.name
+    expect(at(null)).toBe('@personal')
+    expect(at(null, 1)).toBe('@side')
+    expect(at(null, -1)).toBe('@work')
+    expect(at(said[2]!.key, 1)).toBe('@personal')
+    expect(at(said[1]!.key)).toBe('@side')
+    // Gone: back to the fullest.
+    expect(at('gone')).toBe('@personal')
+    expect(accountIn([], null, 1)).toBeNull()
   })
 })
 

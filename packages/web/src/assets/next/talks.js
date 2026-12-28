@@ -124,7 +124,7 @@ export function talksIn(ctx, deps) {
       const now = talks.find((one) => one.id === chosen)
       if (looking && now !== undefined && now.last !== null) seen.set(chosen, now.last)
       const store = chosen === null ? view.store : others.get(chosen).store
-      front().update({ ...view, store, talks, machine: view.store })
+      front().update({ ...view, store, talks })
       names.update({ place: ctx.place(), talks: here ? api.shown() : [] })
       const head = front().head
       if (names.node.parentNode !== head) head.append(names.node)

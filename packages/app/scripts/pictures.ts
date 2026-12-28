@@ -207,8 +207,7 @@ export const LOGOS = [
 ] as const
 
 /**
- * What Chromium measures of the foot on a 1280 desk, which decides how many
- * accounts it has room for (`footFits`): `pnpm screens --page` says it again.
+ * What Chromium measures of the foot on a 1280 desk: `pnpm screens --page` says it again.
  */
 const FOOT_AT = {
   measured: { '.footbar': 1280 },

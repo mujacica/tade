@@ -1031,6 +1031,67 @@ async function tooltips(made: Engine, origin: string, state: object): Promise<vo
   }
 }
 
+/**
+ * The foot's usage card (`foot-card.js`): rested on, it opens over the foot,
+ * inside the window; its ‹ › step the foot's account with it; Escape closes it.
+ */
+async function footCard(page: Page): Promise<void> {
+  const read = async () =>
+    (await page.evaluate(`(() => {
+      const card = document.querySelector('.foot-card')
+      const at = card?.getBoundingClientRect()
+      return {
+        open: card !== null && !card.hidden,
+        top: at?.top ?? 0, bottom: at?.bottom ?? 0, left: at?.left ?? 0, right: at?.right ?? 0,
+        foot: document.querySelector('.footbar').getBoundingClientRect().top,
+        width: innerWidth,
+        all: card?.textContent.includes('All usage and money') ?? false,
+        foots: document.querySelector('.fb-plan .m-name')?.textContent ?? '',
+        cards: card?.querySelector('.fc-name')?.textContent ?? '',
+      }
+    })()`)) as {
+      open: boolean
+      top: number
+      bottom: number
+      left: number
+      right: number
+      foot: number
+      width: number
+      all: boolean
+      foots: string
+      cards: string
+    }
+  try {
+    const at = (await page.evaluate(
+      `(() => { const r = document.querySelector('.fb-acct').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2] })()`,
+    )) as [number, number]
+    await page.mouse.move(at[0], at[1])
+    await page.waitForSelector('.foot-card:not([hidden])', { timeout: 3_000 })
+    const box = await read()
+    note(
+      'usage card',
+      'desk',
+      box.left >= 0 && box.right <= box.width && box.top >= 0 && box.bottom <= box.foot && box.all,
+      `${Math.round(box.left)}–${Math.round(box.right)} of ${box.width}, ${Math.round(box.top)}–${Math.round(box.bottom)} over the foot at ${Math.round(box.foot)}`,
+    )
+    if (shots !== null) await page.screenshot({ path: join(shots, 'usage-card-desk.png') })
+    await page.click('.foot-card .fb-step[aria-label="Next account"]')
+    const stepped = await read()
+    note(
+      'usage card steps',
+      'desk',
+      stepped.foots !== box.foots && stepped.cards === stepped.foots,
+      `${box.foots} → ${stepped.foots}, the card says ${stepped.cards}`,
+    )
+    await page.keyboard.press('Escape')
+    const shut = !(await read()).open
+    note('usage card closes', 'desk', shut, shut ? 'Escape closed it' : 'still open after Escape')
+    await page.mouse.move(0, 0)
+  } catch (problem) {
+    note('usage card', 'desk', false, said(problem))
+  }
+}
+
 async function railed(made: Engine, origin: string, state: object): Promise<void> {
   const context = await contextOf(made, SIZES[6], true, state)
   const page = await context.newPage()
@@ -1062,8 +1123,9 @@ async function railed(made: Engine, origin: string, state: object): Promise<void
       },
       inboxTile: document.querySelector('.rail .rail-inbox')?.checkVisibility() ?? false,
       pageRight: box('.top')?.right ?? null,
-      footButtons: status?.querySelectorAll('a.fb-b, button').length ?? 0,
-      footWords: status?.textContent ?? '',
+      // The usage's own presses (‹ › and the account, which opens its card) are not pages.
+      footButtons: status?.querySelectorAll('a.fb-b, button:not(.fb-plan *)').length ?? 0,
+      footWords: [...(status?.childNodes ?? [])].filter((one) => !one.matches?.('.fb-plan')).map((one) => one.textContent).join(''),
     }
   })()`)) as {
     tabs: boolean
@@ -1109,6 +1171,7 @@ async function railed(made: Engine, origin: string, state: object): Promise<void
     inbox.jev.startsWith('jev') && inbox.machine.startsWith('cpu'),
     `${inbox.jev} | ${inbox.machine}`,
   )
+  await footCard(page)
   await page.click('.rail-tile[data-place="here"]')
   await page.waitForTimeout(300)
   const there = (await page.evaluate(

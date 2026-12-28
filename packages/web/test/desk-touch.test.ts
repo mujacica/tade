@@ -24,7 +24,7 @@ const HAS = new Set([
   '.row',
   '.find-press',
   '.fb-money',
-  '.fb-more',
+  '.fb-step',
   '.card-step',
   '.side-head-act',
   '.side-row-more',
@@ -101,6 +101,8 @@ describe('a touch screen', () => {
       expect(tall('.find-press')).toBeGreaterThanOrEqual(44)
       expect(tall('.fb-money')).toBeGreaterThanOrEqual(44)
       expect(px(lastOf(sheet, '.card-step', 'min-width'))).toBeGreaterThanOrEqual(44)
+      // The foot's ‹ › are a thumb wide and the foot's own height: no taller line for them.
+      expect(px(lastOf(sheet, '.fb-step', 'width'))).toBeGreaterThanOrEqual(44)
       expect(px(lastOf(sheet, '.side-head-act', 'min-width'))).toBeGreaterThanOrEqual(44)
       expect(px(lastOf(sheet, '.side-row-more', 'min-width'))).toBeGreaterThanOrEqual(44)
     })

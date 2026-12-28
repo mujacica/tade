@@ -1,0 +1,125 @@
+/* The foot's usage, larger (`foot-card.js`): a card over the foot bar, by the
+   usage that opened it, in either theme. The bars are the foot's own
+   (`frame.css`'s `.m-part`), only wider. */
+.foot-card {
+  position: fixed;
+  z-index: 40;
+  display: grid;
+  gap: var(--s3);
+  width: min(360px, calc(100vw - 16px));
+  max-height: min(70dvh, 520px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--s3) var(--s4) var(--s4);
+  border: 1px solid var(--line2);
+  border-radius: var(--r2);
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 0 8px 28px var(--shade);
+  font: 400 var(--fs2) / 1.35 var(--ui);
+  white-space: normal;
+}
+.foot-card[hidden] {
+  display: none;
+}
+.foot-card ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fc-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.fc-head .fb-step {
+  flex: none;
+  height: 32px;
+  font-family: var(--mono);
+}
+.fc-who {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.fc-name {
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.fc-note,
+.fc-reset,
+.fc-tokens,
+.fc-none {
+  color: var(--dim);
+  font-size: var(--fs1);
+}
+.fc-limits {
+  display: grid;
+  gap: var(--s2);
+}
+.fc-limit {
+  display: grid;
+  gap: 2px;
+}
+.fc-limit .m-part {
+  font-family: var(--mono);
+}
+.fc-limit .m-label {
+  min-width: 3ch;
+}
+.fc-limit .m-track {
+  flex: 1;
+  height: 8px;
+  border-radius: 4px;
+}
+.fc-limit .m-used {
+  min-width: 5ch;
+  text-align: right;
+}
+.fc-by-model {
+  display: grid;
+  gap: var(--s1);
+  padding-top: var(--s3);
+  border-top: 1px solid var(--line);
+}
+.fc-by-model h3 {
+  color: var(--dim);
+  font-size: var(--fs2);
+  font-weight: 600;
+}
+.fc-model {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px var(--s2);
+  padding-bottom: var(--s1);
+}
+.fc-mname {
+  overflow-wrap: anywhere;
+}
+.fc-model .m-track {
+  grid-column: 1 / -1;
+  width: auto;
+  height: 4px;
+}
+.fc-model .m-track i {
+  background: var(--st-idle);
+}
+.fc-all {
+  justify-self: start;
+  color: var(--dim);
+  text-decoration: underline;
+}
+.fc-all:hover {
+  color: var(--ink);
+}
+@media (pointer: coarse) {
+  .fc-head .fb-step {
+    width: 44px;
+    height: 44px;
+  }
+  .fc-all {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}

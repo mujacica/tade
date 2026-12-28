@@ -866,7 +866,6 @@ body.on-inbox:not(.pushed):has(> .empty-pane:not([hidden])) > :is(.empty-pane, .
     min-height: 44px;
   }
   .fb-money,
-  .fb-more,
   .fb-x,
   .fb-machine {
     min-height: 44px;
@@ -882,6 +881,10 @@ body.on-inbox:not(.pushed):has(> .empty-pane:not([hidden])) > :is(.empty-pane, .
   .wl,
   .sb-h {
     min-height: 44px;
+  }
+  /* The arrows are 44px wide and the foot's own height, so nothing grows taller. */
+  .fb-step {
+    width: 44px;
   }
   .clear {
     min-width: 44px;

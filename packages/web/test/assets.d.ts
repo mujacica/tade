@@ -1316,13 +1316,22 @@ declare module '*/assets/next/foot.js' {
     name: string
     known: boolean
     why: string
-    parts: { label: string; used: number | null; said: string; tone: string; resets: string }[]
+    parts: {
+      label: string
+      used: number | null
+      said: string
+      spoken: string
+      tone: string
+      resets: string
+    }[]
   }
   export function accountsSaid(limits: readonly Limit[], now: number): AccountSaid[]
-  export function footFits(
+  export function accountIn(
     accounts: readonly AccountSaid[],
-    room: number,
-  ): { shown: (AccountSaid & { times: boolean })[]; more: number }
+    key: string | null,
+    by?: number,
+  ): AccountSaid | null
+  export function accountSpoken(one: AccountSaid): string
   export function todayOf(
     store: Store,
   ): { spend: Record<string, number | boolean>; floor: boolean } | null
@@ -1793,23 +1802,29 @@ declare module '*/assets/next/settings-groups.js' {
   export function chipSaid(chip: { words: string; n?: number }): string
 }
 
-declare module '*/assets/next/talk-usage.js' {
+declare module '*/assets/next/foot-card.js' {
   import type { AccountSaid } from '*/assets/next/foot.js'
   import type { Store } from '*/assets/store.js'
-  export function usageOpen(beside: boolean): boolean
-  export function keepUsage(open: boolean): void
   export function sinceSaid(at: string | null | undefined, now: number): string
-  export function usageView(
+  export function reportedSaid(store: Store, key: string, now: number): string
+  export function modelsView(
     store: Store,
     now: number,
   ): {
-    accounts: (AccountSaid & { note: string })[]
     models: { key: string; name: string; tokens: number; said: string; share: number }[]
     period: string
     none: string
-    folded: string
   }
-  export function usagePanel(): { node: any; update(store: Store, now: number): void }
+  export function cardOf(on: { step(by: number): void }): {
+    node: any
+    update(view: {
+      accounts: readonly AccountSaid[]
+      chosen: string | null
+      store: Store
+      now: number
+    }): void
+    place(anchor: any): void
+  }
 }
 
 declare module '*/assets/next/talk.js' {

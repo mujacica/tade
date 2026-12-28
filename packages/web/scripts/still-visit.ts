@@ -28,8 +28,8 @@ const BOOT = new URL('../src/assets/next/boot.js', import.meta.url)
  */
 const AGENT_HEAD = new URL('../src/assets/next/agent-head-later.js', import.meta.url)
 
-/** The usage beside Tade's words, read after the first visit too. */
-const USAGE = new URL('../src/assets/next/talk-usage.js', import.meta.url)
+/** The foot's usage card, read after the first visit too. */
+const USAGE = new URL('../src/assets/next/foot-card.js', import.meta.url)
 
 /** What the orchestrator's panel is moved by, its press beside its name: the same. */
 const DOCK = new URL('../src/assets/next/dock-move.js', import.meta.url)
@@ -47,7 +47,7 @@ async function visited(world: World, visit: Visit): Promise<Still[]> {
   for (const [name, file] of [
     ['agent-pane-sheet', 'agent.css'],
     ['agent-head-sheet', 'agent-head.css'],
-    ['talk-usage-sheet', 'talk-usage.css'],
+    ['foot-card-sheet', 'foot-card.css'],
     ['dock-sheet', 'dock.css'],
     ['shell-sheet', 'shell.css'],
     ['plain-sheet', 'plain.css'],

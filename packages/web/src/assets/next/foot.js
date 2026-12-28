@@ -1,13 +1,15 @@
-// What the foot bar says: every account once with how much of each limit is
-// used and when it resets, or how many have no room, and what today came to — every turn `≈ at list`, subscriptions included, beside what keys
-// were actually billed. Pure, so `test/desk-foot.test.ts` holds it.
+// What the foot bar says: one account at a time, each of its limits a bar and
+// a share, stepped through with ‹ ›, and what today came to — every turn
+// `≈ at list`, subscriptions included, beside what keys were actually billed.
+// What a share means in words is the screen reader's and the card's
+// (`foot-card.js`). Pure, so `test/desk-foot.test.ts` holds it.
 
 import { byText, projectsOf } from '../store.js'
 import { PLAN_TIGHT, PLAN_WARM, pressureOf } from './folds.js'
 import { untilSaid } from './words.js'
 
 /** A share used, in words: whether it is close to its limit is never the colour's alone to say. */
-const usedSaid = (limit, used) =>
+const usedSpoken = (limit, used) =>
   `${limit.remembered ? 'at least ' : ''}${used}% used${
     used >= 100
       ? ', full'
@@ -19,12 +21,14 @@ const usedSaid = (limit, used) =>
   }`
 
 /** An account with nothing reported: a plan's is still to come, a key may have none. */
-const quietSaid = (limit) =>
+const quietSpoken = (limit) =>
   limit.pays === 'per-token' ? 'no limits reported' : 'no limits reported yet'
 
 /**
  * Every account once, with all its limits together, the fullest first and one
- * that has reported nothing last — there, and never as 0%.
+ * that has reported nothing last — there as `—`, and never as 0%. `said` is
+ * what the bar's label shows (`≥` where a remembered share is a floor),
+ * `spoken` the words a screen reader is told.
  */
 export function accountsSaid(limits, now) {
   const fullest = (one) => Math.max(-1, ...one.windows.map((window) => window.used))
@@ -42,19 +46,30 @@ export function accountsSaid(limits, now) {
       why: one.why ?? '',
       parts:
         one.why !== null
-          ? [{ label: '', used: null, said: quietSaid(one), tone: 'quiet', resets: '' }]
+          ? [
+              {
+                label: '',
+                used: null,
+                said: '—',
+                spoken: quietSpoken(one),
+                tone: 'quiet',
+                resets: '',
+              },
+            ]
           : [
               ...one.windows.map((window) => ({
                 label: window.label,
                 used: window.used,
-                said: usedSaid(one, window.used),
+                said: `${one.remembered ? '≥' : ''}${window.used}%`,
+                spoken: usedSpoken(one, window.used),
                 tone: pressureOf(window.used),
                 resets: untilSaid(window.resetsAt, now).replace('starts again', 'resets'),
               })),
               ...one.reset.map((window) => ({
                 label: window.label,
                 used: null,
-                said: 'has reset',
+                said: '—',
+                spoken: 'has reset',
                 tone: 'quiet',
                 resets: 'not reported since',
               })),
@@ -62,40 +77,26 @@ export function accountsSaid(limits, now) {
     }))
 }
 
-/** The foot's type is mono: 0.6 of its 13px. And what the sheet draws between its words. */
-const CH = 7.8
-const GAP = 12
-
 /**
- * What the foot has room for, in pixels: as many accounts as fit, then when
- * each one's limits reset, given to the fullest first. `more` is
- * how many have no room, which the foot says.
+ * The account in view: the one chosen while it is still there, else the first
+ * (the fullest), and `by` steps round from it either way. Null with none.
  */
-export function footFits(accounts, room) {
-  const sum = (parts, of) => parts.reduce((all, one) => all + of(one), 0)
-  const base = (one) =>
-    Math.min(200, one.name.length * CH) +
-    sum(one.parts, (part) => GAP + (part.label.length + 1 + part.said.length) * CH) +
-    GAP
-  let shown = accounts.length
-  let left = room - sum(accounts, base)
-  while (left < 0 && shown > 0) {
-    shown -= 1
-    left = room - sum(accounts.slice(0, shown), base) - 17 * CH - GAP
-  }
-  const given = (cost) => {
-    const fits = cost > 0 && cost <= left
-    if (fits) left -= cost
-    return fits
-  }
-  const rows = accounts.slice(0, shown)
-  const times = rows.map((one) =>
-    given(sum(one.parts, (part) => (part.resets === '' ? 0 : part.resets.length + 2) * CH)),
+export function accountIn(accounts, key, by = 0) {
+  const n = accounts.length
+  if (n === 0) return null
+  const at = Math.max(
+    0,
+    accounts.findIndex((one) => one.key === key),
   )
-  return {
-    shown: rows.map((one, at) => ({ ...one, times: times[at] })),
-    more: accounts.length - shown,
-  }
+  return accounts[(((at + by) % n) + n) % n]
+}
+
+/** One account in words, for whoever cannot see its bars: each limit and when it resets. */
+export function accountSpoken(one) {
+  const parts = one.parts.map((part) =>
+    [`${part.label} ${part.spoken}`.trim(), part.resets].filter(Boolean).join(', '),
+  )
+  return `${one.name}: ${parts.join('; ')}`
 }
 
 const ZERO = {

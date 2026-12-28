@@ -272,6 +272,8 @@ describe('the real folder', () => {
       // Only loaded when a path is opened (`file-links.js`).
       'next/file-view.js',
       'next/findable.js',
+      // The foot's usage card, read the first time it is opened (`frame.js`'s `planOf`).
+      'next/foot-card.js',
       // Only loaded when Copy link is pressed, or with what draws it.
       'next/link-copy.js',
       // The passkey page, read only off this machine's door with no login that holds.
@@ -298,8 +300,6 @@ describe('the real folder', () => {
       // Only loaded when Start needs the person's size choice.
       'next/start-size.js',
       'next/talk-find.js',
-      // Every account's limits beside the conversation, read after the first paint.
-      'next/talk-usage.js',
       // The Threads place, read when it is first opened (`screens.js`).
       'next/threads-screen.js',
       'next/threads.js',
@@ -344,6 +344,8 @@ describe('the real folder', () => {
         // The orchestrator's panel at a side, linked by `dock.js` with what moves it.
         'next/dock.css',
         'next/file-view.css',
+        // The foot's usage card, linked as it first opens (`frame.js`).
+        'next/foot-card.css',
         'next/picture-view.css',
         // The plain screens and the list of terminals, linked as they open (`screens.js`).
         'next/plain.css',
@@ -352,7 +354,6 @@ describe('the real folder', () => {
         'next/shares.css',
         // The terminals, linked as they open (`screens.js`).
         'next/shell.css',
-        'next/talk-usage.css',
         // The Threads place's, linked as it opens (`threads-screen.js`).
         'next/threads.css',
         // A tree's screens and a document's comments, linked as they open (`treeSheet`).
