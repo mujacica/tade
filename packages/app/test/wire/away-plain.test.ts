@@ -125,7 +125,7 @@ describe('settings from a page', () => {
     const shown = await page()
     // Today's group is a section of one of the five: an older link lands there.
     expect(shown.tabs).toContainEqual(
-      expect.objectContaining({ at: 'models-and-money', words: 'Models & money', on: true }),
+      expect.objectContaining({ at: 'agents', words: 'Agents', on: true }),
     )
     expect(rowIn(shown, 'workers.bump.jev_circles')).toMatchObject({
       said: 'On',

@@ -1441,6 +1441,8 @@ describe('the Accounts page', () => {
       'account:move-own:durable:',
       'account:own-off:durable:',
       'account:sign-in:durable:work',
+      // An added account can be given another name, everywhere it is named.
+      'account:rename:durable:work',
       'account:folder:durable:work',
       'account:use:durable:work',
       'account:remove:durable:work',
@@ -1471,7 +1473,9 @@ describe('the Accounts page', () => {
 
   it('asks twice before taking an account away', () => {
     const inputs = { accountActions: accountActions(accounts) }
-    const panel = { ...settingsPanel('accounts'), row: 8 }
+    // The row Remove is on, by its id, wherever the actions before it put it.
+    const at = inputs.accountActions.findIndex((one) => one.id === 'account:remove:durable:work')
+    const panel = { ...settingsPanel('accounts'), row: at }
     const once = panelKey(panel, 'enter', '\r', inputs)
     expect(once.submit).toBeFalsy()
     expect(once.panel).toMatchObject({ confirm: 'account:remove:durable:work' })
@@ -1490,12 +1494,14 @@ describe('the Accounts page', () => {
     const panel = { ...settingsPanel('accounts'), focus: 'categories' as const, row: 0 }
     const clicked = panelClick(panel, 'account:sign-in:solo:', inputs)
     expect(clicked).toMatchObject({ submit: true, choice: 'account:sign-in:solo:' })
-    expect(clicked.panel).toMatchObject({ row: 13, focus: 'form' })
+    const solo = inputs.accountActions.findIndex((one) => one.id === 'account:sign-in:solo:')
+    expect(clicked.panel).toMatchObject({ row: solo, focus: 'form' })
     const again = panelKey(clicked.panel as typeof panel, 'enter', '\r', inputs)
     expect(again).toMatchObject({ submit: true, choice: 'account:sign-in:solo:' })
     // And the one asked twice is asked about the row the hand is on.
     const remove = panelClick(panel, 'account:remove:durable:work', inputs)
-    expect(remove.panel).toMatchObject({ row: 8, confirm: 'account:remove:durable:work' })
+    const gone = inputs.accountActions.findIndex((one) => one.id === 'account:remove:durable:work')
+    expect(remove.panel).toMatchObject({ row: gone, confirm: 'account:remove:durable:work' })
   })
 
   it('says before the second press that a folder of the person’s stays, signed in', () => {

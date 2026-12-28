@@ -1,17 +1,23 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮    
-   ✓│  dark theme                 │ Nothing for “dark theme”                                                       │────
-  ▀▀│ □ Changed only           5  │                                                                                │    
-  ▄▄│                             │                                                                               ▕│    
-   #│  How agents work           ▕│ ────────────────────────────────────────────────────────────────────────      ▕│    
-  ▀▀│    push never · approvals… ▕│▌Nothing matches.  Ask Tade — it reads every setting and says which            ▕│    
-────│                            ▕│▌                                                                              ▕│    
-▖ ▄▄│  Models & money            ▕│                                                                               ▕│    
-▌  M│    Tade on its default · … ▕│                                                                               ▕│    
-▘ ▀▀│                            ▕│                                                                               ▕│    
-    │  Reaching you            ● ▕│                                                                               ▕│    
-    │    away off · reach loopb… ▕│                                                                               ▕│    
+ ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
+    │  dark theme                 │ Nothing for “dark theme”                                                       │────
+ ▌ !│ □ Changed only           5  │                                                                                │    
+ ▌  │                             │                                                                               ▕│    
+    │  Agents                    ▕│ ────────────────────────────────────────────────────────────────────────      ▕│    
+   ⠋│    push never · approvals… ▕│▌Nothing matches.  Ask Tade — it reads every setting and says which            ▕│    
+    │                            ▕│▌                                                                              ▕│    
+    │  Talking to Tade         ● ▕│                                                                               ▕│    
+ ▸ S│    Tade on its default · … ▕│                                                                               ▕│    
+ ▸ A│                            ▕│                                                                               ▕│    
+ ▾ C│  Away & notifications      ▕│                                                                               ▕│    
+  M │    away off · reach loopb… ▕│                                                                               ▕│    
+  A │                            ▕│                                                                               ▕│    
+  M │  Projects              ▲ 1 ▕│                                                                               ▕│    
+    │    2 differ from machine   ▕│                                                                               ▕│    
+ ▾ F│                            ▕│                                                                               ▕│    
+   ▾│  Project groups            ▕│                                                                               ▕│    
+    │    none yet                ▕│                                                                               ▕│    
     │                            ▕│                                                                               ▕│    
     │  Projects              ▲ 1 ▕│                                                                               ▕│    
     │    2 differ from machine   ▕│                                                                               ▕│    

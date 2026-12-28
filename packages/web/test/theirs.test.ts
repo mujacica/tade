@@ -17,7 +17,14 @@ import { ask, closeAll, pair, type Running, start } from './harness.ts'
 afterEach(closeAll)
 
 /** The routes a paired device is answered on any door that are asked with a body, by name. */
-const THEIRS = ['restart', 'orchestrator sign-in', 'accounts', 'away', 'shares'] as const
+const THEIRS = [
+  'restart',
+  'orchestrator sign-in',
+  'accounts',
+  'projects',
+  'away',
+  'shares',
+] as const
 
 /** The connect page and its presses: each source's, as its flow says. */
 const PRESSES = CONNECTS.filter((one) => one.connects === 'press')
@@ -269,6 +276,7 @@ async function wired(): Promise<{ one: Running; asked: string[] }> {
           cancel: heard('orchestrator sign-in'),
         },
         accounts: { carry: heard('accounts') },
+        projects: { carry: heard('projects') },
         awayThere: heard('away'),
         sharing: {
           store: { open: heard('shares') } as never,

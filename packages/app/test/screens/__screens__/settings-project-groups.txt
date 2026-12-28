@@ -1,19 +1,19 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮    
-   ✓│  find a setting…            │ Project groups                                what do several projects share?  │────
-  ▀▀│ □ Changed only           7  │ for   Client A                                                                 │    
-  ▄▄│                             │                                                                                │    
-   #│  How agents work           ▕│ New group                          type a name to make one                    █│    
-  ▀▀│    push never · approvals… ▕│                                                                               █│    
-────│                            ▕│ Called                             Client A                                   █│    
-▖ ▄▄│  Models & money            ▕│                                                                               █│    
-▌  M│    Tade on its default · … ▕│ PROJECTS IN IT                                                                █│    
-▘ ▀▀│                            ▕│ checkout                          ────████ on                                 █│    
-    │  Reaching you              ▕│                                                                               █│    
-    │    away off · reach loopb… ▕│ search                            ────████ on                                 █│    
-    │                            ▕│                                                                               ▕│    
-    │  Projects              ● 2 ▕│▌infra                             ████──── off                                ▕│    
+ ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
+    │  find a setting…            │ Project groups                                what do several projects share?  │────
+ ▌ !│ □ Changed only           7  │ for   Client A                                                                 │    
+ ▌  │                             │                                                                                │    
+    │  Agents                    ▕│ New group                          type a name to make one                    █│    
+   ⠋│    push never · approvals… ▕│                                                                               █│    
+    │                            ▕│ Called                             Client A                                   █│    
+    │  Talking to Tade           ▕│                                                                               █│    
+ ▸ S│    Tade on its default · … ▕│ PROJECTS IN IT                                                                █│    
+ ▸ A│                            ▕│ checkout                          ────████ on                                 █│    
+ ▾ C│  Away & notifications      ▕│                                                                               █│    
+  M │    away off · reach loopb… ▕│ search                            ────████ on                                 █│    
+  A │                            ▕│                                                                               ▕│    
+  M │  Projects              ● 2 ▕│▌infra                             ████──── off                                ▕│    
     │    2 differ from machine   ▕│▌                                  whether infra is in this group; its own     ▕│    
     │                            ▕│▌                                  answers stay and still win.                 ▕│    
     │▌ Project groups          ● ▕│▌  Put in, what changes:                                                       ▕│╮   

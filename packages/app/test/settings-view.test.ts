@@ -451,7 +451,8 @@ describe('the list a setting drops', () => {
     // Tall enough to reach Models & money's Advanced fold below the Threads rows.
     const { popups } = drawPanel(
       panelFor(category, { row, advanced: true, dropdown: { path, query: '', index: 0 } }),
-      context({ settings: groups, choices: models, height: 120 }),
+      // Tall enough for a row low on Agents, which holds the models since the regrouping.
+      context({ settings: groups, choices: models, height: 160 }),
     )
     expect(popups, path).toHaveLength(1)
     return (popups[0]?.drawn.hits ?? []).flatMap(({ target }) =>
@@ -465,7 +466,7 @@ describe('the list a setting drops', () => {
     // There is no Harness row to choose from: one harness, and it is Tade's
     // business. Once there was, and its list was dropped into the model field.
     const rows = visibleSettings(panelFor('orchestrator'), groups).map((one) => one.path)
-    // Under Models & money, the agents' first and then the one you talk to.
+    // Under Talking to Tade: the one you talk to.
     expect(rows).toContain('orchestrator.model')
     expect(rows).not.toContain('orchestrator.harness')
     expect(offered('orchestrator', 'orchestrator.model', 0)).toEqual(['anthropic/claude-opus-5'])
@@ -504,14 +505,22 @@ describe('the list a setting drops', () => {
       'workers.swap.at',
       'workers.swap.back',
     ])
+    // The keyboard on a row by its path, wherever the page puts it: the models are a section of Agents.
+    const at = (path: string) => visibleSettings(page, groups).findIndex((one) => one.path === path)
     expect(offered('models', 'workers.routes.default.thinking', 0)).toEqual([...DURABLE])
-    expect(offered('models', 'workers.routes.default.model', 2)).toEqual([
-      'anthropic/claude-opus-5',
-    ])
+    expect(
+      offered('models', 'workers.routes.default.model', at('workers.routes.default.thinking')),
+    ).toEqual(['anthropic/claude-opus-5'])
     // Each size's model, thinking and account rows drop the same pickers.
-    expect(offered('models', 'workers.sizes.small.model', 3)).toEqual(['anthropic/claude-opus-5'])
-    expect(offered('models', 'workers.sizes.small.thinking', 4)).toEqual(['', ...DURABLE])
-    expect(offered('models', 'workers.sizes.small.account', 6)).toEqual(['', 'default'])
+    expect(
+      offered('models', 'workers.sizes.small.model', at('workers.sizes.small.thinking')),
+    ).toEqual(['anthropic/claude-opus-5'])
+    expect(
+      offered('models', 'workers.sizes.small.thinking', at('workers.sizes.small.model')),
+    ).toEqual(['', ...DURABLE])
+    expect(
+      offered('models', 'workers.sizes.small.account', at('workers.sizes.small.provider')),
+    ).toEqual(['', 'default'])
   })
 })
 

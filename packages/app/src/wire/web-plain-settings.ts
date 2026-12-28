@@ -1,9 +1,12 @@
 import { createHash } from 'node:crypto'
 import {
-  allowedWith,
+  CARD,
+  cardOf,
+  cardSaid,
   type DeclaredReaches,
   type FolderReport,
   GROUPS,
+  groupShown,
   inGroups,
   isChanged,
   lettable,
@@ -100,7 +103,7 @@ export function settingsAt(at: string): SettingsAt {
   if (at === 'changed' || at === 'safety') return { kind: at }
   if (at.startsWith('row/')) return { kind: 'row', path: at.slice('row/'.length) }
   const [id = '', scope = ''] = at.split('/')
-  const shown = GROUPS.find((one) => one.id === id) ?? GROUPS.find((one) => one.holds.includes(id))
+  const shown = groupShown(id) ?? GROUPS.find((one) => one.holds.includes(id))
   return { kind: 'group', id: shown?.id ?? id, scope }
 }
 
@@ -138,6 +141,7 @@ export function settingsPage(
     question: shown.question,
     n: changed.filter((row) => row.shown.id === shown.id).length,
     ...(shown.link ? { link: true } : {}),
+    ...(shown.menu ? { menu: true } : {}),
   }))
   const chips = [
     { at: 'changed', words: 'Changed', on: asked?.kind === 'changed', n: changed.length },
@@ -215,16 +219,21 @@ function glanceOf(shown: SettingsGroupFilled, mine: Mine): string {
     const names = shown.sections.flatMap((group) => group.scoped?.scopes ?? [])
     return names.length === 0 ? 'none yet' : names.map((one) => one.title).join(' · ')
   }
-  const own = all.filter(({ one }) => one.scope === undefined)
+  // The group's card first, in the words it is said in everywhere (`CARD`): `push branch · budget $40`.
+  const card = new Set(Object.keys(CARD[shown.id] ?? {}))
+  const carded = cardOf(shown).filter((line) => card.has(line.path))
+  const said = carded.filter(
+    (line) => line.safety || all.some(({ one }) => one.path === line.path && mine(one)),
+  )
+  const own = all.filter(({ one }) => one.scope === undefined && !card.has(one.path))
   const picked = [
-    ...own.filter(({ one }) => one.safety),
-    ...own.filter(({ one }) => !one.safety && mine(one)),
+    ...said.map((line) => cardSaid(line)),
+    ...own
+      .filter(({ one }) => one.safety || mine(one))
+      .map(({ group, one }) => `${glanceWord(one)} ${glanceValue(group, one)}`),
   ]
   if (picked.length === 0) return shown.question
-  return picked
-    .slice(0, 4)
-    .map(({ group, one }) => `${glanceWord(one)} ${glanceValue(group, one)}`)
-    .join(' · ')
+  return picked.slice(0, 4).join(' · ')
 }
 
 /** The parts of a path that say what kind of thing it is rather than which: `approvals.mode`. */
@@ -320,7 +329,13 @@ function groupPage(
     on === undefined || reached === undefined ? null : reachedPart(shown, on.id, reached)
   if (outside !== null) parts.push(outside)
   if (folded.length > 0)
-    parts.push(partOf('advanced', `Advanced · ${folded.length}`, { rows: folded, folded: true }))
+    parts.push(
+      partOf('advanced', `Advanced · ${folded.length}`, {
+        rows: folded,
+        folded: true,
+        said: 'Rarely changed; the default is right for nearly everybody.',
+      }),
+    )
   return {
     at: on === undefined ? shown.id : `${shown.id}/${on.id}`,
     by: scopes.map((one) => ({

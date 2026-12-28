@@ -27,9 +27,9 @@ describe('Settings’ home', () => {
     const home = page()
     expect(home.parts).toEqual([])
     expect(home.tabs.map((one) => one.words)).toEqual([
-      'How agents work',
-      'Models & money',
-      'Reaching you',
+      'Agents',
+      'Talking to Tade',
+      'Away & notifications',
       'Projects',
       'Project groups',
       'This machine',
@@ -43,7 +43,7 @@ describe('Settings’ home', () => {
     expect(agents?.said).toContain('push branch')
     expect(agents?.said).toContain('approvals')
     // A number is its figure and the first word of its unit, never the unit's own explanation.
-    expect(agents?.said).toContain('unattended turns 8 wakes ·')
+    expect(agents?.said).toContain('checks before')
     expect(agents?.n).toBe(1)
     expect(home.tabs.find((one) => one.at === 'projects')?.said).toBe(
       '2 projects · 1 differ from this machine',
@@ -55,7 +55,14 @@ describe('Settings’ home', () => {
   })
 
   it('takes an older group’s link to the group that holds it now', () => {
-    expect(settingsAt('task-bumps')).toEqual({ kind: 'group', id: 'models-and-money', scope: '' })
+    expect(settingsAt('task-bumps')).toEqual({ kind: 'group', id: 'agents', scope: '' })
+    // What a group was called before the regrouping still opens its rows.
+    expect(settingsAt('models-and-money')).toEqual({ kind: 'group', id: 'agents', scope: '' })
+    expect(settingsAt('reaching-you')).toEqual({
+      kind: 'group',
+      id: 'away-and-notifications',
+      scope: '',
+    })
     expect(settingsAt('projects/app')).toEqual({ kind: 'group', id: 'projects', scope: 'app' })
     expect(settingsAt('row/agents.push')).toEqual({ kind: 'row', path: 'agents.push' })
   })
@@ -63,8 +70,8 @@ describe('Settings’ home', () => {
 
 describe('a group’s page', () => {
   it('opens with its safety rows, then its rows, the rarely changed folded', () => {
-    const agents = page('how-agents-work')
-    expect(agents.said).toBe('what may they do without you?')
+    const agents = page('agents')
+    expect(agents.said).toMatch(/^what agents may do without you/)
     const [card, ...rest] = agents.parts
     expect(card?.marks).toEqual(['Safety'])
     expect(card?.rows.map((one) => one.key)).toEqual(
@@ -92,7 +99,7 @@ describe('a group’s page', () => {
 })
 
 describe('changing a setting where it stands', () => {
-  const rows = rowsOf(page('how-agents-work'))
+  const rows = rowsOf(page('agents'))
   const row = (key: string) => {
     const found = rows.find((one) => one.key === key && one.edit !== undefined)
     if (!found) throw new Error(`no control for ${key}`)
@@ -137,7 +144,7 @@ describe('the filters and search', () => {
     expect(keys).toContain('projects.app.push')
     expect(keys).not.toContain('projects.web.push')
     const push = rowsOf(changed).find((one) => one.key === 'agents.push')
-    expect(push?.over).toBe('How agents work › Agents · 1 project differs')
+    expect(push?.over).toBe('Agents · 1 project differs')
   })
 
   it('answers the window’s own list of what is changed where it is handed one', () => {
@@ -181,8 +188,8 @@ describe('one setting’s page', () => {
 
   it('says what it means, who may change it, where it is in the file, and what was done to it', () => {
     const one = page('row/agents.push', '', { history })
-    expect(one.up).toEqual({ at: 'how-agents-work', words: 'How agents work › Agents' })
-    expect(one.tabs.find((tab) => tab.on)?.at).toBe('how-agents-work')
+    expect(one.up).toEqual({ at: 'agents', words: 'Agents' })
+    expect(one.tabs.find((tab) => tab.on)?.at).toBe('agents')
     const [control, projects, , past] = one.parts
     expect(control?.title).toBe('What agents push')
     expect(control?.marks).toEqual(['Safety', 'Your words'])

@@ -58,9 +58,9 @@ projects:
     expect(r.code).toBe(0)
     const lines = r.stdout.split('\n')
     expect(lines.filter((line) => line && !line.startsWith(' '))).toEqual([
-      'How agents work',
-      'Models & money',
-      'Reaching you',
+      'Agents',
+      'Talking to Tade',
+      'Away & notifications',
       'Projects',
       'Project groups',
       'This machine',

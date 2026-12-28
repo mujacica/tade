@@ -52,9 +52,10 @@ const filledBy = (press: Press) =>
 
 describe('the plain screens', () => {
   it('are every one the machine answers, and the other doors do', () => {
-    // Set up is made of the other doors' answers (`setup-board.js`), and Shares of `/api/shares`'s.
+    // Set up is made of the other doors' answers (`setup-board.js`), Shares of `/api/shares`'s,
+    // and Projects (`links`) of `/api/projects`'s (`project-cards.js`).
     expect([...PLAIN_VIEWS].sort()).toEqual(
-      [...PLAIN_PAGES, 'accounts', 'devices', 'setup', 'shares'].sort(),
+      [...PLAIN_PAGES, 'accounts', 'devices', 'links', 'setup', 'shares'].sort(),
     )
     for (const view of PLAIN_VIEWS) expect(PLAIN_WORDS[view]?.name, view).not.toBe('')
   })
@@ -114,19 +115,34 @@ describe('accounts', () => {
   })
 
   it('never draw what is not known as nothing used', () => {
-    const rows = accountsPage(ACCOUNTS).parts[0].rows
-    expect(rows[1].facts).toContainEqual({ name: 'Used', words: 'not known', tone: '' })
+    // A plan that has said nothing of its windows says so; a key never has a bar at all.
+    const silent = accountsPage({
+      ...ACCOUNTS,
+      accounts: (ACCOUNTS.accounts ?? []).map((one) => ({ ...one, windows: [] })),
+    })
+    type Fact = { name: string; words: string; tone: string }
+    type Part = { title: string; rows: { facts: Fact[] }[] }
+    const facts = (name: string): Fact[] =>
+      (silent.parts as Part[]).find((part) => part.title === name)?.rows[0]?.facts ?? []
+    expect(facts('work')).toContainEqual({ name: 'Used', words: 'not reported yet', tone: 'quiet' })
+    expect(facts('deepseek').some((fact) => fact.name === 'Used')).toBe(false)
     const gone = accountsPage({ ...ACCOUNTS, accounts: null, said: null })
     expect(gone).toMatchObject({ said: 'Its harnesses could not be asked.', parts: [] })
   })
 
   it('offer the own sign-in back where it is off, and an account where there is none', () => {
-    const off = accountsPage({ ...ACCOUNTS, accounts: [], own: false })
+    const claude = [{ id: 'anthropic', title: 'Claude', pays: ['subscription', 'api-key'] }]
+    const off = accountsPage({ ...ACCOUNTS, accounts: [], own: false, providers: claude })
     const presses = pressesOf(off)
     expect(presses.map((one) => one.post?.body?.do)).toEqual(['add', 'own'])
-    // An API key's agents run on the own sign-in, so with it off none is offered.
+    // A Claude key's agents run on the own sign-in, so with it off none is offered.
     expect(JSON.stringify(presses[0]?.asks)).not.toContain('api-key')
-    expect(pressesOf(accountsPage(ACCOUNTS)).map((one) => one.post?.body?.do)).toContain('move-own')
+    const on = accountsPage({
+      ...ACCOUNTS,
+      own: true,
+      accounts: [{ ...(ACCOUNTS.accounts ?? [])[0], name: null } as never],
+    })
+    expect(pressesOf(on).map((one) => one.post?.body?.do)).toContain('move-own')
   })
 
   it('say before the second press that a folder of the person’s stays', () => {

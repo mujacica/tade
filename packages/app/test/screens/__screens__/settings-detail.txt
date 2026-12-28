@@ -1,19 +1,19 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮    
-   ✓│  find a setting…            │ How agents work › What agents push                                   esc back  │────
-  ▀▀│ □ Changed only           5  │                                                                                │    
-  ▄▄│                             │▌What agents push              never                                ▾          ▕│    
-   #│▌ How agents work           ▕│▌                                                                              ▕│    
-  ▀▀│▌   push never · approvals… ▕│ PROJECTS                                                                      ▕│    
-────│▌                           ▕│ checkout                      never                                ▾          ▕│    
-▖ ▄▄│  Models & money            ▕│                                                                               ▕│    
-▌  M│    Tade on its default · … ▕│ search                        never                                ▾          ▕│    
-▘ ▀▀│                            ▕│                                                                               ▕│    
-    │  Reaching you            ● ▕│ infra                         never                                ▾          ▕│    
-    │    away off · reach loopb… ▕│                                                                               ▕│    
-    │                            ▕│                                                                               ▕│    
-    │  Projects              ▲ 1 ▕│ What it means   never: nothing leaves the machine; branch: the branch they    ▕│    
+ ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
+    │  find a setting…            │ Agents › What agents push                                            esc back  │────
+ ▌ !│ □ Changed only           5  │                                                                                │    
+ ▌  │                             │▌What agents push              never                                ▾          ▕│    
+    │▌ Agents                    ▕│▌                                                                              ▕│    
+   ⠋│▌   push never · approvals… ▕│ PROJECTS                                                                      ▕│    
+    │▌                           ▕│ checkout                      never                                ▾          ▕│    
+    │  Talking to Tade         ● ▕│                                                                               ▕│    
+ ▸ S│    Tade on its default · … ▕│ search                        never                                ▾          ▕│    
+ ▸ A│                            ▕│                                                                               ▕│    
+ ▾ C│  Away & notifications      ▕│ infra                         never                                ▾          ▕│    
+  M │    away off · reach loopb… ▕│                                                                               ▕│    
+  A │                            ▕│                                                                               ▕│    
+  M │  Projects              ▲ 1 ▕│ What it means   never: nothing leaves the machine; branch: the branch they    ▕│    
     │    2 differ from machine   ▕│                 are on; branch-and-review: their own branch, with a review    ▕│    
  ▾ F│                            ▕│                 opened on it. Unset follows where agents work — branch-and-r… ▕│    
    ▾│  Project groups            ▕│ ↺ Default       never                                                         ▕│    

@@ -10,9 +10,8 @@
 // file of its own beside it (`produces-path.ts`, `host-names.ts`,
 // `feed-lines.ts`, `settings-shown.ts`, …), never imported here by a back door.
 
-export * from './account-cards.ts'
 export * from './account-models.ts'
-export * from './account-renames.ts'
+export * from './account-providers.ts'
 export * from './addresses.ts'
 export * from './borrows.ts'
 export * from './budget.ts'
@@ -47,7 +46,6 @@ export * from './places.ts'
 export * from './printable.ts'
 export * from './produces.ts'
 export * from './programs.ts'
-export * from './project-cards.ts'
 export * from './queue.ts'
 export * from './quiet.ts'
 export * from './rail-said.ts'

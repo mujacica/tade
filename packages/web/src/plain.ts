@@ -228,6 +228,8 @@ export interface PlainTab {
   n?: number
   /** Drawn as a link at the bottom rather than among the rest. */
   link?: boolean
+  /** Reached from its own place in the menu, so not listed among the rest. */
+  menu?: boolean
 }
 
 export const plainNone = (page: PlainName, why: string | null): PlainPage => ({

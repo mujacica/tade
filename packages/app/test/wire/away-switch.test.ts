@@ -33,9 +33,9 @@ describe('the away view, turned on from Settings', () => {
     await windowOver({ port })
     const button = find('[⌥]')
     click(button.col + 1, button.row)
-    // The away view is under Reaching you.
-    await until('the settings', () => terminal.written.includes('Reaching you'))
-    const category = find('Reaching you')
+    // The away view is under Away & notifications.
+    await until('the settings', () => terminal.written.includes('Away & noti'))
+    const category = find('Away & noti')
     click(category.col + 1, category.row)
     await until('the away page', () => terminal.written.includes('Serve the away view'))
   }
@@ -121,7 +121,7 @@ describe('the away view, turned on from Settings', () => {
 
   it('waits for nothing to start again: no row on the page says it would', async () => {
     await onTheAwayPage(await freePort())
-    // The page is Reaching you, whose voice rows do wait; the away view's do not.
+    // The page is Away & notifications, whose away rows do not wait for a restart.
     const rows = screenOf(terminal.written)
     expect(rows.join('\n')).toContain('Who can reach it')
     for (const name of ['Serve the away view', 'Who can reach it', 'Public name', 'Passkey'])

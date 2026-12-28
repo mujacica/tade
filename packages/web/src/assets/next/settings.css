@@ -390,3 +390,31 @@
     justify-content: flex-end;
   }
 }
+/* Where Projects and Accounts are now: the menu, said under the groups. */
+.set-menu {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s3);
+  margin: var(--s2) 0 0;
+  padding: 0 var(--s3);
+  font-size: var(--fs2);
+}
+/* Set up, as a banner over the groups: where a new machine starts. */
+.set-banner {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  gap: var(--s3);
+  align-items: center;
+  min-height: var(--tap);
+  padding: var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--r2);
+  background: var(--card);
+}
+.set-banner:hover {
+  background: var(--hover);
+}
+.set-banner .set-go {
+  color: var(--dim);
+  font-size: var(--fs4);
+}

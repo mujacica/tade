@@ -1,30 +1,30 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮    
-   ✓│  find a setting…            │ How agents work                                 what may they do without you?  │────
-  ▀▀│ □ Changed only           5  │                                                                                │    
-  ▄▄│                             │  push never · approvals bypass · checks before push · red hold · wakes 8       │    
-   #│▌ How agents work           ▕│                                                                                │    
-  ▀▀│▌   push never · approvals… ▕│▌Where agents work              ◉ checkout     ○ worktree                      █│    
-────│▌                           ▕│▌                             checkout: all in the project’s own checkout at   █│    
-▖ ▄▄│  Models & money            ▕│▌                             once; worktree: one each                         █│    
-▌  M│    Tade on its default · … ▕│▌                                                                              █│    
-▘ ▀▀│                            ▕│ When agents commit            own-files                            ▾          █│    
-    │  Reaching you            ● ▕│                                                                               █│    
-    │    away off · reach loopb… ▕│ What agents push              never                  ▾  ● 2 projects: never › █│    
-    │                            ▕│                                                                               █│    
-    │  Projects              ▲ 1 ▕│ Approvals                      ◉ bypass     ○ policy             ↻ on restart █│    
-    │    2 differ from machine   ▕│                                                                               █│    
-    │                            ▕│ Tools held by a Tade Server  ████──── off                                     █│    
-    │  Project groups            ▕│                                                                               █│╮   
-────│    none yet                ▕│ Rules for every agent                                                         ▕││   
-   ⊞│                            ▕│                                                                               ▕││   
-   ⌥│  This machine            ● ▕│ Close agents when done       ████──── off                                     ▕│╯   
-   ○│    laptop · awake          ▕│                                                                               ▕│    
-━   │                            ▕│ No attribution               ████──── off                                     ▕│   ━
+ ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
+    │  find a setting…            │ Agents                                                                         │────
+ ▌ !│ □ Changed only           5  │                                                                                │    
+ ▌  │                             │  push never · approvals bypass · checks before push · red hold · wakes 8 · …   │    
+    │▌ Agents                    ▕│                                                                                │    
+   ⠋│▌   push never · approvals… ▕│▌Accounts ›                                                                    █│    
+    │▌                           ▕│▌                                                                              █│    
+    │  Talking to Tade         ● ▕│ Where agents work                 ◉ checkout     ○ worktree                   █│    
+ ▸ S│    Tade on its default · … ▕│                                                                               █│    
+ ▸ A│                            ▕│ When agents commit               own-files                            ▾       █│    
+ ▾ C│  Away & notifications      ▕│                                                                               █│    
+  M │    away off · reach loopb… ▕│ What agents push                 never               ▾  ● 2 projects: never › ▕│    
+  A │                            ▕│                                                                               ▕│    
+  M │  Projects              ▲ 1 ▕│ Approvals                         ◉ bypass     ○ policy          ↻ on restart ▕│    
+    │    2 differ from machine   ▕│                                                                               ▕│    
+ ▾ F│                            ▕│ Tools held by a Tade Server     ████──── off                                  ▕│    
+   ▾│  Project groups            ▕│                                                                               ▕│    
+    │    none yet                ▕│ Rules for every agent                                                         ▕│    
+    │                            ▕│                                                                               ▕│    
+   ▸│  This machine            ● ▕│ Close agents when done          ████──── off                                  ▕│    
+    │    laptop · awake          ▕│                                                                               ▕│    
+━   │                            ▕│ No attribution                  ████──── off                                  ▕│   ━
     │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    
-    │  Tade itself               ▕│                                                                               ▕│   ▕
-    │    telemetry · extensions… ▕│ CHECKS                                                                        ▕│   ▕
+    │  Tade itself               ▕│ Budget a day                      ‹   no budget   ›           ● checkout: 5 › ▕│   ▕
+    │    telemetry · extensions… ▕│                                                                               ▕│   ▕
     │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕

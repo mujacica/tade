@@ -1,30 +1,30 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮    
-   ✓│  find a setting…            │ Models & money                    what do they run on, as whom, for how much?  │────
-  ▀▀│ □ Changed only           5  │                                                                                │    
-  ▄▄│                             │  Tade on its default · agents on their default · budget none · tokens none …   │    
-   #│  How agents work           ▕│                                                                                │    
-  ▀▀│    push never · approvals… ▕│                                                                               ▕│    
-────│                            ▕│ Confirmed Jev finding           ████──── off                                  ▕│    
-▖ ▄▄│▌ Models & money            ▕│   0 · Use cited, confirmed human or orchestrator verdicts about this task     ▕│    
-▌  M│▌   Tade on its default · … ▕│                                                                               ▕│    
-▘ ▀▀│▌                           ▕│ No progress                     ────████ on                                   ▕│    
-    │  Reaching you            ● ▕│   0 · Detect fully observed successful turns with no attributable progress    ▕│    
-    │    away off · reach loopb… ▕│                                                                               ▕│    
-    │                            ▕│ Turns without progress            ‹   6   ›                                   ▕│    
-    │  Projects              ▲ 1 ▕│                                                                               ▕│    
-    │    2 differ from machine   ▕│ Over time                       ────████ on                                   ▕│    
-    │                            ▕│   0 · Detect active work far past the median for its size                     ▕│    
-    │  Project groups            ▕│                                                                               ▕│╮   
-────│    none yet                ▕│ Median multiplier                 ‹   3   ›                                   ▕││   
-   ⊞│                            ▕│                                                                               ▕││   
-   ⌥│  This machine            ● ▕│ Minimum sample size               ‹   10   ›                                  ▕│╯   
-   ○│    laptop · awake          ▕│                                                                               ▕│    
-━   │                            ▕│ Minimum active time               ‹   15   ›                                  █│   ━
-    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               █│    
-    │  Tade itself               ▕│                                                                               █│   ▕
-    │    telemetry · extensions… ▕│ Recent bumps                                                                  ▕│   ▕
+ ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
+    │  find a setting…            │ Agents                                                                         │────
+ ▌ !│ □ Changed only           5  │                                                                                │    
+ ▌  │                             │  push never · approvals bypass · checks before push · red hold · wakes 8 · …   │    
+    │▌ Agents                    ▕│                                                                                │    
+   ⠋│▌   push never · approvals… ▕│                                                                               ▕│    
+    │▌                           ▕│ TASK SIZE BUMPS                                                               ▕│    
+    │  Talking to Tade         ● ▕│ Recorded fires · last 7 days                                                  ▕│    
+ ▸ S│    Tade on its default · … ▕│ Repeated failure                ────████ on                                   ▕│    
+ ▸ A│                            ▕│   1 · Detect repeated failures of the same tool and problem                   ▕│    
+ ▾ C│  Away & notifications      ▕│                                                                               ▕│    
+  M │    away off · reach loopb… ▕│ Failures to match                 ‹   3   ›                                   ▕│    
+  A │                            ▕│                                                                               ▕│    
+  M │  Projects              ▲ 1 ▕│ Shared evidence window            ‹   15   ›                                  ▕│    
+    │    2 differ from machine   ▕│                                                                               ▕│    
+ ▾ F│                            ▕│ Failed correction               ────████ on                                   ▕│    
+   ▾│  Project groups            ▕│   0 · Detect the same failure on a new attempt after a delivered correction   ▕│    
+    │    none yet                ▕│                                                                               ▕│    
+    │                            ▕│ Same check failing              ────████ on                                   ▕│    
+   ▸│  This machine            ● ▕│   0 · Detect repeated failures of an attributable required check              █│    
+    │    laptop · awake          ▕│                                                                               █│    
+━   │                            ▕│ Check failures in a row           ‹   3   ›                                   █│   ━
+    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    
+    │  Tade itself               ▕│ Jev circles                     ────████ on                                   ▕│   ▕
+    │    telemetry · extensions… ▕│   2 · Surface Jev circles notices for a decision; a judge alone cannot move   ▕│   ▕
     │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕

@@ -1,19 +1,19 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮    
-   ✓│  find a setting…            │ Server                    what a Tade Server lets its boxes and its intake do  │────
-  ▀▀│ □ Changed only          11  │                                                                                │    
-  ▄▄│                             │  intake on · what a server’s boxes may reach none · what one person may spe…   │    
-   #│                            ▕│ from  GitHub    Linear                                                         │    
-  ▀▀│  Models & money            ▕│                                                                                │    
-────│    Tade on its default · … █│ Accept work from outside                ────████ on                         ● █│    
-▖ ▄▄│                            █│                                                                               █│    
-▌  M│  Reaching you            ● █│ Connect GitHub                                                Open     Copy   █│    
-▘ ▀▀│    away off · reach loopb… █│   http://localhost:7654/connect                                               █│    
-    │                            █│   here, or from another machine through `ssh -L 7654:localhost:7654`          █│    
-    │  Projects              ▲ 1 █│                                                                               █│    
-    │    2 differ from machine   █│▌Accept requests                         ────████ on                         ● █│    
-    │                            █│▌                                        on: requests github hands over may    █│    
+ ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
+    │  find a setting…            │ Server                    what a Tade Server lets its boxes and its intake do  │────
+ ▌ !│ □ Changed only          12  │                                                                                │    
+ ▌  │                             │  intake on · what a server’s boxes may reach none · what one person may spe…   │    
+    │                            ▕│ from  GitHub    Linear                                                         │    
+   ⠋│  Talking to Tade         ● ▕│                                                                                │    
+    │    Tade on its default · … █│ Accept work from outside                ────████ on                         ● █│    
+    │                            █│                                                                               █│    
+ ▸ S│  Away & notifications      █│ Connect GitHub                                                Open     Copy   █│    
+ ▸ A│    away off · reach loopb… █│   http://localhost:7654/connect                                               █│    
+ ▾ C│                            █│   here, or from another machine through `ssh -L 7654:localhost:7654`          █│    
+  M │  Projects              ▲ 1 █│                                                                               █│    
+  A │    2 differ from machine   █│▌Accept requests                         ────████ on                         ● █│    
+  M │                            █│▌                                        on: requests github hands over may    █│    
     │  Project groups            █│▌                                        become work in the projects below; o… ▕│    
     │    none yet                █│▌                                                                              ▕│    
     │                            █│ Projects it may make work in             checkout                           ● ▕│╮   

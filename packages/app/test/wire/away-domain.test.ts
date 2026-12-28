@@ -74,9 +74,9 @@ describe('a public name, set up from Settings', () => {
     )
     const button = find('⌥')
     click(button.col + 1, button.row)
-    // The away view is under Reaching you.
-    await until('the settings', () => terminal.written.includes('Reaching you'))
-    const category = find('Reaching you')
+    // The away view is under Away & notifications.
+    await until('the settings', () => terminal.written.includes('Away & noti'))
+    const category = find('Away & noti')
     click(category.col + 1, category.row)
     await until('the row', () =>
       screenOf(terminal.written).some((row) => row.includes('Public name')),
@@ -214,9 +214,9 @@ describe('a public name, set up from Settings', () => {
     )
     const button = find('⌥')
     click(button.col + 1, button.row)
-    // The away view is under Reaching you.
-    await until('the settings', () => terminal.written.includes('Reaching you'))
-    const category = find('Reaching you')
+    // The away view is under Away & notifications.
+    await until('the settings', () => terminal.written.includes('Away & noti'))
+    const category = find('Away & noti')
     click(category.col + 1, category.row)
     await until('the row', () =>
       screenOf(terminal.written).some((row) => row.includes('Public name')),

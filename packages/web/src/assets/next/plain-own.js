@@ -92,6 +92,9 @@ export function accountsPage(answer) {
   const harness = all[0]?.harness ?? 'durable'
   const canAdd = all.length === 0 || all.some((one) => one.canAdd)
   const providers = answer.providers ?? []
+  // Nothing could be asked: said, and nothing drawn as though it had been.
+  if (answer.accounts === null)
+    return page('accounts', { said: answer.said ?? 'Its harnesses could not be asked.', parts: [] })
   return page('accounts', {
     said:
       answer.accounts === null
@@ -186,15 +189,24 @@ function addPress(harness, providers, off, call) {
               note: '',
               when: { ask: 'provider', is: providersPaying(providers, 'subscription') },
             },
-            {
-              value: 'api-key',
-              words: 'An API key',
-              // A key account's agents run on the own sign-in, so with it off a key carries nothing.
-              note: off
-                ? `Set the key on its card once it is added. ${KEY_CANNOT_CARRY}`
-                : 'Set the key on its card once it is added.',
-              when: { ask: 'provider', is: providersPaying(providers, 'api-key') },
-            },
+            // A key account's agents run on the own sign-in, so with it off a Claude key is not
+            // offered: it would carry nothing. Another provider's says it carries nothing yet.
+            ...(providersPaying(providers, 'api-key').filter((id) => !off || id !== 'anthropic')
+              .length === 0
+              ? []
+              : [
+                  {
+                    value: 'api-key',
+                    words: 'An API key',
+                    note: 'Set the key on its card once it is added.',
+                    when: {
+                      ask: 'provider',
+                      is: providersPaying(providers, 'api-key').filter(
+                        (id) => !off || id !== 'anthropic',
+                      ),
+                    },
+                  },
+                ]),
           ],
         }),
         ask('name', 'Its name'),

@@ -1,30 +1,30 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  ▄▄╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮    
-   ✓│  find a setting…            │ Reaching you                 how does Tade get your attention, here and away?  │────
-  ▀▀│ □ Changed only           5  │                                                                                │    
-  ▄▄│                             │  away off · reach loopback · home network · public none · passkey 12h · tru…   │    
-   #│  How agents work           ▕│                                                                                │    
-  ▀▀│    push never · approvals… ▕│ NOTIFICATIONS                                                                 █│    
-────│                            ▕│▌Notifications           ████──── off                                          █│    
-▖ ▄▄│  Models & money            ▕│▌                        a desktop notification when an agent starts wanting   █│    
-▌  M│    Tade on its default · … ▕│▌                        you while the window is behind something else, once … █│    
-▘ ▀▀│                            ▕│▌                                                                              █│    
-    │▌ Reaching you            ● ▕│ Inbox attention           ◉ full     ○ quiet     ○ off                        █│    
-    │▌   away off · reach loopb… ▕│                                                                               █│    
-    │▌                           ▕│                                                                               █│    
-    │  Projects              ▲ 1 ▕│ AWAY VIEW                                                                     ▕│    
-    │    2 differ from machine   ▕│ Serve the away view     ████──── off                                          ▕│    
-    │                            ▕│                                                                               ▕│    
-    │  Project groups            ▕│ Mac app on this Mac     ████──── off                                          ▕│╮   
-────│    none yet                ▕│                                                                               ▕││   
-   ⊞│                            ▕│ Who can reach it          ◉ loopback     ○ lan                                ▕││   
-   ⌥│  This machine            ● ▕│                                                                               ▕│╯   
-   ○│    laptop · awake          ▕│ On your home network    ────████ on                                           ▕│    
+ ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
+    │  find a setting…            │ Away & notifications     how Tade reaches you when you are not at this window  │────
+ ▌ !│ □ Changed only           5  │                                                                                │    
+ ▌  │                             │  away off · reach loopback · home network · public none · passkey 12h · tru…   │    
+    │  Agents                    ▕│                                                                                │    
+   ⠋│    push never · approvals… ▕│ NOTIFICATIONS                                                                 █│    
+    │                            ▕│▌Notifications           ████──── off                                          █│    
+    │  Talking to Tade         ● ▕│▌                        a desktop notification when an agent starts wanting   █│    
+ ▸ S│    Tade on its default · … ▕│▌                        you while the window is behind something else, once … █│    
+ ▸ A│                            ▕│▌                                                                              █│    
+ ▾ C│▌ Away & notifications      ▕│ Inbox attention           ◉ full     ○ quiet     ○ off                        █│    
+  M │▌   away off · reach loopb… ▕│                                                                               █│    
+  A │▌                           ▕│ Serve the away view     ████──── off                                          █│    
+  M │  Projects              ▲ 1 ▕│                                                                               █│    
+    │    2 differ from machine   ▕│ Mac app on this Mac     ████──── off                                          ▕│    
+ ▾ F│                            ▕│                                                                               ▕│    
+   ▾│  Project groups            ▕│ Who can reach it          ◉ loopback     ○ lan                                ▕│    
+    │    none yet                ▕│                                                                               ▕│    
+    │                            ▕│ On your home network    ────████ on                                           ▕│    
+   ▸│  This machine            ● ▕│                                                                               ▕│    
+    │    laptop · awake          ▕│ Public name              none                                                 ▕│    
 ━   │                            ▕│                                                                               ▕│   ━
-    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ Public name              none                                                 ▕│    
+    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ Passkey before acting     ‹   12   ›    hours                                 ▕│    
     │  Tade itself               ▕│                                                                               ▕│   ▕
-    │    telemetry · extensions… ▕│ Passkey before acting     ‹   12   ›    hours                                 ▕│   ▕
+    │    telemetry · extensions… ▕│ A PAIRED DEVICE MAY                                                           ▕│   ▕
     │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕

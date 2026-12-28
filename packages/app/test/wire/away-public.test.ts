@@ -43,9 +43,9 @@ describe('a public name, in the window', () => {
     )
     const button = find('[⌥]')
     click(button.col + 1, button.row)
-    // The away view is under Reaching you.
-    await until('the settings', () => terminal.written.includes('Reaching you'))
-    const category = find('Reaching you')
+    // The away view is under Away & notifications.
+    await until('the settings', () => terminal.written.includes('Away & noti'))
+    const category = find('Away & noti')
     click(category.col + 1, category.row)
     await until('the link', () => terminal.written.includes('https://tade.example.com/pair#'))
     await until('why nothing listens for Caddy', () =>
