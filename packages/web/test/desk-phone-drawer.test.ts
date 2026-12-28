@@ -293,6 +293,15 @@ describe('the phone composer rules', () => {
     expect(rule('.talk-field .chips')).toContain('overflow-y: auto')
   })
 
+  // Amir's phone, keys up: the dock's cap left the box one line tall and three
+  // lines typed drawn out of its border. The box keeps its row; the words scroll
+  // inside a cap that follows the room above the keys, and start by the clip.
+  it('never draws what is typed outside the box, keys up', () => {
+    expect(rule('.talk-field')).toContain('flex: none')
+    expect(rule('.talk-field textarea')).toContain('var(--room, 100dvh)')
+    expect(rule('.talk-clip + textarea')).toContain('padding-left: 0')
+  })
+
   it('leaves Stop as an icon with a little space before Send', () => {
     expect(rule('.talk-row .talk-stop .btn-words')).toContain('display: none')
     expect(rule('.talk-row .talk-stop + .send')).toContain('margin-left: var(--s1)')
