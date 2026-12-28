@@ -8,6 +8,7 @@ import {
   type ToolContext,
 } from '@tade/extensions-core'
 import {
+  CATALOGUE,
   type CachedServer,
   type CatalogueEntry,
   type DeclaredServer,
@@ -21,6 +22,7 @@ import {
   namesFor,
   narrowed,
   type OAuthReach,
+  pollProblem,
   readCache,
   type ServerDeclaration,
   type ServerSession,
@@ -381,6 +383,7 @@ export function brokered(options: BrokerOptions): Brokered {
       signIn: (name, signin) => options.oauth?.onSignIn?.(name, signin),
       isOff: (name) => off.has(name),
       reach: reachFor,
+      catalogue: options.catalogue ?? CATALOGUE,
     }),
   )
 
@@ -592,6 +595,8 @@ function extensionFor(opts: {
   isOff: (name: string) => boolean
   /** How a server that signs in through a browser is reached, where one is wired. */
   reach: (declaration: ServerDeclaration) => OAuthReach | undefined
+  /** The servers Tade knows about: what a watch may call is read off their `reads`. */
+  catalogue: readonly CatalogueEntry[]
 }): TadeExtension {
   const { declaration } = opts.server
   const name = declaration.name
@@ -615,13 +620,20 @@ function extensionFor(opts: {
   ): Promise<ToolAnswer> => {
     // Enforced here and not only when the list was built: whatever a harness
     // thinks it has registered, the call has to come back into the window.
-    // The allow-list below is the only thing `tools` and `reads` decide.
-    // `reads` (which tools only read) is shown on the server's page and
-    // nowhere else: no approval tier is loosened on it, here or in any
-    // harness, because that is a decision for the person and not for a list
-    // the catalogue ships.
+    // The allow-list below is the only thing `tools` decides. `reads` (which
+    // tools only read) loosens nothing for anybody: no approval tier is
+    // loosened on it, here or in any harness, because that is a decision for
+    // the person and not for a list the catalogue ships. It only ever
+    // narrows, and only for a watch (below).
     if (declaration.tools.length > 0 && tool.name && !declaration.tools.includes(tool.name)) {
       throw new Error(`${tool.name} is not one of the tools ${name} was turned on for`)
+    }
+    // The one caller `reads` is enforced for: a watch looking on a clock
+    // (`mcp.poll`), with nobody to approve anything, may call only what the
+    // catalogue says only reads. It may only narrow: nobody else is affected.
+    if (ctx.caller.kind === 'watch') {
+      const problem = pollProblem(name, tool.offered.name, opts.catalogue)
+      if (problem) throw new Error(problem)
     }
     const where = placeFor(declaration, ctx)
     const outcome = await withOneRetry(
@@ -751,7 +763,9 @@ function extensionFor(opts: {
  */
 function placeFor(server: ServerDeclaration, ctx: ToolContext): string | undefined {
   if (server.scope !== 'project') return undefined
-  return ctx.caller.kind === 'agent' ? ctx.project(ctx.caller.project).root : ctx.project(null).root
+  return ctx.caller.kind === 'agent' || ctx.caller.kind === 'watch'
+    ? ctx.project(ctx.caller.project).root
+    : ctx.project(null).root
 }
 
 /** One of a server's tools, as a harness is handed it. */

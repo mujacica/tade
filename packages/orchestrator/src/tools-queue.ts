@@ -265,6 +265,11 @@ export function queueTools(
           description:
             'what happens to runs that came due while Tade was closed: once (the default) or skip',
         },
+        loud: {
+          type: 'boolean',
+          description:
+            'for a watch: true when the person asks to be told on their phone — what it finds is pushed and rung, within their push budget and quiet hours; false makes it quiet again. Left out, it stays as it was, and a new watch is quiet: what it finds only raises its thread’s count, unless it proposes work',
+        },
         posts: object({
           place: string(
             'the channel (#releases, or channel:<id>) or project whose section its runs and findings land in',

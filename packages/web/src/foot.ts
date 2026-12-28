@@ -25,6 +25,38 @@ export const FootItemSchema = z.strictObject({
 })
 export type FootItem = z.infer<typeof FootItemSchema>
 
+/** The most background jobs a page is sent: the cap is 16 at most (`orchestrator.background.most`). */
+export const BACKGROUND_MOST = 16
+
+/**
+ * One job the orchestrator left running (`@tade/core`'s `jobs.ts`), as a page
+ * is sent it: its id, which the page's Stop sends back, what it is in its own
+ * words, cleaned, whether a command or a helper, and when it started.
+ */
+export const BackgroundJobSchema = z.strictObject({
+  id: z.string().regex(/^j-[0-9a-f]{6}$/),
+  what: z.string().max(FOOT_WORDS),
+  kind: z.enum(['command', 'helper']),
+  at: z.string().max(40),
+})
+export type BackgroundJob = z.infer<typeof BackgroundJobSchema>
+
+/** The jobs a page is sent: cleaned, cut to a line, and no more than the cap. */
+export function backgroundOut(
+  jobs: readonly { id: string; what: string; kind: 'command' | 'helper'; at: number }[],
+  known: readonly string[],
+): BackgroundJob[] {
+  return jobs.slice(0, BACKGROUND_MOST).map((one) => {
+    const clean = withoutPaths(withoutCredentials(one.what, known)).replace(/\s+/g, ' ').trim()
+    return {
+      id: one.id,
+      what: clean.length > FOOT_WORDS ? `${clean.slice(0, FOOT_WORDS - 1)}…` : clean,
+      kind: one.kind,
+      at: new Date(one.at).toISOString(),
+    }
+  })
+}
+
 /** What the window hands over: its strip's statuses (`Frame.statuses`). */
 export interface FootIn {
   extension: string

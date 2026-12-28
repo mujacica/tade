@@ -69,6 +69,12 @@ export interface WatchLook {
   said: string | null
   /** The machine it left the watch to instead of looking: older lines only, none leaves one now. */
   on?: string
+  /**
+   * How many looks this one stands for, where it is more than one: itself and
+   * the quiet looks after it that said the same and were not written down
+   * (`quietLook`), `at` being the newest of them. Read through `lookTimes`.
+   */
+  times?: number
 }
 
 /** Something a watch found, and what became of it. */
@@ -100,6 +106,11 @@ export interface Watched {
   seen: ReadonlySet<string>
   /** Newest first. */
   looks: WatchLook[]
+  /**
+   * How many times it has looked, ever: the looks' `times` added up, never
+   * their lines. Absent where whatever made this did not count.
+   */
+  looked?: number
   /** Newest first. */
   findings: WatchFinding[]
   /** Its doorbell, once a delivery has rung for it (`hooks.ts`): folded by the window, not here. */
@@ -119,6 +130,7 @@ export function watchedFrom(events: readonly TadeEvent[], schedule: string): Wat
   const seen = new Set<string>()
   const looks: WatchLook[] = []
   const findings: WatchFinding[] = []
+  let looked = 0
   for (const event of events) {
     if (event.detail.schedule !== schedule) continue
     const at = Date.parse(event.ts)
@@ -136,7 +148,20 @@ export function watchedFrom(events: readonly TadeEvent[], schedule: string): Wat
         if ('since' in event.detail) since = text(event.detail.since)
         elsewhereAt = on ? event.ts : undefined
       }
+      // The quiet looks before this one were the look before them again
+      // (`quietLook`): folded into it, as many times, the newest when it was.
+      const quiet = quietOf(event.detail.quiet)
+      if (quiet > 0) {
+        looked += quiet
+        const run = looks.at(-1)
+        if (run) {
+          run.times = lookTimes(run) + quiet
+          const to = Date.parse(String(event.detail.quietTo ?? ''))
+          if (Number.isFinite(to)) run.at = to
+        }
+      }
       const until = count(event.detail.until)
+      looked += 1
       looks.push({
         at,
         found: count(event.detail.found),
@@ -168,7 +193,66 @@ export function watchedFrom(events: readonly TadeEvent[], schedule: string): Wat
     }
   }
   const back = elsewhereAt ? { elsewhereAt } : {}
-  return { since, ...back, seen, looks: looks.reverse(), findings: findings.reverse() }
+  return { since, ...back, seen, looks: looks.reverse(), looked, findings: findings.reverse() }
+}
+
+/** A line's `quiet`: how many looks before it were not written, nought for anything but a whole number. */
+function quietOf(value: unknown): number {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : 0
+}
+
+/** How many looks one stands for (`WatchLook.times`). */
+export function lookTimes(look: { times?: number }): number {
+  const times = look.times
+  return typeof times === 'number' && Number.isInteger(times) && times > 1 ? times : 1
+}
+
+/**
+ * The looks not written since the last line (`quietLook`), carried on the next
+ * one that is: how many, and when the newest was. Nothing where there were none.
+ */
+export interface QuietSaid {
+  quiet?: number
+  quietTo?: string
+}
+
+export function quietSaid(held: { n: number; at: number } | undefined): QuietSaid {
+  if (held === undefined || held.n < 1) return {}
+  return { quiet: held.n, quietTo: new Date(held.at).toISOString() }
+}
+
+/** How many looks a list of them stands for: what a count of looks is, never `looks.length`. */
+export function lookCount(looks: readonly { times?: number }[]): number {
+  return looks.reduce((sum, look) => sum + lookTimes(look), 0)
+}
+
+/** What a look that worked is about to write, as `quietLook` weighs it. */
+export type LookSays = {
+  found: number
+  fresh: readonly string[]
+  left: number
+  said?: string
+  read?: readonly string[]
+} & SinceSaid
+
+/**
+ * Whether a look is quiet: nothing in it that the look before it did not
+ * already say, so it is counted rather than written (`times` on the next line
+ * that is). It found nothing, read nothing a delivery named, left its cursor
+ * where it was and said what the last look said — and the last look looked,
+ * here, and found nothing too, because a look that ends trouble or a run of
+ * findings is news about the watch however little it found.
+ *
+ * **Not written, because writing it was half the journal**: on 27 Dec 7,212 of
+ * a Mac's 8,103 looks said exactly what the one before them said, and
+ * `watch_checked` was 204 MB of a 411 MB journal that compaction never drops.
+ */
+export function quietLook(look: LookSays, watched: Pick<Watched, 'looks' | 'since'>): boolean {
+  const last = watched.looks[0]
+  if (last === undefined || last.problem || last.on || last.found > 0) return false
+  if (look.found > 0 || (look.read?.length ?? 0) > 0) return false
+  if ((look.said ?? null) !== last.said) return false
+  return 'sinceSame' in look || look.since === watched.since
 }
 
 /**
@@ -257,7 +341,10 @@ export function describeLook(look: WatchLook): string {
   }
   // A look that found nothing and a look that had nothing to find are not the
   // same answer, and this is where the second one gets to say so.
-  if (look.found === 0) return look.said ? `found nothing: ${look.said}` : 'found nothing'
+  if (look.found === 0) {
+    const times = lookTimes(look) > 1 ? ` (${lookTimes(look)} looks)` : ''
+    return `${look.said ? `found nothing: ${look.said}` : 'found nothing'}${times}`
+  }
   const fresh = look.fresh === 0 ? 'nothing new' : `${look.fresh} new`
   const waits =
     look.left > 0 ? `, ${look.left} ${look.left === 1 ? 'waits' : 'wait'} for the next look` : ''

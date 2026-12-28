@@ -68,6 +68,9 @@ const ProposalBody = z
 
 const FinishedBody = z.strictObject({ ...OnMachine, confirm: z.literal(true) })
 
+/** A background job, by the id the snapshot drew: compared with what runs, never parsed further. */
+const QuitBody = z.strictObject({ ...OnMachine, job: z.string().regex(/^j-[0-9a-f]{6}$/) })
+
 /** A persona's name, as `decidePersona` takes one: compared with the proposed ones. */
 const PersonaBody = z.strictObject({
   ...OnMachine,
@@ -363,6 +366,22 @@ export const FINISHED: Verb = verbOf({
       acting.finished({ was }, from),
 })
 
+/** Stop one of the orchestrator's background jobs, as the window's footer list does. */
+export const QUIT: Verb = verbOf({
+  name: 'quit',
+  needs: 'agents',
+  about: 'stop a command or a helper the orchestrator left running in the background',
+  on: 'machine',
+  body: QuitBody,
+  target: onMachine,
+  fields: ({ job }) => ({ job }),
+  said: () => 'stopped a background job',
+  run:
+    ({ job, was }): Asked['run'] =>
+    (acting, from) =>
+      acting.quit({ job, was }, from),
+})
+
 /** Put work on a clock in a project: a new schedule, or the one of that name changed. */
 export const SCHEDULE: Verb = verbOf({
   name: 'schedule',
@@ -540,6 +559,7 @@ export const PRESS_VERBS: readonly Verb[] = [
   LATER,
   SEEN,
   FINISHED,
+  QUIT,
   SCHEDULE,
   HUSH,
   WHERE,

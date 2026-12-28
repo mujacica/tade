@@ -327,3 +327,42 @@ describe('a glance’s machine, check rows and other places’ tasks', () => {
     ])
   })
 })
+
+describe('what the Inbox says of each row on a glance', () => {
+  const said: Glance = {
+    ...glance(2, 1),
+    tasks: glance(2, 0).tasks.map((one) => ({ ...one, says: 'turn ended on a question' })),
+    documents: glance(0, 1).documents?.map((one) => ({ ...one, says: 'Which way: A or B?' })),
+  }
+  const none = { asks: true, documents: true, vitals: true }
+
+  it('goes only to a device whose hello reads it, and the rest of it is as it was', () => {
+    const older = glanceFor(said, none)
+    expect(older.tasks.every((one) => !('says' in one))).toBe(true)
+    expect(older.documents?.every((one) => !('says' in one))).toBe(true)
+    expect(older).toEqual(glanceFor(glance(2, 1), none))
+    const newer = glanceFor(said, { ...none, inboxSays: true })
+    expect(newer.tasks.map((one) => one.says)).toEqual([
+      'turn ended on a question',
+      'turn ended on a question',
+    ])
+    expect(newer.documents?.[0]?.says).toBe('Which way: A or B?')
+    expect(GlanceSchema.parse(newer)).toEqual(newer)
+  })
+
+  it('fits a frame: off every row before anything waiting goes, and kept where it fits', () => {
+    expect(fitGlance(said, ROOM)).toEqual(said)
+    const crowded: Glance = {
+      ...glance(150, 0),
+      tasks: glance(150, 0).tasks.map(({ vitals: _v, ...one }) => ({
+        ...one,
+        says: 'x'.repeat(300),
+      })),
+    }
+    expect(size(crowded)).toBeGreaterThan(ROOM)
+    const out = fitGlance(crowded, ROOM)
+    expect(size(out)).toBeLessThanOrEqual(ROOM)
+    expect(out.tasks).toHaveLength(150)
+    expect(out.tasks.every((one) => one.says === undefined)).toBe(true)
+  })
+})

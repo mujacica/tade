@@ -197,9 +197,6 @@
 .plain-screen .find-in {
   max-width: 28rem;
 }
-.plain-screen [hidden] {
-  display: none;
-}
 @media (max-width: 800px) {
   .plain-screen .parts.away-devices {
     grid-template-columns: minmax(0, 1fr);
