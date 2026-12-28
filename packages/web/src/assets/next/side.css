@@ -673,6 +673,7 @@ body.on-inbox:not(.pushed):has(> .empty-pane:not([hidden])) > :is(.empty-pane, .
 .top-name,
 .rail-brand,
 .rail-inbox,
+.rail-threads,
 .rail-rule {
   display: none;
 }
@@ -685,7 +686,10 @@ body.on-inbox:not(.pushed):has(> .empty-pane:not([hidden])) > :is(.empty-pane, .
    Tade's mark stays along the top, where it opens the drawer and Settings.
    Held by `desk-touch.test.ts`'s desk. */
 @media (min-width: 1101px) and (pointer: fine) {
-  body {
+  /* `:not(.has-rail)` here too, or the rule above is the more specific and a
+     desk with one machine draws its rail in a column of nought. */
+  body,
+  body:not(.has-rail) {
     --w-nav: 0px;
     /* biome-ignore lint/complexity/noImportantStyles: beats `:not(.has-rail)`'s, which a desk never wants. */
     --w-rail: 64px !important;
@@ -699,7 +703,8 @@ body.on-inbox:not(.pushed):has(> .empty-pane:not([hidden])) > :is(.empty-pane, .
   body:not(.has-rail) .grip-rail {
     display: block;
   }
-  .rail-inbox {
+  .rail-inbox,
+  .rail-threads {
     display: grid;
   }
   .rail-rule {

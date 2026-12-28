@@ -1470,6 +1470,7 @@ declare module '*/assets/next/frame.js' {
     update(view: unknown): void
   }
   export const ASIDE_PX: number
+  export function startedTip(openedAt: string | null | undefined, now: number): string
   export function asideOf(at?: {
     left?: number
     right?: number
@@ -2678,6 +2679,10 @@ declare module '*/assets/full-grid.js' {
 
 declare module '*/assets/next/rail.js' {
   export const HERE: 'here'
+  export function railOf(ctx: unknown): {
+    node: any
+    update(tiles: unknown, face?: unknown, on?: boolean, onThreads?: boolean): void
+  }
   export function sheetFace(ctx: unknown): ReturnType<typeof inboxFace>
   export function sheetOnInbox(ctx: unknown): boolean
   export function sheetOf(ctx: unknown): {

@@ -11,7 +11,7 @@ import { type MenuStanding, menuHere } from './agent-menu.ts'
 import { answerHere } from './answering.ts'
 import { carryAsk } from './asked.ts'
 import { chatRev } from './asking.ts'
-import { assetsDir } from './assets.ts'
+import { assetsDir, readAssets } from './assets.ts'
 import { awayThereHere } from './away-there.ts'
 import type { NetworkTls } from './certificates.ts'
 import { connectTicketHolds } from './connect-tickets.ts'
@@ -225,7 +225,8 @@ export function webServer(opts: ServerOptions): WebServer {
   }
   // The files, read on demand and kept: `files.ts` owns both of them and the
   // one decision they share, which is what `/sw.js` answers with.
-  const files = filesFor({ serving: opts.surface.installing })
+  const folder = opts.assets ?? assetsDir()
+  const files = filesFor({ serving: opts.surface.installing, reading: () => readAssets(folder) })
   let unwatch: () => void = () => {}
   const servers: Server[] = []
   const bound: string[] = []
@@ -1782,8 +1783,8 @@ export function webServer(opts: ServerOptions): WebServer {
         tell({
           type: 'warning',
           detail: {
-            message: `the away view found none of its own files, so every page will be a 404 — ${assetsDir()}`,
-            where: assetsDir(),
+            message: `the away view found none of its own files, so every page will be a 404 — ${folder}`,
+            where: folder,
           },
         })
       }
@@ -1830,13 +1831,13 @@ export function webServer(opts: ServerOptions): WebServer {
       // changed, every page is told Tade has to be restarted to serve it.
       if (opts.liveReload === true && bound.length > 0) {
         const pages = followAssets(
-          assetsDir(),
+          folder,
           files,
           () => streams.reloadAll(),
           (error) =>
             warn(
               `the away view could not read its files again, so it serves the ones it had — ${String(error).slice(0, 200)}`,
-              assetsDir(),
+              folder,
             ),
         )
         const code = watchFolder(

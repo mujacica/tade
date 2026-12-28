@@ -61,7 +61,15 @@ const HAS = new Set([
 ])
 
 /** What a desk's sheet is read for besides: the machine rail's own parts. */
-const HAS_DESK = new Set([...HAS, '.rail', '.rail-inbox', '.rail-rule', '.rail-brand', '.has-rail'])
+const HAS_DESK = new Set([
+  ...HAS,
+  '.rail',
+  '.rail-inbox',
+  '.rail-threads',
+  '.rail-rule',
+  '.rail-brand',
+  '.has-rail',
+])
 
 /** The last value a property is given for one selector, in the order the sheet has it. */
 function lastOf(sheet: string, selector: string, property: string): string | null {
@@ -273,9 +281,15 @@ describe('one navigation model', () => {
       expect(lastOf(desk, '.still-body > .tabs', 'display')).toBe('none')
       expect(lastOf(desk, '.still-body', '--w-nav')).toBe('0px')
       expect(lastOf(desk, '.rail-inbox', 'display')).toBe('grid')
+      // Threads too: with the screens down the right hidden, the rail is its one way in.
+      expect(lastOf(desk, '.rail-threads', 'display')).toBe('grid')
       expect(lastOf(desk, '.rail-rule', 'display')).toBe('block')
       // With one machine as well as several: the Inbox's tile is the way to it.
       expect(lastOf(desk, '.still-body:not(.has-rail) .rail', 'display')).toBe('flex')
+      // And its column as wide as a rail: `body:not(.has-rail)`'s nought is the
+      // more specific rule, so the desk's must name it too (28 Dec: one
+      // machine's desk drew the rail, and Threads on it, a pixel wide).
+      expect(lastOf(desk, '.still-body:not(.has-rail)', '--w-rail')).toBe('64px !important')
     }
   })
 
@@ -289,6 +303,7 @@ describe('one navigation model', () => {
       const sheet = sheetFor({ ...size, scope: 'f' }, HAS_DESK)
       expect(lastOf(sheet, '.still-body > .tabs', 'display')).toBe('flex')
       expect(lastOf(sheet, '.rail-inbox', 'display')).toBe('none')
+      expect(lastOf(sheet, '.rail-threads', 'display')).toBe('none')
     }
   })
 

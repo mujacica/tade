@@ -7,6 +7,7 @@
 
 import { keyOf } from '../controls.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
+import { whenSaid } from '../figures.js'
 import { icon } from '../icons.js'
 import { deliver } from './acts.js'
 import { accountsSaid, extensionsSaid, footFits, machineSaid, todaySaid } from './foot.js'
@@ -352,6 +353,9 @@ function footOf(ctx) {
         textIn(machine, host.said)
         classOn(machine, 'is-need', host.tone === 'need')
       }
+      // When Tade last started, so a reload can be seen to have taken.
+      const tip = startedTip(view.openedAt, view.now)
+      if (machine.title !== tip) machine.title = tip
       const today = todaySaid(view.today)
       textIn(list, today.list)
       textIn(billed, today.billed)
@@ -437,6 +441,14 @@ function metersIn(meters, fits) {
       if (item.title !== said) item.title = said
     },
   )
+}
+
+/** The machine figure's tip: what it shows, and when Tade last started (a reload starts it again). */
+export function startedTip(openedAt, now) {
+  const said = 'This machine: processors busy, memory used'
+  return typeof openedAt === 'string' && openedAt !== ''
+    ? `${said}. Tade started ${whenSaid(openedAt, now)}`
+    : said
 }
 
 /** The bars, rebuilt only when the set of them changes, so a press under a thumb stays. */

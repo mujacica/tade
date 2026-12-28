@@ -485,6 +485,14 @@ body.on-inbox .grip-side {
 .mood-seen {
   --tile: var(--inbox-seen);
 }
+/* Threads under the Inbox: a quiet tile with its icon, lit as a machine is. */
+.rail-threads {
+  color: var(--dim);
+}
+.rail-threads.on,
+.rail-threads:hover {
+  color: var(--ink);
+}
 .rail-tile.stale {
   opacity: 0.7;
 }

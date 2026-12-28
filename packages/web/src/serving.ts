@@ -151,6 +151,12 @@ export interface ServerOptions {
    */
   liveReload?: boolean
   /**
+   * The folder the page's files are read from: `src/assets/` beside this
+   * package (`assetsDir`) unless a test hands in a copy it can change, as the
+   * test of a reload does to see the new files served.
+   */
+  assets?: string
+  /**
    * Ask the person at the machine. The one authorisation nothing remote can
    * obtain, and the reason a stolen ticket is worth nothing.
    */

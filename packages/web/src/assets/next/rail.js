@@ -18,6 +18,7 @@
 
 import { keyOf } from '../controls.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
+import { icon } from '../icons.js'
 import { inboxCounts, inboxParts, machineCounts, machineParts, railText } from '../rail-said.js'
 import { deliver } from './acts.js'
 import { inboxGroupOf, needCount, thereRows } from './inbox.js'
@@ -516,13 +517,31 @@ export function railOf(ctx) {
     event.preventDefault()
     ctx.inbox()
   })
+  // Threads, under the Inbox: on a desk the screens down the right are hidden,
+  // so without this tile Threads was reachable only through the drawer.
+  const threads = el('a', {
+    class: 'rail-tile rail-threads',
+    attrs: { href: '/?v=threads', 'aria-label': 'Threads', title: 'Threads' },
+  })
+  into(threads, icon('hash'), el('span', { class: 'rail-tip', text: 'Threads' }))
+  threads.addEventListener('click', (event) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    ctx.screen('threads')
+  })
   const rule = el('span', { class: 'rail-rule', attrs: { 'aria-hidden': 'true' } })
   const tiles = el('div', { class: 'rail-tiles' })
-  into(node, brand, inbox, rule, tiles)
+  into(node, brand, inbox, threads, rule, tiles)
   return {
     node,
-    /** The machines' tiles, and the Inbox's face (`inboxFace`) with whether it is the one shown. */
-    update(tilesNow, face = null, on = false) {
+    /**
+     * The machines' tiles, the Inbox's face (`inboxFace`) with whether it is
+     * the one shown, and whether Threads is.
+     */
+    update(tilesNow, face = null, on = false, onThreads = false) {
+      classOn(threads, 'on', onThreads)
+      if (onThreads) threads.setAttribute('aria-current', 'page')
+      else threads.removeAttribute('aria-current')
       keyed(
         tiles,
         tilesNow,
