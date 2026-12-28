@@ -11,7 +11,13 @@ import {
   sampledThatFit,
 } from '@tade/core/journal'
 import { JOURNAL_OVER_SAID } from '@tade/core/standing'
-import { Cursors } from '@tade/core/watch-looks'
+import {
+  Cursors,
+  carrying,
+  type QuietCarried,
+  QuietLooks,
+  type QuietSaid,
+} from '@tade/core/watch-looks'
 import type { IndexedRow } from './event-index.ts'
 
 // Compacting the journal: dropping the lines that were only samples, and
@@ -63,6 +69,13 @@ import type { IndexedRow } from './event-index.ts'
 // so a journal that folded begins a new epoch (`workbench.ts`), and a copy
 // elsewhere folds itself by the same rule (`foldCopy`) and goes on from where
 // the origin's chain says the two agree, rather than being fetched again.
+//
+// And one more it folds: a watch's look from before `quietLook` that said what
+// the look before it said goes, and the next look of that watch that stays
+// carries it in its `quiet` (`QuietLooks`), as a look is written now. Every
+// count of looks reads the same; it was 58 MB of the Mac's 397 MB journal on
+// 28 Dec. A look does not travel, so this is not a fold a copy follows, and it
+// is counted apart from `folded` (`quieted`), which begins a new epoch.
 
 /** What a compaction did, for the line that says it happened. */
 export interface Compaction {
@@ -86,6 +99,8 @@ export interface Compaction {
   folded: number
   /** The lines that carry what was folded into them, written again under their own numbers. */
   merged: TadeEvent[]
+  /** Quiet watch looks folded into a later look of their watch (`QuietLooks`): each is in `gone`, what carries it in `merged`. */
+  quieted: number
   /**
    * The lines dropped, by number and by the word each was written as: what
    * the index takes out, rather than being thrown away and built again.
@@ -163,14 +178,18 @@ export async function compactJournal(
   // happens once there is a reason for one.
   const survey = await weigh(path)
   // The record as it will be written, which is what the samples must fit beside.
-  const record = survey.recordBytes - survey.restatedBytes - survey.foldedBytes
+  const record =
+    survey.recordBytes - survey.restatedBytes - survey.foldedBytes - survey.quietedBytes
   const fit = sampledThatFit(record, survey.sampled, policy.maxBytes)
   const dropped = survey.sampled.length - fit
   const gain =
     survey.sampled.slice(0, dropped).reduce((a, b) => a + b, 0) +
     survey.restatedBytes +
-    survey.foldedBytes
-  if ((dropped === 0 && survey.restated === 0 && survey.folded === 0) || gain < least) {
+    survey.foldedBytes +
+    survey.quietedBytes
+  const nothing =
+    dropped === 0 && survey.restated === 0 && survey.folded === 0 && survey.quieted === 0
+  if (nothing || gain < least) {
     const looked = weighed(survey, before.size)
     await remember(path, before, looked)
     return declined(looked, before.size, policy)
@@ -195,13 +214,15 @@ export async function compactJournal(
       weighed(
         {
           ...survey,
-          records: survey.records - survey.folded,
+          records: survey.records - survey.folded - survey.quieted,
           recordBytes: record,
           sampled: survey.sampled.slice(dropped),
           restated: 0,
           restatedBytes: 0,
           folded: 0,
           foldedBytes: 0,
+          quieted: 0,
+          quietedBytes: 0,
         },
         after.size,
       ),
@@ -213,12 +234,13 @@ export async function compactJournal(
     restated: wrote.restated,
     folded: wrote.folded,
     merged: wrote.merged,
+    quieted: wrote.quieted,
     gone: wrote.gone,
     bytesBefore: before.size,
     bytesAfter: wrote.bytes,
     stillOver:
       wrote.bytes > policy.maxBytes
-        ? tooBig(wrote.bytes, policy, survey.records - survey.folded)
+        ? tooBig(wrote.bytes, policy, survey.records - survey.folded - survey.quieted)
         : null,
     seqHigh: survey.seqHigh,
   }
@@ -232,16 +254,18 @@ export async function compactJournal(
  * over by less than `LEAST_GAIN` and that is the tolerance, not news.
  */
 function declined(known: Weighed, bytes: number, policy: JournalPolicy): Compaction | null {
-  if (known.recordBytes - known.foldedBytes <= policy.maxBytes) return null
+  if (known.recordBytes - known.foldedBytes - known.quietedBytes <= policy.maxBytes) return null
   // The count is said only where it is this file's own: a look with no
   // samples in it, at the file as it is now.
-  const exact = known.samples === 0 && known.folded === 0 && known.bytes === bytes
+  const exact =
+    known.samples === 0 && known.folded === 0 && known.quieted === 0 && known.bytes === bytes
   return {
     read: known.records + known.samples,
     dropped: 0,
     restated: [],
     folded: 0,
     merged: [],
+    quieted: 0,
     gone: [],
     bytesBefore: bytes,
     bytesAfter: bytes,
@@ -267,7 +291,12 @@ function mostDroppable(known: Weighed, bytes: number, policy: JournalPolicy): nu
   // What was appended since could as well be looks to restate or lines to
   // fold, which fitting does not bound — and is counted once, in `fitting`'s
   // share, which is never less than it.
-  return known.restatedBytes + known.foldedBytes + Math.min(samples, Math.max(0, fitting) + grown)
+  return (
+    known.restatedBytes +
+    known.foldedBytes +
+    known.quietedBytes +
+    Math.min(samples, Math.max(0, fitting) + grown)
+  )
 }
 
 /**
@@ -320,6 +349,10 @@ interface Survey {
   folded: number
   /** What folding them takes out of the file. */
   foldedBytes: number
+  /** Quiet watch looks a later look of their watch carries (`QuietLooks`). */
+  quieted: number
+  /** What folding them takes out of the file, less what carrying them adds. */
+  quietedBytes: number
   /** Which lines fold into which, for the rewrite. */
   plan: FoldPlan
 }
@@ -336,6 +369,10 @@ interface Survey {
 interface FoldPlan {
   newestDay: string
   groups: Map<string, FoldGroup>
+  /** Where each quiet look stands among the file's lines, which goes (`QuietLooks`). */
+  quietGone: Set<number>
+  /** Where each look that carries them stands, and what it carries. */
+  quietCarries: Map<number, Required<QuietSaid>>
 }
 
 interface FoldGroup {
@@ -356,7 +393,7 @@ const NO_DAY_YET = '9999-12-31'
  * before folding, or before the newest day was left as it was — says nothing
  * of what this one takes out, and the file is read again once.
  */
-const FOLD_RULE = 2
+const FOLD_RULE = 3
 
 async function weigh(path: string): Promise<Survey> {
   const survey: Survey = {
@@ -369,9 +406,36 @@ async function weigh(path: string): Promise<Survey> {
     restatedBytes: 0,
     folded: 0,
     foldedBytes: 0,
-    plan: { newestDay: '', groups: new Map() },
+    quieted: 0,
+    quietedBytes: 0,
+    plan: emptyPlan(),
   }
   const cursors = new Cursors()
+  const quiet = new QuietLooks()
+  // What each quiet look held so far would take out, until a later look carries it.
+  const held = new Map<number, { bytes: number; restated: TadeEvent | null; saved: number }>()
+  const quietGone = new Set<number>()
+  const quietCarries = new Map<number, Required<QuietSaid>>()
+  // Each look it carries goes whole, so what restating one saved is not saved twice.
+  const carry = (folds: QuietCarried, restated: TadeEvent | null) => {
+    for (const one of folds.lines) {
+      const was = held.get(one)
+      held.delete(one)
+      if (was === undefined) continue
+      quietGone.add(one)
+      survey.quieted++
+      survey.quietedBytes += was.bytes
+      if (was.restated) {
+        survey.restated--
+        survey.restatedBytes -= was.saved
+      }
+    }
+    quietCarries.set(folds.at, folds.carries)
+    const as = restated ?? folds.event
+    survey.quietedBytes -=
+      Buffer.byteLength(JSON.stringify(carrying(as, folds.carries))) -
+      Buffer.byteLength(JSON.stringify(as))
+  }
   const groups = new Map<string, FoldGroup>()
   let newestDay = ''
   let at = -1
@@ -393,10 +457,14 @@ async function weigh(path: string): Promise<Survey> {
       survey.records++
       survey.recordBytes += bytes
       const restated = event ? cursors.restate(event) : null
+      const saved = restated ? bytes - Buffer.byteLength(JSON.stringify(restated)) - 1 : 0
       if (restated) {
         survey.restated++
-        survey.restatedBytes += bytes - Buffer.byteLength(JSON.stringify(restated)) - 1
+        survey.restatedBytes += saved
       }
+      const folds = event ? quiet.see(event, at) : null
+      if (folds === 'held') held.set(at, { bytes, restated, saved })
+      else if (folds) carry(folds, restated)
       const key = event ? foldKeyOf(event, NO_DAY_YET) : null
       if (event && key !== null) {
         const group = groups.get(key)
@@ -411,7 +479,13 @@ async function weigh(path: string): Promise<Survey> {
       }
     }
   }
-  const plan: FoldPlan = { newestDay, groups: new Map() }
+  // A run nothing after it carried: its newest look stays, and carries the rest.
+  for (const run of quiet.finish()) {
+    const newest = held.get(run.at)
+    held.delete(run.at)
+    carry(run, newest?.restated ?? null)
+  }
+  const plan: FoldPlan = { newestDay, groups: new Map(), quietGone, quietCarries }
   for (const [key, group] of groups) {
     // A group of one is written as it is, and so is the newest day — which
     // the rewrite, asking with the day it now knows, never groups.
@@ -444,6 +518,8 @@ interface Weighed {
   restatedBytes: number
   folded: number
   foldedBytes: number
+  quieted: number
+  quietedBytes: number
   /** The rule it folded by (`FOLD_RULE`), which a look is only of use to a compaction folding by. */
   fold: number
 }
@@ -461,6 +537,8 @@ function weighed(survey: Survey, bytes: number): Weighed {
     restatedBytes: survey.restatedBytes,
     folded: survey.folded,
     foldedBytes: survey.foldedBytes,
+    quieted: survey.quieted,
+    quietedBytes: survey.quietedBytes,
     fold: FOLD_RULE,
   }
 }
@@ -501,6 +579,9 @@ async function recall(path: string, now: Stats): Promise<Remembered | null> {
       // And from before folding, the same.
       'folded',
       'foldedBytes',
+      // And from before quiet looks were folded, the same.
+      'quieted',
+      'quietedBytes',
     ]
     if (![...keys, 'dev', 'ino'].every((key) => Number.isFinite(kept[key]))) return null
     // A look by another rule says nothing of what this one takes out.
@@ -532,6 +613,7 @@ interface Rewritten {
   restated: TadeEvent[]
   folded: number
   merged: TadeEvent[]
+  quieted: number
 }
 
 /**
@@ -556,6 +638,7 @@ async function rewrite(
   const restated: TadeEvent[] = []
   const merged: TadeEvent[] = []
   let folded = 0
+  let quieted = 0
   let at = -1
   const cursors = new Cursors()
   try {
@@ -599,9 +682,18 @@ async function rewrite(
           continue
         }
       }
+      // Asked of every look, so the cursors run as they did in the first pass.
       const again = event ? cursors.restate(event) : null
-      if (again) restated.push(again)
-      const kept = again ? JSON.stringify(again) : line
+      if (event && plan.quietGone.has(at)) {
+        quieted++
+        gone.push({ seq: event.seq, type: event.type })
+        continue
+      }
+      const carries = plan.quietCarries.get(at)
+      const out = event && carries ? carrying(again ?? event, carries) : again
+      if (out && carries) merged.push(out)
+      else if (out) restated.push(out)
+      const kept = out ? JSON.stringify(out) : line
       batch.push(kept, '\n')
       pending += kept.length + 1
       if (pending >= 1_048_576) await flush()
@@ -613,7 +705,12 @@ async function rewrite(
   } finally {
     await fh.close()
   }
-  return { bytes: written, gone, restated, folded, merged }
+  return { bytes: written, gone, restated, folded, merged, quieted }
+}
+
+/** A plan that folds nothing, until the first pass has read the file. */
+function emptyPlan(): FoldPlan {
+  return { newestDay: '', groups: new Map(), quietGone: new Set(), quietCarries: new Map() }
 }
 
 /**

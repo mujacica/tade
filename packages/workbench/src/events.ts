@@ -263,14 +263,16 @@ export class EventLog implements EventStore {
    */
   private async recordCompaction(done: Compaction): Promise<void> {
     const replies = done.laptopReplies !== undefined
-    if (done.dropped > 0 || done.restated.length > 0 || done.folded > 0 || replies) {
+    const quieted = done.quieted > 0
+    if (done.dropped > 0 || done.restated.length > 0 || done.folded > 0 || quieted || replies) {
       await this.append({
         type: 'journal_compacted',
         detail: {
           dropped: done.dropped,
           restated: done.restated.length,
           folded: done.folded,
-          kept: done.read - done.dropped - done.folded,
+          ...(quieted ? { quieted: done.quieted } : {}),
+          kept: done.read - done.dropped - done.folded - done.quieted,
           was_mb: Number((done.bytesBefore / 1_048_576).toFixed(1)),
           now_mb: Number((done.bytesAfter / 1_048_576).toFixed(1)),
           // The highest number the file held before any of it went, so the
@@ -283,6 +285,9 @@ export class EventLog implements EventStore {
             " a watch's look whose cursor had not moved is written with sinceSame in its place;" +
             ' and usage and empty schedule lines from before the newest day, alike but for their' +
             ' counts, are one line with the counts added' +
+            (quieted
+              ? "; and a watch's look that said what the one before it said is carried in the next look's quiet"
+              : '') +
             (replies
               ? `; and the laptop's orchestrator reply copy and its said_back pointers, the newest ${LAPTOP_REPLIES_KEEP} kept`
               : ''),
@@ -519,6 +524,7 @@ function compactedTogether(
     restated: [...ordinary.restated, ...replies.restated],
     folded: ordinary.folded + replies.folded,
     merged: [...ordinary.merged, ...replies.merged],
+    quieted: ordinary.quieted + replies.quieted,
     gone: [...ordinary.gone, ...replies.gone],
     bytesBefore: ordinary.bytesBefore,
     bytesAfter: replies.bytesAfter,

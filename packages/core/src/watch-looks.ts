@@ -318,6 +318,150 @@ export class Cursors {
 }
 
 /**
+ * Looks written before `quietLook`, folded the way a look is written now: a
+ * look that said what the one before it said goes, and the next look of that
+ * watch that stays carries it in its `quiet`, the newest of them as `quietTo`.
+ * Every line goes through `see` in the order the journal holds it, then
+ * `finish` says what to do with the runs nothing after them carried.
+ *
+ * **For compaction, which keeps every `watch_checked` and so kept the quiet
+ * looks written before 28 Dec too**: 229,513 of them, 58 MB of the Mac's 397 MB
+ * journal, each the look before it again. What `watchedFrom` folds out of it —
+ * how many looks, where the next starts, what was seen — reads the same after.
+ */
+export class QuietLooks {
+  /** Whether a watch's last look may have a quiet one after it, and what it said. */
+  private readonly last = new Map<string, { plain: boolean; said: string | null }>()
+  /** Where a watch's next look starts, as its last look that worked said. */
+  private readonly cursor = new Map<string, string | null>()
+  /** Each watch's quiet looks since the last that stays. */
+  private readonly held = new Map<string, QuietRun>()
+
+  /**
+   * What becomes of the line at `at`: `held` where it may go, once a later look
+   * of its watch carries it; `carries` where it is that later look, with what it
+   * carries and the lines that go into it; null where it stays as it is.
+   */
+  see(event: TadeEvent, at: number): 'held' | QuietCarried | null {
+    const schedule = event.detail.schedule
+    if (event.type !== 'watch_checked' || typeof schedule !== 'string') return null
+    const d = event.detail
+    const said = typeof d.said === 'string' && d.said !== '' ? d.said : null
+    const quiet = this.quietAgain(event, schedule, said)
+    const problem = typeof d.problem === 'string' && d.problem !== ''
+    this.last.set(schedule, { plain: !problem && !('on' in d) && d.found === 0, said })
+    if (saysSince(event) && 'since' in d) {
+      this.cursor.set(schedule, typeof d.since === 'string' ? d.since : null)
+    }
+    const run = this.held.get(schedule)
+    if (quiet) {
+      const looks = 1 + quietOf(d.quiet)
+      if (run === undefined) this.held.set(schedule, { at: [at], looks, to: [], newest: event })
+      else {
+        // Only the newest line is kept whole, because a run can be tens of thousands.
+        run.at.push(at)
+        run.to.push(newestOf(run.newest))
+        run.looks += looks
+        run.newest = event
+      }
+      return 'held'
+    }
+    if (run === undefined) return null
+    this.held.delete(schedule)
+    return { at, event, ...carried(run.at, run.looks, newestOf(run.newest), event) }
+  }
+
+  /**
+   * The runs no later look carried, once every line has been seen: the newest
+   * look of each stays and carries the rest, and a run of one stays as it is.
+   * Mostly a watch over a project that closed, its looks all the same until it
+   * stopped looking.
+   */
+  finish(): QuietCarried[] {
+    const runs: QuietCarried[] = []
+    for (const run of this.held.values()) {
+      const at = run.at.at(-1)
+      const to = run.to.at(-1)
+      if (at === undefined || to === undefined) continue
+      const looks = run.looks - 1 - quietOf(run.newest.detail.quiet)
+      runs.push({ at, event: run.newest, ...carried(run.at.slice(0, -1), looks, to, run.newest) })
+    }
+    this.held.clear()
+    return runs
+  }
+
+  /** Whether this look said what the last of its watch said, as `quietLook` weighs one. */
+  private quietAgain(event: TadeEvent, schedule: string, said: string | null): boolean {
+    const last = this.last.get(schedule)
+    if (!last?.plain || last.said !== said) return false
+    const d = event.detail
+    // A look with anything on it this does not know of is never folded away.
+    if (!Object.keys(d).every((key) => QUIET_KEYS.has(key))) return false
+    if (d.found !== 0 || (d.left ?? 0) !== 0) return false
+    if (d.fresh !== undefined && (!Array.isArray(d.fresh) || d.fresh.length > 0)) return false
+    if (d.sinceSame === true) return this.cursor.has(schedule)
+    return 'since' in d && this.cursor.has(schedule) && d.since === this.cursor.get(schedule)
+  }
+}
+
+interface QuietRun {
+  /** Where each quiet look stands among the lines. */
+  at: number[]
+  /** How many looks they are, their own quiet ones counted. */
+  looks: number
+  /** When each but the newest was, or the newest it carried itself (`newestOf`). */
+  to: string[]
+  newest: TadeEvent
+}
+
+/** When a look was, or the newest quiet look it carries where it carries some. */
+function newestOf(event: TadeEvent): string {
+  const to = event.detail.quietTo
+  return quietOf(event.detail.quiet) > 0 && typeof to === 'string' ? to : event.ts
+}
+
+/** A look that stays and carries quiet ones (`QuietLooks`): which, what it says of them, and which lines go. */
+export interface QuietCarried {
+  at: number
+  event: TadeEvent
+  carries: Required<QuietSaid>
+  lines: number[]
+}
+
+/**
+ * What `by` carries of the quiet looks at `lines` before it, `newest` the
+ * newest of them: their looks and its own quiet ones — whose `quietTo`, after
+ * the held, is the newest where it has some.
+ */
+function carried(
+  lines: number[],
+  looks: number,
+  newest: string,
+  by: TadeEvent,
+): { carries: Required<QuietSaid>; lines: number[] } {
+  const own = quietOf(by.detail.quiet)
+  return { carries: { quiet: own + looks, quietTo: own > 0 ? newestOf(by) : newest }, lines }
+}
+
+/** What a quiet look may say and still be the look before it again. */
+const QUIET_KEYS = new Set([
+  'schedule',
+  'found',
+  'fresh',
+  'left',
+  'said',
+  'since',
+  'sinceSame',
+  'quiet',
+  'quietTo',
+])
+
+/** `event` carrying the quiet looks folded into it (`QuietLooks`). */
+export function carrying(event: TadeEvent, carries: Required<QuietSaid>): TadeEvent {
+  return { ...event, detail: { ...event.detail, ...carries } }
+}
+
+/**
  * The keys a `watch_checked` line says another machine had already found
  * (`handed`), written while a watch could be left to it: older lines only.
  * Only strings, and only from a line that names the machine it was left to.

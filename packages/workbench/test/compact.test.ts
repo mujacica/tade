@@ -13,6 +13,7 @@ import { join } from 'node:path'
 import {
   EventType,
   type JournalPolicy,
+  lookCount,
   SAMPLED_TYPES,
   type TadeEvent,
   watchedFrom,
@@ -383,7 +384,10 @@ describe('what compaction writes again', () => {
       lane: null,
       detail: { schedule: 'branches', found: 0, fresh: [], left: 0, ...detail },
     })
-  const looks = (n: number): string[] => Array.from({ length: n }, () => look({ since: CURSOR }))
+  // Each finding something, so none is a quiet look the one before it carries
+  // (`QuietLooks`): what this is about is the cursor alone.
+  const looks = (n: number): string[] =>
+    Array.from({ length: n }, () => look({ since: CURSOR, found: 1 }))
   const read = (path: string): TadeEvent[] =>
     readFileSync(path, 'utf8')
       .trim()
@@ -479,6 +483,105 @@ describe('what compaction writes again', () => {
     } finally {
       await log.close()
     }
+  })
+})
+
+describe('what compaction folds of the quiet looks', () => {
+  // Before `quietLook` a watch wrote every look, and 229,513 of the Mac's
+  // looks on 28 Dec said what the one before them said: 58 MB of its journal.
+  const at = (minute: number) => `2026-12-20T12:${String(minute).padStart(2, '0')}:00.000Z`
+  const look = (minute: number, detail: Record<string, unknown> = {}): string =>
+    line({
+      type: 'watch_checked',
+      ts: at(minute),
+      urgency: 'routine',
+      lane: null,
+      detail: { schedule: 'pulls', found: 0, fresh: [], left: 0, since: 'c1', ...detail },
+    })
+  const read = (path: string): TadeEvent[] =>
+    readFileSync(path, 'utf8')
+      .trim()
+      .split('\n')
+      .map((l) => JSON.parse(l) as TadeEvent)
+
+  it('carries a run of them on the next look that stays, and every count of looks reads the same', async () => {
+    const written = [
+      look(0),
+      ...Array.from({ length: 30 }, (_, i) => look(i + 1)),
+      look(31, { found: 2, fresh: ['a', 'b'] }),
+      look(32),
+      ...Array.from({ length: 5 }, (_, i) => look(33 + i, { sinceSame: true, since: undefined })),
+      look(38, { problem: 'down', trouble: 'unreachable' }),
+      look(39),
+      look(40),
+    ].map((one) => one.replace(',"since":null', ''))
+    const path = journal(written)
+    const before = read(path)
+    const done = await compactJournal(path, { maxBytes: 1_024 })
+    const after = read(path)
+    // The thirty after the first are carried by the look that found two;
+    // after it, a look that found is no quiet one's look before. The five
+    // after the next are carried by the one that could not look, and the
+    // last look of all stays, because nothing after it carries it.
+    expect(done?.quieted).toBe(35)
+    expect(after.length).toBe(before.length - 35)
+    expect(after.find((e) => e.detail.found === 2)?.detail).toMatchObject({
+      quiet: 30,
+      quietTo: at(30),
+    })
+    expect(after.find((e) => e.detail.problem === 'down')?.detail).toMatchObject({
+      quiet: 5,
+      quietTo: at(37),
+    })
+    const was = watchedFrom(before, 'pulls')
+    const now = watchedFrom(after, 'pulls')
+    expect(now.looked).toBe(was.looked)
+    expect(lookCount(now.looks)).toBe(lookCount(was.looks))
+    expect(now.since).toBe(was.since)
+    // What the index takes out and writes again, under the numbers they had.
+    expect(done?.gone.length).toBe(35)
+    expect(done?.merged.map((e) => e.seq)).toEqual(
+      after.filter((e) => typeof e.detail.quiet === 'number').map((e) => e.seq),
+    )
+    expect(done?.bytesAfter).toBe(statSync(path).size)
+    // And what is left is folded, so the next one has nothing to do.
+    expect(await compactJournal(path, { maxBytes: 1_024 })).toMatchObject({ quieted: 0 })
+  })
+
+  it('folds a run nothing after it carries into its newest look', async () => {
+    // A watch over a project that closed: its last looks all the same until it stopped.
+    const said = { said: 'web is not open, so there is nothing to watch', sinceSame: true }
+    const first = look(0, { said: said.said })
+    const path = journal([first, ...Array.from({ length: 6 }, (_, i) => look(i + 1, said))])
+    const before = read(path)
+    const done = await compactJournal(path, { maxBytes: 1_024 })
+    const after = read(path)
+    expect(done?.quieted).toBe(5)
+    expect(after.map((e) => e.seq)).toEqual([before[0]?.seq, before.at(-1)?.seq])
+    expect(after.at(-1)?.detail).toMatchObject({ ...said, quiet: 5, quietTo: at(5) })
+    expect(watchedFrom(after, 'pulls').looked).toBe(watchedFrom(before, 'pulls').looked)
+    expect(done?.bytesAfter).toBe(statSync(path).size)
+  })
+
+  it('never folds a look that says something the one before it did not', async () => {
+    const path = journal([
+      look(0),
+      look(1, { said: 'nothing pushed yet' }),
+      look(2, { since: 'c2' }),
+      look(3, { read: ['pull/7'] }),
+      look(4, { on: 'ipax' }),
+      look(5),
+      look(6, { schedule: 'issues' }),
+      look(7),
+      look(8, { found: 1 }),
+    ])
+    const done = await compactJournal(path, { maxBytes: 1_024 })
+    // Each says what the look before it did not — what it said, where it
+    // starts, what it read, the machine it was left to, and the first look
+    // after that, whose look before was that machine's. Only the look after
+    // it, which another watch's look between them does not change, is quiet.
+    expect(done?.quieted).toBe(1)
+    expect(done?.gone.map((e) => e.seq)).toEqual([seq - 1])
   })
 })
 
