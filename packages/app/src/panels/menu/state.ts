@@ -24,6 +24,8 @@ export type MenuSubject =
   | { kind: 'terminal'; id: string }
   /** The `+` at the end of the lower pane's tabs: what to open there. */
   | { kind: 'bottom-new' }
+  /** The strip's background-jobs chip: each job the orchestrator left running, with a Stop. */
+  | { kind: 'background' }
   /** The lower pane's Threads tab, on the thread it shows. */
   | { kind: 'thread-tab'; thread: string }
   /** Pictures dropped or pasted on the window, waiting to be given to someone. */

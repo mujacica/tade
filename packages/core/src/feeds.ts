@@ -174,6 +174,12 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
   background_work:
     'what an agent of this machine left running, read only by this machine’s `tade status` (`backgroundFrom`)',
   watch_checked: 'a look on a clock that found nothing; what one found is `watch_found`',
+  job_started:
+    'work this machine’s orchestrator left running on this machine, folded only by its own window (`jobsFrom`); a glance carries the count',
+  job_finished: 'how one of this machine’s background jobs ended, for its own orchestrator',
+  job_stopped:
+    'one of this machine’s background jobs ended by rule or by asking, for its own orchestrator',
+  job_lost: 'one of this machine’s background jobs whose end nobody saw, said once here',
   // Folded into which sign-in this machine's starts run as (`swapsFrom`), so
   // another machine's would redirect sign-ins that are not its own.
   account_swapped:

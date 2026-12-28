@@ -128,6 +128,7 @@ export function deltaBetween(was: Snapshot, is: Snapshot): Delta | null {
   const host = !same(was.host ?? null, is.host ?? null)
   const spendToday = !same(was.spendToday ?? null, is.spendToday ?? null)
   const foot = !same(was.foot ?? [], is.foot ?? [])
+  const background = !same(was.background ?? [], is.background ?? [])
   const apiKeys = !same(was.apiKeys ?? [], is.apiKeys ?? [])
   const places = !same(was.places ?? [], is.places ?? [])
   const inbox = !same(was.inbox ?? null, is.inbox ?? null)
@@ -139,6 +140,7 @@ export function deltaBetween(was: Snapshot, is: Snapshot): Delta | null {
     !host &&
     !spendToday &&
     !foot &&
+    !background &&
     !apiKeys &&
     !places &&
     !inbox
@@ -168,6 +170,7 @@ export function deltaBetween(was: Snapshot, is: Snapshot): Delta | null {
   if (host) delta.host = is.host ?? null
   if (spendToday) delta.spendToday = is.spendToday ?? null
   if (foot) delta.foot = is.foot ?? []
+  if (background) delta.background = is.background ?? []
   if (apiKeys) delta.apiKeys = is.apiKeys ?? null
   if (places) delta.places = is.places ?? []
   if (inbox && is.inbox !== undefined) delta.inbox = is.inbox
@@ -264,6 +267,12 @@ export function applyDelta(snapshot: Snapshot, delta: Delta): Snapshot {
       ? { foot: delta.foot }
       : snapshot.foot !== undefined
         ? { foot: snapshot.foot }
+        : {}),
+    // The background jobs, whole, as the foot's lines are.
+    ...(delta.background !== undefined
+      ? { background: delta.background }
+      : snapshot.background !== undefined
+        ? { background: snapshot.background }
         : {}),
     // API-key spend, whole: null is the field going away, not an empty row.
     ...(delta.apiKeys === null

@@ -183,6 +183,7 @@ const BODIES: Readonly<Record<string, Record<string, unknown>>> = {
     message: '',
   },
   finished: { ...MACHINE, confirm: true },
+  quit: { ...MACHINE, job: 'j-abc123' },
   schedule: {
     ...PROJECT,
     name: 'the schedule typed',
@@ -371,6 +372,8 @@ describe('the verb table', () => {
         // Inbox items looked at on a phone: whether they read as new, as `later` is about when.
         ['seen', 'steer'],
         ['finished', 'agents'],
+        // Ending what the orchestrator left running, as stopping an agent is.
+        ['quit', 'agents'],
         ['schedule', 'agents'],
         ['hush', 'steer'],
         ['where', 'projects'],
@@ -686,6 +689,7 @@ describe('the lifecycle verbs', () => {
       'later',
       'seen',
       'finished',
+      'quit',
       'skill',
       'server',
       'run',
@@ -1178,6 +1182,7 @@ describe('the route table', () => {
       '/api/act/later',
       '/api/act/seen',
       '/api/act/finished',
+      '/api/act/quit',
       '/api/act/schedule',
       '/api/act/hush',
       '/api/act/where',

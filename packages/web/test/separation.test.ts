@@ -644,6 +644,7 @@ describe('the sentences', () => {
       // The presses a device was missing (`presses.ts`).
       proposal: 'decide about proposed work',
       finished: 'close every finished agent',
+      quit: 'stop a command or a helper tade left running in the background',
       schedule: 'make a schedule',
       hush: 'hush a watch’s trouble',
       where: 'choose whether a check runs here',
