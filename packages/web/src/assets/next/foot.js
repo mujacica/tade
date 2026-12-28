@@ -207,14 +207,10 @@ export function machineSaid(host) {
   const parts = []
   if (typeof host.cpu === 'number') parts.push(`cpu ${Math.round(host.cpu)}%`)
   const memory = host.memory
-  const share = memory?.total > 0 ? Math.round((memory.used / memory.total) * 100) : null
-  if (share !== null) parts.push(`mem ${share}%`)
-  const disk = host.disk
-  if (disk) parts.push(`disk ${bytesSaid(disk.free)} free`)
+  const share = memory?.total > 0 ? Math.round((memory.used / memory.total) * 100) : 0
+  if (memory?.total > 0) parts.push(`mem ${share}%`)
   if (parts.length === 0) return null
-  // Under a tenth free, as the resources strip warns.
-  const tight = (host.cpu ?? 0) >= 90 || (share ?? 0) >= 90 || (disk && disk.free * 10 < disk.total)
-  return { said: parts.join(' · '), tone: tight ? 'need' : 'quiet' }
+  return { said: parts.join(' · '), tone: host.cpu >= 90 || share >= 90 ? 'need' : 'quiet' }
 }
 
 /** No connection word while live; a warning otherwise. */

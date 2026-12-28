@@ -1516,7 +1516,7 @@ declare module '*/assets/next/phone-drawer.js' {
     open(): void
     close(): void
     screens(tabs: unknown): void
-    update(tiles: readonly unknown[], view?: string): void
+    update(tiles: readonly unknown[], view?: string, disk?: string | null): void
   }
 }
 
@@ -1718,7 +1718,6 @@ declare module '*/assets/next/machine-screen.js' {
     words: string
     tight?: boolean
   }
-  export function bytesSaid(bytes: number): string
   export function healthOf(host: unknown): Fact[]
   export function signInsOf(
     store: Store,

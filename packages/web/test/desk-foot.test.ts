@@ -234,21 +234,14 @@ describe('what the extensions and the machine say there', () => {
     expect(machineSaid(null)).toBeNull()
   })
 
-  it('says the disk’s free room beside them, and needs somebody under a tenth free', () => {
+  it('leaves free disk to the resources line, so the foot says it once', () => {
     const GB = 1024 ** 3
-    const disk = { free: 70 * GB, total: 100 * GB, volumes: 1 }
+    const disk = { free: 5 * GB, total: 100 * GB, volumes: 1 }
     expect(machineSaid({ cpu: 23.4, memory: { used: 22.6, total: 32 }, disk })).toEqual({
-      said: 'cpu 23% · mem 71% · disk 70 GB free',
+      said: 'cpu 23% · mem 71%',
       tone: 'quiet',
     })
-    expect(machineSaid({ cpu: null, memory: null, disk: { ...disk, free: 5 * GB } })).toEqual({
-      said: 'disk 5.0 GB free',
-      tone: 'need',
-    })
-    expect(machineSaid({ cpu: null, memory: null, disk: { ...disk, free: 10 * GB } })?.tone).toBe(
-      'quiet',
-    )
-    expect(machineSaid({ cpu: null, memory: null, disk: null })).toBeNull()
+    expect(machineSaid({ cpu: null, memory: null, disk })).toBeNull()
   })
 
   it('says nothing about the connection while live, and a warning where it is not', () => {

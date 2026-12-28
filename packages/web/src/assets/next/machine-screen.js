@@ -16,8 +16,6 @@ import { listOf } from './list.js'
 import { HOME, pathOf, shellPlace } from './place.js'
 import { untilSaid } from './words.js'
 
-export { bytesSaid }
-
 /** A machine's figures as facts: each one only where it said. */
 export function healthOf(host) {
   if (host === null || host === undefined) return []

@@ -40,7 +40,7 @@ import {
   projectsIn,
   queuedIn,
 } from './folds.js'
-import { liveSaid, todayOf } from './foot.js'
+import { bytesSaid, liveSaid, todayOf } from './foot.js'
 import { frameOf } from './frame.js'
 import { emptySaid, foldedRows, needCount } from './inbox.js'
 import { inboxHeldOf } from './inbox-held.js'
@@ -616,7 +616,8 @@ function railIn(need, now, total) {
   // On this machine's Inbox the pill says every machine, as the Inbox is.
   pill.update(tiles, place.view === 'you' && place.task === null)
   sheet.update(tiles, face, onInbox)
-  drawer.update(drawerTiles, place.view)
+  const disk = held.own.host?.disk
+  drawer.update(drawerTiles, place.view, disk && `${bytesSaid(disk.free)} free`)
   if (!shown) sheet.close()
   const there = chosen === HERE ? undefined : places.find((one) => one.id === chosen)
   // An act you cannot undo says which machine it is on, where the rail names one.

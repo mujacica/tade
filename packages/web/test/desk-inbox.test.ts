@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest'
 import { emptyActs, emptyOf } from '../src/assets/next/empty.js'
 import { everyRow, type Row } from '../src/assets/next/folds.js'
+import { bytesSaid } from '../src/assets/next/foot.js'
 import {
   answeredRows,
   answeredSections,
@@ -21,7 +22,7 @@ import {
   rowPressOf,
   seenIn,
 } from '../src/assets/next/inbox.js'
-import { bytesSaid, healthOf, machineView } from '../src/assets/next/machine-screen.js'
+import { healthOf, machineView } from '../src/assets/next/machine-screen.js'
 import { documentsFound, findIn, KIND_RANK, settingsFound } from '../src/assets/next/over.js'
 import { MORE } from '../src/assets/next/phone-drawer.js'
 import { HOME, MACHINE, pathOf, placeOf } from '../src/assets/next/place.js'

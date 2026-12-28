@@ -292,10 +292,19 @@ function footOf(ctx) {
   const extensions = el('div', { class: 'fb-ext' })
   const machine = el('a', {
     class: 'fb-machine',
-    attrs: { href: pathOf({ ...HOME, view: 'machine' }) },
+    attrs: {
+      href: pathOf({ ...HOME, view: 'machine' }),
+      title: 'This machine: processors busy, memory used',
+    },
   })
   const grow = el('span', { class: 'fb-grow' })
-  const money = el('a', { class: 'fb-money', attrs: { href: pathOf({ ...HOME, view: 'usage' }) } })
+  const money = el('a', {
+    class: 'fb-money',
+    attrs: {
+      href: pathOf({ ...HOME, view: 'usage' }),
+      title: 'Today: every turn at list price, subscriptions included; billed is keys only',
+    },
+  })
   const list = el('span', { class: 'fb-list' })
   const billed = el('span', { class: 'fb-billed' })
   into(money, list, billed)
@@ -308,16 +317,15 @@ function footOf(ctx) {
         extensions,
         extensionsSaid(view.foot),
         (one) => one.key,
-        () =>
+        (one) =>
           el('a', {
             class: 'fb-x',
-            attrs: { href: pathOf({ ...HOME, view: 'extensions' }) },
+            attrs: { href: pathOf({ ...HOME, view: 'extensions' }), title: one.key },
           }),
         (item, one) => {
           textIn(item, one.said)
           const cls = `fb-x is-${one.tone}`
           if (item.className !== cls) item.className = cls
-          if (item.title !== one.key) item.title = one.key
         },
       )
       // What the orchestrator left running: each a Stop (`quit`).
@@ -343,8 +351,6 @@ function footOf(ctx) {
       if (host !== null) {
         textIn(machine, host.said)
         classOn(machine, 'is-need', host.tone === 'need')
-        if (machine.title !== 'This machine: processors busy, memory used, disk free')
-          machine.title = 'This machine: processors busy, memory used, disk free'
       }
       const today = todaySaid(view.today)
       textIn(list, today.list)
@@ -352,8 +358,6 @@ function footOf(ctx) {
       list.hidden = today.list === ''
       billed.hidden = today.billed === ''
       money.hidden = today.list === '' && today.billed === ''
-      if (!money.hidden)
-        money.title = 'Today: every turn at list price, subscriptions included; billed is keys only'
       textIn(live, view.live)
       live.hidden = view.live === ''
       // Last: what the others leave of the line is the accounts'. What the

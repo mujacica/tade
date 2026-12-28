@@ -78,6 +78,7 @@ function view(need = 3) {
     outside: 0,
     machine: 'laptop',
     foot: [],
+    background: [],
     host: null,
   }
 }
@@ -178,6 +179,20 @@ describe('the phone drawer', () => {
     ;(at.drawer.node.querySelectorAll('.drawer-machine')[1] as StillElement).click()
     expect(at.chosen()).toBe('server')
     expect(at.closed()).toBe(2)
+  })
+
+  it('says this machine’s free disk under its name, and nothing where it was not read', () => {
+    const at = made()
+    at.drawer.update(tilesOf(places(), HERE, 2, NOW, []), '', '412 GB free')
+    const subs = (at.drawer.node as StillElement)
+      .querySelectorAll('.drawer-machine .sub')
+      .map((one) => one.textContent)
+    expect(subs[0]).toMatch(/ · 412 GB free$/)
+    expect(subs[1]).not.toMatch(/free/)
+    at.drawer.update(tilesOf(places(), HERE, 2, NOW, []), '')
+    expect(
+      (at.drawer.node as StillElement).querySelectorAll('.drawer-machine .sub')[0]?.textContent,
+    ).not.toMatch(/free/)
   })
 
   it('closes on an outside press and Escape', () => {

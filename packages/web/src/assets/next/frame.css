@@ -655,7 +655,7 @@ body.on-inbox .grip-side {
 .footbar {
   display: flex;
   align-items: center;
-  gap: var(--s3);
+  gap: var(--s5);
   padding: 0 var(--s3) var(--sab);
   border-top: 1px solid var(--line);
   background: var(--rail);
@@ -714,7 +714,7 @@ body.on-inbox .grip-side {
    then the whole machine: quiet figures, the tone only where one needs you. */
 .fb-ext {
   display: flex;
-  gap: var(--s3);
+  gap: var(--s5);
   flex: none;
 }
 .fb-x,

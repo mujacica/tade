@@ -211,7 +211,7 @@ export function phoneDrawerOf(ctx) {
       if (tabs.parentNode !== nav) nav.append(tabs)
     },
     /** `view` the screen open now, lit among the screens that are not settings. */
-    update(tiles, view = '') {
+    update(tiles, view = '', disk) {
       for (const [at, link] of [...more.children].entries()) {
         classOn(link, 'on', MORE[at] === view)
         if (MORE[at] === view) link.setAttribute('aria-current', 'page')
@@ -236,7 +236,7 @@ export function phoneDrawerOf(ctx) {
           badge.hidden = one.need === null || one.need <= 0
           classOn(badge, 'is-dot', count === '' && (one.need ?? 0) > 0)
           textIn(words.firstChild, one.name)
-          textIn(words.lastChild, one.line)
+          textIn(words.lastChild, one.id === 'here' && disk ? `${one.line} · ${disk}` : one.line)
           classOn(row, 'on', one.on)
           if (row.getAttribute('href') !== one.href) row.setAttribute('href', one.href)
           if (row.getAttribute('aria-label') !== one.said) row.setAttribute('aria-label', one.said)
