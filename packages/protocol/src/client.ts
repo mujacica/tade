@@ -195,6 +195,10 @@ export const NO_CHECK_ROWS =
 export const NO_INBOX_SAYS =
   'that Tade is older than this device and says no Inbox words on a glance: update it'
 
+/** Why a glance carries no background jobs: the server's welcome does not say `jobs`. */
+export const NO_JOBS =
+  'that Tade is older than this device and says nothing of what its orchestrator left running: update it'
+
 /** Why a server's own documents are not read: its welcome does not say `documents`. */
 export const NO_DOCUMENTS_HERE =
   'that Tade is older than this device and sends none of its documents: update it'
@@ -1129,6 +1133,8 @@ export class LinkClient {
           checkRows: true,
           // And what the Inbox says of each row's item.
           inboxSays: true,
+          // And what the orchestrator left running in the background.
+          jobs: true,
           // It reads a `code` on `refused` and `closed` (`REASONS`).
           reasons: true,
           ...(this.opts.caps ?? { streams: true, says: true, acts: true, terminal: true }),

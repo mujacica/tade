@@ -602,6 +602,11 @@ describe('the own-diff check', () => {
 
   function shared() {
     const repo = mkrepo()
+    // The checkout's own identity, as a real one has: Tade commits the agent's
+    // tree as its `git commit` would, and the fixture's identity is only its
+    // own git's — a Linux runner has none to fall back on.
+    repo.git('config', 'user.name', 'An Agent')
+    repo.git('config', 'user.email', 'agent@tade.invalid')
     repo.commit('the gate', {
       '.githooks/pre-commit': HOOK,
       'package.json': JSON.stringify({ scripts: { 'test:related': 'true' } }),

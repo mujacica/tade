@@ -16,6 +16,11 @@ import {
 
 async function ready() {
   const repo = mkrepo()
+  // The checkout's own identity, as a real one has: `commitOwn` commits as the
+  // agent's `git commit` would, and the fixture's identity is only its own
+  // git's — a Linux runner has none to fall back on.
+  repo.git('config', 'user.name', 'An Agent')
+  repo.git('config', 'user.email', 'agent@tade.invalid')
   writeFileSync(join(repo.root, 'mine.ts'), 'mine\n')
   const commit = repo.head().trim()
   const made = await treeWithPaths({ root: repo.root, commit, paths: ['mine.ts'] })

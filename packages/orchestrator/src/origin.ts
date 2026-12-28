@@ -224,6 +224,7 @@ export const REMOTE_TOOLS: Readonly<Record<string, Reaching>> = {
   tade_thread: { kind: 'local', because: PUBLISHES },
   // Every thread's title and where it is, and its agent's folder: wider than a device's own view.
   tade_threads: { kind: 'local', because: READS_WIDE },
+  tade_background: { kind: 'local', because: EXECUTES },
 
   // Grants, credentials, and who is asked.
   tade_setting_change: { kind: 'local', because: GRANTS },
@@ -476,6 +477,10 @@ export const REMOTE_METHODS: Readonly<Record<string, Reaching>> = {
   // A topic's agent is an agent started or stopped on this machine, as `chat/open` and `worker/stop` are.
   'thread/agent': never(EXECUTES),
   'thread/stop': never(TIDIES),
+  // A background job is a command or an agent running on this machine, as a terminal's run is.
+  'jobs/start': never(EXECUTES),
+  'jobs/stop': never(TIDIES),
+  'jobs/list': never(READS_WIDE),
   'worker/list': never(READS_WIDE),
   'events/read': never(READS_WIDE),
   'chat/list': never(READS_WIDE),

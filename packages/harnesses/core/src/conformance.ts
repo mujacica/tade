@@ -68,6 +68,12 @@ export interface HarnessConformanceOptions {
    * way the harness writes it down.
    */
   worked(task: TaskId, cwd: string): Promise<{ grow(): Promise<void> }>
+  /**
+   * For a harness that reads back which files an agent wrote (`wrote`): write a
+   * record of this task's agent writing `file` in `cwd`, where an adapter from
+   * `make` looks, the way the harness writes it down.
+   */
+  wroteIn?(task: TaskId, cwd: string, file: string): Promise<void>
 }
 
 /** Which kinds of event each thing a harness may declare is. */
@@ -486,6 +492,25 @@ export function testHarness(name: string, options: HarnessConformanceOptions): v
         await rm(own, { recursive: true })
         await symlink(elsewhere, own)
         await expect(one.scratch(mine.task, mine.cwd)).rejects.toThrow(own.split('/').at(-1))
+      })
+
+      it('reads back the files a task’s agent wrote, and none for a task that wrote none', async () => {
+        const one = await adapter()
+        // Whoever can say has to say how such a record is made, or nothing here holds it.
+        expect(options.wroteIn !== undefined).toBe(one.wrote !== undefined)
+        if (!one.wrote || !options.wroteIn) return
+        const mine = await spec()
+        const other = { ...(await spec()), cwd: mine.cwd }
+        expect(await one.wrote(mine.task, mine.cwd)).toEqual([])
+        await options.wroteIn(mine.task, mine.cwd, 'src/written.ts')
+        const wrote = await (await adapter()).wrote?.(mine.task, mine.cwd)
+        expect(wrote?.map((file) => file.path)).toEqual(['src/written.ts'])
+        for (const file of wrote ?? []) {
+          expect(Number.isFinite(file.at)).toBe(true)
+          expect(file.at).toBeGreaterThan(0)
+        }
+        // Another task's agent in the same folder wrote nothing.
+        expect(await one.wrote(other.task, other.cwd)).toEqual([])
       })
 
       it('says whether it can come back to a conversation, and in words when it cannot', async () => {

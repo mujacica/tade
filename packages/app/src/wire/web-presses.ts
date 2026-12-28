@@ -31,6 +31,7 @@ import {
   type PressActing,
   type ProposalCall,
   type QuestionCall,
+  type QuitCall,
   type ResolveCall,
   type RunCall,
   type ScheduleCall,
@@ -99,6 +100,8 @@ export interface PressDoors {
   later?(call: LaterCall, by: string): Promise<Outcome>
   /** Inbox items looked at on a device, written as DECISIONS writes a look (`Decisions.seenAs`). */
   seen?(call: SeenCall, by: string): Promise<Outcome>
+  /** A background job stopped (`BackgroundJobs.quitAs`); absent where nothing runs them. */
+  quit?(call: QuitCall, by: string): Promise<Outcome>
   /** The schedules as the window shows them. */
   schedules(): readonly ScheduleView[]
   /** What finishing work reads: a tree's checks, the reviews, and the extensions' tools as yours. */
@@ -287,6 +290,7 @@ export function pressActing(deps: ActingDeps & { presses: PressDoors }): PressAc
   return {
     proposal: (call, from) => alone(`proposal ${call.task}`, call.was, () => proposal(call, from)),
     finished: (call, from) => alone('finished', call.was, () => finished(call, from)),
+    quit: (call, from) => alone(`quit ${call.job}`, call.was, () => quit(call, from)),
     schedule: (call, from) =>
       alone(`schedule ${call.project}`, call.was, () => schedule(call, from)),
     hush: async (call) => hushed(call),
@@ -403,6 +407,12 @@ export function pressActing(deps: ActingDeps & { presses: PressDoors }): PressAc
     } catch (err) {
       return { did: false, rev: now, said: why(err) }
     }
+  }
+
+  /** A background job stopped from a device, as the footer's list stops one (`wire/jobs.ts`). */
+  async function quit(call: QuitCall, from: From): Promise<Outcome> {
+    if (!doors.quit) throw new NotOffered('this window runs no background jobs')
+    return doors.quit(call, byOf(from))
   }
 
   async function finished(call: FinishedCall, from: From): Promise<Outcome> {

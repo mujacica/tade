@@ -69,14 +69,15 @@ nothing anywhere reads back: 232,324 of 270,784 lines, 42 MB of 54, in eleven da
 | `packages/workbench/src/events.ts` | when it runs (before the file is opened for appending), and the `journal_compacted` line |
 | `packages/core/src/config.ts` | `journal.max_mb`, 16 by default |
 
-- **Only the samples may go, named by type and never by urgency.** `SAMPLED_TYPES` is `output` and
-  `input` and nothing else: both are a sample of something still sitting where it was — the bytes are
-  in the lane's scrollback and the line carries `{bytes: N}` — so an old one answers no question
-  anybody can ask. Both happen to be `trace`, and reading urgency as the list is silently
-  destructive: urgency says what is dropped when a *subscriber* falls behind, which is a different
-  question. `reflected` is `trace` too, and it is the only record that a finished task was looked
-  back over — dropped, Tade would look again and spend a turn per task doing it. `commit_seen` and
-  `check_ran` are written once precisely because `git log` and a worktree's `checks.jsonl` cannot
+- **Only the samples may go, named by type and never by urgency.** `SAMPLED_TYPES` is `output`,
+  `input` and `panel_opened`. The first two are samples of bytes still in the lane's scrollback,
+  carrying `{bytes: N}`; an old byte count answers no question anybody can ask. A panel open is a
+  trace sample for `tade usage`: after compaction its counts are printed as lower bounds (`≥`), never
+  as a claim that the dropped opens did not happen. All are `trace`, and reading urgency as the list
+  is silently destructive: urgency says what is dropped when a *subscriber* falls behind, which is a
+  different question. `reflected` is `trace` too, and it is the only record that a finished task was
+  looked back over — dropped, Tade would look again and spend a turn per task doing it. `commit_seen`
+  and `check_ran` are written once precisely because `git log` and a worktree's `checks.jsonl` cannot
   answer again. So the list is the list: nothing outside it is droppable, and adding to it is a line
   somebody argues for.
 - **Two kinds are folded, never dropped, and never on the newest day.** `usage`
