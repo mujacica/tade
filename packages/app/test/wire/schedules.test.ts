@@ -123,18 +123,18 @@ describe('the window, and what it watches', () => {
     await until('the first frame', () => terminal.written.includes('refunds'))
     const tools = window.queueTools()
     const soon = new Date(Date.now() + 1_500).toISOString()
-    // A section named as somebody names it: its project, read as `project:app`.
+    // A channel named as somebody names it: #general, read as `channel:general`.
     const answer = await tools.schedule({
       name: 'Notes here',
       project: 'app',
-      said: 'in a moment, post notes in app',
+      said: 'in a moment, post notes in #general',
       when: { at: soon },
       ask: 'Write the notes.',
-      posts: { place: 'app', thread: 'new' },
+      posts: { place: '#general', thread: 'new' },
     })
-    expect(answer).toContain('Each run posts a thread of its own in app.')
+    expect(answer).toContain('Each run posts a thread of its own in #general.')
     expect(client.schedules().find((one) => one.id === 'notes-here')?.posts).toEqual({
-      place: 'project:app',
+      place: 'channel:general',
       thread: 'new',
     })
     // A place that is none is refused, and nothing is kept.
@@ -147,7 +147,7 @@ describe('the window, and what it watches', () => {
         ask: 'x',
         posts: { place: '#no-such-channel' },
       }),
-    ).rejects.toThrow(/no channel or open project/)
+    ).rejects.toThrow(/no channel here/)
     expect(client.schedules().some((one) => one.id === 'nowhere')).toBe(false)
     await until('the orchestrator asked', () =>
       told.some((text) => text.includes('It is time for "Notes here"')),
@@ -155,7 +155,7 @@ describe('the window, and what it watches', () => {
     const said = told.find((text) => text.includes('It is time for "Notes here"')) ?? ''
     expect(said).toMatch(/tade_thread post, thread run:notes-here:\d{4}-\d{2}-\d{2}T/)
     const [fired] = await client.events({ types: ['schedule_fired'] })
-    expect(fired?.detail).toMatchObject({ home: 'project:app' })
+    expect(fired?.detail).toMatchObject({ home: 'channel:general' })
   })
 
   it('runs a schedule with no project: an ask posts in its channel, an agent is a thread agent there', async () => {
@@ -173,14 +173,14 @@ describe('the window, and what it watches', () => {
     await until('the first frame', () => terminal.written.includes('refunds'))
     const tools = window.queueTools()
     const soon = new Date(Date.now() + 1_500).toISOString()
-    // "Check my disk every morning": nobody's project, posting in #tade-here.
+    // "Check my disk every morning": nobody's project, posting in #general.
     await tools.schedule({
       name: 'Disk check',
       project: 'here',
       said: 'check my disk every morning',
       when: { at: soon },
       ask: 'How much disk is free?',
-      posts: { place: '#tade-here', thread: 'new' },
+      posts: { place: '#general', thread: 'new' },
     })
     await tools.schedule({
       name: 'Disk dig',
@@ -202,7 +202,7 @@ describe('the window, and what it watches', () => {
     )
     expect(dig).toContain('Find what is taking the disk.')
     const fired = await client.events({ types: ['schedule_fired'] })
-    expect(fired.map((one) => one.detail.home)).toEqual(['channel:tade-here', 'channel:tade-here'])
+    expect(fired.map((one) => one.detail.home)).toEqual(['channel:general', 'channel:general'])
     // Nothing was made in a project: no task, and no agent started unasked.
     expect(await client.events({ types: ['task_created'] })).toEqual([])
   })
