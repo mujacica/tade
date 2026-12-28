@@ -1738,6 +1738,11 @@ declare module '*/assets/next/machine-screen.js' {
 
 declare module '*/assets/next/empty.js' {
   export function emptyActs(project: string | null): { start: string; open: string }
+  export function emptyScreen(): {
+    node: unknown
+    update(view: { inbox: boolean; project: string | null }): void
+    rest(): void
+  }
   export function emptyOf(shown: {
     alone: boolean
     screen: boolean

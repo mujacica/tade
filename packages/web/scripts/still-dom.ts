@@ -246,6 +246,8 @@ const cssName = (key: string) => key.replace(/[A-Z]/g, (up) => `-${up.toLowerCas
 
 /** `style`, as declarations written back into the `style` attribute in the order set. */
 class Style {
+  // The proxy below answers any CSS property, including ones TypeScript does not know.
+  [key: string]: unknown
   private readonly of: StillElement
   private readonly held = new Map<string, { value: string; important: boolean }>()
 
