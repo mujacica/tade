@@ -18,13 +18,13 @@ import { usageKeyOf, usageMerged } from './spend-fold.ts'
 /**
  * The only events the ordinary sample compaction may ever drop.
  *
- * Both are a *sample* of something that is still where it was: the bytes
- * themselves live in the lane's scrollback, and the journal holds `{bytes: N}`
- * so a chatty agent cannot bloat it. Nothing reads them back — not status, not
- * spend, not the window, which reads `lastOutputAt` off the lane record — so
- * an old one answers no question anybody can ask.
+ * `output` and `input` are samples of bytes still in the lane's scrollback:
+ * the journal holds `{bytes: N}` so a chatty agent cannot bloat it, and nothing
+ * reads those old byte counts back. `panel_opened` is the other sample: a
+ * trace of a UI open, read by `tade usage` as a lower bound once old samples
+ * have gone. It is deliberately not a record status or a task state needs.
  *
- * Named by *type*, though both happen to be `trace`. Urgency says what is
+ * Named by *type*, though all happen to be `trace`. Urgency says what is
  * dropped first when a subscriber falls behind, which is a different question
  * from what may be dropped from the file, and reading the first as the second
  * is silently destructive: `reflected` is `trace` too, and it is the only
@@ -34,9 +34,9 @@ import { usageKeyOf, usageMerged } from './spend-fold.ts'
  * and a worktree's `checks.jsonl` cannot answer again later. So the list is
  * the list, and adding to it is a line somebody argues for.
  */
-export const SAMPLED_TYPES: readonly EventType[] = ['output', 'input']
+export const SAMPLED_TYPES: readonly EventType[] = ['output', 'input', 'panel_opened']
 
-/** Whether a line is only a sample of something still sitting where it was. */
+/** Whether a line is a sample compaction may drop, rather than a record. */
 export function isSample(e: TadeEvent): boolean {
   return SAMPLED_TYPES.includes(typeNow(e.type))
 }

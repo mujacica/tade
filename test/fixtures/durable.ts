@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { storePath } from '../../packages/harnesses/durable/src/index.ts'
 import type { DurableLaunch } from '../../packages/harnesses/durable/src/launch.ts'
-import { aTurn, stored } from '../../packages/harnesses/durable/test/stored.ts'
+import { aTurn, aWrite, stored } from '../../packages/harnesses/durable/test/stored.ts'
 
 // A durable agent's conversation, put where the adapter reads it — under a Tade home's run folder
 // (`<home>/runs`, the `runDir` the workbench gives every adapter) — and the launch file a durable
@@ -47,6 +47,27 @@ export async function durableConversation(
   const one = await stored(path, cwd, aTurn('c0', 'Done.'))
   try {
     await one.turn(said)
+  } finally {
+    await one.close()
+  }
+  return path
+}
+
+/**
+ * A task's agent that wrote a file: a store holding one turn whose call is pi's own `write` of
+ * `file`, answered as it worked. What its harness's record says it wrote after a restart.
+ */
+export async function durableWrote(
+  home: string,
+  task: string,
+  cwd: string,
+  file: string,
+): Promise<string> {
+  const path = durableStoreOf(home, task)
+  await mkdir(dirname(path), { recursive: true, mode: 0o700 })
+  const one = await stored(path, cwd, aWrite('w1', file))
+  try {
+    await one.turn('write it')
   } finally {
     await one.close()
   }

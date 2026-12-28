@@ -167,7 +167,6 @@ const LOOKS: Look[] = [
     path: '?v=queued',
     does: (page) => press(page, 'Change what it is told'),
   },
-  { name: 'plain-branch', path: '?v=branches', does: (page) => press(page, 'New branch') },
   {
     name: 'plain-branch-agent',
     path: '?v=branches',

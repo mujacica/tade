@@ -149,6 +149,31 @@ export function orchestratorGroup(
         keywords: ['context', 'compaction', 'compact', 'summarise', 'full', 'tokens', 'limit'],
         live: true,
       },
+      {
+        // Read at each start of a job, so it moves at once.
+        path: 'orchestrator.background.most',
+        saidAs: ['background jobs', 'jobs at once'],
+        title: 'Background jobs at once',
+        means:
+          'how many long commands and helpers it may leave running at once so it can keep answering; one more is refused until one ends',
+        value: String(config.orchestrator.background.most),
+        fallback: '4',
+        type: { kind: 'number', unit: 'jobs' },
+        keywords: ['background', 'jobs', 'async', 'parallel', 'helpers', 'commands', 'running'],
+        live: true,
+      },
+      {
+        path: 'orchestrator.background.limit_minutes',
+        saidAs: ['background time limit', 'job time limit'],
+        title: 'Background job time limit',
+        means:
+          'how long a command it left in the background may run before it is stopped, unless it asked for less',
+        value: String(config.orchestrator.background.limit_minutes),
+        fallback: '30',
+        type: { kind: 'number', unit: 'minutes' },
+        keywords: ['background', 'jobs', 'timeout', 'limit', 'minutes', 'deadline'],
+        live: true,
+      },
     ],
   }
 }

@@ -153,28 +153,22 @@ const RetellBody = z
   })
   .refine((body) => body.change === 'waits' || body.words.trim() !== '')
   .refine((body) => body.task.startsWith(`${body.project}/`))
-/** A branch's name as git takes one, and never one git would read as an option. */
+/** An agent's branch name as git takes one, and never one git would read as an option. */
 const BranchBody = z
   .strictObject({
     ...OnProject,
     /** An agent that has a folder of its own, where it is its branch. */
-    task: z.union([z.literal(''), TaskId]).default(''),
-    change: z.enum(['switch', 'new', 'rename', 'pull']),
-    branch: z.union([
-      z.literal(''),
-      z
-        .string()
-        .max(200)
-        .regex(/^[A-Za-z0-9_][A-Za-z0-9_./#@+-]*$/)
-        .refine((name) => !/\.\.|@\{|\/\/|\/$|\.$|\.lock$/.test(name)),
-    ]),
+    task: TaskId,
+    change: z.literal('rename'),
+    branch: z
+      .string()
+      .min(1)
+      .max(200)
+      .regex(/^[A-Za-z0-9_][A-Za-z0-9_./#@+-]*$/)
+      .refine((name) => !/\.\.|@\{|\/\/|\/$|\.$|\.lock$/.test(name)),
   })
-  .refine((body) => (body.change === 'pull') === (body.branch === ''))
   // An agent's folder stays on its branch: only what that is called changes.
-  .refine(
-    (body) =>
-      body.task === '' || (body.change === 'rename' && body.task.startsWith(`${body.project}/`)),
-  )
+  .refine((body) => body.task.startsWith(`${body.project}/`))
 
 /** One verb about the machine: what a key is bound to is every field it declared, in order. */
 function verb<T extends { was: string; key: string; rev: number }>(
@@ -470,23 +464,13 @@ export const RETELL: Verb = onProject(
   },
 )
 
-const BRANCH_SAID = {
-  switch: 'switched a branch',
-  new: 'made a branch',
-  rename: 'renamed a branch',
-  pull: 'pulled a branch',
-}
-
-/**
- * Change which branch a project's own folder is on, or rename the one of an
- * agent that has a folder of its own. Nothing is pushed and nothing is forced.
- */
+/** Rename an agent's own branch. Nothing is pushed and nothing is forced. */
 export const BRANCH: Verb = onProject(
   'branch',
-  'switch, make, rename or pull the branch a project’s folder is on, or rename an agent’s own',
+  'rename the branch of an agent that has a folder of its own',
   BranchBody,
-  ({ task, change, branch }) => ({ change, branch, ...(task === '' ? {} : { task }) }),
-  ({ change }) => BRANCH_SAID[change],
+  ({ task, change, branch }) => ({ task, change, branch }),
+  () => 'renamed a branch',
   ({ project, was, task, change, branch }): Asked['run'] => {
     const call: BranchCall = { project, task, was, change, branch }
     return (acting, from) => acting.branch(call, from)
