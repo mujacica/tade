@@ -4,8 +4,8 @@ import { close, type PanelOutcome, scrolled, stay, typed } from '../outcome.ts'
 
 // The panels that are one question each.
 //
-// Nine of them — a confirmation, a line of text asked for, a list of branches,
-// the shortcuts sheet — none over a hundred lines of state and none
+// Eight of them — a confirmation, a line of text asked for, the shortcuts
+// sheet — none over a hundred lines of state and none
 // with anything the others need. A folder apiece would be indirection for its
 // own sake, so they share one, and the threshold is the plan's: a panel gets a
 // folder of its own when its two halves pass about 250 lines.
@@ -103,7 +103,6 @@ export interface PromptPanel {
      * for a note that was taken before anybody wrote one.
      */
     | 'note-headline'
-    | 'new-branch'
     | 'rename-branch'
     | 'rename-terminal'
     | 'rename-lane'
@@ -199,28 +198,6 @@ export interface FindPanel {
 
 export function findPanel(terminal: string, query = '', index = 0): FindPanel {
   return { kind: 'find', terminal, query, index, busy: false }
-}
-
-/** Switching the project's checkout to another branch, or a new one. */
-export interface BranchPanel {
-  kind: 'branch'
-  /** Narrows the branches; a name nobody has offers to create it. */
-  query: string
-  index: number
-  /** Lines of the list scrolled past: the panel's place in the one scroll area. */
-  scroll: number
-  /** Whether the list follows the branch the keyboard is on, until you scroll it. */
-  following: boolean
-  busy: boolean
-  error: string | null
-}
-
-/** One of the project's branches, as git lists them. */
-export interface BranchRow {
-  name: string
-  current: boolean
-  /** When it last had a commit, said the way people say it. */
-  when: string
 }
 
 /** Asked before throwing work away. */
@@ -337,33 +314,6 @@ export function promptPanel(
     busy: false,
     error: null,
   }
-}
-
-export function branchPanel(): BranchPanel {
-  return {
-    kind: 'branch',
-    query: '',
-    index: 0,
-    scroll: 0,
-    following: true,
-    busy: false,
-    error: null,
-  }
-}
-
-/** The branches matching what was typed, and a new one when none is called that. */
-export function branchChoices(
-  rows: readonly BranchRow[],
-  query: string,
-): { name: string; create: boolean; row: BranchRow | null }[] {
-  const want = query.trim().toLowerCase()
-  const found = rows
-    .filter((row) => row.name.toLowerCase().includes(want))
-    .map((row) => ({ name: row.name, create: false, row }))
-  const exact = rows.some((row) => row.name === query.trim())
-  return want && !exact && /^[\w./-]+$/.test(query.trim())
-    ? [{ name: query.trim(), create: true, row: null }, ...found]
-    : found
 }
 
 /**
@@ -595,49 +545,8 @@ export function promptKey(panel: PromptPanel, key: string | undefined, data: str
   if (key === 'space') return stay({ ...panel, text: `${panel.text} `, error: null })
   const text = typed(data, key)
   // Branch names have no spaces, so a space typed into one is a dash.
-  const branch = panel.purpose === 'new-branch' || panel.purpose === 'rename-branch'
-  const typedText = branch ? text.replace(/\s/g, '-') : text
+  const typedText = panel.purpose === 'rename-branch' ? text.replace(/\s/g, '-') : text
   return typedText ? stay({ ...panel, text: panel.text + typedText, error: null }) : stay(panel)
-}
-
-export function branchKey(
-  panel: BranchPanel,
-  key: string | undefined,
-  data: string,
-  rows: readonly BranchRow[],
-): PanelOutcome {
-  if (panel.busy) return key === 'escape' ? close : stay(panel)
-  if (key === 'escape') return close
-  const choices = branchChoices(rows, panel.query)
-  if (key === 'down' || key === 'up') {
-    const count = Math.max(1, choices.length)
-    return stay({
-      ...panel,
-      index: (panel.index + (key === 'down' ? 1 : -1) + count) % count,
-      following: true,
-    })
-  }
-  if (key === 'enter') {
-    const choice = choices[panel.index]
-    return choice
-      ? {
-          panel: { ...panel, busy: true, error: null },
-          submit: true,
-          choice: `${choice.create ? 'create' : 'switch'}:${choice.name}`,
-        }
-      : stay(panel)
-  }
-  if (key === 'backspace')
-    return stay({
-      ...panel,
-      query: [...panel.query].slice(0, -1).join(''),
-      index: 0,
-      following: true,
-    })
-  const text = typed(data, key)
-  return text && !/\s/.test(text)
-    ? stay({ ...panel, query: panel.query + text, index: 0, following: true })
-    : stay(panel)
 }
 
 /** Whether what was asked for is being checked on another machine (`ConfirmRemovePanel.checking`). */
@@ -801,23 +710,6 @@ export function promptClick(panel: PromptPanel, control: string): PanelOutcome {
   // or write the headline it is read by.
   if (panel.note && (control === 'copy' || control === 'forget' || control === 'headline'))
     return { panel, submit: true, choice: control }
-  return stay(panel)
-}
-
-export function branchClick(
-  panel: BranchPanel,
-  control: string,
-  rows: readonly BranchRow[],
-): PanelOutcome {
-  if (control === 'cancel') return close
-  const choice = branchChoices(rows, panel.query)[Number(control.slice(4))]
-  if (control.startsWith('row:') && choice) {
-    return {
-      panel: { ...panel, busy: true, error: null },
-      submit: true,
-      choice: `${choice.create ? 'create' : 'switch'}:${choice.name}`,
-    }
-  }
   return stay(panel)
 }
 

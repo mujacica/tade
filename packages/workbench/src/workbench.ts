@@ -85,6 +85,7 @@ import {
   producesProblem,
   providerInDoubt,
   pushFor,
+  type QuietSaid,
   REFUSAL_ENDS,
   ROUTE_ROLES,
   type RouteQuery,
@@ -193,7 +194,7 @@ import {
   toldAnything,
   wasTold,
 } from './accounts.ts'
-import { answerAgentTool } from './agent-tools.ts'
+import { answerAgentTool, BOX_TOOLS } from './agent-tools.ts'
 import { type WorkPageSource, type WorkSource, workCan, workOptions } from './agent-work.ts'
 import { recordAuthored } from './authored.ts'
 import { budgetOf, raiseBudget } from './box-budget.ts'
@@ -283,7 +284,7 @@ import {
 } from './prepare.ts'
 import { runningCheckout, runningVersion } from './programs.ts'
 import { changeQueued, type HeldHow, holdQueued, type QueueChangeRequest } from './queue-changes.ts'
-import { READ_FOR_BOX, READ_FOR_BOX_TOOL } from './read-for-box.ts'
+import { READ_FOR_BOX } from './read-for-box.ts'
 import { type LaneRecord, LaneRegistry, type SpawnRequest } from './registry.ts'
 import { modelOnRoute } from './route-model.ts'
 import { settleRuns, taskGone } from './run-files.ts'
@@ -298,12 +299,7 @@ import {
 import { type KeptSchedule, type ScheduleScope, Schedules } from './schedules.ts'
 import { type Scratch, Scratches, scratchOf, type Untold } from './scratch.ts'
 import { recordSettled, type SettledReview, settlingIn } from './settling.ts'
-import {
-  PREVIEW_FROM_BOX,
-  PREVIEW_FROM_BOX_TOOL,
-  RECORD_FROM_BOX,
-  RECORD_FROM_BOX_TOOL,
-} from './shown-from-box.ts'
+import { PREVIEW_FROM_BOX, RECORD_FROM_BOX } from './shown-from-box.ts'
 import { continueRun as continueAgent } from './sleep.ts'
 import { Stucks } from './stucks.ts'
 import { balanceAccounts, type RunningAgent, swappedHere } from './swaps.ts'
@@ -358,7 +354,7 @@ import {
   type UpInLane,
   WorkerSupervisor,
 } from './workers.ts'
-import { WRITE_FOR_BOX, WRITE_FOR_BOX_TOOL } from './write-for-box.ts'
+import { WRITE_FOR_BOX } from './write-for-box.ts'
 
 // The workbench: everything Tade is holding while it is open — the lanes, the
 // journal, the agents under supervision, the notes.
@@ -1070,6 +1066,14 @@ export class Workbench {
       )
       await workbench.resupervise().catch(() => {})
       await workbench.reconcileSpend().catch(() => {})
+      await workbench.recallWrites().catch((err: unknown) =>
+        log.append({
+          type: 'warning',
+          detail: {
+            message: `which files the agents wrote before Tade opened was not read back, so a file one left uncommitted reads as nobody's: ${err instanceof Error ? err.message : String(err)}`,
+          },
+        }),
+      )
       await workbench.lookAtCommits().catch(() => {})
       await workbench.lookAtChecks().catch(() => {})
       await workbench.rememberSwaps().catch((err: unknown) =>
@@ -1381,6 +1385,35 @@ export class Workbench {
         ? `An agent's view ended: ${lost[0]}`
         : `${lost.length} agents' views ended at once, which is something outside Tade ending them:\n${lost.join('\n')}`
     await this.log.append({ type: 'warning', detail: { message } })
+  }
+
+  /**
+   * Read back which files each agent wrote before this window opened, out of its harness's own
+   * record (`WorkerAdapter.wrote`): whose an uncommitted file is in a shared checkout — the
+   * own-diff check, the conflict forecast — was otherwise only what this window saw written, so
+   * after a restart every file left uncommitted read as nobody's. A record that could not be read
+   * is said, and leaves that agent's files as nobody Tade can say, as before.
+   */
+  private async recallWrites(): Promise<void> {
+    const seen = new Set<string>()
+    for (const lane of this.registry.list()) {
+      if (lane.kind !== 'agent' || seen.has(lane.task)) continue
+      seen.add(lane.task)
+      const harness = lane.harness ?? (await this.harnessOf(lane.task))
+      try {
+        const adapter = this.adapterFor(harness, lane.account)
+        const wrote = (await adapter.wrote?.(lane.task as TaskId, lane.spec.cwd)) ?? []
+        this.workers.recalled(lane.task, wrote)
+      } catch (err) {
+        await this.log.append({
+          type: 'warning',
+          task: lane.task,
+          detail: {
+            message: `which files ${lane.task}'s agent wrote before Tade opened was not read back, so a file it left uncommitted reads as nobody's: ${err instanceof Error ? err.message : String(err)}`,
+          },
+        })
+      }
+    }
   }
 
   /**
@@ -2708,11 +2741,13 @@ export class Workbench {
            * offers it again.
            */
           handed?: readonly string[]
-        } & SinceSaid)
+        } & SinceSaid &
+          QuietSaid)
       // `trouble` is classified by the `catch` that held the error (`troubleOf`): that is
       // the only moment anything knows, and a classifier over `problem` breaks on a rewording.
-      | { problem: string; trouble: LookTrouble; until?: number },
+      | ({ problem: string; trouble: LookTrouble; until?: number } & QuietSaid),
   ): Promise<void> {
+    // Either may carry the quiet looks before it that were not written (`quietSaid`).
     await this.log.append({
       type: 'watch_checked',
       detail: { schedule: id, ...look },
@@ -5883,6 +5918,11 @@ export class Workbench {
     return id ? { id } : undefined
   }
 
+  /** Whether closing has begun: from here on nothing may be begun through this, or written. */
+  get isClosing(): boolean {
+    return this.closing !== null
+  }
+
   /**
    * Close the window. Agents under supervision are our own children and stop
    * with us; lanes are let go of rather than ended, so under a driver whose
@@ -6025,14 +6065,17 @@ function withReadForBox(
 ): string {
   const listed: unknown = tools ? JSON.parse(tools) : []
   if (!Array.isArray(listed)) throw new Error('the extensions’ tool list is not a list')
-  const own = new Set<string>([READ_FOR_BOX, WRITE_FOR_BOX, PREVIEW_FROM_BOX, RECORD_FROM_BOX])
+  const own = new Set<string>(BOX_TOOLS.map((one) => one.name))
+  // Lent only where its task writes a document, and where whatever holds the
+  // boxes serves previews and keeps recordings.
+  const left = new Set<string>([
+    ...(writes ? [] : [WRITE_FOR_BOX]),
+    ...(shows.preview ? [] : [PREVIEW_FROM_BOX]),
+    ...(shows.record ? [] : [RECORD_FROM_BOX]),
+  ])
   return JSON.stringify([
     ...listed.filter((one) => !own.has(one?.name)),
-    READ_FOR_BOX_TOOL,
-    ...(writes ? [WRITE_FOR_BOX_TOOL] : []),
-    // Lent only where whatever holds the boxes serves previews and keeps recordings.
-    ...(shows.preview ? [PREVIEW_FROM_BOX_TOOL] : []),
-    ...(shows.record ? [RECORD_FROM_BOX_TOOL] : []),
+    ...BOX_TOOLS.filter((one) => !left.has(one.name)),
   ])
 }
 

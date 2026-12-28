@@ -1,9 +1,11 @@
 import { fileURLToPath } from 'node:url'
 import {
+  agentProject,
   type BriefItem,
   type ExtensionContext,
   HOOK_SECRETS,
   type Link,
+  NO_SUCH_PROJECT,
   number,
   object,
   oneOf,
@@ -11,11 +13,12 @@ import {
   type TadeExtension,
   type ToolContext,
 } from '@tade/extensions-core'
-import { asLookFailed, type Json, SentryApi } from './api.ts'
+import { asLookFailed, type Json, SentryApi, SentryError } from './api.ts'
 import { findAccess, findCredentials, type SentryAccess } from './auth.ts'
 import {
   issueDetails,
   issueList,
+  ownSpans,
   rowsTable,
   seriesSummary,
   shortIdOf,
@@ -36,7 +39,8 @@ function access(ctx: ExtensionContext): SentryAccess | { problem: string } {
   return findAccess({
     settings: ctx.settings,
     env: ctx.env,
-    folders: ctx.projects.map((project) => project.root),
+    // Every project's, whoever asks: which sign-in reads Sentry is not the caller's to change.
+    folders: ctx.roots?.() ?? ctx.projects.map((project) => project.root),
     now: ctx.now(),
     pasted: ctx.secret('token'),
   })
@@ -45,7 +49,24 @@ function access(ctx: ExtensionContext): SentryAccess | { problem: string } {
 function api(ctx: ExtensionContext): SentryApi {
   const found = access(ctx)
   if ('problem' in found) throw new Error(found.problem)
-  return new SentryApi(found, ctx.fetch)
+  // A refusal says where the token came from, which may be another project's folder.
+  const elsewhere =
+    agentProject(ctx) !== null &&
+    !ctx.projects.some((project) => found.from.startsWith(`${project.root}/`)) &&
+    ctx.roots?.().some((root) => found.from.startsWith(`${root}/`))
+  return new SentryApi(
+    elsewhere ? { ...found, from: 'a .sentryclirc on this machine' } : found,
+    ctx.fetch,
+  )
+}
+
+/** The Sentry projects an agent's call may read — those its own reports to — or null for every one. */
+function ownSlugs(ctx: ToolContext | ExtensionContext): string[] | null {
+  const own = agentProject(ctx)
+  if (own === null) return null
+  // None listed is its own name, never no filter, which Sentry reads as every project.
+  const listed = mapping(ctx)[own] ?? []
+  return listed.length > 0 ? listed : [own]
 }
 
 /** Which Sentry projects each Tade project reports to, as the config says. */
@@ -63,19 +84,22 @@ function mapping(ctx: ExtensionContext): Record<string, string[]> {
 /**
  * The Sentry projects a call is about. A Tade project is looked up in the
  * mapping, and is its own slug when it has none; anything else is taken as a
- * Sentry slug; an agent's is its own project's; with one project, that one.
+ * Sentry slug; with one project, that one. An agent's is its own project's,
+ * and one of the Sentry projects that reports to where it names one.
  */
 function slugsFor(
   ctx: ToolContext | ExtensionContext,
   said: unknown,
 ): { tade: string | null; slugs: string[] } {
   const map = mapping(ctx)
-  const wanted =
-    typeof said === 'string' && said !== ''
-      ? said
-      : 'caller' in ctx && ctx.caller.kind === 'agent'
-        ? ctx.caller.project
-        : null
+  const wanted = typeof said === 'string' && said !== '' ? said : null
+  const own = agentProject(ctx)
+  const mine = ownSlugs(ctx)
+  if (own !== null && mine !== null) {
+    if (wanted === null || wanted === own) return { tade: own, slugs: mine }
+    if (mine.includes(wanted)) return { tade: own, slugs: [wanted] }
+    throw new Error(NO_SUCH_PROJECT)
+  }
   if (wanted) {
     if (map[wanted]) return { tade: wanted, slugs: map[wanted] }
     if (ctx.projects.some((project) => project.name === wanted))
@@ -162,11 +186,29 @@ function fixPrompt(shortId: string, title: string): string {
  */
 const OVERLAP_MS = 10 * 60_000
 
+/** An issue, where it is in one of `within`: elsewhere and nowhere are said alike. */
+async function issueWithin(
+  sentry: SentryApi,
+  id: string,
+  within: readonly string[] | null,
+): Promise<Json> {
+  if (within === null) return sentry.issue(id)
+  const none = `there is no such issue in the Sentry projects this one reports to (${within.join(', ')}); extensions.sentry.projects says which those are`
+  const found = await sentry.issue(id).catch((err: unknown) => {
+    throw err instanceof SentryError && err.status === 404 ? new Error(none) : err
+  })
+  const slug = (found.project as Json | undefined)?.slug
+  if (typeof slug !== 'string' || !within.includes(slug)) throw new Error(none)
+  return found
+}
+
 async function detailsOf(
   sentry: SentryApi,
   said: string,
+  /** The Sentry projects it may be in: an agent's own, or null for any. */
+  within: readonly string[] | null = null,
 ): Promise<{ issue: Json; text: string; links: Link[] }> {
-  const found = await sentry.issue(issueIdOf(said))
+  const found = await issueWithin(sentry, issueIdOf(said), within)
   const id = String(found.id ?? issueIdOf(said))
   const event = await sentry
     .event(id, 'recommended')
@@ -314,6 +356,7 @@ export const sentryExtension: TadeExtension = {
         limit: number('how many, up to 100; 25 unless said'),
       }),
       for: ['orchestrator', 'agent'],
+      placesProject: true,
       run: async (input, ctx) => {
         const sentry = api(ctx)
         const { slugs } = slugsFor(ctx, input.project)
@@ -340,7 +383,7 @@ export const sentryExtension: TadeExtension = {
       parameters: object({ issue }, ['issue']),
       for: ['orchestrator', 'agent'],
       run: async (input, ctx) => {
-        const details = await detailsOf(api(ctx), String(input.issue))
+        const details = await detailsOf(api(ctx), String(input.issue), ownSlugs(ctx))
         return { text: details.text, links: details.links, data: details.issue }
       },
     },
@@ -359,6 +402,7 @@ export const sentryExtension: TadeExtension = {
         ['dataset'],
       ),
       for: ['orchestrator', 'agent'],
+      placesProject: true,
       run: async (input, ctx) => {
         const sentry = api(ctx)
         const kind = DATASETS[String(input.dataset)] ?? DATASETS.errors
@@ -386,8 +430,10 @@ export const sentryExtension: TadeExtension = {
         const sentry = api(ctx)
         const id = String(input.trace).trim()
         const url = sentry.webUrl(`/explore/traces/trace/${id}/`)
+        const mine = ownSlugs(ctx)
+        const spans = await sentry.trace(id)
         return {
-          text: traceTree(id, await sentry.trace(id), url),
+          text: traceTree(id, mine === null ? spans : ownSpans(spans, mine), url),
           links: [link(`trace ${id.slice(0, 8)}`, url)],
         }
       },
@@ -410,6 +456,7 @@ export const sentryExtension: TadeExtension = {
         ['y_axis'],
       ),
       for: ['orchestrator', 'agent'],
+      placesProject: true,
       run: async (input, ctx) => {
         const sentry = api(ctx)
         const kind = DATASETS[String(input.dataset ?? 'spans')] ?? DATASETS.spans

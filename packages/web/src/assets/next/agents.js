@@ -183,7 +183,7 @@ export function agentsView(store, rows, project, place, now, hideFinished = fals
       { key: 'notes', word: 'Notes', said: '', href: pathOf({ ...HOME, view: 'notes' }) },
       { key: 'chats', word: 'Chats', said: '', href: pathOf({ ...HOME, view: 'chats' }) },
     ],
-    started: pathOf({ ...HOME, view: 'start' }),
+    started: pathOf({ ...HOME, view: 'start', at: project }),
   }
 }
 

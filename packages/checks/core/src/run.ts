@@ -54,6 +54,8 @@ export interface RunRequest {
    * which is six suites for six worktrees.
    */
   machine?: { home: string; most: number }
+  /** Whoever asked is an agent, told of no run but those where it works (`holdersSaid`). */
+  ownOnly?: boolean
   /** Told who has the machine, each time that changes while this run waits for it. */
   onWait?: (ahead: Holders) => void
   onRun?: (run: CheckRun) => void
@@ -193,7 +195,7 @@ export async function runChecks(request: RunRequest): Promise<CheckLog[]> {
     throw new RunnerError(
       'busy',
       said(
-        `this machine runs ${most === 1 ? 'one suite' : `${most} suites`} at a time (checks.suites), and ${holdersSaid(slot.held, request.home)} ${slot.held.length === 1 ? 'has' : 'have'} it.`,
+        `this machine runs ${most === 1 ? 'one suite' : `${most} suites`} at a time (checks.suites), and ${holdersSaid(slot.held, request.home, request.ownOnly ? project.root : undefined)} ${slot.held.length === 1 ? 'has' : 'have'} it.`,
         waitedSaid(now() - asked, request.waitMs, cancelled),
         request.waitMs && !cancelled ? inLineSaid(slot.ahead) : '',
       ),

@@ -1,4 +1,4 @@
-import { type ExtensionContext, type ProjectRef, string } from '@tade/extensions-core'
+import { agentProject, type ExtensionContext, type ProjectRef, string } from '@tade/extensions-core'
 import type { Judge, Judgement, Question } from '@tade/judges-core'
 import { makeJudge } from '@tade/workbench/judges'
 import { keptIn } from './kept.ts'
@@ -103,8 +103,10 @@ export function allowed(ctx: ExtensionContext, project: ProjectRef): ProjectRef 
   const named = ctx.settings.projects
   const list = Array.isArray(named) ? named.map(String).filter(Boolean) : null
   if (list && !list.includes(project.name)) {
+    // An agent is told of its own project and never which others there are.
+    const which = agentProject(ctx) === null ? ` (${list.join(', ') || 'none'})` : ''
     throw new Error(
-      `${project.name} is not one of the projects Jev may look at (${list.join(', ') || 'none'}): add it to extensions.jev.projects`,
+      `${project.name} is not one of the projects Jev may look at${which}: add it to extensions.jev.projects`,
     )
   }
   return project

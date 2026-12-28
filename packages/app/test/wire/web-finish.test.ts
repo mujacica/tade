@@ -134,7 +134,13 @@ describe('running the checks', () => {
   it('runs in a task’s own tree as that task’s, and in a shared one as the checkout’s', async () => {
     own = repo.addTask('mine', { project: 'app' })
     await check('app/mine')
-    expect(ran[0]?.caller).toEqual({ kind: 'agent', task: 'app/mine', project: 'app', cwd: own })
+    expect(ran[0]?.caller).toEqual({
+      kind: 'agent',
+      task: 'app/mine',
+      project: 'app',
+      cwd: own,
+      pressed: true,
+    })
     expect(hurried).toEqual(['app/mine'])
     await check('app/shared')
     expect(ran[1]?.caller).toEqual({ kind: 'you' })

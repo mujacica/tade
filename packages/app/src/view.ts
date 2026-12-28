@@ -269,8 +269,6 @@ export function draw(state: AppState, given: Frame, last: LastFrame | null = nul
     running: extra.running ?? 0,
     searching: extra.searching ?? false,
     viewing: extra.viewing ?? null,
-    branches: extra.branches ?? [],
-    checkout: extra.checkout ?? frame.where?.branch ?? null,
     found: extra.found ?? 0,
     terminalName: extra.terminalName ?? 'terminal',
     extensions: extra.extensions ?? [],

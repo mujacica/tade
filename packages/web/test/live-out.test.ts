@@ -13,6 +13,7 @@ import {
   livePayloadOf,
   liveTaskOf,
   REASON_MOST,
+  sameState,
   summaryFor,
   summaryOf,
   summaryShows,
@@ -182,6 +183,27 @@ describe('what the summary says with details on (`LIVE_DETAILS`)', () => {
     expect(hidden?.files).toBe(3)
     const aps = livePayloadOf({ event: 'update', state: hidden as LiveState, loud: false }, 0)
     expect(JSON.stringify(aps)).not.toContain('tests')
+  })
+
+  it('carries the lines added and removed, both or neither, details on or off', () => {
+    const counted = task({ files: 3, added: 212, removed: 38 })
+    const hidden = followedOf(counted, summaryOf([]), false) as LiveState
+    expect(hidden).toMatchObject({ added: 212, removed: 38 })
+    const aps = livePayloadOf({ event: 'update', state: hidden, loud: false }, 0)
+    expect((aps.aps as { 'content-state': unknown })['content-state']).toMatchObject({
+      added: 212,
+      removed: 38,
+    })
+    // Nobody counted, or half a count: nothing said, so an older app decodes what it did.
+    for (const one of [task({ files: 3 }), task({ added: 5, removed: null })]) {
+      const state = followedOf(one, summaryOf([]), true) as LiveState
+      expect(state.added).toBeUndefined()
+      const content = JSON.stringify(livePayloadOf({ event: 'update', state, loud: false }, 0))
+      expect(content).not.toContain('added')
+    }
+    // A count that moved is a step to push.
+    const more = followedOf(task({ files: 3, added: 213, removed: 38 }), summaryOf([]), false)
+    expect(sameState(hidden, more as LiveState)).toBe(false)
   })
 
   it('folds the current tool as the away view’s row does, never the call', () => {

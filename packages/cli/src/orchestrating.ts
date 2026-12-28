@@ -78,7 +78,13 @@ export type Holding = Pick<
   Partial<
     Pick<
       App,
-      'updateTools' | 'inventoryTools' | 'serverTools' | 'threadTools' | 'handOff' | 'showTerminal'
+      | 'updateTools'
+      | 'inventoryTools'
+      | 'serverTools'
+      | 'threadTools'
+      | 'backgroundTools'
+      | 'handOff'
+      | 'showTerminal'
     >
   >
 
@@ -168,6 +174,7 @@ interface Held {
   inventory: ReturnType<NonNullable<Holding['inventoryTools']>> | undefined
   servers: ReturnType<NonNullable<Holding['serverTools']>> | undefined
   threads: ReturnType<NonNullable<Holding['threadTools']>> | undefined
+  jobs: ReturnType<NonNullable<Holding['backgroundTools']>> | undefined
   away: ReturnType<Holding['awayTools']>
 }
 
@@ -206,6 +213,8 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
   const servers = () => part((one) => one.servers, 'the linked Tade Servers')
   // The threads are folded by what holds the home, and their lines go through its door.
   const threads = () => part((one) => one.threads, 'the threads')
+  // Background jobs are the window's: it is what tells the orchestrator one ended.
+  const jobs = () => part((one) => one.jobs, 'background jobs')
   const status = async () => {
     const answer = await o.looking.collect({
       config: client.config,
@@ -300,6 +309,11 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
     threads: {
       act: async (req) => threads().act(req),
       list: async (req) => threads().list(req),
+    },
+    jobs: {
+      start: async (ask) => jobs().start(ask),
+      stop: async (job) => jobs().stop(job),
+      list: async (all) => jobs().list(all),
     },
     status,
     // How far the turn in flight reaches, and what a narrowed one is answered
@@ -675,6 +689,7 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
         inventory: holding.inventoryTools?.(),
         servers: holding.serverTools?.(),
         threads: holding.threadTools?.(),
+        jobs: holding.backgroundTools?.(),
         away: holding.awayTools(),
       }
     },

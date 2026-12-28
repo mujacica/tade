@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { AGENT_LANES, HOWS } from './acting.ts'
 import { API_KEYS_MOST, ApiKeyRowSchema } from './api-keys.ts'
 import { DeskOutSchema } from './desk.ts'
-import { FOOT_MOST, FootItemSchema } from './foot.ts'
+import { BACKGROUND_MOST, BackgroundJobSchema, FOOT_MOST, FootItemSchema } from './foot.ts'
 import { InboxOutSchema } from './inbox-out.ts'
 import { PLACE_KINDS } from './places.ts'
 import {
@@ -995,6 +995,11 @@ export const SnapshotSchema = z.strictObject({
    * their cost, the machine's resources. Absent from an older Tade, which is none.
    */
   foot: z.array(FootItemSchema).max(FOOT_MOST).optional(),
+  /**
+   * What the orchestrator left running in the background (`foot.ts`), each
+   * with a Stop. Absent from an older Tade, which is not none.
+   */
+  background: z.array(BackgroundJobSchema).max(BACKGROUND_MOST).optional(),
   /** API-key spend beside the plans, whole and optional from an older Tade. */
   apiKeys: z.array(ApiKeyRowSchema).max(API_KEYS_MOST).optional(),
   /**
@@ -1079,6 +1084,8 @@ export const DeltaSchema = z.strictObject({
   spendToday: SpendOutSchema.nullable().optional(),
   /** The foot's lines, whole, whenever any of them moved. */
   foot: z.array(FootItemSchema).max(FOOT_MOST).optional(),
+  /** The background jobs, whole, whenever any started or ended. */
+  background: z.array(BackgroundJobSchema).max(BACKGROUND_MOST).optional(),
   /** API-key spend, whole; null clears a field an older snapshot carried. */
   apiKeys: z.array(ApiKeyRowSchema).max(API_KEYS_MOST).nullable().optional(),
   /** The machine rail, whole, whenever any place on it moved. */

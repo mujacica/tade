@@ -203,6 +203,16 @@ export interface WatchContext extends ExtensionContext {
    * reads: from the source, with its own credentials. Unsaid, there are none.
    */
   rang?: readonly string[]
+  /**
+   * Call one of a brokered MCP server's tools, by the name Tade gives it
+   * (`mcp_github_list_notifications`), and have its answer's text — through
+   * the host, as a caller of its own (`{ kind: 'watch' }`), so the broker's
+   * gate holds at the moment of the call: a server turned off, a credential
+   * gone, a tool outside its allow-list, and **anything the catalogue does not
+   * say only reads** (`pollProblem`) is refused with why. Nothing else a watch
+   * could call is reached this way. Absent where the window has no host to ask.
+   */
+  brokered?(tool: string, input: Readonly<Record<string, unknown>>): Promise<string>
   signal: AbortSignal
 }
 
@@ -377,6 +387,15 @@ export interface ExtensionWatch {
    * and reads this machine's agents. Unsaid is `machine`.
    */
   about?: 'repository' | 'machine'
+  /**
+   * What it finds is posted in its home thread and told to nobody: no message
+   * to the orchestrator, no line on the strip, nothing in the Inbox. Its
+   * thread's and its place's unread count is the whole of it, unless the
+   * person made its automation loud or it proposes work (THREADS.md §3.8).
+   * Only read where it tells (`found: 'ask'`): work proposed is a proposal.
+   * Declared, never sniffed; unsaid, a look that tells tells the orchestrator.
+   */
+  quiet?: boolean
   /**
    * Look, and say what there is. No model: it runs on a clock, and a look that
    * finds nothing costs nothing. Nothing found is an empty list, never a throw;

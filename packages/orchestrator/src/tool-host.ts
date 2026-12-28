@@ -47,6 +47,7 @@ import { setTaskStartSize } from '@tade/workbench/tasks'
 import { approvalMethods } from './host-approvals.ts'
 import { documentMethods } from './host-documents.ts'
 import { inboxMethods } from './host-inbox.ts'
+import { type JobsHost, jobMethods } from './host-jobs.ts'
 import { lessonMethods } from './host-lessons.ts'
 import {
   type InventoryHost,
@@ -147,6 +148,8 @@ export interface ToolHostOptions {
       missed?: 'once' | 'skip'
       /** Where its runs land in the threads: a place, and `new` or a thread's key. */
       posts?: { place?: string; thread?: string }
+      /** A watch's findings pushed and rung, not only counted in its thread. */
+      loud?: boolean
     }): Promise<string>
     /** What was decided about work a schedule or a watch made parked for the orchestrator. */
     decide(req: {
@@ -217,6 +220,8 @@ export interface ToolHostOptions {
   servers?: ServersHost
   /** The threads, acted on through the window's Threads place (`host-threads.ts`). */
   threads?: ThreadsHost
+  /** Background jobs, run and told back by the window (`host-jobs.ts`). */
+  jobs?: JobsHost
   /**
    * What the extensions say should happen before the orchestrator starts an
    * agent with something to do (`@tade/extensions-core` `hold.ts`; design
@@ -310,6 +315,7 @@ export class ToolHost {
       ...inventoryMethods(() => opts.inventory),
       ...serverMethods(() => opts.servers),
       ...threadMethods(tade, () => opts.threads),
+      ...jobMethods(() => opts.jobs),
       'queue/plan': async (p) => queueOf(opts).plan(planOf(p)),
       'queue/list': async () => queueOf(opts).describe(),
       // Stored workflows: `host-templates.ts`, where the boundary is.
