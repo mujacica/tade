@@ -744,7 +744,8 @@ async function seat(o: OrchestratingOptions, id: string): Promise<Seat> {
       detail: { again: starts++ > 0 },
     })
     const now = { as: standing(client.config, id), folder: folder() }
-    const was = currentConversation(await freshStarts()).session
+    // Only where there is one to take over from: a first start reads it once, below.
+    const was = before ? currentConversation(await freshStarts()).session : null
     const options = await thinkerOptions()
     const config = options.config
     // The one before hands over its words and its conversation only where this is that same one.
