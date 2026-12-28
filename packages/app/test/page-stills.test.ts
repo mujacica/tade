@@ -9,6 +9,7 @@ import {
   MACHINES_PAGE,
   PAGE_REEL,
   type PageStill,
+  USAGE_PAGE,
 } from '../scripts/pictures.ts'
 
 // The away page's screens that only a press, another machine or a door off
@@ -28,7 +29,7 @@ const modals = (still: Still | undefined) =>
     (found) => found[0],
   )
 
-const PAGES: readonly PageStill[] = [MACHINES_PAGE, FIND_PAGE, CONFIRM_PAGE, LOGIN_PAGE]
+const PAGES: readonly PageStill[] = [MACHINES_PAGE, FIND_PAGE, CONFIRM_PAGE, LOGIN_PAGE, USAGE_PAGE]
 
 describe('the Away reel', async () => {
   const dark = awayPictureVisits('dark')
@@ -64,7 +65,7 @@ describe('the Away reel', async () => {
 })
 
 describe("the away page's named stills", async () => {
-  const [machines, find, confirm, login, phoneThere] = await stillsOf(PAGE_REEL.world, [
+  const [machines, find, confirm, login, usage, phoneThere] = await stillsOf(PAGE_REEL.world, [
     ...PAGES.map((one) => one.visit),
     { ...PAGE_REEL.phone, paths: ['/?m=build-box'] },
   ])
@@ -112,6 +113,14 @@ describe("the away page's named stills", async () => {
     expect(said).toContain('tade.example.com')
     expect(said).toContain('This device is paired as Pixel.')
     expect(said).toContain('Use passkey')
+  })
+
+  it('draws Usage and money read as the window reads it, never the screen being off', () => {
+    const said = words(usage)
+    expect(said).toContain('Usage and money')
+    expect(said).toContain('Tokens')
+    expect(said).toContain('checkout/stripe-v15')
+    expect(usage?.body).toContain('class="ub"')
   })
 
   it('lays a modal over the whole page in a picture, and adds nothing to one with none', () => {

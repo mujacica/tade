@@ -33,7 +33,9 @@ import { awayMenuOf } from '../../../src/away-menu.ts'
 import { placeCollections } from '../../../src/away-there.ts'
 import { queueMenuItems } from '../../../src/panels/menu/state.ts'
 import type { GlanceHeld, ServerHeld, ServerLine } from '../../../src/servers.ts'
+import { usagePage } from '../../../src/wire/web-plain-usage.ts'
 import { NOW } from './fixtures.ts'
+import { spendWeek } from './spend.ts'
 
 // The world the README's pictures of the away view are drawn against.
 //
@@ -1244,6 +1246,8 @@ export const PAGE_WORLD: World = {
   agent: (id) => (id === 'checkout/stripe-v15' ? STRIPE : null),
   work: (id) => (id === 'checkout/stripe-v15' ? STRIPE_WORK : null),
   threads: threadsRead,
+  // Usage and money, read as the window's half reads it, over the Spend panel's week.
+  plain: (page, wanted) => (page === 'usage' ? usagePage(wanted, spendWeek) : null),
   menus: {
     menu: async (id) => (id === 'checkout/refund-flow' ? { items: REFUND_FLOW_MENU } : null),
   },

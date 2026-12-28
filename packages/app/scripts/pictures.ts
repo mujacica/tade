@@ -375,6 +375,17 @@ export const CONFIRM_PAGE = {
   },
 } as const satisfies PageStill
 
+/** Usage and money: the plain screen the Spend panel's week is read into, on a laptop. */
+export const USAGE_PAGE = {
+  about:
+    'Tade’s page on a laptop with Usage and money open over seven days: tiles for tokens, agent ' +
+    'time and commits, tokens per day as bars, every agent ranked by its share and cost, and the ' +
+    'token split beside what the agents did.',
+  at: PAGE_REEL.at,
+  world: PAGE_REEL.world,
+  visit: { ...PAGE_REEL.desk, paths: ['/?v=usage&at=week/agent'] },
+} as const satisfies PageStill
+
 /** The passkey login: a phone at the public name whose last login ran out. */
 export const LOGIN_PAGE = {
   about:

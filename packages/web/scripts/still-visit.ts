@@ -2,6 +2,7 @@ import { menuHere } from '../src/agent-menu.ts'
 import { type Device, listing } from '../src/devices.ts'
 import { keepingOf } from '../src/installable.ts'
 import { passkeyStanding } from '../src/passkeys.ts'
+import { isPlain, plainNone, plainOut, plainWanted } from '../src/plain.ts'
 import { projector } from '../src/reading.ts'
 import { OFF, type Origin, reachOf, type Surface } from '../src/surface.ts'
 import { noWork } from '../src/work.ts'
@@ -214,6 +215,15 @@ function staged(world: World, device: Device, visit: Visit, reading: ReturnType<
       if (of !== 'places' && of !== 'threads' && of !== 'thread') return answered(400, null)
       const said = world.threads?.(of, url.searchParams)
       return answered(200, said ?? { why: 'this Tade does not show its threads to a device' })
+    }
+    // A plain screen, refused and read as the server's `plainPage` does, its words cleaned by `plainOut`.
+    const plain = /^\/api\/plain\/([^/]+)$/.exec(url.pathname)
+    if (plain !== null) {
+      const page = decodeURIComponent(plain[1] ?? '')
+      if (!isPlain(page)) return answered(404, null)
+      const wanted = plainWanted(url.searchParams)
+      if (wanted === null) return answered(400, null)
+      return answered(200, plainOut(world.plain?.(page, wanted) ?? plainNone(page, 'off'), []))
     }
     const agent = /^\/api\/agent\/([^/]+)\/([^/]+)$/.exec(url.pathname)
     if (agent !== null)

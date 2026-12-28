@@ -4,6 +4,7 @@ import type { AgentIn } from '../src/agent.ts'
 import type { WebMenus } from '../src/agent-menu.ts'
 import type { Device } from '../src/devices.ts'
 import type { SnapshotInput } from '../src/input.ts'
+import type { PlainName, PlainPage, PlainWanted } from '../src/plain.ts'
 import type { Reach } from '../src/reach.ts'
 import type { WorkPageOut } from '../src/work.ts'
 import type { Bounds } from './still-dom.ts'
@@ -97,6 +98,12 @@ export interface World {
    * Absent, this Tade shows no threads.
    */
   threads?: (name: 'places' | 'threads' | 'thread', query: URLSearchParams) => unknown
+  /**
+   * One plain screen as `GET /api/plain/:page` answers it (`plain.ts`): usage,
+   * settings and the like, as the window's half reads them. Absent, or null
+   * for a page, the screen is off, as the server answers with no half.
+   */
+  plain?: (page: PlainName, wanted: PlainWanted) => PlainPage | null
   menus?: WebMenus
 }
 

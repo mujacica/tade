@@ -9,7 +9,7 @@ import {
   spendFrom,
 } from '@tade/core/pure'
 import { spendPanel } from '../../../src/panels/spend/state.ts'
-import { apiKeyRows, spendView } from '../../../src/spend.ts'
+import { apiKeyRows, type SpendBy, type SpendWindow, spendView } from '../../../src/spend.ts'
 import { base, frame, NOW, ran, type Scenario, usage } from './fixtures.ts'
 
 // What the agents cost: by task and by model, priced and estimated kept apart.
@@ -292,6 +292,24 @@ const unpriced = {
   runtime: strip.runtime,
 }
 
+/**
+ * The Spend panel's week as one fold, grouped as asked: what the away view's
+ * Usage screen reads (`PAGE_WORLD`'s `plain`), so its picture is this week too.
+ */
+export const spendWeek = (window: SpendWindow, by: SpendBy) =>
+  spendView(week, {
+    window,
+    by,
+    now: NOW,
+    openedAt: NOW - 3_600_000,
+    projects: ['checkout', 'search', 'infra'],
+    budgets: { checkout: { usd_per_day: 5 } },
+    runs: ran,
+    activity: did,
+    plan: plans,
+    apiKeys: keyFold,
+  })
+
 export const SPEND_SCREENS: Scenario[] = [
   {
     name: 'spend',
@@ -305,18 +323,7 @@ export const SPEND_SCREENS: Scenario[] = [
       spend: strip,
       plan: planStandings(plans, NOW),
       apiKeys,
-      spendView: spendView(week, {
-        window: 'week',
-        by: 'agent',
-        now: NOW,
-        openedAt: NOW - 3_600_000,
-        projects: ['checkout', 'search', 'infra'],
-        budgets: { checkout: { usd_per_day: 5 } },
-        runs: ran,
-        activity: did,
-        plan: plans,
-        apiKeys: keyFold,
-      }),
+      spendView: spendWeek('week', 'agent'),
     }),
   },
 
