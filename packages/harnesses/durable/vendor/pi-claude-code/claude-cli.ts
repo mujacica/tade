@@ -185,6 +185,25 @@ function claudeEnvironment(env: Record<string, string | undefined>): Record<stri
   return output;
 }
 
+/** How long output is waited for past the exit: a child the command left running can hold it open. */
+const OUTPUT_GRACE_MS = 1_000;
+
+/** Wait for an exited process's output to close, for `OUTPUT_GRACE_MS` at most, or until aborted. */
+function outputClosed(closed: Promise<void>, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", done);
+      resolve();
+    };
+    // Timers run before reads: `setImmediate` lets what is already in the pipe be read first, even
+    // when the event loop stalled for the whole grace.
+    const timer = setTimeout(() => setImmediate(done), OUTPUT_GRACE_MS);
+    signal?.addEventListener("abort", done, { once: true });
+    void closed.then(done);
+  });
+}
+
 /** Run a Claude Code command to completion and capture its output. Exported for tests. */
 export async function captureProcess(
   command: string,
@@ -208,6 +227,7 @@ export async function captureProcess(
   child.stderr?.setEncoding("utf8");
   child.stdout?.on("data", (chunk: string) => (stdout = (stdout + chunk).slice(-1_000_000)));
   child.stderr?.on("data", (chunk: string) => (stderr = (stderr + chunk).slice(-65_536)));
+  const closed = new Promise<void>((resolve) => child.once("close", () => resolve()));
 
   const abort = () => killProcessTree(child);
   signal?.addEventListener("abort", abort, { once: true });
@@ -228,6 +248,10 @@ export async function captureProcess(
     }
     signal?.throwIfAborted();
     if (timedOut) throw new CaptureTimeout(timeoutMs);
+    // It ended within its deadline, but 'exit' can come before the last of its output is read.
+    clearTimeout(timer);
+    await outputClosed(closed, signal);
+    signal?.throwIfAborted();
     return { code, stdout, stderr };
   } finally {
     clearTimeout(timer);
