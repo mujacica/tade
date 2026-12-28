@@ -1087,6 +1087,11 @@ export interface Pushed {
    * it feeds — and nothing in the window has to remember which five.
    */
   tasks: () => readonly TaskIn[]
+  /**
+   * The thread a task's lines go to, null while the route is unread, or absent
+   * where there is no router (then the task's own thread).
+   */
+  thread?: (task: string) => string | null | undefined
   /** What the automations found, each with whether it is loud (`foundNowOf`): none where not given. */
   found?: () => readonly FoundNow[]
   /** The paired devices as they are now, so a phone signed out counts. */
@@ -1139,7 +1144,7 @@ export function pushFor(
     // with its own fallbacks is the drift `attention.ts` is kept in one piece
     // to prevent.
     attention: () => attentionFor('push', config().surfaces.web.attention),
-    tasks: () => away.tasks().map(noticeable),
+    tasks: () => away.tasks().map((task) => noticeable(task, away.thread?.(task.id))),
     ...(away.found ? { found: away.found } : {}),
     liveTasks: () => away.tasks().map(liveTaskOf),
     // Counted only for what is followed, and only once its tree moved (`live-lines.ts`).

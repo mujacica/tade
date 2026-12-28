@@ -1,6 +1,12 @@
 import { type AttentionSettings, inQuietHours, type TaskState } from '@tade/core'
 import { addressPath } from '@tade/core/addresses'
-import type { WaitingKind } from '@tade/core/pure'
+import {
+  findingThread,
+  taskThread,
+  threadKind,
+  topicOfAgent,
+  type WaitingKind,
+} from '@tade/core/pure'
 import { taskRev } from './acting.ts'
 import { hostOf } from './guard.ts'
 import { factsOf, type TaskIn } from './input.ts'
@@ -38,7 +44,7 @@ import { loopbackHost } from './surface.ts'
 // a title, a branch, an approval's summary, a note, a line of a conversation
 // or a character of anybody's code. With details turned on it carries the
 // **name of the work** and, where it names one, that work's address
-// (`Notice.opens`), and nothing else.
+// (`Notice.opens`) and thread (`Notice.thread`), and nothing else.
 //
 // One notification per beat per device, coalesced, which is both the honest
 // shape and the anti-spam rule: four things happening at once is one buzz
@@ -99,6 +105,12 @@ export interface TaskNow {
    * Only ever sent with `push_details` on, beside the name. Absent is none.
    */
   rev?: string
+  /**
+   * The thread its lines go to, where the window has routed it. Null means the
+   * routing has not answered yet, so no thread is named rather than a guessed one.
+   * Absent lets the notice use the task's own thread.
+   */
+  thread?: string | null
 }
 
 /** One task's facts as the last beat saw them. What a transition is *from*. */
@@ -117,7 +129,7 @@ export interface TaskWas {
  * here and is only ever *used* under the setting (`push_details`), at the
  * payload (`bodyOf`).
  */
-export function noticeable(task: TaskIn): TaskNow {
+export function noticeable(task: TaskIn, thread?: string | null): TaskNow {
   return {
     id: task.id,
     project: task.project,
@@ -129,6 +141,7 @@ export function noticeable(task: TaskIn): TaskNow {
     queue: task.queue,
     title: task.title,
     rev: task.rev ?? taskRev(factsOf(task)),
+    ...(thread === undefined ? {} : { thread }),
   }
 }
 
@@ -152,6 +165,8 @@ export interface Change {
   title: string
   /** The task's revision, where known. Only ever used with `push_details` on. */
   rev?: string
+  /** The thread the change belongs to; null where its route is not known yet. */
+  thread?: string | null
 }
 
 /**
@@ -185,6 +200,7 @@ export function changesBetween(
       what,
       title: task.title,
       ...(task.rev === undefined ? {} : { rev: task.rev }),
+      ...(task.thread === undefined ? {} : { thread: task.thread }),
     })
   }
   return out
@@ -240,6 +256,8 @@ export interface FoundNow {
   proposed: boolean
   /** Its automation is loud: the person said "tell me on my phone" (`Schedule.does.loud`). */
   loud: boolean
+  /** The thread the finding was filed into, where its schedule named one. */
+  thread?: string
 }
 
 /**
@@ -262,7 +280,13 @@ export function foundBetween(was: ReadonlySet<string> | null, now: readonly Foun
   if (was === null) return []
   return now
     .filter((one) => !was.has(one.key) && findingLoud(one))
-    .map((one) => ({ task: one.key, project: one.project, what: 'found', title: one.title }))
+    .map((one) => ({
+      task: one.key,
+      project: one.project,
+      what: 'found',
+      title: one.title,
+      ...(one.thread === undefined ? {} : { thread: one.thread }),
+    }))
 }
 
 /** Everything that decides whether a notice is sent, and what it may say. */
@@ -335,6 +359,12 @@ export interface Notice {
    * `push_details` on — a revision with no task is nothing to act on.
    */
   rev?: string
+  /**
+   * The thread the named work belongs to, as a thread key (`task:…`, `topic:…`,
+   * `finding:…`, `run:…`). Only beside a named piece of work, under
+   * `push_details`; absent for a generic or coalesced notice.
+   */
+  thread?: string
 }
 
 /** The one tag, and the one title. Tade's own words, and not configurable. */
@@ -433,6 +463,8 @@ export function noticeFor(all: readonly Change[], noticing: Noticing): Noticed {
   const fresh = changes.filter((change) => !noticing.already.has(keyOf(change)))
   if (fresh.length === 0) return { send: false, why: 'already sent' }
   const named = namedIn(fresh, noticing.details)
+  // One notice about several threads has no one thread a Reply can name.
+  const thread = named === null || fresh.length !== 1 ? undefined : threadOf(named)
   const worst = HAPPENINGS.find((what) => fresh.some((change) => change.what === what)) ?? 'done'
   return {
     send: true,
@@ -446,6 +478,7 @@ export function noticeFor(all: readonly Change[], noticing: Noticing): Noticed {
         ? {}
         : { opens: addressPath({ kind: 'task', task: named.task }) }),
       ...(named?.rev === undefined || named.what === 'found' ? {} : { rev: named.rev }),
+      ...(thread === undefined ? {} : { thread }),
     },
     keys: fresh.map(keyOf),
   }
@@ -503,6 +536,21 @@ function namedIn(changes: readonly Change[], details: boolean): Change | null {
   const mine = changes.filter((change) => change.what === worst)
   const one = mine[0]
   return mine.length === 1 && one !== undefined && one.title !== '' ? one : null
+}
+
+/** The thread a named change belongs to, or undefined where none can be named safely. */
+function threadOf(change: Change): string | undefined {
+  if (change.thread === null) return undefined
+  let key = change.thread
+  if (key === undefined && change.what === 'found') {
+    const at = change.task.indexOf('\n')
+    if (at > 0 && at < change.task.length - 1) {
+      key = findingThread(change.task.slice(0, at), change.task.slice(at + 1))
+    }
+  }
+  key ??=
+    change.what === 'found' ? undefined : (topicOfAgent(change.task) ?? taskThread(change.task))
+  return key !== undefined && threadKind(key) !== null ? key : undefined
 }
 
 /**

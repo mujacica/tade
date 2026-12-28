@@ -947,6 +947,7 @@ export class Heart {
       threads: {
         reads: threadReads,
         acting: threadReads.acting(),
+        threadOfTask: (task) => this.threads.threadOfTask(task),
         // A device's words in a thread go where the person's typed there go (`ThreadTalk.typed`).
         say: async (thread, text, key, device) => {
           try {

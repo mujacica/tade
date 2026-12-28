@@ -1,4 +1,5 @@
 import type { Schedule, Watched } from '@tade/core'
+import { findingLanding } from '@tade/core/pure'
 import type { FoundNow } from '@tade/web'
 import { Kept } from './kept.ts'
 
@@ -29,6 +30,7 @@ export function foundNowOf(
     if (does.kind !== 'watch') continue
     const loud = does.loud === true
     for (const finding of watchedOf(schedule.id).findings) {
+      const landed = findingLanding(schedule, finding.key)
       out.push({
         key: foundKey(schedule.id, finding.key),
         project: schedule.project,
@@ -37,6 +39,7 @@ export function foundNowOf(
           finding.proposed === true ||
           (finding.task !== null && finding.told === null && finding.problem === null),
         loud,
+        ...(landed === null ? {} : { thread: landed.thread }),
       })
     }
   }

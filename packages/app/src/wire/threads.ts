@@ -16,6 +16,7 @@ import {
   type TadeEvent,
   THREAD_READS,
   ThreadFolder,
+  type ThreadKey,
   threadAgentOf,
   threadArea,
   threadIs,
@@ -47,9 +48,10 @@ import { type Actions, notify, type Prompts, type Subject, type Wiring, why } fr
 // started. Each through the one door (`log.append`), with `by` saying whose,
 // so a channel the orchestrator made is never read as the person's.
 //
-// **Asked only while somebody looks**: the place open, or the Inbox's links.
-// Nothing is folded for nobody, and the first read waits for the window to
-// be up (`Live.start`), never the first frame.
+// **Asked while somebody looks, or a push needs a task's route**: the place
+// open, the Inbox's links, or a subscribed phone. Nothing is read for nobody,
+// and the first read waits for the window to be up (`Live.start`), never the
+// first frame.
 
 /** How many lines of the journal one turn of the event loop reads. */
 const PAGE = 2_000
@@ -348,6 +350,16 @@ export class Threads implements Subject {
       shown,
     }
     return shown
+  }
+
+  /**
+   * The thread a task's lines go to, without finishing the whole fold for a
+   * push. Null until the journal's routing lines have been read: a guessed
+   * task thread could send a reply into the wrong conversation.
+   */
+  threadOfTask(task: string): ThreadKey | null {
+    this.read()
+    return this.folder?.threadOfTask(task) ?? null
   }
 
   facts(): Partial<Frame> {

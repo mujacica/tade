@@ -191,6 +191,35 @@ describe('what a notification is allowed to say', () => {
     expect(several.notice.opens).toBeUndefined()
   })
 
+  it('names the routed thread only beside the one named piece of work', () => {
+    const routed = task({ thread: 'topic:k7f2' })
+    const changes = changesBetween(before(routed), [{ ...routed, waiting: true }])
+    const named = noticeFor(changes, noticing({ details: true }))
+    if (!named.send) throw new Error('nothing was sent')
+    expect(named.notice.thread).toBe('topic:k7f2')
+    const generic = noticeFor(changes, noticing())
+    if (!generic.send) throw new Error('nothing was sent')
+    expect(generic.notice.thread).toBeUndefined()
+    const own = noticeFor(
+      changesBetween(before(secret), [{ ...secret, waiting: true }]),
+      noticing({ details: true }),
+    )
+    if (!own.send) throw new Error('nothing was sent')
+    expect(own.notice.thread).toBe('task:acme-private/rotate-the-signing-key')
+    const unread = noticeFor(
+      changesBetween(before(routed), [{ ...routed, waiting: true, thread: null }]),
+      noticing({ details: true }),
+    )
+    if (!unread.send) throw new Error('nothing was sent')
+    expect(unread.notice.thread).toBeUndefined()
+    const mixed = noticeFor(
+      [...changes, { task: 'a/other', project: 'a', what: 'done', title: 'Other' } as Change],
+      noticing({ details: true }),
+    )
+    if (!mixed.send) throw new Error('nothing was sent')
+    expect(mixed.notice.thread).toBeUndefined()
+  })
+
   it('stays generic with details on where the work has no name', () => {
     const unnamed = task({ title: '' })
     const changes = changesBetween(before(unnamed), [{ ...unnamed, waiting: true }])
@@ -420,6 +449,23 @@ describe('a finding is quiet unless its automation is loud or it proposes work (
       },
     ])
     expect(foundBetween(new Set(['sentry-errors\nSHOP-1A']), [found({ loud: true })])).toEqual([])
+  })
+
+  it('names its finding thread, or the thread its schedule filed it into', () => {
+    const own = noticeFor(
+      foundBetween(new Set(), [found({ proposed: true })]),
+      noticing({ details: true }),
+    )
+    if (!own.send) throw new Error('nothing was sent')
+    expect(own.notice.thread).toBe('finding:sentry-errors:SHOP-1A')
+    const filed = noticeFor(
+      foundBetween(new Set(), [
+        found({ proposed: true, thread: 'run:nightly:2026-12-28T09:00:00Z' }),
+      ]),
+      noticing({ details: true }),
+    )
+    if (!filed.send) throw new Error('nothing was sent')
+    expect(filed.notice.thread).toBe('run:nightly:2026-12-28T09:00:00Z')
   })
 
   it('is a notice under every limit a transition has, and comes after them', () => {

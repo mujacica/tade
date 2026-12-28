@@ -159,6 +159,17 @@ describe('the Threads subject', () => {
     expect(window.reads).toBe(1)
   })
 
+  it('gives a push the task’s routed thread, and no guessed thread before the read', async () => {
+    const window = windowWith()
+    expect(window.threads.threadOfTask('tade/release-notes')).toBeNull()
+    await read(window)
+    expect(window.threads.threadOfTask('tade/release-notes')).toBe('topic:t1')
+    expect(window.threads.threadOfTask('unsampled/fix-typeerror-checkout')).toBe(
+      'finding:sentry-unsampled:UNSAMPLED-4F2',
+    )
+    expect(window.threads.threadOfTask('tade/apns-push-sender')).toBe('task:tade/apns-push-sender')
+  })
+
   it('keeps the fold as lines are heard, without reading the journal again', async () => {
     const window = windowWith()
     await read(window)

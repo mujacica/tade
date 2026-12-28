@@ -393,6 +393,9 @@ export class Away implements Subject {
       },
       {
         tasks: () => this.collections().tasks,
+        // The route the thread fold knows, null until it has read the journal,
+        // and absent where there is no router (then the task's own thread).
+        thread: (task) => this.deps.threads?.threadOfTask?.(task),
         // Loud ones only ever reach a phone (`findingLoud`); the rest stay in their thread.
         found: () =>
           this.found.of({ live: wire.live, schedules: () => wire.opts.client.schedules() }),

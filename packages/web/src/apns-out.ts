@@ -5,6 +5,7 @@ import {
   connect as h2connect,
   type IncomingHttpHeaders,
 } from 'node:http2'
+import { threadKind } from '@tade/core/pure'
 import { addressAllowed, type Resolved } from './endpoint.ts'
 import { type LiveItem, type LivePush, liveHeadersFor, livePayloadOf } from './live-out.ts'
 import type { Notice } from './noticed.ts'
@@ -179,8 +180,8 @@ export type ApnsNotice = Notice & { item?: LiveItem }
  *
  * Nothing more than the `Notice` has, so `PUSH_SAYS_NOTHING` holds here as it
  * does in `payloadOf`: the title and body are the ones `noticeFor` wrote, the
- * category is an Inbox kind, and `rev` and `opens` are there only where the
- * notice names one piece of work — which is `push_details` on.
+ * category is an Inbox kind, and `rev`, `opens` and `thread` are there only
+ * where the notice names one piece of work — which is `push_details` on.
  *
  * **With an item** — which is only ever beside `opens`, so only under
  * `push_details` — the alert is the item's: who asks and on which machine as
@@ -204,6 +205,9 @@ export function apnsPayloadOf(notice: ApnsNotice): Record<string, unknown> {
   const tade: Record<string, unknown> = {
     ...(notice.opens === undefined ? {} : { opens: notice.opens }),
     ...(rev === undefined || rev === null ? {} : { rev }),
+    ...(notice.thread === undefined || threadKind(notice.thread) === null
+      ? {}
+      : { thread: notice.thread }),
     ...(item === undefined
       ? {}
       : {

@@ -426,6 +426,19 @@ describe('what a notification carries to the app', () => {
     expect(apnsPayloadOf(named).tade).toEqual({ opens: '/t/shop/refunds', rev: 'p0.a1.q0' })
   })
 
+  it('names the thread its notice belongs to, and leaves it out where there is none', () => {
+    for (const thread of [
+      'task:shop/refunds',
+      'topic:k7f2',
+      'finding:sentry-errors:SHOP-1A',
+      'run:nightly:2026-12-28T09:00:00Z',
+    ]) {
+      expect(apnsPayloadOf({ ...NOTICE, thread }).tade).toEqual({ thread })
+    }
+    expect(apnsPayloadOf(NOTICE).tade).toBeUndefined()
+    expect(apnsPayloadOf({ ...NOTICE, thread: 'not-a-thread' }).tade).toBeUndefined()
+  })
+
   const ITEM: LiveItem = {
     key: 'asked:q1',
     kind: 'asked',

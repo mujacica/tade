@@ -177,6 +177,8 @@ export interface AwayDeps {
   threads?: {
     reads: WebThreadReads
     acting: ThreadActing
+    /** The thread a task's lines go to, or null while its route is unread. */
+    threadOfTask?(task: string): string | null
     say(thread: string, text: string, key: string, device: string): Promise<string | null>
   }
 }

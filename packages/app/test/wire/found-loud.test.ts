@@ -54,6 +54,11 @@ describe('foundNowOf', () => {
     expect(foundNowOf([watch({ loud: true })], () => watched([finding()]))[0]?.loud).toBe(true)
   })
 
+  it('carries the thread its schedule filed the finding into', () => {
+    const schedule = { ...watch(), posts: { thread: 'topic:k7f2' } }
+    expect(foundNowOf([schedule], () => watched([finding()]))[0]?.thread).toBe('topic:k7f2')
+  })
+
   it('reads work parked for the orchestrator, or started by a schedule deciding itself, as proposing', () => {
     const rows = foundNowOf([watch({ found: 'agent' })], () =>
       watched([
