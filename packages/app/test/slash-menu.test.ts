@@ -5,6 +5,7 @@ import {
   type AppState,
   initialState,
   menuPicked,
+  scrollBy,
   setDictation,
   withProjects,
 } from '../src/model.ts'
@@ -90,6 +91,19 @@ describe('moving through the / menu', () => {
     expect(
       drawn.hits.some((hit) => hit.target.kind === 'scroll' && hit.target.area === 'menu'),
     ).toBe(true)
+  })
+
+  it('moves its window with the wheel, and brings the pick along so it stays in view', () => {
+    const reach = reachOf(draw(opened(), frame).hits, 'menu')
+    const picked = menuPicked(opened(), 2, total, reach.shown)
+    const wheeled = scrollBy(picked, 'menu', 6, reach)
+    expect(wheeled.menuTop).toBe(6)
+    expect(wheeled.menuPick).toBe(6)
+    // The drawing follows: what is at the top is the seventh command, and it is picked.
+    const listed = matchActions(opened(), '/', skills)
+    expect(text(wheeled).some((row) => row.startsWith(`›${listed[6]?.name}`))).toBe(true)
+    // Never past the end.
+    expect(scrollBy(picked, 'menu', 999, reach).menuTop).toBe(total - reach.shown)
   })
 
   it('starts again at the top whenever what is typed changes', () => {
