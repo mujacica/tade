@@ -49,6 +49,10 @@ export interface KeptOptions {
    * a call aborted then is let go of, never stopped. False is an abort that stops the command.
    */
   lettingGo: () => boolean
+  /** The start of its calls' folders' names: whose they are (`folder-block.ts`). */
+  whose?: string
+  /** The line a command runs by, held to its agent's folders; throws where it may not run. */
+  held?: (shell: string, args: readonly string[]) => Promise<{ shell: string; args: string[] }>
   /** Writes down the commits a command makes, where nothing in them may say whose they are. */
   commits?: CommitsMade | null
 }
@@ -237,18 +241,19 @@ export function keptBash(opts: KeptOptions): ToolRegistration {
         throw new Error('Invalid timeout: must be a finite number of seconds')
       }
       // Chosen once, before anything runs: a rerun after a restart finds the same one.
-      const id = await api.memo<string>(MEMO, randomUUID(), context)
+      const id = await api.memo<string>(MEMO, `${opts.whose ?? ''}${randomUUID()}`, context)
       const folder = join(opts.dir, id)
       await mkdir(folder, { recursive: true, mode: 0o700 })
       let exit = await readExit(folder)
       if (!exit && !(await started(folder))) {
         const env = api.env as { cwd?: string } | undefined
         const { shell: program, args: lead } = shell()
+        const words = [...lead, args.command]
+        const line = (await opts.held?.(program, words)) ?? { shell: program, args: words }
         await startKept(
           folder,
           {
-            shell: program,
-            args: [...lead, args.command],
+            ...line,
             cwd: env?.cwd ?? process.cwd(),
             deadline: args.timeout === undefined ? null : Date.now() + args.timeout * 1000,
           },

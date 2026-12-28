@@ -450,6 +450,7 @@ describe('who answers a setting', () => {
       'links',
       'share',
       'allow',
+      'other_folders',
     ])
     expect(Object.keys(GroupConfigSchema.shape.checks.unwrap().shape)).not.toContain('run_here')
   })

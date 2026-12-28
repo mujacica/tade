@@ -148,6 +148,15 @@ export function summariseWork(
         if (!summary.notable.includes(said)) summary.notable.push(said)
         break
       }
+      case 'folder_reached': {
+        // Never whose: this is said where an agent may read it.
+        const said =
+          event.detail.blocked === true
+            ? 'It was blocked from a folder outside its project.'
+            : 'It reached for a folder outside its project, which was reported and not stopped.'
+        if (!summary.notable.includes(said)) summary.notable.push(said)
+        break
+      }
       case 'message_unsent':
         summary.unsent = unsentSaid(event)
         break

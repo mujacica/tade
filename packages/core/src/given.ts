@@ -17,7 +17,7 @@ import type { Note } from './memory.ts'
 // (`harnesses/durable/src/account-gate.ts`), the extension host at every call.
 
 /** What a project may allow, by its key under `projects.<name>.allow`. */
-export const ALLOWABLE = ['env', 'connections', 'notes'] as const
+export const ALLOWABLE = ['env', 'connections', 'notes', 'folders'] as const
 export type Allowable = (typeof ALLOWABLE)[number]
 
 /** What of the config's projects says who is linked, and what each allows. */
@@ -196,11 +196,12 @@ export function projectsNamed(config: Linking, project: string, text: string): s
 
 /** What a config allows that does nothing. */
 export function allowWarnings(config: Config): string[] {
-  return Object.entries(config.projects).flatMap(([project, { allow }]) =>
-    allow !== undefined && !hasLinks(config, project)
-      ? [
-          `projects.${project}.allow does nothing: ${project} has no links, so its agents are given everything already`,
-        ]
-      : [],
-  )
+  return Object.entries(config.projects).flatMap(([project, { allow, other_folders }]) => {
+    if (hasLinks(config, project)) return []
+    const none = `does nothing: ${project} has no links, so its agents are given everything already`
+    return [
+      ...(allow !== undefined ? [`projects.${project}.allow ${none}`] : []),
+      ...(other_folders !== undefined ? [`projects.${project}.other_folders ${none}`] : []),
+    ]
+  })
 }

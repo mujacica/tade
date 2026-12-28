@@ -458,6 +458,8 @@ export function mayRead(
   const by = writtenFor(event)
   if (HOW_IT_RUNS.has(event.type)) return by === (perCompany(config) ? id : null)
   if (hearsAll(config, id) && !perCompany(config)) return true
+  // The person's alone: a path another project's folder is at names nobody it could be told by.
+  if (event.detail.theirs === true && !hearsAll(config, id)) return false
   const { project, schedule, thread } = event.detail
   const about = [
     ...(event.task === null ? [] : [event.task]),

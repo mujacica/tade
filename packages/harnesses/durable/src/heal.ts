@@ -1,7 +1,7 @@
 import { readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { resolve } from 'node:path'
-import type { Context } from '@earendil-works/chord/context'
+import { BACKGROUND_CONTEXT, type Context } from '@earendil-works/chord/context'
 import {
   AgentDoc,
   defineExtension,
@@ -10,6 +10,7 @@ import {
   type RegistryReader,
   ToolTask,
 } from '@earendil-works/pi-durable'
+import type { ExecutionEnv } from '@earendil-works/pi-durable/env'
 import {
   DEFAULT_IMAGE_LIMITS,
   type ImageLimits,
@@ -77,6 +78,8 @@ export interface HealDeps {
   processor: () => Promise<ImageProcessor>
   /** The picture's type from its bytes, or undefined where it is not one (`pictureType`). */
   imageType?: (bytes: Uint8Array) => string | undefined
+  /** What the agent's own files are read through, where it is held to its folders; null is this process. */
+  files?: () => Promise<ExecutionEnv | null>
   /** The names of the tools installed, as the request offers them (`strayCall`); none where not given. */
   tools?: () => readonly string[]
 }
@@ -117,6 +120,7 @@ export async function healRead(
   result: HealedResult,
   limits: ImageLimits,
   deps: HealDeps,
+  context: Context = BACKGROUND_CONTEXT,
 ): Promise<HealedResult | undefined> {
   if (call.parent !== undefined || call.name !== 'read' || result.isError !== true) return undefined
   // Only a read that ran and failed preparing what it read: never one Tade's gate blocked, one
@@ -128,15 +132,24 @@ export async function healRead(
   if (typeof args?.path !== 'string' || !args.path) return undefined
   const path = resolve(deps.cwd, args.path.replace(/^~(?=$|\/)/, homedir()))
   let bytes: Uint8Array
-  try {
-    if ((await stat(path)).size > MOST_BYTES) return undefined
-    bytes = await readFile(path)
-  } catch (err) {
-    // Nothing there, or nothing it may read: the agent's own path, and the result it already has
-    // says so. Anything else is not this hook's to swallow.
-    if (isMissing(err)) return undefined
-    throw err
-  }
+  const files = await deps.files?.()
+  if (files) {
+    const info = await files.fileInfo(path, context)
+    if (!info.ok || info.value.size > MOST_BYTES) return undefined
+    const read = await files.readBinaryFile(path, context)
+    // Refused there, it is not to be read here instead.
+    if (!read.ok) return undefined
+    bytes = read.value
+  } else
+    try {
+      if ((await stat(path)).size > MOST_BYTES) return undefined
+      bytes = await readFile(path)
+    } catch (err) {
+      // Nothing there, or nothing it may read: the agent's own path, and the result it already has
+      // says so. Anything else is not this hook's to swallow.
+      if (isMissing(err)) return undefined
+      throw err
+    }
   const type = (deps.imageType ?? pictureType)(bytes)
   if (!type) return undefined
   const kept = (result.diagnostics ?? []).filter((one) => one.severity !== 'error')
@@ -299,7 +312,7 @@ export function healingExtension(deps: HealDeps) {
           const ref = (await api.snapshot(AgentDoc, api.conversationId, context))?.model
           const model = ref ? api.models.getModel(ref.provider, ref.modelId) : undefined
           const limits = model ? imageLimits(model) : DEFAULT_IMAGE_LIMITS
-          return (await healRead(call, result as HealedResult, limits, deps)) as never
+          return (await healRead(call, result as HealedResult, limits, deps, context)) as never
         },
       }),
     ],

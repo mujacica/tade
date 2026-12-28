@@ -22,6 +22,7 @@ import { closeClaudeProcesses } from '../vendor/pi-claude-code/claude-cli.ts'
 import { claudeAccount, codexAccount, signInOf } from './account.ts'
 import { AccountGate, gated, stayedSays } from './account-gate.ts'
 import { AccountList } from './account-list.ts'
+import { boxedPromptParts } from './boxed.ts'
 import { reread } from './catalog.ts'
 import { claudeProvider } from './claude-models.ts'
 import {
@@ -35,6 +36,7 @@ import {
   withBanner,
   withStatus,
 } from './draw.ts'
+import { blockFor } from './folder-block.ts'
 import { Decision, gateExtension } from './gate.ts'
 import { healingExtension, statusFaults, toolNames } from './heal.ts'
 import { Inbox } from './inbox.ts'
@@ -49,7 +51,7 @@ import {
   refName,
   wanted,
 } from './models.ts'
-import { folderTold, promptExtension, promptParts } from './prompt.ts'
+import { folderTold, promptExtension, promptParts, withSkills } from './prompt.ts'
 import { openLaunchRoot } from './resume.ts'
 import type { Drawn, Said } from './said.ts'
 import { sessionOf, sessionUsageOf, Watcher } from './signals.ts'
@@ -171,6 +173,7 @@ const link = SOCKET
         term.framed(true)
         // First, before anything else: this lane says when it has Tade's words (`inbox.ts`).
         link?.send({ type: 'received', run: RUN, at: Date.now(), id: null })
+        block.flush()
         for (const waiter of reconnecting) waiter(true)
         reconnecting.clear()
         if (!root) return
@@ -467,6 +470,22 @@ const gate = new AccountGate({
   if (env.PATH !== undefined) process.env.PATH = env.PATH
 }
 
+/** What holds it to its project's folders (`folder-block.ts`), its commands included: they run in the same process. */
+const { block } = blockFor({
+  gate,
+  launch,
+  cwd: process.cwd(),
+  task: process.env[WORKER_ENV.task] ?? '',
+  run: RUN,
+  calls: join(dirname(launch.store), 'calls'),
+  env: () => ({ ...process.env }) as Record<string, string>,
+  say: (said) => {
+    if (!link?.connected) return false
+    link.send({ ...said, run: RUN, at: Date.now() })
+    return true
+  },
+})
+
 /** The providers the Harness reaches, read at every request: swapped when an agent leaves Claude Code. */
 let models: Models = claudeOnly()
 let everything: Promise<Models> | null = null
@@ -520,6 +539,7 @@ async function end(code: number): Promise<void> {
   // Closed rather than killed: a step half-done is stored as half-done, and the next lane on
   // this store carries on from it.
   await harness?.close(context).catch(() => {})
+  await block.close()
   await closeClaudeProcesses().catch(() => {})
   process.exit(code)
 }
@@ -555,13 +575,26 @@ async function open(): Promise<void> {
   const registry = createRegistry()
   registry.install(createCodingTools({ images: await pictureProcessor() }))
   registry.install(
-    healingExtension({ cwd, processor: ownProcessor, tools: () => toolNames(registry) }),
+    healingExtension({
+      cwd,
+      processor: ownProcessor,
+      tools: () => toolNames(registry),
+      files: () => block.env(cwd),
+    }),
   )
   statusFaults(say)
   const told = launch.folder
     ? folderTold(launch.folder.dir, (text) => show({ kind: 'note', text }))
     : null
-  registry.install(promptExtension(promptParts(cwd, launch.skills, told)))
+  const files = block.blocks() ? await block.env(cwd) : null
+  const parts = files
+    ? await boxedPromptParts(files, cwd, launch.skills, context)
+    : promptParts(cwd, launch.skills, told)
+  registry.install(
+    promptExtension(
+      files && told ? { ...parts, own: told.guide, skills: withSkills(parts.skills, told) } : parts,
+    ),
+  )
   registry.install(tadeExtension(tadeSpecs(listed(process.env[WORKER_ENV.tools])), door))
   registry.install(
     gateExtension({
@@ -586,7 +619,8 @@ async function open(): Promise<void> {
     {
       models: () => gated(models, gate),
       registry,
-      env: ({ cwd: at }) => new NodeExecutionEnv({ cwd: at ?? cwd }),
+      env: async ({ cwd: at }) =>
+        (await block.env(at ?? cwd)) ?? new NodeExecutionEnv({ cwd: at ?? cwd }),
       onReport: reported,
     },
     context,

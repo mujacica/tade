@@ -1,4 +1,4 @@
-import { ALLOWABLE, accountRequestsSpool, ProjectLink } from '@tade/core'
+import { ALLOWABLE, accountRequestsSpool, OTHER_FOLDERS, ProjectLink } from '@tade/core'
 import { z } from 'zod'
 import { awaitSpooled, spoolRequest, type Taken, takeSpooled, type Waiting } from './spool.ts'
 import type { Workbench } from './workbench.ts'
@@ -98,6 +98,11 @@ export const AccountRequest = z.discriminatedUnion('do', [
         project: z.string().min(1),
         what: z.enum(ALLOWABLE),
         name: z.string().min(1),
+      }),
+      z.strictObject({
+        do: z.literal('folders'),
+        project: z.string().min(1),
+        mode: z.enum(OTHER_FOLDERS),
       }),
     ]),
     seen: z.string().optional(),

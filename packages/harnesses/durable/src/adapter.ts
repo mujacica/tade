@@ -79,6 +79,7 @@ import { AccountList } from './account-list.ts'
 import { type Catalog, catalogFor } from './catalog.ts'
 import { type ClaudeNamed, claudeNamed, placeClaude } from './claude-named.ts'
 import { ClaudeSignIn } from './claude-sign-in.ts'
+import { profileName } from './folder-block.ts'
 import { hostPaths, type LaneToHost } from './host-wire.ts'
 import { endOnHost, gaveUpSaid, heldOnHost, reachHost } from './lane-view.ts'
 import { DurableLaunch } from './launch.ts'
@@ -852,6 +853,7 @@ export class DurableAdapter implements WorkerAdapter {
     return forgetRunFiles(join(this.opts.runDir, DURABLE), runs, (run) => [
       basename(this.launchFile(run)),
       basename(this.filesDir(run)),
+      profileName(run),
     ])
   }
 

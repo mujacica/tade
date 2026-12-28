@@ -669,6 +669,8 @@ export interface AgentPromptInput {
   boxed?: boolean
   /** Whether its project is linked to accounts, whose agents are not given all there is here (`given.ts`). */
   linked?: boolean
+  /** Whether it is blocked from folders outside its project (`folders.ts`). */
+  foldersBlocked?: boolean
 }
 
 /**
@@ -778,6 +780,9 @@ export function composeAgentPrompt(given: AgentPromptInput): string {
     // Never which: a variable's name can be another company's.
     input.linked
       ? 'You are not given every environment variable this machine has. When a command fails because one is not set, do not look for its value elsewhere: tell the person its name and what needs it, and they can allow it for this project.'
+      : null,
+    input.foldersBlocked
+      ? 'Folders outside this project are blocked for you, your shell’s startup files among them. When something fails with "Operation not permitted" for that reason, do not look for a way round it: tell the person the path and what needs it, and they can allow it for this project.'
       : null,
     'When you finish or get stuck, say so plainly in your last message: that is what the person sees when they come back to you.',
     // A report in a last message reaches the orchestrator only as a turn that

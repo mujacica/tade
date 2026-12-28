@@ -208,6 +208,19 @@ describe('answering at the terminal', () => {
     expect(await given()).toContain('You allowed: TIDES_TEST_KEY.')
   }, 60_000)
 
+  it('takes what becomes of other folders, and refuses a word that is none', async () => {
+    await answered(LINK, true)
+    const said: string[] = []
+    const say = (line: string) => void said.push(line)
+    const folders = (mode: string) =>
+      run(['node', 'tade', 'links', 'folders', 'ledger', mode], { out: say, err: say })
+    expect(await folders('never')).toBe(2)
+    expect(said.join('\n')).toContain('not one of report, block, off')
+    await folders('block')
+    expect(said.join('\n')).toContain('Nothing was saved')
+    expect(file()).not.toContain('other_folders')
+  }, 60_000)
+
   it('makes a project group a company, and lists each with its accounts', async () => {
     writeFileSync(
       join(home, 'config.yaml'),

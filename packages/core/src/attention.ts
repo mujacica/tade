@@ -285,6 +285,10 @@ export function describeEvent(event: TadeEvent): string {
       return event.detail.healed === true
         ? `hit a harness fault (${String(event.detail.kind ?? 'unknown')}) that was healed in place`
         : `hit a harness fault (${String(event.detail.kind ?? 'unknown')}): a tool call failed because of the harness, not its command`
+    case 'folder_reached':
+      return event.detail.blocked === true
+        ? 'was blocked from a folder outside its project'
+        : 'reached for a folder outside its project'
     case 'setup_cut_short':
       return `started on a setup that was stopped at its deadline (${String(event.detail.command ?? 'its setup')})`
     case 'message_unsent':

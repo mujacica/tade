@@ -214,6 +214,7 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
     'this machine forgetting a server it was linked to, which that server says of itself as `web_revoked`',
   notes_shared: 'an exchange between two machines, which would be news about being copied',
   remote_synced: 'an exchange between two machines, which would be news about being copied',
+  folder_reached: 'what an agent here reached for, at paths on this machine’s disk',
   scratch_saved: 'patches kept in this machine’s home, at a path on its disk',
   scratch_deleted: 'a temporary folder gone from this machine’s disk',
   scratch_kept: 'a temporary folder left on this machine’s disk',

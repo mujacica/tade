@@ -235,9 +235,8 @@ attached to the decision it governs. Load the matching one rather than working f
   on every machine, so **any agent can read `config.yaml` and every key in it**, and that is **said
   where somebody is deciding**, once (`KEYS_AND_AGENTS`, `SEEN_BY_AGENTS`, `core/src/secrets.ts`),
   with the way out. **Nothing may say a file is kept from agents that is not.**
-- **Tade does not sandbox anything, and says so rather than half-owning it.** Containment is the
-  harness's or the agent's; what does the work is the approval tiers and the worktree
-  (`SERVER_RUNS_AS_YOU`).
+- **Tade sandboxes nothing but a linked project's agents, and says so.** On macOS what they reach
+  outside it is reported, or blocked once the person says (`folders.ts`).
 
 ### Telemetry and money
 

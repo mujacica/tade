@@ -11,6 +11,7 @@ import {
   type Config,
   type HarnessId,
   NO_ATTRIBUTION,
+  OTHER_FOLDERS,
   OWN_SIGN_IN,
 } from './config.ts'
 import { allowedTo } from './given.ts'
@@ -973,5 +974,17 @@ function allowRows(config: Config, name: string): Setting[] {
       `MCP servers, notion or confluence turned on for ${name}'s agents, who can then read everything that sign-in can, other projects' things too`,
       'linear notion',
     ),
+    {
+      path: `projects.${name}.other_folders`,
+      title: 'Other folders',
+      means: `what becomes of ${name}'s agents reaching for other projects' folders, Tade's own files, other accounts' or your shell's startup files, on macOS alone: report stops nothing, block refuses it; \`tade links allow ${name} <folder>\` lets one through`,
+      short: 'report stops nothing; block refuses it; on macOS alone',
+      value: config.projects[name]?.other_folders ?? '',
+      fallback: 'report',
+      type: { kind: 'choice', options: ['', ...OTHER_FOLDERS] } as const,
+      live: true,
+      keywords: [name, 'links', 'folders', 'block', 'sandbox'],
+      scope: name,
+    },
   ]
 }

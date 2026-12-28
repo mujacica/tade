@@ -7,6 +7,7 @@ import {
   type LimitsSupport,
   lastingNode,
   modelListTrouble,
+  PLACE_KINDS,
   type RequiredProgram,
   type TaskId,
   type ThinkingLevel,
@@ -350,6 +351,22 @@ export const WorkerSignal = z.discriminatedUnion('type', [
     kind: z.enum(HARNESS_FAULTS),
     healed: z.boolean().default(false),
   }),
+  /**
+   * The agent reached for a folder that is not its project's (`core/src/folders.ts`): said once per
+   * place and program. `blocked` false is one it read, since its project only has this reported.
+   */
+  z.object({
+    type: z.literal('folder_reached'),
+    run: RunId,
+    at: z.number(),
+    place: z.enum(PLACE_KINDS),
+    name: z.string(),
+    program: z.string(),
+    path: z.string(),
+    blocked: z.boolean(),
+  }),
+  /** That cannot be held, or not seen, as its project says it should be: why, for the person. */
+  z.object({ type: z.literal('folders_trouble'), run: RunId, at: z.number(), why: z.string() }),
   /**
    * A tool server did not connect, so this session has none of that server's
    * tools: one it was given (`WorkerExtras.mcp`), or one of the account's own

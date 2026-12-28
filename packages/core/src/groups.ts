@@ -36,6 +36,7 @@ export function ownAnswers(config: Pick<Config, 'projects'>, project: string): A
     links: _links,
     share: _share,
     allow: _allow,
+    other_folders: _folders,
     ...own
   } = config.projects[project] as ProjectConfig
   return own

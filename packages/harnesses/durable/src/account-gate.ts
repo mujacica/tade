@@ -8,6 +8,8 @@ import {
   type Config,
   type EnvGiven,
   envGiven,
+  type FoldersOf,
+  foldersOf,
   type Holds,
   heardTooMuch,
   holdsOf,
@@ -16,10 +18,12 @@ import {
   mayHaveHeard,
   modelRefused,
   notSentSays,
+  otherFolders,
   type Sender,
   sendRefused,
 } from '@tade/core'
 import { signedInAs } from './claude-sign-in.ts'
+import type { Held } from './folder-block.ts'
 import type { DurableLaunch } from './launch.ts'
 import { CLAUDE_CODE } from './models.ts'
 
@@ -85,6 +89,7 @@ export interface AccountGateOptions {
 export class AccountGate {
   readonly sender: Sender
   private readonly opts: AccountGateOptions
+  private readonly home: string
   private readonly check: LinkCheck
   private holds: () => Promise<Holds | null> = async () => null
   private note: (more: Holds) => Promise<void> = async () => {}
@@ -93,8 +98,9 @@ export class AccountGate {
     this.opts = opts
     this.sender = opts.sender
     // `<home>/runs/durable/<store>`, and `<home>/orchestrator/durable/<store>`.
+    this.home = dirname(dirname(dirname(opts.launch.store)))
     this.check = new LinkCheck({
-      home: dirname(dirname(dirname(opts.launch.store))),
+      home: this.home,
       ...(opts.now ? { now: opts.now } : {}),
     })
   }
@@ -134,6 +140,22 @@ export class AccountGate {
     const config = this.check.config()
     // One that does not load now is taken as it last did.
     return envGiven(typeof config === 'string' ? this.check.lastRead() : config, agentOf, env)
+  }
+
+  /**
+   * What it is held to outside its project (`core/src/folders.ts`), or null where it is not. Read
+   * at every command, as `given` is; throws where that cannot be told.
+   */
+  folders(of: Omit<FoldersOf, 'home' | 'project' | 'account'>): Held {
+    const { agentOf: project } = this.sender
+    if (project === undefined) return null
+    const now = this.check.config()
+    const config = typeof now === 'string' ? this.check.lastRead() : now
+    if (!config) throw new Error(String(now))
+    const mode = otherFolders(config, project)
+    if (mode === 'off') return null
+    const account = this.opts.launch.account ?? null
+    return { mode, folders: foldersOf(config, { ...of, home: this.home, project, account }) }
   }
 
   /** Why a request to `provider`, for `model`, may not be sent, in words that say what to do; null where it may. */

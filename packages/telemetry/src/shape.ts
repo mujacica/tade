@@ -373,7 +373,7 @@ function measuresOf(
 export function fromEvent(event: TadeEvent, home: string): FromEvent {
   if (NEVER.has(event.type) || event.urgency === 'trace') return {}
   // About somebody's projects by name, and for them alone (`workbench/src/given.ts`).
-  if (event.type === 'warning' && event.detail.theirs === true) return {}
+  if (event.detail.theirs === true) return {}
   const detail = about(event.detail, home)
   const task = event.task ?? undefined
   const project = task?.split('/')[0]

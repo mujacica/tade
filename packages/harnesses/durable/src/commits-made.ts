@@ -83,6 +83,16 @@ export interface CommitsMadeOptions {
   onTrouble: (err: Error) => void
 }
 
+/**
+ * Where a task's commands trace their refs. The task's own, and the same after a restart: a command
+ * the last host let go of still writes to it, and reading it again from the start writes nothing
+ * down twice. In Tade's home, so an agent kept from that has this one file open (`folder-block.ts`).
+ */
+export function traceOf(dir: string, task: string): string {
+  const name = createHash('sha256').update(task).digest('hex').slice(0, 16)
+  return join(dir, `refs-${name}.trace`)
+}
+
 export class CommitsMade {
   private readonly opts: CommitsMadeOptions
   private readonly path: string
@@ -95,11 +105,8 @@ export class CommitsMade {
 
   constructor(opts: CommitsMadeOptions) {
     this.opts = opts
-    // The task's own, and the same after a restart: a command the last host let go of still
-    // writes to it, and reading it again from the start writes nothing down twice.
-    const name = createHash('sha256').update(opts.task).digest('hex').slice(0, 16)
     mkdirSync(opts.dir, { recursive: true, mode: 0o700 })
-    this.path = join(opts.dir, `refs-${name}.trace`)
+    this.path = traceOf(opts.dir, opts.task)
   }
 
   /** What a command is started with, over its own environment. */

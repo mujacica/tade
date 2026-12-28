@@ -1,14 +1,19 @@
+import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import {
+  ALLOWABLE,
   type Allowable,
   allowedTo,
   type Config,
   connectionGiven,
   envGiven,
+  foldersSaid,
   hasLinks,
   type Note,
   notesGiven,
   projectsNamed,
+  realPath,
+  type TadeEvent,
 } from '@tade/core'
 
 // What a linked project's agents do not get, as the person reads it: when they
@@ -22,6 +27,9 @@ export interface ToGive {
   /** The connections there are here, by name; null where nothing loaded them to say. */
   connections: readonly string[] | null
   notes: readonly Note[]
+  /** What agents reached for outside their projects (`folder_reached`), oldest first. */
+  reached?: readonly TadeEvent[]
+  platform?: NodeJS.Platform
 }
 
 /** A note about everything, in a line, named by when it was taken. */
@@ -64,16 +72,40 @@ export function givenSays(from: ToGive, project: string): string {
   if (!hasLinks(config, project))
     return `${project} has no linked accounts, so its agents are given everything here.`
   const held = heldBack(from, project)
-  const allowed = (['env', 'connections', 'notes'] as const).flatMap((what) =>
-    allowedTo(config, project, what),
-  )
+  const allowed = ALLOWABLE.flatMap((what) => allowedTo(config, project, what))
   return [
     held.length === 0
       ? `${project}'s agents are given everything here.`
       : `${project}'s agents are not given:\n${held.join('\n')}`,
     ...(allowed.length > 0 ? [`You allowed: ${allowed.join(', ')}.`] : []),
     ...(held.length > 0 ? [howToAllow(project)] : []),
+    foldersSaid(config, project, from.platform ?? process.platform),
+    ...reachedSays(from.reached ?? [], project),
   ].join('\n')
+}
+
+/** How many of the places its agents reached for are listed: the newest. */
+const REACHED_MOST = 20
+
+/** What a project's agents reached for outside it, each place and program once, the newest last. */
+export function reachedSays(events: readonly TadeEvent[], project: string): string[] {
+  const seen = new Map<string, string>()
+  for (const { task, detail } of events) {
+    if (task?.split('/')[0] !== project) continue
+    const { name, program, path, blocked } = detail
+    const key = `${blocked} ${name} ${program}`
+    seen.delete(key)
+    const how = blocked === true ? 'blocked' : 'reported, not stopped'
+    seen.set(key, `  - ${name}, by ${program} (${how}): ${path}`)
+  }
+  const lines = [...seen.values()]
+  if (lines.length === 0) return []
+  const more = lines.length - REACHED_MOST
+  return [
+    `They reached for${more > 0 ? ` (the newest ${REACHED_MOST} of ${lines.length})` : ''}:`,
+    ...lines.slice(-REACHED_MOST),
+    `Let one through with \`tade links allow ${project} <folder or file>\`.`,
+  ]
 }
 
 export const howToAllow = (project: string): string =>
@@ -85,6 +117,8 @@ export function missingHere(from: ToGive, what: Allowable, name: string): string
     return from.notes.some((one) => one.scope === null && one.at === name)
       ? null
       : `no note about everything was taken at ${name}: \`tade links given <project>\` lists them`
+  if (what === 'folders')
+    return existsSync(realPath(name)) ? null : `there is nothing at ${name} to allow`
   if (what === 'env' || from.connections === null || from.connections.includes(name)) return null
   const there = from.connections.join(', ') || 'none that is ready'
   return `there is no connection called ${name} here (there is ${there}). For a variable of that name, add --variable`

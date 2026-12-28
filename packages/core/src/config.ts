@@ -226,6 +226,10 @@ export const CLOSE_WHEN_DONE = ['on', 'off'] as const
 /** A project's own answer to `agents.no_attribution`; unset follows it. */
 export const NO_ATTRIBUTION = ['on', 'off'] as const
 
+/** What becomes of a linked project's agent reaching outside its project (`folders.ts`). */
+export const OTHER_FOLDERS = ['report', 'block', 'off'] as const
+export type OtherFolders = (typeof OTHER_FOLDERS)[number]
+
 export const COMMIT_RULES = ['when-done', 'own-files', 'as-you-go', 'never'] as const
 export type CommitRule = (typeof COMMIT_RULES)[number]
 
@@ -390,7 +394,8 @@ export const ProjectConfigSchema = z.strictObject({
   /**
    * What the agents of a project with links are given beside the fixed list
    * (`given.ts`), each by name: variables of the environment, connections
-   * (`linear`, `notion`), and notes about everything, by when each was taken.
+   * (`linear`, `notion`), notes about everything, by when each was taken, and
+   * folders outside the project, by path.
    */
   allow: z
     .strictObject({
@@ -401,8 +406,18 @@ export const ProjectConfigSchema = z.strictObject({
         .optional(),
       connections: z.array(z.string().min(1)).optional(),
       notes: z.array(z.string().min(1)).optional(),
+      folders: z
+        .array(z.string().regex(/^(?:\/|~\/)/, 'a folder is a whole path, from / or ~/'))
+        .optional(),
     })
     .optional(),
+  /**
+   * What becomes of the agents of a project with links reaching for other
+   * projects' folders, Tade's own files, other accounts' or the shell's
+   * startup files (`folders.ts`): `report` unless set, which stops nothing.
+   * On macOS alone.
+   */
+  other_folders: z.enum(OTHER_FOLDERS).optional(),
 })
 
 /**
@@ -420,6 +435,7 @@ export const GroupConfigSchema = ProjectConfigSchema.omit({
   links: true,
   share: true,
   allow: true,
+  other_folders: true,
 }).extend({
   /** What to call it on screen, where that is not its name: renaming changes this alone. */
   title: z.string().min(1).optional(),
@@ -1407,6 +1423,9 @@ export type ProjectConfig = z.infer<typeof ProjectConfigSchema>
 export type Config = Omit<Parsed, 'projects'> & {
   projects: Record<
     string,
-    Pick<ProjectConfig, 'root' | 'title' | 'brief' | 'group' | 'links' | 'share' | 'allow'>
+    Pick<
+      ProjectConfig,
+      'root' | 'title' | 'brief' | 'group' | 'links' | 'share' | 'allow' | 'other_folders'
+    >
   >
 }
