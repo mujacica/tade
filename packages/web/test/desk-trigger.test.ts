@@ -103,7 +103,9 @@ function box(rows: Row[], commands: object[] = [], why: string | null = null) {
     async type(words: string, inputType = 'insertText') {
       input.value = words
       event('input', { inputType })
-      if (/^\s*\//.test(words)) await vi.waitUntil(() => asked.length > 0)
+      // The list's own file is read on the first slash, whether or not a list then opens.
+      if (/^\s*\//.test(words))
+        await vi.waitUntil(() => node.querySelector('.trigger') !== null, { timeout: 10_000 })
       await settled()
     },
     key: (key: string) => event('keydown', { key }),
@@ -185,6 +187,7 @@ describe('the list over the box', () => {
     const page = box(ROWS)
     await page.type('/deploy', 'insertFromPaste')
     expect(page.list()?.hidden).toBe(true)
+    expect(page.asked).toEqual([])
     for (const words of ['/tmp/build.log', '/zzz']) {
       await page.type(words)
       expect(page.list()?.hidden, words).toBe(true)

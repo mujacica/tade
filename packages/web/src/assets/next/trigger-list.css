@@ -31,7 +31,7 @@
 .trigger-row > span {
   color: var(--dim);
 }
-.trigger-row > :last-child {
+.trigger-about {
   grid-column: 1 / -1;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -49,7 +49,8 @@
 .trigger-row.is-off > b {
   color: var(--dim);
 }
-.trigger-row.is-off > :last-child {
+.trigger-row[aria-selected="true"] > .trigger-about,
+.trigger-row.is-off > .trigger-about {
   white-space: normal;
 }
 .trigger-note {

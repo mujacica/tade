@@ -127,7 +127,12 @@ export function triggerList(input, on) {
       () => {
         const item = el('li', { class: 'trigger-row', attrs: { role: 'option' } })
         item.addEventListener('click', () => choose(open?.rows[item.getAttribute('data-key')]))
-        return into(item, el('b'), el('span', { class: 'trigger-from' }), el('span'))
+        return into(
+          item,
+          el('b'),
+          el('span', { class: 'trigger-from' }),
+          el('span', { class: 'trigger-about' }),
+        )
       },
       (item, one) => {
         const [name, from, about] = item.children
