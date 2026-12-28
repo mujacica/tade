@@ -263,7 +263,7 @@ describe('the Inbox’s count', () => {
       body: { machine: 'here', job: 'j-abc123', was: 'running', rev: 7 },
     })
     // One the machine refuses is said too, never a press that did nothing.
-    answer = { status: 409, body: { error: 'moved' } }
+    answer = { status: 409, body: { error: 'stale' } }
     stop.click()
     await expect.poll(() => said.length).toBe(2)
     expect(said[1]).toContain('not running any more')
