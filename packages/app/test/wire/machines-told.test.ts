@@ -187,7 +187,7 @@ function orchestratorOver(machines: () => Machines) {
           return 'ok'
         },
       },
-      config: { surfaces: { voice: { speak: false, muted: true } }, orchestrator: {} },
+      config: { surfaces: { web: {} }, orchestrator: {} },
       client: { recallAll: () => [] },
     },
     get state() {

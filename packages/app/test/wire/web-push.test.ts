@@ -84,9 +84,9 @@ async function made(over: Over = {}) {
         install: true,
         push: true,
         ...(key === null ? {} : { push_key: key }),
+        attention: over.attention ?? {},
         ...(over.web ?? {}),
       },
-      voice: { attention: over.attention ?? {} },
     },
   })
   const told: { type: string; detail: Record<string, string | number | boolean> }[] = []

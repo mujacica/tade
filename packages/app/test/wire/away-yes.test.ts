@@ -21,7 +21,7 @@ function away(over: { waiting?: number; words?: string; owner?: boolean } = {}) 
   const decided: string[] = []
   const wire = {
     opts: {
-      config: { surfaces: { voice: { speak: false, muted: true } }, orchestrator: {} },
+      config: { surfaces: { web: {} }, orchestrator: {} },
       client: {
         pendingApprovals: () =>
           over.waiting === undefined

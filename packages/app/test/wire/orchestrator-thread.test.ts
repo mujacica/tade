@@ -10,7 +10,7 @@ import { Orchestrator, type OrchestratorDeps } from '../../src/wire/orchestrator
 function talking() {
   let state = initialState()
   const wire = {
-    opts: { config: { surfaces: { voice: { speak: false, muted: true } }, orchestrator: {} } },
+    opts: { config: { surfaces: { web: {} }, orchestrator: {} } },
     get state() {
       return state
     },

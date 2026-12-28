@@ -26,7 +26,7 @@ function talking(arm: Arm) {
   let state = initialState()
   const wire = {
     opts: {
-      config: { surfaces: { voice: { speak: false, muted: true } }, orchestrator: {} },
+      config: { surfaces: { web: {} }, orchestrator: {} },
       client: { recallAll: () => [] },
     },
     get state() {

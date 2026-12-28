@@ -15,10 +15,7 @@ export const config = ConfigSchema.parse({
     search: { root: '~/src/search' },
   },
   surfaces: {
-    voice: {
-      mic: { device: 'MacBook Pro Microphone' },
-      attention: { budget: 6, quiet: '22:00-07:00' },
-    },
+    web: { attention: { budget: 6, quiet: '22:00-07:00' } },
   },
 })
 
