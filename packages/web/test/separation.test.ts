@@ -640,7 +640,7 @@ describe('the sentences', () => {
       agent: 'start a new agent in your own words',
       timer: 'run, rename or remove a schedule or a watch',
       retell: 'change what queued work is told or waits for',
-      branch: 'switch, make, rename or pull a project’s branch',
+      branch: 'rename the branch of an agent that has a folder of its own',
       // The presses a device was missing (`presses.ts`).
       proposal: 'decide about proposed work',
       finished: 'close every finished agent',

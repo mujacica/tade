@@ -520,9 +520,9 @@ export function changeMenuItems(change: {
 }
 
 /**
- * What can be done with the branch under GIT. The project's own checkout can
- * be switched; an agent's branch is where its work is, so it is renamed rather
- * than switched out from under it.
+ * What can be done with the branch under GIT. An agent's branch is where its
+ * work is, so it is renamed rather than switched out from under it; either
+ * branch's name and folder can be copied.
  */
 export function branchMenuItems(branch: { agent: boolean; name: string }): MenuItem[] {
   if (branch.agent) {
@@ -534,10 +534,7 @@ export function branchMenuItems(branch: { agent: boolean; name: string }): MenuI
     ]
   }
   return [
-    { id: 'switch', label: 'Switch branch…' },
-    { id: 'new', label: 'New branch…' },
-    { id: 'pull', label: 'Pull', note: 'fast-forward' },
-    { id: 'copy', label: 'Copy branch name', divider: true },
+    { id: 'copy', label: 'Copy branch name', ...(branch.name ? {} : { off: 'none yet' }) },
     { id: 'copy-path', label: 'Copy path' },
   ]
 }

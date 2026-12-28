@@ -603,8 +603,6 @@ export interface Frame {
       | 'running'
       | 'searching'
       | 'viewing'
-      | 'branches'
-      | 'checkout'
       | 'found'
       | 'terminalName'
       | 'extensions'

@@ -49,10 +49,6 @@ import {
   type UpdateAction,
 } from './panels/settings/state.ts'
 import {
-  type BranchPanel,
-  type BranchRow,
-  branchClick,
-  branchKey,
   type CloseDonePanel,
   type ConfirmPanel,
   type ConfirmRemovePanel,
@@ -112,7 +108,6 @@ export type Panel =
   | SearchPanel
   | FilePanel
   | PromptPanel
-  | BranchPanel
   | ConfirmPanel
   | ForgetServerPanel
   | FindPanel
@@ -167,8 +162,6 @@ export interface PanelInputs {
   passages?: boolean
   /** Who a comment can go to, in the order tab goes through them. */
   commentTo?: readonly CommentChoice[]
-  /** The project's branches, for switching. */
-  branches?: readonly BranchRow[]
   /** How many lines the find panel's query matches. */
   found?: number
   /** The extensions, for moving through their actions. */
@@ -265,7 +258,6 @@ export function panelKey(
   if (panel.kind === 'menu') return menuKey(panel, key, inputs.items ?? [])
   if (panel.kind === 'prompt') return promptKey(panel, key, data)
   if (panel.kind === 'find') return findKey(panel, key, data, inputs.found ?? 0)
-  if (panel.kind === 'branch') return branchKey(panel, key, data, inputs.branches ?? [])
   if (panel.kind === 'confirm') return confirmKey(panel, key)
   if (panel.kind === 'confirm-remove') return confirmRemoveKey(panel, key)
   if (panel.kind === 'close-done') return confirmKey(panel, key)
@@ -325,7 +317,6 @@ export function panelClick(panel: Panel, control: string, inputs: PanelInputs = 
   if (panel.kind === 'menu') return menuClick(panel, control)
   if (panel.kind === 'find') return findClick(panel, control, inputs.found ?? 0)
   if (panel.kind === 'prompt') return promptClick(panel, control)
-  if (panel.kind === 'branch') return branchClick(panel, control, inputs.branches ?? [])
   if (panel.kind === 'confirm-remove') return confirmRemoveClick(panel, control)
   if (panel.kind === 'confirm' || panel.kind === 'close-done' || panel.kind === 'forget-server')
     return confirmClick(panel, control)

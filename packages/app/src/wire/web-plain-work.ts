@@ -18,8 +18,9 @@ import { pushRev, troubleOf } from './web-presses.ts'
 import { sizeField } from './web-size-field.ts'
 
 // The work of a project that is not an agent's: what is queued, its schedules
-// and watches, the branch its folder is on, and words found in its files. Each
-// page is one function of plain values; reading them is `web-plain.ts`'s.
+// and watches, the branches of agents with folders of their own, and words
+// found in its files. Each page is one function of plain values; reading them
+// is `web-plain.ts`'s.
 
 const revOf = (kind: string, of: unknown): string =>
   `${kind}${createHash('sha256').update(JSON.stringify(of)).digest('hex').slice(0, 14)}`
@@ -223,122 +224,55 @@ function scheduleRow(
   })
 }
 
-// --- branches -------------------------------------------------------------------
+// --- agent branches -------------------------------------------------------------
 
-export interface BranchesShown {
-  project: string
-  /** The branch its folder is on; empty is none. */
-  branch: string
-  head: string
-  /** How many agents work in this very folder. */
-  agents: number
-  branches: readonly { name: string; current: boolean; when: string }[]
-}
-
-export const branchRev = (shown: Pick<BranchesShown, 'branch' | 'head'>): string =>
+export const branchRev = (shown: Pick<AgentBranch, 'branch' | 'head'>): string =>
   revOf('b', [shown.branch, shown.head])
 
 export function branchesPage(
   projects: readonly string[],
-  shown: BranchesShown | null,
+  at: string,
   wanted: PlainWanted,
   agents: readonly AgentBranch[] = [],
 ): PlainPage {
-  const at = shown?.project ?? openIn(projects, wanted.at)
-  const page = { ...plainNone('branches', null), at, tabs: tabsOf(projects, at, false) }
-  if (projects.length === 0) return { ...page, said: 'No project is open.' }
-  if (shown === null) return { ...page, why: 'Its folder could not be read.' }
-  const was = branchRev(shown)
-  const here = { about: shown.project }
-  // Everybody in this folder moves with it, so the press says how many.
-  const all =
-    shown.agents === 0
-      ? ''
-      : shown.agents === 1
-        ? '1 agent works in this folder and moves too. Press again'
-        : `${shown.agents} agents work in this folder and move too. Press again`
-  const find = wanted.find.trim().toLowerCase()
-  const rows = shown.branches.filter((one) => one.name.toLowerCase().includes(find))
+  const shown = openIn(projects, at)
+  const page = { ...plainNone('branches', null), at: shown, tabs: tabsOf(projects, shown, false) }
+  if (shown === '') return { ...page, said: 'No project is open.' }
+  const here = { about: shown }
   return {
     ...page,
-    said: shown.branch === '' ? 'It is on no branch.' : `It is on ${shown.branch}.`,
+    said: agents.length === 0 ? 'No agent has a folder of its own.' : '',
     ...plainPaged(
-      [
-        partOf('presses', '', {
-          presses: [
-            pressOf('branch', 'Pull', was, {
-              ...here,
-              typed: { change: 'pull', branch: '' },
-              sure: all,
-              off: shown.branch === '' ? 'It is on no branch.' : '',
-            }),
-            pressOf('branch', 'New branch', was, {
-              ...here,
-              typed: { change: 'new' },
-              asks: [
-                askOf('branch', all === '' ? 'Its name' : `Its name (${movesToo(shown.agents)})`),
-              ],
-            }),
-            pressOf('branch', 'Rename this branch', was, {
-              ...here,
-              typed: { change: 'rename' },
-              asks: [askOf('branch', 'Its new name', { value: shown.branch })],
-              off: shown.branch === '' ? 'It is on no branch.' : '',
-            }),
-          ],
-        }),
-        ...(agents.length === 0
-          ? []
-          : [
-              partOf('agents', 'Agents with a folder of their own', {
-                rows: agents.map((one) =>
-                  rowOf(`a:${one.task}`, one.title, {
-                    said: one.branch === '' ? 'No branch' : one.branch,
-                    presses: [
-                      pressOf('branch', 'Rename its branch', branchRev(one), {
-                        ...here,
-                        typed: { change: 'rename', task: one.task },
-                        asks: [askOf('branch', 'Its new name', { value: one.branch })],
-                        off: one.off,
-                      }),
-                      // Its own branch to its remote, never forced (`web-presses.ts`).
-                      pressOf('push', 'Push it', pushRev(one.head), {
-                        ...here,
-                        typed: { task: one.task, confirm: true },
-                        sure: `Push ${one.branch}? Press again`,
-                        off: one.branch === '' ? 'It is on no branch.' : '',
-                      }),
-                    ],
-                  }),
-                ),
-              }),
-            ]),
-        partOf('branches', 'Branches', {
-          said: rows.length === 0 ? 'Nothing found.' : '',
-          rows: rows.map((one) =>
-            rowOf(`b:${one.name}`, one.name, {
-              said: one.current ? 'Here now' : one.when,
-              tone: one.current ? 'good' : 'quiet',
-              presses: one.current
-                ? []
-                : [
-                    pressOf('branch', 'Switch to it', was, {
+      agents.length === 0
+        ? []
+        : [
+            partOf('agents', 'Agents with a folder of their own', {
+              rows: agents.map((one) =>
+                rowOf(`a:${one.task}`, one.title, {
+                  said: one.branch === '' ? 'No branch' : one.branch,
+                  presses: [
+                    pressOf('branch', 'Rename its branch', branchRev(one), {
                       ...here,
-                      typed: { change: 'switch', branch: one.name },
-                      sure: all === '' ? 'Switch to it? Press again' : all,
+                      typed: { change: 'rename', task: one.task },
+                      asks: [askOf('branch', 'Its new name', { value: one.branch })],
+                      off: one.off,
+                    }),
+                    // Its own branch to its remote, never forced (`web-presses.ts`).
+                    pressOf('push', 'Push it', pushRev(one.head), {
+                      ...here,
+                      typed: { task: one.task, confirm: true },
+                      sure: `Push ${one.branch}? Press again`,
+                      off: one.branch === '' ? 'It is on no branch.' : '',
                     }),
                   ],
+                }),
+              ),
             }),
-          ),
-        }),
-      ],
+          ],
       wanted.from,
     ),
   }
 }
-
-const movesToo = (agents: number): string =>
-  agents === 1 ? '1 agent in this folder moves too' : `${agents} agents in this folder move too`
 
 // --- words in files -------------------------------------------------------------
 

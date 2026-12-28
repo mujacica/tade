@@ -409,7 +409,7 @@ export const PANEL_SCREENS: Scenario[] = [
   },
   {
     name: 'branch-menu',
-    about: "The project's branch under GIT: switch it, make a new one, pull.",
+    about: "The project's branch under GIT: copy its name or its folder.",
     state: {
       ...withProjects(initialState(), ['checkout']),
       panel: menuPanel({ kind: 'branch' }, 'main', { row: 18, col: 4 }),

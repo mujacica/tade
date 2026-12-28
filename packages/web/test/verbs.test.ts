@@ -53,6 +53,7 @@ import {
   type Verb,
   verbFor,
 } from '../src/verbs.ts'
+import { BRANCH } from '../src/verbs-machine.ts'
 import { actingStub, BASE, facts } from './harness.ts'
 
 // The table of what a device may ask for, and the shape of an ask.
@@ -171,7 +172,7 @@ const BODIES: Readonly<Record<string, Record<string, unknown>>> = {
   timer: { ...PROJECT, clock: 'nightly', change: 'run', name: '' },
   retell: { ...PROJECT, task: 'tade/one', change: 'told', words: 'do it' },
   move: { ...PROJECT, task: 'tade/one', to: 'vps' },
-  branch: { ...PROJECT, change: 'switch', branch: 'main' },
+  branch: { ...PROJECT, task: 'tade/one', change: 'rename', branch: 'main' },
   // The presses a device was missing (`verbs-presses.ts`).
   proposal: {
     ...PROJECT,
@@ -448,6 +449,16 @@ describe('the verb table', () => {
 })
 
 describe('reading a body', () => {
+  it('renames only an agent’s own branch', () => {
+    const body = { ...PROJECT, task: 'tade/one', change: 'rename', branch: 'fix' }
+    expect(BRANCH.read(body).ok).toBe(true)
+    for (const change of ['switch', 'new', 'pull'])
+      expect(BRANCH.read({ ...body, change }).ok, change).toBe(false)
+    expect(BRANCH.read({ ...body, task: '' }).ok).toBe(false)
+    expect(BRANCH.read({ ...body, task: 'other/one' }).ok).toBe(false)
+    expect(BRANCH.read({ ...body, branch: '' }).ok).toBe(false)
+  })
+
   it('refuses a field nobody declared, rather than ignoring it', () => {
     // Strict, so a crafted body cannot carry something along in the hope that
     // a later field name becomes meaningful.
