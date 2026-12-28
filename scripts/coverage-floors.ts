@@ -425,7 +425,7 @@ export const LOADED: Record<string, number> = {
   'packages/cli/src/commands/mcp.ts': 2,
   'packages/cli/src/commands/node.ts': 1,
   'packages/cli/src/commands/notes.ts': 1,
-  'packages/cli/src/commands/proposals.ts': 2,
+  'packages/cli/src/commands/proposals.ts': 1,
   'packages/cli/src/commands/queue.ts': 3,
   'packages/cli/src/commands/schedules.ts': 1,
   'packages/cli/src/commands/serve.ts': 1,
