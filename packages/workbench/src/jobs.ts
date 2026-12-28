@@ -4,6 +4,8 @@ import { mkdir, open, readdir, rm, stat, statfs } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import {
+  askedIn,
+  askedOpen,
   type Config,
   expandHome,
   JOB_LINES,
@@ -33,8 +35,12 @@ import type { EventStore } from './events.ts'
 // **A helper is a thread agent** (`here/<topic>`): a topic is started in
 // #tade-here and its agent told what to dig for, through the workbench's own
 // door (`threadAgentIn`), so it has no task, no branch and nothing to commit.
-// Its end is its first turn ending: its own last words are what the
-// orchestrator is told, and it is stopped, its thread kept.
+// Its end is the first turn that ends with nothing waiting: its own last words
+// are what the orchestrator is told, and it is stopped, its thread kept. A turn
+// that ends on its own `tade_ask` still open is not its end — the question
+// reaches the orchestrator as every agent's does (`questionTold`), and the job
+// stays open until it is answered and a later turn ends. An agent gone without
+// its turn ending is `job_lost`, and the orchestrator is told.
 //
 // **The guards** run on the same beat, each a look that costs a few
 // milliseconds and spawns nothing that is waited on without a deadline:
@@ -68,6 +74,13 @@ export const WRITE_WINDOW_MS = 10_000
 const LOOK_MS = 3_000
 /** How long a stopped keeper is given to say how it ended. */
 const STOP_MS = 5_000
+/** What says whether a helper's own question still waits (`askedIn`). */
+const QUESTION_LINES = [
+  'question_asked',
+  'question_answered',
+  'question_withdrawn',
+  'person_answered',
+] as const
 
 /** Folders no job may read in, whatever it was asked: where a wandering search lost 55 GB. */
 const NEVER_READ: readonly string[] = [
@@ -261,7 +274,10 @@ export class Jobs {
   private looking = false
   private closed = false
   private readonly listeners = new Set<() => void>()
-  /** Helpers whose end is being told, so a second `turn_done` tells nothing twice. */
+  /**
+   * Helpers whose end is being told or whose agent is being stopped, so a
+   * second `turn_done` tells nothing twice and a beat takes no stop for a loss.
+   */
   private readonly ending = new Set<string>()
 
   constructor(host: JobsHost) {
@@ -296,7 +312,8 @@ export class Jobs {
 
   /**
    * A journal line, folded in: the window hands every line here as it is
-   * written. A helper's turn ending is its end (`helperEnded`).
+   * written. A helper's turn ending is its end unless it ended on its own
+   * question (`helperEnded`).
    */
   heard(event: TadeEvent): void {
     if (event.type === 'turn_done' && event.task) {
@@ -437,10 +454,17 @@ export class Jobs {
   }
 
   private async look(job: Job): Promise<void> {
-    // A helper whose agent somebody stopped is over: its turn will never end.
+    // A helper whose agent is gone is over: its turn will never end, so it is lost, and said.
     if (job.kind === 'helper') {
-      if (job.agent && !this.host.helperRunning(job.agent) && Date.now() - job.at > STOP_MS)
-        await this.write('job_stopped', { job: job.id, by: 'tade', why: 'its agent was stopped' })
+      if (
+        job.agent &&
+        !this.ending.has(job.id) &&
+        !this.host.helperRunning(job.agent) &&
+        Date.now() - job.at > STOP_MS
+      ) {
+        await this.write('job_lost', { job: job.id, why: 'its agent went without its turn ending' })
+        this.host.tell(jobEndedTell(this.job(job.id), '', 0, null))
+      }
       return
     }
     const folder = join(this.dir, job.id)
@@ -508,13 +532,18 @@ export class Jobs {
   /** End a job and write why; its tail is told the orchestrator. */
   private async end(job: Job, why: string, by: string): Promise<void> {
     if (job.kind === 'helper') {
-      if (job.agent)
-        await this.host
-          .stopHelper(job.agent)
-          .catch((err: unknown) =>
-            this.host.warn(`background helper ${job.agent} could not be stopped: ${String(err)}`),
-          )
-      await this.write('job_stopped', { job: job.id, by, why })
+      this.ending.add(job.id)
+      try {
+        if (job.agent)
+          await this.host
+            .stopHelper(job.agent)
+            .catch((err: unknown) =>
+              this.host.warn(`background helper ${job.agent} could not be stopped: ${String(err)}`),
+            )
+        await this.write('job_stopped', { job: job.id, by, why })
+      } finally {
+        this.ending.delete(job.id)
+      }
       return
     }
     const folder = join(this.dir, job.id)
@@ -587,14 +616,18 @@ export class Jobs {
   }
 
   /**
-   * A helper's first turn ended: what it found is its last words, told the
-   * orchestrator, and its agent is stopped, its thread kept — typing there
-   * brings it back on its conversation, as any thread agent.
+   * A helper's turn ended with nothing waiting: what it found is its last
+   * words, told the orchestrator, and its agent is stopped, its thread kept —
+   * typing there brings it back on its conversation, as any thread agent. A
+   * turn that ended on its own question still open is not its end: the question
+   * was told the orchestrator when it was asked, and the answer starts its next turn.
    */
   private async helperEnded(job: Job): Promise<void> {
     if (!job.agent || this.ending.has(job.id)) return
     this.ending.add(job.id)
     try {
+      const questions = askedIn(await this.host.log.read({ types: [...QUESTION_LINES] }))
+      if (questions.some((one) => one.task === job.agent && askedOpen(one))) return
       const words = (await this.host.helperWords(job.agent)) ?? ''
       await this.write('job_finished', {
         job: job.id,

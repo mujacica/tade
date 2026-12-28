@@ -15,6 +15,7 @@ import {
 import { alive, readPid } from '@tade/harnesses-durable/calls'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
+import { askedByAgent } from '../src/asked.ts'
 import { EventLog } from '../src/events.ts'
 import {
   groupMemory,
@@ -300,6 +301,119 @@ describe('a background helper', () => {
     } as never)
     await until(() => jobs.running().length === 0, 'its end')
     expect(told[0]).toContain('40 GB in ~/Library/Caches')
+  })
+
+  it('does not end with a turn that ended on its own question: the question goes to the orchestrator, and the job stays open until it is answered', async () => {
+    let reads = 0
+    let stops = 0
+    const first = await opened()
+    await first.jobs.close()
+    // The journal as the host reads it, counted, so the test waits on the look, never a sleep.
+    const counted = {
+      append: (input: Parameters<EventLog['append']>[0]) => first.log.append(input),
+      read: async (filter: Parameters<EventLog['read']>[0]) => {
+        const lines = await first.log.read(filter)
+        reads++
+        return lines
+      },
+    } as unknown as EventLog
+    const told: string[] = []
+    jobs = new Jobs({
+      home: first.home,
+      log: counted,
+      config: configOf(),
+      startHelper: async () => 'here/k7f2',
+      stopHelper: async () => {
+        stops++
+      },
+      helperWords: async () => 'it was the caches',
+      helperRunning: () => true,
+      tell: (text) => told.push(text),
+      warn: (text) => told.push(`warn: ${text}`),
+    })
+    await jobs.open()
+    const job = await jobs.start({
+      kind: 'helper',
+      what: 'Find the disk hog',
+      prompt: 'what filled the disk?',
+      by: 'orchestrator',
+    })
+    // Its own tade_ask is taken, as a running helper's, for the orchestrator.
+    const said = await askedByAgent(
+      first.log,
+      { run: 'r1', task: 'here/k7f2', input: { question: 'Clear ~/Library/Caches?' } },
+      () => 'q1',
+    )
+    expect(said).toContain('Tade has it, as q1')
+    const turnDone = (seq: number) =>
+      ({
+        seq,
+        ts: new Date().toISOString(),
+        type: 'turn_done',
+        task: 'here/k7f2',
+        run: 'r1',
+        urgency: 'notable',
+        detail: { status: 'ok' },
+      }) as never
+    const before = reads
+    jobs.heard(turnDone(9_998))
+    await until(() => reads > before, 'a look at its questions')
+    await new Promise((go) => setImmediate(go))
+    expect(jobs.running().map((one) => one.id)).toEqual([job.id])
+    expect(stops).toBe(0)
+    expect(told).toEqual([])
+    // Answered, and the turn after ends with nothing waiting: that is its end.
+    await first.log.append({
+      type: 'question_answered',
+      task: 'here/k7f2',
+      detail: { id: 'q1', answer: 'yes', by: 'orchestrator' },
+    })
+    jobs.heard(turnDone(9_999))
+    await until(() => jobs.running().length === 0, 'its end')
+    expect(jobs.all()[0]?.ended?.how).toBe('finished')
+    expect(stops).toBe(1)
+    expect(told).toHaveLength(1)
+    expect(told[0]).toContain('it was the caches')
+  })
+
+  it('is refused with the reason where it fails to start, and leaves nothing counted as running', async () => {
+    const { jobs, log } = await opened('', {
+      startHelper: async () => {
+        throw new Error('the harness refused: no model is signed in')
+      },
+    })
+    await expect(
+      jobs.start({ kind: 'helper', what: 'Dig', prompt: 'dig', by: 'orchestrator' }),
+    ).rejects.toThrow('the harness refused: no model is signed in')
+    expect(jobs.running()).toEqual([])
+    expect(await log.read({ types: ['job_started'] })).toEqual([])
+  })
+
+  it('is lost when its agent disappears mid-run, and the orchestrator is told', async () => {
+    let here = true
+    const { told, jobs } = await opened('', { helperRunning: () => here })
+    const job = await jobs.start({ kind: 'helper', what: 'Dig', prompt: 'dig', by: 'orchestrator' })
+    here = false
+    // Past the few seconds a just-started agent is given to appear, as the beat reads the clock.
+    const now = Date.now() + 60_000
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
+    try {
+      await jobs.beat()
+    } finally {
+      clock.mockRestore()
+    }
+    expect(jobs.running()).toEqual([])
+    expect(jobs.all()[0]).toMatchObject({ id: job.id, ended: { how: 'lost' } })
+    expect(told).toHaveLength(1)
+    expect(told[0]).toContain(job.id)
+    expect(told[0]).toContain('lost: its agent went without its turn ending')
+  })
+
+  it('takes a question from a thread agent only while it is a running helper', async () => {
+    const { log } = await opened()
+    await expect(
+      askedByAgent(log, { run: 'r1', task: 'here/k7f2', input: { question: 'Go?' } }),
+    ).rejects.toThrow('conversation with the person')
   })
 })
 

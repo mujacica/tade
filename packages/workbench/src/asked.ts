@@ -1,5 +1,14 @@
 import { randomUUID } from 'node:crypto'
-import { type EventInput, isChatTask } from '@tade/core'
+import {
+  type EventFilter,
+  type EventInput,
+  isChatTask,
+  isThreadAgent,
+  JOB_LINES,
+  jobsFrom,
+  jobsRunning,
+  type TadeEvent,
+} from '@tade/core'
 
 // An agent's `tade_ask`: a question it cannot go on without, written down as a
 // `question_asked` for the orchestrator, which answers what it can
@@ -9,7 +18,10 @@ import { type EventInput, isChatTask } from '@tade/core'
 // question at the end of a reply that nobody is told about.
 //
 // The window hears the line and tells the orchestrator at once (`questionTold`).
-// A chat is the person's own conversation, with nobody between: refused.
+// A chat is the person's own conversation, with nobody between: refused. So is
+// a thread agent's, except a background helper's (`jobs.ts`): the orchestrator
+// sent it and nobody watches its thread, so its question goes to the
+// orchestrator as any agent's does, and its job stays open until it is answered.
 
 /** The tool's name, as every harness's own side registers it. */
 export const ASK = 'tade_ask'
@@ -29,11 +41,14 @@ export interface AskCall {
 
 /** Write the question down for the orchestrator, and say back what happens next. */
 export async function askedByAgent(
-  log: { append(input: EventInput): Promise<unknown> },
+  log: {
+    append(input: EventInput): Promise<unknown>
+    read?(filter?: EventFilter): Promise<TadeEvent[]>
+  },
   call: AskCall,
   id: () => string = () => randomUUID().slice(0, 8),
 ): Promise<string> {
-  if (isChatTask(call.task)) {
+  if (isChatTask(call.task) && !(await isRunningHelper(log, call.task))) {
     throw new Error('this is a conversation with the person: ask them here, in your reply')
   }
   const question =
@@ -68,4 +83,14 @@ export async function askedByAgent(
     },
   })
   return `Tade has it, as ${asked}: the orchestrator is told now, and answers it or puts it to the person. Stop here and wait — the answer comes to you as a message.`
+}
+
+/** Whether `task` is the agent of a background helper still running, as the journal says. */
+async function isRunningHelper(
+  log: { read?(filter?: EventFilter): Promise<TadeEvent[]> },
+  task: string,
+): Promise<boolean> {
+  if (!isThreadAgent(task) || !log.read) return false
+  const jobs = jobsRunning(jobsFrom(await log.read({ types: [...JOB_LINES] })))
+  return jobs.some((one) => one.kind === 'helper' && one.agent === task)
 }

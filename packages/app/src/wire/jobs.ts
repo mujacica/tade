@@ -220,5 +220,5 @@ export class BackgroundJobs implements Subject {
 
 /** What a helper is told first, beyond what it was asked to find out. */
 function helperPrompt(prompt: string): string {
-  return `${prompt}\n\nYou are a background helper Tade's orchestrator sent: find this out, then end your turn with what you found in a few short paragraphs — that answer is what the orchestrator reads, so put the findings and any numbers in it. Change nothing and delete nothing unless you were asked to; read, measure and report. Stay inside the home folder's projects and ordinary tool folders: never search from / or under ~/Library/CloudStorage, /Volumes or another mounted drive.`
+  return `${prompt}\n\nYou are a background helper Tade's orchestrator sent: find this out, then end your turn with what you found in a few short paragraphs — that answer is what the orchestrator reads, so put the findings and any numbers in it. Where you cannot go on without an answer, ask with tade_ask and wait for it rather than ending on a question in words. Change nothing and delete nothing unless you were asked to; read, measure and report. Stay inside the home folder's projects and ordinary tool folders: never search from / or under ~/Library/CloudStorage, /Volumes or another mounted drive.`
 }
