@@ -207,6 +207,25 @@
   flex: 1;
   padding: 0 var(--s2);
 }
+/* New thread: its title, its first line, and whether an agent starts on it. */
+.th-make {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  margin-bottom: var(--s2);
+}
+.th-make textarea {
+  resize: vertical;
+  font: inherit;
+}
+.th-agent {
+  display: flex;
+  gap: var(--s2);
+  align-items: center;
+}
+.th-make [hidden] {
+  display: none;
+}
 .th-back {
   display: none;
   color: var(--dim);

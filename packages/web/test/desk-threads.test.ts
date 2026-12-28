@@ -360,6 +360,8 @@ function machine() {
   const ctx = {
     ask: async (method: string, path: string, body?: unknown) => {
       asked.push({ method, path, body })
+      if (path === '/api/act/thread')
+        return { status: 200, body: { did: true, rev: 'topic:fan01', said: 'started' } }
       if (method === 'POST') return { status: 200, body: { did: true, said: 'answered' } }
       const of = new URL(path, 'http://here').searchParams.get('of') ?? ''
       return { status: 200, body: answers[of] }
@@ -499,11 +501,58 @@ describe('the screen', () => {
     )
   })
 
+  it('starts a thread on its first line, and its own agent on that line where the switch is on', async () => {
+    const m = machine()
+    for (let n = 0; n < 3; n += 1) {
+      m.at({ of: 'channel:general' })
+      await settled()
+    }
+    const node = m.shell.node
+    const box = node.querySelector('.th-make')
+    const [name, agent] = node.querySelectorAll('.th-make input')
+    const first = node.querySelector('.th-make textarea')
+    if (box === null || name === undefined || agent === undefined || first === null)
+      throw new Error('no box')
+    node.querySelectorAll('.th-new button')[0]?.dispatchEvent(new StillEvent('click'))
+    expect(first.hidden).toBe(false)
+    expect(agent.checked).toBe(false)
+    name.value = 'Fan noise'
+    first.value = 'Why is the fan loud?'
+    agent.checked = true
+    box.dispatchEvent(new StillEvent('submit'))
+    await settled()
+    const posted = m.asked.filter((one) => one.method === 'POST')
+    expect(posted.map((one) => one.path)).toEqual(['/api/act/thread', '/api/act/threadagent'])
+    expect(posted[0]?.body).toMatchObject({ title: 'Fan noise', text: 'Why is the fan loud?' })
+    // The agent is told the first line, against the new topic as the machine reads it now.
+    expect(posted[1]?.body).toMatchObject({
+      change: 'start',
+      thread: 'topic:fan01',
+      said: 'Why is the fan loud?',
+      was: APNS.rev,
+    })
+    expect(m.asked.some((one) => one.path === '/api/threads?of=thread&thread=topic%3Afan01')).toBe(
+      true,
+    )
+    expect(m.place().at).toBe('topic:fan01')
+    // With the switch off, a thread starts and no agent does; a channel has neither.
+    node.querySelectorAll('.th-new button')[0]?.dispatchEvent(new StillEvent('click'))
+    expect(agent.checked).toBe(false)
+    name.value = 'Quiet one'
+    box.dispatchEvent(new StillEvent('submit'))
+    await settled()
+    node.querySelectorAll('.th-new button')[1]?.dispatchEvent(new StillEvent('click'))
+    expect(first.hidden).toBe(true)
+    const after = m.asked.filter((one) => one.method === 'POST').map((one) => one.path)
+    expect(after).toEqual(['/api/act/thread', '/api/act/threadagent', '/api/act/thread'])
+    expect(m.asked.filter((one) => one.method === 'POST')[2]?.body.text).toBe('')
+  })
+
   it('says a reply where it is typed, once, with the key again where no answer came', async () => {
     const m = machine()
     m.at({ of: 'channel:general', at: APNS.key })
     await settled()
-    const box = m.shell.node.querySelector('textarea')
+    const box = m.shell.node.querySelector('.th-box textarea')
     if (box === null) throw new Error('no box')
     box.value = 'Generic'
     box.dispatchEvent(Object.assign(new StillEvent('keydown'), { key: 'Enter' }))

@@ -57,7 +57,18 @@ export function threadsScreen(ctx, shell) {
   const newChannel = button('+ Channel')
   const making = el('form', { class: 'th-make' })
   const name = el('input', { attrs: { 'aria-label': 'Name' } })
-  making.append(name)
+  // A thread's first line and whether an agent starts on it (THREADS-FLOW §6): the only trace of "chat".
+  const first = el('textarea', { attrs: { rows: '2', 'aria-label': 'First line' } })
+  first.placeholder = 'First line'
+  const agent = el('input', { attrs: { type: 'checkbox' } })
+  const withAgent = into(
+    el('label', { class: 'th-agent' }),
+    agent,
+    el('span', { text: 'with an agent' }),
+  )
+  const makeSend = button('Start', { kind: 'main' })
+  makeSend.setAttribute('type', 'submit')
+  making.append(name, first, withAgent, makeSend)
   making.hidden = true
   const pinnedHead = el('h3', { text: 'Pinned' })
   const pinned = el('ul')
@@ -71,6 +82,10 @@ export function threadsScreen(ctx, shell) {
     making.hidden = false
     name.value = ''
     name.placeholder = what === 'thread' ? 'Title' : 'Channel name'
+    first.value = ''
+    agent.checked = false
+    first.hidden = withAgent.hidden = what !== 'thread'
+    textIn(makeSend, what === 'thread' ? 'Start' : 'Make')
     name.focus()
   }
   newThread.addEventListener('click', () => openMaking('thread'))
@@ -79,22 +94,30 @@ export function threadsScreen(ctx, shell) {
     event.preventDefault()
     const words = name.value.trim()
     if (words === '') return
+    const said = first.value.trim()
     const body =
       makes === 'thread'
-        ? { change: 'start', thread: '', channel: shownOpen, title: words, text: '' }
+        ? { change: 'start', thread: '', channel: shownOpen, title: words, text: said }
         : { change: 'make', channel: '', name: words.replace(/^#/, '') }
-    const came = await deliver(ctx, makes, {
-      machine: 'here',
-      ...body,
-      was: 'new',
-      key: keyOf(),
-      rev: ctx.revOf(),
-    })
-    ctx.announce(came.said)
+    const fresh = { machine: 'here', was: 'new', key: keyOf(), rev: ctx.revOf() }
+    const came = await deliver(ctx, makes, { ...fresh, ...body })
+    const started = makes === 'thread' && came.ok && came.rev?.startsWith('topic:')
+    const hired = started && agent.checked ? await hire(came.rev, said || words) : null
+    ctx.announce(hired === null ? came.said : `${came.said}. ${hired}`)
     making.hidden = came.ok
     held.places.at = held.threads.at = 0
+    if (started) ctx.go({ ...ctx.place(), of: shownOpen, at: came.rev })
     ctx.paint()
   })
+  /** A new topic's own agent, told its first line: `was` is the topic as the machine reads it now. */
+  async function hire(thread, said) {
+    const read = await askInTime(ctx.ask, threadsPath('thread', { thread }))
+    const was = read.status === 200 ? read.body?.thread?.rev : undefined
+    if (typeof was !== 'string') return `Its agent was not started: ${readSaid(read, ctx.sentence)}`
+    const fresh = { machine: 'here', was, key: keyOf(), rev: ctx.revOf() }
+    const came = await deliver(ctx, 'threadagent', { ...fresh, change: 'start', thread, said })
+    return came.said
+  }
 
   // The open channel's list, with its projects as a filter.
   const listName = el('h3')

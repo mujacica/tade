@@ -100,7 +100,11 @@ export async function deliver(ctx, verb, body) {
   if (maybes.has(body.key))
     return { ok: false, said: `${said} It may have been done before.`, lost: true }
   // Words the machine did not take were not sent, whatever it was answered with.
-  return { ok: came.ok && !(verb === 'steer' && answer.body.did === false), said }
+  const ok = came.ok && !(verb === 'steer' && answer.body.did === false)
+  // What it came to, as the machine names it: a thread started is its key.
+  return ok && typeof answer.body.rev === 'string'
+    ? { ok, said, rev: answer.body.rev }
+    : { ok, said }
 }
 
 /** Send one about a row, with the key of the same press before it where that got no answer. */
