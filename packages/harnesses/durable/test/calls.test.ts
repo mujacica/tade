@@ -11,9 +11,11 @@ import {
 import { createRegistry, defineExtension, Harness } from '@earendil-works/pi-durable'
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node'
+import { readAttribution } from '@tade/core'
 import { afterEach, describe, expect, it } from 'vitest'
-import { tmp } from '../../../../test/fixtures/mkrepo.ts'
+import { gitEnv, mkrepo, tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { keptBash, sweepCalls } from '../src/calls.ts'
+import { CommitsMade } from '../src/commits-made.ts'
 import type { Said } from '../src/said.ts'
 import { Watcher } from '../src/signals.ts'
 import { callWords } from '../src/words.ts'
@@ -52,6 +54,7 @@ async function open(
   steps: ReturnType<typeof fauxAssistantMessage>[],
   going: { now: boolean } = { now: false },
   env: Record<string, string> = { ...(process.env as Record<string, string>) },
+  commits: CommitsMade | null = null,
 ): Promise<Opened> {
   const faux = fauxProvider({ provider: 'faux', models: [{ id: 'm', contextWindow: 10_000 }] })
   const models = createModels()
@@ -61,7 +64,7 @@ async function open(
   registry.install(
     defineExtension({
       name: 'coding-tools',
-      tools: [keptBash({ dir: calls, envOf: () => env, lettingGo: () => going.now })],
+      tools: [keptBash({ dir: calls, envOf: () => env, lettingGo: () => going.now, commits })],
     }),
   )
   const harness = await Harness.open(
@@ -111,6 +114,40 @@ describe('a command a durable agent runs', () => {
     expect(result?.summary).toContain(cwd.split('/').at(-1) as string)
     // A short output's folder is gone with its call.
     expect(readdirSync(join(home, 'calls'))).toEqual([])
+  })
+
+  it('writes down the commit it makes as its task’s, and tells the agent of a trailer in it', async () => {
+    const home = tmp('tade-kept-')
+    const repo = mkrepo()
+    const dir = join(home, 'calls')
+    const commits = new CommitsMade({
+      home,
+      task: 'app/one',
+      cwd: repo.root,
+      dir,
+      onTrailer: () => {},
+      onTrouble: (err) => {
+        throw err
+      },
+    })
+    const command = "echo 1 > a; git add a; git commit -qm 'one\n\nTade-Task: app/one'"
+    const { root, said } = await open(
+      join(home, 'a.sqlite'),
+      dir,
+      repo.root,
+      [
+        calling(fauxToolCall('bash', { command: command.replaceAll('\\n', '\n') }, { id: 'c1' })),
+        fauxAssistantMessage(fauxText('done')),
+      ],
+      { now: false },
+      gitEnv() as Record<string, string>,
+      commits,
+    )
+    await root.submit({ type: 'input', content: 'go' }, context)
+    await until(() => said.some((one) => one.type === 'idle'))
+    expect(resultOf(said)?.ok).toBe(true)
+    expect(resultOf(said)?.summary).toContain('keeps Tade’s name out of its commits')
+    expect((await readAttribution(home)).commits.get(repo.head())).toBe('app/one')
   })
 
   it('asks the model what the command does, and the lane draws it in those words', async () => {

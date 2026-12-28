@@ -51,8 +51,11 @@ import { loopbackHost } from './surface.ts'
 // shape and the anti-spam rule: four things happening at once is one buzz
 // saying four things happened, not four buzzes.
 
-/** The five transitions a phone is for. */
-export const HAPPENINGS = ['wants', 'stuck', 'held', 'red', 'done'] as const
+/**
+ * The transitions a phone is for: five a task makes, and `found`, a loud
+ * automation's finding (`findingLoud`), last because it waits on nobody.
+ */
+export const HAPPENINGS = ['wants', 'stuck', 'held', 'red', 'done', 'found'] as const
 export type Happening = (typeof HAPPENINGS)[number]
 
 /**
@@ -61,12 +64,19 @@ export type Happening = (typeof HAPPENINGS)[number]
  * Singular and plural written out rather than built, because "1 pieces of
  * work" is the bug a count and a suffix always eventually produces.
  */
-const SAYS: Readonly<Record<Happening, { one: string; many: (count: number) => string }>> = {
+const SAYS: Readonly<
+  Record<Happening, { one: string; many: (count: number) => string; who?: string }>
+> = {
   wants: { one: 'wants your answer', many: (n) => `${n} want your answer` },
   stuck: { one: 'has stopped and needs you', many: (n) => `${n} have stopped and need you` },
   held: { one: 'is held and will not start', many: (n) => `${n} are held and will not start` },
   red: { one: 'has gone red', many: (n) => `${n} have gone red` },
   done: { one: 'has finished', many: (n) => `${n} have finished` },
+  found: {
+    who: 'Something',
+    one: 'is new from an automation',
+    many: (n) => `${n} things are new from automations`,
+  },
 }
 
 /**
@@ -139,7 +149,7 @@ export function wasOf(task: TaskNow): TaskWas {
   }
 }
 
-/** One thing that happened to one task. */
+/** One thing that happened to one task, or one loud finding (`found`, keyed by the finding). */
 export interface Change {
   task: string
   /** The project it is in. */
@@ -223,6 +233,45 @@ function done(task: TaskWas): boolean {
   return task.finished || task.state === 'merged'
 }
 
+/**
+ * Something an automation found, as this file reads one: what makes it loud
+ * and what a detailed notice may name, and nothing else.
+ */
+export interface FoundNow {
+  /** Its schedule and its own key: one finding, across every watch. */
+  key: string
+  project: string
+  /** What the source called it: outside text, only ever used with `push_details` on. */
+  title: string
+  /** It proposes work: a parked task put to the orchestrator (`found: 'agent'`). */
+  proposed: boolean
+  /** Its automation is loud: the person said "tell me on my phone" (`Schedule.does.loud`). */
+  loud: boolean
+}
+
+/**
+ * Whether a finding may reach anybody past its thread: **quiet unless its
+ * automation is loud or it proposes work** (THREADS.md §3.8). A finding that
+ * only tells raises its thread's and its place's count and nothing else — no
+ * push, no desktop notice, no ring. The one rule, read by the push beat here
+ * and by the window's OSC 777 (`app/src/wire/notify.ts`) alike.
+ */
+export function findingLoud(finding: Pick<FoundNow, 'proposed' | 'loud'>): boolean {
+  return finding.loud || finding.proposed
+}
+
+/**
+ * The findings worth a notice since the last beat: loud ones (`findingLoud`)
+ * whose key the last beat had not seen. `was` null is the first beat, which
+ * only learns what is there — as a task the last beat never saw is silence.
+ */
+export function foundBetween(was: ReadonlySet<string> | null, now: readonly FoundNow[]): Change[] {
+  if (was === null) return []
+  return now
+    .filter((one) => !was.has(one.key) && findingLoud(one))
+    .map((one) => ({ task: one.key, project: one.project, what: 'found', title: one.title }))
+}
+
 /** Everything that decides whether a notice is sent, and what it may say. */
 export interface Noticing {
   now: number
@@ -238,6 +287,12 @@ export interface Noticing {
   details: boolean
   /** Keys already notified, so one thing is one notification. */
   already: ReadonlySet<string>
+  /**
+   * The transitions this device is told about, its own choice (`tade/1`'s
+   * `happenings`): a change of any other kind is not this device's news.
+   * Absent where it never chose, which is every one.
+   */
+  wants?: ReadonlySet<string>
 }
 
 /** What one device is sent, or why nothing is. */
@@ -307,6 +362,9 @@ export const NOTICE_CATEGORIES: Readonly<Record<Happening, NoticeCategory>> = {
   held: 'held',
   red: 'stuck',
   done: 'done',
+  // A loud finding: work proposed is a proposal, and so is one told loudly —
+  // the nearest Inbox kind to "an automation brought you this".
+  found: 'proposal',
 }
 
 /**
@@ -354,8 +412,13 @@ export function postedOf(notice: Notice): {
  * keyboard*, *quiet hours*, *the budget*, and *every one of these has already
  * been sent*.
  */
-export function noticeFor(changes: readonly Change[], noticing: Noticing): Noticed {
-  if (changes.length === 0) return { send: false, why: 'nothing changed' }
+export function noticeFor(all: readonly Change[], noticing: Noticing): Noticed {
+  if (all.length === 0) return { send: false, why: 'nothing changed' }
+  // **What this device chose first**: a change it did not ask about is not
+  // counted, named or marked sent, as if it had not happened here.
+  const wants = noticing.wants
+  const changes = wants === undefined ? all : all.filter((change) => wants.has(change.what))
+  if (changes.length === 0) return { send: false, why: 'not one this device asked about' }
   // **Presence first**, because it is the cheapest and the one that is true
   // most often: somebody at the keyboard can see all of this on the screen in
   // front of them.
@@ -385,8 +448,11 @@ export function noticeFor(changes: readonly Change[], noticing: Noticing): Notic
       body: bodyOf(fresh, noticing.details),
       tag: NOTICE_TAG,
       category: NOTICE_CATEGORIES[worst],
-      ...(named === null ? {} : { opens: addressPath({ kind: 'task', task: named.task }) }),
-      ...(named?.rev === undefined ? {} : { rev: named.rev }),
+      // A finding is no task, so a notice naming one opens the page's root.
+      ...(named === null || named.what === 'found'
+        ? {}
+        : { opens: addressPath({ kind: 'task', task: named.task }) }),
+      ...(named?.rev === undefined || named.what === 'found' ? {} : { rev: named.rev }),
     },
     keys: fresh.map(keyOf),
   }
@@ -428,7 +494,7 @@ function bodyOf(changes: readonly Change[], details: boolean): string {
     const named = one === null ? '' : `${one.title} `
     // `Work wants your answer` with the setting off; `api-v2 wants your
     // answer` with a title and the setting on.
-    return `${named === '' ? 'Work ' : named}${says.one}${also}`
+    return `${named === '' ? `${says.who ?? 'Work'} ` : named}${says.one}${also}`
   }
   return `${says.many(mine.length)}${also}`
 }

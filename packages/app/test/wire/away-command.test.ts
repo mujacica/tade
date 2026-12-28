@@ -52,7 +52,7 @@ function held(commandOf?: Beatable['commandOf']): Beatable {
       { requestId: 'req_31', task: 'checkout/stripe', tool: 'Bash', summary: SUMMARY, at: NOW },
     ],
     seenActions: () => null,
-    spendToday: () => ({ byTask: {} }),
+    spendToday: () => ({ byTask: {}, byModel: {} }),
     queued: [],
     queueFacts: () => ({ tasks: new Map(), finished: new Map(), events: [], now: NOW }),
     notes: () => [],

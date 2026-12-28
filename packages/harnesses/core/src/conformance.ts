@@ -1,5 +1,5 @@
-import { realpath, rm, symlink } from 'node:fs/promises'
-import { relative } from 'node:path'
+import { mkdir, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { join, relative } from 'node:path'
 import {
   declarationProblems,
   LIMITS_SUPPORT,
@@ -68,6 +68,12 @@ export interface HarnessConformanceOptions {
    * way the harness writes it down.
    */
   worked(task: TaskId, cwd: string): Promise<{ grow(): Promise<void> }>
+  /**
+   * For a harness that reads back which files an agent wrote (`wrote`): write a
+   * record of this task's agent writing `file` in `cwd`, where an adapter from
+   * `make` looks, the way the harness writes it down.
+   */
+  wroteIn?(task: TaskId, cwd: string, file: string): Promise<void>
 }
 
 /** Which kinds of event each thing a harness may declare is. */
@@ -496,6 +502,25 @@ export function testHarness(name: string, options: HarnessConformanceOptions): v
         await expect(one.scratch(mine.task, mine.cwd)).rejects.toThrow(own.split('/').at(-1))
       })
 
+      it('reads back the files a task’s agent wrote, and none for a task that wrote none', async () => {
+        const one = await adapter()
+        // Whoever can say has to say how such a record is made, or nothing here holds it.
+        expect(options.wroteIn !== undefined).toBe(one.wrote !== undefined)
+        if (!one.wrote || !options.wroteIn) return
+        const mine = await spec()
+        const other = { ...(await spec()), cwd: mine.cwd }
+        expect(await one.wrote(mine.task, mine.cwd)).toEqual([])
+        await options.wroteIn(mine.task, mine.cwd, 'src/written.ts')
+        const wrote = await (await adapter()).wrote?.(mine.task, mine.cwd)
+        expect(wrote?.map((file) => file.path)).toEqual(['src/written.ts'])
+        for (const file of wrote ?? []) {
+          expect(Number.isFinite(file.at)).toBe(true)
+          expect(file.at).toBeGreaterThan(0)
+        }
+        // Another task's agent in the same folder wrote nothing.
+        expect(await one.wrote(other.task, other.cwd)).toEqual([])
+      })
+
       it('says whether it can come back to a conversation, and in words when it cannot', async () => {
         const one = await adapter()
         const offered = resumeOffer(one.capabilities)
@@ -708,6 +733,28 @@ export function testHarness(name: string, options: HarnessConformanceOptions): v
         expect(handle.task).toBe(told.task)
         expect((await one.list()).map((h) => h.run)).toContain(told.run)
         await expect(one.supervise(told)).rejects.toThrow()
+      })
+
+      it('finds the skills of the projects it is asked about and no other, where it loads any', async () => {
+        const one = await adapter()
+        if (!one.capabilities.skills) return
+        const mine = await options.cwd()
+        const other = await options.cwd()
+        for (const [cwd, name] of [
+          [mine, 'add-berth'],
+          [other, 'close-lock'],
+        ] as const) {
+          const dir = join(cwd, '.claude', 'skills', name)
+          await mkdir(dir, { recursive: true })
+          await writeFile(join(dir, 'SKILL.md'), `---\nname: ${name}\ndescription: Does it.\n---\n`)
+        }
+        const told = await spec({ cwd: mine })
+        const found = (await one.skills?.(told.run, [mine])) ?? []
+        const projects = found.filter((skill) => skill.from === 'project')
+        expect(projects.map(({ name, cwd, off }) => ({ name, cwd, off }))).toEqual([
+          { name: 'add-berth', cwd: mine, off: null },
+        ])
+        expect(found.map((skill) => skill.name)).not.toContain('close-lock')
       })
 
       it('lets go of every run on detach, and can supervise it again after', async () => {

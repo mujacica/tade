@@ -1,6 +1,7 @@
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
+  answersFor,
   type BudgetState,
   type Config,
   checkBudget,
@@ -184,7 +185,7 @@ export async function budgetFrom(
       : 'inside its budget for today'
   const out: { project: string; said: string }[] = []
   for (const project of projects) {
-    const budget = deps.config.projects[project]?.budget
+    const budget = answersFor(deps.config, project).budget
     if (!budget) continue
     out.push({ project, said: said(checkBudget(spend.byProject[project] ?? noSpend(), budget)) })
   }

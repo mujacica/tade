@@ -51,7 +51,7 @@ function world(yaml: string) {
     claude,
     `#!/bin/sh
 case "$*" in
-  *--system-prompt-file*) echo "$CLAUDE_CONFIG_DIR" >> '${reached}'; echo 'nobody here' >&2; exit 1;;
+  *--system-prompt-file*) echo "$TIDES_KEY" >> '${reached}.key'; echo "$CLAUDE_CONFIG_DIR" >> '${reached}'; echo 'nobody here' >&2; exit 1;;
   *--version*) echo '2.1.0 (Claude Code)';;
   *) echo '{"loggedIn":true,"email":"a@northwind.test","subscriptionType":"max","authMethod":"claude.ai"}';;
 esac
@@ -65,6 +65,8 @@ esac
     /** The folders requests were sent from. */
     sent: () =>
       existsSync(reached) ? readFileSync(reached, 'utf8').split('\n').filter(Boolean) : [],
+    /** What each was started with of another company's. */
+    keys: () => readFileSync(`${reached}.key`, 'utf8').split('\n').filter(Boolean),
     dir: (account: string) => {
       const dir = join(home, 'accounts', account)
       mkdirSync(dir, { recursive: true })
@@ -116,6 +118,7 @@ async function agentOf(
     HOME: tmp('tade-send-home-'),
     CLAUDE_CONFIG_DIR: w.dir(account),
     PI_CLAUDE_CODE_COMMAND: w.claude,
+    TIDES_KEY: 'k',
     [WORKER_ENV.socket]: path,
     [WORKER_ENV.run]: run,
     [WORKER_ENV.task]: 'ledger/fix',
@@ -166,6 +169,19 @@ describe.each(['host', 'lane'] as const)('an agent in the %s', (how) => {
     await agentOf(w, how, 'bluefin-team')
     await until(() => w.sent().length > 0)
   }, 120_000)
+})
+
+describe('an older lane, whose commands inherit from it', () => {
+  it('drops what a linked project is not given, and keeps all where nobody has links', async () => {
+    const held = world(CONFIG)
+    await agentOf(held, 'lane', 'northwind')
+    await until(() => held.sent().length > 0)
+    expect(held.keys()).toEqual([])
+    const plain = world(PLAIN)
+    await agentOf(plain, 'lane', 'northwind')
+    await until(() => plain.sent().length > 0)
+    expect(plain.keys()[0]).toBe('k')
+  }, 200_000)
 })
 
 describe('moving by itself', () => {

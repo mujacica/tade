@@ -104,6 +104,7 @@ export function makeLocalRunner(options: LocalRunnerOptions = {}): Runner {
   // PATH walk. Nothing is said when it cannot — the lane registry is what says
   // that, once a window, and a line per check run would be the same news again.
   const giveWay = givesWay('checks', options.giveWay ?? 0)
+  const machine = options.env ?? process.env
   let counter = 0
 
   const id = (check: Check, commit: string) => `${commit.slice(0, 7)}:${check.id}:here:${++counter}`
@@ -147,7 +148,7 @@ export function makeLocalRunner(options: LocalRunnerOptions = {}): Runner {
       const preparer = makePreparer({
         root: project.root,
         keep: options.keep ?? join(tmpdir(), 'tade-prepared'),
-        env: { ...process.env, ...ctx.env },
+        env: { ...machine, ...ctx.env },
       })
       for (const check of queue) {
         ctx.onRun({
@@ -212,6 +213,7 @@ export function makeLocalRunner(options: LocalRunnerOptions = {}): Runner {
           batch.map((check) =>
             one(check, project, ctx, {
               preparer,
+              machine,
               now,
               host,
               tailKept,
@@ -239,6 +241,8 @@ async function one(
   ctx: RunContext,
   opts: {
     preparer: Preparer
+    /** What every command runs under, before its own. */
+    machine: Readonly<Record<string, string | undefined>>
     now: () => number
     host: string
     tailKept: number
@@ -303,10 +307,10 @@ async function one(
     detached: true,
     stdio: ['ignore', 'pipe', 'pipe'],
     env: {
-      ...process.env,
+      ...opts.machine,
       ...ctx.env,
       ...prepared.env,
-      CI: process.env.CI ?? '',
+      CI: opts.machine.CI ?? '',
       TADE_CHECK: check.id,
     },
   })

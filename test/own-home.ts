@@ -38,6 +38,12 @@ import { afterEach, expect } from 'vitest'
 // only when an agent ran them. It goes too.
 
 //
+// zsh reads its startup files from `ZDOTDIR` before the home, and VS Code's
+// terminal exports one, so every shell a test opened ran the person's own
+// `.zshrc`: where that takes seconds, what a test types arrives before zsh's
+// line editor does, and the terminal keeps only the first 1024 bytes of a line.
+// It goes too.
+//
 // Tade's own home goes with it, and that one is the person's running Tade:
 // `TADE_HOME`, and `TADE_EXTENSIONS` and `TADE_SKILLS` that Tade hands its
 // orchestrator's tools, would point a test straight back at it. Moving `~` was
@@ -193,6 +199,7 @@ process.env.HOME = realpathSync(mkdtempSync(join(tmpdir(), 'tade-test-home-')))
 delete process.env.PI_CODING_AGENT_DIR
 delete process.env.PI_CODING_AGENT_SESSION_DIR
 delete process.env.CLAUDE_CONFIG_DIR
+delete process.env.ZDOTDIR
 for (const name of HANDED_DOWN) delete process.env[name]
 if (process.env.TADE_LIVE !== '1') {
   for (const name of PROVIDER_KEYS) delete process.env[name]

@@ -62,6 +62,7 @@ projects:
       'Models & money',
       'Reaching you',
       'Projects',
+      'Project groups',
       'This machine',
       'Tade itself',
     ])

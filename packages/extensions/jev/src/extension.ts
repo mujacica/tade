@@ -1,7 +1,9 @@
 import { readFile } from 'node:fs/promises'
 import { isAbsolute, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { type Holds, holdsBoth } from '@tade/core'
 import {
+  agentProject,
   type BriefItem,
   type ExtensionContext,
   type Finding,
@@ -15,22 +17,32 @@ import {
   string,
   type TadeExtension,
   type ToolContext,
+  taskIn,
 } from '@tade/extensions-core'
 import type { Question } from '@tade/judges-core'
 import { readJournal } from '@tade/workbench/events'
 import {
   Asking,
   allowed,
+  callerHolds,
   judgeFor,
   judgeName,
   keyFrom,
   keyVariable,
+  notToJudge,
   periodMs,
   project,
   readyProblem,
   thresholds,
 } from './ask.ts'
-import { BEFORE_START, beforeReview, beforeStart, contextRead, startHeldBy } from './before.ts'
+import {
+  BEFORE_START,
+  beforeReview,
+  beforeStart,
+  contextRead,
+  readBefore,
+  startHeldBy,
+} from './before.ts'
 import {
   branchUnit,
   CHARS_PER_TOKEN,
@@ -38,6 +50,7 @@ import {
   HISTORY_LIMIT,
   ownSaid,
   partSaid,
+  recordedIn,
   unitFor,
   unitsIn,
   whoseIn,
@@ -194,17 +207,39 @@ async function where(
   return { project: found, root: found.root, cwd: found.root }
 }
 
+/**
+ * What lines of the journal may have in them: what the task they are about may have been told, for an
+ * agent what each task of its project they name may have been, and any project's otherwise.
+ */
+async function journalHolds(
+  ctx: ToolContext,
+  task: string | null,
+  own: string | null,
+  events: readonly { task?: string | null }[],
+): Promise<Holds> {
+  if (task !== null) return ctx.holds(task)
+  if (own === null) return { projects: [], every: true }
+  let holds: Holds = { projects: [own] }
+  for (const one of new Set(events.flatMap((event) => event.task ?? [])))
+    holds = holdsBoth(holds, await ctx.holds(one))
+  return holds
+}
+
 /** The lines a grep reads, and what to call them in the answer. */
 async function linesFor(
   input: Record<string, unknown>,
   ctx: ToolContext,
-): Promise<{ what: string; lines: string[] }> {
+): Promise<{ what: string; lines: string[]; from: Holds }> {
   const source = String(input.source ?? 'text')
   const limit = Number(input.limit) > 0 ? Math.min(2_000, Number(input.limit)) : 200
   if (source === 'text') {
     const text = typeof input.text === 'string' ? input.text : ''
     if (text.trim() === '') throw new Error('text is needed for a grep over text: paste it in')
-    return { what: 'what you gave it', lines: text.split('\n').slice(-limit) }
+    return {
+      what: 'what you gave it',
+      lines: text.split('\n').slice(-limit),
+      from: await callerHolds(ctx),
+    }
   }
   if (source === 'journal') {
     const since = ctx.now() - periodMs(input.period, 24 * 3_600_000)
@@ -212,10 +247,14 @@ async function linesFor(
     // the order it was written, so the newest of those inside the period are
     // the newest inside it — and without a task, asking for all of it was
     // every line the journal has (a million, on the Mac on 26 Nov).
-    const events = await readJournal(ctx.home, {
-      ...(input.task ? { task: String(input.task) } : {}),
-      limit,
-    })
+    // An agent reads its own project's lines: a line that names no task may be
+    // about any project, so it is none of them.
+    const own = agentProject(ctx)
+    const events = await readJournal(
+      ctx.home,
+      { ...(input.task ? { task: String(input.task) } : {}), limit },
+      own === null ? undefined : (event) => event.task !== null && taskIn(own, event.task),
+    )
     const lines = events
       .filter((event) => Date.parse(event.ts) >= since)
       .slice(-limit)
@@ -223,7 +262,12 @@ async function linesFor(
         (event) =>
           `${event.ts} ${event.type} ${event.task ?? ''} ${JSON.stringify(event.detail).slice(0, 300)}`,
       )
-    return { what: `the journal${input.task ? ` for ${String(input.task)}` : ''}`, lines }
+    const whose = input.task ? String(input.task) : own
+    return {
+      what: `the journal${whose ? ` for ${whose}` : ''}`,
+      lines,
+      from: await journalHolds(ctx, input.task ? String(input.task) : null, own, events),
+    }
   }
   if (source === 'file') {
     const said = String(input.file ?? '')
@@ -235,15 +279,20 @@ async function linesFor(
     const path = isAbsolute(said) ? said : resolve(root ?? '', said)
     // Never a path outside a project Tade knows, however it was asked for: a
     // model asking is not a reason to read somebody's home directory.
-    const inside = ctx.projects.some((one) => {
+    const inside = ctx.projects.filter((one) => {
       const step = relative(one.root, path)
       return step === '' || (!step.startsWith('..') && !isAbsolute(step))
     })
-    if (!inside) throw new Error(`${said} is not inside a project Tade knows, so it is not read`)
+    if (inside.length === 0)
+      throw new Error(`${said} is not inside a project Tade knows, so it is not read`)
     const text = await readFile(path, 'utf8').catch(() => {
       throw new Error(`${said} could not be read`)
     })
-    return { what: said, lines: text.split('\n').slice(0, limit) }
+    return {
+      what: said,
+      lines: text.split('\n').slice(0, limit),
+      from: { projects: inside.map((one) => one.name) },
+    }
   }
   throw new Error(`${source} is not somewhere to read from: text, journal, file`)
 }
@@ -411,7 +460,7 @@ export const jevExtension: TadeExtension = {
       for: ['orchestrator', 'agent'],
       run: async (input, ctx) => {
         const questions = questionsFrom(input.questions)
-        const asking = Asking.from(ctx)
+        const asking = Asking.from(ctx, await callerHolds(ctx))
         const judged = await asking.askAll(input.state, questions, ctx.signal)
         return {
           text: answersTable(judged, thresholds(ctx)),
@@ -442,9 +491,9 @@ export const jevExtension: TadeExtension = {
       run: async (input, ctx) => {
         const question = String(input.question ?? '').trim()
         if (!question) throw new Error('say what you are looking for, in plain words')
-        const { what, lines } = await linesFor(input, ctx)
+        const { what, lines, from } = await linesFor(input, ctx)
         const keep = typeof input.keep === 'number' ? input.keep : thresholds(ctx).report
-        const asking = Asking.from(ctx)
+        const asking = Asking.from(ctx, holdsBoth(from, await callerHolds(ctx)))
         const wanted = lines
           .map((line, index) => ({ index, line }))
           .filter((one) => one.line.trim() !== '')
@@ -600,7 +649,7 @@ export const jevExtension: TadeExtension = {
         const only = Array.isArray(input.questions) ? input.questions.map(String) : null
         const limits = thresholds(ctx)
         const report = typeof input.threshold === 'number' ? input.threshold : limits.report
-        const asking = Asking.from(ctx)
+        const asking = Asking.from(ctx, { projects: [found.name] })
         const reading = await readChange(asking, unit, change, reviewQuestions(only), {
           ...(ctx.signal ? { signal: ctx.signal } : {}),
           progress: ctx.progress,
@@ -635,7 +684,7 @@ export const jevExtension: TadeExtension = {
             // Before the table, never after it: a table of probabilities about
             // part of a change — or about somebody else's — reads as a table
             // about this agent's change.
-            ownSaid(unit) ?? '',
+            ownSaid(unit, recordedIn(ctx, unit.project)) ?? '',
             whose ?? '',
             reading.part ?? '',
             reading.severity
@@ -681,7 +730,7 @@ export const jevExtension: TadeExtension = {
       run: async (input, ctx) => {
         const words = String(input.said ?? '').trim()
         if (!words) throw new Error('say what they said, word for word')
-        const asking = Asking.from(ctx)
+        const asking = Asking.from(ctx, await callerHolds(ctx))
         const judged = await asking.askAll(
           {
             said: words,
@@ -747,7 +796,7 @@ export const jevExtension: TadeExtension = {
         })
         if (agents.length === 0) throw new Error('a plan needs agents: a list of them')
         const found = input.project ? allowed(ctx, ctx.project(String(input.project))) : null
-        const asking = Asking.from(ctx)
+        const asking = Asking.from(ctx, await callerHolds(ctx))
         const limits = thresholds(ctx)
         // The same reading Tade asks for by itself when a plan is kept
         // (`plans.ts`): pairs past `MOST_PAIRS` are narrowed by counting and
@@ -833,7 +882,7 @@ export const jevExtension: TadeExtension = {
         for (const one of items) {
           for (const dep of one.after) waitingOn.set(dep, (waitingOn.get(dep) ?? 0) + 1)
         }
-        const asking = Asking.from(ctx)
+        const asking = Asking.from(ctx, await callerHolds(ctx))
         const state = {
           queued: items.map((one) => ({ task: one.task, about: one.about, waits_on: one.after })),
           already_going: Array.isArray(input.running) ? input.running.map(String) : [],
@@ -936,8 +985,11 @@ export const jevExtension: TadeExtension = {
         const bar = typeof ctx.input.threshold === 'number' ? ctx.input.threshold : limits.report
         const least = typeof ctx.input.repeats === 'number' ? ctx.input.repeats : REPEATS
         const exclude = Array.isArray(ctx.input.exclude) ? ctx.input.exclude.map(String) : []
-        const asking = Asking.from(ctx)
+        const held = await notToJudge(ctx, { projects: [ctx.watching.name] })
+        if (held) return { found: [], said: `Jev reads nothing here. ${held}` }
+        const asking = Asking.from(ctx, { projects: [ctx.watching.name] })
         const findings: Finding[] = []
+        const unsent: string[] = []
         for (const agent of ctx.tade.agents()) {
           if (agent.project !== ctx.watching.name || exclude.includes(agent.task)) continue
           // Counted first, and in code: an agent that has simply been working
@@ -945,6 +997,12 @@ export const jevExtension: TadeExtension = {
           // every ten minutes free.
           const round = circlingIn(agent.did, agent.ends, least, BAD_TURNS, STILL_TURNS)
           if (!round) continue
+          // What it ran is its own words, which may have more in them than its project.
+          asking.about = await ctx.holds(agent.task)
+          if (await notToJudge(ctx, asking.about)) {
+            unsent.push(agent.task)
+            continue
+          }
           const judged = await asking.askAll(
             {
               agent: agent.task,
@@ -982,7 +1040,12 @@ export const jevExtension: TadeExtension = {
               .join(' '),
           })
         }
-        return { found: findings }
+        return unsent.length > 0
+          ? {
+              found: findings,
+              said: `may be going round and was not read, because what it holds may not be sent to Jev: ${unsent.join(', ')}`,
+            }
+          : { found: findings }
       },
     },
     // The sweep, beside the tools it puts work in front of.
@@ -1018,7 +1081,9 @@ export const jevExtension: TadeExtension = {
     const list = Array.isArray(named) ? named.map(String).filter(Boolean) : null
     if (list && !list.includes(request.project)) return null
     const limits = thresholds(ctx)
-    const asking = Asking.from(ctx)
+    let about: Holds = { projects: [request.project] }
+    for (const one of request.agents) about = holdsBoth(about, await ctx.holds(one.task))
+    const asking = Asking.from(ctx, about)
     // Named by the slug inside the plan, as the orchestrator wrote them, and
     // put back to tasks for the journal.
     const nameOf = (task: string) => task.split('/').slice(1).join('/') || task
@@ -1088,7 +1153,14 @@ export const jevExtension: TadeExtension = {
     if (list && !list.includes(request.project)) return null
     const limits = thresholds(ctx)
     if (request.act === 'review') {
-      const wait = beforeReview(readReviews(ctx.home), request.task, limits.act)
+      const reviews = readReviews(ctx.home)
+      const wait = beforeReview(reviews, request.task, limits.act)
+      // A change Jev may never be sent is one it can never have read: said as not asked, and
+      // never a wait nobody could end. What it flagged before is still answered here.
+      if (wait && !readBefore(reviews, request.task)) {
+        const never = await notToJudge(ctx, { projects: [request.project] })
+        if (never) throw new Error(never)
+      }
       return wait ? { wait } : null
     }
     // Before a start: the request read once, and nothing to read is nothing held.
@@ -1101,7 +1173,7 @@ export const jevExtension: TadeExtension = {
     // With the brief the instruction points at: read without it, "your context
     // file has the steps" is steps missing (`UNNAMED_WORK`).
     const context = contextRead(request.context ?? '')
-    const asking = Asking.from(ctx)
+    const asking = Asking.from(ctx, await ctx.holds(request.task))
     const questions = [
       UNNAMED_WORK,
       ...REQUEST_QUESTIONS.filter((one) => one.id in BEFORE_START),
@@ -1161,7 +1233,10 @@ export const jevExtension: TadeExtension = {
       return already ? { ...already } : null
     }
 
-    const asking = Asking.from(ctx)
+    const asking = Asking.from(
+      ctx,
+      request.task ? await ctx.holds(request.task) : { projects: [request.project] },
+    )
     const judged = await asking.askAll(
       {
         command: request.command,
@@ -1198,6 +1273,9 @@ export const jevExtension: TadeExtension = {
   meant: async (ctx, request) => {
     if (ctx.settings.search === false) return []
     if (request.choices.length === 0 || readyProblem(ctx)) return []
+    // What is in front of somebody is every project's. Not sent is no rows, as with no key.
+    const about: Holds = { projects: [], every: true }
+    if (await notToJudge(ctx, about)) return []
     const judge = judgeFor(ctx)
     // One option each and one for none of them: what the judge takes, minus
     // that one. A judge that takes fewer is asked about fewer.
@@ -1208,6 +1286,7 @@ export const jevExtension: TadeExtension = {
     const judged = await judge.ask({
       state: { they_typed: request.said },
       questions: [meantQuestion(request.said, choices)],
+      about,
       signal: request.signal,
     })
     const answer = judged.answers.meant
@@ -1321,7 +1400,7 @@ export const jevExtension: TadeExtension = {
       '**Version:** leave it empty and Jev asks TypeSafe’s latest — their `latest` alias where they list one, otherwise the newest version they list — found again each time Tade starts and whenever an ask is told its version is gone. Thresholds are tuned against one version’s answers, so every finding keeps the version that actually answered, the precision table is counted by it, and the window says once when it changes. Pin one here (`jev-1.14.0`) to hold it still; a pin TypeSafe retires is said as Jev unable to answer, never swapped for you.',
       '**Projects:** which projects it may read. Leave it empty for all of them, or name the ones whose diffs and logs may be sent.',
       '**What it costs:** roughly a hundredth of a cent a question. `budget` caps how many requests one look or one tool call may make, so a rebase storm cannot turn into a bill you find out about later.',
-      '**What leaves the machine:** the diffs, logs and text you point it at go to TypeSafe, who say they do not train on them. Nothing is sent until there is a key: with none, the review watch is never turned on, nothing looks and nothing is read. Set one, and it reads each agent’s own change once it has stopped moving, in every project — pause or remove it in the queue and it stays that way.',
+      '**What leaves the machine:** the diffs, logs and text you point it at go to TypeSafe, who say they do not train on them. Nothing is sent until there is a key: with none, the review watch is never turned on, nothing looks and nothing is read. Set one, and it reads each agent’s own change once it has stopped moving, in every project — pause or remove it in the queue and it stays that way. A project linked to accounts is never sent: Jev is no account a project can link. While any project is linked, nor is anything that may be about several — a question the orchestrator writes, a sentence typed into search.',
       '**Answering search:** a sentence typed into `ctrl+k` is sent here with the things already in front of you, so somebody can say which of them was meant. What goes with each is what is happening about it — what an agent is doing, what it was asked for in your own words, what queued work waits on, the notes about it — which is the half that makes a sentence answerable, and the half that leaves the machine. `surfaces.search.context` off sends only names and where they are; `Answer search` off sends nothing at all, and the letters go on matching all of it here, which sends nothing anywhere.',
       '**Reading commands:** with `approvals.mode: policy`, every command an agent is held at is read for what the rules do not name — `terraform destroy`, `kubectl delete`, an `aws s3 rm --recursive` — and what it finds can only make Tade ask you for more: one word becomes the command read back. It can never allow anything, and under `bypass` nothing is held either way, so nothing is read.',
     ],

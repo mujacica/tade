@@ -1,4 +1,5 @@
 import { type Asker, type Config, orderFirst, type Queued, type TadeEvent } from '@tade/core'
+import type { SkillSaid, SkillsHere } from '@tade/harnesses-core'
 import {
   type AnswerCall,
   byOf,
@@ -27,6 +28,7 @@ import type { PlainActing } from './web-plain-acts.ts'
 import type { QueueActing } from './web-queue.ts'
 import type { ReviewActing } from './web-review.ts'
 import type { SaveActing } from './web-save.ts'
+import { skillFor } from './web-skills.ts'
 
 // The window's end of acting: what a verb actually does.
 //
@@ -98,6 +100,8 @@ export interface ActingDeps {
   seen: (task: string) => TaskFacts | null
   /** How this task's agent may be told something, as its harness says. */
   steering: (task: string) => Steering
+  /** The skills a message to this task's agent may call by name. Absent, it is only words. */
+  skills?: (task: string) => Promise<SkillsHere>
   /**
    * The queue as the window holds it, for the one choice that needs the list.
    *
@@ -141,7 +145,11 @@ export interface ActingDoors extends IntakeDoors {
   config: Config
   events(filter: { types?: readonly TadeEvent['type'][]; task?: string }): Promise<TadeEvent[]>
   markDone(task: string, how: { by: Asker; summary?: string }): Promise<void>
-  steerAgent(task: string, message: string, opts?: { now?: boolean }): Promise<void>
+  steerAgent(
+    task: string,
+    message: string,
+    opts?: { now?: boolean; skill?: SkillSaid },
+  ): Promise<void>
   /** What a task's agent was told and has not read yet, read now (`Workbench.hurryAgent`). */
   hurryAgent(task: string): Promise<void>
   /** The lanes the registry holds, dead ones with their specs included: lane truth at the act. */
@@ -352,8 +360,14 @@ export function steer(deps: ActingDeps, call: SteerCall, _from: From): Promise<O
     if (facts.agents === 0) throw new NotOffered(`no agent is running on ${call.task}`)
     const how = deps.steering(call.task)
     if (how.how === null) throw new NotOffered(how.why)
+    // The skill it calls goes with it, or nothing does (`web-skills.ts`).
+    const called = await skillFor(call.said, () => deps.skills?.(call.task))
+    if ('refused' in called) return { did: false, rev: after(facts), said: called.refused }
     try {
-      await deps.tade.steerAgent(call.task, call.said, call.now === true ? { now: true } : {})
+      await deps.tade.steerAgent(call.task, call.said, {
+        ...(call.now === true ? { now: true } : {}),
+        ...(called.skill === undefined ? {} : { skill: called.skill }),
+      })
     } catch (err) {
       // The agent went between the look and the write. A refusal with what is
       // true now, never a retry and never a second route to the same lane.

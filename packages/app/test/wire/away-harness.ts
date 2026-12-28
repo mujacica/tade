@@ -17,6 +17,7 @@ import {
   type TadeEvent,
   type TaskSize,
   taskDir,
+  type WatchFinding,
   type Workspace,
   writeSetting,
 } from '@tade/core'
@@ -194,6 +195,8 @@ export interface Machine {
   hurried: string[]
   /** Re-read the journal into the faked `Live`, and drop the memoised beat. */
   refresh(): Promise<void>
+  /** A watch schedule found this, as its looks would have written it down (`Live.watchedOf`). */
+  finds(schedule: string, finding: WatchFinding): void
   /** Open the panel, which is what `panel()` draws only when it is open. */
   show(): void
   /** What a device said to Tade, in the order it was said. */
@@ -210,8 +213,8 @@ export interface Machine {
   railIs(places: readonly Place[]): void
   /** What each sign-in said of its plan, as the harnesses hand it over (`planUsage`). */
   plansAre(plans: readonly PlanSource[]): void
-  /** What was spent today, machine-wide (`Live.spendToday`'s total). */
-  spentToday(spend: Spend | null): void
+  /** What was spent today, machine-wide (`Live.spendToday`'s total), and by model. */
+  spentToday(spend: Spend | null, byModel?: Record<string, Spend>): void
 }
 
 export interface MachineOptions {
@@ -388,8 +391,11 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
   let rail: readonly Place[] = []
   let plans: readonly PlanSource[] = []
   let spent: Spend | null = null
+  let spentOn: Record<string, Spend> = {}
   let servers: readonly ServerHeld[] = []
   const trees = new Map<string, { root: string; base: string | null }>()
+  const found = new Map<string, WatchFinding[]>()
+  let revision = 0
 
   const live = {
     get events() {
@@ -412,9 +418,19 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
     seenActions: (task: string) => looked.get(task) ?? null,
     // No schedule here has come due yet, which is what `Live` answers for one.
     runsOf: () => NEVER_RAN,
-    watchedOf: () => ({ since: null, seen: new Set<string>(), looks: [], findings: [] }),
+    watchedOf: (schedule: string) => ({
+      since: null,
+      seen: new Set<string>(),
+      looks: [],
+      findings: found.get(schedule) ?? [],
+    }),
+    // Moves as the journal is read again: what a fold kept on it (`FoundKept`) is made again.
+    get revision() {
+      return revision
+    },
     // Nothing spent unless a test says so, which is what `Live` answers before its first fold.
-    spendToday: () => (spent === null ? { byTask: {} } : { byTask: {}, total: spent }),
+    spendToday: () =>
+      spent === null ? { byTask: {}, byModel: {} } : { byTask: {}, byModel: spentOn, total: spent },
     // No API key is set here, which is what `Live` answers for none.
     apiKeySpend: () => [],
     // The usage lines, folded, as the scorecards read each task's cost from them.
@@ -761,7 +777,11 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
     },
     refresh: async () => {
       events = await client.events({})
+      revision++
       away.beat()
+    },
+    finds: (schedule, finding) => {
+      found.set(schedule, [...(found.get(schedule) ?? []), finding])
     },
     show: () => {
       state = { ...state, panel: awayPanel() }
@@ -772,8 +792,9 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
     plansAre: (next) => {
       plans = next
     },
-    spentToday: (spend) => {
+    spentToday: (spend, byModel = {}) => {
       spent = spend
+      spentOn = byModel
     },
   }
   return made

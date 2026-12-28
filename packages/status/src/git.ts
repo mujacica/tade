@@ -280,6 +280,8 @@ export interface GitProbeOptions {
   taskBase?: string | undefined
   /** The task's id, as its commits' `Tade-Task:` trailer names it. */
   task?: string | undefined
+  /** Whose the commits with no trailer are, where Tade kept it (`readAttribution`). */
+  recorded?: ReadonlyMap<string, string> | undefined
   /** Ask the forge what review this branch has. Off in tests: it is a network call. */
   pr: boolean
   /** How to reach a forge: which one serves which host, and which account. Defaults suffice. */
@@ -357,6 +359,7 @@ async function madeAny(
   taskBase: string,
   task: string | undefined,
   gitMs: number,
+  recorded: ReadonlyMap<string, string> | undefined,
 ): Promise<boolean> {
   const range = await git(
     worktree,
@@ -374,6 +377,7 @@ async function madeAny(
     const [sha, trailers] = line.split('\0')
     if (!sha) continue
     if (task && trailers?.split(',').some((one) => one.trim() === task)) return true
+    if (task && !trailers?.trim() && recorded?.get(sha) === task) return true
     shas.add(sha)
   }
   if (shas.size === 0) return false
@@ -590,7 +594,8 @@ async function lookAtGit(worktree: string, opts: GitProbeOptions): Promise<GitPr
           : (await git(worktree, ['merge-base', '--is-ancestor', 'HEAD', opts.baseRef], gitMs)).ok
       // Contained is not merged: a branch fast-forwarded onto the base is
       // contained and has made nothing (`madeAny`).
-      mergedIntoBase = contained && (await madeAny(worktree, opts.taskBase, opts.task, gitMs))
+      mergedIntoBase =
+        contained && (await madeAny(worktree, opts.taskBase, opts.task, gitMs, opts.recorded))
       // A squash merge puts the work in the base under a commit of its own, so
       // there is no ancestry to follow: ask whether anything is left to merge —
       // of a branch with work of its own, since one that has only merged the

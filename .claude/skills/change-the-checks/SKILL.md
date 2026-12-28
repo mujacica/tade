@@ -39,6 +39,7 @@ and that record.
 | `packages/workbench/src/runners.ts` | `RUNNERS`, `makeRunner`: the one registry |
 | `packages/workbench/src/checks.ts` | `checksAt`, `runProjectChecks`, `checksGate`, `quickLook`, `pushOrCommit` |
 | `packages/core/src/batches.ts` | `batchDue`, `nextToTry`, `culpritOf`: when a batch runs, and whose commit broke a red one — pure |
+| `packages/workbench/src/own-diff.ts` | `uncommittedIn`, `whoseRed`, `notOwnPaths`, `letThroughSentence`, `commitOwn`: a red hook that is somebody else's, named, and the agent's own tree committed past it |
 | `packages/workbench/src/batch.ts` | `treeAt`, `runBatch`, `coveredBy`, `narrowingCommand`, `narrowRed`: the batch's own tree, and narrowing in it |
 | `packages/app/src/wire/batches.ts` | `Batches`: the heart's pass, so `tade serve` runs it too, and a red batch made one proposal |
 | `scripts/related.ts` | Tade's own `pnpm test:related`: the tests that import a changed path (`related-graph.ts`) or read it or its folder as text (`related-reads.ts`) |
@@ -210,6 +211,15 @@ and that record.
   source, using CI's floor logic. If these extra tests would take most of the suite, it runs the usual
   related tests but exits 77 on a pass, saying coverage stood aside. CI still judges whole-suite
   coverage, the ratchet and the exclusion table.
+- **A red hook in the shared checkout that is not the agent's is named, and its commit made by
+  Tade** (`own-diff.ts`, `checks_run` with `commit`). After a related run of named `paths` in the
+  batch tree, the hook runs again in the checkout as a commit of them (`asCommitOf`). Green alone and
+  red there: whose uncommitted paths it is over is named (`whoseRed`, from what each harness said it
+  wrote, and nobody Tade can say where none did), they are told, and Tade commits **exactly the tree
+  the clean run read** (`commitOwn`: `commit-tree`, `update-ref` from that HEAD). It refuses if HEAD
+  moved, a path's bytes changed, a merge is in progress, a named path is another agent's
+  (`notOwnPaths`), or its own tree is red. The sentence is the `Tade-Checked:` trailer and
+  `commit_let_through`. Agents never get `--no-verify` or a hooks path; this is the one way past.
 - **Batched, the full checks run once for every batch of commits** (`checks.full: batched`, and unset
   where the project has a `related` check — `batchedFor`, only ever in a shared checkout, where one
   full run at HEAD covers every task committed before it). The agent is told the related run is what
@@ -245,7 +255,7 @@ and that record.
   the narrowing (`changedAt`): either is "cannot tell", never a commit — a hook timeout that hangs on
   load once blamed a commit whose parent had passed. A suite that named no failing test (a
   coverage floor) cannot be narrowed and says so rather than running whole again. Whose commit it is
-  is its `Tade-Task:` trailer (`coveredBy`), never a guess. It becomes **one** parked task `by:
+  is its `Tade-Task:` trailer (`coveredBy`), or Tade's record where it may carry none, never a guess. It becomes **one** parked task `by:
   extension:checks`, put to the orchestrator now (`putToOrchestrator`) naming the commit, the task and
   every step, with steering that task's agent offered first — **never one agent per covered task**.
 - **`checks.before` is honest about what it can hold.** Under `approvals.mode: 'policy'` an agent's

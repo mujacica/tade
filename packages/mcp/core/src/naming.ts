@@ -43,6 +43,7 @@ export const RESERVED: readonly string[] = [
   'approvals',
   'approve',
   'ask',
+  'background',
   'chat',
   'deny',
   'document',

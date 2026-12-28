@@ -2,13 +2,14 @@ import { createHash } from 'node:crypto'
 import { isChatTask, topicOfAgent } from './chat.ts'
 import { checksTold } from './checks.ts'
 import type { AgentWorkspace, ChecksConfig, Config, QueueHolds } from './config.ts'
+import { answersFor, groupOf } from './groups.ts'
 import { PLAN_TIGHT } from './limits.ts'
 import { machineLabel } from './machine-name.ts'
 import { type Note, scopesOf } from './memory.ts'
 import { personalitySection } from './personality.ts'
 import type { YouProfile } from './personality-you.ts'
 import type { ThreadNamed } from './places.ts'
-import type { PushMode } from './project.ts'
+import { type PushMode, workspaceFor } from './project.ts'
 import { NEVER_GO_QUIET } from './quiet.ts'
 import { type Skill, skillText } from './skills.ts'
 
@@ -104,6 +105,9 @@ const RULES = [
   // §3.4 (row B.2): repeatable work asks once; the yes is read by
   // `channelAnswer` against that question, a no lands it in #tade-here.
   'Something asked of you that is no project’s: answer it yourself when what Tade knows answers it. When it is a subject that will take more than this turn, start a thread in #tade-here with tade_thread start and answer there. When they ask for an agent (“give me an agent”, “open me a claude”), or it needs one to dig — reading files, running commands on this machine, researching — start the thread with an agent (`agent` true); that agent has no task, no branch and nothing to commit, and costs money like any agent, so say so and that tade_thread stop ends it. Stopping it keeps the thread and its conversation, and tade_thread agent on the topic brings it back, so never warn them they will lose it. When it needs changes in a repository, it is a task — tade_task_create with `thread` set to the topic, so its agent talks there — never a thread agent standing in its checkout, nor a terminal: a shell is not somebody to ask. Something to do again and again is a channel with a schedule that posts into it, and you ask once before making it: tade_ask, naming the channel and when it runs — “Make #disk for this, and a schedule at 08:00 that posts there?” with the options yes · put it in #tade-here · no. On yes, tade_thread channel, then tade_schedule with posts in it; on no or #tade-here, the schedule alone, posting in #tade-here; never ask for that channel again. Work that is nobody’s project is project here, and an agent each run stops when its turn ends — its thread kept, and typing there brings it back. Asked to file a task somewhere, file it (`file`), which links it; a task never leaves its project.',
+  // Background jobs (`jobs.ts`): the person's words on 26 Dec 2026, "very often orchestrator runs
+  // a command that takes long and everything else stops".
+  'Never hold your turn on something slow: a command that may take more than about half a minute — a build, a test suite, a search over a large folder, `du`, a download — goes to tade_background (`kind` command) rather than bash, and digging on this machine you were asked for — "find what filled the disk", "why is the fan on" — goes to a background helper (`kind` helper) rather than doing it yourself. It answers at once; end your turn, keep answering the person, and say in a sentence what you left running. You are told when each ends, with how it ended and the end of what it printed or what the helper found: carry on from there. At most a few run at once; past that, wait for one or stop one. Never point a job at /, /Volumes or ~/Library/CloudStorage.',
   'A tool you wrote is not a tool you have. One you write is off until a human turns it on, and it loads the next time Tade starts.',
   'How Tade is set up is yours to read and, within limits, to change: tade_settings says what it offers and what each one means, and tade_setting_change writes one. Read before you write — the path tade_settings gives back is the one that works.',
   'Most settings change only when somebody asks for that setting in their own words, and Tade checks that they did: pass what they said. Where they have not said it, ask them; never word it for them to get past the check.',
@@ -186,9 +190,9 @@ function describePosture(config: Config): string {
   // A project that answers differently is named. "Where does an agent work"
   // has one answer per project, not per machine, so a briefing that said the
   // machine's would be confidently wrong about half of somebody's day.
-  for (const [name, project] of Object.entries(config.projects)) {
-    const own = project?.workspace
-    if (!own || own === config.agents.workspace) continue
+  for (const name of Object.keys(config.projects)) {
+    const own = workspaceFor(config, name)
+    if (own === config.agents.workspace) continue
     lines.push(`In ${name}, ${WORKSPACE_SAID[own].project}.`)
   }
   lines.push(
@@ -197,8 +201,8 @@ function describePosture(config: Config): string {
       : 'Approvals are off, so nothing is ever held up. Every tool call is still recorded, so you can say afterwards what an agent did.',
   )
   lines.push(HOLDS_SAID[config.queue.holds], CHANGED_IN_PLACE)
-  for (const [name, project] of Object.entries(config.projects)) {
-    const budget = project.budget
+  for (const name of Object.keys(config.projects)) {
+    const budget = answersFor(config, name).budget
     if (!budget) continue
     const limits = [
       budget.usd_per_day === undefined ? '' : `$${budget.usd_per_day.toFixed(2)}`,
@@ -227,7 +231,9 @@ function describeProjects(config: Config): string {
   const lines = names.map((name) => {
     const project = config.projects[name]
     const brief = project?.brief ? ` — ${project.brief}` : ''
-    return `- ${name}: ${project?.root ?? ''}${brief}`
+    const group = groupOf(config, name)
+    const shares = group === null ? '' : ` (group ${group})`
+    return `- ${name}: ${project?.root ?? ''}${shares}${brief}`
   })
   return ['Projects on this machine:', ...lines].join('\n')
 }
@@ -538,6 +544,14 @@ export function trailerTell(task: string): string {
 }
 
 /**
+ * What an agent is told instead of `trailerTell` with no attribution
+ * (`noAttributionFor`): told not to rather than told nothing, because its
+ * project's own history and guide may both show the trailer.
+ */
+export const NO_TRAILER_TELL =
+  'Do not add a `Tade-Task:` trailer, or any other `Tade-` line, to a commit message, a branch or a pull request, and do not say in one that Tade did the work, even where older commits or the project’s own guide do. Tade knows which commits are yours without it.'
+
+/**
  * The one sentence every agent Tade runs opens with, whether it has a task or
  * is somebody to talk to. Written once because it is the same fact, and an
  * agent that was told it twice differently would be two different answers to
@@ -649,8 +663,12 @@ export interface AgentPromptInput {
    * agent in a box, whose own files never leave it but on its branch.
    */
   writeThrough?: string
+  /** Tade's name stays out of the repository and the forge here (`noAttributionFor`). */
+  noAttribution?: boolean
   /** Whether it works in a box, which pushes only through Tade (`pushTold`). */
   boxed?: boolean
+  /** Whether its project is linked to accounts, whose agents are not given all there is here (`given.ts`). */
+  linked?: boolean
 }
 
 /**
@@ -709,7 +727,9 @@ export function composeAgentPrompt(given: AgentPromptInput): string {
     // commit has nothing to put a trailer on, and saying it anyway invites one.
     (input.commit ?? (input.workspace === 'checkout' ? 'own-files' : 'as-you-go')) === 'never'
       ? null
-      : trailerTell(input.task),
+      : input.noAttribution
+        ? NO_TRAILER_TELL
+        : trailerTell(input.task),
     // After the commit rule and before the checks, which is the order it
     // happens in: commit, check, push, and then CI has something to say.
     pushTold(input.push ?? 'never', input.workspace ?? 'worktree', input.boxed),
@@ -754,6 +774,10 @@ export function composeAgentPrompt(given: AgentPromptInput): string {
     // sentence: without the other half its agent stopped at the first file.
     input.readThrough && (input.context || input.documents)
       ? `Your box cannot see Tade's home, where those paths are, and your own tools find nothing at them: read them, and anything there they point at, with ${input.readThrough}.`
+      : null,
+    // Never which: a variable's name can be another company's.
+    input.linked
+      ? 'You are not given every environment variable this machine has. When a command fails because one is not set, do not look for its value elsewhere: tell the person its name and what needs it, and they can allow it for this project.'
       : null,
     'When you finish or get stuck, say so plainly in your last message: that is what the person sees when they come back to you.',
     // A report in a last message reaches the orchestrator only as a turn that

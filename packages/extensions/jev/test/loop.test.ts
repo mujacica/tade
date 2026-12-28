@@ -1,6 +1,7 @@
 import type { ToolContext } from '@tade/extensions-core'
 import { describe, expect, it } from 'vitest'
 import { mkrepo } from '../../../../test/fixtures/mkrepo.ts'
+import { UNLINKED } from '../../../../test/fixtures/open-door.ts'
 import { jevExtension } from '../src/extension.ts'
 import { citedIn, findingsOf, sweepOf, verdictProblem } from '../src/loop.ts'
 import { barOf, RAISED, RUBRIC, reviewQuestions, rubricOf, titleOf } from '../src/questions.ts'
@@ -128,6 +129,7 @@ describe('the agent answers, and never judges', () => {
     expect(verdict?.for).toEqual(['orchestrator'])
     const ctx = {
       extension: 'jev',
+      ...UNLINKED,
       settings: {},
       projects: [],
       project: () => {
@@ -183,6 +185,18 @@ describe('a verdict cites what decided it', () => {
       cited: 'src/refund.ts',
       rubric: RUBRIC,
     })
+  })
+
+  it('reaches the agent as which it was, without the orchestrator’s words where its project has links', async () => {
+    const { loaded, worktree, key, repo } = await flagged()
+    const said = 'src/refund.ts adds a branch nothing covers'
+    await loaded.call('jev_verdict', { finding: key, was: 'confirmed', said }, asked)
+    const mine = async () =>
+      (await loaded.call('jev_findings', {}, agentAsking('shop/add-refunds', worktree))).text
+    expect(await mine()).toContain(`Judged confirmed: ${said}`)
+    loaded.useProjects({ shop: { root: repo.root, links: [{ account: 'northwind' }] } })
+    expect(await mine()).toContain('Judged confirmed: in words that are not shown here')
+    expect(await mine()).not.toContain(said)
   })
 
   it('takes a path, a file, a line or the code itself, and nothing that is only an opinion', () => {

@@ -30,6 +30,7 @@ import type { WebSentPicture } from './sent-picture.ts'
 import type { WebSharing } from './shared.ts'
 import type { WebShellActing, WebShells } from './shells.ts'
 import type { WebSigningIn } from './signing-in.ts'
+import type { WebSkills } from './skills.ts'
 import type { Listener, Origin, Surface } from './surface.ts'
 import type { Tickets } from './tickets.ts'
 import type { WebTrees } from './trees.ts'
@@ -90,6 +91,7 @@ export type Told = (
         | 'web_subscribed'
         | 'web_pushed'
         | 'web_proved'
+        | 'panel_opened'
       detail: Record<string, string | number | boolean>
     }
   | { type: 'warning'; detail: { message: string } & Record<string, string | number | boolean> }
@@ -289,6 +291,8 @@ export interface ServerOptions {
    * says why.
    */
   menus?: WebMenus
+  /** The skills a message may call by name (`skills.ts`). Absent, none is listed. */
+  skills?: WebSkills
   /**
    * This machine's away view, for the page's own AWAY screen: a look, a code
    * written, a device signed out (`away-there.ts`). Absent, the route is the `404` of a path nobody wired.

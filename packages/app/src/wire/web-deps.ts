@@ -1,3 +1,4 @@
+import type { Job } from '@tade/core'
 import type { FootIn, Host, InboxIn, PlaceSource, WebAccounts, WebSharing } from '@tade/web'
 import type { Waking } from './doorbell.ts'
 import type { SaidReading } from './said.ts'
@@ -40,6 +41,12 @@ export interface AwayDeps {
    * with the keys known here (`footOut`). Absent, a page's foot says none.
    */
   foot?: () => readonly FootIn[]
+  /**
+   * The orchestrator's background jobs (`wire/jobs.ts`), running: counted in
+   * a page's foot with a Stop each, and on a glance. Cleaned in the
+   * projection (`backgroundOut`). Absent, a page draws none.
+   */
+  background?: () => readonly Job[]
   /**
    * The machine rail's places (`wire/places.ts`): what the snapshot draws as
    * tiles, and where a verb naming another place is carried. Absent, the
@@ -148,5 +155,8 @@ export interface AwayDeps {
    * answered as DECISIONS does (`Decisions`), one method each. Absent, each is
    * `not_offered`.
    */
-  presses?: Pick<PressDoors, 'schedule' | 'decide' | 'question' | 'persona' | 'later' | 'seen'>
+  presses?: Pick<
+    PressDoors,
+    'schedule' | 'decide' | 'question' | 'persona' | 'later' | 'seen' | 'quit'
+  >
 }

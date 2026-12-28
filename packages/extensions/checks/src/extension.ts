@@ -5,6 +5,7 @@ import {
   type CheckRun,
   carriedNote,
   checkLine,
+  HOOK_ID,
   type Holders,
   holdersSaid,
   KEPT_MS,
@@ -20,11 +21,14 @@ import {
   type ChecksConfig,
   type Config,
   ConfigSchema,
+  carriesTrailer,
   loadConfig,
   OVERRIDE_LIMIT_MS,
   overrideProblem,
+  recordAttribution,
 } from '@tade/core'
 import {
+  agentProject,
   type BoxShell,
   boolean,
   type ExtensionContext,
@@ -38,7 +42,20 @@ import {
   type TadeExtension,
   type ToolContext,
 } from '@tade/extensions-core'
-import { checksAt, runBatch, runProjectChecks, sharesCheckout } from '@tade/workbench'
+import {
+  type Breaking,
+  checksAt,
+  commitOwn,
+  letThroughSentence,
+  notOwnPaths,
+  runBatch,
+  runProjectChecks,
+  sharesCheckout,
+  uncommittedIn,
+  type WroteBy,
+  whoseRed,
+  withTrailers,
+} from '@tade/workbench'
 
 // The checks a project runs on itself, as tools an agent and the orchestrator
 // can call.
@@ -201,6 +218,9 @@ export const checksExtension: TadeExtension = {
           string('a file, as a path from the repository root'),
           'with related: the files your change is about, so somebody else’s uncommitted work is not in it; every uncommitted file when empty',
         ),
+        commit: string(
+          'with related and paths, in a shared checkout: the commit message. Where the commit hook passes on HEAD and your paths alone but is red in the checkout over somebody else’s uncommitted file, Tade commits exactly those paths for you, names whose file it is and tells them — never pass --no-verify yourself. Where the checkout is green too, nothing is committed: commit as usual',
+        ),
       }),
       for: ['orchestrator', 'agent'],
       deadlineMs: CHECKS_RUN_MS,
@@ -215,7 +235,15 @@ export const checksExtension: TadeExtension = {
         const wait = Number(input.wait) > 0 ? Math.min(600, Number(input.wait)) * 1_000 : 0
         const related = input.related === true
         const paths = pathsOf(input.paths, related, where.box?.root ?? where.worktree)
+        const message = typeof input.commit === 'string' ? input.commit.trim() : ''
+        if (message !== '' && paths.length === 0) {
+          throw new Error(
+            'commit is for a related run of named paths: pass related: true and paths',
+          )
+        }
         const by = ctx.caller.kind === 'agent' ? ctx.caller.task : ctx.caller.kind
+        // Another project's run is not said to an agent; `onWait` below is drawn for the person.
+        const ownOnly = agentProject(ctx) !== null
         const onWait = (ahead: Holders) =>
           ctx.progress(`waiting for the machine: ${holdersSaid(ahead)} ahead of this run`)
         const onRun = (run: CheckRun) => {
@@ -237,6 +265,28 @@ export const checksExtension: TadeExtension = {
           !where.box &&
           paths.length > 0 &&
           sharesCheckout(where.config, where.project, where.worktree)
+        if (message !== '' && !pathsAlone) {
+          throw new Error(
+            'commit is only for a shared checkout, where somebody else’s uncommitted file can turn your hook red: commit as usual here',
+          )
+        }
+        if (message !== '' && isPlain(ctx, where.project) && carriesTrailer(message)) {
+          throw new Error(
+            `nothing was run or committed: ${where.project} keeps Tade’s name out of its commits (\`no_attribution\`), so take every line that begins with \`Tade-\` out of the message and ask again`,
+          )
+        }
+        // Which agent's harness said it wrote what, while this window watched.
+        const wrote: WroteBy[] = [...(ctx.tade?.wrote?.() ?? [])].flatMap(([task, files]) =>
+          files.map((one) => ({ task, path: one.path, at: one.at })),
+        )
+        if (message !== '') {
+          const theirs = notOwnPaths({ root: where.worktree, task: by, paths, wrote })
+          if (theirs.length > 0) {
+            throw new Error(
+              `nothing was run or committed: ${theirs.map((one) => `${one.path} was written by ${one.tasks.join(' and ')}, not you`).join('; ')}. Commit only your own files.`,
+            )
+          }
+        }
         const ownTree =
           pathsAlone ||
           (!where.box &&
@@ -253,6 +303,7 @@ export const checksExtension: TadeExtension = {
               })
             ).batched)
         let ran: CheckLog[]
+        let clean: { commit: string; tree: string } | null = null
         if (ownTree) {
           const batch = await runBatch({
             config: where.config,
@@ -265,6 +316,7 @@ export const checksExtension: TadeExtension = {
             only,
             ...(pathsAlone ? { paths } : {}),
             waitMs: wait,
+            ownOnly,
             signal: ctx.signal,
             onWait,
             onRun,
@@ -273,6 +325,7 @@ export const checksExtension: TadeExtension = {
             throw new Error(batch.busy ? waitedFor(batch.problem, wait) : batch.problem)
           }
           ran = batch.runs
+          if (batch.commit && batch.tree) clean = { commit: batch.commit, tree: batch.tree }
         } else {
           try {
             ran = await runProjectChecks({
@@ -290,6 +343,7 @@ export const checksExtension: TadeExtension = {
               ...(where.box ? { shell: where.box } : {}),
               signal: ctx.signal,
               waitMs: wait,
+              ownOnly,
               onWait,
               onRun,
             })
@@ -309,6 +363,13 @@ export const checksExtension: TadeExtension = {
           return { text, said: 'There is nothing to run.' }
         }
         const failed = ran.filter((run) => run.state === 'failed' || run.state === 'timed out')
+        // Asked to commit: the hook is run in the checkout too, as a commit of
+        // these paths would run it, and only where that is red and the clean
+        // run green does Tade commit them (`ownDiff`).
+        const own =
+          message !== ''
+            ? await ownDiff({ where, ctx, by, paths, message, ran, failed, clean, wrote, wait })
+            : null
         // The related tests stood aside because the change reaches most of the
         // suite: nothing they would have run ran, and who judges it is the full
         // checks, the batch's where they are batched.
@@ -356,6 +417,7 @@ export const checksExtension: TadeExtension = {
                 ]
               : []),
         ]
+        if (own) lines.push('', own.text)
         for (const run of failed) {
           lines.push(
             '',
@@ -368,8 +430,9 @@ export const checksExtension: TadeExtension = {
         }
         return {
           text: lines.join('\n'),
-          said:
-            failed.length > 0
+          said: own
+            ? own.said
+            : failed.length > 0
               ? `${failed.map((run) => run.check).join(', ')} failed.`
               : aside
                 ? `The related tests stood aside in ${where.project}; the full checks judge this change.`
@@ -522,6 +585,11 @@ export const checksExtension: TadeExtension = {
   ],
 }
 
+/** Whether Tade's name stays out of what a project commits (`noAttributionFor`). */
+function isPlain(ctx: ExtensionContext, project: string): boolean {
+  return ctx.projects.find((one) => one.name === project)?.noAttribution === true
+}
+
 interface Working {
   project: string
   /** Where what the project checks is read, and — unless the caller is in a box — where its checks run. */
@@ -645,4 +713,149 @@ export function rollupWord(runs: readonly CheckRun[], commit: string | null): st
   if (at.some((run) => run.state === 'failed' || run.state === 'timed out')) return 'checks red'
   if (at.some((run) => run.state === 'running' || run.state === 'queued')) return 'checks running'
   return null
+}
+
+/**
+ * The own-diff check's second half, for a related run of named paths asked to
+ * `commit`: the clean run (HEAD and those paths, in Tade's tree) has answered;
+ * now the hook runs in the shared checkout as a commit of those paths would
+ * run it. Green there too, nothing is committed — the agent commits as usual.
+ * Red there and green clean, the red is in a file the agent did not name:
+ * whose is named by path, they are told, and Tade commits exactly the tree
+ * the clean run read (`commitOwn`), with the sentence as `Tade-Checked:` and
+ * in the journal. Anything else is refused, with why.
+ */
+async function ownDiff(opts: {
+  where: Working
+  ctx: ToolContext
+  by: string
+  paths: readonly string[]
+  message: string
+  ran: readonly CheckLog[]
+  failed: readonly CheckLog[]
+  clean: { commit: string; tree: string } | null
+  wrote: readonly WroteBy[]
+  wait: number
+}): Promise<{ text: string; said: string }> {
+  const { where, ctx, by, paths } = opts
+  const nothing = 'Nothing was committed'
+  if (ctx.caller.kind !== 'agent') {
+    throw new Error(`${nothing}: commit is an agent's, whose task the commit is`)
+  }
+  if (opts.failed.length > 0) {
+    return {
+      text: `${nothing}: the run on HEAD and your paths alone is red, so the red is your change's. Fix it and run again.`,
+      said: `${opts.failed.map((run) => run.check).join(', ')} failed on your paths alone; nothing was committed.`,
+    }
+  }
+  const hook = opts.ran.find((run) => run.check === HOOK_ID)
+  if (hook?.state !== 'passed' || !opts.clean) {
+    return {
+      text: `${nothing}: ${where.project} has no commit hook that ran here, so there is nothing for Tade to commit past. Commit as usual.`,
+      said: 'There was no commit hook to commit past; nothing was committed.',
+    }
+  }
+  const shared = await runProjectChecks({
+    config: where.config,
+    project: where.project,
+    worktree: where.worktree,
+    commit: opts.clean.commit,
+    by,
+    home: ctx.home,
+    tadeHome: ctx.home,
+    only: [HOOK_ID],
+    related: true,
+    paths,
+    signal: ctx.signal,
+    waitMs: opts.wait,
+    ownOnly: agentProject(ctx) !== null,
+  }).catch((err: unknown) => {
+    if (err instanceof RunnerError) throw new Error(`${nothing}: ${err.message}`)
+    throw err
+  })
+  const there = shared.find((run) => run.check === HOOK_ID)
+  if (!there) throw new Error(`${nothing}: the commit hook did not run in the checkout`)
+  if (there.state === 'passed') {
+    return {
+      text: `${nothing}: the commit hook passes in the checkout too, so nothing stands in your way — commit as usual.`,
+      said: 'The hook passes in the checkout too; commit as usual.',
+    }
+  }
+  const uncommitted = await uncommittedIn(where.worktree)
+  if (uncommitted === null) {
+    throw new Error(`${nothing}: git could not say what else is uncommitted in the checkout`)
+  }
+  const breaking: Breaking[] = whoseRed({
+    root: where.worktree,
+    uncommitted,
+    own: paths,
+    tail: there.tail,
+    wrote: opts.wrote,
+  })
+  if (breaking.length === 0) {
+    throw new Error(
+      `${nothing}: the commit hook is red in the checkout and green on your paths alone, yet nothing else is uncommitted there to explain it. Read checks_log pre-commit.`,
+    )
+  }
+  if (!ctx.tade?.letThrough) {
+    throw new Error(`${nothing}: only an open Tade window can record a commit made past the hook`)
+  }
+  const sentence = letThroughSentence({
+    check: HOOK_ID,
+    run: hook.id,
+    commit: opts.clean.commit,
+    breaking,
+  })
+  // With no attribution the commit says neither why nor whose: the journal has the
+  // first (`letThrough`), and the second is written down once it is made.
+  const plain = isPlain(ctx, where.project)
+  const message = plain
+    ? `${opts.message}\n`
+    : await withTrailers(where.worktree, opts.message, { checked: sentence, task: by })
+  if (typeof message !== 'string') throw new Error(`${nothing}: ${message.problem}`)
+  const made = await commitOwn({
+    root: where.worktree,
+    commit: opts.clean.commit,
+    tree: opts.clean.tree,
+    paths,
+    message,
+    ...(plain ? { noAttribution: true } : {}),
+  })
+  if ('problem' in made) throw new Error(`${nothing}: ${made.problem}`)
+  let unrecorded = ''
+  if (plain)
+    await recordAttribution(ctx.home, [{ kind: 'commit', sha: made.sha, task: by }]).catch(
+      (err: Error) => {
+        // It is committed, whatever becomes of writing down whose it is.
+        unrecorded = `whose this commit is could not be written down: ${err.message}`
+      },
+    )
+  const owners = [...new Set(breaking.flatMap((one) => one.tasks))].filter((task) => task !== by)
+  const told: string[] = []
+  for (const task of owners) {
+    const mine = breaking.filter((one) => one.tasks.includes(task)).map((one) => one.path)
+    const words = `Tade: the commit hook in the shared ${where.project} checkout is red over your uncommitted ${mine.join(', ')}, and passes without it. ${by} committed past it (${made.sha.slice(0, 8)}). Fix it or commit it, so the next agent's commit is not held.`
+    if (await ctx.tade.tell?.(task, words)) told.push(task)
+  }
+  await ctx.tade.letThrough(by, {
+    project: where.project,
+    sha: made.sha,
+    paths,
+    sentence,
+    run: hook.id,
+    breaking: breaking.map((one) => ({ path: one.path, tasks: one.tasks })),
+    told,
+  })
+  return {
+    text: [
+      `Committed ${made.sha.slice(0, 8)}: exactly your paths, the tree the commit hook passed on.`,
+      `The shared checkout's hook is red over somebody else's uncommitted work, not yours: ${sentence}.`,
+      told.length > 0
+        ? `Told ${told.join(', ')}.`
+        : 'Nobody running here could be told whose it is.',
+      ...(made.warning ? [`Note: ${made.warning}.`] : []),
+      ...(unrecorded ? [`Note: ${unrecorded}.`] : []),
+    ].join('\n'),
+    said: `Committed ${made.sha.slice(0, 8)} past a red hook that is not yours.`,
+  }
 }

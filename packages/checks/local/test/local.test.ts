@@ -74,6 +74,24 @@ describe('the local runner', () => {
     })
   }
 
+  it('runs under the environment it is made with, and nothing else of this machine’s', async () => {
+    process.env.TADE_TEST_KEY = 'no'
+    const runner = makeLocalRunner({ env: { PATH: process.env.PATH ?? '', GIVEN: 'yes' } })
+    const [run] = await runner.run(
+      { name: 'demo', root: tmp('tade-local-') },
+      [check('env', 'echo "given=[$GIVEN] key=[$TADE_TEST_KEY]"; exit 1')],
+      {
+        commit: 'a1b2c3d4',
+        by: 'the test',
+        signal: new AbortController().signal,
+        onRun: () => {},
+        onOutput: () => {},
+      },
+    )
+    delete process.env.TADE_TEST_KEY
+    expect(run?.tail).toContain('given=[yes] key=[]')
+  })
+
   it('keeps what a failing check said, and its last line as the summary', async () => {
     const root = tmp('tade-local-')
     const [run] = await runIn(root, [check('fails', 'echo one; echo "8 failed"; exit 2')])

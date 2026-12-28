@@ -3,6 +3,8 @@ import { ExtensionHost, type TadeExtension } from '@tade/extensions-core'
 import type { Workbench } from '@tade/workbench'
 import { describe, expect, it } from 'vitest'
 import { mkrepo } from '../../../../test/fixtures/mkrepo.ts'
+import type { App } from '../../src/app.ts'
+import type { Wiring } from '../../src/wire/context.ts'
 import { type FakeTerminal, type Repo, screenOf, until, windowUnderTest } from './harness.ts'
 
 // The projects a watch can see, which are the projects there are — now, not
@@ -89,6 +91,18 @@ describe('the window, and the projects its watches look at', () => {
 
   /** Every look written down, and what it said about itself. */
   const looks = async (): Promise<TadeEvent[]> => client.events({ types: ['watch_checked'] })
+
+  /**
+   * How many looks every watch has taken, as the window counts them: a look
+   * that says what the last one said is held rather than written
+   * (`quietLook`), so its lines are not its looks.
+   */
+  const lookedIn = (window: App) => {
+    const { wire } = window as unknown as { wire: Wiring }
+    return client
+      .schedules()
+      .reduce((sum, one) => sum + (wire.live?.watchedOf(one.id).looked ?? 0), 0)
+  }
 
   /** A line the person themselves said, which is what closing a project needs. */
   const theySaid = (text: string) =>
@@ -188,10 +202,10 @@ describe('the window, and the projects its watches look at', () => {
       .configTools()
       .openProject({ path: opened.root, name: 'zahlenzauber', create: false })
     expect(client.schedules().find((one) => one.id === rain)?.paused).toBe(false)
-    const written = (await looks()).length
+    const counted = lookedIn(window)
     clock.at += TICK
     await until('looking again', () => of('zahlenzauber') === 2)
-    await until('that look written down', async () => (await looks()).length >= written + 2)
+    await until('that look counted', () => lookedIn(window) >= counted + 2)
     const paced = of('app')
     clock.at += TICK
     await until('one more look over app', () => of('app') > paced)
@@ -356,9 +370,9 @@ describe('the window, and the projects its watches look at', () => {
 
     // And it stays said once for as long as it stays true.
     for (let n = 0; n < 3; n++) {
-      const count = (await looks()).length
+      const count = lookedIn(window)
       clock.at += TICK
-      await until('another look went by', async () => (await looks()).length > count)
+      await until('another look went by', () => lookedIn(window) > count)
     }
     expect(times('Rain in app: app has no remote')).toBe(1)
   })

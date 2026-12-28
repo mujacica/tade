@@ -1,5 +1,6 @@
 import {
   AGENT_STARTS,
+  answersFor,
   atOnceIn,
   type Config,
   chatTaskOf,
@@ -1270,7 +1271,7 @@ export class Agents implements Subject {
   /** Whether opening this stopped agent, unasked, would go past its project's limit. */
   private projectFullFor(task: string): boolean {
     const project = projectOf(task)
-    const limit = this.wire.opts.config.projects[project]?.max_parallel
+    const limit = answersFor(this.wire.opts.config, project).max_parallel
     if (!limit) return false
     const finished = this.wire.live?.queueFacts().finished
     const client = this.wire.opts.client

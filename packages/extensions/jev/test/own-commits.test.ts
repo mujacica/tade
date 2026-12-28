@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { recordAttribution } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import { gitEnv, mkrepo } from '../../../../test/fixtures/mkrepo.ts'
 import { HISTORY_LIMIT, ownSaid } from '../src/changes.ts'
@@ -66,6 +67,16 @@ async function review(repo: ReturnType<typeof mkrepo>, task: string) {
 }
 
 describe('jev_review of one task in a checkout two tasks commit to', () => {
+  it('reads those Tade recorded as its, where nothing in them says so', async () => {
+    const { repo } = planMadeOnDayOne()
+    const sha = repo.commit('says nothing', { 'src/plain.ts': 'export const plain = 1\n' })
+    await recordAttribution(repo.home, [{ kind: 'commit', sha, task: 'shop/add-refunds' }])
+    const { sent } = await review(repo, 'shop/add-refunds')
+    expect(sent).toContain('src/plain.ts')
+    expect(sent).toContain('src/refund.ts')
+    expect(sent).not.toContain('src/by-hand.ts')
+  })
+
   it('reads only that task’s own commits, and names what else is in the range', async () => {
     const { repo, first, refunds } = planMadeOnDayOne()
     const { read, sent } = await review(repo, 'shop/add-refunds')

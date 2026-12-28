@@ -162,12 +162,28 @@ const UnliveLine = z.object({
   task: z.string().max(201).nullable(),
 })
 
+/**
+ * Which transitions a device is told about, its own choice (`tade/1`'s
+ * `happenings`): beside its row, not in it, so a device that posts its own
+ * notices and has no row chooses too. A later line replaces the one before;
+ * a `forgot` drops it with the rest. Read past a word it does not know, as
+ * `forgot` is: it only ever narrows what is sent, and an older Tade that
+ * skips the whole line tells that device everything, as before it chose.
+ */
+const WantsLine = z.object({
+  kind: z.literal('happenings'),
+  device: z.string().regex(/^[0-9a-f]{16}$/),
+  at: z.string(),
+  wants: z.array(z.string().min(1).max(20)).max(20),
+})
+
 const Line = z.discriminatedUnion('kind', [
   SubscribedLine,
   RegisteredLine,
   ForgotLine,
   LiveLine,
   UnliveLine,
+  WantsLine,
 ])
 
 /** Tade's own words for why a subscription stopped being one: what this Tade writes. */
@@ -185,6 +201,7 @@ export type PushLine =
   | (z.infer<typeof ForgotLine> & { why: Forgetting })
   | z.infer<typeof LiveLine>
   | z.infer<typeof UnliveLine>
+  | z.infer<typeof WantsLine>
 
 /** What every device's row has, whichever way it is told. */
 interface PushRow {
@@ -223,6 +240,12 @@ export interface LiveRow {
   at: number
 }
 
+/** The transitions one device chose to be told about (`WantsLine`). */
+export interface WantsRow {
+  device: string
+  wants: string[]
+}
+
 /** The key one Live Activity token is kept by, per device. */
 export function liveKey(row: Pick<LiveRow, 'what' | 'task'>): string {
   return row.what === 'start' ? 'start' : `activity:${row.task ?? ''}`
@@ -239,9 +262,10 @@ export function liveKey(row: Pick<LiveRow, 'what' | 'task'>): string {
  * `devicesIn`'s reason: a file one truncated write has damaged must still be
  * the list of your other subscriptions.
  */
-export function pushesIn(text: string): { pushes: Push[]; lives: LiveRow[]; skipped: number } {
+export function pushesIn(text: string): PushesRead {
   const pushes = new Map<string, Push>()
   const lives = new Map<string, Map<string, LiveRow>>()
+  const wants = new Map<string, string[]>()
   let skipped = 0
   for (const line of text.split('\n')) {
     if (line.trim() === '') continue
@@ -271,6 +295,10 @@ export function pushesIn(text: string): { pushes: Push[]; lives: LiveRow[]; skip
       lives.get(parsed.device)?.delete(liveKey(parsed))
       continue
     }
+    if (parsed.kind === 'happenings') {
+      wants.set(parsed.device, [...parsed.wants])
+      continue
+    }
     if (parsed.kind === 'registered') {
       pushes.set(parsed.device, {
         service: parsed.service,
@@ -294,8 +322,9 @@ export function pushesIn(text: string): { pushes: Push[]; lives: LiveRow[]; skip
       })
       continue
     }
-    // Its Live Activity tokens go with it, whatever its row was.
+    // Its Live Activity tokens and its choice go with it, whatever its row was.
     lives.delete(parsed.device)
+    wants.delete(parsed.device)
     const held = pushes.get(parsed.device)
     // A `forgot` for a device nothing subscribed. Not a skip — the line parsed
     // and says something true — and not a subscription, because there is
@@ -306,19 +335,26 @@ export function pushesIn(text: string): { pushes: Push[]; lives: LiveRow[]; skip
   return {
     pushes: [...pushes.values()],
     lives: [...lives.values()].flatMap((held) => [...held.values()]),
+    wants: [...wants].map(([device, chose]) => ({ device, wants: chose })),
     skipped,
   }
 }
 
+/** What the file says: each device's row, its Live Activities, its choice, and what was skipped. */
+export interface PushesRead {
+  pushes: Push[]
+  lives: LiveRow[]
+  wants: WantsRow[]
+  skipped: number
+}
+
 /** The subscriptions in the file, or none at all where there is no file yet. */
-export async function readPushes(
-  home: string,
-): Promise<{ pushes: Push[]; lives: LiveRow[]; skipped: number }> {
+export async function readPushes(home: string): Promise<PushesRead> {
   let text: string
   try {
     text = await readFile(pushesPath(home), 'utf8')
   } catch {
-    return { pushes: [], lives: [], skipped: 0 }
+    return { pushes: [], lives: [], wants: [], skipped: 0 }
   }
   return pushesIn(text)
 }

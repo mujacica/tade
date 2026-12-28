@@ -1,4 +1,5 @@
 import type { Config, ProjectLink } from './config.ts'
+import { answeredAt, answersFor } from './groups.ts'
 import { accountSaid, hasLinks, isOwn, type Linking } from './links.ts'
 import { TASK_SIZES, type TaskSize } from './task-size.ts'
 import type { ThinkingLevel } from './thinking.ts'
@@ -250,15 +251,20 @@ export function linksWithout(
 
 /** What a config says beside its links that the links decide instead. */
 export function linkRowWarnings(config: Config): string[] {
-  return Object.entries(config.projects).flatMap(([project, { links, accounts, worker }]) => {
+  return Object.entries(config.projects).flatMap(([project, { links }]) => {
     if (links === undefined) return []
+    const { accounts, worker } = answersFor(config, project)
+    // Its own answer or its group's, named by where it is written.
+    const at = (key: string) => answeredAt(config, project, key) ?? `projects.${project}.${key}`
     const said: string[] = []
     if (accounts?.durable !== undefined)
       said.push(
-        `projects.${project}.accounts does nothing while ${project} has links: its agents start on the first of those that can run`,
+        `${at('accounts.durable').replace(/\.durable$/, '')} does nothing while ${project} has links: its agents start on the first of those that can run`,
       )
     if (worker !== undefined && links.length > 0 && links.every((one) => one.model !== undefined))
-      said.push(`projects.${project}.worker does nothing: every link of ${project} names its model`)
+      said.push(
+        `${at('worker')} does nothing for ${project}: every link of ${project} names its model`,
+      )
     return said
   })
 }

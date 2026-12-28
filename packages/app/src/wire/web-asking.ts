@@ -1,4 +1,5 @@
 import type { Arm, Arming } from '@tade/core'
+import type { SkillSaid, SkillsHere } from '@tade/harnesses-core'
 import {
   type AskCall,
   chatRev,
@@ -14,6 +15,7 @@ import {
   type WebAsking,
 } from '@tade/web'
 import { parseCommand } from '../commands.ts'
+import { skillFor } from './web-skills.ts'
 
 // The window's end of talking: what a message actually does, and the arm it
 // does it under.
@@ -128,7 +130,9 @@ export interface Talking {
   /** Whose turn is in flight, as `byOf` writes it. Empty for none. */
   whose(): string
   /** Hand a device's words over under an arm. Throws with what to say. */
-  askRemote(said: string, arm: Arm, files?: readonly string[]): Promise<void>
+  askRemote(said: string, arm: Arm, files?: readonly string[], skill?: SkillSaid): Promise<void>
+  /** The skills it may be asked for by name, but for `taken`, which are commands. */
+  skills?(taken: Iterable<string>): Promise<SkillsHere>
   /** Stop the turn in flight. False where the harness cannot. */
   stopTurn(): Promise<boolean>
   /** A device's words, in the conversation, marked as theirs. */
@@ -163,7 +167,8 @@ export function talkingThrough(held: () => Talking): Talking {
     arm: () => held().arm(),
     busy: () => held().busy(),
     whose: () => held().whose(),
-    askRemote: (said, arm, files) => held().askRemote(said, arm, files),
+    askRemote: (said, arm, files, skill) => held().askRemote(said, arm, files, skill),
+    skills: async (taken) => (await held().skills?.(taken)) ?? { skills: [], why: null },
     stopTurn: () => held().stopTurn(),
     remoteSaid: (text, device, sent) => held().remoteSaid(text, device, sent),
     theirSaid: (text) => held().theirSaid(text),
@@ -286,6 +291,12 @@ export function answeredHere(said: string): string | null {
   return FROM_AWAY[parseCommand(said).name.toLowerCase()] ?? null
 }
 
+/** The orchestrator's skills. A command of the window's is never one, whatever a skill is called. */
+export async function talkSkills(talk: Pick<Talking, 'skills'>): Promise<SkillsHere> {
+  const taken = Object.keys(FROM_AWAY).map((name) => name.slice(1))
+  return (await talk.skills?.(taken)) ?? { skills: [], why: null }
+}
+
 /** What talking needs of the window: a few doors, and no path among them. */
 export interface AskingDeps {
   /** Whether the setting is on, read **at the turn** and never cached. */
@@ -308,7 +319,9 @@ export interface AskingDeps {
    * narrowed is `NotOffered`, an orchestrator that is not running is a throw
    * with its own words, and a turn that started is nothing at all.
    */
-  ask: (said: string, arm: Arm, files: readonly string[]) => Promise<void>
+  ask: (said: string, arm: Arm, files: readonly string[], skill?: SkillSaid) => Promise<void>
+  /** The skills a message may call by name (`talkSkills`). Absent, a message is only words. */
+  skills?: () => Promise<SkillsHere>
   /**
    * Stop the turn in flight, if its harness can. `false` where it cannot,
    * which is a `not_offered` and not a silent nothing.
@@ -367,6 +380,11 @@ export function webAsking(deps: AskingDeps): WebAsking {
         if (path === null) throw new NotThere('a file that came with it is not here')
         files.push(path)
       }
+      // The skill it calls goes with it, or nothing does: read before anything is written.
+      const called = await skillFor(call.said, deps.skills)
+      if ('refused' in called) {
+        return { did: false, rev: chatRev({ busy: deps.seen().busy }), said: called.refused }
+      }
       // A bare yes while a command waits and the orchestrator has spoken is for
       // neither, whichever page it was typed on: the person is told how to
       // answer each. Only their own words, and only words — one with a file is
@@ -396,7 +414,7 @@ export function webAsking(deps: AskingDeps): WebAsking {
           deps.handed?.(call.said, arm.device, call.inbox)
         }
       }
-      await deps.ask(call.said, arm, files)
+      await deps.ask(call.said, arm, files, called.skill)
       const after = deps.seen()
       return { did: true, rev: chatRev({ busy: after.busy }), said: 'Tade is answering' }
     },

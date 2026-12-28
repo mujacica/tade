@@ -13,6 +13,7 @@ import {
   lowered,
   revivedCommand,
   type Setup,
+  type SetupGiven,
   setupLine,
   taskDir,
 } from '@tade/core'
@@ -160,7 +161,7 @@ export interface SpawnRequest {
    * What runs in the lane before it, once: a new worktree's setup
    * (`setupLine`). Never written down, for the opening instruction's reason.
    */
-  before?: { setup: Setup; log: string; ended: string; root: string }
+  before?: { setup: Setup; log: string; ended: string; root: string; given?: SetupGiven }
   env?: Record<string, string>
   cols?: number
   rows?: number

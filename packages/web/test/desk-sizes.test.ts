@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { dragged, SIZES, sized, sizesIn, sizesKept } from '../src/assets/next/sizes.js'
+import {
+  type Dock,
+  dragged,
+  roomIn,
+  SIZES,
+  sized,
+  sizesIn,
+  sizesKept,
+} from '../src/assets/next/sizes.js'
 
 // How far each pane may be dragged, and what is kept of it on a device: only
 // sizes, each held to its bounds, so a kept value a later version tightened
@@ -27,7 +35,52 @@ describe('a size', () => {
   })
 })
 
+describe('the room there is for one', () => {
+  const has = { width: 1_440, height: 900, rail: 64, column: 280, panel: 400 }
+  const at = (name: string, dock: Dock, over = {}) => roomIn(name, { ...has, ...over, dock })
+
+  it('leaves the pane its width, and what the strip is under its height', () => {
+    expect(at('orch', 'bottom')).toBe(900 - 240 - 96)
+    expect(at('side', 'bottom')).toBe(1_440 - 64 - 360)
+    expect(at('rail', 'bottom')).toBe(Number.POSITIVE_INFINITY)
+  })
+
+  it('is shared with the column beside the pane, at a side', () => {
+    expect(at('orchw', 'right')).toBe(1_440 - 64 - 420 - 280)
+    expect(at('orchw', 'left')).toBe(at('orchw', 'right'))
+    // A screen of its own has no column, and the panel has its room.
+    expect(at('orchw', 'right', { column: 0 })).toBe(1_440 - 64 - 420)
+    expect(at('side', 'right')).toBe(1_440 - 64 - 420 - 400)
+  })
+
+  it('takes from the panel before the column, and from neither past its least', () => {
+    const small = { width: 1_101, column: 280 }
+    expect(sized('orchw', 400, at('orchw', 'right', small))).toBe(337)
+    expect(sized('side', 280, at('side', 'right', small))).toBe(280)
+    expect(sized('orchw', 400, at('orchw', 'right', { width: 1_101, column: 400 }))).toBe(320)
+    expect(at('side', 'right', { width: 1_101, column: 400 })).toBe(297)
+  })
+})
+
+describe('a panel at a side', () => {
+  it('is dragged by the edge toward the pane, so which way is wider is the side’s', () => {
+    expect(dragged('orchw', 400, -40, undefined, true)).toBe(440)
+    expect(dragged('orchw', 400, 40, undefined, false)).toBe(440)
+  })
+})
+
 describe('what a device keeps', () => {
+  it('has where the panel is beside its two sizes, and reads what was kept before there was one', () => {
+    expect(sizesIn('{"orch":300,"dock":"left","orchw":5000}')).toEqual({
+      orch: 300,
+      dock: 'left',
+      orchw: SIZES.orchw.max,
+    })
+    expect(sizesIn('{"orch":300,"side":300}')).toEqual({ orch: 300, side: 300 })
+    for (const dock of ['"bottom"', '"top"', '3', 'null'])
+      expect(sizesIn(`{"dock":${dock}}`)).toEqual({})
+  })
+
   it('reads back only the sizes it names, each held to its bounds', () => {
     expect(sizesIn('{"side":300,"list":5,"orch":"tall","what":1}')).toEqual({
       side: 300,

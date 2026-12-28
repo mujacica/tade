@@ -1,10 +1,7 @@
-// Settings' home: the Changed and Safety chips, then the five questions
-// (`@tade/core`'s `GROUPS`, as the machine sends them in its page's `tabs`),
-// each with its state at a glance and how many of its rows are changed, Tade
-// itself as a link under them, the machine's own screens, and how this page
-// looks on this device. On a wide screen it stays beside whatever of Settings
-// is open, as the window's own Settings keeps its list; on a phone it is the
-// first page, and a group opens over it.
+// Settings' home: the Changed and Safety chips, the machine's groups (`@tade/core`'s
+// `GROUPS`, its page's `tabs`) with Tade itself under them, the machine's own screens,
+// and how this page looks on this device. On a wide screen it stays beside what is
+// open; on a phone it is the first page.
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { icon } from '../icons.js'
@@ -69,6 +66,13 @@ function groupRow() {
   return link
 }
 
+/** A link to a place in Settings, said as a link says it where that is where you are. */
+function linkIn(link, at, on) {
+  if (on) link.setAttribute('aria-current', 'page')
+  else link.removeAttribute('aria-current')
+  link.setAttribute('href', settingsAt(at))
+}
+
 function groupIn(link, tab) {
   const [mark, words, n] = link.children
   if (mark.dataset.icon !== iconOf(tab.at)) {
@@ -79,11 +83,7 @@ function groupIn(link, tab) {
   textIn(words.lastChild, tab.said ?? tab.question ?? '')
   textIn(n, changedSaid(tab))
   n.setAttribute('aria-label', n.textContent === '' ? '' : `${n.textContent} changed`)
-  classOn(link, 'on', tab.on)
-  if (tab.on) link.setAttribute('aria-current', 'page')
-  else link.removeAttribute('aria-current')
-  const href = settingsAt(tab.at)
-  if (link.getAttribute('href') !== href) link.setAttribute('href', href)
+  linkIn(link, tab.at, tab.on)
 }
 
 export function settingsHome() {
@@ -129,10 +129,7 @@ export function settingsHome() {
         () => el('a', { class: 'set-chip' }),
         (link, one) => {
           textIn(link, chipSaid(one))
-          classOn(link, 'on', one.on && typed === '')
-          link.setAttribute('aria-pressed', one.on ? 'true' : 'false')
-          const href = settingsAt(chipAt(one))
-          if (link.getAttribute('href') !== href) link.setAttribute('href', href)
+          linkIn(link, chipAt(one), one.on && typed === '')
         },
       )
       keyed(

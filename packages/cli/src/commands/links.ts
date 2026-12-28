@@ -1,4 +1,5 @@
 import {
+  type Allowable,
   accountSaid,
   configRefused,
   defaultConfigPath,
@@ -52,6 +53,12 @@ export async function linking(
 /** A size by its name, or by what the screens call that work. */
 const sizeNamed = (said: string): string =>
   TASK_SIZES.find((size) => size === said || workWord(size) === said) ?? said
+
+/** What a name is of: a note by its moment, a variable in capitals, and otherwise a connection. */
+function allowable(name: string): Allowable {
+  if (/^\d{4}-\d\d-\d\dT/.test(name)) return 'notes'
+  return /^[A-Z_][A-Z0-9_]*$/.test(name) ? 'env' : 'connections'
+}
 
 export function registerLinks(program: Command, io: Io, setExit: (code: number) => void): void {
   const links = program
@@ -157,6 +164,30 @@ export function registerLinks(program: Command, io: Io, setExit: (code: number) 
         ...(opts.model ? { model: opts.model } : {}),
       }),
     )
+  links
+    .command('given <project>')
+    .description('What a project’s agents are given of this machine’s, and what they are not')
+    .action(async (project: string) => {
+      await acting(io, setExit, { do: 'given', project }, (said) => io.out(said ?? ''))
+    })
+  for (const how of ['allow', 'disallow'] as const)
+    links
+      .command(`${how} <project> <name>`)
+      .description(
+        how === 'allow'
+          ? 'Give a linked project’s agents a variable (`DATABASE_URL`), a connection (`linear`, `notion`), or a note about everything, by when it was taken'
+          : 'Take one of those away again',
+      )
+      .option('--connection', 'the name is a connection, though it reads like a variable')
+      .option('--variable', 'the name is a variable, though it is not in capitals')
+      .action((project: string, name: string, opts: { connection?: boolean; variable?: boolean }) =>
+        linking(io, setExit, {
+          do: how,
+          project,
+          what: opts.connection ? 'connections' : opts.variable ? 'env' : allowable(name),
+          name,
+        }),
+      )
   links
     .command('clear <project>')
     .description('Take all of a project’s links away: it may go to any account no project links')

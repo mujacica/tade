@@ -1,4 +1,4 @@
-import { accountRequestsSpool, ProjectLink } from '@tade/core'
+import { ALLOWABLE, accountRequestsSpool, ProjectLink } from '@tade/core'
 import { z } from 'zod'
 import { awaitSpooled, spoolRequest, type Taken, takeSpooled, type Waiting } from './spool.ts'
 import type { Workbench } from './workbench.ts'
@@ -80,9 +80,17 @@ export const AccountRequest = z.discriminatedUnion('do', [
       }),
       z.strictObject({ do: z.literal('clear'), project: z.string().min(1) }),
       z.strictObject({ do: z.literal('every'), account: z.string().min(1), on: z.boolean() }),
+      z.strictObject({
+        do: z.enum(['allow', 'disallow']),
+        project: z.string().min(1),
+        what: z.enum(ALLOWABLE),
+        name: z.string().min(1),
+      }),
     ]),
     seen: z.string().optional(),
   }),
+  /** What a project's agents are given here and what they are not: changes nothing. */
+  z.strictObject({ do: z.literal('given'), project: z.string().min(1) }),
   z.strictObject({
     do: z.literal('name'),
     harness: z.string().min(1),
@@ -106,6 +114,7 @@ export type AccountActs = Pick<
   | 'useOwnSignIn'
   | 'linkingSays'
   | 'link'
+  | 'givenSays'
 >
 
 export const WAITING: Waiting = { takeMs: 30_000, doMs: 2 * 60_000, everyMs: 250 }
@@ -141,6 +150,8 @@ export async function accountDone(
       return request.seen === undefined
         ? tade.linkingSays(request.change)
         : tade.link(request.change, request.seen)
+    case 'given':
+      return tade.givenSays(request.project)
     case 'folder':
       return tade.setAccountFolder(request.name, request.folder)
     case 'move-own':

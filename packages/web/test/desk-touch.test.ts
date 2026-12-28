@@ -24,6 +24,7 @@ const HAS = new Set([
   '.row',
   '.find-press',
   '.fb-money',
+  '.fb-more',
   '.card-step',
   '.side-head-act',
   '.side-row-more',
@@ -184,6 +185,9 @@ describe('a touch screen', () => {
   it('takes the band under it into the foot bar, never under it', () => {
     const sheet = sheetFor({ width: 951, height: 669, pointer: 'coarse', scope: 'f' }, HAS)
     expect(lastOf(sheet, '.still-body', '--h-foot')).toContain('var(--sab)')
+    // And the whole of it where the foot has a way to more accounts, which is pressed.
+    const more = '.still-body:has(.fb-more:not([hidden]))'
+    expect(lastOf(sheet, more, '--home-indicator')).toBe('0px')
   })
 })
 

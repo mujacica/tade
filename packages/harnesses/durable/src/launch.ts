@@ -57,6 +57,16 @@ export const DurableLaunch = z.object({
    * Tade's own tools as. A lane takes its tools over its socket instead.
    */
   modules: z.array(z.string()).default([]),
+  /**
+   * Write down the commits its commands make as its task's, in this home
+   * (`WorkerSpec.recordCommits`, `commits-made.ts`). Null where a trailer says it.
+   */
+  recordCommits: z
+    .object({ home: z.string().min(1), task: z.string().min(1) })
+    .nullable()
+    .default(null),
+  /** Tade's name is taken out of what Tade writes in its requests (`WorkerExtras.plain`, `plain.ts`). */
+  plain: z.boolean().default(false),
   /** None of its own coding tools, only Tade's (`WorkerSpec.ownTools: false`). */
   withoutOwnTools: z.boolean().default(false),
 })

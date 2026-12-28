@@ -59,10 +59,6 @@
   gap: var(--s2) var(--s3);
   align-items: center;
 }
-.doc-again[hidden],
-.doc-foot[hidden] {
-  display: none;
-}
 .doc-decide h3.is-done {
   border-left-color: var(--line2);
 }
@@ -114,9 +110,6 @@
 }
 .opts-of {
   gap: var(--s4);
-}
-.opts-of[hidden] {
-  display: none;
 }
 fieldset.ask {
   border: 0;
@@ -238,4 +231,70 @@ fieldset.ask + fieldset.ask {
 }
 .doc-several .picks {
   padding: 0 0 var(--s2);
+}
+/* What the page shares with the screens read later (`tree.css`, linked with them): a
+   screen's tabs, a red word, a reading's foot and an outside link. */
+.tree-nav {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--s1);
+  padding: 0 var(--s4);
+  border-bottom: 1px solid var(--line);
+}
+.tree-tab {
+  padding: var(--s2);
+  border-bottom: 3px solid transparent;
+  color: var(--dim);
+}
+.tree-tab:hover {
+  color: var(--ink);
+}
+.tree-tab.on {
+  color: var(--ink);
+  font-weight: 600;
+  border-bottom-color: var(--ink);
+}
+.review-out {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--line2);
+}
+.sec > .more {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+}
+.is-bad {
+  color: var(--st-fail);
+}
+.piece-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+}
+@media (max-width: 720px) {
+  .tree-nav {
+    padding: 0 var(--s2);
+  }
+  .over.wline {
+    padding-bottom: var(--sab);
+  }
+}
+@media (pointer: coarse) {
+  .tree-tab {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    min-width: 44px;
+    justify-content: center;
+  }
+  .review-out,
+  .sec > .more {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    min-width: 44px;
+  }
 }

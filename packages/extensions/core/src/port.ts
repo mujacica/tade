@@ -1,4 +1,4 @@
-import type { DeclaredReach, JudgeReplayScore, Routing } from '@tade/core'
+import type { DeclaredReach, Door, Holds, JudgeReplayScore, Routing } from '@tade/core'
 import type { Advice, AdviseRequest } from './advise.ts'
 import type { Hold, HoldRequest } from './hold.ts'
 import type { ExtensionWatch } from './watch.ts'
@@ -30,13 +30,25 @@ export interface ProjectRef {
   root: string
   /** How its work is checked, when the config says. */
   test?: string
+  /** Tade's name stays out of what is put in its repository and on its forge (`noAttributionFor`). */
+  noAttribution?: boolean
 }
 
-/** Who asked for a tool: the orchestrator, an agent working somewhere, or you, from the window. */
+/**
+ * Who asked for a tool: the orchestrator, an agent working somewhere, you,
+ * from the window — or a watch of Tade's own looking on a clock (`mcp.poll`),
+ * for a project, which may call only a brokered server's tools and of those
+ * only what its catalogue says only reads (`pollProblem`).
+ *
+ * `pressed` is a person's button on a task, in the window or the away view: run
+ * where that task's agent works and answered to the person, who sees every
+ * project (`agentProject`). An agent's own call never has it.
+ */
 export type Caller =
   | { kind: 'orchestrator' }
-  | { kind: 'agent'; task: string; project: string; cwd: string }
+  | { kind: 'agent'; task: string; project: string; cwd: string; pressed?: true }
   | { kind: 'you' }
+  | { kind: 'watch'; watch: string; project: string }
 
 /** Who a tool is offered to. */
 export type Audience = 'orchestrator' | 'agent'
@@ -116,6 +128,12 @@ export interface ExtensionTool {
   parameters: JsonSchema
   /** Who may call it. */
   for: readonly Audience[]
+  /**
+   * Its `project` input may name something of an outside service's as well as a
+   * project here, so an agent's is left to the tool: it answers only what
+   * `agentProject` allows, and refuses the rest as `NO_SUCH_PROJECT`.
+   */
+  placesProject?: boolean
   /**
    * How long a call may go on before it is stopped and given up on, for a tool
    * that bounds its own work and needs more than the ten minutes every other
@@ -227,6 +245,8 @@ export interface HarnessPieces {
   extensions?: readonly string[]
   /** Skill folders or files, relative to the extension's folder. */
   skills?: readonly string[]
+  /** In place of `skills` where the project keeps Tade's name out (`ProjectRef.noAttribution`). */
+  plainSkills?: readonly string[]
 }
 
 /** One thing to fill in while setting an extension up: a key under `extensions.<name>`. */
@@ -464,6 +484,32 @@ export interface ExtensionWorkbench {
    * for the agent, never an order; a window with no agents may leave it out.
    */
   tell?(task: string, words: string): Promise<boolean>
+  /**
+   * The files each agent's harness said it wrote while this window watched, by
+   * task, as whole paths or paths from where it works: what names whose an
+   * uncommitted file in a shared checkout is, since git cannot. Evidence only —
+   * a file nobody is listed against is nobody Tade can say, never nobody's. A
+   * window with no agents may leave it out.
+   */
+  wrote?(): ReadonlyMap<string, readonly { path: string; at: number }[]>
+  /**
+   * Write down that Tade made an agent's commit past a shared checkout's red
+   * commit hook, because the hook passed on exactly that commit's tree
+   * (`commit_let_through`): the commit, the paths, the sentence it carries, and
+   * whose files the checkout is red over. A window with no journal may leave it out.
+   */
+  letThrough?(
+    task: string,
+    said: {
+      project: string
+      sha: string
+      paths: readonly string[]
+      sentence: string
+      run: string
+      breaking: readonly { path: string; tasks: readonly string[] }[]
+      told: readonly string[]
+    },
+  ): Promise<void>
   /**
    * Put a question in the person's Inbox (`question_asked`, `by: tade`): an
    * id that stays the same for the same thing, so asking twice is one item.
@@ -757,6 +803,7 @@ export interface ExtensionContext {
   extension: string
   /** What `extensions.<name>` says in the config, as written. */
   settings: Readonly<Record<string, unknown>>
+  /** The projects open here — for a tool an agent called, its own and no other (`scope.ts`). */
   projects: readonly ProjectRef[]
   /** Read the current model routing, including inherited defaults, without writing settings. */
   routing?(): Routing | undefined
@@ -765,6 +812,13 @@ export interface ExtensionContext {
    * act on, when there is no such project or it has to be said which.
    */
   project(name?: string | null): ProjectRef
+  /**
+   * Every project's root, whoever is calling: for finding a credential that is
+   * already in one of them, and for keeping a path on this machine out of what
+   * is posted. Never to be said — an agent's `projects` is its own alone
+   * (`scope.ts`). Optional, so a context made by hand for a test has none.
+   */
+  roots?(): readonly string[]
   env: Readonly<Record<string, string | undefined>>
   /**
    * A credential this extension declared as a `secret` setting: from the
@@ -786,6 +840,21 @@ export interface ExtensionContext {
   apps?(): readonly { host: string; id: string; key: string; slug?: string }[]
   fetch: typeof fetch
   /**
+   * The door for anything sent to a model or another service that keeps or
+   * learns from what it is given (`core/src/outside-door.ts`): `pass` just
+   * before each send, saying who receives it and which projects are in it. It
+   * throws where a project is linked to accounts and this is not one, and
+   * passes everything while no project has links. `makeJudge` asks it for you.
+   * `fetch` and `exec` do not: what goes out on those is yours to ask about.
+   */
+  outside: Door
+  /**
+   * What words written for a task, or by its agent, may have in them: its own
+   * project, and with `every` any there is, because who wrote them had heard
+   * of any. What to pass on to `outside` beside a project's own files.
+   */
+  holds(task: string): Promise<Holds>
+  /**
    * Run a program. Never throws: a failure is its code and what it said.
    * `maxBuffer` is the bytes of each output kept; past it the program is
    * stopped and that is said, so a caller that asks for a bounded answer gets
@@ -801,9 +870,9 @@ export interface ExtensionContext {
       /**
        * Variables put over Tade's own environment for this one program: how a
        * credential is handed to git for one push without being on its command
-       * line, which anybody on the machine can read.
+       * line, which anybody on the machine can read. Undefined takes one away.
        */
-      env?: Readonly<Record<string, string>>
+      env?: Readonly<Record<string, string | undefined>>
     },
   ): Promise<ExecResult>
   /** Tade's home. */
@@ -819,6 +888,17 @@ export interface ToolContext extends ExtensionContext {
   /** What only an open window can do. Null when there is none — a question asked from the CLI. */
   tade: ExtensionWorkbench | null
   /**
+   * Set where an agent calls while any project here is linked to accounts
+   * (`core/src/given.ts`): what the tool answers goes to that agent's account.
+   * `own` is whether its own project is linked, `knows` whether it may be told
+   * what is another project's, and `connection` whether a connection is on for it.
+   */
+  linked?: {
+    own: boolean
+    knows(project: string): boolean
+    connection(name: string): boolean
+  }
+  /**
    * Ask every extension whether an act should wait (`hold.ts`): the first
    * sentence that holds it, or null, and what could not be asked — said, never
    * dropped. A tool that opens a review asks before it does.
@@ -829,6 +909,13 @@ export interface ToolContext extends ExtensionContext {
 }
 
 export interface TadeExtension {
+  /**
+   * Its tools answer out of one sign-in for the whole machine and cannot tell
+   * which project what they read is about. So agents of a project linked to
+   * accounts are offered none of them until the person turns it on for that
+   * project, as with an MCP server (`connectionGiven`).
+   */
+  connection?: true
   /** Lowercase with dashes. Its settings live under this key; its tools start with it. */
   name: string
   title: string

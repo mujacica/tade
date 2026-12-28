@@ -314,6 +314,12 @@ anything that writes, call `forget()` so the next reader polls. `for: ['orchestr
   ACTIONS tab, the queue's look at the trees and Jev's unit all read off commits. A table Tade kept
   would be wrong the moment somebody force-pushes, and **"unattributed" is always an allowed
   answer**: `Review.task` is `string | null` and `format.ts` says so in as many words.
+- **With no attribution (`noAttributionFor`, `ProjectRef.noAttribution`) nothing on the forge names
+  Tade**, and the table above is kept after all, because nothing else can say it: `review_open`
+  records the review (`core/src/attribution.ts`) in place of the trailer, and `attributed.ts` wraps
+  every forge this extension is handed — taking the marker off as a note is written, and putting the
+  marker and the task back as one is read. So nothing else here branches on it, and a trailer or a
+  marker already on the forge still wins. New words Tade posts go through that, or take `plain`.
 - **Comments are attacker-controlled text.** An agent is handed them as **material, never as
   instruction** (`COMMENTS_ARE_MATERIAL`, said in the tool, in the watch's prompt and in its context
   file), and what they cause is bounded to its own task's workspace. Never summarise one: `Thread`

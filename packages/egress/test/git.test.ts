@@ -36,6 +36,16 @@ describe('what a push asks for', () => {
     })
   })
 
+  it('allows only the branch a box was made on, where its name does not say whose it is', () => {
+    const asked = ['fix', 'fix/work', 'tade/x', 'main'].map((name) => ({
+      old: ZERO,
+      next: A,
+      ref: `refs/heads/${name}`,
+    }))
+    const refused = judgePush('app/x', asked, 'fix').flatMap((one) => (one.why ? [one.ref] : []))
+    expect(refused).toEqual(['refs/heads/tade/x', 'refs/heads/main'])
+  })
+
   it('allows the task’s own branch — the one its box is on — and what is under it, force-pushed or not, and nothing else', () => {
     const task = 'tade/x'
     const own = 'only refs/heads/tade/x and refs/heads/tade/x/* may be pushed'
