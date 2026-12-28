@@ -81,6 +81,22 @@ describe('the room the keyboard leaves', () => {
     expect(at.props.has('--keys')).toBe(false)
   })
 
+  // The home-screen app on the Duo (iOS 27, `interactive-widget=resizes-content`)
+  // shrinks the window with the keys as well as the glass, so the window is not
+  // the screen to measure them against: the tallest it was at this width is.
+  it('sees the keys where the window shrinks with them, as the home-screen app does', () => {
+    const at = phone(678)
+    roomOn(at.root)
+    Object.defineProperty(globalThis, 'innerHeight', { configurable: true, value: 342 })
+    at.shows(342)
+    expect(at.classes.has('keyboard-up')).toBe(true)
+    expect(at.props.get('--room')).toBe('342px')
+    expect(at.props.get('--keys')).toBe('336px')
+    Object.defineProperty(globalThis, 'innerHeight', { configurable: true, value: 678 })
+    at.shows(678)
+    expect(at.classes.has('keyboard-up')).toBe(false)
+  })
+
   it('puts back a page Safari slid up to show the box', () => {
     const at = phone(466)
     roomOn(at.root)

@@ -14,8 +14,7 @@
 // class and measurements go and the body is the screen again. A pinch zoom
 // shrinks the visual viewport too, and is not a keyboard: nothing changes then.
 //
-// Nothing here knows what device it is on: a browser whose visual viewport
-// never shrinks — a desk, Android with its own resize — never sets the class.
+// A browser whose visual viewport never shrinks never sets the class.
 
 /** How much of the window the visual viewport must have lost to be a keyboard rather than a toolbar. */
 const KEYBOARD_PX = 120
@@ -33,11 +32,18 @@ export function roomOn(root = document.documentElement) {
   let room = ''
   let top = ''
   let keys = ''
+  // The home-screen app's window shrinks with the keys too: measure against the
+  // tallest it has been at this width, never the window as it is now.
+  let wide = 0
+  let tall = 0
   const fit = () => {
     due = null
+    if (globalThis.innerWidth !== wide) tall = 0
+    wide = globalThis.innerWidth
+    tall = Math.max(tall, globalThis.innerHeight)
     const zoomed = view.scale > 1.01
     const coarse = globalThis.matchMedia?.('(pointer: coarse)')?.matches ?? true
-    const up = coarse && !zoomed && globalThis.innerHeight - view.height > KEYBOARD_PX
+    const up = coarse && !zoomed && tall - view.height > KEYBOARD_PX
     const changed = was !== up
     if (changed) {
       root.classList.toggle('keyboard-up', up)
@@ -56,7 +62,7 @@ export function roomOn(root = document.documentElement) {
     }
     const nextRoom = `${Math.round(view.height)}px`
     const nextTop = `${Math.round(view.offsetTop)}px`
-    const nextKeys = `${Math.max(0, Math.round(globalThis.innerHeight - view.height - view.offsetTop))}px`
+    const nextKeys = `${Math.max(0, Math.round(tall - view.height - view.offsetTop))}px`
     if (nextRoom !== room) root.style.setProperty('--room', nextRoom)
     if (nextTop !== top) root.style.setProperty('--room-top', nextTop)
     if (nextKeys !== keys) root.style.setProperty('--keys', nextKeys)
