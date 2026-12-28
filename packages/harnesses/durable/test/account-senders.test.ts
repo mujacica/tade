@@ -196,9 +196,10 @@ describe('moving by itself', () => {
   it('is not held back where nobody has links', async () => {
     const w = world(PLAIN)
     const { heard } = await agentOf(w, 'host', 'northwind', { model: codex, auth: signedOut() })
-    // Whether it finds another provider in time is the harness's; the gate has no word in it.
-    await until(() => ended(heard) !== undefined)
-    expect(problems(heard).join('\n')).not.toMatch(/It was not moved|Not sent/)
+    // Whether it moves, stays, or cannot start for a sign-in check that gave no answer is the
+    // harness's, as it was: the gate has no word in any of them.
+    await until(() => heard.some((one) => one.type === 'turn_done' || one.type === 'failed'))
+    expect(JSON.stringify(heard)).not.toMatch(/It was not moved|Not sent/)
   }, 120_000)
 })
 
