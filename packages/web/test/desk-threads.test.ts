@@ -5,11 +5,13 @@ import { HOME, pathOf, placeOf } from '../src/assets/next/place.js'
 import {
   agoOf,
   authorOf,
+  automationRows,
   cardRow,
   dayOf,
   headOf,
   markOf,
   messagesOf,
+  pressesOf,
   projectsIn,
   railOf,
   rowOf,
@@ -257,6 +259,26 @@ describe('a thread’s conversation', () => {
     expect(dayOf('never', NOW)).toBe('')
   })
 
+  it('offers Link… into every channel it is not in, Open agent by its task, Stop by its running agent', () => {
+    const channels = PLACES.channels
+    const linked = { ...APNS, linkedInto: ['channel:general'] }
+    expect(pressesOf(linked, channels)).toEqual({
+      link: [channels[2]],
+      open: 'tade/apns-push-sender',
+      stop: false,
+    })
+    const agent = { id: 'here/k7', state: 'running', harness: 'durable', cwd: '~', since: null }
+    expect(pressesOf(thread('topic:k7', { agent }), channels)).toMatchObject({
+      open: null,
+      stop: true,
+    })
+    expect(pressesOf(null, channels)).toEqual({ link: [], open: null, stop: false })
+    expect(
+      automationRows({ automations: [{ id: 'd', name: 'Digest', project: 'tade', posts: {} }] }),
+    ).toEqual([{ key: 'd', name: 'Digest', project: 'tade' }])
+    expect(automationRows(null)).toEqual([])
+  })
+
   it('finds a card’s Inbox row by its item key, never another machine’s', () => {
     const mine = { kind: 'asked', waiting: { key: 'asked:q1' } }
     const there = { kind: 'there', waiting: { key: 'asked:q1' } }
@@ -386,7 +408,7 @@ function machine() {
     sentence: () => 'no',
     session: () => ({ device: 'd1' }),
     revOf: () => 3,
-    rows: () => [card],
+    rows: (): Record<string, unknown>[] => [card],
     place: () => place,
     go: (next: typeof place) => {
       place = next
@@ -398,6 +420,7 @@ function machine() {
   }
   const screen = threadsScreen(ctx, shell)
   return {
+    ctx,
     asked,
     announced,
     answers,
@@ -648,6 +671,137 @@ describe('the screen', () => {
     expect(none?.querySelector('b')?.textContent).toBe('No threads in #quiet yet')
     none?.querySelector('button')?.dispatchEvent(new StillEvent('click'))
     expect(m.shell.node.querySelector('.th-make')?.hidden).toBe(false)
+  })
+
+  it('starts a thread where its Where chip says, and a new channel from the same row', async () => {
+    const m = machine()
+    for (let n = 0; n < 3; n += 1) {
+      m.at({ of: 'channel:general' })
+      await settled()
+    }
+    const node = m.shell.node
+    node.querySelectorAll('.th-new button')[0]?.dispatchEvent(new StillEvent('click'))
+    const chips = () => node.querySelectorAll('.th-where button')
+    // The open channel first picked, every channel offered, and a new one last.
+    expect(texts(chips())).toEqual(['#general', '#releases', '#quiet', '＋ new channel'])
+    expect(chips()[0]?.classList.contains('on')).toBe(true)
+    chips()[1]?.dispatchEvent(new StillEvent('click'))
+    expect(chips()[1]?.classList.contains('on')).toBe(true)
+    const box = node.querySelector('.th-make')
+    const name = node.querySelector('.th-make input')
+    if (box === null || name === null) throw new Error('no box')
+    name.value = 'Release 2.4'
+    box.dispatchEvent(new StillEvent('submit'))
+    await settled()
+    const started = m.asked.find((one) => one.path === '/api/act/thread')
+    expect(started?.body).toMatchObject({ change: 'start', channel: 'channel:releases' })
+    expect(m.place().of).toBe('channel:releases')
+    node.querySelectorAll('.th-new button')[0]?.dispatchEvent(new StillEvent('click'))
+    chips()[3]?.dispatchEvent(new StillEvent('click'))
+    expect(name.getAttribute('placeholder')).toBe('Channel name')
+  })
+
+  it('links a thread into another channel, opens its task’s agent, and stops it after asking', async () => {
+    const m = machine()
+    const row = {
+      kind: 'task',
+      id: APNS.task,
+      task: { id: APNS.task, rev: 'a1', can: [{ verb: 'stop' }], cannot: [] },
+    }
+    const rows = m.ctx.rows
+    m.ctx.rows = () => [...rows(), row]
+    for (let n = 0; n < 3; n += 1) {
+      m.at({ of: 'channel:releases', at: APNS.key })
+      await settled()
+    }
+    const node = m.shell.node
+    const acts = node.querySelector('.th-acts')
+    const [, , link] = acts?.querySelectorAll('button') ?? []
+    const linking = acts?.querySelector('.th-where')
+    expect(link?.hidden).toBe(false)
+    expect(linking?.hidden).toBe(true)
+    link?.dispatchEvent(new StillEvent('click'))
+    expect(linking?.hidden).toBe(false)
+    // Every channel it is not filed in yet: its home, #releases, is not offered.
+    expect(texts(linking?.querySelectorAll('button') ?? [])).toEqual(['#general', '#quiet'])
+    linking?.querySelectorAll('button')[0]?.dispatchEvent(new StillEvent('click'))
+    await settled()
+    const linked = m.asked.find((one) => one.body?.change === 'link')
+    expect(linked?.body).toMatchObject({ thread: APNS.key, channel: 'channel:general', was: 'r1' })
+    const open = acts?.querySelector('a')
+    expect(open?.hidden).toBe(false)
+    expect(open?.getAttribute('href')).toBe('/?t=tade/apns-push-sender')
+    const stop = [...(acts?.querySelectorAll('button') ?? [])].find((one) =>
+      one.textContent.startsWith('Stop'),
+    )
+    expect(stop?.hidden).toBe(false)
+    stop?.dispatchEvent(new StillEvent('click'))
+    await settled()
+    expect(m.asked.some((one) => one.path === '/api/act/stop')).toBe(false)
+    stop?.dispatchEvent(new StillEvent('click'))
+    await settled()
+    const stopped = m.asked.find((one) => one.path === '/api/act/stop')
+    expect(stopped?.body).toMatchObject({ task: APNS.task, was: 'a1', confirm: true })
+  })
+
+  it('stops a topic’s own agent, and offers no Open agent or Stop where there is nothing to stop', async () => {
+    const m = machine()
+    const topic = thread('topic:fan01', {
+      agent: { id: 'here/fan01', state: 'running', harness: 'durable', cwd: '~', since: null },
+    })
+    m.answers.thread = { thread: topic, lines: [], left: 0, agentWords: 'read', why: null }
+    for (let n = 0; n < 3; n += 1) {
+      m.at({ of: 'channel:general', at: topic.key })
+      await settled()
+    }
+    const acts = m.shell.node.querySelector('.th-acts')
+    expect(acts?.querySelector('a')?.hidden).toBe(true)
+    const stop = [...(acts?.querySelectorAll('button') ?? [])].find((one) =>
+      one.textContent.startsWith('Stop'),
+    )
+    stop?.dispatchEvent(new StillEvent('click'))
+    stop?.dispatchEvent(new StillEvent('click'))
+    await settled()
+    const stopped = m.asked.find((one) => one.path === '/api/act/threadagent')
+    expect(stopped?.body).toMatchObject({ change: 'stop', thread: 'topic:fan01', was: 'r1' })
+    m.answers.thread = {
+      thread: { ...topic, agent: { ...topic.agent, state: 'stopped' } },
+      lines: [],
+      left: 0,
+      agentWords: 'read',
+      why: null,
+    }
+    for (let n = 0; n < 2; n += 1) {
+      m.at({ of: 'channel:general', at: 'topic:fan02' })
+      await settled()
+    }
+    expect(stop?.hidden).toBe(true)
+  })
+
+  it('lists a channel’s Automations under its own tab, each leading to its project’s', async () => {
+    const m = machine()
+    m.answers.threads = {
+      channel: 'channel:general',
+      threads: [APNS],
+      left: 0,
+      automations: [{ id: 'digest', name: 'Weekday digest', project: 'vrolta', posts: {} }],
+      why: null,
+    }
+    for (let n = 0; n < 3; n += 1) {
+      m.at({ of: 'channel:general' })
+      await settled()
+    }
+    const node = m.shell.node
+    const [threads, autos] = node.querySelectorAll('.th-tabs button')
+    expect(texts([threads, autos] as StillElement[])).toEqual(['Threads', 'Automations · 1'])
+    const [list, clocks] = node.querySelectorAll('.th-rows')
+    expect([list?.hidden, clocks?.hidden]).toEqual([false, true])
+    autos?.dispatchEvent(new StillEvent('click'))
+    m.at({ of: 'channel:general' })
+    expect([list?.hidden, clocks?.hidden]).toEqual([true, false])
+    expect(autos?.classList.contains('on')).toBe(true)
+    expect(texts(clocks?.querySelectorAll('b') ?? [])).toEqual(['Weekday digest'])
+    expect(clocks?.querySelector('a')?.getAttribute('href')).toBe('/?v=schedules&at=vrolta')
   })
 
   it('says a reply where it is typed, once, with the key again where no answer came', async () => {

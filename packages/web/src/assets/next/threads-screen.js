@@ -13,16 +13,18 @@
 
 import { keyOf } from '../controls.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
-import { deliver } from './acts.js'
+import { deliver, press, standing } from './acts.js'
 import { askInTime, readSaid } from './in-time.js'
 import { cardActsOf } from './inbox-press.js'
-import { button } from './make.js'
+import { button, sureButton } from './make.js'
 import { HOME, pathOf } from './place.js'
 import {
+  automationRows,
   cardRow,
   dayOf,
   headOf,
   messagesOf,
+  pressesOf,
   projectsIn,
   railOf,
   rowsOf,
@@ -88,7 +90,10 @@ export function threadsScreen(ctx, shell) {
   )
   const makeSend = button('Start', { kind: 'main' })
   makeSend.setAttribute('type', 'submit')
-  making.append(name, first, withAgent)
+  // Where it goes, as the mockup's sheet asks: a chip per channel, the open one first picked, or a new one.
+  const where = el('div', { class: 'th-where' })
+  let goes = ''
+  making.append(name, where, first, withAgent)
   making.hidden = true
   const cancel = button('Cancel', { kind: 'quiet' })
   cancel.addEventListener('click', () => {
@@ -109,9 +114,32 @@ export function threadsScreen(ctx, shell) {
     name.setAttribute('placeholder', what === 'thread' ? 'Title' : 'Channel name')
     first.value = ''
     agent.checked = false
-    first.hidden = withAgent.hidden = what !== 'thread'
+    first.hidden = withAgent.hidden = where.hidden = what !== 'thread'
     textIn(makeSend, what === 'thread' ? 'Start' : 'Make')
+    goes = shownOpen
+    pickWhere()
     name.focus()
+  }
+  function pickWhere() {
+    const chips = [...railOf(held.places.body).channels, { key: '', name: '＋ new channel' }]
+    keyed(
+      where,
+      chips,
+      (one) => one.key,
+      (one) =>
+        button('', {
+          kind: 'chip',
+          does: () => {
+            if (one.key === '') return openMaking('channel')
+            goes = one.key
+            pickWhere()
+          },
+        }),
+      (chip, one) => {
+        textIn(chip.lastChild, one.key ? `#${one.name}` : one.name)
+        classOn(chip, 'on', one.key === goes)
+      },
+    )
   }
   newThread.addEventListener('click', () => openMaking('thread'))
   newChannel.addEventListener('click', () => openMaking('channel'))
@@ -122,7 +150,7 @@ export function threadsScreen(ctx, shell) {
     const said = first.value.trim()
     const body =
       makes === 'thread'
-        ? { change: 'start', thread: '', channel: shownOpen, title: words, text: said }
+        ? { change: 'start', thread: '', channel: goes || shownOpen, title: words, text: said }
         : { change: 'make', channel: '', name: words.replace(/^#/, '') }
     const fresh = { machine: 'here', was: 'new', key: keyOf(), rev: ctx.revOf() }
     const came = await deliver(ctx, makes, { ...fresh, ...body })
@@ -131,7 +159,7 @@ export function threadsScreen(ctx, shell) {
     ctx.announce(hired === null ? came.said : `${came.said}. ${hired}`)
     making.hidden = came.ok
     held.places.at = held.threads.at = 0
-    if (started) ctx.go({ ...ctx.place(), of: shownOpen, at: came.rev })
+    if (started) ctx.go({ ...ctx.place(), of: goes || shownOpen, at: came.rev })
     ctx.paint()
   })
   /** A new topic's own agent, told its first line: `was` is the topic as the machine reads it now. */
@@ -156,7 +184,23 @@ export function threadsScreen(ctx, shell) {
   const listSaid = el('p', { class: 'quiet th-said' })
   const listNone = emptyOf('#', 'Start one', () => openMaking('thread'))
   const listHead = into(el('div', { class: 'th-hd' }), listName, listSub)
-  into(list, into(el('header'), listBack, listHead, filter), rows, listNone.node, listSaid)
+  // Threads | Automations, as the mockups' tabs: the schedules that post into this channel.
+  let autos = false
+  const tabs = into(el('div', { class: 'th-tabs' }), button('Threads'), button(''))
+  for (const [n, tab] of [...tabs.children].entries())
+    tab.addEventListener('click', () => {
+      autos = n === 1
+      ctx.paint()
+    })
+  const autoRows = el('ul', { class: 'th-rows' })
+  into(
+    list,
+    into(el('header'), listBack, listHead, filter, tabs),
+    rows,
+    autoRows,
+    listNone.node,
+    listSaid,
+  )
 
   // The open thread: its head with its chips, Pin and Mute, its conversation, and the reply box.
   const talkTitle = el('h3')
@@ -167,8 +211,13 @@ export function threadsScreen(ctx, shell) {
   const mute = button('Mute', { kind: 'bare' })
   pin.addEventListener('click', () => toggle(pin, 'pin'))
   mute.addEventListener('click', () => toggle(mute, 'mute'))
+  // Link… files it into another channel too; Open agent goes to its task's page; Stop stops its agent.
+  const linking = el('div', { class: 'th-where' })
+  const link = button('Link…', { kind: 'bare', does: () => (linking.hidden = !linking.hidden) })
+  const open = el('a', { class: 'btn bare', text: 'Open agent' })
+  const stop = sureButton('Stop', () => void stopIt(), { kind: 'bare' })
   const talkHead = into(el('div', { class: 'th-hd' }), into(el('div'), talkTitle, chips), talkSub)
-  const talkActs = into(el('div', { class: 'th-acts' }), pin, mute)
+  const talkActs = into(el('div', { class: 'th-acts' }), pin, mute, link, open, stop, linking)
   const lines = el('ol', { class: 'th-lines', attrs: { 'aria-live': 'polite' } })
   const talkSaid = el('p', { class: 'quiet th-said' })
   const box = el('form', { class: 'th-box' })
@@ -197,13 +246,14 @@ export function threadsScreen(ctx, shell) {
   })
 
   /** What a thread's own press does — pin, mute or seen, or undoing it — against its `rev` as drawn. */
-  async function act(thread, change) {
+  async function act(thread, change, channel = '') {
     const fresh = { machine: 'here', key: keyOf(), rev: ctx.revOf() }
     const came = await deliver(ctx, 'thread', {
       ...fresh,
       was: thread.rev,
       change,
       thread: thread.key,
+      channel,
     })
     held.places.at = held.threads.at = held.thread.at = 0
     ctx.paint()
@@ -218,6 +268,20 @@ export function threadsScreen(ctx, shell) {
     press.disabled = false
     ctx.announce(came.said)
   }
+
+  /** Its topic's own agent, or else its task's, as the agent's own Stop does. */
+  async function stopIt() {
+    const thread = held.thread.body?.thread
+    const row = taskRow(thread)
+    const fresh = { machine: 'here', was: thread?.rev, key: keyOf(), rev: ctx.revOf() }
+    const came = pressesOf(thread).stop
+      ? await deliver(ctx, 'threadagent', { ...fresh, change: 'stop', thread: thread.key })
+      : await press(ctx, row, 'stop')
+    ctx.announce(came.said)
+    held.thread.at = 0
+    ctx.paint()
+  }
+  const taskRow = (thread) => ctx.rows().find((row) => row.id === thread?.task && row.task) ?? null
 
   async function read(kind, path, now) {
     const one = held[kind]
@@ -307,6 +371,23 @@ export function threadsScreen(ctx, shell) {
     filter.hidden = projects.length === 0
     const done = (task) => ctx.rows().some((row) => row.id === task && row.group === 'done')
     const shown = rowsOf(threads, open, project, now, done)
+    const clocks = automationRows(answer)
+    textIn(tabs.lastChild.lastChild, `Automations · ${clocks.length}`)
+    for (const [n, tab] of [...tabs.children].entries()) classOn(tab, 'on', autos === (n === 1))
+    rows.hidden = autos
+    autoRows.hidden = !autos
+    keyed(
+      autoRows,
+      clocks,
+      (one) => one.key,
+      () => into(el('li'), into(el('a', { class: 'ag' }), el('b'), el('span', { class: 'ag-s' }))),
+      (item, one) => {
+        textIn(item.firstChild.firstChild, one.name)
+        textIn(item.firstChild.lastChild, one.project)
+        const to = { ...HOME, view: 'schedules', at: one.project, machine: place.machine }
+        hrefIn(item.firstChild, pathOf(to))
+      },
+    )
     keyed(
       rows,
       shown,
@@ -339,8 +420,9 @@ export function threadsScreen(ctx, shell) {
       listSub,
       channel && [`${count} thread${count === 1 ? '' : 's'}`, ...projects].join(' · '),
     )
-    const empty = answer !== null && shown.length === 0 && !held.threads.why
-    listNone.say(empty, `No threads in ${listName.textContent}${project && ` from ${project}`} yet`)
+    const empty = answer !== null && (autos ? clocks : shown).length === 0 && !held.threads.why
+    const none = autos ? 'automations post' : 'threads'
+    listNone.say(empty, `No ${none} in ${listName.textContent}${project && ` from ${project}`} yet`)
     classOn(rows, 'is-reading', answer === null && !held.threads.why)
     textIn(listSaid, held.threads.why || (left > 0 ? `${left} more not shown.` : ''))
   }
@@ -369,6 +451,26 @@ export function threadsScreen(ctx, shell) {
     textIn(mute.lastChild, thread?.muted ? 'Muted' : 'Mute')
     classOn(pin, 'on', thread?.pinned === true)
     classOn(mute, 'on', thread?.muted === true)
+    const can = pressesOf(thread, held.places.body?.channels)
+    const row = taskRow(thread)
+    link.hidden = can.link.length === 0
+    if (thread?.key !== linking.dataset.of) linking.hidden = true
+    linking.dataset.of = thread?.key ?? ''
+    keyed(
+      linking,
+      can.link,
+      (one) => one.key,
+      (one) =>
+        button(`#${one.name}`, {
+          kind: 'chip',
+          does: async () =>
+            ctx.announce((await act(held.thread.body.thread, 'link', one.key)).said),
+        }),
+      () => {},
+    )
+    open.hidden = row === null
+    if (row) hrefIn(open, pathOf({ ...HOME, task: row.id }))
+    stop.hidden = !can.stop && standing(row, 'stop', ctx.session()).kind !== 'yes'
     // Looked at, once its newest line is on the screen: the count on the rail goes with it.
     const mark = thread && `${thread.key}@${thread.last?.at}`
     if (thread?.unread > 0 && !seen.has(mark)) {

@@ -95,6 +95,24 @@
   background: var(--need-fill);
   color: var(--main-ink);
 }
+.th-where,
+.th-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+  flex-basis: 100%;
+}
+.th-where .btn,
+.th-tabs .btn {
+  min-height: 28px;
+  border-radius: 99px;
+  font-size: var(--fs1);
+}
+.th-where .on,
+.th-tabs .on {
+  border-color: var(--st-work);
+  color: var(--st-work);
+}
 .th-new {
   display: flex;
   gap: var(--s2);

@@ -235,6 +235,24 @@ export function headOf(thread, channels) {
 }
 
 /**
+ * A thread's presses past Pin and Mute, as the mockups draw them: the channels
+ * Link… may file it into — every one it is not in yet — its task's agent to
+ * open, and whether its topic's own agent is running, for Stop.
+ */
+export function pressesOf(thread, channels) {
+  const filed = [thread?.home, ...(thread?.linkedInto ?? [])]
+  return {
+    link: thread ? (channels ?? []).filter((one) => !filed.includes(one.key)) : [],
+    open: thread?.task ?? null,
+    stop: thread?.agent?.state === 'running',
+  }
+}
+
+/** A channel's Automations as its tab lists them: each by name, with the project it works in. */
+export const automationRows = (answer) =>
+  (answer?.automations ?? []).map((one) => ({ key: one.id, name: one.name, project: one.project }))
+
+/**
  * The Inbox row a card is, among the page's rows: the one whose item key it
  * names, or the agent whose approval it is — `approval:<task>:<id>`, as
  * `@tade/core`'s `waitingItems` keys one. Never another machine's.

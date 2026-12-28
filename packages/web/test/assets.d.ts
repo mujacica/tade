@@ -1705,6 +1705,13 @@ declare module '*/assets/next/threads.js' {
   ): { chips: { said: string; tone: string }[]; where: string }
   export function dayOf(at: string, now: number): string
   export function cardRow<T extends Said>(card: { waiting: string }, rows: readonly T[]): T | null
+  export function pressesOf(
+    thread: Said | null,
+    channels?: readonly Said[],
+  ): { link: Said[]; open: string | null; stop: boolean }
+  export function automationRows(
+    answer: Said | null,
+  ): { key: string; name: string; project: string }[]
 }
 
 declare module '*/assets/next/threads-screen.js' {
