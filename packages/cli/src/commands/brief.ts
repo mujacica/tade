@@ -28,7 +28,7 @@ export function registerBrief(program: Command, io: Io, setExit: (code: number) 
     .description('Everything that matters, in one paragraph')
     .option('--no-pr', 'skip PR lookups via gh (they hit the network)')
     .option('-c, --config <path>', 'config file path', defaultConfigPath())
-    .action(async (opts: { speak?: boolean; pr: boolean; config: string }) => {
+    .action(async (opts: { pr: boolean; config: string }) => {
       const cfg = await loadConfig(opts.config)
       if (!cfg.ok) {
         io.err(configRefused(cfg))
