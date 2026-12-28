@@ -10,6 +10,7 @@ body {
   --w-side: 280px;
   --w-list: 400px;
   --h-orch: 192px;
+  --w-orch: 400px;
   /* The top's own inset is inside this row, never overflowing into the pane. */
   --h-top: calc(52px + var(--sat));
   /* The phone's own band under it is room the foot bar takes, never covers. */
@@ -129,6 +130,77 @@ body > .tabs {
 .tab.on .ic {
   color: var(--st-work);
 }
+/* The orchestrators by name, where there are several: a list in the Tade screen's place. */
+.talks {
+  flex: 0 1 auto;
+  display: grid;
+  gap: 2px;
+  min-height: 0;
+  overflow-y: auto;
+}
+.talks[hidden] {
+  display: none;
+}
+.talk-name {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+.talk-tab.in-front {
+  color: var(--ink);
+}
+.talk-tab i {
+  position: absolute;
+  top: 6px;
+  left: calc(50% + 10px);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: none;
+}
+.talk-tab.fresh i {
+  background: var(--need-fill);
+}
+.talk-tab.busy i {
+  background: var(--st-work);
+}
+/* The same names at the head of the conversation: only where the page has no list of screens. */
+.talk-names {
+  display: none;
+}
+@media (min-width: 1101px) and (pointer: fine) {
+  .has-names .talk-names {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s1);
+  }
+  .has-names > h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .talk-names .tab {
+    flex-direction: row;
+    gap: var(--s2);
+    min-height: 32px;
+    padding: 0 var(--s3);
+    font-size: var(--fs2);
+  }
+  .talk-names .tab .ic {
+    display: none;
+  }
+  .talk-names .tab.in-front {
+    background: var(--sel);
+  }
+  .talk-names .talk-tab i {
+    position: static;
+  }
+  .talk-names .talk-tab:not(.fresh):not(.busy) i {
+    display: none;
+  }
+}
 .tab .n {
   position: absolute;
   top: 4px;
@@ -223,6 +295,9 @@ body.on-inbox .grip-side {
 }
 .grip-orch::after {
   inset: 3px 0;
+}
+.grip-orchw {
+  display: none;
 }
 
 /* The rail: Tade's mark, the Inbox's tile, a rule, then each machine. */
@@ -575,8 +650,8 @@ body.on-inbox .grip-side {
 }
 
 /* The foot bar: one line of figures, as the window's, and no buttons. What does
-   not fit is given up from the middle — a meter's reset first, then its name,
-   then a meter — never wrapped onto a second line (`foot.js`). */
+   not fit is given up, never wrapped onto a second line: of the accounts, by
+   `foot.js`'s `footFits`, which says how many had no room. */
 .footbar {
   display: flex;
   align-items: center;
@@ -597,45 +672,40 @@ body.on-inbox .grip-side {
   min-width: 0;
   overflow: hidden;
 }
-.meter {
+.meter,
+.meter > span:last-child {
   display: inline-flex;
-  align-items: center;
-  gap: var(--s1);
+  gap: var(--s3);
   flex: none;
 }
 .m-name {
-  color: var(--dim);
+  color: var(--ink);
   max-width: 200px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.m-track {
-  width: 64px;
-  height: 5px;
-  border-radius: 3px;
-  background: var(--line2);
-  overflow: hidden;
-}
-.m-track i {
-  display: block;
-  height: 100%;
-  background: var(--st-done);
-}
-.meter.is-need .m-track i {
-  background: var(--st-need);
-}
-.meter.is-fail .m-track i {
-  background: var(--st-fail);
+.m-part {
+  white-space: pre;
 }
 .m-used {
   color: var(--ink);
   font-weight: 500;
 }
-.meter.is-fail .m-used {
+.is-quiet .m-used {
+  color: var(--dim);
+}
+.is-need .m-used {
+  color: var(--st-need);
+}
+.is-fail .m-used {
   color: var(--st-fail);
 }
-.m-reset {
-  color: var(--faint);
+.fb-more {
+  flex: none;
+  text-decoration: underline;
+}
+.fb-more:hover {
+  color: var(--ink);
 }
 .fb-grow {
   flex: 1;
@@ -686,21 +756,10 @@ body.on-inbox .grip-side {
   border-radius: 50%;
   background: var(--st-need);
 }
-/* Given up in the window's order (`view/foot.ts`'s `shed`): when each window
-   comes back first, then what the extensions keep here, then the second
-   meter, the billed figure and the machine's own. */
-@container (max-width: 1700px) {
-  .m-reset {
-    display: none;
-  }
-}
+/* Given up as the line narrows: what the extensions keep here, then the billed
+   figure and the machine's own. */
 @container (max-width: 1240px) {
   .fb-ext {
-    display: none;
-  }
-}
-@container (max-width: 1100px) {
-  .meter + .meter {
     display: none;
   }
 }
@@ -709,11 +768,6 @@ body.on-inbox .grip-side {
   .fb-money:has(> .fb-list[hidden]),
   .fb-billed,
   .fb-machine {
-    display: none;
-  }
-}
-@container (max-width: 680px) {
-  .m-name {
     display: none;
   }
 }

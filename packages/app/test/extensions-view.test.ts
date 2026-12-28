@@ -297,8 +297,6 @@ const context = (over: Partial<PanelContext> = {}): PanelContext =>
     talkMode: 'hold',
     bindings: {},
     running: 0,
-    branches: [],
-    checkout: null,
     found: 0,
     terminalName: 'terminal',
     extensions: EXTENSIONS,

@@ -19,6 +19,7 @@ import type { FilePanel } from '../panels/file/state.ts'
 import type { PanelInputs } from '../panels.ts'
 import { youSaid } from '../transcript.ts'
 import { flash, notify, type Subject, type Wiring, why } from './context.ts'
+import { wireAbout } from './talk-wire.ts'
 
 // Comments on lines of a diff: kept here, by the review they are on, until
 // they are sent — together, however many files they are spread over. And
@@ -62,16 +63,19 @@ export function reviewOf(shown: Pick<Shown, 'task' | 'document'>): string {
   return shown.document ? `${shown.document.task}\u001f${shown.document.name}` : shown.task
 }
 
+/** The task a review is of, out of its key (`reviewOf`). */
+const taskOf = (review: string): string => review.split('\u001f')[0] ?? review
+
 /** What this subject needs of the rest of the window. */
 export interface CommentsDeps {
   /** The change the open diff panel shows: whose, which file, and what git said about it. */
   shown(): Shown | null
   /** The orchestrator asked as a turn of the person's: their words, and Tade's paragraph above them. */
-  ask(words: string, about: string): Promise<string>
+  ask(words: string, about: string, task: string): Promise<string>
   /** Whether there is an orchestrator to ask yet: comments for it wait, kept, until there is. */
-  listening(): boolean
+  listening(task: string): boolean
   /** Their words, written down as they said them (`said`). */
-  remember(words: string): void
+  remember(words: string, task: string): void
   /**
    * Say a message to a task's agent, opening a stopped one again where it left
    * off first, if it was told something before (`Agents.tellReopening`).
@@ -203,23 +207,24 @@ export class Comments implements Subject {
     for (const group of byDestination(all)) {
       const count = `${group.comments.length} comment${group.comments.length === 1 ? '' : 's'}`
       if (group.to === 'tade') {
-        if (!this.deps.listening()) {
+        if (!this.deps.listening(taskOf(task))) {
           left.push(...group.comments)
           notify(this.wire, `the orchestrator is not listening yet — ${count} for Tade kept`)
           continue
         }
         // Their words alone are what they said: never the hunk, which an agent wrote.
-        for (const comment of group.comments) this.deps.remember(comment.words)
-        this.wire.put(
+        for (const comment of group.comments) this.deps.remember(comment.words, comment.task)
+        const wire = wireAbout(this.wire, taskOf(task))
+        wire.put(
           withTranscript(
-            this.wire.state,
-            youSaid(this.wire.state.transcript, saidOf(group.comments), this.wire.now()),
+            wire.state,
+            youSaid(wire.state.transcript, saidOf(group.comments), wire.now()),
           ),
         )
         const { about, words } = forTade(group.comments)
         // The turn is the orchestrator's to answer, in the conversation, like
         // anything typed on the line: nothing here waits for it.
-        void this.deps.ask(words, about)
+        void this.deps.ask(words, about, taskOf(task))
         told.push(`${count} to Tade`)
         continue
       }

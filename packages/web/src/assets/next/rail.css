@@ -77,9 +77,6 @@
 .over.places-sheet::backdrop {
   background: var(--veil);
 }
-.over.places-sheet[hidden] {
-  display: none;
-}
 .places-sheet h2 {
   margin: 0;
   font-size: var(--fs4);

@@ -15,7 +15,7 @@ export const PLAIN_WORDS = {
   start: { name: 'New agent', said: 'Start one in a project, in your own words' },
   queued: { name: 'Queued work', said: 'What each piece is told and waits for, to change' },
   schedules: { name: 'Automations', said: 'Run one now, rename or remove it' },
-  branches: { name: 'Branches', said: 'What a project’s folder is on: switch, make, pull' },
+  branches: { name: 'Branches', said: 'Rename or push an agent’s branch' },
   search: { name: 'Search in files', said: 'Words in a project’s files' },
   accounts: { name: 'Accounts', said: 'Who agents run as, and what each plan has left' },
   devices: { name: 'Devices', said: 'What may open this page, pairing and notifications' },

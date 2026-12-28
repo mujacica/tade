@@ -17,8 +17,13 @@ import { numberStepped } from './settings-numbers.ts'
  * search results and the Settings page's own search all draw the same list and
  * all have to answer the same question.
  */
-export function settingLabel(setting: Pick<Setting, 'title' | 'scope'>): string {
-  return setting.scope ? `${setting.scope} — ${setting.title}` : setting.title
+export function settingLabel(
+  setting: Pick<Setting, 'title' | 'scope'> & { path?: string },
+): string {
+  if (!setting.scope) return setting.title
+  // A group may be called what a project is, so its rows say it is one.
+  const whose = setting.path?.startsWith('groups.') ? `${setting.scope} group` : setting.scope
+  return `${whose} — ${setting.title}`
 }
 
 /** Every key the window keeps, by what it does: the keys sheet, its settings and search all read this. */

@@ -729,6 +729,7 @@ export function snapshotOf(
       device: reach.device,
       ...(input.reloadOwed === true ? { reloadOwed: true } : {}),
       ...(input.link === undefined ? {} : { link: input.link }),
+      ...(input.talks === undefined ? {} : { talks: [...input.talks] }),
       talk:
         input.talk === null
           ? null
@@ -807,8 +808,12 @@ export function snapshotOf(
       : { spendToday: input.spendToday === null ? null : spendOf(input.spendToday) }),
     // The foot's lines, where the window hands them (`foot.ts`).
     ...(input.foot === undefined ? {} : { foot: [...input.foot] }),
+    // The orchestrator's background jobs, where the window hands them (`foot.ts`).
+    ...(input.background === undefined ? {} : { background: [...input.background] }),
     // API-key spend, already cleaned and bounded by the window (`api-keys.ts`).
     ...(input.apiKeys === undefined ? {} : { apiKeys: [...input.apiKeys] }),
+    // Tokens by model, cleaned and bounded by the window (`model-tokens.ts`).
+    ...(input.models === undefined ? {} : { models: input.models }),
     // The machine rail, where the window hands one (`place-rows.ts`).
     ...(input.places === undefined ? {} : { places: placeRows(input.places) }),
     // What waits on the person, where the window hands it (`inbox-out.ts`).

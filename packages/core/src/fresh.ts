@@ -64,8 +64,12 @@ export const FreshStart = z.object({
   from: z.string().regex(CONVERSATION_NAME),
   /** When, ISO. */
   began: z.string(),
-  /** Its record passed the size (`size`), or another machine's conversation went on fresh first (`followed`). */
-  why: z.enum(['size', 'followed']),
+  /**
+   * Its record passed the size (`size`), another machine's conversation went on fresh first
+   * (`followed`), or it has a project in it that it may not hear of any more (`apart`), and
+   * then nothing is carried over.
+   */
+  why: z.enum(['size', 'followed', 'apart']),
   /** How large the record it was started after was, where it was measured. */
   bytes: z.number().nonnegative().optional(),
   /** The machine it followed, by what it calls itself. */
@@ -75,14 +79,14 @@ export const FreshStart = z.object({
 })
 export type FreshStart = z.infer<typeof FreshStart>
 
-/** Where the fresh starts are written down. */
-export function conversationsPath(home: string): string {
-  return join(home, 'orchestrator', 'conversations.jsonl')
+/** Where the fresh starts are written down, in the folder of the orchestrator they are of (`orchestratorFolder`). */
+export function conversationsPath(home: string, folder = 'orchestrator'): string {
+  return join(home, folder, 'conversations.jsonl')
 }
 
 /** Every fresh start, oldest first; a line that is not one is skipped. None written is none made. */
-export async function readFreshStarts(home: string): Promise<FreshStart[]> {
-  const text = await readFile(conversationsPath(home), 'utf8').catch((err: unknown) => {
+export async function readFreshStarts(home: string, folder?: string): Promise<FreshStart[]> {
+  const text = await readFile(conversationsPath(home, folder), 'utf8').catch((err: unknown) => {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return ''
     throw err
   })
@@ -106,8 +110,12 @@ export function freshStartsIn(text: string): FreshStart[] {
 }
 
 /** One fresh start written down, after the line before it. */
-export async function writeFreshStart(home: string, start: FreshStart): Promise<void> {
-  const path = conversationsPath(home)
+export async function writeFreshStart(
+  home: string,
+  start: FreshStart,
+  folder?: string,
+): Promise<void> {
+  const path = conversationsPath(home, folder)
   await mkdir(dirname(path), { recursive: true })
   await appendFile(path, `${JSON.stringify(FreshStart.parse(start))}\n`)
 }

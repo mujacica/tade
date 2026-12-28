@@ -1,3 +1,4 @@
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { App } from '@tade/app'
@@ -6,37 +7,53 @@ import {
   activityFrom,
   type Config,
   carriedMessage,
+  configFor,
   currentConversation,
   effortsIn,
   type FreshLook,
   type FreshStart,
   finishedFrom,
+  forOrchestrator,
   GATE_READS,
   gatesFrom,
+  heardOf,
+  heardTooMuch,
   historyFrom,
   keepYou,
   LOCAL,
   loadConfig,
   modelDetail,
+  namesUnheard,
+  nextConversation,
   ORCHESTRATOR_SAID,
+  orchestratorFolder,
+  orchestratorName,
+  orchestratorsOf,
+  orchestratorUnset,
+  perCompany,
   personaProposalsIn,
   personaRecord,
   personasWorthAnother,
   readFreshStarts,
   saidLinesOf,
+  TADE,
   type ThinkingLevel,
   TOLD_EVENTS,
   type ToldPrint,
   tadeHome,
   withGates,
+  writeFreshStart,
   type YouPerson,
 } from '@tade/core'
 import type { ExtensionHost, ExtensionWorkbench } from '@tade/extensions-core'
 import type { HarnessModels, WorkerAdapter } from '@tade/harnesses-core'
 import {
+  keptApart,
   Orchestrator,
   type OrchestratorOptions,
   orchestratorExtensions,
+  scopedTade,
+  statusFor,
   ToolHost,
   tellingOf,
 } from '@tade/orchestrator'
@@ -78,7 +95,14 @@ export type Holding = Pick<
   Partial<
     Pick<
       App,
-      'updateTools' | 'inventoryTools' | 'serverTools' | 'threadTools' | 'handOff' | 'showTerminal'
+      | 'thinkerApart'
+      | 'updateTools'
+      | 'inventoryTools'
+      | 'serverTools'
+      | 'threadTools'
+      | 'backgroundTools'
+      | 'handOff'
+      | 'showTerminal'
     >
   >
 
@@ -131,27 +155,37 @@ export interface OrchestratingOptions {
 }
 
 export interface Orchestrating {
-  /** The socket its tools call back on, dead with whatever opened it. */
+  /** The socket Tade's own tools call back on, dead with whatever opened it. */
   readonly tools: ToolHost
   /** What holds the home, once it is up: until then every tool says Tade is still opening. */
   hold(holding: Holding): void
   /** Start it on what the config says now; said where it is waited for if it cannot be. */
   start(): void
-  /** Start it again on what the config now says, carrying on its conversation. */
-  restart(): Promise<void>
+  /**
+   * Have one running, by which it is (`core/src/orchestrators.ts`): a company's is started
+   * the first time anything needs it, and costs nothing until then. Throws why it cannot be.
+   */
+  need(id: string): Promise<void>
+  /**
+   * The config moved: whichever may hear of something else now, or runs in another
+   * conversation, is started again there, and one there is no more of is stopped.
+   */
+  configured(): Promise<void>
+  /** Start it again on what the config now says, carrying on its conversation. Tade's unless said, as below. */
+  restart(id?: string): Promise<void>
   /**
    * Go on in a fresh conversation (`@tade/core`'s `fresh.ts`): the one it
    * talks in now writes what carries over, between turns, and it is started
    * again on the next, told that, every note and the briefing. Answers what
    * was done, in a line; throws why not, and then it goes on as it was.
    */
-  fresh(): Promise<string>
+  fresh(id?: string): Promise<string>
   /** How large its record is and how old its conversation, for whether it is due (`freshDue`); null with none running here. */
-  freshLook(): Promise<FreshLook | null>
+  freshLook(id?: string): Promise<FreshLook | null>
   /** What it would be told if it started now. */
-  toldNow(): Promise<ToldPrint>
+  toldNow(id?: string): Promise<ToldPrint>
   /** What its own harness offers to run, or why there is nobody to ask yet. */
-  models(): Promise<HarnessModels>
+  models(id?: string): Promise<HarnessModels>
   /** Stopped where it is, and the socket closed: what closing names, each on its own. */
   closes(): { name: string; close: () => Promise<void> }[]
 }
@@ -168,16 +202,136 @@ interface Held {
   inventory: ReturnType<NonNullable<Holding['inventoryTools']>> | undefined
   servers: ReturnType<NonNullable<Holding['serverTools']>> | undefined
   threads: ReturnType<NonNullable<Holding['threadTools']>> | undefined
+  jobs: ReturnType<NonNullable<Holding['backgroundTools']>> | undefined
   away: ReturnType<Holding['awayTools']>
 }
 
+/** One orchestrator's own seat: its process, its tools' socket and its conversation. */
+type Seat = Omit<Orchestrating, 'need' | 'configured'> & {
+  /** Whether it is running, or on its way up. */
+  readonly up: boolean
+  /** Settled once its start under way is over, however it ended. */
+  ready(): Promise<void>
+  /** Which conversation it is in and what it may hear of, as it was started; null before that. */
+  readonly as: string | null
+}
+
+/** What decides which conversation an orchestrator is in and what is in it: another one is another start. */
+function standing(config: Config, id: string): string {
+  return JSON.stringify([
+    orchestratorFolder(config, id),
+    keptApart(config, id),
+    perCompany(config) ? heardOf(config, id) : null,
+    // Not its model: that is moved by whoever chose it, and written down here where nobody did.
+    id === TADE ? null : (config.groups[id]?.orchestrator?.account ?? null),
+  ])
+}
+
 export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrating> {
+  const seats = new Map<string, Seat>()
+  const making = new Map<string, Promise<Seat>>()
+  let holding: Holding | null = null
+  let closed = false
+  const tade = await seat(o, TADE)
+  seats.set(TADE, tade)
+  const of = (id: string = TADE): Seat => {
+    const found = seats.get(id)
+    if (!found)
+      throw new Error(`${orchestratorName(o.client.config, id)}'s orchestrator is not running`)
+    return found
+  }
+  const need = async (id: string): Promise<void> => {
+    if (closed) throw new Error('Tade is closing')
+    const { config } = o.client
+    if (!orchestratorsOf(config).includes(id))
+      throw new Error(`${orchestratorName(config, id)} has no orchestrator of its own here`)
+    // Its accounts are lent by the server's node, which says nothing of whose each is.
+    if (id !== TADE && o.intake)
+      throw new Error(
+        'a Tade Server has one orchestrator for each person, and none for a company yet',
+      )
+    const unset = orchestratorUnset(config, id)
+    if (unset) throw new Error(unset)
+    let one = seats.get(id)
+    if (!one) {
+      // Asked for twice at once is made once.
+      const made = making.get(id) ?? seat(o, id)
+      making.set(id, made)
+      try {
+        one = await made
+      } finally {
+        making.delete(id)
+      }
+      if (closed) {
+        await Promise.all(one.closes().map((each) => each.close()))
+        throw new Error('Tade is closing')
+      }
+      if (!seats.has(id)) {
+        seats.set(id, one)
+        if (holding) one.hold(holding)
+      }
+    }
+    if (!one.up) one.start()
+    await one.ready()
+    if (!one.up) throw new Error(`${orchestratorName(config, id)}'s orchestrator did not start`)
+  }
+  let settling: Promise<void> = Promise.resolve()
+  return {
+    tools: tade.tools,
+    hold: (held) => {
+      holding = held
+      for (const one of seats.values()) one.hold(held)
+    },
+    start: () => tade.start(),
+    need,
+    configured: () => {
+      settling = settling.then(async () => {
+        if (closed) return
+        const { config } = o.client
+        const there = orchestratorsOf(config)
+        for (const [id, one] of [...seats]) {
+          if (id !== TADE && (!there.includes(id) || orchestratorUnset(config, id) !== null)) {
+            seats.delete(id)
+            await Promise.all(one.closes().map((each) => each.close()))
+          } else if (one.as !== null && one.as !== standing(config, id)) await one.restart()
+        }
+      })
+      return settling
+    },
+    // One that is not up starts on what the config says when it is next needed.
+    restart: async (id = TADE) => {
+      const one = seats.get(id)
+      if (one && (id === TADE || one.up)) await one.restart()
+    },
+    fresh: (id) => of(id).fresh(),
+    freshLook: async (id) => (await seats.get(id ?? TADE)?.freshLook()) ?? null,
+    toldNow: (id) => of(id).toldNow(),
+    models: (id) => (seats.get(id ?? TADE) ?? tade).models(),
+    closes: () => [
+      ...tade.closes(),
+      {
+        name: 'the companies’ orchestrators',
+        close: async () => {
+          closed = true
+          const others = [...seats].filter(([id]) => id !== TADE).flatMap(([, one]) => one.closes())
+          await Promise.all(others.map((one) => one.close()))
+        },
+      },
+    ],
+  }
+}
+
+async function seat(o: OrchestratingOptions, id: string): Promise<Seat> {
   const { client, home, extensions } = o
+  // What it may read of the journal and the notes (`host-scope.ts`).
+  const mine = scopedTade(client, id)
   // Written as it happens and never waited on. The journal shuts with the window, and a line
   // begun after that is refused (`EventLogClosedError`): said as a warning of Node's, never a
   // rejection nobody holds — one of those under a plain SIGTERM ended `tade app` with 1.
   const written = (input: Parameters<typeof client.log.append>[0]): void => {
-    client.log.append(input).catch((err: unknown) => {
+    const whose = forOrchestrator(client.config, id)
+    const line = { ...input, detail: { ...input.detail, ...whose } } as typeof input
+    client.log.append(line).catch((err: unknown) => {
       process.emitWarning(`tade: ${input.type} could not be written: ${String(err)}`)
     })
   }
@@ -206,6 +360,8 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
   const servers = () => part((one) => one.servers, 'the linked Tade Servers')
   // The threads are folded by what holds the home, and their lines go through its door.
   const threads = () => part((one) => one.threads, 'the threads')
+  // Background jobs are the window's: it is what tells the orchestrator one ended.
+  const jobs = () => part((one) => one.jobs, 'background jobs')
   const status = async () => {
     const answer = await o.looking.collect({
       config: client.config,
@@ -226,18 +382,23 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
       (err: unknown) => ({ gates: new Map(), why: String(err) }),
     )
     const ws = withGates(answer.workspace, read.gates, Date.now())
-    return read.why === null
-      ? ws
-      : {
-          ...ws,
-          warnings: [...ws.warnings, `which tasks a gate holds could not be read: ${read.why}`],
-        }
+    const whole =
+      read.why === null
+        ? ws
+        : {
+            ...ws,
+            warnings: [...ws.warnings, `which tasks a gate holds could not be read: ${read.why}`],
+          }
+    return statusFor(client, id, whole)
   }
 
   // Held so it can be stopped on the way out, whenever it finishes coming up.
   // Typed explicitly: assigned only from inside a callback, which is not
   // something inference can see.
   let orchestrator: Orchestrator | null = null
+  /** `standing`, as it was last started; and the folder that was in. */
+  let startedAs: { as: string; folder: string } | null = null
+  let coming = false
   // Closing, for a start still under way: it is stopped where it is
   // (`Orchestrator.start`'s `signal`) rather than waited out and stopped.
   const quitting = new AbortController()
@@ -254,15 +415,16 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
   // after this process, gone when what opened it is.
   const tools = await ToolHost.listen({
     tade: client,
-    path: join(home, 'runs', `tools-${process.pid}.sock`),
+    orchestrator: id,
+    path: join(home, 'runs', `tools-${process.pid}${id === TADE ? '' : `-${id}`}.sock`),
     // A terminal the orchestrator opens or runs something in comes to the
     // front of the window, where there is one.
     onTerminal: (terminal) => void held?.holding.showTerminal?.(terminal),
     // Files you attached go to the agents the orchestrator starts in answer.
-    handOff: async (task) => (await held?.holding.handOff?.(task)) ?? { note: '', images: [] },
+    handOff: async (task) => (await held?.holding.handOff?.(task, id)) ?? { note: '', images: [] },
     removeAgents: (tasks) => part((one) => one.holding.removeAgents, 'removing agents')(tasks),
     queue: {
-      describe: async () => queue().describe(),
+      describe: async () => queue().describe(hears()),
       change: async (req) => queue().change(req),
       plan: async (plan) => queue().plan(plan),
       schedule: async (req) => queue().schedule(req),
@@ -279,7 +441,7 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
       syncProject: async (req) => settings().syncProject(req),
     },
     watches: {
-      list: async (find) => watches().watches(find),
+      list: async (find) => watches().watches(find, hears()),
       change: async (req) => watches().change(req),
     },
     updates: {
@@ -299,7 +461,12 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
     },
     threads: {
       act: async (req) => threads().act(req),
-      list: async (req) => threads().list(req),
+      list: async (req) => threads().list(req, hears()),
+    },
+    jobs: {
+      start: async (ask) => jobs().start(ask),
+      stop: async (job) => jobs().stop(job),
+      list: async (all) => jobs().list(all),
     },
     status,
     // How far the turn in flight reaches, and what a narrowed one is answered
@@ -307,7 +474,7 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
     // host reads `LOCAL` for every call, which is the right answer because
     // nothing from away can have arrived yet — the listener is the holder's too.
     remote: {
-      arm: () => held?.away.arm() ?? LOCAL,
+      arm: () => held?.away.arm(id) ?? LOCAL,
       seen: async (arm) => part((one) => one.away, 'the away view').seen(arm),
       refused: (arm, method, why) => held?.away.refused(arm, method, why),
     },
@@ -318,6 +485,10 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
       // that there is nobody there to ask — another harness's catalog is not
       // its to answer out of.
       const asked = settings()
+      if (id !== TADE)
+        throw new Error(
+          `your own model is the setting groups.${id}.orchestrator.model: change it with tade_setting_change, on their words`,
+        )
       if (!orchestrator) throw opening()
       // It writes the orchestrator's own Model row, so it takes the person's
       // words that row takes, before anything is resolved.
@@ -341,7 +512,10 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
     extensions: async (call) =>
       (
         await extensions.call(call.tool, call.input, {
-          caller: { kind: 'orchestrator' },
+          caller: {
+            kind: 'orchestrator',
+            ...(keptApart(client.config, id) ? { projects: heardOf(client.config, id) } : {}),
+          },
           id: call.callId,
           tade: o.forExtensions(),
         })
@@ -353,8 +527,14 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
   // Its fresh starts: which conversation it talks in, and what the one before
   // carried. What could not be read is written down, and it talks in the
   // first, which is the one a home always had.
+  const folder = () => orchestratorFolder(client.config, id)
+  /** Which projects it is told of, for the window's own lists; undefined is every one. */
+  const hears = () =>
+    keptApart(client.config, id)
+      ? (project: string) => heardOf(client.config, id).includes(project)
+      : undefined
   const freshStarts = async (): Promise<FreshStart[]> =>
-    readFreshStarts(home).catch((err: unknown) => {
+    readFreshStarts(home, folder()).catch((err: unknown) => {
       written({
         type: 'warning',
         task: null,
@@ -397,29 +577,41 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
     // Read again: a model chosen in the window is in the file, not in what was
     // loaded when this started.
     const now = await loadConfig(o.configPath)
-    const config = now.ok ? now.config : o.config
-    const current = currentConversation(await freshStarts())
+    const whole = now.ok ? now.config : o.config
+    const apart = keptApart(whole, id)
+    // What it may know of the config, with its own account and model as the orchestrator's.
+    const config = configFor(whole, id)
+    const runDir = join(home, orchestratorFolder(whole, id))
+    const current = await inItsOwn(whole, runDir)
     // The journal it opens on: what its own lessons are measured against, and
     // what it is told happened while it was not running.
-    const journal = await client.events({ limit: 2_000 }).catch(() => [])
-    await learnYou(config)
+    const journal = await mine.events({ limit: 2_000 }).catch(() => [])
+    // Counted from everything the person says, so it is for one that hears of everything.
+    if (!apart) await learnYou(config)
+    const tells = (line: string) => !namesUnheard(whole, id, line)
     return {
       home,
       socket: tools.path,
-      runDir: join(home, 'orchestrator'),
-      cwd: process.cwd(),
-      config,
+      runDir,
+      // Where Tade was opened may be anybody's folder.
+      cwd: apart ? runDir : process.cwd(),
+      config: apart
+        ? { ...config, orchestrator: { ...config.orchestrator, learn_you: false } }
+        : config,
+      id,
+      ...(apart ? { apart: true, ownTools: false as const, tells } : {}),
+      ...(perCompany(whole) ? { whose: whoseSaid(whole, id) } : {}),
       // The sign-in it runs as: `orchestrator.account`, or where a plan that
       // ran low sent that one's work (`workers.swap`).
-      account: client.orchestratorSignIn(),
+      account: client.orchestratorSignIn(id),
       session: current.session,
       carried: current.start ? carriedMessage(current.start) : null,
       // So it knows what you have told it, not just what it can do: said in
       // its conversation, each once, and asked again before each message.
-      notes: client.recallAll(),
-      recall: () => client.recallAll(),
+      notes: mine.recallAll(),
+      recall: () => mine.recallAll(),
       // Not read is said: it hears every note once more rather than none.
-      heardBefore: await client
+      heardBefore: await mine
         .events({ types: ['orchestrator_heard'], limit: 1 })
         .catch((err: unknown) => {
           written({
@@ -442,10 +634,10 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
       activity: activityFrom(historyFrom(journal, Date.now()), Object.keys(config.projects)),
       journal,
       // Which personas' briefs keep being rewritten, from the whole journal.
-      personas: await personasToSay(client),
+      personas: apart ? [] : await personasToSay(client),
       // What it was tracking: the queue's own words, so the briefing and
       // tade_queue can never say different things.
-      queue: await held?.queue.describe().catch(() => ''),
+      queue: await held?.queue.describe(hears()).catch(() => ''),
       // And what spans repositories, which the journal alone cannot say: an
       // effort is the fold of the task files that name it, read out of the
       // same status answer everything else reads.
@@ -470,10 +662,15 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
         })
       },
       onToolsMissing: () => againForTools(),
-      extensions: orchestratorExtensions(extensions, home, config.orchestrator.harness),
+      extensions: orchestratorExtensions(
+        extensions,
+        home,
+        config.orchestrator.harness,
+        apart ? { id, projects: heardOf(whole, id), tells } : undefined,
+      ),
       // What its conversation was told before, read for that alone: it may be
       // older than the briefing's two thousand lines.
-      toldBefore: await client.events({ types: TOLD_EVENTS, limit: 20 }).catch(() => []),
+      toldBefore: await mine.events({ types: TOLD_EVENTS, limit: 20 }).catch(() => []),
       onUsage: ({ model, ...usage }) => {
         void client.log
           .append({
@@ -483,14 +680,67 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
             // orchestrator costs is the same question as what an agent costs,
             // and a second spelling of one model here is a second row of it
             // on the Spend page.
-            detail: { by: 'orchestrator', ...usage, ...modelDetail(model) },
+            detail: {
+              by: 'orchestrator',
+              ...usage,
+              ...modelDetail(model),
+              ...forOrchestrator(client.config, id),
+            },
           })
           .catch(() => {})
       },
     }
   }
 
-  const startThinker = async (holding: Holding, after?: Orchestrator) => {
+  /**
+   * The conversation it goes on in. One with a project in it that it may not hear of any
+   * more is left as it is, and it starts an empty one: nothing is carried over (`apart`).
+   */
+  const inItsOwn = async (whole: Config, runDir: string) => {
+    const current = currentConversation(await freshStarts())
+    if (!perCompany(whole)) return current
+    const path = join(runDir, 'heard.json')
+    const read = await readFile(path, 'utf8').catch((err: NodeJS.ErrnoException) => {
+      if (err.code === 'ENOENT') return null
+      throw err
+    })
+    const kept =
+      read === null ? null : (JSON.parse(read) as { session: string; projects: string[] })
+    const had = kept?.session === current.session ? kept.projects : []
+    const now = heardOf(whole, id)
+    const keep = async (session: string, projects: readonly string[]) => {
+      await mkdir(runDir, { recursive: true, mode: 0o700 })
+      await writeFile(path, `${JSON.stringify({ session, projects })}\n`, { mode: 0o600 })
+    }
+    if (heardTooMuch(whole, id, { projects: had }) === null) {
+      await keep(current.session, [...new Set([...had, ...now])])
+      return current
+    }
+    const start: FreshStart = {
+      session: nextConversation(current.session),
+      from: current.session,
+      began: new Date().toISOString(),
+      why: 'apart',
+    }
+    await keep(start.session, now)
+    await writeFreshStart(home, start, orchestratorFolder(whole, id))
+    written({
+      type: 'orchestrator_fresh',
+      task: null,
+      detail: { session: start.session, from: start.from, why: start.why },
+    })
+    return currentConversation([start])
+  }
+
+  const startThinker = async (holding: Holding, before?: Orchestrator) => {
+    coming = true
+    try {
+      await beginThinker(holding, before)
+    } finally {
+      coming = false
+    }
+  }
+  const beginThinker = async (holding: Holding, before?: Orchestrator) => {
     // Written as it begins, before anything it finds is said: what an earlier
     // start said of the orchestrator stops standing here (`standingWarnings`),
     // and this one says again whatever still holds. Its number is taken as it
@@ -502,8 +752,16 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
       task: null,
       detail: { again: starts++ > 0 },
     })
+    const now = { as: standing(client.config, id), folder: folder() }
+    // Only where there is one to take over from: a first start reads it once, below.
+    const was = before ? currentConversation(await freshStarts()).session : null
     const options = await thinkerOptions()
     const config = options.config
+    // The one before hands over its words and its conversation only where this is that same one.
+    const same = startedAs === null || startedAs.folder === now.folder
+    const after = same && options.session === was ? before : undefined
+    if (startedAs !== null && after === undefined && before) holding.thinkerApart?.(id)
+    startedAs = now
     const env = await o.env?.(config)
     // On a lent way the node's egress proxy writes a `usage` line for every
     // call, as it does for a box on a key route (`SpentBy`): the harness's own
@@ -514,57 +772,61 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
       Orchestrator.start({ ...options, ...spent, ...(after ? { after } : {}) })
         .then(async (started) => {
           orchestrator = started
-          holding.attachThinker({
-            // Through `freshly`: what is typed while it goes on fresh, or is
-            // started again, goes to the one started after it, not to this
-            // one, stopped.
-            ask: (text, images = []) =>
-              freshly.askFor(
-                started,
-                text,
-                120_000,
-                images.map(({ data, mimeType }) => ({ data, mimeType })),
-              ),
-            tell: (text) => freshly.tell(started, text),
-            // Its thinking level, moved without restarting it: the
-            // conversation carries on at the new level.
-            setThinking: (level) => started.setThinking(level as ThinkingLevel),
-            // Stopping a turn without ending the conversation, and what its
-            // harness says about being asked to.
-            interrupt: () => started.interrupt(),
-            offers: thinkerOffers(config.orchestrator.harness, started.capabilities),
-            onEvent: (listener) => started.onEvent(listener),
-            // The away half: a turn under an arm, and the three questions
-            // anything outside the window asks about one. All four are the
-            // orchestrator's own, so there is no second answer to *whose turn
-            // is this* anywhere.
-            // A device's words and Tade's own tells through `freshly` too,
-            // so what is said while it goes on fresh is carried over.
-            askFrom: (text, arm, images, began, as) =>
-              freshly.askFrom(started, text, arm, images, began, as),
-            arm: () => started.arm,
-            busy: () => started.busy,
-            unarmed: () => started.unarmed,
-            // Which sign-in it runs as, for a swap to move it between turns.
-            signIn: () => started.signIn,
-            // Its conversation, kept short and told what it is told now: the
-            // window decides when (`Keeping`), never mid-turn.
-            compact: () => started.compact(),
-            context: () => started.context,
-            told: () => started.told,
-          })
+          holding.attachThinker(
+            {
+              // Through `freshly`: what is typed while it goes on fresh, or is
+              // started again, goes to the one started after it, not to this
+              // one, stopped.
+              ask: (text, images = []) =>
+                freshly.askFor(
+                  started,
+                  text,
+                  120_000,
+                  images.map(({ data, mimeType }) => ({ data, mimeType })),
+                ),
+              tell: (text) => freshly.tell(started, text),
+              // Its thinking level, moved without restarting it: the
+              // conversation carries on at the new level.
+              setThinking: (level) => started.setThinking(level as ThinkingLevel),
+              // Stopping a turn without ending the conversation, and what its
+              // harness says about being asked to.
+              interrupt: () => started.interrupt(),
+              offers: thinkerOffers(config.orchestrator.harness, started.capabilities),
+              onEvent: (listener) => started.onEvent(listener),
+              // The away half: a turn under an arm, and the three questions
+              // anything outside the window asks about one. All four are the
+              // orchestrator's own, so there is no second answer to *whose turn
+              // is this* anywhere.
+              // A device's words and Tade's own tells through `freshly` too,
+              // so what is said while it goes on fresh is carried over.
+              askFrom: (text, arm, images, began, as) =>
+                freshly.askFrom(started, text, arm, images, began, as),
+              arm: () => started.arm,
+              busy: () => started.busy,
+              unarmed: () => started.unarmed,
+              skills: (projects, taken) => started.skills(projects, taken),
+              // Which sign-in it runs as, for a swap to move it between turns.
+              signIn: () => started.signIn,
+              // Its conversation, kept short and told what it is told now: the
+              // window decides when (`Keeping`), never mid-turn.
+              compact: () => started.compact(),
+              context: () => started.context,
+              told: () => started.told,
+            },
+            id,
+          )
           // Nothing chosen, so the harness picked: keep what it picked, so the
           // next time an agent switches model the orchestrator does not follow.
           if (!config.orchestrator.model) {
             const model = await started.model().catch(() => null)
-            if (model) holding.keepThinkerModel(model)
+            if (model) holding.keepThinkerModel(model, id)
           }
         })
         // Said in the conversation, where you would have waited for an answer
         // — unless it was closing that stopped it.
         .catch((err: unknown) => {
           if (quitting.signal.aborted) return
-          holding.thinkerFailed(err instanceof Error ? err.message : String(err))
+          holding.thinkerFailed(err instanceof Error ? err.message : String(err), id)
         })
     )
   }
@@ -590,6 +852,7 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
   // Tade's record of what happened is, and started again on what the home says.
   const going: GoingFresh = {
     home,
+    folder,
     current: () => orchestrator,
     restart: () => startAgain(),
     said: (start: FreshStart) => {
@@ -665,6 +928,13 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
 
   return {
     tools,
+    get up() {
+      return coming || orchestrator !== null
+    },
+    get as() {
+      return startedAs?.as ?? null
+    },
+    ready: () => starting,
     hold: (holding) => {
       held = {
         holding,
@@ -675,6 +945,7 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
         inventory: holding.inventoryTools?.(),
         servers: holding.serverTools?.(),
         threads: holding.threadTools?.(),
+        jobs: holding.backgroundTools?.(),
         away: holding.awayTools(),
       }
     },
@@ -704,7 +975,7 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
       orchestrator
         ? await orchestrator.models()
         : {
-            harness: o.config.orchestrator.harness,
+            harness: id === TADE ? o.config.orchestrator.harness : 'durable',
             models: [],
             why: 'is still starting: ask again in a moment',
           },
@@ -722,6 +993,13 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
       { name: "the orchestrator's tools", close: () => tools.close() },
     ],
   }
+}
+
+/** Whose an orchestrator is, as its own instructions say it. */
+function whoseSaid(config: Config, id: string): string {
+  if (id !== TADE)
+    return `You are ${orchestratorName(config, id)}'s orchestrator: ${orchestratorName(config, id)}'s projects are all you are told of, and all your tools reach. What is about Tade itself, this machine or anything else, the person asks Tade, in its own conversation: say so rather than guessing.`
+  return 'You are Tade’s own orchestrator, for Tade itself and the projects listed below. Some of the person’s projects may have an orchestrator of their own, which you are told nothing of: where something is not here, say that it is not one you are told of, never that there is none.'
 }
 
 /**

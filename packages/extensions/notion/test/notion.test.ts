@@ -4,6 +4,7 @@ import { FakeNotion } from '@tade/integrations-notion/fake'
 import { copyOf, knowledgeDbPath, marked, openKnowledgeDb } from '@tade/knowledge'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
+import { UNLINKED } from '../../../../test/fixtures/open-door.ts'
 import { notionExtension, RUNG_FRESH_MS } from '../src/extension.ts'
 
 // The Notion extension against the fake Notion (never a real workspace or
@@ -20,6 +21,7 @@ function world() {
   let now = START
   const base = {
     extension: 'notion',
+    ...UNLINKED,
     settings: {} as Record<string, unknown>,
     projects: [{ name: 'shop', root: home }],
     project: () => ({ name: 'shop', root: home }),

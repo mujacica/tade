@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { ProcessTerminal, type Terminal } from '@earendil-works/pi-tui'
-import { type Arming, attentionFor, closeBy, type Unclosed } from '@tade/core'
+import { type Arming, attentionFor, closeBy, TADE, type Unclosed } from '@tade/core'
 import type { ExtensionWorkbench } from '@tade/extensions-core'
 import { VoiceSurface } from '@tade/voice-core'
 import { Speaker } from '@tade/voice-tts'
@@ -28,7 +28,6 @@ import {
   type Wiring,
   type WorkerImageFile,
 } from './wire/context.ts'
-import type { Earlier } from './wire/earlier.ts'
 import { Evaluations } from './wire/evaluations.ts'
 import { Extensions } from './wire/extensions.ts'
 import { FaceScreen } from './wire/face-screen.ts'
@@ -38,6 +37,7 @@ import { frameOf } from './wire/frame.ts'
 import { Images } from './wire/images.ts'
 import type { Intake } from './wire/intake.ts'
 import type { InventoryTools } from './wire/inventory.ts'
+import type { BackgroundTools } from './wire/jobs.ts'
 import { Keyboard } from './wire/keyboard.ts'
 import { Lag, stalled } from './wire/lag.ts'
 import { Lanes } from './wire/lanes.ts'
@@ -48,6 +48,7 @@ import { newWhereFor } from './wire/new-where.ts'
 import { Notes } from './wire/notes.ts'
 import { inboxRing, Notices, notifies } from './wire/notify.ts'
 import type { Orchestrator } from './wire/orchestrator.ts'
+import type { Orchestrators } from './wire/orchestrators.ts'
 import { kittyActive, Repaint, repaintScreen, type Screen, screenFor } from './wire/paint.ts'
 import { Plans } from './wire/plans.ts'
 import type { Projects, ProjectTools } from './wire/projects.ts'
@@ -60,6 +61,7 @@ import type { ServerTools } from './wire/server-tools.ts'
 import type { Servers } from './wire/servers.ts'
 import type { Settings, SettingTools } from './wire/settings.ts'
 import { Spend } from './wire/spend.ts'
+import { talkWire } from './wire/talk-wire.ts'
 import { ThreadTab } from './wire/thread-tab.ts'
 import type { ThreadTools } from './wire/thread-talk.ts'
 import { unseenTerminal } from './wire/unseen.ts'
@@ -189,12 +191,14 @@ export class App {
   /** What an agent runs on: its harness, its account, its model, how hard it thinks. */
   private readonly routes: Routes
   /** The thing you talk to: what it is told, what it answers, and the screen it borrows. */
-  private readonly orchestrator: Orchestrator
+  /** Every orchestrator (`wire/orchestrators.ts`): Tade's, and a company's where each has one. */
+  private readonly orchestrators: Orchestrators
+  /** Whom what the microphone is hearing is said to. */
+  private heardFor: string = TADE
   /** The extensions, the servers brokered as extensions, and the page that says what each is for. */
   private readonly extensions: Extensions
   /** The folder you are looking in, and the projects Tade already knows. */
   private readonly projects: Projects
-  private readonly earlier: Earlier
   /** Where an action, a menu, a panel and a command land. */
   private readonly router: Router
   /**
@@ -332,7 +336,7 @@ export class App {
     this.schedules = this.heart.schedules
     this.intake = this.heart.intake
     this.settings = this.heart.settings
-    this.orchestrator = this.heart.orchestrator
+    this.orchestrators = this.heart.orchestrators
     this.away = this.heart.away
     this.agents = this.heart.agents
     this.projects = this.heart.projects
@@ -393,12 +397,12 @@ export class App {
     )
     this.images = new Images(this.wire, {
       soonTick: () => this.looks.soonTick(),
-      answering: () => this.orchestrator.attached(),
+      answering: (id) => this.orchestrators.of(id).attached(),
     })
     this.servers = this.heart.servers
     this.voice = new Voice(this.wire, {
       submit: () => this.keyboard.submit(),
-      say: (said) => this.orchestrator.say(said),
+      say: (said) => this.orchestrators.of(this.heardFor).say(said),
       useConfig: (config) => this.settings.use(config),
       openTerminal: (name) => this.lanes.openTerminal(name),
       showTerminal: (id) => this.lanes.showTerminal(id),
@@ -432,7 +436,11 @@ export class App {
       applyPanel: (outcome) => this.router.applyPanel(outcome),
       fromClipboard: (picture, type) => void this.images.paste(picture, type),
       askWhereImagesGo: (paths) => this.images.askWhere(paths),
-      talkStart: () => void this.voice.talkStart(),
+      talkStart: () => {
+        // Whom it is said to is whom it was begun with, whatever is in front by the end of it.
+        this.heardFor = this.state.talking
+        void this.voice.talkStart()
+      },
       talkStop: () => void this.voice.talkStop(),
       // The away view first, because its question has a sixty-second deadline
       // on it — opened on the device asking, never answering it unseen; with
@@ -441,7 +449,7 @@ export class App {
       offered: () => this.mouse.offered(),
       openSearch: () => this.search.open(),
       run: (action) => void this.router.run(action),
-      interrupt: () => void (this.servers.interrupt() || this.orchestrator.interrupt()),
+      interrupt: () => void (this.servers.interrupt() || this.front.interrupt()),
       quit: () => this.window.quit(),
       soonTick: () => this.looks.soonTick(),
       settle: () => this.mouse.settle(),
@@ -451,8 +459,7 @@ export class App {
       copy: (text) => copySpanSaying(this.wire, text, (data) => this.terminal.write(data)),
       act: (said) => void this.router.act(said),
       // A line typed with a thread open is that thread's (`thread-talk.ts`).
-      say: (said) =>
-        this.servers.say(said) || this.heart.sayInThread(said) || this.orchestrator.say(said),
+      say: (said) => this.servers.say(said) || this.heart.sayInThread(said) || this.front.say(said),
       threads: () => this.heart.threads.shown() ?? undefined,
     })
     this.lanes = new Lanes(this.wire, {
@@ -460,7 +467,7 @@ export class App {
       skin: this.skinNow,
       soonTick: () => this.looks.soonTick(),
       printed: () => this.looks.printed(),
-      say: (said) => this.orchestrator.say(said),
+      say: (said) => this.front.say(said),
     })
     this.extensions = new Extensions(this.wire, {
       size: () => this.faceRoom(),
@@ -481,8 +488,8 @@ export class App {
       size: () => this.room(),
       useConfig: (config) => this.settings.use(config),
       loadAccounts: () => this.machine.loadAccountViews(),
-      chooseThinkerThinking: (level) => this.orchestrator.chooseThinking(level),
-      thinkerModel: () => this.orchestrator.model(),
+      chooseThinkerThinking: (level) => this.front.chooseThinking(level),
+      thinkerModel: () => this.front.model(),
       credential: (provider) => this.machine.credential(provider),
       paidBy: (provider) => this.machine.paidBy(provider),
       accounts: () => this.machine.accounts,
@@ -504,9 +511,19 @@ export class App {
     })
     this.comments = new Comments(this.wire, {
       shown: () => this.files.shown(),
-      ask: (words, about) => this.orchestrator.ask(words, about),
-      listening: () => this.orchestrator.started,
-      remember: (words) => this.keyboard.remember(words),
+      // Whoever's the change is answers it, in its own conversation.
+      ask: (words, about, task) => {
+        const id = this.orchestrators.idFor(task)
+        this.orchestrators.show(id)
+        return this.orchestrators.of(id).ask(words, about)
+      },
+      listening: (task) => this.orchestrators.about(task).started,
+      remember: (words, task) =>
+        this.keyboard.remember(
+          words,
+          undefined,
+          this.orchestrators.whose(this.orchestrators.idFor(task)),
+        ),
       // The door Send all on a page goes through, so both open a stopped agent alike.
       tell: (task, message) => this.agents.tellReopening(task, message, null),
       refused: (task) => sendRefused(this.wire, task),
@@ -544,7 +561,6 @@ export class App {
       openNote: (note) => this.notes.open(note),
       openAgent: () => void this.agents.openAgent(),
     })
-    this.earlier = this.heart.earlier
     this.subjects = [
       this.window,
       this.lanes,
@@ -560,9 +576,8 @@ export class App {
       this.schedules,
       this.queue,
       this.intake,
-      this.orchestrator,
+      this.orchestrators,
       this.comments,
-      this.earlier,
       this.extensions,
       this.search,
       this.settings,
@@ -581,6 +596,7 @@ export class App {
       this.away,
       this.heart.decisions,
       this.heart.threads,
+      this.heart.background,
       new ThreadTab(this.wire, {
         threads: this.heart.threads,
         run: (action) => this.router.run(action),
@@ -602,6 +618,16 @@ export class App {
     this.closed = new Promise((resolve) => {
       this.settle = resolve
     })
+  }
+
+  /** Tade's own orchestrator: what is about Tade, the machine or everything is told to it. */
+  private get orchestrator(): Orchestrator {
+    return this.orchestrators.of(TADE)
+  }
+
+  /** The one whose conversation is in front, which what is typed goes to. */
+  private get front(): Orchestrator {
+    return this.orchestrators.front()
   }
 
   /** The state, which is the heart's: read and written through it, as every subject does. */
@@ -632,16 +658,16 @@ export class App {
    * grammar does not recognise has nowhere to go, and knowing when that changed is the
    * difference between waiting and retyping.
    */
-  attachThinker(thinker: Thinker): void {
-    this.heart.attachThinker(thinker)
+  attachThinker(thinker: Thinker, id?: string): void {
+    this.heart.attachThinker(thinker, id)
   }
 
   /**
    * Write down the model the orchestrator ended up on when none was chosen, so it stays on it.
    * Otherwise the harness's default decides every start: whatever an agent last switched to.
    */
-  keepThinkerModel(model: { provider?: string; id: string }): void {
-    this.heart.keepThinkerModel(model)
+  keepThinkerModel(model: { provider?: string; id: string }, id?: string): void {
+    this.heart.keepThinkerModel(model, id)
   }
 
   /**
@@ -656,8 +682,13 @@ export class App {
    * The orchestrator could not be started, said where you would have waited for it — not
    * swallowed, which left a window that never answered anything and gave no reason.
    */
-  thinkerFailed(reason: string): void {
-    this.heart.thinkerFailed(reason)
+  thinkerFailed(reason: string, id?: string): void {
+    this.heart.thinkerFailed(reason, id)
+  }
+
+  /** One of them goes on in another conversation (`Heart.thinkerApart`). */
+  thinkerApart(id: string): void {
+    this.heart.thinkerApart(id)
   }
 
   /** What extensions may ask of this window, once it exists to be asked. */
@@ -731,8 +762,8 @@ export class App {
   }
 
   /** What goes with the prompt of an agent the orchestrator starts: what you attached (`Images`). */
-  handOff(task: string): Promise<{ note: string; images: WorkerImageFile[] }> {
-    return this.images.handOff(task)
+  handOff(task: string, id?: string): Promise<{ note: string; images: WorkerImageFile[] }> {
+    return this.images.handOff(task, id)
   }
 
   async stop(): Promise<void> {
@@ -802,23 +833,24 @@ export class App {
             })),
         ),
         vocabulary: async () => vocabulary(live.tasks),
-        status: async (scope) => this.orchestrator.describe(scope),
+        status: async (scope) => this.orchestrators.spokenTo().describe(scope),
         worktreeOf: async (task) => live.worktreeOf(task),
-        show: async (task) => this.orchestrator.show(task),
+        show: async (task) => this.orchestrators.spokenTo().show(task),
         openSettings: async () => this.settings.open(),
-        brief: () => this.orchestrator.brief(),
+        brief: () => this.orchestrators.spokenTo().brief(),
         extension: (said) => this.extensions.heardByExtension(said),
         tasks: async () => knownTasks(live.tasks),
         history: async () => live.history,
-        ask: (text, files) => this.orchestrator.ask(text, null, files),
-        spoke: () => this.orchestrator.spoke(),
+        ask: (text, files) => this.orchestrators.spokenTo().ask(text, null, files),
+        spoke: () => this.orchestrators.spokenTo().spoke(),
         terminals: this.voice.terminals(),
         ...(this.opts.now ? { now: this.opts.now } : {}),
         // Typing at an agent is what mutes speech for that task.
         focusedTask: () => ({ task: this.state.focused, lastInputAt: this.state.lastInputAt }),
         onTurn: (turn) => {
-          this.state = addTurn(this.state, turn, this.orchestrator.busy())
-          this.state = setQuestion(this.state, this.voice.awaiting)
+          const one = this.orchestrators.spokenTo()
+          const wire = talkWire(this.wire, one.id)
+          wire.put(setQuestion(addTurn(wire.state, turn, one.busy()), this.voice.awaiting))
           this.draw()
         },
       }),
@@ -852,7 +884,7 @@ export class App {
         this.skin = skinFor(this.skinFrom.env, this.skinFrom.tty, colours)
         this.draw()
       })
-    void Promise.all([this.keyboard.load(), this.earlier.load()])
+    void Promise.all([this.keyboard.load(), this.orchestrators.earlierOf().load()])
     const every = this.opts.frameMs ?? FRAME_MS
     // The beat timed against itself: a loop held up is said, whatever held it (`wire/lag.ts`).
     const lag = new Lag((stall) => stalled(this.opts, stall), every)
@@ -977,6 +1009,11 @@ export class App {
   /** What the orchestrator's `tade_thread` does. */
   threadTools(): ThreadTools {
     return this.heart.threadTools()
+  }
+
+  /** What the orchestrator's `tade_background` does. */
+  backgroundTools(): BackgroundTools {
+    return this.heart.backgroundTools()
   }
 
   /** What the orchestrator's linked-server tools do. */

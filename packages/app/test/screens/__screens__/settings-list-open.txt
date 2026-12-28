@@ -16,15 +16,15 @@
   M │  Projects              ▲ 1 ▕│                         │ ON THIS MACHINE            private, no key │        ▕│    
     │    2 differ from machine   ▕│                         │▌ whisper · base.en · on this machine     ✓ │        ▕│    
  ▾ F│                            ▕│ Muted                   │ IN THE CLOUD                   needs a key │        ▕│    
-   ▾│  This machine            ● ▕│                         │  OpenAI · whisper-1                        │        ▕│    
-    │    laptop · awake          ▕│ Spoken replies          │  Groq · whisper-large-v3                   │        ▕│    
+   ▾│  Project groups            ▕│                         │  OpenAI · whisper-1                        │        ▕│    
+    │    none yet                ▕│ Spoken replies          │  Groq · whisper-large-v3                   │        ▕│    
     │                            ▕│                         ╰────────────────────────────────────────────╯        ▕│    
-   ▸│ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ Interruptions             ‹   6   ›                              ↻ on restart ▕│    
-    │  Tade itself               ▕│                                                                               ▕│    
-━   │    telemetry · extensions… ▕│ Quiet hours              22:00    to  07:00                    ● ↻ on restart ▕│   ━
-    │                            ▕│                                                                               ▕│    
-    │                            ▕│                                                                               ▕│   ▕
-    │                            ▕│ NOTIFICATIONS                                                                 ▕│   ▕
+   ▸│  This machine            ● ▕│ Interruptions             ‹   6   ›                              ↻ on restart ▕│    
+    │    laptop · awake          ▕│                                                                               ▕│    
+━   │                            ▕│ Quiet hours              22:00    to  07:00                    ● ↻ on restart ▕│   ━
+    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    
+    │  Tade itself               ▕│                                                                               ▕│   ▕
+    │    telemetry · extensions… ▕│ NOTIFICATIONS                                                                 ▕│   ▕
     │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕

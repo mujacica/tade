@@ -1,4 +1,5 @@
 import type { Conversation, Submission } from '@earendil-works/pi-durable'
+import { withoutSkill } from '@tade/harnesses-core'
 
 // Words for a durable agent, from the moment its lane has them until they are in its conversation.
 //
@@ -13,7 +14,10 @@ import type { Conversation, Submission } from '@earendil-works/pi-durable'
 
 type Context = Parameters<Conversation['submit']>[1]
 
-/** What the lane tells Tade about words with an id; words a person typed here have none. */
+/**
+ * What the lane tells Tade about words with an id; words a person typed here have none. Told as
+ * they were said, without the skill that went with them (`withSkill`).
+ */
 export interface InboxSays {
   /** The lane has Tade's words: drawn at once, as not read yet, whatever the agent is doing. */
   received(id: string, words: string): void
@@ -58,7 +62,7 @@ export class Inbox {
     const key = id ?? `here-${++this.keys}`
     const one: Owed = { id: id ?? null, words, whenBusy, submission: null, again: 0 }
     this.owed.set(key, one)
-    if (id) this.says.received(id, words)
+    if (id) this.says.received(id, withoutSkill(words))
     if (this.root) this.admit(key, one)
   }
 
@@ -80,7 +84,7 @@ export class Inbox {
     this.owed.clear()
     this.owed.set(key, one)
     for (const [k, v] of rest) this.owed.set(k, v)
-    if (id) this.says.received(id, words)
+    if (id) this.says.received(id, withoutSkill(words))
     // Not open yet: `open` stops whatever its conversation is running, and says these first.
     if (this.root) this.first(this.root, key, one)
     else this.pending = key
@@ -163,7 +167,7 @@ export class Inbox {
 
   /** Tade's words the lane has and the agent has not read yet, oldest first: for a lane opening. */
   waiting(): string[] {
-    return [...this.owed.values()].flatMap((one) => (one.id ? [one.words] : []))
+    return [...this.owed.values()].flatMap((one) => (one.id ? [withoutSkill(one.words)] : []))
   }
 
   /** How many messages are not in the conversation yet, looked at now. */
@@ -212,7 +216,7 @@ export class Inbox {
       )
     } catch (err) {
       this.owed.delete(key)
-      this.says.lost(one.id, one.words, (err as Error).message)
+      this.says.lost(one.id, withoutSkill(one.words), (err as Error).message)
       return
     }
     await this.check(key, one)
@@ -233,9 +237,13 @@ export class Inbox {
     this.owed.delete(key)
     // Placed, answered, or ended with its entry in the conversation: its model has it.
     if (status.status === 'placed' || status.status === 'done' || status.entry) {
-      if (one.id) this.says.delivered(one.id, one.words)
+      if (one.id) this.says.delivered(one.id, withoutSkill(one.words))
       return
     }
-    this.says.lost(one.id, one.words, 'reason' in status ? String(status.reason) : 'it was dropped')
+    this.says.lost(
+      one.id,
+      withoutSkill(one.words),
+      'reason' in status ? String(status.reason) : 'it was dropped',
+    )
   }
 }

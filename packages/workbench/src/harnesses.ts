@@ -33,6 +33,11 @@ export interface HarnessOptions {
    * "where are we" is not a question anybody wants.
    */
   supervised?: boolean
+  /**
+   * Where each account's own models are kept (`accountModelsFile`). Absent for agents that run as
+   * no account here, which are a server's in boxes.
+   */
+  modelsDir?: string
   /** Extra arguments appended to every launch, for tests that need a harness told something. */
   args?: string[]
   /** The environment its processes start from, when not this one's. */

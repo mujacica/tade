@@ -1,6 +1,8 @@
 import {
   goneSaid,
   KEYS_AND_AGENTS,
+  modelListSaid,
+  modelsAsked,
   orchestratorAccount,
   ownSignInName,
   ownSignInOn,
@@ -121,6 +123,8 @@ export class AccountsHere implements WebAccounts {
           const who = this.whoOf(call.harness, call.account, 'its own sign-in')
           return `New agents run as ${who}.`
         }
+        case 'models':
+          return modelsAsked(await client.refreshModels())
         case 'sign-out':
           await client.signOut(call.harness, call.account)
           return `${this.whoOf(call.harness, call.account)} is signed out.`
@@ -231,6 +235,7 @@ export function awayOf(view: AccountView): AccountAway {
     who: view.status.who,
     plan: view.status.plan,
     problem: view.status.problem,
+    ...(view.models ? { models: modelListSaid(view.models, Date.now()) } : {}),
     windows: (view.limits?.windows ?? []).map((one) => ({
       label: windowLabel(one.minutes),
       minutes: one.minutes,

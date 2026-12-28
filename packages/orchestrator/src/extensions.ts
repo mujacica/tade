@@ -16,6 +16,8 @@ import {
   loadable,
   loadableSkills,
   loadConfig,
+  noAttributionFor,
+  projectsTold,
   routingOf,
   runProgram,
   runtimeDir,
@@ -40,6 +42,7 @@ import {
   type TadeExtension,
 } from '@tade/extensions-core'
 import type { WorkerExtras } from '@tade/harnesses-core'
+import { signedInAs } from '@tade/harnesses-durable/claude-sign-in'
 import { type Brokered, type BrokerOptions, brokered } from '@tade/mcp-broker'
 import { branchSlug, type Workbench, type WorkbenchExtensions } from '@tade/workbench'
 import {
@@ -304,9 +307,20 @@ export async function loadExtensions(opts: {
     brokered: mcp.extensions,
     root,
     ...(opts.safe ? { safe: true } : {}),
-    config: { extensions: settings, projects: opts.config.projects },
+    config: {
+      extensions: settings,
+      projects: projectsTold(opts.config),
+      agents: opts.config.agents,
+    },
     routing: routingOf(opts.config),
     home: opts.home,
+    // As a `claude` started here is: what a durable agent is given is nothing of an extension's.
+    signedIn: (env) =>
+      signedInAs({
+        ...env,
+        PI_CLAUDE_CODE_CONFIG_DIR: undefined,
+        PI_CLAUDE_CODE_COMMAND: undefined,
+      }),
     ...(opts.env ? { env: opts.env } : {}),
     ...(opts.fetch ? { fetch: opts.fetch } : {}),
   })
@@ -360,12 +374,17 @@ export function writeToolList(
   home: string,
   /** The project whose agents it is for, where they are not given every connection. */
   project?: string,
+  /** The orchestrator it is for and the projects it hears of, where that is not all. */
+  only?: { id: string; projects: readonly string[] },
 ): string {
   const dir = runtimeDir(home)
   mkdirSync(dir, { recursive: true, mode: 0o700 })
   // A list of its own where it is not everybody's: agents of several projects read theirs at once.
-  const path = join(dir, `extension-tools-${audience}${project ? `-${project}` : ''}.json`)
-  writeFileSync(path, `${JSON.stringify(host.specs(audience, project), null, 2)}\n`)
+  const path = join(
+    dir,
+    `extension-tools-${audience}${project ? `-${project}` : only ? `-${only.id.replace(/\W/g, '')}` : ''}.json`,
+  )
+  writeFileSync(path, `${JSON.stringify(host.specs(audience, project, only?.projects), null, 2)}\n`)
   return path
 }
 
@@ -385,13 +404,17 @@ export function orchestratorExtensions(
   host: ExtensionHost,
   home: string,
   harness: string,
+  /** Which orchestrator, and what it hears of, where that is not everything. */
+  only?: { id: string; projects: readonly string[]; tells: (line: string) => boolean },
 ): { prompt: string; extras: WorkerExtras } {
-  const pieces = host.harness(harness)
-  const skills = skillsFor(host, harness)
+  // A module of an extension's own runs with nothing holding it, so one that hears of some
+  // projects alone is given none, nor the skills of what reads everybody's.
+  const pieces = only ? { extensions: [] } : host.harness(harness)
+  const skills = only ? [] : skillsFor(host, harness)
   return {
-    prompt: host.orchestratorPrompt(),
+    prompt: host.orchestratorPrompt(only),
     extras: {
-      tools: writeToolList(host, 'orchestrator', home),
+      tools: writeToolList(host, 'orchestrator', home, undefined, only),
       ...(skills.length > 0 ? { skills } : {}),
       ...(pieces.extensions.length > 0 ? { extensions: pieces.extensions } : {}),
     },
@@ -593,7 +616,7 @@ export async function sendBack(
         ? `It begins from ${branch}, the branch that task left.`
         : shared
           ? 'That task worked in the project’s own checkout: its commits are already in it.'
-          : 'Its branch is not there any more, so this begins from the base: read what was committed under its Tade-Task trailer.',
+          : `Its branch is not there any more, so this begins from the base${noAttributionFor(tade.config, project) ? '.' : ': read what was committed under its Tade-Task trailer.'}`,
       '',
       'What it was asked, verbatim:',
       intent,
@@ -625,7 +648,7 @@ export function workbenchExtensions(
       // since the window opened is what the next agent gets.
       const all = host.specs('agent').length === host.specs('agent', project).length
       const tools = writeToolList(host, 'agent', home, all ? undefined : project)
-      const pieces = host.harness(harness)
+      const pieces = host.harness(harness, project)
       const skills = skillsFor(host, harness, pieces.skills, project)
       const instructions = host.agentPrompt({ name: project, root: cwd }, { boxed: !!boxed })
       return {
@@ -644,6 +667,7 @@ export function workbenchExtensions(
           ...(call.signal ? { signal: call.signal } : {}),
         })
       ).text,
+    useWork: (freely) => host.useWork(freely),
     connections: () => host.connections(),
     // Asked with an agent held at the command, so it goes straight to the
     // extensions rather than through a tool call: nothing about this is the

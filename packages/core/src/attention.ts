@@ -267,6 +267,8 @@ export function describeEvent(event: TadeEvent): string {
       return `is ${String(event.detail.state ?? 'changed')}`
     case 'run_started':
       return 'started'
+    case 'panel_opened':
+      return `opened the ${String(event.detail.panel ?? 'unknown')} panel`
     case 'agent_continued':
       return event.detail.restarted === 'node'
         ? 'was told to carry on after its node restarted'

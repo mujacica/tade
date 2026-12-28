@@ -91,6 +91,8 @@ export interface Waiting {
   owner: WaitingOwner
   project: string
   task: string | null
+  /** Which orchestrator asked it, where there are several (`writtenFor`): the answer is its. */
+  with?: string
   /** When it began waiting (ms), or null where nothing said: the order is oldest first. */
   since: number | null
   /** One plain line: what it asks. An agent's or a harness's words, as material. */
@@ -172,6 +174,8 @@ export interface Asked {
   executive?: { words: string; at: number }
   at: number
   answered: AskedAnswer | null
+  /** Which orchestrator asked, where there are several (`writtenFor`). */
+  with?: string
   /**
    * Taken back by the orchestrator that asked it (`question_withdrawn`): its
    * reason and when. Closed like an answered one, and never an answer.
@@ -291,6 +295,7 @@ export function askedIn(events: readonly TadeEvent[]): Asked[] {
       ...(executive ? { executive: { words: executive, at } } : {}),
       at,
       answered: null,
+      ...(typeof event.detail.with === 'string' ? { with: event.detail.with } : {}),
     })
   }
   return [...all.values()]
@@ -722,6 +727,7 @@ export function waitingItems(input: {
       says: asked.question,
       options: [...asked.options],
       recommended: asked.recommended,
+      ...(asked.with === undefined ? {} : { with: asked.with }),
     })
   }
   // Answered by somebody other than Tade, about an item on a task a gate

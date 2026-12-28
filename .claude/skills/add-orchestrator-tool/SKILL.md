@@ -163,6 +163,10 @@ device may do. Nothing in the tools dials a server, and no Tade links another.
 2b. Give it a line in **both** tables in `origin.ts` — `REMOTE_TOOLS` for the tool, `REMOTE_METHODS`
    for the method — or `test/origin.test.ts` fails. `local` with one of the four clauses is the
    answer for almost everything.
+2c. Say in `host-scope.ts`'s `SCOPE` what the method is about — the task or project it names, the
+   whole machine, or a list whose lines are left out. Without a line there it is refused to every
+   orchestrator that has something kept from it. What it reads comes from the workbench it is handed,
+   which is already that orchestrator's view (`scopedTade`), never from the whole one.
 3. Test it in `packages/orchestrator/test/tools.test.ts` against a real pi and a real workbench: the
    fake model in `test/fixtures/fake-model.ts` issues the tool call, and the assertion is that the
    effect really happened (an event in the log, a worktree on disk), not merely that pi accepted it —

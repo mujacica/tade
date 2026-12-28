@@ -24,7 +24,7 @@ import {
 // answers a `/tade` where it was asked — each permission said with why, as the
 // reading ones are. It still asks for nothing that merges, administers,
 // changes a workflow or touches a secret: merging stays a person's, and what
-// is pushed is held to `tade/*` by whoever pushes (`appPush`'s caller).
+// is pushed is held to the task's own branch by whoever pushes (`appPush`'s caller).
 //
 // **Webhooks built in** where this machine has a public name: the manifest
 // carries the delivery address and the events, and GitHub hands back the
@@ -79,7 +79,7 @@ export const APP_WRITES: readonly (AppAsk & { permission: string; access: 'read'
     permission: 'contents',
     access: 'write',
     what: 'Contents: write',
-    why: 'to push the branches its agents work on — only ever tade/*, never forced — and to hear a branch pushed',
+    why: 'to push the branches its agents work on — only ever a task’s own, never forced — and to hear a branch pushed',
   },
   {
     permission: 'pull_requests',

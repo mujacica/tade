@@ -16,6 +16,7 @@ import {
 } from '@tade/core'
 import type { AccountGate } from './account-gate.ts'
 import { BoxEnvServer, type BoxExecutionEnv, ENV_DIR, SERVE } from './box-env.ts'
+import { traceOf } from './commits-made.ts'
 import { hostPaths } from './host-wire.ts'
 import type { DurableLaunch } from './launch.ts'
 import type { Said } from './said.ts'
@@ -450,7 +451,7 @@ export const profileName = (run: string): string => `${hashOf(run, 12)}.sb`
 
 export interface BlockFor {
   gate: AccountGate
-  launch: Pick<DurableLaunch, 'store' | 'skills'>
+  launch: Pick<DurableLaunch, 'store' | 'skills' | 'recordCommits'>
   cwd: string
   task: string
   run: string
@@ -475,7 +476,11 @@ export function blockFor(of: BlockFor): { block: FolderBlock; whose: string } {
         cwd,
         ...(task ? { task } : {}),
         kept: [hostPaths(dir).socket],
-        own: account ? [account] : [],
+        own: [
+          ...(account ? [account] : []),
+          // Its git writes each commit it makes here, where no trailer may say whose it is.
+          ...(launch.recordCommits ? [traceOf(of.calls, launch.recordCommits.task)] : []),
+        ],
         open: [...launch.skills, ...HELPER_FILES],
       })
     },

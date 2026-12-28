@@ -1,4 +1,4 @@
-import type { ProjectConfig } from './config.ts'
+import { answersFor, type Grouped } from './groups.ts'
 
 // Keeping a project's checkout in step with origin: when origin's branch
 // moves, this machine fast-forwards its own copy of it — and only ever
@@ -49,12 +49,9 @@ export const SYNC_BY_DEFAULT: ProjectSync = 'origin'
 export const SYNC_MEANS =
   "origin: fast-forwarded to origin's branch by itself whenever every safety rule passes, and a merge proposed when the two have parted; ask: the orchestrator is told it could move and moves it when you say so; off: never moved"
 
-/** How a project keeps its branch in step: its own answer, or the default. */
-export function syncFor(
-  projects: Readonly<Record<string, Pick<ProjectConfig, 'sync'> | undefined>>,
-  project: string,
-): ProjectSync {
-  return projects[project]?.sync ?? SYNC_BY_DEFAULT
+/** How a project keeps its branch in step: its own answer, its group's, or the default. */
+export function syncFor(config: Grouped, project: string): ProjectSync {
+  return answersFor(config, project).sync ?? SYNC_BY_DEFAULT
 }
 
 /** What origin is called in a sentence, a journal line and a merge's name. */
@@ -134,11 +131,16 @@ export const PATHS_NAMED = 20
 
 /**
  * The rules over one look. `mode` is the project's answer — or `origin` where
- * the person asked for it now.
+ * the person asked for it now. `at` is where that is written, the project's or its
+ * group's (`answeredAt`), as the sentence names it.
  */
-export function syncVerdict(facts: SyncFacts, mode: ProjectSync): SyncVerdict {
+export function syncVerdict(
+  facts: SyncFacts,
+  mode: ProjectSync,
+  at = `projects.${facts.project}.sync`,
+): SyncVerdict {
   const { project, branch } = facts
-  if (mode === 'off') return { kind: 'still', why: `projects.${project}.sync is off` }
+  if (mode === 'off') return { kind: 'still', why: `${at} is off` }
   if (branch === null || facts.head === null) {
     return {
       kind: 'still',
@@ -169,7 +171,7 @@ export function syncVerdict(facts: SyncFacts, mode: ProjectSync): SyncVerdict {
   const asks = mode === 'ask'
   const asking = (): SyncVerdict => ({
     kind: 'ask',
-    why: `${theirs} is ${commits(facts.behind)} ahead of ${branch} here and fast-forwards cleanly, but projects.${project}.sync is ask, so nothing moved`,
+    why: `${theirs} is ${commits(facts.behind)} ahead of ${branch} here and fast-forwards cleanly, but ${at} is ask, so nothing moved`,
     ...moving,
   })
   if (facts.at.kind === 'nowhere') {

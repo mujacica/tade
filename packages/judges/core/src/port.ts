@@ -141,6 +141,12 @@ export interface AskRequest {
   /** What is being judged: text, or records as an object. Structure beats a blob of prose. */
   state: unknown
   questions: readonly Question[]
+  /**
+   * The projects anything in it is from, `every` where it may be any. A judge
+   * that asks somebody else is not asked without it once projects are linked to
+   * accounts (`makeJudge`).
+   */
+  about?: { projects: readonly string[]; every?: boolean }
   signal?: AbortSignal
 }
 

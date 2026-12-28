@@ -1,7 +1,9 @@
 import { realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { offeredTo } from './companies.ts'
 import type { Account, Config, HarnessId } from './config.ts'
+import { answersFor, ownAnswers } from './groups.ts'
 import { expandHome, typedHome } from './home.ts'
 import { linkedTo } from './links.ts'
 import { accountFor, isOwnSignIn, orchestratorAccount } from './project.ts'
@@ -125,11 +127,18 @@ export function ownSignInUses(config: Config): OwnUse[] {
         how: 'Settings › Accounts, “Use for the orchestrator” on another account',
       })
   }
-  for (const [name, project] of Object.entries(config.projects)) {
+  for (const [name, { orchestrator }] of Object.entries(config.groups))
+    if (orchestrator?.account !== undefined && isOwnSignIn(config, HARNESS, orchestrator.account))
+      uses.push({
+        what: `${name}’s orchestrator`,
+        how: `\`tade companies orchestrator ${name} <account>\``,
+      })
+  for (const name of Object.keys(config.projects)) {
     // A link to it is one whichever account its agents run as first.
     if (linkedTo(config, name).includes(null))
       uses.push({ what: `project ${name}’s links`, how: `\`tade links remove ${name} default\`` })
-    if (project.accounts?.[HARNESS] === undefined) continue
+    // Its own answer or its group's, whichever applies (`answersFor`).
+    if (answersFor(config, name).accounts?.[HARNESS] === undefined) continue
     const chosen = accountFor(config, name, HARNESS)
     if (onOwnSignIn(config, chosen))
       uses.push({
@@ -197,13 +206,21 @@ export function goneSaid(name: string, folder: string | null | undefined): strin
     : `${name} is gone, and signed out`
 }
 
-/** The added accounts new work may be given: with the own sign-in off, none that runs on it. */
-export function accountsOffered(config: Config, harness: string): string[] {
-  return Object.keys(config.accounts).filter(
+/**
+ * The added accounts new work may be given: with the own sign-in off, none that runs on
+ * it. A company's are offered to `company` alone, and to the machine never.
+ */
+export function accountsOffered(
+  config: Config,
+  harness: string,
+  company: string | null = null,
+): string[] {
+  const names = Object.keys(config.accounts).filter(
     (name) =>
       config.accounts[name]?.harness === harness &&
       (ownSignInOn(config) || !onOwnSignIn(config, name)),
   )
+  return offeredTo(config, names, company)
 }
 
 /** One key to write, `undefined` taking it away. */
@@ -228,14 +245,33 @@ export function ownMovedTo(config: Config, name: string, folder: string): Accoun
     { key: `workers.default_names.${HARNESS}`, value: undefined },
     {
       key: `accounts.${name}`,
-      value: { harness: HARNESS, kind: 'subscription', share: false, folder },
+      value: {
+        harness: HARNESS,
+        kind: 'subscription',
+        share: false,
+        folder,
+        ...(config.workers.own_company ? { company: config.workers.own_company } : {}),
+        ...(config.workers.own_who ? { who: config.workers.own_who } : {}),
+      },
     },
+    // Whose it is moves with it: it is the same person's sign-in, under a name.
+    ...(['own_company', 'own_who'] as const).flatMap((key) =>
+      config.workers[key] ? [{ key: `workers.${key}`, value: undefined }] : [],
+    ),
   ]
   if (accountFor(config, null, HARNESS) === null)
     writes.push({ key: `workers.accounts.${HARNESS}`, value: name })
   if (config.orchestrator.harness === HARNESS && orchestratorAccount(config) === null)
     writes.push({ key: 'orchestrator.account', value: name })
-  for (const [project, { accounts, links }] of Object.entries(config.projects)) {
+  const wasOwn = (said: string | undefined) =>
+    said !== undefined && isOwnSignIn(config, HARNESS, said)
+  for (const [group, { orchestrator }] of Object.entries(config.groups))
+    if (wasOwn(orchestrator?.account))
+      writes.push({ key: `groups.${group}.orchestrator.account`, value: name })
+  for (const [group, { accounts }] of Object.entries(config.groups))
+    if (wasOwn(accounts?.[HARNESS]))
+      writes.push({ key: `groups.${group}.accounts.${HARNESS}`, value: name })
+  for (const [project, { links }] of Object.entries(config.projects)) {
     // Who was signed in is kept: somebody else in the folder is not who was linked.
     if (linkedTo(config, project).includes(null))
       writes.push({
@@ -244,7 +280,7 @@ export function ownMovedTo(config: Config, name: string, folder: string): Accoun
           isOwnSignIn(config, HARNESS, one.account) ? { ...one, account: name } : one,
         ),
       })
-    if (accounts?.[HARNESS] !== undefined && accountFor(config, project, HARNESS) === null)
+    if (wasOwn(ownAnswers(config, project).accounts?.[HARNESS]))
       writes.push({ key: `projects.${project}.accounts.${HARNESS}`, value: name })
   }
   for (const size of TASK_SIZES) {
@@ -263,8 +299,10 @@ export function withoutAccount(config: Config, name: string): Config {
   delete after.accounts[name]
   if (after.workers.accounts[HARNESS] === name) delete after.workers.accounts[HARNESS]
   if (after.orchestrator.account === name) delete after.orchestrator.account
-  for (const project of Object.values(after.projects))
-    if (project.accounts?.[HARNESS] === name) delete project.accounts[HARNESS]
+  for (const one of [...Object.values(after.projects), ...Object.values(after.groups)] as {
+    accounts?: Partial<Record<string, string>>
+  }[])
+    if (one.accounts?.[HARNESS] === name) delete one.accounts[HARNESS]
   for (const entry of Object.values(after.workers.sizes))
     if (entry?.account === name) delete entry.account
   return after
@@ -274,7 +312,7 @@ export function withoutAccount(config: Config, name: string): Config {
 export type AccountsTold = Readonly<Record<string, Omit<Account, 'key'>>>
 
 /** What an extension may read of how work is routed (`ExtensionContext.routing`). */
-export type Routing = Pick<Config, 'workers' | 'orchestrator' | 'projects'> & {
+export type Routing = Pick<Config, 'workers' | 'orchestrator' | 'projects' | 'groups'> & {
   accounts?: AccountsTold
 }
 
@@ -283,6 +321,6 @@ export function routingOf(config: Config): Routing {
   const accounts = Object.fromEntries(
     Object.entries(config.accounts).map(([name, { key: _, ...account }]) => [name, account]),
   )
-  const { workers, orchestrator, projects } = config
-  return { workers, orchestrator, projects, accounts }
+  const { workers, orchestrator, projects, groups } = config
+  return { workers, orchestrator, projects, groups, accounts }
 }

@@ -64,10 +64,11 @@ interface OnRecord extends Cleaning {
 
 export type RecordJob =
   | ({ kind: 'held'; lines: readonly ChatIn[]; words: readonly string[] } & Cleaning)
-  | ({ kind: 'find'; words: readonly string[]; from: string } & OnRecord)
-  | ({ kind: 'place'; page: string; around: string | null } & OnRecord)
-  | ({ kind: 'before'; before: string; from: string } & OnRecord)
-  | { kind: 'history'; ask: HistoryAsk }
+  /** `id` is which orchestrator's record (`orchestratorFolders`), here and below: Tade's unless said. */
+  | ({ kind: 'find'; words: readonly string[]; from: string; id?: string } & OnRecord)
+  | ({ kind: 'place'; page: string; around: string | null; id?: string } & OnRecord)
+  | ({ kind: 'before'; before: string; from: string; id?: string } & OnRecord)
+  | { kind: 'history'; ask: HistoryAsk; id?: string }
 
 /** What a job is answered with: `find` and `held`, `place` and `before`, and `history`. */
 export type RecordAnswer = FoundPage | ChatPlace | HistoryPage

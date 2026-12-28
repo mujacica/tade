@@ -125,6 +125,8 @@ export const LAPTOP_CAPABILITIES: BackendCapabilities = {
   checkRows: true,
   // And the Inbox's own words for each row's item, the ones its pushes carry.
   inboxSays: true,
+  // And what its orchestrator left running in the background, for a phone's count.
+  jobs: true,
   turns: true,
   looks: true,
   peeks: true,

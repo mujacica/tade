@@ -1,3 +1,4 @@
+import type { Holds } from '@tade/core'
 import type { Doubt } from '@tade/extension-jev/cascade'
 import { type Judge, JudgeError, type Question, stateTokens } from '@tade/judges-core'
 import { checkCitations, citationDoubt } from './citations.ts'
@@ -78,6 +79,7 @@ export async function groundingDoubt(
   draft: string,
   excerpts: readonly Excerpt[],
   signal: AbortSignal,
+  about?: Holds,
 ): Promise<Grounded> {
   const check = checkCitations(draft, excerpts)
   const mechanical = citationDoubt(check)
@@ -85,6 +87,7 @@ export async function groundingDoubt(
   const judged = await judge.ask({
     state: groundingState(question, draft, excerpts, check.cited, judge.capabilities.stateTokens),
     questions: GROUNDING,
+    ...(about ? { about } : {}),
     signal,
   })
   const yes = (id: string): number => {

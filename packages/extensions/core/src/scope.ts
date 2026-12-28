@@ -18,10 +18,46 @@ export const NO_SUCH_PROJECT = 'there is no such project here'
 /** Said of another project's task and of one that never was alike. */
 export const NO_SUCH_TASK = 'there is no such task here'
 
-/** The project a call is confined to: an agent's own, or null where every project may be read. */
+/**
+ * The project a call is confined to: an agent's own, the one an orchestrator that hears of
+ * some alone asks about (`settledIn`), or null where every project may be read.
+ */
 export function agentProject(ctx: ExtensionContext | { caller: Caller }): string | null {
-  if (!('caller' in ctx) || ctx.caller.kind !== 'agent' || ctx.caller.pressed) return null
-  return ctx.caller.project
+  if (!('caller' in ctx)) return null
+  const { caller } = ctx
+  if (caller.kind === 'orchestrator') return caller.project ?? null
+  return caller.kind !== 'agent' || caller.pressed ? null : caller.project
+}
+
+/**
+ * Which of its projects a call by an orchestrator that hears of some alone is about: the
+ * one its input names, or the only one. Null for a tool that takes neither a project nor a
+ * task, which reads only what it is handed. Throws where it has to be said.
+ */
+export function settledIn(
+  projects: readonly string[],
+  input: Readonly<Record<string, unknown>>,
+  takes: Readonly<Record<string, unknown>>,
+): string | null {
+  const { project, task, finding } = input
+  const said =
+    typeof project === 'string' && project !== ''
+      ? project
+      : [task, finding].flatMap((one) =>
+          typeof one === 'string' && one.includes('/') ? [one.split('/')[0] ?? ''] : [],
+        )[0]
+  if (said !== undefined) {
+    if (!projects.includes(said)) throw new Error(NO_SUCH_PROJECT)
+    return said
+  }
+  if (!('project' in takes) && !('task' in takes)) return null
+  const [only] = projects
+  if (projects.length === 1 && only) return only
+  throw new Error(
+    projects.length === 0
+      ? 'you have no project here for this to be about'
+      : `say which project it is about, in project: ${projects.join(', ')}`,
+  )
 }
 
 /** Whether a task is one of a project's, by its id. */

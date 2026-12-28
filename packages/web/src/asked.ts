@@ -15,6 +15,7 @@ import { DevicesUnread } from './devices.ts'
 import { type Refusal, refuse, refuseUnread } from './errors.ts'
 import type { Claimed, Receipts } from './receipts.ts'
 import { trusted } from './surface.ts'
+import { TALK_ID } from './talks.ts'
 import { KEY } from './verbs.ts'
 
 // One message to Tade, from a parsed body to what the device is told and what
@@ -72,6 +73,7 @@ const AskBody = z.strictObject({
   files: z.array(z.string().regex(FILE_ID)).min(1).max(FILES_BOUND).optional(),
   /** Inbox items handed to Tade with these words, by key: what a hand from the Inbox names. */
   inbox: z.array(z.string().min(1).max(INBOX_KEY_MOST)).min(1).max(INBOX_HANDED_MOST).optional(),
+  to: z.string().regex(TALK_ID).optional(),
 })
 
 /** Stopping the turn in flight. No words, so nothing to bound. */
@@ -79,6 +81,7 @@ const StopBody = z.strictObject({
   was: z.string().min(1).max(64),
   key: z.string().regex(KEY),
   rev: z.int().nonnegative(),
+  to: z.string().regex(TALK_ID).optional(),
 })
 
 /** One asked-for thing about the conversation, parsed and ready. */
@@ -114,6 +117,7 @@ export function readAsk(body: unknown): ReadingAsk {
       // and two different messages are two. Nothing is hashed here; the digest
       // `receipts.ts` keeps is over this.
       payload: [
+        ...(call.to === undefined ? [] : [`to=${call.to}`]),
         ...(call.files === undefined ? [] : [`files=${call.files.join(',')}`]),
         ...(call.inbox === undefined ? [] : [`inbox=${call.inbox.join(',')}`]),
         `said=${call.said}`,
@@ -131,6 +135,7 @@ export function readAsk(body: unknown): ReadingAsk {
             key: call.key,
             ...(call.files === undefined ? {} : { files: call.files }),
             ...(call.inbox === undefined ? {} : { inbox: call.inbox }),
+            ...(call.to === undefined ? {} : { to: call.to }),
           },
           from,
         ),
@@ -150,9 +155,10 @@ export function readStop(body: unknown): ReadingAsk {
       was: call.was,
       key: call.key,
       rev: call.rev,
-      payload: 'stop',
+      payload: call.to === undefined ? 'stop' : `stop ${call.to}`,
       said: 'stopped the turn',
-      run: (asking, from) => asking.stop({ was: call.was }, from),
+      run: (asking, from) =>
+        asking.stop({ was: call.was, ...(call.to === undefined ? {} : { to: call.to }) }, from),
     },
   }
 }

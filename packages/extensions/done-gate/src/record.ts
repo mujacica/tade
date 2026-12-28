@@ -31,6 +31,11 @@ export interface Finished {
   /** What the checker said it cost at list price, on the plan: never money billed. */
   usd: number | null
   folder: string
+  /** What it ran on: the account, null for the own sign-in, and the exact model. */
+  account?: string | null
+  model?: string
+  /** Nobody chose that model, so the next run stays on it (`modelStood`). */
+  unchosen?: true
 }
 export interface Skipped {
   kind: 'skipped'
@@ -150,6 +155,15 @@ export function lastFinished(lines: readonly Line[], task: string): Finished | n
     lines.findLast((line): line is Finished => line.kind === 'finished' && line.task === task) ??
     null
   )
+}
+
+/** The model an account's runs stand on where nobody chose one: the last run's. Null before the first. */
+export function modelStood(lines: readonly Line[], account: string | null): string | null {
+  const last = lines.findLast(
+    (line): line is Finished =>
+      line.kind === 'finished' && line.unchosen === true && (line.account ?? null) === account,
+  )
+  return last?.model ?? null
 }
 
 /** Whether a person has settled one run, by overruling all of it or sending its task back. */

@@ -1,6 +1,7 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import {
+  answersFor,
   type Config,
   type HarnessId,
   type Inventory,
@@ -599,7 +600,7 @@ export function harnessesInUse(config: Config): Set<string> {
   const used = new Set<string>([config.orchestrator.harness])
   for (const route of Object.values(config.workers.routes)) used.add(route.harness)
   for (const harness of Object.keys(config.workers.accounts)) used.add(harness as HarnessId)
-  for (const project of Object.values(config.projects))
-    for (const harness of Object.keys(project.accounts ?? {})) used.add(harness)
+  for (const project of Object.keys(config.projects))
+    for (const harness of Object.keys(answersFor(config, project).accounts ?? {})) used.add(harness)
   return used
 }

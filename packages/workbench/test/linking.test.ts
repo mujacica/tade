@@ -202,6 +202,93 @@ describe('starting and moving after', () => {
   }, 60_000)
 })
 
+describe('companies', () => {
+  const groups = async () => {
+    await client.close()
+    const text = readFileSync(join(home, 'config.yaml'), 'utf8')
+    writeFileSync(
+      join(home, 'config.yaml'),
+      `${text
+        .replace(/ledger: \{/, 'ledger: { group: nw,')
+        .replace(
+          /tides: \{/,
+          'tides: { group: bf,',
+        )}groups:\n  nw: { title: Northwind }\n  bf: { title: Bluefin }\n`,
+    )
+    client = await Workbench.open({
+      home,
+      version: '9.9.9',
+      harnessHome: tmp('tade-linking-own-'),
+    })
+  }
+
+  it('is said and then saved: its linked accounts go along, and more are given', async () => {
+    await groups()
+    await link('ledger', 'northwind')
+    const mark = { do: 'company', group: 'nw', on: true } as const
+    const says = await client.linkingSays(mark)
+    expect(says).toContain('Northwind will be a company: ledger.')
+    expect(says).toContain('Its own from now on, being linked to its projects: northwind.')
+    expect(config().groups.nw.company).toBeUndefined()
+    expect(await client.link(mark, says)).toBe('Northwind is a company.')
+    expect(config().accounts.northwind).toMatchObject({ company: 'nw', who: expect.any(String) })
+    const said = await change({ do: 'give', account: 'bluefin-pro', company: 'nw' })
+    expect(said).toBe("bluefin-pro is Northwind's.")
+    // No link, so no agent; the same company, so its content may go there.
+    await link('ledger', 'bluefin-pro')
+    expect(config().projects.ledger.links).toHaveLength(2)
+  }, 60_000)
+
+  it('refuses an account another project links, and one that may see every project', async () => {
+    await groups()
+    await link('ledger', 'northwind')
+    await link('tides', 'northwind')
+    await expect(client.linkingSays({ do: 'company', group: 'nw', on: true })).rejects.toThrow(
+      'northwind is linked to tides too',
+    )
+    await change({ do: 'clear', project: 'tides' })
+    await change({ do: 'every', account: 'bluefin-pro', on: true })
+    await change({ do: 'company', group: 'nw', on: true })
+    await change({ do: 'company', group: 'bf', on: true })
+    const refused = (one: LinkChange) => expect(client.linkingSays(one)).rejects
+    await refused({ do: 'give', account: 'bluefin-pro', company: 'nw' }).toThrow(
+      'see every project',
+    )
+    await refused({ do: 'give', account: 'northwind', company: 'bf' }).toThrow('one company')
+    await refused({ do: 'link', project: 'tides', account: 'northwind' }).toThrow("is Northwind's")
+    await refused({ do: 'link', project: 'tides', account: 'bluefin-team' }).toThrow(
+      'tade companies add bf bluefin-team',
+    )
+    await refused({ do: 'every', account: 'northwind', on: true }).toThrow('sees only')
+    await expect(client.useAccount('durable', 'northwind')).rejects.toThrow("is Northwind's")
+  }, 60_000)
+
+  it('starts nothing in a company’s project until it links an account of its own', async () => {
+    await groups()
+    const says = await client.linkingSays({ do: 'company', group: 'nw', on: true })
+    expect(says).toContain("Nothing of ledger runs until you link an account of Northwind's")
+    await change({ do: 'company', group: 'nw', on: true })
+    const made = await task('ledger')
+    const start = () => client.startAgent({ task: made.id, cwd: made.worktree, prompt: 'go' })
+    await expect(start()).rejects.toThrow('links no account yet')
+    await change({ do: 'give', account: 'northwind', company: 'nw' })
+    await expect(start()).rejects.toThrow('links no account yet')
+    await link('ledger', 'northwind')
+    expect((await start()).account).toBe('northwind')
+  }, 60_000)
+
+  it('is a plain group again when it is taken away, its accounts nobody’s', async () => {
+    await groups()
+    await link('ledger', 'northwind')
+    await change({ do: 'company', group: 'nw', on: true })
+    expect(await change({ do: 'company', group: 'nw', on: false })).toBe(
+      'Northwind is no company any more.',
+    )
+    expect(config().accounts.northwind.company).toBeUndefined()
+    expect(config().projects.ledger.links).toHaveLength(1)
+  }, 60_000)
+})
+
 describe('what a linked project’s agents are given', () => {
   const allow = (what: 'env' | 'connections' | 'notes' | 'folders', name: string) =>
     ({ do: 'allow', project: 'ledger', what, name }) as const
@@ -343,4 +430,112 @@ describe('the mark', () => {
     await change({ ...mark, on: false })
     expect(config().accounts['bluefin-pro'].every_project).toBeUndefined()
   }, 60_000)
+})
+
+describe('a company’s own orchestrator', () => {
+  const saved = (yaml: string) => {
+    writeFileSync(join(home, 'config.yaml'), yaml)
+  }
+  /** Northwind has `ledger`, Bluefin has `tides`, and each has the accounts named after it. */
+  async function companies(): Promise<void> {
+    const { projects, accounts } = config()
+    projects.ledger.group = 'northwind'
+    projects.tides.group = 'bluefin'
+    await client.close()
+    saved(
+      JSON.stringify({
+        projects,
+        accounts,
+        groups: { northwind: { title: 'Northwind' }, bluefin: { title: 'Bluefin' } },
+      }),
+    )
+    client = await Workbench.open({ home, version: '9.9.9', harnessHome: tmp('tade-linking-own-') })
+    await change({ do: 'company', group: 'northwind', on: true })
+    await change({ do: 'company', group: 'bluefin', on: true })
+    await change({ do: 'give', account: 'northwind', company: 'northwind' })
+    await change({ do: 'give', account: 'bluefin-team', company: 'bluefin' })
+    await change({ do: 'give', account: 'bluefin-pro', company: 'bluefin' })
+  }
+
+  it('runs on one of its accounts while its agents run on another, linked or not', async () => {
+    await companies()
+    await link('tides', 'bluefin-team')
+    await expect(
+      client.linkingSays({ do: 'runs-on', company: 'bluefin', account: 'northwind' }),
+    ).rejects.toThrow('which is not Bluefin')
+    await change({ do: 'runs-on', company: 'bluefin', account: 'bluefin-pro' })
+    const each = { do: 'orchestrators', each: true } as const
+    expect(await client.linkingSays(each)).toContain('which starts empty')
+    expect(config().orchestrator?.per_company).toBeUndefined()
+    await change(each)
+    expect(config().orchestrator.per_company).toBe(true)
+    expect(client.orchestratorSignIn('bluefin')).toBe('bluefin-pro')
+    const made = await task('tides')
+    // It writes freely to its own project's agents, and Tade does not.
+    expect(await client.freelyTold(made.id, 'bluefin')).toBe(true)
+    expect(await client.freelyTold(made.id)).toBe(false)
+    const run = await client.startAgent({ task: made.id, cwd: made.worktree, prompt: 'go' })
+    expect(run.account).toBe('bluefin-team')
+    await expect(client.removeAccount('bluefin-pro')).rejects.toThrow('Bluefin')
+  }, 90_000)
+
+  it('runs a project that links several of its accounts on any of them, and no other', async () => {
+    await companies()
+    await link('tides', 'bluefin-team')
+    await link('tides', 'bluefin-pro')
+    const on = async (slug: string, account: string) => {
+      const made = await task('tides', slug)
+      return client.startAgent({ task: made.id, cwd: made.worktree, prompt: 'go', account })
+    }
+    expect((await on('one', 'bluefin-team')).account).toBe('bluefin-team')
+    expect((await on('two', 'bluefin-pro')).account).toBe('bluefin-pro')
+    await expect(on('three', 'northwind')).rejects.toThrow('tides is linked to')
+  }, 90_000)
+
+  it('is heard of by Tade only from an account marked for every project, and goes back to one', async () => {
+    await companies()
+    await change({ do: 'orchestrators', each: true })
+    const reach = { do: 'reach', company: 'northwind', on: true } as const
+    await expect(client.linkingSays(reach)).rejects.toThrow(
+      'tade accounts every-project default on',
+    )
+    await change({ do: 'every', account: 'default', on: true })
+    expect(await client.linkingSays(reach)).toContain(
+      'Everything of Northwind’s that Tade hears of is sent to',
+    )
+    await change(reach)
+    expect(config().groups.northwind.tade_reaches).toBe(true)
+    await change({ ...reach, on: false })
+    expect(config().groups.northwind.tade_reaches).toBeUndefined()
+    await change({ do: 'orchestrators', each: false })
+    expect(config().orchestrator?.per_company).toBeUndefined()
+  }, 60_000)
+})
+
+describe('what is sent outside the harness', () => {
+  it('is said to stop with the rest: speaking on a web service, and Jev', async () => {
+    const { TYPESAFE_API_KEY } = process.env
+    process.env.TYPESAFE_API_KEY = 'k'
+    try {
+      const at = join(home, 'config.yaml')
+      writeFileSync(
+        at,
+        `${readFileSync(at, 'utf8')}surfaces: { voice: { stt: { driver: groq } } }\n`,
+      )
+      await client.close()
+      client = await Workbench.open({
+        home,
+        version: '9.9.9',
+        harnessHome: tmp('tade-linking-own-'),
+      })
+      const says = await client.linkingSays({ do: 'link', project: 'ledger', account: 'northwind' })
+      expect(says).toContain('speaking to Tade, which is heard on groq')
+      expect(says).toContain('Jev in ledger: it reads nothing there')
+      expect(says).not.toContain('Jev in tides')
+      expect(says).toContain('a sentence typed into search')
+    } finally {
+      if (TYPESAFE_API_KEY === undefined) delete process.env.TYPESAFE_API_KEY
+      else process.env.TYPESAFE_API_KEY = TYPESAFE_API_KEY
+    }
+  })
 })

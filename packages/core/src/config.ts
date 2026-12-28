@@ -2,6 +2,7 @@ import { resolve } from 'node:path'
 import { z } from 'zod'
 import { WebSurface } from './away.ts'
 import { BackupConfigSchema } from './backup.ts'
+import { OWN_SIGN_IN } from './borrows.ts'
 import { BoxesConfigSchema } from './boxes.ts'
 import { BudgetSchema } from './budget.ts'
 import { BumpConfig } from './bump-config.ts'
@@ -116,6 +117,9 @@ export const AccountName = z
   .regex(/^[a-z0-9][a-z0-9-]*$/)
   .refine((name) => name !== 'default', "'default' is each harness's own sign-in")
 
+/** What a project group is called in the file. */
+const GroupName = z.string().regex(/^[a-z0-9][a-z0-9-]*$/)
+
 /**
  * An account a harness can run as, beside its own default: a second sign-in
  * kept apart from the first, so agents on both can work at once.
@@ -150,21 +154,34 @@ export const Account = z.strictObject({
    * never in place of a link for an agent (`links.ts`). The person's alone to set.
    */
   every_project: z.boolean().optional(),
+  /**
+   * The company it belongs to, a project group by its name (`companies.ts`):
+   * one or none. It then carries that company's projects and nobody else's.
+   */
+  company: GroupName.optional(),
+  /** A mark of who was signed in (`identityOf`) when it was given to its company, as a link keeps one. */
+  who: z.string().min(1).optional(),
 })
 export type Account = z.infer<typeof Account>
 
-/**
- * What a project says one harness's new agents run as: an account by its name,
- * or `default` for the harness's own sign-in — which is how a project on a
- * machine whose agents run as `work` says that its own run as you. Unset is the
- * machine's answer (`workers.accounts`), read through `accountFor`.
- */
-export const OWN_SIGN_IN = 'default'
+export { OWN_SIGN_IN }
+
 const ProjectAccount = z.union([z.literal(OWN_SIGN_IN), AccountName])
 
-/** One account a project's work may go to (`links.ts`), and who it was signed in as when linked. */
+/** One account and model a project's work may go to (`link-rows.ts`), and who it was signed in as when linked. */
 export const ProjectLink = z.strictObject({
   account: ProjectAccount,
+  /** One model, or `opus` for the newest of that line the account has; every model it has where left out. */
+  model: z
+    .string()
+    .trim()
+    .regex(/^[\w./[\]-]+$/, 'a model by its id, like claude-opus-5-6, or a line of them, like opus')
+    .refine((said) => !/(?:^|\/)default$/i.test(said), 'leave the model out for every model it has')
+    .optional(),
+  /** The sizes of work it is for; all of them where left out. */
+  for: z.array(TaskSize).min(1).optional(),
+  /** How hard it thinks; the model's own default where left out. */
+  thinking: z.enum(THINKING_LEVELS).optional(),
   /** A mark of who was signed in (`identityOf`): somebody else there now is not who was linked. */
   who: z.string().min(1).optional(),
 })
@@ -205,6 +222,9 @@ export type AgentWorkspace = (typeof AGENT_WORKSPACES)[number]
 /** When an agent commits: everything when done, only its own files, as it goes, or never. */
 /** A project's own answer to `agents.close_when_done`; unset follows it. */
 export const CLOSE_WHEN_DONE = ['on', 'off'] as const
+
+/** A project's own answer to `agents.no_attribution`; unset follows it. */
+export const NO_ATTRIBUTION = ['on', 'off'] as const
 
 /** What becomes of a linked project's agent reaching outside its project (`folders.ts`). */
 export const OTHER_FOLDERS = ['report', 'block', 'off'] as const
@@ -306,6 +326,8 @@ export const ProjectConfigSchema = z.strictObject({
    */
   title: z.string().min(1).optional(),
   brief: z.string().optional(),
+  /** The group whose answers stand under this project's own (`groups.ts`): one, or none. */
+  group: GroupName.optional(),
   /**
    * Where this project's agents work, over `agents.workspace`. A repository
    * whose agents work on one thing at a time wants `checkout`; two unrelated
@@ -327,6 +349,8 @@ export const ProjectConfigSchema = z.strictObject({
   max_parallel: z.int().positive().optional(),
   /** Whether this project's finished agents close by themselves, over `agents.close_when_done`. */
   close_when_done: z.enum(CLOSE_WHEN_DONE).optional(),
+  /** Whether Tade's name stays out of this project's repository and forge, over `agents.no_attribution`. */
+  no_attribution: z.enum(NO_ATTRIBUTION).optional(),
   /**
    * How to check the work, for a project whose CI and commit hook cannot be
    * read. Everything else reads its checks out of what the project already
@@ -356,11 +380,17 @@ export const ProjectConfigSchema = z.strictObject({
    */
   accounts: z.partialRecord(Harness, ProjectAccount).optional(),
   /**
-   * The accounts this project's work may go to, in the order they are tried.
-   * Written, it goes to no other, and each of them carries only projects that
-   * link it (`links.ts`). A list rather than a map, so it is written whole.
+   * The accounts and models this project's work may go to, in the order they
+   * are tried (`link-rows.ts`). Written, it goes to no other, and each account
+   * carries only projects that link it (`links.ts`). A list rather than a map,
+   * so it is written whole.
    */
   links: z.array(ProjectLink).optional(),
+  /**
+   * How a start chooses among links that can run: the first of them, or
+   * `evenly`, the least used plan among those with the first one's model.
+   */
+  share: z.enum(['in-order', 'evenly']).optional(),
   /**
    * What the agents of a project with links are given beside the fixed list
    * (`given.ts`), each by name: variables of the environment, connections
@@ -389,6 +419,42 @@ export const ProjectConfigSchema = z.strictObject({
    */
   other_folders: z.enum(OTHER_FOLDERS).optional(),
 })
+
+/**
+ * What several projects share, set once (`groups.ts`): every setting a project can
+ * answer for itself but what is only ever one project's — where it is, what it is
+ * called, its brief, and which of its own checks run here, since a check id is read out
+ * of one repository. Made out of the project's schema, so a setting a project gains is
+ * one a group can answer on the same day. A budget or `max_parallel` here is each
+ * project's own default, never a total between them.
+ */
+export const GroupConfigSchema = ProjectConfigSchema.omit({
+  root: true,
+  brief: true,
+  group: true,
+  links: true,
+  share: true,
+  allow: true,
+  other_folders: true,
+}).extend({
+  /** What to call it on screen, where that is not its name: renaming changes this alone. */
+  title: z.string().min(1).optional(),
+  /** The person marked it as a company: its projects go to its accounts alone (`companies.ts`). */
+  company: z.boolean().optional(),
+  /** Tade may hear of this company too, beside its own orchestrator (`orchestrators.ts`). Off unless the person says. */
+  tade_reaches: z.boolean().optional(),
+  /** What this company's own orchestrator runs on: one account of the company's, and a model. */
+  orchestrator: z
+    .strictObject({
+      account: ProjectAccount.optional(),
+      model: z.string().min(1).optional(),
+      provider: z.string().min(1).optional(),
+      thinking: z.enum(THINKING_LEVELS).optional(),
+    })
+    .optional(),
+  checks: ProjectChecksConfigSchema.omit({ run_here: true }).optional(),
+})
+export type GroupConfig = z.infer<typeof GroupConfigSchema>
 
 /**
  * The ways Tade can talk to a server, as a declaration names them.
@@ -570,6 +636,11 @@ export const ConfigSchema = z
          * Read through `orchestratorAccount`.
          */
         account: AccountName.optional(),
+        /**
+         * One orchestrator for each company rather than one for every project
+         * (`orchestrators.ts`). Unset is one. Only the person changes it.
+         */
+        per_company: z.boolean().optional(),
         /** Where its own tools and extensions are read from; `extensions` in the home when unset (`extensionsRoot`). */
         extensions: z.string().optional(),
         /**
@@ -591,6 +662,17 @@ export const ConfigSchema = z
          * never the orchestrator's to turn on, and off deletes what was kept.
          */
         learn_you: z.boolean().default(false),
+        /**
+         * Work it leaves running so its turn can end (`tade_background`,
+         * `@tade/core`'s `jobs.ts`): how many at once, and how long a command
+         * may run before it is stopped.
+         */
+        background: z
+          .strictObject({
+            most: z.int().min(1).max(16).default(4),
+            limit_minutes: z.int().min(1).max(1440).default(30),
+          })
+          .prefault({}),
       })
       .prefault({}),
     workers: z
@@ -646,6 +728,10 @@ export const ConfigSchema = z
         own_sign_in: z.boolean().default(true),
         /** The own sign-in may see every project, as `accounts.<name>.every_project` says of an added one. */
         own_every_project: z.boolean().optional(),
+        /** The company the own sign-in belongs to, as `accounts.<name>.company` says of an added one. */
+        own_company: GroupName.optional(),
+        /** And who was signed in to it then (`accounts.<name>.who`). */
+        own_who: z.string().min(1).optional(),
         /**
          * Moving work off a plan about to run out, to another signed-in
          * account of the same harness with room (`swap.ts`): new agents at
@@ -921,6 +1007,17 @@ export const ConfigSchema = z
          */
         close_when_done: z.boolean().default(false),
         /**
+         * Keep Tade's name out of what reaches a repository, a forge or a model
+         * (`own-words.ts`, the durable harness's `plain.ts`), for a project that
+         * has not said (`noAttributionFor`, the one reader).
+         * Whose work is whose is then kept in Tade's own home
+         * (`attribution.ts`, `TaskFile.branch`).
+         *
+         * Off by default: a trailer survives a push to a machine that has
+         * never heard of this one, which nothing kept here can.
+         */
+        no_attribution: z.boolean().default(false),
+        /**
          * Hold the machine awake while Tade is open, so a sleep never takes
          * the agents' turns down with it (`KEEP_AWAKE_MEANS`, `sleep.ts`).
          *
@@ -1128,6 +1225,8 @@ export const ConfigSchema = z
      */
     prices: z.record(z.string().min(1), ModelPriceSchema).default({}),
     projects: z.record(z.string().regex(/^[a-z0-9][a-z0-9-]*$/), ProjectConfigSchema).default({}),
+    /** Settings several projects share, by the name each project's `group` says. */
+    groups: z.record(GroupName, GroupConfigSchema).default({}),
     /** This machine. */
     machine: z
       .strictObject({
@@ -1272,20 +1371,37 @@ export const ConfigSchema = z
       if (message)
         ctx.addIssue({ code: 'custom', path: ['workers', 'sizes', size, 'account'], message })
     }
-    for (const [name, project] of Object.entries(config.projects)) {
-      if (project.worker && !routes.includes(project.worker)) {
+    // A group names a route and accounts as a project does, and is held to the same.
+    for (const [section, entries] of [
+      ['projects', config.projects],
+      ['groups', config.groups],
+    ] as const)
+      for (const [name, one] of Object.entries(entries)) {
+        if (one.worker && !routes.includes(one.worker)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [section, name, 'worker'],
+            message: `unknown route "${one.worker}" (have: ${routes.join(', ') || 'none'})`,
+          })
+        }
+        for (const [harness, account] of Object.entries<string>(one.accounts ?? {})) {
+          const message = accountIssue(harness, account)
+          if (message)
+            ctx.addIssue({ code: 'custom', path: [section, name, 'accounts', harness], message })
+        }
+      }
+    for (const [name, { group, links }] of Object.entries(config.projects) as [
+      string,
+      ProjectConfig,
+    ][]) {
+      if (group !== undefined && !Object.hasOwn(config.groups, group)) {
         ctx.addIssue({
           code: 'custom',
-          path: ['projects', name, 'worker'],
-          message: `unknown route "${project.worker}" (have: ${routes.join(', ') || 'none'})`,
+          path: ['projects', name, 'group'],
+          message: `unknown group "${group}" (have: ${Object.keys(config.groups).join(', ') || 'none'})`,
         })
       }
-      for (const [harness, account] of Object.entries(project.accounts ?? {})) {
-        const message = accountIssue(harness, account)
-        if (message)
-          ctx.addIssue({ code: 'custom', path: ['projects', name, 'accounts', harness], message })
-      }
-      for (const [at, link] of (project.links ?? []).entries()) {
+      for (const [at, link] of (links ?? []).entries()) {
         const message = accountIssue('durable', link.account)
         if (message)
           ctx.addIssue({
@@ -1297,5 +1413,19 @@ export const ConfigSchema = z
     }
   })
 
-export type Config = z.infer<typeof ConfigSchema>
+type Parsed = z.infer<typeof ConfigSchema>
 export type ProjectConfig = z.infer<typeof ProjectConfigSchema>
+/**
+ * The config as everything reads it. **A project is typed without what its group can
+ * answer**, so reading `config.projects[name].push` does not compile: `answersFor`
+ * (`groups.ts`) is the one place that says what a project answers.
+ */
+export type Config = Omit<Parsed, 'projects'> & {
+  projects: Record<
+    string,
+    Pick<
+      ProjectConfig,
+      'root' | 'title' | 'brief' | 'group' | 'links' | 'share' | 'allow' | 'other_folders'
+    >
+  >
+}

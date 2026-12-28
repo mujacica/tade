@@ -10,6 +10,7 @@ import { StreamDecoder } from '@earendil-works/pi-durable/env'
 import { createBashTool } from '@earendil-works/pi-durable/tools'
 import { str } from '@earendil-works/pi-schema'
 import { lastingNode } from '@tade/core'
+import { type CommitsMade, trailerSaid } from './commits-made.ts'
 import type { KeptExit, KeptSpec } from './keeper.ts'
 
 // `bash` for a durable agent whose commands outlive the process that holds it.
@@ -25,7 +26,8 @@ import type { KeptExit, KeptSpec } from './keeper.ts'
 // Stopping is still stopping: Escape, a deadline, or Tade stopping the agent ends the command's
 // process group, exactly as Pi Durable's would. Only a host letting go (`letGo`) leaves it running.
 
-const KEEPER_PATH = fileURLToPath(new URL('./keeper.ts', import.meta.url))
+/** The keeper program, which background jobs are held by too (`@tade/workbench`'s `jobs.ts`). */
+export const KEEPER_PATH = fileURLToPath(new URL('./keeper.ts', import.meta.url))
 /** How often a running command's output is read. */
 const POLL_MS = 150
 /** How long a command that was told to stop is waited for to say how it ended. */
@@ -51,6 +53,8 @@ export interface KeptOptions {
   whose?: string
   /** The line a command runs by, held to its agent's folders; throws where it may not run. */
   held?: (shell: string, args: readonly string[]) => Promise<{ shell: string; args: string[] }>
+  /** Writes down the commits a command makes, where nothing in them may say whose they are. */
+  commits?: CommitsMade | null
 }
 
 /** A shell to run a command line in, as Pi Durable chooses one on a Unix. */
@@ -59,7 +63,7 @@ function shell(): { shell: string; args: string[] } {
   return { shell: 'sh', args: ['-c'] }
 }
 
-function alive(pid: number): boolean {
+export function alive(pid: number): boolean {
   try {
     process.kill(pid, 0)
     return true
@@ -74,7 +78,7 @@ function missing(err: unknown): boolean {
 }
 
 /** How the command ended, or null while it has not: `exit.json` is written whole, by a rename. */
-async function readExit(folder: string): Promise<KeptExit | null> {
+export async function readExit(folder: string): Promise<KeptExit | null> {
   let text: string
   try {
     text = await readFile(join(folder, 'exit.json'), 'utf8')
@@ -85,7 +89,7 @@ async function readExit(folder: string): Promise<KeptExit | null> {
   return JSON.parse(text) as KeptExit
 }
 
-async function readPid(folder: string): Promise<number | null> {
+export async function readPid(folder: string): Promise<number | null> {
   let text: string
   try {
     text = await readFile(join(folder, 'pid'), 'utf8')
@@ -100,7 +104,7 @@ async function readPid(folder: string): Promise<number | null> {
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 /** Start the keeper for a command, detached, and write down its pid. */
-async function startKept(folder: string, spec: KeptSpec, env: Record<string, string>) {
+export async function startKept(folder: string, spec: KeptSpec, env: Record<string, string>) {
   await writeFile(join(folder, 'spec.json'), JSON.stringify(spec), { mode: 0o600 })
   const keeper = spawn(lastingNode(), [KEEPER_PATH, folder], {
     cwd: spec.cwd,
@@ -224,7 +228,7 @@ export function describedArguments(base: { parameters: unknown }) {
 /** `bash`, held by a keeper: Pi Durable's own name, description and arguments, `replay: 'safe'`, and a `description` to be drawn by. */
 export function keptBash(opts: KeptOptions): ToolRegistration {
   const base = createBashTool()
-  return {
+  const tool = {
     ...base,
     parameters: describedArguments(base),
     replay: 'safe',
@@ -253,7 +257,7 @@ export function keptBash(opts: KeptOptions): ToolRegistration {
             cwd: env?.cwd ?? process.cwd(),
             deadline: args.timeout === undefined ? null : Date.now() + args.timeout * 1000,
           },
-          opts.envOf(String(api.conversationId)),
+          { ...opts.envOf(String(api.conversationId)), ...opts.commits?.env },
         )
       }
       const decoder = new StreamDecoder()
@@ -304,7 +308,19 @@ export function keptBash(opts: KeptOptions): ToolRegistration {
         if (size <= SPILL_BYTES) await rm(folder, { recursive: true, force: true })
       }
     },
-  } as unknown as ToolRegistration
+  }
+  const { commits } = opts
+  if (!commits) return tool as unknown as ToolRegistration
+  const recorded: typeof tool = {
+    ...tool,
+    execute: (args, api, context) =>
+      commits.during(
+        () => tool.execute(args, api, context),
+        (shas) =>
+          api.diagnostic({ severity: 'warn', code: 'tade_trailer', message: trailerSaid(shas) }),
+      ),
+  }
+  return recorded as unknown as ToolRegistration
 }
 
 /** Finished calls left behind a day ago: their call was never run again to read them. */
@@ -324,6 +340,11 @@ export async function sweepCalls(
   for (const name of names) {
     const folder = join(dir, name)
     try {
+      // An agent's ref trace (`commits-made.ts`), left by a host that never closed it.
+      if (name.endsWith('.trace')) {
+        if (now - (await stat(folder)).mtimeMs >= SWEEP_MS) await rm(folder, { force: true })
+        continue
+      }
       const pid = await readPid(folder)
       if (pid !== null && alive(pid)) continue
       if (now - (await stat(folder)).mtimeMs < SWEEP_MS) continue

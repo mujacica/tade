@@ -196,7 +196,12 @@ describe('the conversations before, read back', () => {
       callAnswer: async (task: string, _cwd: string, call: string) =>
         task === FIRST_CONVERSATION && call === 'c1' ? { ok: true, text: 'old answer' } : null,
     })
-    const read = orchestratorHistory({ home, runDir: home, cwd: home, adapter } as never)
+    const read = orchestratorHistory({
+      home,
+      runDir: join(home, 'orchestrator'),
+      cwd: home,
+      adapter,
+    } as never)
     const newest = await read({ limit: 10 })
     expect(newest.items).toEqual([item('fresh')])
     const before = await read({ limit: 10, before: newest.earlier })
@@ -211,7 +216,12 @@ describe('the conversations before, read back', () => {
     ])
     expect(asks[2]?.ask.before).toBe('p1')
     // A call in the conversation before is still answered.
-    const answer = orchestratorAnswer({ home, runDir: home, cwd: home, adapter } as never)
+    const answer = orchestratorAnswer({
+      home,
+      runDir: join(home, 'orchestrator'),
+      cwd: home,
+      adapter,
+    } as never)
     expect(await answer('c1')).toEqual({ ok: true, text: 'old answer' })
   })
 })

@@ -267,11 +267,15 @@ describe('the real folder', () => {
       'next/asking.js',
       // Only loaded when a document is first opened (`docs-pane.js`).
       'next/doc-comments.js',
+      // Moving the orchestrator's panel, read after the first paint (`dock.js`).
+      'next/dock-move.js',
       // Only loaded when a path is opened (`file-links.js`).
       'next/file-view.js',
       'next/findable.js',
       // Only loaded when Copy link is pressed, or with what draws it.
       'next/link-copy.js',
+      // The passkey page, read only off this machine's door with no login that holds.
+      'next/login.js',
       'next/machine-screen.js',
       'next/pane.js',
       // Only loaded when a picture is opened whole.
@@ -294,6 +298,8 @@ describe('the real folder', () => {
       // Only loaded when Start needs the person's size choice.
       'next/start-size.js',
       'next/talk-find.js',
+      // Every account's limits beside the conversation, read after the first paint.
+      'next/talk-usage.js',
       'next/timeline-screen.js',
       'next/tree-checks.js',
       'next/tree-edit.js',
@@ -304,6 +310,8 @@ describe('the real folder', () => {
       'next/tree-say.js',
       'next/tree-screen.js',
       'next/trees.js',
+      // Only loaded when a slash is first typed in a box (`trigger.js`).
+      'next/trigger-list.js',
     ])
     // A screen's files are asked for together: one found only inside another would
     // be one more wait, each as long as the line is slow.
@@ -330,11 +338,22 @@ describe('the real folder', () => {
         'next/agent-head.css',
         'next/agent.css',
         'next/doc-comments.css',
+        // The orchestrator's panel at a side, linked by `dock.js` with what moves it.
+        'next/dock.css',
         'next/file-view.css',
         'next/picture-view.css',
+        // The plain screens and the list of terminals, linked as they open (`screens.js`).
+        'next/plain.css',
         'next/settings.css',
         // What Share made, linked by `shares.js` on its press.
         'next/shares.css',
+        // The terminals, linked as they open (`screens.js`).
+        'next/shell.css',
+        'next/talk-usage.css',
+        // A tree's screens and a document's comments, linked as they open (`treeSheet`).
+        'next/tree.css',
+        // The list over a box, linked by `trigger-list.js` when it is first opened.
+        'next/trigger-list.css',
       ],
     )
     let wire = 0
@@ -439,6 +458,24 @@ describe('the real folder', () => {
     // were trimmed to keep the first visit under the unchanged bound: 138,197
     // bytes measured. browser-desk.ts's separate 256 KiB file budget is unmoved.
     // The disk figure, with a connection word only where it is not live: 138,212 bytes measured.
+    // 135 KiB is hard (the person's rule): never raised, only ever won back. At 138,200
+    // bytes, 40 under it, `tree.css` (2.1 KiB) left the page for the screens that draw it
+    // (`treeSheet`, `doc-comments.js`), the few rules the page shares with them went to
+    // `docs.css`, and a `[hidden]` rule that only repeated `desk.css`'s went from every
+    // sheet: 135,953 bytes measured on 2026-12-27, 2,287 under it.
+    // Every account in the foot, and how many had no room: 137,073 bytes measured on 2026-12-28.
+    // The same bound held with the orchestrator's panel docked at a side (`dock.js`, `sizes.js`,
+    // asked for by the person), about 1.4 KiB: 138,563 bytes with its rules in the page, 323 over.
+    // They are read with what moves it (`dock.css`), and the terminals' sheet, which only their
+    // own screen draws, with that screen (`shell.css`): 137,160 bytes measured on 2026-12-28.
+    // The same bound held with the list a slash opens over a box (asked for by the person): the
+    // first visit takes only what notices the slash (`trigger.js`), about 0.35 KiB: 137,503 bytes
+    // measured on 2026-12-28.
+    // The same bound held with an orchestrator for each company (asked for by the person): the list
+    // of them, a conversation each and whom a message goes to (`talks.js`, `frame.js`, `hand.js`),
+    // about 2.3 KiB, which made it 139,809 bytes, 1,569 over. The plain screens' sheet
+    // (`plain.css`) and the passkey page (`login.js`) are read where they are drawn: 137,984 bytes
+    // measured on 2026-12-28.
     expect(wire).toBeLessThan(135 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a
@@ -524,7 +561,19 @@ describe('the real folder', () => {
     // on Share's press; the first visit takes none of it. Its comments are not
     // on the wire (`lean`) and brotli already folds its sheet's repeated rules,
     // so trimming saved 2 bytes of the 58 it was over: 117,818 bytes measured.
-    expect(after).toBeLessThan(116 * 1024)
+    // 119 KiB with `tree.css` read when a tree's screen, a project's or a document's
+    // comments open rather than with the page (above): its 2.1 KiB moved here from the
+    // first visit, 120,587 bytes measured on 2026-12-27.
+    // 122 KiB with every account's limits and each model's tokens beside Tade's words
+    // (`talk-usage.js`, `.css`, asked for by the person), about 3.1 KiB read once the
+    // page is up and none of it on the first visit: 123,785 bytes measured on 2026-12-28.
+    // 125 KiB with the panel at a side and moved (`dock-move.js`, `dock.css`), about 2.5 KiB, and
+    // the terminals' sheet come from the first visit, 1.0 KiB: 127,739 bytes measured on 2026-12-28.
+    // 128 KiB with the list a slash opens over a box (`trigger-list.js`, `trigger-list.css`), read
+    // when one is first typed, about 2.8 KiB: 130,593 bytes measured on 2026-12-28.
+    // 130 KiB with the plain screens' sheet and the passkey page come from the first visit
+    // (above), 1.9 KiB, and nothing new of their own: 132,550 bytes measured on 2026-12-28.
+    expect(after).toBeLessThan(130 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     expect(type).toBeLessThan(84 * 1024)
   })
@@ -661,9 +710,18 @@ describe('the real folder', () => {
     // `pair.html`'s and `share.html`'s opening comments cut to a line each, as
     // `index.html`'s was, 420,692 bytes measured on 2026-12-27.
     // The same foot change, reusing the live word's bytes: 420,735 bytes measured.
-    // 412 KiB with an account's own folder and the own sign-in turned off on the
-    // Accounts screen (2026-12-27): 292 bytes, where 74 were left. 421,082 bytes
-    // measured, 806 below it.
-    expect(wire).toBeLessThan(412 * 1024)
+    // 412 KiB with the page's half of background jobs (2dbd7f416): a Stop in the
+    // foot for each (`frame.js`) and its verb (`acts.js`), sent and answered as
+    // every press is: 420,874 bytes measured on 2026-12-28, 10 over 411.
+    // The same bound held with an account's own folder and the own sign-in turned off
+    // on the Accounts screen: 292 bytes, 421,166 bytes measured on 2026-12-28.
+    // 416 KiB with the accounts in the foot and beside Tade's words (above):
+    // 425,795 bytes measured on 2026-12-28.
+    // 420 KiB with the orchestrator's panel docked at a side and moved (above): 429,751 bytes
+    // measured on 2026-12-28.
+    // 424 KiB with the list a slash opens over a box (above): 433,210 bytes measured on 2026-12-28.
+    // 426 KiB with the orchestrators by name (above), about 2.6 KiB: 435,829 bytes measured on
+    // 2026-12-28.
+    expect(wire).toBeLessThan(426 * 1024)
   })
 })

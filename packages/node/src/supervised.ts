@@ -481,6 +481,7 @@ export class Supervision {
       ...(skills.length > 0 ? { skills } : {}),
       ...(extensions.length > 0 ? { extensions } : {}),
       ...(mcp.length > 0 ? { mcp } : {}),
+      ...(extras.plain ? { plain: true as const } : {}),
     }
   }
 

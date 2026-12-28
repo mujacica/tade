@@ -2,9 +2,21 @@ import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
+import {
+  type AccountModels,
+  MODELS_EVERY_MS,
+  MODELS_RETRY_MS,
+  modelListSaid,
+  modelListTrouble,
+  modelOf,
+  modelsDue,
+  neverRead,
+} from '../src/account-models.ts'
+import { accountsOfCompany, companiesOf, companyOfAccount } from '../src/companies.ts'
 import { composeAgentPrompt } from '../src/compose.ts'
 import { type Config, ConfigSchema } from '../src/config.ts'
 import { parseConfig } from '../src/config-file.ts'
+import type { TadeEvent } from '../src/events.ts'
 import {
   type FoldersOf,
   foldersOf,
@@ -15,19 +27,56 @@ import {
   STARTUP_FILES,
 } from '../src/folders.ts'
 import { connectionGiven, envGiven, mayKnowOf, notesGiven, projectsNamed } from '../src/given.ts'
+import { groupWrites, neverMoved } from '../src/group-writes.ts'
+import { answersFor, companyOf, projectsTold } from '../src/groups.ts'
 import {
-  freelyTold,
+  bareModel,
+  linkRows,
+  linksWith,
+  linksWithout,
+  modelLinked,
+  modelRefused,
+  nameCovers,
+  rowNotTheirs,
+  sizeSaid,
+} from '../src/link-rows.ts'
+import {
   linkedTo,
+  linkedWho,
   linksInUse,
   mayBeSent,
   mayRunOn,
-  moveRefused,
+  outsideRefused,
   type Sender,
+  seesEveryProject,
   senderOfTask,
   sendRefused,
 } from '../src/links.ts'
+import type { Note } from '../src/memory.ts'
+import {
+  configFor,
+  heardOf,
+  heardTooMuch,
+  holdsOf,
+  mayHearTask,
+  mayRead,
+  moveRefused,
+  notesFor,
+  orchestratorFolder,
+  orchestratorFolders,
+  orchestratorFor,
+  orchestratorSettings,
+  orchestratorsOf,
+  orchestratorsRefused,
+  orchestratorUnset,
+  reachSays,
+  switchSays,
+  TADE,
+  writesFreely,
+} from '../src/orchestrators.ts'
 import {
   accountDir,
+  accountsOffered,
   folderTrouble,
   leftOnOwn,
   ownMovedTo,
@@ -44,8 +93,10 @@ import {
   signInUse,
   signsInAs,
 } from '../src/project.ts'
+import { type Queued, type QueueFacts, queueStateOf } from '../src/queue.ts'
 import { settingReach } from '../src/reach.ts'
 import { settingsOf } from '../src/settings.ts'
+import { modelRowAccount } from '../src/settings-models.ts'
 import { openedGroup } from '../src/settings-opened.ts'
 
 // A durable agent on Claude reaches it through the Claude Code a person is signed in to, the same
@@ -180,6 +231,12 @@ describe('the own sign-in as an account', () => {
     expect(leftOnOwn(off(), off({ orchestrator: {} }))).toContain('leave the orchestrator running')
     // One already so in the file does not stop an unrelated change.
     expect(leftOnOwn(off({ orchestrator: {} }), off({ orchestrator: {} }))).toBeNull()
+    // A project left on it by its group, as one left on it by itself.
+    const inGroup = off({
+      groups: { web: { accounts: { durable: 'default' } } },
+      projects: { site: { root: '/site', group: 'web' } },
+    })
+    expect(leftOnOwn(off(), inGroup)).toContain('project site')
     const read = parseConfig('workers:\n  own_sign_in: false\n', '/x')
     expect(read.ok && read.warnings.join()).toContain('new agents: `tade accounts use <account>`')
   })
@@ -297,7 +354,7 @@ describe('links between projects and accounts', () => {
         for (const sender of [agent('ledger'), agent('gone'), ORCHESTRATOR, CHAT])
           expect(sendRefused(plain, sender, account)).toBeNull()
       expect(moveRefused(plain, agent('ledger'), null, 'northwind')).toBeNull()
-      expect(freelyTold(plain, agent('ledger'), 'northwind')).toBe(true)
+      expect(writesFreely(plain, TADE, agent('ledger'), 'northwind')).toBe(true)
       expect(accountFor(plain, 'ledger', 'durable')).toBe('spare')
     })
 
@@ -361,13 +418,14 @@ describe('links between projects and accounts', () => {
       expect(mayRunOn(c, 'tides', 'keyed')).toBe(false)
     })
 
-    it('and new agents start on a linked one: the one chosen where it is linked, else the first', () => {
+    it('and new agents are the first link’s, whatever was chosen beside the links', () => {
       const c = config({ workers: { accounts: { durable: 'northwind' } } })
       expect(accountFor(c, 'tides', 'durable')).toBe('bluefin-team')
-      expect(accountFor(c, 'tides', 'durable', 'bluefin-pro')).toBe('bluefin-pro')
+      expect(accountFor(c, 'tides', 'durable', 'bluefin-pro')).toBe('bluefin-team')
       expect(accountFor(c, 'tides', 'durable', 'northwind')).toBe('bluefin-team')
       expect(accountFor(c, 'notebook', 'durable')).toBe('northwind')
       expect(signInUse(c, 'durable', 'bluefin-team').projects).toEqual(['tides'])
+      expect(signInUse(c, 'durable', 'bluefin-pro').projects).toEqual(['tides'])
     })
   })
 
@@ -404,9 +462,9 @@ describe('links between projects and accounts', () => {
       const c = config({
         accounts: { ...ACCOUNTS, spare: { harness: 'durable', every_project: true } },
       })
-      expect(freelyTold(c, { agentOf: 'ledger' }, 'northwind')).toBe(false)
-      expect(freelyTold(c, { agentOf: 'notebook' }, 'spare')).toBe(true)
-      expect(freelyTold(c, { agentOf: 'notebook' }, null)).toBe(false)
+      expect(writesFreely(c, TADE, { agentOf: 'ledger' }, 'northwind')).toBe(false)
+      expect(writesFreely(c, TADE, { agentOf: 'notebook' }, 'spare')).toBe(true)
+      expect(writesFreely(c, TADE, { agentOf: 'notebook' }, null)).toBe(false)
       // So one that ran there takes every project with it, and may not move to where they may not go.
       expect(moveRefused(c, agent('notebook'), 'spare', null)).toContain('every project')
       expect(moveRefused(c, agent('tides'), 'bluefin-team', 'bluefin-pro')).toBeNull()
@@ -569,13 +627,132 @@ describe('links between projects and accounts', () => {
       )
       const said = c.ok ? c.warnings.join('\n') : ''
       expect(said).toContain('projects.tides.links names keyed')
-      expect(said).toContain('projects.tides.accounts names other')
+      expect(said).toContain('projects.tides.accounts does nothing while tides has links')
+      // Its group's answers do as little, and are named where they are written.
+      const grouped = read(
+        [
+          'accounts:',
+          '  team: { harness: durable }',
+          '  other: { harness: durable }',
+          'groups:',
+          '  sea: { accounts: { durable: other }, worker: default }',
+          'projects:',
+          '  tides: { root: /t, group: sea, links: [{ account: team, model: opus }] }',
+          '',
+        ].join('\n'),
+      )
+      const both = grouped.ok ? grouped.warnings.join('\n') : ''
+      expect(both).toContain('groups.sea.accounts does nothing while tides has links')
+      expect(both).toContain('groups.sea.worker does nothing for tides')
     })
 
     it('an empty list is an answer: nothing of it runs anywhere', () => {
       const c = config({ projects: { tides: { root: '/t', links: [] } } })
       expect(linksInUse(c)).toBe(true)
       expect(sendRefused(c, agent('tides'), null)).toContain('no account that can run it')
+    })
+  })
+
+  describe('links that name models', () => {
+    const LINKS = [
+      { account: 'bluefin-team', model: 'claude-opus-5-6', for: ['large'], thinking: 'high' },
+      { account: 'bluefin-pro', model: 'opus', for: ['large'] },
+      { account: 'bluefin-team', model: 'claude-code/claude-sonnet-5-6', for: ['medium', 'small'] },
+    ]
+    const c = config({ projects: { tides: { root: '/t', links: LINKS }, plain: { root: '/p' } } })
+
+    it('are rows in the order they are written, for the sizes they name', () => {
+      expect(linkRows(c, 'tides', 'large').map((row) => [row.at, row.account, row.model])).toEqual([
+        [1, 'bluefin-team', 'claude-opus-5-6'],
+        [2, 'bluefin-pro', 'opus'],
+      ])
+      expect(linkRows(c, 'tides', 'small').map((row) => row.model)).toEqual(['claude-sonnet-5-6'])
+      expect(linkRows(c, 'plain')).toEqual([])
+      expect(linkRows(config(), 'tides', 'small').map((row) => row.at)).toEqual([1, 2])
+    })
+
+    it('say what each size starts on, in order, and nothing of a project with none', () => {
+      expect(sizeSaid(c, 'tides', 'large')).toBe(
+        'bluefin-team · claude-opus-5-6, then bluefin-pro · opus',
+      )
+      expect(sizeSaid(c, 'plain', 'large')).toBeNull()
+      const heavy = config({ projects: { tides: { root: '/t', links: LINKS.slice(0, 1) } } })
+      expect(sizeSaid(heavy, 'tides', 'small')).toBe('nothing is linked for it')
+    })
+
+    it('spell one model one way, and a line covers all of itself and no other', () => {
+      for (const said of ['claude-code/claude-opus-5-6', 'opus-5.6', 'claude-opus-5-6[1m]'])
+        expect(bareModel(said)).toBe('claude-opus-5-6')
+      expect(bareModel('claude-haiku-4-5-20251001')).toBe('claude-haiku-4-5')
+      expect(nameCovers('opus', 'claude-code/claude-opus-5-7')).toBe(true)
+      expect(nameCovers('opus', 'claude-sonnet-5-6')).toBe(false)
+      expect(nameCovers('claude-opus-5-6', 'claude-opus-5-7')).toBe(false)
+    })
+
+    it('refuse a model that is not linked on that account, with how to link it', () => {
+      expect(modelRefused(c, 'tides', 'bluefin-team', 'claude-opus-5-6')).toBeNull()
+      expect(modelRefused(c, 'tides', 'bluefin-pro', 'claude-code/claude-opus-5-7')).toBeNull()
+      expect(modelRefused(c, 'tides', 'bluefin-pro', 'claude-sonnet-5-6')).toContain(
+        'tade links add tides bluefin-pro --model claude-sonnet-5-6',
+      )
+      // A project with none, and a link that names no model, hold nobody to one.
+      expect(modelRefused(c, 'plain', 'spare', 'claude-sonnet-5-6')).toBeNull()
+      expect(modelRefused(config(), 'tides', 'bluefin-pro', 'claude-sonnet-5-6')).toBeNull()
+    })
+
+    it('are written whole: one added, one changed, the account alone only confirmed', () => {
+      const models = (rows: readonly { model?: string | undefined }[]) =>
+        rows.map((row) => row.model)
+      const sonnet = { account: 'bluefin-pro', model: 'claude-sonnet-5-6' }
+      const added = linksWith(c, 'tides', sonnet, 'mark')
+      expect(added).toHaveLength(4)
+      expect(added[3]).toEqual({ ...sonnet, who: 'mark' })
+      // Who is signed in is the account's, so each of its rows says it.
+      expect(added[1]?.who).toBe('mark')
+      expect(added[0]?.who).toBeUndefined()
+      const opus = { account: 'bluefin-team', model: 'claude-opus-5-6' }
+      const changed = linksWith(c, 'tides', { ...opus, for: ['medium'] }, null)
+      expect(changed).toHaveLength(3)
+      expect(changed[0]).toMatchObject({ for: ['medium'], thinking: 'high' })
+      expect(models(linksWith(c, 'tides', { ...sonnet, first: true }, null))[0]).toBe(
+        'claude-sonnet-5-6',
+      )
+      expect(models(linksWith(c, 'tides', { account: 'bluefin-team' }, 'mark'))).toEqual(
+        models(LINKS),
+      )
+      expect(models(linksWith(c, 'tides', { account: 'bluefin-pro', first: true }, null))[0]).toBe(
+        'opus',
+      )
+      // A first model named on an account linked whole takes that link's place.
+      const whole = linksWith(config(), 'tides', sonnet, null)
+      expect(models(whole)).toEqual([undefined, 'claude-sonnet-5-6'])
+      expect(linksWithout(c, 'tides', 'bluefin-team')).toHaveLength(1)
+      expect(linksWithout(c, 'tides', 'bluefin-team', 'opus-5.6')).toHaveLength(2)
+    })
+
+    it('hold queued work while none can run it, and only then', () => {
+      const item: Queued = {
+        task: 'tides/fix',
+        project: 'tides',
+        parked: false,
+        start: { after: [], prompt: 'go', touches: [] },
+      }
+      const facts: QueueFacts = { tasks: new Map(), finished: new Map(), events: [], now: 0 }
+      expect(queueStateOf(item, facts).kind).toBe('ready')
+      expect(queueStateOf(item, { ...facts, unlinked: () => null }).kind).toBe('ready')
+      expect(queueStateOf(item, { ...facts, unlinked: () => 'no room' })).toEqual({
+        kind: 'held',
+        on: null,
+        because: 'no room',
+      })
+    })
+
+    it('are refused in the file where a model or a size is none there could be', () => {
+      const read = (row: string) =>
+        parseConfig(`projects:\n  tides: { root: /t, links: [{ account: default, ${row} }] }\n`).ok
+      expect(read('model: opus, for: [small], thinking: low')).toBe(true)
+      for (const row of ['model: default', 'model: "two words"', 'for: []', 'for: [huge]'])
+        expect(read(row), row).toBe(false)
     })
   })
 
@@ -753,4 +930,518 @@ describe('what becomes of it', () => {
     const near = 'projects:\n  tides: { root: /t, links: [], allow: { folders: [src] } }\n'
     expect(parseConfig(near).ok).toBe(false)
   })
+})
+
+describe('companies, and the accounts that are their own', () => {
+  const agent = (project: string): Sender => ({ projects: [project], agentOf: project })
+  // Companies: Northwind has `ledger` and `ledger-web`, Bluefin has `tides`, and `notebook` is
+  // nobody's. Every name here is made up.
+
+  function companies(over: Record<string, unknown> = {}, company = true): Config {
+    return ConfigSchema.parse({
+      accounts: {
+        'nw-agents': { harness: 'durable', ...(company ? { company: 'northwind' } : {}) },
+        'nw-spare': { harness: 'durable', ...(company ? { company: 'northwind' } : {}) },
+        'bf-team': { harness: 'durable', ...(company ? { company: 'bluefin' } : {}) },
+        mine: { harness: 'durable', every_project: true },
+        loose: { harness: 'durable' },
+      },
+      groups: {
+        northwind: { title: 'Northwind', ...(company ? { company: true } : {}) },
+        bluefin: { title: 'Bluefin', ...(company ? { company: true } : {}) },
+        hobby: { title: 'Hobby' },
+      },
+      projects: {
+        ledger: { root: '/src/ledger', group: 'northwind', links: [{ account: 'nw-agents' }] },
+        'ledger-web': { root: '/src/ledger-web', group: 'northwind' },
+        tides: { root: '/src/tides', group: 'bluefin', links: [{ account: 'bf-team' }] },
+        notebook: { root: '/src/notebook', group: 'hobby' },
+      },
+      ...over,
+    })
+  }
+
+  describe('whose an account and a project are', () => {
+    it('is what each says, and an ordinary group is no company', () => {
+      const c = companies()
+      expect(companiesOf(c)).toEqual(['northwind', 'bluefin'])
+      expect(accountsOfCompany(c, 'northwind')).toEqual(['nw-agents', 'nw-spare'])
+      expect(companyOf(c, 'ledger')).toBe('northwind')
+      expect(companyOf(c, 'notebook')).toBeNull()
+      expect(companyOfAccount(c, 'loose')).toBeNull()
+      expect(companyOfAccount(companies({ workers: { own_company: 'bluefin' } }), null)).toBe(
+        'bluefin',
+      )
+    })
+
+    it('is the group’s own, and never an answer of its projects', () => {
+      expect(answersFor(companies(), 'ledger')).not.toHaveProperty('company')
+    })
+  })
+
+  describe('may this account be sent this project’s content', () => {
+    it('yes where both are one company’s, linked or not', () => {
+      const c = companies()
+      expect(mayBeSent(c, 'ledger', 'nw-spare')).toBe(true)
+      expect(mayBeSent(c, 'ledger-web', 'nw-spare')).toBe(true)
+      // An orchestrator there, with everything of the company's in it.
+      expect(sendRefused(c, { projects: ['ledger', 'ledger-web'] }, 'nw-spare')).toBeNull()
+    })
+
+    it('never across companies, nor on an account of none without the mark', () => {
+      const c = companies()
+      for (const [project, account] of [
+        ['tides', 'nw-spare'],
+        ['ledger', 'bf-team'],
+        ['notebook', 'nw-spare'],
+        ['ledger', 'loose'],
+        ['ledger', null],
+      ] as const)
+        expect(mayBeSent(c, project, account), `${project} on ${account}`).toBe(false)
+      expect(mayBeSent(c, 'ledger', 'mine')).toBe(true)
+      expect(sendRefused(c, { projects: ['ledger', 'tides'] }, 'nw-spare')).toBe(
+        "This conversation has ledger and tides in it, and nw-spare carries only Northwind's projects. Start a new conversation, or run it on an account that may be sent tides.",
+      )
+    })
+
+    it('and a company’s account sees no more for being marked', () => {
+      const c = companies({
+        accounts: {
+          'nw-agents': { harness: 'durable', company: 'northwind', every_project: true },
+          'bf-team': { harness: 'durable', company: 'bluefin' },
+        },
+      })
+      expect(seesEveryProject(c, 'nw-agents')).toBe(false)
+      expect(mayBeSent(c, 'tides', 'nw-agents')).toBe(false)
+      expect(sendRefused(c, { projects: [], every: true }, 'nw-agents')).toContain('no company')
+    })
+  })
+
+  describe('may this project’s agent run on this account', () => {
+    it('only where the project links it, being one company’s or not', () => {
+      const c = companies()
+      expect(mayRunOn(c, 'ledger', 'nw-agents')).toBe(true)
+      expect(mayRunOn(c, 'ledger', 'nw-spare')).toBe(false)
+      expect(sendRefused(c, agent('ledger'), 'nw-spare')).toContain(
+        'tade links add ledger nw-spare',
+      )
+    })
+
+    it('and a company’s project that links none runs nowhere, and says what to do', () => {
+      const c = companies()
+      for (const account of [null, 'nw-agents', 'loose', 'mine'])
+        expect(mayRunOn(c, 'ledger-web', account)).toBe(false)
+      expect(sendRefused(c, agent('ledger-web'), 'nw-agents')).toContain(
+        "ledger-web is Northwind's and links no account yet",
+      )
+    })
+
+    it('a link to another’s account is no link, and is said', () => {
+      const c = companies({
+        projects: {
+          ledger: {
+            root: '/l',
+            group: 'northwind',
+            links: [{ account: 'bf-team' }, { account: 'loose' }],
+          },
+          notebook: { root: '/n', links: [{ account: 'nw-spare' }] },
+        },
+      })
+      expect(linkedTo(c, 'ledger')).toEqual([])
+      expect(linkedTo(c, 'notebook')).toEqual([])
+      const read = parseConfig(
+        [
+          'accounts: { bf-team: { harness: durable, company: bluefin } }',
+          'groups: { northwind: { company: true }, bluefin: { company: true } }',
+          'projects: { ledger: { root: /l, group: northwind, links: [{ account: bf-team }] } }',
+          '',
+        ].join('\n'),
+      )
+      expect(read.ok ? read.warnings.join() : '').toContain("bf-team, which is bluefin's")
+    })
+
+    it('a project of no company runs as it did, on an account of none', () => {
+      const c = companies()
+      expect(mayRunOn(c, 'notebook', 'loose')).toBe(true)
+      expect(mayRunOn(c, 'notebook', 'nw-spare')).toBe(false)
+    })
+  })
+
+  describe('what a company’s project is given and offered', () => {
+    it('is what a linked one is: a fixed list, no connection, and no other project', () => {
+      const c = companies()
+      expect(envGiven(c, 'ledger-web', { HOME: '/me', TIDES_KEY: 'k' }).env).toEqual({
+        HOME: '/me',
+      })
+      expect(connectionGiven(c, 'ledger-web', 'linear')).toBe(false)
+      expect(mayKnowOf(c, 'notebook', 'ledger-web')).toBe(false)
+      // As the extensions are told of it, which know of no groups.
+      expect(projectsTold(c)['ledger-web']?.links).toEqual([])
+      expect(connectionGiven({ projects: projectsTold(c) }, 'ledger-web', 'linear')).toBe(false)
+    })
+
+    it('offers its accounts to nobody else, and nobody else’s to it', () => {
+      const c = companies()
+      expect(accountsOffered(c, 'durable', 'northwind')).toEqual(['nw-agents', 'nw-spare'])
+      expect(accountsOffered(c, 'durable')).toEqual(['mine', 'loose'])
+      const options = (path: string) => {
+        const row = settingsOf(c)
+          .flatMap((group) => group.settings)
+          .find((one) => one.path === path)
+        return row?.type.kind === 'choice' ? row.type.options : null
+      }
+      // Its links decide, so a choice beside them is drawn only where one was made.
+      expect(options('projects.ledger.accounts.durable')).toBeNull()
+      expect(options('groups.bluefin.accounts.durable')).toEqual(['', 'bf-team'])
+      expect(options('orchestrator.account')).toEqual(['', 'mine', 'loose'])
+    })
+
+    it('sends nothing of its projects to a service, and says whose they are', () => {
+      const c = companies()
+      const service = { provider: 'the judge jev', service: true as const }
+      for (const project of ['ledger', 'ledger-web'])
+        expect(outsideRefused(c, { projects: [project] }, service)).toContain(
+          'nothing of it may go to the judge jev',
+        )
+      expect(outsideRefused(c, { projects: ['ledger-web'] }, service)).toContain("Northwind's")
+      expect(outsideRefused(c, { projects: ['notebook'] }, service)).toBeNull()
+      // Its own accounts carry it outside the harness too, linked or not.
+      expect(outsideRefused(c, { projects: ['ledger-web'] }, 'nw-spare')).toBeNull()
+      expect(outsideRefused(c, { projects: ['tides'] }, 'nw-spare')).not.toBeNull()
+    })
+
+    it('has a row for another’s account as one that may not be used, with why', () => {
+      const c = companies({
+        projects: {
+          ledger: {
+            root: '/l',
+            group: 'northwind',
+            links: [{ account: 'bf-team' }, { account: 'loose' }, { account: 'nw-agents' }],
+          },
+        },
+      })
+      expect(rowNotTheirs(c, 'ledger', 'bf-team')).toContain("Bluefin's")
+      expect(rowNotTheirs(c, 'ledger', 'loose')).toContain("not Northwind's")
+      expect(rowNotTheirs(c, 'ledger', 'nw-agents')).toBeNull()
+      expect(modelLinked(c, 'ledger', 'bf-team', 'claude-opus-5-6')).toBe(false)
+      expect(modelLinked(c, 'ledger', 'nw-agents', 'claude-opus-5-6')).toBe(true)
+    })
+
+    it('picks a linked one of its own before the machine’s choice', () => {
+      const c = companies({ workers: { accounts: { durable: 'loose' } } })
+      expect(accountFor(c, 'ledger', 'durable')).toBe('nw-agents')
+    })
+  })
+
+  describe('who says so', () => {
+    it('the person alone, and no words of theirs through the orchestrator', () => {
+      for (const path of [
+        'accounts.nw-spare.company',
+        'accounts.nw-spare.who',
+        'workers.own_company',
+        'groups.northwind.company',
+      ])
+        expect(settingReach(path).reach, path).toBe('never')
+    })
+
+    it('and a project is not put in or taken out by going round it', () => {
+      const c = companies()
+      const writes = (path: string, value: string) => groupWrites(c, path, value) ?? []
+      expect(neverMoved(c, writes('projects.notebook.group', 'northwind'))).toBe(
+        'projects.notebook.links',
+      )
+      expect(neverMoved(c, writes('projects.ledger.group', ''))).toBe('projects.ledger.links')
+      expect(neverMoved(c, writes('projects.notebook.group', ''))).toBeNull()
+      expect(() => writes('groups.northwind', '')).toThrow('tade companies clear northwind')
+    })
+
+    it('moving the own sign-in to a name takes whose it is with it', () => {
+      const c = companies({ workers: { own_company: 'bluefin', own_who: 'mark' } })
+      const writes = ownMovedTo(c, 'work', '~/.claude-work')
+      expect(writes).toContainEqual({
+        key: 'accounts.work',
+        value: expect.objectContaining({ company: 'bluefin', who: 'mark' }),
+      })
+      expect(writes).toContainEqual({ key: 'workers.own_company', value: undefined })
+    })
+
+    it('says who was signed in when it was given, for every project of the company', () => {
+      const c = companies({
+        accounts: { 'nw-spare': { harness: 'durable', company: 'northwind', who: 'mark' } },
+        projects: { ledger: { root: '/l', group: 'northwind' } },
+      })
+      expect(linkedWho(c, 'nw-spare')).toEqual([
+        {
+          project: 'ledger',
+          who: 'mark',
+          when: 'it was given to Northwind',
+          confirm: 'tade companies add northwind nw-spare',
+        },
+      ])
+    })
+
+    it('an account of a company that is not there carries nothing, and is said', () => {
+      const read = parseConfig(
+        'accounts: { stray: { harness: durable, company: gone } }\nprojects: { ledger: { root: /l } }\n',
+      )
+      const c = read.ok ? read.config : companies()
+      expect(sendRefused(c, agent('ledger'), 'stray')).not.toBeNull()
+      expect(sendRefused(c, agent('ledger'), null)).toBeNull()
+      expect(read.ok ? read.warnings.join() : '').toContain('so stray carries nothing')
+    })
+  })
+
+  describe('a config with groups and no company', () => {
+    it('is held to links alone, as it was', () => {
+      const c = companies({ projects: { ledger: { root: '/l', group: 'northwind' } } }, false)
+      expect(linksInUse(c)).toBe(false)
+      expect(sendRefused(c, { projects: [], every: true }, 'loose')).toBeNull()
+    })
+  })
+
+  describe('which orchestrators there are, and what each hears of', () => {
+    const each = (over: Record<string, unknown> = {}) =>
+      companies({
+        orchestrator: { per_company: true },
+        groups: {
+          northwind: {
+            title: 'Northwind',
+            company: true,
+            orchestrator: { account: 'nw-spare', provider: 'made-up', model: 'thinker' },
+          },
+          bluefin: { title: 'Bluefin', company: true },
+          hobby: { title: 'Hobby' },
+        },
+        ...over,
+      })
+    const line = (over: Partial<TadeEvent>): TadeEvent =>
+      ({
+        seq: 1,
+        ts: '2026-12-01T10:00:00.000Z',
+        type: 'warning',
+        task: null,
+        detail: {},
+        ...over,
+      }) as TadeEvent
+
+    it('is one for every project unless the person says otherwise', () => {
+      const c = companies()
+      expect(orchestratorsOf(c)).toEqual([TADE])
+      expect(heardOf(c, TADE)).toEqual(['ledger', 'ledger-web', 'tides', 'notebook'])
+      expect(holdsOf(c, TADE)).toEqual({ projects: [], every: true })
+      expect(orchestratorFor(c, 'ledger')).toBe(TADE)
+      expect(orchestratorFolder(c, TADE)).toBe('orchestrator')
+      expect(configFor(c, TADE)).toBe(c)
+    })
+
+    it('is Tade and one for each company, each hearing of its own', () => {
+      const c = each()
+      expect(orchestratorsOf(c)).toEqual([TADE, 'northwind', 'bluefin'])
+      expect(heardOf(c, 'northwind')).toEqual(['ledger', 'ledger-web'])
+      expect(heardOf(c, 'bluefin')).toEqual(['tides'])
+      expect(heardOf(c, TADE)).toEqual(['notebook'])
+      expect([null, 'ledger', 'tides', 'notebook'].map((one) => orchestratorFor(c, one))).toEqual([
+        TADE,
+        'northwind',
+        'bluefin',
+        TADE,
+      ])
+      // A project nobody has open is nobody's to hear of.
+      expect(mayHearTask(c, TADE, 'gone/fix')).toBe(false)
+      expect(mayHearTask(c, TADE, 'chats/one')).toBe(true)
+      expect(mayHearTask(c, 'northwind', 'chats/one')).toBe(false)
+    })
+
+    it('lets Tade reach a company only from an account marked for it', () => {
+      const reaching = (account?: string) =>
+        each({
+          orchestrator: { per_company: true, ...(account ? { account } : {}) },
+          groups: {
+            northwind: { title: 'Northwind', company: true, tade_reaches: true },
+            bluefin: { company: true },
+            hobby: {},
+          },
+        })
+      expect(orchestratorsRefused(each(), reaching('loose'))).toContain(
+        'tade accounts every-project loose on',
+      )
+      expect(orchestratorsRefused(each(), reaching('mine'))).toBeNull()
+      expect(heardOf(reaching('mine'), TADE)).toEqual(['ledger', 'ledger-web', 'notebook'])
+      expect(
+        reachSays(
+          each({ orchestrator: { per_company: true, account: 'mine' } }),
+          'northwind',
+          true,
+        )[0],
+      ).toBe(
+        'Everything of Northwind’s that Tade hears of is sent to mine, the account Tade runs on.',
+      )
+    })
+
+    it('runs a company’s on one of its accounts, which no project has to link', () => {
+      const c = each()
+      expect(orchestratorSettings(c, 'northwind')).toMatchObject({
+        account: 'nw-spare',
+        model: 'thinker',
+      })
+      expect(linkedTo(c, 'ledger')).not.toContain('nw-spare')
+      expect(sendRefused(c, holdsOf(c, 'northwind'), 'nw-spare')).toBeNull()
+      expect(sendRefused(c, holdsOf(c, 'northwind'), 'bf-team')).not.toBeNull()
+      expect(sendRefused(c, holdsOf(c, 'northwind'), 'loose')).not.toBeNull()
+      // An agent of its project still runs on what the project links alone.
+      expect(sendRefused(c, agent('ledger'), 'nw-spare')).not.toBeNull()
+      expect(orchestratorUnset(c, 'northwind')).toBeNull()
+      // Its model is chosen among its own account's.
+      expect(modelRowAccount(c, 'groups.northwind.orchestrator.model')).toBe('nw-spare')
+      expect(orchestratorUnset(c, 'bluefin')).toContain(
+        'tade companies orchestrator bluefin <account>',
+      )
+      const wrong = each({
+        groups: {
+          northwind: { company: true, orchestrator: { account: 'bf-team' } },
+          bluefin: { company: true },
+          hobby: {},
+        },
+      })
+      expect(orchestratorUnset(wrong, 'northwind')).toContain('which is not northwind')
+      expect(orchestratorsRefused(c, wrong)).not.toBeNull()
+    })
+
+    it('lets a company’s write freely to its own agents, and Tade only as before', () => {
+      const c = each()
+      expect(writesFreely(c, 'northwind', { agentOf: 'ledger' }, 'nw-agents')).toBe(true)
+      expect(writesFreely(c, 'northwind', { agentOf: 'tides' }, 'bf-team')).toBe(false)
+      expect(writesFreely(c, TADE, { agentOf: 'ledger' }, 'nw-agents')).toBe(false)
+      expect(writesFreely(companies(), TADE, { agentOf: 'ledger' }, 'nw-agents')).toBe(false)
+    })
+
+    it('keeps every conversation where it was, and leaves one that heard too much', () => {
+      const c = each()
+      expect(orchestratorFolder(c, TADE)).toBe('orchestrator-own')
+      expect(orchestratorFolder(c, 'northwind')).toBe('orchestrator-for-northwind')
+      // The one for every project is read back from Tade's, and from no company's.
+      expect(orchestratorFolders(c, TADE)).toEqual(['orchestrator-own', 'orchestrator'])
+      expect(orchestratorFolders(c, 'northwind')).toEqual(['orchestrator-for-northwind'])
+      expect(heardTooMuch(c, 'northwind', { projects: ['ledger'] })).toBeNull()
+      expect(heardTooMuch(c, 'northwind', { projects: ['ledger', 'tides'] })).toContain('tides')
+      expect(heardTooMuch(c, TADE, { projects: [], every: true })).not.toBeNull()
+    })
+
+    it('tells each only of its own config, notes and journal lines', () => {
+      const c = each()
+      const told = configFor(c, 'northwind')
+      expect(Object.keys(told.projects)).toEqual(['ledger', 'ledger-web'])
+      expect(Object.keys(told.groups)).toEqual(['northwind'])
+      expect(Object.keys(told.accounts)).toEqual(['nw-agents', 'nw-spare'])
+      expect(told.orchestrator.account).toBe('nw-spare')
+      const note = (scope: string | null, also?: string[]) =>
+        ({
+          at: 't',
+          text: 'x',
+          scope,
+          summary: 'Tade’s words',
+          ...(also ? { also } : {}),
+        }) as unknown as Note
+      const notes = [note(null), note('ledger'), note('tides'), note('ledger', ['tides'])]
+      expect(notesFor(c, 'northwind', notes).map((one) => one.scope)).toEqual(['ledger'])
+      expect(notesFor(c, 'northwind', notes)[0]).not.toHaveProperty('summary')
+      expect(notesFor(c, TADE, notes).map((one) => one.scope)).toEqual([null])
+      const read = (id: string, event: Partial<TadeEvent>) => mayRead(c, id, line(event))
+      expect(read('northwind', { task: 'ledger/fix' })).toBe(true)
+      expect(read('northwind', { task: 'tides/fix' })).toBe(false)
+      expect(read(TADE, { task: 'tides/fix' })).toBe(false)
+      expect(read(TADE, { detail: { message: 'tides is behind' } })).toBe(false)
+      expect(read(TADE, { detail: { message: 'the disk is full' } })).toBe(true)
+      // What was said before there were several is read by none of them.
+      expect(
+        orchestratorsOf(c).filter((id) => read(id, { type: 'said', detail: { text: 'hm' } })),
+      ).toEqual([])
+      expect(read('northwind', { type: 'said', detail: { text: 'hm', with: 'northwind' } })).toBe(
+        true,
+      )
+      expect(read(TADE, { type: 'said', detail: { text: 'hm', with: 'northwind' } })).toBe(false)
+      expect(mayRead(companies(), TADE, line({ task: 'tides/fix' }))).toBe(true)
+      // What an agent reached for outside its project is the person's alone.
+      const reached = { type: 'folder_reached' as const, task: 'ledger/fix' }
+      expect(read('northwind', { ...reached, detail: { path: '/src/elsewhere' } })).toBe(true)
+      expect(read('northwind', { ...reached, detail: { path: '/src/x', theirs: true } })).toBe(
+        false,
+      )
+    })
+
+    it('says what a switch does before it is saved', () => {
+      const on = switchSays(companies(), true).join('\n')
+      expect(on).toContain(
+        'Northwind, Bluefin each get a conversation of their own, which starts empty',
+      )
+      expect(on).toContain('Turn this off again and that conversation goes on where it was.')
+      expect(on).toContain('Still to choose: which account Northwind, Bluefin runs on.')
+      expect(switchSays(each(), false).join('\n')).toContain('in the conversation it had before')
+    })
+  })
+})
+
+// Which models an account has, and how old that list is.
+
+const NOW = 1_790_000_000_000
+const HOUR = 60 * 60_000
+const list = (over: Partial<AccountModels> = {}): AccountModels => ({
+  account: 'work',
+  who: 'mark',
+  readAt: NOW - 2 * HOUR,
+  triedAt: NOW - 2 * HOUR,
+  problem: null,
+  models: [{ id: 'claude-code/claude-haiku-4-5-20251001', provider: 'claude-code', name: 'Haiku' }],
+  ...over,
+})
+
+describe('an account’s list of models', () => {
+  it('says how old it is, that a refresh failed, and that it was never read', () => {
+    expect(modelListSaid(list(), NOW)).toBe('1 model, read 2h ago')
+    expect(modelListSaid(list({ problem: 'timed out' }), NOW)).toBe(
+      '1 model, read 2h ago; the last refresh failed: timed out',
+    )
+    expect(modelListSaid(neverRead('work'), NOW)).toBe('models never read')
+    expect(modelListTrouble(list(), NOW)).toBeNull()
+    expect(modelListTrouble(neverRead(null), NOW)).toBe('your own sign-in: models never read')
+  })
+
+  it('is due a day after it answered, an hour after it did not, and at once where never asked', () => {
+    expect(modelsDue(neverRead('work'), NOW)).toBe(true)
+    expect(modelsDue(list(), NOW)).toBe(false)
+    expect(modelsDue(list({ triedAt: NOW - MODELS_EVERY_MS }), NOW)).toBe(true)
+    expect(modelsDue(list({ triedAt: NOW - MODELS_RETRY_MS, problem: 'x' }), NOW)).toBe(true)
+    expect(modelsDue(list({ triedAt: NOW - 1_000, problem: 'x' }), NOW)).toBe(false)
+    expect(modelsDue(list({ triedAt: NOW + HOUR }), NOW)).toBe(true)
+  })
+
+  it('finds a dated model by its undated id', () => {
+    expect(modelOf(list(), 'claude-code/claude-haiku-4-5')?.name).toBe('Haiku')
+    expect(modelOf(list(), 'claude-code/claude-haiku-4')).toBeNull()
+  })
+})
+
+it('has a model row choose among the account it is for, where that is not the machine’s', () => {
+  const config = ConfigSchema.parse({
+    accounts: { team: { harness: 'durable' }, solo: { harness: 'durable' } },
+    projects: { site: { root: '/site', worker: 'site', accounts: { durable: 'solo' } } },
+    workers: {
+      accounts: { durable: 'team' },
+      sizes: { large: { account: 'solo' }, small: { account: 'team' } },
+      routes: { default: { harness: 'durable' }, site: { harness: 'durable' } },
+    },
+  })
+  expect(modelRowAccount(config, 'orchestrator.model')).toBeNull()
+  expect(modelRowAccount(config, 'workers.sizes.large.model')).toBe('solo')
+  expect(modelRowAccount(config, 'workers.sizes.small.model')).toBeUndefined()
+  expect(modelRowAccount(config, 'workers.routes.site.model')).toBe('solo')
+  expect(modelRowAccount(config, 'workers.routes.default.model')).toBeUndefined()
+  // A route and an account a project has from its group are its own as much.
+  const grouped = ConfigSchema.parse({
+    accounts: config.accounts,
+    projects: { site: { root: '/site', group: 'web' } },
+    groups: { web: { worker: 'site', accounts: { durable: 'solo' } } },
+    workers: config.workers,
+  })
+  expect(modelRowAccount(grouped, 'workers.routes.site.model')).toBe('solo')
 })

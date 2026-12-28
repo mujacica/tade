@@ -87,7 +87,12 @@ export function noteTools(
     object({
       about: string('task or project to ask about; leave it off for everything'),
     }),
-    (p) => runTade(['notes', '--json', ...(p.about ? [String(p.about)] : [])]),
+    // From Tade where it is there to ask, which knows whose notes these are to read.
+    (p) =>
+      rpc('memory/read', p.about ? { about: String(p.about) } : {}).catch((err: Error) => {
+        if (!/no such method|no way back|ENOENT|ECONNREFUSED/.test(err.message)) throw err
+        return runTade(['notes', '--json', ...(p.about ? [String(p.about)] : [])])
+      }),
   )
 
   tool(

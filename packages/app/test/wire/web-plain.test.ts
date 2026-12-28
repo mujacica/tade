@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseTemplate, readDraft, templateDirs, writeDraft } from '@tade/core'
 import { evaluationsFor, type PlainPage, type PlainPress } from '@tade/web'
+import { NoLinkRuns } from '@tade/workbench/link-start'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { plainActing } from '../../src/wire/web-plain-acts.ts'
@@ -723,5 +724,23 @@ describe('a new agent', () => {
     expect(startPage(open, WANTED).parts.map((one) => one.key)).toEqual(['projects'])
     const named = startPage(open, { ...WANTED, at: 'tade' }, ['vrolta'])
     expect(named.parts.map((one) => one.key)).toEqual(['projects'])
+  })
+})
+
+describe('a new agent none of its project’s links can run', () => {
+  const call = { project: 'tides', words: 'fix it', was: 'p1', key: 'k1', size: 'large' as const }
+
+  it('is answered with every link’s reason, as nothing started rather than a failure', async () => {
+    const why = 'tides: no linked account can run this now. bluefin-pro · opus: not signed in'
+    const acting = doing({
+      projectRev: () => 'p1',
+      agent: () => Promise.reject(new NoLinkRuns(why)),
+    })
+    expect(await acting.agent(call, FROM)).toEqual({ did: false, rev: 'p1', said: why })
+    const broken = doing({
+      projectRev: () => 'p1',
+      agent: () => Promise.reject(new Error('the disk went')),
+    })
+    await expect(broken.agent(call, FROM)).rejects.toThrow('the disk went')
   })
 })

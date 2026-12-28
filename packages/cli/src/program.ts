@@ -36,6 +36,10 @@ export const COMMANDS: readonly { names: readonly string[]; load: () => Promise<
     names: ['accounts'],
     load: async () => (await import('./commands/accounts.ts')).registerAccounts,
   },
+  {
+    names: ['companies'],
+    load: async () => (await import('./commands/companies.ts')).registerCompanies,
+  },
   { names: ['links'], load: async () => (await import('./commands/links.ts')).registerLinks },
   { names: ['checks'], load: async () => (await import('./commands/checks.ts')).registerChecks },
   {
@@ -55,6 +59,7 @@ export const COMMANDS: readonly { names: readonly string[]; load: () => Promise<
     load: async () => (await import('./commands/documents.ts')).registerDocuments,
   },
   { names: ['spend'], load: async () => (await import('./commands/spend.ts')).registerSpend },
+  { names: ['usage'], load: async () => (await import('./commands/usage.ts')).registerUsage },
   { names: ['stats'], load: async () => (await import('./commands/stats.ts')).registerStats },
   { names: ['eval'], load: async () => (await import('./commands/eval.ts')).registerEval },
   { names: ['queue'], load: async () => (await import('./commands/queue.ts')).registerQueue },

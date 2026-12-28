@@ -491,7 +491,7 @@ export const sentryExtension: TadeExtension = {
       run: async (input, ctx) => {
         const sentry = api(ctx)
         const id = issueIdOf(String(input.issue))
-        const numeric = String((await sentry.issue(id)).id ?? id)
+        const numeric = String((await issueWithin(sentry, id, ownSlugs(ctx))).id ?? id)
         const change: Json = {
           ...(input.status ? { status: input.status } : {}),
           ...(typeof input.assign === 'string' ? { assignedTo: input.assign } : {}),
@@ -522,7 +522,7 @@ export const sentryExtension: TadeExtension = {
       run: async (input, ctx) => {
         if (!ctx.tade) throw new Error('starting an agent needs the Tade window open')
         const sentry = api(ctx)
-        const details = await detailsOf(sentry, String(input.issue))
+        const details = await detailsOf(sentry, String(input.issue), ownSlugs(ctx))
         const shortId = shortIdOf(details.issue)
         const slug = String((details.issue.project as Json | undefined)?.slug ?? '')
         const tade = input.project ? String(input.project) : slugsFor(ctx, slug || null).tade
@@ -690,6 +690,9 @@ export const sentryExtension: TadeExtension = {
   orchestrator: (ctx) => {
     const map = mapping(ctx)
     const mapped = Object.entries(map)
+      .filter(
+        ([tade]) => ctx.projects.length === 0 || ctx.projects.some((one) => one.name === tade),
+      )
       .map(([tade, slugs]) => `${tade} → ${slugs.join(', ')}`)
       .join('; ')
     return [

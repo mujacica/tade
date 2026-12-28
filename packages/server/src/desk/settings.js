@@ -14,13 +14,17 @@ export function nowSaid(row) {
   return row.fallback === '' ? 'not set' : `not set — ${row.fallback}`
 }
 
+/** What a switch is called on and off. */
+const flagSaid = (row, value) =>
+  value === 'true' ? (row.type.words?.on ?? 'on') : (row.type.words?.off ?? 'off')
+
 /** What a row is now in a list, short: its value, or what happens with none set. */
 export function valueSaid(row) {
   if (row.secret) return row.set ? 'set' : 'not set'
   // A fallback is written for a person, and may go on: its first clause is what it is.
   const now = row.value !== '' ? row.value : row.fallback.split(/[,;(]| — /)[0].trim()
   if (now === '') return 'not set'
-  if (row.type.kind === 'flag') return now === 'true' ? 'on' : 'off'
+  if (row.type.kind === 'flag') return flagSaid(row, now)
   if (row.type.kind === 'number' && row.value !== '' && row.type.unit)
     return `${now} ${row.type.unit}`
   return now
@@ -39,8 +43,9 @@ export function choicesOf(row) {
 
 /** What a choice is called in its list. */
 export function choiceSaid(row, option) {
+  if (option === '' && row.answered) return `as ${row.answered.under} says (${row.fallback})`
   if (option === '') return row.fallback === '' ? 'unset' : `unset (${row.fallback})`
-  if (row.type.kind === 'flag') return option === 'true' ? 'on' : 'off'
+  if (row.type.kind === 'flag') return flagSaid(row, option)
   const about = row.type.about?.[option]
   return about?.label ?? option
 }
@@ -92,7 +97,7 @@ export function summaryOf(filled, most = 4) {
 /** A page's line in the list: a few of its card's rows as `title value`. */
 export function lineOf(filled) {
   const rows = summaryOf(filled, 3).slice(0, 3)
-  if (rows.length === 0) return `${filled.all.length} settings`
+  if (rows.length === 0) return `${filled.all.length} setting${filled.all.length === 1 ? '' : 's'}`
   return rows.map((row) => `${row.title.toLowerCase()} ${valueSaid(row)}`).join(' · ')
 }
 

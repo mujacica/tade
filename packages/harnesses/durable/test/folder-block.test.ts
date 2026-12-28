@@ -7,6 +7,7 @@ import { ConfigSchema, type Folders, foldersOf, type OtherFolders, realPath } fr
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { BoxEnvServer } from '../src/box-env.ts'
+import { traceOf } from '../src/commits-made.ts'
 import { FolderBlock, HELPER_FILES, type Held, profileOf, reachedIn } from '../src/folder-block.ts'
 import { healRead } from '../src/heal.ts'
 import type { Said } from '../src/said.ts'
@@ -31,8 +32,12 @@ async function until(what: () => boolean | Promise<boolean>, ms = 30_000): Promi
 }
 
 let made = 0
-function world(mode: OtherFolders, over: { program?: string; platform?: NodeJS.Platform } = {}) {
-  const person = realPath(tmp('tade-folder-block-'))
+function world(
+  mode: OtherFolders,
+  over: { program?: string; platform?: NodeJS.Platform } = {},
+  given: { person?: string; own?: string[] } = {},
+) {
+  const person = given.person ?? realPath(tmp('tade-folder-block-'))
   const at = (path: string) => join(person, path)
   const put = (path: string, text: string) => {
     mkdirSync(dirname(at(path)), { recursive: true })
@@ -45,6 +50,7 @@ function world(mode: OtherFolders, over: { program?: string; platform?: NodeJS.P
   put('.tade/projects/ledger/tasks/fix/context.md', 'the task')
   put('.tade/projects/tides/tasks/x/context.md', 'their task')
   put('.tade/accounts/bluefin/sign-in', 'made-up')
+  mkdirSync(at('.tade/runs/durable/calls'), { recursive: true })
   symlinkSync(at('tides'), at('ledger/link'))
   symlinkSync(at('dotfiles/zshenv'), at('.zshenv'))
   const state = { mode, allow: [] as string[], there: true }
@@ -71,6 +77,7 @@ function world(mode: OtherFolders, over: { program?: string; platform?: NodeJS.P
         cwd: at('ledger'),
         account: 'northwind',
         open: HELPER_FILES,
+        ...(given.own ? { own: given.own } : {}),
       })
       return state.mode === 'off' ? null : { mode: state.mode, folders }
     },
@@ -198,6 +205,19 @@ describe.skipIf(!mac)('a command on a Mac', () => {
     expect((await run('ps -p $$ -o pid=')).code).toBe(0)
     await until(() => reached().length > 0)
     expect(reached()[0]).toMatchObject({ blocked: true })
+  }, 60_000)
+
+  it('has its git write down the commits it makes, and reads no other agent’s', async () => {
+    const calls = '.tade/runs/durable/calls'
+    const at = realPath(tmp('tade-folder-trace-'))
+    const trace = traceOf(join(at, calls), 'ledger/fix')
+    const theirs = traceOf(join(at, calls), 'tides/x')
+    const { run } = world('block', {}, { person: at, own: [trace] })
+    writeFileSync(theirs, 'their commits')
+    const made = `git init -q . && GIT_TRACE_REFS=${trace} git -c user.name=Mo -c user.email=mo@example.com -c core.hooksPath=/dev/null commit -q --allow-empty -m one`
+    expect((await run(made)).code).toBe(0)
+    expect(readFileSync(trace, 'utf8')).toContain('HEAD')
+    expect(await run(`cat ${theirs}`)).toEqual({ out: '', code: 1 })
   }, 60_000)
 
   it('is refused every file a shell starts or ends with, until one is allowed', async () => {

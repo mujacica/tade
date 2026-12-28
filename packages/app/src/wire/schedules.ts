@@ -62,6 +62,7 @@ import { actOnFound, offerRun } from './proposals.ts'
 import { scheduleModel, setScheduleSize, sizesForSchedule } from './schedule-size.ts'
 import type { ThereDoor } from './server-agent.ts'
 import { askStartSize, sizeItems } from './start-size.ts'
+import { byOrchestrator, wireAbout } from './talk-wire.ts'
 import { Wakes } from './wakes.ts'
 import { mayWatch, type WatchTools, watchTools } from './watch-tools.ts'
 import { notLooking } from './watch-where.ts'
@@ -181,17 +182,20 @@ export interface SchedulesDeps {
   /** Where a schedule on another machine goes (`there.ts`); null where the window links nothing. */
   there?(): ThereDoor | null
   /** Something happened the orchestrator has not heard yet: it goes with the next thing said. */
-  news(said: string): void
+  news(said: string, about?: string | null): void
   /**
    * The orchestrator, to tell now rather than with the next thing you say —
    * or, where it is not running or a tell fails, to keep as news and say so
    * (`tellOrKeep`), so what a schedule asks is never lost on the way. Asked
    * for at the moment of telling: the window makes it after this subject.
    */
-  orchestrator(): Tellable
+  orchestrator(about?: string | null): Tellable
   /** Start whatever the queue can now start. */
   advanceQueue(): void
 }
+
+/** A look let go of because Tade is closing: not a failed look, so nothing is written or said. */
+class LookLetGo extends Error {}
 
 export class Schedules implements Subject {
   private readonly wire: Wiring
@@ -210,6 +214,8 @@ export class Schedules implements Subject {
    * fold a moment later, so the look the wake starts would otherwise miss it.
    */
   private readonly rung = new Map<string, Set<string>>()
+  /** Aborted once Tade is closing (`stop`): no look begins, and one still reading is let go of. */
+  private readonly stopping = new AbortController()
   /** Whether this machine can reach a network: one answer, for every watch. */
   private readonly network: Network
   /** What `views` last made, kept: the fold asks for it every frame. */
@@ -488,6 +494,35 @@ export class Schedules implements Subject {
     return this.pass
   }
 
+  /**
+   * Stop looking, before the journal closes. A look still reading is let go
+   * of: nothing of it is written, so where the next one starts has not moved
+   * and it finds the same things. One already acting on what it found is
+   * waited for, because it has said where the next look starts. One that failed
+   * is thrown, for whoever is closing to say.
+   */
+  async stop(): Promise<void> {
+    this.stopping.abort(new LookLetGo())
+    this.wakes.stop()
+    const looks = await Promise.allSettled(this.lookingWith.values())
+    for (const look of looks) if (look.status === 'rejected') throw look.reason
+  }
+
+  /** What a look reads, or its letting go where Tade closes first. */
+  private untilStopping<T>(reading: Promise<T>): Promise<T> {
+    const { signal } = this.stopping
+    return new Promise<T>((resolve, reject) => {
+      const letGo = () => reject(signal.reason)
+      signal.addEventListener('abort', letGo, { once: true })
+      void reading.then(resolve, reject).finally(() => signal.removeEventListener('abort', letGo))
+    })
+  }
+
+  /** Ends a look that closing gave up waiting for, before it writes or starts anything more. */
+  private stillOpen(): void {
+    if (this.wire.opts.client.isClosing) throw new LookLetGo()
+  }
+
   /** The open projects whose git remote exists, asked at most once a minute per checkout. */
   private async remoteProjects(
     watches: readonly WatchOffer[],
@@ -577,13 +612,8 @@ export class Schedules implements Subject {
         // Said where you would look: a schedule nobody asked for is exactly
         // the kind of thing somebody has to be able to find and undo.
         const said = `${kept.name} is on in ${kept.project}, ${describeWhen(kept.when)} — turn it off in the queue if you would rather it did not.`
-        this.deps.news(said)
-        this.wire.put(
-          withTranscript(
-            this.wire.state,
-            tadeDid(this.wire.state.transcript, said, this.wire.now()),
-          ),
-        )
+        this.deps.news(said, kept.project)
+        this.drawn(said, kept.project)
       } catch (err) {
         this.wire.note(err)
       }
@@ -617,21 +647,13 @@ export class Schedules implements Subject {
       const due = bellDue(one, Number.isFinite(last) ? last : null, ran, now, watched)
       if (!due) continue
       if (due.run && !(await mayRun(this.network, one.does, watches, now))) continue
+      if (this.stopping.signal.aborted) return
       // One in a project closed before closing paused schedules: said once in
       // plain words by `fire`, then paused as closing would have, so opening
       // the project brings it back and nothing says it again meanwhile.
       const closed = this.closedFor(one) !== null
       await this.fire(one, due).catch((err) => {
-        this.wire.put(
-          withTranscript(
-            this.wire.state,
-            problem(
-              this.wire.state.transcript,
-              `${one.name} could not run: ${why(err)}`,
-              this.wire.now(),
-            ),
-          ),
-        )
+        this.drawn(`${one.name} could not run: ${why(err)}`, one.project, true)
       })
       if (closed) {
         await this.wire.opts.client
@@ -639,6 +661,13 @@ export class Schedules implements Subject {
           .catch((err) => this.wire.note(err))
       }
     }
+  }
+
+  /** A line about a project, in the conversation of whoever's it is. */
+  private drawn(said: string, project: string | undefined, bad = false): void {
+    const wire = wireAbout(this.wire, project ?? null)
+    const { transcript } = wire.state
+    wire.put(withTranscript(wire.state, (bad ? problem : tadeDid)(transcript, said, wire.now())))
   }
 
   /** Why a schedule that starts an agent or asks would start nothing here: its project is not open. */
@@ -659,13 +688,16 @@ export class Schedules implements Subject {
     const them = this.wire.opts.client
       .schedules()
       .filter((one) => !one.paused && one.does.kind === 'watch' && one.does.watch === watch)
+    for (const some of byOrchestrator(this.wire.opts.config, them)) this.sayGoneIn(gone, some)
+  }
+
+  /** `sayGone` of the projects of one orchestrator's, so none is told of another's. */
+  private sayGoneIn(gone: string, them: readonly Schedule[]): void {
     const names = [...new Set(them.map((one) => one.name))]
     const projects = [...new Set(them.map((one) => one.project))]
     const said = `${joined(names)} no longer ${them.length === 1 ? 'looks' : 'look'} in ${joined(projects)}: ${gone} — remove ${them.length === 1 ? 'it' : 'them'} in the queue.`
-    this.deps.news(said)
-    this.wire.put(
-      withTranscript(this.wire.state, tadeDid(this.wire.state.transcript, said, this.wire.now())),
-    )
+    this.deps.news(said, projects[0])
+    this.drawn(said, projects[0])
   }
 
   /**
@@ -685,10 +717,8 @@ export class Schedules implements Subject {
     const closed = this.closedFor(one)
     if (closed !== null) {
       const said = `${one.name}: ${closed}`
-      this.deps.news(said)
-      this.wire.put(
-        withTranscript(this.wire.state, tadeDid(this.wire.state.transcript, said, this.wire.now())),
-      )
+      this.deps.news(said, one.project)
+      this.drawn(said, one.project)
       this.wire.draw()
       return said
     }
@@ -719,12 +749,12 @@ export class Schedules implements Subject {
       if (!task)
         tellOrKeep(
           this.wire,
-          this.deps.orchestrator(),
+          this.deps.orchestrator(one.project),
           `It is time for "${one.name}", a schedule ${madeByWords(one.by)} made to run ${describeWhen(one.when)} with no project. Its run is the thread ${thread}: start its agent there with tade_thread agent, thread ${thread}, prompt as follows — or post in the thread why not. ${one.does.prompt}`,
           `"${one.name}" came due`,
         )
     } else if (one.does.kind === 'agent' && proposing && task) {
-      said = `${one.name} ran: ${offerRun(this.wire, this.deps.orchestrator(), one, task)}${missed}`
+      said = `${one.name} ran: ${offerRun(this.wire, this.deps.orchestrator(one.project), one, task)}${missed}`
     } else if (one.does.kind === 'agent') {
       said = `${one.name} ran: ${task ?? 'its agent'} is queued${missed}`
       this.deps.advanceQueue()
@@ -732,15 +762,13 @@ export class Schedules implements Subject {
       said = `${one.name} ran: the orchestrator is asked${missed}`
       tellOrKeep(
         this.wire,
-        this.deps.orchestrator(),
+        this.deps.orchestrator(one.project),
         `It is time for "${one.name}", a schedule ${madeByWords(one.by)} made to run ${describeWhen(one.when)}. ${one.does.kind === 'ask' ? one.does.prompt : ''}${postInto(runLanding(one, due.due))}`,
         `"${one.name}" came due`,
       )
     }
-    this.deps.news(said)
-    this.wire.put(
-      withTranscript(this.wire.state, tadeDid(this.wire.state.transcript, said, this.wire.now())),
-    )
+    this.deps.news(said, one.project)
+    this.drawn(said, one.project)
     this.wire.draw()
     return said
   }
@@ -757,10 +785,15 @@ export class Schedules implements Subject {
   lookWith(one: Schedule & { paused: boolean }, asked = false): Promise<string> {
     const running = this.lookingWith.get(one.id)
     if (running) return running
-    const looking = this.doLookWith(one, asked).finally(() => {
-      this.lookingWith.delete(one.id)
-      if (this.owed.delete(one.id)) this.wake(one.id)
-    })
+    const looking = this.doLookWith(one, asked)
+      .catch((err: unknown) => {
+        if (err instanceof LookLetGo) return `${one.name} stopped looking: Tade is closing`
+        throw err
+      })
+      .finally(() => {
+        this.lookingWith.delete(one.id)
+        if (this.owed.delete(one.id)) this.wake(one.id)
+      })
     this.lookingWith.set(one.id, looking)
     return looking
   }
@@ -777,6 +810,7 @@ export class Schedules implements Subject {
    * next look to be handed, beside the fold's own reading of the line.
    */
   wake(id: string, item?: string): void {
+    if (this.stopping.signal.aborted) return
     const one = this.wire.opts.client.schedules().find((each) => each.id === id)
     if (!one || one.paused || one.does.kind !== 'watch') return
     if (goneWatch(one.does.watch) !== null || notLooking(this.wire, one) !== null) return
@@ -795,18 +829,13 @@ export class Schedules implements Subject {
   private async doLookWith(one: Schedule & { paused: boolean }, asked: boolean): Promise<string> {
     const does = one.does
     if (does.kind !== 'watch') return ''
+    const { signal } = this.stopping
+    signal.throwIfAborted()
     const client = this.wire.opts.client
     const watched = this.wire.live?.watchedOf(one.id) ?? watchedFrom([], one.id)
     const say = (said: string, bad = false) => {
-      this.deps.news(said)
-      this.wire.put(
-        withTranscript(
-          this.wire.state,
-          bad
-            ? problem(this.wire.state.transcript, said, this.wire.now())
-            : tadeDid(this.wire.state.transcript, said, this.wire.now()),
-        ),
-      )
+      this.deps.news(said, one.project)
+      this.drawn(said, one.project, bad)
       this.wire.draw()
       return said
     }
@@ -831,7 +860,7 @@ export class Schedules implements Subject {
     try {
       const host = this.wire.opts.extensions
       if (!host) throw new Error('this window runs no extensions')
-      looked = await host.look(does.watch, {
+      const reading = host.look(does.watch, {
         project: one.project,
         input: does.input,
         since: watched.since,
@@ -842,13 +871,17 @@ export class Schedules implements Subject {
         tade: this.wire.opts.extensionWorkbench ?? null,
         ...(rang.length > 0 ? { rang } : {}),
       })
+      looked = await this.untilStopping(reading)
+      signal.throwIfAborted()
     } catch (err) {
+      if (err instanceof LookLetGo) throw err
       for (const item of given) handed.delete(item)
       // No network is not a failed look: nothing written, nothing said beyond
       // the one line the reach has already said about being offline.
       if (await wasOffline(this.network, err, this.wire.now())) {
         return `${one.name} did not look: this machine cannot reach a network`
       }
+      signal.throwIfAborted()
       const reason = why(err)
       // **The kind is written down here because here is where the error is.**
       // `troubleOf` reads the three ways a connector can say which and never
@@ -886,6 +919,7 @@ export class Schedules implements Subject {
         modelOffers = await offerModelAdvice(this.wire, acting)
         for (const finding of acting) await client.watchFound(one.id, finding, { told: 'Inbox' })
       } catch (err) {
+        this.stillOpen()
         const reason = why(err)
         await client.watchChecked(one.id, {
           problem: reason,
@@ -907,11 +941,13 @@ export class Schedules implements Subject {
       // only by a look that left nothing for the next, which must find it again.
       ...(left === 0 && looked.read.length > 0 ? { read: looked.read } : {}),
     }
+    this.stillOpen()
     // A look that says what the last one said is counted, not written: the
     // next line carries how many there were (`quietLook`, `quietSaid`).
     const live = this.wire.live
     if (live && quietLook(look, watched)) live.quietLook(one.id, this.wire.now(), look)
     else await client.watchChecked(one.id, { ...look, ...quietSaid(live?.quietOf(one.id)) })
+    this.stillOpen()
     // Past its cap: paused, said in its thread and on screen, and a `stuck`
     // Inbox item until the person resumes it — never silently.
     if (capped) {
@@ -938,7 +974,7 @@ export class Schedules implements Subject {
       return said
     }
     if (modelOffers !== null) {
-      await this.wire.live?.refresh()
+      if (!signal.aborted) await this.wire.live?.refresh()
       return say(
         modelOffers === 0
           ? `${one.name}: no new model comparisons`
@@ -962,7 +998,8 @@ export class Schedules implements Subject {
           .watchFound(one.id, finding, { told: 'its thread' })
           .catch((err) => this.wire.note(err))
       }
-      await this.wire.live?.refresh()
+      this.stillOpen()
+      if (!signal.aborted) await this.wire.live?.refresh()
       const said = `${one.name} found ${fresh.length} new: posted in its thread${waits}`
       return asked ? say(said) : said
     }
@@ -970,9 +1007,10 @@ export class Schedules implements Subject {
       for (const finding of acting) {
         await client.watchFound(one.id, finding, { told: 'orchestrator' }).catch(() => {})
       }
+      this.stillOpen()
       tellOrKeep(
         this.wire,
-        this.deps.orchestrator(),
+        this.deps.orchestrator(one.project),
         foundMessage({
           name: one.name,
           watch: does.watch,
@@ -984,20 +1022,20 @@ export class Schedules implements Subject {
         `${one.name} found something`,
       )
       const said = `${one.name} found ${fresh.length} new: the orchestrator is told${waits}`
-      this.wire.put(
-        withTranscript(this.wire.state, tadeDid(this.wire.state.transcript, said, this.wire.now())),
-      )
+      this.drawn(said, one.project)
       this.wire.draw()
       return said
     }
     // What it found becomes work — parked for the orchestrator to decide, unless
     // the schedule decides itself and the watch lets it (`proposals.ts`).
     const { started, decided, failed, offered } = await actOnFound(this.wire, one, looked, acting, {
-      orchestrator: this.deps.orchestrator(),
+      orchestrator: this.deps.orchestrator(one.project),
       itself: decidesOf(does) === 'itself',
       left,
     })
-    if (started.length > 0) {
+    this.stillOpen()
+    // Queued as Tade closes, it starts when Tade is next open.
+    if (started.length > 0 && !signal.aborted) {
       await this.wire.live?.refresh()
       this.deps.advanceQueue()
     }

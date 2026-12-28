@@ -74,7 +74,7 @@ export function rowPress(ctx, row, type) {
       'if you can, or tell me exactly what it asks'
     return {
       word: one.word,
-      does: () => said(handTo(handSaid({ project: row.project, want })).said),
+      does: () => said(handTo(handSaid({ project: row.project, want }), row.project).said),
     }
   }
   if (one.kind === 'checks') {

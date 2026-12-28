@@ -31,6 +31,7 @@ import type { HeldLines } from './scroll.ts'
 import type { Skin } from './skin.ts'
 import type { ApiKeyRow, SpendView } from './spend.ts'
 import type { TalkShown, TalkTab } from './talk-tab.ts'
+import type { OrchestratorShown } from './talks.ts'
 import type { CardRead } from './view/approval.ts'
 import type { ThreadAgentShown } from './view/thread-below.ts'
 
@@ -558,6 +559,10 @@ export interface Frame {
    * newest peek said — asked only while you stand there (`wire/server-here.ts`).
    */
   remoteHere?: HereThere
+  /** The orchestrators to choose between here, where there are several (`talks.ts`). */
+  orchestrators?: readonly OrchestratorShown[]
+  /** Which of them a line typed in the open thread goes to, where there are several. */
+  threadAsks?: string
   /** Each linked server's orchestrator, a tab beside this one's (`talk-tab.ts`). */
   talkTabs?: readonly TalkTab[]
   /** That machine's conversation, while its orchestrator's tab is in front (`wire/server-talk.ts`). */
@@ -585,6 +590,7 @@ export interface Frame {
       | 'comments'
       | 'commentTo'
       | 'choices'
+      | 'modelTroubles'
       | 'settings'
       | 'accounts'
       | 'ownOff'
@@ -604,8 +610,6 @@ export interface Frame {
       | 'running'
       | 'searching'
       | 'viewing'
-      | 'branches'
-      | 'checkout'
       | 'found'
       | 'terminalName'
       | 'extensions'
@@ -708,6 +712,12 @@ export interface Frame {
     caret: string
     focused: boolean
   }
+  /**
+   * How many jobs the orchestrator left running in the background
+   * (`wire/jobs.ts`): drawn in the strip while any is, pressed for the list
+   * with a Stop each. Absent or 0 draws nothing.
+   */
+  background?: number
   /** What extensions keep in the status bar. */
   statuses?: readonly {
     extension: string

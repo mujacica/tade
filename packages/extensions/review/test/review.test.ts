@@ -6,6 +6,7 @@ import { extensionConformance } from '@tade/extensions-core/conformance'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { githubReplay, type ReplayOptions } from '../../../../test/fixtures/forge/github.ts'
 import { runGit, tmp } from '../../../../test/fixtures/mkrepo.ts'
+import { UNLINKED } from '../../../../test/fixtures/open-door.ts'
 import { reviewExtension } from '../src/extension.ts'
 import { forget, refFrom, settingsOf } from '../src/forge.ts'
 import { marksOf, ready, rowOf } from '../src/format.ts'
@@ -883,6 +884,7 @@ describe('the words and the settings', () => {
     const settings = settingsOf({
       settings: {},
       extension: 'review',
+      ...UNLINKED,
       projects: [],
       project: () => ({ name: 'api', root: '/src/api' }),
       env: {},

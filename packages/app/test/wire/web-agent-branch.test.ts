@@ -18,10 +18,11 @@ import { branchesPage, branchRev } from '../../src/wire/web-plain-work.ts'
 const TASK = 'shop/refunds'
 const from = { device: 'aa11', label: 'phone' } as unknown as From
 
-function world(over: { remote?: boolean } = {}) {
+function world(over: { remote?: boolean; plain?: boolean } = {}) {
   const repo = mkrepo({ remote: over.remote === true })
   const worktree = repo.addTask('refunds', { project: 'shop' })
   const config = ConfigSchema.parse({
+    agents: { no_attribution: over.plain === true },
     projects: { shop: { root: repo.root, workspace: 'worktree' } },
   })
   const wrote: object[] = []
@@ -96,6 +97,15 @@ describe('the branch of an agent with a folder of its own', () => {
     // And again, from what it is called now.
     expect(await one.rename('tade/another')).toMatchObject({ did: true })
     expect(await one.found()).toEqual([[TASK, 'tade/another']])
+  })
+
+  it('is renamed as it was said where Tade’s name is kept out', async () => {
+    const one = world({ plain: true })
+    expect(await one.rename('fix/refunds-twice')).toMatchObject({
+      did: true,
+      said: 'Its branch is fix/refunds-twice.',
+    })
+    expect(one.on()).toBe('fix/refunds-twice')
   })
 
   it('keeps its commits, and pushes nothing', async () => {
@@ -224,14 +234,14 @@ describe('the branch of an agent with a folder of its own', () => {
     expect(one.on()).toBe('tade/refunds')
   })
 
-  it('is on the branches screen with its press, or why there is none', async () => {
+  it('is on the agent-branches screen with its presses, or why there are none', async () => {
     const one = world()
     const page = async () => {
-      const shown = { project: 'shop', branch: 'main', head: 'abc', agents: 0, branches: [] }
       const wanted = { at: 'shop', tab: '', find: '', from: 0 }
-      return branchesPage(['shop'], shown, wanted as never, await agentBranches(one.doors, 'shop'))
+      return branchesPage(['shop'], 'shop', wanted as never, await agentBranches(one.doors, 'shop'))
     }
     const rows = async () => (await page()).parts.find((part) => part.key === 'agents')?.rows ?? []
+    expect((await page()).parts.map((part) => part.key)).toEqual(['agents'])
     expect(await rows()).toMatchObject([
       {
         name: 'refunds',
@@ -253,6 +263,7 @@ describe('the branch of an agent with a folder of its own', () => {
     expect((await rows())[0]?.presses[0]?.off).toBe('It has a review.')
     one.held.worktree = one.repo.root
     expect(await rows()).toEqual([])
+    expect((await page()).said).toBe('No agent has a folder of its own.')
   })
 
   it('is nobody’s where an agent works in the project’s own folder, or is not here', async () => {

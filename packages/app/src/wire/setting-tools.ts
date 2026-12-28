@@ -5,9 +5,12 @@ import {
   changeReach,
   credentialAt,
   type DeclaredReaches,
+  groupWrites,
   LINES_LOOKED_BACK,
   modelChosen,
+  movingSaid,
   namedBy,
+  neverMoved,
   orchestratorPresses,
   ownProviderMoved,
   pairsText,
@@ -141,7 +144,9 @@ function lineFor(group: SettingGroup, setting: Setting, declared: DeclaredReache
           ? `only when they ask for it: ${because}`
           : 'only when they ask for it'
         : 'changeable on request'
-  return `${setting.path} = ${shown} — ${setting.means} [${may}]`
+  const from = setting.answered ? `, from ${setting.answered.by}` : ''
+  const says = setting.says ? `. ${setting.says.name}: ${setting.says.lines.join('; ')}` : ''
+  return `${setting.path} = ${shown}${from} — ${setting.means}${says} [${may}]`
 }
 
 /**
@@ -180,8 +185,14 @@ export async function askedSetting(
   const path = /^workers\.sizes\.(small|medium|large)$/.test(rawPath) ? `${rawPath}.model` : rawPath
   // A route or an account not written yet is added by the row it would have,
   // held to the same reach and words (`rowToAdd`, `accountToAdd`).
-  const setting =
+  const row =
     rowOf(page, path) ?? rowToAdd(wire.opts.config, path) ?? accountToAdd(wire.opts.config, path)
+  // Which group a project goes into is its own words: the project and that group.
+  const joining = /^projects\.([^.]+)\.group$/.exec(path)?.[1]
+  const setting =
+    row && joining !== undefined
+      ? { ...row, ...movingSaid(wire.opts.config, joining, req.value.trim() || null) }
+      : row
   // A change, not a path: narrowing a share is `asked`, widening one never (`changeReach`).
   const { reach, because } = changeReach(path, setting?.value ?? '', req.value, reachesOf(wire))
   if (reach === 'never') {
@@ -200,6 +211,15 @@ export async function askedSetting(
   if (!setting) {
     throw new Error(
       `Tade has no setting called ${path}. tade_settings lists the ones it offers; the rest of config.yaml is \`tade config\` and a person's own.`,
+    )
+  }
+  // A group is no way round what no words reach: one that would bring a project a command
+  // run as them, or take one away, is theirs to change (`neverMoved`).
+  const writes = groupWrites(wire.opts.config, path, req.value)
+  const never = writes === null ? null : neverMoved(wire.opts.config, writes)
+  if (never !== null) {
+    throw new Error(
+      `${setting.title} is not mine to change here: it would change ${never}, and ${settingReach(never).because}. A person changes it in Settings (ctrl+,) or with \`tade config\` — say that rather than looking for another way.`,
     )
   }
   if (reach === 'asked' && req.said.trim() === '') {

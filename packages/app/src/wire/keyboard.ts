@@ -838,11 +838,11 @@ export class Keyboard implements Subject {
    * Kept, verbatim, for up and ctrl+r: in this window at once, and in the
    * journal so the next window has it too.
    */
-  remember(said: string, at?: number): void {
+  remember(said: string, at?: number, whose: { with?: string } = {}): void {
     this.history = remembered(this.history, said, HISTORY_MAX)
     this.editor.addToHistory(said)
     void this.wire.opts.client.log
-      .append({ type: 'said', task: null, detail: saidDetail(said, at) })
+      .append({ type: 'said', task: null, detail: saidDetail(said, at, whose) })
       .catch(() => {})
   }
 

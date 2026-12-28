@@ -3,6 +3,7 @@ import { byOf, Moved, NotThere, type Outcome } from '@tade/web'
 import { agentLaneOf } from '../away-lifecycle.ts'
 import type { AgentMenuDoors } from './agent-doors.ts'
 import { type ActingDeps, after, onTask } from './web-acting.ts'
+import { noneRan } from './web-plain-acts.ts'
 
 // The window's end of the rest of an agent's menu from away: start, remove,
 // rename, model, thinking and account — six verbs, each through the door a
@@ -89,7 +90,11 @@ export function agentActing(deps: AgentActingDeps): AgentActing {
         if (lane === 'running') {
           throw new Moved(`${call.task}'s agent is running`, after(facts, { lane }))
         }
-        const came = await deps.lifecycle.agents().reopenExactly(call.task, byOf(from), call.size)
+        const opened = await noneRan(async () => ({
+          came: await deps.lifecycle.agents().reopenExactly(call.task, byOf(from), call.size),
+        }))
+        if ('none' in opened) return { did: false, rev: after(facts), said: opened.none }
+        const { came } = opened
         if (came === 'nowhere')
           throw new NotThere(`the window does not know where ${call.task} works`)
         if (came === 'busy')

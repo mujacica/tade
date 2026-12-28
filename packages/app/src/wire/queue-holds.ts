@@ -9,6 +9,7 @@ import {
 } from '@tade/core'
 import { inTime } from '@tade/web'
 import { intakeStands } from '@tade/workbench'
+import { NoLinkRuns } from '@tade/workbench/link-start'
 import type { CheckedLaunch } from '@tade/workbench/scheduled-route'
 import type { Wiring } from './context.ts'
 
@@ -104,6 +105,8 @@ export async function intakeStarting(
       try {
         found = await wire.opts.client.queuedCredential(task, cwd)
       } catch (err) {
+        // Its project's links have no room now: it waits, as the start itself would.
+        if (err instanceof NoLinkRuns) return { kind: 'waits', because: err.message }
         // An adapter error can carry credentials; say which check failed, not its raw text.
         const timedOut = err instanceof Error && err.name === 'TimeoutError'
         return {

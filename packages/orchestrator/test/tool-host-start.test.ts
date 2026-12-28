@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Arm, Workspace } from '@tade/core'
+import { type Arm, ConfigSchema, type Workspace } from '@tade/core'
 import type { Workbench } from '@tade/workbench'
 import { afterEach, describe, expect, it } from 'vitest'
 import { mkrepo, type Repo, tmp } from '../../../test/fixtures/mkrepo.ts'
@@ -45,7 +45,7 @@ async function listen(repo: Repo, hold?: Parameters<typeof ToolHost.listen>[0]['
   const started: { task: string; cwd: string; prompt: string }[] = []
   const tade = {
     home: repo.home,
-    config: { projects: { app: { root: repo.root } } },
+    config: ConfigSchema.parse({ projects: { app: { root: repo.root } } }),
     log: { read: async () => [] },
     // Every agent here was told something once, so one with nothing said opens where it was.
     events: async () => [{ type: 'run_started', detail: { told: true } }],

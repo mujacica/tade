@@ -53,13 +53,33 @@ describe('tade links', () => {
     const said = JSON.parse((await tade('links', '--json')).out)
     expect(said).toEqual({
       projects: [
-        { project: 'ledger', links: ['northwind'] },
+        {
+          project: 'ledger',
+          links: [{ at: 1, account: 'northwind', for: ['small', 'medium', 'large'] }],
+        },
         { project: 'tides', links: null },
       ],
       everyProject: ['spare'],
     })
     expect((await tade('links')).out).toContain('may see every project: spare')
   })
+
+  it('lists each link’s model, work and thinking in order, and refuses a size there is not', async () => {
+    writeFileSync(
+      join(home, 'config.yaml'),
+      file().replace(
+        'links: [{ account: northwind }]',
+        'share: evenly, links: [{ account: northwind, model: claude-opus-5-6, for: [large], thinking: high }, { account: northwind, model: sonnet }]',
+      ),
+    )
+    const said = (await tade('links')).out
+    expect(said).toMatch(
+      /ledger +1\. northwind · claude-opus-5-6 for heavy work thinks: high\n +2\. northwind · sonnet\n +shared evenly/,
+    )
+    const bad = await tade('links', 'add', 'tides', 'spare', '--for', 'huge')
+    expect(bad.code).toBe(2)
+    expect(bad.err).toContain('for:')
+  }, 60_000)
 
   it('says what a change means and saves nothing with nobody there to press', async () => {
     const before = file()
@@ -147,7 +167,7 @@ describe('answering at the terminal', () => {
       err: () => {},
     })
     expect(listed).toBe(0)
-    expect(out.join('\n')).toMatch(/ledger +northwind/)
+    expect(out.join('\n')).toMatch(/ledger +1\. northwind · any model it has/)
     expect((await answered({ do: 'clear', project: 'ledger' }, true)).said).toContain(
       'ledger has no linked accounts.',
     )
@@ -199,6 +219,37 @@ describe('answering at the terminal', () => {
     await folders('block')
     expect(said.join('\n')).toContain('Nothing was saved')
     expect(file()).not.toContain('other_folders')
+  }, 60_000)
+
+  it('makes a project group a company, and lists each with its accounts', async () => {
+    writeFileSync(
+      join(home, 'config.yaml'),
+      'accounts:\n  northwind: { harness: durable }\n  spare: { harness: durable }\nprojects:\n  ledger: { root: /src/ledger, group: nw }\ngroups:\n  nw: { title: Northwind }\n',
+    )
+    const listed = async (...args: string[]) => {
+      const out: string[] = []
+      const say = (line: string) => void out.push(line)
+      await run(['node', 'tade', 'companies', ...args], { out: say, err: say })
+      return out.join('\n')
+    }
+    expect(await listed()).toContain('tade companies mark')
+    // With nobody at the terminal it is said and not saved.
+    expect(await listed('mark', 'nw')).toContain('Nothing was saved')
+    await answered({ do: 'company', group: 'nw', on: true }, true)
+    await answered({ do: 'give', account: 'northwind', company: 'nw' }, true)
+    expect(await listed('add', 'nw', 'spare')).toContain("spare will be Northwind's")
+    expect(await listed('remove', 'nw', 'northwind')).toContain('northwind will be no company')
+    expect(await listed('clear', 'nw')).toContain('no company')
+    await answered(LINK, true)
+    expect(await listed()).toMatch(/Northwind: northwind\n +ledger +northwind/)
+    expect(JSON.parse(await listed('--json')).companies).toEqual([
+      {
+        company: 'nw',
+        title: 'Northwind',
+        accounts: ['northwind'],
+        projects: [{ project: 'ledger', links: ['northwind'] }],
+      },
+    ])
   }, 60_000)
 
   it('asks nothing where it could not be done, and says why', async () => {

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ExtensionContext } from '@tade/extensions-core'
 import { describe, expect, it } from 'vitest'
+import { UNLINKED } from '../../../../test/fixtures/open-door.ts'
 import { forgetRead, recordOf } from '../src/record.ts'
 import { NOW } from './harness.ts'
 
@@ -90,6 +91,7 @@ function schedule(home: string): void {
 function context(home: string): ExtensionContext {
   return {
     extension: 'jev',
+    ...UNLINKED,
     settings: {},
     projects: [],
     project: () => {

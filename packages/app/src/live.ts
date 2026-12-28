@@ -61,7 +61,6 @@ import type { PendingApproval } from '@tade/workbench/workers'
 import { aboutRoot } from './away-lifecycle.ts'
 import { StateSince } from './away-since.ts'
 import {
-  branchesIn,
   ChangesHeld,
   CheckoutGate,
   changesIn,
@@ -655,6 +654,8 @@ export class Live {
       ...(nowhere ? { nowhere } : {}),
       // What queued work needs of the machine, asked as each piece is looked at (`needs.ts`).
       unmet: (needs) => this.opts.client.needsUnmet(needs),
+      // Why its project's links could not run it when it was last tried (`link-start.ts`).
+      unlinked: (task) => this.opts.client.linkWait(task),
     }
   }
 
@@ -698,7 +699,7 @@ export class Live {
     if (workspace !== 'checkout') return bare
     const root = this.opts.config.projects[project]?.root
     if (!root || working.length === 0) return bare
-    return { workspace, working, ...(await this.treeReads.look(root, at)) }
+    return { workspace, working, ...(await this.treeReads.look(root, at, this.opts.tadeHome)) }
   }
 
   /** What each task could hand queued work to begin from: its branch, where it is, its rule. */
@@ -909,11 +910,6 @@ export class Live {
     if (marks === null || marks === STILL) return
     this.marks.set(root, { at: this.now(), marks })
     if (JSON.stringify(marks) !== JSON.stringify(seen?.marks ?? {})) this.told()
-  }
-
-  /** The project checkout's branches, newest first, and the one it is on. */
-  branchesOf(root: string): Promise<{ name: string; current: boolean; when: string }[]> {
-    return branchesIn(root)
   }
 
   /**

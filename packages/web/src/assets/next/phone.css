@@ -61,9 +61,6 @@
 .over.phone-drawer::backdrop {
   background: var(--veil);
 }
-.over.phone-drawer[hidden] {
-  display: none;
-}
 .drawer-head {
   display: flex;
   flex: none;
@@ -148,6 +145,15 @@
 .phone-drawer .tab.on {
   background: var(--sel);
   color: var(--ink);
+}
+.phone-drawer .talks {
+  gap: var(--s1);
+}
+.phone-drawer .talk-name {
+  text-align: left;
+}
+.phone-drawer .talk-tab i {
+  position: static;
 }
 .phone-drawer .tab .n {
   position: static;

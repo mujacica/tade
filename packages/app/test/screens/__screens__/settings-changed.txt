@@ -16,15 +16,15 @@
   M │  Projects              ▲ 1 ▕│                                                                               ▕│    
     │    2 differ from machine   ▕│ search — Checks needed before   off                                  ▾      ● ▕│    
  ▾ F│                            ▕│                                Projects                                       ▕│    
-   ▾│  This machine            ● ▕│                                                                               ▕│    
-    │    laptop · awake          ▕│ Keep the machine awake         ────████ on                                  ● ▕│    
+   ▾│  Project groups            ▕│                                                                               ▕│    
+    │    none yet                ▕│ Keep the machine awake         ────████ on                                  ● ▕│    
     │                            ▕│                                This machine › Agents                          ▕│    
-   ▸│ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    
-    │  Tade itself               ▕│                                                                               ▕│    
-━   │    telemetry · extensions… ▕│                                                                               ▕│   ━
-    │                            ▕│                                                                               ▕│    
-    │                            ▕│                                                                               ▕│   ▕
-    │                            ▕│                                                                               ▕│   ▕
+   ▸│  This machine            ● ▕│                                                                               ▕│    
+    │    laptop · awake          ▕│                                                                               ▕│    
+━   │                            ▕│                                                                               ▕│   ━
+    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    
+    │  Tade itself               ▕│                                                                               ▕│   ▕
+    │    telemetry · extensions… ▕│                                                                               ▕│   ▕
     │                            ▕│ ● not default · enter edit · ? meaning · / search · c all                      │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕

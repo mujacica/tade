@@ -1,0 +1,164 @@
+// The orchestrators to choose between (`src/talks.ts`), where the machine has several: each is a
+// conversation of its own, with its own lines, box and messages waiting to go (`talk.js`), and one
+// of them is in front. With one there is no list, and nothing here is drawn.
+//
+// The one in front follows the project that is opened. Another than Tade's is read on a stream of
+// its own (`?o=`) while it is in front; Tade's is on the page's own, as it always was.
+
+import { classOn } from '../dom.js'
+import { emptyStore } from '../store.js'
+import { talksList } from './frame.js'
+import { sayTo } from './hand.js'
+import { talkScreen } from './talk.js'
+
+/** The orchestrators as this machine last said them; none where there is one. */
+export const talksOf = (store) => store.you?.talks ?? []
+
+/** Whose a project is: the orchestrator that lists it, by its id, and Tade's where none does. */
+export function talkOfProject(talks, project) {
+  return talks.find((one) => one.id !== null && one.projects.includes(project))?.id ?? null
+}
+
+/** Whether something was said in one since it was looked at here, `seen` being when each was. */
+export function isNew(one, seen, on) {
+  if (on || one.last === null) return false
+  const at = seen.get(one.id)
+  return at === undefined ? one.fresh === true : one.last > at
+}
+
+/**
+ * `deps`: `held` the page's stores, and `follow(store, on)`, a stream into one of them.
+ * The page has the node of whichever is in front (`front().node`), and no other.
+ */
+export function talksIn(ctx, deps) {
+  const own = talkScreen(ctx, { id: null })
+  const others = new Map()
+  /** Which is in front, and whose project last moved it. */
+  let chosen = null
+  let project
+  const seen = new Map()
+
+  /** By name at the head of the conversation, where a wide page has no list of screens. */
+  const names = talksList(ctx)
+  names.node.classList.add('talk-names')
+
+  const front = () => others.get(chosen)?.screen ?? own
+  const listed = () => talksOf(deps.held.own)
+
+  function made(id) {
+    const found = others.get(id)
+    if (found !== undefined) return found
+    const store = emptyStore()
+    const name = () => listed().find((one) => one.id === id)?.name ?? 'Tade'
+    const mine = {
+      ...ctx,
+      store: () => store,
+      ask: (method, path, body, signal) =>
+        ctx.ask(method, ...askedOf(id, method, path, body), signal),
+    }
+    const one = { store, screen: talkScreen(mine, { id, name }), link: null }
+    one.screen.restore()
+    others.set(id, one)
+    return one
+  }
+
+  /** Follow the one in front, and only it: a stream is held open for nothing nobody reads. */
+  function followed() {
+    for (const [id, one] of others) {
+      if (id === chosen) {
+        if (one.link !== null) continue
+        one.link = deps.follow(one.store, { talk: id })
+        one.link.open()
+      } else {
+        one.link?.close()
+        one.link = null
+      }
+    }
+  }
+
+  function choose(id) {
+    if (id === chosen) return
+    const next = id === null ? own : made(id).screen
+    front().node.replaceWith(next.node)
+    chosen = id
+    followed()
+    ctx.paint()
+  }
+
+  const api = {
+    choose,
+    chosen: () => chosen,
+    front,
+    /** What the panel is moved by, and what moves it (`dock.js`): the one in front's. */
+    get head() {
+      return front().head
+    },
+    through: (does) => front().through(does),
+    /** Whose it is, by the project; Tade's where the machine has one. */
+    of: (name) => (name === null || name === '' ? null : talkOfProject(listed(), name)),
+    /** The conversation words about a project go to, in front. */
+    opened(name) {
+      choose(api.of(name))
+      return front()
+    },
+    /** For the lists: `{ id, name, on, busy, fresh }` each, none where there is one. */
+    shown: () =>
+      listed().map((one) => ({
+        id: one.id,
+        name: one.name,
+        busy: one.busy,
+        on: one.id === chosen,
+        fresh: isNew(one, seen, false),
+      })),
+    /** `open` is the row in the pane, whose project counts where none is chosen. */
+    update(view) {
+      const about = ctx.place().project ?? view.open?.project
+      const talks = listed()
+      // On its own screen, or in the strip a wide page has under the work.
+      const looking = view.on || !view.alone
+      // Another machine is drawn with its own conversation, and it has the one.
+      const here = view.store === deps.held.own
+      if (!here || (chosen !== null && !talks.some((one) => one.id === chosen))) choose(null)
+      else if (about && about !== project) choose(talkOfProject(talks, about))
+      if (here && about) project = about
+      const now = talks.find((one) => one.id === chosen)
+      if (looking && now !== undefined && now.last !== null) seen.set(chosen, now.last)
+      const store = chosen === null ? view.store : others.get(chosen).store
+      front().update({ ...view, store, talks, machine: view.store })
+      names.update({ place: ctx.place(), talks: here ? api.shown() : [] })
+      const head = front().head
+      if (names.node.parentNode !== head) head.append(names.node)
+      classOn(head, 'has-names', here && talks.length > 0)
+    },
+    restore: () => own.restore(),
+    back() {
+      own.back()
+      for (const one of others.values()) one.screen.back()
+      others.get(chosen)?.link?.now()
+    },
+    type: () => front().type(),
+    say: (words) => front().say(words),
+    findable: (does) => front().findable(does),
+    reveal: (id) => front().reveal(id),
+    search: (typed, heard) => front().search(typed, heard),
+  }
+  sayTo((name) => api.opened(name))
+  return api
+}
+
+/** The revision of a conversation this page has not read: nothing in flight (`chatRev`). */
+const UNREAD = 'b0'
+
+/**
+ * What a page asks about one orchestrator's conversation: words and a stop say whom they are to,
+ * and a read says whose it is. Anything else is the machine's, whichever is in front.
+ */
+export function askedOf(id, method, path, body) {
+  if (method === 'POST' && /^\/api\/ask\/(ask|stop)$/.test(path)) {
+    // The revision is a line of the conversation's own state, and it may not have been read yet.
+    return [path, { ...body, was: body.was || UNREAD, to: id }]
+  }
+  if (method === 'GET' && /^\/api\/(chat|talk\/skills)\b/.test(path))
+    return [`${path}${path.includes('?') ? '&' : '?'}o=${encodeURIComponent(id)}`, body]
+  return [path, body]
+}

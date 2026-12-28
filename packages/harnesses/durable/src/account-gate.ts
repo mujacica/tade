@@ -1,31 +1,28 @@
-import { readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { dirname } from 'node:path'
 import type { Context } from '@earendil-works/chord/context'
 import type { Models, Provider } from '@earendil-works/pi-ai'
 import { lazyStream } from '@earendil-works/pi-ai/api/lazy'
 import { type Conversation, defineDoc, type Harness } from '@earendil-works/pi-durable'
 import {
-  accountDir,
   type Carrier,
   type Config,
-  ConfigSchema,
   type EnvGiven,
   envGiven,
   type FoldersOf,
   foldersOf,
-  freelyTold,
   type Holds,
-  linkedWho,
+  heardTooMuch,
+  holdsOf,
+  LinkCheck,
   linksInUse,
+  mayHaveHeard,
+  modelRefused,
   notSentSays,
   otherFolders,
-  parseConfig,
-  realFolder,
   type Sender,
   sendRefused,
 } from '@tade/core'
-import { identityOf } from '@tade/harnesses-core'
-import { ClaudeSignIn } from './claude-sign-in.ts'
+import { signedInAs } from './claude-sign-in.ts'
 import type { Held } from './folder-block.ts'
 import type { DurableLaunch } from './launch.ts'
 import { CLAUDE_CODE } from './models.ts'
@@ -78,13 +75,12 @@ export async function heldBy(
   return doc ? { projects: [...doc.projects], every: doc.every } : null
 }
 
-/** How long who is signed in is taken at its last answer. */
-const WHO_MS = 24 * 60 * 60_000
-
 export interface AccountGateOptions {
   launch: Pick<DurableLaunch, 'store' | 'account'>
   /** What its conversation is about, and whose agent it is. */
   sender: Sender
+  /** Which orchestrator it is, where it is one: what it holds is what that may hear of. */
+  orchestrator?: string
   /** The environment Claude Code is started under for it: which folder it sends from. */
   env: Readonly<Record<string, string | undefined>>
   now?: () => number
@@ -94,9 +90,7 @@ export class AccountGate {
   readonly sender: Sender
   private readonly opts: AccountGateOptions
   private readonly home: string
-  private read: { text: string; config: Config } | null = null
-  private sawLinks = false
-  private who: { mark: string; at: number } | null = null
+  private readonly check: LinkCheck
   private holds: () => Promise<Holds | null> = async () => null
   private note: (more: Holds) => Promise<void> = async () => {}
 
@@ -105,6 +99,10 @@ export class AccountGate {
     this.sender = opts.sender
     // `<home>/runs/durable/<store>`, and `<home>/orchestrator/durable/<store>`.
     this.home = dirname(dirname(dirname(opts.launch.store)))
+    this.check = new LinkCheck({
+      home: this.home,
+      ...(opts.now ? { now: opts.now } : {}),
+    })
   }
 
   /** The conversation whose record is read at every request, and added to. */
@@ -113,10 +111,22 @@ export class AccountGate {
     this.note = (more) => holdsToo(root, more, context)
   }
 
+  /**
+   * What is written down as held before it is told anything: an orchestrator's every
+   * project it may hear of, and where the config cannot be read, all there are.
+   */
+  holding(): Holds {
+    const { orchestrator, sender } = this.opts
+    if (orchestrator === undefined) return sender
+    const config = this.check.config()
+    return typeof config === 'string'
+      ? { projects: [], every: true }
+      : holdsOf(config, orchestrator)
+  }
+
   /** Whether links decide anything here now. What cannot be told is yes. */
   inUse(): boolean {
-    const config = this.config()
-    return typeof config === 'string' || linksInUse(config)
+    return this.check.inUse()
   }
 
   /**
@@ -127,9 +137,9 @@ export class AccountGate {
   given(env: Readonly<Record<string, string>>): EnvGiven {
     const { agentOf } = this.sender
     if (agentOf === undefined) return { env: { ...env }, held: [], whole: true }
-    const config = this.config()
+    const config = this.check.config()
     // One that does not load now is taken as it last did.
-    return envGiven(typeof config === 'string' ? (this.read?.config ?? null) : config, agentOf, env)
+    return envGiven(typeof config === 'string' ? this.check.lastRead() : config, agentOf, env)
   }
 
   /**
@@ -139,8 +149,8 @@ export class AccountGate {
   folders(of: Omit<FoldersOf, 'home' | 'project' | 'account'>): Held {
     const { agentOf: project } = this.sender
     if (project === undefined) return null
-    const now = this.config()
-    const config = typeof now === 'string' ? this.read?.config : now
+    const now = this.check.config()
+    const config = typeof now === 'string' ? this.check.lastRead() : now
     if (!config) throw new Error(String(now))
     const mode = otherFolders(config, project)
     if (mode === 'off') return null
@@ -148,9 +158,9 @@ export class AccountGate {
     return { mode, folders: foldersOf(config, { ...of, home: this.home, project, account }) }
   }
 
-  /** Why a request to `provider` may not be sent, in words that say what to do; null where it may. */
-  async refused(provider: string): Promise<string | null> {
-    const config = this.config()
+  /** Why a request to `provider`, for `model`, may not be sent, in words that say what to do; null where it may. */
+  async refused(provider: string, model?: string): Promise<string | null> {
+    const config = this.check.config()
     if (typeof config === 'string') return config
     if (!linksInUse(config)) return null
     let holds: Holds | null
@@ -164,106 +174,62 @@ export class AccountGate {
     const carrier = this.carrier(config, provider)
     if (carrier === undefined)
       return 'The account this runs on is not one Tade has in that folder any more, so what it may carry cannot be told. Start this again, or choose its account again.'
+    const { orchestrator } = this.opts
+    if (orchestrator !== undefined) {
+      // What it may hear of moves with the config: what is new is written down before it is
+      // sent, and what was taken from it is never sent on.
+      const now = holdsOf(config, orchestrator)
+      const more = now.projects.filter((one) => !holds?.projects.includes(one))
+      if (more.length > 0 || (now.every && !holds.every)) {
+        try {
+          await this.note({ projects: more, ...(now.every ? { every: true } : {}) })
+        } catch (err) {
+          return `Which projects this conversation has in it could not be written down: ${said(err)}.`
+        }
+        holds = { projects: [...holds.projects, ...more], every: holds.every || now.every === true }
+      }
+      const too = heardTooMuch(config, orchestrator, holds)
+      if (too) return `${too} Start a new conversation.`
+    }
     const { agentOf } = this.sender
     const why = sendRefused(config, { ...holds, ...(agentOf ? { agentOf } : {}) }, carrier)
     if (why) return why
-    // Told freely here, it may have any project in it: written down before it is sent.
-    if (!holds.every && freelyTold(config, this.sender, carrier)) {
+    // An agent runs only on the models its project links, as well as the accounts.
+    if (agentOf && model && (carrier === null || typeof carrier === 'string')) {
+      const unlinked = modelRefused(config, agentOf, carrier, model)
+      if (unlinked) return unlinked
+    }
+    // Told freely here, it may have in it what its orchestrator has: written down before it is sent.
+    const heard = orchestrator === undefined ? mayHaveHeard(config, this.sender, carrier) : null
+    if (
+      heard &&
+      ((heard.every && !holds.every) ||
+        heard.projects.some((project) => !holds?.projects.includes(project)))
+    ) {
       try {
-        await this.note({ projects: [], every: true })
+        await this.note(heard)
       } catch (err) {
         return `Which projects this conversation has in it could not be written down: ${said(err)}.`
       }
     }
     return carrier === null || typeof carrier === 'string'
-      ? this.somebodyElse(config, holds, carrier)
+      ? this.check.somebodyElse(config, holds, carrier, () =>
+          signedInAs({ ...process.env, ...this.opts.env }),
+        )
       : null
   }
 
-  /** The config as it is on the disk now, or why nothing can be told from it. */
-  private config(): Config | string {
-    const path = join(this.home, 'config.yaml')
-    let text: string
-    try {
-      text = readFileSync(path, 'utf8')
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === 'ENOENT' && !this.sawLinks)
-        return ConfigSchema.parse({})
-      return `Which accounts are linked could not be read: ${said(err)}. Put ${path} right first.`
-    }
-    if (this.read?.text === text) return this.read.config
-    const parsed = parseConfig(text, path)
-    if (!parsed.ok) {
-      // A file that will not load and never says the word links nobody.
-      if (!this.sawLinks && !/links/.test(text)) return ConfigSchema.parse({})
-      return `Which accounts are linked could not be read: ${path} does not load. \`tade config --check\` says why.`
-    }
-    this.read = { text, config: parsed.config }
-    this.sawLinks ||= linksInUse(parsed.config)
-    return parsed.config
-  }
-
-  /**
-   * Who receives it, by the folder it is sent from rather than by a name alone:
-   * an account may have been given another folder since. Undefined where it is none known.
-   */
+  /** Who receives it (`LinkCheck.accountIn`). Undefined where it is none known. */
   private carrier(config: Config, provider: string): Carrier | undefined {
     if (provider !== CLAUDE_CODE) return { provider }
     const dir = this.opts.env.PI_CLAUDE_CODE_CONFIG_DIR || this.opts.env.CLAUDE_CONFIG_DIR
-    const named = this.opts.launch.account
-    if (dir) {
-      const real = realFolder(dir) ?? dir
-      for (const [name, account] of Object.entries(config.accounts)) {
-        if (account.kind !== 'subscription') continue
-        const at = accountDir(this.home, name, account)
-        if (at === dir || (realFolder(at) ?? at) === real) return name
-      }
-      // The own sign-in, in the folder Tade itself was started with.
-      return named === null || onOwn(config, named) ? null : undefined
-    }
-    // No folder is the own sign-in's; an account that should have had one is none it can be.
-    return named == null || onOwn(config, named) ? null : undefined
-  }
-
-  /** Why who is signed in now is not who was linked, asked once a day and again while it is not. */
-  private async somebodyElse(
-    config: Config,
-    holds: Holds,
-    account: string | null,
-  ): Promise<string | null> {
-    const linked = linkedWho(config, account).filter(
-      ({ project }) => holds.every || holds.projects.includes(project),
-    )
-    if (linked.length === 0) return null
-    const now = (this.opts.now ?? Date.now)()
-    const other = () => linked.find(({ who }) => who !== this.who?.mark)
-    if (!this.who || now - this.who.at > WHO_MS || other()) {
-      this.who = null
-      const env = { ...process.env, ...this.opts.env }
-      const status = await new ClaudeSignIn({
-        env,
-        bin: env.PI_CLAUDE_CODE_COMMAND || 'claude',
-        ...(env.PI_CLAUDE_CODE_CONFIG_DIR ? { configDir: env.PI_CLAUDE_CODE_CONFIG_DIR } : {}),
-      }).status()
-      const mark = identityOf('durable', status)
-      if (mark === null)
-        return `Who ${account ?? 'your own sign-in'} is signed in as could not be told${status.problem ? ` (${status.problem})` : ''}, and it is linked to one person’s sign-in. Sign it in again.`
-      this.who = { mark, at: now }
-    }
-    const changed = other()
-    return changed
-      ? `${account ?? 'Your own sign-in'} is signed in as somebody else than when ${changed.project} was linked to it. If that is right, confirm it with \`tade links add ${changed.project} ${account ?? 'default'}\`.`
-      : null
+    return this.check.accountIn(config, dir, this.opts.launch.account)
   }
 }
 
-/** An API-key account's requests go out on the own sign-in: it is given no folder. */
-const onOwn = (config: Config, name: string | undefined): boolean =>
-  name !== undefined && config.accounts[name]?.kind === 'api-key'
-
 const said = (err: unknown): string => (err instanceof Error ? err.message : String(err))
 
-type Sending = (model: { provider: string }, ...rest: unknown[]) => unknown
+type Sending = (model: { provider: string; id?: string }, ...rest: unknown[]) => unknown
 
 /** Answer with a stream of events, and with the finished message. */
 const STREAMS: ReadonlySet<string> = new Set(['stream', 'streamSimple', 'streamDeferred'])
@@ -282,8 +248,8 @@ export function stayedSays(model: string): string {
 /** `models`, with every request asked of `gate` just before it is sent. Null gates nothing. */
 export function gated(models: Models, gate: AccountGate | null): Models {
   if (!gate) return models
-  const refusal = async (model: { provider: string }) => {
-    const why = await gate.refused(model.provider)
+  const refusal = async (model: { provider: string; id?: string }) => {
+    const why = await gate.refused(model.provider, model.id)
     if (why) throw new Error(notSentSays(why))
   }
   return new Proxy(models, {

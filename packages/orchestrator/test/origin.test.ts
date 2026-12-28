@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { type Arm, AWAY_WORDS, cameFromAway, LOCAL, THEIR_WORDS, wordsHeading } from '@tade/core'
 import { describe, expect, it } from 'vitest'
+import { SCOPE } from '../src/host-scope.ts'
 import {
   allowMethod,
   allowTool,
@@ -33,8 +34,8 @@ function methodNames(): string[] {
   // at a known depth. Read rather than exported, because the record is built
   // inside `listen` out of closures over its options — and a second exported
   // list of the same names is the thing this test exists to prevent. The
-  // approval, document, lesson, persona, template, update, schedule, note, server, thread and
-  // remote methods are spread into it from their own files, one level up.
+  // approval, document, lesson, persona, template, update, schedule, note, server, thread, job
+  // and remote methods are spread into it from their own files, one level up.
   const keys = (source: string, depth: number): string[] =>
     [...source.matchAll(new RegExp(`^ {${depth}}'([a-z]+\\/[a-z-]+)':`, 'gm'))].map(
       (found) => found[1] ?? '',
@@ -53,6 +54,7 @@ function methodNames(): string[] {
       'host-notes.ts',
       'host-servers.ts',
       'host-threads.ts',
+      'host-jobs.ts',
     ].flatMap((file) => keys(read(file), 4)),
   ]
 }
@@ -68,8 +70,11 @@ describe('what a narrowed turn may reach', () => {
     const listed = process.env.TADE_EXTENSION_TOOLS
     delete process.env.TADE_EXTENSION_TOOLS
     try {
-      const tools = orchestratorTools({ intake: true }).map((tool) => tool.name)
-      expect(Object.keys(REMOTE_TOOLS).sort()).toEqual([...tools].sort())
+      // One with something kept from it reads files with a tool of its own, and has no terminals.
+      const tools = [false, true].flatMap((scoped) =>
+        orchestratorTools({ intake: true, scoped }).map((tool) => tool.name),
+      )
+      expect(Object.keys(REMOTE_TOOLS).sort()).toEqual([...new Set(tools)].sort())
     } finally {
       if (listed !== undefined) process.env.TADE_EXTENSION_TOOLS = listed
     }
@@ -88,6 +93,10 @@ describe('what a narrowed turn may reach', () => {
     const methods = methodNames()
     expect(methods.length).toBeGreaterThan(20)
     expect(Object.keys(REMOTE_METHODS).sort()).toEqual([...methods].sort())
+  })
+
+  it('says what each method is about, or an orchestrator of one company is refused it', () => {
+    expect(Object.keys(SCOPE).sort()).toEqual([...methodNames()].sort())
   })
 
   it('refuses a tool it has never heard of, which is every tool of the harness’s own', () => {

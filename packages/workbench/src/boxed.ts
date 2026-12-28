@@ -52,6 +52,8 @@ export interface BoxedTold {
   skills?: BoxedCarried[]
   extensions?: BoxedCarried[]
   mcp?: string[]
+  /** What Tade writes in its requests does not name Tade (`WorkerExtras.plain`). */
+  plain?: true
 }
 
 /** The task's repository, as its box checks it out. */
@@ -109,6 +111,9 @@ export interface BoxedDoing {
   /** What it left running past its turn; absent where its harness, or its node, cannot say. */
   background?: BackgroundWork[]
 }
+
+/** Why a boxed agent is offered no skill by name: its files are its node's to read. */
+export const SKILLS_IN_BOX = 'a skill cannot be called by name in an agent that works in a box yet'
 
 /** Why a part of a boxed agent cannot be reached, where whatever holds the boxes offers no way to it. */
 export const NOT_FROM_HERE =

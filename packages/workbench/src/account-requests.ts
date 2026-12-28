@@ -1,4 +1,4 @@
-import { ALLOWABLE, accountRequestsSpool, OTHER_FOLDERS } from '@tade/core'
+import { ALLOWABLE, accountRequestsSpool, OTHER_FOLDERS, ProjectLink } from '@tade/core'
 import { z } from 'zod'
 import { awaitSpooled, spoolRequest, type Taken, takeSpooled, type Waiting } from './spool.ts'
 import type { Workbench } from './workbench.ts'
@@ -66,13 +66,33 @@ export const AccountRequest = z.discriminatedUnion('do', [
   z.strictObject({
     do: z.literal('linking'),
     change: z.discriminatedUnion('do', [
-      z.strictObject({
-        do: z.enum(['link', 'unlink']),
+      ProjectLink.omit({ who: true }).extend({
+        do: z.literal('link'),
         project: z.string().min(1),
         account: z.string().min(1),
+        first: z.boolean().optional(),
+      }),
+      z.strictObject({
+        do: z.literal('unlink'),
+        project: z.string().min(1),
+        account: z.string().min(1),
+        model: z.string().min(1).optional(),
       }),
       z.strictObject({ do: z.literal('clear'), project: z.string().min(1) }),
       z.strictObject({ do: z.literal('every'), account: z.string().min(1), on: z.boolean() }),
+      z.strictObject({ do: z.literal('company'), group: z.string().min(1), on: z.boolean() }),
+      z.strictObject({
+        do: z.literal('give'),
+        account: z.string().min(1),
+        company: z.string().min(1).nullable(),
+      }),
+      z.strictObject({ do: z.literal('orchestrators'), each: z.boolean() }),
+      z.strictObject({
+        do: z.literal('runs-on'),
+        company: z.string().min(1),
+        account: z.string().min(1),
+      }),
+      z.strictObject({ do: z.literal('reach'), company: z.string().min(1), on: z.boolean() }),
       z.strictObject({
         do: z.enum(['allow', 'disallow']),
         project: z.string().min(1),

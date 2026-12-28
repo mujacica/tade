@@ -30,6 +30,7 @@ import {
   personaProposalsIn,
   proposalsIn,
   seenMark,
+  TADE,
   type TadeEvent,
   TaskSize,
   WAITING_GROUPS,
@@ -142,10 +143,14 @@ export interface DecisionsDeps {
   revOf(task: string): string | null
   /** A proposal decided, through the queue's own doors (`decideProposal`). */
   decideProposal(req: ProposalRequest): Promise<string>
-  /** Something the orchestrator has not heard yet: it goes with the next thing said. */
-  note(text: string): void
-  /** Tell the orchestrator now, after whatever turn it is on. */
-  tell(text: string): Promise<void>
+  /** Which orchestrator a project or a task is (`orchestratorFor`): Tade's unless said. */
+  idFor?(about: string | null): string
+  /** Something an orchestrator has not heard yet: it goes with the next thing said to it. */
+  note(text: string, id: string): void
+  /** Tell an orchestrator now, after whatever turn it is on. */
+  tell(text: string, id: string): Promise<void>
+  /** Put an orchestrator's conversation in front, for words that go to it. */
+  front?(id: string): void
   /** Say something to a task's running agent; `now`, read at once (`steerAgent`). */
   steer(task: string, message: string, opts?: { now?: boolean }): Promise<void>
   /**
@@ -212,12 +217,12 @@ export class Decisions implements Subject {
   /** This machine's items and the linked machines', as last put together. */
   private both: { here: Waiting[]; machines: Machines | undefined; listed: Waiting[] } | null = null
   /** Items Hand put on the line to Tade, waiting for the person's words to go with them. */
-  private handing: { keys: readonly string[]; at: number } | null = null
+  private handing: { keys: readonly string[]; at: number; id: string } | null = null
   /**
    * What was handed and Tade has not settled yet, and whether a turn of its
    * has begun since: only a turn that heard them can leave them unsettled.
    */
-  private withTade: { keys: readonly string[]; begun: boolean } | null = null
+  private readonly withTade = new Map<string, { keys: readonly string[]; begun: boolean }>()
   /**
    * Where a document is read: the window's own file panel (`Files.openFile`),
    * handed in by the window that has one; null with no screen.
@@ -740,17 +745,24 @@ export class Decisions implements Subject {
       this.wire.draw()
       return
     }
-    const lines = held.items.map(
-      (one) =>
-        `- "${waitingTitle(one.item)}" (${one.item.task ?? 'Tade'}): answered "${one.answer}"`,
-    )
-    this.deps.note(
-      [
-        'The person changed their mind about what they just answered in the Inbox, and asked you to undo it:',
-        ...lines,
-        'Undo what you can — tell the agent it was told by mistake, put back what was queued or recorded — and say in a line what you undid and what could not be.',
-      ].join('\n'),
-    )
+    // Each orchestrator is told of its own, and the last one's conversation comes in front.
+    for (const id of new Set(held.items.map((one) => this.whose(one.item)))) {
+      const lines = held.items
+        .filter((one) => this.whose(one.item) === id)
+        .map(
+          (one) =>
+            `- "${waitingTitle(one.item)}" (${one.item.task ?? 'Tade'}): answered "${one.answer}"`,
+        )
+      this.deps.note(
+        [
+          'The person changed their mind about what they just answered in the Inbox, and asked you to undo it:',
+          ...lines,
+          'Undo what you can — tell the agent it was told by mistake, put back what was queued or recorded — and say in a line what you undid and what could not be.',
+        ].join('\n'),
+        id,
+      )
+      this.deps.front?.(id)
+    }
     this.wire.put({ ...showTalk(this.wire.state, orchestratorTabOf(null)), panel: null })
     notify(this.wire, 'Handed to Tade to undo: say on the line what you want instead.')
     this.wire.draw()
@@ -776,6 +788,17 @@ export class Decisions implements Subject {
       })
   }
 
+  /** Which orchestrator an item is: whoever asked it, else whoever's its project is. */
+  whose(item: Pick<Waiting, 'project' | 'task' | 'with'>): string {
+    return item.with ?? this.deps.idFor?.(item.task ?? (item.project || null)) ?? TADE
+  }
+
+  /** Whose words about all of these go to: one orchestrator, or null where they are of more. */
+  private oneWhose(items: readonly Waiting[]): string | null {
+    const all = [...new Set(items.map((one) => this.whose(one)))]
+    return all.length === 1 ? (all[0] ?? TADE) : null
+  }
+
   private item(key: string): Waiting | undefined {
     return this.listed().find((one) => one.key === key)
   }
@@ -786,16 +809,27 @@ export class Decisions implements Subject {
    * a device, the keys come with the words instead. Nothing waits: a hand
    * nobody finished within `HAND_WAITS_MS` is let go.
    */
-  handedWith(said: string, device: string | null, keys?: readonly string[]): void {
-    const pending = this.handing
+  handedWith(
+    said: string,
+    device: string | null,
+    keys?: readonly string[],
+    id: string = TADE,
+  ): void {
+    // What was handed to one of them does not go with words said to another.
+    const pending = this.handing?.id === id ? this.handing : null
     const fresh = pending !== null && this.wire.now() - pending.at <= HAND_WAITS_MS
     const handed = keys ?? (device === null && fresh ? pending.keys : [])
-    if (device === null) this.handing = null
-    // Only what still waits here: an item answered meanwhile is not Tade's to settle.
-    const still = new Set(this.waiting().map((one) => one.key))
+    if (device === null && pending !== null) this.handing = null
+    // Only what still waits here: an item answered meanwhile is not Tade's to settle, and
+    // neither is one about another company's work.
+    const still = new Set(
+      this.waiting()
+        .filter((one) => this.whose(one) === id)
+        .map((one) => one.key),
+    )
     const going = handed.filter((key) => still.has(key))
     if (going.length === 0) return
-    this.withTade = { keys: going, begun: false }
+    this.withTade.set(id, { keys: going, begun: false })
     void this.wire.opts.client.log
       .append({
         type: 'inbox_handed',
@@ -817,15 +851,15 @@ export class Decisions implements Subject {
    * A turn that began after a hand and ended with any of it unsettled gives
    * it back to the person (`inbox_back`): it is theirs again, marked so.
    */
-  turned(over: boolean): void {
-    const held = this.withTade
-    if (held === null) return
+  turned(over: boolean, id: string = TADE): void {
+    const held = this.withTade.get(id)
+    if (held === undefined) return
     if (!over) {
-      if (!held.begun) this.withTade = { ...held, begun: true }
+      if (!held.begun) this.withTade.set(id, { ...held, begun: true })
       return
     }
     if (!held.begun) return
-    this.withTade = null
+    this.withTade.delete(id)
     void this.wire.live
       ?.refresh()
       .then(async () => {
@@ -845,6 +879,7 @@ export class Decisions implements Subject {
           await this.deps
             .tell(
               `The person handed you ${tasks}, held by a gate, and your turn ended without settling it. It stays with you, not them: settle it on their words (done_gate_send_back or done_gate_overrule), or say plainly what stops you.`,
+              id,
             )
             .catch((err: unknown) => notify(this.wire, `Could not tell Tade: ${why(err)}`))
         }
@@ -1053,14 +1088,24 @@ export class Decisions implements Subject {
       }
       return
     }
+    const id = this.oneWhose(items)
+    if (id === null) {
+      notify(
+        this.wire,
+        'Those are for different orchestrators: hand each company’s to its own, a batch at a time.',
+      )
+      this.wire.draw()
+      return
+    }
     // One item's agent goes in front behind the line to Tade, with its machine
     // and project too. A batch has no one agent to select.
     const task = items.length === 1 ? items[0]?.task : null
     if (task) showAgent(this.wire, task, this.deps.there?.() ?? null)
-    this.deps.note(handedSays(items))
+    this.deps.note(handedSays(items), id)
+    this.deps.front?.(id)
     // Handed when the person's words go (`sent`), never at this press: a hand
     // they walk away from is nothing.
-    this.handing = { keys: items.map((one) => one.key), at: this.wire.now() }
+    this.handing = { keys: items.map((one) => one.key), at: this.wire.now(), id }
     // The line to Tade, open and with the keys, the items going with whatever
     // is said on it next: a box to answer in, not a sentence to read.
     this.wire.put({
@@ -1470,9 +1515,11 @@ export class Decisions implements Subject {
     if (wordsFor(key) === 'hand') {
       if (isThere(item.task ?? '')) return
       if (item.task) showAgent(this.wire, item.task, this.deps.there?.() ?? null)
-      this.deps.note(handedSays([item]))
+      const id = this.whose(item)
+      this.deps.note(handedSays([item]), id)
+      this.deps.front?.(id)
       // Said at once as the person's own line (`wordsFor`), which is `sent`.
-      this.handing = { keys: [item.key], at: this.wire.now() }
+      this.handing = { keys: [item.key], at: this.wire.now(), id }
       this.wire.put({ ...this.wire.state, inboxWords: withoutWords(this.wire.state, key) })
       notify(this.wire, 'Handed it to Tade, with what you said.')
       this.wire.draw()
@@ -1661,21 +1708,27 @@ export class Decisions implements Subject {
     if (surfaceQuestion(id)) return `Tade Server: ${answer}`
     const said = `The person answered "${item.says}" from the Inbox: ${answer}.`
     const asker = askedIn(this.events()).find((one) => one.id === id)
+    const to = this.whose({
+      project: '',
+      task: item.task,
+      ...(asker?.with ? { with: asker.with } : {}),
+    })
     if (asker?.by === 'agent' && asker.about === null && item.task) {
       // Told to its agent, and the orchestrator hears it either way; an agent
       // that could not be told is the orchestrator's to deal with, said why.
       const task = item.task
       await this.deps
         .steer(task, said, now ? { now: true } : {})
-        .then(() => this.deps.note(`${said}${also}`))
+        .then(() => this.deps.note(`${said}${also}`, to))
         .catch((err: unknown) =>
           this.deps.note(
             `${said}${also} It could not be told to ${task}'s agent (${why(err)}): tell it.`,
+            to,
           ),
         )
     } else {
       // The orchestrator asked, or passed it on: it is waiting on this, so now.
-      await this.deps.tell(`${said}${also}`)
+      await this.deps.tell(`${said}${also}`, to)
     }
     return `${item.task ?? 'Tade'}: ${answer}`
   }

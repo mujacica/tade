@@ -1,14 +1,13 @@
 import { stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import type { Reality, Workspace } from '@tade/core'
+import { type Reality, readAttribution, type Workspace } from '@tade/core'
 import { GIT_MS, git, keepIndexesFresh, newProbeGate, problemWith, REUSE_MS } from '@tade/status'
 import { marksFrom, marksOf } from './files.ts'
 import type { Change } from './frame.ts'
 import { CHANGED_FORMAT, changedFrom, diffFrom, withUntracked } from './reality.ts'
 
 // What git says about a checkout — what is changed in it, each file's mark,
-// one file's diff, its branches — and when asking again would only find what
-// the last look did.
+// one file's diff — and when asking again would only find what the last look did.
 //
 // Here rather than in `live.ts`, as `work-look.ts` is for the ACTIONS tab:
 // `Live` is how often anybody asks and what is held between asks, and this is
@@ -361,27 +360,6 @@ export async function diffIn(
   return added.stdout.trim() === '' ? null : added.stdout
 }
 
-/** A checkout's branches, newest first, and the one it is on. */
-export async function branchesIn(
-  root: string,
-): Promise<{ name: string; current: boolean; when: string }[]> {
-  const out = await git(root, [
-    'for-each-ref',
-    '--sort=-committerdate',
-    '--format=%(HEAD)%00%(refname:short)%00%(committerdate:relative)',
-    'refs/heads',
-  ])
-  if (!out.ok) return []
-  return out.stdout
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => {
-      const [head, name, when] = line.split('\0')
-      return { name: name ?? '', current: head === '*', when: when ?? '' }
-    })
-    .filter((row) => row.name !== '')
-}
-
 /** What one look at a shared checkout read, each half `null` where git could not read it. */
 interface TreeRead {
   dirty: string[] | null
@@ -395,9 +373,17 @@ interface TreeRead {
  * with when it started): every dirty path, whoever changed it, and what each of
  * them has committed since the first of them started.
  */
-async function treeIn(root: string, at: ReadonlyMap<string, number>): Promise<TreeRead> {
+async function treeIn(
+  root: string,
+  at: ReadonlyMap<string, number>,
+  home: string,
+): Promise<TreeRead> {
   const since = [...at.values()].sort((one, other) => one - other)[0]
-  const [status, log] = await Promise.all([
+  const [recorded, status, log] = await Promise.all([
+    readAttribution(home).then(
+      (read) => read.commits,
+      (err: Error) => err,
+    ),
     git(root, ['status', '--porcelain=v2', '-z', '--untracked-files=all']),
     git(root, [
       'log',
@@ -409,22 +395,28 @@ async function treeIn(root: string, at: ReadonlyMap<string, number>): Promise<Tr
     ]),
   ])
   const committed = new Map<string, Set<string>>()
-  for (const commit of log.ok ? changedFrom(log.stdout) : []) {
-    // Whose a commit is, is read back out of the trailer that says so —
-    // never a table Tade keeps. One without it belongs to nobody.
+  const known = !(recorded instanceof Error)
+  for (const commit of log.ok && known ? changedFrom(log.stdout, recorded) : []) {
+    // Whose a commit is, is read back out of the trailer that says so, or out of
+    // Tade's own record where none may. One neither names belongs to nobody.
     if (!at.has(commit.task)) continue
     const paths = committed.get(commit.task) ?? new Set<string>()
     for (const path of commit.paths) paths.add(path)
     committed.set(commit.task, paths)
   }
   // Once each, so git missing or a machine too busy for both is said once.
-  const problems = [problemWith('git', status, GIT_MS), problemWith('git', log, GIT_MS)]
+  const problems = [
+    problemWith('git', status, GIT_MS),
+    problemWith('git', log, GIT_MS),
+    known ? null : `whose commits are could not be read: ${recorded.message}`,
+  ]
   const unread = [...new Set(problems.filter(Boolean))].join('; ')
   return {
     dirty: status.ok ? Object.keys(marksFrom(status.stdout)).sort() : null,
-    committed: log.ok
-      ? [...committed].map(([task, paths]) => ({ task, paths: [...paths].sort() }))
-      : null,
+    committed:
+      log.ok && known
+        ? [...committed].map(([task, paths]) => ({ task, paths: [...paths].sort() }))
+        : null,
     ...(unread ? { unread } : {}),
   }
 }
@@ -445,8 +437,9 @@ export class TreeReads {
   async look(
     root: string,
     at: ReadonlyMap<string, number>,
+    home: string,
   ): Promise<Pick<Reality, 'dirty' | 'committed' | 'unread'>> {
-    const now = await treeIn(root, at)
+    const now = await treeIn(root, at, home)
     const last = this.last.get(resolve(root)) ?? { dirty: [], committed: [] }
     const read = { dirty: now.dirty ?? last.dirty, committed: now.committed ?? last.committed }
     this.last.set(resolve(root), read)

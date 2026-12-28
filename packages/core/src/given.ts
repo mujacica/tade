@@ -1,4 +1,5 @@
 import type { Config } from './config.ts'
+import { companyOf, type Grouped } from './groups.ts'
 import { hasLinks, type Linking } from './links.ts'
 import type { Note } from './memory.ts'
 
@@ -26,10 +27,22 @@ export interface LinkedProjects {
       string,
       {
         links?: readonly unknown[] | undefined
+        group?: string | undefined
         allow?: { connections?: readonly string[] | undefined } | undefined
       }
     >
   >
+  /** Which groups are companies: left out where a company's project already says it links nobody (`projectsTold`). */
+  groups?: Config['groups']
+}
+
+/** Whether a project's agents are held to what is its own: it has links, or is a company's (`hasLinks`). */
+function held(config: LinkedProjects, project: string): boolean {
+  if (!Object.hasOwn(config.projects, project)) return false
+  return (
+    config.projects[project]?.links !== undefined ||
+    (config.groups !== undefined && companyOf(config as Grouped, project) !== null)
+  )
 }
 
 /** What the person allowed a project's agents, by name. */
@@ -137,7 +150,7 @@ export function connectionGiven(
   connection: string,
 ): boolean {
   const own = Object.hasOwn(config.projects, project) ? config.projects[project] : undefined
-  return own?.links === undefined || (own.allow?.connections ?? []).includes(connection)
+  return !held(config, project) || (own?.allow?.connections ?? []).includes(connection)
 }
 
 /** Of the notes recalled for a project's task, those its agent is told, and those only the person can give it. */
@@ -160,9 +173,7 @@ export function notesGiven(
  * to its own accounts and no other.
  */
 export function mayKnowOf(config: LinkedProjects, project: string, other: string): boolean {
-  const linked = (name: string) =>
-    Object.hasOwn(config.projects, name) && config.projects[name]?.links !== undefined
-  return project === other || !(linked(project) || linked(other))
+  return project === other || !(held(config, project) || held(config, other))
 }
 
 /**
@@ -185,8 +196,8 @@ export function projectsNamed(config: Linking, project: string, text: string): s
 
 /** What a config allows that does nothing. */
 export function allowWarnings(config: Config): string[] {
-  return Object.entries(config.projects).flatMap(([project, { links, allow, other_folders }]) => {
-    if (links !== undefined) return []
+  return Object.entries(config.projects).flatMap(([project, { allow, other_folders }]) => {
+    if (hasLinks(config, project)) return []
     const none = `does nothing: ${project} has no links, so its agents are given everything already`
     return [
       ...(allow !== undefined ? [`projects.${project}.allow ${none}`] : []),

@@ -73,6 +73,10 @@ export interface DeskSetting {
   safety: boolean
   /** How far the orchestrator may change it, and why not (`settingReach`): its detail says so. */
   reach: { reach: Reach; because: string }
+  /** Who answers a project's row now, and who would if it said nothing (`Setting.answered`). */
+  answered?: Setting['answered']
+  /** What changing it would do, drawn before anybody does (`Setting.says`). */
+  says?: Setting['says']
   suggestions?: ModelSuggestions
 }
 
@@ -156,6 +160,8 @@ export function deskGroups(groups: readonly SettingGroup[]): DeskGroup[] {
           advanced: one.advanced === true,
           safety: one.safety === true,
           reach: settingReach(one.path),
+          ...(one.answered ? { answered: one.answered } : {}),
+          ...(one.says ? { says: one.says } : {}),
           ...(!secret && suggestions ? { suggestions } : {}),
         }
       }),

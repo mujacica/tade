@@ -29,6 +29,10 @@ export function noteMethods(tade: Workbench): Record<string, Handler> {
         ),
         Object.keys(tade.config.projects).filter((one) => hasLinks(tade.config, one)),
       ),
+    // What it was told, as `tade notes --json` prints it: from here, so an orchestrator hears
+    // of the notes about its own projects alone (`host-scope.ts`).
+    'memory/read': (p) =>
+      JSON.stringify(p.about ? tade.recall(String(p.about)) : tade.recallAll(), null, 2),
     // Always the person's say-so: there is no `said`-less way in from here,
     // because the cleanup — the one retirement nobody asks for — runs in the
     // window on open and never through a tool.

@@ -12,7 +12,7 @@ import { type Line, transcriptLines } from '../transcript-view.ts'
 import { blank, type Drawn, fit, type Pointer, Row, shiftRegions } from '../ui.ts'
 import { bottomTabs, terminalBody } from './foot.ts'
 import { pointedIn, typingIn } from './lane.ts'
-import { inputBox, inputRows } from './line.ts'
+import { inputBox, inputRows, talkedTo } from './line.ts'
 import { machineViews } from './machine-view.ts'
 import { barBeside } from './rows.ts'
 import { splitView } from './split.ts'
@@ -62,6 +62,7 @@ export function renderStrip(
       activeTerminal(state) ? (frame.terminal?.view ?? null) : null,
       frame.now ?? 0,
       frame.threads,
+      frame.orchestrators,
     )
     bar = tabs.text
     barHits = tabs.hits
@@ -202,7 +203,7 @@ export function renderStrip(
       ' '.repeat(width),
       meter ? `   ${skin.busy(meter.heard)}${skin.chrome(meter.rest)}` : ' '.repeat(width),
       ' '.repeat(width),
-      `${skin.transmit(' ◉ ')} ${skin.hint('speak — Tade hears you until you let go')}`,
+      `${skin.transmit(' ◉ ')} ${skin.hint(`speak — ${talkedTo(frame) ?? 'Tade'} hears you until you let go`)}`,
     ]
     for (let gap = room - lines.length; gap > 0; gap--) rows.push(' '.repeat(width))
     for (const line of lines.slice(-room)) {

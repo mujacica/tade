@@ -2,23 +2,53 @@ import {
   type Allowable,
   accountFor,
   accountSaid,
+  accountsOfCompany,
   allowedTo,
   type Carrier,
   type Config,
+  companyOf,
+  companyOfAccount,
+  extensionEnabled,
+  findSecret,
   foldersSaid,
-  freelyTold,
+  groupOf,
+  groupTitle,
+  type Holds,
   hasLinks,
+  holdsOf,
   isOwnSignIn,
+  linkedBy,
   linkedTo,
+  linkedWho,
+  linkRows,
   linksInUse,
   linksWith,
   linksWithout,
+  mayHaveHeard,
+  membersOf,
+  modelRefused,
   type OtherFolders,
+  orchestratorAt,
+  orchestratorName,
+  orchestratorsOf,
+  orchestratorsRefused,
+  orchestratorUnset,
   otherFolders,
+  outsideRefused,
+  perCompany,
+  reachSays,
+  rowSaid,
   type Sender,
+  seesEveryProject,
   senderOfTask,
   sendRefused,
   signInChosen,
+  switchSays,
+  TASK_SIZES,
+  type TaskSize,
+  type ThinkingLevel,
+  workSaid,
+  workWord,
 } from '@tade/core'
 import { type AccountStatus, identityOf } from '@tade/harnesses-core'
 import type { KeptWrite } from './config-kept.ts'
@@ -37,10 +67,32 @@ import type { LaneRecord } from './registry.ts'
 const HARNESS = 'durable'
 
 export type LinkChange =
-  | { do: 'link' | 'unlink'; project: string; account: string }
+  /** One more row, or one changed: the account, and what of `ProjectLink` was said. */
+  | {
+      do: 'link'
+      project: string
+      account: string
+      model?: string | undefined
+      for?: TaskSize[] | undefined
+      thinking?: ThinkingLevel | undefined
+      /** Tried before the others. */
+      first?: boolean | undefined
+    }
+  /** An account, or one model of it. */
+  | { do: 'unlink'; project: string; account: string; model?: string | undefined }
   /** Every link of a project: it goes to any account nobody links again. */
   | { do: 'clear'; project: string }
   | { do: 'every'; account: string; on: boolean }
+  /** A project group is a company, or is not one any more (`core/src/companies.ts`). */
+  | { do: 'company'; group: string; on: boolean }
+  /** An account is a company's, or no company's again. */
+  | { do: 'give'; account: string; company: string | null }
+  /** One orchestrator for every project, or one for each company (`core/src/orchestrators.ts`). */
+  | { do: 'orchestrators'; each: boolean }
+  /** Which of its company's accounts a company's orchestrator runs on. */
+  | { do: 'runs-on'; company: string; account: string }
+  /** Whether Tade's own orchestrator hears of a company too. */
+  | { do: 'reach'; company: string; on: boolean }
   /** One thing a linked project's agents are given beside the fixed list, by name (`given.ts`). */
   | Allowing<'allow'>
   | Allowing<'disallow'>
@@ -61,10 +113,18 @@ export interface LinkHost {
   working(): Promise<LaneRecord[]>
   /** Who receives what a running agent sends: its account, or a provider's own sign-in. */
   carrier(lane: LaneRecord): Promise<Carrier>
+  /** The model a running agent is on; undefined where nothing said. */
+  model(lane: LaneRecord): Promise<string | undefined>
+  /** Why an account cannot run a model, or think that hard on it, by what it said it has; null where it can, or never said. */
+  lacks(
+    account: string | null,
+    model: string,
+    thinking: ThinkingLevel | undefined,
+  ): Promise<string | null>
   /** Who would receive what new agents of a project on `account` send, whatever size or role they have. */
   carriers(project: string | null, account: string | null): Carrier[]
-  /** The same for the orchestrator. */
-  thinks(): Carrier
+  /** The same for an orchestrator, by which it is. */
+  thinks(id: string): Carrier
   /** What a project's agents would not be given under a config, a line each. */
   held(after: Config, project: string): string[]
   /** Why there is nothing of that name here to allow, or null. */
@@ -102,6 +162,11 @@ function changed(
   const after = structuredClone(config)
   if (change.do === 'every') {
     const name = accountOf(config, change.account)
+    const owner = companyOfAccount(config, name)
+    if (change.on && owner !== null)
+      throw new Error(
+        `${accountSaid(config, name)} is ${groupTitle(config, owner)}'s, and a company's account sees only that company's projects`,
+      )
     const value = change.on ? true : undefined
     const account = name === null ? undefined : after.accounts[name]
     if (account) account.every_project = value
@@ -109,6 +174,10 @@ function changed(
     const key = name === null ? 'workers.own_every_project' : `accounts.${name}.every_project`
     return { after, writes: [{ key, value }] }
   }
+  if (change.do === 'orchestrators' || change.do === 'runs-on' || change.do === 'reach')
+    return orchestrated(config, after, change)
+  if (change.do === 'company') return asCompany(config, after, change)
+  if (change.do === 'give') return given(config, after, change, who)
   const project = after.projects[change.project]
   if (!project) throw new Error(`no project called ${change.project}`)
   if (change.do === 'allow' || change.do === 'disallow') {
@@ -163,45 +232,231 @@ function changed(
     }
   }
   const name = accountOf(config, change.account) ?? 'default'
+  if (change.do === 'link') {
+    const owner = companyOfAccount(config, name === 'default' ? null : name)
+    const company = companyOf(config, change.project)
+    if (owner !== company)
+      throw new Error(
+        company === null || owner !== null
+          ? `${accountSaid(config, name === 'default' ? null : name)} is ${groupTitle(config, owner ?? '')}'s, and only ${groupTitle(config, owner ?? '')}'s projects link it`
+          : `${change.project} is ${groupTitle(config, company)}'s, and links only ${groupTitle(config, company)}'s accounts: give it this one first, with \`tade companies add ${company} ${name}\``,
+      )
+  }
   const links =
     change.do === 'link'
-      ? linksWith(config, change.project, name, who)
-      : linksWithout(config, change.project, name)
+      ? linksWith(
+          config,
+          change.project,
+          {
+            account: name,
+            ...(change.model ? { model: change.model } : {}),
+            ...(change.for ? { for: change.for } : {}),
+            ...(change.thinking ? { thinking: change.thinking } : {}),
+            ...(change.first ? { first: true } : {}),
+          },
+          who,
+        )
+      : linksWithout(config, change.project, name, change.model)
   if (change.do === 'unlink' && links.length === (project.links ?? []).length)
     throw new Error(
-      `${change.project} does not link ${accountSaid(config, name === 'default' ? null : name)}`,
+      `${change.project} does not link ${change.model ? `${change.model} on ` : ''}${accountSaid(config, name === 'default' ? null : name)}`,
     )
   // The last one: said as clearing, since a project that links nobody runs nowhere.
   if (change.do === 'unlink' && links.length === 0)
     throw new Error(
-      `that is the only account ${change.project} links, and with none left nothing of it could run. Link another first, or take its links away altogether with \`tade links clear ${change.project}\`, after which it may go to any account no project links.`,
+      `that is the only link ${change.project} has, and with none left nothing of it could run. Link another first, or take its links away altogether with \`tade links clear ${change.project}\`, after which it may go to any account no project links.`,
     )
   project.links = links
   return { after, writes: [{ key, value: links }] }
 }
 
+type Orchestrates = Extract<LinkChange, { do: 'orchestrators' | 'runs-on' | 'reach' }>
+
+/** What a change to which orchestrators there are writes, or why it may not. */
+function orchestrated(
+  config: Config,
+  after: Config,
+  change: Orchestrates,
+): { after: Config; writes: KeptWrite[] } {
+  if (change.do === 'orchestrators') {
+    if (perCompany(config) === change.each)
+      throw new Error(
+        change.each
+          ? 'each company has an orchestrator of its own already'
+          : 'there is one orchestrator for every project already',
+      )
+    const value = change.each ? true : undefined
+    after.orchestrator.per_company = value
+    return { after, writes: [{ key: 'orchestrator.per_company', value }] }
+  }
+  const { company } = change
+  const entry = after.groups[company]
+  if (entry?.company !== true)
+    throw new Error(
+      `${company} is not a company: mark its project group as one first, with \`tade companies mark ${company}\``,
+    )
+  const write = ((): KeptWrite => {
+    if (change.do === 'reach') {
+      if ((entry.tade_reaches === true) === change.on)
+        throw new Error(
+          `Tade ${change.on ? 'hears' : 'does not hear'} of ${groupTitle(config, company)} already`,
+        )
+      const value = change.on ? true : undefined
+      entry.tade_reaches = value
+      return { key: `groups.${company}.tade_reaches`, value }
+    }
+    const account = accountOf(config, change.account) ?? 'default'
+    entry.orchestrator = { ...entry.orchestrator, account }
+    return { key: orchestratorAt(company, 'account'), value: account }
+  })()
+  const refused = orchestratorsRefused(config, after)
+  if (refused !== null) throw new Error(refused)
+  return { after, writes: [write] }
+}
+
+/** The key an account's own fact is written at: under its name, or the own sign-in's under `workers`. */
+const at = (name: string | null, key: 'company' | 'who'): string =>
+  name === null ? `workers.own_${key}` : `accounts.${name}.${key}`
+
+/** An account made a company's in `after`, null for no company's: what that writes. */
+function owned(
+  after: Config,
+  name: string | null,
+  company: string | null,
+  who: string | null,
+): KeptWrite[] {
+  const value = company ?? undefined
+  const mark = company === null ? undefined : (who ?? undefined)
+  const account = name === null ? undefined : after.accounts[name]
+  if (account) Object.assign(account, { company: value, who: mark })
+  else Object.assign(after.workers, { own_company: value, own_who: mark })
+  return [
+    { key: at(name, 'company'), value },
+    { key: at(name, 'who'), value: mark },
+  ]
+}
+
+/** The accounts a group's projects link that become its own as it is made a company. */
+function takenAlong(config: Config, group: string): (string | null)[] {
+  const linked = new Set(membersOf(config, group).flatMap((one) => linkedTo(config, one)))
+  return [...linked]
+}
+
+function asCompany(
+  config: Config,
+  after: Config,
+  { group, on }: Extract<LinkChange, { do: 'company' }>,
+): { after: Config; writes: KeptWrite[] } {
+  const entry = after.groups[group]
+  if (!entry)
+    throw new Error(
+      `no project group called ${group}: make one in Settings › Project groups, and put its projects in it`,
+    )
+  const title = groupTitle(config, group)
+  if ((entry.company === true) === on)
+    throw new Error(`${title} is ${on ? 'a company' : 'no company'} already`)
+  entry.company = on ? true : undefined
+  const writes: KeptWrite[] = [{ key: `groups.${group}.company`, value: on ? true : undefined }]
+  if (!on) {
+    for (const name of accountsOfCompany(config, group))
+      writes.push(...owned(after, name, null, null))
+    return { after, writes }
+  }
+  for (const name of takenAlong(config, group)) {
+    const said = accountSaid(config, name)
+    const others = linkedBy(config, name).filter((one) => groupOf(config, one) !== group)
+    if (others.length > 0)
+      throw new Error(
+        `${said} is linked to ${list(others)} too, and ${title}'s accounts carry only ${title}'s projects: take that link away first`,
+      )
+    if (seesEveryProject(config, name))
+      throw new Error(
+        `${said} may see every project, which a company's account may not: take that off first, with \`tade accounts every-project ${name ?? 'default'} off\``,
+      )
+    // Who it was as it was linked is who it is given as.
+    const who = linkedWho(config, name)[0]?.who ?? null
+    writes.push(...owned(after, name, group, who))
+  }
+  return { after, writes }
+}
+
+function given(
+  config: Config,
+  after: Config,
+  change: Extract<LinkChange, { do: 'give' }>,
+  who: string | null,
+): { after: Config; writes: KeptWrite[] } {
+  const name = accountOf(config, change.account)
+  const said = accountSaid(config, name)
+  const owner = companyOfAccount(config, name)
+  const { company } = change
+  if (company === null) {
+    if (owner === null) throw new Error(`${said} is no company's already`)
+    return { after, writes: owned(after, name, null, null) }
+  }
+  if (config.groups[company]?.company !== true)
+    throw new Error(
+      `${company} is not a company: mark its project group as one first, with \`tade companies mark ${company}\``,
+    )
+  if (owner !== null && owner !== company)
+    throw new Error(
+      `${said} is ${groupTitle(config, owner)}'s, and an account belongs to one company: take it from them first, with \`tade companies remove ${owner} ${change.account}\``,
+    )
+  const others = linkedBy(config, name).filter((one) => companyOf(config, one) !== company)
+  if (others.length > 0)
+    throw new Error(
+      `${said} is linked to ${list(others)}, which ${others.length === 1 ? 'is' : 'are'} not ${groupTitle(config, company)}'s: take ${others.length === 1 ? 'that link' : 'those links'} away first`,
+    )
+  if (seesEveryProject(config, name))
+    throw new Error(
+      `${said} may see every project, which a company's account may not: take that off first, with \`tade accounts every-project ${change.account} off\``,
+    )
+  return { after, writes: owned(after, name, company, who) }
+}
+
 /** What runs now and would be refused after: the orchestrator, new agents by project, and working ones. */
 export async function wouldStop(
-  on: Pick<LinkHost, 'config' | 'working' | 'carrier' | 'carriers' | 'thinks'>,
+  on: Pick<LinkHost, 'config' | 'working' | 'carrier' | 'model' | 'carriers' | 'thinks'>,
   after: Config,
 ): Promise<string[]> {
   const stops = (sender: Sender, account: Carrier, then = account) =>
     sendRefused(on.config, sender, account) === null && sendRefused(after, sender, then) !== null
   const said: string[] = []
-  const thinks = on.thinks()
-  if (stops({ projects: [], every: true }, thinks))
-    said.push(
-      `your orchestrator, which runs as ${accountSaid(on.config, thinks)}: it may have heard of any project, so it needs an account marked as allowed to see every project`,
+  for (const id of orchestratorsOf(on.config)) {
+    // One with no account to run on yet runs nothing that could stop.
+    if (orchestratorUnset(on.config, id) !== null) continue
+    const thinks = on.thinks(id)
+    if (
+      sendRefused(on.config, holdsOf(on.config, id), thinks) === null &&
+      sendRefused(after, holdsOf(after, id), thinks) !== null
     )
+      said.push(
+        perCompany(on.config)
+          ? `${orchestratorName(on.config, id)}'s orchestrator, which runs as ${accountSaid(on.config, thinks)}`
+          : `your orchestrator, which runs as ${accountSaid(on.config, thinks)}: it may have heard of any project, so it needs an account marked as allowed to see every project`,
+      )
+  }
   for (const project of Object.keys(on.config.projects)) {
     const sender = { projects: [project], agentOf: project }
     const now = accountFor(on.config, project, HARNESS)
     const then = accountFor(after, project, HARNESS)
     if (stops(sender, now, then))
       said.push(`new agents in ${project}, which run as ${accountSaid(after, then)}`)
+    // What its route runs matters only to a link that names no model.
+    if (hasLinks(after, project) && linkRows(after, project).every((row) => row.model)) continue
     for (const one of on.carriers(project, now))
       if (one !== null && typeof one === 'object' && stops(sender, one))
         said.push(`new agents in ${project} whose model runs on ${accountSaid(after, one)}`)
+  }
+  for (const project of Object.keys(after.projects)) {
+    // A size nothing is linked for any more: all its links are for others.
+    if (!hasLinks(after, project) || linkedTo(after, project).length === 0) continue
+    for (const size of TASK_SIZES)
+      if (
+        linkRows(after, project, size).length === 0 &&
+        (!hasLinks(on.config, project) || linkRows(on.config, project, size).length > 0)
+      )
+        said.push(`new agents in ${project} for ${workSaid(size)}: nothing is linked for it`)
   }
   const chats = accountFor(on.config, null, HARNESS)
   if (stops({ projects: [] }, chats))
@@ -209,11 +464,55 @@ export async function wouldStop(
   for (const lane of await on.working()) {
     const carrier = await on.carrier(lane)
     const sender = senderOfTask(lane.task)
-    // One that could be told anything there may have any project in it by now.
-    const every = linksInUse(on.config) && freelyTold(on.config, sender, carrier)
-    if (stops({ ...sender, every }, carrier))
+    // What it could be told there it may have in it by now.
+    const heard = mayHaveHeard(on.config, sender, carrier)
+    const holds = {
+      projects: [...new Set([...sender.projects, ...(heard?.projects ?? [])])],
+      every: heard?.every === true,
+    }
+    if (stops({ ...sender, ...holds }, carrier))
       said.push(`${lane.task}, working now as ${accountSaid(on.config, carrier)}`)
+    else if (sender.agentOf && (carrier === null || typeof carrier === 'string')) {
+      const model = await on.model(lane)
+      const refused = (config: Config) =>
+        model !== undefined && modelRefused(config, sender.agentOf ?? '', carrier, model) !== null
+      if (refused(after) && !refused(on.config))
+        said.push(
+          `${lane.task}, working now on ${model} as ${accountSaid(on.config, carrier)}, until its model is switched`,
+        )
+    }
   }
+  return [...said, ...stopsOutside(on.config, after)]
+}
+
+/** The same for what is sent outside the harness (`outside-door.ts`): a judge, and speech to text on a web service. */
+function stopsOutside(before: Config, after: Config): string[] {
+  const stops = (holds: Holds, service: string) => {
+    const to = { provider: service, service: true as const }
+    return outsideRefused(before, holds, to) === null && outsideRefused(after, holds, to) !== null
+  }
+  const any: Holds = { projects: [], every: true }
+  const said: string[] = []
+  const { driver } = before.surfaces.voice.stt
+  if ((driver === 'openai' || driver === 'groq') && stops(any, driver))
+    said.push(
+      `speaking to Tade, which is heard on ${driver}: what you say may be about any project. whisper-cpp hears you on this machine`,
+    )
+  const { jev } = before.extensions
+  const key = findSecret({
+    settings: jev,
+    key: 'key',
+    env: process.env,
+    variables: [typeof jev?.key_env === 'string' && jev.key_env ? jev.key_env : 'TYPESAFE_API_KEY'],
+  })
+  if (!key || !extensionEnabled(jev, 'built-in')) return said
+  for (const project of Object.keys(before.projects))
+    if (stops({ projects: [project] }, 'jev'))
+      said.push(`Jev in ${project}: it reads nothing there`)
+  if (stops(any, 'jev'))
+    said.push(
+      'what Jev reads that may be about any project: a question your orchestrator writes, a sentence typed into search',
+    )
   return said
 }
 
@@ -226,6 +525,11 @@ export async function linkingSays(on: LinkHost, change: LinkChange): Promise<str
     return allowMeans(change)
   }
   if (change.do === 'folders') return foldersMean(on, after, change)
+  if (change.do === 'link' && change.model) {
+    const account = accountOf(on.config, change.account)
+    const lacks = await on.lacks(account, change.model, change.thinking)
+    if (lacks) throw new Error(lacks)
+  }
   const stops = await wouldStop(on, after)
   const lines = [meansOf(on.config, after, change)]
   lines.push(
@@ -233,16 +537,16 @@ export async function linkingSays(on: LinkHost, change: LinkChange): Promise<str
       ? 'Nothing that runs now stops because of it.'
       : `This stops because of it:\n${stops.map((one) => `  - ${one}`).join('\n')}`,
   )
-  // The first link is what takes things away from a project's agents: said before it is made.
-  if (change.do === 'link' && !hasLinks(on.config, change.project)) {
-    const held = on.held(after, change.project)
+  // The first link, or being a company's, takes things away from a project's agents: said before.
+  for (const project of Object.keys(after.projects)) {
+    if (hasLinks(on.config, project) || !hasLinks(after, project)) continue
+    const held = on.held(after, project)
     if (held.length > 0)
       lines.push(
-        `${change.project}'s agents are no longer given:\n${held.join('\n')}\nA command that needs one of these fails without it. ${howToAllow(change.project)}`,
+        `${project}'s agents are no longer given:\n${held.join('\n')}\nA command that needs one of these fails without it. ${howToAllow(project)}`,
       )
+    lines.push(foldersSaid(after, project, on.platform ?? process.platform))
   }
-  if (change.do === 'link' && !hasLinks(on.config, change.project))
-    lines.push(foldersSaid(after, change.project, on.platform ?? process.platform))
   return lines.join('\n')
 }
 
@@ -266,20 +570,61 @@ function meansOf(
   after: Config,
   change: Exclude<LinkChange, { what: Allowable } | { do: 'folders' }>,
 ): string {
+  if (change.do === 'orchestrators') return switchSays(config, change.each).join('\n')
+  if (change.do === 'reach') return reachSays(config, change.company, change.on).join('\n')
+  if (change.do === 'runs-on')
+    return `${groupTitle(config, change.company)}'s orchestrator will run on ${accountSaid(config, accountOf(config, change.account))}, which it needs no project linked to. Everything it hears of ${groupTitle(config, change.company)} is sent there.${perCompany(config) ? '' : ' It starts once each company has an orchestrator of its own: `tade companies orchestrators each`.'}`
+  if (change.do === 'company') {
+    const title = groupTitle(config, change.group)
+    if (!change.on)
+      return `${title} will be a project group and no company: its accounts are nobody's, and each of its projects goes where it links, or anywhere no project links where it links none.`
+    const members = membersOf(config, change.group)
+    const bare = members.filter((one) => linkedTo(after, one).length === 0)
+    const along = accountsOfCompany(after, change.group).map((one) => accountSaid(config, one))
+    return [
+      `${title} will be a company: ${members.length === 0 ? 'it has no projects yet' : list(members)}.`,
+      `Its projects go only to accounts of its own that they link, and its accounts carry nobody else's.`,
+      ...(along.length > 0
+        ? [`Its own from now on, being linked to its projects: ${list(along)}.`]
+        : []),
+      ...(bare.length > 0
+        ? [`Nothing of ${list(bare)} runs until you link an account of ${title}'s to it.`]
+        : []),
+    ].join(' ')
+  }
+  if (change.do === 'give') {
+    const name = accountSaid(config, accountOf(config, change.account))
+    if (change.company === null) return `${name} will be no company's.`
+    const title = groupTitle(config, change.company)
+    return `${name} will be ${title}'s. It may be sent anything of ${title}'s projects, and nothing of anybody else's. A project's agents still run on it only where that project links it.`
+  }
   if (change.do === 'clear')
-    return `${change.project} will have no linked accounts: it may go to any account no project links.${linksInUse(after) ? '' : ' No project links one after this, so nothing is held to links any more.'}`
+    return `${change.project} will have no linked accounts: ${companyOf(config, change.project) === null ? 'it may go to any account no project links' : `it is ${groupTitle(config, companyOf(config, change.project) ?? '')}'s, so nothing of it runs until it links one again`}.${linksInUse(after) ? '' : ' No project links one after this, so nothing is held to links any more.'}`
   const name = accountSaid(config, accountOf(config, change.account))
   if (change.do === 'every')
     return change.on
       ? `Your orchestrator and chats may run as ${name} with any project in them, so every project's content may be sent to it. An agent still runs as it only where its project links it.`
       : `${name} will carry only what the projects linked to it allow.`
+  const order = `${change.project}’s links, in the order they are tried: ${linkRows(
+    after,
+    change.project,
+  )
+    .map(
+      (row, index) =>
+        `${index + 1}. ${rowSaid(after, row)}${row.for.length === TASK_SIZES.length ? '' : ` for ${row.for.map(workWord).join(' and ')} work`}${row.thinking ? `, thinking ${row.thinking}` : ''}`,
+    )
+    .join('; ')}.`
   if (change.do === 'unlink')
-    return `Nothing of ${change.project} will be sent to ${name} any more.`
+    return change.model &&
+      linkedTo(after, change.project).includes(accountOf(config, change.account))
+      ? `Nothing of ${change.project} will run on ${change.model} as ${name} any more. ${order}`
+      : `Nothing of ${change.project} will be sent to ${name} any more.`
   const first = config.projects[change.project]?.links === undefined
   return [
     `The code of ${change.project} will be sent to Anthropic, on ${name}.`,
     `From now on ${name} carries only the projects linked to it.`,
     ...(first ? [`${change.project} will run only on accounts linked to it.`] : []),
+    order,
   ].join(' ')
 }
 
@@ -312,18 +657,34 @@ export async function linkNow(
       `What this would do has changed since you read it, so nothing was saved.\n${now}`,
     )
   let who: string | null = null
-  if (change.do === 'link') {
+  if (change.do === 'link' || (change.do === 'give' && change.company !== null)) {
     // Who it is now, so somebody else signed in there later is not taken for them.
     const status = await on.signedIn(accountOf(on.config, change.account))
     who = identityOf(HARNESS, status)
     if (who === null)
       throw new Error(
-        `who ${change.account} is signed in as could not be told${status.problem ? ` (${status.problem})` : ''}, so it was not linked: sign it in first`,
+        `who ${change.account} is signed in as could not be told${status.problem ? ` (${status.problem})` : ''}, so ${change.do === 'link' ? 'it was not linked' : 'nothing was changed'}: sign it in first`,
       )
   }
   const { after, writes } = changed(on.config, change, who)
   await on.write(writes, asked)
   await on.note({ linking: change.do, ...change, by: asked?.by ?? 'you' })
+  if (change.do === 'orchestrators')
+    return change.each
+      ? 'Each company has an orchestrator of its own.'
+      : 'One orchestrator has every project.'
+  if (change.do === 'reach')
+    return `Tade ${change.on ? 'hears' : 'does not hear'} of ${groupTitle(after, change.company)}.`
+  if (change.do === 'runs-on')
+    return `${groupTitle(after, change.company)}'s orchestrator runs on ${accountSaid(after, accountOf(after, change.account))}.`
+  if (change.do === 'company')
+    return `${groupTitle(after, change.group)} is ${change.on ? 'a company' : 'no company any more'}.`
+  if (change.do === 'give') {
+    const said = accountSaid(after, accountOf(after, change.account))
+    return change.company === null
+      ? `${said} is no company's.`
+      : `${said} is ${groupTitle(after, change.company)}'s.`
+  }
   if (change.do === 'clear') return `${change.project} has no linked accounts.`
   if (change.do === 'allow') return `${change.name} is allowed for ${change.project}.`
   if (change.do === 'folders')

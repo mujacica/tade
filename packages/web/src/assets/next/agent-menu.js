@@ -199,7 +199,7 @@ export function agentMenuOf(ctx, on) {
           off: null,
           pick() {
             const want = wantSaid('item', { label }, { task: row.id })
-            const got = handTo(handSaid({ project: row.project, want }))
+            const got = handTo(handSaid({ project: row.project, want }), row.project)
             handedFrom(row.key, got.key)
             on.report(got.said, 'item', row, got.ok)
           },
@@ -288,6 +288,7 @@ export function agentMenuOf(ctx, on) {
       // What pays for each provider's models is said once, above its choices.
       let group = null
       body.replaceChildren(
+        ...(why ? [el('p', { class: 'quiet wmenu-line', text: `${why}.` })] : []),
         ...choices.flatMap((one) => {
           const heading =
             one.group !== undefined && one.group !== group
