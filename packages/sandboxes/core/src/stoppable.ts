@@ -144,7 +144,7 @@ export interface ExecutedStoppable extends Executed {
  * waiting on a program that runs on until its own limit.
  */
 export function execStoppable(
-  box: Sandbox,
+  box: Pick<Sandbox, 'info' | 'exec' | 'stopMarked'>,
   argv: readonly string[],
   options: StoppableOptions,
 ): Promise<ExecutedStoppable> {
