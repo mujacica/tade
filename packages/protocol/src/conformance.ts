@@ -1579,6 +1579,39 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(glance.spend).toMatchObject({ usd: GLANCED_USD, mark: '', floor: false })
     })
 
+    it('says what its orchestrator left running only to a device whose hello reads it, and says why where it cannot', async () => {
+      const token = await sessionOf(server, await linkDevice(server, 'phone'))
+      /** A glance's answer: what it said, or null where it refused (nothing could say yet). */
+      const glanceOn = async (raw: Raw, id: string) => {
+        raw.send({ t: 'glance', id })
+        const at = await raw.heard(
+          (frame) => (frame.t === 'glanced' || frame.t === 'refused') && frame.id === id,
+          'an answer to a glance',
+        )
+        const answer = raw.frames[at]
+        return answer?.t === 'glanced' ? answer.glance : null
+      }
+      // An older device reads the frame as it always has: no jobs at all, which is not "none".
+      const older = await socket(token)
+      expect((await glanceOn(older.raw, 'j1'))?.jobs).toBeUndefined()
+      expect(older.raw.closed).toBeNull()
+      const newer = await socket(token, { streams: true, jobs: true })
+      const glance = await glanceOn(newer.raw, 'j2')
+      expect(newer.raw.closed).toBeNull()
+      if (newer.welcome.caps.jobs !== true) {
+        // A server that cannot say them says why, and puts none on a glance.
+        expect(newer.welcome.why.jobs).toBeTruthy()
+        expect(glance?.jobs).toBeUndefined()
+        return
+      }
+      // Each one a job a Stop can name, its own few words, and when it started.
+      for (const one of glance?.jobs ?? []) {
+        expect(one.id).toMatch(/^j-[0-9a-f]{6}$/)
+        expect(['command', 'helper']).toContain(one.kind)
+        expect(Number.isFinite(Date.parse(one.at))).toBe(true)
+      }
+    })
+
     it('reads its own documents: which there are, and one in pieces that fit a frame, and says why it cannot', async () => {
       const device = await linkDevice(server)
       const { raw, welcome } = await socket(await sessionOf(server, device))

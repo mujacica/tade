@@ -12,7 +12,7 @@ import {
 import { AssistantEntry, createRegistry, Harness } from '@earendil-works/pi-durable'
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node'
-import { ownWords } from '@tade/core'
+import { type Job, jobEndedTell, jobLine, ownWords } from '@tade/core'
 import { inPlainWords } from '@tade/core/plain-words'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
@@ -113,6 +113,26 @@ describe('whose words are reworded', () => {
     expect((last as { content: { text: string }[] }).content[0]?.text).toBe(
       `No Notion page shared with the control room says that.\n${page}`,
     )
+  })
+
+  it('a background job Tade closing ended is said so, and what it was for is somebody’s', () => {
+    const ended = { at: 60_000, how: 'stopped' as const, code: null, why: 'Tade closed' }
+    const doing = { kind: 'command' as const, what: 'Grep for Tade', command: 'x', agent: null }
+    const job: Job = { id: 'j-1', ...doing, cwd: '/w', at: 0, limit: 60, ended }
+    expect(answer('tade_background', jobLine(job, 60_000))).toBe(
+      'j-1 · Grep for Tade · command · stopped: the control room closed · 1m',
+    )
+    const told = said(jobEndedTell(job, 'Tade built ok', 0, null))
+    expect(told).toContain('(Grep for Tade) ended after 1m: stopped: the control room closed.')
+    expect(told).toContain('```\nTade built ok\n```')
+    expect(
+      answer(
+        'tade_background',
+        'no background job j-2 is running: tade_background list says which are',
+        {},
+        true,
+      ),
+    ).toBe('no background job j-2 is running: room_background list says which are')
   })
 
   it('a skill Tade ships is its own words, and one in the project is the project’s', () => {

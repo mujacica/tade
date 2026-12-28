@@ -61,7 +61,6 @@ import type { PendingApproval } from '@tade/workbench/workers'
 import { aboutRoot } from './away-lifecycle.ts'
 import { StateSince } from './away-since.ts'
 import {
-  branchesIn,
   ChangesHeld,
   CheckoutGate,
   changesIn,
@@ -909,11 +908,6 @@ export class Live {
     if (marks === null || marks === STILL) return
     this.marks.set(root, { at: this.now(), marks })
     if (JSON.stringify(marks) !== JSON.stringify(seen?.marks ?? {})) this.told()
-  }
-
-  /** The project checkout's branches, newest first, and the one it is on. */
-  branchesOf(root: string): Promise<{ name: string; current: boolean; when: string }[]> {
-    return branchesIn(root)
   }
 
   /**

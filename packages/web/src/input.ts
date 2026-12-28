@@ -13,7 +13,7 @@ import type { Places } from './command.ts'
 import type { CallWaiting } from './conversation.ts'
 import type { DeskIn } from './desk.ts'
 import type { IntakeIn, RunIn, SourceIn } from './factory.ts'
-import type { FootItem } from './foot.ts'
+import type { BackgroundJob, FootItem } from './foot.ts'
 import type { InboxIn } from './inbox-out.ts'
 import type { Place } from './places.ts'
 import type { CHAT_LINE_KINDS, Host } from './protocol.ts'
@@ -797,6 +797,8 @@ export interface SnapshotInput {
    * (`footOut`). Absent where the window hands none.
    */
   foot?: readonly FootItem[]
+  /** The orchestrator's background jobs, already cleaned (`backgroundOut`). Absent where none is handed. */
+  background?: readonly BackgroundJob[]
   /** API-key spend beside the foot's plans, already cleaned (`apiKeysOut`). */
   apiKeys?: readonly ApiKeyRow[]
   /**

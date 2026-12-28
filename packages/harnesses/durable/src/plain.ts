@@ -57,6 +57,9 @@ const THROUGH =
   /(?<=(?:nobody reads it: write the document|and anything there they point at,) with )tade_(?:read|write)\b/g
 /** Where a line was said (`whereSaid`), and where a thread agent's thread is (`composeChatPrompt`). */
 const PLACED = /^(?:Said in the thread |- You are )[^\n]*$/gm
+/** Why a background job ended, in words too few to be known as Tade's (`jobLine`, `jobEndedTell`). */
+const CLOSED =
+  /(?<=(?: · |: )stopped: )Tade closed(?= · |\. (?:It printed nothing|The end of what it printed))/g
 /** What Pi Durable adds under a tool's output: the diagnostics Tade's hooks and tools left. */
 const HARNESS_TAIL = /\n?<harness>\n(?:(?!<harness>)[\s\S])*<\/harness>$/
 /** How the last of a list of what waits names the tool that decides it (`undecided.ts`). */
@@ -386,7 +389,10 @@ export class PlainRequests {
 
 /** Instructions, a list of skills, or what was said: Tade's sentences, and where it says a thread is. */
 function ownText(text: string): string {
-  return ownWords(text).replace(THROUGH, inPlainWords).replace(PLACED, placed)
+  return ownWords(text)
+    .replace(THROUGH, inPlainWords)
+    .replace(CLOSED, 'the control room closed')
+    .replace(PLACED, placed)
 }
 
 function placed(line: string): string {
@@ -422,7 +428,8 @@ function passedOn(text: string): string {
 
 /** What a tool of Tade's answered: its sentences, the tools it names, and its own names for things. */
 function answered(text: string): string {
-  const plain = (one: string) => placed(ownWords(one, { all: true }))
+  const plain = (one: string) =>
+    placed(ownWords(one, { all: true })).replace(CLOSED, 'the control room closed')
   let value: unknown
   try {
     value = JSON.parse(text)

@@ -1063,6 +1063,14 @@ export interface WorkerAdapter {
    */
   workThreads(task: TaskId, cwd: string): Promise<WorkThread[]>
   /**
+   * The files a task's agent wrote, each with when it last did, out of the
+   * harness's own record — the same files its `tool_call`s say they write
+   * (`writes`), read back so whose an uncommitted file is survives a restart.
+   * Nothing where there is no record; one that could not be read throws.
+   * Absent where the harness cannot say.
+   */
+  wrote?(task: TaskId, cwd: string): Promise<{ path: string; at: number }[]>
+  /**
    * The conversations this harness keeps for a folder, newest first and at
    * most `SESSIONS_LISTED`: what a person could pick up again there. Read out
    * of its own record by the harness itself — nothing reads another harness's

@@ -603,6 +603,11 @@ describe('the own-diff check', () => {
 
   function shared() {
     const repo = mkrepo()
+    // The checkout's own identity, as a real one has: Tade commits the agent's
+    // tree as its `git commit` would, and the fixture's identity is only its
+    // own git's — a Linux runner has none to fall back on.
+    repo.git('config', 'user.name', 'An Agent')
+    repo.git('config', 'user.email', 'agent@tade.invalid')
     repo.commit('the gate', {
       '.githooks/pre-commit': HOOK,
       'package.json': JSON.stringify({ scripts: { 'test:related': 'true' } }),
@@ -693,7 +698,7 @@ describe('the own-diff check', () => {
 
   it('says nothing of Tade in the commit with no attribution, and writes down whose it is', async () => {
     const { repo, home } = shared()
-    // The commit is the checkout's own, by whoever it says commits there.
+    // Somebody whose own address has no such name in it: the commit is theirs.
     repo.git('config', 'user.name', 'Pat Person')
     repo.git('config', 'user.email', 'pat@person.invalid')
     writeFileSync(

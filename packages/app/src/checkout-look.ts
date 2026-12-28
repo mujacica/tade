@@ -7,8 +7,7 @@ import type { Change } from './frame.ts'
 import { CHANGED_FORMAT, changedFrom, diffFrom, withUntracked } from './reality.ts'
 
 // What git says about a checkout — what is changed in it, each file's mark,
-// one file's diff, its branches — and when asking again would only find what
-// the last look did.
+// one file's diff — and when asking again would only find what the last look did.
 //
 // Here rather than in `live.ts`, as `work-look.ts` is for the ACTIONS tab:
 // `Live` is how often anybody asks and what is held between asks, and this is
@@ -359,27 +358,6 @@ export async function diffIn(
   if (known.ok) return tracked.ok ? tracked.stdout : null
   const added = await git(root, ['diff', '--no-color', '-U3', '--no-index', '/dev/null', path])
   return added.stdout.trim() === '' ? null : added.stdout
-}
-
-/** A checkout's branches, newest first, and the one it is on. */
-export async function branchesIn(
-  root: string,
-): Promise<{ name: string; current: boolean; when: string }[]> {
-  const out = await git(root, [
-    'for-each-ref',
-    '--sort=-committerdate',
-    '--format=%(HEAD)%00%(refname:short)%00%(committerdate:relative)',
-    'refs/heads',
-  ])
-  if (!out.ok) return []
-  return out.stdout
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => {
-      const [head, name, when] = line.split('\0')
-      return { name: name ?? '', current: head === '*', when: when ?? '' }
-    })
-    .filter((row) => row.name !== '')
 }
 
 /** What one look at a shared checkout read, each half `null` where git could not read it. */

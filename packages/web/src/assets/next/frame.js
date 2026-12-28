@@ -44,7 +44,7 @@ export function frameOf(ctx) {
     TABS.filter((tab) => tab.key !== 'settings'),
   )
   const drawerTabs = tabsOf(ctx, TABS)
-  const foot = footOf()
+  const foot = footOf(ctx)
   const bars = el('div', { class: 'bars', attrs: { role: 'status' } })
   const list = el('section', { class: 'list', attrs: { 'aria-label': 'Inbox' } })
   const head = el('header', { class: 'lh' })
@@ -225,8 +225,9 @@ export function asideOf({ left = 0, right = 0, segments = [] } = {}) {
  * rail's, Settings the drawer's. What does not fit is given up from the middle
  * (`frame.css`), never wrapped onto a second line.
  */
-function footOf() {
+function footOf(ctx) {
   const node = el('footer', { class: 'footbar' })
+  const bg = el('span')
   const meters = el('div', { class: 'fb-meters' })
   // What the extensions keep there, Jev's among them, then the machine's own figures.
   const extensions = el('div', { class: 'fb-ext' })
@@ -240,7 +241,7 @@ function footOf() {
   const billed = el('span', { class: 'fb-billed' })
   into(money, list, billed)
   const live = el('span', { class: 'fb-live' })
-  into(node, meters, grow, extensions, machine, money, live)
+  into(node, meters, grow, bg, extensions, machine, money, live)
   return {
     node,
     update(view) {
@@ -286,6 +287,24 @@ function footOf() {
           if (item.className !== cls) item.className = cls
           if (item.title !== one.key) item.title = one.key
         },
+      )
+      // What the orchestrator left running: each a Stop (`quit`).
+      keyed(
+        bg,
+        view.background,
+        (one) => one.id,
+        (one) =>
+          button(`■ ${one.what}`, {
+            does: () =>
+              ctx.ask('POST', '/api/act/quit', {
+                machine: 'here',
+                job: one.id,
+                was: 'running',
+                key: one.id + Date.now(),
+                rev: ctx.revOf(),
+              }),
+          }),
+        () => {},
       )
       const host = machineSaid(view.host)
       machine.hidden = host === null

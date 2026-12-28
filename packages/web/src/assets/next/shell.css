@@ -8,9 +8,6 @@
   background: var(--term-bg);
   color: var(--term-ink);
 }
-.term[hidden] {
-  display: none;
-}
 .term-screen {
   flex: 1;
   min-height: 72px;
@@ -136,10 +133,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--s1);
-}
-.term-more[hidden],
-.term-keys[hidden] {
-  display: none;
 }
 .term .btn.term-key {
   flex: 1 0 44px;
