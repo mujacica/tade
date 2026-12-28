@@ -79,7 +79,7 @@ const travels = (body: string): number => new TextEncoder().encode(JSON.stringif
  */
 export function sayable<T>(
   rows: readonly T[],
-  schema: { safeParse(row: T): { success: boolean } },
+  schema: { safeParse(row: unknown): { success: boolean } },
   what: string,
 ): { kept: T[]; dropped: number; why: string | null } {
   const kept = rows.filter((row) => schema.safeParse(row).success)
