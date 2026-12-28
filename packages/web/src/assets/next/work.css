@@ -310,9 +310,6 @@
   justify-items: start;
   padding-top: var(--s4);
 }
-.closed-waiting[hidden] {
-  display: none;
-}
 .closed-waiting > ul {
   display: grid;
   gap: var(--s1);

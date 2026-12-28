@@ -98,6 +98,7 @@ export function applySnapshot(store, snapshot) {
   store.host = snapshot.host ?? null
   store.spendToday = snapshot.spendToday
   store.foot = snapshot.foot ?? []
+  store.background = snapshot.background ?? []
   store.apiKeys = snapshot.apiKeys ?? []
   store.places = snapshot.places ?? null
   store.inbox = snapshot.inbox ?? null
@@ -132,6 +133,7 @@ export function applyDelta(store, delta) {
   if (delta.host !== undefined) store.host = delta.host
   if (delta.spendToday !== undefined) store.spendToday = delta.spendToday
   if (delta.foot !== undefined) store.foot = delta.foot
+  if (delta.background !== undefined) store.background = delta.background
   if (delta.apiKeys !== undefined) store.apiKeys = delta.apiKeys ?? []
   if (delta.places !== undefined) store.places = delta.places
   if (delta.inbox !== undefined) store.inbox = delta.inbox

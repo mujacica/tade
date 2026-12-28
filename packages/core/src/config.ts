@@ -541,6 +541,17 @@ export const ConfigSchema = z
          * never the orchestrator's to turn on, and off deletes what was kept.
          */
         learn_you: z.boolean().default(false),
+        /**
+         * Work it leaves running so its turn can end (`tade_background`,
+         * `@tade/core`'s `jobs.ts`): how many at once, and how long a command
+         * may run before it is stopped.
+         */
+        background: z
+          .strictObject({
+            most: z.int().min(1).max(16).default(4),
+            limit_minutes: z.int().min(1).max(1440).default(30),
+          })
+          .prefault({}),
       })
       .prefault({}),
     workers: z

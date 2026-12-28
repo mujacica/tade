@@ -12,15 +12,11 @@ import {
   type TimerCall,
 } from '@tade/web'
 import type { Workbench } from '@tade/workbench'
-import { branchesIn } from '../checkout-look.ts'
-import { pullIn, renameIn, switchIn, type Wrote } from '../checkout-write.ts'
 import type { ScheduleView } from '../model.ts'
 import { why } from './context.ts'
 import { setScheduleSize } from './schedule-size.ts'
 import { type AgentBranchDoors, renameAgentBranch } from './web-agent-branch.ts'
 import {
-  type BranchesShown,
-  branchRev,
   type Found,
   linesSaying,
   type QueuedShown,
@@ -32,7 +28,7 @@ import {
 } from './web-plain-work.ts'
 import { gone, openedIn, treeAt, within } from './web-trees.ts'
 
-// What the queued work, schedules, branches and search screens read past what
+// What the queued work, schedules, agent branches and search screens read past what
 // the window holds, and what they press. Each press goes through the door the
 // window's own menu goes through, once the thing is still as the screen had it.
 
@@ -40,8 +36,6 @@ export interface WorkDoors extends Omit<AgentBranchDoors, 'client'> {
   config(): Config
   queued(): readonly QueuedShown[]
   schedules(): readonly ScheduleView[]
-  /** How many agents work in a project's own folder. */
-  agentsIn(project: string): number
   client: AgentBranchDoors['client'] &
     Pick<Workbench, 'schedules' | 'setSchedule'> & {
       changeQueued(req: {
@@ -150,62 +144,14 @@ export async function retell(
   }
 }
 
-/** What a project's own folder is on, or null where it could not be read. */
-export async function branchesOf(
-  doors: Pick<WorkDoors, 'config' | 'agentsIn'>,
-  project: string,
-): Promise<(BranchesShown & { root: string }) | null> {
-  const tree = await treeAt({ config: doors.config, live: () => null }, { project, task: '' })
-  if (tree === null) return null
-  return {
-    project,
-    root: tree.root,
-    branch: tree.head.branch,
-    head: tree.head.head,
-    agents: doors.agentsIn(project),
-    branches: await branchesIn(tree.root),
-  }
-}
-
 export async function branch(
   doors: WorkDoors,
   call: BranchCall,
   from: From,
   said: Said,
 ): Promise<Outcome> {
-  if (call.task !== '') return renameAgentBranch(doors, call, from, said)
-  const now = await branchesOf(doors, call.project)
-  if (now === null) throw new NotThere(`${call.project} has no folder here that can be read`)
-  const rev = branchRev(now)
-  if (rev !== call.was) throw new Moved(`${call.project} is on another branch or commit now`, rev)
-  const there = now.branches.some((one) => one.name === call.branch)
-  if (call.change === 'switch' && !there) {
-    throw new NotThere(`there is no branch called ${call.branch}`)
-  }
-  if ((call.change === 'new' || call.change === 'rename') && there) {
-    return { did: false, rev, said: 'There is a branch called that already.' }
-  }
-  if ((call.change === 'rename' || call.change === 'pull') && now.branch === '') {
-    return { did: false, rev, said: 'It is on no branch.' }
-  }
-  const out = await pressed(now, call)
-  const after = await branchesOf(doors, call.project)
-  doors.moved()
-  return {
-    did: out.ok,
-    rev: after === null ? rev : branchRev(after),
-    said: out.ok
-      ? call.change === 'pull'
-        ? `${now.branch} is up to date.`
-        : `It is on ${said(after?.branch ?? call.branch)}.`
-      : said(out.said),
-  }
-}
-
-function pressed(now: BranchesShown & { root: string }, call: BranchCall): Promise<Wrote> {
-  if (call.change === 'pull') return pullIn(now.root)
-  if (call.change === 'rename') return renameIn(now.root, now.branch, call.branch)
-  return switchIn(now.root, call.branch, call.change === 'new')
+  if (call.task === '') throw new NotThere('A project’s own branch is not changed from away')
+  return renameAgentBranch(doors, call, from, said)
 }
 
 /**

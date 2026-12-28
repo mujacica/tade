@@ -67,6 +67,12 @@ export interface SettingsPanel {
   kind: 'settings'
   /** One of the groups (`GROUPS`), `accounts` or `updates`. */
   category: string
+  /**
+   * The name the opening door gave, before `pageOf` folds an old section name
+   * into its group. Optional for panels made by older callers; the usage trace
+   * uses it to tell two sections that share a group apart.
+   */
+  requested?: string
   /** Only the rows not at their default, whatever group each is in: `c`, and the box down the side. */
   changed: boolean
   /** The page's `Advanced · n` fold is open. */
@@ -195,6 +201,7 @@ export function settingsPanel(category = 'agents', search = '', scope = ''): Set
   return {
     kind: 'settings',
     category: pageOf(category),
+    requested: category,
     changed: false,
     // A page asked for by a section nobody can see while it is folded, opens
     // with its fold open: `voice` is the everyday rows, `task-bumps` the fold.
@@ -622,6 +629,7 @@ function onPage(panel: SettingsPanel, category: string): SettingsPanel {
   return {
     ...panel,
     category,
+    requested: category,
     row: 0,
     scroll: 0,
     scope: '',

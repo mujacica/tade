@@ -1,4 +1,4 @@
-import { EventType, isSample, sampledThatFit, type TadeEvent } from '@tade/core'
+import { EventType, isSample, SAMPLED_TYPES, sampledThatFit, type TadeEvent } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 
 // What a journal line has to be before Tade is willing to drop it, and how
@@ -21,13 +21,11 @@ const event = (over: Partial<TadeEvent> = {}): TadeEvent => ({
 })
 
 describe('what may be dropped', () => {
-  it('is a byte count about bytes that are still in the scrollback, and nothing else', () => {
-    expect(isSample(event())).toBe(true)
-    expect(isSample(event({ type: 'input' }))).toBe(true)
+  it('is exactly the named sample types, including a panel open', () => {
     for (const type of EventType.options) {
-      if (type === 'output' || type === 'input') continue
-      expect(isSample(event({ type })), type).toBe(false)
+      expect(isSample(event({ type })), type).toBe(SAMPLED_TYPES.includes(type))
     }
+    expect(isSample(event({ type: 'panel_opened', detail: { panel: 'settings' } }))).toBe(true)
   })
 
   it('reads urgency as a thing about subscribers, never as a thing about the file', () => {

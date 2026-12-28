@@ -38,9 +38,7 @@ import type { HistoryShown } from './settings/detail.ts'
 import type { DomainView } from './settings/domain.ts'
 import type { Choice, UpdatesShown } from './settings/state.ts'
 import { settings } from './settings/view.ts'
-import type { BranchRow } from './small/state.ts'
 import {
-  branches,
   closeDone,
   confirm,
   confirmRemove,
@@ -197,10 +195,6 @@ export interface PanelContext {
    * agent, which keeps working in its host and opens again where it was.
    */
   running: number
-  /** The project's branches, for switching its checkout. */
-  branches: readonly BranchRow[]
-  /** The branch the project's checkout is on. */
-  checkout: string | null
   /** How many lines of the terminal being searched match. */
   found: number
   /** What the terminal being searched is called. */
@@ -320,8 +314,6 @@ export function drawPanel(panel: Panel, ctx: PanelContext): PanelDrawing {
       return { panel: fileView(panel, ctx), popups: [] }
     case 'prompt':
       return { panel: prompt(panel, ctx), popups: [] }
-    case 'branch':
-      return { panel: branches(panel, ctx), popups: [] }
     case 'confirm':
       return { panel: confirm(panel, ctx), popups: [] }
     case 'forget-server':

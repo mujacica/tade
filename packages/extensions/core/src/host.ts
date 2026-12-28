@@ -1022,6 +1022,7 @@ export class ExtensionHost {
         ...(watch.doorbell === undefined ? {} : { doorbell: watch.doorbell }),
         ...(watch.wokenBy === undefined ? {} : { wokenBy: watch.wokenBy }),
         ...(watch.gates === true ? { gates: true } : {}),
+        ...(watch.quiet === true ? { quiet: true } : {}),
       })),
     )
   }
@@ -1130,7 +1131,12 @@ export class ExtensionHost {
     const one = this.watchingWith(id, request)
     const { since, turnedOn } = request
     const rang = request.rang === undefined ? {} : { rang: request.rang }
-    return askLook({ ...one, ctx: { ...one.ctx, since, turnedOn, ...rang } }, id)
+    // A brokered server's tool, as a caller of its own: the host and the
+    // broker refuse the rest (`call`, `pollProblem`).
+    const caller = { kind: 'watch' as const, watch: id, project: request.project }
+    const brokered = (tool: string, input: Readonly<Record<string, unknown>>) =>
+      this.call(tool, { ...input }, { caller, signal: one.ctx.signal }).then((said) => said.text)
+    return askLook({ ...one, ctx: { ...one.ctx, since, turnedOn, ...rang, brokered } }, id)
   }
 
   /** A watch by its `<extension>.<id>`, or why there is none. */
@@ -1201,6 +1207,11 @@ export class ExtensionHost {
     )
     const tool = entry?.extension.tools?.find((one) => one.name === name)
     if (!entry || !tool) throw new Error(`no extension has a tool called ${name}`)
+    // A watch looks on a clock with nobody watching: a brokered server's
+    // tool is all it may reach, and the broker narrows that to what reads.
+    if (options.caller.kind === 'watch' && entry.loaded.source !== 'mcp') {
+      throw new Error(`${name} is not an MCP server's tool, and a watch may call no other`)
+    }
     if (entry.loaded.state !== 'ready') {
       throw new Error(
         `${entry.loaded.title} is ${entry.loaded.state}: ${entry.loaded.problem ?? ''}`,
@@ -1638,6 +1649,8 @@ function asExtension(tade: ExtensionWorkbench, name: string): ExtensionWorkbench
     ...(tade.ciSettled ? { ciSettled: tade.ciSettled.bind(tade) } : {}),
     ...(tade.inBox ? { inBox: tade.inBox.bind(tade) } : {}),
     ...(tade.tell ? { tell: tade.tell.bind(tade) } : {}),
+    ...(tade.wrote ? { wrote: tade.wrote.bind(tade) } : {}),
+    ...(tade.letThrough ? { letThrough: tade.letThrough.bind(tade) } : {}),
     ...(tade.ask ? { ask: tade.ask.bind(tade) } : {}),
     // Whose gate it is is Tade's to say, never the extension's.
     ...(tade.gate

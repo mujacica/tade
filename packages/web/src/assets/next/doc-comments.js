@@ -69,13 +69,12 @@ export function annotateOf(comments) {
  */
 export function docComments(ctx, parts) {
   const { pages, col, scroll, node: pane } = parts
-  // Its sheet, linked once: read with this file and never with the page.
-  if (globalThis.document?.querySelector('.dcom-sheet') === null) {
-    const sheet = el('link', {
-      class: 'dcom-sheet',
-      attrs: { rel: 'stylesheet', href: '/assets/next/doc-comments.css' },
-    })
-    into(globalThis.document.head, sheet)
+  // Its sheet and the drafts bar's (`tree.css`), each linked once: read with this file and never with the page.
+  for (const name of ['dcom', 'tree']) {
+    if (globalThis.document?.querySelector(`.${name}-sheet`) !== null) continue
+    const file = name === 'dcom' ? 'doc-comments' : 'tree'
+    const attrs = { rel: 'stylesheet', href: `/assets/next/${file}.css` }
+    into(globalThis.document.head, el('link', { class: `${name}-sheet`, attrs }))
   }
   let at = null
   let picked = ''

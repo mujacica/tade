@@ -131,6 +131,7 @@ export const GUARDED = [
   'mcp-broker-',
   'mcp-cache-',
   'mcp-off-',
+  'mcp-poll-',
   'mcp-standing-',
   'pi-agent-',
   // pi-claude-code's own, vendored into the durable harness: a turn's Claude Code settings.

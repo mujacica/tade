@@ -51,3 +51,5 @@ export function mcpSkillPaths(listed: readonly Listed[], harness: string): strin
     (one) => join(ROOT, 'skills', one.folder),
   )
 }
+
+export { mcpExtension, pollWatch, valueAt } from './poll.ts'

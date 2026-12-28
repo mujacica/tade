@@ -6,8 +6,10 @@
 // the right (`tabsOf`), at every size. On a phone the same parts are stacked.
 // Built once and patched, never rebuilt.
 
+import { keyOf } from '../controls.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { icon } from '../icons.js'
+import { deliver } from './acts.js'
 import { extensionsSaid, machineSaid, meteredOf, todaySaid } from './foot.js'
 import { button } from './make.js'
 import { MORE } from './phone-drawer.js'
@@ -44,7 +46,7 @@ export function frameOf(ctx) {
     TABS.filter((tab) => tab.key !== 'settings'),
   )
   const drawerTabs = tabsOf(ctx, TABS)
-  const foot = footOf()
+  const foot = footOf(ctx)
   const bars = el('div', { class: 'bars', attrs: { role: 'status' } })
   const list = el('section', { class: 'list', attrs: { 'aria-label': 'Inbox' } })
   const head = el('header', { class: 'lh' })
@@ -221,12 +223,14 @@ export function asideOf({ left = 0, right = 0, segments = [] } = {}) {
 /**
  * The foot bar: one line of figures — the plan windows with the least room and
  * when each starts again, what the extensions keep there, today `≈ at list`
- * and billed, with a warning where this page is not live. No buttons: the screens are the
- * rail's, Settings the drawer's. What does not fit is given up from the middle
+ * and billed, with a warning where this page is not live. No buttons but a Stop
+ * for each job the orchestrator left running: the screens are the rail's,
+ * Settings the drawer's. What does not fit is given up from the middle
  * (`frame.css`), never wrapped onto a second line.
  */
-function footOf() {
+function footOf(ctx) {
   const node = el('footer', { class: 'footbar' })
+  const bg = el('span')
   const meters = el('div', { class: 'fb-meters' })
   // What the extensions keep there, Jev's among them, then the machine's own figures.
   const extensions = el('div', { class: 'fb-ext' })
@@ -240,7 +244,7 @@ function footOf() {
   const billed = el('span', { class: 'fb-billed' })
   into(money, list, billed)
   const live = el('span', { class: 'fb-live' })
-  into(node, meters, grow, extensions, machine, money, live)
+  into(node, meters, grow, bg, extensions, machine, money, live)
   return {
     node,
     update(view) {
@@ -286,6 +290,24 @@ function footOf() {
           if (item.className !== cls) item.className = cls
           if (item.title !== one.key) item.title = one.key
         },
+      )
+      // What the orchestrator left running: each a Stop (`quit`).
+      keyed(
+        bg,
+        view.background ?? [],
+        (one) => one.id,
+        (one) =>
+          button(`■ ${one.what}`, {
+            does: () =>
+              deliver(ctx, 'quit', {
+                machine: 'here',
+                job: one.id,
+                was: 'running',
+                key: keyOf(),
+                rev: ctx.revOf(),
+              }).then((came) => ctx.announce(came.said)),
+          }),
+        () => {},
       )
       const host = machineSaid(view.host)
       machine.hidden = host === null
