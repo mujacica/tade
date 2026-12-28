@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { claudeHas, defaultOf, fakeClaude, OPUS_56 } from '../../../test/fixtures/fake-claude.ts'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 import { run } from '../src/program.ts'
 
@@ -128,6 +129,53 @@ describe('tade accounts, listing', () => {
     expect(text.out).toMatch(/▸ sentry\s/)
     expect(text.out).toMatch(/ {2}work\s/)
     expect(text.out).not.toContain('durable')
+  }, 60_000)
+})
+
+describe('tade accounts models', () => {
+  /** Two accounts in folders of their own, with a stand-in `claude` on the PATH. */
+  function two() {
+    const [team, solo] = [tmp('tade-cli-team-'), tmp('tade-cli-solo-')]
+    const where = home(
+      `accounts:\n  team: { harness: durable, folder: ${team} }\n  solo: { harness: durable, folder: ${solo} }\n` +
+        'workers:\n  own_sign_in: false\n  accounts: { durable: team }\norchestrator:\n  account: team\n',
+    )
+    return { team, solo, where: { ...where, bin: `${fakeClaude().bin}:/usr/bin:/bin` } }
+  }
+
+  it('says what each account has once asked, and why one could not be', async () => {
+    const { team, where } = two()
+    claudeHas(team, 'team@example.com', [defaultOf(OPUS_56), OPUS_56])
+    const before = await tade(where, ['accounts', 'models'])
+    expect(before.out).toBe('team: models never read\nsolo: models never read')
+
+    const asked = await tade(where, ['accounts', 'models', '--refresh'])
+    expect(asked.code, asked.err).toBe(0)
+    expect(asked.out).toContain('team: 1 model, read just now')
+    expect(asked.out).toMatch(/claude-code\/claude-opus-5-6 +Claude Opus 5\.6 \(its default\)/)
+    expect(asked.out).toContain('solo: models never read: not signed in yet')
+
+    // Kept: read back without asking, and only the one named.
+    const one = await tade(where, ['accounts', 'models', 'team', '--json'])
+    expect(JSON.parse(one.out)).toMatchObject([
+      { account: 'team', problem: null, models: [{ id: 'claude-code/claude-opus-5-6' }] },
+    ])
+    expect((await tade(where, ['accounts', '-c', where.config])).out).toContain('1 model, read')
+  }, 60_000)
+
+  it('reads an account’s models as it is signed in', async () => {
+    const { solo, where } = two()
+    claudeHas(solo, 'solo@example.com', [OPUS_56])
+    expect((await tade(where, ['accounts', 'sign-in', 'solo', '-c', where.config])).code).toBe(0)
+    expect((await tade(where, ['accounts', 'models', 'solo'])).out).toContain('solo: 1 model, read')
+  }, 60_000)
+
+  it('refuses an account there is none of, and a config it cannot read', async () => {
+    const { where } = two()
+    const nobody = await tade(where, ['accounts', 'models', 'nobody'])
+    expect(nobody).toMatchObject({ code: 2, err: 'no account called nobody' })
+    writeFileSync(where.config, 'accounts: 3\n')
+    expect((await tade(where, ['accounts', 'models'])).code).toBe(2)
   }, 60_000)
 })
 
