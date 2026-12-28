@@ -640,7 +640,11 @@ export class Heart {
         turned: (over) => this.decisions.turned(over, id),
         compacted: () => this.undecidedOf(id).compacted(),
         moved: () => {
-          if (id !== TADE) return
+          // A company's conversation, said over `tade/1` as its own (`away-talk-lines.ts`).
+          if (id !== TADE) {
+            this.away.talkMoved(id)
+            return
+          }
           this.away.talkMoved()
           this.turnMoved()
         },

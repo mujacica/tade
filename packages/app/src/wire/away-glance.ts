@@ -9,6 +9,7 @@ import type {
   GlancePlace,
   GlanceQueued,
   GlanceSpend,
+  GlanceTalk,
   GlanceTask,
   GlanceVitals,
   QueueStateNow,
@@ -24,11 +25,15 @@ import {
   GLANCE_LIMITS_MOST,
   GLANCE_NAME_MOST,
   GLANCE_SAYS_WORDS,
+  GLANCE_TALK_PROJECTS_MOST,
+  GLANCE_TALKS_MOST,
   GLANCE_WORDS,
 } from '@tade/protocol/glance'
+import { ProjectName } from '@tade/protocol/standing'
 import { placesGlanced } from '@tade/web/place-rows'
 import type { PlanRow, QueueRow, Snapshot, TaskRow } from '@tade/web/protocol'
 import type { SpendOut } from '@tade/web/spend-out'
+import type { TalkListed } from '@tade/web/talks'
 import type { ActionsView, CheckView } from '../frame.ts'
 import type { GlanceHeld } from '../servers.ts'
 
@@ -549,5 +554,24 @@ export function glanceOf(snapshot: Snapshot | null, beside: GlanceBeside = {}): 
     ...(snapshot.background === undefined ? {} : { jobs: [...snapshot.background] }),
     // What the strip says along the bottom, off the same fields the page's foot bar draws.
     foot: footOf(snapshot, beside.strip?.() ?? null),
+    // The orchestrators to choose between, as the page's side menu lists them (`you.talks`).
+    ...(snapshot.you.talks === undefined ? {} : { talks: talksOf(snapshot.you.talks) }),
+    // Tokens by model today, as the page's Usage draws them (cleaned there, `modelTokensOut`).
+    ...(snapshot.models === undefined ? {} : { models: snapshot.models }),
   }
+}
+
+/** The orchestrators a page lists (`TalkListed`), as a glance carries them: bounded, each project counted. */
+export function talksOf(talks: readonly TalkListed[]): GlanceTalk[] {
+  return talks.slice(0, GLANCE_TALKS_MOST).map((one) => {
+    const projects = one.projects.filter((name) => ProjectName.safeParse(name).success)
+    return {
+      id: one.id,
+      name: cut(one.name, GLANCE_NAME_MOST),
+      busy: one.busy,
+      fresh: one.fresh,
+      projects: projects.slice(0, GLANCE_TALK_PROJECTS_MOST),
+      projectsMore: Math.max(0, one.projects.length - GLANCE_TALK_PROJECTS_MOST),
+    }
+  })
 }

@@ -18,6 +18,7 @@ import {
   NO_LOOKS,
   NO_MACHINE,
   NO_MACHINES,
+  NO_MODELS,
   NO_NOTICES,
   NO_PEEKS,
   NO_PICKS,
@@ -27,6 +28,7 @@ import {
   NO_SETTINGS_HERE,
   NO_SHARES,
   NO_SPEND,
+  NO_TALKS,
   NO_TELLS,
   NO_THREADS_HERE,
   NO_TOOLS,
@@ -358,6 +360,14 @@ export interface BackendCapabilities {
   asksSets?: boolean
   /** Whether it puts what its strip says along the bottom on a glance (`Glance.foot`). */
   foot?: boolean
+  /**
+   * Whether it lists the orchestrators to choose between on a glance
+   * (`Glance.talks`), and takes a company's conversation
+   * (`orchestrator:u_1~acme`) in `say`, `interrupt` and its streams.
+   */
+  talks?: boolean
+  /** Whether it puts tokens by model today on a glance (`Glance.models`). */
+  models?: boolean
   /**
    * Whether an approval may be answered for the rest of its task (`answer`'s
    * `always: 'task'`). No backend keeps such a rule yet, so none says it.
@@ -1415,6 +1425,8 @@ export class LinkServer {
           jobs: frame.caps.jobs === true,
           asksSets: frame.caps.asksSets === true,
           foot: frame.caps.foot === true,
+          talks: frame.caps.talks === true,
+          models: frame.caps.models === true,
           notices: frame.caps.notices === true,
         })
       }
@@ -1505,6 +1517,8 @@ class Peer {
   private readsJobs = false
   private readsAsksSets = false
   private readsFoot = false
+  private readsTalks = false
+  private readsModels = false
   /** Older clients read a `code` on a strict `refused` or `closed` frame as malformed (`reasons`). */
   private readsReasons = false
   /** Verbs relayed down to this socket's local Tade and not yet answered, by the frame's id. */
@@ -1635,6 +1649,8 @@ class Peer {
       jobs?: boolean
       asksSets?: boolean
       foot?: boolean
+      talks?: boolean
+      models?: boolean
       notices?: boolean
     } = {
       place: false,
@@ -1661,6 +1677,8 @@ class Peer {
     this.readsJobs = offers.jobs === true
     this.readsAsksSets = offers.asksSets === true
     this.readsFoot = offers.foot === true
+    this.readsTalks = offers.talks === true
+    this.readsModels = offers.models === true
     this.readsReasons = offers.reasons === true
     this.offersNotices = offers.notices === true
     const caps = this.backend.capabilities
@@ -1690,6 +1708,8 @@ class Peer {
         jobs: this.saysOnGlance('jobs'),
         asksSets: this.saysOnGlance('asksSets'),
         foot: this.saysOnGlance('foot'),
+        talks: this.saysOnGlance('talks'),
+        models: this.saysOnGlance('models'),
         machines: caps.machines === true && this.backend.machines !== undefined,
         tools: this.lendsTools,
         peeks: caps.peeks === true && this.backend.peek !== undefined,
@@ -1755,6 +1775,8 @@ class Peer {
         ...(this.saysOnGlance('jobs') ? {} : { jobs: caps.why.jobs ?? NO_JOBS }),
         ...(this.saysOnGlance('asksSets') ? {} : { asksSets: caps.why.asksSets ?? NO_ASKS_SETS }),
         ...(this.saysOnGlance('foot') ? {} : { foot: caps.why.foot ?? NO_FOOT }),
+        ...(this.saysOnGlance('talks') ? {} : { talks: caps.why.talks ?? NO_TALKS }),
+        ...(this.saysOnGlance('models') ? {} : { models: caps.why.models ?? NO_MODELS }),
         // A backend that cannot say a project's checkout says so, whatever it wrote (R3).
         ...(caps.peeks === true && this.backend.peek !== undefined ? {} : { peeks: NO_PEEKS }),
         ...(this.takesPushes
@@ -1961,7 +1983,9 @@ class Peer {
       | 'inboxSays'
       | 'jobs'
       | 'asksSets'
-      | 'foot',
+      | 'foot'
+      | 'talks'
+      | 'models',
   ): boolean {
     const caps = this.backend.capabilities
     return caps.glances === true && this.backend.glance !== undefined && caps[what] === true
@@ -2325,6 +2349,8 @@ class Peer {
           jobs: this.readsJobs && this.saysOnGlance('jobs'),
           asksSets: this.readsAsksSets && this.saysOnGlance('asksSets'),
           foot: this.readsFoot && this.saysOnGlance('foot'),
+          talks: this.readsTalks && this.saysOnGlance('talks'),
+          models: this.readsModels && this.saysOnGlance('models'),
         })
         return this.out({ t: 'glanced', id: frame.id, glance })
       }

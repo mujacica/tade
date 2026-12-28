@@ -1504,7 +1504,7 @@ export function webServer(opts: ServerOptions): WebServer {
   /** A `tade/1` device's words to Tade (`away-link.ts`): `carryAsk`, as a page's message. */
   async function linkAsk(
     device: Device,
-    words: { text: string; key: string },
+    words: { text: string; key: string; to?: string },
     door: LinkAt,
   ): Promise<LinkCarried> {
     const asking = opts.asking
@@ -1517,7 +1517,13 @@ export function webServer(opts: ServerOptions): WebServer {
     const answered = await carryAsk(
       'ask',
       // The conversation's revision as it is now: a message assumes nothing of it (`webAsking`).
-      { was: chatRev({ busy: false }), key: words.key, rev: given.rev, said: words.text },
+      {
+        was: chatRev({ busy: false }),
+        key: words.key,
+        rev: given.rev,
+        said: words.text,
+        ...(words.to === undefined ? {} : { to: words.to }),
+      },
       { asking, ...given },
     )
     linkTold(at.request, answered, ({ task: _task, ...detail }) => ({ type: 'web_asked', detail }))
@@ -1530,7 +1536,7 @@ export function webServer(opts: ServerOptions): WebServer {
    * `web_asked` line. It is pressed on a turn the device saw begin, so the
    * revision it assumes is a busy conversation; one that ended since is `gone`.
    */
-  async function linkStop(device: Device, door: LinkAt): Promise<LinkCarried> {
+  async function linkStop(device: Device, door: LinkAt, to?: string): Promise<LinkCarried> {
     const asking = opts.asking
     if (asking === undefined || !opts.surface.talking) {
       return { outcome: null, again: false, refused: NO_TALKING }
@@ -1540,7 +1546,12 @@ export function webServer(opts: ServerOptions): WebServer {
     const given = standing(device, at, () => asking.unlocked())
     const answered = await carryAsk(
       'stop',
-      { was: chatRev({ busy: true }), key: randomUUID(), rev: given.rev },
+      {
+        was: chatRev({ busy: true }),
+        key: randomUUID(),
+        rev: given.rev,
+        ...(to === undefined ? {} : { to }),
+      },
       { asking, ...given },
     )
     linkTold(at.request, answered, ({ task: _task, ...detail }) => ({ type: 'web_asked', detail }))

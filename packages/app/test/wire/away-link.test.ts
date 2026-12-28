@@ -28,7 +28,7 @@ import {
   TOOL_CALLED,
   VITALS_SAID,
 } from '@tade/protocol/conformance'
-import { LINK_PATH, PROTOCOL, sessionProof } from '@tade/protocol/frames'
+import { type Item, LINK_PATH, PROTOCOL, sessionProof } from '@tade/protocol/frames'
 import { makeDeviceKey, signWith } from '@tade/protocol/keys'
 import { askToLink, pollOnce } from '@tade/protocol/linking'
 import { WorkKept } from '@tade/web'
@@ -37,11 +37,13 @@ import { ThreadWords } from '@tade/workbench/thread-words'
 import { afterEach, describe, expect, it } from 'vitest'
 import { gitEnv, tmp } from '../../../../test/fixtures/mkrepo.ts'
 import type { ServerHeld } from '../../src/servers.ts'
+import { emptyTranscript } from '../../src/transcript.ts'
 import { LINK_DEVICES_FILE } from '../../src/wire/away-link.ts'
 import type { Wiring } from '../../src/wire/context.ts'
 import { ThreadReads } from '../../src/wire/thread-reads.ts'
 import { ThreadTalk } from '../../src/wire/thread-talk.ts'
 import { Threads } from '../../src/wire/threads.ts'
+import type { TalkWith } from '../../src/wire/web-asking.ts'
 import type { AwayDeps } from '../../src/wire/web-deps.ts'
 import { runWorkJob } from '../../src/wire/work.ts'
 import type { WorkDoor } from '../../src/wire/work-door.ts'
@@ -152,7 +154,12 @@ function agentRecord(): { work: WorkDoor; agentWork: (task: string) => Promise<W
 
 /** A machine with acting and talking on, listening, and a question waiting on the person. */
 async function laptop(
-  over: { busy?: () => boolean; stop?: () => Promise<boolean> } = {},
+  over: {
+    busy?: () => boolean
+    stop?: () => Promise<boolean>
+    talks?: AwayDeps['talks']
+    talkWith?: AwayDeps['talkWith']
+  } = {},
 ): Promise<Machine> {
   const one = await machine({
     threads: (wire) => threadsFor(wire),
@@ -1292,3 +1299,118 @@ async function ended(ws: Held): Promise<string> {
   const bye = await frame(ws, (got) => got.t === 'bye')
   return String(bye.why)
 }
+
+describe('tade/1 at a laptop’s Away: a company’s orchestrator', () => {
+  /** A laptop with Tade's own orchestrator and Acme's, whose words land in Acme's own record. */
+  async function companies(): Promise<{
+    one: Machine
+    heard: string[]
+    reply: (text: string) => void
+  }> {
+    const heard: string[] = []
+    let transcript = emptyTranscript()
+    let away: Machine['away'] | null = null
+    const acme: TalkWith = {
+      transcript: () => transcript,
+      earlier: async () => true,
+      theirs: async () => new Set(),
+      talk: {
+        arm: () => ({ how: 'local' }),
+        busy: () => false,
+        whose: () => '',
+        askRemote: async (words) => void heard.push(words),
+        stopTurn: async () => true,
+        remoteSaid: () => {},
+        // The person's own words to Acme, as the window writes them (`forOrchestrator`).
+        theirSaid: (text) =>
+          void one.client.log.append({
+            type: 'said',
+            task: null,
+            detail: { text, with: 'acme' },
+          }),
+      },
+    }
+    const one: Machine = await laptop({
+      talks: () => [
+        { id: null, name: 'Tade', busy: false, last: null, fresh: false, projects: ['app'] },
+        { id: 'acme', name: 'Acme', busy: false, last: null, fresh: false, projects: [] },
+      ],
+      talkWith: (id) => (id === 'acme' ? acme : null),
+    })
+    away = one.away
+    return {
+      one,
+      heard,
+      reply: (text) => {
+        transcript = {
+          ...transcript,
+          entries: [
+            ...transcript.entries,
+            { kind: 'said', text, streaming: false, by: 'orchestrator', at: Date.now() },
+          ],
+        }
+        away?.talkMoved('acme')
+      },
+    }
+  }
+
+  it('lists it on a glance, carries words to it and its replies back on its own conversation, never on Tade’s', async () => {
+    const { one, heard, reply } = await companies()
+    const url = `http://127.0.0.1:${one.port}`
+    const { token } = await linked(one, url)
+    const ws = await hello(url, token, { streams: true, says: true, talks: true })
+    const welcome = await frame(ws, (got) => got.t === 'welcome')
+    expect((welcome.caps as { talks?: boolean }).talks).toBe(true)
+    await one.refresh()
+    ws.send(JSON.stringify({ t: 'glance', id: 'g1' }))
+    const glanced = await frame(ws, (got) => got.t === 'glanced')
+    const talks = (glanced.glance as { talks?: { id: string | null; name: string }[] }).talks
+    expect(talks?.map((each) => each.name)).toEqual(['Tade', 'Acme'])
+    const company = 'orchestrator:u_1~acme'
+    for (const [id, stream] of [
+      ['s1', `conversation/${company}`],
+      ['s2', 'conversation/orchestrator:u_1'],
+    ] as const) {
+      ws.send(JSON.stringify({ t: 'sub', id, stream, from: null }))
+      await frame(ws, (got) => got.t === 'caught' && got.sub === id)
+    }
+    // One that is not here is refused in words, and the socket stays.
+    const say = (id: string, conversation: string, text: string) =>
+      ws.send(JSON.stringify({ t: 'say', id, conversation, text, key: `k${id}${'x'.repeat(10)}` }))
+    say('y0', 'orchestrator:u_1~nobody', 'hi')
+    expect((await frame(ws, (got) => got.t === 'refused' && got.id === 'y0')).why).toBeTruthy()
+    say('y1', company, 'how is acme?')
+    const saidAt = await frame(ws, (got) => got.t === 'said' && got.id === 'y1')
+    expect(heard).toEqual(['how is acme?'])
+    const seq = (saidAt.at as { seq: number }).seq
+    const on = (sub: string) =>
+      ws.got
+        .filter((got) => (got as { t: string }).t === 'ev' && (got as { sub: string }).sub === sub)
+        .map((got) => (got as { item: Item }).item)
+    await frame(
+      ws,
+      (got) => got.t === 'ev' && got.sub === 's1' && (got.at as { seq: number }).seq === seq,
+    )
+    expect(on('s1').at(-1)?.message).toMatchObject({ conversation: company, text: 'how is acme?' })
+    reply('acme is green')
+    const back = await frame(
+      ws,
+      (got) => got.t === 'ev' && got.sub === 's1' && (got.item as Item).type === 'said_back',
+    )
+    expect((back.item as Item).message).toMatchObject({
+      conversation: company,
+      role: 'tade',
+      text: 'acme is green',
+    })
+    // Its own file, beside Tade's, and none of it on Tade's own stream.
+    expect(
+      readFileSync(
+        join(one.home, 'users', 'u_1', 'orchestrator', 'acme', 'messages.jsonl'),
+        'utf8',
+      ),
+    ).toContain('acme is green')
+    expect(on('s2').some((item) => item.type === 'said' || item.type === 'said_back')).toBe(false)
+    expect(ws.got.some((got) => (got as { t: string }).t === 'bye')).toBe(false)
+    ws.close()
+  })
+})

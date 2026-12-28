@@ -12,6 +12,7 @@ import {
   type ConversationId,
   type Item,
   type Outcome,
+  orchestratorOf,
   type StreamOf,
   TOOL_TYPE,
   TURN_TYPE,
@@ -66,6 +67,9 @@ interface Follower {
   live: boolean
 }
 
+/** Why a company's conversation it does not keep is refused. */
+export const NO_SUCH_TALK = 'there is no such orchestrator here'
+
 /** The one lane the scripted backend has. */
 export const SCRIPTED_LANE = 'demo/echo/agent'
 
@@ -97,6 +101,8 @@ export class ScriptedBackend implements LinkBackend {
     jobs: true,
     asksSets: true,
     foot: true,
+    talks: true,
+    models: true,
     hunks: true,
     settings: true,
     threads: true,
@@ -160,6 +166,17 @@ export class ScriptedBackend implements LinkBackend {
    * test's orchestrator thinking.
    */
   thinking = false
+  /**
+   * The companies' orchestrators it keeps beside its own, by id: what a
+   * company's conversation (`orchestrator:u_1~acme`) may name. A test lists
+   * them on a glance (`Glance.talks`) as it sets `glanced`.
+   */
+  talks: string[] = ['acme']
+  /**
+   * The background jobs its orchestrator left running, as a test sets them:
+   * what `quit` stops, by id. A test puts them on a glance (`Glance.jobs`) too.
+   */
+  readonly jobs = new Map<string, { what: string; kind: 'command' | 'helper'; at: string }>()
   /** Each orchestrator conversation's turn in flight, by the `seq` of the line that began it. */
   private readonly turns = new Map<string, number>()
   /** What each node last told of each of its lanes' agents, by lane (`doing`). */
@@ -301,12 +318,12 @@ export class ScriptedBackend implements LinkBackend {
     cut: () => void,
   ): Following | string {
     if (stream.kind === 'nodes') return 'the scripted server has no nodes'
-    if (
-      stream.kind === 'conversation' &&
-      stream.conversation.startsWith('orchestrator:') &&
-      stream.conversation !== `orchestrator:${asker.user}`
-    )
-      return 'a conversation with somebody else’s orchestrator is theirs alone'
+    if (stream.kind === 'conversation') {
+      const whose = orchestratorOf(stream.conversation)
+      if (whose !== null && whose.user !== asker.user)
+        return 'a conversation with somebody else’s orchestrator is theirs alone'
+      if (whose?.talk != null && !this.talks.includes(whose.talk)) return NO_SUCH_TALK
+    }
     // A `tasks` or `usage` stream hands over at most its newest `most` lines before `caught`.
     const most = backlogMost(stream)
     const from =
@@ -343,6 +360,10 @@ export class ScriptedBackend implements LinkBackend {
     text: string,
     key: string,
   ): Promise<{ seq: number; again: boolean } | string> {
+    const whose = orchestratorOf(conversation)
+    if (whose !== null && whose.user !== asker.user)
+      return 'a conversation with somebody else’s orchestrator is theirs alone'
+    if (whose?.talk != null && !this.talks.includes(whose.talk)) return NO_SUCH_TALK
     const before = this.saids.get(key)
     if (before)
       return before.text === text
@@ -415,7 +436,10 @@ export class ScriptedBackend implements LinkBackend {
   }
 
   async glance(_asker: Asker): Promise<Glance | string> {
-    return this.glanced ?? 'nothing is running here that could say what waits on you'
+    if (this.glanced === null) return 'nothing is running here that could say what waits on you'
+    // The jobs a glance carries are those still running: a `quit` takes one off.
+    if (this.glanced.jobs === undefined) return this.glanced
+    return { ...this.glanced, jobs: this.glanced.jobs.filter((one) => this.jobs.has(one.id)) }
   }
 
   /** Its own machines, then each of this user's places that said its labels. */
@@ -457,8 +481,10 @@ export class ScriptedBackend implements LinkBackend {
     conversation: ConversationId,
     turn: number,
   ): Promise<string | null> {
-    if (conversation !== `orchestrator:${asker.user}`)
+    const whose = orchestratorOf(conversation)
+    if (whose === null || whose.user !== asker.user)
       return 'a conversation with somebody else’s orchestrator is theirs alone'
+    if (whose.talk !== null && !this.talks.includes(whose.talk)) return NO_SUCH_TALK
     const now = this.turns.get(conversation)
     if (now === undefined) return 'nothing is in flight to stop'
     if (now !== turn) return 'that turn is over, and another has begun'
@@ -482,6 +508,7 @@ export class ScriptedBackend implements LinkBackend {
       this.acted.set(key, threaded)
       return { outcome: threaded, again: false, refused: null }
     }
+    if (verb === 'quit') return this.quit(asker, body)
     const call = body as { task?: unknown; was?: unknown; key?: unknown; parked?: unknown } | null
     const fields = new Set(['task', 'was', 'key', 'rev', 'parked'])
     if (
@@ -513,6 +540,53 @@ export class ScriptedBackend implements LinkBackend {
         task: call.task,
         actor: asker.user,
         detail: { verb, device: asker.device, rev: outcome.rev },
+      })
+    }
+    this.acted.set(call.key, outcome)
+    return { outcome, again: false, refused: null }
+  }
+
+  /**
+   * Stop one of its orchestrator's background jobs (`quit`), as the away
+   * view's verb table reads it — `{machine: 'here', job, was, key, rev}` — and
+   * as a laptop's window re-checks it (`BackgroundJobs.quitAs`): only one
+   * still running, at `was` `running`; once per key.
+   */
+  private quit(
+    asker: Asker,
+    body: unknown,
+  ): { outcome: Outcome | null; again: boolean; refused: string | null } {
+    const call = body as Record<string, unknown> | null
+    const fields = new Set(['machine', 'job', 'was', 'key', 'rev'])
+    if (
+      call === null ||
+      typeof call !== 'object' ||
+      Object.keys(call).some((field) => !fields.has(field)) ||
+      call.machine !== 'here' ||
+      typeof call.job !== 'string' ||
+      !/^j-[0-9a-f]{6}$/.test(call.job) ||
+      typeof call.was !== 'string' ||
+      typeof call.key !== 'string' ||
+      typeof call.rev !== 'number'
+    )
+      return { outcome: null, again: false, refused: 'malformed' }
+    const before = this.acted.get(call.key)
+    if (before) return { outcome: before, again: true, refused: null }
+    const running = this.jobs.get(call.job)
+    let outcome: Outcome
+    if (running === undefined || call.was !== 'running')
+      outcome = {
+        did: false,
+        rev: running ? 'running' : 'ended',
+        said: `${call.job} is not running any more.`,
+      }
+    else {
+      this.jobs.delete(call.job)
+      outcome = { did: true, rev: 'ended', said: `Stopped ${running.what || call.job}.` }
+      this.write({
+        type: 'job_stopped',
+        actor: asker.user,
+        detail: { job: call.job, by: asker.device },
       })
     }
     this.acted.set(call.key, outcome)

@@ -13,11 +13,13 @@ import {
   HUNKED_LONG_PATH,
   HUNKED_PATH,
   HUNKED_SAID,
+  JOB_SAID,
   makeLinkClient,
   SETTING_KEY,
   SETTING_QUIET,
   serverConformance,
   startSizesFor,
+  TALKED,
   THREADED_CHANNEL,
   THREADED_TITLE,
   TOOL_CALLED,
@@ -30,6 +32,16 @@ import { askToLink, pollOnce } from '../src/linking.ts'
 import { diffAdding, SCRIPTED_LANE, ScriptedServer } from '../src/scripted.ts'
 import { ScriptedThreads } from '../src/scripted-threads.ts'
 import { ThreadsSaid } from '../src/threads.ts'
+
+/** A glance with nothing on it, for a test to add to. */
+const emptyGlance = () => ({
+  projects: [],
+  projectsMore: 0,
+  tasks: [],
+  tasksMore: 0,
+  queue: [],
+  queueMore: 0,
+})
 
 /** An unfinished task on a scripted glance. */
 const glancedTask = (over: Partial<GlanceTask> & { task: string }): GlanceTask => ({
@@ -82,6 +94,34 @@ serverConformance('scripted', async () => {
     },
     thinking: async () => {
       server.backend.thinking = true
+    },
+    // A company orchestrator beside its own, listed on a glance with today's tokens by model.
+    talking: async () => {
+      server.backend.talks = [TALKED.id]
+      server.backend.glanced = {
+        ...(server.backend.glanced ?? emptyGlance()),
+        talks: [
+          { id: null, name: 'Tade', busy: false, fresh: false, projects: [], projectsMore: 0 },
+          {
+            id: TALKED.id,
+            name: TALKED.name,
+            busy: false,
+            fresh: false,
+            projects: [TALKED.project],
+            projectsMore: 0,
+          },
+        ],
+        models: { rows: [{ model: TALKED.model, tokens: 4_200 }], others: null },
+      }
+    },
+    // One background job its orchestrator left running, on a glance, which `quit` stops.
+    jobbing: async () => {
+      const at = '2026-12-28T09:00:00.000Z'
+      server.backend.jobs.set(JOB_SAID.id, { what: JOB_SAID.what, kind: JOB_SAID.kind, at })
+      server.backend.glanced = {
+        ...(server.backend.glanced ?? emptyGlance()),
+        jobs: [...server.backend.jobs].map(([id, one]) => ({ id, ...one })),
+      }
     },
     // Scripted holds no orchestrator to clean a call from: its line, as a real one makes it.
     toolCalled: async () => {

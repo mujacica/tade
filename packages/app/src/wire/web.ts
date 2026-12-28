@@ -112,6 +112,7 @@ import type { Entry } from '../transcript.ts'
 import { shortModel } from '../view/text.ts'
 import type { GlanceBeside } from './away-glance.ts'
 import { AwayLink, LAPTOP_USER, type LinkAsking } from './away-link.ts'
+import { TalkLines } from './away-talk-lines.ts'
 import { sendRefused } from './comments.ts'
 import { commitReads } from './commit-reads.ts'
 import { type Actions, notify, type Subject, type Submits, type Wiring, why } from './context.ts'
@@ -288,6 +289,8 @@ export class Away implements Subject {
    * entry is made again as it is opened or settles, so it is not the key.
    */
   private toolsSeen = new Set<string>()
+  /** Each company orchestrator's `tade/1` lines while the protocol is open here (`away-talk-lines.ts`). */
+  private readonly talkLines = new Map<string, TalkLines>()
   /**
    * When the machine came up, or null where it could not be read.
    *
@@ -827,6 +830,8 @@ export class Away implements Subject {
     )
     // Where the turn stands now: one the journal left open is ended in words.
     this.turnLine(null)
+    // And each company orchestrator's, from what it holds now: what was said before is the record's.
+    for (const { id } of this.deps.talks?.() ?? []) if (id !== null) this.talkLinesOf(id)?.moved()
     const server = this.build(surface, {})
     this.server = server
     const bound = await server.listen()
@@ -1075,6 +1080,8 @@ export class Away implements Subject {
       this.turnLine('this machine’s Away stopped', true)
       await this.turnTail
       this.turnTold = null
+      for (const one of this.talkLines.values()) await one.close('this machine’s Away stopped')
+      this.talkLines.clear()
       await link.close()
     }
     if (this.partsDue !== null) clearTimeout(this.partsDue)
@@ -1194,7 +1201,12 @@ export class Away implements Subject {
    * is five frames a second. **One timer, only while words arrive**: with
    * nobody asking this is one look at the streams.
    */
-  talkMoved(): void {
+  talkMoved(id?: string): void {
+    // A company orchestrator's conversation: its own lines over `tade/1`, and nothing of Tade's.
+    if (id !== undefined) {
+      this.talkLinesOf(id)?.moved()
+      return
+    }
     this.repliesSaid()
     this.turnLine(null)
     if (this.partsDue !== null || this.server === null) return
@@ -1726,6 +1738,31 @@ export class Away implements Subject {
   }
 
   /**
+   * A company orchestrator's `tade/1` lines, made as the protocol opens — or, for one the config
+   * added since, the first time it moves — from what its conversation holds then.
+   */
+  private talkLinesOf(id: string): TalkLines | null {
+    const link = this.link
+    const talk = this.deps.talkWith?.(id) ?? null
+    if (link === null || talk === null) return null
+    const held = this.talkLines.get(id)
+    if (held) return held
+    const client = this.wire.opts.client
+    const made = new TalkLines(id, LAPTOP_USER, {
+      transcript: () => talk.transcript(),
+      busy: () => talk.talk.busy(),
+      append: (input) => client.log.append(input),
+      turns: () => client.events({ types: ['orchestrator_turn'], limit: 200 }),
+      backend: link.backend,
+      known: () => this.lanes.keys(() => knownHere(this.wire, this.config())),
+      places: { work: null, tade: this.wire.opts.home, home: homedir() },
+      news: (words) => this.deps.news(words),
+    })
+    this.talkLines.set(id, made)
+    return made
+  }
+
+  /**
    * The orchestrator's replies that settled since, said back into the person's
    * `tade/1` conversation (`AwayBackend.reply`), and the tools it reached for
    * that settled (`AwayBackend.tool`): each once, in the transcript's order, and
@@ -1799,6 +1836,8 @@ export class Away implements Subject {
         append: (input) => client.log.append(input),
         server: () => this.server,
         own: () => this.own(),
+        // The companies' orchestrators a device may say into, as the page lists them.
+        talks: () => this.deps.talks?.(),
         beside: this.glanceBeside(),
         // Where a project stands, and what its checkout holds, by the readers a
         // Tade Server's own Tade answers with, over this window's own doors.

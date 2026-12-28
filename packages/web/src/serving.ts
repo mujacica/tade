@@ -469,8 +469,15 @@ export interface WebServer {
    * has now. Refused in words where acting is not on.
    */
   linkAct(device: Device, verb: string, body: unknown, door: LinkAt): Promise<LinkCarried>
-  /** A `tade/1` device's words to Tade, carried as a page's are (`carryAsk`). */
-  linkAsk(device: Device, words: { text: string; key: string }, door: LinkAt): Promise<LinkCarried>
-  /** A `tade/1` device's stop for the turn in flight, carried as a page's is (`carryAsk`'s `stop`). */
-  linkStop(device: Device, door: LinkAt): Promise<LinkCarried>
+  /**
+   * A `tade/1` device's words to Tade, carried as a page's are (`carryAsk`):
+   * to a company's orchestrator where `to` names one (`talks.ts`), Tade's otherwise.
+   */
+  linkAsk(
+    device: Device,
+    words: { text: string; key: string; to?: string },
+    door: LinkAt,
+  ): Promise<LinkCarried>
+  /** A `tade/1` device's stop for the turn in flight, carried as a page's is (`carryAsk`'s `stop`); of `to`'s where it names one. */
+  linkStop(device: Device, door: LinkAt, to?: string): Promise<LinkCarried>
 }

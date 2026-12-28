@@ -1,6 +1,6 @@
 import { appendFile, open, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { type EventFilter, LAPTOP_USER, type TadeEvent } from '@tade/core'
+import { type EventFilter, LAPTOP_USER, TADE, type TadeEvent } from '@tade/core'
 import type { EventInput } from '@tade/core/event-input'
 import type { FrozenTade } from '@tade/extensions-core'
 import { backlogFrom, followingFrom, travelling } from '@tade/protocol/backlog'
@@ -10,6 +10,8 @@ import {
   type Item,
   MAX_FRAME,
   type Outcome,
+  orchestratorConversation,
+  orchestratorOf,
   type StreamOf,
   TOOL_TYPE,
   TURN_TYPE,
@@ -133,6 +135,9 @@ export const LAPTOP_CAPABILITIES: BackendCapabilities = {
   asksSets: true,
   // And what its strip says along the bottom, off the projection its page's foot bar draws.
   foot: true,
+  // And the orchestrators to choose between — Tade's and a company's each — and the tokens each model took.
+  talks: true,
+  models: true,
   turns: true,
   looks: true,
   peeks: true,
@@ -162,8 +167,11 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
     settings: deps.read !== undefined,
     // And the threads, as its Threads place folds them, where the window holds them (`thread-reads.ts`).
     threads: deps.read !== undefined && deps.threadSay !== undefined,
+    // And the companies' orchestrators, where the window says which there are.
+    talks: deps.talks !== undefined,
     why: {
       ...LAPTOP_CAPABILITIES.why,
+      ...(deps.talks === undefined ? { talks: NOT_TALKS } : {}),
       ...(deps.look === undefined ? { looks: NOT_LOOKED } : {}),
       ...(deps.read === undefined || deps.threadSay === undefined ? { threads: NOT_THREADS } : {}),
       ...(deps.peek === undefined ? { peeks: NOT_PEEKED } : {}),
@@ -189,6 +197,7 @@ const WORK_READS: readonly ReadAsk['name'][] = ['work', 'work text', 'work find'
 const NOT_HUNKS = 'this machine shows a file’s diff on its Away page'
 const NOT_SETTINGS = 'this machine shows its settings on its Away page'
 const NOT_THREADS = 'this machine shows no threads to a device'
+const NOT_TALKS = 'this machine lets a device talk only to Tade’s own orchestrator'
 
 const NOT_LOOKED = 'this machine says where its projects stand on its Away page'
 const NOT_PEEKED = 'this machine says what a checkout holds on its Away page'
@@ -245,6 +254,12 @@ export interface AwayLinkDeps {
    */
   threadSay?: (thread: string, text: string, key: string, device: string) => Promise<string | null>
   /**
+   * The companies' orchestrators there are now (`Orchestrators.listed`, the
+   * page's `you.talks`), by id: what a company's conversation
+   * (`orchestrator:u_1~acme`) may name. Absent, or none listed, and only Tade's own is here.
+   */
+  talks?: () => readonly { id: string | null }[] | undefined
+  /**
    * Where a phone's app is pushed (`web-push.ts`'s `asked`): kept under its
    * device id among Away's own subscriptions, so a revoke here drops it.
    */
@@ -292,13 +307,17 @@ export class AwayBackend implements LinkBackend {
    * conversation: cleaned by the Away page's own rule (`cleanText`), so no key
    * is ever written, then a server's `reply`. Nothing for a reply cleaning left empty.
    */
-  async reply(text: string, known: readonly string[]): Promise<TadeEvent | null> {
+  async reply(
+    text: string,
+    known: readonly string[],
+    talk: string | null = null,
+  ): Promise<TadeEvent | null> {
     if (this.conversations === null) throw new Error('nothing here writes the journal')
     const clean = cleanText(text, known).text
     if (clean.trim() === '') return null
-    const conversation: ConversationId = `orchestrator:${LAPTOP_USER}`
+    const conversation = orchestratorConversation(LAPTOP_USER, talk)
     return this.conversations.reply(conversation, clean, {
-      author: conversation,
+      author: `orchestrator:${LAPTOP_USER}`,
       for: LAPTOP_USER,
       surface: 'local',
     })
@@ -314,9 +333,15 @@ export class AwayBackend implements LinkBackend {
     call: { tool: string; named?: string; input?: unknown; state: string },
     known: readonly string[],
     places: Places,
+    talk: string | null = null,
   ): Promise<TadeEvent | null> {
     if (this.conversations === null) throw new Error('nothing here writes the journal')
-    return this.conversations.tool(LAPTOP_USER, call, known, places)
+    return this.conversations.tool(LAPTOP_USER, call, known, places, talk)
+  }
+
+  /** Whether a company's orchestrator of that id is here now (`AwayLinkDeps.talks`). */
+  private talkHere(talk: string): boolean {
+    return (this.deps.talks?.() ?? []).some((one) => one.id === talk)
   }
 
   epoch(): string {
@@ -369,6 +394,10 @@ export class AwayBackend implements LinkBackend {
     cut: () => void,
     refused?: (why: string) => void,
   ): Following | string {
+    if (stream.kind === 'conversation') {
+      const talk = orchestratorOf(stream.conversation)?.talk ?? null
+      if (talk !== null && !this.talkHere(talk)) return NO_SUCH_TALK
+    }
     const reading = laptopReading(stream, asker.user)
     if (typeof reading === 'string') return reading
     const most = backlogMost(stream)
@@ -457,24 +486,32 @@ export class AwayBackend implements LinkBackend {
         heard.stop()
       }
     }
-    if (conversation !== `orchestrator:${asker.user}`) {
+    const whose = orchestratorOf(conversation)
+    if (whose === null || whose.user !== asker.user) {
       return conversation.startsWith('orchestrator:')
         ? 'a conversation with somebody else’s orchestrator is theirs alone'
         : 'on a laptop, an agent is told something by `steer`, and a thread is the server’s'
     }
+    // A company's orchestrator, as the page's `?o=` reaches it (`webAsking`'s `to`).
+    const talk = whose.talk
+    if (talk !== null && !this.talkHere(talk)) return NO_SUCH_TALK
     const server = this.deps.server()
     const door = doorOf(asker)
     if (server === null || door === null) return 'this machine’s Away is not listening'
     // The line the words are written down as (`theirSaid`), heard as it is
     // written: a device's stream of the conversation carries that line, so
     // `said` must name it. Listened for before the words go, so it cannot be missed.
-    const heard = this.hearSaid(text)
+    const heard = this.hearSaid(text, talk)
     try {
-      const carried = await server.linkAsk(awayDevice(asker), { text, key }, door)
+      const carried = await server.linkAsk(
+        awayDevice(asker),
+        { text, key, ...(talk === null ? {} : { to: talk }) },
+        door,
+      )
       if (carried.refused !== null) return carried.refused
       if (carried.outcome?.did !== true) return carried.outcome?.said ?? 'not said'
       // Said before: the line the first time wrote, which is the newest with these words.
-      const seq = carried.again ? await this.saidBefore(text) : await heard.line
+      const seq = carried.again ? await this.saidBefore(text, talk) : await heard.line
       return seq === null
         ? 'said, though nothing here wrote it down'
         : { seq, again: carried.again }
@@ -493,15 +530,20 @@ export class AwayBackend implements LinkBackend {
     conversation: ConversationId,
     turn: number,
   ): Promise<string | null> {
-    if (conversation !== `orchestrator:${asker.user}`)
+    const whose = orchestratorOf(conversation)
+    if (whose === null || whose.user !== asker.user)
       return 'a conversation with somebody else’s orchestrator is theirs alone'
-    const [newest] = await this.deps.journal.read({ types: [TURN_TYPE], limit: 1 })
+    const talk = whose.talk
+    if (talk !== null && !this.talkHere(talk)) return NO_SUCH_TALK
+    // The newest turn line of this conversation: each orchestrator's turns are its own.
+    const lines = await this.deps.journal.read({ types: [TURN_TYPE], limit: TURNS_READ })
+    const newest = lines.findLast((one) => turnConversation(one) === conversation)
     if (newest === undefined || turnOf(newest)?.busy !== true) return 'nothing is in flight to stop'
     if (newest.seq !== turn) return 'that turn is over, and another has begun'
     const server = this.deps.server()
     const door = doorOf(asker)
     if (server === null || door === null) return 'this machine’s Away is not listening'
-    const carried = await server.linkStop(awayDevice(asker), door)
+    const carried = await server.linkStop(awayDevice(asker), door, talk ?? undefined)
     if (carried.refused !== null) return carried.refused
     if (carried.outcome?.did !== true) return carried.outcome?.said || 'not stopped'
     return null
@@ -678,13 +720,16 @@ export class AwayBackend implements LinkBackend {
    * where none is written within `SAID_MS` — a turn that wrote nothing is
    * said, never waited on for ever.
    */
-  private hearSaid(text: string): { line: Promise<number | null>; stop: () => void } {
+  private hearSaid(
+    text: string,
+    talk: string | null = null,
+  ): { line: Promise<number | null>; stop: () => void } {
     let stop = () => {}
     const line = new Promise<number | null>((resolve) => {
       const timer = setTimeout(() => resolve(null), SAID_MS)
       const unsubscribe = this.deps.journal.subscribe(
         (event) => {
-          if (event.detail.text !== text) return
+          if (event.detail.text !== text || saidTalk(event) !== talk) return
           clearTimeout(timer)
           resolve(event.seq)
         },
@@ -700,9 +745,9 @@ export class AwayBackend implements LinkBackend {
   }
 
   /** The newest `said` line with these words: what a key said again names. */
-  private async saidBefore(text: string): Promise<number | null> {
+  private async saidBefore(text: string, talk: string | null = null): Promise<number | null> {
     const lines = await this.deps.journal.read({ types: ['said'], limit: 500 })
-    return lines.findLast((one) => one.detail.text === text)?.seq ?? null
+    return lines.findLast((one) => one.detail.text === text && saidTalk(one) === talk)?.seq ?? null
   }
 }
 
@@ -711,6 +756,27 @@ export const FROZEN_LINES = 2_000
 
 /** How long a message's own line is waited for once it was carried. */
 const SAID_MS = 5_000
+
+/** How many of the newest turn lines a stop reads for its conversation's: every orchestrator writes them. */
+const TURNS_READ = 200
+
+/** Why a company's conversation that is not here is refused: no such orchestrator, or one per company is off. */
+export const NO_SUCH_TALK = 'there is no such orchestrator on this machine now'
+
+/**
+ * Whose a `said` line was said to: a company's orchestrator by its id, or
+ * null for Tade's — the line's `with` (`forOrchestrator`), which is `@tade`
+ * for Tade's own where there are several and absent where there is one.
+ */
+export function saidTalk(event: Pick<TadeEvent, 'detail'>): string | null {
+  const said = event.detail.with
+  return typeof said === 'string' && said !== TADE ? said : null
+}
+
+/** The conversation a turn or tool line is of; absent on none. */
+function turnConversation(event: Pick<TadeEvent, 'detail'>): string | null {
+  return typeof event.detail.conversation === 'string' ? event.detail.conversation : null
+}
 
 /**
  * One line of the devices file, or why it will not read — a torn write after
@@ -785,17 +851,31 @@ export function laptopReading(
           keep: (event) => event.detail.thread === thread,
         }
       }
-      if (stream.kind === 'conversation' && stream.conversation !== `orchestrator:${user}`) {
+      const whose = stream.kind === 'conversation' ? orchestratorOf(stream.conversation) : null
+      if (stream.kind === 'conversation' && (whose === null || whose.user !== user)) {
         return stream.conversation.startsWith('orchestrator:')
           ? 'a conversation with somebody else’s orchestrator is theirs alone'
           : 'a laptop keeps its agents’ conversations in their lanes, read on its Away page'
       }
       // What was said to Tade, by the person here or on a device of theirs,
-      // and what Tade said back (`said_back`, `AwayBackend.reply`).
-      const ours = (event: TadeEvent) =>
-        event.type !== 'said_back' || event.detail.conversation === `orchestrator:${user}`
-      if (stream.kind === 'conversations')
-        return { where: { types: ['said', 'said_back'] }, keep: ours }
+      // and what Tade said back (`said_back`, `AwayBackend.reply`). A
+      // company's orchestrator's is its own: what was said to it (`with`), and
+      // its replies, turns and tools on its own conversation.
+      const talk = whose?.talk ?? null
+      const conversation = orchestratorConversation(user, talk)
+      const mine = (event: TadeEvent) =>
+        event.type === 'said'
+          ? saidTalk(event) === talk
+          : event.detail.conversation === conversation
+      if (stream.kind === 'conversations') {
+        // Every one of the person's orchestrators' conversations.
+        const any = (event: TadeEvent) =>
+          event.type === 'said' ||
+          (typeof event.detail.conversation === 'string' &&
+            orchestratorOf(event.detail.conversation)?.user === user)
+        return { where: { types: ['said', 'said_back'] }, keep: any }
+      }
+      const ours = mine
       // And on the conversation itself, its turns as they begin and end
       // (`TURN_TYPE`) and the tools it reached for (`TOOL_TYPE`), which carry
       // no message, as a server's stream does.
@@ -836,6 +916,8 @@ export function laptopItem(event: TadeEvent, message?: Item['message']): Item {
   if (event.type === 'said') {
     const { text, typedAt: _typed, ...detail } = event.detail
     const device = typeof detail.device === 'string' ? detail.device : null
+    // Said to a company's orchestrator, where there are several: its conversation, not Tade's.
+    const conversation = orchestratorConversation(user, saidTalk(event))
     return {
       seq: event.seq,
       ts: event.ts,
@@ -844,9 +926,9 @@ export function laptopItem(event: TadeEvent, message?: Item['message']): Item {
       actor: event.actor ?? null,
       for: event.for ?? null,
       task: event.task,
-      detail: { ...detail, conversation: `orchestrator:${user}` },
+      detail: { ...detail, conversation },
       message: {
-        conversation: `orchestrator:${user}`,
+        conversation,
         role: 'person',
         author: user,
         surface: device === null ? 'local' : 'phone',

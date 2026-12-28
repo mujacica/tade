@@ -10,6 +10,7 @@ import {
   type ConversationId,
   type Item,
   type Outcome,
+  orchestratorOf,
   type StreamOf,
   TOOL_TYPE,
   TURN_TYPE,
@@ -106,6 +107,15 @@ export const SURFACE_OF: Record<Asker['kind'], string> = {
 /** Why there are no terminals, where the server takes no nodes and nothing else runs lanes. */
 export const NO_LANES = 'this server takes no nodes, and nothing else here runs lanes'
 
+/**
+ * Why a server lists no orchestrators to choose between, and refuses a
+ * company's conversation (`orchestrator:u_1~acme`): each person here has one
+ * orchestrator, and no company keeps one of its own. A laptop with
+ * `orchestrator.per_company` on does.
+ */
+export const NO_COMPANY_TALKS =
+  'a Tade Server gives each person one orchestrator: no company has one of its own here'
+
 /** The project a task is in: what comes before its first `/`. */
 const projectOf = (task: string): string => task.slice(0, Math.max(0, task.indexOf('/')))
 
@@ -149,6 +159,7 @@ export function readingOf(
       if (parts.kind === 'orchestrator') {
         if (parts.user !== user)
           return 'a conversation with somebody else’s orchestrator is theirs alone'
+        if (parts.talk !== null) return NO_COMPANY_TALKS
         // Its turns too, as they begin and end (`TURN_TYPE`), and the tools it
         // reached for (`TOOL_TYPE`), which carry no message.
         return {
@@ -280,6 +291,10 @@ export class ServerBackend implements LinkBackend {
       asksSets: this.opts.glances !== undefined,
       // And what its person's strip says along the bottom, off the same glance.
       foot: this.opts.glances !== undefined,
+      // And the tokens each model took today, off the same glance.
+      models: this.opts.glances !== undefined,
+      // No company has an orchestrator of its own here: each person has one.
+      talks: false,
       pushes: this.opts.pushes !== undefined,
       // And a notice down the socket of a device that posts its own (the Mac
       // app): decided by its person's Tade on its beat, where pushes are, and
@@ -311,7 +326,10 @@ export class ServerBackend implements LinkBackend {
       settings: true,
       // And the threads, as its person's own Tade folds them (`threads.ts`): read and pressed there.
       threads: true,
-      why: terminal ? {} : { terminal: nodes ? NO_NODE : NO_LANES },
+      why: {
+        talks: NO_COMPANY_TALKS,
+        ...(terminal ? {} : { terminal: nodes ? NO_NODE : NO_LANES }),
+      },
       // No node yet is a wait, which a device decides by the code and not the words.
       ...(!terminal && nodes ? { codes: { terminal: 'no_node' as const } } : {}),
     }
@@ -503,6 +521,7 @@ export class ServerBackend implements LinkBackend {
     const thread = conversation.startsWith('thread:') ? conversation.slice('thread:'.length) : null
     if (thread !== null && threadKind(thread) !== null)
       return this.opts.acts.threadSay(asker, thread, text, key)
+    if (orchestratorOf(conversation)?.talk != null) return Promise.resolve(NO_COMPANY_TALKS)
     return this.opts.conversations.say(conversation, text, {
       user: asker.user,
       surface: SURFACE_OF[asker.kind],
@@ -517,6 +536,7 @@ export class ServerBackend implements LinkBackend {
     conversation: ConversationId,
     turn: number,
   ): Promise<string | null> {
+    if (orchestratorOf(conversation)?.talk != null) return NO_COMPANY_TALKS
     if (!this.opts.turns) return NOBODY_THINKING
     return this.opts.turns.interrupt(asker.user, conversation, turn)
   }

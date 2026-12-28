@@ -542,6 +542,57 @@ export const GlanceJob = z.strictObject({
 })
 export type GlanceJob = z.infer<typeof GlanceJob>
 
+/** The most orchestrators a glance lists: Tade's own and a company's each. */
+export const GLANCE_TALKS_MOST = 32
+
+/** The most projects a listed orchestrator names as its own; past it, counted. */
+export const GLANCE_TALK_PROJECTS_MOST = 64
+
+/**
+ * One orchestrator a device may choose between (`@tade/web`'s `TalkListed`,
+ * where that machine keeps one per company): Tade's own (`id` null) or a
+ * company's, which a device says into as `orchestrator:<user>~<id>`.
+ */
+export const GlanceTalk = z.strictObject({
+  /** Null for Tade's own, which is what naming none asks for. */
+  id: z
+    .string()
+    .regex(/^[a-z0-9][a-z0-9-]{0,63}$/)
+    .nullable(),
+  name: z.string().max(GLANCE_NAME_MOST),
+  /** It is on a turn. */
+  busy: z.boolean(),
+  /** Something was said in it that nobody at the machine has looked at. */
+  fresh: z.boolean(),
+  /** The projects that are its: opening one puts it in front. */
+  projects: z.array(ProjectName).max(GLANCE_TALK_PROJECTS_MOST),
+  projectsMore: z.int().nonnegative(),
+})
+export type GlanceTalk = z.infer<typeof GlanceTalk>
+
+/** The most models a glance names tokens for; the rest are counted (`GlanceModels.others`). */
+export const GLANCE_MODELS_MOST = 12
+
+/**
+ * Tokens by model since that machine's midnight (`@tade/web`'s `ModelTokens`),
+ * most first. Tokens alone: a model has no limit and no bill of its own — a
+ * sign-in has both (`limits`, `spend`).
+ */
+export const GlanceModels = z.strictObject({
+  /** A null model is a turn nobody wrote the model of. */
+  rows: z
+    .array(
+      z.strictObject({
+        model: z.string().min(1).max(120).nullable(),
+        tokens: z.int().positive(),
+      }),
+    )
+    .max(GLANCE_MODELS_MOST),
+  /** The models past the most it names, counted and never dropped in silence. */
+  others: z.strictObject({ models: z.int().positive(), tokens: z.int().positive() }).nullable(),
+})
+export type GlanceModels = z.infer<typeof GlanceModels>
+
 /**
  * Today's spend on that machine, as the window's foot draws it (`spendToday`,
  * the Desk's `todaySaid`): **API money only**. What a subscription's turns
@@ -692,6 +743,17 @@ export const Glance = z.strictObject({
    * whose hello says `foot`; absent from any other, which is not "nothing".
    */
   foot: GlanceFoot.optional(),
+  /**
+   * The orchestrators to choose between, Tade's own first. Sent only to a
+   * device whose hello says `talks`; absent from any other, and where that
+   * machine keeps one orchestrator — which is not "none": Tade's own is always there.
+   */
+  talks: z.array(GlanceTalk).max(GLANCE_TALKS_MOST).optional(),
+  /**
+   * Tokens by model today (`GlanceModels`). Sent only to a device whose hello
+   * says `models`; null before that machine read its journal, absent where not said.
+   */
+  models: GlanceModels.nullable().optional(),
 })
 export type Glance = z.infer<typeof Glance>
 
@@ -715,6 +777,10 @@ export interface GlanceReads {
   asksSets?: boolean
   /** What the strip says along the bottom (`Glance.foot`). */
   foot?: boolean
+  /** The orchestrators to choose between (`Glance.talks`). */
+  talks?: boolean
+  /** Tokens by model today (`Glance.models`). */
+  models?: boolean
 }
 
 /**
@@ -738,6 +804,8 @@ export function glanceFor(glance: Glance, reads: GlanceReads): Glance {
     elsewhereMore,
     jobs,
     foot,
+    talks,
+    models,
     ...rest
   } = glance
   const machine = reads.machine === true
@@ -775,6 +843,8 @@ export function glanceFor(glance: Glance, reads: GlanceReads): Glance {
     ...(reads.spend === true && spend !== undefined ? { spend } : {}),
     ...(reads.jobs === true && jobs !== undefined ? { jobs } : {}),
     ...(reads.foot === true && foot !== undefined ? { foot } : {}),
+    ...(reads.talks === true && talks !== undefined ? { talks } : {}),
+    ...(reads.models === true && models !== undefined ? { models } : {}),
     tasks: tasks.map(row),
     ...(reads.asks && asked !== undefined
       ? { asked: asked.map(question), askedMore: askedMore ?? 0 }
@@ -837,6 +907,9 @@ export function fitGlance(glance: Glance, most: number): Glance {
     ...(glance.jobs === undefined ? {} : { jobs: glance.jobs.slice(0, GLANCE_JOBS_MOST) }),
     // A few numbers and short words, a few hundred bytes: kept whole, like the jobs.
     ...(glance.foot === undefined ? {} : { foot: glance.foot }),
+    // A few short rows each, capped by the schema: kept whole, like the jobs.
+    ...(glance.talks === undefined ? {} : { talks: glance.talks.slice(0, GLANCE_TALKS_MOST) }),
+    ...(glance.models === undefined ? {} : { models: glance.models }),
     ...(elsewhere === null
       ? {}
       : {

@@ -123,20 +123,47 @@ export const UserId = z.string().regex(/^u_[a-z0-9]{1,32}$/)
 const TASK = '[a-z0-9][a-z0-9._-]{0,99}/[a-z0-9][a-z0-9._-]{0,99}'
 
 /**
+ * A company's orchestrator, by its id (`@tade/core`'s `orchestrators.ts`, the
+ * web's `TALK_ID`): a group's name. Only ever compared.
+ */
+export const TALK_PATTERN = '[a-z0-9][a-z0-9-]{0,63}'
+
+/**
+ * A user's orchestrator: their Tade's own (`orchestrator:u_1`), or one of a
+ * company's where that machine keeps one per company (`orchestrator:u_1~acme`,
+ * `Glance.talks`). One string, so `streamFor` reads it as it always did.
+ */
+const ORCHESTRATOR = `orchestrator:u_[a-z0-9]{1,32}(?:~${TALK_PATTERN})?`
+
+/**
  * Which conversation: a user's orchestrator, or a task's agent. A thread is a
  * conversation too, read as `thread/<key>`: a task's (`thread:<task>`, as a
  * Server has always said it) or any thread's key (`threads.ts`'s `ThreadKey`,
  * THREADS.md §7.1) — `thread:topic:k7f2`, `thread:general:tade`.
+ *
+ * A company orchestrator's (`orchestrator:u_1~acme`) goes only to a server
+ * whose welcome says `talks`: an older one reads it as malformed and ends the socket.
  */
 export const ConversationId = z
   .string()
   .max(240)
-  .regex(
-    new RegExp(
-      `^(orchestrator:u_[a-z0-9]{1,32}|agent:${TASK}|thread:(?:${TASK}|${THREAD_KEY_PATTERN}))$`,
-    ),
-  )
+  .regex(new RegExp(`^(${ORCHESTRATOR}|agent:${TASK}|thread:(?:${TASK}|${THREAD_KEY_PATTERN}))$`))
 export type ConversationId = z.infer<typeof ConversationId>
+
+/** A user's orchestrator conversation: their Tade's own, or a company's by its id. */
+export function orchestratorConversation(user: string, talk: string | null = null): ConversationId {
+  return talk === null ? `orchestrator:${user}` : `orchestrator:${user}~${talk}`
+}
+
+/**
+ * Whose orchestrator a conversation is: the user, and the company's id or null
+ * for their Tade's own. Null for a conversation that is no orchestrator's.
+ */
+export function orchestratorOf(conversation: string): { user: string; talk: string | null } | null {
+  const said = /^orchestrator:(u_[a-z0-9]{1,32})(?:~([a-z0-9][a-z0-9-]{0,63}))?$/.exec(conversation)
+  if (said === null) return null
+  return { user: said[1] as string, talk: said[2] ?? null }
+}
 
 /** Every stream a server serves, by its name. */
 export type StreamOf =
@@ -152,7 +179,7 @@ export const StreamName = z
   .max(260)
   .regex(
     new RegExp(
-      `^(conversations|tasks|usage|nodes|task/${TASK}|conversation/(orchestrator:u_[a-z0-9]{1,32}|agent:${TASK})|thread/(?:${TASK}|${THREAD_KEY_PATTERN}))$`,
+      `^(conversations|tasks|usage|nodes|task/${TASK}|conversation/(${ORCHESTRATOR}|agent:${TASK})|thread/(?:${TASK}|${THREAD_KEY_PATTERN}))$`,
     ),
   )
 
@@ -482,6 +509,20 @@ export const CAPABILITIES = [
    * where it does not.
    */
   'threads',
+  /**
+   * The orchestrators to choose between (`Glance.talks`) — that machine's
+   * Tade's own and one for each company, where it keeps one per company — and
+   * a company's conversation (`orchestrator:u_1~acme`) said into, stopped and
+   * streamed as Tade's own is. Said by a server's welcome, read by a device
+   * whose hello says it; a Tade Server keeps none and says why.
+   */
+  'talks',
+  /**
+   * Tokens by model since that machine's midnight (`Glance.models`), as the
+   * Desk's Usage draws them: said by a server's welcome, read by a device
+   * whose hello says it.
+   */
+  'models',
 ] as const
 export type Capability = (typeof CAPABILITIES)[number]
 

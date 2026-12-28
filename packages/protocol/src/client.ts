@@ -203,6 +203,14 @@ export const NO_INBOX_SAYS =
 export const NO_JOBS =
   'that Tade is older than this device and says nothing of what its orchestrator left running: update it'
 
+/** Why a glance lists no orchestrators to choose between: the server's welcome does not say `talks`. */
+export const NO_TALKS =
+  'that Tade is older than this device and lets you talk only to its own orchestrator: update it'
+
+/** Why a glance carries no tokens by model: the server's welcome does not say `models`. */
+export const NO_MODELS =
+  'that Tade is older than this device and says nothing of the tokens each model took today: update it'
+
 /** Why a glance carries no strip: the server's welcome does not say `foot`. */
 export const NO_FOOT =
   'that Tade is older than this device and says nothing of what its strip shows: update it'
@@ -559,8 +567,22 @@ export class LinkClient {
     }
   }
 
+  /**
+   * Refuse, before it is sent, a company orchestrator's conversation
+   * (`orchestrator:u_1~acme`) to a server whose welcome does not say `talks`:
+   * an older one reads the frame as malformed and ends the socket.
+   */
+  private mayTalkTo(conversation: ConversationId): void {
+    const welcome = this.welcomed
+    if (!conversation.startsWith('orchestrator:') || !conversation.includes('~')) return
+    if (welcome !== null && welcome.caps.talks !== true)
+      throw new Error(welcome.why.talks ?? NO_TALKS)
+  }
+
   /** Say something into a conversation. Waits while offline; safe to send again with the same key. */
   async say(conversation: ConversationId, text: string, key: string = newKey()): Promise<Said> {
+    // A company's conversation never to a server that does not say it keeps one: an older one would end the socket.
+    this.mayTalkTo(conversation)
     const answer = await this.request({ t: 'say', id: this.id('y'), conversation, text, key })
     if (answer.t === 'said') return { at: answer.at, again: answer.again }
     if (answer.t === 'refused') throw new Error(answer.why)
@@ -578,6 +600,7 @@ export class LinkClient {
     const welcome = this.welcomed
     if (welcome !== null && welcome.caps.turns !== true)
       throw new Error(welcome.why.turns ?? NO_TURNS)
+    this.mayTalkTo(conversation)
     const answer = await this.request({ t: 'interrupt', id: this.id('i'), conversation, turn })
     if (answer.t === 'interrupted') return
     if (answer.t === 'refused') throw new Error(answer.why)
@@ -1155,6 +1178,9 @@ export class LinkClient {
           jobs: true,
           // And what the strip says along the bottom.
           foot: true,
+          // And the orchestrators to choose between, and the tokens each model took today.
+          talks: true,
+          models: true,
           // It reads a `code` on `refused` and `closed` (`REASONS`).
           reasons: true,
           ...(this.opts.caps ?? { streams: true, says: true, acts: true, terminal: true }),

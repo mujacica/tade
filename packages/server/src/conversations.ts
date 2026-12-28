@@ -8,6 +8,8 @@ import { threadKind, threadName } from '@tade/core/threads'
 import {
   type ConversationId,
   type Message,
+  orchestratorConversation,
+  orchestratorOf,
   TOOL_BRIEF_MOST,
   TOOL_TYPE,
 } from '@tade/protocol/frames'
@@ -70,7 +72,8 @@ export interface SayFrom {
 
 /** What a conversation's id says: a person's orchestrator, a task's agent or thread, or a thread that is no task's. */
 export type ConversationParts =
-  | { kind: 'orchestrator'; user: string }
+  /** `talk` is a company's orchestrator, on a laptop that keeps one per company; null for Tade's own. */
+  | { kind: 'orchestrator'; user: string; talk: string | null }
   | { kind: 'agent' | 'thread'; task: string }
   | { kind: 'keyed'; key: string }
 
@@ -79,7 +82,10 @@ export function partsOf(conversation: ConversationId): ConversationParts {
   const at = conversation.indexOf(':')
   const kind = conversation.slice(0, at)
   const rest = conversation.slice(at + 1)
-  if (kind === 'orchestrator') return { kind, user: rest }
+  if (kind === 'orchestrator') {
+    const whose = orchestratorOf(conversation)
+    return { kind, user: whose?.user ?? rest, talk: whose?.talk ?? null }
+  }
   if (kind === 'thread' && threadKind(rest) !== null) {
     // A task's thread by its key is the task's thread a Server has always kept.
     return threadKind(rest) === 'task'
@@ -102,7 +108,9 @@ export function canonicalConversation(conversation: ConversationId): Conversatio
 export function conversationFile(home: string, conversation: ConversationId): string {
   const parts = partsOf(conversation)
   if (parts.kind === 'orchestrator')
-    return join(userDir(home, parts.user), 'orchestrator', 'messages.jsonl')
+    return parts.talk === null
+      ? join(userDir(home, parts.user), 'orchestrator', 'messages.jsonl')
+      : join(userDir(home, parts.user), 'orchestrator', parts.talk, 'messages.jsonl')
   // Where the person's own Tade writes it (`ThreadWords`, `threadFile`): its home is the server's.
   if (parts.kind === 'keyed') return join(threadDir(home, parts.key), 'thread.jsonl')
   return join(
@@ -350,13 +358,14 @@ export class Conversations {
     call: { tool: string; named?: string; input?: unknown; state: string },
     known: readonly string[],
     places: Places,
+    talk: string | null = null,
   ): Promise<TadeEvent | null> {
     const line = toolLineOf(call, known, places, TOOL_BRIEF_MOST)
     if (line === null) return null
-    const conversation = `orchestrator:${user}`
+    const conversation = orchestratorConversation(user, talk)
     return this.append({
       type: TOOL_TYPE,
-      actor: conversation,
+      actor: `orchestrator:${user}`,
       for: user,
       task: null,
       detail: { conversation, ...line },

@@ -280,8 +280,29 @@ export interface ServerUnderTest {
    * so its notice names none. Absent on a server that posts none.
    */
   finding?(device: string): Promise<void>
+  /**
+   * Make the server's own Tade hold a company orchestrator beside its own,
+   * `TALKED.id`, on `TALKED.project`, and today's tokens on `TALKED.model`:
+   * what its glance lists (`Glance.talks`, `Glance.models`), and the
+   * conversation a device says into as `orchestrator:<user>~<id>`. Absent on a
+   * server that keeps no company's orchestrator, which must then say so in its
+   * welcome and refuse such a conversation in words.
+   */
+  talking?(): Promise<void>
+  /**
+   * Make the server's own orchestrator leave one background job running,
+   * `JOB_SAID`, which a device's `quit` stops (`Glance.jobs`). Absent on a
+   * server that runs none, which must then refuse `quit` in words.
+   */
+  jobbing?(): Promise<void>
   close(): Promise<void>
 }
+
+/** The company orchestrator a server under test holds (`talking`), and what its glance says. */
+export const TALKED = { id: 'acme', name: 'Acme', project: 'acme-web', model: 'claude-opus-5-5' }
+
+/** The background job a server under test holds (`jobbing`). */
+export const JOB_SAID = { id: 'j-0a1b2c', what: 'pnpm build', kind: 'command' as const }
 
 const TIMEOUT = 5_000
 
@@ -1673,6 +1694,153 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
         expect(['command', 'helper']).toContain(one.kind)
         expect(Number.isFinite(Date.parse(one.at))).toBe(true)
       }
+    })
+
+    it('stops a background job by `quit` once per key, and only one still running', async () => {
+      const device = await linkDevice(server)
+      const { raw, welcome } = await socket(await sessionOf(server, device), {
+        streams: true,
+        acts: true,
+        jobs: true,
+      })
+      const body = (job: string, was = 'running') => ({
+        machine: 'here',
+        job,
+        was,
+        key: key(),
+        rev: 0,
+      })
+      if (!welcome.caps.acts || !server.jobbing) {
+        // A server that runs none refuses a stop in words, never a yes, and keeps the socket.
+        raw.send({ t: 'act', id: 'q0', verb: 'quit', body: body(JOB_SAID.id) })
+        const acted = await raw.next('acted', (frame) => frame.id === 'q0')
+        expect(acted.outcome?.did ?? false).toBe(false)
+        expect(acted.refused ?? acted.outcome?.said).toBeTruthy()
+        expect(raw.closed).toBeNull()
+        return
+      }
+      await server.jobbing()
+      raw.send({ t: 'glance', id: 'g1' })
+      const glanced = await raw.next('glanced', (frame) => frame.id === 'g1')
+      expect(glanced.glance.jobs?.map((one) => one.id)).toContain(JOB_SAID.id)
+      // A body the verb table would not take is refused, not run.
+      raw.send({ t: 'act', id: 'q1', verb: 'quit', body: { ...body(JOB_SAID.id), job: 'nope' } })
+      expect((await raw.next('acted', (frame) => frame.id === 'q1')).refused).toBeTruthy()
+      // Stopped once; the same key again is the first answer.
+      const once = body(JOB_SAID.id)
+      raw.send({ t: 'act', id: 'q2', verb: 'quit', body: once })
+      const stopped = await raw.next('acted', (frame) => frame.id === 'q2')
+      expect(stopped).toMatchObject({ again: false, refused: null, outcome: { did: true } })
+      raw.send({ t: 'act', id: 'q3', verb: 'quit', body: once })
+      expect(await raw.next('acted', (frame) => frame.id === 'q3')).toMatchObject({
+        again: true,
+        outcome: stopped.outcome,
+      })
+      // A new press on one already over stops nothing, and says so.
+      raw.send({ t: 'act', id: 'q4', verb: 'quit', body: body(JOB_SAID.id) })
+      const over = await raw.next('acted', (frame) => frame.id === 'q4')
+      expect(over.outcome?.did).toBe(false)
+      expect(over.outcome?.said).toBeTruthy()
+      raw.send({ t: 'glance', id: 'g2' })
+      const after = await raw.next('glanced', (frame) => frame.id === 'g2')
+      expect(after.glance.jobs?.map((one) => one.id) ?? []).not.toContain(JOB_SAID.id)
+      expect(raw.closed).toBeNull()
+    })
+
+    it('lists its orchestrators and the tokens by model only to a device whose hello reads them, and says why where it cannot', async () => {
+      const token = await sessionOf(server, await linkDevice(server, 'phone'))
+      await server.talking?.()
+      /** A glance's answer: what it said, or null where it refused (nothing could say yet). */
+      const glanceOn = async (raw: Raw, id: string) => {
+        raw.send({ t: 'glance', id })
+        const at = await raw.heard(
+          (frame) => (frame.t === 'glanced' || frame.t === 'refused') && frame.id === id,
+          'an answer to a glance',
+        )
+        const answer = raw.frames[at]
+        return answer?.t === 'glanced' ? answer.glance : null
+      }
+      // An older device reads the frame as it always has: neither field, which is not "none".
+      const older = await socket(token)
+      const old = await glanceOn(older.raw, 'm1')
+      expect(old?.talks).toBeUndefined()
+      expect(old?.models).toBeUndefined()
+      expect(older.raw.closed).toBeNull()
+      const newer = await socket(token, { streams: true, talks: true, models: true })
+      const glance = await glanceOn(newer.raw, 'm2')
+      expect(newer.raw.closed).toBeNull()
+      if (newer.welcome.caps.talks !== true) {
+        expect(newer.welcome.why.talks).toBeTruthy()
+        expect(glance?.talks).toBeUndefined()
+      }
+      if (newer.welcome.caps.models !== true) {
+        expect(newer.welcome.why.models).toBeTruthy()
+        expect(glance?.models).toBeUndefined()
+      }
+      if (!server.talking || glance === null) return
+      if (newer.welcome.caps.talks === true) {
+        // Tade's own first, then the company's, with its project.
+        expect(glance.talks?.[0]?.id).toBeNull()
+        expect(glance.talks?.find((one) => one.id === TALKED.id)).toMatchObject({
+          name: TALKED.name,
+          projects: [TALKED.project],
+        })
+      }
+      if (newer.welcome.caps.models === true)
+        expect(glance.models?.rows.map((one) => one.model)).toContain(TALKED.model)
+    })
+
+    it('talks to a company’s orchestrator on its own conversation, and refuses one it does not keep in words', async () => {
+      const device = await linkDevice(server)
+      const { raw, welcome } = await socket(await sessionOf(server, device), {
+        streams: true,
+        says: true,
+        talks: true,
+      })
+      const company = `orchestrator:${welcome.user}~${TALKED.id}`
+      const own = `orchestrator:${welcome.user}`
+      if (welcome.caps.talks !== true || !server.talking) {
+        // A server that keeps none says why, and refuses such a conversation — never ends the socket.
+        if (welcome.caps.talks !== true) expect(welcome.why.talks).toBeTruthy()
+        raw.send({ t: 'say', id: 'c0', conversation: company, text: 'hello', key: key() })
+        expect((await raw.next('refused', (frame) => frame.id === 'c0')).why).toBeTruthy()
+        raw.send({ t: 'sub', id: 'c1', stream: `conversation/${company}`, from: null })
+        expect((await raw.next('refused', (frame) => frame.id === 'c1')).why).toBeTruthy()
+        expect(raw.closed).toBeNull()
+        return
+      }
+      await server.talking()
+      // Somebody else's company conversation is theirs, and a company that is not here is none.
+      raw.send({
+        t: 'sub',
+        id: 'c2',
+        stream: `conversation/orchestrator:u_zz~${TALKED.id}`,
+        from: null,
+      })
+      expect((await raw.next('refused', (frame) => frame.id === 'c2')).why).toBeTruthy()
+      raw.send({ t: 'say', id: 'c3', conversation: `${own}~no-such-co`, text: 'hi', key: key() })
+      expect((await raw.next('refused', (frame) => frame.id === 'c3')).why).toBeTruthy()
+      raw.send({ t: 'sub', id: 's1', stream: `conversation/${company}`, from: null })
+      await backlog(raw, 's1')
+      raw.send({ t: 'sub', id: 's2', stream: `conversation/${own}`, from: null })
+      await backlog(raw, 's2')
+      raw.send({ t: 'say', id: 'c4', conversation: company, text: 'how is acme?', key: key() })
+      const said = await raw.next('said', (frame) => frame.id === 'c4')
+      const heard = await raw.next(
+        'ev',
+        (frame) => frame.sub === 's1' && frame.at.seq === said.at.seq,
+      )
+      expect(heard.item.message).toMatchObject({ conversation: company, text: 'how is acme?' })
+      // Not on Tade's own: each orchestrator's conversation is its own.
+      raw.send({ t: 'say', id: 'c5', conversation: own, text: 'and you?', key: key() })
+      const mine = await raw.next('said', (frame) => frame.id === 'c5')
+      await raw.next('ev', (frame) => frame.sub === 's2' && frame.at.seq === mine.at.seq)
+      expect(
+        raw.frames.some(
+          (frame) => frame.t === 'ev' && frame.sub === 's2' && frame.at.seq === said.at.seq,
+        ),
+      ).toBe(false)
+      expect(raw.closed).toBeNull()
     })
 
     it('says what its strip shows only to a device whose hello reads it, and says why where it cannot', async () => {
