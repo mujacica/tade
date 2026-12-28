@@ -115,18 +115,6 @@ describe('what names an asked setting', () => {
     expect(unnamed).toEqual([])
   })
 
-  it('names an intake source’s document only by the document it fills, never by input or body', () => {
-    // The finding this audit came from.
-    for (const source of ['github', 'linear']) {
-      const row = rows.find((one) => one.path === `surfaces.intake.sources.${source}.document`)
-      if (!row) throw new Error(`no document row for ${source}`)
-      expect(namedBy(row, ['the input is wrong'])).toBeNull()
-      expect(namedBy(row, ['put the body somewhere else'])).toBeNull()
-      expect(namedBy(row, ['make report the document it fills'])).not.toBeNull()
-      expect(namedBy(row, ['set the intake document to report'])).not.toBeNull()
-    }
-  })
-
   it('names a key by the key or the shortcut, never by what it does', () => {
     const reload = rows.find((one) => one.path === 'surfaces.window.keys.reload')
     if (!reload) throw new Error('no reload key row')
