@@ -8,11 +8,11 @@ import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import {
   type AccountModels,
-  accountSaid,
   lastingNode,
   modelOf,
   neverRead,
   type RequiredProgram,
+  signInSaid,
   type TaskId,
   THINKING_LEVELS,
   type ThinkingLevel,
@@ -606,15 +606,13 @@ export class DurableAdapter implements WorkerAdapter {
     // Signed out is the Accounts page's to say; one signed in that will not list its models is news.
     if (signedIn && next.problem !== null && next.problem !== this.listTrouble)
       this.opts.onWarning(
-        `could not read the models of ${accountSaid(was.account)}${next.readAt === null ? '' : ', so its last list stands'}: ${next.problem}`,
+        `could not read the models of ${signInSaid(was.account)}${next.readAt === null ? '' : ', so its last list stands'}: ${next.problem}`,
       )
     this.listTrouble = next.problem
     try {
       list.keep(next)
     } catch (err) {
-      this.opts.onWarning(
-        `could not keep the models of ${accountSaid(was.account)}: ${String(err)}`,
-      )
+      this.opts.onWarning(`could not keep the models of ${signInSaid(was.account)}: ${String(err)}`)
     }
     return next
   }
@@ -761,6 +759,12 @@ export class DurableAdapter implements WorkerAdapter {
     return status.signedIn || !status.answered ? null : status.problem
   }
 
+  /** Claude is its account's; every other provider is signed in on the machine by itself. */
+  carriedElsewhere(model: WorkerModel | undefined): { provider: string } | null {
+    const provider = wanted(model, undefined).model?.provider ?? CLAUDE_CODE
+    return provider === CLAUDE_CODE ? null : { provider }
+  }
+
   /** Who the Claude Code account it runs as is signed in as: Claude Code's own answer. */
   account(): Promise<AccountStatus> {
     return this.claude.status()
@@ -877,6 +881,7 @@ export class DurableAdapter implements WorkerAdapter {
         ? join(this.opts.modelsDir, `${this.opts.account?.name ?? 'default'}.json`)
         : null,
       ...this.folderTold(),
+      account: this.opts.account?.name ?? null,
       model: chosen.model,
       modelGiven: spec.model !== undefined,
       strictRoute: spec.strictRoute,
@@ -979,6 +984,7 @@ export class DurableAdapter implements WorkerAdapter {
         ? join(this.opts.modelsDir, `${this.opts.account?.name ?? 'default'}.json`)
         : null,
       ...this.folderTold(),
+      account: this.opts.account?.name ?? null,
       model: chosen.model,
       modelGiven: spec.model !== undefined,
       family: chosen.family,

@@ -3,6 +3,7 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { Account, Config, HarnessId } from './config.ts'
 import { expandHome, typedHome } from './home.ts'
+import { linkedTo } from './links.ts'
 import { accountFor, isOwnSignIn, orchestratorAccount } from './project.ts'
 import { TASK_SIZES } from './task-size.ts'
 
@@ -125,6 +126,9 @@ export function ownSignInUses(config: Config): OwnUse[] {
       })
   }
   for (const [name, project] of Object.entries(config.projects)) {
+    // A link to it is one whichever account its agents run as first.
+    if (linkedTo(config, name).includes(null))
+      uses.push({ what: `project ${name}’s links`, how: `\`tade links remove ${name} default\`` })
     if (project.accounts?.[HARNESS] === undefined) continue
     const chosen = accountFor(config, name, HARNESS)
     if (onOwnSignIn(config, chosen))
@@ -205,7 +209,12 @@ export function accountsOffered(config: Config, harness: string): string[] {
 /** One key to write, `undefined` taking it away. */
 export interface AccountWrite {
   key: string
-  value: string | boolean | Readonly<Record<string, unknown>> | undefined
+  value:
+    | string
+    | boolean
+    | readonly Readonly<Record<string, unknown>>[]
+    | Readonly<Record<string, unknown>>
+    | undefined
 }
 
 /**
@@ -226,7 +235,15 @@ export function ownMovedTo(config: Config, name: string, folder: string): Accoun
     writes.push({ key: `workers.accounts.${HARNESS}`, value: name })
   if (config.orchestrator.harness === HARNESS && orchestratorAccount(config) === null)
     writes.push({ key: 'orchestrator.account', value: name })
-  for (const [project, { accounts }] of Object.entries(config.projects)) {
+  for (const [project, { accounts, links }] of Object.entries(config.projects)) {
+    // Who was signed in is kept: somebody else in the folder is not who was linked.
+    if (linkedTo(config, project).includes(null))
+      writes.push({
+        key: `projects.${project}.links`,
+        value: (links ?? []).map((one) =>
+          isOwnSignIn(config, HARNESS, one.account) ? { ...one, account: name } : one,
+        ),
+      })
     if (accounts?.[HARNESS] !== undefined && accountFor(config, project, HARNESS) === null)
       writes.push({ key: `projects.${project}.accounts.${HARNESS}`, value: name })
   }

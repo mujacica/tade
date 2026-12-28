@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { type Arm, LOCAL } from '@tade/core'
+import { type Arm, ConfigSchema, LOCAL } from '@tade/core'
 import type { Workbench } from '@tade/workbench'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
@@ -40,6 +40,7 @@ describe('what a call from away may reach, over the socket', () => {
   let held: ReturnType<typeof waitingOn>[] = []
 
   const tade = {
+    config: ConfigSchema.parse({}),
     pendingApprovals: () => held,
     async steerAgent(task: string, said: string) {
       told.push({ task, said })

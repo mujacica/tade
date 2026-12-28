@@ -20,6 +20,7 @@ import { MUST_CARRY } from '@tade/core'
 import { WORKER_ENV, type WorkerCommand } from '@tade/harnesses-core'
 import { ownProcessor, pictureProcessor } from '@tade/harnesses-core/fit'
 import { closeClaudeProcesses } from '../vendor/pi-claude-code/claude-cli.ts'
+import { AccountGate, gated } from './account-gate.ts'
 import { AccountList } from './account-list.ts'
 import { BoxEnvServer } from './box-env.ts'
 import { boxedFallback, boxedModel, boxedOf, boxedTools, lentModels } from './boxed.ts'
@@ -123,6 +124,13 @@ const watcher = new Watcher({
 /** Its box, where it works in a Tade Server's (`boxed.ts`): its tools there, its model through its way out. */
 const boxed = boxedOf(process.env)
 const box = boxed ? new BoxEnvServer(boxed.line) : null
+/**
+ * Asked before every request (`account-gate.ts`): the one conversation run this way is the
+ * orchestrator's, which may have heard of any project there is.
+ */
+const gate = boxed
+  ? null
+  : new AccountGate({ launch, sender: { projects: [], every: true }, env: process.env })
 let models: Models = boxed ? lentModels(boxed) : claudeOnly()
 let everything: Promise<Models> | null = null
 
@@ -210,6 +218,7 @@ async function refused(): Promise<void> {
   if (!move || !root) return
   const to = refName(move.to)
   try {
+    await mayMove(move.to)
     await reach(move.to)
     await root.configure({ model: move.to }, context)
   } catch (err) {
@@ -245,8 +254,15 @@ async function compact(): Promise<void> {
   throw new Error(why)
 }
 
+/** Throws why a model's provider may not carry this conversation, before it is moved there. */
+async function mayMove(model: ModelRef): Promise<void> {
+  const why = await gate?.refused(model.provider)
+  if (why) throw new Error(why)
+}
+
 async function configure(model: ModelRef, thinking: string | null): Promise<void> {
   try {
+    await mayMove(model)
     await reach(model)
     await root?.configure(
       { model, ...(thinking ? { thinkingLevel: thinking as never } : {}) },
@@ -406,7 +422,7 @@ async function open(): Promise<void> {
   harness = await Harness.open(
     storage,
     {
-      models: () => models,
+      models: () => gated(models, gate),
       registry,
       env: ({ cwd: at }) => (box ? box.env(at ?? cwd) : new NodeExecutionEnv({ cwd: at ?? cwd })),
       onReport: reported,
@@ -427,7 +443,9 @@ async function open(): Promise<void> {
     first.model = there
   }
   if (first.model) await reach(first.model)
-  root = await openLaunchRoot(harness, launch, cwd, context, first)
+  const conversation = await openLaunchRoot(harness, launch, cwd, context, first, gate?.sender)
+  gate?.watch(harness, conversation, context)
+  root = conversation
   const agent = await root.agent(context)
   if (agent.model) await reach(agent.model)
   modelName = agent.model ? refName(agent.model) : null

@@ -15,6 +15,8 @@ export const COULD_NOT_ANSWER = 'The orchestrator could not answer: '
 
 /** The kinds of failure a person can be told something useful about, first match wins. */
 const KNOWN: ReadonlyArray<[RegExp, string]> = [
+  // The gate's (`links.ts`), whose own words name projects and accounts.
+  [/\bNot sent\. /, 'the account it runs on may not be sent what this conversation has in it'],
   [
     /\bno_model\b|\bmodel\b\S* [^\s.]+ is not available|not_found_error|\bmodel: \S+ not found/i,
     'the model it is set to run on is not one its sign-in can use',

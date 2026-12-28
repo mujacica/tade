@@ -2,7 +2,6 @@ import { spawn } from 'node:child_process'
 import { dirname, join, resolve } from 'node:path'
 import {
   accountModelsDir,
-  accountSaid,
   type Config,
   configRefused,
   defaultConfigPath,
@@ -15,6 +14,7 @@ import {
   ownSignInOn,
   runtimeDir,
   signInChosen,
+  signInSaid,
   signsInAs,
   tadeHome,
   windowUsed,
@@ -396,7 +396,7 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
         }
         for (const list of read) {
           const own = ownSignInName(config, THE_HARNESS)
-          const name = list.account ?? own ?? accountSaid(null)
+          const name = list.account ?? own ?? signInSaid(null)
           io.out(`${name}: ${modelListSaid(list, Date.now())}`)
           for (const one of list.models)
             io.out(`  ${one.id.padEnd(34)} ${one.name}${one.default ? ' (its default)' : ''}`)
@@ -478,6 +478,21 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
         },
         (said) => io.out(said ?? ''),
       )
+    })
+
+  accounts
+    .command('every-project <account> <on|off>')
+    .description(
+      'Let an account — `default` for your own sign-in — see every project, whatever they link: for the orchestrator and chats. An agent still needs a link',
+    )
+    .action(async (account: string, to: string) => {
+      if (to !== 'on' && to !== 'off') {
+        io.err('say on or off')
+        setExit(Exit.invalidInput)
+        return
+      }
+      const { linking } = await import('./links.ts')
+      await linking(io, setExit, { do: 'every', account, on: to === 'on' })
     })
 
   accounts

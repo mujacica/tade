@@ -992,6 +992,11 @@ export interface WorkerAdapter {
    */
   accountTrouble?(model: WorkerModel | undefined): Promise<string | null>
   /**
+   * Whose sign-in carries `model`, where that is not the account it was made
+   * for: a provider signed in on this machine by itself. Null where it is the account.
+   */
+  carriedElsewhere?(model: WorkerModel | undefined): { provider: string } | null
+  /**
    * The provider this harness reaches its models through, where reaching one
    * is a fact about the harness rather than a choice anybody makes. Null where
    * the harness routes — Pi Durable reaches whatever it is pointed at — and there what the route asked for is what it got.

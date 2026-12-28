@@ -2,8 +2,7 @@
 // machine, and how long the one it has will last. Pure — the environment and
 // the clock are handed in.
 
-import { createHash } from 'node:crypto'
-import type { AccountStatus, SignInHere } from './port.ts'
+import type { SignInHere } from './port.ts'
 
 const DAY = 86_400_000
 
@@ -37,16 +36,4 @@ export function signInLasts(until: number | null | undefined, now: number): stri
   if (days <= 0) return 'its sign-in has run out: sign in again'
   const left = `${days} ${days === 1 ? 'day' : 'days'} left`
   return days <= SIGN_IN_WARNING_DAYS ? `only ${left}: sign in again before it runs out` : left
-}
-
-/**
- * Whose subscription a sign-in is, as a mark: the harness, how it is signed
- * in and who it said it is, hashed and cut short — so two machines signed in
- * as the same compare equal, and nothing that reads a plan is handed the
- * address itself. Null where it is not signed in or did not say who.
- */
-export function identityOf(harness: string, status: AccountStatus): string | null {
-  if (!status.signedIn || status.who === null || status.who.trim() === '') return null
-  const said = [harness, status.method ?? '', status.who.trim().toLowerCase()].join('\n')
-  return createHash('sha256').update(said).digest('hex').slice(0, 16)
 }

@@ -323,7 +323,6 @@ export const UNSEEN: Record<string, string> = {
   // imported directly by a test.
   'packages/cli/src/bin.ts': 'the binary',
   'packages/cli/src/format.ts': 'prints for `tade status`, which its test runs as a process',
-  'packages/cli/src/with-workbench.ts': 'wraps a command in an open workbench',
   'packages/cli/src/commands/app.ts': 'a command of the binary',
   'packages/cli/src/commands/brief.ts': 'a command of the binary',
   'packages/cli/src/commands/chat.ts': 'a command of the binary',

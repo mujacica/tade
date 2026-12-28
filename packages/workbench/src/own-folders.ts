@@ -17,6 +17,9 @@ import {
   ownUsesSaid,
   projectDir,
   realFolder,
+  seesEveryProject,
+  senderOfTask,
+  sendRefused,
   typedHome,
 } from '@tade/core'
 import type { WorkerAdapter } from '@tade/harnesses-core'
@@ -217,6 +220,11 @@ async function moveAgents(
 ): Promise<{ moved: number; left: string[] }> {
   const { working, saved } = await agentsOn(on, from)
   const left = working.filter((lane) => !on.idle(lane)).map((lane) => lane.task)
+  // Before any is touched: one that may not go there would be stopped for nothing (`links.ts`).
+  for (const task of [...saved, ...working.map((lane) => lane.task)]) {
+    const why = sendRefused(on.config, senderOfTask(task), name)
+    if (why) throw new Error(`${task} cannot go on as ${name}, so nothing was moved. ${why}`)
+  }
   const lanes = new Map(on.lanes().map((lane) => [lane.task, lane] as const))
   const renamed = async (task: string) => {
     const lane = lanes.get(task)
@@ -259,6 +267,11 @@ export async function moveOwn(
   if (!parsed.success)
     throw new Error(`"${name}" cannot name an account: ${parsed.error.issues[0]?.message}`)
   if (config.accounts[name]) throw new Error(`there is already an account called ${name}`)
+  // The mark is the person's to give, and this may be another sign-in altogether.
+  if (seesEveryProject(config, null))
+    throw new Error(
+      `your own sign-in is marked as allowed to see every project, and that does not move with it: take the mark off first with \`tade accounts every-project default off\`, and give it to ${name} after`,
+    )
   const folder = req.folder.trim()
   const trouble = folderTrouble(config, home, name, folder)
   if (trouble) throw new Error(trouble)

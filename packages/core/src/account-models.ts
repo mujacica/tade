@@ -81,11 +81,11 @@ export function modelListTrouble(
   now: number,
 ): string | null {
   if (!list || (list.readAt !== null && list.problem === null)) return null
-  return `${accountSaid(list.account)}: ${modelListSaid(list, now)}`
+  return `${signInSaid(list.account)}: ${modelListSaid(list, now)}`
 }
 
 /** An account in a sentence: its name, or `your own sign-in`. */
-export function accountSaid(account: string | null): string {
+export function signInSaid(account: string | null): string {
   return account ?? 'your own sign-in'
 }
 
@@ -102,17 +102,17 @@ export function modelOf(list: AccountModels, id: string): AccountModel | null {
 /** Why a model cannot run on an account that was read and has none like it, and what it has. */
 export function modelGoneSaid(list: AccountModels, id: string, now: number): string {
   const has = list.models.map((one) => `${one.name}${one.default ? ' (its default)' : ''}`)
-  return `${accountSaid(list.account)} does not have ${id}. It has ${has.join(', ')} (${modelListSaid(list, now)})`
+  return `${signInSaid(list.account)} does not have ${id}. It has ${has.join(', ')} (${modelListSaid(list, now)})`
 }
 
 /** Why a name cannot be placed on an account whose list was never read. */
 export function modelUnreadSaid(list: AccountModels, said: string): string {
-  return `cannot tell which model "${said}" is on ${accountSaid(list.account)}, whose models were never read${list.problem === null ? '' : `: ${list.problem}`}. Refresh them in Settings › Accounts or with \`tade accounts models --refresh\``
+  return `cannot tell which model "${said}" is on ${signInSaid(list.account)}, whose models were never read${list.problem === null ? '' : `: ${list.problem}`}. Refresh them in Settings › Accounts or with \`tade accounts models --refresh\``
 }
 
 /** What a press that asked every account came to. */
 export function modelsAsked(lists: readonly AccountModels[]): string {
   const failed = lists.filter((one) => one.problem !== null)
   if (failed.length === 0) return 'Every account said which models it has.'
-  return `Not every account answered. ${failed.map((one) => `${accountSaid(one.account)}: ${one.problem}`).join('; ')}`
+  return `Not every account answered. ${failed.map((one) => `${signInSaid(one.account)}: ${one.problem}`).join('; ')}`
 }
