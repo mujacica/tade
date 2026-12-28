@@ -1,5 +1,5 @@
 import type { ExtensionTool, ExtensionWatch } from '@tade/extensions-core'
-import { object, oneOf, string } from '@tade/extensions-core'
+import { agentProject, object, oneOf, string } from '@tade/extensions-core'
 import { allowed, periodMs, project } from './ask.ts'
 import {
   citedIn,
@@ -47,7 +47,11 @@ export const loopTools: ExtensionTool[] = [
       const named = input.project ? String(input.project) : null
       if (named) ctx.project(named)
       const record = await recordOf(ctx)
-      const reviews = await whoseReadings(ctx, record.reviews)
+      const own = agentProject(ctx)
+      const reviews = await whoseReadings(
+        ctx,
+        own === null ? record.reviews : record.reviews.filter((one) => one.project === own),
+      )
       // An agent asking is asking about its own work unless it says
       // otherwise: that is the whole of how a finding reaches the agent
       // whose task it is, and it is a pull because nothing in the port can
@@ -101,6 +105,8 @@ export const loopTools: ExtensionTool[] = [
     run: async (input, ctx) => {
       const named = String(input.finding)
       const { unit, question, change } = keyParts(named)
+      const own = agentProject(ctx)
+      if (own !== null && projectOf(unit) !== own) throw new Error('there is no such finding here')
       const did = String(input.did) === 'fixed' ? 'fixed' : 'not real'
       const said = String(input.said ?? '').trim()
       if (!said) throw new Error('say what you found, in a sentence somebody else can read')

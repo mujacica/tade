@@ -24,7 +24,7 @@ export const SIZES = {
 /** Where the orchestrator's panel may be docked: the first is where it starts. */
 export const DOCKS = ['bottom', 'right', 'left']
 
-/** What the pane keeps beside a panel at a side (`frame.css`). */
+/** What the pane keeps beside a panel at a side (`dock.css`). */
 const PANE_LEAST = 420
 
 /** How far one press of an arrow on a grip moves it. */
@@ -45,7 +45,7 @@ export function sized(name, px, room = Number.POSITIVE_INFINITY) {
  * How much room the window has for one. With the panel along the bottom, the
  * pane keeps 360px beside the rail and a column, and the strip's cover 240px.
  * At a side, the pane keeps `PANE_LEAST` and the column and the panel share the
- * rest: the panel gives way to the column first, as `frame.css` draws them.
+ * rest: the panel gives way to the column first, as `dock.css` draws them.
  * `column` is the width kept for the column shown, 0 where a screen took its room.
  */
 export function roomIn(name, { width, height, rail, column, panel, dock }) {

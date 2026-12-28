@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { join } from 'node:path'
-import { noSpend, taskDocumentsDir } from '@tade/core'
+import { noSpend, ScheduleDoes, taskDocumentsDir } from '@tade/core'
 import {
   CHECK_ROWS_SAID,
   CHECKED_AGO_MS,
@@ -200,6 +200,39 @@ serverConformance('a laptop’s Away', async () => {
       one.running(one.task)
       await one.refresh()
       one.waiting(one.task, `req-${Date.now()}`)
+      await one.refresh()
+    },
+    // A watch the person made loud finds something between two beats: the window's own beat
+    // decides a notice of it and posts it down the device's socket.
+    finding: async () => {
+      await one.client.setSchedule(
+        {
+          id: 'sentry-errors',
+          name: 'Sentry errors',
+          project: 'app',
+          said: 'tell me on my phone',
+          when: { every: '15m' },
+          does: ScheduleDoes.parse({
+            kind: 'watch',
+            watch: 'sentry.new-errors',
+            found: 'ask',
+            loud: true,
+          }),
+          missed: 'once',
+          by: 'you',
+          created: new Date().toISOString(),
+        },
+        'you',
+      )
+      await one.refresh()
+      one.finds('sentry-errors', {
+        at: Date.now(),
+        key: 'SHOP-1A',
+        title: 'TypeError in checkout',
+        task: null,
+        told: 'orchestrator',
+        problem: null,
+      })
       await one.refresh()
     },
     thinking: async () => {

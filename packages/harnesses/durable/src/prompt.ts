@@ -77,19 +77,92 @@ export const PREAMBLE = [
   'Work you are asked to do in this folder may share it with other agents: never throw away changes you did not make.',
 ].join('\n')
 
+/**
+ * What the person's own Claude Code folder tells an agent, as Claude Code would have loaded it:
+ * its CLAUDE.md, its skills, and the skills of the plugins it has on. Its settings, hooks and
+ * MCP servers are Claude Code's own, which only carries the requests here.
+ */
+export interface FolderTold {
+  guide: { file: string; text: string } | null
+  skills: Skill[]
+}
+
+/** Read `dir`; what is there and could not be read is said through `trouble`. */
+export function folderTold(dir: string, trouble: (said: string) => void): FolderTold {
+  const read = (path: string): string | null => {
+    try {
+      return readFileSync(path, 'utf8')
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT')
+        trouble(`could not read ${path}: ${(err as Error).message}`)
+      return null
+    }
+  }
+  const json = (path: string): Record<string, unknown> => {
+    const text = read(path)
+    if (text === null) return {}
+    try {
+      const value: unknown = JSON.parse(text)
+      return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {}
+    } catch (err) {
+      trouble(`could not read ${path}: ${(err as Error).message}`)
+      return {}
+    }
+  }
+  const path = join(dir, 'CLAUDE.md')
+  const text = read(path)?.trim()
+  const on = json(join(dir, 'settings.json')).enabledPlugins as Record<string, unknown> | undefined
+  const installed = json(join(dir, 'plugins', 'installed_plugins.json')).plugins as
+    | Record<string, unknown>
+    | undefined
+  const plugins = Object.entries(installed ?? {}).flatMap(([name, copies]) =>
+    on?.[name] === true && Array.isArray(copies)
+      ? copies.flatMap(({ scope, installPath }: Record<string, unknown>) =>
+          scope === 'user' && typeof installPath === 'string' ? [join(installPath, 'skills')] : [],
+        )
+      : [],
+  )
+  return {
+    guide: text ? { file: path, text } : null,
+    skills: skillsIn([join(dir, 'skills'), ...plugins]),
+  }
+}
+
 export interface PromptParts {
   cwd: string
+  /** The guide in the person's own folder, before the project's, which has the last word. */
+  own?: { file: string; text: string } | null
   guide: { file: string; text: string } | null
   skills: readonly Skill[]
 }
 
 /** What the agent is told, gathered once at the lane's start so every request says the same. */
-export function promptParts(cwd: string, extraSkills: readonly string[]): PromptParts {
+export function promptParts(
+  cwd: string,
+  extraSkills: readonly string[],
+  told: FolderTold | null = null,
+): PromptParts {
+  const skills = skillsIn(
+    [join(cwd, '.claude', 'skills'), join(cwd, '.agents', 'skills')],
+    extraSkills,
+  )
   return {
     cwd,
+    ...(told ? { own: told.guide } : {}),
     guide: guideIn(cwd),
-    skills: skillsIn([join(cwd, '.claude', 'skills'), join(cwd, '.agents', 'skills')], extraSkills),
+    skills: withSkills(skills, told),
   }
+}
+
+/** `skills`, then the person's own of any other name. */
+export function withSkills(skills: readonly Skill[], told: FolderTold | null): Skill[] {
+  const more = (told?.skills ?? []).filter((one) => !skills.some((had) => had.name === one.name))
+  return [...skills, ...more]
+}
+
+/** The person's own guide, as a request says it. */
+export function ownGuideText(told: Pick<FolderTold, 'guide'> | null): string | undefined {
+  return told?.guide ? `From ${told.guide.file}:\n\n${told.guide.text}` : undefined
 }
 
 export function skillsText(skills: readonly Skill[]): string | undefined {
@@ -107,6 +180,7 @@ export function promptExtension(parts: PromptParts) {
     sections: [
       section('preamble', () => PREAMBLE, { tag: false }),
       section('cwd', () => parts.cwd),
+      section('user_guide', () => ownGuideText({ guide: parts.own ?? null })),
       section('project_guide', () =>
         parts.guide ? `From ${parts.guide.file}:\n\n${parts.guide.text}` : undefined,
       ),

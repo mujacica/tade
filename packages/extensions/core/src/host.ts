@@ -42,6 +42,7 @@ import type {
   ViewTab,
 } from './port.ts'
 import { inputProblem } from './schema.ts'
+import { agentProject, namesAnother, ownProject, windowIn } from './scope.ts'
 import {
   type DeclaredSetting,
   declaredSettings,
@@ -618,8 +619,8 @@ export class ExtensionHost {
   }
 
   useRouting(config: NonNullable<HostOptions['routing']>): void {
-    const { workers, projects, orchestrator } = config
-    this.opts.routing = { workers, projects, orchestrator }
+    const { workers, projects, orchestrator, accounts } = config
+    this.opts.routing = { workers, projects, orchestrator, ...(accounts ? { accounts } : {}) }
   }
 
   /**
@@ -1022,6 +1023,7 @@ export class ExtensionHost {
         ...(watch.doorbell === undefined ? {} : { doorbell: watch.doorbell }),
         ...(watch.wokenBy === undefined ? {} : { wokenBy: watch.wokenBy }),
         ...(watch.gates === true ? { gates: true } : {}),
+        ...(watch.quiet === true ? { quiet: true } : {}),
       })),
     )
   }
@@ -1130,7 +1132,12 @@ export class ExtensionHost {
     const one = this.watchingWith(id, request)
     const { since, turnedOn } = request
     const rang = request.rang === undefined ? {} : { rang: request.rang }
-    return askLook({ ...one, ctx: { ...one.ctx, since, turnedOn, ...rang } }, id)
+    // A brokered server's tool, as a caller of its own: the host and the
+    // broker refuse the rest (`call`, `pollProblem`).
+    const caller = { kind: 'watch' as const, watch: id, project: request.project }
+    const brokered = (tool: string, input: Readonly<Record<string, unknown>>) =>
+      this.call(tool, { ...input }, { caller, signal: one.ctx.signal }).then((said) => said.text)
+    return askLook({ ...one, ctx: { ...one.ctx, since, turnedOn, ...rang, brokered } }, id)
   }
 
   /** A watch by its `<extension>.<id>`, or why there is none. */
@@ -1201,6 +1208,11 @@ export class ExtensionHost {
     )
     const tool = entry?.extension.tools?.find((one) => one.name === name)
     if (!entry || !tool) throw new Error(`no extension has a tool called ${name}`)
+    // A watch looks on a clock with nobody watching: a brokered server's
+    // tool is all it may reach, and the broker narrows that to what reads.
+    if (options.caller.kind === 'watch' && entry.loaded.source !== 'mcp') {
+      throw new Error(`${name} is not an MCP server's tool, and a watch may call no other`)
+    }
     if (entry.loaded.state !== 'ready') {
       throw new Error(
         `${entry.loaded.title} is ${entry.loaded.state}: ${entry.loaded.problem ?? ''}`,
@@ -1217,6 +1229,21 @@ export class ExtensionHost {
         `${name} is not offered to ${audience === 'agent' ? 'agents' : 'the orchestrator'}`,
       )
     }
+    // An agent's call is about its own project (`scope.ts`). A server's tool is
+    // left its input: a `project` there is that server's, never one of these. One
+    // of yours may mean something else by it too, so only a project here is refused.
+    const own = agentProject(options)
+    const another =
+      own === null || tool.server !== undefined || entry.loaded.source === 'mcp'
+        ? null
+        : namesAnother(
+            tool.placesProject ? { ...input, project: undefined } : input,
+            own,
+            entry.loaded.source === 'yours'
+              ? { names: Object.keys(this.opts.config.projects) }
+              : null,
+          )
+    if (another) throw new Error(another)
     const problem = inputProblem(tool.parameters, input)
     if (problem) throw new Error(`${name}: ${problem}`)
 
@@ -1246,11 +1273,11 @@ export class ExtensionHost {
     try {
       const answer = await Promise.race([
         tool.run(input, {
-          ...entry.ctx,
+          ...(own === null ? entry.ctx : confined(entry.ctx, own)),
           caller: options.caller,
           progress: (text) => emit('progress', text),
           signal: controller.signal,
-          tade: options.tade ? asExtension(options.tade, entry.extension.name) : null,
+          tade: windowFor(options.tade ?? null, entry.extension.name, own),
           holding: async (about) => {
             const held = await this.hold({ ...about, signal: controller.signal })
             return { wait: held.hold?.wait ?? null, problems: held.problems }
@@ -1510,7 +1537,11 @@ export class ExtensionHost {
   /** What an agent working in a project is told about the extensions it can use there. */
   agentPrompt(project: ProjectRef, agent: { boxed: boolean } = { boxed: false }): string {
     const lines = this.ready()
-      .map((entry) => safely(() => entry.extension.agents?.(entry.ctx, project, agent) ?? ''))
+      .map((entry) =>
+        safely(
+          () => entry.extension.agents?.(confined(entry.ctx, project.name), project, agent) ?? '',
+        ),
+      )
       .filter((text) => text.trim() !== '')
     return lines.join('\n\n')
   }
@@ -1571,6 +1602,7 @@ export class ExtensionHost {
             : `which project? ${projects.map((project) => project.name).join(', ')}`,
         )
       },
+      roots: () => projectsOf(opts).map((project) => project.root),
       env: opts.env ?? process.env,
       secret: (key) => {
         const found = declared.find((setting) => setting.key === key)
@@ -1621,6 +1653,24 @@ function projectsOf(opts: HostOptions): ProjectRef[] {
   }))
 }
 
+/** The window a tool is handed, or none: an agent's, only its own project's. */
+function windowFor(tade: ExtensionWorkbench | null, name: string, own: string | null) {
+  if (tade === null) return null
+  const window = asExtension(tade, name)
+  return own === null ? window : windowIn(own, window)
+}
+
+/** An extension's context as an agent's call has it: its own project, and no other's routing. */
+function confined(ctx: ExtensionContext, own: string): ExtensionContext {
+  const every = ctx.projects
+  return {
+    ...ctx,
+    projects: every.filter((project) => project.name === own),
+    project: (wanted) => ownProject(every, own, wanted),
+    routing: () => undefined,
+  }
+}
+
 /**
  * The window as one extension sees it: whatever it starts is marked as its
  * own, so an agent's tab and the journal say where the work came from.
@@ -1638,6 +1688,8 @@ function asExtension(tade: ExtensionWorkbench, name: string): ExtensionWorkbench
     ...(tade.ciSettled ? { ciSettled: tade.ciSettled.bind(tade) } : {}),
     ...(tade.inBox ? { inBox: tade.inBox.bind(tade) } : {}),
     ...(tade.tell ? { tell: tade.tell.bind(tade) } : {}),
+    ...(tade.wrote ? { wrote: tade.wrote.bind(tade) } : {}),
+    ...(tade.letThrough ? { letThrough: tade.letThrough.bind(tade) } : {}),
     ...(tade.ask ? { ask: tade.ask.bind(tade) } : {}),
     // Whose gate it is is Tade's to say, never the extension's.
     ...(tade.gate

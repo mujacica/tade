@@ -1,4 +1,13 @@
-import { KEYS_AND_AGENTS, ownSignInName, windowLabel } from '@tade/core'
+import {
+  goneSaid,
+  KEYS_AND_AGENTS,
+  modelListSaid,
+  modelsAsked,
+  orchestratorAccount,
+  ownSignInName,
+  ownSignInOn,
+  windowLabel,
+} from '@tade/core'
 import type { AccountAway, AccountsAnswer, AccountsCall, WebAccounts } from '@tade/web'
 import type { AccountView } from '@tade/workbench'
 import { takeAccountRequests } from '@tade/workbench/account-requests'
@@ -24,6 +33,8 @@ export interface AccountsHereDeps {
   use: () => void
   /** The window's own Accounts page read again; nothing where there is no page. */
   reread: () => void
+  /** The orchestrator started again where its account now is, once any turn it is in is over. */
+  moveThinker: () => void
 }
 
 export class AccountsHere implements WebAccounts {
@@ -59,6 +70,7 @@ export class AccountsHere implements WebAccounts {
     })
     return {
       accounts: views?.map(awayOf) ?? null,
+      own: ownSignInOn(this.wire.opts.client.config ?? this.wire.opts.config),
       said,
       trouble,
       keys: KEYS_AND_AGENTS,
@@ -75,6 +87,7 @@ export class AccountsHere implements WebAccounts {
     if (this.taking) return
     this.taking = true
     try {
+      const ran = this.thinksIn()
       const { taken, trouble } = await takeAccountRequests(
         this.wire.opts.home,
         this.wire.opts.client,
@@ -91,7 +104,10 @@ export class AccountsHere implements WebAccounts {
         this.wire.draw()
       }
       this.trouble = trouble
-      if (taken > 0) this.changed()
+      if (taken > 0) {
+        this.changed()
+        if (this.thinksIn() !== ran) this.deps.moveThinker()
+      }
     } finally {
       this.taking = false
     }
@@ -107,19 +123,49 @@ export class AccountsHere implements WebAccounts {
           const who = this.whoOf(call.harness, call.account, 'its own sign-in')
           return `New agents run as ${who}.`
         }
+        case 'models':
+          return modelsAsked(await client.refreshModels())
         case 'sign-out':
           await client.signOut(call.harness, call.account)
           return `${this.whoOf(call.harness, call.account)} is signed out.`
         case 'add': {
-          await client.addAccount({ name: call.name, harness: call.harness, kind: call.kind })
+          const folder = call.folder?.trim()
+          await client.addAccount({
+            name: call.name,
+            harness: call.harness,
+            kind: call.kind,
+            ...(folder ? { folder } : {}),
+          })
           const name = call.name.trim().toLowerCase()
+          if (folder) return `${name} is added, in ${folder}.`
           return call.kind === 'api-key'
             ? `${name} is added: set its key.`
             : `${name} is added: sign it in.`
         }
-        case 'remove':
+        case 'folder': {
+          const thinks = client.orchestratorSignIn() === call.account
+          const told = await client.setAccountFolder(call.account, call.folder.trim() || null)
+          this.deps.use()
+          if (thinks) this.deps.moveThinker()
+          return told
+        }
+        case 'move-own': {
+          const thinks = client.orchestratorSignIn() === null
+          const told = await client.moveOwnSignIn({
+            folder: call.folder,
+            name: call.name?.trim() || null,
+          })
+          this.deps.use()
+          if (thinks) this.deps.moveThinker()
+          return told
+        }
+        case 'own':
+          return await client.useOwnSignIn(call.on)
+        case 'remove': {
+          const folder = client.config?.accounts[call.account]?.folder
           await client.removeAccount(call.account)
-          return `${call.account} is gone, and signed out.`
+          return `${goneSaid(call.account, folder)}.`
+        }
         case 'name': {
           const named = await client.nameOwnSignIn(
             call.harness,
@@ -137,6 +183,14 @@ export class AccountsHere implements WebAccounts {
     } finally {
       this.changed()
     }
+  }
+
+  /** The sign-in and folder the orchestrator runs in by the config: another one, and it moves. */
+  private thinksIn(): string {
+    const { client, config } = this.wire.opts
+    const now = client.config ?? config
+    const name = orchestratorAccount(now)
+    return JSON.stringify([name, name ? now.accounts[name]?.folder : null])
   }
 
   /** What an account action wrote, the workbench wrote: the window's config and page follow. */
@@ -174,12 +228,14 @@ export function awayOf(view: AccountView): AccountAway {
     name: view.name,
     ownName: view.ownName,
     kind: view.kind,
+    folder: view.folder,
     canAdd: view.canAdd,
     why: view.why,
     signedIn: view.status.signedIn,
     who: view.status.who,
     plan: view.status.plan,
     problem: view.status.problem,
+    ...(view.models ? { models: modelListSaid(view.models, Date.now()) } : {}),
     windows: (view.limits?.windows ?? []).map((one) => ({
       label: windowLabel(one.minutes),
       minutes: one.minutes,

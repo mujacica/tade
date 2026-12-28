@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { delimiter, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Workbench } from '@tade/workbench'
 import { takeAccountRequests } from '@tade/workbench/account-requests'
@@ -165,6 +165,53 @@ describe('tade accounts', () => {
       await window.close()
     }
   })
+
+  it('has an account be a folder there is, moves the label to one, and turns the own sign-in off', async () => {
+    const repo = mkrepo()
+    writeFileSync(
+      join(home, 'config.yaml'),
+      `projects:\n  app:\n    root: ${repo.root}\n    accounts:\n      durable: mine\nworkers:\n  default_names:\n    durable: mine\n`,
+    )
+    const config = () => parseYaml(readFileSync(join(home, 'config.yaml'), 'utf8'))
+    const bin = tmp('tade-cli-claude-')
+    writeFileSync(
+      join(bin, 'claude'),
+      '#!/bin/sh\necho "{\\"loggedIn\\":true,\\"email\\":\\"$(basename "$CLAUDE_CONFIG_DIR")@example.com\\"}"\n',
+      { mode: 0o755 },
+    )
+    env.PATH = `${bin}${delimiter}${process.env.PATH}`
+    for (const one of ['work', 'mine']) mkdirSync(join(home, `.claude-${one}`))
+
+    const added = await tade('accounts', 'add', 'work', '--folder', '~/.claude-work')
+    expect(added.stdout).toBe('added work, signed in already in ~/.claude-work')
+    expect(config().accounts.work.folder).toBe('~/.claude-work')
+    const refused = await tade('accounts', 'own', 'off')
+    expect(refused.code).toBe(1)
+    expect(refused.stderr).toContain('project app: `tade accounts use <account> --project app`')
+    const moved = await tade('accounts', 'move-own', '~/.claude-mine')
+    expect(moved.stderr).toBe('')
+    expect(moved.stdout).toContain('mine is an account now, in ~/.claude-mine')
+    expect(config().projects.app.accounts).toEqual({ durable: 'mine' })
+    const off = await tade('accounts', 'own', 'off')
+    expect(off.stdout).toContain('Your own sign-in is off')
+    const listed = await tade('accounts')
+    expect(listed.stdout).toMatch(/▸ mine\s+signed in as \.claude-mine@example\.com/)
+    expect(listed.stdout).toContain('in ~/.claude-work')
+    expect(listed.stdout).not.toContain('own sign-in')
+    expect((await tade('accounts', 'sign-in')).stderr).toContain('turned off')
+
+    expect((await tade('accounts', 'folder', 'work')).code).toBe(2)
+    expect((await tade('accounts', 'folder', 'work', '--none')).stdout).toContain(
+      '~/.claude-work and its sign-in are left as they are',
+    )
+    await tade('accounts', 'folder', 'work', '~/.claude-work')
+    const removed = await tade('accounts', 'remove', 'work', '--agents-to', 'mine')
+    expect(removed.stdout).toBe(
+      'work is gone from Tade; ~/.claude-work is left as it is, signed in',
+    )
+    expect(existsSync(join(home, '.claude-work'))).toBe(true)
+    expect((await tade('accounts', 'own', 'on')).stdout).toContain('is on')
+  }, 120_000)
 
   it('says which account it does not know, rather than signing in to another', async () => {
     const result = await tade('accounts', 'sign-in', 'nope', '-c', join(home, 'c.yaml'))

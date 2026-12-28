@@ -5,8 +5,10 @@
 // the right (`tabsOf`), at every size. On a phone the same parts are stacked.
 // Built once and patched, never rebuilt.
 
+import { keyOf } from '../controls.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { icon } from '../icons.js'
+import { deliver } from './acts.js'
 import { accountsSaid, extensionsSaid, footFits, machineSaid, todaySaid } from './foot.js'
 import { button } from './make.js'
 import { MORE } from './phone-drawer.js'
@@ -43,7 +45,7 @@ export function frameOf(ctx) {
     TABS.filter((tab) => tab.key !== 'settings'),
   )
   const drawerTabs = tabsOf(ctx, TABS)
-  const foot = footOf()
+  const foot = footOf(ctx)
   const bars = el('div', { class: 'bars', attrs: { role: 'status' } })
   const list = el('section', { class: 'list', attrs: { 'aria-label': 'Inbox' } })
   const head = el('header', { class: 'lh' })
@@ -218,17 +220,19 @@ export function asideOf({ left = 0, right = 0, segments = [] } = {}) {
 }
 
 /** The foot's own padding and the gaps between its parts (`frame.css`). */
-const FOOT_GAPS = 7 * 12
+const FOOT_GAPS = 8 * 12
 
 /**
  * The foot bar: one line of figures — every account's limits, or how many had
  * no room (`footFits`), what the extensions keep there, today `≈ at list`
- * and billed, with a warning where this page is not live. No buttons: the screens are the
- * rail's, Settings the drawer's. What does not fit is given up from the middle
+ * and billed, with a warning where this page is not live. No buttons but a Stop
+ * for each job the orchestrator left running: the screens are the rail's,
+ * Settings the drawer's. What does not fit is given up from the middle
  * (`frame.css`), never wrapped onto a second line.
  */
-function footOf() {
+function footOf(ctx) {
   const node = el('footer', { class: 'footbar' })
+  const bg = el('span')
   const meters = el('div', { class: 'fb-meters' })
   // The accounts with no room here, counted: the way to all of them.
   const more = el('a', { class: 'fb-more', attrs: { href: pathOf({ ...HOME, view: 'usage' }) } })
@@ -244,7 +248,7 @@ function footOf() {
   const billed = el('span', { class: 'fb-billed' })
   into(money, list, billed)
   const live = el('span', { class: 'fb-live' })
-  into(node, meters, more, grow, extensions, machine, money, live)
+  into(node, meters, more, grow, bg, extensions, machine, money, live)
   return {
     node,
     update(view) {
@@ -263,6 +267,24 @@ function footOf() {
           if (item.className !== cls) item.className = cls
           if (item.title !== one.key) item.title = one.key
         },
+      )
+      // What the orchestrator left running: each a Stop (`quit`).
+      keyed(
+        bg,
+        view.background ?? [],
+        (one) => one.id,
+        (one) =>
+          button(`■ ${one.what}`, {
+            does: () =>
+              deliver(ctx, 'quit', {
+                machine: 'here',
+                job: one.id,
+                was: 'running',
+                key: keyOf(),
+                rev: ctx.revOf(),
+              }).then((came) => ctx.announce(came.said)),
+          }),
+        () => {},
       )
       const host = machineSaid(view.host)
       machine.hidden = host === null
@@ -286,7 +308,7 @@ function footOf() {
       // extensions keep goes before any account does, the machine's before the last.
       const accounts = accountsSaid(view.limits, view.now)
       const fitted = () => {
-        const taken = [extensions, machine, money, live].reduce(
+        const taken = [bg, extensions, machine, money, live].reduce(
           (all, one) => all + one.offsetWidth,
           0,
         )
@@ -294,6 +316,7 @@ function footOf() {
       }
       extensions.hidden = false
       let fits = fitted()
+      let tight = false
       if (fits.more > 0) {
         extensions.hidden = true
         fits = fitted()
@@ -301,7 +324,11 @@ function footOf() {
       if (fits.more > 0 && fits.shown.length === 0) {
         machine.hidden = true
         fits = fitted()
-        if (fits.shown.length === 0) machine.hidden = host === null
+        // It made room for none: back, unless the line is too long with it.
+        if (fits.shown.length === 0) {
+          machine.hidden = host === null
+          tight = true
+        }
       }
       metersIn(meters, fits)
       more.hidden = fits.more === 0
@@ -311,6 +338,7 @@ function footOf() {
           ? `${fits.more} ${fits.more === 1 ? 'account' : 'accounts'}`
           : `+${fits.more} more ${fits.more === 1 ? 'account' : 'accounts'}`,
       )
+      if (tight && node.scrollWidth > node.clientWidth) machine.hidden = true
     },
   }
 }

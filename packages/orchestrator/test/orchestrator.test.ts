@@ -50,6 +50,28 @@ async function until(check: () => boolean | Promise<boolean>, timeout = 30_000):
   }
 }
 
+describe('the account the orchestrator starts as', () => {
+  it('is never the own sign-in while that is off, nor a folder that is gone', async () => {
+    const home = tmp('tade-orch-account-')
+    const start = (over: object) =>
+      Orchestrator.start({
+        home,
+        runDir: join(home, 'runs'),
+        config: ConfigSchema.parse(over),
+      } as never)
+    await expect(start({ workers: { own_sign_in: false } })).rejects.toThrow(
+      /the orchestrator would run as your own sign-in, which is turned off/,
+    )
+    const folder = join(home, 'nope')
+    await expect(
+      start({
+        accounts: { work: { harness: 'durable', folder } },
+        orchestrator: { account: 'work' },
+      }),
+    ).rejects.toThrow(/the orchestrator runs as work: .*is not there/)
+  })
+})
+
 describe('Orchestrator', () => {
   let tade: Workbench
   let tools: ToolHost

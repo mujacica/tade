@@ -24,6 +24,12 @@ const When = z.string().max(40)
 /** The most of an approval's command, or of what an agent asks, one glance carries. */
 export const GLANCE_WORDS = 2_000
 
+/**
+ * The most of what the Inbox says of an item one glance carries on its row
+ * (`GlanceTask.says`, `GlanceDocument.says`): a Lock Screen line is cut shorter still.
+ */
+export const GLANCE_SAYS_WORDS = 300
+
 /** `@tade/core`'s `AGENT_MARKS`, which this package cannot import: held equal by the CLI's test. */
 export const GLANCE_MARKS = [
   'working',
@@ -183,6 +189,14 @@ export const GlanceTask = z.strictObject({
    * has looked at its checks yet, which is *not said*, never none.
    */
   checkRows: z.array(GlanceCheck).max(GLANCE_CHECKS_MOST).optional(),
+  /**
+   * What the Inbox says of what it waits on the person for — `Waiting.says`,
+   * the words Tade's own pushes carry (`liveItemsOf`): `allow <command>`, a
+   * blocked agent's reason — so a device words it as the push does, never
+   * again. Sent only to a device whose hello says `inboxSays`; absent where
+   * nothing of it waits, or the frame had no room, which is *not said*.
+   */
+  says: z.string().max(GLANCE_SAYS_WORDS).optional(),
 })
 export type GlanceTask = z.infer<typeof GlanceTask>
 
@@ -395,6 +409,12 @@ export const GlanceDocument = z.strictObject({
   /** When it was handed over. */
   at: When,
   rev: Rev,
+  /**
+   * What the Inbox says of it (`Waiting.says`): what its agent asked, or why
+   * it is gone — the words Tade's pushes carry. Only to a device whose hello
+   * says `inboxSays`; absent where not said.
+   */
+  says: z.string().max(GLANCE_SAYS_WORDS).optional(),
 })
 export type GlanceDocument = z.infer<typeof GlanceDocument>
 
@@ -481,6 +501,22 @@ export const GlanceLimit = z.strictObject({
 })
 export type GlanceLimit = z.infer<typeof GlanceLimit>
 
+/** The most background jobs a glance carries: the setting's own ceiling. */
+export const GLANCE_JOBS_MOST = 16
+
+/**
+ * One job that machine's orchestrator left running so its turn could end
+ * (`@tade/core`'s `jobs.ts`): its id, which a device's Stop names, its few
+ * words, whether a command or a helper, and when it started.
+ */
+export const GlanceJob = z.strictObject({
+  id: z.string().regex(/^j-[0-9a-f]{6}$/),
+  what: z.string().max(120),
+  kind: z.enum(['command', 'helper']),
+  at: When,
+})
+export type GlanceJob = z.infer<typeof GlanceJob>
+
 /**
  * Today's spend on that machine, as the window's foot draws it (`spendToday`,
  * the Desk's `todaySaid`): **API money only**. What a subscription's turns
@@ -554,6 +590,12 @@ export const Glance = z.strictObject({
    */
   elsewhere: z.array(GlanceElsewhere).max(GLANCE_ELSEWHERE_MOST).optional(),
   elsewhereMore: z.int().nonnegative().optional(),
+  /**
+   * What that machine's orchestrator left running in the background, oldest
+   * first. Sent only to a device whose hello says `jobs`; absent from any
+   * other, which is not "none".
+   */
+  jobs: z.array(GlanceJob).max(GLANCE_JOBS_MOST).optional(),
 })
 export type Glance = z.infer<typeof Glance>
 
@@ -569,6 +611,10 @@ export interface GlanceReads {
   machine?: boolean
   /** Each task's check rows (`checkRows`). */
   checkRows?: boolean
+  /** What the Inbox says of each row's item (`GlanceTask.says`, `GlanceDocument.says`). */
+  inboxSays?: boolean
+  /** What the orchestrator left running in the background (`Glance.jobs`). */
+  jobs?: boolean
 }
 
 /**
@@ -590,18 +636,25 @@ export function glanceFor(glance: Glance, reads: GlanceReads): Glance {
     spend,
     elsewhere,
     elsewhereMore,
+    jobs,
     ...rest
   } = glance
   const machine = reads.machine === true
   const checkRows = reads.checkRows === true
+  const says = reads.inboxSays === true
   const row = <T extends GlanceTask | GlanceElsewhere>(one: T): T => {
-    const { vitals, machine: _machine, checkRows: rows, ...kept } = one
+    const { vitals, machine: _machine, checkRows: rows, says: said, ...kept } = one
     return {
       ...kept,
       ...(reads.vitals && vitals !== undefined ? { vitals } : {}),
       ...(machine && one.machine !== undefined ? { machine: one.machine } : {}),
       ...(checkRows && rows !== undefined ? { checkRows: rows } : {}),
+      ...(says && said !== undefined ? { says: said } : {}),
     } as T
+  }
+  const document = (one: GlanceDocument): GlanceDocument => {
+    const { says: said, ...kept } = one
+    return says && said !== undefined ? { ...kept, says: said } : kept
   }
   return {
     ...rest,
@@ -615,10 +668,11 @@ export function glanceFor(glance: Glance, reads: GlanceReads): Glance {
       ? { limits, limitsMore: limitsMore ?? 0 }
       : {}),
     ...(reads.spend === true && spend !== undefined ? { spend } : {}),
+    ...(reads.jobs === true && jobs !== undefined ? { jobs } : {}),
     tasks: tasks.map(row),
     ...(reads.asks && asked !== undefined ? { asked, askedMore: askedMore ?? 0 } : {}),
     ...(reads.documents && documents !== undefined
-      ? { documents, documentsMore: documentsMore ?? 0 }
+      ? { documents: documents.map(document), documentsMore: documentsMore ?? 0 }
       : {}),
   }
 }
@@ -671,6 +725,8 @@ export function fitGlance(glance: Glance, most: number): Glance {
       ? {}
       : { limits: limits.kept, limitsMore: (glance.limitsMore ?? 0) + limits.more }),
     ...(glance.spend === undefined ? {} : { spend: glance.spend }),
+    // A count of a few short rows, capped by the schema: kept whole, never what a frame gives up.
+    ...(glance.jobs === undefined ? {} : { jobs: glance.jobs.slice(0, GLANCE_JOBS_MOST) }),
     ...(elsewhere === null
       ? {}
       : {
@@ -732,6 +788,21 @@ export function fitGlance(glance: Glance, most: number): Glance {
         const { checkRows: _rows, ...rest } = one
         return rest
       }),
+    }
+  }
+  // What the Inbox says of each row, after its check rows: a device words it as before, absent is *not said*.
+  if (
+    size(out) > most &&
+    [...out.tasks, ...(out.elsewhere ?? []), ...(out.documents ?? [])].some(
+      (one) => one.says !== undefined,
+    )
+  ) {
+    const unsaid = <T extends { says?: string }>({ says: _says, ...one }: T): Omit<T, 'says'> => one
+    out = {
+      ...out,
+      tasks: out.tasks.map(unsaid),
+      ...(out.elsewhere === undefined ? {} : { elsewhere: out.elsewhere.map(unsaid) }),
+      ...(out.documents === undefined ? {} : { documents: out.documents.map(unsaid) }),
     }
   }
   // A sign-in's limits, then a place, from the end and counted: a few hundred bytes each, after an agent's vitals

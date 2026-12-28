@@ -312,4 +312,13 @@ describe('who has the machine, said', () => {
     ).toBe('tests in ~/src/app (pid 7 since 2026-10-11T14:00:00.000Z)')
     expect(holdersSaid([])).toBe('somebody')
   })
+
+  it('says a run elsewhere without what it runs or where, to somebody told only of their own', () => {
+    const at = '2026-10-11T14:00:00.000Z'
+    const here = { pid: 7, what: 'tests', where: '/src/app', at }
+    const there = { pid: 8, what: 'payroll', where: '/src/ledger', at }
+    expect(holdersSaid([here, there], undefined, '/src/app')).toBe(
+      `tests in /src/app (pid 7 since ${at}); another run (since ${at})`,
+    )
+  })
 })

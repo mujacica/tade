@@ -29,6 +29,7 @@ import {
   answeredBefore,
   apiKeysOut,
   BUDGET,
+  backgroundOut,
   CONFIRM_MS,
   type Confirmed,
   type ConnectWhere,
@@ -114,6 +115,7 @@ import { type Actions, notify, type Subject, type Submits, type Wiring, why } fr
 import { documentReads } from './document-reads.ts'
 import { hooksFor } from './doorbell.ts'
 import { evaluationsAnswer } from './evaluations.ts'
+import { FoundKept } from './found-loud.ts'
 import { hereOf } from './here.ts'
 import { hunkReads } from './hunk-reads.ts'
 import { peeker } from './peek-said.ts'
@@ -251,6 +253,8 @@ export class Away implements Subject {
   private readonly offEpoch = randomUUID()
   private readonly tickets = new Tickets()
   private readonly push: WebPush
+  /** What the automations found, for the push beat (`found-loud.ts`). */
+  private readonly found = new FoundKept()
   /** One projector per device, made on demand and dropped when it is revoked. */
   private readonly projectors = new Map<string, Projector>()
   /** The revision each projector last saw a *beat*, so a read can catch it up. */
@@ -397,6 +401,9 @@ export class Away implements Subject {
       },
       {
         tasks: () => this.collections().tasks,
+        // Loud ones only ever reach a phone (`findingLoud`); the rest stay in their thread.
+        found: () =>
+          this.found.of({ live: wire.live, schedules: () => wire.opts.client.schedules() }),
         devices: () => this.pushedTo(),
         // What the Inbox holds for the person, cleaned with the keys known here: what the Lock Screen says.
         waiting: () => this.deps.inbox?.(this.known()).waiting ?? [],
@@ -667,8 +674,11 @@ export class Away implements Subject {
    * Tade Server's held Tade answers a laptop paging one of its agents, older
    * history and all. Paths elided as a relayed read's are (`hidePathsIn`).
    */
-  readsHere(): (ask: PlaceReadAsk) => Promise<{ body: string | null; refused: string | null }> {
-    return async (ask) => {
+  readsHere(): (
+    ask: PlaceReadAsk,
+    by?: string,
+  ) => Promise<{ body: string | null; refused: string | null }> {
+    return async (ask, by) => {
       const gone = AbortSignal.timeout(READ_HERE_MS)
       const read = await readHere(
         ask,
@@ -687,7 +697,11 @@ export class Away implements Subject {
           ...(this.boxes === null ? {} : { inBox: this.boxes }),
           baseOf: (task) => this.wire.live?.baseOf(task) ?? null,
         }),
-        settingReads(() => this.deps.settings.reachable()),
+        settingReads(
+          () => this.deps.settings.reachable(),
+          (device) => this.push.happeningsOf(device),
+        ),
+        by,
       )
       return read.body === null
         ? read
@@ -2296,6 +2310,10 @@ export class Away implements Subject {
       models: spent === null ? null : modelTokensOut(spent.byModel, this.known()),
       // What the extensions keep in the window's foot, cleaned of every key known here.
       ...(this.deps.foot ? { foot: footOut(this.deps.foot(), this.known()) } : {}),
+      // What the orchestrator left running, cleaned of every key known here (`backgroundOut`).
+      ...(this.deps.background
+        ? { background: backgroundOut(this.deps.background(), this.known()) }
+        : {}),
       // API-key spend beside the foot's plans, cleaned of every key known here.
       ...(apiKeys.length > 0 ? { apiKeys: apiKeysOut(apiKeyRows(apiKeys), this.known()) } : {}),
       // The machine rail: this machine, then each Tade Server it is linked to.

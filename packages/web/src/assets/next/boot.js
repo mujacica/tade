@@ -520,6 +520,7 @@ function draw() {
     machine: placesIn(held.store.places).find((one) => one.id === HERE)?.name ?? 'This machine',
     today: todayOf(held.store),
     foot: held.store.foot ?? [],
+    background: held.store.background ?? [],
     host: held.store.host,
     all,
     outside: all.need - counts.need,

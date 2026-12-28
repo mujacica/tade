@@ -16,8 +16,9 @@ import { readTaskFile } from './tasks.ts'
 // the wake to the agent (`app/src/wire/waits.ts`).
 //
 // Refused — thrown, so the agent reads why — where nothing could ever wake it:
-// a chat (a person is already in it), a task it waits on that is not there, a
-// deadline past a day.
+// a chat (a person is already in it), a task it waits on that is not there — or
+// is another project's, which an agent is told in the same words — a deadline
+// past a day.
 
 /** The tool's name, as every harness's own side registers it. */
 export const WAIT = 'tade_wait'
@@ -66,11 +67,12 @@ export async function agentWaits(
   let on: string | null = null
   if (kind === 'task') {
     const named = typeof call.input.task === 'string' ? call.input.task.trim() : ''
-    if (!named) throw new Error('say which task you wait on, as project/name')
-    // A name alone is a task of this one's project.
-    on = named.includes('/') ? named : `${call.task.split('/')[0]}/${named}`
+    if (!named) throw new Error('say which task of your project you wait on, by its name')
+    // A name alone is a task of this one's project, and no other project's is waited on.
+    const own = `${call.task.split('/')[0]}/`
+    on = named.includes('/') ? named : `${own}${named}`
     if (on === call.task) throw new Error('a task cannot wait on itself')
-    if (!(await readTaskFile(deps.home, on))) {
+    if (!on.startsWith(own) || !(await readTaskFile(deps.home, on))) {
       throw new Error(`there is no task ${on} here to wait on`)
     }
   }

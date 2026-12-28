@@ -3,11 +3,14 @@
 // (`sizes.js`); where it stands is that wherever the window has room for a side
 // panel, and along the bottom everywhere else, so it returns with the room.
 //
-// It is two classes on `<body>` and the stylesheets do the rest (`frame.css`):
+// It is two classes on `<body>` and a stylesheet does the rest (`dock.css`):
 // the panel is the same node wherever it is, so what is typed in it stays.
-// Dragging it and its menu are read after the first visit (`dock-move.js`).
+// That sheet, dragging it and its menu are read after the first visit
+// (`dock-move.js`), or as the page opens where it was left at a side: until
+// they are here it stands along the bottom.
 
 import { classOn } from '../dom.js'
+import { sheetRead } from './pane-later.js'
 
 /** Room for a panel at a side: a desk, as `side.css` has it, tall enough for the strip's own words (`talk.css`). */
 export const SIDE_FITS = '(min-width: 1101px) and (min-height: 521px) and (pointer: fine)'
@@ -34,8 +37,8 @@ export function dockOf(ctx, sizes, talk) {
 
   function read() {
     due = Number.POSITIVE_INFINITY
-    import('./dock-move.js').then(
-      ({ moverOf }) => {
+    Promise.all([import('./dock-move.js'), sheetRead('dock-sheet', 'dock.css')]).then(
+      ([{ moverOf }]) => {
         mover = moverOf(ctx, { head: talk.head, sizes, at: () => at })
         ctx.paint()
       },
@@ -50,8 +53,9 @@ export function dockOf(ctx, sizes, talk) {
     /** `onTalk`: the conversation has the whole page, and no side. `had`: the first visit is drawn. */
     update(onTalk, had) {
       const fits = !onTalk && globalThis.matchMedia?.(SIDE_FITS).matches === true
-      stand(standsAt(sizes.dock(), fits))
-      if (fits && had && mover === null && Date.now() >= due) read()
+      const to = standsAt(sizes.dock(), fits)
+      if (fits && (had || to !== 'bottom') && mover === null && Date.now() >= due) read()
+      stand(mover === null ? 'bottom' : to)
       mover?.update(fits)
     },
   }

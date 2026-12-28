@@ -175,6 +175,26 @@ alone is every agent row's word; read through `orchestratorAccount`; cleared wit
 automates the same choice among the same accounts, and is laid over `accountFor` rather than
 writing it (`change-the-spend`).
 
+**An account may be a folder the person already has** (`accounts.<name>.folder`), and the own sign-in
+may be no account at all (`workers.own_sign_in`). Both are `asked` with a sentence, and both are acts
+rather than writes (`ACTED`, `app/src/settings.ts`): `workbench/src/own-folders.ts` starts agents
+again where they now belong, refuses what would leave something on an own sign-in that is off, and
+never touches the folder. `accountDir`, `folderTrouble`, `onOwnSignIn` and `leftOnOwn`
+(`core/src/own-sign-in.ts`) are the one reading of each; a new caller that runs a model asks
+`onOwnSignIn` before it runs as `null`.
+
+**Which accounts a project's code may go to is `never`** (`projects.<name>.links`), and so is the
+mark that lets an account see every project (`accounts.<name>.every_project`,
+`workers.own_every_project`): the person makes both, with `tade links` and `tade accounts
+every-project`, which say first what would stop and save on a press (`workbench/src/linking.ts`).
+`core/src/links.ts` is the one place that decides, and it answers **two questions, never one**:
+`mayRunOn` (an agent of this project on this account: only a link) and `mayBeSent` (this project's
+content to this account: a link, the mark, and whatever else is added there later). Everything that
+sends asks `sendRefused`; the harness asks it before every request (`durable/src/account-gate.ts`),
+over a record of the projects a conversation holds that is only ever added to. A new way of starting
+or moving an agent asks it too, and a new `ToolHost` method says in `host-words.ts` what it tells an
+agent. With no links anywhere none of it refuses anything, and a test for each says so.
+
 **What a harness's own sign-in is called is a label beside them** (`workers.default_names.<h>`,
 decided 2026-10-18): `asked`, outside the `accounts` subtree, since naming one signs nothing in, and named only by the harness with a naming word (`DEFAULT_NAME_ROW`, `NAMING`). The name works
 wherever an account is chosen — `workers.accounts`, a project's, `orchestrator.account`,

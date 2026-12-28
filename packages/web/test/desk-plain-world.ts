@@ -161,6 +161,7 @@ export const PLAIN: Record<PlainName, (wanted: PlainWanted) => PlainPage> = {
     ...plainNone('settings', null),
     at: at === '' ? 'agents' : at,
     tabs: [tab('agents', 'Agents', at !== 'voice'), tab('voice', 'Voice', at === 'voice')],
+    ...(at.startsWith('row/') ? { up: { at: 'agents', words: 'Agents' } } : {}),
     parts: [
       partOf('agents', find === '' ? 'Agents' : `Found for ${find}`, {
         rows: [
@@ -449,22 +450,8 @@ export const PLAIN: Record<PlainName, (wanted: PlainWanted) => PlainPage> = {
     ...plainNone('branches', null),
     at: 'harbor-web',
     tabs: [{ at: 'harbor-web', words: 'harbor-web', on: true }],
-    said: 'It is on main.',
+    said: '',
     parts: [
-      partOf('presses', '', {
-        presses: [
-          pressOf('branch', 'Pull', 'b1', {
-            about: 'harbor-web',
-            typed: { change: 'pull', branch: '' },
-            sure: '3 agents work in this folder and move too. Press again',
-          }),
-          pressOf('branch', 'New branch', 'b1', {
-            about: 'harbor-web',
-            typed: { change: 'new' },
-            asks: [askOf('branch', 'Its name (3 agents in this folder move too)')],
-          }),
-        ],
-      }),
       partOf('agents', 'Agents with a folder of their own', {
         rows: [
           rowOf('a:harbor-web/moorings', 'moorings', {
@@ -475,6 +462,11 @@ export const PLAIN: Record<PlainName, (wanted: PlainWanted) => PlainPage> = {
                 typed: { change: 'rename', task: 'harbor-web/moorings' },
                 asks: [askOf('branch', 'Its new name', { value: 'tade/moorings' })],
               }),
+              pressOf('push', 'Push it', 'p2', {
+                about: 'harbor-web',
+                typed: { task: 'harbor-web/moorings', confirm: true },
+                sure: 'Push tade/moorings? Press again',
+              }),
             ],
           }),
           rowOf('a:harbor-web/tide-tables', 'tide-tables', {
@@ -483,30 +475,16 @@ export const PLAIN: Record<PlainName, (wanted: PlainWanted) => PlainPage> = {
               pressOf('branch', 'Rename its branch', 'b3', {
                 about: 'harbor-web',
                 typed: { change: 'rename', task: 'harbor-web/tide-tables' },
+                asks: [askOf('branch', 'Its new name', { value: 'tade/tide-tables' })],
                 off: 'It is pushed.',
+              }),
+              pressOf('push', 'Push it', 'p3', {
+                about: 'harbor-web',
+                typed: { task: 'harbor-web/tide-tables', confirm: true },
+                sure: 'Push tade/tide-tables? Press again',
               }),
             ],
           }),
-        ],
-      }),
-      partOf('branches', 'Branches', {
-        rows: [
-          rowOf('b:main', 'main', { said: 'Here now', tone: 'good' }),
-          rowOf(
-            'b:long',
-            'tade/a-branch-whose-name-is-longer-than-a-phone-is-wide-without-a-space',
-            {
-              said: '3 days ago',
-              tone: 'quiet',
-              presses: [
-                pressOf('branch', 'Switch to it', 'b1', {
-                  about: 'harbor-web',
-                  typed: { change: 'switch', branch: 'tade/a-branch' },
-                  sure: '3 agents work in this folder and move too. Press again',
-                }),
-              ],
-            },
-          ),
         ],
       }),
     ],
@@ -653,6 +631,7 @@ export const PLAIN: Record<PlainName, (wanted: PlainWanted) => PlainPage> = {
 
 export const ACCOUNTS: AccountsAnswer = {
   said: null,
+  own: true,
   trouble: false,
   keys: 'An agent runs as you and can read every key Tade keeps.',
   accounts: [
@@ -662,12 +641,14 @@ export const ACCOUNTS: AccountsAnswer = {
       name: null,
       ownName: null,
       kind: 'subscription',
+      folder: null,
       canAdd: true,
       why: null,
       signedIn: true,
       who: 'sam@example.com',
       plan: 'Max',
       problem: null,
+      models: '9 models, read 2h ago',
       windows: [{ label: '5h', minutes: 300, used: 42 }],
       agents: 3,
       forNewAgents: true,
@@ -681,6 +662,7 @@ export const ACCOUNTS: AccountsAnswer = {
       name: 'work',
       ownName: null,
       kind: 'api-key',
+      folder: null,
       canAdd: true,
       why: null,
       signedIn: false,

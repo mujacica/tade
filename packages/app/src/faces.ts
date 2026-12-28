@@ -200,6 +200,12 @@ export interface FaceCapabilities {
    * another lane's.
    */
   readonly fronts: boolean
+  /**
+   * Whether a person is looking at this face, so its panel opens belong in
+   * the usage trace. Optional for older and scripted faces; production faces
+   * declare it. `fronts` then says whether the surface is the TUI or away.
+   */
+  readonly recordsPanels?: boolean
   /** Why, for each it cannot: the sentence said where somebody asked for it. */
   readonly why: Partial<Record<Exclude<keyof FaceCapabilities, 'why'>, string>>
 }
@@ -210,6 +216,7 @@ export const ON_THIS_MACHINE: FaceCapabilities = {
   clipboard: true,
   editor: true,
   fronts: true,
+  recordsPanels: true,
   why: {},
 }
 
@@ -219,7 +226,9 @@ export const NOBODY_LOOKING: FaceCapabilities = {
   clipboard: false,
   editor: false,
   fronts: false,
+  recordsPanels: false,
   why: {
+    recordsPanels: 'nobody is looking at this face, so it opens no panel for the usage trace',
     links: 'nothing draws here, so there is no browser in front of anybody to open it in',
     clipboard: 'nothing draws here, so there is no clipboard of anybody’s to put it on',
     editor: 'nothing draws here, so there is no screen for an editor to take',
@@ -237,6 +246,7 @@ export const ON_ANOTHER_MACHINE: FaceCapabilities = {
   clipboard: false,
   editor: false,
   fronts: false,
+  recordsPanels: true,
   why: {
     links: 'this face is on another machine, and a link opened here would open on nobody’s screen',
     clipboard:

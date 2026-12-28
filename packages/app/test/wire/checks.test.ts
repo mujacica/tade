@@ -234,7 +234,13 @@ describe('running a task’s checks', () => {
       {
         tool: 'checks_run',
         input: { project: 'shop', wait: 600 },
-        caller: { kind: 'agent', task: 'shop/refunds', project: 'shop', cwd: '/tmp/wt/refunds' },
+        caller: {
+          kind: 'agent',
+          task: 'shop/refunds',
+          project: 'shop',
+          cwd: '/tmp/wt/refunds',
+          pressed: true,
+        },
       },
     ])
   })
@@ -315,7 +321,13 @@ describe('reading what one check printed', () => {
       {
         tool: 'checks_log',
         input: { check: 'tests', project: 'shop' },
-        caller: { kind: 'agent', task: 'shop/refunds', project: 'shop', cwd: '/tmp/wt/refunds' },
+        caller: {
+          kind: 'agent',
+          task: 'shop/refunds',
+          project: 'shop',
+          cwd: '/tmp/wt/refunds',
+          pressed: true,
+        },
       },
     ])
     // Opened, because the answer is the tail of a failure and the strip has

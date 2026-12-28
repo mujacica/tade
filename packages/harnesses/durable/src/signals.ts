@@ -1,4 +1,4 @@
-import type { HarnessFault } from '@tade/core'
+import { type HarnessFault, NOT_SENT } from '@tade/core'
 import type { PlanLimits, SessionUsage } from '@tade/harnesses-core'
 import { limitsOf } from './limits.ts'
 import { SUBSCRIPTIONS } from './models.ts'
@@ -194,6 +194,8 @@ export function contentPolicyRefusal(message: Record<string, unknown>): boolean 
   const raw = typeof message.rawStopReason === 'string' ? message.rawStopReason : ''
   if (REFUSAL_STOP_REASONS.has(raw) || raw.endsWith('.content_filter')) return true
   const error = typeof message.errorMessage === 'string' ? message.errorMessage : ''
+  // Tade's own refusal, whatever the names in it look like: nothing reached a provider.
+  if (error.startsWith(NOT_SENT)) return false
   return /content[_-]?policy|content_filter/i.test(error)
 }
 
@@ -372,7 +374,9 @@ export class Watcher {
       this.running = false
       this.partial = ''
       const end = endOf(live.runFailure)
-      const signedOut = end.status === 'error' && SIGNED_OUT.test(end.reason ?? '')
+      const reason = end.reason ?? ''
+      const signedOut =
+        end.status === 'error' && !reason.includes(NOT_SENT) && SIGNED_OUT.test(reason)
       out.said.push({ type: 'turn_done', ...end, ...(signedOut ? { signedOut: true } : {}) })
       out.said.push({ type: 'idle' })
     }

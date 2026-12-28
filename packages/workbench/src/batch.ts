@@ -173,6 +173,24 @@ export async function withPathsOf(
   opts: { root: string; commit: string; paths: readonly string[] },
   dir: string,
 ): Promise<{ tree: string } | { problem: string }> {
+  const made = await treeWithPaths(opts, join(dir, '.git', 'objects'))
+  if ('problem' in made) return made
+  const put = await git(dir, ['read-tree', '--reset', '-u', made.tree], GIT_MS)
+  if (!put.ok) {
+    return { problem: `the paths could not be put in the batch tree: ${firstLine(put.stderr)}` }
+  }
+  return made
+}
+
+/**
+ * The tree `withPathsOf` puts in the batch tree, worked out and nothing else:
+ * its objects into `objects` where one is given, the checkout's own store
+ * where not — which is what a commit of it needs (`own-diff.ts`).
+ */
+export async function treeWithPaths(
+  opts: { root: string; commit: string; paths: readonly string[] },
+  objects?: string,
+): Promise<{ tree: string } | { problem: string }> {
   let doing = ''
   for (const [head, what] of [
     ['MERGE_HEAD', 'merge'],
@@ -201,7 +219,7 @@ export async function withPathsOf(
   try {
     const env = {
       GIT_INDEX_FILE: join(made, 'index'),
-      GIT_OBJECT_DIRECTORY: join(dir, '.git', 'objects'),
+      ...(objects ? { GIT_OBJECT_DIRECTORY: objects } : {}),
     }
     // Each step on its own line: in a pipe, a listing that failed would read
     // as nothing to bring, and the run would pass over a change it never saw.
@@ -238,10 +256,6 @@ export async function withPathsOf(
       return {
         problem: `the paths could not be read out of the checkout: ${ran.timedOut ? 'git ran out of time' : firstLine(ran.stderr)}`,
       }
-    }
-    const put = await git(dir, ['read-tree', '--reset', '-u', tree], GIT_MS)
-    if (!put.ok) {
-      return { problem: `the paths could not be put in the batch tree: ${firstLine(put.stderr)}` }
     }
     return { tree }
   } finally {
@@ -359,7 +373,15 @@ export async function prepared(
  * needs that this machine's PATH does not have, so it is a skip rather than a
  * failure to try again every batch.
  */
-export type Batch = { runs: CheckLog[] } | { problem: string; busy?: boolean; missing?: string }
+export type Batch =
+  | {
+      runs: CheckLog[]
+      /** The commit it ran at: HEAD as it was once the tree was this run's, for a run of `paths`. */
+      commit?: string
+      /** For a run of `paths`, the tree it read: that commit with the checkout's copies of them. */
+      tree?: string
+    }
+  | { problem: string; busy?: boolean; missing?: string }
 
 // A Node that cannot run TypeScript, for a project that runs its `.ts` on Node
 // itself. Debian's and Ubuntu's `nodejs` package is built without it (22.22.1
@@ -543,6 +565,8 @@ export async function runBatch(opts: {
   /** The related run of these, as they are in the checkout, instead of the full checks. */
   paths?: readonly string[]
   waitMs?: number
+  /** Asked by an agent, which is told of no other project's run (`RunRequest.ownOnly`). */
+  ownOnly?: boolean
   signal?: AbortSignal
   onWait?: (ahead: Holders) => void
   /** Told who has the batch tree, at every look while this waits for it in line (`takeTree`). */
@@ -575,6 +599,7 @@ export async function runBatch(opts: {
       ? treeOfPaths({ ...opts, commit, paths })
       : treeAt({ ...opts, commit }))
     if ('problem' in tree) return tree
+    const read = 'tree' in tree && typeof tree.tree === 'string' ? { tree: tree.tree } : {}
     const runs = await runProjectChecks({
       config: opts.config,
       project: opts.project,
@@ -587,11 +612,12 @@ export async function runBatch(opts: {
       waitMs: Math.max(0, deadline - Date.now()),
       ...(opts.only ? { only: opts.only } : {}),
       ...(paths.length > 0 ? { related: true, paths } : {}),
+      ...(opts.ownOnly ? { ownOnly: true } : {}),
       ...(opts.signal ? { signal: opts.signal } : {}),
       ...(opts.onWait ? { onWait: opts.onWait } : {}),
       ...(opts.onRun ? { onRun: opts.onRun } : {}),
     })
-    return { runs }
+    return { runs, commit, ...read }
   } catch (err) {
     // Busy — somebody's run has the checkout or the machine — is the ordinary
     // case and the next look's to try again; anything else is said.
@@ -626,7 +652,7 @@ async function treeOfPaths(opts: {
   root: string
   commit: string
   paths: readonly string[]
-}): Promise<BatchTree> {
+}): Promise<BatchTree | { dir: string; tree: string }> {
   const at = await checkedOutAt(opts)
   if ('problem' in at) return at
   const put = await withPathsOf(opts, at.dir)
@@ -639,7 +665,7 @@ async function treeOfPaths(opts: {
     await copyFile(hook, installedHook(at.dir))
   }
   // By the tree with the paths in it: a manifest among them is a new install.
-  return (await prepared({ ...opts, commit: put.tree }, at.dir)) ?? at
+  return (await prepared({ ...opts, commit: put.tree }, at.dir)) ?? { ...at, tree: put.tree }
 }
 
 /** One commit a batch covered: what it is, and whose by its trailer. */

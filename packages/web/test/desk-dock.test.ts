@@ -77,13 +77,18 @@ describe('where it stands', () => {
     expect(standsAt('left', false)).toBe('bottom')
   })
 
-  it('gives way to a narrow window and to its own page, and returns, with the choice kept', () => {
+  it('gives way to a narrow window and to its own page, and returns, with the choice kept', async () => {
     stored.set(KEY, '{"orch":300,"dock":"left"}')
     const moved = vi.fn((does: () => void) => does())
     const sizes = sizesOn(doc.body)
-    const dock = dockOf({}, sizes, { through: moved })
+    const head = doc.createElement('header')
+    const dock = dockOf({ paint: () => dock.update(false, false) }, sizes, { head, through: moved })
     dock.update(false, false)
-    expect(classes()).toEqual(['tade-side', 'tade-left'])
+    // Along the bottom until its sheet is here, which it asks for without waiting for the first visit.
+    expect(classes()).toEqual([])
+    await vi.waitFor(() => expect(doc.querySelector('.dock-sheet')).not.toBeNull())
+    doc.querySelector('.dock-sheet')?.dispatchEvent(new StillEvent('load'))
+    await vi.waitFor(() => expect(classes()).toEqual(['tade-side', 'tade-left']))
     dock.update(false, false)
     // The conversation is held at its place for a move, and for nothing else.
     expect(moved).toHaveBeenCalledTimes(1)
@@ -96,6 +101,13 @@ describe('where it stands', () => {
     dock.update(false, false)
     expect(classes()).toEqual(['tade-side', 'tade-left'])
     expect(kept()).toEqual({ orch: 300, dock: 'left' })
+  })
+
+  it('asks for nothing while the first visit is drawn, where it was left along the bottom', () => {
+    const head = doc.createElement('header')
+    const dock = dockOf({}, sizesOn(doc.body), { head, through: (does: () => void) => does() })
+    dock.update(false, false)
+    expect(doc.querySelector('.dock-sheet')).toBeNull()
   })
 })
 

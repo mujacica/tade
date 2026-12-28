@@ -614,6 +614,12 @@ export class LaneRegistry {
     return this.driver.onExit(id, listener)
   }
 
+  /** Have a lane's record name another account: what its agent goes back to, never what it runs as now. */
+  async setAccount(id: LaneId, account: string): Promise<void> {
+    this.require(id).account = account
+    await this.save()
+  }
+
   async close(id: LaneId): Promise<void> {
     const record = this.lanes.get(id)
     if (!record) throw new LaneNotFoundError(id)

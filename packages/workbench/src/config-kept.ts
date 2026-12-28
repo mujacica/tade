@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { type Config, type EventInput, parseConfig, writeSetting } from '@tade/core'
+import { type Config, type EventInput, leftOnOwn, parseConfig, writeSetting } from '@tade/core'
 import { type ConfigChange, changeOf, heldIn } from './config-changes.ts'
 
 // What the workbench writes into the config for itself: an account added,
@@ -42,9 +42,13 @@ export function keptIn(home: string, writes: readonly KeptWrite[], by: string): 
   const held = heldIn(path)
   for (const one of writes) writeSetting(path, one.key, one.value)
   const parsed = parseConfig(readFileSync(path, 'utf8'), path)
-  if (!parsed.ok) {
+  const was = parseConfig(before ?? '', path)
+  // Nothing written here may leave something on an own sign-in that is off.
+  const left = parsed.ok ? leftOnOwn(was.ok ? was.config : null, parsed.config) : null
+  if (!parsed.ok || left) {
     if (before === null) rmSync(path, { force: true })
     else writeFileSync(path, before, { mode: 0o600 })
+    if (parsed.ok) throw new Error(left ?? '')
     throw new Error(`that would make config.yaml invalid: ${parsed.issues[0]?.message ?? ''}`)
   }
   const changes = writes.flatMap((one) => changeOf(held, one.key, one.value, by, one.secret) ?? [])

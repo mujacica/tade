@@ -10,9 +10,6 @@
   font-size: var(--fs2);
   white-space: nowrap;
 }
-.persona-mark[hidden] {
-  display: none;
-}
 .facts {
   display: grid;
   gap: var(--s2);
@@ -155,7 +152,10 @@
   gap: var(--s1);
 }
 
-.work {
+/* An agent's work, never a screen's own column (`.col.work`, `screens.js`): this
+   sheet comes with the first agent opened and stays, so a rule for every `.work`
+   laid each screen out again after it, Settings' two halves on top of each other. */
+.work:where(:not(.col)) {
   flex: 1;
   min-height: 0;
   display: flex;

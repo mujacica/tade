@@ -19,6 +19,7 @@ const VIEW = {
   name: 'work',
   ownName: null,
   kind: 'subscription' as const,
+  folder: '~/.claude-work',
   canAdd: true,
   why: null,
   status: { signedIn: true, who: 'amir@example.com', plan: 'Max', problem: null },
@@ -57,6 +58,10 @@ function world(over: { refuse?: string } = {}) {
       return name
     },
     saveAccountKey: act('saveAccountKey', 'config.yaml'),
+    setAccountFolder: act('setAccountFolder', 'work runs there.'),
+    moveOwnSignIn: act('moveOwnSignIn', 'home is an account now.'),
+    useOwnSignIn: act('useOwnSignIn', 'Your own sign-in is off.'),
+    orchestratorSignIn: () => null,
     log: { append: async (line: unknown) => void journal.push(line) },
   }
   const wire = {
@@ -80,6 +85,7 @@ function world(over: { refuse?: string } = {}) {
   const subject = new AccountsHere(wire, {
     use: () => did.push({ what: 'use', with: [] }),
     reread: () => did.push({ what: 'reread', with: [] }),
+    moveThinker: () => did.push({ what: 'moveThinker', with: [] }),
   })
   return {
     subject,
@@ -105,6 +111,7 @@ describe('this machine’s accounts, at its door', () => {
         name: 'work',
         ownName: null,
         kind: 'subscription',
+        folder: '~/.claude-work',
         canAdd: true,
         why: null,
         signedIn: true,
@@ -172,6 +179,39 @@ describe('what a terminal beside `tade serve` asked of the accounts', () => {
       { what: 'useAccount', with: ['durable', 'work', undefined] },
       { what: 'use', with: [] },
       { what: 'reread', with: [] },
+    ])
+  })
+})
+
+describe('folders and the own sign-in, from a phone', () => {
+  it('are the workbench’s acts, said in its words, the orchestrator moved where it was on it', async () => {
+    const { subject, did } = world()
+    const press = (call: Parameters<typeof subject.carry>[0]) => subject.carry(call, 'phone1')
+    expect(
+      await press({ do: 'folder', account: 'work', folder: ' ~/.claude-work ' }),
+    ).toMatchObject({ said: 'work runs there.', trouble: false, own: true })
+    await press({ do: 'folder', account: 'work', folder: '' })
+    expect(did.filter((one) => one.what === 'moveThinker')).toEqual([])
+    await press({ do: 'move-own', folder: '~/.claude-home', name: '' })
+    await press({ do: 'own', on: false })
+    const added = await press({
+      do: 'add',
+      harness: 'durable',
+      name: 'two',
+      kind: 'subscription',
+      folder: '~/.claude-two',
+    })
+    expect(added.said).toBe('two is added, in ~/.claude-two.')
+    expect(did.filter((one) => !['use', 'reread'].includes(one.what))).toEqual([
+      { what: 'setAccountFolder', with: ['work', '~/.claude-work'] },
+      { what: 'setAccountFolder', with: ['work', null] },
+      { what: 'moveOwnSignIn', with: [{ folder: '~/.claude-home', name: null }] },
+      { what: 'moveThinker', with: [] },
+      { what: 'useOwnSignIn', with: [false] },
+      {
+        what: 'addAccount',
+        with: [{ name: 'two', harness: 'durable', kind: 'subscription', folder: '~/.claude-two' }],
+      },
     ])
   })
 })

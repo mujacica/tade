@@ -1,6 +1,9 @@
+import { spawn } from 'node:child_process'
+import { EventEmitter } from 'node:events'
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { statusFaults, statusWords } from '../src/heal.ts'
 import type { Said } from '../src/said.ts'
@@ -11,6 +14,7 @@ import {
   READY_STATUS_TTL_MS,
   readyClaudeCommand,
   type StatusTrouble,
+  useSpawn,
 } from '../vendor/pi-claude-code/claude-cli.ts'
 
 // Claude Code's sign-in check before a turn, against a fake `claude` that is slow, crashes, or
@@ -92,6 +96,55 @@ describe('the status check says which it was', () => {
     const status = await getClaudeStatus(fake(`echo '${OUT}'; exit 1`))
     expect(status).toMatchObject({ loggedIn: false })
     expect(status.diagnostic).toBeUndefined()
+  })
+})
+
+describe('the whole answer is read', () => {
+  it('when some of it arrives after the exit', async () => {
+    const stdout = new PassThrough()
+    const stderr = new PassThrough()
+    const child = Object.assign(new EventEmitter(), {
+      stdout,
+      stderr,
+      exitCode: null as number | null,
+      signalCode: null,
+    })
+    useSpawn((() => {
+      setImmediate(() => {
+        stdout.write(OK.slice(0, 10))
+        child.exitCode = 0
+        child.emit('exit', 0, null)
+        // A turn of the event loop later, so whoever waited for the exit alone has gone on.
+        setImmediate(() => {
+          stdout.once('end', () => child.emit('close', 0, null))
+          stdout.end(OK.slice(10))
+          stderr.end()
+        })
+      })
+      return child
+    }) as unknown as typeof spawn)
+    try {
+      const status = await getClaudeStatus(fake(''))
+      expect(status).toMatchObject({ loggedIn: true, plan: 'max' })
+      expect(status.diagnostic).toBeUndefined()
+    } finally {
+      useSpawn(spawn)
+    }
+  })
+
+  it('without waiting for a child it left holding the output open', async () => {
+    const left = join(dir, 'left')
+    const env = fake(`sleep 600 &\necho $! > "${left}"\necho '${OK}'`)
+    let pid: number | undefined
+    try {
+      const status = await getClaudeStatus(env)
+      pid = Number(readFileSync(left, 'utf8'))
+      expect(status).toMatchObject({ loggedIn: true })
+      // Still running, so the output never closed: the wait ended by itself.
+      expect(() => process.kill(pid as number, 0)).not.toThrow()
+    } finally {
+      if (pid) process.kill(pid, 'SIGKILL')
+    }
   })
 })
 

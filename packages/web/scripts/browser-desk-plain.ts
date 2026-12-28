@@ -167,7 +167,6 @@ const LOOKS: Look[] = [
     path: '?v=queued',
     does: (page) => press(page, 'Change what it is told'),
   },
-  { name: 'plain-branch', path: '?v=branches', does: (page) => press(page, 'New branch') },
   {
     name: 'plain-branch-agent',
     path: '?v=branches',
@@ -388,6 +387,117 @@ async function used(made: Engine, origin: string, state: object): Promise<void> 
   await context.close()
 }
 
+/** Where on Settings: its home, each group, one setting's own page, the filters and a search. */
+const SETTINGS_AT = [
+  '',
+  'agents',
+  'voice',
+  'row/orchestrator.thinking',
+  'changed',
+  'safety',
+  'find',
+]
+
+/** What of Settings is drawn, and whether its two halves lie on each other or one under the other. */
+const HALVES = `(() => {
+  const boxOf = (what) => {
+    const one = document.querySelector('.plain-screen ' + what)
+    const box = one?.checkVisibility() ? one.getBoundingClientRect() : null
+    return box === null || box.height === 0 ? null : box
+  }
+  const [side, main, list] = ['.set-side', '.set-main', '.settings-home'].map(boxOf)
+  const apart = side === null || main === null || side.right <= main.left
+  const under = side !== null && main !== null && side.bottom <= main.top
+  return {
+    list: list !== null,
+    main: main !== null,
+    apart: apart || (list === null && under),
+    narrowest: Math.min(...[side, main].filter((one) => one !== null).map((one) => one.width)),
+    back: boxOf('.mh .back') !== null,
+    find: boxOf('.find-in') !== null,
+  }
+})()`
+
+/**
+ * Settings' list and what is open are side by side or one at a time, at any
+ * width, scrolled or not — and still once an agent was opened, whose sheet
+ * (`agent.css`) stays on the page: its rule for `.work` once laid the open page
+ * over the list. `docked` is room taken by something beside the screen.
+ */
+async function halved(made: Engine, origin: string, state: object): Promise<void> {
+  const sizes = [
+    ...[390, 720, 721, 860, 884, 900, 1100, 1440, 1920].map((width) => ({ width, docked: 0 })),
+    { width: 1440, docked: 640 },
+  ]
+  for (const agent of [false, true])
+    for (const { width, docked } of sizes) {
+      const size = { ...SIZES[6], width, height: 700 } as unknown as Size
+      const context = await contextOf(made, size, true, state)
+      const page = await context.newPage()
+      await page.goto(`${origin}/${agent ? '?t=parcel-api/webhook-retries' : '?v=settings'}`)
+      await page.waitForSelector(agent ? '.pane .work-scroll' : '.plain-screen .settings-home', {
+        state: 'attached',
+        timeout: 8_000,
+      })
+      // Gone to in the page, never by loading it again: what an agent brought stays.
+      const go = (to: string) =>
+        page.evaluate(
+          `history.pushState({}, '', ${JSON.stringify(to)}); dispatchEvent(new PopStateEvent('popstate', { state: {} }))`,
+        )
+      for (const at of SETTINGS_AT) {
+        const beside = docked === 0 ? '' : `, ${docked} docked beside it`
+        const where = `settings ${at || 'home'} @ ${width}${beside}${agent ? ', after an agent' : ''}`
+        await go('/?v=settings')
+        // The home itself: beside an open group the list is there before the page has moved.
+        await page.waitForSelector('.plain-screen .is-home .settings-home', { timeout: 8_000 })
+        await page.evaluate(
+          `document.querySelector('.plain-screen').style.marginRight = '${docked}px'`,
+        )
+        if (at === 'find') await page.fill('.plain-screen .find-in', 'push')
+        else if (at !== '') await go(`/?v=settings&at=${at}`)
+        await page.waitForTimeout(at === 'find' ? 500 : 250)
+        for (const down of [0, 300]) {
+          await page.evaluate(`document.querySelector('.plain-screen .scroll').scrollTop = ${down}`)
+          const seen = (await page.evaluate(HALVES)) as {
+            list: boolean
+            main: boolean
+            apart: boolean
+            narrowest: number
+            back: boolean
+            find: boolean
+          }
+          const drawn = at === '' ? seen.list : seen.main
+          const wayBack = seen.list || seen.back || (at === 'find' && seen.find)
+          note(
+            'halves',
+            `${where}${down === 0 ? '' : ', scrolled'}`,
+            drawn && seen.apart && seen.narrowest >= 300 && wayBack,
+            JSON.stringify(seen),
+          )
+        }
+      }
+      // Where one half is drawn at a time, the head's Back is pressed and the list is there.
+      await go('/?v=settings&at=voice')
+      await page.waitForSelector('.plain-screen .is-settings:not(.is-home)', {
+        state: 'attached',
+        timeout: 8_000,
+      })
+      const alone = (await page.evaluate(HALVES)) as { list: boolean }
+      if (!alone.list) {
+        await page.click('.plain-screen .mh .back')
+        await page.waitForTimeout(250)
+        const { list } = (await page.evaluate(HALVES)) as { list: boolean }
+        note(
+          'back to the list',
+          `settings @ ${width}${agent ? ', after an agent' : ''}`,
+          list,
+          page.url(),
+        )
+      }
+      await context.close()
+    }
+}
+
 /** Turned on only after all of it was drawn, by the second press, with the passkey's answer. */
 async function proved(made: Engine, origin: string, state: object): Promise<void> {
   asked.length = 0
@@ -503,6 +613,7 @@ async function run(): Promise<void> {
     await used(made, origin, state)
     await proved(made, origin, state)
     await missing(made, origin, state)
+    await halved(made, origin, state)
   } finally {
     await made.close()
     await server.close()
