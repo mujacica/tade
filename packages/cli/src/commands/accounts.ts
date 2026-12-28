@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import {
   accountModelsDir,
   accountSaid,
@@ -105,6 +105,16 @@ export function harnessOff(words: readonly (string | undefined)[]): {
 /** The harness every sign-in is of. */
 const THE_HARNESS = HARNESS_IDS[0]
 
+/**
+ * The home a config is of: its folder. An account's folder, key and models are
+ * kept in its home by its name, so one named in another config is never taken
+ * for this home's of that name.
+ */
+const homeOf = (config: string) => dirname(resolve(config))
+
+/** The subcommands that read the config `-c` names. The rest change this home's own, and refuse another. */
+const READS_CONFIG: ReadonlySet<string> = new Set(['accounts', 'models', 'sign-in', 'sign-out'])
+
 /** The adapter for one harness's sign-in, made as `tade accounts` makes it: never the workbench. */
 export function adapterFor(config: Config, home: string, harness: string, chosen: string | null) {
   const make = HARNESS_ADAPTERS[harness]
@@ -199,7 +209,7 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
         setExit(configExit(cfg))
         return
       }
-      const home = tadeHome()
+      const home = homeOf(opts.config)
       const views = await listAccounts(cfg.config, {
         adapterFor: (harness, name) => adapterFor(cfg.config, home, harness, name),
       })
@@ -231,6 +241,17 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
       }
     })
 
+  // `accounts` takes `-c` wherever it is written, so one of these handed another
+  // config went on to change this home's account of that name.
+  accounts.hook('preAction', (_, command) => {
+    if (READS_CONFIG.has(command.name())) return
+    if (resolve(accounts.opts<{ config: string }>().config) === resolve(defaultConfigPath())) return
+    command.error(
+      `\`tade accounts ${command.name()}\` changes the accounts of the home Tade runs in, not of a config named with -c: set TADE_HOME to that config's folder instead`,
+      { exitCode: Exit.invalidInput },
+    )
+  })
+
   const signing = (verb: 'sign-in' | 'sign-out') =>
     accounts
       .command(`${verb} [account] [more]`)
@@ -239,7 +260,9 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
         '--orchestrator',
         "the orchestrator's: the account it runs as (orchestrator.account), read here",
       )
-      .action(async (named: string | undefined, more: string | undefined, opts: Signing) => {
+      .action(async (named: string | undefined, more: string | undefined, _: Signing, command) => {
+        // `accounts` has a `-c` of its own, and takes it wherever it is written.
+        const opts = (command as Command).optsWithGlobals<Signing>()
         const cfg = await loadConfig(opts.config)
         if (!cfg.ok) {
           io.err(configRefused(cfg))
@@ -248,7 +271,7 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
         }
         try {
           const { harness, name } = whoSigns(cfg.config, verb, named, more, opts.orchestrator)
-          const adapter = adapterFor(cfg.config, tadeHome(), harness, name)
+          const adapter = adapterFor(cfg.config, homeOf(opts.config), harness, name)
           if (verb === 'sign-out') {
             await adapter.signOut()
             io.out(`signed ${name ?? 'your own sign-in'} out`)
@@ -362,7 +385,7 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
           named === undefined ? signIns(config) : [{ harness: THE_HARNESS, name: named }]
         const lists = await Promise.all(
           which.map(async ({ harness, name }) => {
-            const adapter = adapterFor(config, tadeHome(), harness, name)
+            const adapter = adapterFor(config, homeOf(opts.config), harness, name)
             return (opts.refresh ? await adapter.refreshModels?.() : adapter.modelList?.()) ?? null
           }),
         )

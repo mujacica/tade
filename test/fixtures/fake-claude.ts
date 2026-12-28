@@ -2,7 +2,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync }
 import { join } from 'node:path'
 import { tmp } from './mkrepo.ts'
 
-// A `claude` that is asked who it is signed in as and which models it has, each out of the folder
+// A `claude` that signs in and out by a file, and is asked who it is signed in as and which models it has, each out of the folder
 // it runs in (`CLAUDE_CONFIG_DIR`), and writes down everything it was asked — so a test holds two
 // accounts with different lists, changes one, breaks one, and sees that no turn was ever sent.
 
@@ -37,6 +37,8 @@ dir="\${CLAUDE_CONFIG_DIR:-${bin}}"
 echo "$*" >> '${log}'
 if [ "$1" = --version ]; then echo '2.1.0 (Claude Code)'; exit 0; fi
 if [ "$1" = auth ]; then
+  if [ "$2" = login ]; then echo 'new@example.com' > "$dir/signed-in"; exit 0; fi
+  if [ "$2" = logout ]; then rm -f "$dir/signed-in"; exit 0; fi
   if [ -f "$dir/signed-in" ]; then
     echo "{\\"loggedIn\\":true,\\"email\\":\\"$(cat "$dir/signed-in")\\",\\"subscriptionType\\":\\"max\\",\\"authMethod\\":\\"claude.ai\\"}"
     exit 0

@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { claudeHas, defaultOf, fakeClaude, OPUS_56 } from '../../../test/fixtures/fake-claude.ts'
@@ -177,6 +177,75 @@ describe('tade accounts models', () => {
     writeFileSync(where.config, 'accounts: 3\n')
     expect((await tade(where, ['accounts', 'models'])).code).toBe(2)
   }, 60_000)
+})
+
+describe('tade accounts beside a config named with -c', () => {
+  /** This home's `work`, and another config's `work`, in a folder each; `claude` is a stand-in. */
+  function same() {
+    const [here, there, elsewhere] = [tmp('tade-here-'), tmp('tade-there-'), tmp('tade-else-')]
+    const config = (dir: string) =>
+      `accounts:\n  work: { harness: durable, folder: ${dir} }\n` +
+      'workers:\n  own_sign_in: false\n  accounts: { durable: work }\norchestrator:\n  account: work\n'
+    const where = home(config(here))
+    const other = join(elsewhere, 'config.yaml')
+    writeFileSync(other, config(there))
+    const claude = `${fakeClaude().bin}:/usr/bin:/bin`
+    const signedIn = (dir: string) => existsSync(join(dir, 'signed-in'))
+    return { here, there, elsewhere, other, signedIn, where: { ...where, bin: claude } }
+  }
+
+  it('signs in the account of the config that was named, and keeps its models there', async () => {
+    const { here, there, elsewhere, other, signedIn, where } = same()
+    for (const dir of [here, there]) {
+      claudeHas(dir, 'nobody', [OPUS_56])
+      rmSync(join(dir, 'signed-in'))
+    }
+    const said = await tade(where, ['accounts', 'sign-in', 'work', '-c', other])
+    expect(said.code, said.err).toBe(0)
+    expect([signedIn(here), signedIn(there)]).toEqual([false, true])
+    expect(existsSync(join(elsewhere, 'models', 'work.json'))).toBe(true)
+    expect(existsSync(join(where.dir, 'models', 'work.json'))).toBe(false)
+  }, 60_000)
+
+  it('signs out the account of the config that was named, and leaves this home’s signed in', async () => {
+    const { here, there, other, signedIn, where } = same()
+    for (const dir of [here, there]) claudeHas(dir, 'me@example.com', null)
+    const said = await tade(where, ['accounts', 'sign-out', 'work', '-c', other])
+    expect(said, said.err).toMatchObject({ code: 0, out: 'signed work out' })
+    expect([signedIn(here), signedIn(there)]).toEqual([true, false])
+  }, 60_000)
+
+  it('signs out one in a folder Tade made in that config’s own home, never this home’s of that name', async () => {
+    const { elsewhere, other, signedIn, where } = same()
+    for (const config of [where.config, other])
+      writeFileSync(config, 'accounts:\n  work: { harness: durable }\n')
+    const [mine, its] = [where.dir, elsewhere].map((one) => join(one, 'accounts', 'work'))
+    for (const dir of [mine, its]) claudeHas(dir as string, 'me@example.com', null)
+    const said = await tade(where, ['accounts', 'sign-out', 'work', '-c', other])
+    expect(said.code, said.err).toBe(0)
+    expect([signedIn(mine as string), signedIn(its as string)]).toEqual([true, false])
+  }, 60_000)
+
+  it.each([
+    ['add', 'more'],
+    ['remove', 'work'],
+    ['folder', 'work', '--none'],
+    ['move-own', '/nowhere', '--as', 'more'],
+    ['own', 'on'],
+    ['use', 'work'],
+    ['name', 'mine'],
+  ])(
+    'refuses `accounts %s` there, which changes this home’s own',
+    async (...args) => {
+      const { other, where } = same()
+      const before = readFileSync(where.config, 'utf8')
+      const said = await tade(where, ['accounts', ...args, '-c', other])
+      expect(said.code).toBe(2)
+      expect(said.err).toContain('not of a config named with -c')
+      expect(readFileSync(where.config, 'utf8')).toBe(before)
+    },
+    60_000,
+  )
 })
 
 describe('tade accounts, refusing', () => {
