@@ -16,5 +16,9 @@ declare module '*/desk/link-account.js' {
   export function linkWords(
     found: Found,
     why?: string | null,
-  ): { title: string; body: string; why: string | null }
+  ): { title: string; press: string; why: string | null }
+  export function doneWords(
+    label: string,
+    opts?: { already?: boolean; unconfirmed?: boolean },
+  ): { title: string; line: string }
 }

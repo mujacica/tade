@@ -4,6 +4,10 @@ import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type Ephemeral, FakeSlack, PERSON, STRANGER, TEAM } from '@tade/integrations-slack/fake'
+
+/** Cy, whom the owner invited at the address Slack verified for her. */
+const CY = 'U0FAKECY03'
+
 import { exitFor, type Finding, said, worstOf } from '../../web/test/browser-plan.ts'
 import { setupPath } from '../src/desk.ts'
 import { githubConnect, linearConnect } from '../src/link-github.ts'
@@ -22,12 +26,14 @@ import { Server } from '../src/server.ts'
 //    Slack account, so he is shown a private **Link your account** card; its
 //    button opens the link page (`link-account.js`), Sign in with Slack is
 //    answered by the fake's own `openid.connect.token`, and the page says
-//    **Linked**. His App Home is then **Your accounts**, with Connect GitHub and
+//    **Linked** after one press. His App Home is then **Your accounts**, with Connect GitHub and
 //    Connect Linear.
 // 2. He presses Connect GitHub and Connect Linear from You › Accounts on the
 //    desk; each service's sign-in is a stand-in answering as its documented
 //    shape, and each lands back on **Linked**. His App Home ticks all three.
-// 3. Bea, whom nobody here knows, writes too. Her card carries **Request
+// 3. Cy, invited by the owner at the address Slack verified for her, writes to
+//    Tade and is linked by herself: no card, no page, one line, her answer.
+// 4. Bea, whom nobody here knows, writes too. Her card carries **Request
 //    access**; she presses it, and every admin is asked in their Inbox. The
 //    owner's Approve sends her a `/join` link, which she takes up in a browser
 //    of her own with a passkey of her own, her Slack account linked as she does.
@@ -432,15 +438,23 @@ async function main(): Promise<void> {
       })
       await page.goto(linkOf(card))
       await shows('Link Amir in Fake workspace')
-      await page.waitForSelector('button:has-text("Sign in with Slack")', { timeout: WAIT })
+      await page.waitForSelector('button:has-text("Link my account")', { timeout: WAIT })
+      // One title and one press: nothing to read before it.
+      const paragraphs = await page.evaluate<number>(
+        "document.querySelectorAll('main p:not(:empty)').length",
+      )
+      if (paragraphs > 0)
+        throw new Error(`the link page asks them to read ${paragraphs} paragraph(s)`)
       await sideways(page, 'the link page')
       await pictures(page, 'page-slack')
-      await page.click('button:has-text("Sign in with Slack")')
+      await page.click('button:has-text("Link my account")')
       await shows('Linked')
       await pictures(page, 'linked-slack')
       if (!(amir()?.linked ?? []).includes(`slack:${TEAM}:${PERSON}`))
         throw new Error('Amir is not linked to his Slack account')
-      return 'the button opened the link page, Sign in with Slack answered by the fake, Linked, and the account his'
+      if (amir()?.email !== 'amir@example.test')
+        throw new Error('the address Slack verified for Amir was not kept')
+      return 'the button opened the link page, one press, Sign in with Slack answered by the fake, Linked, the account his and the address Slack verified kept'
     })
 
     await step('the App Home lists the rest', async () => {
@@ -470,8 +484,9 @@ async function main(): Promise<void> {
           await pictures(page, 'you-accounts')
         }
         await page.click(press)
-        await page.waitForSelector(`button:has-text("Connect ${service}")`, { timeout: WAIT })
-        await shows(`Connect ${service}`)
+        await page.waitForSelector(`main button.primary:has-text("Connect ${service}")`, {
+          timeout: WAIT,
+        })
         await pictures(page, `page-${provider}`)
         await page.click(`main button.primary:has-text("Connect ${service}")`)
         await shows('Linked')
@@ -495,6 +510,31 @@ async function main(): Promise<void> {
       await page.setContent(slackPage('Slack · Tade › Home', homeHtml(view)))
       await pictures(page, 'slack-home-linked')
       return 'You › Accounts and the App Home both list Slack, GitHub and Linear linked, and no Connect left'
+    })
+
+    await step('somebody invited at her address is linked by herself', async () => {
+      // Cy, invited by the owner at the address Slack verified for her: no card, no page.
+      fake.users.set(CY, { name: 'Cy', team: TEAM, email: 'cy@example.test' })
+      await server.team
+        .invite(server.owner, { role: 'member', email: 'cy@example.test' })
+        .then((made) => server.team.accept(made.secret))
+      fake.dm('what is running?', { user: CY })
+      const told = await until('the line to Cy', () =>
+        (fake.messages.get(fake.dmWith(CY)) ?? []).find((one) =>
+          one.text.includes('verified address'),
+        ),
+      )
+      if (fake.ephemerals.some((one) => one.user === CY))
+        throw new Error('Cy was shown a Link card though her address was vouched for')
+      const cy = server.users.users.find((one) =>
+        (one.linked ?? []).includes(`slack:${TEAM}:${CY}`),
+      )
+      if (!cy) throw new Error('Cy is not linked to her Slack account')
+      const dm = `<div class="msg"><div class="av" aria-hidden="true"></div><div><div><span class="who">Cy</span></div><div>what is running?</div></div></div>${cardHtml('Cy', { text: told.text, buttons: [] }).replace(/<span class="only">[^<]*<\/span>/, '')}`
+      await page.setContent(slackPage('Slack · DM with Tade', dm))
+      await sideways(page, 'the automatic link')
+      await pictures(page, 'slack-linked-by-address')
+      return `Cy wrote to Tade and was linked as ${cy.id} by the address Slack verified, with no card: “${told.text}”`
     })
 
     await step('somebody nobody knows asks for access', async () => {

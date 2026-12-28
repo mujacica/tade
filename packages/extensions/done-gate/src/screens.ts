@@ -63,7 +63,8 @@ export const TADE_SCREENS: Readonly<Record<string, readonly string[]>> = {
     'linking-linked-slack',
   ],
   'packages/server/src/desk/people-view.js': ['linking-you-accounts', 'linking-join'],
-  'packages/server/src/{surfaces,connect,link-*}.ts': [
+  'packages/server/src/{surfaces,connect,link-*,people,team}.ts': [
+    'linking-slack-linked-by-address',
     'linking-slack-card',
     'linking-slack-card-access',
     'linking-slack-home',

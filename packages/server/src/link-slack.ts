@@ -117,7 +117,12 @@ export function slackOpenId(ctx: ProviderContext, opts: SlackOpenIdOptions = {})
       const user = claims['https://slack.com/user_id']
       if (typeof team !== 'string' || typeof user !== 'string' || !team || !user)
         throw new Error('Slack did not say who signed in')
-      return { identity: `slack:${team}:${user}`, confirmed: true }
+      // The address only where Slack says it verified it: anything else is nobody's word.
+      const email =
+        claims.email_verified === true && typeof claims.email === 'string'
+          ? claims.email.trim()
+          : ''
+      return { identity: `slack:${team}:${user}`, confirmed: true, ...(email ? { email } : {}) }
     },
   }
 }

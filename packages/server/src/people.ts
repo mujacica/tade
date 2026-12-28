@@ -211,11 +211,14 @@ export function acceptInvite(
     taken.linked && !people.users.some((one) => one.linked?.includes(taken.linked as string))
       ? taken.linked
       : undefined
+  // An address they typed themselves, other than the one they were invited at, is nobody's word but theirs.
+  const unchecked = said.email !== undefined && said.email.toLowerCase() !== taken.email
   const user: Person = {
     id: nextUserId(people),
     role: taken.role,
     ...(name ? { name } : {}),
     ...(email ? { email: email.toLowerCase() } : {}),
+    ...(email && unchecked ? { emailUnchecked: true as const } : {}),
     ...(linked ? { linked: [linked] } : {}),
   }
   return {
@@ -372,6 +375,47 @@ export function emailMatch(
   const lower = email.toLowerCase()
   const matches = activeIn(people, mode).filter((one) => one.email === lower)
   return matches.length === 1 ? (matches[0] as Person).id : null
+}
+
+/**
+ * The user a platform's verified address links an identity to by itself, with no button: exactly
+ * one active user has that address, it is not their own unchecked word (`emailUnchecked`, typed
+ * as they joined), and nobody has the identity yet. Whoever wrote the address — an admin's
+ * invitation, the owner's own, or another platform that verified it — vouched for it, and the
+ * platform verified the other end, so both ends are somebody's word but the person's. Amir's
+ * call on 28 December ("link user accounts automatically … that should be seamless") over the
+ * design's "an email is only an offer": an unchecked address is still only offered (`emailMatch`).
+ */
+export function emailLinks(
+  people: People,
+  mode: Mode,
+  identity: string,
+  email: string | undefined,
+): string | null {
+  const user = emailMatch(people, mode, identity, email)
+  if (user === null) return null
+  return people.users.find((one) => one.id === user)?.emailUnchecked ? null : user
+}
+
+/**
+ * The people with a platform's verified address written for `user`, where they have none yet or
+ * only their own unchecked word, and nobody else has it: so the next platform that verifies the
+ * same address links them by itself (`emailLinks`). Null where nothing changes.
+ */
+export function withVerifiedEmail(people: People, user: string, email: string): People | null {
+  if (!EMAIL.test(email)) return null
+  const lower = email.toLowerCase()
+  const person = people.users.find((one) => one.id === user)
+  if (!person || (person.email !== undefined && !person.emailUnchecked)) return null
+  if (people.users.some((one) => one.id !== user && one.email === lower)) return null
+  return {
+    ...people,
+    users: people.users.map((one) => {
+      if (one.id !== user) return one
+      const { emailUnchecked: _unchecked, ...rest } = one
+      return { ...rest, email: lower }
+    }),
+  }
 }
 
 /** RFC 8628 §6.1's alphabet: no vowels and no look-alikes, so a code reads aloud and is never a word. */

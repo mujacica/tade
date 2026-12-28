@@ -169,12 +169,13 @@ describe('somebody on a platform, on a team’s server', () => {
     expect(s.users.users[0]?.linked).toBeUndefined()
   })
 
-  it('offers its user the link where the platform verified their address, and links it only when they confirm', async () => {
+  it('offers its user the link where the platform verified the address they typed themselves, and links it only when they confirm', async () => {
     const s = await server()
     await s.team.setMode('u_1', 'team')
-    const bea = await s.team.accept(
-      (await s.team.invite('u_1', { role: 'member', email: 'bea@example.test' })).secret,
-    )
+    // Her own unchecked word as she joined: only offered (one an admin wrote links by itself, link-seamless).
+    const bea = await s.team.accept((await s.team.invite('u_1', { role: 'member' })).secret, {
+      email: 'bea@example.test',
+    })
     await s.linkIdentity('u_1', 'scripted:P1')
     const platform = new ScriptedIntegration()
     platform.emails.set('P2', 'Bea@Example.test')

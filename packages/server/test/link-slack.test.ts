@@ -64,6 +64,8 @@ describe('Sign in with Slack', () => {
     ).toEqual({
       identity: `slack:${TEAM}:${PERSON}`,
       confirmed: true,
+      // The address only because Slack says it verified it (`email_verified`).
+      email: 'amir@example.test',
     })
     // A code is spent once.
     await expect(

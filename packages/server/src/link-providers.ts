@@ -53,8 +53,12 @@ export type Resume =
 
 /** What a provider's sign-in came back with. */
 export type Finished =
-  /** Who they are on the service: `<service>:<its id>`, linked to the user through `Team.link`. */
-  | { identity: string; confirmed: boolean }
+  /**
+   * Who they are on the service: `<service>:<its id>`, linked to the user through `Team.link`;
+   * and the address the service verified for them, where it said one, kept as the user's so the
+   * next platform that verifies the same address links them by itself (`Team.verifiedEmail`).
+   */
+  | { identity: string; confirmed: boolean; email?: string }
   /** A credential kept for the user by the provider itself (an MCP server's grant). */
   | { kept: true }
 

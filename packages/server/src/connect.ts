@@ -35,6 +35,8 @@ export interface ConnectOptions {
   /** Personal or team: a personal server has one user, which the page says to anybody else. */
   mode(): 'personal' | 'team'
   link(user: string, identity: string, by: string, how: string): Promise<{ already: boolean }>
+  /** An address a provider verified is `user`'s (`Team.verifiedEmail`): kept where they had none. */
+  verified?(user: string, email: string): Promise<unknown>
   trouble(message: string): void
   clock?: () => number
 }
@@ -307,7 +309,17 @@ export class Connect {
       await this.carryOn(pending, pending.user)
       return { provider, label: one.label, identity: null, confirmed: true, already: false }
     }
-    return this.made(one, pending, finished.identity, pending.user, finished.confirmed)
+    const user = pending.user
+    const linked = await this.made(one, pending, finished.identity, user, finished.confirmed)
+    if (finished.email && this.opts.verified)
+      await this.opts
+        .verified(user, finished.email)
+        .catch((cause: unknown) =>
+          this.opts.trouble(
+            `the address ${one.label.replace(/^(Sign in with|Connect) /, '')} verified for ${calledIn(this.opts.people(), user)} was not kept: ${cause instanceof Error ? cause.message : String(cause)}`,
+          ),
+        )
+    return linked
   }
 
   /**

@@ -693,6 +693,7 @@ export class Server {
       active: (user) => this.team.user(user) !== null,
       mode: () => this.identityNow.mode,
       link: (user, identity, by, how) => this.team.link(user, identity, by, how),
+      verified: (user, email) => this.team.verifiedEmail(user, email),
       trouble: parts.trouble,
     })
     this.connect.resumers.set('message', async (resume, user) => {
@@ -758,6 +759,7 @@ export class Server {
       mode: () => this.identityNow.mode,
       redeemLink: (code, identity) => this.team.redeem(code, identity),
       offerLink: (identity, email, name) => this.team.offer(identity, email, name),
+      linkByEmail: (identity, email) => this.team.linkByEmail(identity, email),
       link: (user, identity, by) => this.team.link(user, identity, by),
       // Who kept the integration's bot token on the desk last, an owner or an admin: read from
       // the journal's `config_changed`, never kept. A token from the environment is the owner's.

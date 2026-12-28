@@ -160,6 +160,12 @@ const Person = z.strictObject({
    */
   email: z.string().regex(EMAIL).optional(),
   /**
+   * Their address was their own word when they joined, which nobody checked: a platform's
+   * verified address matching it is only offered to them (`emailMatch`), never linked by
+   * itself (`emailLinks`). Absent where whoever invited them wrote it, or a platform verified it.
+   */
+  emailUnchecked: z.literal(true).optional(),
+  /**
    * Who they are on a platform: `<integration>:<its id for them>`, as
    * `slack:T0123:U0456`. Linked by whoever holds the server's machine
    * (`linkIdentity`), or by the person themselves with a link code they

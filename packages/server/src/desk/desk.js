@@ -341,6 +341,28 @@ let signingIn = false
  * again, so a login running out never adds a device; the key made here is used
  * only where the server enrols a new one.
  */
+/** This browser signed in with its passkey, its device key kept; throws in words where it was not. */
+async function passkeySignIn() {
+  const me = await held('get')
+  const key = await makeKey()
+  const proved = await proveFor('/v1/desk/passkey/options')
+  const done = await post('/v1/desk/passkey', {
+    ceremony: proved.ceremony,
+    assertion: proved.assertion,
+    key: key.publicKey,
+    label: browserLabel(),
+    ...(me ? { device: me.device } : {}),
+  })
+  if (done.status !== 201) throw new Error('That passkey did not sign you in.')
+  if (me?.device !== done.json.device)
+    await held('put', {
+      device: done.json.device,
+      user: done.json.user,
+      algorithm: key.algorithm,
+      privateKey: key.privateKey,
+    })
+}
+
 async function signInPage(why, then = deskPage) {
   signingIn = true
   const said = h('p', { class: 'said' }, why ?? '')
@@ -349,24 +371,7 @@ async function signInPage(why, then = deskPage) {
     button.disabled = true
     said.textContent = ''
     try {
-      const me = await held('get')
-      const key = await makeKey()
-      const proved = await proveFor('/v1/desk/passkey/options')
-      const done = await post('/v1/desk/passkey', {
-        ceremony: proved.ceremony,
-        assertion: proved.assertion,
-        key: key.publicKey,
-        label: browserLabel(),
-        ...(me ? { device: me.device } : {}),
-      })
-      if (done.status !== 201) throw new Error('That passkey did not sign you in.')
-      if (me?.device !== done.json.device)
-        await held('put', {
-          device: done.json.device,
-          user: done.json.user,
-          algorithm: key.algorithm,
-          privateKey: key.privateKey,
-        })
+      await passkeySignIn()
       signingIn = false
       await then()
     } catch (error) {
@@ -1507,7 +1512,7 @@ else if (page === '/setup') void setupPage()
 else if (page === '/link' && /^#(t|done|failed)=/.test(location.hash))
   // An account's link button (`link-account.js`), read only on that page: `#t=`, not a device code.
   void import('/desk/link-account.js').then(({ accountLinkPage }) =>
-    accountLinkPage({ h, show, post, held, sessionOf, signIn: signInPage }),
+    accountLinkPage({ h, show, post, held, sessionOf, passkey: passkeySignIn }),
   )
 else if (page === '/link') void linkPage()
 else if (page === '/join') {

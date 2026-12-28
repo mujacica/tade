@@ -328,6 +328,12 @@ export interface SurfacesOptions {
    */
   offerLink?(identity: string, email: string, name: string | null): Promise<boolean>
   /**
+   * Somebody nobody linked whose address the platform verified is one user's, and not only that
+   * user's own unchecked word (`emailLinks`): linked by itself, with no card to press, answering
+   * the user it linked, or null where it is nobody's and the card is shown as before.
+   */
+  linkByEmail?(identity: string, email: string): Promise<string | null>
+  /**
    * Link somebody on a platform (`<integration>:<their id>`) to a user, as
    * `by` — whoever connected the app found by their address, or the owner's
    * own yes on the desk (`team.link`). Thrown, in words, where it may not.
@@ -1556,8 +1562,56 @@ export class Surfaces {
     envelope: Extract<Envelope, { kind: 'message' }>,
     mode: Mode,
   ): Promise<void> {
+    if (await this.linkedByEmail(integration, envelope)) return
     if (await this.offerLinkCard(integration, envelope, mode)) return
     return this.unlinkedAsBefore(integration, envelope, mode)
+  }
+
+  /**
+   * Somebody nobody linked, whose address the platform verified is one user's here: linked by
+   * itself (`linkByEmail`), told so in a line, and what they said answered as theirs — no card,
+   * no page, nothing to press. False where it is nobody's, and the card goes out as before.
+   */
+  private async linkedByEmail(
+    integration: Integration,
+    envelope: Extract<Envelope, { kind: 'message' }>,
+  ): Promise<boolean> {
+    const link = this.opts.linkByEmail
+    const identity = `${integration.name}:${envelope.author.id}`
+    if (!link || this.notTheirs.has(identity)) return false
+    // A card out already: what they say waits behind it (`offerLinkCard`), asked of nobody again.
+    const out = this.linkOut.get(identity)
+    if (out !== undefined && this.heldForLink.has(out)) return false
+    let user: string | null
+    try {
+      const person = await integration.who(envelope.author.id)
+      if (person === null || person.outside || !person.email) return false
+      user = await link(identity, person.email)
+    } catch (cause) {
+      this.warn(
+        `whether ${integration.name} ${envelope.author.id} is somebody here by the address ${integration.name} verified could not be asked, so they were shown a Link button instead: ${words(cause)}`,
+      )
+      return false
+    }
+    // Linked meanwhile by the same address another way (`linkConnector`, as the app was added).
+    user ??= whoIs(this.opts.people(), integration.name, envelope.author.id, this.opts.mode?.())
+    if (user === null) return false
+    const platform = PLATFORM_SAID[integration.name] ?? integration.name
+    void this.queue(envelope.at, 'that they were linked by their address', () =>
+      this.say(
+        envelope.at,
+        `linkedby:${envelope.id}`,
+        {
+          text: `Your ${platform} account is linked to you on this Tade Server, by its verified address. On it.`,
+        },
+        { user },
+      ),
+    )
+    const text = envelope.about
+      ? [envelope.text, envelope.about].filter((one) => one.trim() !== '').join('\n\n')
+      : envelope.text
+    this.turn(user, integration, envelope, text, `${integration.name}:${envelope.id}`)
+    return true
   }
 
   /** Somebody nobody linked, with no card out for them: the owner asked, a proposal, or how to link. */
@@ -1616,10 +1670,8 @@ export class Surfaces {
     if (url === null) return false
     const platform = PLATFORM_SAID[integration.name] ?? integration.name
     const card = {
-      text: [
-        `*Link your ${platform} account to Tade.* I only work for people on this Tade Server, so I need to know who you are first. This links only your account.`,
-        'What you asked will be answered as soon as you have.',
-      ].join('\n'),
+      // One short line and one tap: what the button does is the button's own word.
+      text: `*Link your ${platform} account to Tade* and I'll answer right away.`,
       buttons: [
         {
           action: 'link',

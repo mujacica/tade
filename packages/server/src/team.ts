@@ -17,6 +17,7 @@ import {
   activeIn,
   activeUser,
   disable,
+  emailLinks,
   emailMatch,
   enable,
   invite,
@@ -30,6 +31,7 @@ import {
   toTeam,
   unlinkIdentity,
   withdrawInvite,
+  withVerifiedEmail,
 } from './people.ts'
 
 // Who uses a Tade Server, changed (design §7.1, §7.2): the server's one place
@@ -463,6 +465,34 @@ export class Team {
     return linked.already
       ? 'This account was linked to you already.'
       : 'This account is linked to you on this Tade Server now: what you say here is yours.'
+  }
+
+  /**
+   * Somebody nobody linked, whose address the platform verified, linked by itself to the one
+   * user it is (`emailLinks`): no button, no question. The user it linked, or null where it is
+   * nobody's, more than one's, or only that user's own unchecked word, which is offered instead.
+   */
+  linkByEmail(identity: string, email: string): Promise<string | null> {
+    return this.serial(async () => {
+      const user = emailLinks(this.opts.people(), this.mode, identity, email)
+      if (user === null) return null
+      await this.linkNow(user, identity, 'system', 'email')
+      return user
+    })
+  }
+
+  /**
+   * An address a platform verified is `user`'s (Sign in with Slack's `email_verified`): written
+   * down where they had none or only their own word, so the next platform that verifies the
+   * same address links them by itself. Nothing where it is somebody else's already.
+   */
+  verifiedEmail(user: string, email: string): Promise<boolean> {
+    return this.serial(async () => {
+      const next = withVerifiedEmail(this.opts.people(), user, email)
+      if (next === null) return false
+      await this.write(next)
+      return true
+    })
   }
 
   /**
