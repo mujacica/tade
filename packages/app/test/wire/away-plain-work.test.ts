@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { taskDir } from '@tade/core'
-import type { PlainPage, PlainPress } from '@tade/web'
+import { type PlainPage, type PlainPress, pressOf } from '@tade/web'
 import { afterEach, describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
 import {
@@ -15,7 +15,7 @@ import {
   paired,
 } from './away-harness.ts'
 
-// Queued work, schedules, branches and words in files, read and pressed from a
+// Queued work, schedules, agent branches and words in files, read and pressed from a
 // page through a real listener: what happened is read off the task file, the
 // schedules and git itself.
 
@@ -169,42 +169,46 @@ describe('schedules from a page', () => {
   })
 })
 
-describe('the branch a project’s folder is on', () => {
-  const git = (one: Machine, ...args: string[]) =>
-    execFileSync('git', ['-C', one.root, ...args], { encoding: 'utf8' }).trim()
-  const on = (one: Machine) => git(one, 'symbolic-ref', '--short', 'HEAD')
+describe('agent branches from a page', () => {
+  const on = (one: Machine) =>
+    execFileSync('git', ['-C', one.root, 'symbolic-ref', '--short', 'HEAD'], {
+      encoding: 'utf8',
+    }).trim()
 
-  it('is made, switched and renamed', async () => {
+  it('lists no project branches or project branch presses', async () => {
     const one = await ready()
-    const main = on(one)
-    await send(one, pressIn(await read(one, 'branches'), 'New branch'), { branch: 'try-it' })
-    expect(on(one)).toBe('try-it')
-    const rename = pressIn(await read(one, 'branches'), 'Rename this branch')
-    await send(one, rename, { branch: 'tried' })
-    expect(on(one)).toBe('tried')
-    const back = pressIn(await read(one, 'branches', `?find=${main}`), 'Switch to it')
-    expect((await send(one, back)).body).toMatchObject({ did: true })
-    expect(on(one)).toBe(main)
-    // What the old screen named has moved since.
-    expect((await send(one, rename, { branch: 'again' })).status).toBe(409)
+    const page = await read(one, 'branches')
+    expect(page.parts.map((part) => part.key)).toEqual([])
+    expect(page.said).toBe('No agent has a folder of its own.')
+    expect(JSON.stringify(page)).not.toContain('Switch to it')
+    expect(JSON.stringify(page)).not.toContain('New branch')
   })
 
-  it('is never an option of git’s, a branch there is not, or one there is already', async () => {
+  it('refuses to change a project’s own branch', async () => {
     const one = await ready()
     const was = on(one)
-    const make = pressIn(await read(one, 'branches'), 'New branch')
-    for (const branch of ['--orphan', '-f', 'a..b', 'a@{1}', 'a b', '', 'x.lock', 'a/'])
-      expect((await send(one, make, { branch })).status, branch).toBe(400)
-    expect((await send(one, make, { branch: was })).body).toMatchObject({ did: false })
-    const gone = { ...make, typed: { change: 'switch' } }
-    expect((await send(one, gone, { branch: 'nowhere' })).status).not.toBe(200)
+    for (const change of ['switch', 'new', 'rename', 'pull']) {
+      const got = await act(one.port, 'branch', {
+        project: 'app',
+        task: '',
+        was: '',
+        change,
+        branch: change === 'pull' ? '' : 'other',
+        key: `project-${change}`,
+        rev: 0,
+      })
+      expect(got.status, change).toBe(400)
+    }
     expect(on(one)).toBe(was)
   })
 
   it('of an agent is only ever renamed, and only one that has a folder of its own', async () => {
     const one = await ready()
     const was = on(one)
-    const rename = pressIn(await read(one, 'branches'), 'Rename this branch')
+    const rename = pressOf('branch', 'Rename its branch', 'b1', {
+      about: 'app',
+      typed: { change: 'rename', task: one.task },
+    })
     const of = (task: string, change = 'rename') =>
       send(one, { ...rename, typed: { change, task } }, { branch: 'other' })
     expect((await of(one.task, 'switch')).status).toBe(400)
@@ -213,22 +217,6 @@ describe('the branch a project’s folder is on', () => {
     // It works in the project's own folder.
     expect((await of(one.task)).status).not.toBe(200)
     expect(on(one)).toBe(was)
-  })
-
-  it('says git’s own reason where it would not pull', async () => {
-    const one = await ready()
-    const got = await send(one, pressIn(await read(one, 'branches'), 'Pull'))
-    expect(got.body.did).toBe(false)
-    expect(String(got.body.said).length).toBeGreaterThan(5)
-  })
-
-  it('says how many agents move with it', async () => {
-    const one = await ready()
-    expect(pressIn(await read(one, 'branches'), 'Pull').sure).toBe('')
-    one.running(one.task)
-    expect(['', expect.stringContaining('1 agent')]).toContainEqual(
-      pressIn(await read(one, 'branches'), 'Pull').sure,
-    )
   })
 })
 

@@ -501,6 +501,22 @@ export const GlanceLimit = z.strictObject({
 })
 export type GlanceLimit = z.infer<typeof GlanceLimit>
 
+/** The most background jobs a glance carries: the setting's own ceiling. */
+export const GLANCE_JOBS_MOST = 16
+
+/**
+ * One job that machine's orchestrator left running so its turn could end
+ * (`@tade/core`'s `jobs.ts`): its id, which a device's Stop names, its few
+ * words, whether a command or a helper, and when it started.
+ */
+export const GlanceJob = z.strictObject({
+  id: z.string().regex(/^j-[0-9a-f]{6}$/),
+  what: z.string().max(120),
+  kind: z.enum(['command', 'helper']),
+  at: When,
+})
+export type GlanceJob = z.infer<typeof GlanceJob>
+
 /**
  * Today's spend on that machine, as the window's foot draws it (`spendToday`,
  * the Desk's `todaySaid`): **API money only**. What a subscription's turns
@@ -574,6 +590,12 @@ export const Glance = z.strictObject({
    */
   elsewhere: z.array(GlanceElsewhere).max(GLANCE_ELSEWHERE_MOST).optional(),
   elsewhereMore: z.int().nonnegative().optional(),
+  /**
+   * What that machine's orchestrator left running in the background, oldest
+   * first. Sent only to a device whose hello says `jobs`; absent from any
+   * other, which is not "none".
+   */
+  jobs: z.array(GlanceJob).max(GLANCE_JOBS_MOST).optional(),
 })
 export type Glance = z.infer<typeof Glance>
 
@@ -591,6 +613,8 @@ export interface GlanceReads {
   checkRows?: boolean
   /** What the Inbox says of each row's item (`GlanceTask.says`, `GlanceDocument.says`). */
   inboxSays?: boolean
+  /** What the orchestrator left running in the background (`Glance.jobs`). */
+  jobs?: boolean
 }
 
 /**
@@ -612,6 +636,7 @@ export function glanceFor(glance: Glance, reads: GlanceReads): Glance {
     spend,
     elsewhere,
     elsewhereMore,
+    jobs,
     ...rest
   } = glance
   const machine = reads.machine === true
@@ -643,6 +668,7 @@ export function glanceFor(glance: Glance, reads: GlanceReads): Glance {
       ? { limits, limitsMore: limitsMore ?? 0 }
       : {}),
     ...(reads.spend === true && spend !== undefined ? { spend } : {}),
+    ...(reads.jobs === true && jobs !== undefined ? { jobs } : {}),
     tasks: tasks.map(row),
     ...(reads.asks && asked !== undefined ? { asked, askedMore: askedMore ?? 0 } : {}),
     ...(reads.documents && documents !== undefined
@@ -699,6 +725,8 @@ export function fitGlance(glance: Glance, most: number): Glance {
       ? {}
       : { limits: limits.kept, limitsMore: (glance.limitsMore ?? 0) + limits.more }),
     ...(glance.spend === undefined ? {} : { spend: glance.spend }),
+    // A count of a few short rows, capped by the schema: kept whole, never what a frame gives up.
+    ...(glance.jobs === undefined ? {} : { jobs: glance.jobs.slice(0, GLANCE_JOBS_MOST) }),
     ...(elsewhere === null
       ? {}
       : {

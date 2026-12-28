@@ -30,6 +30,7 @@ import { hostsOf } from './work.js'
 import { standingOn } from './work-acts.js'
 
 export function treeScreen(ctx, shell) {
+  treeSheet()
   const agent = el('a', { class: 'btn', text: 'Open its work' })
   const project = el('a', { class: 'btn', text: 'Open its project' })
   into(shell.acts, agent, project)
@@ -505,6 +506,13 @@ function folderPart(ctx) {
   }
 }
 
+/** `tree.css`, linked once by the first of its screens to open: never with the page. */
+export function treeSheet() {
+  if (globalThis.document?.querySelector('.tree-sheet') !== null) return
+  const attrs = { rel: 'stylesheet', href: '/assets/next/tree.css' }
+  into(document.head, el('link', { class: 'tree-sheet', attrs }))
+}
+
 /** The links to a tree's screens, where a project's own screen says them. */
 export function treeLinks() {
   const node = el('p', { class: 'tree-links' })
@@ -523,6 +531,7 @@ export function treeLinks() {
 
 /** A project's own checks on its screen: how they stand, each, and the press. */
 export function projectChecks(ctx) {
+  treeSheet()
   const part = partOf('Checks')
   const checks = listReader(ctx, 'checks', 'checks', () => ctx.paint())
   const top = el('div', { class: 'stand-row' })

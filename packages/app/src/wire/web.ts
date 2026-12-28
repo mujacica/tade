@@ -29,6 +29,7 @@ import {
   answeredBefore,
   apiKeysOut,
   BUDGET,
+  backgroundOut,
   CONFIRM_MS,
   type Confirmed,
   type ConnectWhere,
@@ -2312,6 +2313,10 @@ export class Away implements Subject {
       spendToday: this.wire.live?.spendToday()?.total ?? null,
       // What the extensions keep in the window's foot, cleaned of every key known here.
       ...(this.deps.foot ? { foot: footOut(this.deps.foot(), this.known()) } : {}),
+      // What the orchestrator left running, cleaned of every key known here (`backgroundOut`).
+      ...(this.deps.background
+        ? { background: backgroundOut(this.deps.background(), this.known()) }
+        : {}),
       // API-key spend beside the foot's plans, cleaned of every key known here.
       ...(apiKeys.length > 0 ? { apiKeys: apiKeysOut(apiKeyRows(apiKeys), this.known()) } : {}),
       // The machine rail: this machine, then each Tade Server it is linked to.

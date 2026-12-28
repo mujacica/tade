@@ -5,6 +5,7 @@ import type {
   CertificateLook,
   Config,
   DomainSeen,
+  EventInput,
   FreshLook,
   Holding,
   KeyReading,
@@ -37,6 +38,7 @@ import type { clipboardImage, clipboardText, WatchClipboard } from '../images.ts
 import type { LayoutPrefs } from '../layout.ts'
 import type { Live } from '../live.ts'
 import { type AppState, notice } from '../model.ts'
+import { panelOpenEvent } from '../panel-opened.ts'
 import type { McpServerShown } from '../panels/extensions/state.ts'
 import type { MenuItem, MenuSubject, ThinkerOffers } from '../panels/menu/state.ts'
 import type { PromptPanel } from '../panels/small/state.ts'
@@ -187,6 +189,24 @@ export function wiringFor(
         .catch((err) => window.put(notice(window.state(), why(err), window.now())))
     },
   )
+  const record = (event: EventInput): void => {
+    const failed = (err: unknown): void => {
+      window.put(
+        notice(
+          window.state(),
+          `the panel open could not be written down: ${why(err)}`,
+          window.now(),
+        ),
+      )
+    }
+    try {
+      // A trace must never stop the window. A failure is still said, rather
+      // than leaving a usage fold that quietly missed an open.
+      void Promise.resolve(opts.client.log?.append(event)).catch(failed)
+    } catch (err) {
+      failed(err)
+    }
+  }
   return {
     get opts() {
       return opts
@@ -194,7 +214,14 @@ export function wiringFor(
     get state() {
       return window.state()
     },
-    put: (next) => window.put(next),
+    put: (next) => {
+      const face = window.face()
+      const surface = face.recordsPanels === true ? (face.fronts ? 'tui' : 'away') : null
+      const opened =
+        surface === null ? null : panelOpenEvent(window.state().panel, next.panel, surface)
+      window.put(next)
+      if (opened !== null) record(opened)
+    },
     get live() {
       return window.live()
     },

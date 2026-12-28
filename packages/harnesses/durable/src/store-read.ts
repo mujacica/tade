@@ -123,6 +123,20 @@ export class Store {
     }
   }
 
+  /** The newest submission for a Tade request id, including a retry's `~n` suffix. */
+  submission(requestId: string): { status: string; entry: number | string | null } | null {
+    const row = this.db
+      .prepare(
+        `SELECT status, json_extract(record, '$.entry') AS entry FROM submissions
+         WHERE conversation_id = ? AND (request_id = ? OR request_id LIKE ?)
+         ORDER BY id DESC LIMIT 1`,
+      )
+      .get(ROOT, requestId, `${requestId}~%`) as
+      | { status: string; entry: number | string | null }
+      | undefined
+    return row ?? null
+  }
+
   /** Whether `id` is a generation's task: words it wrote while it ran were numbered by it. */
   generation(id: number): boolean {
     return (

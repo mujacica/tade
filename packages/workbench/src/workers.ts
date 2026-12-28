@@ -1261,6 +1261,11 @@ export class WorkerSupervisor {
     return this.doing.wroteBy()
   }
 
+  /** What a task's agent wrote before this window watched, out of its harness's record (`Doings.recalled`). */
+  recalled(task: string, wrote: readonly Wrote[]): void {
+    this.doing.recalled(task, wrote)
+  }
+
   /**
    * What an agent last said it is running on. Kept in memory, not the journal:
    * it is a reading, like a lane's screen, and a stale one is worse than none.

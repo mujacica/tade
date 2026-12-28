@@ -427,6 +427,13 @@ export const CAPABILITIES = [
    */
   'inboxSays',
   /**
+   * What that machine's orchestrator left running in the background
+   * (`Glance.jobs`): how many, and each one's few words and age, for a
+   * phone's count. Said by a server's welcome, read by a device whose hello
+   * says it. Not `background`, which is a node's agent's own work on `doing`.
+   */
+  'jobs',
+  /**
    * One file's diff as hunks (`place.ts`'s `hunks` read, `hunks.ts`): a
    * server that says it in its welcome answers it for its own place (`here`),
    * bounded, and never with a line that looks like it holds a key.

@@ -66,6 +66,7 @@ import { caUrlOf } from './network-listener.ts'
 import { NETWORK_TLS_DIR, networkTls } from './network-tls.ts'
 import { noOpened, openedWanted } from './opened.ts'
 import { carryPairing } from './paired.ts'
+import { PanelOpens } from './panel-opens.ts'
 import { wantsParts } from './parts.ts'
 import { Passkeys } from './passkeyed.ts'
 import { passkeyStanding } from './passkeys.ts'
@@ -191,6 +192,7 @@ export function webServer(opts: ServerOptions): WebServer {
     ),
   )
   const epoch = randomUUID()
+  const panels = new PanelOpens()
   const streams = opts.streams ?? new Streams()
   streams.use(epoch)
   // **The table is a fact about the config, read once.** Turning `acting` on
@@ -748,7 +750,7 @@ export function webServer(opts: ServerOptions): WebServer {
       case 'tree':
         return treeOf(req, res, found.params)
       case 'plain':
-        return plainPage(req, res, found.params)
+        return plainPage(req, res, found.params, device.id)
       case 'shells':
         return json(res, {
           shells: opts.shells?.list() ?? [],
@@ -1286,11 +1288,26 @@ export function webServer(opts: ServerOptions): WebServer {
     req: IncomingMessage,
     res: Res,
     { page = '' }: Readonly<Record<string, string>>,
+    device: string,
   ): Promise<void> {
     if (!isPlain(page)) return answer(res, refuse('no_such'))
     const wanted = plainWanted(queryOf(req.url ?? '/'))
     if (wanted === null) return answer(res, refuse('malformed'))
-    return json(res, (await opts.plain?.read(page, wanted)) ?? plainNone(page, 'off'))
+    const read = (await opts.plain?.read(page, wanted)) ?? plainNone(page, 'off')
+    // The read happened before the line is written. A repeated read of the
+    // same page is a refresh, not another open; another device has its own
+    // current page (`PanelOpens`). Only a simple Settings group name is
+    // carried as its category: a row path or a project scope is not a panel
+    // name and does not belong in this compact trace.
+    const category =
+      page === 'settings' && /^[a-z][a-z0-9-]{0,63}$/.test(wanted.at) ? wanted.at : ''
+    if (opts.plain !== undefined && panels.opened(device, page, category)) {
+      tell({
+        type: 'panel_opened',
+        detail: { panel: page, surface: 'away', ...(category === '' ? {} : { category }) },
+      })
+    }
+    return json(res, read)
   }
 
   /** What a project's work has come to on this machine (`trees.ts`). */

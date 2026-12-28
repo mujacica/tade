@@ -337,6 +337,8 @@ describe('the real folder', () => {
         'next/settings.css',
         // What Share made, linked by `shares.js` on its press.
         'next/shares.css',
+        // A tree's screens and a document's comments, linked as they open (`treeSheet`).
+        'next/tree.css',
         // The list over a box, linked by `trigger-list.js` when it is first opened.
         'next/trigger-list.css',
       ],
@@ -443,10 +445,15 @@ describe('the real folder', () => {
     // were trimmed to keep the first visit under the unchanged bound: 138,197
     // bytes measured. browser-desk.ts's separate 256 KiB file budget is unmoved.
     // The disk figure, with a connection word only where it is not live: 138,212 bytes measured.
-    // 136 KiB with the list a slash opens over a box (2026-12-28, asked for by the
-    // person): the first visit takes only what notices the slash (`trigger.js`),
-    // about 0.35 KiB, where 51 bytes were left. 138,532 bytes measured.
-    expect(wire).toBeLessThan(136 * 1024)
+    // 135 KiB is hard (the person's rule): never raised, only ever won back. At 138,200
+    // bytes, 40 under it, `tree.css` (2.1 KiB) left the page for the screens that draw it
+    // (`treeSheet`, `doc-comments.js`), the few rules the page shares with them went to
+    // `docs.css`, and a `[hidden]` rule that only repeated `desk.css`'s went from every
+    // sheet: 135,953 bytes measured on 2026-12-27, 2,287 under it.
+    // The same bound held with the list a slash opens over a box (2026-12-28, asked for
+    // by the person): the first visit takes only what notices the slash (`trigger.js`),
+    // about 0.35 KiB: 136,416 bytes measured.
+    expect(wire).toBeLessThan(135 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a
     // queue (`queue-graph.js`, 4.7 KB) did the same day, 51 KB until
@@ -531,9 +538,13 @@ describe('the real folder', () => {
     // on Share's press; the first visit takes none of it. Its comments are not
     // on the wire (`lean`) and brotli already folds its sheet's repeated rules,
     // so trimming saved 2 bytes of the 58 it was over: 117,818 bytes measured.
-    // 119 KiB with that list itself (`trigger-list.js`, `trigger-list.css`), read
-    // when a slash is first typed: about 2.7 KiB; 121,252 bytes measured.
-    expect(after).toBeLessThan(119 * 1024)
+    // 119 KiB with `tree.css` read when a tree's screen, a project's or a document's
+    // comments open rather than with the page (above): its 2.1 KiB moved here from the
+    // first visit, 120,587 bytes measured on 2026-12-27.
+    // 121 KiB with the list a slash opens over a box (`trigger-list.js`,
+    // `trigger-list.css`), read when one is first typed, about 2.8 KiB, beside
+    // `tree.css`'s move above: 123,428 bytes measured.
+    expect(after).toBeLessThan(121 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     expect(type).toBeLessThan(84 * 1024)
   })
@@ -671,7 +682,7 @@ describe('the real folder', () => {
     // `index.html`'s was, 420,692 bytes measured on 2026-12-27.
     // The same foot change, reusing the live word's bytes: 420,735 bytes measured.
     // 415 KiB with the list a slash opens over a box (above, 2026-12-28), read when
-    // one is first typed: 424,249 bytes measured.
+    // one is first typed: 424,310 bytes measured.
     expect(wire).toBeLessThan(415 * 1024)
   })
 })
