@@ -152,9 +152,15 @@ function holding(asked: Asked, whole = true) {
     queueTools: () => queue,
     configTools: () => settings,
     watchTools: () => recorder(asked, 'watches', ['watches', 'change']),
-    removeAgents: async (tasks: readonly string[]) => {
-      asked.push(['agents.remove', tasks])
-      return [null, 'git said no']
+    // A method reading `this`, as the window's is, so one taken off what holds it breaks here too.
+    heart: {
+      removeAgents: async (tasks: readonly string[]) => {
+        asked.push(['agents.remove', tasks])
+        return [null, 'git said no']
+      },
+    },
+    removeAgents(tasks: readonly string[]) {
+      return this.heart.removeAgents(tasks)
     },
     awayTools: () => ({
       arm: () => ({ how: 'local' }) as Arm,
