@@ -9,11 +9,18 @@ import {
 } from './config.ts'
 import { answersFor } from './groups.ts'
 import { HARNESS_CHOICES } from './model.ts'
+import { orchestratorSettings } from './orchestrators.ts'
 import { accountsOffered, ownSignInOn } from './own-sign-in.ts'
-import { accountFor, ownSignInName, signsInAs } from './project.ts'
+import {
+  accountFor,
+  orchestratorAccount,
+  ownSignInName,
+  signsInAs,
+  sizeAccount,
+} from './project.ts'
 import { catalogModelLevels, modelChosen, resolveRoute, roleRoute, sizeModel } from './routes.ts'
 import type { Setting, SettingGroup } from './settings.ts'
-import { TASK_SIZES } from './task-size.ts'
+import { TASK_SIZES, type TaskSize } from './task-size.ts'
 import { TASK_SOURCES, type TaskSource } from './task-source.ts'
 
 // What new agents start on: each route's model, thinking and harness, and what
@@ -380,7 +387,7 @@ function sizeRows(
         means: `the model ${size} tasks start on where their project names no route, ahead of the role's route; a route's name here runs them on that route instead; ${now}`,
         value: shown(chosen),
         fallback,
-        type: { kind: 'model', harness },
+        type: modelType(config, harness, `workers.sizes.${size}.model`),
         live: true,
         saidAs: [
           `model for ${size} tasks`,
@@ -580,6 +587,34 @@ export function accountsAbout(
   return about
 }
 
+/**
+ * Whose models a model row chooses among, where that is not the account the
+ * machine's new agents run as: the orchestrator's, a size's own, or the one
+ * every project on a route runs as. Undefined where it is, or for no such row.
+ */
+export function modelRowAccount(config: Config, path: string): string | null | undefined {
+  const machine = accountFor(config, null, 'durable')
+  const not = (one: string | null | undefined) => (one === machine ? undefined : one)
+  if (path === 'orchestrator.model') return not(orchestratorAccount(config))
+  const company = /^groups\.([a-z0-9-]+)\.orchestrator\.model$/.exec(path)?.[1]
+  if (company) return not(orchestratorSettings(config, company).account ?? null)
+  const size = /^workers\.sizes\.(small|medium|large)\.model$/.exec(path)?.[1]
+  if (size) return not(sizeAccount(config, size as TaskSize, 'durable'))
+  const route = /^workers\.routes\.([a-z0-9-]+)\.(?:model|fallback)$/.exec(path)?.[1]
+  if (!route) return undefined
+  const users = Object.keys(config.projects).filter(
+    (one) => answersFor(config, one).worker === route,
+  )
+  const accounts = new Set(users.map((project) => accountFor(config, project, 'durable')))
+  return accounts.size === 1 ? not([...accounts][0]) : undefined
+}
+
+/** A model row's type: its harness, and whose models where they are not the machine's. */
+export function modelType(config: Config, harness: string, path: string): Setting['type'] {
+  const account = modelRowAccount(config, path)
+  return { kind: 'model', harness, ...(account === undefined ? {} : { account }) }
+}
+
 /** One route's rows: its model and thinking, then a model and thinking for each other harness. */
 function routeRows(
   config: Config,
@@ -609,7 +644,7 @@ function routeRows(
       means: `the model ${whose} start on; the harness picks when unset`,
       value: shown(route),
       fallback: 'the harness decides',
-      type: { kind: 'model', harness },
+      type: modelType(config, harness, `${at}.model`),
       live: true,
     },
     // A second model for a content-policy refusal only, and only where the
@@ -621,7 +656,7 @@ function routeRows(
       means: `the model ${whose} move to when a request is refused on content policy, from the next turn; rate limits and outages never move them, and unset means no fallback`,
       value: route?.fallback ?? '',
       fallback: 'no fallback',
-      type: { kind: 'model', harness },
+      type: modelType(config, harness, `${at}.fallback`),
       live: true,
       keywords: ['refusal', 'content policy', 'fallback'],
     },

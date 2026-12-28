@@ -168,9 +168,20 @@ export { OWN_SIGN_IN }
 
 const ProjectAccount = z.union([z.literal(OWN_SIGN_IN), AccountName])
 
-/** One account a project's work may go to (`links.ts`), and who it was signed in as when linked. */
+/** One account and model a project's work may go to (`link-rows.ts`), and who it was signed in as when linked. */
 export const ProjectLink = z.strictObject({
   account: ProjectAccount,
+  /** One model, or `opus` for the newest of that line the account has; every model it has where left out. */
+  model: z
+    .string()
+    .trim()
+    .regex(/^[\w./[\]-]+$/, 'a model by its id, like claude-opus-5-6, or a line of them, like opus')
+    .refine((said) => !/(?:^|\/)default$/i.test(said), 'leave the model out for every model it has')
+    .optional(),
+  /** The sizes of work it is for; all of them where left out. */
+  for: z.array(TaskSize).min(1).optional(),
+  /** How hard it thinks; the model's own default where left out. */
+  thinking: z.enum(THINKING_LEVELS).optional(),
   /** A mark of who was signed in (`identityOf`): somebody else there now is not who was linked. */
   who: z.string().min(1).optional(),
 })
@@ -211,6 +222,9 @@ export type AgentWorkspace = (typeof AGENT_WORKSPACES)[number]
 /** When an agent commits: everything when done, only its own files, as it goes, or never. */
 /** A project's own answer to `agents.close_when_done`; unset follows it. */
 export const CLOSE_WHEN_DONE = ['on', 'off'] as const
+
+/** A project's own answer to `agents.no_attribution`; unset follows it. */
+export const NO_ATTRIBUTION = ['on', 'off'] as const
 
 export const COMMIT_RULES = ['when-done', 'own-files', 'as-you-go', 'never'] as const
 export type CommitRule = (typeof COMMIT_RULES)[number]
@@ -331,6 +345,8 @@ export const ProjectConfigSchema = z.strictObject({
   max_parallel: z.int().positive().optional(),
   /** Whether this project's finished agents close by themselves, over `agents.close_when_done`. */
   close_when_done: z.enum(CLOSE_WHEN_DONE).optional(),
+  /** Whether Tade's name stays out of this project's repository and forge, over `agents.no_attribution`. */
+  no_attribution: z.enum(NO_ATTRIBUTION).optional(),
   /**
    * How to check the work, for a project whose CI and commit hook cannot be
    * read. Everything else reads its checks out of what the project already
@@ -360,11 +376,17 @@ export const ProjectConfigSchema = z.strictObject({
    */
   accounts: z.partialRecord(Harness, ProjectAccount).optional(),
   /**
-   * The accounts this project's work may go to, in the order they are tried.
-   * Written, it goes to no other, and each of them carries only projects that
-   * link it (`links.ts`). A list rather than a map, so it is written whole.
+   * The accounts and models this project's work may go to, in the order they
+   * are tried (`link-rows.ts`). Written, it goes to no other, and each account
+   * carries only projects that link it (`links.ts`). A list rather than a map,
+   * so it is written whole.
    */
   links: z.array(ProjectLink).optional(),
+  /**
+   * How a start chooses among links that can run: the first of them, or
+   * `evenly`, the least used plan among those with the first one's model.
+   */
+  share: z.enum(['in-order', 'evenly']).optional(),
   /**
    * What the agents of a project with links are given beside the fixed list
    * (`given.ts`), each by name: variables of the environment, connections
@@ -396,6 +418,7 @@ export const GroupConfigSchema = ProjectConfigSchema.omit({
   brief: true,
   group: true,
   links: true,
+  share: true,
   allow: true,
 }).extend({
   /** What to call it on screen, where that is not its name: renaming changes this alone. */
@@ -623,6 +646,17 @@ export const ConfigSchema = z
          * never the orchestrator's to turn on, and off deletes what was kept.
          */
         learn_you: z.boolean().default(false),
+        /**
+         * Work it leaves running so its turn can end (`tade_background`,
+         * `@tade/core`'s `jobs.ts`): how many at once, and how long a command
+         * may run before it is stopped.
+         */
+        background: z
+          .strictObject({
+            most: z.int().min(1).max(16).default(4),
+            limit_minutes: z.int().min(1).max(1440).default(30),
+          })
+          .prefault({}),
       })
       .prefault({}),
     workers: z
@@ -956,6 +990,17 @@ export const ConfigSchema = z
          * what the agent reported has to reach it before the lane goes.
          */
         close_when_done: z.boolean().default(false),
+        /**
+         * Keep Tade's name out of what reaches a repository, a forge or a model
+         * (`own-words.ts`, the durable harness's `plain.ts`), for a project that
+         * has not said (`noAttributionFor`, the one reader).
+         * Whose work is whose is then kept in Tade's own home
+         * (`attribution.ts`, `TaskFile.branch`).
+         *
+         * Off by default: a trailer survives a push to a machine that has
+         * never heard of this one, which nothing kept here can.
+         */
+        no_attribution: z.boolean().default(false),
         /**
          * Hold the machine awake while Tade is open, so a sleep never takes
          * the agents' turns down with it (`KEEP_AWAKE_MEANS`, `sleep.ts`).
@@ -1362,6 +1407,6 @@ export type ProjectConfig = z.infer<typeof ProjectConfigSchema>
 export type Config = Omit<Parsed, 'projects'> & {
   projects: Record<
     string,
-    Pick<ProjectConfig, 'root' | 'title' | 'brief' | 'group' | 'links' | 'allow'>
+    Pick<ProjectConfig, 'root' | 'title' | 'brief' | 'group' | 'links' | 'share' | 'allow'>
   >
 }

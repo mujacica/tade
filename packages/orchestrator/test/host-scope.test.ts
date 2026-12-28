@@ -122,6 +122,17 @@ describe('which calls an orchestrator may make', () => {
     })
   })
 
+  it('runs nothing in the background for one that has anything kept from it', () => {
+    for (const [method, params] of [
+      ['jobs/start', { kind: 'command', what: 'look', command: 'du' }],
+      ['jobs/start', { kind: 'helper', what: 'look', prompt: 'what filled the disk' }],
+      ['jobs/list', {}],
+      ['jobs/stop', { job: 'j-1' }],
+    ] as const)
+      for (const id of ['northwind', TADE])
+        expect(() => may(id, method, params), `${id} ${method}`).toThrow('has no shell')
+  })
+
   it('asks nothing of the one there is for every project', () => {
     const one = tadeOf({ config: config({}, false) })
     const params = { task: 'tides/fix', cwd: '/src/tides' }

@@ -152,6 +152,20 @@ describe('balanceAccounts', () => {
     expect(String(ended?.detail.says)).toContain('@work has room again')
   })
 
+  it('leaves an agent whose model the other account lacks, and moves the rest', async () => {
+    const { b, lines, moved } = world({
+      standings: [standing('work', 97), standing('spare', 4)],
+      running: [agent('app/a', 'work', true), agent('app/b', 'work', true)],
+    })
+    const { move } = b
+    await balanceAccounts({
+      ...b,
+      move: async (one, to) => (one.task === 'app/a' ? null : move(one, to)),
+    })
+    expect(moved).toEqual([['app/b', 'spare']])
+    expect(lines.map((line) => line.task)).toEqual([null, 'app/b'])
+  })
+
   it('passes over a sign-in that is not signed in, and swaps nothing where none is', async () => {
     const { b, lines } = world({
       standings: [

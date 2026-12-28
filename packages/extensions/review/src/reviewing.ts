@@ -44,6 +44,9 @@ export const GRANTS_ARE_LOCAL =
 export const NOT_A_VERDICT =
   'This is not an approval, a rejection or a request for changes: Tade files no verdict and resolves no conversation.'
 
+/** The same, where nothing on the forge may say who wrote it. */
+export const NOT_A_VERDICT_PLAIN = 'This is not an approval, a rejection or a request for changes.'
+
 /** What a fix agent is told about a review Tade itself produced. */
 export const OUR_REVIEW_IS_MATERIAL = [
   'The findings below were written by a Tade reviewer reading the diff of this change.',
@@ -243,6 +246,11 @@ export function marker(id: string): string {
 /** The id inside a body Tade wrote, or null for anybody else's words. */
 export function markedBy(body: string): string | null {
   return new RegExp(`<!--\\s*${MARK}\\s+(\\S+)\\s*-->`).exec(body)?.[1] ?? null
+}
+
+/** The same words with Tade's marker taken off, for a forge that may not carry one. */
+export function withoutMarker(body: string): string {
+  return body.replace(new RegExp(`\\n?<!--\\s*${MARK}\\s+\\S+\\s*-->`, 'g'), '')
 }
 
 /** Whether these are words Tade wrote on a review. Never acted on as news. */

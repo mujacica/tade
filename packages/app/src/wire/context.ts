@@ -5,6 +5,7 @@ import type {
   CertificateLook,
   Config,
   DomainSeen,
+  EventInput,
   FreshLook,
   Holding,
   KeyReading,
@@ -12,7 +13,14 @@ import type {
 } from '@tade/core'
 import { THEIR_WORDS_TYPES, theirWords } from '@tade/core'
 import type { ExtensionHost, ExtensionWorkbench } from '@tade/extensions-core'
-import type { HarnessModels, HistoryAsk, HistoryPage, ToolAnswer } from '@tade/harnesses-core'
+import type {
+  HarnessModels,
+  HistoryAsk,
+  HistoryPage,
+  SkillSaid,
+  SkillsHere,
+  ToolAnswer,
+} from '@tade/harnesses-core'
 import { copyText } from '@tade/input/clipboard'
 import type { ServerWhole } from '@tade/mcp-core'
 import type { StatusCollector } from '@tade/status'
@@ -30,6 +38,7 @@ import type { clipboardImage, clipboardText, WatchClipboard } from '../images.ts
 import type { LayoutPrefs } from '../layout.ts'
 import type { Live } from '../live.ts'
 import { type AppState, notice } from '../model.ts'
+import { panelOpenEvent } from '../panel-opened.ts'
 import type { McpServerShown } from '../panels/extensions/state.ts'
 import type { MenuItem, MenuSubject, ThinkerOffers } from '../panels/menu/state.ts'
 import type { PromptPanel } from '../panels/small/state.ts'
@@ -124,8 +133,11 @@ export interface Thinker {
       message?: () => string
       ready?: () => Promise<void>
       unsent?: (err: unknown) => void
+      skill?: SkillSaid
     },
   ): Promise<void>
+  /** The skills a person may invoke by name here: `projects`' own, by name and root, and its account's. */
+  skills?(projects: Readonly<Record<string, string>>, taken: Iterable<string>): Promise<SkillsHere>
   /** How far the turn in flight reaches: what the `ToolHost` asks at every call. */
   arm?(): Arm
   /** Whether a turn is in flight, so a surface says *still answering* rather than guessing. */
@@ -182,6 +194,24 @@ export function wiringFor(
         .catch((err) => window.put(notice(window.state(), why(err), window.now())))
     },
   )
+  const record = (event: EventInput): void => {
+    const failed = (err: unknown): void => {
+      window.put(
+        notice(
+          window.state(),
+          `the panel open could not be written down: ${why(err)}`,
+          window.now(),
+        ),
+      )
+    }
+    try {
+      // A trace must never stop the window. A failure is still said, rather
+      // than leaving a usage fold that quietly missed an open.
+      void Promise.resolve(opts.client.log?.append(event)).catch(failed)
+    } catch (err) {
+      failed(err)
+    }
+  }
   return {
     get opts() {
       return opts
@@ -189,7 +219,14 @@ export function wiringFor(
     get state() {
       return window.state()
     },
-    put: (next) => window.put(next),
+    put: (next) => {
+      const face = window.face()
+      const surface = face.recordsPanels === true ? (face.fronts ? 'tui' : 'away') : null
+      const opened =
+        surface === null ? null : panelOpenEvent(window.state().panel, next.panel, surface)
+      window.put(next)
+      if (opened !== null) record(opened)
+    },
     get live() {
       return window.live()
     },
@@ -306,7 +343,7 @@ export interface AppOptions {
    * gathered across them, because no harness could run one. The workbench
    * answers this unless something else is given.
    */
-  models?: (harness: string) => Promise<HarnessModels>
+  models?: (harness: string, account?: string | null) => Promise<HarnessModels>
   /** How each provider with credentials is paid for: signed in, or a key. */
   credentials?: () => Promise<Record<string, 'signed-in' | 'api-key' | 'env-key'>>
   /** Providers' own API-key figures, read by `Live` on a slow clock and cached. */

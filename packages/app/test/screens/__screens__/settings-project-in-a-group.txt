@@ -13,7 +13,7 @@
  ▾ C│  Reaching you              ▕│ Group                     Client A                             ▾            ● █│    
   M │    away off · muted        ▕│                                                                               █│    
   A │                            ▕│ Said twice                 Use the group’s                                    █│    
-  M │▌ Projects              ● 2 ▕│                                                                               █│    
+  M │▌ Projects              ● 2 ▕│                                                                               ▕│    
     │▌   2 differ from machine   ▕│ Where agents work                                                this machine ▕│    
  ▾ F│▌                           ▕│     ◉ as this machine says (checkout)                                         ▕│    
    ▾│  Project groups          ● ▕│     ○ checkout                                                                ▕│    

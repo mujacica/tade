@@ -193,6 +193,16 @@ describe('probeGit on real repos', () => {
       ...noPr,
     })
     expect(far.snapshot?.mergedIntoBase).toBe(true)
+
+    // And the same where it carries no trailer, by what Tade recorded of it, never without.
+    const plain = r.addTask('plain', { project: 'p' })
+    const plainBase = r.head()
+    const sha = r.commit('done elsewhere, saying nothing', { 'plain.ts': 'far\n' })
+    runGit(plain, 'merge', '-q', '--ff-only', 'main')
+    const asked = { baseRef: 'main', taskBase: plainBase, task: 'p/plain', ...noPr }
+    expect((await probeGit(plain, asked)).snapshot?.mergedIntoBase).toBe(false)
+    const recorded = new Map([[sha, 'p/plain']])
+    expect((await probeGit(plain, { ...asked, recorded })).snapshot?.mergedIntoBase).toBe(true)
   })
 
   it('detects a squash merge, where the work is in the base but the commits are not', async () => {

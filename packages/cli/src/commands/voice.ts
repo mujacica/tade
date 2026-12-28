@@ -8,6 +8,7 @@ import {
   type InstallersHere,
   installWith,
   loadConfig,
+  OutsideDoor,
   type RequiredProgram,
   tadeHome,
 } from '@tade/core'
@@ -131,7 +132,7 @@ export function registerVoice(program: Command, io: Io, setExit: (code: number) 
       }
       const voiceConfig = cfg.config.surfaces.voice
       const recorder = makeRecorder(voiceConfig.mic)
-      const transcriber = makeTranscriber(voiceConfig.stt)
+      const transcriber = makeTranscriber(voiceConfig.stt, new OutsideDoor({ home: tadeHome() }))
 
       const mic = await recorder.available()
       const engine = await transcriber.available()

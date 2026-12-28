@@ -21,7 +21,7 @@ import { treeWithPaths } from './batch.ts'
 // hooks path. It refuses rather than commits wherever that tree is no longer
 // what the paths hold: HEAD moved, a byte changed, a merge in the way. What it
 // did is written on the commit (`Tade-Checked:`) and in the journal
-// (`commit_let_through`), and the run stays recorded as it ran, red included.
+// (`commit_let_through`) — in the journal alone with no attribution — and the run stays recorded as it ran, red included.
 
 /** How long one git step may take. */
 const GIT_MS = 60_000
@@ -215,6 +215,8 @@ export async function commitOwn(opts: {
   tree: string
   paths: readonly string[]
   message: string
+  /** Not even this repository's reflog says Tade made it (`noAttributionFor`). */
+  noAttribution?: boolean
 }): Promise<{ sha: string; warning?: string } | { problem: string }> {
   for (const [head, what] of [
     ['MERGE_HEAD', 'merge'],
@@ -249,17 +251,18 @@ export async function commitOwn(opts: {
   })
   const sha = made.stdout.trim()
   if (made.code !== 0 || sha === '') {
-    if (await nobodyCommits(opts.root)) {
-      return {
-        problem:
-          'git does not know who commits here. Set it with git config --global user.name "Your Name" and git config --global user.email "you@example.com", then run it again',
-      }
-    }
     return { problem: `the commit could not be made: ${firstLine(made.stderr)}` }
   }
   const moved = await git(
     opts.root,
-    ['update-ref', '-m', 'commit: let through by Tade', 'HEAD', sha, now],
+    [
+      'update-ref',
+      '-m',
+      opts.noAttribution ? 'commit: let through' : 'commit: let through by Tade',
+      'HEAD',
+      sha,
+      now,
+    ],
     GIT_MS,
   )
   if (!moved.ok) {
@@ -277,18 +280,6 @@ export async function commitOwn(opts: {
     }
   }
   return { sha }
-}
-
-/**
- * Whether git has no name or address to commit under here, asked of git rather
- * than read out of what it printed. The commit is the person's, so Tade says
- * so and never puts a name of its own on it.
- */
-async function nobodyCommits(root: string): Promise<boolean> {
-  for (const who of ['GIT_AUTHOR_IDENT', 'GIT_COMMITTER_IDENT']) {
-    if ((await git(root, ['var', who], GIT_MS)).exitCode === 128) return true
-  }
-  return false
 }
 
 function firstLine(text: string): string {

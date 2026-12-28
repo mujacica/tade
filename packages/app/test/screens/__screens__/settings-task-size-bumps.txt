@@ -17,7 +17,7 @@
     │    2 differ from machine   ▕│ Automatic bumps                 ────████ on                                   ▕│    
  ▾ F│                            ▕│                                                                               ▕│    
    ▾│  Project groups            ▕│                                                                               ▕│    
-    │    none yet                ▕│ ▾ Advanced · 25                                                               ▕│    
+    │    none yet                ▕│ ▾ Advanced · 27                                                               ▕│    
     │                            ▕│                                                                               ▕│    
    ▸│  This machine            ● ▕│                                                                               ▕│    
     │    laptop · awake          ▕│ MODELS & MONEY                                                                ▕│    

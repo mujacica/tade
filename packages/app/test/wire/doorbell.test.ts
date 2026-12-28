@@ -138,9 +138,9 @@ describe('a delivery, in this window', () => {
     await until('it looks', () => looks.rain === 1)
     for (let n = 0; n < 4; n++) hooks.wake(['rain'])
     open()
-    // Counted by the window, never by lines: a look that says what the last
-    // one said is not written (`quietLook`).
-    const looked = () => wire.live?.watchedOf('rain').looked
+    // Counted by the window, never by its lines: a look that says what the
+    // last one said is held rather than written (`quietLook`).
+    const looked = () => wire.live?.watchedOf('rain').looked ?? 0
     await until('both looks counted', () => looked() === 2)
     const busy = schedules as unknown as { lookingWith: Map<string, unknown> }
     await until('nothing looking', () => busy.lookingWith.size === 0)
@@ -223,8 +223,8 @@ describe('a delivery, in this window', () => {
         (event) => event.detail.schedule === 'mentions',
       )
     const busy = schedules as unknown as { lookingWith: Map<string, unknown> }
+    // Counted by the window, never by its lines (`quietLook`).
     const looked = async (n: number) => {
-      // The window's count: a quiet look is not a line of its own (`quietLook`).
       await until(`look ${n}`, () => wire.live?.watchedOf('mentions').looked === n)
       await until('nothing looking', () => busy.lookingWith.size === 0)
     }
@@ -250,16 +250,12 @@ describe('a delivery, in this window', () => {
     hooks.wake(['mentions'])
     await looked(3)
     expect(handed.slice(1)).toEqual([[item], [item]])
-    // Neither read it, so neither says so: both are quiet, and no line is written.
+    // Neither read it, nor said anything the first did not: held, not written.
     expect(await checked()).toHaveLength(1)
     reads.read = true
     hooks.wake(['mentions'])
     await looked(4)
-    // The look that read it is written, and carries the two before it.
-    expect((await checked()).map(({ detail }) => [detail.read, detail.quiet ?? 0])).toEqual([
-      [[item], 0],
-      [[item], 2],
-    ])
+    expect((await checked())[1]?.detail).toMatchObject({ read: [item], quiet: 2 })
     await until('let go of', () => wire.live?.watchedOf('mentions').rang === undefined)
     hooks.wake(['mentions'])
     await looked(5)

@@ -194,7 +194,8 @@ describe('making a plan', () => {
       events: client.events.bind(client),
       note: async () => {},
       createTask: client.createTask.bind(client),
-      resolveModel: client.resolveModel.bind(client),
+      resolveModel: (said: string, project: string) =>
+        client.resolveModel(said, undefined, project),
       keyOf: [],
       now: () => now,
     })
@@ -321,7 +322,8 @@ describe('making a plan', () => {
           n++ === fail
             ? Promise.reject(new Error('ENOSPC: no space left'))
             : client.createTask(req),
-        resolveModel: client.resolveModel.bind(client),
+        resolveModel: (said: string, project: string) =>
+          client.resolveModel(said, undefined, project),
         keyOf: [],
       }
     }

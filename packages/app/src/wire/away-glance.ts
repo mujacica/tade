@@ -464,5 +464,7 @@ export function glanceOf(snapshot: Snapshot | null, beside: GlanceBeside = {}): 
       ? {}
       : { spend: spendOf(snapshot.spendToday, snapshot.fresh.spendSince) }),
     ...(elsewhere === null ? {} : { elsewhere: elsewhere.rows, elsewhereMore: elsewhere.more }),
+    // What the orchestrator left running, as the page's foot counts it (cleaned there).
+    ...(snapshot.background === undefined ? {} : { jobs: [...snapshot.background] }),
   }
 }

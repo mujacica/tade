@@ -10,6 +10,7 @@ import {
 import type { Forge, Review, ReviewRef } from '@tade/forges-core'
 import { ForgeError } from '@tade/forges-core'
 import { type ForgePlace, forgeAt, remoteAt } from '@tade/status'
+import { attributed } from './attributed.ts'
 import { sentTo } from './record.ts'
 import { ACT_SETTINGS, aboutReview, type Bounds, DEFAULT_BOUNDS, type Grants } from './reviewing.ts'
 
@@ -237,7 +238,8 @@ export async function whereOf(
         : place.problem,
     }
   }
-  return { project, ...place }
+  const forge = attributed(place.forge, ctx.home, project.noAttribution === true)
+  return { project, ...place, forge }
 }
 
 /** Every project that has a forge, asked once. */

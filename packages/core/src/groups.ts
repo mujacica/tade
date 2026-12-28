@@ -34,6 +34,7 @@ export function ownAnswers(config: Pick<Config, 'projects'>, project: string): A
     brief: _brief,
     group: _group,
     links: _links,
+    share: _share,
     allow: _allow,
     ...own
   } = config.projects[project] as ProjectConfig
@@ -102,16 +103,19 @@ function isBlock(value: unknown): value is object {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-/** Every project as an extension is told of it: where it is, and how it is checked. */
+/** Every project as an extension is told of it: where it is, how it is checked, and whether Tade is named there. */
 export function projectsTold(
   config: Grouped,
 ): Record<
   string,
-  { root: string; test_command?: string } & Pick<ProjectConfig, 'links' | 'allow'>
+  { root: string; test_command?: string } & Pick<
+    ProjectConfig,
+    'links' | 'allow' | 'no_attribution'
+  >
 > {
   return Object.fromEntries(
     Object.entries(config.projects).map(([name, { root, links, allow }]) => {
-      const { test_command } = answersFor(config, name)
+      const { test_command, no_attribution } = answersFor(config, name)
       // A company's project goes only where it links, so with none it links nobody.
       const linked = links ?? (companyOf(config, name) === null ? undefined : [])
       return [
@@ -121,6 +125,7 @@ export function projectsTold(
           ...(test_command === undefined ? {} : { test_command }),
           ...(linked === undefined ? {} : { links: linked }),
           ...(allow === undefined ? {} : { allow }),
+          ...(no_attribution === undefined ? {} : { no_attribution }),
         },
       ]
     }),

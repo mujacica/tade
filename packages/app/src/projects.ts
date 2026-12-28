@@ -185,21 +185,19 @@ export async function branchOf(root: string): Promise<string | null> {
 /**
  * Make a folder a repository with one commit, so a worktree has something to
  * branch from. The commit is Tade's, not yours: what Tade writes is marked
- * as Tade's, and you can see and undo it like anything else in git.
+ * as Tade's, and you can see and undo it like anything else in git. With no
+ * attribution it is yours, and says nothing of Tade.
  */
-export async function initialise(root: string): Promise<void> {
+export async function initialise(root: string, noAttribution = false): Promise<void> {
   const steps: string[][] = [
     ['init', '-b', 'main'],
     ['add', '-A'],
     [
-      '-c',
-      'user.name=Tade',
-      '-c',
-      'user.email=tade@localhost',
+      ...(noAttribution ? [] : ['-c', 'user.name=Tade', '-c', 'user.email=tade@localhost']),
       'commit',
       '--allow-empty',
       '-m',
-      'First commit, so agents have something to branch from',
+      noAttribution ? 'First commit' : 'First commit, so agents have something to branch from',
     ],
   ]
   for (const args of steps) {

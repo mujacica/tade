@@ -65,6 +65,7 @@ function setUp(options: ReplayOptions & { permissions?: Record<string, 'read' | 
     author: CHECKOUT,
   }
   const config = {
+    ...UNSET,
     extensions: {
       intake: {
         github_app_id: '4242',
@@ -75,6 +76,9 @@ function setUp(options: ReplayOptions & { permissions?: Record<string, 'read' | 
   }
   return { repo, config, exec, replay }
 }
+
+/** A config that says nothing about attribution. */
+const UNSET = { agents: { no_attribution: false }, projects: {}, groups: {} }
 
 describe('a boxed agent’s checkout where the server’s GitHub App pushes', () => {
   it('is by the App’s bot, with the person as co-author and the task as trailers', async () => {
@@ -96,6 +100,19 @@ describe('a boxed agent’s checkout where the server’s GitHub App pushes', ()
       'Tade-Task: api/fix-refunds',
     ])
     expect(made.repo.branch).toBe('tade/fix-refunds')
+  })
+
+  it('names who asked and nothing of Tade where its name is kept out', async () => {
+    const { repo, config, exec, replay } = setUp()
+    const made = await asTheApp({ ...repo, branch: 'fix-refunds' }, 'api/fix-refunds', {
+      config: { ...config, agents: { no_attribution: true } },
+      env: {},
+      asker: ASKER,
+      origin: 'https://next.tade.example',
+      exec,
+      fetch: replay.fetch,
+    })
+    expect(made.repo.trailers).toEqual(["Co-authored-by: Ann O'Neil <ann@example.com>"])
   })
 
   it('names the task’s page on the server’s desk as Tade-Session:, with Tade-Task: still the last', async () => {
@@ -146,7 +163,7 @@ describe('a boxed agent’s checkout where the server’s GitHub App pushes', ()
   it('is the person’s where no App is connected, and asks nobody', async () => {
     const { repo, exec, replay } = setUp()
     const made = await asTheApp(repo, 'api/fix-refunds', {
-      config: { extensions: {} },
+      config: { ...UNSET, extensions: {} },
       env: {},
       asker: ASKER,
       exec,

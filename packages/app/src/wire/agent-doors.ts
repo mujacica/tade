@@ -111,7 +111,9 @@ export function agentMenuDoors(wire: Wiring, parts: AgentMenuParts): AgentMenuDo
       // Among what its own harness offers now, asked again at the act: a name
       // the right shape and in no list is nothing here by that name.
       const offered = await client.agentModels(task)
-      const known = offered.models.some((one) => one.id === model || one.id.endsWith(`/${model}`))
+      const known = offered.models.some(
+        (one) => !one.link?.off && (one.id === model || one.id.endsWith(`/${model}`)),
+      )
       if (!known) throw new NotOffered(`there is no model called ${model} here`)
       const chosen = await client.setAgentModel(task, model)
       said(`${by} switched ${task} to ${chosen.id}`)
@@ -271,6 +273,16 @@ async function menuFor(
                 payFactsOf(read, one.provider, signIn, known?.account ?? null),
               )
               const note = modelNote(one)
+              const { link } = one
+              if (link)
+                return {
+                  // The same model on two accounts is two choices: only the agent's own is one to make.
+                  id: link.here ? one.id : `${one.id}@${link.account}`,
+                  label: one.id.split('/').slice(1).join('/') || one.id,
+                  group: link.account,
+                  note: [link.use, note].filter(Boolean).join(' · '),
+                  ...(link.off ? { off: link.off } : {}),
+                }
               return {
                 id: one.id,
                 label: one.id.split('/').slice(1).join('/') || one.id,
@@ -280,7 +292,7 @@ async function menuFor(
               }
             }),
             current: vitals?.model ?? null,
-            why: offered.why === null ? null : `It ${offered.why}`,
+            why: offered.why === null ? (offered.trouble ?? null) : `It ${offered.why}`,
           }
         })
         .catch((err: unknown) => {

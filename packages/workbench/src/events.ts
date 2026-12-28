@@ -279,7 +279,7 @@ export class EventLog implements EventStore {
           seq_high: done.seqHigh,
           ...(replies ? { laptop_replies: done.laptopReplies } : {}),
           what:
-            'the oldest sampled lane output, to fit the ceiling;' +
+            'the oldest sampled lane output and panel opens, to fit the ceiling;' +
             " a watch's look whose cursor had not moved is written with sinceSame in its place;" +
             ' and usage and empty schedule lines from before the newest day, alike but for their' +
             ' counts, are one line with the counts added' +

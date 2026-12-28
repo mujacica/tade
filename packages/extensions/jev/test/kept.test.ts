@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import type { ExtensionContext } from '@tade/extensions-core'
 import { describe, expect, it } from 'vitest'
 import { mkrepo } from '../../../../test/fixtures/mkrepo.ts'
+import { UNLINKED } from '../../../../test/fixtures/open-door.ts'
 import { judgeFor } from '../src/ask.ts'
 import { keptIn, keptPath } from '../src/kept.ts'
 import { typesafe } from './harness.ts'
@@ -43,6 +44,7 @@ describe('the version kept past a restart', () => {
     const repo = mkrepo()
     // Only what judgeFor reads of a context.
     const ctx = {
+      ...UNLINKED,
       settings: {},
       home: repo.home,
       fetch: typesafe({ one: 0.2 }),

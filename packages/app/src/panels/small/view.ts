@@ -8,9 +8,7 @@ import type { PanelContext, PanelDrawing } from '../context.ts'
 import { BAR, column, type Line, panelSize, rowLook } from '../frame.ts'
 import { captureBox } from '../settings/control.ts'
 import {
-  type BranchPanel,
   boundTo,
-  branchChoices,
   type CloseDonePanel,
   type ConfirmPanel,
   type ConfirmRemovePanel,
@@ -380,78 +378,6 @@ export function prompt(panel: PromptPanel, ctx: PanelContext): Drawn {
       .build(),
   )
   return box(printable(panel.title), rows, width, skin, { corner: 'esc' })
-}
-
-/** The project's branches, narrowed by typing, with a new one offered for a name nobody has. */
-export function branches(panel: BranchPanel, ctx: PanelContext): Drawn {
-  const { skin } = ctx
-  // As tall as the window allows, and the same height while typing narrows it.
-  const { width, rows: tall } = panelSize(ctx, { max: 72 })
-  const inner = width - 2 - BAR
-  const choices = branchChoices(ctx.branches, panel.query)
-  const head: Line[] = [
-    new Row(inner, skin)
-      .space()
-      .field(panel.query, inner - 2, { caret: true })
-      .build(),
-    new Row(inner, skin)
-      .space()
-      .text(`on ${printable(ctx.checkout ?? 'no branch')} now`, skin.hint)
-      .build(),
-    blank(inner),
-  ]
-  const rows: Line[] = []
-  choices.forEach((choice, at) => {
-    const on = at === panel.index
-    const target = { kind: 'control' as const, id: `row:${at}` }
-    const pointed = sameTarget(ctx.pointer.hover, target)
-    const lit = on || pointed
-    const r = new Row(inner, skin).marker(on).space()
-    if (choice.create) {
-      r.text('+ ', skin.signal)
-        .text('Create ', lit ? skin.you : (t: string) => t)
-        .text(printable(choice.name), skin.busy)
-    } else {
-      r.text(choice.row?.current ? '● ' : '  ', skin.done).text(
-        printable(choice.name),
-        lit ? skin.you : skin.busy,
-      )
-      const when = choice.row?.when ?? ''
-      r.right((g) => g.text(choice.row?.current ? 'current' : when, skin.hint).space())
-    }
-    const built = r.build()
-    rows.push({
-      text: rowLook(built.text, skin, { on, pointed }),
-      hits: [{ row: 0, from: 0, to: inner - 1, target }],
-    })
-  })
-  if (choices.length === 0)
-    rows.push(new Row(inner, skin).space().text('No branch like that.', skin.hint).build())
-  const drawn = column(
-    {
-      head,
-      body: {
-        lines: rows,
-        width: inner,
-        scroll: panel.scroll,
-        chosen: panel.following ? { from: panel.index, to: panel.index } : null,
-      },
-      foot: [
-        ...saidRows(panel.error, inner, () => new Row(inner, skin), skin),
-        new Row(inner, skin, ctx.pointer)
-          .space()
-          .text(
-            panel.busy ? 'Switching…' : '↑↓ choose · enter switches · a new name creates it',
-            skin.hint,
-          )
-          .right((r) => r.button('Cancel', { kind: 'control', id: 'cancel' }).space())
-          .build(),
-      ],
-      rows: tall,
-    },
-    ctx,
-  )
-  return box('Switch branch', drawn.rows, width, skin, { corner: 'esc' })
 }
 
 /** What each prompt about an account's folder says above its field. */

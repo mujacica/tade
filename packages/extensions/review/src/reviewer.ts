@@ -24,6 +24,7 @@ import {
   marker,
   mayI,
   NOT_A_VERDICT,
+  NOT_A_VERDICT_PLAIN,
   oursAlready,
   REVIEW_ACTS,
   reviewerOf,
@@ -186,15 +187,15 @@ export async function reviewPack(
 }
 
 /** One note's body: Tade's own frame, the reviewer's words, and the marker. */
-function noteBody(version: string, finding: Finding): string {
+function noteBody(version: string, finding: Finding, plain: boolean): string {
   return [
-    `**Tade review** · ${finding.kind} · read from the diff at \`${shortly(version.split('@')[1] ?? '')}\``,
+    `**${plain ? 'Review' : 'Tade review'}** · ${finding.kind} · read from the diff at \`${shortly(version.split('@')[1] ?? '')}\``,
     '',
     finding.what,
     '',
     `Why it matters: ${finding.why}`,
     '',
-    `_Automated. ${NOT_A_VERDICT}_`,
+    plain ? `_${NOT_A_VERDICT_PLAIN}_` : `_Automated. ${NOT_A_VERDICT}_`,
     marker(`${version}/${findingId(finding)}`),
   ].join('\n')
 }
@@ -210,10 +211,11 @@ function summaryBody(
     left: readonly string[]
     capped: number
   },
+  plain: boolean,
 ): string {
   const head = shortly(version.split('@')[1] ?? '')
   const lines = [
-    `**Tade review** of \`${head}\``,
+    `**${plain ? 'Review' : 'Tade review'}** of \`${head}\``,
     '',
     said,
     '',
@@ -234,7 +236,7 @@ function summaryBody(
   if (what.refused.length > 0) {
     lines.push(
       '',
-      `${what.refused.length} finding${what.refused.length === 1 ? ' was' : 's were'} not posted at all, because the words would have carried something off this machine.`,
+      `${what.refused.length} finding${what.refused.length === 1 ? ' was' : 's were'} not posted at all, because the words would have carried something ${plain ? 'private' : 'off this machine'}.`,
     )
   }
   if (what.capped > 0) {
@@ -243,7 +245,11 @@ function summaryBody(
   if (what.left.length > 0) {
     lines.push('', 'What the reviewer did not read:', ...what.left.map((one) => `- ${one}`))
   }
-  lines.push('', `_Automated, by Tade. ${NOT_A_VERDICT}_`, marker(version))
+  lines.push(
+    '',
+    plain ? `_${NOT_A_VERDICT_PLAIN}_` : `_Automated, by Tade. ${NOT_A_VERDICT}_`,
+    marker(version),
+  )
   return lines.join('\n')
 }
 
@@ -343,6 +349,7 @@ export async function publishReview(
     )
   }
   const version = reviewVersion(ref, detail.head.sha)
+  const plain = where.project.noAttribution === true
 
   // Who is allowed to publish this: the reviewer Tade started on this exact
   // change, and nobody else. Read out of the journal, which is also what makes
@@ -398,7 +405,7 @@ export async function publishReview(
   ]
   const capped = Math.max(0, clean.length - settings.bounds.notes)
   const placing = anchored(clean.slice(0, settings.bounds.notes), patch, (finding) =>
-    noteBody(version, finding),
+    noteBody(version, finding, plain),
   )
 
   // Everything of this review that is already there, read back off the review
@@ -428,13 +435,18 @@ export async function publishReview(
   const nothingLeft = placing.notes.length > 0 && toPost.length === 0
 
   const may = mayI('comment', settings.grants, ref, agentProject(ctx) === null)
-  const body = summaryBody(version, said, {
-    posted: clean.slice(0, settings.bounds.notes),
-    adrift: placing.adrift,
-    refused,
-    left: unread,
-    capped,
-  })
+  const body = summaryBody(
+    version,
+    said,
+    {
+      posted: clean.slice(0, settings.bounds.notes),
+      adrift: placing.adrift,
+      refused,
+      left: unread,
+      capped,
+    },
+    plain,
+  )
   if (!may.yes) {
     // Propose. Nothing is posted, nothing is written down, and what a person
     // reads is exactly what would have gone up.

@@ -1,3 +1,4 @@
+import type { AccountModels } from '@tade/core/pure'
 import type { PanelOutcome } from '../outcome.ts'
 import { stay } from '../outcome.ts'
 import type { SettingsPanel } from './state.ts'
@@ -37,6 +38,8 @@ export interface AccountShown {
   canAdd: boolean
   why: string | null
   status: { signedIn: boolean; who: string | null; plan: string | null; problem: string | null }
+  /** The models it last said it has (`modelListSaid`); absent where it keeps no list. */
+  models?: AccountModels
   /** Its plan's windows, shortest first, each by its length. */
   limits: { windows: readonly { minutes: number; used: number }[] } | null
   agents: number
@@ -155,6 +158,8 @@ export function accountActions(
           label: 'Add an API-key account…',
           harness,
         })
+      if (mine.length > 0)
+        actions.push({ id: id('models', harness, null), label: 'Refresh models', harness })
     }
   }
   return actions

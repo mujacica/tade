@@ -7,6 +7,7 @@ import { configTools } from './tools-config.ts'
 import { documentTools } from './tools-documents.ts'
 import { type Gateable, gateTools } from './tools-gate.ts'
 import { inboxTools } from './tools-inbox.ts'
+import { jobTools } from './tools-jobs.ts'
 import { lessonTools } from './tools-lessons.ts'
 import { listedTools } from './tools-listed.ts'
 import { machineTools } from './tools-machine.ts'
@@ -840,6 +841,7 @@ export function orchestratorTools(
     ...noteTools(rpc, runTade),
     ...serverTools(rpc),
     ...threadTools(rpc),
+    ...jobTools(rpc),
   )
 
   tool(
@@ -885,6 +887,7 @@ const WITHOUT_A_SHELL: ReadonlySet<string> = new Set([
   'tade_terminal_search',
   'tade_terminal_rename',
   'tade_terminal_close',
+  'tade_background',
   'tade_write_extension',
 ])
 
