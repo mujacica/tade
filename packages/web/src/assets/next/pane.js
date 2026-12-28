@@ -570,8 +570,10 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
 
   /** On a low screen: the name, the state and the to-do list on the line of the presses. */
   function seat() {
+    // An agent's alone: a queued one's fold is hidden, and its title would go with it.
     const one =
       row?.kind === 'task' &&
+      !row.queued &&
       low?.matches === true &&
       globalThis.matchMedia?.('(min-width: 721px)').matches === true
     classOn(over, 'is-long', one && row.name.length > LONG_NAME)

@@ -209,6 +209,19 @@ describe('a touch screen', () => {
     const more = '.still-body:has(.fb-more:not([hidden]))'
     expect(lastOf(sheet, more, '--home-indicator')).toBe('0px')
   })
+
+  // browser-desk.ts measured the foot's 44px presses (`.fb-machine`) 13.5px into a
+  // 21px band at duo-large and phone-side while only 13px of it was kept clear.
+  it('stands the foot bar’s presses on top of the whole home indicator band', () => {
+    for (const size of [
+      { width: 951, height: 669 },
+      { width: 844, height: 390 },
+    ]) {
+      const sheet = sheetFor({ ...size, pointer: 'coarse', scope: 'f' }, HAS)
+      expect(lastOf(sheet, '.footbar', 'padding-bottom')).toBe('var(--sab)')
+      expect(lastOf(sheet, '.still-body', '--h-foot')).toBe('calc(45px + var(--sab))')
+    }
+  })
 })
 
 // The redesign: one model at every size. The three screens down the right and

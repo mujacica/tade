@@ -1397,6 +1397,16 @@ describe('its menu', () => {
     expect(page.node.querySelector('.wtop > .todo-list')).not.toBe(null)
   })
 
+  // browser-desk.ts's 'held' at duo-large and phone-side: the title went into the
+  // fold a queued task hides, and the page was left with no top heading.
+  it('keeps a queued task’s title in its head on such a screen, never in the hidden fold', async () => {
+    low = true
+    const { page } = await menu()
+    await page.open('refill-limiter', { queued: { state: { kind: 'waiting', on: [] } } })
+    expect(page.node.querySelector('.wtop.is-line')).toBe(null)
+    expect(page.saidIn('.mh h2')).toBe('refill-limiter')
+  })
+
   it('has its head over the work on a screen taller than that', async () => {
     const { page } = await menu()
     expect(page.node.querySelector('.wtop.is-line')).toBe(null)
