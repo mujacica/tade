@@ -44,7 +44,7 @@ describe('tade logs --size', () => {
     expect(result.code).toBe(0)
     expect(result.stdout).toContain('21 lines')
     expect(result.stdout).toContain('20 (')
-    expect(result.stdout).toContain('sampled lane output')
+    expect(result.stdout).toContain('sampled trace lines')
     expect(result.stdout).toContain('1 (')
     expect(result.stdout).toContain('the only record there is of themselves')
   })

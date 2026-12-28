@@ -114,6 +114,7 @@ export const FEED_TYPES: readonly EventType[] = [
   'plan_said',
   'context_said',
   'check_ran',
+  'commit_let_through',
   'commit_seen',
   'ignore_written',
   'ignore_removed',
@@ -157,6 +158,7 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
   jev_confirmed: 'a verdict on the exact task’s change, read only for this machine’s bump policy',
   output: 'a sample of a lane’s bytes, which compaction drops',
   input: 'a sample of what was typed, which compaction drops',
+  panel_opened: 'a local UI trace, which compaction may drop and no other machine folds',
   node_lost: 'written by the master about its nodes, whose own journal is where it already is',
   node_back: 'written by the master about its nodes, whose own journal is where it already is',
   node_drained: 'written by the master about its nodes, whose own journal is where it already is',
@@ -172,6 +174,12 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
   background_work:
     'what an agent of this machine left running, read only by this machine’s `tade status` (`backgroundFrom`)',
   watch_checked: 'a look on a clock that found nothing; what one found is `watch_found`',
+  job_started:
+    'work this machine’s orchestrator left running on this machine, folded only by its own window (`jobsFrom`); a glance carries the count',
+  job_finished: 'how one of this machine’s background jobs ended, for its own orchestrator',
+  job_stopped:
+    'one of this machine’s background jobs ended by rule or by asking, for its own orchestrator',
+  job_lost: 'one of this machine’s background jobs whose end nobody saw, said once here',
   // Folded into which sign-in this machine's starts run as (`swapsFrom`), so
   // another machine's would redirect sign-ins that are not its own.
   account_swapped:

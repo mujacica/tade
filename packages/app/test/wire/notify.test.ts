@@ -1,8 +1,16 @@
 import { parseConfig, settingsOf } from '@tade/core'
+import type { FoundNow } from '@tade/web'
 import { describe, expect, it } from 'vitest'
 import { type Machine, NO_DETAIL, type RemoteAgent } from '../../src/machines.ts'
 import type { AgentPane } from '../../src/model.ts'
-import { Notices, notifies, notifySequence, wanting, wantingThere } from '../../src/wire/notify.ts'
+import {
+  foundNotices,
+  Notices,
+  notifies,
+  notifySequence,
+  wanting,
+  wantingThere,
+} from '../../src/wire/notify.ts'
 import { Repaint } from '../../src/wire/paint.ts'
 import { FakeTerminal } from './harness.ts'
 
@@ -313,5 +321,47 @@ describe('the setting', () => {
       .find((group) => group.id === 'window')
       ?.settings.find((one) => one.path === 'surfaces.window.notify')
     expect(row).toMatchObject({ value: 'off', fallback: 'on', type: { kind: 'flag' }, live: true })
+  })
+})
+
+describe('what an automation found (THREADS.md §3.8)', () => {
+  const finding = (over: Partial<FoundNow> = {}): FoundNow => ({
+    key: 'sentry-errors\nSHOP-1A',
+    project: 'checkout',
+    title: 'TypeError; in checkout',
+    proposed: false,
+    loud: false,
+    ...over,
+  })
+
+  it('says nothing of a finding that only tells: its thread counts it, and nothing else', () => {
+    const { notices, written } = watching({ away: true, wanted: true })
+    notices.look([], [], [])
+    notices.look([], [], [finding()])
+    expect(written).toEqual([])
+    expect(foundNotices([finding()])).toEqual([])
+  })
+
+  it('says a finding whose automation is loud, or that proposes work, once each', () => {
+    const { notices, written } = watching({ away: true, wanted: true })
+    notices.look([], [], [])
+    const loud = finding({ loud: true })
+    const proposes = finding({ key: 'sentry-errors\nSHOP-1B', proposed: true })
+    notices.look([], [], [loud, proposes])
+    notices.look([], [], [loud, proposes])
+    expect(said(written)).toEqual([
+      ['Tade · an automation found', 'TypeError, in checkout — checkout'],
+      ['Tade · an automation proposes work', 'TypeError, in checkout — checkout'],
+    ])
+  })
+
+  it('says nothing found before the first look, or while you are in front of the window', () => {
+    const { notices, written } = watching({ away: true, wanted: true })
+    notices.look([], [], [finding({ loud: true })])
+    expect(written).toEqual([])
+    const front = watching({ away: false, wanted: true })
+    front.notices.look([], [], [])
+    front.notices.look([], [], [finding({ loud: true })])
+    expect(front.written).toEqual([])
   })
 })

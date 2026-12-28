@@ -26,6 +26,14 @@ import {
   WATCH_CAP,
   watchCapOf,
 } from '../src/watch-cap.ts'
+import {
+  describeLook,
+  lookCount,
+  quietLook,
+  quietSaid,
+  type Watched,
+  type WatchLook,
+} from '../src/watch-looks.ts'
 
 // What the first minute offers, and what it says each one costs.
 //
@@ -299,5 +307,57 @@ describe('a watch’s hourly cap', () => {
       expect(items[0]?.says).toContain('more than 12 things in an hour')
       expect(cappedWatches([kept(false, 'you')])).toEqual([])
     })
+  })
+})
+
+// A look that says what the one before it said is counted, not written
+// (`quietLook`): what it may skip, and that skipping never loses a look.
+
+const quiet = (over: Partial<WatchLook> = {}): WatchLook => ({
+  at: 0,
+  found: 0,
+  fresh: 0,
+  left: 0,
+  problem: null,
+  trouble: null,
+  until: null,
+  said: null,
+  ...over,
+})
+const lastLook = (last: WatchLook | undefined, since: string | null = 'c'): Watched => ({
+  since,
+  seen: new Set(),
+  looks: last ? [last] : [],
+  findings: [],
+})
+const emptyLook = { found: 0, fresh: [], left: 0, sinceSame: true } as const
+
+describe('a look that says what the last one said', () => {
+  it('skips a look that found nothing after a look that found nothing, cursor still', () => {
+    expect(quietLook(emptyLook, lastLook(quiet()))).toBe(true)
+    expect(
+      quietLook({ ...emptyLook, sinceSame: undefined, since: 'c' } as never, lastLook(quiet())),
+    ).toBe(true)
+  })
+
+  it('writes a look that is news about the watch', () => {
+    // The first look, one after trouble, a machine, or a finding.
+    expect(quietLook(emptyLook, lastLook(undefined))).toBe(false)
+    expect(quietLook(emptyLook, lastLook(quiet({ problem: 'down' })))).toBe(false)
+    expect(quietLook(emptyLook, lastLook(quiet({ on: 'ipax' })))).toBe(false)
+    expect(quietLook(emptyLook, lastLook(quiet({ found: 2 })))).toBe(false)
+    // One that found something, read a delivery, moved its cursor or said otherwise.
+    expect(quietLook({ ...emptyLook, found: 1 }, lastLook(quiet()))).toBe(false)
+    expect(quietLook({ ...emptyLook, read: ['slack:1'] }, lastLook(quiet()))).toBe(false)
+    expect(quietLook({ found: 0, fresh: [], left: 0, since: 'd' }, lastLook(quiet()))).toBe(false)
+    expect(quietLook({ ...emptyLook, said: 'nothing pushed yet' }, lastLook(quiet()))).toBe(false)
+    expect(quietLook(emptyLook, lastLook(quiet({ said: 'nothing pushed yet' })))).toBe(false)
+  })
+
+  it('counts looks by what each stands for, never the lines', () => {
+    expect(lookCount([quiet({ times: 5 }), quiet(), quiet({ times: 0 })])).toBe(7)
+    expect(describeLook(quiet({ times: 4 }))).toBe('found nothing (4 looks)')
+    expect(quietSaid(undefined)).toEqual({})
+    expect(quietSaid({ n: 2, at: 0 })).toEqual({ quiet: 2, quietTo: '1970-01-01T00:00:00.000Z' })
   })
 })

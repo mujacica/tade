@@ -75,6 +75,7 @@ import { requireHighlighter } from './wire/highlighter.ts'
 import { type HereFigures, hereFiguresFor } from './wire/host-figures.ts'
 import { Intake } from './wire/intake.ts'
 import { Inventories, type InventoryTools } from './wire/inventory.ts'
+import { BackgroundJobs, type BackgroundTools } from './wire/jobs.ts'
 import { Links } from './wire/links.ts'
 import { Orchestrator, type OrchestratorDeps } from './wire/orchestrator.ts'
 import { OwnCode } from './wire/own-code.ts'
@@ -542,6 +543,8 @@ export class Heart {
   readonly threads: Threads
   /** A line typed in a thread, and `tade_thread` (`wire/thread-talk.ts`). */
   readonly threadTalk: ThreadTalk
+  /** What the orchestrator left running so its turn could end (`wire/jobs.ts`). */
+  readonly background: BackgroundJobs
   /** What waits on the orchestrator, told it again until decided (`undecided.ts`). */
   private readonly undecided: Undecided
   /** Shares (`wire/web-shares.ts`): one store, read by the away view's reader's door and the Inbox. */
@@ -846,6 +849,11 @@ export class Heart {
         return { said: back.said, resumed: back.resumed }
       },
     })
+    this.background = new BackgroundJobs({
+      wire: this.wire,
+      told: () => this.told,
+      threadTalk: () => this.threadTalk,
+    })
     this.undecided = new Undecided(this.wire, {
       // Never `waiting()`: that folds the away view's rows, built for nobody (`forOrchestrator`).
       waiting: () => this.decisions.forOrchestrator(),
@@ -877,6 +885,8 @@ export class Heart {
         return held === undefined ? null : placeCollections(held, this.now())
       },
       earlier: () => this.earlier.more(),
+      // What the orchestrator left running, for the page's foot and the glance.
+      background: () => this.background.running(),
       theirs: () => this.earlier.said(),
       said: () => this.saidReading,
       inbox: (known) => this.decisions.forAway(known),
@@ -937,6 +947,8 @@ export class Heart {
         persona: (call, by) => this.decisions.personaAs(call, by),
         later: (call, by) => this.decisions.laterAs(call, by),
         seen: (call, by) => this.decisions.seenAs(call, by),
+        // A background job stopped from the page's foot or the phone.
+        quit: (call, by) => this.background.quitAs(call, by),
       },
       // A sign-in made from the person's own phone's `/login`, once any turn is over.
       restartOrchestrator: () => this.orchestrator.moveAccount(true),
@@ -1116,6 +1128,8 @@ export class Heart {
     // tab you can be standing in when you start work.
     const config = this.opts.config
     this.put(withProjects(this.current, Object.keys(config.projects), titlesOf(config)))
+    // What the window before left running: carried on, or said lost.
+    void this.background.jobs.open().catch((err: unknown) => this.wire.note(err))
     // What Tade's own checkout is as it starts, before an agent can commit to it.
     void this.ownCode.begin()
     void this.ownVersion.begin()
@@ -1234,6 +1248,7 @@ export class Heart {
    */
   private heard(event: TadeEvent): void {
     this.turnsEnded.heard(event)
+    this.background.heard(event)
     this.stucks.heard(event)
     this.waits.heard(event)
     this.faults.heard(event)
@@ -1417,6 +1432,11 @@ export class Heart {
     return this.threadTalk.tools()
   }
 
+  /** What the orchestrator's `tade_background` does (`wire/jobs.ts`). */
+  backgroundTools(): BackgroundTools {
+    return this.background.tools()
+  }
+
   /** What the orchestrator's linked-server tools do, over the window's own link (`server-tools.ts`). */
   serverTools(): ServerTools {
     return serverTools({
@@ -1516,10 +1536,22 @@ export class Heart {
   /** What stopping closes, each named, for whoever says on the way out what did not close. */
   closes(): { name: string; close: () => Promise<void> }[] {
     return [
+      // Every background job ends with Tade and is said to have (`job_stopped`), never orphaned.
+      { name: 'the background jobs', close: () => this.background.jobs.close() },
       { name: 'the away view', close: () => this.away.stop() },
       { name: 'the status look', close: async () => this.looked?.stop() },
       { name: 'the linked servers', close: () => this.servers.stop() },
+      // The looks a watch counted and did not write (`quietLook`), so a
+      // closed window's count of them is what it was open.
+      { name: 'the quiet looks', close: () => this.writeQuietLooks() },
     ]
+  }
+
+  /** Each watch's looks not written yet, as one line apiece: the newest, carrying the rest. */
+  private async writeQuietLooks(): Promise<void> {
+    for (const { schedule, look } of this.wire.live?.unwritten() ?? []) {
+      await this.wire.opts.client.watchChecked(schedule, look)
+    }
   }
 
   /** Stop listening, and stop the beat. The agents are the workbench's, and go on. */

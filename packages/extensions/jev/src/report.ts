@@ -31,6 +31,8 @@ export interface Look {
   fresh: number
   left: number
   problem: string | null
+  /** How many looks this one stands for, where the quiet ones after it were not written (`lookTimes`). */
+  times?: number
 }
 
 export interface ReviewRecord {

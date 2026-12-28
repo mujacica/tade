@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { gunzipSync } from 'node:zlib'
+import { fauxAssistantMessage, fauxText, fauxToolCall } from '@earendil-works/pi-ai/providers/faux'
 import { RESULT_HEAD } from '@tade/harnesses-core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
@@ -15,8 +16,9 @@ import {
   replayInStore,
   sessionInStore,
   spentOf,
+  wroteInStore,
 } from '../src/store-history.ts'
-import { aTurn, type Stored, stored } from './stored.ts'
+import { aTurn, calling, type Stored, stored } from './stored.ts'
 
 // What Tade reads of a durable agent's conversation besides its work — a page for the window, a
 // call's whole answer, what it spent, the plan its answers said, what a lane replays — all out of
@@ -271,5 +273,25 @@ describe('what a lane opened again replays', () => {
     expect(lines.at(-2)).toMatchObject({ type: 'reply', text: 'Answer 1.' })
     expect(replayInStore(path, 1).map((one) => one.type)).toEqual(['reply', 'turn'])
     expect(replayInStore(join(tmp('tade-store-history-'), 'none.sqlite'), 5)).toEqual([])
+  })
+})
+
+describe('which files it wrote', () => {
+  it('is every file a write or an edit that worked named, with when, read back after a restart', async () => {
+    const dir = tmp('tade-store-history-')
+    const path = join(dir, 'agent.sqlite')
+    const one = await stored(path, dir, [
+      calling(fauxToolCall('write', { path: 'src/a.ts', content: 'a' }, { id: 'w1' })),
+      // An edit of a file that is not there fails, and a write that failed wrote nothing.
+      calling(fauxToolCall('edit', { path: 'gone.ts', oldText: 'x', newText: 'y' }, { id: 'e1' })),
+      calling(fauxToolCall('bash', { command: 'echo write > b.ts' }, { id: 'b1' })),
+      fauxAssistantMessage(fauxText('Wrote it.')),
+    ])
+    open.push(one)
+    await one.turn('write a')
+    const wrote = wroteInStore(path)
+    expect(wrote.map((file) => file.path)).toEqual(['src/a.ts'])
+    expect(wrote[0]?.at).toBeGreaterThan(0)
+    expect(wroteInStore(join(tmp('tade-store-history-'), 'none.sqlite'))).toEqual([])
   })
 })

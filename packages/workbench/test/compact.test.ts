@@ -10,7 +10,13 @@ import {
 } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
-import { EventType, type JournalPolicy, type TadeEvent, watchedFrom } from '@tade/core'
+import {
+  EventType,
+  type JournalPolicy,
+  SAMPLED_TYPES,
+  type TadeEvent,
+  watchedFrom,
+} from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { compactJournal, LEAST_GAIN, weighJournal } from '../src/compact.ts'
@@ -92,7 +98,7 @@ describe('what compaction drops', () => {
     // what stops a finished task being looked back over twice; `usage` is
     // every dollar anybody ever spent. The journal is far over its ceiling, so
     // everything droppable has gone.
-    const samples = ['output', 'input']
+    const samples = [...SAMPLED_TYPES]
     const path = journal([
       ...EventType.options.map((type) => line({ type, urgency: 'trace' })),
       ...sampled(400),

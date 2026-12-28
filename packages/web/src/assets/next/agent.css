@@ -10,9 +10,6 @@
   font-size: var(--fs2);
   white-space: nowrap;
 }
-.persona-mark[hidden] {
-  display: none;
-}
 .facts {
   display: grid;
   gap: var(--s2);

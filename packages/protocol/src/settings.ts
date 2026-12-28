@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { NOTICE_HAPPENINGS } from './notices.ts'
 
 // The few of a machine's settings a device draws (`place.ts`'s `settings`
 // read): what a phone's own Settings shows of how that machine reaches it, each
@@ -46,6 +47,13 @@ export type SettingSaid = z.infer<typeof SettingSaid>
 /** A `settings` read's answer: those of the list this machine has, or why none. */
 export const SettingsSaid = z.strictObject({
   settings: z.array(SettingSaid).max(SETTINGS_READ_PATHS.length),
+  /**
+   * Which transitions **the device that asked** is told about, its own choice
+   * (`push-tokens.ts`'s `happenings`), worst first: every one where it never
+   * chose. A device's setting, never the machine's — so it is not on the list
+   * and has no `was`. Absent where this machine keeps no such choice.
+   */
+  happenings: z.array(z.enum(NOTICE_HAPPENINGS)).max(NOTICE_HAPPENINGS.length).optional(),
   /** Why nothing could be said, in words; null where the list is the answer. */
   why: z.string().max(300).nullable(),
 })
@@ -64,6 +72,7 @@ export const settingsAsked = (ask: { task: string; query: string; n: number | nu
  */
 export function settingsSaid(
   rows: readonly { path: string; value: string; fallback: string; was: string }[],
+  happenings?: readonly string[],
 ): SettingsSaid {
   const settings = SETTINGS_READ_PATHS.flatMap((path) => {
     const row = rows.find((one) => one.path === path)
@@ -77,5 +86,8 @@ export function settingsSaid(
     }
     return SettingSaid.safeParse(one).success ? [one] : []
   })
-  return { settings, why: null }
+  if (happenings === undefined) return { settings, why: null }
+  // In the protocol's order, each once, and nothing it does not know.
+  const wants = NOTICE_HAPPENINGS.filter((what) => happenings.includes(what))
+  return { settings, why: null, happenings: wants }
 }

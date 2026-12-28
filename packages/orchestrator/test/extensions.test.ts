@@ -273,6 +273,7 @@ describe('an agent an extension starts', () => {
       'review',
       'sentry',
       'resources',
+      'mcp',
     ])
     const home = tmp('wx-load-')
     const host = await loadExtensions({
@@ -294,6 +295,8 @@ describe('an agent an extension starts', () => {
       ['review', 'needs setup'],
       ['sentry', 'needs setup'],
       ['resources', 'ready'],
+      // No key of its own: what it polls is a server somebody turned on.
+      ['mcp', 'ready'],
     ])
     expect(host.specs('orchestrator').some((spec) => spec.name.startsWith('jev_'))).toBe(false)
   })
@@ -343,6 +346,9 @@ describe('an agent an extension starts', () => {
       'review.settled': 'repository',
       'review.ci-waits': 'repository',
       'sentry.new-errors': 'repository',
+      // It reads a third party's server, never the repository, so no doorbell
+      // matched on the repository may ring it.
+      'mcp.poll': 'machine',
     })
   })
 
