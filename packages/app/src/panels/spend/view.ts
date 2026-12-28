@@ -469,11 +469,24 @@ function chartLines(row: () => Row, skin: Skin, view: SpendView, inner: number):
   const title = hourly ? 'TOKENS PER HOUR' : 'TOKENS PER DAY'
   const lines: Line[] = [row().space().text(title, skin.label).build()]
   if (bars.length === 0) return lines
-  const axis = 7
+  let axis = 7
+  let shown: ReturnType<typeof groupBars> = []
+  let most = 0
+  let largest = ''
+  // A wider label leaves less room, which can group more days together and
+  // widen the biggest figure again. Settle both before drawing so the axis
+  // fits the biggest grouped figure.
+  for (;;) {
+    const room = inner - 2 - axis
+    shown = groupBars(bars, Math.max(1, Math.floor(room / 2)))
+    most = Math.max(0, ...shown.map((one) => one.tokens))
+    largest = tokenCount(most, false)
+    const wide = Math.max(7, visibleWidth(largest))
+    if (wide === axis) break
+    axis = wide
+  }
   const room = inner - 2 - axis
-  const shown = groupBars(bars, Math.max(1, Math.floor(room / 2)))
   const cell = Math.max(1, Math.min(7, Math.floor(room / shown.length) - 1))
-  const most = Math.max(0, ...shown.map((one) => one.tokens))
   const levels = shown.map((one) => (most > 0 ? (one.tokens / most) * CHART_ROWS * 8 : 0))
   // Each bar's figure over it, where every one fits in its column with a gap;
   // the axis says the biggest either way.
@@ -484,13 +497,17 @@ function chartLines(row: () => Row, skin: Skin, view: SpendView, inner: number):
     lines.push(over.build())
   }
   for (let line = CHART_ROWS - 1; line >= 0; line--) {
-    const drawn = row().space()
+    // A top label that fills the column uses its leading cell too. Every row
+    // still has `axis` cells before the gap, so all the bars start together.
+    const lead = line === CHART_ROWS - 1 && visibleWidth(largest) === axis ? 0 : 1
+    const label = axis - lead
+    const drawn = row().space(lead)
     drawn.text(
       line === CHART_ROWS - 1
-        ? tokenCount(most, false).padStart(axis - 1)
+        ? largest.padStart(label)
         : line === 0
-          ? '0'.padStart(axis - 1)
-          : ' '.repeat(axis - 1),
+          ? '0'.padStart(label)
+          : ' '.repeat(label),
       skin.hint,
     )
     drawn.space()

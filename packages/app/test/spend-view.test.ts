@@ -186,11 +186,8 @@ const drawn = (by: SpendBy, width: number, events: readonly TadeEvent[] = THREE_
  * Every panel keeps that column whether or not there is anything to scroll, so
  * what is inside the box stops one cell short of its right border.
  */
-const inside = (row: string) =>
-  row
-    .replace(/^[^\S\n]*│/, '')
-    .replace(/[▕█┆]?│[^\S\n]*$/, '')
-    .trim()
+const unboxed = (row: string) => row.replace(/^[^\S\n]*│/, '').replace(/[▕█┆]?│[^\S\n]*$/, '')
+const inside = (row: string) => unboxed(row).trim()
 
 /** The widths worth trying: from a terminal nobody should use to a wide one. */
 const WIDTHS = [48, 56, 64, 72, 80, 96, 120, 160]
@@ -1182,6 +1179,41 @@ describe('the figures the page is drawn from', () => {
     // The kinds, each with its figure, and what was written before kinds were.
     expect(rows.some((row) => /■ read from cache\s+455k/.test(row))).toBe(true)
     expect(rows.some((row) => /■ not broken down\s+50k/.test(row))).toBe(true)
+  })
+
+  it('starts the top, middle and bottom rows’ bars in the same column', () => {
+    const view = spendView(
+      [4_329_300_000, 1_258_300_000, 2_268_600_000].map((tokens, day) =>
+        turnOf('checkout/refunds', at(2 - day, 9), {
+          input: 0,
+          output: 0,
+          cacheRead: tokens,
+          cacheWrite: 0,
+        }),
+      ),
+      {
+        window: 'week',
+        by: 'agent',
+        now: NOW,
+        openedAt: NOW - 3_600_000,
+        projects: ['checkout', 'search', 'infra'],
+        budgets: {},
+      },
+    )
+    const rows = drawPanel(
+      { ...spendPanel(), window: 'week' },
+      context({ width: 120, spend: view }),
+    ).panel.rows.map((row) => unboxed(stripTerminalSequences(row)))
+    const title = rows.findIndex((row) => row.includes('TOKENS PER DAY'))
+    const chart = rows
+      .slice(title + 1)
+      .filter((row) => /[▁▂▃▄▅▆▇█]/.test(row))
+      .slice(0, 5)
+    expect(chart).toHaveLength(5)
+    // The first day with tokens is the biggest, so its bar has ink on every row.
+    const starts = [0, 2, 4].map((at) => chart[at]?.search(/[▁▂▃▄▅▆▇█]/) ?? -1)
+    expect(starts.every((at) => at >= 0)).toBe(true)
+    expect(new Set(starts).size).toBe(1)
   })
 
   it('counts what the agents did inside the range, out of the lines handed to it', () => {
