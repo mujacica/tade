@@ -5,6 +5,7 @@ import { type Machine, NO_DETAIL, type RemoteAgent } from '../../src/machines.ts
 import type { AgentPane } from '../../src/model.ts'
 import {
   foundNotices,
+  inboxRing,
   Notices,
   notifies,
   notifySequence,
@@ -45,11 +46,12 @@ function said(written: readonly string[]): string[][] {
   })
 }
 
-function watching(at: { away: boolean; wanted: boolean }) {
+function watching(at: { away: boolean; wanted: boolean; macPosts?: boolean }) {
   const written: string[] = []
   const notices = new Notices({
     away: () => at.away,
     wanted: () => at.wanted,
+    macPosts: () => at.macPosts === true,
     write: (sequence) => written.push(sequence),
   })
   return { notices, written }
@@ -203,6 +205,34 @@ describe('once per agent per wait', () => {
     at.wanted = true
     notices.look([asking()])
     expect(written).toEqual([])
+  })
+})
+
+describe('the Mac app paired here', () => {
+  it('says nothing while the Mac app posts its own, and says again once it is gone', () => {
+    // The Mac app holds a socket that said `notices`: it is told the same moment, and answers in place.
+    const at = { away: true, wanted: true, macPosts: true }
+    const { notices, written } = watching(at)
+    notices.look([pane()])
+    notices.look([asking()])
+    expect(written).toEqual([])
+    // Gone: the next wait is the terminal's to say again, and the one the Mac app had is not said late.
+    at.macPosts = false
+    notices.look([asking()])
+    expect(written).toEqual([])
+    notices.look([pane()])
+    notices.look([asking()])
+    expect(said(written)).toEqual([
+      ['Tade · stripe-v15 wants you', 'approve: npm i stripe@15 — checkout'],
+    ])
+  })
+
+  it('leaves the Inbox ring its bell, and no notice', () => {
+    const one = { kind: 'asked', group: 'asks', says: 'Which route?', project: 'app' } as never
+    expect(inboxRing([one], { away: true, notifies: true, macPosts: true })).toEqual(['\x07'])
+    expect(inboxRing([one], { away: true, notifies: true, macPosts: false })[0]).toContain(
+      '777;notify',
+    )
   })
 })
 

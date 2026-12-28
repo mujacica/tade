@@ -844,6 +844,23 @@ describe('tade/1 at a laptop’s Away: what only a laptop’s door is', () => {
     ws.close()
   })
 
+  it('says the Mac app posts its own notices only while a socket that said notices is open', async () => {
+    // The window's OSC 777 steps aside for it (`notify.ts`): one wait said once.
+    const one = await laptop()
+    const url = `http://127.0.0.1:${one.port}`
+    expect(one.away.macPosts()).toBe(false)
+    const { token } = await linked(one, url)
+    const quiet = await hello(url, token)
+    expect(one.away.macPosts()).toBe(false)
+    const mac = await hello(url, token, { streams: true, notices: true })
+    expect(one.away.macPosts()).toBe(true)
+    mac.close()
+    for (let tries = 0; tries < 100 && one.away.macPosts(); tries++)
+      await new Promise((done) => setTimeout(done, 10))
+    expect(one.away.macPosts()).toBe(false)
+    quiet.close()
+  })
+
   it('writes a setting read over tade/1 with the was the read said, and refuses a was that is not', async () => {
     const one = await laptop()
     const url = `http://127.0.0.1:${one.port}`
@@ -1186,7 +1203,11 @@ async function post(
 type Held = WebSocket & { got: unknown[] }
 
 /** A socket, welcomed. */
-async function hello(url: string, token: string): Promise<Held> {
+async function hello(
+  url: string,
+  token: string,
+  caps: Record<string, boolean> = { streams: true },
+): Promise<Held> {
   const at = new URL(LINK_PATH, url)
   at.protocol = 'ws:'
   const ws = new WebSocket(at) as Held
@@ -1198,9 +1219,7 @@ async function hello(url: string, token: string): Promise<Held> {
     ws.onopen = () => resolve()
     ws.onerror = () => reject(new Error('the socket would not open'))
   })
-  ws.send(
-    JSON.stringify({ t: 'hello', v: PROTOCOL, session: token, caps: { streams: true }, why: {} }),
-  )
+  ws.send(JSON.stringify({ t: 'hello', v: PROTOCOL, session: token, caps, why: {} }))
   await frame(ws, (got) => got.t === 'welcome')
   return ws
 }

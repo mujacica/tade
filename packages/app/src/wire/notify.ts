@@ -21,6 +21,13 @@ import { type AgentPane, shownName } from '../model.ts'
 // what is waiting there, as this one does at the first: a link coming up is
 // not a wait beginning.
 //
+// **Steps aside for the Mac app.** Where the Mac app holds a socket on this
+// machine's own link and posts its own notices (THREADS.md §6.3, its hello
+// said `notices`), it is told the same moment as a notification it can answer
+// in place; the terminal saying it too would be one wait said twice. So while
+// one is there (`macPosts`), the window says nothing; the bell an Inbox ring
+// rings with no notice stays, since it is the window's own sound.
+//
 // And what an automation found, **only where it is loud** — its automation was
 // made loud, or it proposes work — by the one rule a phone's push reads too
 // (`findingLoud`). A finding that only tells raises its thread's count and
@@ -136,6 +143,8 @@ export interface NoticesDeps {
   away(): boolean
   /** Whether the person wants them: `surfaces.window.notify`, read at the moment. */
   wanted(): boolean
+  /** Whether the Mac app is told it already, down its open socket (`Away.macPosts`); absent, never. */
+  macPosts?(): boolean
   /** Write to the terminal. */
   write(sequence: string): void
 }
@@ -175,7 +184,7 @@ export class Notices {
     )
     const foundBefore = this.foundSeen
     this.foundSeen = new Set(found.map((one) => one.key))
-    if (!this.deps.away() || !this.deps.wanted()) return
+    if (!this.deps.away() || !this.deps.wanted() || this.deps.macPosts?.() === true) return
     if (foundBefore !== null) {
       for (const one of foundNotices(found)) {
         if (!foundBefore.has(one.task)) this.deps.write(notifySequence(one.title, one.body))
@@ -211,10 +220,11 @@ const SAID_BY_NOTICES: ReadonlySet<Waiting['kind']> = new Set(['approval', 'held
  */
 export function inboxRing(
   ring: readonly Waiting[],
-  at: { away: boolean; notifies: boolean },
+  at: { away: boolean; notifies: boolean; macPosts?: boolean },
 ): string[] {
   if (ring.length === 0 || !at.away) return []
-  if (!at.notifies) return ['\x07']
+  // The Mac app says it as a notification it answers in place: the window rings its bell only.
+  if (!at.notifies || at.macPosts === true) return ['\x07']
   return ring
     .filter((one) => !SAID_BY_NOTICES.has(one.kind))
     .map((one) =>

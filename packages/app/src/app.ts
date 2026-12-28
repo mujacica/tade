@@ -133,6 +133,8 @@ export class App {
   private readonly notices = new Notices({
     away: () => this.repaint.away(),
     wanted: () => this.notifies && this.opts.config.surfaces.window.notify,
+    // The Mac app paired here says it as a notification of its own: the terminal steps aside.
+    macPosts: () => this.away?.macPosts() === true,
     write: (sequence) => {
       if (!this.stopped) this.terminal.write(sequence)
     },
@@ -913,7 +915,11 @@ export class App {
       this.state.side === 'decisions' && !away,
       window.inbox_attention,
     )
-    for (const sequence of inboxRing(ring, { away, notifies: this.notifies && window.notify }))
+    for (const sequence of inboxRing(ring, {
+      away,
+      notifies: this.notifies && window.notify,
+      macPosts: this.away.macPosts(),
+    }))
       this.terminal.write(sequence)
   }
 

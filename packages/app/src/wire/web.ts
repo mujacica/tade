@@ -1161,6 +1161,15 @@ export class Away implements Subject {
   }
 
   /**
+   * Whether the Mac app on this machine posts its own notices now: a device whose
+   * hello said `notices` holds a socket on this machine's own link (THREADS.md
+   * §6.3). The window's OSC 777 steps aside while it does, so one wait is said once.
+   */
+  macPosts(): boolean {
+    return (this.link?.server.noticed().length ?? 0) > 0
+  }
+
+  /**
    * The conversation just moved: what is new of it goes to the pages that asked
    * (`parts.ts`), gathered for `PARTS_EVERY_MS` so a reply of a thousand pieces
    * is five frames a second. **One timer, only while words arrive**: with
