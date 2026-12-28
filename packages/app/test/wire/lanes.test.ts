@@ -572,13 +572,10 @@ describe('the window, and the lanes in it', () => {
     const tabRow = rows.findIndex((line) => line.includes('orchestrator') && line.includes('━'))
     const row = rows[tabRow] ?? ''
     click(row.indexOf('+', row.indexOf('orchestrator')), tabRow)
-    // The `+` offers a thread, a thread with an agent, and a terminal: the
-    // third item, two down from where the menu opens.
+    // The `+` offers a terminal first, where the menu opens, then a thread and one with an agent.
     await until('the menu', () =>
       screenOf(terminal.written).some((line) => line.includes('Terminal')),
     )
-    terminal.press('\x1b[B')
-    terminal.press('\x1b[B')
     terminal.press('\r')
     await until('a terminal', () => client.terminals('app').length === 1)
     await until('its tab', () => terminal.written.includes('terminal 1'))

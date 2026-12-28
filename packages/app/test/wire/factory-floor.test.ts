@@ -292,7 +292,7 @@ describe('the work it became, once it is going', () => {
 })
 
 describe('what has no route at all', () => {
-  it('never serves a setting or a grant, and publishes only a draft that is there', async () => {
+  it('never serves a setting, a grant or a template', async () => {
     // The absences, asked of a running listener rather than of the table: each
     // is an act at the machine, and a path that is not in the table is a `404`
     // that tells whoever is probing nothing either way.
@@ -302,13 +302,7 @@ describe('what has no route at all', () => {
       const answer = await act(one.port, name, {})
       expect(answer.status, name).toBe(404)
     }
-    // Publishing is a route, and on this machine's own door it is the terminal's
-    // (d55eab214, the two doors): reached, and it publishes only a draft that
-    // is there and was shown whole. A remote door is a passkey login before it
-    // reaches any route, which test/proven.test.ts holds.
-    const press = { machine: 'here', was: 'w1', key: 'abcdefgh12345678', rev: 0, name: 'mine' }
-    const published = await act(one.port, 'publish', press)
-    expect(published.status).toBe(200)
-    expect(published.body).toMatchObject({ did: false, said: expect.stringMatching(/no draft/) })
+    // Nor a template's draft published: templates went, with their route.
+    expect((await act(one.port, 'publish', {})).status).toBe(404)
   })
 })

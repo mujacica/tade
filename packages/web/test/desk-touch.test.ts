@@ -213,9 +213,8 @@ describe('a touch screen', () => {
   it('takes the band under it into the foot bar, never under it', () => {
     const sheet = sheetFor({ width: 951, height: 669, pointer: 'coarse', scope: 'f' }, HAS)
     expect(lastOf(sheet, '.still-body', '--h-foot')).toContain('var(--sab)')
-    // And the whole of it where the foot has a way to more accounts, which is pressed.
-    const more = '.still-body:has(.fb-more:not([hidden]))'
-    expect(lastOf(sheet, more, '--home-indicator')).toBe('0px')
+    // The whole of it, always: a press in the foot, the way to more accounts included, is never under it.
+    expect(lastOf(sheet, '.still-body', '--h-foot')).toBe('calc(45px + var(--sab))')
   })
 
   // browser-desk.ts measured the foot's 44px presses (`.fb-machine`) 13.5px into a

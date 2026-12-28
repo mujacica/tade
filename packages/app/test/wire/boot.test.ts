@@ -164,9 +164,9 @@ describe('the window, booted', () => {
     const status = find('billed')
     terminal.written = ''
     click(status.col + 1, status.row)
-    // Its own title and its column heads: the sections under them scroll, like
-    // every other panel's body, so which of them is in view is the window's size.
-    await until('the spend panel', () => terminal.written.includes('WORKING'))
+    // Its own title: the sections under it scroll, like every other panel's body,
+    // so which of them is in view is the window's size.
+    await until('the spend panel', () => terminal.written.includes('Usage and money'))
   })
 
   it('shows agent spend in the status bar', async () => {
