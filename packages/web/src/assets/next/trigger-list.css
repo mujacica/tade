@@ -1,0 +1,70 @@
+/* The list a character opens over a box (`trigger-list.js`), in the dock's own
+   flow: over the box at every size, and never under a phone's keyboard. */
+.trigger {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  max-height: min(300px, 40dvh);
+  border: 1px solid var(--line2);
+  border-radius: var(--r2);
+  background: var(--card);
+}
+.trigger-rows {
+  list-style: none;
+  margin: 0;
+  padding: var(--s1);
+}
+.trigger-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 var(--s3);
+  padding: var(--s1) var(--s2);
+  border-radius: var(--r);
+  font-size: var(--fs2);
+  cursor: pointer;
+}
+.trigger-row > b {
+  font-family: var(--mono);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.trigger-row > span {
+  color: var(--dim);
+}
+.trigger-row > :last-child {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.trigger-row:hover {
+  background: var(--hover);
+}
+.trigger-row[aria-selected="true"] {
+  background: var(--sel);
+}
+.trigger-row.is-off {
+  cursor: default;
+}
+.trigger-row.is-off > b {
+  color: var(--dim);
+}
+.trigger-row.is-off > :last-child {
+  white-space: normal;
+}
+.trigger-note {
+  margin: 0;
+  padding: var(--s2) var(--s3);
+}
+@media (pointer: coarse) {
+  .trigger-row {
+    min-height: var(--tap);
+    align-content: center;
+  }
+}
+/* The dock is bounded there (`talk.css`, `agent-head.css`): the box keeps its room. */
+@media (max-width: 720px), (max-height: 520px) {
+  .trigger {
+    max-height: max(92px, min(240px, calc(var(--room, 100dvh) - 270px)));
+  }
+}

@@ -4,7 +4,7 @@ import { createModels } from '@earendil-works/pi-ai/models'
 import { fauxAssistantMessage, fauxProvider, fauxText } from '@earendil-works/pi-ai/providers/faux'
 import { createRegistry, Harness, MemoryStorage } from '@earendil-works/pi-durable'
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
-import type { WorkerCommand, WorkerSignal } from '@tade/harnesses-core'
+import { type WorkerCommand, type WorkerSignal, withSkill } from '@tade/harnesses-core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { DurableAdapter, runSocket } from '../src/adapter.ts'
@@ -225,6 +225,21 @@ describe('the durable adapter steering a lane', () => {
     await adapter.hurry('t/agent')
     await until(() => end.heard.length === 2)
     expect(end.heard[1]).toEqual({ type: 'hurry' })
+  })
+
+  it('sends a skill whole under the words that call it', async () => {
+    const { adapter, path } = await supervised()
+    const skill = { name: 'deploy', path: '/s/deploy/SKILL.md', text: 'Run it.' }
+    const said = adapter.steer('t/agent', '/deploy the site', { skill })
+    const end = await lane(path)
+    end.say({ type: 'received', id: null })
+    await until(() => end.heard.length === 1)
+    const sent = end.heard[0] as Extract<WorkerCommand, { type: 'steer' }>
+    expect(sent.message).toBe(withSkill('/deploy the site', skill))
+    end.say({ type: 'received', id: sent.id })
+    await said
+    // What is still owed is told back as the person said it.
+    expect(adapter.takeUnsent('t/agent')).toEqual([{ words: '/deploy the site', typed: true }])
   })
 
   it('throws rather than answering ok when its lane never has the words', async () => {

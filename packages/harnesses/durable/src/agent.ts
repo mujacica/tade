@@ -19,7 +19,12 @@ import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node'
 import { createEditTool, createReadTool, createWriteTool } from '@earendil-works/pi-durable/tools'
 import { runProgram } from '@tade/core'
-import { type SessionUsage, WORKER_ENV, type WorkerCommand } from '@tade/harnesses-core'
+import {
+  type SessionUsage,
+  WORKER_ENV,
+  type WorkerCommand,
+  withoutSkill,
+} from '@tade/harnesses-core'
 import { ownProcessor, pictureProcessor } from '@tade/harnesses-core/fit'
 import { createClaudeCodeProvider } from '../vendor/pi-claude-code/provider.ts'
 import { claudeAccount, codexAccount, signInOf } from './account.ts'
@@ -286,7 +291,7 @@ export class Agent {
         if (await answerWaiting(this.harness, this.root.id, words, context)) {
           if (id) {
             this.up({ type: 'received', id })
-            this.up({ type: 'delivered', id, words })
+            this.up({ type: 'delivered', id, words: withoutSkill(words) })
           }
           return
         }

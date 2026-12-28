@@ -1,6 +1,8 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { open, readdir, stat } from 'node:fs/promises'
+import { basename, join } from 'node:path'
 import { defineExtension, section } from '@earendil-works/pi-durable'
+import { SKILL_MOST, type SkillFound } from '@tade/harnesses-core'
 
 // What a durable agent is told before anything else.
 //
@@ -31,12 +33,19 @@ export interface Skill {
   path: string
 }
 
+const headOf = (text: string) => /^---\n([\s\S]*?)\n---/.exec(text.replace(/\r\n/g, '\n'))?.[1]
+
 /** The frontmatter of a `SKILL.md`, as far as this reads it; null for one without. */
 export function skillOf(text: string, path: string, folder: string): Skill | null {
-  const head = /^---\n([\s\S]*?)\n---/.exec(text)?.[1]
+  const head = headOf(text)
   if (!head) return null
   const field = (key: string) => {
     const line = new RegExp(`^${key}:\\s*(.*)$`, 'm').exec(head)?.[1]?.trim() ?? ''
+    // Written over several lines, as YAML folds them: said on one.
+    if (/^[>|][+-]?$/.test(line)) {
+      const under = new RegExp(`^${key}:.*\\n((?:[ \\t]+.*(?:\\n|$)|\\n)+)`, 'm').exec(head)?.[1]
+      return (under ?? '').replace(/\s+/g, ' ').trim()
+    }
     return line.replace(/^["']|["']$/g, '')
   }
   const description = field('description')
@@ -67,6 +76,99 @@ export function skillsIn(roots: readonly string[], folders: readonly string[] = 
   }
   for (const dir of folders) look(dir, dir.split('/').filter(Boolean).at(-1) ?? dir)
   return found
+}
+
+/** How much of a `SKILL.md` is read to list it: its frontmatter, never its body. */
+const HEAD_BYTES = 16 * 1024
+
+/**
+ * Every skill a person may invoke in a conversation: those of the projects it works in, those Tade
+ * launched it with, and the account's own (`<its folder>/skills`). The first two are what its
+ * prompt names, in the prompt's order. Read off this thread, a file's head at a time.
+ */
+export async function skillsToCall(where: {
+  cwds: readonly string[]
+  tade: readonly string[]
+  account: string
+  /** Told of a folder that is there and could not be read: the rest are found all the same. */
+  trouble: (why: string) => void
+}): Promise<SkillFound[]> {
+  const project = where.cwds.map(async (cwd) => {
+    const roots = [join(cwd, '.claude', 'skills'), join(cwd, '.agents', 'skills')]
+    const dirs = (await Promise.all(roots.map((root) => foldersIn(root, where.trouble)))).flat()
+    return lookedAt(dirs, 'project', cwd)
+  })
+  const found = await Promise.all([
+    ...project,
+    lookedAt(where.tade, 'tade', null),
+    foldersIn(where.account, where.trouble).then((dirs) => lookedAt(dirs, 'account', null)),
+  ])
+  // A folder may be the account's and a project's at once: its files are the account's, once.
+  const mine = new Set((found.at(-1) ?? []).map((one) => one.path))
+  return found.flat().filter((one) => one.from === 'account' || !mine.has(one.path))
+}
+
+const isMissing = (err: unknown) =>
+  ['ENOENT', 'ENOTDIR'].includes((err as NodeJS.ErrnoException).code ?? '')
+
+async function foldersIn(root: string, trouble: (why: string) => void): Promise<string[]> {
+  try {
+    return (await readdir(root)).sort().map((name) => join(root, name))
+  } catch (err) {
+    // No skills there is the ordinary case.
+    if (!isMissing(err)) trouble(`could not look for skills in ${root}: ${String(err)}`)
+    return []
+  }
+}
+
+/** The skills in these folders, each name once. */
+async function lookedAt(
+  dirs: readonly string[],
+  from: SkillFound['from'],
+  cwd: string | null,
+): Promise<SkillFound[]> {
+  const found = await Promise.all(dirs.map((dir) => lookAt(dir, from, cwd)))
+  const names = new Set<string>()
+  return found.filter(
+    (one): one is SkillFound =>
+      one !== null && !names.has(one.name) && names.add(one.name) !== null,
+  )
+}
+
+async function lookAt(
+  dir: string,
+  from: SkillFound['from'],
+  cwd: string | null,
+): Promise<SkillFound | null> {
+  const path = join(dir, 'SKILL.md')
+  const folder = basename(dir)
+  try {
+    const file = await stat(path)
+    if (!file.isFile()) return null
+    const text = await headIn(path)
+    const skill = skillOf(text, path, folder)
+    if (skill === null) return null
+    const off =
+      file.size > SKILL_MOST
+        ? 'its file is too long to send with a message'
+        : /^user-invocable:\s*false\s*$/m.test(headOf(text) ?? '')
+          ? 'its file says it is not to be called by name'
+          : null
+    return { name: skill.name, folder, about: skill.description, path, from, cwd, off }
+  } catch (err) {
+    if (isMissing(err)) return null
+    return { name: folder, folder, about: '', path, from, cwd, off: 'its file could not be read' }
+  }
+}
+
+async function headIn(path: string): Promise<string> {
+  const file = await open(path)
+  try {
+    const { buffer, bytesRead } = await file.read(Buffer.alloc(HEAD_BYTES), 0, HEAD_BYTES, 0)
+    return buffer.toString('utf8', 0, bytesRead)
+  } finally {
+    await file.close()
+  }
 }
 
 export const PREAMBLE = [

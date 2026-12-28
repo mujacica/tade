@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { DurableLaunch, readLaunch } from '../src/launch.ts'
-import { guideIn, promptParts, skillOf, skillsIn, skillsText } from '../src/prompt.ts'
+import { guideIn, promptParts, skillOf, skillsIn, skillsText, skillsToCall } from '../src/prompt.ts'
 
 // What a durable agent is told before anything else: the project's own guide and its skills, as
 // Claude Code would have loaded them — and the launch file that carries the rest.
@@ -55,6 +55,33 @@ describe('skills', () => {
       ['lent', 'Lent by one.'],
     ])
     expect(skillsIn([join(cwd, 'nowhere')])).toEqual([])
+  })
+
+  it('say what they do in one line where it is folded over several, whatever ends its lines', () => {
+    const folded = '---\nname: a\ndescription: >-\n  Does a\n  and b.\nmore: x\n---\n'
+    expect(skillOf(folded, '/p', 'f')?.description).toBe('Does a and b.')
+    expect(skillOf(folded.replace(/\n/g, '\r\n'), '/p', 'f')?.description).toBe('Does a and b.')
+  })
+
+  it('that may be called by name say why one may not, and are an account’s once', async () => {
+    const cwd = tmp('tade-durable-call-')
+    const root = join(cwd, '.claude', 'skills')
+    skill(root, 'plain', 'name: plain\ndescription: Plain.')
+    const long = skill(root, 'long', 'name: long\ndescription: Long.')
+    writeFileSync(join(long, 'SKILL.md'), `---\ndescription: Long.\n---\n${'x'.repeat(300_000)}`)
+    const account = tmp('tade-durable-call-account-')
+    const troubles: string[] = []
+    const where = { cwds: [cwd], tade: [], account, trouble: (why: string) => troubles.push(why) }
+    expect((await skillsToCall(where)).map((one) => [one.name, one.from, one.off])).toEqual([
+      ['long', 'project', 'its file is too long to send with a message'],
+      ['plain', 'project', null],
+    ])
+    // The home folder as a project: what is in it is the account's, and listed once.
+    const same = await skillsToCall({ ...where, account: root })
+    expect(same.map((one) => one.from)).toEqual(['account', 'account'])
+    // A folder that is not there is no trouble.
+    await skillsToCall({ ...where, account: join(account, 'nowhere') })
+    expect(troubles).toEqual([])
   })
 
   it('are listed with where to read each, or not at all', () => {

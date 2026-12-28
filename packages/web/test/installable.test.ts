@@ -304,6 +304,8 @@ describe('the real folder', () => {
       'next/tree-say.js',
       'next/tree-screen.js',
       'next/trees.js',
+      // Only loaded when a slash is first typed in a box (`trigger.js`).
+      'next/trigger-list.js',
     ])
     // A screen's files are asked for together: one found only inside another would
     // be one more wait, each as long as the line is slow.
@@ -335,6 +337,8 @@ describe('the real folder', () => {
         'next/settings.css',
         // What Share made, linked by `shares.js` on its press.
         'next/shares.css',
+        // The list over a box, linked by `trigger-list.js` when it is first opened.
+        'next/trigger-list.css',
       ],
     )
     let wire = 0
@@ -439,7 +443,10 @@ describe('the real folder', () => {
     // were trimmed to keep the first visit under the unchanged bound: 138,197
     // bytes measured. browser-desk.ts's separate 256 KiB file budget is unmoved.
     // The disk figure, with a connection word only where it is not live: 138,212 bytes measured.
-    expect(wire).toBeLessThan(135 * 1024)
+    // 136 KiB with the list a slash opens over a box (2026-12-28, asked for by the
+    // person): the first visit takes only what notices the slash (`trigger.js`),
+    // about 0.35 KiB, where 51 bytes were left. 138,532 bytes measured.
+    expect(wire).toBeLessThan(136 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a
     // queue (`queue-graph.js`, 4.7 KB) did the same day, 51 KB until
@@ -524,7 +531,9 @@ describe('the real folder', () => {
     // on Share's press; the first visit takes none of it. Its comments are not
     // on the wire (`lean`) and brotli already folds its sheet's repeated rules,
     // so trimming saved 2 bytes of the 58 it was over: 117,818 bytes measured.
-    expect(after).toBeLessThan(116 * 1024)
+    // 119 KiB with that list itself (`trigger-list.js`, `trigger-list.css`), read
+    // when a slash is first typed: about 2.7 KiB; 121,136 bytes measured.
+    expect(after).toBeLessThan(119 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     expect(type).toBeLessThan(84 * 1024)
   })

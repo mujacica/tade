@@ -16,6 +16,7 @@ import type { ToolAnswer } from './answer.ts'
 import type { HistoryAsk, HistoryPage } from './history.ts'
 import type { HarnessFeature, ImageSupport, Support } from './offer.ts'
 import type { HarnessSession } from './sessions.ts'
+import type { SkillFound, SkillSaid } from './skills.ts'
 import type { WorkAsk, WorkEvent, WorkFind, WorkPage, WorkSupport, WorkThread } from './work.ts'
 
 export * from './offer.ts'
@@ -1182,20 +1183,27 @@ export interface WorkerAdapter {
   /**
    * Send an instruction. One sent while the agent is in the middle of a turn
    * goes into that turn (`steer`, unless said) or waits for it to end (`queue`)
-   * — never refused for arriving at a busy moment.
+   * — never refused for arriving at a busy moment. `skill` as for `steer`.
    */
   prompt(
     run: RunId,
     message: string,
     images?: readonly WorkerImage[],
-    opts?: { whenBusy?: 'steer' | 'queue' },
+    opts?: { whenBusy?: 'steer' | 'queue'; skill?: SkillSaid },
   ): Promise<void>
   /**
    * Deliver a message into the current turn. `now`: stop the turn and say it
    * at once, so it is read now rather than at the turn's next boundary — a
    * harness that cannot steer past a boundary takes it as a plain steer.
+   * `skill`: the one the message calls, sent under its words (`withSkill`).
    */
-  steer(run: RunId, message: string, opts?: { now?: boolean }): Promise<void>
+  steer(run: RunId, message: string, opts?: { now?: boolean; skill?: SkillSaid }): Promise<void>
+  /**
+   * The skills a person may invoke by name in this run's conversation: those of the projects in
+   * `cwds`, of the account it runs as, and what Tade launched it with. One that cannot be used
+   * says why (`off`). Absent where a harness takes none.
+   */
+  skills?(run: RunId, cwds: readonly string[]): Promise<SkillFound[]>
   /**
    * What was steered and is still waiting for the turn's next boundary, read
    * now: the turn stopped and those words said, as `steer`'s `now` would have

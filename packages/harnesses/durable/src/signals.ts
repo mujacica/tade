@@ -1,5 +1,6 @@
 import type { HarnessFault } from '@tade/core'
-import type { PlanLimits, SessionUsage } from '@tade/harnesses-core'
+import { type PlanLimits, type SessionUsage, withoutSkill } from '@tade/harnesses-core'
+import { ASK_TOOL } from '@tade/harnesses-core/agent-tools'
 import { limitsOf } from './limits.ts'
 import { SUBSCRIPTIONS } from './models.ts'
 import type { Said } from './said.ts'
@@ -227,6 +228,12 @@ export function resultText(content: unknown): string {
     .trim()
 }
 
+/** A stored tool result's words. A question's answer is the person's, which may call a skill. */
+export function resultSaid(message: Record<string, unknown>): string {
+  const text = resultText(message.content)
+  return message.toolName === ASK_TOOL.name ? withoutSkill(text) : text
+}
+
 /**
  * Which of Pi Durable's diagnostic codes mean the harness or Tade failed the call rather than the
  * agent's own command (`HARNESS_FAULTS`). Read off the structured list Pi Durable stores beside a
@@ -428,7 +435,7 @@ export class Watcher {
       return
     }
     if (message.role === 'user') {
-      const text = textOf(message.content)
+      const text = withoutSkill(textOf(message.content))
       if (text) {
         out.sent.push(text)
       }
@@ -440,7 +447,7 @@ export class Watcher {
     }
     if (message.role === 'toolResult') {
       const callId = typeof message.toolCallId === 'string' ? message.toolCallId : entry.id
-      const result = resultText(message.content)
+      const result = resultSaid(message)
       const ok = message.isError !== true
       const summary = result.length > 500 ? `${result.slice(0, 499)}…` : result
       const fault = faultOf(entry.data)

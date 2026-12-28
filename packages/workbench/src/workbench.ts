@@ -134,6 +134,7 @@ import {
   type HarnessSpend,
   type HistoryAsk,
   type HistoryPage,
+  invocable,
   modelsOffered,
   NO_HISTORY,
   noHarnessSpend,
@@ -144,7 +145,10 @@ import {
   resumeOffer,
   type SignIn,
   type SignInHere,
+  type SkillSaid,
+  type SkillsHere,
   type Support,
+  skillOwner,
   steeredWords,
   type WorkerAdapter,
   type WorkerCapabilities,
@@ -154,6 +158,7 @@ import {
   WorkerNotFoundError,
   WorkerRefusedError,
   type WorkPage,
+  withSkill,
 } from '@tade/harnesses-core'
 import { git, readCommits } from '@tade/status'
 import type { Reporter } from '@tade/telemetry'
@@ -185,6 +190,7 @@ import {
   boxedHandle,
   boxedRecord,
   NOT_FROM_HERE,
+  SKILLS_IN_BOX,
 } from './boxed.ts'
 import { guardBudget } from './budget.ts'
 import { checksQueueWait, externalProblem, stoppedInstruction } from './bump-detectors.ts'
@@ -3936,6 +3942,31 @@ export class Workbench {
   }
 
   /**
+   * The skills a person may invoke by name in a task's agent: its own project's, from the folder
+   * it works in, those of the account it runs as, and those Tade launched it with. Never another
+   * project's. Each is `off`, saying so, while no agent is there to use it.
+   */
+  async agentSkills(task: string): Promise<SkillsHere> {
+    if (this.boxed) return { skills: [], why: SKILLS_IN_BOX }
+    const lane = this.registry.get(`${task}/agent` as LaneId)
+    if (lane?.kind !== 'agent') return { skills: [], why: 'no agent has worked on this yet' }
+    const harness = lane.harness ?? (await this.harnessOf(task))
+    const account = await this.accountOf(task, harness)
+    const adapter = this.adapterFor(harness, account)
+    if (!adapter.skills) return { skills: [], why: `${harness} takes no skill by name` }
+    const found = await adapter.skills(lane.id as RunId, [lane.spec.cwd])
+    const project = task.split('/')[0] ?? task
+    const off = lane.alive ? null : 'its agent is not running'
+    return {
+      skills: invocable(
+        found.map((one) => ({ ...one, off: one.off ?? off })),
+        (one) => skillOwner(one, () => project, account ?? null),
+      ),
+      why: null,
+    }
+  }
+
+  /**
    * Where that agent's own words and work are read from, for a thread to read
    * (`agent-work.ts`); null for a task no agent ran.
    */
@@ -4451,9 +4482,16 @@ export class Workbench {
    *
    * `now`: read now rather than at the turn's next boundary — its turn is
    * stopped and the words start the next one, where its harness can do that.
+   *
+   * `skill`: the one the message calls (`agentSkills`), which goes with it.
    */
-  async steerAgent(task: string, message: string, opts: { now?: boolean } = {}): Promise<void> {
+  async steerAgent(
+    task: string,
+    message: string,
+    opts: { now?: boolean; skill?: SkillSaid } = {},
+  ): Promise<void> {
     if (this.boxed) {
+      if (opts.skill) throw new WorkerRefusedError(SKILLS_IN_BOX)
       // Through the node holding its box, whose supervision says it into its turn.
       if (!this.boxed.steer) throw new Error(`steering ${task}'s agent in its box ${NOT_FROM_HERE}`)
       return this.boxed.steer(task, message, opts.now ? { now: true } : {})
@@ -4461,16 +4499,16 @@ export class Workbench {
     const lane = `${task}/agent` as LaneId
     if (!this.registry.get(lane)?.alive) throw new Error(`no agent running on ${task}`)
     try {
-      await this.workers.steer(lane as RunId, message, opts.now ? { now: true } : {})
+      await this.workers.steer(lane as RunId, message, opts)
     } catch (err) {
-      // Words its harness would not type are not typed past it either.
-      if (err instanceof WorkerRefusedError) throw err
+      // Words its harness would not type are not typed past it either, nor a whole skill.
+      if (err instanceof WorkerRefusedError || opts.skill) throw err
       const why = await this.whyNotTyped(task, lane)
       if (why !== null) throw new WorkerRefusedError(`nothing was typed: ${why}`)
       // Past the adapter, which says which of its commands a steer may run, so
       // as words whatever they begin with (`steeredWords`): a command nobody
       // can vouch for is never run by typing it.
-      const words = steeredWords(message, { commands: [] })
+      const words = withSkill(steeredWords(message, { commands: [] }))
       // Tade's words, typed: never to be taken for the person's (`saidByTade`).
       this.workers.told(lane as RunId, words)
       // The newline is the send: without it the words sit in pi's input box.

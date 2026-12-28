@@ -545,6 +545,7 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
             arm: () => started.arm,
             busy: () => started.busy,
             unarmed: () => started.unarmed,
+            skills: (projects, taken) => started.skills(projects, taken),
             // Which sign-in it runs as, for a swap to move it between turns.
             signIn: () => started.signIn,
             // Its conversation, kept short and told what it is told now: the
