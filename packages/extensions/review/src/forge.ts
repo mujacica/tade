@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import {
+  agentProject,
   type ExtensionContext,
   type ProjectRef,
   type ToolContext,
@@ -9,7 +10,8 @@ import {
 import type { Forge, Review, ReviewRef } from '@tade/forges-core'
 import { ForgeError } from '@tade/forges-core'
 import { type ForgePlace, forgeAt, remoteAt } from '@tade/status'
-import { ACT_SETTINGS, type Bounds, DEFAULT_BOUNDS, type Grants } from './reviewing.ts'
+import { sentTo } from './record.ts'
+import { ACT_SETTINGS, aboutReview, type Bounds, DEFAULT_BOUNDS, type Grants } from './reviewing.ts'
 
 // Finding the forge a project's work goes to, and asking it as little as
 // possible.
@@ -272,13 +274,22 @@ const NEUTRAL: Forge['words'] = {
   number: (n) => `#${n}`,
 }
 
-let held: { home: string; at: number; snapshot: Snapshot } | null = null
-let asking: Promise<Snapshot> | null = null
+/**
+ * The last poll, and the one going on, by who it was for (`polledFor`): the
+ * window, the orchestrator and every watch share one, and an agent's is its own
+ * project's — so neither is ever answered with the other's.
+ */
+const held = new Map<string, Snapshot>()
+const asking = new Map<string, Promise<Snapshot>>()
+
+function polledFor(ctx: ExtensionContext): string {
+  return `${ctx.home}\0${agentProject(ctx) ?? ''}`
+}
 
 /** Forget what was read: the next asker polls. For tests, and after a write. */
 export function forget(): void {
-  held = null
-  asking = null
+  held.clear()
+  asking.clear()
 }
 
 /**
@@ -287,13 +298,16 @@ export function forget(): void {
  * often than `POLL_MS`, whoever asks.
  */
 export async function snapshot(ctx: ExtensionContext, keepMs = POLL_MS): Promise<Snapshot> {
-  const fresh = held
-  if (fresh && fresh.home === ctx.home && ctx.now() - fresh.at <= keepMs) return fresh.snapshot
-  if (asking) return asking
-  asking = poll(ctx).finally(() => {
-    asking = null
+  const who = polledFor(ctx)
+  const fresh = held.get(who)
+  if (fresh && ctx.now() - fresh.at <= keepMs) return fresh
+  const going = asking.get(who)
+  if (going) return going
+  const polling = poll(ctx).finally(() => {
+    if (asking.get(who) === polling) asking.delete(who)
   })
-  return asking
+  asking.set(who, polling)
+  return polling
 }
 
 async function poll(ctx: ExtensionContext): Promise<Snapshot> {
@@ -316,7 +330,9 @@ async function poll(ctx: ExtensionContext): Promise<Snapshot> {
   for (const one of everyone) if (!whose.has(one.repo)) whose.set(one.repo, one.project.name)
   for (const where of everyone) {
     words = where.forge.words
-    const repos = settings.include.length > 0 ? settings.include : [where.repo]
+    // `include` is every project's: an agent's poll asks about its own repository.
+    const repos =
+      settings.include.length > 0 && agentProject(ctx) === null ? settings.include : [where.repo]
     try {
       const asked: Review[] = []
       if (settings.who !== 'waiting on you') {
@@ -346,7 +362,7 @@ async function poll(ctx: ExtensionContext): Promise<Snapshot> {
     problem: problems.length > 0 ? problems.join('; ') : null,
     words,
   }
-  held = { home: ctx.home, at: ctx.now(), snapshot }
+  held.set(polledFor(ctx), snapshot)
   return snapshot
 }
 
@@ -462,7 +478,21 @@ export async function located(
   const ref = refFrom(said, first ?? (all.length === 1 ? (all[0] ?? null) : null))
   const where = first ?? all.find((one) => one.repo === ref.repo) ?? all[0]
   if (!where) throw new Error(`nothing here serves ${ref.repo}`)
-  return { where, ref: { ...ref, host: ref.host || hostOfRemote(where) } }
+  const named = { ...ref, host: ref.host || hostOfRemote(where) }
+  // The sign-in reads every repository it can see; an agent's is its project's,
+  // and the one review a watch sent it to.
+  if (agentProject(ctx) !== null && !isOn(where, ref) && !(await sentTo(ctx, aboutReview(named)))) {
+    throw new Error('there is no such review in this project')
+  }
+  return { where, ref: named }
+}
+
+/** Whether a review is on a project's own repository: the host as well, where it was said. */
+export function isOn(where: Where, ref: ReviewRef): boolean {
+  return (
+    ref.repo.toLowerCase() === where.repo.toLowerCase() &&
+    (ref.host === '' || ref.host.toLowerCase() === where.host.toLowerCase())
+  )
 }
 
 function hostOfRemote(where: Where): string {

@@ -176,11 +176,18 @@ export async function insideHeldSlot(
   return (await holderAt(path)) !== null
 }
 
-/** Who has the machine, as a sentence somebody waiting can act on. */
-export function holdersSaid(ahead: Holders, home?: string): string {
+/**
+ * Who has the machine, as a sentence somebody waiting can act on. `only` is
+ * where whoever is told works, for an agent: the slots are every project's, and
+ * a run anywhere else is said without what it runs or where.
+ */
+export function holdersSaid(ahead: Holders, home?: string, only?: string): string {
   if (ahead.length === 0) return 'somebody'
   return ahead
     .map((one) => {
+      if (only !== undefined && one.where !== only) {
+        return `another run${one.at ? ` (since ${one.at})` : ''}`
+      }
       const where = one.where ? ` in ${tilde(one.where, home)}` : ''
       const since = one.at ? ` since ${one.at}` : ''
       return `${one.what || 'checks'}${where} (pid ${one.pid}${since})`

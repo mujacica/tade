@@ -1,4 +1,5 @@
 import {
+  agentProject,
   type ExtensionSetting,
   type ExtensionTool,
   object,
@@ -258,7 +259,7 @@ export async function examineReview(
     ...(Number.isFinite(files) && files > 0 ? { files: Math.min(200, Math.floor(files)) } : {}),
   })
   const grants = settingsOf(ctx).grants
-  const may = mayI('comment', grants, ref)
+  const may = mayI('comment', grants, ref, agentProject(ctx) === null)
   return {
     text: [
       pack.text,
@@ -316,7 +317,7 @@ export async function publishReview(
 ): Promise<{ text: string; said: string; data: unknown }> {
   const { where, ref } = await located(input, ctx)
   const settings = settingsOf(ctx)
-  const review = mayI('review', settings.grants, ref)
+  const review = mayI('review', settings.grants, ref, agentProject(ctx) === null)
   if (!review.yes) throw new Error(`Tade may not review ${ref.host}/${ref.repo}: ${review.because}`)
   const said = String(input.summary ?? '').trim()
   if (said === '') throw new Error('say what the change does and what you make of it, in `summary`')
@@ -366,7 +367,7 @@ export async function publishReview(
   // What may never leave: a path under this home or a checkout, or anything
   // shaped like a credential. Per finding, so one bad sentence does not take
   // the review with it.
-  const places = { home: ctx.home, roots: ctx.projects.map((one) => one.root) }
+  const places = { home: ctx.home, roots: ctx.roots?.() ?? [] }
   const refused: { finding: Finding; because: string }[] = []
   const clean: Finding[] = []
   for (const finding of findings) {
@@ -426,7 +427,7 @@ export async function publishReview(
   })
   const nothingLeft = placing.notes.length > 0 && toPost.length === 0
 
-  const may = mayI('comment', settings.grants, ref)
+  const may = mayI('comment', settings.grants, ref, agentProject(ctx) === null)
   const body = summaryBody(version, said, {
     posted: clean.slice(0, settings.bounds.notes),
     adrift: placing.adrift,
