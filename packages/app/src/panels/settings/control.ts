@@ -46,7 +46,13 @@ export function spellsOut(setting: Setting): boolean {
  * ordinary case, so it was the ordinary case that read as broken.
  */
 function emptyMeans(setting: Setting): string {
-  const as = setting.scope === undefined ? 'as it comes' : 'as all projects do'
+  const as = setting.answered
+    ? `as ${setting.answered.under} says`
+    : setting.scope === undefined
+      ? 'as it comes'
+      : setting.path.startsWith('groups.')
+        ? 'nothing said'
+        : 'as all projects do'
   return setting.fallback === '' ? as : `${as} (${setting.fallback})`
 }
 
@@ -116,6 +122,15 @@ export function control(
         id: `toggle:${setting.path}`,
       })
       return
+    case 'act': {
+      const asking = type.sure !== '' && panel.confirm === setting.path
+      row.button(
+        asking ? type.sure : type.press,
+        { kind: 'control', id: `act:${setting.path}` },
+        type.sure === '' ? undefined : 'danger',
+      )
+      return
+    }
     case 'number': {
       if (panel.editing?.path === setting.path) {
         row.field(panel.editing.text, Math.max(6, Math.min(10, room)), {
@@ -252,6 +267,8 @@ export function controlOf(setting: Setting): string | null {
       return `capture:${setting.path}`
     case 'flag':
       return `toggle:${setting.path}`
+    case 'act':
+      return `act:${setting.path}`
     case 'text':
     case 'hours':
       return `edit:${setting.path}`

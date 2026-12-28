@@ -1,4 +1,4 @@
-import { duration, pricesFrom, type Runtime } from '@tade/core'
+import { answersFor, duration, pricesFrom, type Runtime } from '@tade/core'
 import {
   type PlainPage,
   type PlainRow,
@@ -43,7 +43,7 @@ export function usageNow(wire: Wiring, window: SpendWindow, by: SpendBy): SpendV
     accounts: config.accounts,
     apiKeys: live.apiKeySpend() ?? [],
     budgets: Object.fromEntries(
-      Object.entries(config.projects).map(([name, one]) => [name, one.budget]),
+      Object.keys(config.projects).map((name) => [name, answersFor(config, name).budget]),
     ),
   })
 }

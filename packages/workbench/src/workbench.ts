@@ -10,6 +10,7 @@ import {
   type AgentSignal,
   type Asker,
   accountFor,
+  answersFor,
   atOnceIn,
   type BackgroundWork,
   type Carrier,
@@ -61,6 +62,7 @@ import {
   OWN_SIGN_IN,
   onOwnSignIn,
   orchestratorAccount,
+  ownAnswers,
   ownOffSays,
   ownSignInName,
   ownSignInOn,
@@ -2328,7 +2330,7 @@ export class Workbench {
       ...(req.effort ? { effort: req.effort } : {}),
       ...(req.merges ? { merges: req.merges } : {}),
       harness: req.harness,
-      prepare: configured?.prepare,
+      prepare: answersFor(this.config, req.project).prepare,
       workspace,
       // On a server with users, filed as whose it is unless that is its owner.
       ...(this.scope && !this.scope.owner ? { for: this.scope.user } : {}),
@@ -3930,6 +3932,7 @@ export class Workbench {
   ): Promise<string> {
     const project = task.split('/')[0] ?? ''
     const configured = this.config.projects[project]
+    const testCommand = answersFor(this.config, project).test_command
     const said = await taskSaid(this.home, task)
     const { intent, produces, merges } = said
     // A box's checkout is its own, whatever the project's agents share here.
@@ -3974,7 +3977,7 @@ export class Workbench {
       commit: this.config.agents.commit,
       instructions: this.config.agents.instructions,
       push,
-      ...(configured?.test_command ? { testCommand: configured.test_command } : {}),
+      ...(testCommand ? { testCommand } : {}),
       // In a box too: checks_run runs them there, through its node (`inBox`).
       ...(checks ? { checks } : {}),
       ...(inBox ? (inBox.setup ? { setup: inBox.setup } : {}) : await setupTold(this.home, task)),
@@ -4420,10 +4423,14 @@ export class Workbench {
     if (this.config.workers.accounts[account.harness] === name) {
       await this.writeConfig(`workers.accounts.${account.harness}`, undefined)
     }
-    // And every project that named it: each goes back to the machine's answer.
-    for (const [project, said] of Object.entries(this.config.projects)) {
-      if (said.accounts?.[account.harness] === name)
+    // And every project and group that named it: each goes back to the answer under its own.
+    for (const project of Object.keys(this.config.projects)) {
+      if (ownAnswers(this.config, project).accounts?.[account.harness] === name)
         await this.writeConfig(`projects.${project}.accounts.${account.harness}`, undefined)
+    }
+    for (const [group, said] of Object.entries(this.config.groups)) {
+      if (said.accounts?.[account.harness] === name)
+        await this.writeConfig(`groups.${group}.accounts.${account.harness}`, undefined)
     }
     // And every task size that named it: each goes back to the harness's account row.
     for (const [size, entry] of Object.entries(this.config.workers.sizes)) {
@@ -4987,7 +4994,7 @@ export class Workbench {
     if (
       !undo &&
       (!config.workers.sizes[to]?.model ||
-        config.projects[project]?.worker ||
+        answersFor(config, project).worker ||
         (source && config.workers.sources[source]))
     ) {
       throw new Error(
@@ -5659,7 +5666,7 @@ export class Workbench {
    */
   private async guardParallel(task: string, pastLimit: boolean): Promise<PastLimit | null> {
     const project = task.split('/')[0] ?? ''
-    const limit = this.config.projects[project]?.max_parallel
+    const limit = answersFor(this.config, project).max_parallel
     if (!limit) return null
     const finished = finishedFrom(await this.log.read({ types: ['task_done'] }))
     if (finished.has(task)) return null

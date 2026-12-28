@@ -1,4 +1,5 @@
 import {
+  answersFor,
   approvedFrom,
   atOnceIn,
   describeQueueState,
@@ -412,9 +413,10 @@ export class Queue implements Subject {
       ...this.wire.opts.client.runs().map((run) => run.task as string),
       ...this.deps.comingBack(),
     ]
-    for (const [project, settings] of Object.entries(this.wire.opts.config.projects)) {
-      if (!settings.max_parallel) continue
-      room.set(project, settings.max_parallel - atOnceIn(project, running, facts.finished))
+    for (const project of Object.keys(this.wire.opts.config.projects)) {
+      const most = answersFor(this.wire.opts.config, project).max_parallel
+      if (!most) continue
+      room.set(project, most - atOnceIn(project, running, facts.finished))
     }
     const started: string[] = []
     // What came from outside this machine is asked again here, for the reason
@@ -1021,7 +1023,7 @@ export class Queue implements Subject {
   private roomSays(task: string): string | null {
     const live = this.wire.live
     const item = live?.queued.find((one) => one.task === task)
-    const limit = item ? this.wire.opts.config.projects[item.project]?.max_parallel : undefined
+    const limit = item ? answersFor(this.wire.opts.config, item.project).max_parallel : undefined
     if (!live || !item || !limit) return null
     if (queueStateOf(item, live.queueFacts()).kind !== 'ready') return null
     return `${item.project} is at its limit of ${limit}: a start the person asks for goes past it, so pass their words asking for it as said.`

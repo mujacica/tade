@@ -14,6 +14,7 @@ import {
 } from '../src/config-file.ts'
 import { conversationsKept } from '../src/conversations-kept.ts'
 import { LANES_ARE_TADES, NOTHING_TO_ADOPT, ONE_HARNESS } from '../src/gone.ts'
+import { ownAnswers } from '../src/groups.ts'
 import { GIVE_WAY_DEFAULT } from '../src/priority.ts'
 import {
   accountFor,
@@ -84,7 +85,7 @@ projects:
 `)
     expect(r.ok).toBe(true)
     if (!r.ok) return
-    expect(r.config.projects.checkout?.max_parallel).toBe(2)
+    expect(ownAnswers(r.config, 'checkout').max_parallel).toBe(2)
     expect(r.config.workers.routes.subscription?.thinking).toBe('high')
   })
 
@@ -196,7 +197,7 @@ projects:
     )
     expect(r.config.conversations).toEqual({ keep: '2 GB' })
     expect('keep' in r.config.checks).toBe(false)
-    expect(r.config.projects.demo?.checks).toEqual({})
+    expect(ownAnswers(r.config, 'demo').checks).toEqual({})
   })
 
   it('reads an archive turned off as delete, and a reporter of none as nothing sent', () => {
@@ -541,7 +542,7 @@ projects:
     expect(bad.issues[0]?.path).toBe('agents.close_when_done')
     // A project's own word has three answers, and a switch has two.
     const own = parseConfig('projects:\n  app:\n    root: /tmp/app\n    close_when_done: off\n')
-    expect(own.ok && own.config.projects.app?.close_when_done).toBe('off')
+    expect(own.ok && ownAnswers(own.config, 'app').close_when_done).toBe('off')
     const wrong = parseConfig('projects:\n  app:\n    root: /tmp/app\n    close_when_done: maybe\n')
     expect(wrong.ok).toBe(false)
     if (wrong.ok) return
@@ -999,11 +1000,11 @@ describe('accounts', () => {
   it('let a project name its own account for a harness, or its own sign-in, and nothing else', () => {
     const base = 'accounts:\n  work:\n    harness: durable\nprojects:\n  app:\n    root: /src/app\n'
     const named = accounts(`${base}    accounts:\n      durable: work\n`)
-    expect(named.ok && named.config.projects.app?.accounts).toEqual({ durable: 'work' })
+    expect(named.ok && ownAnswers(named.config, 'app').accounts).toEqual({ durable: 'work' })
     const own = accounts(`${base}    accounts:\n      durable: default\n`)
-    expect(own.ok && own.config.projects.app?.accounts?.durable).toBe('default')
+    expect(own.ok && ownAnswers(own.config, 'app').accounts?.durable).toBe('default')
     const unset = accounts(base)
-    expect(unset.ok && unset.config.projects.app?.accounts).toBeUndefined()
+    expect(unset.ok && ownAnswers(unset.config, 'app').accounts).toBeUndefined()
     const missing = accounts(`${base}    accounts:\n      durable: home\n`)
     expect(!missing.ok && missing.issues[0]?.path).toBe('projects.app.accounts.durable')
   })

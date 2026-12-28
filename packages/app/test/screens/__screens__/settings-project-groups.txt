@@ -1,0 +1,34 @@
+ ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
+    │  find a setting…            │ Project groups                                what do several projects share?  │────
+ ▌ !│ □ Changed only           7  │ for   Client A                                                                 │    
+ ▌  │                             │                                                                                │    
+    │  How agents work           ▕│ New group                          type a name to make one                    █│    
+   ⠋│    push never · approvals… ▕│                                                                               █│    
+    │                            ▕│ Called                             Client A                                   █│    
+    │  Models & money            ▕│                                                                               █│    
+ ▸ S│    Tade on its default · … ▕│ PROJECTS IN IT                                                                █│    
+ ▸ A│                            ▕│ checkout                          ────████ on                                 █│    
+ ▾ C│  Reaching you              ▕│                                                                               █│    
+  M │    away off · muted        ▕│ search                            ────████ on                                 █│    
+  A │                            ▕│                                                                               ▕│    
+  M │  Projects              ● 2 ▕│▌infra                             ████──── off                                ▕│    
+    │    2 differ from machine   ▕│▌                                  whether infra is in this group; its own     ▕│    
+ ▾ F│                            ▕│▌                                  answers stay and still win.                 ▕│    
+   ▾│▌ Project groups          ● ▕│▌  Put in, what changes:                                                       ▕│    
+    │▌   Client A                ▕│▌    What agents push: never → branch                                          ▕│    
+    │▌                           ▕│▌    Keep in step: origin → off                                                ▕│    
+   ▸│  This machine              ▕│▌    Budget a day: no budget → 20                                              ▕│    
+    │    laptop · may sleep      ▕│▌    Full run: batched where the project has test:related → per-task           ▕│    
+━   │                            ▕│▌                                                                              ▕│   ━
+    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ WHAT THEY SHARE                                                               ▕│    
+    │  Tade itself               ▕│ Where agents work                                                             ▕│   ▕
+    │    telemetry · extensions… ▕│     ◉ nothing said (checkout)                                                 ▕│   ▕
+    │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
+    │                            ▕│                                                   Open config.yaml     Done    │   ▕
+ ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Ask Tade anything                                                                  type, or hold    ctrl   +   space   
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   Extensions     Settings     Mute     Keep awake                    claude-opus-5 ▾ │ high ▾ │ 2h 5m │ $1.40 billed ▾ 

@@ -23,6 +23,7 @@ import {
   stoodAside,
 } from '@tade/checks-core'
 import {
+  answersFor,
   batchedFor,
   type ChecksConfig,
   type Config,
@@ -148,7 +149,7 @@ export async function checksAt(opts: ChecksAtOptions): Promise<ProjectChecks<Che
   const read = await readChecks({
     name: opts.project,
     root: opts.worktree,
-    test: opts.config.projects[opts.project]?.test_command,
+    test: answersFor(opts.config, opts.project).test_command,
     chosen: rule.run_here,
   })
   const plan = planFor(read.checks, {
@@ -283,7 +284,7 @@ export async function runProjectChecks(opts: {
   const read = await readChecks({
     name: opts.project,
     root: opts.runIn ?? opts.worktree,
-    test: opts.config.projects[opts.project]?.test_command,
+    test: answersFor(opts.config, opts.project).test_command,
     chosen: rule.run_here,
   })
   const only = opts.only?.length ? opts.only : rule.only
@@ -351,7 +352,7 @@ export async function boxSetup(
   const root = config.projects[project]?.root
   const reading = readingOf(
     await sourcesIn(worktree, root ? expandHome(root) : worktree),
-    config.projects[project]?.prepare,
+    answersFor(config, project).prepare,
   )
   return reading.setup
     ? {

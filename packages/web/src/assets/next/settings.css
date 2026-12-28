@@ -16,7 +16,12 @@
 .col.is-settings .find-in {
   max-width: none;
 }
-@media (min-width: 900px) {
+/* By the room the screen has, never the window's width: what is docked beside it
+   takes from the one and not from the other. */
+.plain-screen {
+  container-type: inline-size;
+}
+@container (min-width: 820px) {
   .col.is-settings {
     grid-template-columns: 19rem minmax(0, 1fr);
     gap: var(--s6);
@@ -27,11 +32,17 @@
     top: 0;
   }
 }
-@media (max-width: 899px) {
-  /* A phone: the home is the page, and a group or a setting opens in its place. */
+@container (width < 820px) {
+  /* One at a time: the home is the page, and a group or a setting opens in its
+     place, under the head's Back to the list. */
   .col.is-settings:not(.is-home) .settings-home {
     display: none;
   }
+  .plain-screen:has(.is-settings:not(.is-home)) .back {
+    display: inline-flex;
+  }
+}
+@media (max-width: 720px) {
   .col.is-settings:not(.is-home) .plain-find {
     display: none;
   }
@@ -67,7 +78,7 @@
   border-radius: 50%;
   background: var(--st-done);
 }
-.set-chip.on {
+.set-chip[aria-current] {
   border-color: var(--main);
   color: var(--ink);
 }
@@ -91,7 +102,7 @@
 .set-group:hover {
   background: var(--hover);
 }
-.set-group.on {
+.set-group[aria-current] {
   background: var(--sel);
   border-left-color: var(--main);
 }
@@ -160,6 +171,7 @@
 }
 /* A thumb's size on a touch screen (`browser-desk.ts`'s targets). */
 @media (pointer: coarse) {
+  .set-chip,
   .set-screens a {
     display: inline-flex;
     align-items: center;

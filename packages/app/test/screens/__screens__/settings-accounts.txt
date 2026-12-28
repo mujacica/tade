@@ -16,15 +16,15 @@
   M │  Projects              ▲ 1 ▕│                                                                               ▕│    
     │    2 differ from machine   ▕│     Add an API-key account…                                                   ▕│    
  ▾ F│                            ▕│                                                                               ▕│    
-   ▾│  This machine            ● ▕│ Kept in config.yaml as you typed it, so you can read it back — and any        ▕│    
-    │    laptop · awake          ▕│ agent you run can read it too: agents run as you, and nothing sandboxes       ▕│    
+   ▾│  Project groups            ▕│ Kept in config.yaml as you typed it, so you can read it back — and any        ▕│    
+    │    none yet                ▕│ agent you run can read it too: agents run as you, and nothing sandboxes       ▕│    
     │                            ▕│ them. To keep one out of the file, export its variable instead, which wins    ▕│    
-   ▸│ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ and is never written down, or leave this unset.                               ▕│    
-    │  Tade itself               ▕│                                                                               ▕│    
-━   │    telemetry · extensions… ▕│                                                                               ▕│   ━
-    │                            ▕│                                                                               ▕│    
-    │                            ▕│                                                                               ▕│   ▕
-    │                            ▕│                                                                               ▕│   ▕
+   ▸│  This machine            ● ▕│ and is never written down, or leave this unset.                               ▕│    
+    │    laptop · awake          ▕│                                                                               ▕│    
+━   │                            ▕│                                                                               ▕│   ━
+    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    
+    │  Tade itself               ▕│                                                                               ▕│   ▕
+    │    telemetry · extensions… ▕│                                                                               ▕│   ▕
     │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕

@@ -29,6 +29,7 @@ import {
   waitingAhead,
 } from '@tade/checks-core'
 import {
+  answersFor,
   type Config,
   type Culprit,
   checksFor,
@@ -315,7 +316,7 @@ export async function prepared(
 ): Promise<{ problem: string; missing?: string } | null> {
   const reading = readingOf(
     await sourcesIn(dir, opts.root),
-    opts.config.projects[opts.project]?.prepare,
+    answersFor(opts.config, opts.project).prepare,
   )
   if (reading.files.length > 0) {
     await bringFiles({
@@ -692,7 +693,7 @@ export async function coveredBy(opts: {
   const read = await readChecks({
     name: opts.project,
     root: opts.root,
-    test: opts.config.projects[opts.project]?.test_command,
+    test: answersFor(opts.config, opts.project).test_command,
     chosen: checksFor(opts.config, opts.project).run_here,
   })
   const plan = planFor(read.checks)

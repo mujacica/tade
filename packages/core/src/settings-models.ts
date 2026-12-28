@@ -7,6 +7,7 @@ import {
   THINKING_LEVELS,
   type ThinkingLevel,
 } from './config.ts'
+import { answersFor } from './groups.ts'
 import { HARNESS_CHOICES } from './model.ts'
 import { accountsOffered, ownSignInOn } from './own-sign-in.ts'
 import { accountFor, ownSignInName, signsInAs } from './project.ts'
@@ -593,7 +594,9 @@ function routeRows(
   // The default route's rows keep the names they have always had; another
   // route's say which, and whose new agents it is.
   const title = main ? 'Agent' : `${name} route`
-  const users = Object.keys(config.projects).filter((one) => config.projects[one]?.worker === name)
+  const users = Object.keys(config.projects).filter(
+    (one) => answersFor(config, one).worker === name,
+  )
   const whose = main
     ? 'new agents'
     : `new agents in ${users.join(', ') || 'a project that names it'}`
