@@ -45,8 +45,10 @@ const TABS = [
     also: ['project', 'terminals', 'timeline', 'changes', 'commits', 'checks', 'reviews', 'files'],
   },
   { key: 'tade', word: 'Tade', icon: 'talk' },
-  // Who agents and Tade run as: its own place, never a link at the foot of Settings. On a narrow
-  // page it is the drawer's, and the bar along the bottom keeps its four (`phone.css`).
+  // What each project may run on, and linking accounts to it (`project-cards.js`). It and Accounts
+  // are the drawer's on a narrow page, whose bar along the bottom keeps its four (`phone.css`).
+  { key: 'links', word: 'Projects', icon: 'folder', wide: true },
+  // Who agents and Tade run as: its own place, never a link at the foot of Settings.
   { key: 'accounts', word: 'Accounts', icon: 'person', wide: true },
 ]
 

@@ -5,6 +5,7 @@ import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { type AppState, initialState } from '../../src/model.ts'
 import { AccountsHere } from '../../src/wire/accounts-here.ts'
 import type { Wiring } from '../../src/wire/context.ts'
+import { cardsOf, ProjectsHere } from '../../src/wire/projects-here.ts'
 
 // Settings › Accounts for this machine, as this window answers its door
 // (`/api/accounts`) for the person's own phone: through the workbench's own
@@ -269,5 +270,63 @@ describe('folders and the own sign-in, from a phone', () => {
       kind: 'api-key',
       provider: 'deepseek',
     })
+  })
+})
+
+describe('this machine’s projects, at its door', () => {
+  const config = ConfigSchema.parse({
+    projects: {
+      atlas: { root: '/a', links: [{ account: 'work', model: 'opus', for: ['large'] }] },
+      lumen: { root: '/l' },
+    },
+    accounts: { work: { harness: 'durable' }, side: { harness: 'durable' } },
+    // Off, so side is the one account no project links and linking it strands lumen.
+    workers: { own_sign_in: false },
+  })
+
+  it('draws each project with what it may run on, by the rules, and what may be linked', () => {
+    const [atlas, lumen] = cardsOf(config, (account) =>
+      account === 'side' ? [{ id: 'claude-sonnet-5-6', name: 'Sonnet 5.6' }] : [],
+    )
+    expect(atlas?.runsOn).toBe('work (linked)')
+    expect(atlas?.work[0]?.rows).toEqual([{ at: 1, account: 'work', model: 'opus', off: '' }])
+    expect(atlas?.offers).toEqual([
+      { account: 'side', off: '', models: [{ id: 'claude-sonnet-5-6', name: 'Sonnet 5.6' }] },
+    ])
+    expect(lumen?.runsOn).toBe('Nothing linked. It can run on accounts no project links: side.')
+  })
+
+  it('links only what was read, through the workbench’s two steps, and says what it strands', async () => {
+    const asked: unknown[][] = []
+    const client = {
+      config,
+      linkingSays: async (change: unknown) => {
+        asked.push(['says', change])
+        return 'side will carry atlas.'
+      },
+      link: async (change: unknown, seen: string) => {
+        asked.push(['link', change, seen])
+        return 'linked'
+      },
+      modelsOf: () => null,
+      log: { append: async () => {} },
+    }
+    const wire = { opts: { config, client }, note: () => {} } as unknown as Wiring
+    const used: number[] = []
+    const subject = new ProjectsHere(wire, { use: () => void used.push(1) })
+    const says = await subject.carry({ do: 'says', project: 'atlas', account: 'side' }, 'phone1')
+    expect(says.seen).toBe('side will carry atlas.')
+    expect(says.said).toContain('lumen will have nothing to run on until you link an account.')
+    const done = await subject.carry(
+      { do: 'link', project: 'atlas', account: 'side', for: ['medium'], seen: says.seen ?? '' },
+      'phone1',
+    )
+    expect(done).toMatchObject({ said: 'linked', trouble: false })
+    expect(asked.at(-1)).toEqual([
+      'link',
+      { do: 'link', project: 'atlas', account: 'side', for: ['medium'] },
+      'side will carry atlas.',
+    ])
+    expect(used).toHaveLength(1)
   })
 })

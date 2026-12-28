@@ -97,6 +97,7 @@ import { OwnVersion } from './wire/own-version.ts'
 import { hereName, placeSourceFor } from './wire/places.ts'
 import { type ProjectSync, projectSyncFor } from './wire/project-sync.ts'
 import { Projects, type ProjectsDeps, type ProjectTools } from './wire/projects.ts'
+import { ProjectsHere } from './wire/projects-here.ts'
 import { Queue, type QueueTools } from './wire/queue.ts'
 import { type SaidReading, saidThrough } from './wire/said.ts'
 import { Schedules, type WatchTools } from './wire/schedules.ts'
@@ -645,6 +646,7 @@ export class Heart {
    * of the accounts: `tade accounts add` beside `tade serve` (`accounts-here.ts`).
    */
   readonly accounts: AccountsHere
+  readonly projectsHere: ProjectsHere
   /** The one door a setting is written by, and the page a face draws for it. */
   readonly settings: Settings
   /** Opening, closing and naming projects. */
@@ -883,6 +885,9 @@ export class Heart {
     // `tade serve` hands its extensions' window in at the start, the window later.
     if (opts.extensionWorkbench) this.useExtensionWorkbench(opts.extensionWorkbench)
     this.taskRequests = new TaskRequests(this.wire)
+    this.projectsHere = new ProjectsHere(this.wire, {
+      use: () => this.settings.use(this.wire.opts.client.config),
+    })
     this.accounts = new AccountsHere(this.wire, {
       use: () => this.settings.use(this.wire.opts.client.config),
       reread: () => face.settings.loadAccounts(),
@@ -1281,6 +1286,7 @@ export class Heart {
       restartOrchestrator: () => this.orchestrator.moveAccount(true),
       // This machine's accounts, from the phone.
       accounts: this.accounts,
+      projects: this.projectsHere,
     })
     // What a linked server found stuck is told the orchestrator here too.
     this.servers = serversFor(

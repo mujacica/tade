@@ -61,6 +61,7 @@ const readPlain = async () =>
       import('./settings-home.js'),
       import('./settings-groups.js'),
       import('./settings-edit.js'),
+      import('./project-cards.js'),
       import('./setup-board.js'),
       import('../setup-row.js'),
       sheetRead('plain-sheet', 'plain.css'),

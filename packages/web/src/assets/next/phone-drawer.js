@@ -23,7 +23,7 @@ export const FOOT = [
 ]
 
 /** The plain screens with a tab of their own (`frame.js`), which Settings is never lit on. */
-const OWN = ['accounts']
+const OWN = ['links', 'accounts']
 
 /** Whether a foot link is the screen open: Settings is lit on every screen that is a setting. */
 const footOn = (view, now) =>

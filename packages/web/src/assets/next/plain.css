@@ -295,3 +295,30 @@
   gap: var(--s1) var(--s2);
   margin-top: var(--s2);
 }
+/* A project's page: its picker kept in view as the page scrolls under it. */
+.set-picker {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--side);
+}
+.set-picker select {
+  min-height: 36px;
+  padding: 0 var(--s2);
+  border: 1px solid var(--line2);
+  border-radius: var(--r);
+  background: var(--bg);
+  color: var(--ink);
+  font-weight: 700;
+}
+.set-picker [aria-disabled="true"] {
+  opacity: 0.4;
+  pointer-events: none;
+}

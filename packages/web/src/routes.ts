@@ -630,6 +630,15 @@ export const MACHINE: readonly Route[] = [
     mutates: true,
     here: true,
   },
+  // Settings › Projects: each project's card, and linking accounts to it.
+  {
+    method: 'POST',
+    path: '/api/projects',
+    name: 'projects',
+    needs: 'read',
+    mutates: true,
+    here: true,
+  },
   // The away view's devices: a look, a code written as `tade web pair` writes
   // one, a device signed out, every one — what `tade web pair`, `tade web
   // devices` and `tade web revoke` do.

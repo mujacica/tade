@@ -411,6 +411,23 @@ export function plainOut(page: PlainPage, known: readonly string[]): PlainPage {
           tone: one.tone,
         })),
         presses: row.presses.map(press),
+        // Cleaned as a press is: words read, and a value the cleaning would change never offered.
+        ...(row.edit === undefined
+          ? {}
+          : clean(row.edit.value) !== row.edit.value
+            ? { edit: undefined }
+            : {
+                edit: {
+                  ...row.edit,
+                  hint: clean(row.edit.hint),
+                  sure: clean(row.edit.sure),
+                  reset: clean(row.edit.reset),
+                  press: press(row.edit.press),
+                  options: row.edit.options
+                    .filter((each) => clean(each.value) === each.value)
+                    .map((each) => ({ value: each.value, words: clean(each.words) })),
+                },
+              }),
       })),
     })),
   }

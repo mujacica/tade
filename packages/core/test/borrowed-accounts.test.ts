@@ -103,6 +103,13 @@ import {
   signInUse,
   signsInAs,
 } from '../src/project.ts'
+import {
+  canRunOnSaid,
+  linkOffers,
+  linksByWork,
+  linkWouldSay,
+  mayRunOnNames,
+} from '../src/project-cards.ts'
 import { type Queued, type QueueFacts, queueStateOf } from '../src/queue.ts'
 import { settingReach } from '../src/reach.ts'
 import { settingsOf } from '../src/settings.ts'
@@ -1644,5 +1651,64 @@ describe('renaming an added account', () => {
     expect(Object.keys(spendFrom(old, { since: 0, renamed }).byAccount)).toEqual(['durable@work'])
     expect([...plansSaidFrom(old, renamed).keys()].join()).toContain('work')
     expect([...plansSaidFrom(old, renamed).keys()].join()).not.toContain('claude-work')
+  })
+})
+
+describe('what the Projects page says, from the rules', () => {
+  // The mockup's world: work linked by atlas, side and spare linked by none, home a company's.
+  const P = ConfigSchema.parse({
+    projects: {
+      atlas: {
+        root: '/a',
+        links: [
+          { account: 'work', model: 'opus', for: ['large'] },
+          { account: 'work', model: 'sonnet', for: ['medium'] },
+        ],
+      },
+      lumen: { root: '/l' },
+      quill: { root: '/q' },
+      garden: { root: '/g', group: 'home', links: [{ account: 'home' }] },
+    },
+    groups: { home: { title: 'Home', company: true } },
+    accounts: {
+      work: { harness: 'durable' },
+      side: { harness: 'durable' },
+      home: { harness: 'durable', company: 'home' },
+      deepseek: { harness: 'durable', kind: 'api-key', provider: 'deepseek' },
+    },
+    workers: { own_sign_in: false },
+  })
+
+  it('says what each project can run on, and only what the gate lets it', () => {
+    for (const project of Object.keys(P.projects))
+      for (const name of mayRunOnNames(P, project)) expect(mayRunOn(P, project, name)).toBe(true)
+    expect(canRunOnSaid(P, 'atlas')).toBe('work (linked)')
+    expect(canRunOnSaid(P, 'lumen')).toBe(
+      'Nothing linked. It can run on accounts no project links: side.',
+    )
+    expect(canRunOnSaid(P, 'garden')).toBe('home (linked)')
+  })
+
+  it('lists a project’s links by kind of work, heaviest first', () => {
+    const rows = linksByWork(P, 'atlas')
+    expect(rows.map((one) => one.work)).toEqual(['heavy', 'normal', 'easy'])
+    expect(rows[0]?.rows).toEqual([{ at: 1, account: 'work', model: 'opus', off: '' }])
+    expect(rows[2]?.rows).toEqual([])
+  })
+
+  it('offers only accounts the rules allow, the rest greyed with why', () => {
+    expect(linkOffers(P, 'atlas')).toEqual([
+      { account: 'side', off: '' },
+      { account: 'home', off: "Home's: carries only its own projects" },
+      { account: 'deepseek', off: 'can’t yet: a key account' },
+    ])
+    expect(linkOffers(P, 'garden').find((one) => one.account === 'side')?.off).toBe("not Home's")
+  })
+
+  it('says what a link would strand, worked out before and after', () => {
+    // side is the only account no project links: linking it strands lumen and quill.
+    expect(linkWouldSay(P, 'atlas', 'side')).toBe(
+      'lumen and quill will have nothing to run on until you link an account. atlas may then run on side.',
+    )
   })
 })

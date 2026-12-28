@@ -288,6 +288,8 @@ describe('the real folder', () => {
       'next/picture-view.js',
       'next/plain-own.js',
       'next/plain-screen.js',
+      // Settings › Projects, read with the plain screens (`plain-screen.js`).
+      'next/project-cards.js',
       'next/project-screen.js',
       'next/question-sheet.js',
       'next/queue-graph.js',
@@ -663,7 +665,10 @@ describe('the real folder', () => {
     // 133 KiB with Accounts its own place (`plain-own.js`'s cards, Add asking the provider
     // first, a card's ⋯ and its rules in `plain.css`), read with the screen: 135,713 bytes
     // measured on 2026-12-28.
-    expect(after).toBeLessThan(133 * 1024)
+    // 135 KiB with Projects its own place (`project-cards.js`: a card per project, its page
+    // with the picker kept in view, its links by kind of work and Link an account), read with
+    // the screen: 137,759 bytes measured on 2026-12-28.
+    expect(after).toBeLessThan(135 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     // IBM Plex Mono went without its hinting tables (`cvt`, `fpgm`, `prep`) the same
     // day, for the Threads place's room under the install's bound: the same glyph
@@ -820,6 +825,7 @@ describe('the real folder', () => {
     // field per row, and the line that asks before a safety row moves): 437,583 bytes measured
     // on 2026-12-28, 1,359 over 426.
     // 430 KiB with Accounts its own place (above): 439,315 bytes measured on 2026-12-28.
-    expect(wire).toBeLessThan(430 * 1024)
+    // 432 KiB with Projects its own place (above): 441,601 bytes measured on 2026-12-28.
+    expect(wire).toBeLessThan(432 * 1024)
   })
 })

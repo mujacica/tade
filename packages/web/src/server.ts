@@ -75,6 +75,7 @@ import { HERE, PLACE_ID } from './places.ts'
 import { isPlain, plainNone, plainWanted } from './plain.ts'
 import { PreviewOrigins, previewBack, previewDoor } from './preview-origins.ts'
 import { navigates, type PreviewAt, previewAt, previewRouteFor, refuseUpgrade } from './previews.ts'
+import { projectsHere } from './projects.ts'
 import { carryPush } from './pushed.ts'
 import { projectionKey, type Reach } from './reach.ts'
 import { NO_THREAD_READS, threadsWanted } from './reads.ts'
@@ -863,6 +864,8 @@ export function webServer(opts: ServerOptions): WebServer {
         return carried(await signInHere(req, device, opts.orchestratorSignIn))
       case 'accounts':
         return carried(await accountsHere(req, device, opts.accounts))
+      case 'projects':
+        return carried(await projectsHere(req, device, opts.projects))
       case 'away':
         return carried(await awayThereHere(req, device.id, opts.awayThere))
       case 'shares':

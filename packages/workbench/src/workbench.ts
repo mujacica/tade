@@ -4924,49 +4924,14 @@ export class Workbench {
     return views
   }
 
-  /** What a sign-in said it is, kept for `paysFor`: what it no longer says is forgotten. */
-  private keepKind(key: string, status: AccountStatus): void {
-    const kind = signInKindOf(status)
-    if (kind === null) this.kinds.delete(key)
-    else this.kinds.set(key, kind)
-  }
-
   /**
-   * Each own sign-in no answer has said the kind of yet, asked once with a
-   * deadline: the config says what an added account is, and nothing says what
-   * the own sign-in is until it is asked (`paysFor`). Without this a swap pass
-   * on a window nobody looked at the accounts in read a subscription as paid
-   * per token and never moved anything onto it.
+   * The models an added account last said it has, by name, as its list file
+   * holds them; never a built-in list, and empty where it was never read.
    */
-  private async askOwnKinds(): Promise<void> {
-    await Promise.all(
-      signIns(this.config)
-        .filter((one) => one.name === null)
-        .map(async ({ harness }) => {
-          const key = `${harness}\u0000`
-          if (this.kinds.has(key) || this.kindAsked.has(key)) return
-          this.kindAsked.add(key)
-          let late: ReturnType<typeof setTimeout> | undefined
-          const status = await Promise.race([
-            this.adapterFor(harness).account(),
-            new Promise<null>((done) => {
-              late = setTimeout(() => done(null), SIGNED_IN_MS)
-              late.unref?.()
-            }),
-          ])
-            .catch(async (err: unknown) => {
-              // Asked once a window, so said once: the pass goes on without knowing this kind.
-              const why = err instanceof Error ? err.message : String(err)
-              await this.log.append({
-                type: 'warning',
-                detail: { message: `could not ask what ${harness}'s own sign-in is: ${why}` },
-              })
-              return null
-            })
-            .finally(() => clearTimeout(late))
-          if (status) this.keepKind(key, status)
-        }),
-    )
+  modelsOf(name: string): AccountModels | null {
+    const account = this.config.accounts[name]
+    if (!account) return null
+    return this.lister(account.harness, name).modelList?.() ?? null
   }
 
   /** What answers for one sign-in's list of models: its adapter, or where agents are boxed one made to ask. */

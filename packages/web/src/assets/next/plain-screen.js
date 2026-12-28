@@ -26,6 +26,7 @@ import {
   sharesPage,
   toldOf,
 } from './plain-own.js'
+import { PROJECTS_ASKED, projectCardsPage } from './project-cards.js'
 import { editNode } from './settings-edit.js'
 import { settingsHome } from './settings-home.js'
 import { setupBoard } from './setup-board.js'
@@ -45,6 +46,9 @@ export function plainScreen(ctx, shell) {
   shell.head.after(tabs, by)
   /** Where an open setting or group is inside of: `‹ How agents work`. */
   const up = el('a', { class: 'set-up quiet' })
+  /** One project's picker on its page (`project-cards.js`): ‹ project ▾ ›, kept in view. */
+  const picker = el('nav', { class: 'set-picker', attrs: { 'aria-label': 'Which project' } })
+  picker.hidden = true
   /** A group's own name over its page: a phone has no list of them beside it. */
   const named = el('h3', { class: 'set-named' })
   const findBox = el('div', { class: 'plain-find' })
@@ -76,6 +80,7 @@ export function plainScreen(ctx, shell) {
   const side = into(el('div', { class: 'set-side' }), findBox, home.node)
   const main = into(
     el('div', { class: 'set-main' }),
+    picker,
     up,
     named,
     said,
@@ -156,7 +161,13 @@ export function plainScreen(ctx, shell) {
     return answer.status === 200 ? answer.body : bad(answer)
   }
   /** The screens other doors answer, by their word. */
+  /** What a link would do, as the machine said it, while the person reads it before Link it. */
+  let linking = null
   const OWN = {
+    async links() {
+      const answer = await ctx.ask('POST', '/api/projects', PROJECTS_ASKED)
+      return answer.status === 200 ? projectCardsPage(answer.body, place.at, linking) : bad(answer)
+    },
     async updates() {
       const got = await machine('updates')
       if (got.why !== null || !reloadAllowed(ctx.session())) return got
@@ -213,6 +224,11 @@ export function plainScreen(ctx, shell) {
       }
       return
     }
+    // Link an account's Cancel: what it would do is put away, nothing sent.
+    if (press.post.does === 'unlinking') {
+      linking = null
+      return read()
+    }
     // Shown by this page's own worker: the machine is asked to send nothing.
     if (press.post.does === 'notify-test') {
       const { shown, why } = await showTest()
@@ -252,19 +268,40 @@ export function plainScreen(ctx, shell) {
     const { path, body } = press.post
     say('Sending…', true)
     const mine = ++asked
-    const answer = await ctx.ask('POST', path, { ...body, ...filled })
+    // A kind of work is a list on the wire; one chosen, or none for every kind.
+    const sent = { ...body, ...filled }
+    if (typeof sent.for === 'string') {
+      if (sent.for === '') delete sent.for
+      else sent.for = [sent.for]
+    }
+    if (sent.model === '') delete sent.model
+    const answer = await ctx.ask('POST', path, sent)
     if (mine !== asked) return
     if (answer.status !== 200 || unheard(answer)) return failed(answer)
-    const accounts = place.view === 'accounts'
+    const accounts = place.view === 'accounts' || place.view === 'links'
     const words = accounts ? answer.body.said : (answer.body.cannot ?? answer.body.problem)
     const wrong = accounts ? answer.body.trouble === true : words !== null
-    say(words ?? 'Done.', !wrong)
+    // What a link would do is read first, then done only while it is still true.
+    const says = place.view === 'links' && body.do === 'says' && !wrong
+    linking = says
+      ? {
+          account: filled.account,
+          model: filled.model || undefined,
+          for: filled.for ? [filled.for] : undefined,
+          said: words,
+          seen: answer.body.seen,
+        }
+      : null
+    say(says ? '' : (words ?? 'Done.'), !wrong)
     if (!wrong) open = null
-    page = accounts
-      ? accountsPage(answer.body)
-      : place.view === 'shares'
-        ? sharesPage(answer.body, ctx.now())
-        : ownDevices(answer.body, await pushState(ctx.shell()))
+    page =
+      place.view === 'links'
+        ? projectCardsPage(answer.body, place.at, linking)
+        : accounts
+          ? accountsPage(answer.body)
+          : place.view === 'shares'
+            ? sharesPage(answer.body, ctx.now())
+            : ownDevices(answer.body, await pushState(ctx.shell()))
     shown = page.parts
     draw()
   }
@@ -689,6 +726,36 @@ export function plainScreen(ctx, shell) {
     )
   }
 
+  /** The picker bar: the page of all of them, the one before, this one among them, the one after. */
+  function pickerIn(chosen) {
+    picker.hidden = chosen === null
+    if (chosen === null) return
+    const is = JSON.stringify([chosen, place.at])
+    if (picker.tadeIs === is) return
+    picker.tadeIs = is
+    const go = (at) => pathOf({ ...HOME, view: 'links', at: at ?? '' })
+    const all = el('a', { class: 'quiet', text: 'Projects ›', attrs: { href: go('') } })
+    const step = (to, label, text) => {
+      const link = el('a', { class: 'btn quiet', text, attrs: { 'aria-label': label } })
+      if (to === null) link.setAttribute('aria-disabled', 'true')
+      else link.setAttribute('href', go(to))
+      return link
+    }
+    const pick = el('select', { attrs: { 'aria-label': 'Project' } })
+    for (const name of chosen.names) {
+      const option = el('option', { text: name, attrs: { value: name } })
+      if (name === place.at) option.setAttribute('selected', '')
+      pick.append(option)
+    }
+    pick.addEventListener('change', () => ctx.go({ ...HOME, view: 'links', at: pick.value }))
+    picker.replaceChildren(
+      all,
+      step(chosen.before, 'The project before', '‹'),
+      pick,
+      step(chosen.after, 'The project after', '›'),
+    )
+  }
+
   function navIn(node, list) {
     node.hidden = list.length < 2
     keyed(
@@ -709,7 +776,7 @@ export function plainScreen(ctx, shell) {
   function draw() {
     if (page === null || place === null) return
     parts.classList.toggle('away-devices', place.view === 'devices')
-    parts.classList.toggle('account-cards', place.view === 'accounts')
+    parts.classList.toggle('account-cards', place.view === 'accounts' || place.view === 'links')
     const settings = place.view === 'settings'
     const onHome = settings && place.at === '' && wanted === ''
     classOn(shell.col, 'is-settings', settings)
@@ -722,9 +789,10 @@ export function plainScreen(ctx, shell) {
       home: onHome,
       isServer: ctx.session()?.server === true,
     })
-    board.update(page, place)
-    navIn(tabs, settings || page.usage !== undefined ? [] : page.tabs)
-    navIn(by, page.usage === undefined ? page.by : [])
+    navIn(tabs, settings ? [] : page.tabs)
+    navIn(by, page.by)
+    const chosen = place.view === 'links' ? (page.up?.picker ?? null) : null
+    pickerIn(chosen)
     up.hidden = !settings || (page.up ?? null) === null
     const group = settings && up.hidden ? page.tabs.find((one) => one.on) : undefined
     named.hidden = group === undefined || onHome
@@ -793,6 +861,7 @@ export function plainScreen(ctx, shell) {
         return
       }
       open = null
+      linking = null
       noted.clear()
       typed = false
       wanted = ''
