@@ -1,6 +1,13 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { type Config, type EventInput, leftOnOwn, parseConfig, writeSetting } from '@tade/core'
+import {
+  type Config,
+  type EventInput,
+  leftOnOwn,
+  orchestratorsRefused,
+  parseConfig,
+  writeSetting,
+} from '@tade/core'
 import { type ConfigChange, changeOf, heldIn } from './config-changes.ts'
 
 // What the workbench writes into the config for itself: an account added,
@@ -44,7 +51,10 @@ export function keptIn(home: string, writes: readonly KeptWrite[], by: string): 
   const parsed = parseConfig(readFileSync(path, 'utf8'), path)
   const was = parseConfig(before ?? '', path)
   // Nothing written here may leave something on an own sign-in that is off.
-  const left = parsed.ok ? leftOnOwn(was.ok ? was.config : null, parsed.config) : null
+  const had = was.ok ? was.config : null
+  const left = parsed.ok
+    ? (leftOnOwn(had, parsed.config) ?? (had && orchestratorsRefused(had, parsed.config)))
+    : null
   if (!parsed.ok || left) {
     if (before === null) rmSync(path, { force: true })
     else writeFileSync(path, before, { mode: 0o600 })

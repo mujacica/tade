@@ -361,12 +361,17 @@ export function writeToolList(
   home: string,
   /** The project whose agents it is for, where they are not given every connection. */
   project?: string,
+  /** The orchestrator it is for and the projects it hears of, where that is not all. */
+  only?: { id: string; projects: readonly string[] },
 ): string {
   const dir = runtimeDir(home)
   mkdirSync(dir, { recursive: true, mode: 0o700 })
   // A list of its own where it is not everybody's: agents of several projects read theirs at once.
-  const path = join(dir, `extension-tools-${audience}${project ? `-${project}` : ''}.json`)
-  writeFileSync(path, `${JSON.stringify(host.specs(audience, project), null, 2)}\n`)
+  const path = join(
+    dir,
+    `extension-tools-${audience}${project ? `-${project}` : only ? `-${only.id.replace(/\W/g, '')}` : ''}.json`,
+  )
+  writeFileSync(path, `${JSON.stringify(host.specs(audience, project, only?.projects), null, 2)}\n`)
   return path
 }
 
@@ -386,13 +391,17 @@ export function orchestratorExtensions(
   host: ExtensionHost,
   home: string,
   harness: string,
+  /** Which orchestrator, and what it hears of, where that is not everything. */
+  only?: { id: string; projects: readonly string[]; tells: (line: string) => boolean },
 ): { prompt: string; extras: WorkerExtras } {
-  const pieces = host.harness(harness)
-  const skills = skillsFor(host, harness)
+  // A module of an extension's own runs with nothing holding it, so one that hears of some
+  // projects alone is given none, nor the skills of what reads everybody's.
+  const pieces = only ? { extensions: [] } : host.harness(harness)
+  const skills = only ? [] : skillsFor(host, harness)
   return {
-    prompt: host.orchestratorPrompt(),
+    prompt: host.orchestratorPrompt(only),
     extras: {
-      tools: writeToolList(host, 'orchestrator', home),
+      tools: writeToolList(host, 'orchestrator', home, undefined, only),
       ...(skills.length > 0 ? { skills } : {}),
       ...(pieces.extensions.length > 0 ? { extensions: pieces.extensions } : {}),
     },

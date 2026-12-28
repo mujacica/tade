@@ -67,7 +67,8 @@ export type RecordJob =
   | ({ kind: 'find'; words: readonly string[]; from: string } & OnRecord)
   | ({ kind: 'place'; page: string; around: string | null } & OnRecord)
   | ({ kind: 'before'; before: string; from: string } & OnRecord)
-  | { kind: 'history'; ask: HistoryAsk }
+  /** `id` is which orchestrator's (`orchestratorFolders`): Tade's unless said, as every other job is. */
+  | { kind: 'history'; ask: HistoryAsk; id?: string }
 
 /** What a job is answered with: `find` and `held`, `place` and `before`, and `history`. */
 export type RecordAnswer = FoundPage | ChatPlace | HistoryPage

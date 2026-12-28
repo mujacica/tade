@@ -26,6 +26,7 @@ import {
   nameThisMachine,
   openedGroup,
   orchestratorAccount,
+  orchestratorsRefused,
   ownSignInName,
   parseSetting,
   projectsMoved,
@@ -129,6 +130,8 @@ export interface SettingsDeps {
    * where that turn is what asked for it.
    */
   moveThinker(afterTurn: boolean): void
+  /** Which orchestrators there are, or what one runs on or hears of, may have moved (`Heart.configured`). */
+  thinkers?(): void
   /** An extension has been handed the config again: its setup is read afresh. */
   setupChanged(): void
   /** Open an extension's own setup page; false where it has none to open, off or not loaded. */
@@ -676,6 +679,7 @@ export class Settings implements Subject {
     // And the away view is listening or not, for the same reason: the switch is
     // where somebody expects the code to appear, not the next time Tade starts.
     this.deps.away().follow()
+    this.deps.thinkers?.()
   }
 
   /**
@@ -861,6 +865,8 @@ export class Settings implements Subject {
     // The account it runs as is the folder its process was started with, so
     // it is started again there: telling the one running changes nothing.
     if (path === OWN_ACCOUNT) this.deps.moveThinker(afterTurn)
+    const [, company] = COMPANYS_MODEL.exec(path) ?? []
+    if (company !== undefined) void this.wire.opts.restartThinker?.(company)
     // A harness that just changed hands has never been asked what it runs,
     // and its model setting is the next thing somebody opens. Drawn when it
     // answers, because a list opened before then says the harness has none,
@@ -975,11 +981,11 @@ export class Settings implements Subject {
         const check = checkTalkKey(value, setting.type.printable === true)
         if (!check.ok) throw new Error(check.reason)
       }
-      if (path === 'orchestrator.model') {
+      if (path === 'orchestrator.model' || (path.endsWith('.model') && COMPANYS_MODEL.test(path))) {
         // Chosen as provider/id; stored as the two keys the orchestrator reads.
         const chosen = modelChosen(value)
-        writeSetting(this.path, 'orchestrator.provider', chosen.provider)
-        writeSetting(this.path, 'orchestrator.model', chosen.model)
+        writeSetting(this.path, path.replace(/model$/, 'provider'), chosen.provider)
+        writeSetting(this.path, path, chosen.model)
       } else {
         const typed = setting ? parseSetting(setting, value) : value
         if (value !== '' && typed === undefined)
@@ -997,7 +1003,7 @@ export class Settings implements Subject {
         if (before !== null) writeFileSync(this.path, before)
         throw new Error(loaded.issues[0]?.message ?? 'the config would not load with that')
       }
-      const left = leftOnOwn(had, loaded.config)
+      const left = leftOnOwn(had, loaded.config) ?? orchestratorsRefused(had, loaded.config)
       if (left) {
         if (before !== null) writeFileSync(this.path, before)
         throw new Error(left)
@@ -1223,6 +1229,8 @@ const ACCOUNT_ROW =
 
 /** Which account the orchestrator runs as: a row of its own, and a button on the Accounts page. */
 const OWN_ACCOUNT = 'orchestrator.account'
+/** The model a company's own orchestrator thinks on: it is started again on another. */
+const COMPANYS_MODEL = /^groups\.([^.]+)\.orchestrator\.(?:model|thinking)$/
 /** How long a setting's detail waits for the journal before it says it could not read it. */
 const HISTORY_MS = 2_000
 

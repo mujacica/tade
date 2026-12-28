@@ -25,7 +25,7 @@ async function entry(read: string): Promise<URL> {
     `import { parentPort, workerData } from 'node:worker_threads'
 import { historyIn } from ${JSON.stringify(new URL('../../../harnesses/core/src/history.ts', import.meta.url).href)}
 import { serveRecord } from ${JSON.stringify(new URL('record-serve.ts', SRC).href)}
-serveRecord(parentPort, ${read})
+serveRecord(parentPort, () => ${read})
 `,
   )
   return pathToFileURL(file)

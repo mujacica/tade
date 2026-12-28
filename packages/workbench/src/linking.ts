@@ -8,10 +8,10 @@ import {
   type Config,
   companyOf,
   companyOfAccount,
-  freelyTold,
   groupOf,
   groupTitle,
   hasLinks,
+  holdsOf,
   isOwnSignIn,
   linkedBy,
   linkedTo,
@@ -19,12 +19,21 @@ import {
   linksInUse,
   linksWith,
   linksWithout,
+  mayHaveHeard,
   membersOf,
+  orchestratorAt,
+  orchestratorName,
+  orchestratorsOf,
+  orchestratorsRefused,
+  orchestratorUnset,
+  perCompany,
+  reachSays,
   type Sender,
   seesEveryProject,
   senderOfTask,
   sendRefused,
   signInChosen,
+  switchSays,
 } from '@tade/core'
 import { type AccountStatus, identityOf } from '@tade/harnesses-core'
 import type { KeptWrite } from './config-kept.ts'
@@ -51,6 +60,12 @@ export type LinkChange =
   | { do: 'company'; group: string; on: boolean }
   /** An account is a company's, or no company's again. */
   | { do: 'give'; account: string; company: string | null }
+  /** One orchestrator for every project, or one for each company (`core/src/orchestrators.ts`). */
+  | { do: 'orchestrators'; each: boolean }
+  /** Which of its company's accounts a company's orchestrator runs on. */
+  | { do: 'runs-on'; company: string; account: string }
+  /** Whether Tade's own orchestrator hears of a company too. */
+  | { do: 'reach'; company: string; on: boolean }
   /** One thing a linked project's agents are given beside the fixed list, by name (`given.ts`). */
   | Allowing<'allow'>
   | Allowing<'disallow'>
@@ -71,8 +86,8 @@ export interface LinkHost {
   carrier(lane: LaneRecord): Promise<Carrier>
   /** Who would receive what new agents of a project on `account` send, whatever size or role they have. */
   carriers(project: string | null, account: string | null): Carrier[]
-  /** The same for the orchestrator. */
-  thinks(): Carrier
+  /** The same for an orchestrator, by which it is. */
+  thinks(id: string): Carrier
   /** What a project's agents would not be given under a config, a line each. */
   held(after: Config, project: string): string[]
   /** Why there is nothing of that name here to allow, or null. */
@@ -120,6 +135,8 @@ function changed(
     const key = name === null ? 'workers.own_every_project' : `accounts.${name}.every_project`
     return { after, writes: [{ key, value }] }
   }
+  if (change.do === 'orchestrators' || change.do === 'runs-on' || change.do === 'reach')
+    return orchestrated(config, after, change)
   if (change.do === 'company') return asCompany(config, after, change)
   if (change.do === 'give') return given(config, after, change, who)
   const project = after.projects[change.project]
@@ -187,6 +204,50 @@ function changed(
     )
   project.links = links
   return { after, writes: [{ key, value: links }] }
+}
+
+type Orchestrates = Extract<LinkChange, { do: 'orchestrators' | 'runs-on' | 'reach' }>
+
+/** What a change to which orchestrators there are writes, or why it may not. */
+function orchestrated(
+  config: Config,
+  after: Config,
+  change: Orchestrates,
+): { after: Config; writes: KeptWrite[] } {
+  if (change.do === 'orchestrators') {
+    if (perCompany(config) === change.each)
+      throw new Error(
+        change.each
+          ? 'each company has an orchestrator of its own already'
+          : 'there is one orchestrator for every project already',
+      )
+    const value = change.each ? true : undefined
+    after.orchestrator.per_company = value
+    return { after, writes: [{ key: 'orchestrator.per_company', value }] }
+  }
+  const { company } = change
+  const entry = after.groups[company]
+  if (entry?.company !== true)
+    throw new Error(
+      `${company} is not a company: mark its project group as one first, with \`tade companies mark ${company}\``,
+    )
+  const write = ((): KeptWrite => {
+    if (change.do === 'reach') {
+      if ((entry.tade_reaches === true) === change.on)
+        throw new Error(
+          `Tade ${change.on ? 'hears' : 'does not hear'} of ${groupTitle(config, company)} already`,
+        )
+      const value = change.on ? true : undefined
+      entry.tade_reaches = value
+      return { key: `groups.${company}.tade_reaches`, value }
+    }
+    const account = accountOf(config, change.account) ?? 'default'
+    entry.orchestrator = { ...entry.orchestrator, account }
+    return { key: orchestratorAt(company, 'account'), value: account }
+  })()
+  const refused = orchestratorsRefused(config, after)
+  if (refused !== null) throw new Error(refused)
+  return { after, writes: [write] }
 }
 
 /** The key an account's own fact is written at: under its name, or the own sign-in's under `workers`. */
@@ -297,11 +358,20 @@ export async function wouldStop(
   const stops = (sender: Sender, account: Carrier, then = account) =>
     sendRefused(on.config, sender, account) === null && sendRefused(after, sender, then) !== null
   const said: string[] = []
-  const thinks = on.thinks()
-  if (stops({ projects: [], every: true }, thinks))
-    said.push(
-      `your orchestrator, which runs as ${accountSaid(on.config, thinks)}: it may have heard of any project, so it needs an account marked as allowed to see every project`,
+  for (const id of orchestratorsOf(on.config)) {
+    // One with no account to run on yet runs nothing that could stop.
+    if (orchestratorUnset(on.config, id) !== null) continue
+    const thinks = on.thinks(id)
+    if (
+      sendRefused(on.config, holdsOf(on.config, id), thinks) === null &&
+      sendRefused(after, holdsOf(after, id), thinks) !== null
     )
+      said.push(
+        perCompany(on.config)
+          ? `${orchestratorName(on.config, id)}'s orchestrator, which runs as ${accountSaid(on.config, thinks)}`
+          : `your orchestrator, which runs as ${accountSaid(on.config, thinks)}: it may have heard of any project, so it needs an account marked as allowed to see every project`,
+      )
+  }
   for (const project of Object.keys(on.config.projects)) {
     const sender = { projects: [project], agentOf: project }
     const now = accountFor(on.config, project, HARNESS)
@@ -318,9 +388,13 @@ export async function wouldStop(
   for (const lane of await on.working()) {
     const carrier = await on.carrier(lane)
     const sender = senderOfTask(lane.task)
-    // One that could be told anything there may have any project in it by now.
-    const every = linksInUse(on.config) && freelyTold(on.config, sender, carrier)
-    if (stops({ ...sender, every }, carrier))
+    // What it could be told there it may have in it by now.
+    const heard = mayHaveHeard(on.config, sender, carrier)
+    const holds = {
+      projects: [...new Set([...sender.projects, ...(heard?.projects ?? [])])],
+      every: heard?.every === true,
+    }
+    if (stops({ ...sender, ...holds }, carrier))
       said.push(`${lane.task}, working now as ${accountSaid(on.config, carrier)}`)
   }
   return said
@@ -358,6 +432,10 @@ function meansOf(
   after: Config,
   change: Exclude<LinkChange, { what: Allowable }>,
 ): string {
+  if (change.do === 'orchestrators') return switchSays(config, change.each).join('\n')
+  if (change.do === 'reach') return reachSays(config, change.company, change.on).join('\n')
+  if (change.do === 'runs-on')
+    return `${groupTitle(config, change.company)}'s orchestrator will run on ${accountSaid(config, accountOf(config, change.account))}, which it needs no project linked to. Everything it hears of ${groupTitle(config, change.company)} is sent there.${perCompany(config) ? '' : ' It starts once each company has an orchestrator of its own: `tade companies orchestrators each`.'}`
   if (change.do === 'company') {
     const title = groupTitle(config, change.group)
     if (!change.on)
@@ -438,6 +516,14 @@ export async function linkNow(
   const { after, writes } = changed(on.config, change, who)
   await on.write(writes, asked)
   await on.note({ linking: change.do, ...change, by: asked?.by ?? 'you' })
+  if (change.do === 'orchestrators')
+    return change.each
+      ? 'Each company has an orchestrator of its own.'
+      : 'One orchestrator has every project.'
+  if (change.do === 'reach')
+    return `Tade ${change.on ? 'hears' : 'does not hear'} of ${groupTitle(after, change.company)}.`
+  if (change.do === 'runs-on')
+    return `${groupTitle(after, change.company)}'s orchestrator runs on ${accountSaid(after, accountOf(after, change.account))}.`
   if (change.do === 'company')
     return `${groupTitle(after, change.group)} is ${change.on ? 'a company' : 'no company any more'}.`
   if (change.do === 'give') {

@@ -127,6 +127,12 @@ export function ownSignInUses(config: Config): OwnUse[] {
         how: 'Settings › Accounts, “Use for the orchestrator” on another account',
       })
   }
+  for (const [name, { orchestrator }] of Object.entries(config.groups))
+    if (orchestrator?.account !== undefined && isOwnSignIn(config, HARNESS, orchestrator.account))
+      uses.push({
+        what: `${name}’s orchestrator`,
+        how: `\`tade companies orchestrator ${name} <account>\``,
+      })
   for (const name of Object.keys(config.projects)) {
     // A link to it is one whichever account its agents run as first.
     if (linkedTo(config, name).includes(null))
@@ -259,6 +265,9 @@ export function ownMovedTo(config: Config, name: string, folder: string): Accoun
     writes.push({ key: 'orchestrator.account', value: name })
   const wasOwn = (said: string | undefined) =>
     said !== undefined && isOwnSignIn(config, HARNESS, said)
+  for (const [group, { orchestrator }] of Object.entries(config.groups))
+    if (wasOwn(orchestrator?.account))
+      writes.push({ key: `groups.${group}.orchestrator.account`, value: name })
   for (const [group, { accounts }] of Object.entries(config.groups))
     if (wasOwn(accounts?.[HARNESS]))
       writes.push({ key: `groups.${group}.accounts.${HARNESS}`, value: name })

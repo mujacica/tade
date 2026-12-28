@@ -247,12 +247,16 @@ const NEVER: readonly (readonly [string | RegExp, string])[] = [
     'a link is where a project’s code may be sent, and it is yours to make, with `tade links`',
   ],
   [
-    /^(?:accounts\.[^.]+\.(?:company|who)|workers\.own_(?:company|who)|groups\.[^.]+\.company)$/,
+    /^(?:accounts\.[^.]+\.(?:company|who)|workers\.own_(?:company|who)|groups\.[^.]+\.(?:company|tade_reaches))$/,
     'a company is where its projects’ code may be sent and nowhere else, and it is yours to say, with `tade companies`',
   ],
   [
     /^projects\.[^.]+\.allow(?:\.|$)/,
     'what a linked project’s agents are given beside their own is yours to allow, with `tade links allow`',
+  ],
+  [
+    'orchestrator.per_company',
+    'which orchestrators there are decides whose work each may hear of, and it is yours to say',
   ],
   [
     'orchestrator.extensions',
@@ -348,6 +352,7 @@ const ALLOWED_UNDER: readonly RegExp[] = [
   /^(?:projects|groups)\.[a-z0-9-]+\.worker$/,
   // A group's push is `asked` where one project's is `open`: it is every project's in it.
   /^groups\.[a-z0-9-]+\.(?:push|title)$/,
+  /^groups\.[a-z0-9-]+\.orchestrator\.(?:account|model|provider|thinking)$/,
   // Which projects share what, and removing a group: `neverMoved` holds one that would
   // change what no words reach.
   /^groups\.[a-z0-9-]+(?:\.projects\.[a-z0-9-]+)?$/,

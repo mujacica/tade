@@ -6,22 +6,43 @@ import { accountsOfCompany, companiesOf, companyOfAccount } from '../src/compani
 import { composeAgentPrompt } from '../src/compose.ts'
 import { type Config, ConfigSchema } from '../src/config.ts'
 import { parseConfig } from '../src/config-file.ts'
+import type { TadeEvent } from '../src/events.ts'
 import { connectionGiven, envGiven, mayKnowOf, notesGiven, projectsNamed } from '../src/given.ts'
 import { groupWrites, neverMoved } from '../src/group-writes.ts'
 import { answersFor, companyOf, projectsTold } from '../src/groups.ts'
 import {
-  freelyTold,
   linkedTo,
   linkedWho,
   linksInUse,
   mayBeSent,
   mayRunOn,
-  moveRefused,
   type Sender,
   seesEveryProject,
   senderOfTask,
   sendRefused,
 } from '../src/links.ts'
+import type { Note } from '../src/memory.ts'
+import {
+  configFor,
+  heardOf,
+  heardTooMuch,
+  holdsOf,
+  mayHearTask,
+  mayRead,
+  moveRefused,
+  notesFor,
+  orchestratorFolder,
+  orchestratorFolders,
+  orchestratorFor,
+  orchestratorSettings,
+  orchestratorsOf,
+  orchestratorsRefused,
+  orchestratorUnset,
+  reachSays,
+  switchSays,
+  TADE,
+  writesFreely,
+} from '../src/orchestrators.ts'
 import {
   accountDir,
   accountsOffered,
@@ -294,7 +315,7 @@ describe('links between projects and accounts', () => {
         for (const sender of [agent('ledger'), agent('gone'), ORCHESTRATOR, CHAT])
           expect(sendRefused(plain, sender, account)).toBeNull()
       expect(moveRefused(plain, agent('ledger'), null, 'northwind')).toBeNull()
-      expect(freelyTold(plain, agent('ledger'), 'northwind')).toBe(true)
+      expect(writesFreely(plain, TADE, agent('ledger'), 'northwind')).toBe(true)
       expect(accountFor(plain, 'ledger', 'durable')).toBe('spare')
     })
 
@@ -401,9 +422,9 @@ describe('links between projects and accounts', () => {
       const c = config({
         accounts: { ...ACCOUNTS, spare: { harness: 'durable', every_project: true } },
       })
-      expect(freelyTold(c, { agentOf: 'ledger' }, 'northwind')).toBe(false)
-      expect(freelyTold(c, { agentOf: 'notebook' }, 'spare')).toBe(true)
-      expect(freelyTold(c, { agentOf: 'notebook' }, null)).toBe(false)
+      expect(writesFreely(c, TADE, { agentOf: 'ledger' }, 'northwind')).toBe(false)
+      expect(writesFreely(c, TADE, { agentOf: 'notebook' }, 'spare')).toBe(true)
+      expect(writesFreely(c, TADE, { agentOf: 'notebook' }, null)).toBe(false)
       // So one that ran there takes every project with it, and may not move to where they may not go.
       expect(moveRefused(c, agent('notebook'), 'spare', null)).toContain('every project')
       expect(moveRefused(c, agent('tides'), 'bluefin-team', 'bluefin-pro')).toBeNull()
@@ -822,6 +843,179 @@ describe('companies, and the accounts that are their own', () => {
       const c = companies({ projects: { ledger: { root: '/l', group: 'northwind' } } }, false)
       expect(linksInUse(c)).toBe(false)
       expect(sendRefused(c, { projects: [], every: true }, 'loose')).toBeNull()
+    })
+  })
+
+  describe('which orchestrators there are, and what each hears of', () => {
+    const each = (over: Record<string, unknown> = {}) =>
+      companies({
+        orchestrator: { per_company: true },
+        groups: {
+          northwind: {
+            title: 'Northwind',
+            company: true,
+            orchestrator: { account: 'nw-spare', provider: 'made-up', model: 'thinker' },
+          },
+          bluefin: { title: 'Bluefin', company: true },
+          hobby: { title: 'Hobby' },
+        },
+        ...over,
+      })
+    const line = (over: Partial<TadeEvent>): TadeEvent =>
+      ({
+        seq: 1,
+        ts: '2026-12-01T10:00:00.000Z',
+        type: 'warning',
+        task: null,
+        detail: {},
+        ...over,
+      }) as TadeEvent
+
+    it('is one for every project unless the person says otherwise', () => {
+      const c = companies()
+      expect(orchestratorsOf(c)).toEqual([TADE])
+      expect(heardOf(c, TADE)).toEqual(['ledger', 'ledger-web', 'tides', 'notebook'])
+      expect(holdsOf(c, TADE)).toEqual({ projects: [], every: true })
+      expect(orchestratorFor(c, 'ledger')).toBe(TADE)
+      expect(orchestratorFolder(c, TADE)).toBe('orchestrator')
+      expect(configFor(c, TADE)).toBe(c)
+    })
+
+    it('is Tade and one for each company, each hearing of its own', () => {
+      const c = each()
+      expect(orchestratorsOf(c)).toEqual([TADE, 'northwind', 'bluefin'])
+      expect(heardOf(c, 'northwind')).toEqual(['ledger', 'ledger-web'])
+      expect(heardOf(c, 'bluefin')).toEqual(['tides'])
+      expect(heardOf(c, TADE)).toEqual(['notebook'])
+      expect([null, 'ledger', 'tides', 'notebook'].map((one) => orchestratorFor(c, one))).toEqual([
+        TADE,
+        'northwind',
+        'bluefin',
+        TADE,
+      ])
+      // A project nobody has open is nobody's to hear of.
+      expect(mayHearTask(c, TADE, 'gone/fix')).toBe(false)
+      expect(mayHearTask(c, TADE, 'chats/one')).toBe(true)
+      expect(mayHearTask(c, 'northwind', 'chats/one')).toBe(false)
+    })
+
+    it('lets Tade reach a company only from an account marked for it', () => {
+      const reaching = (account?: string) =>
+        each({
+          orchestrator: { per_company: true, ...(account ? { account } : {}) },
+          groups: {
+            northwind: { title: 'Northwind', company: true, tade_reaches: true },
+            bluefin: { company: true },
+            hobby: {},
+          },
+        })
+      expect(orchestratorsRefused(each(), reaching('loose'))).toContain(
+        'tade accounts every-project loose on',
+      )
+      expect(orchestratorsRefused(each(), reaching('mine'))).toBeNull()
+      expect(heardOf(reaching('mine'), TADE)).toEqual(['ledger', 'ledger-web', 'notebook'])
+      expect(
+        reachSays(
+          each({ orchestrator: { per_company: true, account: 'mine' } }),
+          'northwind',
+          true,
+        )[0],
+      ).toBe(
+        'Everything of Northwind’s that Tade hears of is sent to mine, the account Tade runs on.',
+      )
+    })
+
+    it('runs a company’s on one of its accounts, which no project has to link', () => {
+      const c = each()
+      expect(orchestratorSettings(c, 'northwind')).toMatchObject({
+        account: 'nw-spare',
+        model: 'thinker',
+      })
+      expect(linkedTo(c, 'ledger')).not.toContain('nw-spare')
+      expect(sendRefused(c, holdsOf(c, 'northwind'), 'nw-spare')).toBeNull()
+      expect(sendRefused(c, holdsOf(c, 'northwind'), 'bf-team')).not.toBeNull()
+      expect(sendRefused(c, holdsOf(c, 'northwind'), 'loose')).not.toBeNull()
+      // An agent of its project still runs on what the project links alone.
+      expect(sendRefused(c, agent('ledger'), 'nw-spare')).not.toBeNull()
+      expect(orchestratorUnset(c, 'northwind')).toBeNull()
+      expect(orchestratorUnset(c, 'bluefin')).toContain(
+        'tade companies orchestrator bluefin <account>',
+      )
+      const wrong = each({
+        groups: {
+          northwind: { company: true, orchestrator: { account: 'bf-team' } },
+          bluefin: { company: true },
+          hobby: {},
+        },
+      })
+      expect(orchestratorUnset(wrong, 'northwind')).toContain('which is not northwind')
+      expect(orchestratorsRefused(c, wrong)).not.toBeNull()
+    })
+
+    it('lets a company’s write freely to its own agents, and Tade only as before', () => {
+      const c = each()
+      expect(writesFreely(c, 'northwind', { agentOf: 'ledger' }, 'nw-agents')).toBe(true)
+      expect(writesFreely(c, 'northwind', { agentOf: 'tides' }, 'bf-team')).toBe(false)
+      expect(writesFreely(c, TADE, { agentOf: 'ledger' }, 'nw-agents')).toBe(false)
+      expect(writesFreely(companies(), TADE, { agentOf: 'ledger' }, 'nw-agents')).toBe(false)
+    })
+
+    it('keeps every conversation where it was, and leaves one that heard too much', () => {
+      const c = each()
+      expect(orchestratorFolder(c, TADE)).toBe('orchestrator-own')
+      expect(orchestratorFolder(c, 'northwind')).toBe('orchestrator-for-northwind')
+      // The one for every project is read back from Tade's, and from no company's.
+      expect(orchestratorFolders(c, TADE)).toEqual(['orchestrator-own', 'orchestrator'])
+      expect(orchestratorFolders(c, 'northwind')).toEqual(['orchestrator-for-northwind'])
+      expect(heardTooMuch(c, 'northwind', { projects: ['ledger'] })).toBeNull()
+      expect(heardTooMuch(c, 'northwind', { projects: ['ledger', 'tides'] })).toContain('tides')
+      expect(heardTooMuch(c, TADE, { projects: [], every: true })).not.toBeNull()
+    })
+
+    it('tells each only of its own config, notes and journal lines', () => {
+      const c = each()
+      const told = configFor(c, 'northwind')
+      expect(Object.keys(told.projects)).toEqual(['ledger', 'ledger-web'])
+      expect(Object.keys(told.groups)).toEqual(['northwind'])
+      expect(Object.keys(told.accounts)).toEqual(['nw-agents', 'nw-spare'])
+      expect(told.orchestrator.account).toBe('nw-spare')
+      const note = (scope: string | null, also?: string[]) =>
+        ({
+          at: 't',
+          text: 'x',
+          scope,
+          summary: 'Tade’s words',
+          ...(also ? { also } : {}),
+        }) as unknown as Note
+      const notes = [note(null), note('ledger'), note('tides'), note('ledger', ['tides'])]
+      expect(notesFor(c, 'northwind', notes).map((one) => one.scope)).toEqual(['ledger'])
+      expect(notesFor(c, 'northwind', notes)[0]).not.toHaveProperty('summary')
+      expect(notesFor(c, TADE, notes).map((one) => one.scope)).toEqual([null])
+      const read = (id: string, event: Partial<TadeEvent>) => mayRead(c, id, line(event))
+      expect(read('northwind', { task: 'ledger/fix' })).toBe(true)
+      expect(read('northwind', { task: 'tides/fix' })).toBe(false)
+      expect(read(TADE, { task: 'tides/fix' })).toBe(false)
+      expect(read(TADE, { detail: { message: 'tides is behind' } })).toBe(false)
+      expect(read(TADE, { detail: { message: 'the disk is full' } })).toBe(true)
+      // What was said before there were several is read by none of them.
+      expect(
+        orchestratorsOf(c).filter((id) => read(id, { type: 'said', detail: { text: 'hm' } })),
+      ).toEqual([])
+      expect(read('northwind', { type: 'said', detail: { text: 'hm', with: 'northwind' } })).toBe(
+        true,
+      )
+      expect(read(TADE, { type: 'said', detail: { text: 'hm', with: 'northwind' } })).toBe(false)
+      expect(mayRead(companies(), TADE, line({ task: 'tides/fix' }))).toBe(true)
+    })
+
+    it('says what a switch does before it is saved', () => {
+      const on = switchSays(companies(), true).join('\n')
+      expect(on).toContain(
+        'Northwind, Bluefin each get a conversation of their own, which starts empty',
+      )
+      expect(on).toContain('Turn this off again and that conversation goes on where it was.')
+      expect(on).toContain('Still to choose: which account Northwind, Bluefin runs on.')
+      expect(switchSays(each(), false).join('\n')).toContain('in the conversation it had before')
     })
   })
 })

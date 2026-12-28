@@ -12,7 +12,14 @@ import {
 import type { Frame, LaneView } from '../frame.ts'
 import { type Hit, pointingIn, rowHit, sameTarget, shift, type Target } from '../hits.ts'
 import { linkedRow } from '../links.ts'
-import { type AppState, activeTerminal, markGlyph, THREAD_TAB, terminalsOf } from '../model.ts'
+import {
+  type AppState,
+  activeTerminal,
+  markGlyph,
+  ORCHESTRATOR_TAB,
+  THREAD_TAB,
+  terminalsOf,
+} from '../model.ts'
 import type { HeldLines } from '../scroll.ts'
 import { BAR } from '../scrollbar.ts'
 import type { Regions } from '../selection.ts'
@@ -29,7 +36,7 @@ import {
   scrolledBar,
   typingIn,
 } from './lane.ts'
-import { chosenView, type MachineView } from './machine-view.ts'
+import { chosenView, type MachineView, UNREAD } from './machine-view.ts'
 import { gutterBeside } from './rows.ts'
 import { dollars, shortened, shortModel, tokens } from './text.ts'
 import { threadTabLabel } from './thread-below.ts'
@@ -154,6 +161,8 @@ export function bottomTabs(
   now = 0,
   /** The threads, for the Threads tab's title and its dot. */
   threads?: Frame['threads'],
+  /** This machine's orchestrators, a tab each by name where there are several (`talks.ts`). */
+  orchestrators: Frame['orchestrators'] = undefined,
 ): { text: string; hits: Hit[] } {
   const edge: Target = { kind: 'divider', edge: 'bottom' }
   const lit = state.resizing === 'bottom' || sameTarget(state.hover, edge)
@@ -186,9 +195,21 @@ export function bottomTabs(
   const front = machines.find(
     ({ talk }) => talk !== null && talk !== chosen && talk.tab === state.bottom,
   )?.talk
+  const several = state.machine === null && orchestrators !== undefined
   let first = true
+  if (several)
+    for (const one of orchestrators) {
+      const mark = one.busy ? ` ${markGlyph('working', now)}` : one.fresh ? ` ${UNREAD}` : ''
+      if (!first) row.space()
+      first = false
+      row.tab(
+        `${printable(one.name)}${mark}`,
+        { kind: 'action', name: `talk-with:${one.id}` },
+        one.on && state.bottom === ORCHESTRATOR_TAB,
+      )
+    }
   for (const [talk, label] of [
-    [chosen, chosen?.label],
+    [several ? null : chosen, chosen?.label],
     [front, front?.named],
   ] as const) {
     if (talk === null || talk === undefined || label === undefined) continue

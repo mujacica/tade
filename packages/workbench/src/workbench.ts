@@ -34,13 +34,13 @@ import {
   fallbackIn,
   finishedFrom,
   folderTrouble,
-  freelyTold,
   GIVE_UP,
   groupTitle,
   HERE,
   harnessNow,
   hasLinks,
   hereProblem,
+  holdsOf,
   type IntakeCandidate,
   isAccountOf,
   isCapped,
@@ -65,6 +65,7 @@ import {
   OWN_SIGN_IN,
   onOwnSignIn,
   orchestratorAccount,
+  orchestratorSettings,
   ownAnswers,
   ownOffSays,
   ownSignInName,
@@ -117,6 +118,7 @@ import {
   startingModel,
   swapHomesFrom,
   swapsFrom,
+  TADE,
   TASK_KINDS,
   TASK_SIZES,
   type TadeEvent,
@@ -135,6 +137,7 @@ import {
   watchCapOf,
   withoutAccount,
   workspaceFor,
+  writesFreely,
 } from '@tade/core'
 import { tipsOf } from '@tade/core/git-bundle'
 import { OwnLabels } from '@tade/core/machine-labels'
@@ -567,9 +570,6 @@ const COMMITS_SEEN = 200
 
 /** How long a sign-in that has said nothing about its plan has to say it is signed in, before a swap passes it by. */
 const SIGNED_IN_MS = 5_000
-
-/** The orchestrator, which may have heard of any project (`links.ts`). */
-const ANY: Sender = { projects: [], every: true }
 
 /**
  * Removed tasks' conversations archived at once: each is a copy and a gzip of
@@ -1840,11 +1840,14 @@ export class Workbench {
    * The sign-in the orchestrator runs as: `orchestrator.account` (null for its
    * harness's own), laid over with a swap as a new agent's is — so a plan
    * running low moves the orchestrator too, and the window starts it again
-   * there between turns.
+   * there between turns. **A company's runs on the one account chosen for it**
+   * and is never moved off it.
    */
-  orchestratorSignIn(): string | null {
-    const { harness } = this.config.orchestrator
-    return this.swappedFor(harness, orchestratorAccount(this.config) ?? undefined, ANY) ?? null
+  orchestratorSignIn(id: string = TADE): string | null {
+    const settings = orchestratorSettings(this.config, id)
+    if (id !== TADE) return settings.account ?? null
+    const account = orchestratorAccount(this.config) ?? undefined
+    return this.swappedFor(settings.harness, account, holdsOf(this.config, TADE)) ?? null
   }
 
   /** Whether a sign-in is still one a harness runs as: its own, or an account it signs in as (`isAccountOf`). */
@@ -1927,7 +1930,7 @@ export class Workbench {
       newAgents.push({
         harness: thinks,
         account: orchestratorAccount(this.config),
-        sender: ANY,
+        sender: holdsOf(this.config, TADE),
       })
     }
     const running: RunningAgent[] = []
@@ -3188,16 +3191,16 @@ export class Workbench {
   }
 
   /**
-   * Whether the orchestrator may write what it likes to a task's agent, there or
-   * not yet (`freelyTold`): everywhere, until a project has links.
+   * Whether an orchestrator may write what it likes to a task's agent, there or
+   * not yet (`writesFreely`): everywhere, until a project has links.
    */
-  async freelyTold(task: string): Promise<boolean> {
+  async freelyTold(task: string, id: string = TADE): Promise<boolean> {
     if (!linksInUse(this.config)) return true
     const lane = this.registry.get(`${task}/agent` as LaneId)
     const carrier = lane?.alive
       ? await this.carrierOf(lane)
       : (await this.agentHarness(task)).account
-    return freelyTold(this.config, senderOfTask(task), carrier)
+    return writesFreely(this.config, id, senderOfTask(task), carrier)
   }
 
   /** Who receives what a lane's agent sends: its account, or a provider's own sign-in here. */
@@ -4403,6 +4406,11 @@ export class Workbench {
     if (!account) throw new Error(`no account called ${name}`)
     // The orchestrator is in another process, with its conversation in this
     // account's folder: moved first, so nothing is taken from under it.
+    const company = companyOfAccount(this.config, name)
+    if (company !== null && this.config.groups[company]?.orchestrator?.account === name)
+      throw new Error(
+        `${groupTitle(this.config, company)}'s orchestrator runs as ${name}: choose another account for it first, with \`tade companies orchestrator ${company} <account>\``,
+      )
     if (orchestratorAccount(this.config) === name) {
       throw new Error(
         `the orchestrator runs as ${name}: move it to another account first, in Settings › Orchestrator`,
@@ -4534,9 +4542,9 @@ export class Workbench {
           }
         return [...found.values()]
       },
-      thinks: () => {
-        const { harness, provider, model } = this.config.orchestrator
-        const account = this.orchestratorSignIn()
+      thinks: (id) => {
+        const { harness, provider, model } = orchestratorSettings(this.config, id)
+        const account = this.orchestratorSignIn(id)
         return this.elsewhere(harness, account, provider, model) ?? account
       },
       held: (after, project) => heldBack(this.toGive(after), project),

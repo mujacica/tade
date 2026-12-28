@@ -55,6 +55,8 @@ export const DurableLaunch = z.object({
    * Tade's own tools as. A lane takes its tools over its socket instead.
    */
   modules: z.array(z.string()).default([]),
+  /** Which orchestrator this is (`core/src/orchestrators.ts`): what it may hear of is read out of the config at every request. */
+  orchestrator: z.string().min(1).optional(),
   /** None of its own coding tools, only Tade's (`WorkerSpec.ownTools: false`). */
   withoutOwnTools: z.boolean().default(false),
 })

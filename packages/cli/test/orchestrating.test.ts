@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Thinker } from '@tade/app/wire/context'
 import {
@@ -7,13 +7,14 @@ import {
   conversationsPath,
   ORCHESTRATOR_SAID,
   readFreshStarts,
+  TADE,
 } from '@tade/core'
 import { ExtensionHost } from '@tade/extensions-core'
 import { ORCHESTRATOR_RUN } from '@tade/orchestrator'
-import type { StatusCollector } from '@tade/status'
+import { makeCollector, type StatusCollector } from '@tade/status'
 import { Workbench } from '@tade/workbench'
 import { afterEach, describe, expect, it } from 'vitest'
-import { tmp } from '../../../test/fixtures/mkrepo.ts'
+import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 import { call } from '../../orchestrator/test/host-harness.ts'
 import { FakeAdapter } from '../../workbench/test/workers-harness.ts'
 import {
@@ -198,11 +199,12 @@ function holding(asked: Asked, whole = true) {
 /** A home with a workbench open on it, and the orchestrator's tools listening there. */
 async function opening(
   adapter?: (home: string) => FakeAdapter,
-  more: Pick<OrchestratingOptions, 'env'> = {},
+  more: Partial<Pick<OrchestratingOptions, 'env' | 'looking'>> = {},
+  config?: string,
 ) {
   const home = tmp('tade-orchestrating-')
   const configPath = join(home, 'config.yaml')
-  writeFileSync(configPath, `projects:\n  app:\n    root: ${home}\n`)
+  writeFileSync(configPath, config ?? `projects:\n  app:\n    root: ${home}\n`)
   const client = await Workbench.open({ home })
   opened.push(() => client.close())
   const fake = adapter?.(home)
@@ -210,7 +212,7 @@ async function opening(
     client,
     home,
     configPath,
-    config: ConfigSchema.parse({}),
+    config: config === undefined ? ConfigSchema.parse({}) : client.config,
     safe: true,
     looking,
     extensions: ExtensionHost.empty(home),
@@ -567,4 +569,181 @@ describe('the orchestrator for whatever holds the home', () => {
     }
     expect(loose).toEqual([])
   })
+})
+
+describe('an orchestrator for each company', () => {
+  // Northwind has `ledger`, Bluefin has `tides`, and `notebook` is nobody's. Each has words of its
+  // own that no other may be sent, in everything an orchestrator is told or can ask for.
+  const MARKERS = { ledger: 'quokka-ledger', tides: 'axolotl-tides', notebook: 'pangolin-notes' }
+  type Project = keyof typeof MARKERS
+
+  async function companies(over: { per_company?: boolean; reaches?: boolean } = {}) {
+    const roots = Object.fromEntries(
+      Object.entries(MARKERS).map(([name, marker]) => {
+        const { root } = mkrepo()
+        writeFileSync(join(root, 'marker.txt'), marker)
+        return [name, root]
+      }),
+    ) as Record<Project, string>
+    const config = {
+      projects: {
+        ledger: { root: roots.ledger, group: 'northwind', links: [{ account: 'nw-agents' }] },
+        tides: { root: roots.tides, group: 'bluefin', links: [{ account: 'bf-team' }] },
+        notebook: { root: roots.notebook },
+      },
+      groups: {
+        northwind: {
+          title: 'Northwind',
+          company: true,
+          tade_reaches: over.reaches === true,
+          orchestrator: { account: 'nw-thinks' },
+        },
+        bluefin: { title: 'Bluefin', company: true, orchestrator: { account: 'bf-team' } },
+      },
+      accounts: {
+        'nw-agents': { harness: 'durable', company: 'northwind' },
+        'nw-thinks': { harness: 'durable', company: 'northwind' },
+        'bf-team': { harness: 'durable', company: 'bluefin' },
+      },
+      workers: { own_every_project: true },
+      orchestrator: { per_company: over.per_company ?? true },
+    }
+    const collector = makeCollector('here')
+    opened.push(() => collector.close())
+    const one = await opening(
+      (home) => harness(home),
+      { looking: collector },
+      JSON.stringify(config),
+    )
+    for (const [project, marker] of Object.entries(MARKERS)) {
+      const task = await one.client.createTask({
+        project,
+        slug: 'fix',
+        intent: `the ${marker} one`,
+      })
+      one.client.remember(`${marker} is written in cents`, project)
+      await one.client.log.append({
+        type: 'warning',
+        task: task.id,
+        detail: { message: `${marker} went wrong` },
+      })
+    }
+    const it = holding([])
+    one.tools.hold(it.held)
+    return { ...one, it, roots }
+  }
+
+  /** Everything an orchestrator can be told by asking: each of its reading tools, over its own socket. */
+  async function asksEverything(home: string, id: string, roots: Record<Project, string>) {
+    const path = join(home, 'runs', `tools-${process.pid}${id === TADE ? '' : `-${id}`}.sock`)
+    const answers: string[] = []
+    for (const [method, params] of [
+      ['status/read', {}],
+      ['memory/read', {}],
+      ['events/read', { limit: 500 }],
+      ['worker/list', {}],
+      ['worker/pending', {}],
+      ['documents/list', {}],
+      ['inbox/list', {}],
+      ['plan/limits', {}],
+      ...Object.entries(roots).flatMap(([project, root]) => [
+        ['file/read', { path: join(root, 'marker.txt') }],
+        ['events/read', { task: `${project}/fix` }],
+        ['worker/steer', { task: `${project}/fix`, message: 'what is it?' }],
+        ['task/rename', { task: `${project}/fix`, title: 'mine now' }],
+      ]),
+    ] as Array<[string, Record<string, unknown>]>)
+      answers.push(JSON.stringify(await call(path, method, params)))
+    return answers.join('\n')
+  }
+
+  const others = (own: readonly Project[]) =>
+    (Object.keys(MARKERS) as Project[])
+      .filter((one) => !own.includes(one))
+      .map((one) => MARKERS[one])
+
+  it('tells each of its own projects and of nobody else’s, whatever it asks for', async () => {
+    const { home, tools, fake, it, roots } = await companies()
+    const adapter = fake as FakeAdapter
+    tools.start()
+    await until('Tade to be attached', () => it.thinkers.length === 1)
+    // A company's costs nothing until it is needed.
+    expect(adapter.starts).toHaveLength(1)
+    await tools.need('northwind')
+    await tools.need('bluefin')
+    expect(it.thinkers).toHaveLength(3)
+    const own: Array<[string, Project[]]> = [
+      [TADE, ['notebook']],
+      ['northwind', ['ledger']],
+      ['bluefin', ['tides']],
+    ]
+    for (const [at, [id, projects]] of own.entries()) {
+      const answers = await asksEverything(home, id, roots)
+      const started = JSON.stringify(adapter.starts[at])
+      for (const mine of projects) expect(answers, id).toContain(MARKERS[mine])
+      for (const theirs of others(projects)) {
+        expect(answers, `${id} was answered with ${theirs}`).not.toContain(theirs)
+        expect(started, `${id} was started with ${theirs}`).not.toContain(theirs)
+      }
+    }
+    // What each was sent as it began, its notes and briefing with it.
+    const thinkers = it.thinkers as Thinker[]
+    for (const [at, [id, projects]] of own.entries()) {
+      const before = adapter.prompted.length
+      await thinkers[at]?.ask('where are we?')
+      const sent = JSON.stringify(adapter.prompted.slice(before))
+      for (const theirs of others(projects)) expect(sent, id).not.toContain(theirs)
+    }
+  }, 120_000)
+
+  it('lets Tade hear of a company the person opened to it, and of no other', async () => {
+    const { home, tools, it, roots } = await companies({ reaches: true })
+    tools.start()
+    await until('Tade to be attached', () => it.thinkers.length === 1)
+    const answers = await asksEverything(home, TADE, roots)
+    expect(answers).toContain(MARKERS.ledger)
+    expect(answers).not.toContain(MARKERS.tides)
+  }, 60_000)
+
+  it('is one for every project where the person has not asked for more', async () => {
+    const { home, tools, it, roots } = await companies({ per_company: false })
+    tools.start()
+    await until('the orchestrator to be attached', () => it.thinkers.length === 1)
+    const answers = await asksEverything(home, TADE, roots)
+    for (const marker of Object.values(MARKERS)) expect(answers).toContain(marker)
+    await expect(tools.need('northwind')).rejects.toThrow('no orchestrator of its own')
+  }, 60_000)
+
+  it('keeps every conversation when it is switched, both ways', async () => {
+    const { client, home, tools, fake, it } = await companies({ per_company: false })
+    const adapter = fake as FakeAdapter
+    tools.start()
+    await until('the orchestrator to be attached', () => it.thinkers.length === 1)
+    const session = (at: number) => adapter.starts.at(at)?.task
+    const single = session(-1)
+    const set = async (per_company: boolean) => {
+      client.config = {
+        ...client.config,
+        orchestrator: { ...client.config.orchestrator, per_company },
+      }
+      await tools.configured()
+    }
+    await set(true)
+    await until('Tade to be started again on its own', () => it.thinkers.length === 2)
+    await tools.need('northwind')
+    expect(readFileSync(join(home, 'orchestrator-for-northwind', 'heard.json'), 'utf8')).toContain(
+      'ledger',
+    )
+    expect(
+      readFileSync(join(home, 'orchestrator-for-northwind', 'heard.json'), 'utf8'),
+    ).not.toContain('tides')
+    await set(false)
+    await until('the one for every project to come back', () => it.thinkers.length === 4)
+    expect(session(-1)).toBe(single)
+    // The company's was stopped, and is kept where it was.
+    await expect(tools.need('northwind')).rejects.toThrow('no orchestrator of its own')
+    await set(true)
+    await tools.need('northwind')
+    expect(existsSync(join(home, 'orchestrator-for-northwind', 'heard.json'))).toBe(true)
+  }, 120_000)
 })

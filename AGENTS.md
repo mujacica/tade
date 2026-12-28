@@ -289,10 +289,10 @@ attached to the decision it governs. Load the matching one rather than working f
 
 - **Tade tells the orchestrator; it never talks over it.** What happened waits and goes with the next
   thing you say, under "What they said:"; what needs it now goes after its current turn.
-- **The orchestrator is a harness choice like any other** (`orchestrator.harness`): the same
-  `Orchestrator` over the same signals, never branched on a harness's name. It must be drivable
-  headlessly (`capabilities.headless`) and take Tade's own tools (`orchestratorTools`, declared once).
-  Nothing it does is gated, so it runs unsupervised.
+- **The orchestrator is a harness choice like any other** (`orchestrator.harness`), never branched on
+  its name: headless (`capabilities.headless`), with its own tools (`orchestratorTools`), ungated.
+- **One for every project, or one a company**: what each hears is `core/src/orchestrators.ts`'s
+  alone (`host-scope.ts` asks it).
 - **It picks its conversation back up; it is never introduced again.** A session named, never "the
   newest": past `FRESH_FROM_BYTES`, at most weekly and between turns, it goes on in the next (`fresh.ts`,
   `Keeping`), told a summary as a message — never dropping `MUST_CARRY` — every note and the briefing;

@@ -15,8 +15,10 @@ import {
   OWN_SIGN_IN,
   type Plan,
   pastLimitSays,
+  perCompany,
   planReport,
   stuckSays,
+  TADE,
   TASK_KINDS,
   TaskId,
   type TaskKind,
@@ -43,6 +45,7 @@ import {
   type Workbench,
   wouldRunSays,
 } from '@tade/workbench'
+import { asOrchestrator } from '@tade/workbench/acting-as'
 import { setTaskStartSize } from '@tade/workbench/tasks'
 import { approvalMethods } from './host-approvals.ts'
 import { documentMethods } from './host-documents.ts'
@@ -57,6 +60,7 @@ import {
 import { noteMethods } from './host-notes.ts'
 import { personaMethods } from './host-personas.ts'
 import { doneRuleOf, scheduleMethods, taskSizeOf } from './host-queue.ts'
+import { answered, callAllowed, failed, readForIt, scopedTade } from './host-scope.ts'
 import { type ServersHost, serverMethods } from './host-servers.ts'
 import { templateMethods } from './host-templates.ts'
 import { createdIn, type ThreadsHost, threadMethods } from './host-threads.ts'
@@ -78,6 +82,8 @@ import { type Arming, allowMethod, allowTool, waiting } from './origin.ts'
 
 export interface ToolHostOptions {
   tade: Workbench
+  /** Which orchestrator's tools these are (`host-scope.ts`); Tade's unless said. */
+  orchestrator?: string
   /** Where the socket goes. One per host, so two windows never collide. */
   path: string
   /** A terminal was opened or used, so the window can put it in front of you. */
@@ -269,7 +275,10 @@ export class ToolHost {
     this.opts = opts
   }
 
-  static async listen(opts: ToolHostOptions): Promise<ToolHost> {
+  static async listen(whole: ToolHostOptions): Promise<ToolHost> {
+    // Everything below is answered out of what this orchestrator may hear of.
+    const id = whole.orchestrator ?? TADE
+    const opts = { ...whole, tade: scopedTade(whole.tade, id) }
     const { tade } = opts
     const methods: Record<string, Handler> = {
       // Made in a topic (`thread`), it is attached there: `host-threads.ts`.
@@ -672,6 +681,8 @@ export class ToolHost {
       },
       // Allowing a hard command takes the person's phrase: `host-approvals.ts`.
       ...approvalMethods(tade),
+      // A file of its own projects, for one with no shell (`host-scope.ts`).
+      'file/read': (p) => readForIt(whole.tade, id, p),
       // Notes: `host-notes.ts`, where the boundary is.
       ...noteMethods(tade),
       'events/read': (p) => tade.events(p as never),
@@ -766,7 +777,7 @@ export class ToolHost {
     await mkdir(dirname(opts.path), { recursive: true, mode: 0o700 })
     await rm(opts.path, { force: true })
     const server = createServer()
-    const host = new ToolHost(opts.path, server, methods, opts)
+    const host = new ToolHost(opts.path, server, methods, { ...opts, tade: whole.tade })
     server.on('connection', (socket) => host.accept(socket))
     await new Promise<void>((resolve, reject) => {
       server.once('error', reject)
@@ -847,16 +858,21 @@ export class ToolHost {
           throw new Error(allowed.said)
         }
       }
-      // What it writes to an agent, where projects are linked to accounts (`host-words.ts`).
-      await wordsAllowed(this.opts.tade, method, params)
-      reply(socket, { jsonrpc: '2.0', id, result: (await handler(params, arm)) ?? null })
+      reply(socket, { jsonrpc: '2.0', id, result: await this.answer(handler, method, params, arm) })
     } catch (err) {
       // A tool that fails must say why in words the model can act on, not
       // drop the connection and leave it guessing.
       reply(socket, {
         jsonrpc: '2.0',
         id,
-        error: { code: -32000, message: err instanceof Error ? err.message : String(err) },
+        error: {
+          code: -32000,
+          message: failed(
+            this.opts.tade,
+            this.opts.orchestrator ?? TADE,
+            err instanceof Error ? err.message : String(err),
+          ),
+        },
       })
     }
   }
@@ -876,8 +892,23 @@ export class ToolHost {
         throw new OutOfReach(allowed.said)
       }
     }
-    await wordsAllowed(this.opts.tade, method, params)
-    return handler(params, arm)
+    return this.answer(handler, method, params, arm)
+  }
+
+  /** A call as this orchestrator may make it, and its answer as it may be told it. */
+  private async answer(
+    handler: Handler,
+    method: string,
+    params: Record<string, unknown>,
+    arm: Arm,
+  ) {
+    const { tade, orchestrator = TADE } = this.opts
+    const asked = callAllowed(tade, orchestrator, method, params)
+    // What it writes to an agent, where projects are linked to accounts (`host-words.ts`).
+    await wordsAllowed(scopedTade(tade, orchestrator), method, asked)
+    const acting = perCompany(tade.config) ? orchestrator : null
+    const result = await asOrchestrator(acting, () => handler(asked, arm))
+    return answered(tade, orchestrator, method, result ?? null, asked)
   }
 
   async close(): Promise<void> {

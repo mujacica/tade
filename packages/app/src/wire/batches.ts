@@ -63,7 +63,7 @@ export const BATCH_LOOK_MS = 30_000
 
 export class Batches {
   private readonly wire: Wiring
-  private readonly orchestrator: () => Tellable
+  private readonly orchestrator: (about: string) => Tellable
   /** The HEAD each project's batch is running at, while one is. */
   private readonly going = new Map<string, string>()
   /** Where each checkout's HEAD was last seen, and since when: commits arrive in bursts. */
@@ -77,7 +77,7 @@ export class Batches {
   private looking = false
   private lookedAt = Number.NEGATIVE_INFINITY
 
-  constructor(wire: Wiring, orchestrator: () => Tellable) {
+  constructor(wire: Wiring, orchestrator: (about: string) => Tellable) {
     this.wire = wire
     this.orchestrator = orchestrator
   }
@@ -261,7 +261,7 @@ export class Batches {
       proposed: { title },
     })
     await making.parkTask(task.id, true, { by: BY })
-    putToOrchestrator(this.wire, this.orchestrator(), toldOf(facts, task.id), [task.id])
+    putToOrchestrator(this.wire, this.orchestrator(project), toldOf(facts, task.id), [task.id])
   }
 }
 

@@ -3,6 +3,7 @@ import { withTranscript } from '../model.ts'
 import { problem, tadeDid } from '../transcript.ts'
 import { type Wiring, why } from './context.ts'
 import { type Tellable, tellOrKeep } from './handed.ts'
+import { wireAbout } from './talk-wire.ts'
 
 // An agent whose saved conversation cannot be resumed, healed once by itself, and one Tade itself
 // stopped, said with what lifts it (`stuck.ts` in core has the rule and why the two are kept apart).
@@ -24,7 +25,7 @@ import { type Tellable, tellOrKeep } from './handed.ts'
 const READS: ReadonlySet<string> = new Set(STUCK_READS)
 
 export interface StuckDeps {
-  orchestrator: () => Tellable
+  orchestrator: (about: string) => Tellable
   /** Where a task stands now, as the workbench folds its journal (`Workbench.stuckOf`). */
   of(task: string): Stuck
   /** Start a task's agent fresh (`Workbench.startFresh`), with why. Throws why not. */
@@ -88,10 +89,10 @@ export class Stucks {
   private async act(task: string, stuck: Stuck): Promise<void> {
     if (stuck.kind === 'capped') {
       const said = `${task}: ${capSays(stuck.cap)}`
-      this.say(said, false)
+      this.say(said, false, task)
       tellOrKeep(
         this.wire,
-        this.deps.orchestrator(),
+        this.deps.orchestrator(task),
         `${said} A fresh conversation would be stopped the same way, so do not start it over: ${stuck.cap.kind === 'calls' ? 'raise its cap if the person asks (tade_agent_calls), or' : ''} make a new task for what is left.`,
         `${task} is stopped at a cap`,
       )
@@ -101,10 +102,10 @@ export class Stucks {
     const says = stuckSays(stuck)
     if (stuck.healed) {
       const said = `${task}: ${says}, and a fresh start failed the same way, so Tade started nothing more. It needs a person: read its error, then start it fresh again or make a new task.`
-      this.say(said, true)
+      this.say(said, true, task)
       tellOrKeep(
         this.wire,
-        this.deps.orchestrator(),
+        this.deps.orchestrator(task),
         `${said} Ask the person.`,
         `${task} needs a person`,
       )
@@ -115,23 +116,29 @@ export class Stucks {
     try {
       await this.deps.startFresh(task, says)
       const said = `${task}: ${says}, so Tade started it fresh by itself, once — the same task and branch, its old conversation kept.`
-      this.say(said, false)
-      tellOrKeep(this.wire, this.deps.orchestrator(), said, `${task} was started fresh`)
+      this.say(said, false, task)
+      tellOrKeep(this.wire, this.deps.orchestrator(task), said, `${task} was started fresh`)
     } catch (err) {
       const said = `${task}: ${says}, and starting it fresh failed: ${why(err)}. It needs a person.`
-      this.say(said, true)
-      tellOrKeep(this.wire, this.deps.orchestrator(), said, `${task} could not be started fresh`)
+      this.say(said, true, task)
+      tellOrKeep(
+        this.wire,
+        this.deps.orchestrator(task),
+        said,
+        `${task} could not be started fresh`,
+      )
     } finally {
       this.healing.delete(task)
     }
   }
 
-  private say(line: string, trouble: boolean): void {
-    const at = this.wire.now()
-    const transcript = this.wire.state.transcript
-    this.wire.put(
+  private say(line: string, trouble: boolean, task: string): void {
+    const wire = wireAbout(this.wire, task)
+    const at = wire.now()
+    const transcript = wire.state.transcript
+    wire.put(
       withTranscript(
-        this.wire.state,
+        wire.state,
         trouble ? problem(transcript, line, at) : tadeDid(transcript, line, at),
       ),
     )

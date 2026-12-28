@@ -43,7 +43,11 @@ export interface ProjectRef {
  * project (`agentProject`). An agent's own call never has it.
  */
 export type Caller =
-  | { kind: 'orchestrator' }
+  /**
+   * `projects` are all it may hear of, where something is kept from it: each call is then
+   * about one of them, which the host settles as `project` and holds it to (`scope.ts`).
+   */
+  | { kind: 'orchestrator'; projects?: readonly string[]; project?: string }
   | { kind: 'agent'; task: string; project: string; cwd: string; pressed?: true }
   | { kind: 'you' }
   | { kind: 'watch'; watch: string; project: string }

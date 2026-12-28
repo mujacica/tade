@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { type Arm, AWAY_WORDS, cameFromAway, LOCAL, THEIR_WORDS, wordsHeading } from '@tade/core'
 import { describe, expect, it } from 'vitest'
+import { SCOPE } from '../src/host-scope.ts'
 import {
   allowMethod,
   allowTool,
@@ -88,6 +89,10 @@ describe('what a narrowed turn may reach', () => {
     const methods = methodNames()
     expect(methods.length).toBeGreaterThan(20)
     expect(Object.keys(REMOTE_METHODS).sort()).toEqual([...methods].sort())
+  })
+
+  it('says what each method is about, or an orchestrator of one company is refused it', () => {
+    expect(Object.keys(SCOPE).sort()).toEqual([...methodNames()].sort())
   })
 
   it('refuses a tool it has never heard of, which is every tool of the harness’s own', () => {

@@ -47,7 +47,7 @@ import type {
   ViewTab,
 } from './port.ts'
 import { inputProblem } from './schema.ts'
-import { agentProject, namesAnother, ownProject, windowIn } from './scope.ts'
+import { agentProject, namesAnother, ownProject, settledIn, windowIn } from './scope.ts'
 import {
   type DeclaredSetting,
   declaredSettings,
@@ -1175,6 +1175,13 @@ export class ExtensionHost {
     return connection === null || connectionGiven(this.opts.config, project, connection)
   }
 
+  /** Whether a tool is offered to an orchestrator that hears of these projects alone: a connection's, where one of them has it. */
+  private givenAny(projects: readonly string[], entry: Entry, tool?: ExtensionTool): boolean {
+    return (
+      connectionOf(entry, tool) === null || projects.some((one) => this.givenTo(one, entry, tool))
+    )
+  }
+
   /** What a call knows of links (`ToolContext.linked`): nothing where no project has one. */
   private linkedFor(own: string | null): Pick<ToolContext, 'linked'> {
     const { config } = this.opts
@@ -1207,11 +1214,12 @@ export class ExtensionHost {
    * The tools a caller of this kind is offered: only from extensions that are
    * ready, and for an agent of `project` only the connections it is given.
    */
-  specs(audience: Audience, project?: string): ToolSpec[] {
+  specs(audience: Audience, project?: string, projects?: readonly string[]): ToolSpec[] {
     return this.ready().flatMap((entry) =>
       (entry.extension.tools ?? [])
         .filter((tool) => tool.for.includes(audience))
         .filter((tool) => project === undefined || this.givenTo(project, entry, tool))
+        .filter((tool) => projects === undefined || this.givenAny(projects, entry, tool))
         .map((tool) => ({
           name: tool.name,
           label: `${entry.extension.title}: ${tool.title ?? tool.name.slice(entry.extension.name.length + 1).replace(/_/g, ' ')}`,
@@ -1286,7 +1294,18 @@ export class ExtensionHost {
     // An agent's call is about its own project (`scope.ts`). A server's tool is
     // left its input: a `project` there is that server's, never one of these. One
     // of yours may mean something else by it too, so only a project here is refused.
-    const own = agentProject(options)
+    const { caller: by } = options
+    const some = by.kind === 'orchestrator' ? by.projects : undefined
+    if (some && !this.givenAny(some, entry, tool))
+      throw new Error(`${name} is not turned on for your projects, and only the person can do that`)
+    // A server's tool has inputs of its own, so none of them says which project here it is about.
+    const settled =
+      some && connectionOf(entry, tool) === null
+        ? settledIn(some, input, (tool.parameters.properties ?? {}) as Record<string, unknown>)
+        : null
+    const caller: Caller =
+      by.kind === 'orchestrator' && settled !== null ? { ...by, project: settled } : by
+    const own = agentProject({ caller })
     // Asked at the call too: a harness keeps the tools it was handed at launch.
     if (own !== null && !this.givenTo(own, entry, tool)) {
       throw new Error(
@@ -1333,11 +1352,23 @@ export class ExtensionHost {
     try {
       const answer = await Promise.race([
         tool.run(input, {
-          ...(own === null ? entry.ctx : confined(entry.ctx, own)),
-          caller: options.caller,
+          ...(own !== null
+            ? confined(entry.ctx, own)
+            : some
+              ? {
+                  ...entry.ctx,
+                  projects: entry.ctx.projects.filter((one) => some.includes(one.name)),
+                  routing: () => undefined,
+                }
+              : entry.ctx),
+          caller,
           progress: (text) => emit('progress', text),
           signal: controller.signal,
-          tade: windowFor(options.tade ?? null, entry.extension.name, own),
+          // One that is about none of its projects is handed no window: that has them all.
+          tade:
+            some && own === null
+              ? null
+              : windowFor(options.tade ?? null, entry.extension.name, own),
           ...this.linkedFor(own),
           holding: async (about) => {
             const held = await this.hold({ ...about, signal: controller.signal })
@@ -1569,15 +1600,29 @@ export class ExtensionHost {
   }
 
   /** What the orchestrator is told: each extension it can use, and those it cannot yet. */
-  orchestratorPrompt(): string {
+  orchestratorPrompt(
+    /** The projects it hears of, where that is not all, and whether a line may be told to it. */
+    only?: { projects: readonly string[]; tells: (line: string) => boolean },
+  ): string {
     const lines: string[] = []
     for (const entry of this.entries) {
       const { loaded, extension } = entry
       if (loaded.state === 'ready') {
         const tools = (extension.tools ?? [])
           .filter((tool) => tool.for.includes('orchestrator'))
+          .filter((tool) => !only || this.givenAny(only.projects, entry, tool))
           .map((tool) => tool.name)
-        const said = safely(() => extension.orchestrator?.(entry.ctx) ?? '')
+        const said = safely(
+          () =>
+            extension.orchestrator?.(
+              only
+                ? {
+                    ...entry.ctx,
+                    projects: entry.ctx.projects.filter((one) => only.projects.includes(one.name)),
+                  }
+                : entry.ctx,
+            ) ?? '',
+        )
         lines.push(
           `- ${loaded.title}${tools.length > 0 ? ` (${tools.join(', ')})` : ''}: ${said || loaded.description}`,
         )
@@ -1592,7 +1637,8 @@ export class ExtensionHost {
         )
       }
     }
-    return lines.length > 0 ? ['Extensions:', ...lines].join('\n') : ''
+    const told = only ? lines.filter(only.tells) : lines
+    return told.length > 0 ? ['Extensions:', ...told].join('\n') : ''
   }
 
   /** What an agent working in a project is told about the extensions it can use there. */

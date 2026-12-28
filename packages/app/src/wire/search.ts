@@ -7,6 +7,9 @@ import {
   documentsDir,
   expandHome,
   isAPage,
+  orchestratorName,
+  orchestratorsOf,
+  perCompany,
   type SettingGroup,
   settingLabel,
 } from '@tade/core'
@@ -895,6 +898,11 @@ export class Search implements Subject {
     }
     const action = (id: string, label: string, mark = '›') =>
       entries.push({ id, kind: 'action', label, mark, complete: `>${label}` })
+    // Another orchestrator to talk to, by name, where there are several.
+    const { config } = this.wire.opts
+    if (perCompany(config))
+      for (const id of orchestratorsOf(config))
+        action(`run:talk-with:${id}`, `Talk to ${orchestratorName(config, id)}`, '◇')
     for (const [id, label] of [
       ['run:new-agent', 'New agent'],
       ['run:new-terminal', 'New terminal'],

@@ -14,16 +14,22 @@ export interface RecordDoor {
 }
 
 /** The record read through that thread, as a window reads its own scrollback (`AppOptions.history`). */
-export function historyThrough(door: RecordDoor): (ask: HistoryAsk) => Promise<HistoryPage> {
+export function historyThrough(
+  door: RecordDoor,
+): (ask: HistoryAsk, id?: string) => Promise<HistoryPage> {
   const whole = new AbortController().signal
-  return (ask) => door.ask({ kind: 'history', ask }, whole) as Promise<HistoryPage>
+  return (ask, id) =>
+    door.ask(
+      { kind: 'history', ask, ...(id === undefined ? {} : { id }) },
+      whole,
+    ) as Promise<HistoryPage>
 }
 
 /** Too many searches at once: worth asking again. */
 export class RecordBusy extends Error {}
 
 /** What goes to the thread, and what comes back. */
-export type ToThread = { id: number; job: RecordJob } | { id: number; stop: true }
+export type ToThread = { id: number; job: RecordJob; of?: unknown } | { id: number; stop: true }
 export type FromThread = { id: number; answer: RecordAnswer } | { id: number; failed: string }
 
 /** How many asks are taken at once. */
@@ -45,6 +51,8 @@ export interface RecordThreadOptions {
   entry: URL
   /** What it is started with. Plain data. */
   data: unknown
+  /** Which record a job is read out of, as it is now: handed to the program with it. Plain data. */
+  of?: (job: RecordJob) => unknown
   askMs?: number
   idleMs?: number
 }
@@ -121,7 +129,11 @@ export function recordThread(opts: RecordThreadOptions): RecordDoor & { close():
           resolve: (answer) => over(() => resolve(answer)),
           reject: (err) => over(() => reject(err)),
         })
-        thread.postMessage({ id, job } satisfies ToThread)
+        thread.postMessage({
+          id,
+          job,
+          ...(opts.of ? { of: opts.of(job) } : {}),
+        } satisfies ToThread)
       })
     },
     close: () => end('Tade is closing'),

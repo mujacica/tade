@@ -7,6 +7,7 @@ import {
   groupWrites,
   leftOnOwn,
   loadConfig,
+  orchestratorsRefused,
   parseSetting,
   refusedSays,
   type Setting,
@@ -108,7 +109,9 @@ export async function editSettings(
     }
     write(path, chosen.setting.path, changed)
     const now = await loadConfig(path)
-    const left = now.ok ? leftOnOwn(loaded.config, now.config) : null
+    const left = now.ok
+      ? (leftOnOwn(loaded.config, now.config) ?? orchestratorsRefused(loaded.config, now.config))
+      : null
     if (left) {
       writeFileSync(path, text, { mode: 0o600 })
       ui.say(`  ${left}`)

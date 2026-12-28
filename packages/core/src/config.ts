@@ -402,6 +402,17 @@ export const GroupConfigSchema = ProjectConfigSchema.omit({
   title: z.string().min(1).optional(),
   /** The person marked it as a company: its projects go to its accounts alone (`companies.ts`). */
   company: z.boolean().optional(),
+  /** Tade may hear of this company too, beside its own orchestrator (`orchestrators.ts`). Off unless the person says. */
+  tade_reaches: z.boolean().optional(),
+  /** What this company's own orchestrator runs on: one account of the company's, and a model. */
+  orchestrator: z
+    .strictObject({
+      account: ProjectAccount.optional(),
+      model: z.string().min(1).optional(),
+      provider: z.string().min(1).optional(),
+      thinking: z.enum(THINKING_LEVELS).optional(),
+    })
+    .optional(),
   checks: ProjectChecksConfigSchema.omit({ run_here: true }).optional(),
 })
 export type GroupConfig = z.infer<typeof GroupConfigSchema>
@@ -586,6 +597,11 @@ export const ConfigSchema = z
          * Read through `orchestratorAccount`.
          */
         account: AccountName.optional(),
+        /**
+         * One orchestrator for each company rather than one for every project
+         * (`orchestrators.ts`). Unset is one. Only the person changes it.
+         */
+        per_company: z.boolean().optional(),
         /** Where its own tools and extensions are read from; `extensions` in the home when unset (`extensionsRoot`). */
         extensions: z.string().optional(),
         /**

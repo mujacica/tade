@@ -87,7 +87,7 @@ export function seenFrom(
  * would not go in.
  */
 export function armingFor(deps: {
-  arm: () => Arm
+  arm: (id?: string) => Arm
   /** That device as the list has it **now**, or null where it is no longer paired. */
   paired: (device: string) => Paired | null
   seen: (arm: Arm) => Promise<unknown>
@@ -95,7 +95,7 @@ export function armingFor(deps: {
   note: (said: string) => void
 }): Arming {
   return {
-    arm: () => narrowed(deps.arm(), deps.paired),
+    arm: (id) => narrowed(deps.arm(id), deps.paired),
     seen: (arm) => deps.seen(arm),
     refused: (arm, method, why) => {
       if (arm.how !== 'remote') return
@@ -121,8 +121,8 @@ export function armingFor(deps: {
  * access away from a route.
  */
 export interface Talking {
-  /** How far the turn in flight reaches, or `LOCAL` between turns. */
-  arm(): Arm
+  /** How far the turn in flight reaches, or `LOCAL` between turns: Tade's, or of the one with this id. */
+  arm(id?: string): Arm
   /** Whether a turn is in flight. */
   busy(): boolean
   /** Whose turn is in flight, as `byOf` writes it. Empty for none. */

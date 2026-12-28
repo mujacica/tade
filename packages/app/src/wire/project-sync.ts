@@ -35,6 +35,7 @@ import { problem, tadeDid } from '../transcript.ts'
 import { saidLately, type Wiring } from './context.ts'
 import { type Tellable, tellOrKeep } from './handed.ts'
 import { putToOrchestrator } from './proposals.ts'
+import { wireAbout } from './talk-wire.ts'
 
 // Keeping each project's checkout in step with origin — core's six rules
 // (`sync.ts`), status's git (`sync.ts` there), and here the rest: when to look,
@@ -124,13 +125,13 @@ export interface ProjectSyncDeps {
     merges: string
   }): Promise<string>
   /** Told the orchestrator with the next thing somebody says. */
-  news(text: string): void
+  news(text: string, project: string): void
   /** Told the orchestrator now, after its turn. */
-  tell(text: string): void
+  tell(text: string, project: string): void
   /** Said in the strip as trouble. */
-  say(text: string): void
+  say(text: string, project: string): void
   /** Said in the strip as news, not trouble: a state somebody may want to know about. */
-  notice(text: string): void
+  notice(text: string, project: string): void
   /** The person's own lines lately, for the tool's gate: the journal's `said`. */
   saidLately(): Promise<readonly string[]>
   /** The look and the move: status's, or a test's. */
@@ -412,7 +413,7 @@ export class ProjectSync {
       told,
       byRef: verdict.byRef,
     })
-    this.deps.news(news)
+    this.deps.news(news, project.name)
     return { verdict, said: news }
   }
 
@@ -439,7 +440,7 @@ export class ProjectSync {
         const said = `${name}: ${verdict.why}. tade_project_sync moves it when the person asks.`
         if (!how.asked && this.asked.get(name) !== verdict.target) {
           this.asked.set(name, verdict.target)
-          this.deps.tell(said)
+          this.deps.tell(said, name)
         }
         return { verdict, said }
       }
@@ -553,8 +554,8 @@ export class ProjectSync {
   ): Promise<void> {
     if (this.held.get(name) === key) return
     this.held.set(name, key)
-    if (detail.held === 'diverged') this.deps.notice(said)
-    else this.deps.say(said)
+    if (detail.held === 'diverged') this.deps.notice(said, name)
+    else this.deps.say(said, name)
     await this.deps.append({ type: 'project_sync_held', detail })
   }
 
@@ -563,7 +564,7 @@ export class ProjectSync {
     if (said === null) this.troubled.delete(name)
     else if (this.troubled.get(name) !== said) {
       this.troubled.set(name, said)
-      this.deps.say(printable(said))
+      this.deps.say(printable(said), name)
     }
   }
 }
@@ -593,7 +594,10 @@ export function syncProjectsOf(world: Workspace, boxes: boolean): SyncProject[] 
 }
 
 /** The heart's half: the world status last looked at, the journal, the agents and the orchestrator. */
-export function projectSyncFor(wire: Wiring, orchestrator: () => Tellable): ProjectSync {
+export function projectSyncFor(
+  wire: Wiring,
+  orchestrator: (about: string) => Tellable,
+): ProjectSync {
   const client = wire.opts.client
   return new ProjectSync({
     home: wire.opts.home,
@@ -633,20 +637,23 @@ export function projectSyncFor(wire: Wiring, orchestrator: () => Tellable): Proj
       await client.parkTask(task.id, true, { by: 'orchestrator' })
       putToOrchestrator(
         wire,
-        orchestrator(),
+        orchestrator(req.project),
         `${req.title}: ${req.prompt}\n\nProposed as ${task.id}, parked: decide it with tade_proposal_decide, with a sentence why — start it, or leave it if somebody is already merging the two. ${mergePushes(wire.opts.config, req.project) ? `Its agent merges and pushes the merge onto ${req.merges}; never` : 'Its agent merges and pushes nothing; never'} open a review or a pull request for it.`,
         [task.id],
       )
       return task.id
     },
-    news: (text) => orchestrator().note(text),
-    tell: (text) => tellOrKeep(wire, orchestrator(), text, 'that a project could be moved'),
-    say: (text) => {
-      wire.put(withTranscript(wire.state, problem(wire.state.transcript, text, wire.now())))
+    news: (text, project) => orchestrator(project).note(text),
+    tell: (text, project) =>
+      tellOrKeep(wire, orchestrator(project), text, 'that a project could be moved'),
+    say: (text, project) => {
+      const on = wireAbout(wire, project)
+      on.put(withTranscript(on.state, problem(on.state.transcript, text, on.now())))
       wire.draw()
     },
-    notice: (text) => {
-      wire.put(withTranscript(wire.state, tadeDid(wire.state.transcript, text, wire.now())))
+    notice: (text, project) => {
+      const on = wireAbout(wire, project)
+      on.put(withTranscript(on.state, tadeDid(on.state.transcript, text, on.now())))
       wire.draw()
     },
     saidLately: () => saidLately(wire, LINES_LOOKED_BACK),
