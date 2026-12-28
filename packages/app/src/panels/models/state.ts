@@ -35,6 +35,13 @@ export interface ModelChoice {
   price?: { input: number; output: number; cacheRead: number; cacheWrite: number }
   /** How many tokens it can hold, where the catalog says. */
   contextWindow?: number
+  /** The account and work a project links it for, where the list is only its links (`link-start.ts`). */
+  link?: { account: string; use: string; here: boolean; off?: string }
+}
+
+/** What a model is listed under: the account a project links it on, else its provider. */
+export function groupOf(model: ModelChoice): string {
+  return model.link?.account ?? model.provider
 }
 
 /** How a provider is paid for, as the machine read it. */
@@ -207,8 +214,8 @@ export function modelPanel(target: string): ModelPanel {
 
 /**
  * The models that fit what is typed: every word somewhere in the id or the
- * name. Each provider's together, in the order the providers first appear, so
- * the list can be drawn under one heading per provider and the keyboard walks
+ * name. Each group's together (`groupOf`), in the order they first appear, so
+ * the list can be drawn under one heading each and the keyboard walks
  * it in the order it is drawn.
  */
 export function modelChoices(models: readonly ModelChoice[], query: string): ModelChoice[] {
@@ -217,9 +224,13 @@ export function modelChoices(models: readonly ModelChoice[], query: string): Mod
     const text = `${model.id} ${model.name}`.toLowerCase()
     return words.every((word) => text.includes(word))
   })
-  const order = [...new Set(fits.map((model) => model.provider))]
-  return order.flatMap((provider) => fits.filter((model) => model.provider === provider))
+  const order = [...new Set(fits.map(groupOf))]
+  return order.flatMap((group) => fits.filter((model) => groupOf(model) === group))
 }
+
+/** Why a linked model cannot be chosen now, as the panel says it. */
+const cannot = (choice: ModelChoice): string =>
+  `${choice.name} on ${choice.link?.account}: ${choice.link?.off}`
 
 export function modelKey(
   panel: ModelPanel,
@@ -237,6 +248,7 @@ export function modelKey(
   if (key === 'pageDown') return at(Math.min(last, panel.index + PAGE))
   if (key === 'enter') {
     const chosen = choices[panel.index]
+    if (chosen?.link?.off) return stay({ ...panel, error: cannot(chosen) })
     return chosen
       ? { panel: { ...panel, busy: true, error: null }, submit: true, choice: chosen.id }
       : stay(panel)
@@ -258,6 +270,8 @@ export function modelClick(
 ): PanelOutcome {
   if (control === 'cancel') return close
   const chosen = modelChoices(models, panel.query)[Number(control.slice(4))]
+  if (control.startsWith('row:') && chosen?.link?.off)
+    return stay({ ...panel, error: cannot(chosen) })
   return control.startsWith('row:') && chosen
     ? { panel: { ...panel, busy: true, error: null }, submit: true, choice: chosen.id }
     : stay(panel)

@@ -2,11 +2,12 @@ import { existsSync } from 'node:fs'
 import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { folderMissing, realFolder, runProgram } from '@tade/core'
+import { folderMissing, realFolder, runProgram, type SignedInAs } from '@tade/core'
 import {
   type AccountStatus,
   type HarnessAccount,
   type HarnessProbe,
+  identityOf,
   type SignIn,
   type SignInHere,
   signInHere,
@@ -268,7 +269,8 @@ export class ClaudeSignIn {
     return this.configDir !== defaultConfigDir(homedir())
   }
 
-  private accountEnv(): NodeJS.ProcessEnv {
+  /** What `claude` is asked in, as this account: never a key of the person's own, nor their session. */
+  accountEnv(): NodeJS.ProcessEnv {
     const env = { ...this.env }
     delete env.ANTHROPIC_API_KEY
     delete env.ANTHROPIC_AUTH_TOKEN
@@ -276,4 +278,16 @@ export class ClaudeSignIn {
     if (this.ownFolder()) env.CLAUDE_CONFIG_DIR = this.configDir
     return env
   }
+}
+
+/** Who the `claude` this environment starts is signed in as, as links compare it (`LinkCheck`). */
+export async function signedInAs(
+  env: Readonly<Record<string, string | undefined>>,
+): Promise<SignedInAs> {
+  const status = await new ClaudeSignIn({
+    env: { ...env },
+    bin: env.PI_CLAUDE_CODE_COMMAND || 'claude',
+    ...(env.PI_CLAUDE_CODE_CONFIG_DIR ? { configDir: env.PI_CLAUDE_CODE_CONFIG_DIR } : {}),
+  }).status()
+  return { mark: identityOf('durable', status), problem: status.problem ?? null }
 }

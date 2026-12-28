@@ -316,7 +316,8 @@ const NEVER: readonly (readonly [string | RegExp, string])[] = [
  * `max_parallel` says when the next agent starts; `close_when_done` ends a
  * lane whose task is finished, which `tade_run_stop` can do already; `sync`
  * only ever fast-forwards a checkout nobody's uncommitted work is in the way
- * of (`sync.ts`); `worker` names a route among the routes there are.
+ * of (`sync.ts`); `worker` names a route among the routes there are;
+ * `no_attribution` only changes what Tade writes of itself.
  *
  * **`title` is `asked` and deliberately not `open`**: a display name moves
  * nothing, but what a tab says is how somebody knows *which project they are
@@ -343,6 +344,7 @@ const ALLOWED_UNDER: readonly RegExp[] = [
   /^(?:projects|groups)\.[a-z0-9-]+\.workspace$/,
   /^(?:projects|groups)\.[a-z0-9-]+\.max_parallel$/,
   /^(?:projects|groups)\.[a-z0-9-]+\.close_when_done$/,
+  /^(?:projects|groups)\.[a-z0-9-]+\.no_attribution$/,
   /^(?:projects|groups)\.[a-z0-9-]+\.sync$/,
   /^(?:projects|groups)\.[a-z0-9-]+\.accounts\.[a-z0-9-]+$/,
   /^(?:projects|groups)\.[a-z0-9-]+\.worker$/,

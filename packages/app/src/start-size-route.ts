@@ -3,6 +3,7 @@ import {
   type RouteQuery,
   resolveRoute,
   routeIn,
+  sizeSaid,
   TASK_SIZES,
   UnknownRouteError,
 } from '@tade/core'
@@ -11,6 +12,8 @@ import type { ModelPreview, StartSizeChoice } from './start-size.ts'
 /** Use the launch resolver, including the routes that take precedence over size. */
 export function startSizes(config: Config, query: RouteQuery, harness?: string): StartSizeChoice[] {
   return TASK_SIZES.map((size) => {
+    const linked = query.project ? sizeSaid(config, query.project, size) : null
+    if (linked !== null) return { size, model: linked }
     const route = resolveRoute(config, { ...query, size })
     const { model, provider } = routeIn(route, harness ?? route.harness)
     return {

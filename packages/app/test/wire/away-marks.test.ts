@@ -45,7 +45,7 @@ function held(finished: readonly string[], marks?: ReadonlyMap<string, AgentMark
     overrideLines: [],
     pending: [],
     seenActions: () => null,
-    spendToday: () => ({ byTask: {} }),
+    spendToday: () => ({ byTask: {}, byModel: {} }),
     queued: [],
     queueFacts: () => ({
       tasks: new Map(),

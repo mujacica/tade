@@ -1,4 +1,4 @@
-import { ALLOWABLE, accountRequestsSpool } from '@tade/core'
+import { ALLOWABLE, accountRequestsSpool, ProjectLink } from '@tade/core'
 import { z } from 'zod'
 import { awaitSpooled, spoolRequest, type Taken, takeSpooled, type Waiting } from './spool.ts'
 import type { Workbench } from './workbench.ts'
@@ -66,10 +66,17 @@ export const AccountRequest = z.discriminatedUnion('do', [
   z.strictObject({
     do: z.literal('linking'),
     change: z.discriminatedUnion('do', [
-      z.strictObject({
-        do: z.enum(['link', 'unlink']),
+      ProjectLink.omit({ who: true }).extend({
+        do: z.literal('link'),
         project: z.string().min(1),
         account: z.string().min(1),
+        first: z.boolean().optional(),
+      }),
+      z.strictObject({
+        do: z.literal('unlink'),
+        project: z.string().min(1),
+        account: z.string().min(1),
+        model: z.string().min(1).optional(),
       }),
       z.strictObject({ do: z.literal('clear'), project: z.string().min(1) }),
       z.strictObject({ do: z.literal('every'), account: z.string().min(1), on: z.boolean() }),

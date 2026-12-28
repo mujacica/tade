@@ -1,5 +1,5 @@
+import { branchOfTask } from '@tade/core'
 import type { ExtensionContext, ToolContext } from '@tade/extensions-core'
-import { TASK_BRANCH_PREFIX } from '@tade/status'
 import type { Where } from './forge.ts'
 
 // A task's branch pushed to its forge as the forge's app — where nobody is
@@ -15,8 +15,8 @@ import type { Where } from './forge.ts'
 // and send the token wherever a `url.<x>.insteadOf` it wrote points. The
 // project's repository is the server's own.
 //
-// **Only the task's own branch, never forced.** `tade/<task>` is the one ref
-// pushed, to the same name, without `--force`: a branch somebody else moved on
+// **Only the task's own branch, never forced.** Its branch (`branchOfTask`) is the one
+// ref pushed, to the same name, without `--force`: a branch somebody else moved on
 // the forge is refused by git, in git's words, and stays theirs. The proxy
 // holds a box's own pushes to `tade/*` the same way (§13).
 //
@@ -29,14 +29,12 @@ import type { Where } from './forge.ts'
 /** How long a push may take. */
 const PUSH_MS = 120_000
 
-/** The branch a task's agent works on: `tade/<name>`. */
-export function branchOfTask(task: string): string {
-  return `${TASK_BRANCH_PREFIX}${task.slice(task.indexOf('/') + 1)}`
-}
-
 /**
  * The environment one push is given: the credential as git's own header for
- * that one address, and no helper that could answer for it instead.
+ * that one address, and no helper that could answer for it instead — an
+ * editor's askpass included, which VS Code sets in every shell of its: it would
+ * sign the push in as somebody else, or wait for a password nobody is there to
+ * type. Empty, it also keeps git from `core.askPass` and `SSH_ASKPASS`.
  */
 export function pushEnv(
   url: string,
@@ -45,6 +43,7 @@ export function pushEnv(
   const basic = Buffer.from(`${push.user}:${push.secret}`, 'utf8').toString('base64')
   return {
     GIT_TERMINAL_PROMPT: '0',
+    GIT_ASKPASS: '',
     GIT_CONFIG_COUNT: '2',
     // An empty helper clears every helper configured before it: nothing else answers.
     GIT_CONFIG_KEY_0: 'credential.helper',
@@ -69,14 +68,14 @@ export async function pushAsTheApp(
   if (!where.forge.capabilities.apps || !ctx.apps?.().length) return null
   const push = await where.forge.appPush(where.repo)
   if (!push) return null
-  const branch = branchOfTask(task)
+  const branch = await branchOfTask(ctx.home, task)
   // Its work out of its box first, where it has one: what is pushed is what it
   // did. Where it could not be brought, the repository's branch is whatever
   // it was before — main's commit, for an agent that moved its branch onto
   // another — and pushing that as its work is how a review came to hold main.
   const tade = 'tade' in ctx ? ctx.tade : null
   const left = await tade?.bringBack?.(task)
-  if (left) throw new Error(`${left}. So ${branchOfTask(task)} was not pushed`)
+  if (left) throw new Error(`${left}. So ${branch} was not pushed`)
   const root = where.project.root
   const ref = `refs/heads/${branch}`
   const at = await ctx.exec('git', ['-C', root, 'rev-parse', '--verify', '--quiet', ref], {

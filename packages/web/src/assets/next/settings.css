@@ -47,6 +47,21 @@
     display: none;
   }
 }
+/* The same in a pane the orchestrator's panel leaves that narrow (`dock.js`). */
+.tade-side .plain-screen > .scroll {
+  container: screen / inline-size;
+}
+@container screen (max-width: 760px) {
+  .col.is-settings {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .col.is-settings .set-side {
+    position: static;
+  }
+  .col.is-settings:not(.is-home) :is(.settings-home, .plain-find) {
+    display: none;
+  }
+}
 .col:not(.is-settings) .set-side {
   display: contents;
 }

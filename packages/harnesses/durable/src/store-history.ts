@@ -8,10 +8,11 @@ import {
   NO_HISTORY,
   noHarnessSpend,
   type ToolAnswer,
+  withoutSkill,
 } from '@tade/harnesses-core'
 import { limitsOf } from './limits.ts'
 import type { RecordLine } from './said.ts'
-import { resultText, sessionUsageOf, summaryOf, textOf } from './signals.ts'
+import { resultSaid, sessionUsageOf, summaryOf, textOf, writesOf } from './signals.ts'
 import { type Row, type Store, withStore } from './store-read.ts'
 
 // What else Tade reads of a durable agent's conversation, out of its Pi Durable store: a page of
@@ -59,7 +60,7 @@ export function historyItems(record: string): {
   if (!one) return none
   const { message, at } = one
   if (message.role === 'user') {
-    const text = textOf(message.content)
+    const text = withoutSkill(textOf(message.content))
     return text
       ? { items: [{ kind: 'sent', text, images: [], at }], results: [], opens: true }
       : none
@@ -88,7 +89,7 @@ export function historyItems(record: string): {
     const ok = message.isError === true ? false : message.isError === false ? true : null
     return {
       items: [],
-      results: [{ id: message.toolCallId, ok, result: resultText(message.content) }],
+      results: [{ id: message.toolCallId, ok, result: resultSaid(message) }],
       opens: false,
     }
   }
@@ -295,7 +296,7 @@ export function replayLinesOf(rows: readonly Row[]): RecordLine[] {
     if (!one) continue
     const { message, at } = one
     if (message.role === 'user') {
-      const text = textOf(message.content)
+      const text = withoutSkill(textOf(message.content))
       if (text) out.push({ type: 'sent', at, text })
     } else if (message.role === 'assistant') {
       const content = Array.isArray(message.content) ? message.content : []
@@ -331,11 +332,63 @@ export function replayLinesOf(rows: readonly Row[]): RecordLine[] {
         at,
         id: message.toolCallId,
         ok: message.isError !== true,
-        result: resultText(message.content),
+        result: resultSaid(message),
       })
     }
   }
   return out
+}
+
+/**
+ * The files a conversation's calls wrote, each with when it last was, oldest first: a call of one
+ * of pi's own tools that names its file (`writesOf`) whose answer came back without an error — a
+ * write that failed wrote nothing. What `Doings` keeps live, read back after a restart.
+ */
+export function wroteOf(rows: readonly Row[]): { path: string; at: number }[] {
+  const calls = new Map<string, string[]>()
+  const files = new Map<string, number>()
+  for (const row of rows) {
+    const one = messageOf(row.record)
+    if (!one) continue
+    const { message, at } = one
+    if (message.role === 'assistant' && Array.isArray(message.content)) {
+      for (const part of message.content) {
+        if (!isObject(part) || part.type !== 'toolCall' || typeof part.name !== 'string') continue
+        const writes = writesOf(part.name, part.arguments)
+        if (writes && typeof part.id === 'string') calls.set(part.id, writes)
+      }
+    } else if (message.role === 'toolResult' && typeof message.toolCallId === 'string') {
+      const writes = calls.get(message.toolCallId)
+      calls.delete(message.toolCallId)
+      if (!writes || message.isError === true) continue
+      for (const path of writes) {
+        files.delete(path)
+        files.set(path, at)
+      }
+    }
+  }
+  return [...files].map(([path, at]) => ({ path, at }))
+}
+
+/** What a durable agent's conversation wrote, out of its store; nothing where there is none. */
+export function wroteInStore(path: string): { path: string; at: number }[] {
+  return withStore(
+    path,
+    () => [],
+    (store) =>
+      wroteOf(
+        store.db
+          .prepare(
+            // Only the entries that could be a write or its answer are parsed: a store's
+            // megabytes of output are never read for this.
+            `SELECT id, record FROM entries WHERE conversation_id = 1
+             AND (instr(record, '"toolCall"') > 0 OR instr(record, '"toolResult"') > 0)
+             AND (instr(record, '"write"') > 0 OR instr(record, '"edit"') > 0)
+             ORDER BY id ASC`,
+          )
+          .all() as unknown as Row[],
+      ),
+  )
 }
 
 /** The newest `most` entries' lines, for a lane opened again; none where there is no store yet. */

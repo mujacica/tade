@@ -1,6 +1,6 @@
 import { OWN_SIGN_IN, signsInAs } from './borrows.ts'
 import type { AgentWorkspace, Config, HarnessId } from './config.ts'
-import { answersFor } from './groups.ts'
+import { answersFor, type Grouped } from './groups.ts'
 import { hasLinks, linkedTo } from './links.ts'
 import type { TaskSize } from './task-size.ts'
 
@@ -47,6 +47,21 @@ export function closeWhenDoneFor(config: Config, project: string | null): boolea
 }
 
 /**
+ * Whether Tade's name stays out of what this project's work puts in a
+ * repository, on a forge or in front of a model: its own answer, its group's or
+ * the machine's. The one reader, whatever is about to be written. Asked as it is
+ * written, never to ask how something already made was named: a branch says
+ * that in its task file, and a commit in itself or in the record.
+ */
+export function noAttributionFor(
+  config: Grouped & { agents: Pick<Config['agents'], 'no_attribution'> },
+  project: string | null,
+): boolean {
+  const own = answersFor(config, project).no_attribution
+  return own ? own === 'on' : config.agents.no_attribution
+}
+
+/**
  * The account a project's new agents of one harness run as: the project's own
  * answer, else the machine's (`workers.accounts`), else null — the harness's
  * own sign-in, what you would get running it yourself. The one reader:
@@ -59,12 +74,11 @@ export function closeWhenDoneFor(config: Config, project: string | null): boolea
  * agent already working runs as — its task and its lane say that, and it
  * stays on it when somebody changes this underneath it.
  *
- * A project with links runs only on one of them (`links.ts`): what was chosen
- * where it is linked, and otherwise the first. Whether an account nobody chose
- * from its links may carry it is `sendRefused`'s, asked before a start.
+ * A project with links runs only on those, in their order, so this is the first
+ * of them; which one a start takes is decided as it starts (`link-start.ts`).
  */
 export function accountFor(
-  config: Config,
+  config: Pick<Config, 'accounts' | 'projects' | 'groups' | 'workers'>,
   project: string | null,
   harness: string,
   sizeAccountChosen?: string,
@@ -72,13 +86,8 @@ export function accountFor(
   const signs = signsInAs(harness)
   const own = answersFor(config, project).accounts?.[signs as HarnessId]
   if (project && hasLinks(config, project)) {
-    const linked = linkedTo(config, project)
-    const wanted = [own, sizeAccountChosen].flatMap((name) =>
-      name === undefined ? [] : [isOwnSignIn(config, signs, name) ? null : name],
-    )
-    const picked = wanted.find((name) => linked.includes(name))
-    if (picked !== undefined) return picked
-    if (linked[0] !== undefined) return linked[0]
+    const [first] = linkedTo(config, project)
+    if (first !== undefined) return first
   }
   const chosen = own ?? sizeAccountChosen ?? config.workers.accounts[signs as HarnessId]
   if (!chosen || isOwnSignIn(config, signs, chosen)) return null
@@ -102,7 +111,11 @@ export function sizeAccount(
 }
 
 /** Whether an added account is one this harness can run as: its own, or the one it borrows. */
-export function isAccountOf(config: Config, name: string, harness: string): boolean {
+export function isAccountOf(
+  config: Pick<Config, 'accounts'>,
+  name: string,
+  harness: string,
+): boolean {
   return config.accounts[name]?.harness === signsInAs(harness)
 }
 
@@ -110,7 +123,7 @@ export function isAccountOf(config: Config, name: string, harness: string): bool
  * What a harness's own sign-in is called (`workers.default_names`), or null
  * where nobody has named it. A label: it signs in where it always did.
  */
-export function ownSignInName(config: Config, harness: string): string | null {
+export function ownSignInName(config: Pick<Config, 'workers'>, harness: string): string | null {
   return config.workers.default_names[signsInAs(harness) as HarnessId] ?? null
 }
 
@@ -121,7 +134,11 @@ export function ownSignInName(config: Config, harness: string): string | null {
  * by it. The schema refuses an added account of that harness with the same
  * name, so this is never two sign-ins.
  */
-export function isOwnSignIn(config: Config, harness: string, name: string): boolean {
+export function isOwnSignIn(
+  config: Pick<Config, 'workers'>,
+  harness: string,
+  name: string,
+): boolean {
   return name === OWN_SIGN_IN || name === ownSignInName(config, harness)
 }
 
@@ -167,7 +184,11 @@ export function signInUse(config: Config, harness: string, account: string | nul
         answersFor(config, name).accounts?.[harness as HarnessId] !== undefined ||
         hasLinks(config, name),
     )
-    .filter((name) => accountFor(config, name, harness) === account)
+    .filter((name) =>
+      hasLinks(config, name)
+        ? linkedTo(config, name).includes(account)
+        : accountFor(config, name, harness) === account,
+    )
   const orchestrator =
     config.orchestrator.harness === harness && orchestratorAccount(config) === account
   return {

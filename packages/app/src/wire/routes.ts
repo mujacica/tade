@@ -1,5 +1,7 @@
 import {
+  accountFor,
   type Config,
+  hasLinks,
   modelChosen,
   orchestratorAccount,
   orchestratorRoute,
@@ -8,9 +10,12 @@ import {
   planStandings,
   resolveRoute,
   signsInAs,
+  sizeAccount,
+  TASK_SIZES,
   THINKING_LEVELS,
   type ThinkingLevel,
 } from '@tade/core'
+import { modelRowAccount } from '@tade/core/settings-models'
 import type { HarnessModels } from '@tade/harnesses-core'
 import { taskFilePath } from '@tade/workbench'
 import { markOf } from '../checkout-look.ts'
@@ -187,7 +192,7 @@ export class Routes implements Subject {
   /** What each task's offers were learned from: see `learnHarness`. */
   private readonly learnedFrom = new Map<string, { from: string; config: Config }>()
   /**
-   * What each harness offers to run, by harness id, as it last answered.
+   * What each account of a harness offers to run, as it last answered.
    * Asked of the harness itself and kept apart harness by harness: there is
    * no list of everybody's models, because there is no harness that could run
    * one.
@@ -219,12 +224,14 @@ export class Routes implements Subject {
     const route = focused
       ? resolveRoute(this.wire.opts.config, { project: focused.project })
       : orchestratorRoute(this.wire.opts.config)
-    const model = this.wire.live?.vitals(state.focused)?.model ?? route.model ?? null
+    // Which of a project's links it takes is known once it has started, never off a route.
+    const hoped = focused && hasLinks(this.wire.opts.config, focused.project) ? null : route.model
+    const model = this.wire.live?.vitals(state.focused)?.model ?? hoped ?? null
     const provider = this.providerOf(model, route.provider ?? null)
     return {
       route: {
         harness: state.focused ? this.harnessShown(state.focused) : route.harness,
-        model: route.model ?? null,
+        model: hoped ?? null,
         thinking: route.thinking ?? null,
         provider,
         credential: this.deps.credential(provider),
@@ -240,7 +247,7 @@ export class Routes implements Subject {
     const panel = this.wire.state.panel
     if (panel?.kind === 'settings') {
       this.learnListed(panel.dropdown?.path ?? '')
-      return { choices: this.choices() }
+      return { choices: this.choices(), modelTroubles: this.listTroubles() }
     }
     if (panel?.kind !== 'model') return {}
     const pane = this.wire.state.panes.find((one) => one.task === panel.for)
@@ -385,17 +392,64 @@ export class Routes implements Subject {
    * setting never shows another harness's.
    */
   private choices(): Choice[] {
-    return [...this.offered.values()].flatMap((offered) =>
-      offered.models.map((model) => {
+    return [...this.offered.values()].flatMap((offered) => {
+      const account = this.apart(offered)
+      return offered.models.map((model) => {
         const price = priceSaid(model)
         return {
           value: model.id,
           label: model.id.split('/').slice(1).join('/') || model.id,
           group: model.provider,
           harness: offered.harness,
+          ...(account === undefined ? {} : { account }),
           ...(price ? { note: price } : {}),
         }
-      }),
+      })
+    })
+  }
+
+  /** The account a list is of, where not the one the machine's new agents run as (`modelRowAccount`). */
+  private apart(offered: HarnessModels): string | null | undefined {
+    const { account, harness } = offered
+    return account === accountFor(this.wire.opts.config, null, harness) ? undefined : account
+  }
+
+  /** What is wrong with the lists Settings offers from, each marked as its choices are. */
+  private listTroubles(): NonNullable<NonNullable<Frame['panel']>['modelTroubles']> {
+    return [...this.offered.values()].flatMap((offered) => {
+      const account = this.apart(offered)
+      return offered.trouble === undefined
+        ? []
+        : [
+            {
+              harness: offered.harness,
+              said: offered.trouble,
+              ...(account === undefined ? {} : { account }),
+            },
+          ]
+    })
+  }
+
+  /** What one account of a harness offered the last time it was asked. */
+  private lastSaid(harness: string, account: string | null): HarnessModels | undefined {
+    return this.offered.get(`${harness}@${account ?? ''}`)
+  }
+
+  /** Keep what an account of a harness offers, under the one that answered, else the one asked. */
+  private keep(offered: HarnessModels, asked: string | null): HarnessModels {
+    const account = offered.account === undefined ? asked : offered.account
+    const kept = { ...offered, account }
+    this.offered.set(`${offered.harness}@${account ?? ''}`, kept)
+    return kept
+  }
+
+  /** The account a picker's target runs as, as far as the window knows. */
+  private accountOf(target: string): string | null {
+    const { config } = this.wire.opts
+    if (target === 'orchestrator') return orchestratorAccount(config)
+    return (
+      this.accountByTask.get(target) ??
+      (this.accountByTask.has(target) ? null : accountFor(config, null, this.harnessShown(target)))
     )
   }
 
@@ -462,10 +516,20 @@ export class Routes implements Subject {
    */
   async refreshModels(): Promise<void> {
     const config = this.wire.opts.config
-    const harnesses = new Set([resolveRoute(config).harness, config.orchestrator.harness])
+    const { harness } = resolveRoute(config)
+    const asks = new Map<string, () => Promise<HarnessModels>>()
+    const ask = (id: string, account: string | null) =>
+      asks.set(`${id}@${account ?? ''}`, () => this.learnModels(id, account))
+    ask(harness, accountFor(config, null, harness))
+    ask(config.orchestrator.harness, orchestratorAccount(config))
+    // And each size's own account, whose models its row chooses among.
+    for (const size of TASK_SIZES) {
+      const own = sizeAccount(config, size, harness)
+      if (own !== undefined) ask(harness, own)
+    }
     // Side by side: asking one harness may take a while, and two of them one
     // after the other is that wait twice over.
-    await Promise.all([...harnesses].map((harness) => this.learnModels(harness)))
+    await Promise.all([...asks.values()].map((one) => one()))
   }
 
   /**
@@ -482,10 +546,14 @@ export class Routes implements Subject {
     const harness = size
       ? resolveRoute(this.wire.opts.config).harness
       : (row?.[2] ?? this.wire.opts.config.workers.routes[row?.[1] ?? '']?.harness ?? 'durable')
-    if (this.offered.has(harness) || this.listing.has(harness)) return
-    this.listing.add(harness)
-    void this.learnModels(harness).then(() => {
-      this.listing.delete(harness)
+    const { config } = this.wire.opts
+    const apart = modelRowAccount(config, path)
+    const account = apart === undefined ? accountFor(config, null, harness) : apart
+    const key = `${harness}@${account ?? ''}`
+    if (this.offered.has(key) || this.listing.has(key)) return
+    this.listing.add(key)
+    void this.learnModels(harness, account).then(() => {
+      this.listing.delete(key)
       this.wire.draw()
     })
   }
@@ -496,17 +564,18 @@ export class Routes implements Subject {
    * harness is answered without asking again — and a harness that could not
    * be asked keeps whatever it last said rather than emptying.
    */
-  private async learnModels(harness: string): Promise<HarnessModels> {
-    const ask = this.wire.opts.models ?? ((id: string) => this.wire.opts.client.harnessModels(id))
-    const asked = await ask(harness).catch(() => null)
+  private async learnModels(harness: string, account: string | null): Promise<HarnessModels> {
+    const ask =
+      this.wire.opts.models ??
+      ((id: string, on?: string | null) => this.wire.opts.client.harnessModels(id, on))
+    const asked = await ask(harness, account).catch(() => null)
     const offered = asked ??
-      this.offered.get(harness) ?? {
+      this.lastSaid(harness, account) ?? {
         harness,
         models: [],
         why: 'could not be asked which models it runs',
       }
-    this.offered.set(offered.harness, offered)
-    return offered
+    return this.keep(offered, account)
   }
 
   /** How hard an agent thinks from its next turn: that agent's, and nobody else's. */
@@ -643,17 +712,25 @@ export class Routes implements Subject {
   private async modelsFor(target: string): Promise<HarnessModels> {
     if (target === 'orchestrator') {
       const asked = await this.wire.opts.orchestratorModels?.().catch(() => null)
-      if (asked) this.offered.set(asked.harness, asked)
-      return asked ?? (await this.learnModels(this.wire.opts.config.orchestrator.harness))
+      if (asked) return this.keep(asked, this.accountOf(target))
+      return this.learnModels(this.wire.opts.config.orchestrator.harness, this.accountOf(target))
     }
     const worktree = this.wire.live?.worktreeOf(target)
     const asked = worktree
       ? await this.wire.opts.client.agentModels(target).catch(() => null)
       : null
-    if (asked) this.offered.set(asked.harness, asked)
+    // A project's links are over several accounts, and are nobody's own list to keep.
+    if (asked) return asked.linked ? asked : this.keep(asked, this.accountOf(target))
+    if (this.linked(target))
+      return {
+        harness: this.harnessShown(target),
+        models: [],
+        linked: true,
+        why: 'could not be asked which models its project links',
+      }
     // Nowhere to ask about this agent in particular: its harness is known all
     // the same, and what that harness runs is the same answer.
-    return asked ?? (await this.learnModels(this.harnessShown(target)))
+    return this.learnModels(this.harnessShown(target), this.accountOf(target))
   }
 
   /**
@@ -671,7 +748,10 @@ export class Routes implements Subject {
         : this.harnessShown(target)
     const shown = {
       harness,
-      models: this.offered.get(harness)?.models ?? [],
+      // Its project's links alone, which are read as it opens: never the whole of an account's list.
+      models: this.linked(target)
+        ? []
+        : (this.lastSaid(harness, this.accountOf(target))?.models ?? []),
       why: null,
       asking: true,
     }
@@ -692,6 +772,11 @@ export class Routes implements Subject {
     this.wire.draw()
   }
 
+  /** Whether a picker's target is an agent of a project whose links say what it may run on. */
+  private linked(target: string): boolean {
+    return target !== 'orchestrator' && hasLinks(this.wire.opts.config, target.split('/')[0] ?? '')
+  }
+
   /** Where the model in use is in a list: so enter is a no-op and ↑↓ is "the one next to it". */
   private inUse(target: string, models: readonly ModelChoice[]): number {
     const current =
@@ -701,7 +786,9 @@ export class Routes implements Subject {
     if (!current) return 0
     return Math.max(
       0,
-      models.findIndex((one) => one.id === current || one.id.endsWith(`/${current}`)),
+      models.findIndex(
+        (one) => one.link?.here !== false && (one.id === current || one.id.endsWith(`/${current}`)),
+      ),
     )
   }
 

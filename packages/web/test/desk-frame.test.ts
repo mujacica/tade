@@ -4,7 +4,7 @@ import { agentsSideOf, agentsView } from '../src/assets/next/agents.js'
 import { everyRow } from '../src/assets/next/folds.js'
 import { frameOf } from '../src/assets/next/frame.js'
 import { paneOf } from '../src/assets/next/pane.js'
-import { HOME } from '../src/assets/next/place.js'
+import { HOME, placeOf } from '../src/assets/next/place.js'
 import { screensOf } from '../src/assets/next/screens.js'
 import { talkScreen } from '../src/assets/next/talk.js'
 import { applySnapshot, emptyStore } from '../src/assets/store.js'
@@ -157,6 +157,16 @@ describe('the top heading, on a phone and beside the list', () => {
     expect(talk.node.textContent).toContain('this may have been done already')
   })
 
+  it('starts an agent in the project the side is of, and follows the tab', () => {
+    const side = agentsSideOf()
+    const add = (side.node as StillElement).querySelector('.side-add')
+    for (const name of ['parcel-api', 'storefront']) {
+      side.update(agentsView(store, rows, name, HOME, NOW))
+      const href = add?.getAttribute('href') ?? ''
+      expect(placeOf(href.slice(href.indexOf('?')))).toMatchObject({ view: 'start', at: name })
+    }
+  })
+
   it('draws parked queue and agent rows with the tab’s pause sign', () => {
     const side = agentsSideOf()
     side.update(agentsView(store, rows, 'parcel-api', HOME, NOW))
@@ -227,6 +237,46 @@ describe('the Inbox’s count', () => {
     // Settings is the drawer's, the screens the rail's: the foot is figures alone.
     expect(foot.querySelectorAll('a.fb-b, button')).toHaveLength(0)
     expect(foot.textContent).not.toMatch(/Extensions|Settings|Usage/)
+  })
+
+  it('has a Stop for each background job, sent as every press is, and says what came of it', async () => {
+    const sent: { path: string; body: Record<string, unknown> }[] = []
+    const said: string[] = []
+    let answer: { status: number; body: unknown } = { status: 200, body: { said: 'Stopped du.' } }
+    const made = frameOf({
+      ...ctx,
+      ask: async (_method: string, path: string, body: Record<string, unknown>) => {
+        sent.push({ path, body })
+        return answer
+      },
+      sentence: () => 'j-abc123 is not running any more.',
+      announce: (words: string) => said.push(words),
+    })
+    made.update({
+      place: HOME,
+      counts: { need: 0, queue: 0 },
+      all: { need: 0, queue: 0 },
+      limits: [],
+      now: NOW,
+      bars: [],
+      live: '',
+      today: null,
+      outside: 0,
+      background: [{ id: 'j-abc123', what: 'du', kind: 'command', at: '' }],
+    })
+    const stop = (made.foot.node as StillElement).querySelector('button') as StillElement
+    expect(stop.textContent).toBe('■ du')
+    stop.click()
+    await expect.poll(() => said).toEqual(['Stopped du.'])
+    expect(sent[0]).toMatchObject({
+      path: '/api/act/quit',
+      body: { machine: 'here', job: 'j-abc123', was: 'running', rev: 7 },
+    })
+    // One the machine refuses is said too, never a press that did nothing.
+    answer = { status: 409, body: { error: 'stale' } }
+    stop.click()
+    await expect.poll(() => said.length).toBe(2)
+    expect(said[1]).toContain('not running any more')
   })
 
   it('hides the connection word while live, and warns where the snapshot is not fresh', () => {

@@ -41,6 +41,7 @@ import {
   reopenClosedChat,
   type Workbench,
 } from '@tade/workbench'
+import { NoLinkRuns } from '@tade/workbench/link-start'
 import { why } from './context.ts'
 import type { Settings } from './settings.ts'
 import type { PlainFace } from './web-plain.ts'
@@ -347,6 +348,18 @@ async function chat(
   }
 }
 
+/** A start, or in words why none of its project's links could run it: an answer, not a failure. */
+export async function noneRan<T extends object>(
+  start: () => Promise<T>,
+): Promise<T | { none: string }> {
+  try {
+    return await start()
+  } catch (err) {
+    if (err instanceof NoLinkRuns) return { none: err.message }
+    throw err
+  }
+}
+
 /** Start a new agent, once however often the same press arrives. */
 async function agent(
   doors: PlainDoors,
@@ -357,13 +370,16 @@ async function agent(
   const rev = doors.projectRev(call.project)
   if (rev === null) throw new NotThere(`there is no project here called ${call.project}`)
   if (rev !== call.was) throw new Moved(`${call.project} has moved on since`, rev)
-  const made = await doors.agent({
-    project: call.project,
-    words: call.words,
-    by: byOf(from),
-    asked: call.key,
-    ...(call.size ? { size: call.size } : {}),
-  })
+  const made = await noneRan(() =>
+    doors.agent({
+      project: call.project,
+      words: call.words,
+      by: byOf(from),
+      asked: call.key,
+      ...(call.size ? { size: call.size } : {}),
+    }),
+  )
+  if ('none' in made) return { did: false, rev, said: said(made.none) }
   if (made.again) return { did: false, rev, said: said(`${made.id} was started already.`) }
   return {
     did: true,

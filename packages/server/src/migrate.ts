@@ -169,6 +169,7 @@ const STAYS: Record<string, string> = {
   remotes: 'what other machines said of themselves: machine links end at the switch (§8.4)',
   servers: 'servers this machine is linked to, as a device: the server is not its own device',
   'lanes.json': 'lanes in this machine’s tmux; the server’s agents run in boxes on its nodes',
+  models: 'which models each account said it has: the server asks its own',
   'window.json': 'this machine’s window',
   'tade.lock': 'whoever held the old home',
   runs: 'sockets and run folders of the old window',
@@ -191,6 +192,7 @@ const STAYS: Record<string, string> = {
   checks: 'the old machine’s queue and slots for check runs, one suite at a time on it',
   'events.jsonl': '',
   'memory.jsonl': '',
+  'attribution.jsonl': '',
   'schedules.jsonl': '',
   'config.yaml': '',
   jev: '',
@@ -533,6 +535,7 @@ export async function planMigration(opts: {
   for (const [what, file] of [
     ['notes', 'memory.jsonl'],
     ['schedules and watches', 'schedules.jsonl'],
+    ['whose commits and reviews are', 'attribution.jsonl'],
     ['Jev’s findings, accounts and verdicts', join('jev', 'reviews.jsonl')],
   ] as const) {
     const one = await linesPlan(what, join(from, file), join(home, file))

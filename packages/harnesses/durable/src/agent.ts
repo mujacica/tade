@@ -19,11 +19,16 @@ import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node'
 import { createEditTool, createReadTool, createWriteTool } from '@earendil-works/pi-durable/tools'
 import { runProgram, senderOfTask } from '@tade/core'
-import { type SessionUsage, WORKER_ENV, type WorkerCommand } from '@tade/harnesses-core'
+import {
+  type SessionUsage,
+  WORKER_ENV,
+  type WorkerCommand,
+  withoutSkill,
+} from '@tade/harnesses-core'
 import { ownProcessor, pictureProcessor } from '@tade/harnesses-core/fit'
-import { createClaudeCodeProvider } from '../vendor/pi-claude-code/provider.ts'
 import { claudeAccount, codexAccount, signInOf } from './account.ts'
 import { AccountGate, gated, stayedSays } from './account-gate.ts'
+import { AccountList } from './account-list.ts'
 import { answerWaiting, askTool } from './ask.ts'
 import { BoxEnvServer } from './box-env.ts'
 import {
@@ -37,6 +42,8 @@ import {
 } from './boxed.ts'
 import { keptBash } from './calls.ts'
 import { reread } from './catalog.ts'
+import { claudeProvider } from './claude-models.ts'
+import { CommitsMade } from './commits-made.ts'
 import { Decision, gateExtension } from './gate.ts'
 import { healingExtension, statusFaults, toolNames } from './heal.ts'
 import type { HostToLane } from './host-wire.ts'
@@ -54,6 +61,7 @@ import {
   refusalMove,
   wanted,
 } from './models.ts'
+import { PlainRequests, plainModels } from './plain.ts'
 import { folderTold, promptExtension, promptParts } from './prompt.ts'
 import { openLaunchRoot } from './resume.ts'
 import { lastRetune, retuneRoot } from './retune-root.ts'
@@ -167,6 +175,8 @@ export class Agent {
    */
   private readonly boxed: Boxed | null
   private boxEnv: BoxEnvServer | null = null
+  /** What its commands commit, written down as its task's; null where a trailer says it. */
+  private commits: CommitsMade | null = null
   /** What Claude Code is told for it: fixed, so the gate reads the folder requests leave from. */
   private readonly claude: Record<string, string>
   /** Asked before every request (`account-gate.ts`). None in a box, whose way out is its server's. */
@@ -315,7 +325,7 @@ export class Agent {
         if (await answerWaiting(this.harness, this.root.id, words, context)) {
           if (id) {
             this.up({ type: 'received', id })
-            this.up({ type: 'delivered', id, words })
+            this.up({ type: 'delivered', id, words: withoutSkill(words) })
           }
           return
         }
@@ -596,7 +606,7 @@ export class Agent {
     const model = { provider: command.provider, modelId: command.id }
     let submitted = false
     try {
-      const why = await this.gate?.refused(model.provider)
+      const why = await this.gate?.refused(model.provider, model.modelId)
       if (why) {
         answer(why)
         return
@@ -763,7 +773,9 @@ export class Agent {
   /** Claude through this agent's Claude Code sign-in, and nothing else. */
   private claudeOnly(): Models {
     const only = createModels()
-    only.setProvider(createClaudeCodeProvider(this.claude) as never)
+    only.setProvider(
+      claudeProvider(this.claude, new AccountList(this.launch.models, null)) as never,
+    )
     return only
   }
 
@@ -775,7 +787,9 @@ export class Agent {
         ...(this.launch.auth ? { authPath: this.launch.auth } : {}),
         allowModelNetwork: false,
       })
-      runtime.registerNativeProvider(createClaudeCodeProvider(this.claude) as never)
+      runtime.registerNativeProvider(
+        claudeProvider(this.claude, new AccountList(this.launch.models, null)) as never,
+      )
       return runtime
     })()
     return this.everything
@@ -783,7 +797,7 @@ export class Agent {
 
   /** Throws why a model's provider may not carry this conversation, before it is moved there. */
   private async mayMove(model: ModelRef): Promise<void> {
-    const why = await this.gate?.refused(model.provider)
+    const why = await this.gate?.refused(model.provider, model.modelId)
     if (why) throw new Error(why)
   }
 
@@ -805,6 +819,9 @@ export class Agent {
     await this.harness
       ?.close(context)
       .catch((err: Error) => this.opts.log(`its store did not close cleanly: ${err.message}`))
+    await this.commits
+      ?.close(this.opts.lettingGo())
+      .catch((err: Error) => this.opts.log(`its commits were not read to the end: ${err.message}`))
     await this.boxEnv
       ?.close()
       .catch((err: Error) => this.opts.log(`its box's environment did not close: ${err.message}`))
@@ -870,6 +887,17 @@ export class Agent {
         promptExtension(await boxedPromptParts(box.env(cwd), cwd, this.launch.skills, context)),
       )
     } else {
+      const record = this.launch.recordCommits
+      this.commits = record
+        ? new CommitsMade({
+            ...record,
+            cwd,
+            dir: this.opts.calls,
+            onTrailer: (commits) => this.up({ type: 'trailer_seen', commits: [...commits] }),
+            onTrouble: (err) =>
+              this.trouble('whose its commits are could not be written down', err),
+          })
+        : null
       // Pi Durable's coding tools, `bash` held by a keeper so its commands outlive the host.
       registry.install(
         defineExtension({
@@ -882,6 +910,7 @@ export class Agent {
               dir: this.opts.calls,
               envOf: () => this.commandEnv(),
               lettingGo: this.opts.lettingGo,
+              commits: this.commits,
             }),
           ],
         }),
@@ -895,9 +924,11 @@ export class Agent {
       registry.install(promptExtension(promptParts(cwd, this.launch.skills, told)))
     }
     this.stopStatus = statusFaults((said) => this.say(said))
-    registry.install(
-      tadeExtension(tadeSpecs(listed(this.env[WORKER_ENV.tools])), this.door(), askTool),
-    )
+    const specs = tadeSpecs(listed(this.env[WORKER_ENV.tools]))
+    registry.install(tadeExtension(specs, this.door(), askTool))
+    const asked = this.launch.plain
+      ? plainModels(new PlainRequests(specs, { skills: this.launch.skills, cwd }))
+      : (models: Models) => models
     registry.install(
       gateExtension({
         gated: this.gated,
@@ -919,7 +950,8 @@ export class Agent {
     const harness = await Harness.open(
       storage,
       {
-        models: () => gated(this.models, this.gate),
+        // The gate is the outer one: what it refuses is not reworded, and never sent.
+        models: () => gated(asked(this.models), this.gate),
         registry,
         // Its own environment, never the host's: its box's, or the lane's, which its commands ran
         // under before.

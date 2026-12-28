@@ -8,10 +8,14 @@ import {
   type DeclaredReaches,
   extensionEnabled,
   findSecret,
+  type Holds,
   type LinkedProjects,
   mayKnowOf,
+  OutsideDoor,
   runProgram,
+  type SignedInAs,
   secretPath,
+  senderOfTask,
 } from '@tade/core'
 import { ADVISE_TIMEOUT_MS, type Advice, type AdviseRequest } from './advise.ts'
 import { askFindings, askJudgeReplays, askReadings } from './findings.ts'
@@ -175,6 +179,8 @@ export interface ToolSpec {
   title?: string
   /** The MCP server it is brokered from, where it is one (`ExtensionTool.server`). */
   server?: string
+  /** An extension of the person's own declares it: its words are theirs. */
+  theirs?: boolean
   description: string
   parameters: Record<string, unknown>
 }
@@ -211,15 +217,23 @@ export interface HostOptions {
     projects: Readonly<
       Record<
         string,
-        { root: string; test_command?: string | undefined } & LinkedProjects['projects'][string]
+        {
+          root: string
+          test_command?: string | undefined
+          no_attribution?: 'on' | 'off' | undefined
+        } & LinkedProjects['projects'][string]
       >
     >
+    /** The machine's answer, for a project that has not said; off where nobody says. */
+    agents?: { no_attribution: boolean }
   }
   home: string
   routing?: ReturnType<NonNullable<ExtensionContext['routing']>>
   env?: Readonly<Record<string, string | undefined>>
   fetch?: typeof fetch
   exec?: ExtensionContext['exec']
+  /** Who a Claude account is signed in as, for a link that names somebody (`OutsideDoor`). */
+  signedIn?: (env: Readonly<Record<string, string | undefined>>) => Promise<SignedInAs>
   now?: () => number
   /** How long a tool may run before it is given up on. */
   timeoutMs?: number
@@ -357,10 +371,18 @@ export class ExtensionHost {
   /** Brokered ones whose server was turned off since the window opened, and what each is now. */
   private readonly serversOff = new Map<string, string>()
   private counter = 0
+  /** Asked before anything leaves for a model, by every extension here. */
+  private readonly door: OutsideDoor
+  private freely: (task: string) => Promise<boolean> = async () => true
 
   private constructor(entries: Entry[], opts: HostOptions) {
     this.entries = entries
     this.opts = opts
+    this.door = new OutsideDoor({
+      home: opts.home,
+      ...(opts.signedIn ? { signedIn: opts.signedIn } : {}),
+      ...(opts.now ? { now: opts.now } : {}),
+    })
   }
 
   /** Nothing loaded: what a surface uses when there are no extensions to run. */
@@ -624,8 +646,27 @@ export class ExtensionHost {
    * extension may be asked *about*, never whether it works, so opening one
    * costs an assignment and no `ready()` call.
    */
-  useProjects(projects: HostOptions['config']['projects']): void {
-    this.opts.config = { ...this.opts.config, projects }
+  useProjects(
+    projects: HostOptions['config']['projects'],
+    agents: HostOptions['config']['agents'] = this.opts.config.agents,
+  ): void {
+    this.opts.config = { ...this.opts.config, projects, ...(agents ? { agents } : {}) }
+  }
+
+  /**
+   * Take from whoever holds the tasks whether what is written to one may be
+   * about any project (`freelyTold`). Until somebody says, it may.
+   */
+  useWork(freely: (task: string) => Promise<boolean>): void {
+    this.freely = freely
+  }
+
+  /** `ExtensionContext.holds`. Throws where it cannot be told, so nothing is sent on a guess. */
+  private async holds(task: string): Promise<Holds> {
+    const { projects } = senderOfTask(task)
+    // Nothing reads the answer while no project has links.
+    if (!this.door.inUse()) return { projects }
+    return { projects, every: await this.freely(task) }
   }
 
   useRouting(config: NonNullable<HostOptions['routing']>): void {
@@ -1217,6 +1258,7 @@ export class ExtensionHost {
           label: `${entry.extension.title}: ${tool.title ?? tool.name.slice(entry.extension.name.length + 1).replace(/_/g, ' ')}`,
           ...(tool.title ? { title: tool.title } : {}),
           ...(tool.server ? { server: tool.server } : {}),
+          ...(entry.loaded.source === 'yours' ? { theirs: true } : {}),
           description: tool.description,
           parameters: tool.parameters,
         })),
@@ -1596,7 +1638,8 @@ export class ExtensionHost {
   }
 
   /** What an agent working in a project is told about the extensions it can use there. */
-  agentPrompt(project: ProjectRef, agent: { boxed: boolean } = { boxed: false }): string {
+  agentPrompt(asked: ProjectRef, agent: { boxed: boolean } = { boxed: false }): string {
+    const project = plainIn(this.opts, asked.name) ? { ...asked, noAttribution: true } : asked
     const lines = this.ready()
       .filter((entry) => this.givenTo(project.name, entry))
       .map((entry) =>
@@ -1609,7 +1652,7 @@ export class ExtensionHost {
   }
 
   /** The harness-native pieces the ready extensions ship for one harness, as absolute paths. */
-  harness(id: string): { extensions: string[]; skills: string[] } {
+  harness(id: string, project?: string): { extensions: string[]; skills: string[] } {
     const out = { extensions: [] as string[], skills: [] as string[] }
     for (const entry of this.ready()) {
       const pieces = entry.extension.harness?.[id]
@@ -1617,7 +1660,8 @@ export class ExtensionHost {
       const root = entry.extension.root ?? process.cwd()
       const at = (path: string) => (isAbsolute(path) ? path : resolve(root, path))
       out.extensions.push(...(pieces.extensions ?? []).map(at).filter((path) => existsSync(path)))
-      out.skills.push(...(pieces.skills ?? []).map(at).filter((path) => existsSync(path)))
+      const skills = project && plainIn(this.opts, project) ? pieces.plainSkills : undefined
+      out.skills.push(...(skills ?? pieces.skills ?? []).map(at).filter((path) => existsSync(path)))
     }
     return out
   }
@@ -1691,6 +1735,8 @@ export class ExtensionHost {
       // while the window is open is read with on the next look.
       apps: () => appsKept(opts.config.extensions, opts.env ?? process.env),
       fetch: opts.fetch ?? globalThis.fetch.bind(globalThis),
+      outside: this.door,
+      holds: (task) => this.holds(task),
       exec: opts.exec ?? run,
       home: opts.home,
       now: opts.now ?? Date.now,
@@ -1712,6 +1758,7 @@ function projectsOf(opts: HostOptions): ProjectRef[] {
     name: project,
     root: value.root,
     ...(value.test_command ? { test: value.test_command } : {}),
+    ...(plainIn(opts, project) ? { noAttribution: true } : {}),
   }))
 }
 
@@ -1724,6 +1771,17 @@ function connectionOf(entry: Entry, tool?: ExtensionTool): string | null {
   if (tool?.server !== undefined) return tool.server
   if (entry.loaded.source === 'mcp') return entry.extension.name.replace(/^mcp-/, '')
   return entry.extension.connection ? entry.extension.name : null
+}
+
+/**
+ * Whether Tade's name stays out of a project's repository and forge, as the config says now.
+ * What a project is told with is its answer already, its group's under it (`projectsTold`).
+ */
+function plainIn(opts: HostOptions, project: string): boolean {
+  const { agents, projects } = opts.config
+  return projects[project]?.no_attribution
+    ? projects[project].no_attribution === 'on'
+    : agents?.no_attribution === true
 }
 
 /** The window a tool is handed, or none: an agent's, only its own project's. */
@@ -1785,7 +1843,7 @@ async function run(
     cwd?: string
     timeoutMs?: number
     maxBuffer?: number
-    env?: Readonly<Record<string, string>>
+    env?: Readonly<Record<string, string | undefined>>
   } = {},
 ): Promise<ExecResult> {
   const ran = await runProgram(command, args, {

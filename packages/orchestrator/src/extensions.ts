@@ -16,6 +16,7 @@ import {
   loadable,
   loadableSkills,
   loadConfig,
+  noAttributionFor,
   projectsTold,
   routingOf,
   runProgram,
@@ -41,6 +42,7 @@ import {
   type TadeExtension,
 } from '@tade/extensions-core'
 import type { WorkerExtras } from '@tade/harnesses-core'
+import { signedInAs } from '@tade/harnesses-durable/claude-sign-in'
 import { type Brokered, type BrokerOptions, brokered } from '@tade/mcp-broker'
 import { branchSlug, type Workbench, type WorkbenchExtensions } from '@tade/workbench'
 import {
@@ -305,9 +307,20 @@ export async function loadExtensions(opts: {
     brokered: mcp.extensions,
     root,
     ...(opts.safe ? { safe: true } : {}),
-    config: { extensions: settings, projects: projectsTold(opts.config) },
+    config: {
+      extensions: settings,
+      projects: projectsTold(opts.config),
+      agents: opts.config.agents,
+    },
     routing: routingOf(opts.config),
     home: opts.home,
+    // As a `claude` started here is: what a durable agent is given is nothing of an extension's.
+    signedIn: (env) =>
+      signedInAs({
+        ...env,
+        PI_CLAUDE_CODE_CONFIG_DIR: undefined,
+        PI_CLAUDE_CODE_COMMAND: undefined,
+      }),
     ...(opts.env ? { env: opts.env } : {}),
     ...(opts.fetch ? { fetch: opts.fetch } : {}),
   })
@@ -594,7 +607,7 @@ export async function sendBack(
         ? `It begins from ${branch}, the branch that task left.`
         : shared
           ? 'That task worked in the project’s own checkout: its commits are already in it.'
-          : 'Its branch is not there any more, so this begins from the base: read what was committed under its Tade-Task trailer.',
+          : `Its branch is not there any more, so this begins from the base${noAttributionFor(tade.config, project) ? '.' : ': read what was committed under its Tade-Task trailer.'}`,
       '',
       'What it was asked, verbatim:',
       intent,
@@ -626,7 +639,7 @@ export function workbenchExtensions(
       // since the window opened is what the next agent gets.
       const all = host.specs('agent').length === host.specs('agent', project).length
       const tools = writeToolList(host, 'agent', home, all ? undefined : project)
-      const pieces = host.harness(harness)
+      const pieces = host.harness(harness, project)
       const skills = skillsFor(host, harness, pieces.skills, project)
       const instructions = host.agentPrompt({ name: project, root: cwd }, { boxed: !!boxed })
       return {
@@ -645,6 +658,7 @@ export function workbenchExtensions(
           ...(call.signal ? { signal: call.signal } : {}),
         })
       ).text,
+    useWork: (freely) => host.useWork(freely),
     connections: () => host.connections(),
     // Asked with an agent held at the command, so it goes straight to the
     // extensions rather than through a tool call: nothing about this is the

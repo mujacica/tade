@@ -14,7 +14,14 @@ import {
   projectsTold,
   sameAsGroup,
 } from '../src/groups.ts'
-import { accountFor, closeWhenDoneFor, pushFor, signInUse, workspaceFor } from '../src/project.ts'
+import {
+  accountFor,
+  closeWhenDoneFor,
+  noAttributionFor,
+  pushFor,
+  signInUse,
+  workspaceFor,
+} from '../src/project.ts'
 import { namedBy, pressNames, settingReach } from '../src/reach.ts'
 import { resolveRoute } from '../src/routes.ts'
 import { settingsOf } from '../src/settings.ts'
@@ -268,6 +275,14 @@ const EVERY: {
     is: { machine: false, group: true, project: false },
   },
   {
+    key: 'no_attribution',
+    machine: { agents: { no_attribution: false } },
+    group: 'on',
+    project: 'off',
+    read: (config) => noAttributionFor(config, 'app'),
+    is: { machine: false, group: true, project: false },
+  },
+  {
     key: 'test_command',
     machine: {},
     group: 'make test',
@@ -433,6 +448,7 @@ describe('who answers a setting', () => {
       'brief',
       'group',
       'links',
+      'share',
       'allow',
     ])
     expect(Object.keys(GroupConfigSchema.shape.checks.unwrap().shape)).not.toContain('run_here')
@@ -463,6 +479,16 @@ describe('who answers a setting', () => {
     expect(answeredAt(config, 'app', 'checks.before')).toBe('projects.app.checks.before')
     expect(answeredAt(config, 'app', 'sync')).toBe('groups.client.sync')
     expect(answeredAt(config, 'app', 'push')).toBeNull()
+  })
+
+  it('tells extensions whether Tade is named in a project as its group and it say', () => {
+    const on = { no_attribution: 'on' }
+    const told = (own: Said) => projectsTold(configOf({}, on, own)).app?.no_attribution
+    expect(told({})).toBe('on')
+    expect(told({ no_attribution: 'off' })).toBe('off')
+    expect(projectsTold(configOf({}, on, {})).other?.no_attribution).toBeUndefined()
+    // And the orchestrator may set it for a group on their words, as for one project.
+    expect(settingReach('groups.client.no_attribution').reach).toBe('asked')
   })
 
   it('counts a budget for each project and never a total: both have the whole of it', () => {

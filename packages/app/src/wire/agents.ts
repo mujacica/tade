@@ -909,6 +909,8 @@ export class Agents implements Subject {
     by = 'you',
     asked?: string,
   ): Promise<{ id: string; past: string | null }> {
+    // Asked before anything is made: with no link to run it, nothing is.
+    await this.wire.opts.client.linkReady(project, size)
     // A name is never used twice: pi keeps a conversation by the task's name,
     // so a new agent given an old one's would carry on its conversation.
     const before = await this.wire.opts.client.events({ types: ['task_created'] }).catch(() => [])
@@ -948,7 +950,8 @@ export class Agents implements Subject {
         pastLimit: true,
       })
       await this.wire.live?.refresh()
-      return { id: task.id, past: lane.over ? pastLimitSays(project, lane.over) : null }
+      const past = [lane.over ? pastLimitSays(project, lane.over) : null, lane.passed ?? null]
+      return { id: task.id, past: past.filter(Boolean).join(', ') || null }
     }
     throw new Error(`every name like ${stem} is taken in ${project}`)
   }

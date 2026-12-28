@@ -1196,6 +1196,25 @@ describe('the orchestrator, configuring Tade', () => {
     expect(client.config.groups.client?.prepare?.command).toBe('make setup')
   })
 
+  it('leaves no project on an own sign-in that is off by way of a group', async () => {
+    const path = join(home, 'config.yaml')
+    writeSetting(path, 'accounts.work.harness', 'durable')
+    writeSetting(path, 'workers.accounts.durable', 'work')
+    writeSetting(path, 'orchestrator.account', 'work')
+    writeSetting(path, 'groups.client.accounts.durable', 'default')
+    writeSetting(path, 'workers.own_sign_in', false)
+    const loaded = await loadConfig(path)
+    if (!loaded.ok) throw new Error(loaded.issues[0]?.message)
+    const config = await tools({ config: loaded.config })
+    const before = readFileSync(path, 'utf8')
+    const said = 'put app in the client group'
+    await theySaid(said)
+    await expect(
+      config.change({ path: 'projects.app.group', value: 'client', said }),
+    ).rejects.toThrow(/your own sign-in is turned off, and this would leave project app/)
+    expect(readFileSync(path, 'utf8')).toBe(before)
+  })
+
   it('keeps the config to its owner alone after writing one', async () => {
     const config = await tools()
     // Said the way this conversation actually goes: it says the setting back

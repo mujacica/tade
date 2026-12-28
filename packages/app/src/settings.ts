@@ -102,6 +102,13 @@ export async function editSettings(
       for (const line of changes) ui.say(`    ${line}`)
       if (!(await ui.confirm('Go ahead?', true))) continue
       for (const one of shared) write(path, one.path, one.value)
+      const then = await loadConfig(path)
+      const stays = then.ok ? leftOnOwn(loaded.config, then.config) : null
+      if (stays) {
+        writeFileSync(path, text, { mode: 0o600 })
+        ui.say(`  ${stays}`)
+        continue
+      }
       for (const one of shared) await written(before, one.path, one.value)
       ui.say(`${chosen.setting.title}: done`)
       continue

@@ -4,11 +4,12 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
 import { fauxAssistantMessage, fauxText } from '@earendil-works/pi-ai/providers/faux'
-import type { WorkEvent } from '@tade/harnesses-core'
+import { type WorkEvent, withSkill } from '@tade/harnesses-core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
-import { answerSaid } from '../src/ask.ts'
+import { ASK, answerSaid } from '../src/ask.ts'
 import { keptLimits, limitsIn, newer } from '../src/limits.ts'
+import { historyItems } from '../src/store-history.ts'
 import { entryItems, findInStore, liveEvents, PER, SCHEMA, workInStore } from '../src/store-read.ts'
 import { aQuestion, aTurn, type Stored, stored, until } from './stored.ts'
 
@@ -353,6 +354,25 @@ describe('one entry', () => {
       }),
     )
     expect(one).toMatchObject({ kind: 'result', ok: null })
+  })
+
+  it('shows what a person said without the skill sent under it, an answer to a question too', () => {
+    const skill = { name: 'deploy', path: '/s/deploy/SKILL.md', text: 'Run it.' }
+    const sent = withSkill('/deploy the site', skill)
+    const user = JSON.stringify({
+      id: 4,
+      kind: 'pi.user',
+      model: [{ role: 'user', content: sent }],
+    })
+    expect(entryItems(user)).toMatchObject([{ kind: 'sent', text: '/deploy the site' }])
+    expect(historyItems(user).items).toMatchObject([{ kind: 'sent', text: '/deploy the site' }])
+    const answered = JSON.stringify({
+      id: 5,
+      kind: 'pi.tool-result',
+      model: [{ role: 'toolResult', toolCallId: 'q', toolName: ASK, content: answerSaid(sent) }],
+    })
+    for (const one of entryItems(answered))
+      expect(one).toMatchObject({ text: 'The answer: /deploy the site' })
   })
 
   it('says a summary in place of what came before it', () => {

@@ -5,7 +5,7 @@ import { PERSONALITIES, PERSONALITY_ABOUT } from './personality.ts'
 import { orchestratorAccount, ownSignInName } from './project.ts'
 import { catalogModelLevels } from './routes.ts'
 import type { Setting, SettingGroup } from './settings.ts'
-import { accountsAbout, NO_ACCOUNT, ownSignInSaid } from './settings-models.ts'
+import { accountsAbout, modelType, NO_ACCOUNT, ownSignInSaid } from './settings-models.ts'
 
 // The one you talk to: what it runs in, on and at, and when Tade makes its
 // conversation shorter. Its own file because `settings.ts` is at its budget,
@@ -43,7 +43,7 @@ export function orchestratorGroup(
             : config.orchestrator.model
           : '',
         fallback: 'the harness decides',
-        type: { kind: 'model', harness: config.orchestrator.harness },
+        type: modelType(config, config.orchestrator.harness, 'orchestrator.model'),
         live: false,
       },
       {
@@ -148,6 +148,31 @@ export function orchestratorGroup(
         fallback: '80',
         type: { kind: 'number', unit: '% of its context' },
         keywords: ['context', 'compaction', 'compact', 'summarise', 'full', 'tokens', 'limit'],
+        live: true,
+      },
+      {
+        // Read at each start of a job, so it moves at once.
+        path: 'orchestrator.background.most',
+        saidAs: ['background jobs', 'jobs at once'],
+        title: 'Background jobs at once',
+        means:
+          'how many long commands and helpers it may leave running at once so it can keep answering; one more is refused until one ends',
+        value: String(config.orchestrator.background.most),
+        fallback: '4',
+        type: { kind: 'number', unit: 'jobs' },
+        keywords: ['background', 'jobs', 'async', 'parallel', 'helpers', 'commands', 'running'],
+        live: true,
+      },
+      {
+        path: 'orchestrator.background.limit_minutes',
+        saidAs: ['background time limit', 'job time limit'],
+        title: 'Background job time limit',
+        means:
+          'how long a command it left in the background may run before it is stopped, unless it asked for less',
+        value: String(config.orchestrator.background.limit_minutes),
+        fallback: '30',
+        type: { kind: 'number', unit: 'minutes' },
+        keywords: ['background', 'jobs', 'timeout', 'limit', 'minutes', 'deadline'],
         live: true,
       },
     ],

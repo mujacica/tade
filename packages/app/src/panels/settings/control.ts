@@ -1,5 +1,6 @@
 import { visibleWidth } from '@earendil-works/pi-tui/dist/utils.js'
 import type { Setting } from '@tade/core'
+import { printable } from '@tade/core/pure'
 import { type Hit, sameTarget, type Target } from '../../hits.ts'
 import { checkTalkKey, keyCaps, TALK_SUGGESTIONS } from '../../keys.ts'
 import { box, type Drawn, keysWidth, Row } from '../../ui.ts'
@@ -373,6 +374,16 @@ export function settingsDropdown(
         : 'Nothing matches that.'
     rows.push(new Row(inner, skin).space().text(said, skin.hint).build())
   }
+  // An account nobody could read offers nothing of its own: said here, where somebody is choosing.
+  const { type } = setting
+  const trouble =
+    type.kind === 'model'
+      ? ctx.modelTroubles?.find(
+          (one) => one.harness === type.harness && one.account === type.account,
+        )
+      : undefined
+  for (const line of trouble ? wrapTo(trouble.said, inner - 2, 4) : [])
+    rows.push(new Row(inner, skin).space().text(printable(line), skin.waiting).build())
   return box('', rows, width, skin, { corner: '▴' })
 }
 

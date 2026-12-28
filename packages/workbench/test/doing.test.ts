@@ -43,6 +43,28 @@ describe('what an agent wrote', () => {
     expect(doings.has('app/a/agent')).toBe(false)
     expect(doings.wroteBy()).toEqual(new Map([['app/a', [{ path: 'src/x.ts', at: 30 }]]]))
   })
+  it('is read back from the harness’s record after a restart, the newer time kept', () => {
+    const doings = new Doings()
+    doings.called('app/a/agent', 'app/a', call('1', ['src/x.ts']), '')
+    doings.answered('app/a/agent', result('1', true, 50))
+    doings.recalled('app/a', [
+      { path: 'src/old.ts', at: 5 },
+      { path: 'src/x.ts', at: 40 },
+    ])
+    doings.recalled('app/b', [{ path: 'src/y.ts', at: 7 }])
+    expect(doings.wroteBy()).toEqual(
+      new Map([
+        [
+          'app/a',
+          [
+            { path: 'src/old.ts', at: 5 },
+            { path: 'src/x.ts', at: 50 },
+          ],
+        ],
+        ['app/b', [{ path: 'src/y.ts', at: 7 }]],
+      ]),
+    )
+  })
 })
 
 describe('whether a turn got anywhere', () => {

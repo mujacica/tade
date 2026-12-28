@@ -71,6 +71,24 @@ describe('the window, listening', () => {
     await until('the dictation line', () => terminal.written.includes('◉'))
   })
 
+  it('records nothing for an engine on a web service that may not be sent it, and says why', async () => {
+    const heard = new ScriptedTranscriber(['never'])
+    const transcriber = {
+      id: 'groq',
+      capabilities: { ...heard.capabilities, local: false },
+      available: async () => ({ ok: false as const, reason: 'app goes only to its own account' }),
+      transcribe: heard.transcribe.bind(heard),
+    }
+    const recorder = new ScriptedRecorder()
+    await start({ transcriber, recorder })
+    await until('the first frame', () => terminal.written.includes('refunds'))
+    terminal.written = ''
+    terminal.press('\x00')
+    await until('the reason', () => terminal.written.includes('goes only to its own account'))
+    expect(recorder.started).toEqual([])
+    expect(heard.heard).toEqual([])
+  })
+
   it('says why, rather than going quiet, when the device disappears', async () => {
     // A microphone unplugged, taken by another program, or never permitted:
     // the recorder throws on the way out and the words are simply gone.

@@ -206,11 +206,18 @@ is for (`resolveModel`) — never handed across.
   with nothing and the sentence it declared for exactly that (`capabilities.why.models`), and the
   window says that sentence *in place of* a list, because a model of another harness is a name that
   fails at the next launch — silently, in a lane, after the agent has already been started.
+- **An account's models are the ones it said it has** (`AccountModels`, `core/src/account-models.ts`; a
+  file an account in `<TADE_HOME>/models/`). `modelList` reads what is kept and asks nobody,
+  `refreshModels` asks the account without a model turn and keeps the last list where that fails, and
+  `settleModel` places a configured name — `opus` is the newest that account has — before a start. A
+  list never read is said (`modelListTrouble`), never filled from a catalogue, and a model the account
+  lacks is refused with what it has (`modelGoneSaid`), never replaced.
 - **Whether a subscription pays for a provider is declared on each `HarnessModel`** (`subscription`),
   and its display name is read from `core/src/providers.ts`: a surface never keeps a second provider
   or subscription table, and the conformance suite holds every adapter to the declaration.
 - **Which harness a setting's model is for is part of the question**: the type is
-  `{ kind: 'model', harness }`, never a bare string. How hard a thing can be told to think is the
+  `{ kind: 'model', harness }`, never a bare string — with the `account` whose models it chooses among
+  where that is not the machine's (`modelRowAccount`). How hard a thing can be told to think is the
   harness's too — `capabilities.thinking` for whether it can be told at all and
   `capabilities.thinkingLevels` for what it may be told, least to most, since pi thinks at `off`
   where Claude Code does not. The orchestrator is a harness choice like any other and reads them the
@@ -622,6 +629,13 @@ store — one writer per store, because Pi Durable has no locking between proces
   with every answer (`limits.ts`) and is handed to the adapter as a file, read on `usage`.
 - **A sign-in moves an agent only when it is known to be missing**: the availability list is not
   settled at start, and reading it as the answer moved a signed-in agent (`LOGIN_CHECK_MS`).
+- **With no attribution a request does not name Tade** (`WorkerExtras.plain`, `plain.ts`): the
+  `Models` a Harness is given is wrapped, so it is done as a request leaves and undone as the answer
+  comes back, and the store and every signal keep the real names. Only words Tade's own source has are
+  reworded (`core/src/own-words.ts` reads them out of it; `plain-words.ts` has the wording), so a new
+  sentence needs nothing — but one built by putting `Tade` or a tool's name in a `${…}` is not found.
+  `orchestrator/test/plain-request.test.ts` builds whole requests and fails on the name. Never let it
+  change who the client says it is, or tell a model it runs in something it does not.
 - **An opening is a submission with a request id** (`tade-opening`), so it is said once whatever
   starts the line again.
 

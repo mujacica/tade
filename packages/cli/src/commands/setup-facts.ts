@@ -9,6 +9,7 @@ import {
   type MissingProgram,
   type NativeTrouble,
   npxKeyOf,
+  OutsideDoor,
   type ReadinessFacts,
   tadeHome,
   type Unattended,
@@ -220,7 +221,7 @@ export async function gather(
   const driver = config?.workspace.driver ?? 'pty'
   const [mic, speech, workspace] = await Promise.all([
     makeRecorder(voice?.mic ?? {}).available(),
-    makeTranscriber(voice?.stt ?? {}).available(),
+    makeTranscriber(voice?.stt ?? {}, new OutsideDoor({ home: tadeHome() })).available(),
     driverAvailability(driver),
   ])
   const text = readConfigText()

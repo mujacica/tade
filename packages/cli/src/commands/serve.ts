@@ -8,6 +8,7 @@ import {
   intakeGrantedHere,
   keptByService,
   loadConfig,
+  OutsideDoor,
   tadeHome,
   type Unclosed,
   writeSetting,
@@ -301,7 +302,7 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
             keptBy: keptByService(process.env, process.platform),
             status: looking,
             // Nobody speaks at this machine, and a paired device has a microphone of its own.
-            hears: makeTranscriber(cfg.config.surfaces.voice.stt),
+            hears: makeTranscriber(cfg.config.surfaces.voice.stt, new OutsideDoor({ home })),
             extensions,
             extensionWorkbench: forExtensions,
             report,

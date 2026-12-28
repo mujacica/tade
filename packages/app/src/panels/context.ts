@@ -38,9 +38,7 @@ import type { HistoryShown } from './settings/detail.ts'
 import type { DomainView } from './settings/domain.ts'
 import type { Choice, UpdatesShown } from './settings/state.ts'
 import { settings } from './settings/view.ts'
-import type { BranchRow } from './small/state.ts'
 import {
-  branches,
   closeDone,
   confirm,
   confirmRemove,
@@ -126,6 +124,8 @@ export interface PanelContext {
   commentTo?: readonly CommentChoice[]
   /** Models an agent can be started on. */
   choices: readonly Choice[]
+  /** What is wrong with an account's list of models, marked as its choices are: never read, or old. */
+  modelTroubles?: readonly { harness: string; account?: string | null; said: string }[]
   /** Every setting, grouped, as it is now. */
   settings: readonly SettingGroup[]
   /** Recorded task size bumps and detector fires; absent until the journal answers. */
@@ -195,10 +195,6 @@ export interface PanelContext {
    * agent, which keeps working in its host and opens again where it was.
    */
   running: number
-  /** The project's branches, for switching its checkout. */
-  branches: readonly BranchRow[]
-  /** The branch the project's checkout is on. */
-  checkout: string | null
   /** How many lines of the terminal being searched match. */
   found: number
   /** What the terminal being searched is called. */
@@ -253,7 +249,7 @@ export interface PanelContext {
    * own words for why; `asking` while what it runs is being asked again and
    * the list is what it said last. Null before any picker has been opened.
    */
-  modelsFrom: { harness: string; why: string | null; asking?: boolean } | null
+  modelsFrom: { harness: string; why: string | null; asking?: boolean; trouble?: string } | null
   /** What the model panel is choosing for, as it is called: `the orchestrator`, `agent-1`. */
   modelTarget: string
   /** The model it is on now. */
@@ -318,8 +314,6 @@ export function drawPanel(panel: Panel, ctx: PanelContext): PanelDrawing {
       return { panel: fileView(panel, ctx), popups: [] }
     case 'prompt':
       return { panel: prompt(panel, ctx), popups: [] }
-    case 'branch':
-      return { panel: branches(panel, ctx), popups: [] }
     case 'confirm':
       return { panel: confirm(panel, ctx), popups: [] }
     case 'forget-server':
