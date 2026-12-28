@@ -2,7 +2,7 @@ import { testHarness } from '@tade/harnesses-core/conformance'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { DurableAdapter } from '../src/adapter.ts'
 import { storePath } from '../src/record.ts'
-import { aQuestion, aTurn, stored } from './stored.ts'
+import { aQuestion, aTurn, aWrite, stored } from './stored.ts'
 
 const runDir = tmp('tdur-')
 
@@ -36,5 +36,11 @@ testHarness('durable', {
         await second.close()
       },
     }
+  },
+  // Which files it wrote is read out of the same store: a turn of pi's own `write` that worked.
+  wroteIn: async (task, cwd, file) => {
+    const one = await stored(storePath(runDir, task), cwd, aWrite('w1', file))
+    await one.turn(`write ${file}`)
+    await one.close()
   },
 })
