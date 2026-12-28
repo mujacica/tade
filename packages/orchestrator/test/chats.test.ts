@@ -1,6 +1,6 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { CHATS, type TadeEvent } from '@tade/core'
+import { CHATS, ConfigSchema, type TadeEvent } from '@tade/core'
 import { type HarnessSession, resumeOffer } from '@tade/harnesses-core'
 import { BACKGROUND_ENDED, type LaneRecord, type Workbench } from '@tade/workbench'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -59,7 +59,7 @@ describe('the orchestrator’s chat tools, now threads', () => {
   let listed: ThreadListed[] = []
 
   const tade = {
-    config: { projects: {} },
+    config: ConfigSchema.parse({ projects: {} }),
     lanes: () => open,
     events: async () => heard,
     resumeOf: (harness: string) =>

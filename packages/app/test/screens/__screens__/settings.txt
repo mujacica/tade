@@ -16,15 +16,15 @@
   M │  Projects              ▲ 1 ▕│ Approvals                      ◉ bypass     ○ policy             ↻ on restart █│    
     │    2 differ from machine   ▕│                                                                               █│    
  ▾ F│                            ▕│ Tools held by a Tade Server  ████──── off                                     █│    
-   ▾│  This machine            ● ▕│                                                                               █│    
-    │    laptop · awake          ▕│ Rules for every agent                                                         █│    
+   ▾│  Project groups            ▕│                                                                               █│    
+    │    none yet                ▕│ Rules for every agent                                                         ▕│    
     │                            ▕│                                                                               ▕│    
-   ▸│ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ Close agents when done       ████──── off                                     ▕│    
-    │  Tade itself               ▕│                                                                               ▕│    
-━   │    telemetry · extensions… ▕│                                                                               ▕│   ━
-    │                            ▕│ CHECKS                                                                        ▕│    
-    │                            ▕│ Checks needed before          push                         ▾  ● search: off › ▕│   ▕
-    │                            ▕│                                                                               ▕│   ▕
+   ▸│  This machine            ● ▕│ Close agents when done       ████──── off                                     ▕│    
+    │    laptop · awake          ▕│                                                                               ▕│    
+━   │                            ▕│ No attribution               ████──── off                                     ▕│   ━
+    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    
+    │  Tade itself               ▕│                                                                               ▕│   ▕
+    │    telemetry · extensions… ▕│ CHECKS                                                                        ▕│   ▕
     │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕

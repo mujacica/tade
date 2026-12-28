@@ -30,7 +30,9 @@ import type { WebSentPicture } from './sent-picture.ts'
 import type { WebSharing } from './shared.ts'
 import type { WebShellActing, WebShells } from './shells.ts'
 import type { WebSigningIn } from './signing-in.ts'
+import type { WebSkills } from './skills.ts'
 import type { Listener, Origin, Surface } from './surface.ts'
+import type { TalkListed } from './talks.ts'
 import type { Tickets } from './tickets.ts'
 import type { WebTrees } from './trees.ts'
 import type { WebVoice } from './voice.ts'
@@ -132,6 +134,8 @@ export interface ServerOptions {
    * window implements this and keeps a projector per device.
    */
   readingFor: (reach: Reach) => WebReading
+  /** The orchestrators there are to choose between, now (`talks.ts`); absent where there is ever one. */
+  talks?: () => readonly TalkListed[]
   /**
    * A Tade Server's own door (`linked-door.ts`): its devices come in by their
    * tade/1 session, carried in a cookie that `/api/session` mints and only it.
@@ -290,6 +294,8 @@ export interface ServerOptions {
    * says why.
    */
   menus?: WebMenus
+  /** The skills a message may call by name (`skills.ts`). Absent, none is listed. */
+  skills?: WebSkills
   /**
    * This machine's away view, for the page's own AWAY screen: a look, a code
    * written, a device signed out (`away-there.ts`). Absent, the route is the `404` of a path nobody wired.

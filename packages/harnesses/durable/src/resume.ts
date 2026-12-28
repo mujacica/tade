@@ -1,5 +1,7 @@
 import type { Context } from '@earendil-works/chord/context'
 import type { Conversation, Harness } from '@earendil-works/pi-durable'
+import type { Holds } from '@tade/core'
+import { holdsToo } from './account-gate.ts'
 import type { DurableLaunch } from './launch.ts'
 import { DEFAULT_FAMILY, wanted } from './models.ts'
 
@@ -17,6 +19,9 @@ function modelGivenOf(launch: DurableLaunch): boolean {
  * model handed for this start therefore has to be configured here, before the
  * resumed session reads its agent or starts its first turn; without one, the
  * session keeps the model it had.
+ *
+ * What it holds is written down first (`account-gate.ts`), so nothing is told
+ * to a conversation that could not say which projects it is about.
  */
 export async function openLaunchRoot(
   harness: Harness,
@@ -24,6 +29,7 @@ export async function openLaunchRoot(
   cwd: string,
   context: Context,
   first?: ReturnType<typeof wanted>,
+  holds?: Holds,
 ): Promise<Conversation> {
   const chosen =
     first ??
@@ -37,6 +43,7 @@ export async function openLaunchRoot(
       ...(chosen.thinking ? { thinkingLevel: chosen.thinking as never } : {}),
     },
   })
+  if (holds) await holdsToo(root, holds, context)
   await root.configure(
     {
       instructions: launch.instructions || null,

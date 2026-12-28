@@ -6,6 +6,7 @@ import {
   defaultConfigPath,
   historyFrom,
   loadConfig,
+  perCompany,
   printable,
   printableLines,
   tadeHome,
@@ -38,6 +39,13 @@ export function registerChat(program: Command, io: Io, setExit: (code: number) =
       if (!cfg.ok) {
         io.err(configRefused(cfg))
         setExit(configExit(cfg))
+        return
+      }
+      if (perCompany(cfg.config)) {
+        io.err(
+          'Each company has an orchestrator of its own here, and those are talked to in the window: `tade`.',
+        )
+        setExit(Exit.error)
         return
       }
       const home = tadeHome()

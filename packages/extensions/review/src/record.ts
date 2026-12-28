@@ -1,5 +1,5 @@
 import { watchedFrom } from '@tade/core'
-import type { ExtensionContext } from '@tade/extensions-core'
+import { agentProject, type ExtensionContext, type ToolContext } from '@tade/extensions-core'
 import { readJournal } from '@tade/workbench/events'
 
 // What the review watches have found, read straight out of the journal.
@@ -23,7 +23,10 @@ export interface Found {
   problem: string | null
 }
 
-/** What the review watches found, oldest first. No network: the journal answers with Tade closed. */
+/**
+ * What the review watches found, oldest first — for an agent's call, its own
+ * project's watches. No network: the journal answers with Tade closed.
+ */
 export async function found(ctx: ExtensionContext): Promise<Found[]> {
   // `watch_found` alone, because findings are folded out of nothing else: a
   // look (`watch_checked`) carries where the next one starts, which for a
@@ -31,13 +34,16 @@ export async function found(ctx: ExtensionContext): Promise<Found[]> {
   // look — 421 MB of the Mac's 762 MB journal on 26 Nov, read on every look
   // of a review watch to answer a question none of it is part of.
   const events = await readJournal(ctx.home, { types: ['watch_found'] }).catch(() => [])
+  const own = agentProject(ctx)
   const { readSchedules } = await import('@tade/workbench/schedules')
   let ids: string[] = []
   try {
     ids = readSchedules(ctx.home)
       .filter(
         (schedule) =>
-          schedule.does.kind === 'watch' && schedule.does.watch.startsWith(`${ctx.extension}.`),
+          (own === null || schedule.project === own) &&
+          schedule.does.kind === 'watch' &&
+          schedule.does.watch.startsWith(`${ctx.extension}.`),
       )
       .map((schedule) => schedule.id)
   } catch {
@@ -53,6 +59,17 @@ export async function found(ctx: ExtensionContext): Promise<Found[]> {
       problem: finding.problem,
     })),
   )
+}
+
+/**
+ * Whether an agent's task is one a watch put to work on a review, or handed it
+ * back to: `about` is that review's key prefix (`aboutReview`). A grant may name
+ * a repository no project here is on, and whoever was sent there has to read it.
+ */
+export async function sentTo(ctx: ToolContext, about: string): Promise<boolean> {
+  const { caller } = ctx
+  if (caller.kind !== 'agent') return false
+  return (await found(ctx)).some((one) => one.task === caller.task && one.key.startsWith(about))
 }
 
 /**

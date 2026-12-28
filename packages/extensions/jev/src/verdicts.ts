@@ -1,5 +1,5 @@
 import type { ExtensionTool, ExtensionWatch } from '@tade/extensions-core'
-import { object, oneOf, string } from '@tade/extensions-core'
+import { agentProject, object, oneOf, string } from '@tade/extensions-core'
 import { allowed, periodMs, project } from './ask.ts'
 import {
   citedIn,
@@ -9,6 +9,7 @@ import {
   gapSaid,
   keyParts,
   materialFor,
+  type OpenFinding,
   projectOf,
   sweepFindings,
   sweepOf,
@@ -35,6 +36,23 @@ import { whoseReadings } from './whose.ts'
 const FINDING_NAMED =
   'the finding, as jev_findings lists it: <change>:<question>@<mark>; without the mark, the newest of that name'
 
+/**
+ * Findings without what the orchestrator wrote about them, for an agent of a
+ * project linked to accounts: it has heard of every project (`core/src/links.ts`).
+ * That there is a verdict, and which, stays.
+ */
+function withoutTheirWords(findings: readonly OpenFinding[]): OpenFinding[] {
+  const words = 'in words that are not shown here'
+  const said = <T extends { by: string; said: string }>(one: T): T =>
+    one.by === 'orchestrator' ? { ...one, said: words } : one
+  return findings.map((one) => ({
+    ...one,
+    ...(one.verdict ? { verdict: said(one.verdict) } : {}),
+    ...(one.account ? { account: said(one.account) } : {}),
+    ...(one.earlier ? { earlier: said(one.earlier) } : {}),
+  }))
+}
+
 /** What was flagged, what the agent said about it, and what somebody else decided. */
 export const loopTools: ExtensionTool[] = [
   {
@@ -47,7 +65,11 @@ export const loopTools: ExtensionTool[] = [
       const named = input.project ? String(input.project) : null
       if (named) ctx.project(named)
       const record = await recordOf(ctx)
-      const reviews = await whoseReadings(ctx, record.reviews)
+      const own = agentProject(ctx)
+      const reviews = await whoseReadings(
+        ctx,
+        own === null ? record.reviews : record.reviews.filter((one) => one.project === own),
+      )
       // An agent asking is asking about its own work unless it says
       // otherwise: that is the whole of how a finding reaches the agent
       // whose task it is, and it is a pull because nothing in the port can
@@ -57,7 +79,11 @@ export const loopTools: ExtensionTool[] = [
       if (mine !== null) {
         const about = findingsAbout(findingsOf(reviews), task ?? mine)
         return {
-          text: materialFor(findingsOf(reviews), task ?? mine, ctx.now()),
+          text: materialFor(
+            ctx.linked?.own ? withoutTheirWords(findingsOf(reviews)) : findingsOf(reviews),
+            task ?? mine,
+            ctx.now(),
+          ),
           said:
             gapSaid(about, ctx.now()) ??
             (about.length === 0
@@ -101,6 +127,8 @@ export const loopTools: ExtensionTool[] = [
     run: async (input, ctx) => {
       const named = String(input.finding)
       const { unit, question, change } = keyParts(named)
+      const own = agentProject(ctx)
+      if (own !== null && projectOf(unit) !== own) throw new Error('there is no such finding here')
       const did = String(input.did) === 'fixed' ? 'fixed' : 'not real'
       const said = String(input.said ?? '').trim()
       if (!said) throw new Error('say what you found, in a sentence somebody else can read')
@@ -163,6 +191,9 @@ export const loopTools: ExtensionTool[] = [
       }
       const named = String(input.finding)
       const { unit, question, change } = keyParts(named)
+      const own = agentProject(ctx)
+      if (own !== null && projectOf(unit) !== own)
+        throw new Error(`nothing was read about ${unit}, so there is no finding to answer`)
       const was = String(input.was) === 'confirmed' ? 'confirmed' : 'false positive'
       const said = String(input.said ?? '').trim()
       const reviews = readReviews(ctx.home)

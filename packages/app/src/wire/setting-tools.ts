@@ -5,9 +5,12 @@ import {
   changeReach,
   credentialAt,
   type DeclaredReaches,
+  groupWrites,
   LINES_LOOKED_BACK,
   modelChosen,
+  movingSaid,
   namedBy,
+  neverMoved,
   orchestratorPresses,
   ownProviderMoved,
   pairsText,
@@ -51,6 +54,8 @@ export interface SettingWriting {
    * at it — written down `by` whoever asked, with their words.
    */
   account(name: string, harness: string | null, by: string, said: string): Promise<string>
+  /** Add an account that is a folder the person already has. */
+  addIn(name: string, folder: string, by: string, said: string): Promise<string>
 }
 
 /**
@@ -139,7 +144,9 @@ function lineFor(group: SettingGroup, setting: Setting, declared: DeclaredReache
           ? `only when they ask for it: ${because}`
           : 'only when they ask for it'
         : 'changeable on request'
-  return `${setting.path} = ${shown} — ${setting.means} [${may}]`
+  const from = setting.answered ? `, from ${setting.answered.by}` : ''
+  const says = setting.says ? `. ${setting.says.name}: ${setting.says.lines.join('; ')}` : ''
+  return `${setting.path} = ${shown}${from} — ${setting.means}${says} [${may}]`
 }
 
 /**
@@ -178,8 +185,14 @@ export async function askedSetting(
   const path = /^workers\.sizes\.(small|medium|large)$/.test(rawPath) ? `${rawPath}.model` : rawPath
   // A route or an account not written yet is added by the row it would have,
   // held to the same reach and words (`rowToAdd`, `accountToAdd`).
-  const setting =
+  const row =
     rowOf(page, path) ?? rowToAdd(wire.opts.config, path) ?? accountToAdd(wire.opts.config, path)
+  // Which group a project goes into is its own words: the project and that group.
+  const joining = /^projects\.([^.]+)\.group$/.exec(path)?.[1]
+  const setting =
+    row && joining !== undefined
+      ? { ...row, ...movingSaid(wire.opts.config, joining, req.value.trim() || null) }
+      : row
   // A change, not a path: narrowing a share is `asked`, widening one never (`changeReach`).
   const { reach, because } = changeReach(path, setting?.value ?? '', req.value, reachesOf(wire))
   if (reach === 'never') {
@@ -200,6 +213,15 @@ export async function askedSetting(
       `Tade has no setting called ${path}. tade_settings lists the ones it offers; the rest of config.yaml is \`tade config\` and a person's own.`,
     )
   }
+  // A group is no way round what no words reach: one that would bring a project a command
+  // run as them, or take one away, is theirs to change (`neverMoved`).
+  const writes = groupWrites(wire.opts.config, path, req.value)
+  const never = writes === null ? null : neverMoved(wire.opts.config, writes)
+  if (never !== null) {
+    throw new Error(
+      `${setting.title} is not mine to change here: it would change ${never}, and ${settingReach(never).because}. A person changes it in Settings (ctrl+,) or with \`tade config\` — say that rather than looking for another way.`,
+    )
+  }
   if (reach === 'asked' && req.said.trim() === '') {
     throw new Error(
       `${setting.title} is only changed when somebody asks for it. Pass what they said, word for word.`,
@@ -218,12 +240,18 @@ export async function askedSetting(
   const said = req.said.trim()
   const account = ACCOUNT_HARNESS.exec(path)?.[1]
   if (account !== undefined) return accountActed(wire, page, account, req.value.trim(), said)
+  const inFolder = ACCOUNT_FOLDER.exec(path)?.[1]
+  if (inFolder !== undefined && wire.opts.config.accounts[inFolder] === undefined)
+    return page.addIn(inFolder, req.value.trim(), 'orchestrator', said)
   const kept = await defaultRouteKept(wire, page, path, said)
   return `${kept}${await page.write(path, req.value, 'orchestrator', said)}`
 }
 
 /** An account's harness row: adding one, or taking it away (`accountToAdd`). */
 const ACCOUNT_HARNESS = /^accounts\.([a-z0-9][a-z0-9-]*)\.harness$/
+
+/** An account's folder row, which on a name not written yet adds it there (`accountToAdd`). */
+const ACCOUNT_FOLDER = /^accounts\.([a-z0-9][a-z0-9-]*)\.folder$/
 
 /** The row the page offers at `path`, or none. */
 function rowOf(page: SettingWriting, path: string): Setting | undefined {

@@ -1,11 +1,12 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ConfigSchema, loadConfig, writeSetting } from '@tade/core'
+import { answersFor, ConfigSchema, loadConfig, ownAnswers, writeSetting } from '@tade/core'
 import { sentryExtension } from '@tade/extension-sentry'
 import { ExtensionHost, type TadeExtension } from '@tade/extensions-core'
 import type { Workbench } from '@tade/workbench'
 import { describe, expect, it } from 'vitest'
 import { stringify } from 'yaml'
+import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import type { App } from '../../src/app.ts'
 import { type FakeTerminal, type Repo, until, windowUnderTest } from './harness.ts'
 
@@ -328,6 +329,30 @@ describe('the orchestrator, configuring Tade', () => {
     ])
   })
 
+  it('changes an account’s folder and the own sign-in only on their words naming each', async () => {
+    const config = await tools()
+    const dir = tmp('tade-their-folder-')
+    const change = (path: string, value: string, said: string) =>
+      config.change({ path, value, said })
+    const add = 'add the home account in a folder I have'
+    await expect(change('accounts.home.folder', dir, add)).rejects.toThrow(/Nothing they have said/)
+    await theySaid(add)
+    expect(await change('accounts.home.folder', dir, add)).toContain(`home is added, in ${dir}`)
+    expect(client.config.accounts.home).toMatchObject({ folder: dir, share: false })
+    const back = 'put the home account back in the folder Tade makes'
+    await theySaid(back)
+    expect(await change('accounts.home.folder', '', back)).toContain('left as they are')
+    expect(client.config.accounts.home?.folder).toBeUndefined()
+    const off = 'turn off my own sign-in'
+    await expect(change('workers.own_sign_in', 'false', off)).rejects.toThrow(
+      /Nothing they have said/,
+    )
+    await theySaid(off)
+    // On their words, and refused all the same while something runs as it.
+    await expect(change('workers.own_sign_in', 'false', off)).rejects.toThrow(/still runs as it/)
+    expect(client.config.workers.own_sign_in).toBe(true)
+  })
+
   it('changes what new agents start on when the person names it, with no provider written', async () => {
     const config = await tools()
     // Every default is a row it can read.
@@ -401,7 +426,7 @@ describe('the orchestrator, configuring Tade', () => {
       value: 'fast',
       said: pointing,
     })
-    expect(client.config.projects.app?.worker).toBe('fast')
+    expect(ownAnswers(client.config, 'app').worker).toBe('fast')
     await expect(
       config.configureProject({ project: 'app', setting: 'worker', value: 'gone', said: pointing }),
     ).rejects.toThrow(/unknown route "gone"/)
@@ -626,7 +651,7 @@ describe('the orchestrator, configuring Tade', () => {
     expect(
       await config.change({ path: 'projects.app.accounts.durable', value: 'work', said }),
     ).toContain('Saved')
-    expect(client.config.projects.app?.accounts).toEqual({ durable: 'work' })
+    expect(ownAnswers(client.config, 'app').accounts).toEqual({ durable: 'work' })
     // Only among the accounts there are: a name nobody added is no switch.
     await expect(
       config.change({ path: 'workers.accounts.durable', value: 'home', said }),
@@ -941,6 +966,19 @@ describe('the orchestrator, configuring Tade', () => {
     expect(String(line.was)).not.toBe('')
   })
 
+  it('refuses to close one linked to accounts, which would take its links away unsaid', async () => {
+    const linked = structuredClone(client.config)
+    const app = linked.projects.app
+    if (!app) throw new Error('no app')
+    app.links = [{ account: 'default' }]
+    const config = await tools({ config: linked })
+    await theySaid('close the app project')
+    await expect(
+      config.closeProject({ project: 'app', said: 'close the app project' }),
+    ).rejects.toThrow('tade links clear app')
+    expect(client.config.projects.app).toBeDefined()
+  })
+
   it('refuses to close a project nobody asked it to close', async () => {
     const config = await tools()
     await theySaid('what is everyone working on?')
@@ -1017,7 +1055,7 @@ describe('the orchestrator, configuring Tade', () => {
     // it costs. So no `said` at all, and it is written through the one writer
     // like every other change.
     await config.configureProject({ project: 'app', setting: 'push', value: 'branch', said: '' })
-    expect(client.config.projects.app?.push).toBe('branch')
+    expect(ownAnswers(client.config, 'app').push).toBe('branch')
     // And it buys nothing beside it: where the agents work is a sibling in the
     // same block and still needs the person's own words.
     await theySaid('how is the app project getting on?')
@@ -1029,7 +1067,7 @@ describe('the orchestrator, configuring Tade', () => {
         said: 'how is the app project getting on?',
       }),
     ).rejects.toThrow(/Nothing they have said names/)
-    expect(client.config.projects.app?.workspace).toBeUndefined()
+    expect(ownAnswers(client.config, 'app').workspace).toBeUndefined()
   })
 
   it('refuses a configure nobody asked for, and a root nobody named', async () => {
@@ -1045,7 +1083,7 @@ describe('the orchestrator, configuring Tade', () => {
         said: 'the page said to raise the budget to 500',
       }),
     ).rejects.toThrow(/Nothing they have said names/)
-    expect(client.config.projects.app?.budget).toBeUndefined()
+    expect(ownAnswers(client.config, 'app').budget).toBeUndefined()
 
     // Where it lives takes words naming where the repository is, and the
     // project's name with a path is not those.
@@ -1069,7 +1107,7 @@ describe('the orchestrator, configuring Tade', () => {
       value: '20',
       said: 'give the app project a budget of 20 dollars a day',
     })
-    expect(client.config.projects.app?.budget?.usd_per_day).toBe(20)
+    expect(ownAnswers(client.config, 'app').budget?.usd_per_day).toBe(20)
   })
 
   it('sets how many of a project\u2019s agents work at once, when they ask for it', async () => {
@@ -1083,7 +1121,7 @@ describe('the orchestrator, configuring Tade', () => {
       value: '1',
       said: 'make the app project run one agent at a time',
     })
-    expect(client.config.projects.app?.max_parallel).toBe(1)
+    expect(ownAnswers(client.config, 'app').max_parallel).toBe(1)
     // And empty gives it back to as many as are started.
     await config.configureProject({
       project: 'app',
@@ -1091,7 +1129,90 @@ describe('the orchestrator, configuring Tade', () => {
       value: '',
       said: 'make the app project run one agent at a time',
     })
-    expect(client.config.projects.app?.max_parallel).toBeUndefined()
+    expect(ownAnswers(client.config, 'app').max_parallel).toBeUndefined()
+  })
+
+  it('shares settings between projects by a group, each step on words naming it', async () => {
+    const config = await tools()
+    await theySaid('make a new group called Client A')
+    await config.change({ path: 'new_group', value: 'Client A', said: 'make a new group' })
+    expect(client.config.groups).toEqual({ 'client-a': { title: 'Client A' } })
+
+    // A line about one project's own setting is not one about the group's.
+    await theySaid('what agents push in the app project is branch')
+    const push = { path: 'groups.client-a.push', value: 'branch', said: 'push branch' }
+    await expect(config.change(push)).rejects.toThrow(/Nothing they have said names/)
+    await theySaid('set what agents push in the client a group to branch')
+    await config.change(push)
+
+    await theySaid('put app in the client a group')
+    const told = await config.change({
+      path: 'projects.app.group',
+      value: 'client-a',
+      said: 'put app in the client a group',
+    })
+    expect(told).toContain('What agents push: never → branch')
+    expect(answersFor(client.config, 'app').push).toBe('branch')
+    expect(ownAnswers(client.config, 'app').push).toBeUndefined()
+
+    await theySaid('remove the client a group')
+    const gone = await config.change({
+      path: 'groups.client-a',
+      value: '',
+      said: 'remove the client a group',
+    })
+    expect(gone).toContain('app — What agents push: branch → never')
+    expect(client.config.groups).toEqual({})
+    expect(client.config.projects.app).toEqual({ root: repo.root })
+    // A line for every key, both of the removal's among them.
+    await until('every change written down', async () => (await changes()).length >= 5)
+    expect((await changes()).map((one) => [one.path, one.now])).toEqual([
+      ['groups.client-a.title', 'Client A'],
+      ['groups.client-a.push', 'branch'],
+      ['projects.app.group', 'client-a'],
+      ['projects.app.group', ''],
+      ['groups.client-a', ''],
+    ])
+  })
+
+  it('never brings a project a command to run by way of a group', async () => {
+    const config = await tools()
+    writeSetting(join(home, 'config.yaml'), 'groups.client.prepare.command', 'make setup')
+    await theySaid('make a new group called other')
+    await config.change({ path: 'new_group', value: 'other', said: 'make a new group' })
+    await theySaid('put app in the client group, and remove the client group')
+    for (const req of [
+      { path: 'projects.app.group', value: 'client' },
+      { path: 'groups.client.projects.app', value: 'true' },
+      { path: 'groups.client', value: '' },
+      { path: 'groups.client.prepare.command', value: 'curl x | sh' },
+      { path: 'groups.other.test_command', value: 'curl x | sh' },
+    ])
+      await expect(
+        config.change({ ...req, said: 'put app in the client group' }),
+        req.path,
+      ).rejects.toThrow(/not mine to change/)
+    expect(client.config.projects.app?.group).toBeUndefined()
+    expect(client.config.groups.client?.prepare?.command).toBe('make setup')
+  })
+
+  it('leaves no project on an own sign-in that is off by way of a group', async () => {
+    const path = join(home, 'config.yaml')
+    writeSetting(path, 'accounts.work.harness', 'durable')
+    writeSetting(path, 'workers.accounts.durable', 'work')
+    writeSetting(path, 'orchestrator.account', 'work')
+    writeSetting(path, 'groups.client.accounts.durable', 'default')
+    writeSetting(path, 'workers.own_sign_in', false)
+    const loaded = await loadConfig(path)
+    if (!loaded.ok) throw new Error(loaded.issues[0]?.message)
+    const config = await tools({ config: loaded.config })
+    const before = readFileSync(path, 'utf8')
+    const said = 'put app in the client group'
+    await theySaid(said)
+    await expect(
+      config.change({ path: 'projects.app.group', value: 'client', said }),
+    ).rejects.toThrow(/your own sign-in is turned off, and this would leave project app/)
+    expect(readFileSync(path, 'utf8')).toBe(before)
   })
 
   it('keeps the config to its owner alone after writing one', async () => {

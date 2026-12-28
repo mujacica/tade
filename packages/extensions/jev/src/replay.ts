@@ -135,6 +135,7 @@ function verdictsOf(review: Review): JudgeReplayCase['verdicts'] {
 /** Read one recorded change again with the candidate. Throws what stopped it. */
 async function readAgain(ctx: ToolContext, asking: Asking, review: Review) {
   const root = allowed(ctx, ctx.project(review.project)).root
+  asking.about = { projects: [review.project] }
   // The commits the reading recorded it read; for a line older than that, one
   // agent's own commits where the reading was of one agent's work, read back
   // out of the trailer as the reading was; the range otherwise, whoever's
@@ -184,16 +185,20 @@ export const replayTools: ExtensionTool[] = [
       )
       const named = input.project ? ctx.project(String(input.project)).name : undefined
       const name = input.judge ? String(input.judge) : judgeName(ctx)
-      const candidate = makeJudge(name, {
-        key: keyOf(ctx),
-        ...(typeof ctx.settings.url === 'string' ? { url: ctx.settings.url } : {}),
-        ...(input.model
-          ? { model: String(input.model) }
-          : typeof ctx.settings.model === 'string'
-            ? { model: ctx.settings.model }
-            : {}),
-        fetch: ctx.fetch,
-      })
+      const candidate = makeJudge(
+        name,
+        {
+          key: keyOf(ctx),
+          ...(typeof ctx.settings.url === 'string' ? { url: ctx.settings.url } : {}),
+          ...(input.model
+            ? { model: String(input.model) }
+            : typeof ctx.settings.model === 'string'
+              ? { model: ctx.settings.model }
+              : {}),
+          fetch: ctx.fetch,
+        },
+        ctx.outside,
+      )
       const unready = candidate.ready()
       if (unready) throw new Error(`${name} cannot answer here: ${unready}`)
       // Whose each was is read back out of its commits, as `jev_findings` reads
@@ -209,7 +214,7 @@ export const replayTools: ExtensionTool[] = [
           `nothing has been read under today’s questions${named ? ` in ${named}` : ''}, so there is nothing to ask again`,
         )
       }
-      const asking = new Asking(candidate, numberSetting(ctx, 'budget', BUDGET))
+      const asking = new Asking(candidate, numberSetting(ctx, 'budget', BUDGET), { projects: [] })
       const cases: JudgeReplayCase[] = []
       const unread: { unit: string; why: string }[] = []
       for (const [at, review] of readings.entries()) {

@@ -3,11 +3,14 @@ import { basename } from 'node:path'
 import {
   CHATS,
   type Config,
+  companyOf,
   expandHome,
+  groupTitle,
   HERE,
   LINES_LOOKED_BACK,
   loadConfig,
   namedBy,
+  noAttributionFor,
   PAUSED_BY_CLOSING,
   PROJECT_ORDER_REACH,
   titlesOf,
@@ -125,6 +128,7 @@ const CONFIGURABLE = [
   'root',
   'title',
   'brief',
+  'group',
   'workspace',
   'push',
   'worker',
@@ -626,7 +630,7 @@ export class Projects implements Subject {
         throw new Error(
           `Tade will not make a git repository of ${tilde(full)}. Choose a folder inside it.`,
         )
-      await initialise(full)
+      await initialise(full, noAttributionFor(this.wire.opts.config, name))
     }
     const path = configPathOf(this.wire.opts)
     addProject(path, name, tilde(full))
@@ -821,10 +825,22 @@ export class Projects implements Subject {
       ? this.wire.opts.config.projects[name]
       : undefined
     if (!project) throw new Error(`There is no project called ${name}.`)
+    // Closed, its links would go with it, and opened again it could go to any account.
+    // Asked of the file too: a link written there by hand is one nothing here has read yet.
+    const path = configPathOf(this.wire.opts)
+    const written = await loadConfig(path)
+    const company = companyOf(this.wire.opts.config, name)
+    if (company !== null)
+      throw new Error(
+        `${name} is ${groupTitle(this.wire.opts.config, company)}'s, and closed it would be nobody's when it is opened again. Take it out of that group yourself first, in Settings › Project groups.`,
+      )
+    if (project.links ?? (written.ok && written.config.projects[name]?.links))
+      throw new Error(
+        `${name} is linked to accounts, and closing it would take that away without a word. Take the links away first with \`tade links clear ${name}\`.`,
+      )
     // Read before the write, because the write is what takes the project out
     // of everything that could still answer this.
     const working = this.agentsIn(name)
-    const path = configPathOf(this.wire.opts)
     writeSetting(path, `projects.${name}`, undefined)
     const paused = await this.turnSchedules(name, true)
     const loaded = await loadConfig(path)

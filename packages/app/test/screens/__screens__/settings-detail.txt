@@ -16,15 +16,15 @@
   M │  Projects              ▲ 1 ▕│ What it means   never: nothing leaves the machine; branch: the branch they    ▕│    
     │    2 differ from machine   ▕│                 are on; branch-and-review: their own branch, with a review    ▕│    
  ▾ F│                            ▕│                 opened on it. Unset follows where agents work — branch-and-r… ▕│    
-   ▾│  This machine            ● ▕│ Default         never                                                         ▕│    
-    │    laptop · awake          ▕│ Takes effect    now                                                           ▕│    
+   ▾│  Project groups            ▕│ Default         never                                                         ▕│    
+    │    none yet                ▕│ Takes effect    now                                                           ▕│    
     │                            ▕│ Who may change  you · Tade on your words                                      ▕│    
-   ▸│ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ History         1 change; last by Tade on your words · 12-21                  ▕│    
-    │  Tade itself               ▕│ In the file     agents.push  in  ~/.tade/config.yaml                          ▕│    
-━   │    telemetry · extensions… ▕│                                                                               ▕│   ━
-    │                            ▕│                                                                               ▕│    
-    │                            ▕│                                                                               ▕│   ▕
-    │                            ▕│                                                                               ▕│   ▕
+   ▸│  This machine            ● ▕│ History         1 change; last by Tade on your words · 12-21                  ▕│    
+    │    laptop · awake          ▕│ In the file     agents.push  in  ~/.tade/config.yaml                          ▕│    
+━   │                            ▕│                                                                               ▕│   ━
+    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    
+    │  Tade itself               ▕│                                                                               ▕│   ▕
+    │    telemetry · extensions… ▕│                                                                               ▕│   ▕
     │                            ▕│ ● not default · ←→ choose · enter set · r reset to default · esc back          │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕

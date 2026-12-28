@@ -79,7 +79,11 @@ export interface ThreadListedHere {
 /** What the orchestrator's `tade_thread` and `tade_threads` reach, answered here. */
 export interface ThreadTools {
   act(req: ThreadAct): Promise<string>
-  list(req: ThreadList): Promise<{ threads: ThreadListedHere[]; more: number }>
+  /** `hears` says which threads whoever asks may be told of; every one unless given. */
+  list(
+    req: ThreadList,
+    hears?: (thread: string) => boolean,
+  ): Promise<{ threads: ThreadListedHere[]; more: number }>
 }
 
 /** How many threads `tade_threads` hands back at most, newest first; the rest are counted. */
@@ -97,9 +101,9 @@ export interface ThreadTalkDeps {
   /** Steer an agent here, as Send does (`Agents.tellReopening`); throws what that throws. */
   steer(task: string, words: string): Promise<string>
   /** Ask the orchestrator, `above` its words as Tade's (`Orchestrator.ask`), and hand back its answer. */
-  ask(words: string, above: string): Promise<string>
+  ask(words: string, above: string, thread: string): Promise<string>
   /** Say something in the main conversation, as Tade did it (`tadeDid`). */
-  said(text: string): void
+  said(text: string, thread: string): void
   /**
    * Start a topic's own agent (`threadAgentIn`): the workbench's, by the
    * topic's key. Throws, in words, what it refuses.
@@ -179,7 +183,7 @@ export class ThreadTalk {
     if (own !== null && standing !== null) {
       if (standing === 'stopped') {
         await this.deps.startAgent(thread, {})
-        this.deps.said(`brought ${own} back on its conversation, to tell it what you said`)
+        this.deps.said(`brought ${own} back on its conversation, to tell it what you said`, thread)
       }
       await this.deps.steer(own, text)
       return { to: own }
@@ -189,7 +193,7 @@ export class ThreadTalk {
       (one) => one,
       (err: unknown) => (err instanceof Error ? err.message : String(err)),
     )
-    const answer = await this.deps.ask(text, whereSaid(thread, shown))
+    const answer = await this.deps.ask(text, whereSaid(thread, shown), thread)
     if (answer.trim() !== '') await this.deps.words.reply(thread, answer, BY_TADE)
     return { to: 'tade', answer }
   }
@@ -202,10 +206,11 @@ export class ThreadTalk {
   async summarise(thread: string): Promise<string> {
     const key = this.threadOf(thread)
     const shown = await this.deps.threads.ready()
-    this.deps.said(`asked for a summary of ${titleOf(key, shown)}`)
+    this.deps.said(`asked for a summary of ${titleOf(key, shown)}`, key)
     return this.deps.ask(
       '/summary',
       `${whereSaid(key, shown).replace(/; your answer is filed there\.$/, '.')} They asked for a summary of it: read it and file one with tade_thread summary, thread ${key} — a few lines, beside its words, never in place of one.`,
+      key,
     )
   }
 
@@ -235,16 +240,19 @@ export class ThreadTalk {
 
   /** What `tade_thread` does, answered here. */
   tools(): ThreadTools {
-    return { act: (req) => this.act(req), list: (req) => this.list(req) }
+    return { act: (req) => this.act(req), list: (req, hears) => this.list(req, hears) }
   }
 
   /** The threads, newest first, as `tade_threads` asks for them. */
-  private async list(req: ThreadList): Promise<{ threads: ThreadListedHere[]; more: number }> {
+  private async list(
+    req: ThreadList,
+    hears?: (thread: string) => boolean,
+  ): Promise<{ threads: ThreadListedHere[]; more: number }> {
     const shown = await this.deps.threads.ready()
     const place = req.in ? this.placeOf(req.in, shown) : null
     const words = (req.q ?? '').toLowerCase().split(/\s+/).filter(Boolean)
     const found = shown.fold.threads
-      .filter((one) => !one.archived)
+      .filter((one) => !one.archived && hears?.(one.key) !== false)
       .filter((one) => place === null || one.home === place || one.linkedInto.includes(place))
       .filter((one) => req.kind !== 'waiting' || one.waiting > 0)
       .filter((one) => req.kind !== 'unread' || one.unread > 0)
@@ -269,7 +277,7 @@ export class ThreadTalk {
     const told = (type: string, detail: Record<string, unknown>, task: string | null = null) =>
       this.deps.threads.told(type, detail, 'orchestrator', task)
     const say = (text: string) => {
-      this.deps.said(text)
+      this.deps.said(text, req.thread ?? (req.task ? `task:${req.task}` : 'topic:'))
       return text
     }
     switch (req.act) {

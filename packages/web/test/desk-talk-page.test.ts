@@ -573,7 +573,7 @@ describe('the list that keeps only what is near the screen', () => {
         },
       },
     })
-    Object.defineProperty(node, 'clientWidth', { get: () => 300 })
+    Object.defineProperty(node, 'clientWidth', { get: () => 300, configurable: true })
     const made = vlistOf({
       scroll,
       node,
@@ -629,6 +629,29 @@ describe('the list that keeps only what is near the screen', () => {
     expect(page.at(seen)).toBe(was)
     page.made.update(items(300, 1_040))
     expect(page.at(seen)).toBe(was)
+  })
+
+  it('keeps the line being read through a move that gives it another width', () => {
+    let narrow = false
+    const page = list(() => (narrow ? ROW * 2 : ROW))
+    Object.defineProperty(page.node, 'clientWidth', { get: () => (narrow ? 200 : 300) })
+    page.made.update(items(0, 1_000))
+    page.hand(9_010)
+    const top = page.node.children
+      .map((one) => one.getAttribute('data-k') ?? '')
+      .find((key) => (page.at(key) ?? -ROW) > -ROW)
+    if (top === undefined) throw new Error('nothing is at the top')
+    expect(page.at(top)).toBe(-10)
+    page.made.through(() => {
+      narrow = true
+    })
+    // The same share of the line is above the top: a fifth of it.
+    expect(page.at(top)).toBeCloseTo(-20)
+    page.made.toFoot()
+    page.made.through(() => {
+      narrow = false
+    })
+    expect(page.foot()).toBe(0)
   })
 
   it('lets go of the foot only for a person, and takes it again at the bottom', () => {

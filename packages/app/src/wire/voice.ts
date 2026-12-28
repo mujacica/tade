@@ -255,14 +255,20 @@ export class Voice implements Subject {
     }
     this.wire.put({ ...this.wire.state, talkingSince: this.wire.now() })
     try {
+      // One on a web service may not be sent this any more, which is said before anybody speaks.
+      const { transcriber } = this.wire.opts
+      const can = transcriber?.capabilities.local === false ? await transcriber.available() : null
+      if (can && !can.ok) throw new Error(can.reason)
       this.recording = await recorder.start({ maxMs: MAX_SPEECH_MS })
       this.wire.put({ ...setListening(this.wire.state, true), levels: [] })
       this.listenTo(this.recording)
     } catch (err) {
       // Say why, once, then fall back to typing rather than swallowing it.
-      this.wire.put(
-        setListening(openLine(notice(this.wire.state, why(err), this.wire.now())), true),
-      )
+      // Nothing is recording, so it may not go on saying it listens in place of the reason.
+      this.wire.put({
+        ...setListening(openLine(notice(this.wire.state, why(err), this.wire.now())), true),
+        talkingSince: null,
+      })
     }
     this.wire.draw()
   }

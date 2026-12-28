@@ -654,6 +654,8 @@ export class Live {
       ...(nowhere ? { nowhere } : {}),
       // What queued work needs of the machine, asked as each piece is looked at (`needs.ts`).
       unmet: (needs) => this.opts.client.needsUnmet(needs),
+      // Why its project's links could not run it when it was last tried (`link-start.ts`).
+      unlinked: (task) => this.opts.client.linkWait(task),
     }
   }
 
@@ -697,7 +699,7 @@ export class Live {
     if (workspace !== 'checkout') return bare
     const root = this.opts.config.projects[project]?.root
     if (!root || working.length === 0) return bare
-    return { workspace, working, ...(await this.treeReads.look(root, at)) }
+    return { workspace, working, ...(await this.treeReads.look(root, at, this.opts.tadeHome)) }
   }
 
   /** What each task could hand queued work to begin from: its branch, where it is, its rule. */

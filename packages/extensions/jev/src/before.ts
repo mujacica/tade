@@ -23,14 +23,18 @@ import type { Review } from './reviews.ts'
 /** How many open findings a hold names before it counts the rest. */
 const NAMED = 5
 
+/** Whether Jev ever read a task's change. */
+export function readBefore(reviews: readonly Review[], task: string): boolean {
+  return reviews.some((one) => one.unit === task || one.tasks.includes(task))
+}
+
 /**
  * Why a review of a task's change should wait, or null for nothing to wait
  * for. `act` is the probability a finding is worth acting on at
  * (`thresholds(ctx).act`); below it a finding is reported and never holds.
  */
 export function beforeReview(reviews: readonly Review[], task: string, act: number): string | null {
-  const read = reviews.some((one) => one.unit === task || one.tasks.includes(task))
-  if (!read) {
+  if (!readBefore(reviews, task)) {
     return `Jev has not read ${task}'s change: call jev_review, answer what it flags with jev_account, then open the review.`
   }
   const open = findingsAbout(findingsOf(reviews), task).filter(

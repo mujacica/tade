@@ -194,7 +194,8 @@ describe('making a plan', () => {
       events: client.events.bind(client),
       note: async () => {},
       createTask: client.createTask.bind(client),
-      resolveModel: client.resolveModel.bind(client),
+      resolveModel: (said: string, project: string) =>
+        client.resolveModel(said, undefined, project),
       keyOf: [],
       now: () => now,
     })
@@ -209,6 +210,43 @@ describe('making a plan', () => {
     await expect(makePlan(deps(Date.now()), plan('removed-long-ago'))).rejects.toThrow(
       /app\/removed-long-ago was removed before it started: change queued work with tade_queue_change retell/,
     )
+  })
+
+  it('says nothing to all its agents where one project of it is linked to accounts', async () => {
+    const plan = {
+      project: 'app',
+      said: 'one change in two places',
+      context: 'the whole of it',
+      agents: [
+        agent('here', { project: 'app', context: 'our half' }),
+        agent('there', { project: 'web', context: 'their half' }),
+      ],
+    }
+    const spanning = (links: object) => {
+      client.config = {
+        ...client.config,
+        projects: {
+          app: { root: repo.root, ...links },
+          web: { root: mkrepo().root },
+        },
+      }
+    }
+    spanning({ links: [{ account: 'northwind' }] })
+    await expect(client.planTasks(plan)).rejects.toThrow(
+      "put what each needs in that agent's own context",
+    )
+    expect(existsSync(taskDir(home, 'app/here'))).toBe(false)
+    const { context: _shared, ...halves } = plan
+    const { made } = await client.planTasks(halves)
+    const told = (task: string) => readFileSync(taskContextPath(home, task), 'utf8')
+    expect(made.map((one) => told(one.id).trim())).toEqual(['our half', 'their half'])
+    // With no links, what is said to all of them reaches each, as it did.
+    spanning({})
+    await client.planTasks({
+      ...plan,
+      agents: [agent('here-2', { project: 'app' }), agent('there-2', { project: 'web' })],
+    })
+    expect(told('web/there-2')).toContain('the whole of it')
   })
 
   it('refuses two agents of one plan that would be one conversation', async () => {
@@ -284,7 +322,8 @@ describe('making a plan', () => {
           n++ === fail
             ? Promise.reject(new Error('ENOSPC: no space left'))
             : client.createTask(req),
-        resolveModel: client.resolveModel.bind(client),
+        resolveModel: (said: string, project: string) =>
+          client.resolveModel(said, undefined, project),
         keyOf: [],
       }
     }

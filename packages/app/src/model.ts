@@ -19,6 +19,7 @@ import {
   searchStep,
   startSearch,
 } from '@tade/core/pure'
+import { TADE } from '@tade/core/tade-id'
 import type { Turn } from '@tade/voice-core'
 import { parseCommand } from './commands.ts'
 import type { ScrollArea, Target } from './hits.ts'
@@ -173,6 +174,17 @@ export interface ScheduleView {
   }
 }
 
+/** One orchestrator's conversation on screen, and what is on its line. */
+export type Talk = Pick<AppState, 'transcript' | 'attached' | 'question' | 'orchestratorDraft'>
+
+/** A conversation with nothing said in it. */
+export const emptyTalk = (): Talk => ({
+  transcript: emptyTranscript(),
+  attached: [],
+  question: null,
+  orchestratorDraft: '',
+})
+
 export interface AppState {
   panes: AgentPane[]
   /**
@@ -222,6 +234,13 @@ export interface AppState {
   transcript: Transcript
   /** How many rows the conversation is scrolled back from its newest line. */
   transcriptScroll: number
+  /**
+   * Which orchestrator's conversation is in front (`talks.ts`), by its id: Tade's, or a
+   * company's. A face's own, and it follows the project the face opens.
+   */
+  talking: string
+  /** Every other orchestrator's conversation, by its id: the one in front is in the fields around this. */
+  talks: Readonly<Record<string, Talk>>
   /** Pictures that go to the orchestrator with the next thing you say. */
   attached: string[]
   /** Push-to-talk is held. */
@@ -581,6 +600,8 @@ export function initialState(): AppState {
     standingSince: null,
     focused: null,
     transcript: emptyTranscript(),
+    talking: TADE,
+    talks: {},
     transcriptScroll: 0,
     paneScroll: 0,
     actionsScroll: 0,

@@ -21,6 +21,8 @@ orchestrator's arm reaches into it, and whether a person can read back what they
 | `packages/core/src/settings-queue.ts` | the Queue group — who decides what was held: `queue.holds` |
 | `packages/core/src/settings-models.ts` | the Models group — what new agents start on: each route's model, thinking and harness, and each other harness's model and thinking under it |
 | `packages/core/src/reach.ts` | `settingReach`, `Reach`, the `NEVER` table, `OPEN`, `OPEN_UNDER`, `ALLOWED_UNDER`, `namedBy`, `wordsFor`, `WATCH_REACH`, `watchNamedBy`, `LINES_LOOKED_BACK` |
+| `packages/core/src/groups.ts` | project groups: `answersFor`, the one place a project's answer is decided; `ownAnswers`, `groupOf`, `sameAsGroup` |
+| `packages/core/src/group-writes.ts` | making, joining, leaving and removing a group: `groupWrites`, and `neverMoved`, what the orchestrator may not do by one |
 | `packages/core/src/project.ts` | what one project answers for itself: `workspaceFor`, `pushFor`, `PUSH_MODES`, `pushProblems` |
 | `packages/core/src/secrets.ts` | a credential: `findSecret`, `secretPath`, `secretCommand`, `IN_CONFIG`, `KEYS_AND_AGENTS`, `SEEN_BY_AGENTS` |
 | `packages/core/src/gone.ts` | keys that are gone: the `GONE` table, `dropGone`, and the sentence each says instead (`SERVER_RUNS_AS_YOU`, `CHECKS_ARE_READ`, `MACHINE_LINKS_GONE`, …) |
@@ -175,6 +177,67 @@ alone is every agent row's word; read through `orchestratorAccount`; cleared wit
 automates the same choice among the same accounts, and is laid over `accountFor` rather than
 writing it (`change-the-spend`).
 
+**An account may be a folder the person already has** (`accounts.<name>.folder`), and the own sign-in
+may be no account at all (`workers.own_sign_in`). Both are `asked` with a sentence, and both are acts
+rather than writes (`ACTED`, `app/src/settings.ts`): `workbench/src/own-folders.ts` starts agents
+again where they now belong, refuses what would leave something on an own sign-in that is off, and
+never touches the folder. `accountDir`, `folderTrouble`, `onOwnSignIn` and `leftOnOwn`
+(`core/src/own-sign-in.ts`) are the one reading of each; a new caller that runs a model asks
+`onOwnSignIn` before it runs as `null`.
+
+**Which accounts a project's code may go to is `never`** (`projects.<name>.links`), and so is the
+mark that lets an account see every project (`accounts.<name>.every_project`,
+`workers.own_every_project`): the person makes both, with `tade links` and `tade accounts
+every-project`, which say first what would stop and save on a press (`workbench/src/linking.ts`).
+`core/src/links.ts` is the one place that decides, and it answers **two questions, never one**:
+`mayRunOn` (an agent of this project on this account: only a link) and `mayBeSent` (this project's
+content to this account: a link, the mark, and whatever else is added there later). Everything that
+sends asks `sendRefused`; the harness asks it before every request (`durable/src/account-gate.ts`),
+over a record of the projects a conversation holds that is only ever added to; what reaches a model
+outside the harness asks `outsideRefused` through one door (`core/src/outside-door.ts`: the done-gate, a
+judge, speech to text on a web service, an answer's draft), and both read the config and who is signed
+in the same way (`link-check.ts`). A new way of starting
+or moving an agent asks it too, and a new `ToolHost` method says in `host-words.ts` what it tells an
+agent. With no links anywhere none of it refuses anything, and a test for each says so.
+
+A link may name a model, sizes and thinking, and **the rows are read in `core/src/link-rows.ts` alone**.
+A new agent takes the first row for its size that can run (`pickRow`, `workbench/src/link-start.ts`);
+another reason a row cannot run is a line in its `whyNot`. Where none can, `NoLinkRuns` says each row's
+reason: a caller shows its words, and the queue waits and tries again (`linkWait`). A list of models
+for a linked project is `linkedModels`, never an account's own.
+
+**A company is a project group the person marked as one** (`groups.<name>.company`), and an account
+says whose it is (`accounts.<name>.company`, `workers.own_company`): one company's or nobody's, never
+two. All of it is `never`, and `tade companies` is where it is said. `core/src/companies.ts` has the
+reading. A company's projects run only on its own accounts, and only on those they link
+(`mayRunOn`); any of its accounts may be sent any of its projects' content, linked or not
+(`mayBeSent`), so its orchestrator runs on one no project links. What offers accounts asks
+`accountsOffered(config, harness, company)`. Putting a project in a company or taking it out is the
+person's too, whichever row says it (`neverMoved`).
+
+**Which orchestrators there are is the person's as well** (`orchestrator.per_company`,
+`groups.<name>.tade_reaches`: `never`). Unset is one for every project. A company's own account,
+model and thinking are at `groups.<name>.orchestrator`, read through `orchestratorSettings`; written
+anywhere, a change is refused by `orchestratorsRefused` where it would not hold. What switching does
+is `switchSays` and `reachSays`, said before it is saved in both places it can be.
+
+**What a linked project's agents are given is `never` too** (`projects.<name>.allow`): the person
+allows a variable, a connection or a note about everything by name, with `tade links allow`.
+`core/src/given.ts` is the one reading of it, and everything that hands an agent something of the
+machine's asks it: `envGiven` before a command runs (the agent host, a worktree's setup, the checks),
+`connectionGiven` before a tool is offered or called, `notesGiven` before a prompt is composed,
+`mayKnowOf` before one project is told of another. A new variable every program needs goes in its
+fixed list; one that holds a key never does. `tade links given <project>` says what is kept back.
+
+**What becomes of a linked project's agents reaching outside it is `never` as well**
+(`projects.<name>.other_folders`, and `allow.folders` for one let through). `core/src/folders.ts` says
+which places those are, by where each really is; `durable/src/folder-block.ts` holds an agent to it
+on macOS with a Seatbelt profile, on its commands and on the process its files are read in. **`report`
+is the default and stops nothing**, and `foldersSaid` is the one sentence that says what is really
+done, on this machine: nothing may say blocked where it is not. Something of Tade's an agent needs to
+read is a path in `blockFor`, and a new way for an agent to run or read anything goes through
+`FolderBlock`, or it is a way round.
+
 **What a harness's own sign-in is called is a label beside them** (`workers.default_names.<h>`,
 decided 2026-10-18): `asked`, outside the `accounts` subtree, since naming one signs nothing in, and named only by the harness with a naming word (`DEFAULT_NAME_ROW`, `NAMING`). The name works
 wherever an account is chosen — `workers.accounts`, a project's, `orchestrator.account`,
@@ -254,6 +317,16 @@ are exactly two files it can go wrong in:
 
 - The key goes on `ProjectConfigSchema` as `.optional()` — never with a default, which would make
   "unset" and "set to the default" different things.
+- **A project's answer is its own, then its group's, then the machine's**, and `answersFor`
+  (`core/src/groups.ts`) is where the first two are put together, a key at a time. `Config` types a
+  project without the keys a group can answer, so `config.projects[name].push` does not compile: a
+  resolver starts from `answersFor`, and `ownAnswers` is only for drawing and writing what the project
+  itself says. `GroupConfigSchema` is made out of `ProjectConfigSchema`, so **a key you add to a
+  project is a key of a group too**, unless it is one project's alone — then omit it there. Its row
+  goes in `answerRows` (`settings-projects.ts`), which draws both, and a key with a machine-wide
+  answer in `MACHINE_ANSWERS`; `core/test/settings-groups.test.ts` fails until its order is held in `EVERY`.
+  A number that adds up (a budget, agents at once) is each project's own in a group, never a total,
+  and its row says so (`each`).
 - **One reader, and every call site goes through it**: `checksFor` (`core/src/checks.ts`),
   `workspaceFor`, `pushFor` and `accountFor` (`core/src/project.ts`) are the four there are, and a
   fifth belongs beside them. The bug is never the resolution, it is the site that still reads the global
@@ -284,7 +357,7 @@ are exactly two files it can go wrong in:
   the moment somebody changed the setting under it.
 - Anything that already exists keeps what it was made with. A task file records its own answer;
   changing the setting must never move an agent that is already working.
-- Add it to the one `projects` group (`settings-projects.ts`) with `value: project.<key> ?? ''`,
+- Add it to the one `projects` group (`settings-projects.ts`) with `value: own.<key> ?? ''`,
   `fallback: config.<the global>` and **`scope: name`**, and put `''` first in a `choice` — empty is
   how somebody gives the question back to the machine, and `writeSetting` deletes the key. The
   title names the *setting* and never the project (`Brief`, not `app brief`): the page shows one
@@ -292,7 +365,7 @@ are exactly two files it can go wrong in:
   says which once, and a list that crosses projects says
   which per row through `settingLabel`. `''` draws as `as all projects do (<fallback>)`, so the
   ordinary answer reads as an answer rather than as an empty circle.
-- Add the path to `ALLOWED_UNDER` in `reach.ts`, or it is `never`: `projects` is a `never` subtree
+- Add the path to `ALLOWED_UNDER` in `reach.ts` for `projects` **and** `groups`, or it is `never`: `projects` is a `never` subtree
   because a project's commands run as you, so a new key under it is refused until somebody decides
   — which is the rule working, not the rule in the way.
 
@@ -368,7 +441,7 @@ machine, and each read by somebody at the moment they were deciding. Containing 
 deliberately not the answer here and is not Tade's to give: what an agent may reach is the harness's
 or the agent's own, and approvals are never Tade's to change.
 
-This is also why **Tade does not sandbox anything**, and says so rather than half-owning it. There
+This is also why **Tade sandboxes nothing but a linked project's agents**, and says so. There
 was a `sandbox` on every route and on every MCP server — seatbelt on macOS, bwrap on Linux, and the
 rule that one which could not be applied failed the run. Every default was `none`, so the promise it
 read like was one almost nobody ever got; and what it was containing is a program the person

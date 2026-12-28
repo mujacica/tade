@@ -4,7 +4,7 @@ import { agentsSideOf, agentsView } from '../src/assets/next/agents.js'
 import { everyRow } from '../src/assets/next/folds.js'
 import { frameOf } from '../src/assets/next/frame.js'
 import { paneOf } from '../src/assets/next/pane.js'
-import { HOME } from '../src/assets/next/place.js'
+import { HOME, placeOf } from '../src/assets/next/place.js'
 import { screensOf } from '../src/assets/next/screens.js'
 import { talkScreen } from '../src/assets/next/talk.js'
 import { applySnapshot, emptyStore } from '../src/assets/store.js'
@@ -155,6 +155,16 @@ describe('the top heading, on a phone and beside the list', () => {
     stop.click()
     await new Promise((done) => setTimeout(done, 0))
     expect(talk.node.textContent).toContain('this may have been done already')
+  })
+
+  it('starts an agent in the project the side is of, and follows the tab', () => {
+    const side = agentsSideOf()
+    const add = (side.node as StillElement).querySelector('.side-add')
+    for (const name of ['parcel-api', 'storefront']) {
+      side.update(agentsView(store, rows, name, HOME, NOW))
+      const href = add?.getAttribute('href') ?? ''
+      expect(placeOf(href.slice(href.indexOf('?')))).toMatchObject({ view: 'start', at: name })
+    }
   })
 
   it('draws parked queue and agent rows with the tab’s pause sign', () => {

@@ -61,6 +61,8 @@ export type TellingInput = Pick<
   | 'efforts'
   | 'person'
   | 'personas'
+  | 'whose'
+  | 'tells'
 > & {
   home: string
   /** The tools it wrote for itself that load beside Tade's own. */
@@ -97,7 +99,13 @@ export function tellingOf(opts: TellingInput): Telling {
   // in a month is noise in every prompt.
   const skills = config
     ? livingSkills(
-        activeSkills(skillsRoot(opts)),
+        activeSkills(skillsRoot(opts)).filter(
+          // Where something is kept from it, one that says it is about a project of its own.
+          (skill) =>
+            !opts.tells ||
+            (Object.hasOwn(config.projects, skill.about?.split('/')[0] ?? '') &&
+              opts.tells(skill.text)),
+        ),
         opts.activity ?? { lastSeenAt: {}, known: Object.keys(config.projects) },
         now,
       )
@@ -119,11 +127,13 @@ export function tellingOf(opts: TellingInput): Telling {
   const extra = opts.extensions?.extras.instructions ?? ''
   const notes = config ? NOTES_IN_CONVERSATION : ''
   return {
-    instructions: [standing, notes, extra].filter(Boolean).join('\n\n'),
+    instructions: [opts.whose, standing, notes, extra].filter(Boolean).join('\n\n'),
     briefing: personas ? [briefing, personas].filter(Boolean).join('\n\n') : briefing,
     told: {
       tools: fingerprint(toolsSaid(opts)),
-      instructions: fingerprint([standing, extra].join('\n\n')),
+      instructions: fingerprint(
+        [...(opts.whose ? [opts.whose] : []), standing, extra].join('\n\n'),
+      ),
       notes: fingerprint(notes),
     },
   }

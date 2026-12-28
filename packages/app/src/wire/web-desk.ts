@@ -1,4 +1,5 @@
 import {
+  answersFor,
   pricesFrom,
   type QueueFacts,
   type Spend,
@@ -64,8 +65,9 @@ export function desksHeld(
   const schedules = client.schedules()
   const turned = new Map(schedules.map((one) => [one.id, one.turned]))
   const limits = new Map<string, number>()
-  for (const [name, settings] of Object.entries(wire.opts.config.projects)) {
-    if (settings.max_parallel) limits.set(name, settings.max_parallel)
+  for (const name of Object.keys(wire.opts.config.projects)) {
+    const most = answersFor(wire.opts.config, name).max_parallel
+    if (most) limits.set(name, most)
   }
   return desksIn({
     projects: world.projects,

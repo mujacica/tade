@@ -66,6 +66,7 @@ export function detailLines(path: string, ctx: PanelContext, form: number): Line
   }
   fact('What it means', machine.means)
   fact('Default', machine.fallback === '' ? 'nothing set' : machine.fallback, 2)
+  if (setting.answered) fact('Comes from', setting.answered.by, 1)
   fact('Takes effect', machine.live ? 'now' : 'when Tade starts again', 1)
   fact('Who may change', REACH_SAID[settingReach(path).reach], 1)
   fact('History', historySaid(ctx.settingHistory ?? null), 2)

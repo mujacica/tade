@@ -458,6 +458,12 @@ regions in a cycle now.
 
 ## The lower pane: the orchestrator, terminals, and chats
 
+**There may be several orchestrators** (`core/src/orchestrators.ts`). The conversation in front is in
+the fields the state always had, the others are in `AppState.talks`, and `talkingWith` swaps two and
+loses neither (`talks.ts`). Something about a project is told with `orchestrators.about(project)` and
+drawn with `wireAbout(wire, project)`, never by writing to `wire.state.transcript`, which is whichever
+conversation happens to be in front. Opening a project puts its company's in front (`Heart.put`).
+
 Three kinds of thing share one row of tabs, and only the first has no lane: the orchestrator runs
 headlessly in another process, a terminal is a shell, and a **chat** is an agent with no task
 (`core/src/chat.ts`, `workbench/src/chats.ts`). Everything the pane already does — the lane the

@@ -66,6 +66,8 @@ export function emptyStore() {
     foot: [],
     // API-key spend beside the foot's plans; an older Tade sends none.
     apiKeys: [],
+    // Tokens by model (`model-tokens.ts`); undefined is an older Tade, null not read yet.
+    models: undefined,
     // The machine rail (`places.ts`): null is an older Tade, which is this machine alone.
     places: null,
     // What waits on the person (`inbox-out.ts`): null is an older Tade, whose rows are grouped here.
@@ -100,6 +102,7 @@ export function applySnapshot(store, snapshot) {
   store.foot = snapshot.foot ?? []
   store.background = snapshot.background ?? []
   store.apiKeys = snapshot.apiKeys ?? []
+  store.models = snapshot.models
   store.places = snapshot.places ?? null
   store.inbox = snapshot.inbox ?? null
   store.rev = snapshot.fresh.rev
@@ -135,6 +138,7 @@ export function applyDelta(store, delta) {
   if (delta.foot !== undefined) store.foot = delta.foot
   if (delta.background !== undefined) store.background = delta.background
   if (delta.apiKeys !== undefined) store.apiKeys = delta.apiKeys ?? []
+  if (delta.models !== undefined) store.models = delta.models
   if (delta.places !== undefined) store.places = delta.places
   if (delta.inbox !== undefined) store.inbox = delta.inbox
   store.rev = delta.rev

@@ -82,4 +82,6 @@ export function serveWork(
         stopped.delete(id)
       })
   })
+  // Only now is a deadline fair: what was sent before this waited on loading.
+  say({ ready: true })
 }

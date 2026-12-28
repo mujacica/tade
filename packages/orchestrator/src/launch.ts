@@ -63,6 +63,10 @@ export function toolsTold(opts: OrchestratorOptions): Record<string, string> {
     // Only a Tade Server has requests from outside to read, so only its
     // orchestrator is offered `tade_intake` and `tade_intake_show`.
     ...(opts.intake === true ? { TADE_INTAKE: '1' } : {}),
+    // Something is kept from this one: no command line, no shell, and its own projects by name.
+    ...(opts.apart
+      ? { TADE_SCOPED: '1', TADE_PROJECTS: Object.keys(opts.config?.projects ?? {}).join(' ') }
+      : {}),
   }
 }
 
@@ -79,6 +83,10 @@ export function toolEnv(opts: OrchestratorOptions): Record<string, string> {
   if (!env[WORKER_ENV.tools]) delete env[WORKER_ENV.tools]
   // Nor a parent server's say that this one reads intake.
   if (opts.intake !== true) delete env.TADE_INTAKE
+  if (!opts.apart) {
+    delete env.TADE_SCOPED
+    delete env.TADE_PROJECTS
+  }
   // And **not** another agent's supervision, for the reason the tool list is
   // said as none (`toolsTold`), and with sharper teeth. Tade opened from inside an agent inherits that agent's
   // `TADE_RUN_SOCKET`, `TADE_RUN_ID`, `TADE_TASK_ID` and `TADE_APPROVALS`, and

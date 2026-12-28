@@ -54,7 +54,7 @@ describe('searching the orchestrator’s record', () => {
     const config = ConfigSchema.parse({ orchestrator: { harness: 'durable' } })
     const one = await orchestrating(home, home, [said('The pears are ripe.')])
     await one.turn('What about the pears?')
-    const door = recordSearch(home, config)
+    const door = recordSearch(home, () => config)
     open.push(door)
     const got = await door.ask(
       {
@@ -100,11 +100,11 @@ describe('searching the orchestrator’s record', () => {
       said('Read it.'),
     ])
     await one.turn('print it')
-    const door = recordSearch(home, config)
+    const door = recordSearch(home, () => config)
     open.push(door)
     const page = await historyThrough(door)({ limit: 60 })
     expect(page.items.find((item) => item.kind === 'tool')).toMatchObject({ id: 't1', cut: true })
-    const answers = callAnswers(home, config)
+    const answers = callAnswers(home, () => config)
     expect((await answers('t1'))?.result).toBe(whole)
     expect(await answers('t2')).toBeNull()
   }, 30_000)

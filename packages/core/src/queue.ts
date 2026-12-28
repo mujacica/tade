@@ -74,6 +74,12 @@ export interface QueueFacts {
    * and the work starts by rule the look after one does. Absent, needs hold nothing.
    */
   unmet?: (needs: readonly string[]) => string | null
+  /**
+   * Why no link of a task's project can run it now, or null
+   * (`Workbench.linkWait`). Held and never written, as `unmet` is: room on a
+   * plan or a sign-in ends it, and the work starts by rule after.
+   */
+  unlinked?: (task: string) => string | null
 }
 
 /**
@@ -594,6 +600,10 @@ function stateOf(item: Queued, given: QueueFacts, tree: boolean): QueueState {
   // And what it needs of the machine: the same kind of hold, said with why.
   if (state.kind === 'ready' && item.needs?.length && given.unmet) {
     const because = given.unmet(item.needs)
+    if (because) return { kind: 'held', on: null, because }
+  }
+  if (state.kind === 'ready' && given.unlinked) {
+    const because = given.unlinked(item.task)
     if (because) return { kind: 'held', on: null, because }
   }
   return state

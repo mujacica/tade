@@ -16,6 +16,8 @@ export {
   writeToolList,
   writtenTools,
 } from './extensions.ts'
+export * from './host-scope.ts'
+export * from './host-words.ts'
 export * from './orchestrator.ts'
 export * from './origin.ts'
 export { tellingOf } from './told.ts'

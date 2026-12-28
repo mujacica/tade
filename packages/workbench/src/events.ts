@@ -14,6 +14,7 @@ import {
 import type { JournalPolicy } from '@tade/core/journal'
 import { machineLabel } from '@tade/core/machine-name'
 import { JOURNAL_UNCOMPACTED_SAID } from '@tade/core/standing'
+import { whoseLine } from './acting-as.ts'
 import { type Compaction, compactJournal } from './compact.ts'
 import { EventIndex } from './event-index.ts'
 import { readAway } from './journal-away.ts'
@@ -318,7 +319,7 @@ export class EventLog implements EventStore {
       detail:
         input.type === 'config_changed'
           ? this.stamps.stamp(input.detail ?? {}, now)
-          : (input.detail ?? {}),
+          : whoseLine(input.detail ?? {}),
     }
     const durable = URGENCY_RANK[urgency] <= URGENCY_RANK[FSYNC_AT]
     const write = this.writes.then(async () => {
@@ -595,16 +596,25 @@ async function forgetIndex(indexPath: string): Promise<void> {
  * 762 MB, a review watch asked it for the few thousand `watch_found` lines
  * among a million, and the window died in `JSON.parse` with its heap full.
  */
-export async function readJournal(home: string, filter: EventFilter = {}): Promise<TadeEvent[]> {
-  return readMatching(join(home, 'events.jsonl'), filter)
+export async function readJournal(
+  home: string,
+  filter: EventFilter = {},
+  /** Which of the lines that match are wanted, asked before `limit` counts them. */
+  wanted?: (event: TadeEvent) => boolean,
+): Promise<TadeEvent[]> {
+  return readMatching(join(home, 'events.jsonl'), filter, wanted)
 }
 
 /** The lines of a journal that match, read through once and holding only those. */
-export async function readMatching(path: string, filter: EventFilter): Promise<TadeEvent[]> {
+export async function readMatching(
+  path: string,
+  filter: EventFilter,
+  wanted?: (event: TadeEvent) => boolean,
+): Promise<TadeEvent[]> {
   const limit = filter.limit && filter.limit > 0 ? filter.limit : 0
   let out: TadeEvent[] = []
   for await (const e of iterate(path)) {
-    if (e === null || !matchesFilter(e, filter)) continue
+    if (e === null || !matchesFilter(e, filter) || wanted?.(e) === false) continue
     out.push(e)
     // Cut back to the newest `limit` once it holds twice that, so the cost of
     // cutting is shared out over the lines rather than paid on every one.

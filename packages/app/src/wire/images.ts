@@ -37,7 +37,8 @@ export interface ImagesDeps {
   /** Look at the lanes sooner than the next beat: something was just typed at one. */
   soonTick(): void
   /** The files attached to what the orchestrator is answering right now. */
-  answering(): readonly string[]
+  /** Of one orchestrator by its id, Tade's unless said. */
+  answering(id?: string): readonly string[]
 }
 
 /** `Send 3 pictures to`, or the one file's name. */
@@ -123,9 +124,9 @@ export class Images implements Subject {
    * What goes with the prompt of an agent the orchestrator starts while
    * answering you: the files you attached, copied into the task's own folder.
    */
-  handOff(task: string): Promise<{ note: string; images: WorkerImageFile[] }> {
+  handOff(task: string, id?: string): Promise<{ note: string; images: WorkerImageFile[] }> {
     const dir = join(taskDir(this.wire.opts.home, task), 'attachments')
-    return handOffFiles(this.deps.answering(), dir)
+    return handOffFiles(this.deps.answering(id), dir)
   }
 
   /**

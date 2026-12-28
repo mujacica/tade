@@ -29,18 +29,22 @@ import {
   waitingAhead,
 } from '@tade/checks-core'
 import {
+  answersFor,
   type Config,
   type Culprit,
   checksFor,
   culpritOf,
+  envGiven,
   type Narrowing,
   nextToTry,
   projectDir,
+  readAttribution,
   readingOf,
   recordsDir,
   runProgram,
   shellQuote,
   type Tried,
+  taskOfCommit,
   withLook,
 } from '@tade/core'
 import { git } from '@tade/status'
@@ -314,7 +318,7 @@ export async function prepared(
 ): Promise<{ problem: string; missing?: string } | null> {
   const reading = readingOf(
     await sourcesIn(dir, opts.root),
-    opts.config.projects[opts.project]?.prepare,
+    answersFor(opts.config, opts.project).prepare,
   )
   if (reading.files.length > 0) {
     await bringFiles({
@@ -565,6 +569,8 @@ export async function runBatch(opts: {
   /** The related run of these, as they are in the checkout, instead of the full checks. */
   paths?: readonly string[]
   waitMs?: number
+  /** Asked by an agent, which is told of no other project's run (`RunRequest.ownOnly`). */
+  ownOnly?: boolean
   signal?: AbortSignal
   onWait?: (ahead: Holders) => void
   /** Told who has the batch tree, at every look while this waits for it in line (`takeTree`). */
@@ -610,6 +616,7 @@ export async function runBatch(opts: {
       waitMs: Math.max(0, deadline - Date.now()),
       ...(opts.only ? { only: opts.only } : {}),
       ...(paths.length > 0 ? { related: true, paths } : {}),
+      ...(opts.ownOnly ? { ownOnly: true } : {}),
       ...(opts.signal ? { signal: opts.signal } : {}),
       ...(opts.onWait ? { onWait: opts.onWait } : {}),
       ...(opts.onRun ? { onRun: opts.onRun } : {}),
@@ -668,7 +675,7 @@ async function treeOfPaths(opts: {
 /** One commit a batch covered: what it is, and whose by its trailer. */
 export interface CoveredCommit {
   commit: string
-  /** The `Tade-Task:` trailer: whose it is, read, never guessed. Null is unattributed. */
+  /** Its `Tade-Task:` trailer, or Tade's own record: whose it is, never guessed. Null is unattributed. */
   task: string | null
   subject: string
 }
@@ -688,7 +695,7 @@ export async function coveredBy(opts: {
   const read = await readChecks({
     name: opts.project,
     root: opts.root,
-    test: opts.config.projects[opts.project]?.test_command,
+    test: answersFor(opts.config, opts.project).test_command,
     chosen: checksFor(opts.config, opts.project).run_here,
   })
   const plan = planFor(read.checks)
@@ -724,12 +731,13 @@ export async function coveredBy(opts: {
     GIT_MS,
   )
   const fields = log.ok ? log.stdout.split('\0') : []
+  const { commits: recorded } = await readAttribution(opts.home)
   const commits: CoveredCommit[] = []
   for (let i = 0; i + 2 < fields.length; i += 3) {
     const commit = (fields[i] ?? '').trim()
     if (!/^[0-9a-f]{40}$/.test(commit)) continue
-    const task = (fields[i + 1] ?? '').split(',')[0]?.trim() ?? ''
-    commits.push({ commit, task: task || null, subject: (fields[i + 2] ?? '').trim() })
+    const task = taskOfCommit(commit, fields[i + 1]?.split(',')[0], recorded)
+    commits.push({ commit, task, subject: (fields[i + 2] ?? '').trim() })
   }
   commits.reverse()
   const green = base !== null
@@ -871,7 +879,10 @@ export async function narrowRed(opts: {
       }
       const ran = await runProgram('sh', ['-c', opts.command], {
         cwd: tree.dir,
-        env: { ...process.env, [SLOT_ENV]: slot.path },
+        env: {
+          ...envGiven(opts.config, opts.project, process.env).env,
+          [SLOT_ENV]: slot.path,
+        },
         timeoutMs: NARROW_MS,
       })
       const said: Tried =

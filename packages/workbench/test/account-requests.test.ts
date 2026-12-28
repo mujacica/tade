@@ -23,6 +23,18 @@ const QUICK = { takeMs: 200, doMs: 200, everyMs: 10 }
 function acts(refuse?: string) {
   const asked: unknown[][] = []
   const tade: AccountActs = {
+    linkingSays: async (change) => {
+      asked.push(['linking', change])
+      return 'what it would stop'
+    },
+    link: async (change, seen) => {
+      asked.push(['link', change, seen])
+      return 'linked'
+    },
+    givenSays: async (project) => {
+      asked.push(['given', project])
+      return 'what it gets'
+    },
     addAccount: async (req) => {
       asked.push(['add', req])
       if (refuse === req.name) throw new Error(`there is already an account called ${req.name}`)
@@ -36,6 +48,18 @@ function acts(refuse?: string) {
     nameOwnSignIn: async (harness, name) => {
       asked.push(['name', harness, name])
       return name?.toLowerCase() ?? null
+    },
+    setAccountFolder: async (name, folder) => {
+      asked.push(['folder', name, folder])
+      return 'moved'
+    },
+    moveOwnSignIn: async (req) => {
+      asked.push(['move-own', req])
+      return 'moved'
+    },
+    useOwnSignIn: async (on, opts) => {
+      asked.push(['own', on, opts])
+      return 'done'
     },
   }
   return { tade, asked }
@@ -77,6 +101,21 @@ describe('an account asked of while a window holds the home', () => {
       ok: false,
       error: 'there is already an account called work',
     })
+  })
+
+  it('carries what a project’s agents are given, and allowing one more', async () => {
+    const { tade, asked } = acts()
+    expect(await accountDone(tade, { do: 'given', project: 'ledger' })).toBe('what it gets')
+    const change = { do: 'allow', project: 'ledger', what: 'env', name: 'A_KEY' } as const
+    const home = tmp('tade-account-requests-')
+    const id = await requestAccount(home, { do: 'linking', change })
+    const waiting = awaitAccount(home, id, QUICK)
+    await takeAccountRequests(home, tade)
+    expect(await waiting).toEqual({ ok: true, named: 'what it would stop' })
+    expect(asked).toEqual([
+      ['given', 'ledger'],
+      ['linking', change],
+    ])
   })
 
   it('is taken back when no window takes it in time, so nothing is done later', async () => {

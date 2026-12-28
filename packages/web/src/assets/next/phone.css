@@ -146,6 +146,15 @@
   background: var(--sel);
   color: var(--ink);
 }
+.phone-drawer .talks {
+  gap: var(--s1);
+}
+.phone-drawer .talk-name {
+  text-align: left;
+}
+.phone-drawer .talk-tab i {
+  position: static;
+}
 .phone-drawer .tab .n {
   position: static;
   min-width: 24px;

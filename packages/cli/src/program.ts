@@ -36,6 +36,11 @@ export const COMMANDS: readonly { names: readonly string[]; load: () => Promise<
     names: ['accounts'],
     load: async () => (await import('./commands/accounts.ts')).registerAccounts,
   },
+  {
+    names: ['companies'],
+    load: async () => (await import('./commands/companies.ts')).registerCompanies,
+  },
+  { names: ['links'], load: async () => (await import('./commands/links.ts')).registerLinks },
   { names: ['checks'], load: async () => (await import('./commands/checks.ts')).registerChecks },
   {
     names: ['task', 'run', 'approvals', 'approve', 'deny'],

@@ -1,4 +1,4 @@
-import type { Declared } from '@tade/core'
+import { type Declared, type Door, type Leaving, NotSent } from '@tade/core'
 import type { Recorder, Transcriber } from '@tade/voice-core'
 import { OpenAiTranscriber } from './openai.ts'
 import { FfmpegRecorder } from './recorder.ts'
@@ -30,7 +30,7 @@ export interface RecorderConfig {
   binary?: string
 }
 
-export const transcribers: Record<string, (config: TranscriberConfig) => Transcriber> = {
+const transcribers: Record<string, (config: TranscriberConfig) => Transcriber> = {
   'whisper-cpp': (c) => new WhisperCppTranscriber(pruned(c)),
   openai: (c) => new OpenAiTranscriber({ ...pruned(c), preset: 'openai' }),
   groq: (c) => new OpenAiTranscriber({ ...pruned(c), preset: 'groq' }),
@@ -42,11 +42,40 @@ export const recorders: Record<string, (config: RecorderConfig) => Recorder> = {
   scripted: () => new ScriptedRecorder(),
 }
 
-export function makeTranscriber(config: TranscriberConfig = {}): Transcriber {
+/**
+ * An engine by name. One that sends what was said to a web service asks `door`
+ * first: before anything is recorded, so nobody speaks for nothing, and again as
+ * it is sent.
+ */
+export function makeTranscriber(config: TranscriberConfig, door: Door): Transcriber {
   const name = config.driver ?? 'whisper-cpp'
   const make = transcribers[name]
   if (!make) throw new Error(`unknown transcriber: ${name}`)
-  return make(config)
+  const engine = make(config)
+  if (engine.capabilities.local) return engine
+  // What somebody says to Tade may be about anything, and every task's name goes along with it.
+  const leaving: Leaving = {
+    projects: [],
+    every: true,
+    to: { service: `speech to text on ${engine.id}` },
+  }
+  const instead = 'whisper-cpp hears you on this machine: set surfaces.voice.stt.driver to it.'
+  return {
+    id: engine.id,
+    capabilities: engine.capabilities,
+    ...(engine.programs ? { programs: engine.programs } : {}),
+    async available() {
+      const can = await engine.available()
+      if (!can.ok) return can
+      const why = await door.why(leaving)
+      return why ? { ok: false, reason: `${why} ${instead}` } : can
+    },
+    async transcribe(clip, opts) {
+      const why = await door.why(leaving)
+      if (why) throw new NotSent(`${why} ${instead}`)
+      return engine.transcribe(clip, opts)
+    },
+  }
 }
 
 export function makeRecorder(config: RecorderConfig = {}): Recorder {

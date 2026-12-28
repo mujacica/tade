@@ -1,8 +1,23 @@
 import { existsSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import {
+  accountFor,
+  CLAUDE_OVERRIDES,
+  accountDir as foldersOf,
+  folderTrouble,
+  hasLinks,
+  holdsBoth,
+  linkedTo,
+  NOT_SENT,
+  onOwnSignIn,
+  ownOffSays,
+  ownSignInOn,
+} from '@tade/core'
 import type { ExtensionContext } from '@tade/extensions-core'
+import { claudeModelOn } from '@tade/workbench/claude-model'
 import type { Tell } from './impeccable.ts'
+import { type Line, modelStood } from './record.ts'
 import type { Shot } from './shots.ts'
 import { jsonIn, type Point, pointsOf } from './verdict.ts'
 
@@ -13,7 +28,7 @@ import { jsonIn, type Point, pointsOf } from './verdict.ts'
 //
 // **On the person's plan, never billed.** It runs `claude -p` as the sign-in
 // they chose (`extensions.done-gate.account`, else the one their agents run
-// as): an account Tade keeps is its folder under Tade's home, handed over as
+// as): an account is its folder, under Tade's home or the person's own, handed over as
 // `CLAUDE_CONFIG_DIR`, the way a durable agent borrows it. `--max-budget-usd`
 // bounds a run by Claude Code's own list-price figure, which on a plan is a
 // measure of how much of the window it took, never money.
@@ -22,6 +37,12 @@ import { jsonIn, type Point, pointsOf } from './verdict.ts'
 // isolated, so nothing it opens shares a profile with anybody. It may read the
 // screenshots and use the browser, and nothing else: no shell, no edits.
 //
+// **On an exact model, off that account's own list** (`runsAs`): `sonnet` handed
+// to Claude Code is whatever it calls that today, which moved by itself.
+//
+// **It asks the door just before it sends** (`ctx.outside`), because the request
+// is Claude Code's and passes no gate of the harness's.
+//
 // **It is given the ask and nothing the agent wrote** (`ask.ts`), and asked
 // per point for one of four answers, each with what it saw. It is never asked
 // whether to approve anything, and there is no answer that does.
@@ -29,7 +50,7 @@ import { jsonIn, type Point, pointsOf } from './verdict.ts'
 /** Microsoft's Playwright MCP, the version the test ran. */
 export const PLAYWRIGHT_MCP_AT = '0.0.88'
 
-/** The model it runs on unless the settings say: what the test ran. */
+/** The line of model it starts out on unless the settings say: what the test ran. */
 export const MODEL = 'sonnet'
 
 /** What one check is handed. */
@@ -110,23 +131,140 @@ export function promptOf(input: CheckInput): string {
 /**
  * The account's name, as plan readings are filed under it: the setting, else
  * the one the person's agents run as (`workers.accounts`, read as Pi Durable's,
- * which borrows Claude Code's sign-ins); null for the own sign-in.
+ * which borrows Claude Code's sign-ins); null for the own sign-in. A project
+ * linked to accounts is looked at on one of them: the setting where it is
+ * linked, else the one its agents run on.
  */
-export function accountName(ctx: Pick<ExtensionContext, 'settings' | 'routing'>): string | null {
+export function accountName(
+  ctx: Pick<ExtensionContext, 'settings' | 'routing'>,
+  project?: string,
+): string | null {
+  const chosen = accountChosen(ctx)
+  const routing = ctx.routing?.()
+  if (!project || !routing) return chosen
+  const config = { ...routing, accounts: routing.accounts ?? {} }
+  if (!hasLinks(config, project) || linkedTo(config, project).includes(chosen)) return chosen
+  return accountFor(config, project, 'durable')
+}
+
+function accountChosen(ctx: Pick<ExtensionContext, 'settings' | 'routing'>): string | null {
   const said = ctx.settings.account
   const name =
     typeof said === 'string' && said.trim() !== ''
       ? said.trim()
       : (ctx.routing?.()?.workers?.accounts?.durable ?? null)
-  return name && name !== 'default' ? name : null
+  const label = ctx.routing?.()?.workers?.default_names?.durable
+  return name && name !== 'default' && name !== label ? name : null
 }
 
 /** The account's folder, where the gate runs as an account Tade keeps; null for the own sign-in. */
 export function accountDir(
   ctx: Pick<ExtensionContext, 'home' | 'settings' | 'routing'>,
+  project?: string,
 ): string | null {
-  const name = accountName(ctx)
-  return name ? join(ctx.home, 'accounts', name) : null
+  const name = accountName(ctx, project)
+  return name ? foldersOf(ctx.home, name, ctx.routing?.()?.accounts?.[name]) : null
+}
+
+/** Why a check may not run as the account it would, or null: never another one in its place. */
+export function accountTrouble(
+  ctx: Pick<ExtensionContext, 'home' | 'settings' | 'routing'>,
+  project?: string,
+): string | null {
+  const name = accountName(ctx, project)
+  const routing = ctx.routing?.()
+  if (!routing) return null
+  const accounts = routing.accounts ?? {}
+  if (!ownSignInOn(routing) && onOwnSignIn({ accounts }, name))
+    return ownOffSays('the done-gate', name, 'choose an account on its page in Extensions')
+  if (name && !accounts[name])
+    return `the done-gate would run as ${name}, which is no account: choose one on its page in Extensions`
+  return name ? folderTrouble({ accounts }, ctx.home, name) : null
+}
+
+/** What a run is on: the account, and one exact model of its. */
+export interface RunsAs {
+  account: string | null
+  model: string
+  /** What `claude --model` is given for it. */
+  ask: string
+  /** Nobody chose the model: it stays on it until somebody does. */
+  unchosen: boolean
+}
+
+/**
+ * What a run in this project is on, or why it can be on nothing. The model is
+ * the setting's, on that account's list. With none set it is the one this
+ * account's last run was on, so a newer one is never used by itself, and for
+ * the first run the newest Sonnet the account has.
+ */
+export async function runsAs(
+  ctx: Pick<ExtensionContext, 'home' | 'settings' | 'routing' | 'env'>,
+  project: string,
+  record: readonly Line[],
+): Promise<RunsAs | { why: string }> {
+  const trouble = accountTrouble(ctx, project)
+  if (trouble) return { why: trouble }
+  const account = accountName(ctx, project)
+  const set = typeof ctx.settings.model === 'string' ? ctx.settings.model.trim() : ''
+  const stood = set === '' ? modelStood(record, account) : null
+  const dir = accountDir(ctx, project)
+  const found = await claudeModelOn({
+    home: ctx.home,
+    accounts: ctx.routing?.()?.accounts ?? {},
+    account,
+    said: set || stood || MODEL,
+    env: { ...ctx.env, ...(dir ? { CLAUDE_CONFIG_DIR: dir } : {}) },
+  })
+  if (found.ok) return { account, model: found.id, ask: found.ask, unchosen: set === '' }
+  const was = stood ? `it has run on ${stood} and moves to no other by itself` : null
+  return {
+    why: `the done-gate has no model to run on: ${was ? `${was}. ` : ''}${found.why}. Choose one that account has in extensions.done-gate.model`,
+  }
+}
+
+/** The environment `claude` is given over Tade's own to run as an account and as nothing else. */
+function runsIn(
+  ctx: Pick<ExtensionContext, 'home' | 'settings' | 'routing' | 'outside'>,
+  project: string,
+): Record<string, string | undefined> {
+  const dir = accountDir(ctx, project)
+  return {
+    // Something else exported would be who receives it. Only once that decides anything.
+    ...(ctx.outside.inUse()
+      ? Object.fromEntries(CLAUDE_OVERRIDES.map((name) => [name, undefined]))
+      : {}),
+    ...(dir ? { CLAUDE_CONFIG_DIR: dir } : {}),
+  }
+}
+
+type Asks = Pick<ExtensionContext, 'home' | 'settings' | 'routing' | 'env' | 'outside' | 'holds'>
+
+/** A run on one task, as the door is told of it: its project's screens, and the words it was asked in. */
+async function leaving(ctx: Asks, project: string, task: string) {
+  return {
+    ...holdsBoth({ projects: [project] }, await ctx.holds(task)),
+    to: {
+      claude: accountName(ctx, project),
+      env: { ...ctx.env, ...runsIn(ctx, project) },
+    },
+  }
+}
+
+/** Why a task can be looked at on nothing now, or null: asked before a run is started and counted. */
+export async function cannotRun(
+  ctx: Asks,
+  project: string,
+  task: string,
+  record: readonly Line[],
+): Promise<string | null> {
+  const trouble = accountTrouble(ctx, project)
+  if (trouble) return trouble
+  // The door before the list: what may not be sent needs no model.
+  const held = await ctx.outside.why(await leaving(ctx, project, task))
+  if (held) return held
+  const as = await runsAs(ctx, project, record)
+  return 'why' in as ? as.why : null
 }
 
 /** Where the pinned Playwright MCP is, under the runner folder. */
@@ -167,9 +305,9 @@ export function claudeSaid(stdout: string): {
 
 /** Run the checker on one task's evidence. Never throws: a run that could not check says why. */
 export async function check(
-  ctx: Pick<ExtensionContext, 'home' | 'settings' | 'routing' | 'exec'>,
+  ctx: Asks & Pick<ExtensionContext, 'exec'>,
   input: CheckInput,
-  opts: { runner: string; budgetUsd: number; model: string },
+  opts: { runner: string; budgetUsd: number; project: string; model: string },
 ): Promise<Checked> {
   const bin = mcpBin(opts.runner)
   if (!existsSync(bin)) {
@@ -179,6 +317,8 @@ export async function check(
       usd: null,
     }
   }
+  const trouble = accountTrouble(ctx, opts.project)
+  if (trouble) return { ok: false, why: trouble, usd: null }
   const config = join(input.folder, 'mcp.json')
   await writeFile(
     config,
@@ -189,7 +329,9 @@ export async function check(
     }),
     { mode: 0o600 },
   )
-  const dir = accountDir(ctx)
+  // Just before it is sent: a link taken away while the shots were made is a no now.
+  const held = await ctx.outside.why(await leaving(ctx, opts.project, input.task))
+  if (held) return { ok: false, why: `${NOT_SENT}${held}`, usd: null }
   const ran = await ctx.exec(
     'claude',
     [
@@ -215,7 +357,7 @@ export async function check(
       cwd: input.folder,
       timeoutMs: 10 * 60_000,
       maxBuffer: 4 * 1024 * 1024,
-      ...(dir ? { env: { CLAUDE_CONFIG_DIR: dir } } : {}),
+      env: runsIn(ctx, opts.project),
     },
   )
   await writeFile(join(input.folder, 'checker.json'), ran.stdout, { mode: 0o600 })

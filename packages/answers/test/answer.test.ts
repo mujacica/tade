@@ -1,7 +1,9 @@
+import type { Door, Leaving } from '@tade/core'
 import { ScriptedJudge } from '@tade/judge-scripted'
 import { indexCommit, indexNotes, Mirror, openKnowledgeDb, putDoc } from '@tade/knowledge'
 import { afterEach, describe, expect, it } from 'vitest'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
+import { OPEN_DOOR } from '../../../test/fixtures/open-door.ts'
 import { answer } from '../src/answer.ts'
 import { checkCitations, citationDoubt, citedIn, claimsOf } from '../src/citations.ts'
 import { drafterConformance } from '../src/conformance.ts'
@@ -273,7 +275,7 @@ describe('citations, read with no model', () => {
 describe('the cascade, end to end (design §5.4)', () => {
   it('posts the cheap draft when Jev finds it grounded, for about half a cent', async () => {
     const { db } = await world()
-    const drafter = makeDrafter('scripted', { answers: { cheap: cites, dear: cites } })
+    const drafter = makeDrafter('scripted', { answers: { cheap: cites, dear: cites } }, OPEN_DOOR)
     const judge = new ScriptedJudge({ answers: { supported: 0.95, answers: 0.9, contradict: 0.1 } })
     const got = await answer({
       gathered: gather(db, { question: QUESTION, scope: SCOPE }),
@@ -302,9 +304,13 @@ describe('the cascade, end to end (design §5.4)', () => {
 
   it('re-drafts dear on doubt, and checks the dear draft too', async () => {
     const { db } = await world()
-    const drafter = makeDrafter('scripted', {
-      answers: { cheap: 'Payments probably uses some API somewhere.', dear: cites },
-    })
+    const drafter = makeDrafter(
+      'scripted',
+      {
+        answers: { cheap: 'Payments probably uses some API somewhere.', dear: cites },
+      },
+      OPEN_DOOR,
+    )
     const judge = new ScriptedJudge({ answers: { supported: 0.9, answers: 0.9, contradict: 0.7 } })
     const got = await answer({
       gathered: gather(db, { question: QUESTION, scope: SCOPE }),
@@ -329,7 +335,7 @@ describe('the cascade, end to end (design §5.4)', () => {
 
   it('hands it to research when even the dear draft is doubted', async () => {
     const { db } = await world()
-    const drafter = makeDrafter('scripted', { answers: { cheap: cites, dear: cites } })
+    const drafter = makeDrafter('scripted', { answers: { cheap: cites, dear: cites } }, OPEN_DOOR)
     const judge = new ScriptedJudge({ answers: { supported: 0.2, answers: 0.9, contradict: 0 } })
     const got = await answer({
       gathered: gather(db, { question: QUESTION, scope: SCOPE }),
@@ -346,7 +352,7 @@ describe('the cascade, end to end (design §5.4)', () => {
 
   it('sends a question about two repositories with no edges between them to research, spending nothing', async () => {
     const { db } = await world()
-    const drafter = makeDrafter('scripted', { answers: { cheap: cites, dear: cites } })
+    const drafter = makeDrafter('scripted', { answers: { cheap: cites, dear: cites } }, OPEN_DOOR)
     const got = await answer({
       gathered: { ...gather(db, { question: QUESTION, scope: SCOPE }), edges: 0 },
       drafter,
@@ -359,7 +365,7 @@ describe('the cascade, end to end (design §5.4)', () => {
 
   it('with no judge takes the dear step and says the answer was not checked', async () => {
     const { db } = await world()
-    const drafter = makeDrafter('scripted', { answers: { cheap: cites, dear: cites } })
+    const drafter = makeDrafter('scripted', { answers: { cheap: cites, dear: cites } }, OPEN_DOOR)
     const got = await answer({
       gathered: gather(db, { question: QUESTION, scope: SCOPE }),
       drafter,
@@ -375,9 +381,13 @@ describe('the cascade, end to end (design §5.4)', () => {
 
   it('asks before spending past what an answer may without asking', async () => {
     const { db } = await world()
-    const drafter = makeDrafter('scripted', {
-      answers: { cheap: 'no citations at all here', dear: cites },
-    })
+    const drafter = makeDrafter(
+      'scripted',
+      {
+        answers: { cheap: 'no citations at all here', dear: cites },
+      },
+      OPEN_DOOR,
+    )
     const judge = new ScriptedJudge({ otherwise: 0.9 })
     const got = await answer({
       gathered: gather(db, { question: QUESTION, scope: SCOPE }),
@@ -412,7 +422,7 @@ describe('the cascade, end to end (design §5.4)', () => {
     expect(GROUNDING.map((q) => q.id)).toEqual(['supported', 'answers', 'contradict'])
     const refused = await answer({
       gathered: g,
-      drafter: makeDrafter('scripted', { answers: { cheap: cites, dear: cites } }),
+      drafter: makeDrafter('scripted', { answers: { cheap: cites, dear: cites } }, OPEN_DOOR),
       judge: new ScriptedJudge({ refuse: { message: 'overloaded' } }),
       signal: new AbortController().signal,
     })
@@ -442,18 +452,27 @@ function messagesFetch(status = 200): typeof fetch {
 
 drafterConformance(
   'messages',
-  () => makeDrafter('messages', { base: 'http://proxy', key: 'lent', fetch: messagesFetch() }),
+  () =>
+    makeDrafter(
+      'messages',
+      { base: 'http://proxy', key: 'lent', fetch: messagesFetch() },
+      OPEN_DOOR,
+    ),
   {
     refused: () =>
-      makeDrafter('messages', { base: 'http://proxy', key: 'lent', fetch: messagesFetch(529) }),
-    unset: () => makeDrafter('messages', {}),
+      makeDrafter(
+        'messages',
+        { base: 'http://proxy', key: 'lent', fetch: messagesFetch(529) },
+        OPEN_DOOR,
+      ),
+    unset: () => makeDrafter('messages', {}, OPEN_DOOR),
   },
 )
 
 drafterConformance(
   'scripted',
-  () => makeDrafter('scripted', { answers: { cheap: 'a [1]', dear: 'b [1]' } }),
-  { refused: () => makeDrafter('scripted', {}) },
+  () => makeDrafter('scripted', { answers: { cheap: 'a [1]', dear: 'b [1]' } }, OPEN_DOOR),
+  { refused: () => makeDrafter('scripted', {}, OPEN_DOOR) },
 )
 
 describe('the Messages drafter', () => {
@@ -463,7 +482,11 @@ describe('the Messages drafter', () => {
       seen.push({ url, ...(init.headers as Record<string, string>) })
       return messagesFetch()(url, init)
     }) as typeof fetch
-    const drafter = makeDrafter('messages', { base: 'http://proxy/', key: 'lent', fetch: fetcher })
+    const drafter = makeDrafter(
+      'messages',
+      { base: 'http://proxy/', key: 'lent', fetch: fetcher },
+      OPEN_DOOR,
+    )
     const draft = await drafter.draft({
       tier: 'cheap',
       system: 's',
@@ -474,7 +497,11 @@ describe('the Messages drafter', () => {
     expect(seen[0]).toMatchObject({ url: 'http://proxy/v1/messages', 'x-api-key': 'lent' })
     // 0.03 M in × $0.10 + 0.001 M out × $0.50 (design §5.4's worked cost).
     expect(draft.usd).toBeCloseTo(0.0035, 6)
-    const bearer = makeDrafter('messages', { base: 'http://proxy', bearer: 'or', fetch: fetcher })
+    const bearer = makeDrafter(
+      'messages',
+      { base: 'http://proxy', bearer: 'or', fetch: fetcher },
+      OPEN_DOOR,
+    )
     await bearer.draft({
       tier: 'dear',
       system: 's',
@@ -483,5 +510,48 @@ describe('the Messages drafter', () => {
       signal: new AbortController().signal,
     })
     expect(seen[1]?.authorization).toBe('Bearer or')
+  })
+})
+
+describe('a draft and the door', () => {
+  it('says which projects are in it, and is not sent where the door says no', async () => {
+    const asked: Leaving[] = []
+    const sent: string[] = []
+    const door = (no: string | null): Door => ({
+      inUse: () => true,
+      why: async (leaving) => {
+        asked.push(leaving)
+        return no
+      },
+      pass: async () => {},
+    })
+    const fetcher = (async (url: string, init: RequestInit) => {
+      sent.push(url)
+      return messagesFetch()(url, init)
+    }) as typeof fetch
+    const made = (no: string | null) =>
+      makeDrafter(
+        'messages',
+        { base: 'http://proxy', key: 'k', fetch: fetcher, called: 'the key' },
+        door(no),
+      )
+    const request = {
+      tier: 'cheap' as const,
+      system: 's',
+      prompt: 'p',
+      maxTokens: 10,
+      signal: new AbortController().signal,
+    }
+    await expect(
+      made('no.').draft({ ...request, about: { projects: ['ledger'] } }),
+    ).rejects.toThrow('Not sent. no.')
+    await expect(made('no.').draft(request)).rejects.toThrow('Not sent. no.')
+    expect(sent).toEqual([])
+    expect(asked).toEqual([
+      { projects: ['ledger'], to: { service: 'the key' } },
+      { projects: [], to: { service: 'the key' } },
+    ])
+    await made(null).draft(request)
+    expect(sent).toHaveLength(1)
   })
 })

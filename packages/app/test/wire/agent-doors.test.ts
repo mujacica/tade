@@ -160,3 +160,50 @@ describe('an agent’s menu, asked while its lists are slow', () => {
     expect(account?.act).toMatchObject({ why: 'the accounts could not be read now' })
   })
 })
+
+describe('the models an agent of a linked project is offered', () => {
+  it('are its project’s links by account, and only its own account’s can be chosen', async () => {
+    const ID = 'claude-code/claude-opus-5-6'
+    const one = (account: string, use: string, here: boolean) => ({
+      id: ID,
+      provider: 'claude-code',
+      name: 'Claude Opus 5.6',
+      link: { account, use, here, ...(here ? {} : { off: 'on another account' }) },
+    })
+    const wire = {
+      opts: {
+        config: { accounts: {} },
+        client: {
+          scope: null,
+          lane: () => ({ id: `${TASK}/agent`, alive: true }),
+          agentHarness: () => Promise.reject(new Error('not asked here')),
+          accounts: () => Promise.resolve([]),
+          budgetOf: () => Promise.resolve(null),
+          agentModels: () =>
+            Promise.resolve({
+              harness: 'durable',
+              linked: true,
+              why: null,
+              models: [one('bluefin-team', 'heavy', true), one('bluefin-pro', 'normal', false)],
+            }),
+        },
+      },
+      live: {
+        factsOf: () => ({}),
+        queueFacts: () => ({ finished: new Map() }),
+        changes: () => [],
+        vitals: () => ({ model: ID }),
+      },
+      note: () => {},
+      state: initialState(),
+    } as unknown as Wiring
+    const menu = await agentMenuDoors(wire, { removeExactly: () => Promise.resolve() }).menu(TASK)
+    const act = menu?.items.find((item) => item.id === 'model')?.act
+    if (act?.kind !== 'choose') throw new Error('no list of models')
+    expect(act.choices.map(({ id, group, current, off }) => [id, group, current, off])).toEqual([
+      [ID, 'bluefin-team', true, null],
+      [`${ID}@bluefin-pro`, 'bluefin-pro', false, 'on another account'],
+    ])
+    expect(act.choices[0]?.note).toContain('heavy')
+  })
+})

@@ -26,6 +26,8 @@ const LINES = 200
 
 export interface Finding {
   door: RecordDoor
+  /** Which orchestrator's record it is: Tade's unless said. */
+  id?: string
   /** Whether a device may read the conversation now. */
   on(): boolean
   transcript(): Transcript
@@ -60,6 +62,7 @@ export function findingFor(one: Finding): WebFinding {
       return instead('unread')
     }
   }
+  const whose = one.id === undefined ? {} : { id: one.id }
   const cleaning = () => ({ known: [...one.known()], places: one.places, roots: pathRoots() })
   const onRecord = async () => ({
     ...cleaning(),
@@ -95,13 +98,20 @@ export function findingFor(one: Finding): WebFinding {
           return await held(ask, spot === null ? ask.before : spot.id, signal)
         }
         return await find(
-          { kind: 'find', words: ask.words, from: ask.from ?? NEWEST, ...(await onRecord()) },
+          {
+            kind: 'find',
+            words: ask.words,
+            from: ask.from ?? NEWEST,
+            ...whose,
+            ...(await onRecord()),
+          },
           signal,
         )
       }),
     place: (ask, signal) =>
       asked(signal, NO_PLACE, async () => {
-        const job: RecordJob = { kind: 'place', ...ask, ...(await onRecord()) }
+        const { page, around } = ask
+        const job: RecordJob = { kind: 'place', page, around, ...whose, ...(await onRecord()) }
         return (await one.door.ask(job, signal)) as ChatPlace
       }),
   }

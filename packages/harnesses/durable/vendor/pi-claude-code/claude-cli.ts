@@ -27,6 +27,13 @@ export const INSTALL_HINT =
   "Claude Code is not installed. Install it with `npm install -g @anthropic-ai/claude-code` " +
   "or set PI_CLAUDE_CODE_COMMAND to the executable.";
 export const LOGIN_HINT = "Claude Code is installed but not logged in. Run `claude auth login` and try again.";
+/** Tade: `LOGIN_HINT` naming the account folder the check ran in, whose sign-in the plain line is not. */
+function loginHint(env: Record<string, string | undefined>): string {
+  const dir = env.CLAUDE_CONFIG_DIR;
+  if (!dir) return LOGIN_HINT;
+  const quoted = `'${dir.replaceAll("'", "'\\''")}'`;
+  return LOGIN_HINT.replace("`claude auth login`", `\`CLAUDE_CONFIG_DIR=${quoted} claude auth login\``);
+}
 /** Optional PowerShell host used to launch a configured `.ps1` Claude Code command. */
 export const POWERSHELL_ENV = "PI_CLAUDE_CODE_POWERSHELL";
 
@@ -340,7 +347,7 @@ export async function getClaudeStatus(
     command,
     authMethod: typeof payload.authMethod === "string" ? payload.authMethod : undefined,
     plan,
-    detail: loggedIn ? undefined : LOGIN_HINT,
+    detail: loggedIn ? undefined : loginHint(env),
   };
 }
 
@@ -586,15 +593,9 @@ export async function discoverClaudeModels(
   // A probe that exits before taking its input fails these writes with EPIPE; its exit code reports the failure, and an
   // unheard stream error would crash the host instead (Ultimate #547832, test/e2e/claude-code.test.ts).
   child.stdin?.on("error", () => {});
-  child.stdin?.write(
-    `${JSON.stringify({ type: "control_request", request_id: requestId, request: { subtype: "initialize" } })}\n`,
-  );
+  // Tade: `initialize` alone, and no message after it: with none there is nothing a turn could answer.
   child.stdin?.end(
-    `${JSON.stringify({
-      type: "user",
-      message: { role: "user", content: [{ type: "text", text: "model-catalog-probe" }] },
-      shouldQuery: false,
-    })}\n`,
+    `${JSON.stringify({ type: "control_request", request_id: requestId, request: { subtype: "initialize" } })}\n`,
   );
 
   let models: DiscoveredClaudeModel[] | undefined;

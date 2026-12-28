@@ -23,11 +23,14 @@ import {
   stoodAside,
 } from '@tade/checks-core'
 import {
+  answersFor,
   batchedFor,
   type ChecksConfig,
   type Config,
   checksFor,
+  envGiven,
   expandHome,
+  hasLinks,
   overrideFor,
   projectDir,
   readingOf,
@@ -146,7 +149,7 @@ export async function checksAt(opts: ChecksAtOptions): Promise<ProjectChecks<Che
   const read = await readChecks({
     name: opts.project,
     root: opts.worktree,
-    test: opts.config.projects[opts.project]?.test_command,
+    test: answersFor(opts.config, opts.project).test_command,
     chosen: rule.run_here,
   })
   const plan = planFor(read.checks, {
@@ -268,6 +271,8 @@ export async function runProjectChecks(opts: {
   shell?: Shell
   signal?: AbortSignal
   waitMs?: number
+  /** Asked by an agent, which is told of no other project's run (`RunRequest.ownOnly`). */
+  ownOnly?: boolean
   /** Told who has the machine, while this run waits for its turn. */
   onWait?: (ahead: Holders) => void
   onRun?: (run: CheckRun) => void
@@ -279,7 +284,7 @@ export async function runProjectChecks(opts: {
   const read = await readChecks({
     name: opts.project,
     root: opts.runIn ?? opts.worktree,
-    test: opts.config.projects[opts.project]?.test_command,
+    test: answersFor(opts.config, opts.project).test_command,
     chosen: rule.run_here,
   })
   const only = opts.only?.length ? opts.only : rule.only
@@ -305,6 +310,10 @@ export async function runProjectChecks(opts: {
       : makeRunner('local', {
           parallel: rule.parallel,
           giveWay: opts.config.agents.give_way,
+          // What a check prints is read by the project's agents, whoever ran it.
+          ...(hasLinks(opts.config, opts.project)
+            ? { env: envGiven(opts.config, opts.project, process.env).env }
+            : {}),
           // What a check's preparations keep between runs: Tade's, never the project's.
           keep: join(projectDir(opts.tadeHome, opts.project), 'prepared'),
         }))
@@ -321,6 +330,7 @@ export async function runProjectChecks(opts: {
     // The machine's answer and never a project's: a bound each project set for
     // itself would be one per project, which is the bug this is.
     machine: { home: opts.tadeHome, most: opts.config.checks.suites },
+    ...(opts.ownOnly ? { ownOnly: true } : {}),
     ...(opts.onWait ? { onWait: opts.onWait } : {}),
     ...(opts.signal ? { signal: opts.signal } : {}),
     ...(opts.onRun ? { onRun: opts.onRun } : {}),
@@ -342,7 +352,7 @@ export async function boxSetup(
   const root = config.projects[project]?.root
   const reading = readingOf(
     await sourcesIn(worktree, root ? expandHome(root) : worktree),
-    config.projects[project]?.prepare,
+    answersFor(config, project).prepare,
   )
   return reading.setup
     ? {

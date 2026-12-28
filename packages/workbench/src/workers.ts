@@ -14,6 +14,7 @@ import {
   type TaskId,
   type ThinkingLevel,
   type Tier,
+  trailerWarning,
   usageGrainOf,
   usageKeyOf,
   usageMerged,
@@ -25,6 +26,7 @@ import {
   PermissionNotPendingError,
   type RunId,
   type SessionUsage,
+  type SkillSaid,
   type WorkerAdapter,
   type WorkerExtras,
   type WorkerHandle,
@@ -83,6 +85,8 @@ export interface StartRunRequest {
   pastLimit?: boolean
   /** Written by the workbench when it did: the limit, and how many now run. */
   over?: PastLimit
+  /** Which of its project's links it starts on, and those passed over with why (`link-start.ts`). */
+  link?: { at: number; skipped: readonly string[] }
   /**
    * Who writes down what its model calls cost. `egress` for a run behind the
    * egress proxy on a key route: the proxy sees every call — subagents and a
@@ -529,6 +533,7 @@ export class WorkerSupervisor {
         approvals: this.approvals.mode,
         // A person's start past `max_parallel`, and by how much, so it is never silent.
         ...(request.over ? { over: request.over } : {}),
+        ...(request.link ? { link: request.link } : {}),
         // Told something, so its conversation is one to come back to (`wasTold`).
         ...(request.prompt ? { told: true } : {}),
         // Whose record its spend is, where it is not its harness's (`reconcileSpend` reads it).
@@ -554,11 +559,22 @@ export class WorkerSupervisor {
     return (task ? all.filter((p) => p.task === task) : all).sort((a, b) => a.at - b.at)
   }
 
-  /** `now`: the turn stopped and the words said at once (`WorkerAdapter.steer`). */
-  async steer(run: RunId, message: string, opts: { now?: boolean } = {}): Promise<void> {
+  /**
+   * `now`: the turn stopped and the words said at once (`WorkerAdapter.steer`). `skill` goes to
+   * the harness beside the words, so what is written down is what was said.
+   */
+  async steer(
+    run: RunId,
+    message: string,
+    opts: { now?: boolean; skill?: SkillSaid } = {},
+  ): Promise<void> {
     this.require(run)
     this.told(run, message)
-    await this.adapterOf(run).steer(run, message, opts.now ? { now: true } : undefined)
+    const how = {
+      ...(opts.now ? { now: true } : {}),
+      ...(opts.skill ? { skill: opts.skill } : {}),
+    }
+    await this.adapterOf(run).steer(run, message, opts.now || opts.skill ? how : undefined)
     await this.sent(run, 'steer', message)
   }
 
@@ -1087,6 +1103,14 @@ export class WorkerSupervisor {
         // could ever have cost money.
         await this.noteModel(run, state, signal.model)
         return
+      case 'trailer_seen':
+        await this.log.append({
+          type: 'warning',
+          task,
+          run,
+          detail: { message: trailerWarning(task ?? 'an agent', signal.commits) },
+        })
+        return
       case 'refusal_fallback': {
         // Declared, never sniffed: only a harness that says it moves on a
         // content-policy refusal is heard. The warning names both models and
@@ -1214,6 +1238,20 @@ export class WorkerSupervisor {
             harness: this.adapterOf(run).id,
             healed: signal.healed === true,
           },
+        })
+        return
+      case 'folder_reached': {
+        const { place, name, program, path, blocked } = signal
+        const detail = { place, name, program, path, blocked, theirs: true }
+        await this.log.append({ type: 'folder_reached', task, run, detail })
+        return
+      }
+      case 'folders_trouble':
+        await this.log.append({
+          type: 'warning',
+          task,
+          run,
+          detail: { message: `${task}: ${signal.why}`, theirs: true },
         })
         return
       case 'problem':

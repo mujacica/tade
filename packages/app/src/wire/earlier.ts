@@ -1,3 +1,4 @@
+import { TADE } from '@tade/core'
 import { askingEarlier, READ_FROM_END, withEarlier } from '../transcript.ts'
 import { type Actions, notify, type Subject, type Wiring, why } from './context.ts'
 
@@ -27,6 +28,8 @@ const SAID_LOOKED_AT = 2_000
 
 export class Earlier implements Subject {
   private readonly wire: Wiring
+  /** Which orchestrator's conversation it reads back. */
+  private readonly id: string
   /**
    * What the person is recorded as having said (`said` lines), so a message
    * that went under no heading can be told apart from one Tade composed.
@@ -35,8 +38,9 @@ export class Earlier implements Subject {
   /** The look back in flight, which everybody asking meanwhile is answered by. */
   private reading: Promise<boolean> | null = null
 
-  constructor(wire: Wiring) {
+  constructor(wire: Wiring, id: string = TADE) {
     this.wire = wire
+    this.id = id
   }
 
   actions(): Actions {
@@ -86,7 +90,7 @@ export class Earlier implements Subject {
       let expected = before
       let at = before === READ_FROM_END ? null : before
       for (let looked = 0; looked < LOOKS; looked += 1) {
-        const page = await history({ limit: EARLIER_PAGE, before: at })
+        const page = await history({ limit: EARLIER_PAGE, before: at }, this.id)
         const now = this.wire.state.transcript
         // Something fell off the top while this was being read: what came back
         // no longer joins up with what is shown.

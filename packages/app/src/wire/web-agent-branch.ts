@@ -1,7 +1,14 @@
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { projectDir, type Queued, taskFolder } from '@tade/core'
-import { git, resolveBase, TASK_BRANCH_PREFIX, taskFolderOf } from '@tade/status'
+import {
+  branchOfTask,
+  noAttributionFor,
+  projectDir,
+  type Queued,
+  TASK_BRANCH_PREFIX,
+  taskFolder,
+} from '@tade/core'
+import { git, resolveBase, taskFolderOf } from '@tade/status'
 import { type BranchCall, byOf, type From, Moved, NotThere, type Outcome } from '@tade/web'
 import { agentBranch, renameIn } from '../checkout-write.ts'
 import { why } from './context.ts'
@@ -78,7 +85,11 @@ async function offFor(
   one: AgentFolder & { root: string; branch: string },
 ): Promise<string> {
   if (one.branch === '') return 'It is on no branch.'
-  if (!one.branch.startsWith(TASK_BRANCH_PREFIX)) return 'Tade did not make that branch.'
+  if (
+    !one.branch.startsWith(TASK_BRANCH_PREFIX) &&
+    one.branch !== (await branchOfTask(doors.home, one.task))
+  )
+    return 'Tade did not make that branch.'
   if (one.review) return 'It has a review.'
   const waits = doors.queued().find((each) => each.start.from === one.branch)
   if (waits !== undefined) return `${waits.task} is queued to begin from it.`
@@ -144,11 +155,13 @@ export async function renameAgentBranch(
   if (rev !== call.was) throw new Moved(`${call.task} is on another branch or commit now`, rev)
   const no = (words: string): Outcome => ({ did: false, rev, said: said(words) })
   if (now.off !== '') return no(now.off)
-  const to = agentBranch(call.branch)
+  const plain = noAttributionFor(doors.config(), call.project)
+  const to = agentBranch(call.branch, plain)
   if (to === now.branch) return no('It is called that already.')
   const there = await git(now.root, ['show-ref', '--verify', '--quiet', `refs/heads/${to}`])
   if (there.ok) return no('There is a branch called that already.')
-  if (!(await keeps(doors, call.project, one, to))) {
+  // A plain name is kept in the task's file, which is what finds it (`branchRenamed`).
+  if (to.startsWith(TASK_BRANCH_PREFIX) && !(await keeps(doors, call.project, one, to))) {
     return no('Tade would not find its task by that name.')
   }
   const pushed = await pushedSaid(now.root, now.branch, to)

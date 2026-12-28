@@ -1,15 +1,16 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { readRuns, rollup } from '@tade/checks-core'
-import { ConfigSchema, extensionEnabled, type TadeEvent } from '@tade/core'
+import { ConfigSchema, extensionEnabled, parseConfig, routingOf, type TadeEvent } from '@tade/core'
 import { COPY, COPY_AT } from '@tade/extension-jev'
 import { ExtensionHost, type ExtensionWorkbench, type GateSaid } from '@tade/extensions-core'
 import { extensionConformance } from '@tade/extensions-core/conformance'
 import { ScriptedJudge } from '@tade/judge-scripted'
 import { afterEach, describe, expect, it } from 'vitest'
 import { mkrepo, tmp } from '../../../../test/fixtures/mkrepo.ts'
+import { UNLINKED } from '../../../../test/fixtures/open-door.ts'
 import { askOf, askWords } from '../src/ask.ts'
-import { accountDir, accountName, claudeSaid, promptOf } from '../src/checker.ts'
+import { accountDir, accountName, accountTrouble, claudeSaid, promptOf } from '../src/checker.ts'
 import { copyPoints, wordsIn } from '../src/copy.ts'
 import {
   doneGateExtension,
@@ -24,6 +25,7 @@ import { DIGESTS, detect, engineProblem, tellsOf } from '../src/impeccable.ts'
 import { forgetJournals, journalLines } from '../src/journal.ts'
 import { dayStart, heldBy, windowsFor } from '../src/plan.ts'
 import {
+  type Finished,
   type Line,
   LOST_MS,
   lastFinished,
@@ -32,6 +34,7 @@ import {
   standingOf,
   startsFor,
   startsSince,
+  writeLine,
 } from '../src/record.ts'
 import {
   chosen,
@@ -115,10 +118,26 @@ function fakeClaude(
   // The prompt is the last argument; what it prints is what `claude -p --output-format json` does.
   writeFileSync(
     script,
-    `#!/bin/sh\nfor last; do :; done\nprintf '%s' "$last" > '${asked}'\ncat '${answers}'\n`,
+    `#!/bin/sh\nfor last; do :; done\nprintf '%s' "$last" > '${asked}'\nprintf '%s\\n' "$CLAUDE_CONFIG_DIR $*" | head -n 1 >> '${asked}.how'\ncat '${answers}'\n`,
   )
   chmodSync(script, 0o755)
   return asked
+}
+
+/** An account's own list of models, as Tade keeps it: read now, so nobody is asked. */
+function has(home: string, account: string | null, ...ids: string[]): void {
+  mkdirSync(join(home, 'models'), { recursive: true })
+  writeFileSync(
+    join(home, 'models', `${account ?? 'default'}.json`),
+    JSON.stringify({
+      account,
+      who: null,
+      readAt: Date.now(),
+      triedAt: Date.now(),
+      problem: null,
+      models: ids.map((id) => ({ id: `claude-code/${id}`, provider: 'claude-code', name: id })),
+    }),
+  )
 }
 
 /** A runner folder with the Playwright MCP the checker needs (it is never started: claude is fake). */
@@ -671,6 +690,28 @@ describe('the checker’s account', () => {
     expect(accountName(ctx({}))).toBeNull()
   })
 
+  it('runs in the folder the account is, and as nobody where that or the own sign-in cannot be', () => {
+    const dir = tmp('tade-dg-folder-')
+    const config = (workers: object, folder = dir) =>
+      ConfigSchema.parse({ accounts: { work: { harness: 'durable', folder } }, workers })
+    const on = (settings: Record<string, unknown>, of: ReturnType<typeof config>) => ({
+      home: '/tmp/tade-home',
+      settings,
+      routing: () => of,
+    })
+    const chosen = config({ accounts: { durable: 'work' } })
+    expect(accountDir(on({}, chosen))).toBe(dir)
+    expect(accountTrouble(on({}, chosen))).toBeNull()
+    expect(accountTrouble(on({}, config({})))).toBeNull()
+    expect(accountTrouble(on({}, config({ own_sign_in: false })))).toMatch(/turned off/)
+    expect(accountTrouble(on({ account: 'gone' }, chosen))).toMatch(/no account/)
+    const nowhere = config({ accounts: { durable: 'work' } }, join(dir, 'nope'))
+    expect(accountTrouble(on({}, nowhere))).toMatch(/is not there/)
+    // The own sign-in by the name it was given is still it, never a folder of that name.
+    const named = config({ default_names: { durable: 'home' } })
+    expect(accountDir(on({ account: 'home' }, named))).toBeNull()
+  })
+
   it('puts a named account under Tade’s home and leaves the own sign-in without a folder', () => {
     expect(accountDir(ctx({ account: 'personal' }, 'work'))).toBe(
       join('/tmp', 'tade-home', 'accounts', 'personal'),
@@ -835,20 +876,27 @@ describe('Jev’s copy questions', () => {
   })
 
   it('adds a point that looks wrong past its bar, and nothing under it or with no judge', async () => {
-    const ctx = { env: {}, home: tmp('tade-dg-copy-'), fetch, settings: {} }
+    const ctx = { env: {}, home: tmp('tade-dg-copy-'), fetch, settings: {}, ...UNLINKED }
     const added = '<p>Unlock effortless, seamless productivity for teams of every size</p>'
     const judge = (yes: number) =>
       new ScriptedJudge({ answers: { copy_generated: yes, copy_too_much: 0.1 } })
-    const raised = await copyPoints(ctx, added, judge(0.9))
+    const raised = await copyPoints(ctx, 'shop', added, judge(0.9))
     expect(raised).toHaveLength(1)
     expect(raised[0]).toMatchObject({ id: 'copy_generated', grade: 'looks wrong' })
     expect(raised[0]?.evidence).toContain(COPY.find((one) => one.id === 'copy_generated')?.ask)
-    expect(await copyPoints(ctx, added, judge(COPY_AT - 0.01))).toEqual([])
+    expect(await copyPoints(ctx, 'shop', added, judge(COPY_AT - 0.01))).toEqual([])
     // No key anywhere: no judge, and nothing added or taken away.
-    expect(await copyPoints(ctx, added)).toEqual([])
-    expect(await copyPoints({ ...ctx, settings: { copy: false } }, added, judge(0.99))).toEqual([])
+    expect(await copyPoints(ctx, 'shop', added)).toEqual([])
+    expect(
+      await copyPoints({ ...ctx, settings: { copy: false } }, 'shop', added, judge(0.99)),
+    ).toEqual([])
     // A judge that fails says so as a point it could not tell, never a pass.
-    const refused = await copyPoints(ctx, added, new ScriptedJudge({ refuse: { message: 'no' } }))
+    const refused = await copyPoints(
+      ctx,
+      'shop',
+      added,
+      new ScriptedJudge({ refuse: { message: 'no' } }),
+    )
     expect(refused[0]?.grade).toBe("can't tell")
   })
 })
@@ -859,6 +907,7 @@ describe('a run, from a finished task to the check row and the Inbox', () => {
     const home = repo.home
     const bin = join(home, 'bin')
     const asked = fakeClaude(bin, answer, opts)
+    has(home, null, 'claude-opus-5-6', 'claude-sonnet-5-5')
     const task = 'shop/plans-page'
     repo.commit('plans: reorder\n\nTade-Task: shop/plans-page', {
       'src/components/Plans.tsx': 'export const Plans = () => <h1>Every plan, in order</h1>\n',
@@ -1173,6 +1222,7 @@ describe('a run, from a finished task to the check row and the Inbox', () => {
         env: w.env,
         now: Date.now,
         fetch,
+        ...UNLINKED,
         routing: () => undefined,
       },
       {
@@ -1201,6 +1251,7 @@ describe('a run, from a finished task to the check row and the Inbox', () => {
         env: w.env,
         now: Date.now,
         fetch,
+        ...UNLINKED,
         routing: () => undefined,
       },
       {
@@ -1272,6 +1323,148 @@ describe('a run, from a finished task to the check row and the Inbox', () => {
     )
     expect(record.some((one) => one.kind === 'started')).toBe(false)
     expect(existsSync(w.asked)).toBe(false)
+  })
+})
+
+describe('the account and the model a run is on', () => {
+  /** One finished UI task in `shop`, a config that links it or not, and one look at it. */
+  async function looked(opts: {
+    links?: string
+    settings?: Record<string, unknown>
+    models?: Record<string, string[]>
+    before?: Partial<Line>[]
+    env?: Record<string, string>
+  }) {
+    const repo = mkrepo()
+    const { home } = repo
+    const asked = fakeClaude(join(home, 'bin'), {
+      points: [{ id: 'p1', grade: 'done', evidence: 'in order' }],
+    })
+    const task = 'shop/plans-page'
+    repo.commit(`plans\n\nTade-Task: ${task}`, { 'src/components/Plans.tsx': 'export {}\n' })
+    journal(home, [
+      line('task_created', task, {
+        intent_spoken: 'Plans in order',
+        worktree: repo.root,
+        workspace: 'checkout',
+      }),
+      line('task_done', task, {}),
+    ])
+    const yaml = [
+      'accounts:',
+      '  northwind: { harness: durable }',
+      '  bluefin: { harness: durable }',
+      'projects:',
+      `  shop: { root: ${repo.root}${opts.links ? `, links: ${opts.links}` : ''} }`,
+      '  tides: { root: /src/tides }',
+      '',
+    ].join('\n')
+    writeFileSync(join(home, 'config.yaml'), yaml)
+    for (const [account, ids] of Object.entries(
+      opts.models ?? { default: ['claude-sonnet-5-5'], northwind: ['claude-sonnet-5-6'] },
+    ))
+      has(home, account === 'default' ? null : account, ...ids)
+    for (const one of opts.before ?? []) await writeLine(home, one as Line)
+    const read = parseConfig(yaml)
+    if (!read.ok) throw new Error('the config of the test does not load')
+    const env = { PATH: `${join(home, 'bin')}:${process.env.PATH}`, ...opts.env }
+    const host = await ExtensionHost.load({
+      builtin: [doneGateExtension],
+      config: {
+        extensions: {
+          'done-gate': {
+            enabled: true,
+            runner: runner(home),
+            impeccable: join(home, 'none'),
+            copy: false,
+            ...opts.settings,
+          },
+        },
+        projects: read.config.projects,
+      },
+      routing: routingOf(read.config),
+      home,
+      env,
+      exec: execIn(env),
+    })
+    host.useWork(async () => false)
+    const answer = await host.look('done-gate.finished', {
+      project: 'shop',
+      input: {},
+      since: null,
+      turnedOn: new Date(0).toISOString(),
+    })
+    await Promise.all(goingNow())
+    const how = existsSync(`${asked}.how`) ? readFileSync(`${asked}.how`, 'utf8') : ''
+    return { said: answer.said ?? '', how, home, record: await readRecord(home) }
+  }
+
+  const ran = (over: Partial<Finished>): Partial<Line> => ({
+    kind: 'finished',
+    at: 1,
+    task: 'shop/before',
+    run: 'r0',
+    state: 'skipped',
+    summary: '',
+    usd: null,
+    folder: '/none',
+    ...over,
+  })
+
+  it('is the newest Sonnet its account has, by its id, and that is written down', async () => {
+    const one = await looked({
+      models: { default: ['claude-opus-5-6', 'claude-sonnet-5-5', 'claude-sonnet-5-6'] },
+    })
+    expect(one.how).toContain('--model claude-sonnet-5-6 ')
+    expect(one.record.find((each) => each.kind === 'finished')).toMatchObject({
+      account: null,
+      model: 'claude-sonnet-5-6',
+      unchosen: true,
+    })
+  })
+
+  it('stays on the one it has run on when a newer one appears, until somebody chooses', async () => {
+    const models = { default: ['claude-sonnet-5-5', 'claude-sonnet-5-6'] }
+    const before = [ran({ account: null, model: 'claude-sonnet-5-5', unchosen: true })]
+    expect((await looked({ models, before })).how).toContain('--model claude-sonnet-5-5 ')
+    const chosen = await looked({ models, before, settings: { model: 'claude-sonnet-5-6' } })
+    expect(chosen.how).toContain('--model claude-sonnet-5-6 ')
+  })
+
+  it('says plainly that the account has none, runs nothing, and uses up no run', async () => {
+    const none = await looked({ models: { default: ['claude-opus-5-6'] } })
+    expect(none.said).toMatch(/no model to run on: your own sign-in does not have sonnet/)
+    expect(none.said).toContain('extensions.done-gate.model')
+    expect(none.how).toBe('')
+    expect(none.record.some((one) => one.kind === 'started')).toBe(false)
+    const gone = await looked({
+      models: { default: ['claude-sonnet-5-6'] },
+      before: [ran({ account: null, model: 'claude-sonnet-5-5', unchosen: true })],
+    })
+    expect(gone.said).toMatch(/has run on claude-sonnet-5-5 and moves to no other by itself/)
+    expect(gone.how).toBe('')
+  })
+
+  it('is an account its project links, on that account’s model', async () => {
+    const one = await looked({ links: '[{ account: northwind }]' })
+    expect(one.how).toContain(`${join(one.home, 'accounts', 'northwind')} `)
+    expect(one.how).toContain('--model claude-sonnet-5-6 ')
+  })
+
+  it('is nothing where its project links none that may carry it, with why', async () => {
+    const one = await looked({ links: '[]' })
+    expect(one.said).toMatch(/shop is linked to no account that can run it/)
+    expect(one.how).toBe('')
+    expect(one.record.some((each) => each.kind === 'started')).toBe(false)
+  })
+
+  it('is never what an exported key would send it to instead', async () => {
+    const one = await looked({
+      links: '[{ account: northwind }]',
+      env: { ANTHROPIC_API_KEY: 'somebody-elses' },
+    })
+    // Taken out of what `claude` is given, so the account in the folder is who receives it.
+    expect(one.how).toContain('--model claude-sonnet-5-6 ')
   })
 })
 

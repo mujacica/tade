@@ -54,7 +54,9 @@ async function jevKey(ctx: Pick<ExtensionContext, 'env' | 'home'>): Promise<stri
 
 /** The points Jev adds about the words, or none. Never throws: no judge is no points, said in them. */
 export async function copyPoints(
-  ctx: Pick<ExtensionContext, 'env' | 'home' | 'fetch' | 'settings'>,
+  ctx: Pick<ExtensionContext, 'env' | 'home' | 'fetch' | 'settings' | 'outside'>,
+  /** Whose words they are: who they may be sent to is asked about it. */
+  project: string,
   added: string,
   /** Who answers: Jev on its key unless a caller hands one (a test's table). */
   given?: Judge,
@@ -66,12 +68,18 @@ export async function copyPoints(
   if (!judge) {
     const key = await jevKey(ctx)
     if (!key) return []
-    judge = makeJudge('jev', { key, fetch: ctx.fetch })
+    judge = makeJudge('jev', { key, fetch: ctx.fetch }, ctx.outside)
   }
   const words = (text.match(/\S+/g) ?? []).length
   let answers: Awaited<ReturnType<typeof judge.ask>>['answers']
   try {
-    answers = (await judge.ask({ state: { added_text: text, words }, questions: COPY })).answers
+    answers = (
+      await judge.ask({
+        state: { added_text: text, words },
+        questions: COPY,
+        about: { projects: [project] },
+      })
+    ).answers
   } catch (err) {
     return [
       {

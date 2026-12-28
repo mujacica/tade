@@ -1,4 +1,5 @@
 import { stat } from 'node:fs/promises'
+import { basename, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type {
   Arm,
@@ -11,6 +12,7 @@ import type {
   Unsubscribe,
 } from '@tade/core'
 import {
+  accountModelsDir,
   byOf,
   cameFromAway,
   changedFrom,
@@ -18,15 +20,21 @@ import {
   extensionsRoot,
   FIRST_CONVERSATION,
   failedAnswer,
+  folderTrouble,
   type Holding,
   heardIn,
   heldIn,
   LOCAL,
+  noAttributionFor,
   noteKey,
   notesToSay,
+  onOwnSignIn,
   orchestratorAccount,
   orchestratorRoute,
+  ownOffSays,
+  ownSignInOn,
   readFreshStarts,
+  TADE,
   THEIR_WORDS,
   unheardNotes,
   wentQuiet,
@@ -37,9 +45,13 @@ import {
   type HarnessModels,
   type HistoryAsk,
   type HistoryPage,
+  invocable,
   modelsOffered,
   NO_HISTORY,
   offer,
+  type SkillSaid,
+  type SkillsHere,
+  skillOwner,
   type ToolAnswer,
   type WorkerAdapter,
   type WorkerCapabilities,
@@ -163,6 +175,14 @@ export interface OrchestratorOptions {
    * harness's own reason, on a harness that cannot.
    */
   ownTools?: false
+  /** Which orchestrator it is (`core/src/orchestrators.ts`); Tade's unless said. `config` is then the one it may know of (`configFor`). */
+  id?: string
+  /** What it is called and whose it is, in its own instructions; none where it is the one for every project. */
+  whose?: string
+  /** Something is kept from it, so it has no command line and is offered no shell (`toolsTold`). */
+  apart?: boolean
+  /** Whether a line may be told to it, where something is kept from it: asked of each lesson. */
+  tells?: (line: string) => boolean
   /** A Tade Server's orchestrator: it alone is offered the tools that read intake. */
   intake?: true
   /**
@@ -282,6 +302,7 @@ function adapterFor(
         ? { account: harnessAccount(opts.config, opts.home, account) }
         : {}),
       socketDir: opts.runDir,
+      modelsDir: accountModelsDir(opts.home),
       approvals: 'bypass',
       // Tade's own interface: gating its tool calls on an approval would mean
       // asking permission to answer "where are we".
@@ -306,6 +327,24 @@ function adapterFor(
 function runsAs(opts: Pick<OrchestratorOptions, 'config' | 'account'>): string | null {
   if (opts.account !== undefined) return opts.account
   return opts.config ? orchestratorAccount(opts.config) : null
+}
+
+/**
+ * Why it may not start as the sign-in it would, or null: the own one while that
+ * is off, or a folder of the person's that is not there. Never another instead.
+ */
+function accountUnusable(opts: Pick<OrchestratorOptions, 'config' | 'account' | 'home'>) {
+  const { config } = opts
+  if (!config) return null
+  const name = runsAs(opts)
+  if (!ownSignInOn(config) && onOwnSignIn(config, name))
+    return ownOffSays(
+      'the orchestrator',
+      name,
+      'choose its account in Settings › Accounts, “Use for the orchestrator”',
+    )
+  const trouble = name ? folderTrouble(config, opts.home, name) : null
+  return trouble ? `the orchestrator runs as ${name}: ${trouble}` : null
 }
 
 /**
@@ -405,8 +444,22 @@ export async function carryHere(
  * The conversations it has talked in, newest first (`conversations.jsonl`),
  * read again at each ask: a few lines, written once a week at most.
  */
-async function conversationsOf(home: string): Promise<string[]> {
-  return conversationsNewestFirst(await readFreshStarts(home))
+async function conversationsOf(
+  opts: Pick<OrchestratorOptions, 'runDir'> & BeforeIt,
+): Promise<{ runDir: string; session: string }[]> {
+  const all = await Promise.all(
+    [opts.runDir, ...(opts.before ?? [])].map(async (runDir) =>
+      conversationsNewestFirst(await readFreshStarts(dirname(runDir), basename(runDir))).map(
+        (session) => ({ runDir, session }),
+      ),
+    ),
+  )
+  return all.flat()
+}
+
+/** The folders of conversations from before its own, read back after it (`orchestratorFolders`). */
+interface BeforeIt {
+  before?: readonly string[]
 }
 
 /** Where a page of its history ends, across its conversations: which one, and the harness's own place in it. */
@@ -439,16 +492,18 @@ function acrossOf(earlier: string | null | undefined): Across {
  * once.
  */
 function newestCopies(
-  opts: Pick<OrchestratorOptions, 'config' | 'home' | 'runDir' | 'env'>,
-): (session: string, cwd: string) => Promise<WorkerAdapter | null> {
-  const made = new Map<string | null, WorkerAdapter | null>()
-  const adapter = (name: string | null) => {
-    if (!made.has(name)) made.set(name, adapterFor(opts, name))
-    return made.get(name) ?? null
-  }
-  return async (session, cwd) => {
-    const first = adapter(runsAs(opts))
-    return first ? await newestCopy(opts, session, cwd, first, adapter) : null
+  opts: Pick<OrchestratorOptions, 'config' | 'home' | 'env'>,
+): (at: { runDir: string; session: string }, cwd: string) => Promise<WorkerAdapter | null> {
+  const made = new Map<string, WorkerAdapter | null>()
+  return async ({ runDir, session }, cwd) => {
+    const of = { ...opts, runDir }
+    const adapter = (name: string | null) => {
+      const key = `${runDir}\0${name ?? ''}`
+      if (!made.has(key)) made.set(key, adapterFor(of, name))
+      return made.get(key) ?? null
+    }
+    const first = adapter(runsAs(of))
+    return first ? await newestCopy(of, session, cwd, first, adapter) : null
   }
 }
 
@@ -466,20 +521,20 @@ function newestCopies(
  * starts at all.
  */
 export function orchestratorHistory(
-  opts: Pick<OrchestratorOptions, 'config' | 'home' | 'runDir' | 'env' | 'cwd'>,
+  opts: Pick<OrchestratorOptions, 'config' | 'home' | 'runDir' | 'env' | 'cwd'> & BeforeIt,
 ): (ask: HistoryAsk) => Promise<HistoryPage> {
   const copyOf = newestCopies(opts)
   return async (ask) => {
     const cwd = opts.cwd ?? process.cwd()
-    const conversations = await conversationsOf(opts.home)
+    const conversations = await conversationsOf(opts)
     let { back, before } = acrossOf(ask.before)
     for (;;) {
-      const session = conversations[back]
-      if (!session) return NO_HISTORY
+      const at = conversations[back]
+      if (!at) return NO_HISTORY
       // A record that could not be read throws, and the window says so.
-      const adapter = await copyOf(session, cwd)
+      const adapter = await copyOf(at, cwd)
       const page = adapter
-        ? await adapter.history(session, cwd, { limit: ask.limit, before })
+        ? await adapter.history(at.session, cwd, { limit: ask.limit, before })
         : NO_HISTORY
       const older = back + 1 < conversations.length
       if (page.items.length === 0 && page.earlier === null && older) {
@@ -503,14 +558,14 @@ export function orchestratorHistory(
  * (`WorkerAdapter.callAnswer`), asked the way `orchestratorHistory` is.
  */
 export function orchestratorAnswer(
-  opts: Pick<OrchestratorOptions, 'config' | 'home' | 'runDir' | 'env' | 'cwd'>,
+  opts: Pick<OrchestratorOptions, 'config' | 'home' | 'runDir' | 'env' | 'cwd'> & BeforeIt,
 ): (call: string) => Promise<ToolAnswer | null> {
   const copyOf = newestCopies(opts)
   return async (call) => {
     const cwd = opts.cwd ?? process.cwd()
-    for (const session of await conversationsOf(opts.home)) {
-      const adapter = await copyOf(session, cwd)
-      const answer = adapter ? await adapter.callAnswer(session, cwd, call) : null
+    for (const at of await conversationsOf(opts)) {
+      const adapter = await copyOf(at, cwd)
+      const answer = adapter ? await adapter.callAnswer(at.session, cwd, call) : null
       if (answer) return answer
     }
     return null
@@ -578,6 +633,8 @@ export interface FromAway {
   ready?: () => Promise<void>
   /** Told where it waited for a turn and then could not be sent. */
   unsent?: (err: unknown) => void
+  /** The skill the words call, which goes to the model under them (`WorkerAdapter.prompt`). */
+  skill?: SkillSaid
 }
 
 export class Orchestrator {
@@ -703,6 +760,8 @@ export class Orchestrator {
         `no harness called ${harness}: Tade runs ${Object.keys(HARNESS_ADAPTERS).join(', ')}`,
       )
     }
+    const unusable = accountUnusable(opts)
+    if (unusable) throw new Error(unusable)
     // Drawn by Tade rather than drawing itself: a harness that cannot be run
     // that way can run agents, and says so rather than starting something
     // nobody can see.
@@ -724,6 +783,8 @@ export class Orchestrator {
     const starting = startingModel(opts.model, named, found, harness)
     if (starting.warning) opts.onWarning?.(starting.warning)
     const model = starting.model
+    const trouble = await adapter.accountTrouble?.(model)
+    if (trouble) throw new Error(`the orchestrator runs as ${runsAs(opts)}: ${trouble}`)
 
     // Tade's own tools always load. The ones it wrote for itself load after
     // them, so a self-written tool can never shadow `status` or `approve` —
@@ -768,6 +829,8 @@ export class Orchestrator {
       )
     }
     if (instructions) mine.instructions = instructions
+    // It is nobody's project, so the machine's answer is its.
+    if (opts.config && noAttributionFor(opts.config, null)) mine.plain = true
 
     const orchestrator = new Orchestrator(adapter)
     orchestrator.runningAs = runsAs(opts)
@@ -952,6 +1015,7 @@ export class Orchestrator {
         // they are loaded into.
         env: toolEnv(opts),
         ...(opts.ownTools === false ? { ownTools: false as const } : {}),
+        orchestrator: opts.id ?? TADE,
       })
       .finally(() => closing?.removeEventListener('abort', stopping))
     // Closed just as it came up, before anything could shut it down.
@@ -1035,7 +1099,7 @@ export class Orchestrator {
   private async say(
     text: string,
     images: readonly WorkerImage[],
-    opts?: { whenBusy?: 'steer' | 'queue' },
+    opts?: { whenBusy?: 'steer' | 'queue'; skill?: SkillSaid },
   ): Promise<void> {
     const briefing = this.briefing
     const carried = this.carried
@@ -1531,7 +1595,7 @@ export class Orchestrator {
       await this.say(
         as.message?.() ?? [cameFromAway(arm), '', wordsHeading(arm), text].join('\n'),
         images,
-        { whenBusy: 'steer' },
+        { whenBusy: 'steer', ...(as.skill ? { skill: as.skill } : {}) },
       )
     } catch (err) {
       this.unheard(heard)
@@ -1623,6 +1687,7 @@ export class Orchestrator {
         await this.say(
           as.message?.() ?? [cameFromAway(arm), '', wordsHeading(arm), text].join('\n'),
           images,
+          as.skill ? { skill: as.skill } : undefined,
         )
       } catch (err) {
         this.unheard(heard)
@@ -1665,6 +1730,24 @@ export class Orchestrator {
    */
   models(): Promise<HarnessModels> {
     return modelsOffered(this.adapter)
+  }
+
+  /**
+   * The skills a person may invoke by name here: those of `projects`, a root by name — the ones
+   * this orchestrator holds, and no other — of the account it runs as, and what it was handed.
+   * `taken` are the window's own commands, which are never a skill's.
+   */
+  async skills(
+    projects: Readonly<Record<string, string>>,
+    taken: Iterable<string>,
+  ): Promise<SkillsHere> {
+    if (!this.adapter.skills)
+      return { skills: [], why: `${this.adapter.id} takes no skill by name` }
+    const names = new Map(Object.entries(projects).map(([name, root]) => [root, name]))
+    const found = await this.adapter.skills(ORCHESTRATOR_RUN, [...names.keys()])
+    const owner = (one: (typeof found)[number]) =>
+      skillOwner(one, (cwd) => names.get(cwd) ?? cwd, this.runningAs)
+    return { skills: invocable(found, owner, taken), why: null }
   }
 
   /** A model said the way people say it, among its harness's. Throws what to ask. */

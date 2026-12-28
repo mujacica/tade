@@ -275,6 +275,7 @@ export const REMOTE_TOOLS: Readonly<Record<string, Reaching>> = {
   // draws: a read wider than a device's own view, like the rest of this group.
   tade_documents: { kind: 'local', because: READS_WIDE },
   tade_notes: { kind: 'local', because: READS_WIDE },
+  tade_file_read: { kind: 'local', because: READS_WIDE },
   tade_terminal_read: { kind: 'local', because: READS_WIDE },
   tade_terminal_search: { kind: 'local', because: READS_WIDE },
   // What every agent said and did, out of their records: wider than any device's own view.
@@ -412,6 +413,8 @@ export const REMOTE_METHODS: Readonly<Record<string, Reaching>> = {
   'worker/steer': never(STEERS),
   'memory/remember': never(STEERS),
   'memory/retire': never(DECIDES_FOR_SOMEBODY),
+  'memory/read': never(READS_WIDE),
+  'file/read': never(READS_WIDE),
   'worker/stop': never(TIDIES),
   'worker/remove': never(CONFIRMS),
   'task/park': never(TIDIES),

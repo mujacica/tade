@@ -1,5 +1,6 @@
 import { appendFile, mkdir, readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { NotSent } from '@tade/core'
 import { parse as parseYaml } from 'yaml'
 import { z } from 'zod'
 import type { Answered } from './answer.ts'
@@ -180,6 +181,8 @@ export async function runEvals(
     try {
       result = { ...score(q, await ask(q), run), route }
     } catch (err) {
+      // Not sent is no answer that got worse: nothing is scored on it.
+      if (err instanceof NotSent) throw err
       result = {
         run,
         id: q.id,

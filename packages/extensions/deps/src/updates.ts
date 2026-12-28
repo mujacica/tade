@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { loadConfig, watchedFrom, workspaceFor } from '@tade/core'
+import { loadConfig, readAttribution, watchedFrom, workspaceFor } from '@tade/core'
 import {
   boolean,
   type ExtensionContext,
@@ -269,17 +269,19 @@ async function waitingOnABranch(ctx: WatchContext, since: number): Promise<Set<s
       '--not',
       'HEAD',
       `--since=${new Date(since).toISOString()}`,
-      '--format=%(trailers:key=Tade-Task,valueonly)',
+      '--format=%H%x00%(trailers:key=Tade-Task,valueonly,separator=%x2C)',
     ],
     { timeoutMs: 20_000 },
   )
   if (log.code !== 0) return new Set()
-  return new Set(
-    log.stdout
-      .split('\n')
-      .map((line) => line.trim())
-      .filter((line) => line !== ''),
-  )
+  const { commits: recorded } = await readAttribution(ctx.home)
+  const tasks = new Set<string>()
+  for (const line of log.stdout.split('\n')) {
+    const [sha = '', trailers = ''] = line.split('\0')
+    const said = trailers.split(',').flatMap((one) => one.trim() || [])
+    for (const task of said.length > 0 ? said : [recorded.get(sha)]) if (task) tasks.add(task)
+  }
+  return tasks
 }
 
 /** How many failed automatic bumps of one release a package may have here before it is only reported. */

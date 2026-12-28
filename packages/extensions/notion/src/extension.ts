@@ -92,6 +92,8 @@ const oneAtATime = oneLookAtATime()
 export const notionExtension: TadeExtension = {
   name: 'notion',
   title: 'Notion',
+  // Nothing says which project a page is about: every page shared with it is read.
+  connection: true,
   description:
     'The Notion pages and databases shared with your connection, kept as documents in the knowledge layer and searched by their words.',
   workflow: [

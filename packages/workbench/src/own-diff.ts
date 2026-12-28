@@ -21,7 +21,7 @@ import { treeWithPaths } from './batch.ts'
 // hooks path. It refuses rather than commits wherever that tree is no longer
 // what the paths hold: HEAD moved, a byte changed, a merge in the way. What it
 // did is written on the commit (`Tade-Checked:`) and in the journal
-// (`commit_let_through`), and the run stays recorded as it ran, red included.
+// (`commit_let_through`) — in the journal alone with no attribution — and the run stays recorded as it ran, red included.
 
 /** How long one git step may take. */
 const GIT_MS = 60_000
@@ -215,6 +215,8 @@ export async function commitOwn(opts: {
   tree: string
   paths: readonly string[]
   message: string
+  /** Not even this repository's reflog says Tade made it (`noAttributionFor`). */
+  noAttribution?: boolean
 }): Promise<{ sha: string; warning?: string } | { problem: string }> {
   for (const [head, what] of [
     ['MERGE_HEAD', 'merge'],
@@ -259,7 +261,14 @@ export async function commitOwn(opts: {
   }
   const moved = await git(
     opts.root,
-    ['update-ref', '-m', 'commit: let through by Tade', 'HEAD', sha, now],
+    [
+      'update-ref',
+      '-m',
+      opts.noAttribution ? 'commit: let through' : 'commit: let through by Tade',
+      'HEAD',
+      sha,
+      now,
+    ],
     GIT_MS,
   )
   if (!moved.ok) {

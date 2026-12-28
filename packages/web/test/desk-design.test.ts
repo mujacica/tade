@@ -115,6 +115,13 @@ describe('how a pane and a list are laid out', () => {
     expect(sheet).not.toMatch(/@media \((min|max)-width: (899|900)px\)/)
   })
 
+  it('makes Settings’ filters a thumb’s size where the pointer is coarse, and only there', () => {
+    expect(ruled('next/settings.css', '.set-chip')).toContain('min-height: 32px')
+    expect(read('next/settings.css')).toMatch(
+      /@media \(pointer: coarse\) \{\s*\.set-chip,\s*\.set-screens a \{[^}]*min-height: var\(--tap\);/,
+    )
+  })
+
   it('draws a row’s press in a column of one width, and its rule under the press too', () => {
     expect(ruled('next/side.css', '.grp-rows:has(> li.has-press) > li')).toMatch(
       /grid-template-columns: minmax\(0, 1fr\) \d+px/,

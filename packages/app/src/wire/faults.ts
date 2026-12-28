@@ -12,7 +12,10 @@ import {
   faultWorkOf,
   HARNESS_FAULT_MEANS,
   type HarnessFault,
+  mayHearTask,
   nextFaultSlug,
+  orchestratorFor,
+  TADE,
   type TadeEvent,
 } from '@tade/core'
 import { withTranscript } from '../model.ts'
@@ -44,7 +47,7 @@ export const GATHER_MS = 5_000
 
 export class Faults {
   private readonly wire: Wiring
-  private readonly orchestrator: () => Tellable
+  private readonly orchestrator: (about?: string | null) => Tellable
   /** Kinds heard and not yet looked at, with when they are looked at. */
   private readonly due = new Map<HarnessFault, number>()
   /** Work made by this window, by kind, until the journal it reads has it. */
@@ -53,7 +56,7 @@ export class Faults {
   private readonly said = new Set<string>()
   private busy = false
 
-  constructor(wire: Wiring, orchestrator: () => Tellable) {
+  constructor(wire: Wiring, orchestrator: (about?: string | null) => Tellable) {
     this.wire = wire
     this.orchestrator = orchestrator
   }
@@ -115,7 +118,9 @@ export class Faults {
     const now = this.wire.now()
     const project = await this.ownProject()
     if (!project) {
-      const facts = faultsIn(events, kind)
+      const { config } = this.wire.opts
+      const all = faultsIn(events, kind)
+      const facts = { ...all, tasks: all.tasks.filter((task) => mayHearTask(config, TADE, task)) }
       if (facts.count === 0 || this.said.has(`nowhere:${kind}`)) return
       this.said.add(`nowhere:${kind}`)
       tellOrKeep(this.wire, this.orchestrator(), faultToldNowhere(facts), 'a harness fault')
@@ -129,7 +134,11 @@ export class Faults {
       return
     }
     if (making && !events.some((event) => event.task === making)) return
-    const facts = faultsIn(events, kind, work.since)
+    // Whoever looks into it is told of the agents their orchestrator hears of, and no others.
+    const { config } = this.wire.opts
+    const id = orchestratorFor(config, project)
+    const all = faultsIn(events, kind, work.since)
+    const facts = { ...all, tasks: all.tasks.filter((task) => mayHearTask(config, id, task)) }
     if (facts.unhealed === 0) return
     await this.make(project, facts, events)
   }
@@ -149,9 +158,12 @@ export class Faults {
     })
     this.made.set(facts.kind, task.id)
     await client.parkTask(task.id, true, { by: FAULT_BY })
-    const where = putToOrchestrator(this.wire, this.orchestrator(), faultTold(facts, task.id), [
-      task.id,
-    ])
+    const where = putToOrchestrator(
+      this.wire,
+      this.orchestrator(task.id),
+      faultTold(facts, task.id),
+      [task.id],
+    )
     const said = `${faultFailed(facts.kind)} because of the harness, not their own commands (${facts.kind}): ${where}.`
     this.wire.put(
       withTranscript(this.wire.state, tadeDid(this.wire.state.transcript, said, this.wire.now())),

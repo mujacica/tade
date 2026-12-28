@@ -21,11 +21,14 @@ import {
   type ChecksConfig,
   type Config,
   ConfigSchema,
+  carriesTrailer,
   loadConfig,
   OVERRIDE_LIMIT_MS,
   overrideProblem,
+  recordAttribution,
 } from '@tade/core'
 import {
+  agentProject,
   type BoxShell,
   boolean,
   type ExtensionContext,
@@ -239,6 +242,8 @@ export const checksExtension: TadeExtension = {
           )
         }
         const by = ctx.caller.kind === 'agent' ? ctx.caller.task : ctx.caller.kind
+        // Another project's run is not said to an agent; `onWait` below is drawn for the person.
+        const ownOnly = agentProject(ctx) !== null
         const onWait = (ahead: Holders) =>
           ctx.progress(`waiting for the machine: ${holdersSaid(ahead)} ahead of this run`)
         const onRun = (run: CheckRun) => {
@@ -263,6 +268,11 @@ export const checksExtension: TadeExtension = {
         if (message !== '' && !pathsAlone) {
           throw new Error(
             'commit is only for a shared checkout, where somebody else’s uncommitted file can turn your hook red: commit as usual here',
+          )
+        }
+        if (message !== '' && isPlain(ctx, where.project) && carriesTrailer(message)) {
+          throw new Error(
+            `nothing was run or committed: ${where.project} keeps Tade’s name out of its commits (\`no_attribution\`), so take every line that begins with \`Tade-\` out of the message and ask again`,
           )
         }
         // Which agent's harness said it wrote what, while this window watched.
@@ -306,6 +316,7 @@ export const checksExtension: TadeExtension = {
             only,
             ...(pathsAlone ? { paths } : {}),
             waitMs: wait,
+            ownOnly,
             signal: ctx.signal,
             onWait,
             onRun,
@@ -332,6 +343,7 @@ export const checksExtension: TadeExtension = {
               ...(where.box ? { shell: where.box } : {}),
               signal: ctx.signal,
               waitMs: wait,
+              ownOnly,
               onWait,
               onRun,
             })
@@ -573,6 +585,11 @@ export const checksExtension: TadeExtension = {
   ],
 }
 
+/** Whether Tade's name stays out of what a project commits (`noAttributionFor`). */
+function isPlain(ctx: ExtensionContext, project: string): boolean {
+  return ctx.projects.find((one) => one.name === project)?.noAttribution === true
+}
+
 interface Working {
   project: string
   /** Where what the project checks is read, and — unless the caller is in a box — where its checks run. */
@@ -751,6 +768,7 @@ async function ownDiff(opts: {
     paths,
     signal: ctx.signal,
     waitMs: opts.wait,
+    ownOnly: agentProject(ctx) !== null,
   }).catch((err: unknown) => {
     if (err instanceof RunnerError) throw new Error(`${nothing}: ${err.message}`)
     throw err
@@ -788,7 +806,12 @@ async function ownDiff(opts: {
     commit: opts.clean.commit,
     breaking,
   })
-  const message = await withTrailers(where.worktree, opts.message, { checked: sentence, task: by })
+  // With no attribution the commit says neither why nor whose: the journal has the
+  // first (`letThrough`), and the second is written down once it is made.
+  const plain = isPlain(ctx, where.project)
+  const message = plain
+    ? `${opts.message}\n`
+    : await withTrailers(where.worktree, opts.message, { checked: sentence, task: by })
   if (typeof message !== 'string') throw new Error(`${nothing}: ${message.problem}`)
   const made = await commitOwn({
     root: where.worktree,
@@ -796,8 +819,17 @@ async function ownDiff(opts: {
     tree: opts.clean.tree,
     paths,
     message,
+    ...(plain ? { noAttribution: true } : {}),
   })
   if ('problem' in made) throw new Error(`${nothing}: ${made.problem}`)
+  let unrecorded = ''
+  if (plain)
+    await recordAttribution(ctx.home, [{ kind: 'commit', sha: made.sha, task: by }]).catch(
+      (err: Error) => {
+        // It is committed, whatever becomes of writing down whose it is.
+        unrecorded = `whose this commit is could not be written down: ${err.message}`
+      },
+    )
   const owners = [...new Set(breaking.flatMap((one) => one.tasks))].filter((task) => task !== by)
   const told: string[] = []
   for (const task of owners) {
@@ -822,6 +854,7 @@ async function ownDiff(opts: {
         ? `Told ${told.join(', ')}.`
         : 'Nobody running here could be told whose it is.',
       ...(made.warning ? [`Note: ${made.warning}.`] : []),
+      ...(unrecorded ? [`Note: ${unrecorded}.`] : []),
     ].join('\n'),
     said: `Committed ${made.sha.slice(0, 8)} past a red hook that is not yours.`,
   }

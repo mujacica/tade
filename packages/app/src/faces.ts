@@ -1,5 +1,6 @@
 import type { AppState } from './model.ts'
 import type { Skin } from './skin.ts'
+import { talkingWith, talkOf } from './talks.ts'
 
 // A heart takes any number of faces (`heart.ts`), and this is what is whose.
 //
@@ -32,6 +33,7 @@ export const FACE_OWN = [
   'machine',
   'standingSince',
   'focused',
+  'talking',
   'transcriptScroll',
   'paneScroll',
   'actionsScroll',
@@ -106,6 +108,7 @@ export const FACE_SHARED = [
   'titles',
   'projectOrder',
   'transcript',
+  'talks',
   'attached',
   'listening',
   'lastInputAt',
@@ -144,6 +147,10 @@ export function ownOf(state: AppState): FaceOwn {
 
 /** The state a face draws: the heart's facts, and where that face is looking. */
 export function seenBy(heart: AppState, own: FaceOwn): AppState {
+  // Another conversation in front of it than of the machine's window: the line open there
+  // is the machine's keyboard's, and none is open here.
+  if (own.talking !== heart.talking)
+    return { ...talkingWith(heart, own.talking), ...own, dictation: null }
   return { ...heart, ...own }
 }
 
@@ -153,6 +160,13 @@ export function seenBy(heart: AppState, own: FaceOwn): AppState {
  * before the write, whose own fields are the machine's window's.
  */
 export function sharedFrom(written: AppState, kept: AppState): AppState {
+  if (written.talking !== kept.talking)
+    return {
+      ...talkingWith({ ...written, dictation: null }, kept.talking),
+      ...ownOf(kept),
+      dictation: kept.dictation,
+      orchestratorDraft: talkOf(written, kept.talking).orchestratorDraft,
+    }
   return { ...written, ...ownOf(kept) }
 }
 

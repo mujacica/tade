@@ -44,6 +44,7 @@ Everything below is one rule read at different distances: **a judge answers, it 
    sizes an ask against, so they have to be the truth about the model rather than a round number.
 2. Add one entry to `JUDGES` (`packages/workbench/src/judges.ts`). That map is the only place a
    configured name becomes an implementation.
+   It asks the door before each ask of a judge that is `remote`, and hands out no other kind.
 3. Call the suite in your package's test:
    ```ts
    testJudge('my-judge', () => new MyJudge({ key: 'k', fetch: recorded }), { unset: () => new MyJudge({}) })
@@ -53,6 +54,9 @@ Everything below is one rule read at different distances: **a judge answers, it 
 
 ## Asking one something new
 
+0. **Say whose the state is** (`about` on the ask, `Asking.from(ctx, about)`): once a project is
+   linked to accounts, an ask that names none is refused, and nothing of a linked project is sent.
+   Words somebody wrote for a task are `ctx.holds(task)`'s; what may be about anything is `every`.
 1. **Write the questions in `questions.ts`**, never at the call site. One judgment per question,
    literally, about the thing in front of it. Compute anything counted, timed or added up in code
    and put the number in the state. `RUBRIC` is derived from the pack, so adding or rewording a
@@ -180,7 +184,8 @@ at once, and no agent can account for the answer because none of it was only the
   (`changesFor`) rather than a diff across them, which would take in whatever anybody else
   committed in between.
 - **Whose a commit is, is read back out of the `Tade-Task:` trailer and never guessed**
-  (`commitsByTask`) — the same fact the ACTIONS tab and the queue's look at the trees read.
+  (`commitsByTask`) — the same fact the ACTIONS tab and the queue's look at the trees read — or out
+  of Tade's own record where its name stays out of the commits (`core/src/attribution.ts`).
 - **One agent's own commits are said as those, never as `base..head`** (`ownSaid`, `Unit.beside`,
   `Review.commits`): its base is where the *oldest* task branched, so the bare range is everybody's
   work — finish-kit's no-findings answer read as twenty-six commits of nineteen tasks. What else is

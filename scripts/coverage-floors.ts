@@ -86,9 +86,10 @@ export const FLOOR: Record<string, number> = {
   // user of their own had taken 117 lines out of `src` (9b6725f6).
   // Not measured when it came in (its tests were written, not run, under the rule that agents
   // run none): the first full run sets it — at or just under what it reads. 75 -> 78 at 79.3%,
-  // as the ratchet asked on CI.
-  'packages/harnesses/durable': 78,
-  'packages/extensions/sentry': 84,
+  // as the ratchet asked on CI. 78 -> 81 at 82.1% with each account's own list of models.
+  'packages/harnesses/durable': 81,
+  // 84 -> 90 at 91.9% on both OSes, as the ratchet asked, with the scope test's second pass.
+  'packages/extensions/sentry': 90,
   // Went up when `checks_propose` went: what a project checks is read from its
   // own CI and its own hook, so the tool that wrote it down had nothing left to
   // write, and the branchy half of this extension left with it. 89 -> 92 when
@@ -323,7 +324,6 @@ export const UNSEEN: Record<string, string> = {
   // imported directly by a test.
   'packages/cli/src/bin.ts': 'the binary',
   'packages/cli/src/format.ts': 'prints for `tade status`, which its test runs as a process',
-  'packages/cli/src/with-workbench.ts': 'wraps a command in an open workbench',
   'packages/cli/src/commands/app.ts': 'a command of the binary',
   'packages/cli/src/commands/brief.ts': 'a command of the binary',
   'packages/cli/src/commands/chat.ts': 'a command of the binary',

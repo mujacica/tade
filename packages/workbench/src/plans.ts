@@ -7,6 +7,7 @@ import {
   documentsIn,
   type EventFilter,
   joined,
+  mayKnowOf,
   type Plan,
   type PlanBusy,
   type PlannedAgent,
@@ -44,8 +45,8 @@ export interface PlanDeps {
   /** Write a line down: the effort's name and sentence. */
   note(event: { type: 'effort_named'; detail: Record<string, unknown> }): Promise<void>
   createTask(req: CreateTaskRequest): Promise<TaskWorktree>
-  /** A model named for the work, resolved by the route's harness. */
-  resolveModel(said: string): Promise<{ provider: string; id: string }>
+  /** A model named for the work, among what the account a project's new agents run as has. */
+  resolveModel(said: string, project: string): Promise<{ provider: string; id: string }>
   /**
    * Each harness's own answer for what conversation a task name makes — what
    * `guardName` asks of one name — so a plan whose `a.b` would carry on the
@@ -118,6 +119,17 @@ export async function makePlan(
       if (!started.has(event.task) && Date.parse(event.ts) >= since) unstarted.add(event.task)
     }
   }
+  // What is said to every agent of a plan reaches a linked project's too, so
+  // each is told its own half (`given.ts`).
+  const reaches = projectsIn(plan)
+  const apart = reaches.filter((one) =>
+    reaches.some((other) => !mayKnowOf(deps.config, one, other)),
+  )
+  if (plan.context && apart.length > 0) {
+    throw new Error(
+      `the plan was not made: it spans ${joined(reaches)}, which may not be told of each other while one is linked to accounts, so nothing is said to all its agents: put what each needs in that agent's own context, about its own project only`,
+    )
+  }
   const check = checkPlan(plan, {
     workspace: (project) => workspaceFor(deps.config, project),
     tasks,
@@ -141,7 +153,7 @@ export async function makePlan(
   const models = new Map<string, { provider: string; id: string }>()
   for (const agent of check.order) {
     if (agent.model) {
-      models.set(agentId(plan, agent), await deps.resolveModel(agent.model))
+      models.set(agentId(plan, agent), await deps.resolveModel(agent.model, projectOf(plan, agent)))
     }
   }
   // Written once nothing is left that could refuse the plan, before the tasks,

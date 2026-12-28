@@ -81,6 +81,8 @@ export function stream(store, ask, on) {
    * another's projection where its id — one stream per place, never moved.
    */
   const place = on.place?.() ?? 'here'
+  /** One orchestrator's conversation (`?o=`, `talks.js`), or the machine whole. */
+  const talk = on.talk ?? null
   let timer = null
   const state = { open: false, lastAt: Date.now(), ended: null, tries: 0 }
 
@@ -110,7 +112,11 @@ export function stream(store, ask, on) {
     source?.close()
     // Words as they are written, between two beats (`src/parts.ts`).
     const mine = new EventSource(
-      place === 'here' ? '/api/stream?parts=1' : `/api/stream?m=${encodeURIComponent(place)}`,
+      talk !== null
+        ? `/api/stream?o=${encodeURIComponent(talk)}`
+        : place === 'here'
+          ? '/api/stream?parts=1'
+          : `/api/stream?m=${encodeURIComponent(place)}`,
     )
     source = mine
     mine.addEventListener('open', () => {

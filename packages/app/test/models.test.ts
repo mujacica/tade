@@ -2,7 +2,7 @@ import { stripTerminalSequences } from '@earendil-works/pi-tui'
 import { ConfigSchema, type Setting, settingsOf } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import { drawPanel, type PanelContext } from '../src/panels/context.ts'
-import { modelPanel } from '../src/panels/models/state.ts'
+import { modelClick, modelKey, modelPanel } from '../src/panels/models/state.ts'
 import { settingsDropdown } from '../src/panels/settings/control.ts'
 import { type Choice, choicesFor, settingsPanel } from '../src/panels/settings/state.ts'
 import { COLOUR } from '../src/skin.ts'
@@ -164,5 +164,37 @@ describe('the model picker', () => {
   it('keeps its height while it asks, and when the answer comes', () => {
     const asking = drawn({ ...pi, modelsFrom: { harness: 'pi', why: null, asking: true } })
     expect(asking.length).toBe(drawn(pi).length)
+  })
+})
+
+describe('the models of a project with links', () => {
+  const ID = 'claude-code/claude-opus-5-6'
+  const linked = (account: string, use: string, here: boolean) => ({
+    id: ID,
+    provider: 'claude-code',
+    name: 'Claude Opus 5.6',
+    link: { account, use, here, ...(here ? {} : { off: 'on another account than it runs on' }) },
+  })
+  const models = [linked('bluefin-pro', 'heavy', false), linked('bluefin-team', 'normal', true)]
+  const panel = { ...modelPanel('tides/fix'), index: 0 }
+
+  it('are listed under their accounts with the work they are for, the agent’s own marked', () => {
+    const rows = drawn({ models, currentModel: ID })
+    const at = (words: string) => rows.findIndex((row) => row.includes(words))
+    expect(at('bluefin-pro')).toBeGreaterThan(-1)
+    expect(rows[at('heavy')]).not.toContain('●')
+    expect(at('heavy')).toBeLessThan(at('normal'))
+    expect(rows[at('normal')]).toContain('●')
+  })
+
+  it('are chosen on the agent’s own account, and another’s says why not', () => {
+    const other = modelKey(panel, 'enter', '\r', models)
+    expect(other).toMatchObject({ panel: { error: expect.stringContaining('another account') } })
+    expect(other).not.toHaveProperty('submit', true)
+    expect(modelClick(panel, 'row:0', models)).not.toHaveProperty('submit', true)
+    expect(modelKey({ ...panel, index: 1 }, 'enter', '\r', models)).toMatchObject({
+      submit: true,
+      choice: ID,
+    })
   })
 })

@@ -1,5 +1,11 @@
 import { basename, isAbsolute, relative, resolve } from 'node:path'
-import { expandHome, type LaneId } from '@tade/core'
+import {
+  branchOfTask,
+  expandHome,
+  type LaneId,
+  noAttributionFor,
+  TASK_BRANCH_PREFIX,
+} from '@tade/core'
 import { agentBranch, discardIn, renameIn } from '../checkout-write.ts'
 import { type ParsedDiff, parseDiff } from '../diff.ts'
 import {
@@ -286,9 +292,21 @@ export class Files implements Subject {
             acknowledge({ ...this.wire.state, panel: null }, `on ${made}`, this.wire.now()),
           )
         } else {
-          const name = agentBranch(text)
+          const plain = noAttributionFor(this.wire.opts.config, focused.project)
+          const name = agentBranch(text, plain)
           const out = await renameIn(here, current, name)
           if (!out.ok) return promptFailed(this.wire, panel, out.said)
+          // A name that does not say whose it is has to be kept, or its task is not found by it.
+          const kept = await branchOfTask(this.wire.opts.home, focused.task)
+          const own = this.wire.live?.factsOf(focused.task)?.workspace === 'worktree'
+          if (own && (plain || (kept === current && !kept.startsWith(TASK_BRANCH_PREFIX)))) {
+            await this.wire.opts.client.branchRenamed({
+              task: focused.task,
+              branch: name,
+              was: current,
+              by: 'window',
+            })
+          }
           this.wire.put(
             acknowledge({ ...this.wire.state, panel: null }, `renamed to ${name}`, this.wire.now()),
           )

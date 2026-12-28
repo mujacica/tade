@@ -9,6 +9,7 @@ import { indexCommit, Mirror, openKnowledgeDb } from '@tade/knowledge'
 import { Memory } from '@tade/workbench/memory'
 import { afterEach, describe, expect, it } from 'vitest'
 import { mkrepo, tmp } from '../../../../test/fixtures/mkrepo.ts'
+import { OPEN_DOOR } from '../../../../test/fixtures/open-door.ts'
 import { type KnowledgeParts, knowledgeExtension } from '../src/extension.ts'
 
 const open: Array<{ close(): void }> = []
@@ -56,7 +57,8 @@ async function parts(
       .join('\n')
   const given: KnowledgeParts = {
     db: () => db,
-    drafter: async () => makeDrafter('scripted', { answers: { cheap: cites, dear: cites } }),
+    drafter: async () =>
+      makeDrafter('scripted', { answers: { cheap: cites, dear: cites } }, OPEN_DOOR),
     judge: () => new ScriptedJudge({ answers: { supported: 0.95, answers: 0.95, contradict: 0 } }),
     user: () => 'u_1',
     notes: {
@@ -175,6 +177,74 @@ describe('knowledge_ask', () => {
     await expect(
       host.call('knowledge_ask', { question: 'x', repos: ['../x'] }, asOrchestrator),
     ).rejects.toThrow(/owner\/name/)
+  })
+})
+
+describe('an agent, while projects are linked to accounts', () => {
+  const links = [{ account: 'northwind' }]
+  const repos = async () => [
+    { repo: 'acme/payments', projects: ['payments'] },
+    { repo: 'acme/ledger', projects: ['ledger'] },
+  ]
+  const asking = (host: ExtensionHost, about: string[]) =>
+    host.call('knowledge_ask', { question: 'who reads LEDGER_URL?', repos: about }, asAgent)
+
+  it('is not answered where nobody can say whose a repository is', async () => {
+    const { host } = await parts()
+    host.useProjects({ payments: { root: '/p', links } })
+    await expect(asking(host, [])).rejects.toThrow('cannot be told here')
+  })
+
+  it('of a project with no links is answered of everything but a linked one’s', async () => {
+    const { host } = await parts({ repos })
+    host.useProjects({ payments: { root: '/p' }, ledger: { root: '/l', links } })
+    await expect(asking(host, ['acme/ledger'])).rejects.toThrow('no such repository here')
+    expect((await asking(host, ['acme/payments'])).text).not.toContain('acme/ledger')
+  })
+
+  it('is held to what its person may read as well as to its project', async () => {
+    const note = (text: string, scope: string | null, at: string) => ({ text, scope, by: 'u', at })
+    const notes = [
+      note('LEDGER_URL pears', 'payments', '2026-01-01T00:00:00Z'),
+      note('LEDGER_URL plums', null, '2026-01-02T00:00:00Z'),
+      note('LEDGER_URL quinces', 'ledger', '2026-01-03T00:00:00Z'),
+    ]
+    const prompts: string[] = []
+    const heard = ({ prompt }: { prompt: string }) => {
+      prompts.push(prompt)
+      return 'It is read in payments [1].'
+    }
+    const person = { project: true }
+    const { host } = await parts({
+      repos,
+      readable: async () => ({ repo: () => true, project: () => person.project }),
+      drafter: async () =>
+        makeDrafter('scripted', { answers: { cheap: heard, dear: heard } }, OPEN_DOOR),
+      notes: {
+        personal: () => ({ all: () => [] }),
+        shared: () => ({ all: () => notes }),
+        remember: () => null,
+      },
+    })
+    host.useProjects({ payments: { root: '/p', links }, ledger: { root: '/l' } })
+    const ask = () => host.call('knowledge_ask', { question: 'LEDGER_URL' }, asAgent)
+    await ask()
+    expect(prompts.join()).toContain('pears')
+    expect(prompts.join()).not.toMatch(/plums|quinces/)
+    // The project’s own, and not for this person.
+    prompts.length = 0
+    person.project = false
+    await ask()
+    expect(prompts.join()).not.toContain('pears')
+  })
+
+  it('may not propose a note about another project, in the words of one that is not there', async () => {
+    const { host } = await parts({ repos })
+    host.useProjects({ payments: { root: '/p', links }, ledger: { root: '/l' } })
+    const propose = (scope: string) =>
+      host.call('knowledge_propose_note', { text: 'x', kind: 'project', scope }, asAgent)
+    await expect(propose('ledger')).rejects.toThrow('there is no such project here')
+    expect((await propose('payments')).text).toContain('Proposed as')
   })
 })
 
@@ -323,7 +393,10 @@ describe('knowledge_evals', () => {
             .map((m) => `- payments reaches ledger here [${m[1]}].`)
             .join('\n')
     const { host, home } = await parts(
-      { drafter: async () => makeDrafter('scripted', { answers: { cheap: cites, dear: cites } }) },
+      {
+        drafter: async () =>
+          makeDrafter('scripted', { answers: { cheap: cites, dear: cites } }, OPEN_DOOR),
+      },
       { knowledge: { eval_routes: ['glm-5.3-flash→default', 'not a route'] } },
     )
     const look = {
@@ -423,5 +496,78 @@ describe('the mirrors watch', () => {
     await expect(failing.host.look('knowledge.mirrors', look())).rejects.toThrow(
       /no room left for the mirror/,
     )
+  })
+})
+
+describe('who may be sent what an answer is written from', () => {
+  const question = {
+    question: 'how does payments integrate with ledger?',
+    repos: ['acme/payments', 'acme/ledger'],
+  }
+  const agent = {
+    caller: { kind: 'agent' as const, task: 'payments/fix', project: 'payments', cwd: '/nowhere' },
+  }
+
+  /** Every draft and every judgement, by the projects it said were in it. */
+  async function asked(
+    projectsIn: KnowledgeParts['projectsIn'] | null,
+    call: typeof agent | typeof asOrchestrator,
+  ) {
+    const about: unknown[] = []
+    const scripted = makeDrafter(
+      'scripted',
+      { answers: { cheap: 'It posts entries [1].', dear: 'It posts entries [1].' } },
+      OPEN_DOOR,
+    )
+    const judge = new ScriptedJudge({ answers: { supported: 0.95, answers: 0.95, contradict: 0 } })
+    const { host, home } = await parts({
+      ...(projectsIn ? { projectsIn } : {}),
+      drafter: async () => ({
+        id: 'test',
+        capabilities: scripted.capabilities,
+        ready: () => null,
+        models: () => scripted.models(),
+        draft: (request) => {
+          about.push(request.about)
+          return scripted.draft(request)
+        },
+      }),
+      judge: () => ({
+        id: 'test',
+        capabilities: judge.capabilities,
+        ready: () => null,
+        verify: async () => null,
+        ask: (request) => {
+          about.push(request.about)
+          return judge.ask(request)
+        },
+      }),
+    })
+    writeFileSync(
+      join(home, 'config.yaml'),
+      [
+        'accounts:',
+        '  northwind: { harness: durable }',
+        'projects:',
+        '  payments: { root: /src/payments, links: [{ account: northwind }] }',
+        '  ledger: { root: /src/ledger }',
+        '',
+      ].join('\n'),
+    )
+    host.useWork(async () => false)
+    await host.call('knowledge_ask', question, call)
+    return about
+  }
+
+  it('is every project its excerpts were read in, told to the draft and to the judge', async () => {
+    const about = await asked(async () => ({ projects: ['payments', 'ledger'] }), agent)
+    expect(about.length).toBeGreaterThanOrEqual(2)
+    for (const one of about) expect(one).toEqual({ projects: ['payments', 'ledger'], every: false })
+  })
+
+  it('may be any where the orchestrator asks, or nothing says whose a repository is', async () => {
+    const here = async () => ({ projects: ['payments'] })
+    for (const about of [await asked(here, asOrchestrator), await asked(null, agent)])
+      for (const one of about) expect(one).toMatchObject({ every: true })
   })
 })

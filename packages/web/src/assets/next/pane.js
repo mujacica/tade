@@ -25,6 +25,7 @@ import { button, foldable, markIn, markOf, sureButton, topHeading } from './make
 import { paneFrame } from './pane-later.js'
 import { HOME, pathOf, shellPlace, timelinePlace, treePlace } from './place.js'
 import { dockSendOn, historyOf, saidKeysOf, sendsNow } from './said-keys.js'
+import { triggerOn } from './trigger.js'
 import { boxesOf, boxName } from './unsent.js'
 import { agoSaid, STEER_MOST } from './words.js'
 
@@ -364,7 +365,11 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
       yes.hidden = !whole
       // What the Desk cannot do itself here, asked of Tade in words.
       const hand = handOf(approval, can, whole, open, type)
-      tade.update(hand === null ? null : `${row.key}|${hand.what}`, () => hand.words)
+      tade.update(
+        hand === null ? null : `${row.key}|${hand.what}`,
+        () => hand.words,
+        row?.project ?? null,
+      )
       if (hand !== null) textIn(tade.node.querySelector('.btn-words'), hand.label)
     }
 
@@ -411,16 +416,30 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
     stopSeat.hidden = true
     into(field, input, stopSeat, send)
     // What this agent was sent, back on ↑, ↓ and ctrl+r, as on Tade's box and the window's line.
+    const put = (words) => {
+      input.value = words
+      if (row !== null) boxes.keep(boxName(row.key), input.value)
+      loose()
+      tell()
+      fit()
+    }
     const said = saidKeysOf(input, {
       history: () => historyOf(work.said()),
-      put: (words) => {
-        input.value = words
-        if (row !== null) boxes.keep(boxName(row.key), input.value)
-        loose()
-        tell()
-        fit()
-      },
+      put,
       send: () => void go(),
+    })
+    // What this agent can be asked for by name, listed on a slash.
+    const slash = triggerOn(input, {
+      opens: /^\s*\//,
+      sources: (list) => [
+        list.slashOf(
+          ctx,
+          () => `/api/agent/${row.id.split('/').map(encodeURIComponent).join('/')}/skills`,
+        ),
+      ],
+      over: field,
+      put,
+      failed: (why) => saidIn(came, why, false),
     })
     const loosely = el('p', { class: 'quiet', text: NOT_KEPT, attrs: { role: 'status' } })
     const loose = () => {
@@ -444,11 +463,12 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
     const go = async (now = false) => {
       const words = input.value
       if (!steerSaid(words).goes || send.disabled || row === null) return
+      slash.close()
       const to = row
       const why = asleep()
       if (why !== null) {
         const want = `${wantSaid('steer', { said: words }, { task: to.id })}. It cannot take a message from the Desk now (${why}), so start it again with this, or tell me why it cannot be`
-        const got = handTo(handSaid({ project: to.project, want }))
+        const got = handTo(handSaid({ project: to.project, want }), to.project)
         handedFrom(to.key, got.key)
         saidIn(came, got.said, got.ok)
         if (got.ok) {
@@ -472,12 +492,10 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
       event.preventDefault()
       void go()
     })
-    input.addEventListener('input', () => {
+    input.addEventListener('input', (event) => {
       said.typed()
-      if (row !== null) boxes.keep(boxName(row.key), input.value)
-      loose()
-      tell()
-      fit()
+      put(input.value)
+      slash.typed(event)
     })
     const tell = () => {
       const can = steerSaid(input.value)
@@ -485,7 +503,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
       classOn(send, 'is-quiet', !can.goes)
     }
     input.addEventListener('keydown', (event) => {
-      if (said.key(event)) return
+      if (slash.key(event) || said.key(event)) return
       // Enter sends where there is a shift to hold (on a phone a new line); ctrl+enter, read now:
       // on an empty box, what it was told and has not read yet (`hurry`).
       const fine = globalThis.matchMedia?.('(pointer: fine)').matches === true
@@ -508,6 +526,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
         if (input.value !== draftOf(row?.key)) this.reset()
       },
       reset() {
+        slash.close()
         input.value = draftOf(row?.key)
         came.hidden = true
         loose()
