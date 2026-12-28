@@ -19,10 +19,10 @@
    ▾│                            ▕│ jev_queue_order  Suggest what should come first out of wha… orchestrator only █│    
     │ ○ release-notes            ▕│                                                                               █│    
     │                            ▕│ WATCHES  none on until you turn one on                                        █│    
-   ▸│ · Written by Tade        1 ▕│ ◎ Review what agents change  every 10m                              Turn on   ▕│    
+   ▸│ · Written by Tade        1 ▕│ ◎ Review what agents change  every 1h                               Turn on   ▕│    
     │                            ▕│   reads each agent’s own change once it has stopped moving, and reports what  ▕│    
 ━   │ · MCP servers            4 ▕│   it flags                                                                    ▕│   ━
-    │                            ▕│ ◎ Agents going in circles  every 10m                                Turn on   ▕│    
+    │                            ▕│ ◎ Agents going in circles  every 1h                                 Turn on   ▕│    
     │ · Agents' own            2 ▕│   reads the agents that keep making the same failing call, or whose turns     ▕│   ▕
     │                            ▕│   stop getting anywhere, and says which                                       ▕│   ▕
     │                            ▕│                                                                                │   ▕
