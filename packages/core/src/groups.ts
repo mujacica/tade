@@ -83,19 +83,23 @@ function isBlock(value: unknown): value is object {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-/** Every project as an extension is told of it: where it is, and how it is checked. */
+/** Every project as an extension is told of it: where it is, how it is checked, and whether Tade is named there. */
 export function projectsTold(
   config: Grouped,
-): Record<string, { root: string; test_command?: string } & Pick<ProjectConfig, 'links'>> {
+): Record<
+  string,
+  { root: string; test_command?: string } & Pick<ProjectConfig, 'links' | 'no_attribution'>
+> {
   return Object.fromEntries(
     Object.entries(config.projects).map(([name, { root, links }]) => {
-      const { test_command } = answersFor(config, name)
+      const { test_command, no_attribution } = answersFor(config, name)
       return [
         name,
         {
           root,
           ...(test_command === undefined ? {} : { test_command }),
           ...(links === undefined ? {} : { links }),
+          ...(no_attribution === undefined ? {} : { no_attribution }),
         },
       ]
     }),

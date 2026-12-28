@@ -1,6 +1,6 @@
 import { OWN_SIGN_IN, signsInAs } from './borrows.ts'
 import type { AgentWorkspace, Config, HarnessId } from './config.ts'
-import { answersFor } from './groups.ts'
+import { answersFor, type Grouped } from './groups.ts'
 import { hasLinks, linkedTo } from './links.ts'
 import type { TaskSize } from './task-size.ts'
 
@@ -44,6 +44,21 @@ export function workspaceFor(config: Config, project: string | null): AgentWorks
 export function closeWhenDoneFor(config: Config, project: string | null): boolean {
   const own = answersFor(config, project).close_when_done
   return own ? own === 'on' : config.agents.close_when_done
+}
+
+/**
+ * Whether Tade's name stays out of what this project's work puts in a
+ * repository, on a forge or in front of a model: its own answer, its group's or
+ * the machine's. The one reader, whatever is about to be written. Asked as it is
+ * written, never to ask how something already made was named: a branch says
+ * that in its task file, and a commit in itself or in the record.
+ */
+export function noAttributionFor(
+  config: Grouped & { agents: Pick<Config['agents'], 'no_attribution'> },
+  project: string | null,
+): boolean {
+  const own = answersFor(config, project).no_attribution
+  return own ? own === 'on' : config.agents.no_attribution
 }
 
 /**

@@ -37,11 +37,13 @@ import {
   type Narrowing,
   nextToTry,
   projectDir,
+  readAttribution,
   readingOf,
   recordsDir,
   runProgram,
   shellQuote,
   type Tried,
+  taskOfCommit,
   withLook,
 } from '@tade/core'
 import { git } from '@tade/status'
@@ -672,7 +674,7 @@ async function treeOfPaths(opts: {
 /** One commit a batch covered: what it is, and whose by its trailer. */
 export interface CoveredCommit {
   commit: string
-  /** The `Tade-Task:` trailer: whose it is, read, never guessed. Null is unattributed. */
+  /** Its `Tade-Task:` trailer, or Tade's own record: whose it is, never guessed. Null is unattributed. */
   task: string | null
   subject: string
 }
@@ -728,12 +730,13 @@ export async function coveredBy(opts: {
     GIT_MS,
   )
   const fields = log.ok ? log.stdout.split('\0') : []
+  const { commits: recorded } = await readAttribution(opts.home)
   const commits: CoveredCommit[] = []
   for (let i = 0; i + 2 < fields.length; i += 3) {
     const commit = (fields[i] ?? '').trim()
     if (!/^[0-9a-f]{40}$/.test(commit)) continue
-    const task = (fields[i + 1] ?? '').split(',')[0]?.trim() ?? ''
-    commits.push({ commit, task: task || null, subject: (fields[i + 2] ?? '').trim() })
+    const task = taskOfCommit(commit, fields[i + 1]?.split(',')[0], recorded)
+    commits.push({ commit, task, subject: (fields[i + 2] ?? '').trim() })
   }
   commits.reverse()
   const green = base !== null

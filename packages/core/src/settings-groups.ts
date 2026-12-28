@@ -146,6 +146,7 @@ export const SHARED_TITLES = {
   'agents.workspace': 'Where agents work',
   'agents.push': 'What agents push',
   'agents.close_when_done': 'Close agents when done',
+  'agents.no_attribution': 'No attribution',
   'budget.usd_per_day': 'Budget a day',
   'budget.tokens_per_day': 'Tokens a day',
   'checks.before': 'Checks needed before',

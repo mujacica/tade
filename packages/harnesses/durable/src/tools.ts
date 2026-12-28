@@ -28,6 +28,8 @@ export interface ToolSpec {
   title?: string
   /** The MCP server it is brokered from, where it is one. */
   server?: string
+  /** An extension of the person's own declares it, so its words are theirs (`plain.ts`). */
+  theirs?: boolean
 }
 
 /** How the lane reaches Tade for a tool, and says a task is finished. */

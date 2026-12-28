@@ -9,6 +9,7 @@ import {
   CLOSE_WHEN_DONE,
   type Config,
   type HarnessId,
+  NO_ATTRIBUTION,
   OWN_SIGN_IN,
 } from './config.ts'
 import { groupWrites, NEW_GROUP, projectsMoved, withWrites } from './group-writes.ts'
@@ -24,6 +25,11 @@ import {
 } from './groups.ts'
 import { typedHome } from './home.ts'
 import { HARNESS_CHOICES } from './model.ts'
+import {
+  NO_ATTRIBUTION_MEANS,
+  NO_ATTRIBUTION_SAID,
+  NO_ATTRIBUTION_WORDS,
+} from './no-attribution.ts'
 import { accountsOffered, ownSignInOn } from './own-sign-in.ts'
 import { PREPARE_DEADLINE_MINUTES } from './prepare.ts'
 import {
@@ -193,7 +199,8 @@ function groupPlace(config: Config, name: string, boxed: boolean): Place {
 }
 
 /** The settings with a machine-wide answer under a project's and its group's. */
-const MACHINE_ANSWERS = /^(?:workspace|push|worker|close_when_done|checks\..+|accounts\..+)$/
+const MACHINE_ANSWERS =
+  /^(?:workspace|push|worker|close_when_done|no_attribution|checks\..+|accounts\..+)$/
 
 /**
  * A project's own answers, each with who answers it now and who would if the project
@@ -373,6 +380,19 @@ function answerRows(config: Config, place: Place, boxed: boolean): Setting[] {
       type: { kind: 'choice', options: ['', ...CLOSE_WHEN_DONE] } as const,
       live: true,
       keywords: [name, ...CLOSE_WHEN_DONE_WORDS],
+      scope: name,
+    },
+    {
+      path: `${at}.no_attribution`,
+      saidAs: NO_ATTRIBUTION_SAID,
+      title: SHARED_TITLES['agents.no_attribution'],
+      means: `on or off for ${who}; unset follows the Agents setting. On, it ${NO_ATTRIBUTION_MEANS}`,
+      short: `on or off for ${who}; unset follows the Agents setting`,
+      value: own.no_attribution ?? '',
+      fallback: config.agents.no_attribution ? 'on' : 'off',
+      type: { kind: 'choice', options: ['', ...NO_ATTRIBUTION] } as const,
+      live: true,
+      keywords: [name, ...NO_ATTRIBUTION_WORDS],
       scope: name,
     },
     {

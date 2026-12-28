@@ -255,7 +255,7 @@ and that record.
   the narrowing (`changedAt`): either is "cannot tell", never a commit — a hook timeout that hangs on
   load once blamed a commit whose parent had passed. A suite that named no failing test (a
   coverage floor) cannot be narrowed and says so rather than running whole again. Whose commit it is
-  is its `Tade-Task:` trailer (`coveredBy`), never a guess. It becomes **one** parked task `by:
+  is its `Tade-Task:` trailer (`coveredBy`), or Tade's record where it may carry none, never a guess. It becomes **one** parked task `by:
   extension:checks`, put to the orchestrator now (`putToOrchestrator`) naming the commit, the task and
   every step, with steering that task's agent offered first — **never one agent per covered task**.
 - **`checks.before` is honest about what it can hold.** Under `approvals.mode: 'policy'` an agent's

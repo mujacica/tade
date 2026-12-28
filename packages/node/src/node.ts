@@ -1099,6 +1099,7 @@ export class NodeAgent {
       harness: spec.harness,
       routes: routesFor(spec.route, Object.values(spec.git ?? {})),
       allow: allowFor(spec.route, spec.allow),
+      ...(spec.repo ? { branch: spec.repo.branch } : {}),
       trace: () => this.traces.get(spec.id) ?? null,
       ...(spec.budgetUsd !== undefined ? { taskUsd: spec.budgetUsd } : {}),
       ...(spec.capMinutes !== undefined ? { capMinutes: spec.capMinutes } : {}),

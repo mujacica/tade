@@ -40,6 +40,7 @@ import {
   HISTORY_LIMIT,
   ownSaid,
   partSaid,
+  recordedIn,
   unitFor,
   unitsIn,
   whoseIn,
@@ -642,7 +643,7 @@ export const jevExtension: TadeExtension = {
             // Before the table, never after it: a table of probabilities about
             // part of a change — or about somebody else's — reads as a table
             // about this agent's change.
-            ownSaid(unit) ?? '',
+            ownSaid(unit, recordedIn(ctx, unit.project)) ?? '',
             whose ?? '',
             reading.part ?? '',
             reading.severity

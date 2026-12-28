@@ -81,6 +81,12 @@ export interface WorkerSpec {
   /** Pictures to send with the opening prompt. */
   images?: readonly WorkerImage[]
   /**
+   * Tade's home, where the commits this agent's commands make are written down
+   * as its task's (`recordAttribution`), because with no attribution nothing in
+   * them may say so. Absent where a trailer does.
+   */
+  recordCommits?: { home: string }
+  /**
    * It was already working when this window opened, and is being taken back
    * rather than launched (`supervise`): what it could not tell while nobody
    * listened is said now. A launch is a new process, and what an old one left
@@ -116,6 +122,12 @@ export interface WorkerExtras {
   mcp?: readonly string[]
   /** Skills, in this harness's own format. */
   skills?: readonly string[]
+  /**
+   * What Tade writes in this agent's requests does not name Tade
+   * (`noAttributionFor`). The harness's to do, as it asks its model: its
+   * conversation and its signals keep every tool's real name.
+   */
+  plain?: true
 }
 
 /** The plan-paid part of a session's usage, kept apart from money a key paid. */
@@ -161,6 +173,16 @@ export const WorkerSignal = z.discriminatedUnion('type', [
     retuneOperation: z.string().optional(),
   }),
   z.object({ type: z.literal('turn_started'), run: RunId, at: z.number() }),
+  /**
+   * Commits this agent just made carry a trailer of Tade's where they may not
+   * (`WorkerSpec.recordCommits`). Seen after the fact: nothing was stopped.
+   */
+  z.object({
+    type: z.literal('trailer_seen'),
+    run: RunId,
+    at: z.number(),
+    commits: z.array(z.string()),
+  }),
   /** The agent says its task is finished, in a line saying what it did. */
   z.object({
     type: z.literal('done'),

@@ -24,6 +24,7 @@ import {
   heardIn,
   heldIn,
   LOCAL,
+  noAttributionFor,
   noteKey,
   notesToSay,
   onOwnSignIn,
@@ -802,6 +803,8 @@ export class Orchestrator {
       )
     }
     if (instructions) mine.instructions = instructions
+    // It is nobody's project, so the machine's answer is its.
+    if (opts.config && noAttributionFor(opts.config, null)) mine.plain = true
 
     const orchestrator = new Orchestrator(adapter)
     orchestrator.runningAs = runsAs(opts)

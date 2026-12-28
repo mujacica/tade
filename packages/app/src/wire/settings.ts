@@ -659,7 +659,7 @@ export class Settings implements Subject {
     // The extensions with them, because a project opened is a project every
     // extension may be asked about and every watch may look at — on the next
     // call and the next look, not after Tade is started again.
-    this.wire.opts.extensions?.useProjects(projectsTold(config))
+    this.wire.opts.extensions?.useProjects(projectsTold(config), config.agents)
     this.wire.opts.extensions?.useRouting(routingOf(config))
     // And an MCP server turned off, by whichever door: off is at once, and so
     // is the end of its session, and of its program where it runs one.
