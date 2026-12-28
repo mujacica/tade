@@ -220,6 +220,8 @@ const ALLOWED: Record<string, number> = {
   'packages/cli/src/with-workbench.ts': 1,
   'packages/core/src/config-file.ts': 2,
   'packages/core/src/config.ts': 1,
+  // Moved unchanged from `templates-store.ts`, whose allowance included this handler.
+  'packages/core/src/persona-store.ts': 1,
   'packages/core/src/policy.ts': 1,
   'packages/core/src/prepare.ts': 1,
   'packages/core/src/run.ts': 2,
@@ -445,10 +447,11 @@ const ALLOWED: Record<string, number> = {
   'packages/workbench/src/queue-changes.ts': 1,
   'packages/workbench/src/registry.ts': 6,
   'packages/workbench/src/schedules.ts': 4,
+  // Moved unchanged from `templates.ts`.
+  'packages/workbench/src/start-reads.ts': 1,
   'packages/workbench/src/task-said.ts': 1,
   'packages/workbench/src/tasks.ts': 3,
-  'packages/workbench/src/templates.ts': 1,
-  'packages/workbench/src/workbench.ts': 30,
+  'packages/workbench/src/workbench.ts': 31,
   'packages/workbench/src/workers.ts': 4,
 }
 

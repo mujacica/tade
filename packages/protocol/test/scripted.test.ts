@@ -26,6 +26,8 @@ import type { GlanceTask } from '../src/glance.ts'
 import { makeDeviceKey } from '../src/keys.ts'
 import { askToLink, pollOnce } from '../src/linking.ts'
 import { diffAdding, SCRIPTED_LANE, ScriptedServer } from '../src/scripted.ts'
+import { ScriptedThreads } from '../src/scripted-threads.ts'
+import { ThreadsSaid } from '../src/threads.ts'
 
 /** An unfinished task on a scripted glance. */
 const glancedTask = (over: Partial<GlanceTask> & { task: string }): GlanceTask => ({
@@ -454,6 +456,30 @@ serverConformance('scripted', async () => {
 })
 
 clientConformance('LinkClient', makeLinkClient)
+
+it('names every scripted thread from its key’s own prefix', () => {
+  const threads = new ScriptedThreads()
+  const keys = {
+    task: 'task:demo/run',
+    effort: 'effort:weekly',
+    finding: 'finding:nightly:SEARCH-4F2',
+    review: 'review:demo/12',
+    run: 'run:nightly:2026-12-28',
+    asked: 'asked:q1',
+    topic: 'topic:k7f2',
+    general: 'general:here',
+  } as const
+  for (const key of Object.values(keys)) threads.file(key)
+  const read = threads.read({
+    name: 'threads',
+    task: 'here',
+    n: null,
+    query: 'channel=channel%3Ageneral',
+  })
+  const said = ThreadsSaid.parse(JSON.parse(read.body ?? '{}'))
+  for (const [kind, key] of Object.entries(keys))
+    expect(said.threads.find((one) => one.key === key)?.kind, key).toBe(kind)
+})
 
 it('signs the words the frames say a session proof is', () => {
   expect(proofOf('https://a.example', 'd1', 'n1')).toBe(

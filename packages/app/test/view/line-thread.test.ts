@@ -35,8 +35,7 @@ describe('where the line goes', () => {
   it('names the open thread on its rule, and invites words in it', () => {
     const [rule, line] = drawn(inThread('topic:r060'))
     expect(rule).toContain('↳ Release 0.6.0')
-    expect(line).toContain('Say it in this thread')
-    expect(line).not.toContain('Ask Tade anything')
+    expect(line).toContain('Ask Tade anything · in # releases › Release 0.6.0')
   })
 
   it('names the thread by its key while its title is not read yet', () => {

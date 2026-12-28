@@ -53,10 +53,10 @@ describe('the Threads tab', () => {
   it('sits after the orchestrator, named by the thread and its home, and draws the thread', () => {
     const rows = strip(onTopic())
     const tabs = rows[0] ?? ''
-    expect(tabs.indexOf('orchestrator')).toBeLessThan(tabs.indexOf('# Release 0.6.0 · #releases'))
+    expect(tabs.indexOf('orchestrator')).toBeLessThan(tabs.indexOf('# Release 0.6.0 · # releases'))
     const body = rows.join('\n')
-    expect(body).toContain('Is the stripe bump in it?')
-    expect(body).toContain('stripe-v15 merged at 09:40')
+    expect(body).toContain('release-0-6-0 in tade; linked it here.')
+    expect(body).toContain('Yes: build 14 is in TestFlight.')
     // Coming to it opens the line in it; closed, the line says who a bare line goes to.
     expect(body).toContain('↳ Release 0.6.0')
     expect(strip(setDictation(onTopic(), null)).join('\n')).toContain(
@@ -71,7 +71,7 @@ describe('the Threads tab', () => {
   it('says a stopped agent is brought back by typing, and offers to start it', () => {
     const agent: ThreadAgentShown = { agent: 'here/r060', state: 'stopped' }
     const closed = setDictation(onTopic(), null)
-    const body = strip(closed, { threadTab: { thread: 'topic:r060', agent } }).join('\n')
+    const body = strip(closed, { threadTab: { thread: 'topic:r060', agent } }, 200).join('\n')
     expect(body).toContain('agent here/r060 stopped · type to bring it back')
     expect(body).toContain('Start agent')
     expect(body).toContain('Steer the agent · @tade asks Tade · / commands')
@@ -105,7 +105,9 @@ describe('the Threads tab', () => {
 
   it('cuts its label to the room, keeping the title', () => {
     const thread = facts.fold.byKey.get('topic:r060') ?? null
-    expect(threadTabLabel(thread, 'topic:r060', facts.area, 80)).toBe('# Release 0.6.0 · #releases')
+    expect(threadTabLabel(thread, 'topic:r060', facts.area, 80)).toBe(
+      '# Release 0.6.0 · # releases',
+    )
     expect(threadTabLabel(thread, 'topic:r060', facts.area, 12)).toMatch(/^# Release/)
   })
 })
@@ -175,7 +177,7 @@ describe('a terminal beside the thread', () => {
     const state = splitThread(withTerminal(), 'term-dev')
     const rows = strip(state, { splitTerminal: { screen: '$ pnpm dev', find: null } })
     const body = rows.join('\n')
-    expect(body).toContain('Is the stripe bump in it?')
+    expect(body).toContain('release-0-6-0 in tade; linked it here.')
     expect(body).toContain('$ pnpm dev')
     expect(body).toContain('dev')
     expect(body).not.toContain('⇄')

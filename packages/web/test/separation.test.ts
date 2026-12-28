@@ -182,7 +182,8 @@ describe('what a verb may never reach, as the verb table grows', () => {
     // read out of the interface rather than out of an object, because the
     // interface is the thing a reviewer reads.
     // The presses a device was missing are a block of their own that `WebActing`
-    // extends (`presses.ts`), read the same way.
+    // extends (`presses.ts`), and the optional thread acts are lent by a machine
+    // that holds threads (`verbs-threads.ts`), read the same way.
     const text = readFileSync(join(SRC, 'acting.ts'), 'utf8')
     const block =
       /export interface WebActing extends PressActing \{([\s\S]*?)\n\}/.exec(text)?.[1] ?? ''
@@ -190,9 +191,12 @@ describe('what a verb may never reach, as the verb table grows', () => {
     const pressing = readFileSync(join(SRC, 'presses.ts'), 'utf8')
     const presses = /export interface PressActing \{([\s\S]*?)\n\}/.exec(pressing)?.[1] ?? ''
     expect(presses, 'the PressActing block').not.toBe('')
-    const methods = [...`${block}\n${presses}`.matchAll(/^ {2}([a-z][A-Za-z]*)\(/gm)].map(
-      (one) => one[1],
-    )
+    const threading = readFileSync(join(SRC, 'verbs-threads.ts'), 'utf8')
+    const threads = /export interface ThreadActing \{([\s\S]*?)\n\}/.exec(threading)?.[1] ?? ''
+    expect(threads, 'the ThreadActing block').not.toBe('')
+    const methods = [
+      ...`${block}\n${presses}\n${threads}`.matchAll(/^ {2}([a-z][A-Za-z]*)\??\(/gm),
+    ].map((one) => one[1])
     expect(methods.filter((one) => one !== 'unlocked').sort()).toEqual(
       VERBS.map((verb) => verb.name).sort(),
     )
@@ -634,6 +638,9 @@ describe('the sentences', () => {
       update: 'update what tade runs',
       reload: 'reload tade itself',
       chat: 'open or close a chat',
+      thread: 'pin, mute, follow, move, link or archive one',
+      channel: 'make, rename, archive, pin or mute a channel',
+      threadagent: 'start a thread’s own agent or stop it',
       open: 'open a folder as a project',
       agent: 'start a new agent in your own words',
       timer: 'run, rename or remove a schedule or a watch',

@@ -7,6 +7,7 @@ import {
   THREAD_AGENT_CHANGES,
   type THREAD_BYS,
   THREAD_CHANGES,
+  THREAD_KINDS,
   type ThreadSaid,
   type ThreadsSaid,
   type ThreadViewSaid,
@@ -335,9 +336,11 @@ export class ScriptedThreads {
   private threadSaid(one: HeldThread): ThreadSaid {
     const last = one.lines.at(-1)
     const waiting = one.lines.filter((line) => line.card).length
+    const kind = THREAD_KINDS.find((kind) => one.key.startsWith(`${kind}:`))
+    if (kind === undefined) throw new Error(`not a thread key: ${one.key}`)
     return {
       key: one.key,
-      kind: one.key.startsWith('topic:') ? 'topic' : one.key.startsWith('task:') ? 'task' : 'run',
+      kind,
       home: one.home,
       linkedInto: one.linked,
       project: one.task ? (one.task.split('/')[0] ?? null) : null,
