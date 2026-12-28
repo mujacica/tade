@@ -309,6 +309,7 @@ const settled = async () => {
 
 function machine() {
   const asked: { method: string; path: string; body?: any }[] = []
+  const announced: string[] = []
   let place = { ...HOME, view: 'threads' }
   const card = {
     kind: 'asked',
@@ -366,6 +367,7 @@ function machine() {
           : { status: 200, body: { did: true, rev: 'topic:fan01', said: 'started' } }
       if (method === 'POST') return { status: 200, body: { did: true, said: 'answered' } }
       const of = new URL(path, 'http://here').searchParams.get('of') ?? ''
+      if (answers.unread === of) return { status: 503, body: { error: 'broke' } }
       return { status: 200, body: answers[of] }
     },
     sentence: () => 'no',
@@ -377,11 +379,14 @@ function machine() {
       place = next
     },
     paint: () => {},
-    announce: () => {},
+    announce: (said: string) => {
+      announced.push(said)
+    },
   }
   const screen = threadsScreen(ctx, shell)
   return {
     asked,
+    announced,
     answers,
     shell,
     screen,
@@ -548,6 +553,27 @@ describe('the screen', () => {
     const after = m.asked.filter((one) => one.method === 'POST').map((one) => one.path)
     expect(after).toEqual(['/api/act/thread', '/api/act/threadagent', '/api/act/thread'])
     expect(m.asked.filter((one) => one.method === 'POST')[2]?.body.text).toBe('')
+  })
+
+  it('says its agent was not started where the new thread could not be read, and starts none', async () => {
+    const m = machine()
+    m.answers.unread = 'thread'
+    m.at({ of: 'channel:general' })
+    await settled()
+    const node = m.shell.node
+    const box = node.querySelector('.th-make')
+    const [name, agent] = node.querySelectorAll('.th-make input')
+    if (box === null || name === undefined || agent === undefined) throw new Error('no box')
+    node.querySelectorAll('.th-new button')[0]?.dispatchEvent(new StillEvent('click'))
+    name.value = 'Fan noise'
+    agent.checked = true
+    box.dispatchEvent(new StillEvent('submit'))
+    await settled()
+    const posted = m.asked.filter((one) => one.method === 'POST').map((one) => one.path)
+    expect(posted).toEqual(['/api/act/thread'])
+    expect(m.announced.at(-1)).toBe('started. Its agent was not started: no')
+    // The thread itself was started, so it is opened.
+    expect(m.place().at).toBe('topic:fan01')
   })
 
   it('starts no agent where the thread was refused, and keeps the box open', async () => {
