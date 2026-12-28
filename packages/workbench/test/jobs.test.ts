@@ -16,7 +16,17 @@ import { alive, readPid } from '@tade/harnesses-durable/calls'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { EventLog } from '../src/events.ts'
-import { groupMemory, Jobs, type JobsHost, readRefused, tailOf } from '../src/jobs.ts'
+import {
+  groupMemory,
+  JOB_BEAT_MS,
+  Jobs,
+  type JobsHost,
+  readRefused,
+  tailOf,
+  WRITE_MOST,
+  WRITE_WINDOW_MS,
+  writtenPast,
+} from '../src/jobs.ts'
 
 // The orchestrator's background jobs, run for real: a keeper per command, the
 // four journal lines, the cap, the time limit, a stop, and Tade closing. Paced
@@ -367,6 +377,17 @@ describe('the guards', () => {
     )
     expect(readRefused(`${home}/Documents/tax.pdf`, allowed)).toMatch(/no project/)
     expect(readRefused('/srv/other', allowed)).toMatch(/outside the home folder/)
+  })
+
+  it('stops a job writing at the disk’s full speed on the first look past the window’s allowance, not at the window’s end', () => {
+    const GB = 1024 ** 3
+    // 6 GB in one 2 s beat: past the 2 GB the whole window allows, so stopped now.
+    expect(writtenPast(6 * GB, JOB_BEAT_MS)).toMatch(/MB a second, past the 200 MB/)
+    // Under the window's allowance in a short burst, or at the rate over the window: let be.
+    expect(writtenPast(WRITE_MOST * 5, JOB_BEAT_MS)).toBeNull()
+    expect(writtenPast(WRITE_MOST * 10, WRITE_WINDOW_MS)).toBeNull()
+    expect(writtenPast(WRITE_MOST * 11, WRITE_WINDOW_MS)).toMatch(/220 MB a second/)
+    expect(writtenPast(1, 0)).toBeNull()
   })
 
   it('reads a process group’s memory, and a file’s tail with how much came before it', async () => {

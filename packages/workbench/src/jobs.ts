@@ -45,7 +45,9 @@ import type { EventStore } from './events.ts'
 //   learned on 25 Dec — `ps` RSS elsewhere) past `MEMORY_MOST`;
 // - writing too fast: what its group wrote since the last look, from the free
 //   space of the disk its folder is on and its own `out`, past `WRITE_MOST` a
-//   second over `WRITE_WINDOW_MS`;
+//   second over `WRITE_WINDOW_MS` — asked every beat (`writtenPast`), so a
+//   job at the disk's full speed is stopped past the window's allowance, not
+//   at the window's end;
 // - reading outside the projects: a file its group holds open under a folder
 //   that is no project's and not its own — a search that wandered into `/`,
 //   Google Drive's File Provider or `/Volumes` — which is how 55 GB went on
@@ -234,6 +236,19 @@ export function readRefused(
   ]
   if (SYSTEM.some(under)) return null
   return `it read ${at}, outside the home folder's projects`
+}
+
+/**
+ * Whether `wrote` bytes in `spanMs` is past what a job may write, in words, or
+ * null. The allowance is `WRITE_MOST` a second over `WRITE_WINDOW_MS`, asked on
+ * every look rather than once the window is over: a job writing at the disk's
+ * full speed (2–3 GB a second) used to have the whole window, 20 GB or more,
+ * before it was stopped, and now has the window's allowance and one beat.
+ */
+export function writtenPast(wrote: number, spanMs: number): string | null {
+  if (spanMs <= 0 || wrote <= WRITE_MOST * (Math.max(spanMs, WRITE_WINDOW_MS) / 1000)) return null
+  const rate = wrote / (spanMs / 1000)
+  return `it wrote ${Math.round(rate / 1024 ** 2)} MB a second, past the ${WRITE_MOST / 1024 ** 2} MB a job may`
 }
 
 export class Jobs {
@@ -474,14 +489,14 @@ export class Jobs {
       return null
     }
     const span = now - seen.free.at
-    if (span < WRITE_WINDOW_MS) return null
     // The disk's own fall over the window, or what it printed, whichever is more: both are its.
     const wrote = Math.max(seen.free.bytes - disk, out - seen.out)
-    seen.free = { at: now, bytes: disk }
-    seen.out = out
-    const rate = wrote / (span / 1000)
-    if (rate <= WRITE_MOST) return null
-    return `it wrote ${Math.round(rate / 1024 ** 2)} MB a second, past the ${WRITE_MOST / 1024 ** 2} MB a job may`
+    const fast = writtenPast(wrote, span)
+    if (fast || span >= WRITE_WINDOW_MS) {
+      seen.free = { at: now, bytes: disk }
+      seen.out = out
+    }
+    return fast
   }
 
   private async guarded(job: Job, why: string): Promise<void> {
