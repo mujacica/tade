@@ -158,7 +158,9 @@ export class Checks implements Subject {
         'checks_run',
         { project, wait: WAIT_FOR_THE_MACHINE_S },
         {
-          caller: worktree ? { kind: 'agent', task, project, cwd: worktree } : { kind: 'you' },
+          caller: worktree
+            ? { kind: 'agent', task, project, cwd: worktree, pressed: true }
+            : { kind: 'you' },
           id: this.deps.callId(),
           tade: this.wire.opts.extensionWorkbench ?? null,
         },
@@ -228,7 +230,9 @@ export class Checks implements Subject {
         'checks_log',
         { check, project },
         {
-          caller: worktree ? { kind: 'agent', task, project, cwd: worktree } : { kind: 'you' },
+          caller: worktree
+            ? { kind: 'agent', task, project, cwd: worktree, pressed: true }
+            : { kind: 'you' },
           id: this.deps.callId(),
           tade: this.wire.opts.extensionWorkbench ?? null,
         },

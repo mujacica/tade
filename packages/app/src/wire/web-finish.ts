@@ -147,7 +147,7 @@ async function check(deps: FinishDeps, call: CheckCall): Promise<Outcome> {
 /** Who asks: the task where the tree is its own, as the window's button does, and you otherwise. */
 function callerOf({ root, head }: Tree): Caller {
   if (head.task === '' || head.shared) return { kind: 'you' }
-  return { kind: 'agent', task: head.task, project: head.project, cwd: root }
+  return { kind: 'agent', task: head.task, project: head.project, cwd: root, pressed: true }
 }
 
 async function overrule(deps: FinishDeps, call: OverruleCall, from: From): Promise<Outcome> {

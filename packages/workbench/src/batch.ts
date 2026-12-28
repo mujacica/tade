@@ -565,6 +565,8 @@ export async function runBatch(opts: {
   /** The related run of these, as they are in the checkout, instead of the full checks. */
   paths?: readonly string[]
   waitMs?: number
+  /** Asked by an agent, which is told of no other project's run (`RunRequest.ownOnly`). */
+  ownOnly?: boolean
   signal?: AbortSignal
   onWait?: (ahead: Holders) => void
   /** Told who has the batch tree, at every look while this waits for it in line (`takeTree`). */
@@ -610,6 +612,7 @@ export async function runBatch(opts: {
       waitMs: Math.max(0, deadline - Date.now()),
       ...(opts.only ? { only: opts.only } : {}),
       ...(paths.length > 0 ? { related: true, paths } : {}),
+      ...(opts.ownOnly ? { ownOnly: true } : {}),
       ...(opts.signal ? { signal: opts.signal } : {}),
       ...(opts.onWait ? { onWait: opts.onWait } : {}),
       ...(opts.onRun ? { onRun: opts.onRun } : {}),

@@ -37,10 +37,14 @@ export interface ProjectRef {
  * from the window — or a watch of Tade's own looking on a clock (`mcp.poll`),
  * for a project, which may call only a brokered server's tools and of those
  * only what its catalogue says only reads (`pollProblem`).
+ *
+ * `pressed` is a person's button on a task, in the window or the away view: run
+ * where that task's agent works and answered to the person, who sees every
+ * project (`agentProject`). An agent's own call never has it.
  */
 export type Caller =
   | { kind: 'orchestrator' }
-  | { kind: 'agent'; task: string; project: string; cwd: string }
+  | { kind: 'agent'; task: string; project: string; cwd: string; pressed?: true }
   | { kind: 'you' }
   | { kind: 'watch'; watch: string; project: string }
 
@@ -122,6 +126,12 @@ export interface ExtensionTool {
   parameters: JsonSchema
   /** Who may call it. */
   for: readonly Audience[]
+  /**
+   * Its `project` input may name something of an outside service's as well as a
+   * project here, so an agent's is left to the tool: it answers only what
+   * `agentProject` allows, and refuses the rest as `NO_SUCH_PROJECT`.
+   */
+  placesProject?: boolean
   /**
    * How long a call may go on before it is stopped and given up on, for a tool
    * that bounds its own work and needs more than the ten minutes every other
@@ -789,6 +799,7 @@ export interface ExtensionContext {
   extension: string
   /** What `extensions.<name>` says in the config, as written. */
   settings: Readonly<Record<string, unknown>>
+  /** The projects open here — for a tool an agent called, its own and no other (`scope.ts`). */
   projects: readonly ProjectRef[]
   /** Read the current model routing, including inherited defaults, without writing settings. */
   routing?(): Routing | undefined
@@ -797,6 +808,13 @@ export interface ExtensionContext {
    * act on, when there is no such project or it has to be said which.
    */
   project(name?: string | null): ProjectRef
+  /**
+   * Every project's root, whoever is calling: for finding a credential that is
+   * already in one of them, and for keeping a path on this machine out of what
+   * is posted. Never to be said — an agent's `projects` is its own alone
+   * (`scope.ts`). Optional, so a context made by hand for a test has none.
+   */
+  roots?(): readonly string[]
   env: Readonly<Record<string, string | undefined>>
   /**
    * A credential this extension declared as a `secret` setting: from the
