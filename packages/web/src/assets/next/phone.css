@@ -365,4 +365,13 @@
   .talk-field textarea {
     max-height: 64px;
   }
+  /* Too short for a dock, the screen itself scrolls rather than its `.scroll`
+     (`work.css`), so it is the screen that ends above the band: a margin on the
+     `.scroll` inside it only pads the end, and a row mid-scroll went under it. */
+  :root:not(.keyboard-up) .screen-pane > .screen:not(:has(> .dock)) {
+    margin-bottom: var(--sab);
+  }
+  :root:not(.keyboard-up) .screen:not(:has(> .dock)) > .scroll {
+    margin-bottom: 0;
+  }
 }
