@@ -1,6 +1,13 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ConfigSchema, loadConfig, SEEN_BY_AGENTS, settingsOf, writeSetting } from '@tade/core'
+import {
+  ConfigSchema,
+  DEFAULT_THINKING,
+  loadConfig,
+  SEEN_BY_AGENTS,
+  settingsOf,
+  writeSetting,
+} from '@tade/core'
 import { sentryExtension } from '@tade/extension-sentry'
 import { ExtensionHost, type TadeExtension } from '@tade/extensions-core'
 import { asPaste } from '@tade/input'
@@ -910,19 +917,20 @@ describe('the window, and its settings', () => {
     // The whole screen replayed rather than what changed since, because the
     // fields are found by where they are drawn.
     const shown = () => screenOf(terminal.written)
-    const field = (title: string) => {
+    // Each found by what it does when nothing is set: the harness picks the
+    // model, and Tade's default is how hard it thinks.
+    const field = (title: string, unset: string) => {
       const rows = shown()
       const row = rows.findIndex(
         // ` Model ` or, where the keyboard is on it, `▌Model `.
         (line) =>
-          (line.includes(` ${title}  `) || line.includes(`▌${title}  `)) &&
-          line.includes('the harness decides'),
+          (line.includes(` ${title}  `) || line.includes(`▌${title}  `)) && line.includes(unset),
       )
-      return { row, col: rows[row]?.indexOf('the harness decides') ?? -1 }
+      return { row, col: rows[row]?.lastIndexOf(unset) ?? -1 }
     }
-    await until('the orchestrator page', () => field('Thinking').row >= 0)
-    const model = field('Model')
-    const thinking = field('Thinking')
+    await until('the orchestrator page', () => field('Thinking', DEFAULT_THINKING).row >= 0)
+    const model = field('Model', 'the harness decides')
+    const thinking = field('Thinking', DEFAULT_THINKING)
     // No Harness row above them: there is one, and nobody is shown it.
     expect(shown().some((row) => row.includes('durable'))).toBe(false)
 

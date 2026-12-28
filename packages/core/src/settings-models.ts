@@ -22,6 +22,7 @@ import { catalogModelLevels, modelChosen, resolveRoute, roleRoute, sizeModel } f
 import type { Setting, SettingGroup } from './settings.ts'
 import { TASK_SIZES, type TaskSize } from './task-size.ts'
 import { TASK_SOURCES, type TaskSource } from './task-source.ts'
+import { DEFAULT_THINKING } from './thinking.ts'
 
 // What new agents start on: each route's model, thinking and harness, and what
 // they start on in each other harness under it (`routeIn`). Every one of them
@@ -347,7 +348,7 @@ function sizeRows(
   const defaultRoute =
     config.workers.routes[config.workers.default] ?? Object.values(config.workers.routes)[0]
   const defaultThinking = defaultRoute?.thinking
-  const thinkingFallback = defaultThinking ?? 'the harness decides'
+  const thinkingFallback = defaultThinking ?? DEFAULT_THINKING
   return TASK_SIZES.flatMap((size): Setting[] => {
     const chosen = config.workers.sizes[size]
     const resolved = resolveRoute(config, { size })
@@ -366,7 +367,7 @@ function sizeRows(
       '': {
         group: 'Thinking',
         note: '',
-        label: defaultThinking ? `as default route (${defaultThinking})` : 'as default route',
+        label: `as default route (${thinkingFallback})`,
       },
     }
     for (const level of supported) {
@@ -663,9 +664,9 @@ function routeRows(
     {
       path: `${at}.thinking`,
       title: `${title} thinking`,
-      means: `how hard ${whose} think; each agent can be changed from its pane`,
+      means: `how hard ${whose} think; ${DEFAULT_THINKING} when unset, or the nearest a model can do; each agent can be changed from its pane`,
       value: route?.thinking ?? '',
-      fallback: 'the harness decides',
+      fallback: DEFAULT_THINKING,
       type: {
         kind: 'choice',
         options: [...supported],

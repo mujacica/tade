@@ -10,6 +10,7 @@ import { orchestratorAccount, ownSignInName } from './project.ts'
 import { catalogModelLevels } from './routes.ts'
 import type { Setting, SettingGroup } from './settings.ts'
 import { accountsAbout, modelType, NO_ACCOUNT, ownSignInSaid } from './settings-models.ts'
+import { DEFAULT_THINKING } from './thinking.ts'
 
 // The one you talk to: what it runs in, on and at, and when Tade makes its
 // conversation shorter. Its own file because `settings.ts` is at its budget,
@@ -54,9 +55,9 @@ export function orchestratorGroup(
       {
         path: 'orchestrator.thinking',
         title: 'Thinking',
-        means: 'how hard it thinks before it answers; it moves from its next reply',
+        means: `how hard it thinks before it answers; ${DEFAULT_THINKING} when unset, or the nearest its model can do; it moves from its next reply`,
         value: config.orchestrator.thinking ?? '',
-        fallback: 'the harness decides',
+        fallback: DEFAULT_THINKING,
         type: {
           kind: 'choice',
           options: [...supported],
@@ -240,9 +241,9 @@ export function companyOrchestratorRows(config: Config, company: string): Settin
     {
       path: orchestratorAt(company, 'thinking'),
       title: 'Its orchestrator’s thinking',
-      means: 'how hard it thinks before it answers; it moves from its next reply',
+      means: `how hard it thinks before it answers; ${DEFAULT_THINKING} when unset, or the nearest its model can do; it moves from its next reply`,
       value: thinking ?? '',
-      fallback: 'the harness decides',
+      fallback: DEFAULT_THINKING,
       type: { kind: 'choice', options: [...THINKING_LEVELS] },
       live: true,
       section,
