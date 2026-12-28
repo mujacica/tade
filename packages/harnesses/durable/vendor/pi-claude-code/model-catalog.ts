@@ -5,7 +5,8 @@ import { getBuiltinModels } from "@earendil-works/pi-ai/providers/all";
 export const PROVIDER_ID = "claude-code";
 export const API_ID = "claude-code-stream-json";
 
-export type ClaudeCodeModel = Model<typeof API_ID>;
+/** Tade: `route` is what the account asks for it by (`claudeModel`). */
+export type ClaudeCodeModel = Model<typeof API_ID> & { route?: string };
 
 export interface DiscoveredClaudeModel {
   value: string;

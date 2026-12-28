@@ -1510,7 +1510,7 @@ describe('the Accounts page', () => {
     const panel = { ...settingsPanel('accounts'), focus: 'categories' as const, row: 0 }
     const clicked = panelClick(panel, 'account:sign-in:solo:', inputs)
     expect(clicked).toMatchObject({ submit: true, choice: 'account:sign-in:solo:' })
-    expect(clicked.panel).toMatchObject({ row: 12, focus: 'form' })
+    expect(clicked.panel).toMatchObject({ row: 13, focus: 'form' })
     const again = panelKey(clicked.panel as typeof panel, 'enter', '\r', inputs)
     expect(again).toMatchObject({ submit: true, choice: 'account:sign-in:solo:' })
     // And the one asked twice is asked about the row the hand is on.

@@ -218,7 +218,6 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
         const used = shortest ? ` · ${windowUsed(shortest)}` : ''
         io.out(`${view.forNewAgents ? '▸' : ' '} ${name.padEnd(24)} ${who}${used}`)
         if (view.folder) io.out(`  ${''.padEnd(24)} in ${view.folder}`)
-        if (view.models) io.out(`  ${''.padEnd(24)} ${modelListSaid(view.models, Date.now())}`)
         // The projects that run as it whatever the machine says.
         if (view.projects.length > 0) {
           io.out(`  ${''.padEnd(24)} new agents in ${view.projects.join(', ')}`)
@@ -228,6 +227,7 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
           const how = 'command' in view.install ? view.install.command : view.install.cannot
           io.out(`  ${''.padEnd(24)} ${how}`)
         }
+        if (view.models) io.out(`  ${''.padEnd(24)} ${modelListSaid(view.models, Date.now())}`)
       }
     })
 

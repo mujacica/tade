@@ -105,7 +105,7 @@ export function accountsPage(answer) {
                 },
               ),
               ...(off ? [call('Use your own sign-in', { do: 'own', on: true })] : []),
-              call('Refresh models', { do: 'models' }),
+              ...(all.length > 0 ? [call('Refresh models', { do: 'models' })] : []),
             ]
           : [],
         rows: all
