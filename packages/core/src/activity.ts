@@ -6,7 +6,7 @@ import { type TadeEvent, typeNow } from './events.ts'
 // `spendFrom` adds up tokens and money and `runtimeFrom` adds up time; this
 // adds up the rest of what the journal already says: how many turns the agents
 // took and how long the longest was, how many ended in an error or were
-// stopped, how often the orchestrator's conversation was compacted, how many
+// stopped, how often a conversation — an agent's or the orchestrator's — was compacted, how many
 // questions were put to you, how many lines you said, and what was committed.
 //
 // A fold, like the others: nothing keeps a tally. It is handed lines as they
@@ -24,6 +24,7 @@ export const ACTIVITY_EVENTS = [
   'commit_seen',
   'said',
   'orchestrator_compacted',
+  'agent_compacted',
   'question_asked',
 ] as const satisfies readonly ReadableEventType[]
 
@@ -45,7 +46,7 @@ export interface Activity {
   stoppedTurns: number
   /** Distinct agents that ended a turn in the range. */
   agents: number
-  /** Times the orchestrator's conversation was compacted. Agents' own compactions are not journalled. */
+  /** Times a conversation was compacted: an agent's (`agent_compacted`) or the orchestrator's. */
   compactions: number
   /** Distinct questions put to the person (`question_asked` with `to: 'person'`), by when first put. */
   questions: number
@@ -159,6 +160,7 @@ export class ActivityFold {
         this.said.push(at)
         break
       case 'orchestrator_compacted':
+      case 'agent_compacted':
         this.compacted.push(at)
         break
     }

@@ -93,6 +93,7 @@ export const FEED_TYPES: readonly EventType[] = [
   'permission_denied',
   'turn_started',
   'turn_done',
+  'agent_compacted',
   'failed',
   'agent_continued',
   'agent_unheard',

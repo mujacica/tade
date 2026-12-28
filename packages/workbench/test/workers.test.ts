@@ -283,6 +283,17 @@ describe('WorkerSupervisor', () => {
       expect(JSON.stringify(lines[0])).not.toContain('secret')
     })
 
+    it('writes down a compaction the harness said, so an agent’s own is counted', async () => {
+      const { log, adapter } = await setup('bypass')
+      close = () => log.close()
+      adapter.emit('r1', { type: 'compacted', at: 1_234 })
+      await until(async () => (await logged(log, 'agent_compacted')).length === 1)
+      const [line] = await logged(log, 'agent_compacted')
+      expect(line?.task).toBe('app/refunds')
+      expect(line?.run).toBe('r1')
+      expect(line?.detail).toEqual({ at: 1_234 })
+    })
+
     it('writes down a fault the harness declared outside any tool call, healed or not', async () => {
       const { log, adapter } = await setup('bypass')
       close = () => log.close()

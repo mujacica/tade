@@ -312,6 +312,15 @@ describe('activityFrom', () => {
     })
   })
 
+  it('counts an agent’s own compactions beside the orchestrator’s', () => {
+    const agent = activityLine('agent_compacted', '2026-12-28T11:00:00.000Z', {
+      task: 'shop/cart',
+      run: 'shop/cart/agent',
+      detail: { at: Date.parse('2026-12-28T11:00:00.000Z') },
+    })
+    expect(activityFrom([...DAY, agent], { since: MORNING }).compactions).toBe(3)
+  })
+
   it('reads a reconnect’s second beginning as the same turn', () => {
     const dns = activityFrom(
       DAY.filter((one) => one.task === 'infra/dns' && one.run === 'infra/dns/agent'),

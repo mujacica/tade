@@ -1137,6 +1137,11 @@ export class WorkerSupervisor {
       case 'context':
         if (task) this.noteVitals(task, signal)
         return
+      case 'compacted':
+        // Only the harness sees a compaction it did by itself: written down so
+        // how often agents ran out of room can be counted (`ActivityFold`).
+        await this.log.append({ type: 'agent_compacted', task, run, detail: { at: signal.at } })
+        return
       case 'session_usage':
         if (task) this.sessionSpent = { ...this.sessionSpent, [task]: signal.usage }
         return

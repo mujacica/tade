@@ -567,6 +567,14 @@ export const EventType = z.enum([
   'turn_started',
   'turn_done',
   /**
+   * An agent's conversation was summarised and goes on under the same id, as
+   * its harness said (`compacted`) — whether the harness did it by itself or
+   * Tade asked. Only the harness sees the first, so this is the one record
+   * of how often agents ran out of room (`ActivityFold`). The orchestrator's
+   * own is `orchestrator_compacted`.
+   */
+  'agent_compacted',
+  /**
    * What an agent left running past its turn changed, as its harness said
    * (`capabilities.background`): `detail.work` is all of it as it now stands,
    * `[]` once nothing is left. An idle agent with any of it outstanding is
@@ -1547,6 +1555,8 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   // agent's working time silently reading as unknown.
   turn_started: 'routine',
   turn_done: 'notable',
+  // Read back to be counted, never news.
+  agent_compacted: 'routine',
   // Routine, never trace: it is read back out of the journal (`backgroundFrom`),
   // and never notable, since work an agent left running is not news.
   background_work: 'routine',
