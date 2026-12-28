@@ -1,6 +1,7 @@
 import { realpathSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { offeredTo } from './companies.ts'
 import type { Account, Config, HarnessId } from './config.ts'
 import { answersFor, ownAnswers } from './groups.ts'
 import { expandHome, typedHome } from './home.ts'
@@ -199,13 +200,21 @@ export function goneSaid(name: string, folder: string | null | undefined): strin
     : `${name} is gone, and signed out`
 }
 
-/** The added accounts new work may be given: with the own sign-in off, none that runs on it. */
-export function accountsOffered(config: Config, harness: string): string[] {
-  return Object.keys(config.accounts).filter(
+/**
+ * The added accounts new work may be given: with the own sign-in off, none that runs on
+ * it. A company's are offered to `company` alone, and to the machine never.
+ */
+export function accountsOffered(
+  config: Config,
+  harness: string,
+  company: string | null = null,
+): string[] {
+  const names = Object.keys(config.accounts).filter(
     (name) =>
       config.accounts[name]?.harness === harness &&
       (ownSignInOn(config) || !onOwnSignIn(config, name)),
   )
+  return offeredTo(config, names, company)
 }
 
 /** One key to write, `undefined` taking it away. */
@@ -230,8 +239,19 @@ export function ownMovedTo(config: Config, name: string, folder: string): Accoun
     { key: `workers.default_names.${HARNESS}`, value: undefined },
     {
       key: `accounts.${name}`,
-      value: { harness: HARNESS, kind: 'subscription', share: false, folder },
+      value: {
+        harness: HARNESS,
+        kind: 'subscription',
+        share: false,
+        folder,
+        ...(config.workers.own_company ? { company: config.workers.own_company } : {}),
+        ...(config.workers.own_who ? { who: config.workers.own_who } : {}),
+      },
     },
+    // Whose it is moves with it: it is the same person's sign-in, under a name.
+    ...(['own_company', 'own_who'] as const).flatMap((key) =>
+      config.workers[key] ? [{ key: `workers.${key}`, value: undefined }] : [],
+    ),
   ]
   if (accountFor(config, null, HARNESS) === null)
     writes.push({ key: `workers.accounts.${HARNESS}`, value: name })

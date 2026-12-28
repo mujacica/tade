@@ -197,6 +197,15 @@ over a record of the projects a conversation holds that is only ever added to. A
 or moving an agent asks it too, and a new `ToolHost` method says in `host-words.ts` what it tells an
 agent. With no links anywhere none of it refuses anything, and a test for each says so.
 
+**A company is a project group the person marked as one** (`groups.<name>.company`), and an account
+says whose it is (`accounts.<name>.company`, `workers.own_company`): one company's or nobody's, never
+two. All of it is `never`, and `tade companies` is where it is said. `core/src/companies.ts` has the
+reading. A company's projects run only on its own accounts, and only on those they link
+(`mayRunOn`); any of its accounts may be sent any of its projects' content, linked or not
+(`mayBeSent`), so its orchestrator runs on one no project links. What offers accounts asks
+`accountsOffered(config, harness, company)`. Putting a project in a company or taking it out is the
+person's too, whichever row says it (`neverMoved`).
+
 **What a linked project's agents are given is `never` too** (`projects.<name>.allow`): the person
 allows a variable, a connection or a note about everything by name, with `tade links allow`.
 `core/src/given.ts` is the one reading of it, and everything that hands an agent something of the

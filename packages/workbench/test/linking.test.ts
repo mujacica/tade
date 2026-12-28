@@ -201,6 +201,93 @@ describe('starting and moving after', () => {
   }, 60_000)
 })
 
+describe('companies', () => {
+  const groups = async () => {
+    await client.close()
+    const text = readFileSync(join(home, 'config.yaml'), 'utf8')
+    writeFileSync(
+      join(home, 'config.yaml'),
+      `${text
+        .replace(/ledger: \{/, 'ledger: { group: nw,')
+        .replace(
+          /tides: \{/,
+          'tides: { group: bf,',
+        )}groups:\n  nw: { title: Northwind }\n  bf: { title: Bluefin }\n`,
+    )
+    client = await Workbench.open({
+      home,
+      version: '9.9.9',
+      harnessHome: tmp('tade-linking-own-'),
+    })
+  }
+
+  it('is said and then saved: its linked accounts go along, and more are given', async () => {
+    await groups()
+    await link('ledger', 'northwind')
+    const mark = { do: 'company', group: 'nw', on: true } as const
+    const says = await client.linkingSays(mark)
+    expect(says).toContain('Northwind will be a company: ledger.')
+    expect(says).toContain('Its own from now on, being linked to its projects: northwind.')
+    expect(config().groups.nw.company).toBeUndefined()
+    expect(await client.link(mark, says)).toBe('Northwind is a company.')
+    expect(config().accounts.northwind).toMatchObject({ company: 'nw', who: expect.any(String) })
+    const said = await change({ do: 'give', account: 'bluefin-pro', company: 'nw' })
+    expect(said).toBe("bluefin-pro is Northwind's.")
+    // No link, so no agent; the same company, so its content may go there.
+    await link('ledger', 'bluefin-pro')
+    expect(config().projects.ledger.links).toHaveLength(2)
+  }, 60_000)
+
+  it('refuses an account another project links, and one that may see every project', async () => {
+    await groups()
+    await link('ledger', 'northwind')
+    await link('tides', 'northwind')
+    await expect(client.linkingSays({ do: 'company', group: 'nw', on: true })).rejects.toThrow(
+      'northwind is linked to tides too',
+    )
+    await change({ do: 'clear', project: 'tides' })
+    await change({ do: 'every', account: 'bluefin-pro', on: true })
+    await change({ do: 'company', group: 'nw', on: true })
+    await change({ do: 'company', group: 'bf', on: true })
+    const refused = (one: LinkChange) => expect(client.linkingSays(one)).rejects
+    await refused({ do: 'give', account: 'bluefin-pro', company: 'nw' }).toThrow(
+      'see every project',
+    )
+    await refused({ do: 'give', account: 'northwind', company: 'bf' }).toThrow('one company')
+    await refused({ do: 'link', project: 'tides', account: 'northwind' }).toThrow("is Northwind's")
+    await refused({ do: 'link', project: 'tides', account: 'bluefin-team' }).toThrow(
+      'tade companies add bf bluefin-team',
+    )
+    await refused({ do: 'every', account: 'northwind', on: true }).toThrow('sees only')
+    await expect(client.useAccount('durable', 'northwind')).rejects.toThrow("is Northwind's")
+  }, 60_000)
+
+  it('starts nothing in a company’s project until it links an account of its own', async () => {
+    await groups()
+    const says = await client.linkingSays({ do: 'company', group: 'nw', on: true })
+    expect(says).toContain("Nothing of ledger runs until you link an account of Northwind's")
+    await change({ do: 'company', group: 'nw', on: true })
+    const made = await task('ledger')
+    const start = () => client.startAgent({ task: made.id, cwd: made.worktree, prompt: 'go' })
+    await expect(start()).rejects.toThrow('links no account yet')
+    await change({ do: 'give', account: 'northwind', company: 'nw' })
+    await expect(start()).rejects.toThrow('links no account yet')
+    await link('ledger', 'northwind')
+    expect((await start()).account).toBe('northwind')
+  }, 60_000)
+
+  it('is a plain group again when it is taken away, its accounts nobody’s', async () => {
+    await groups()
+    await link('ledger', 'northwind')
+    await change({ do: 'company', group: 'nw', on: true })
+    expect(await change({ do: 'company', group: 'nw', on: false })).toBe(
+      'Northwind is no company any more.',
+    )
+    expect(config().accounts.northwind.company).toBeUndefined()
+    expect(config().projects.ledger.links).toHaveLength(1)
+  }, 60_000)
+})
+
 describe('what a linked project’s agents are given', () => {
   const allow = (what: 'env' | 'connections' | 'notes', name: string) =>
     ({ do: 'allow', project: 'ledger', what, name }) as const

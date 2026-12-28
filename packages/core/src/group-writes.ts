@@ -2,8 +2,10 @@ import {
   answerAt,
   answeredKeys,
   answersFor,
+  companyOf,
   type Grouped,
   groupOf,
+  groupTitle,
   membersOf,
   sameAsGroup,
 } from './groups.ts'
@@ -65,6 +67,10 @@ export function groupWrites(config: Grouped, path: string, value: string): Group
     if (!Object.hasOwn(config.groups, removed))
       throw new Error(`There is no group called ${removed}.`)
     if (said !== '') throw new Error('Written empty, this removes the group; it holds no value.')
+    if (config.groups[removed]?.company === true)
+      throw new Error(
+        `${groupTitle(config, removed)} is a company: take that away first, with \`tade companies clear ${removed}\`.`,
+      )
     return [
       ...membersOf(config, removed).flatMap((project) => moved(config, project, null)),
       { path: `groups.${removed}`, value: undefined },
@@ -109,7 +115,8 @@ export function projectsMoved(writes: readonly GroupWrite[]): string[] {
  * A key these writes would change, or take out of the file, that no words reach
  * (`settingReach`), or null. **A group is not a way round one**: a project put into a
  * group whose worktree setup is a command would run it, so moving it is the person's,
- * exactly as writing the command is.
+ * exactly as writing the command is. Nor is it a way into a company or out of one, which
+ * is where a project's code may be sent.
  */
 export function neverMoved(config: Grouped, writes: readonly GroupWrite[]): string | null {
   const never = (path: string) => settingReach(path).reach === 'never'
@@ -122,6 +129,7 @@ export function neverMoved(config: Grouped, writes: readonly GroupWrite[]): stri
   }
   const after = withWrites(config, writes)
   for (const project of projectsMoved(writes)) {
+    if (companyOf(config, project) !== companyOf(after, project)) return `projects.${project}.links`
     const [was, now] = [answersFor(config, project), answersFor(after, project)]
     for (const key of new Set([...answeredKeys(was), ...answeredKeys(now)]))
       if (

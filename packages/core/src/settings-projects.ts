@@ -3,6 +3,7 @@ import {
   CLOSE_WHEN_DONE_SAID,
   CLOSE_WHEN_DONE_WORDS,
 } from './close-when-done.ts'
+import { companyOfAccount } from './companies.ts'
 import {
   AGENT_WORKSPACES,
   type AgentWorkspace,
@@ -18,13 +19,14 @@ import {
   answerAt,
   answeredKeys,
   answersFor,
+  companyOf,
   groupOf,
   groupTitle,
   ownAnswers,
   sameAsGroup,
 } from './groups.ts'
 import { typedHome } from './home.ts'
-import { hasLinks } from './links.ts'
+import { hasLinks, linkedTo } from './links.ts'
 import { HARNESS_CHOICES } from './model.ts'
 import { accountsOffered, ownSignInOn } from './own-sign-in.ts'
 import { PREPARE_DEADLINE_MINUTES } from './prepare.ts'
@@ -595,7 +597,8 @@ function sharedGroup(config: Config, boxed: boolean): SettingGroup {
             ...answerRows(config, place, boxed),
             namedByGroup(config, name, testCommandRow(place)),
           ].map((row) => ({ ...row, section: 'What they share' })),
-          removeRow(config, name, boxed),
+          // A company is taken apart in a terminal, which says what stops (`group-writes.ts`).
+          ...(config.groups[name]?.company === true ? [] : [removeRow(config, name, boxed)]),
         ]
       }),
     ],
@@ -782,6 +785,17 @@ export function groupEffects(
       // What the file holds and no row does (`prepare.files`) is still something that changes.
       for (const key of answeredKeys(answers))
         if (!applies.has(key)) applies.set(key, { what: key, is: textIn(answerAt(answers, key)) })
+      const company = companyOf(config, project)
+      if (company !== null)
+        applies.set('company', { what: 'Company', is: groupTitle(config, company) })
+      if (hasLinks(config, project))
+        applies.set('runs-on', {
+          what: 'Its agents run on',
+          is:
+            linkedTo(config, project)
+              .map((one) => one ?? 'your own sign-in')
+              .join(', ') || 'no account until one is linked',
+        })
       return applies
     }) as [Applies, Applies]
     return [...new Set([...was.keys(), ...now.keys()])].flatMap((key): GroupEffect[] => {
@@ -843,10 +857,15 @@ function routeRow(config: Config, { at, name, who, own }: Place): Setting[] {
  * (`accountFor`), and `default` the harness's own sign-in where the machine's
  * is another. Remembered in the config, so the project starts there every time.
  */
-function accountRows(config: Config, { at, name, who, own: answers }: Place): Setting[] {
+function accountRows(config: Config, { at, name, who, own: answers, group }: Place): Setting[] {
+  const company = group
+    ? config.groups[name]?.company === true
+      ? name
+      : null
+    : companyOf(config, name)
   return HARNESS_CHOICES.flatMap((harness): Setting[] => {
-    const names = accountsOffered(config, harness.id)
-    const on = ownSignInOn(config)
+    const names = accountsOffered(config, harness.id, company)
+    const on = ownSignInOn(config) && companyOfAccount(config, null) === company
     if (names.length === 0) return []
     const own = on ? ownSignInSaid(ownSignInName(config, harness.id)) : NO_ACCOUNT
     const machine = accountFor(config, null, harness.id) ?? own

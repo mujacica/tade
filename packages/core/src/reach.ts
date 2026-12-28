@@ -247,6 +247,10 @@ const NEVER: readonly (readonly [string | RegExp, string])[] = [
     'a link is where a project’s code may be sent, and it is yours to make, with `tade links`',
   ],
   [
+    /^(?:accounts\.[^.]+\.(?:company|who)|workers\.own_(?:company|who)|groups\.[^.]+\.company)$/,
+    'a company is where its projects’ code may be sent and nowhere else, and it is yours to say, with `tade companies`',
+  ],
+  [
     /^projects\.[^.]+\.allow(?:\.|$)/,
     'what a linked project’s agents are given beside their own is yours to allow, with `tade links allow`',
   ],

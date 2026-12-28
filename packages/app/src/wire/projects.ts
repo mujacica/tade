@@ -3,7 +3,9 @@ import { basename } from 'node:path'
 import {
   CHATS,
   type Config,
+  companyOf,
   expandHome,
+  groupTitle,
   HERE,
   LINES_LOOKED_BACK,
   loadConfig,
@@ -826,6 +828,11 @@ export class Projects implements Subject {
     // Asked of the file too: a link written there by hand is one nothing here has read yet.
     const path = configPathOf(this.wire.opts)
     const written = await loadConfig(path)
+    const company = companyOf(this.wire.opts.config, name)
+    if (company !== null)
+      throw new Error(
+        `${name} is ${groupTitle(this.wire.opts.config, company)}'s, and closed it would be nobody's when it is opened again. Take it out of that group yourself first, in Settings › Project groups.`,
+      )
     if (project.links ?? (written.ok && written.config.projects[name]?.links))
       throw new Error(
         `${name} is linked to accounts, and closing it would take that away without a word. Take the links away first with \`tade links clear ${name}\`.`,

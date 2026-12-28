@@ -269,6 +269,45 @@ describe('the record of what a conversation holds', () => {
   })
 })
 
+describe('one company’s account', () => {
+  // `northwind` is linked by `ledger` alone; `spare` by nobody, and is Northwind's too.
+  const COMPANIES = [
+    'accounts:',
+    '  northwind: { harness: durable, company: nw }',
+    '  spare: { harness: durable, company: nw }',
+    '  bluefin: { harness: durable, company: bf }',
+    'groups: { nw: { company: true }, bf: { company: true } }',
+    'projects:',
+    '  ledger: { root: /src/ledger, group: nw, links: [{ account: northwind }] }',
+    '  tides: { root: /src/tides, group: bf, links: [{ account: bluefin }] }',
+    '',
+  ].join('\n')
+  const thinks = { projects: ['ledger'] }
+
+  it('is sent the company’s projects without a link, for a conversation that is no agent’s', async () => {
+    const one = await world({ yaml: COMPANIES, account: 'spare', sender: thinks })
+    expect((await one.say('hello')).status).toBe('done')
+    expect(one.sent()).toBe(1)
+    // An agent there still needs the link.
+    const agent = await world({ yaml: COMPANIES, account: 'spare' })
+    expect((await agent.say('hello')).detail).toContain('ledger is linked to northwind')
+    expect(agent.sent()).toBe(0)
+  })
+
+  it('is sent nothing of another’s, however it came to be in the conversation', async () => {
+    const one = await world({ yaml: COMPANIES, account: 'spare', sender: thinks })
+    await holdsToo(one.root, { projects: ['tides'] }, context)
+    expect((await one.say('hello')).detail).toContain("carries only nw's projects")
+    expect(one.sent()).toBe(0)
+  })
+
+  it('and nothing at all while the file that says whose it is does not load', async () => {
+    const one = await world({ yaml: 'groups: { nw: { company: true }\n', account: null })
+    expect((await one.say('hello')).detail).toContain('does not load')
+    expect(one.sent()).toBe(0)
+  })
+})
+
 describe('a compaction', () => {
   const long = 'word '.repeat(400)
 

@@ -1,6 +1,7 @@
 import { isChatTask } from './chat.ts'
+import { accountsOfCompany, companiesInUse, companyOfAccount } from './companies.ts'
 import type { Config, ProjectLink } from './config.ts'
-import { answeredAt, answersFor } from './groups.ts'
+import { answeredAt, answersFor, companyOf, groupTitle, membersOf } from './groups.ts'
 
 // Which accounts may carry which projects (`projects.<name>.links`), and the
 // one mark that lets an account see them all (`accounts.<name>.every_project`).
@@ -9,17 +10,21 @@ import { answeredAt, answersFor } from './groups.ts'
 // projects that link it, and a project with links goes only to the accounts it
 // links. Where neither has one, everything is as it was without any of this.
 //
+// **A company closes them further** (`companies.ts`): its projects go only to accounts
+// they link, so one that links none goes nowhere, and its accounts carry its projects alone.
+//
 // **Two questions, kept apart**, because an orchestrator runs on an account of
 // its own and reads about projects that link others:
 //
 // - `mayRunOn`: may an agent of this project run on this account?
-// - `mayBeSent`: may this account be sent this project's content?
+// - `mayBeSent`: may this account be sent this project's content? Also yes where both are
+//   one company's: its orchestrator may run on an account none of its projects links.
 //
 // Pure, over the config as it is now: the harness asks before every request
 // (`harnesses/durable/src/account-gate.ts`), the workbench before a start.
 
 /** What of the config the rules read. */
-export type Linking = Pick<Config, 'accounts' | 'projects' | 'workers'>
+export type Linking = Pick<Config, 'accounts' | 'groups' | 'projects' | 'workers'>
 
 /**
  * Who a request goes to: an added account by name, null for the own sign-in, or
@@ -65,13 +70,26 @@ export function senderOfTask(task: string): Sender {
   return isChatTask(task) ? { projects: [] } : { projects: [project], agentOf: project }
 }
 
-/** Whether a project says which accounts it goes to. An empty list is an answer: none. */
-export function hasLinks(config: Linking, project: string): boolean {
-  return Object.hasOwn(config.projects, project) && config.projects[project]?.links !== undefined
+/** Whose an account is as its requests really leave, null for no company's. A provider's own sign-in is nobody's. */
+export function companyOfCarrier(config: Linking, account: Carrier): string | null {
+  const sent = asSent(config, account)
+  return sent === null || typeof sent === 'string' ? companyOfAccount(config, sent) : null
 }
 
-/** Whether any project has links: until one does, nothing here refuses anything. */
+/**
+ * Whether a project goes only to the accounts it links: one that says which — an empty
+ * list is an answer, none — and every one of a company's.
+ */
+export function hasLinks(config: Linking, project: string): boolean {
+  return (
+    Object.hasOwn(config.projects, project) &&
+    (config.projects[project]?.links !== undefined || companyOf(config, project) !== null)
+  )
+}
+
+/** Whether any project has links or anything is a company's: until then, nothing here refuses anything. */
 export function linksInUse(config: Linking): boolean {
+  if (companiesInUse(config)) return true
   return Object.keys(config.projects).some((project) => hasLinks(config, project))
 }
 
@@ -79,14 +97,19 @@ export function linksInUse(config: Linking): boolean {
  * The accounts a project links, in the order they are written, null for the own
  * sign-in. One paid for with an API key is left out: nothing runs on its key
  * yet, so a link to it would be a link to the own sign-in under another name.
+ * So is one that is not its company's: a company's projects run on its own accounts, and
+ * a project of none on an account of none.
  */
 export function linkedTo(config: Linking, project: string): (string | null)[] {
   if (!hasLinks(config, project)) return []
-  const names = (config.projects[project]?.links ?? []).flatMap(({ account }) => {
-    if (isOwn(config, account)) return [null]
-    return config.accounts[account]?.kind === 'subscription' ? [account] : []
-  })
-  return [...new Set(names)]
+  const names = (config.projects[project]?.links ?? []).flatMap(
+    ({ account }): (string | null)[] => {
+      if (isOwn(config, account)) return [null]
+      return config.accounts[account]?.kind === 'subscription' ? [account] : []
+    },
+  )
+  const company = companyOf(config, project)
+  return [...new Set(names)].filter((name) => companyOfAccount(config, name) === company)
 }
 
 /** The projects that link an account. */
@@ -94,8 +117,9 @@ export function linkedBy(config: Linking, account: Carrier): string[] {
   return Object.keys(config.projects).filter((project) => isLinked(config, project, account))
 }
 
-/** Whether the person marked an account as allowed to see every project. */
+/** Whether the person marked an account as allowed to see every project. Never a company's own. */
 export function seesEveryProject(config: Linking, account: Carrier): boolean {
+  if (companyOfCarrier(config, account) !== null) return false
   const sent = asSent(config, account)
   if (sent === null) return config.workers.own_every_project === true
   return typeof sent === 'string' && config.accounts[sent]?.every_project === true
@@ -111,16 +135,18 @@ export function mayRunOn(config: Linking, project: string, account: Carrier): bo
   if (!linksInUse(config)) return true
   if (!Object.hasOwn(config.projects, project)) return false
   if (hasLinks(config, project)) return isLinked(config, project, account)
-  return linkedBy(config, account).length === 0
+  return companyOfCarrier(config, account) === null && linkedBy(config, account).length === 0
 }
 
 /**
  * May `account` be sent `project`'s content? The one place that says so, asked
- * by everything that sends: another reason to say yes — both belonging to one
- * company — is a line here, and no caller changes.
+ * by everything that sends. Beside a link, the mark says yes, and so do both
+ * belonging to one company.
  */
 export function mayBeSent(config: Linking, project: string, account: Carrier): boolean {
   if (seesEveryProject(config, account)) return true
+  const company = companyOfCarrier(config, account)
+  if (company !== null && company === companyOf(config, project)) return true
   return mayRunOn(config, project, account)
 }
 
@@ -138,7 +164,13 @@ const list = (names: readonly string[]): string =>
 const typed = (account: string | null): string => account ?? 'default'
 
 /** How to link an account, or that it is none to link. */
-function linkIt(project: string, account: Carrier): string {
+function linkIt(config: Linking, project: string, account: Carrier): string {
+  const owner = companyOfCarrier(config, account)
+  const company = companyOf(config, project)
+  if (owner !== null && owner !== company)
+    return `this one is ${groupTitle(config, owner)}'s, and carries only ${groupTitle(config, owner)}'s projects`
+  if (company !== null && owner === null)
+    return `this one is not ${groupTitle(config, company)}'s: give it to them first, with \`tade companies add ${company} ${typeof account === 'string' ? account : 'default'}\``
   return account !== null && typeof account === 'object'
     ? 'only Claude accounts can be linked so far'
     : `link this one with \`tade links add ${project} ${typed(account)}\``
@@ -150,14 +182,27 @@ function offered(config: Linking, project: string): string {
   return names.length === 0 ? 'no account that can run it' : list(names)
 }
 
+/** What an account carries, as a refusal says it. */
+function carriesSaid(config: Linking, account: Carrier): string {
+  const owner = companyOfCarrier(config, account)
+  return owner === null
+    ? `the projects linked to it (${list(linkedBy(config, account))})`
+    : `${groupTitle(config, owner)}'s projects`
+}
+
 /** Why `account` may not carry one project, and what to do about it. */
 function projectRefused(config: Linking, project: string, account: Carrier): string {
   const name = accountSaid(config, account)
   if (!Object.hasOwn(config.projects, project))
     return `${project} is not a project Tade has open, so whether ${name} may carry it cannot be told. Open ${project} again.`
+  const company = companyOf(config, project)
+  if (company !== null && linkedTo(config, project).length === 0) {
+    const own = accountsOfCompany(config, company).map((one) => accountSaid(config, one))
+    return `${project} is ${groupTitle(config, company)}'s and links no account yet, so nothing of it runs. Link one of ${groupTitle(config, company)}'s (${list(own) || 'none yet: `tade companies add`'}) with \`tade links add ${project} <account>\`.`
+  }
   if (hasLinks(config, project))
-    return `${project} is linked to ${offered(config, project)}, and this would go to ${name}. Move it to an account ${project} links; ${linkIt(project, account)}.`
-  return `${name} carries only the projects linked to it (${list(linkedBy(config, account))}), and ${project} is not one of them. Choose another account for ${project}, or ${linkIt(project, account)}.`
+    return `${project} is linked to ${offered(config, project)}, and this would go to ${name}. Move it to an account ${project} links; ${linkIt(config, project, account)}.`
+  return `${name} carries only ${carriesSaid(config, account)}, and ${project} is not one of them. Choose another account for ${project}; ${linkIt(config, project, account)}.`
 }
 
 /**
@@ -171,9 +216,11 @@ export function sendRefused(config: Linking, sender: Sender, account: Carrier): 
     return projectRefused(config, sender.agentOf, account)
   if (sender.every && !seesEveryProject(config, account)) {
     const mark =
-      account !== null && typeof account === 'object'
-        ? 'Use a Claude account that is'
-        : `Use an account that is, or mark this one yourself with \`tade accounts every-project ${typed(account)} on\``
+      companyOfCarrier(config, account) !== null
+        ? 'It is a company’s, which never is: use an account of no company that you marked'
+        : account !== null && typeof account === 'object'
+          ? 'Use a Claude account that is'
+          : `Use an account that is, or mark this one yourself with \`tade accounts every-project ${typed(account)} on\``
     return `This conversation may have every project in it, and ${name} is not marked as allowed to see every project. ${mark}.`
   }
   const not = sender.projects.filter((project) => !mayBeSent(config, project, account))
@@ -181,13 +228,19 @@ export function sendRefused(config: Linking, sender: Sender, account: Carrier): 
   if (first !== undefined) {
     if (sender.projects.length === 1) return projectRefused(config, first, account)
     const carries = linkedBy(config, account)
-    return `This conversation has ${list(sender.projects)} in it, and ${name} ${carries.length > 0 ? `is linked only to ${list(carries)}` : `is not linked to ${list(not)}`}. Start a new conversation, or ${linkIt(first, account)}.`
+    const owner = companyOfCarrier(config, account)
+    const only =
+      owner !== null
+        ? `carries only ${groupTitle(config, owner)}'s projects`
+        : carries.length > 0
+          ? `is linked only to ${list(carries)}`
+          : `is not linked to ${list(not)}`
+    return `This conversation has ${list(sender.projects)} in it, and ${name} ${only}. Start a new conversation, or ${owner === null ? linkIt(config, first, account) : `run it on an account that may be sent ${list(not)}`}.`
   }
   // A chat about no project: a linked account carries its projects and nothing else.
   if (sender.projects.length === 0 && !sender.every && !seesEveryProject(config, account)) {
-    const carries = linkedBy(config, account)
-    if (carries.length > 0)
-      return `${name} carries only the projects linked to it (${list(carries)}), and this conversation is about none of them. Use an account no project links, or one marked as allowed to see every project.`
+    if (companyOfCarrier(config, account) !== null || linkedBy(config, account).length > 0)
+      return `${name} carries only ${carriesSaid(config, account)}, and this conversation is about none of them. Use an account that is no company’s and no project links, or one marked as allowed to see every project.`
   }
   return null
 }
@@ -250,18 +303,41 @@ export function linksWithout(config: Linking, project: string, account: string):
 /** The start of every refusal of the gate's, so nothing takes its words for a provider's. */
 export const NOT_SENT = 'Not sent. '
 
-/** Who was signed in to `account` when a project linked it, by each project that says. */
+/**
+ * Who was signed in to `account` when a project linked it, by each project that says, and
+ * when it was given to its company, by each project of that: with how to confirm it.
+ */
 export function linkedWho(
   config: Linking,
   account: string | null,
-): { project: string; who: string }[] {
-  return Object.entries(config.projects).flatMap(([project, { links }]) =>
+): { project: string; who: string; when: string; confirm: string }[] {
+  const typed = account ?? 'default'
+  const company = companyOfAccount(config, account)
+  const given = account === null ? config.workers.own_who : config.accounts[account]?.who
+  const owned =
+    company !== null && given !== undefined
+      ? membersOf(config, company).map((project) => ({
+          project,
+          who: given,
+          when: `it was given to ${groupTitle(config, company)}`,
+          confirm: `tade companies add ${company} ${typed}`,
+        }))
+      : []
+  const linked = Object.entries(config.projects).flatMap(([project, { links }]) =>
     (links ?? []).flatMap((one) =>
       one.who && (account === null ? isOwn(config, one.account) : one.account === account)
-        ? [{ project, who: one.who }]
+        ? [
+            {
+              project,
+              who: one.who,
+              when: `${project} was linked to it`,
+              confirm: `tade links add ${project} ${typed}`,
+            },
+          ]
         : [],
     ),
   )
+  return [...owned, ...linked]
 }
 
 /** What a config says about links that does not do what it reads like. */
@@ -269,6 +345,14 @@ export function linkWarnings(config: Config): string[] {
   const said: string[] = []
   for (const [project, { links }] of Object.entries(config.projects)) {
     if (links === undefined) continue
+    const company = companyOf(config, project)
+    for (const { account } of links) {
+      const owner = companyOfAccount(config, isOwn(config, account) ? null : account)
+      if (owner !== company)
+        said.push(
+          `projects.${project}.links names ${account}, which is ${owner === null ? 'no company’s' : `${groupTitle(config, owner)}'s`}, and ${project} is ${company === null ? 'in none' : `${groupTitle(config, company)}'s`}, so nothing in ${project} runs on it`,
+        )
+    }
     const { accounts } = answersFor(config, project)
     for (const { account } of links)
       if (config.accounts[account]?.kind === 'api-key')
