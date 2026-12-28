@@ -19,12 +19,17 @@ afterEach(() => {
 const SERVE = new URL('../../src/wire/work-serve.ts', import.meta.url).href
 
 /** A thread whose adapters are made by this. */
-function doorOf(make: string, over: { askMs?: number; idleMs?: number } = {}) {
+function doorOf(
+  make: string,
+  over: { askMs?: number; startMs?: number; idleMs?: number } = {},
+  before = '',
+) {
   const file = join(tmp('tade-work-thread-'), 'entry.ts')
   writeFileSync(
     file,
     `import { parentPort } from 'node:worker_threads'
 import { serveWork } from ${JSON.stringify(SERVE)}
+${before}
 const NONE = { record: 'R', reset: false, events: [], earlier: null, next: 0, more: false }
 globalThis.made = 0
 serveWork(parentPort, ${make})
@@ -106,6 +111,22 @@ describe('the thread agents’ records are read on', () => {
     await expect(stuck).rejects.toThrow('longer than 3s')
     await expect(beside).rejects.toThrow()
     expect(await door.ask(job(), never)).toContain('"record":"R"')
+  })
+
+  it('counts an ask from when the thread can read it, never its start', async () => {
+    // A start that takes longer than an ask may, as on a loaded runner: what
+    // was asked meanwhile waited on loading, and is answered.
+    const door = doorOf(
+      EMPTY,
+      { askMs: 200 },
+      'const until = Date.now() + 1000; while (Date.now() < until) {}',
+    )
+    expect(await door.ask(job(), never)).toContain('"record":"R"')
+  })
+
+  it('ends one that never gets ready to read, and says so', async () => {
+    const door = doorOf(EMPTY, { startMs: 300 }, 'for (;;) {}')
+    await expect(door.ask(job(), never)).rejects.toThrow('longer than 0.3s to start')
   })
 
   it('ends one that breaks, and the next ask starts another', async () => {
