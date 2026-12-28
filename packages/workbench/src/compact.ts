@@ -14,9 +14,11 @@ import { JOURNAL_OVER_SAID } from '@tade/core/standing'
 import { Cursors } from '@tade/core/watch-looks'
 import type { IndexedRow } from './event-index.ts'
 
-// Compacting the journal: dropping the lines that were only ever a sample of
-// something still sitting where it was, and keeping every line that is the
-// only record there is of itself.
+// Compacting the journal: dropping the lines that were only samples, and
+// keeping every line that is the only record there is of itself. Lane bytes
+// stay in scrollback; panel opens are trace samples, and `tade usage` says
+// when their remaining counts are lower bounds rather than pretending the
+// dropped opens never happened.
 //
 // Why this and not a roll. Rolling bounds the file and not the fold, and every
 // statistic here is a fold over all of history — `spendFrom`, `runtimeFrom`,
@@ -25,8 +27,8 @@ import type { IndexedRow } from './event-index.ts'
 // smaller on the day it happens, which is the one failure this codebase names
 // as worse than no statistic at all; or readers that do, and the fold is
 // exactly as long as it was, the roll having bought a second file to forget.
-// Dropping the samples buys the same smaller file with neither cost, and
-// leaves one replayable sequence behind rather than a sequence split across
+// Dropping the samples buys a smaller file, and leaves one replayable
+// sequence behind rather than a sequence split across
 // files that `seq`, `scanTail` and the index rebuild would all have to learn.
 //
 // What this ordinary pass does not bound is the part nobody may delete. After the samples
@@ -646,7 +648,7 @@ export interface JournalWeight {
   path: string
   bytes: number
   lines: number
-  /** Lines that were only ever a sample of bytes still in a lane's scrollback. */
+  /** Lines that were samples: lane byte counts and trace panel opens. */
   sampled: number
   sampledBytes: number
   /**

@@ -84,6 +84,16 @@ export interface FinishedCall {
   was: string
 }
 
+/**
+ * One of the orchestrator's background jobs stopped (`@tade/core`'s
+ * `jobs.ts`): `job` is its id as the snapshot drew it, and `was` is
+ * `running`, re-checked at the act.
+ */
+export interface QuitCall {
+  job: string
+  was: string
+}
+
 /** A new schedule on a project, or the one of that name changed. */
 export interface ScheduleCall {
   project: string
@@ -211,6 +221,7 @@ export interface PersonaCall {
 export interface PressActing {
   proposal(call: ProposalCall, from: From): Promise<Outcome>
   finished(call: FinishedCall, from: From): Promise<Outcome>
+  quit(call: QuitCall, from: From): Promise<Outcome>
   schedule(call: ScheduleCall, from: From): Promise<Outcome>
   hush(call: HushCall, from: From): Promise<Outcome>
   where(call: WhereCall, from: From): Promise<Outcome>

@@ -257,6 +257,8 @@ export class ServerBackend implements LinkBackend {
       checkRows: this.opts.glances !== undefined,
       // And the Inbox's own words for each row's item, off the same glance.
       inboxSays: this.opts.glances !== undefined,
+      // And what its person's orchestrator left running, off the same glance.
+      jobs: this.opts.glances !== undefined,
       pushes: this.opts.pushes !== undefined,
       // And a notice down the socket of a device that posts its own (the Mac
       // app): decided by its person's Tade on its beat, where pushes are, and

@@ -185,6 +185,30 @@ export const EventType = z.enum([
    */
   'agent_closed',
   /**
+   * Work the orchestrator started in the background so its turn could end
+   * (`jobs.ts`): `job` (its id), `kind` (`command` or `helper`), `what` (its
+   * own few words), `command` or `agent`, `cwd`, `limit_s`. Never `task`:
+   * a job is no task's and has no branch.
+   */
+  'job_started',
+  /**
+   * It ended by itself: `job`, `code`, `signal`, `took_ms`, and `bytes`
+   * of what it printed. What it printed is in its folder, never here.
+   */
+  'job_finished',
+  /**
+   * It was ended: `job`, `by` (who asked), and `why` in words — asked, past
+   * its time limit, its memory, writing too fast, reading outside the projects,
+   * or Tade closing.
+   */
+  'job_stopped',
+  /**
+   * A job a window before this one left running whose end nobody saw: its
+   * keeper died with the machine, or Tade closed before it could say. `job`
+   * and `why`; said once, so the count never carries a job that is gone.
+   */
+  'job_lost',
+  /**
    * An agent handed over the document its task produces before finishing:
    * `produces` (the path), `bytes`, `missing`, `asked` — the one thing it needs
    * the person to decide, in its words — and `waits`, whether it has stopped
@@ -764,6 +788,12 @@ export const EventType = z.enum([
   'context_said',
   /** A finished task was looked back over, so it is never looked at twice. */
   'reflected',
+  /**
+   * A TUI panel or an away-view page was opened: `panel` (its stable name),
+   * `surface` (`tui` or `away`), and, for Settings, `category`. This is a
+   * trace sample for the usage fold, never task state or an interruption.
+   */
+  'panel_opened',
   /**
    * What the orchestrator was told when it started — its tools, instructions
    * and notes, as fingerprints — and whether its conversation holds that or
@@ -1395,6 +1425,12 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   gate_settled: 'notable',
   // Notable: an agent ending, by rule, with nobody having pressed anything.
   agent_closed: 'notable',
+  // Notable, all four: the orchestrator is told each end, and what ran on
+  // this machine unasked by a person is worth finding again.
+  job_started: 'notable',
+  job_finished: 'notable',
+  job_stopped: 'notable',
+  job_lost: 'notable',
   // Blocking: an agent has stopped until the person decides. One that hands a
   // draft over and carries on is written `notable` at the call.
   document_ready: 'blocking',
@@ -1556,6 +1592,8 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   context_said: 'routine',
   // Nobody needs to be told that Tade thought about something.
   reflected: 'trace',
+  // A high-frequency UI sample, read by `tade usage`; never news or a sound.
+  panel_opened: 'trace',
   orchestrator_told: 'routine',
   orchestrator_compacted: 'routine',
   orchestrator_heard: 'routine',
