@@ -5,7 +5,7 @@ import { buildLockPath, buildsIn, buildsPrelude, ConfigSchema, USED_STAMP } from
 import { WORKER_ENV } from '@tade/harnesses-core'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
-import { waitForBuild } from '../src/build-lock.ts'
+import { lockedBuild, waitForBuild } from '../src/build-lock.ts'
 import { buildsEnv } from '../src/builds.ts'
 
 // A project's shared build folder, through a real bash and the real lock
@@ -114,5 +114,52 @@ describe('a shared build folder', () => {
     const { env, root } = world()
     writeFileSync(join(root, 'bin', 'xcodebuild'), '#!/bin/sh\nexit 65\n')
     expect((await bash('xcodebuild build', env)).code).toBe(65)
+  })
+})
+
+describe('the lock program, in this process', () => {
+  it('says once whose build it waits for, and takes the folder when that one lets go', async () => {
+    const home = tmp('tade-build-lock-')
+    const lock = buildLockPath(home, join(home, 'DerivedData'))
+    const held = await waitForBuild(lock, 'app/other', () => {})
+    const said: string[] = []
+    let got = false
+    const waiting = waitForBuild(lock, 'app/mine', (line) => said.push(line), 5).then((one) => {
+      got = true
+      return one
+    })
+    // Paced by what is counted: it has said it waits, and has not got the folder.
+    await expect.poll(() => said.length).toBe(1)
+    expect(got).toBe(false)
+    expect(said[0]).toContain("waiting for app/other's build in this folder")
+    await held.release()
+    const mine = await waiting
+    // Once, however many looks it took.
+    expect(said).toHaveLength(1)
+    await mine.release()
+  })
+
+  it('stamps the folder with whose build it is, runs it, and passes its exit on', async () => {
+    const home = tmp('tade-build-lock-')
+    const folder = join(home, 'DerivedData')
+    const lock = buildLockPath(home, folder)
+    const code = await lockedBuild([lock, folder, 'app/mine', '--', 'sh', '-c', 'exit 3'])
+    expect(code).toBe(3)
+    expect(readFileSync(join(folder, USED_STAMP), 'utf8')).toBe('app/mine\n')
+    // And the lock went with it: the next build has it at once.
+    const next = await waitForBuild(lock, 'app/next', () => {
+      throw new Error('it should not have waited')
+    })
+    await next.release()
+  })
+
+  it('says a program it could not start, as a shell would, and refuses a line it cannot read', async () => {
+    const home = tmp('tade-build-lock-')
+    const folder = join(home, 'DerivedData')
+    const lock = buildLockPath(home, folder)
+    expect(await lockedBuild([lock, folder, 'app/mine', '--', join(home, 'no-such-tool')])).toBe(
+      127,
+    )
+    expect(await lockedBuild([lock, folder, 'app/mine', 'xcodebuild'])).toBe(2)
   })
 })

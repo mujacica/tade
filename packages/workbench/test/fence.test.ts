@@ -31,4 +31,15 @@ describe('an agent’s search fence', () => {
       theirs,
     ])
   })
+
+  it('fences a project that is not there yet as written, and a task of no project fences all of them', async () => {
+    const root = realpathSync(tmp('tade-fence-env-'))
+    const home = join(root, 'home')
+    mkdirSync(home)
+    const gone = join(root, 'not-cloned-yet')
+    const config = ConfigSchema.parse({ projects: { later: { root: gone } } })
+    // A chat's task names no project: none of them is its own.
+    const env = await fenceEnv(config, 'chat', home, home)
+    expect(fenceIn(env[WORKER_ENV.fence]).map((one) => one.path)).toContain(gone)
+  })
 })
