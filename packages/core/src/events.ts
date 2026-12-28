@@ -765,6 +765,12 @@ export const EventType = z.enum([
   /** A finished task was looked back over, so it is never looked at twice. */
   'reflected',
   /**
+   * A TUI panel or an away-view page was opened: `panel` (its stable name),
+   * `surface` (`tui` or `away`), and, for Settings, `category`. This is a
+   * trace sample for the usage fold, never task state or an interruption.
+   */
+  'panel_opened',
+  /**
    * What the orchestrator was told when it started — its tools, instructions
    * and notes, as fingerprints — and whether its conversation holds that or
    * what it was first told (`holds`). Written down because a harness that pins
@@ -1556,6 +1562,8 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   context_said: 'routine',
   // Nobody needs to be told that Tade thought about something.
   reflected: 'trace',
+  // A high-frequency UI sample, read by `tade usage`; never news or a sound.
+  panel_opened: 'trace',
   orchestrator_told: 'routine',
   orchestrator_compacted: 'routine',
   orchestrator_heard: 'routine',

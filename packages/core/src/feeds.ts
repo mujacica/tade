@@ -158,6 +158,7 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
   jev_confirmed: 'a verdict on the exact task’s change, read only for this machine’s bump policy',
   output: 'a sample of a lane’s bytes, which compaction drops',
   input: 'a sample of what was typed, which compaction drops',
+  panel_opened: 'a local UI trace, which compaction may drop and no other machine folds',
   node_lost: 'written by the master about its nodes, whose own journal is where it already is',
   node_back: 'written by the master about its nodes, whose own journal is where it already is',
   node_drained: 'written by the master about its nodes, whose own journal is where it already is',
