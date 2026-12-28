@@ -139,6 +139,31 @@ describe('mcp.poll', () => {
     expect(again.said).toBe('1 of what it answered had no $.id or $.summary, and is left out')
   })
 
+  it('finds the one list an answer holds, and says so where it cannot tell which', async () => {
+    const one = { id: 'P1', summary: 'Disk full' }
+    let answer: unknown = { total: 1, incidents: [] }
+    const { look } = await window(() => answer)
+    const unsaid = { ...input, list: undefined }
+    const first = await look(unsaid)
+    answer = { total: 1, incidents: [one] }
+    expect((await look(unsaid, first.since)).found).toEqual([{ key: 'P1', title: 'Disk full' }])
+
+    // Two lists, or none where it was told to look: never a guess, and never
+    // read as an answer with nothing in it.
+    answer = { incidents: [one], people: [] }
+    await expect(look(unsaid, first.since)).rejects.toThrow('say where the list is with `list`')
+    await expect(look({ ...input, list: '$.alerts' }, first.since)).rejects.toThrow(
+      'there is no list at $.alerts in what it answered',
+    )
+  })
+
+  it('refuses a look that cannot read where the last one left off, rather than posting it all', async () => {
+    const { look } = await window(() => ({ incidents: [{ id: 'P1', summary: 'Disk full' }] }))
+    await expect(look(input, 'not json')).rejects.toThrow(
+      'where its last look left off is not JSON',
+    )
+  })
+
   it('polls nothing the catalogue does not say only reads', async () => {
     const { look, calls } = await window(() => [])
     await expect(look({ ...input, tool: 'ack_incident' })).rejects.toThrow(
