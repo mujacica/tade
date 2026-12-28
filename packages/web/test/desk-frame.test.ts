@@ -229,6 +229,46 @@ describe('the Inbox’s count', () => {
     expect(foot.textContent).not.toMatch(/Extensions|Settings|Usage/)
   })
 
+  it('has a Stop for each background job, sent as every press is, and says what came of it', async () => {
+    const sent: { path: string; body: Record<string, unknown> }[] = []
+    const said: string[] = []
+    let answer: { status: number; body: unknown } = { status: 200, body: { said: 'Stopped du.' } }
+    const made = frameOf({
+      ...ctx,
+      ask: async (_method: string, path: string, body: Record<string, unknown>) => {
+        sent.push({ path, body })
+        return answer
+      },
+      sentence: () => 'j-abc123 is not running any more.',
+      announce: (words: string) => said.push(words),
+    })
+    made.update({
+      place: HOME,
+      counts: { need: 0, queue: 0 },
+      all: { need: 0, queue: 0 },
+      limits: [],
+      now: NOW,
+      bars: [],
+      live: '',
+      today: null,
+      outside: 0,
+      background: [{ id: 'j-abc123', what: 'du', kind: 'command', at: '' }],
+    })
+    const stop = (made.foot.node as StillElement).querySelector('button') as StillElement
+    expect(stop.textContent).toBe('■ du')
+    stop.click()
+    await expect.poll(() => said).toEqual(['Stopped du.'])
+    expect(sent[0]).toMatchObject({
+      path: '/api/act/quit',
+      body: { machine: 'here', job: 'j-abc123', was: 'running', rev: 7 },
+    })
+    // One the machine refuses is said too, never a press that did nothing.
+    answer = { status: 409, body: { error: 'moved' } }
+    stop.click()
+    await expect.poll(() => said.length).toBe(2)
+    expect(said[1]).toContain('not running any more')
+  })
+
   it('hides the connection word while live, and warns where the snapshot is not fresh', () => {
     const word = (live: string) =>
       (inbox(0, 0, live).foot.node as StillElement).querySelector('.fb-live') as StillElement
