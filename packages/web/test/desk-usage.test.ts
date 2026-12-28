@@ -46,9 +46,9 @@ describe('what the usage says', () => {
   it('has every account in one order whatever is used, and how old a remembered one is', () => {
     const view = usageView(usageStore(), NOW)
     expect(view.accounts.map((one) => [one.name, one.known, one.note])).toEqual([
-      ['@gcore', false, ''],
       ['@personal', true, 'reported 3 h ago'],
-      ['@pickleball', true, ''],
+      ['@side', true, ''],
+      ['@work', false, ''],
     ])
     expect(view.folded).toBe(
       'fullest is @personal, 5h at least 96% used, nearly full · 1 not reported',
@@ -63,7 +63,7 @@ describe('what the usage says', () => {
         { ...plan(personal), identity: 'same' },
       ],
     })
-    expect(limitsOf(store).map((one) => one.name)).toEqual(['@personal, @pickleball'])
+    expect(limitsOf(store).map((one) => one.name)).toEqual(['@personal, @side'])
   })
 
   it('says tokens by model over the period they are of, and counts those left out', () => {
@@ -96,12 +96,12 @@ describe('the panel', () => {
   it('draws a ring for each limit reported, its figure in words beside it, and none for the rest', () => {
     const accounts = drawn().querySelectorAll('.us-account')
     expect(accounts.map((one) => one.querySelectorAll('.us-ring, .us-limit').length > 0)).toEqual([
+      true,
+      true,
       false,
-      true,
-      true,
     ])
-    expect(accounts[0]?.textContent).toBe('@gcoreNo limits reported yet')
-    const limit = accounts[1]?.querySelector('.us-limit')
+    expect(accounts[2]?.textContent).toBe('@workNo limits reported yet')
+    const limit = accounts[0]?.querySelector('.us-limit')
     expect(limit?.textContent).toBe('5h at least 96% used, nearly fullresets in 4 h 48 min')
     expect(limit?.classList.contains('is-fail')).toBe(true)
   })
@@ -161,8 +161,8 @@ describe('the foot', () => {
     const wide = foot(2_400)
     expect(wide.querySelectorAll('.m-name').map((one) => one.textContent)).toEqual([
       '@personal',
-      '@pickleball',
-      '@gcore',
+      '@side',
+      '@work',
     ])
     expect(wide.querySelector('.meter')?.textContent).toBe(
       '@personal5h at least 96% used, nearly full, resets in 4 h 48 min7d at least 61% used, resets in 3 days',

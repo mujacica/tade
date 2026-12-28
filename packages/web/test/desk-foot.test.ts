@@ -44,7 +44,7 @@ describe('the accounts', () => {
   const said = accountsSaid(limits, NOW)
 
   it('are each there once, the fullest first and one that reported nothing last', () => {
-    expect(said.map((one) => one.name)).toEqual(['@personal', '@pickleball', '@gcore'])
+    expect(said.map((one) => one.name)).toEqual(['@personal', '@side', '@work'])
     expect(said[0]?.parts.map((one) => [one.label, one.said, one.resets, one.tone])).toEqual([
       ['5h', 'at least 96% used, nearly full', 'resets in 4 h 48 min', 'fail'],
       ['7d', 'at least 61% used', 'resets in 3 days', 'done'],
