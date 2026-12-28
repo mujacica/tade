@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { readAttribution } from '@tade/core'
 import { type BoxShell, ExtensionHost, type ExtensionWorkbench } from '@tade/extensions-core'
 import { extensionConformance } from '@tade/extensions-core/conformance'
 import { describe, expect, it } from 'vitest'
@@ -688,6 +689,36 @@ describe('the own-diff check', () => {
       { caller: caller(repo.root) },
     )
     expect(log.text).toContain('error TS1')
+  })
+
+  it('says nothing of Tade in the commit with no attribution, and writes down whose it is', async () => {
+    const { repo, home } = shared()
+    writeFileSync(
+      join(home, 'config.yaml'),
+      `projects:\n  demo:\n    root: ${repo.root}\n    no_attribution: 'on'\n`,
+    )
+    writeFileSync(join(repo.root, 'mine.ts'), 'mine\n')
+    writeFileSync(join(repo.root, 'broken.ts'), 'half written')
+    const host = await load({ root: repo.root, home })
+    host.useProjects({ demo: { root: repo.root, no_attribution: 'on' } })
+    const w = window(repo.root, { 'demo/one': ['mine.ts'], 'demo/two': ['broken.ts'] })
+    const commit = (message: string) =>
+      host.call(
+        'checks_run',
+        { related: true, paths: ['mine.ts'], commit: message },
+        { caller: caller(repo.root), tade: w.tade },
+      )
+    const before = repo.head()
+    await expect(commit('Add mine\n\nTade-Task: demo/one')).rejects.toThrow(/no_attribution/)
+    expect(repo.head()).toBe(before)
+
+    expect((await commit('Add mine\n\nWhy it is.')).text).toContain('Committed ')
+    expect(repo.git('log', '-1', '--format=%B').trim()).toBe('Add mine\n\nWhy it is.')
+    expect(repo.git('reflog', '-1')).not.toMatch(/tade/i)
+    const sha = repo.head().trim()
+    expect((await readAttribution(home)).commits.get(sha)).toBe('demo/one')
+    // Why it went past the hook is still kept, in the journal.
+    expect(w.through[0]?.said.sentence).toContain('pre-commit passed on')
   })
 
   it('commits nothing where the checkout’s hook is green too', async () => {

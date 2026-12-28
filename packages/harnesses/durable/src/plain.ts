@@ -48,6 +48,10 @@ const PASSES_ON: ReadonlySet<string> = new Set([
 /** The channel every machine has, where a line of Tade's names it: outside quotes. */
 const PLACE = /("[^"\n]*")|((?:#|\bchannel:)tade-here\b)/g
 const HERE = 'tade-here'
+/** Tools of Tade's that hand over a page, an issue or a comment somebody else wrote, under a line of its own. */
+const HANDS_OVER =
+  /^(?:confluence_|knowledge_|notion_|sentry_|review_(?:show|threads|patch|examine|checks|findings)$|tade_intake)/
+
 /** The two tools a boxed agent's prompt is handed the names of (`composeAgentPrompt`). */
 const THROUGH =
   /(?<=(?:nobody reads it: write the document|and anything there they point at,) with )tade_(?:read|write)\b/g
@@ -207,6 +211,9 @@ export class PlainRequests {
         kind: 'updates',
         work: (text: string) => answered(text.replace(/("title": )"Tade"/g, `$1"${ITSELF}"`)),
       }
+    // Only whole sentences of Tade's in those: the rest is what somebody wrote.
+    if (this.ours(tool) && HANDS_OVER.test(tool) && !failed)
+      return { kind: 'handed', work: (text: string) => passedOn(ownWords(text)) }
     return !this.ours(tool) || (PASSES_ON.has(tool) && !failed)
       ? { kind: 'passed', work: passedOn }
       : { kind: 'answer', work: answered }

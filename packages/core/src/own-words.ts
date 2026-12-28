@@ -20,6 +20,8 @@ import { inPlainWords, namesTade, OWN_TOOL } from './plain-words.ts'
 /** Shorter than this, or fewer words, and words alone do not say whose they are. */
 const SURE_CHARS = 24
 const SURE_WORDS = 4
+/** The least of a piece in a text that is all Tade's, where nobody else could have said it. */
+const LOOSE_CHARS = 16
 /** From here on nobody else has the same words by chance, a whole sentence or not. */
 const LONG_CHARS = 48
 const LONG_WORDS = 8
@@ -124,7 +126,7 @@ export function ownIn(files: readonly string[]): Own {
             whole.add(one)
             continue
           }
-          if (sure(one)) loose.add(one)
+          if (one.length >= LOOSE_CHARS && one.split(/\s+/).length >= SURE_WORDS) loose.add(one)
           // A heading of its own, which is a whole line wherever it is said.
           if (pieces.length === 1 && piece === said && /\S \S.*:$/.test(said))
             between.set(said, wholeLine(said))

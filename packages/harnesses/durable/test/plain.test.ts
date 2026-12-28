@@ -102,6 +102,19 @@ describe('whose words are reworded', () => {
     )
   })
 
+  it('a page or a comment Tade hands over is what somebody wrote, and only its own line is its', () => {
+    const own = 'No Notion page shared with Tade says that.'
+    const page = 'Our plan: call tade_done once Tade is not open, so nothing runs'
+    const lent = { name: 'notion_page', description: 'x', parameters: {} }
+    const asked = fauxAssistantMessage(fauxToolCall('notion_page', {}, { id: 'c' }))
+    const content = [{ type: 'text', text: `${own}\n${page}` }]
+    const result = { role: 'toolResult', toolCallId: 'c', toolName: 'notion_page', content }
+    const last = sent(bare([lent]), asked, { ...result, isError: false, timestamp: 0 }).at(-1)
+    expect((last as { content: { text: string }[] }).content[0]?.text).toBe(
+      `No Notion page shared with the control room says that.\n${page}`,
+    )
+  })
+
   it('a skill Tade ships is its own words, and one in the project is the project’s', () => {
     const line = '**Ask Tade to run them, not your shell.**'
     expect(ownWords(line)).toBe(line)
