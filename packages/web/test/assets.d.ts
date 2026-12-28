@@ -1660,11 +1660,15 @@ declare module '*/assets/next/threads.js' {
   type Row = {
     key: string
     mark: { glyph: string; tone: string }
+    by: string
+    author: string
+    at: string
+    clock: string
     title: string
-    age: string
+    says: string
+    about: string
+    replies: string
     n: string
-    said: string
-    where: string
     loud: boolean
   }
   type Message = {
@@ -1690,6 +1694,8 @@ declare module '*/assets/next/threads.js' {
   export function authorOf(line: Said, thread: Said | null): string
   export function rowOf(thread: Said, channel: string | null, now: number, done?: boolean): Row
   export function projectsIn(threads: readonly Said[]): string[]
+  export function repliesSaid(n: number, at: string | null | undefined, now: number): string
+  export function yoursOf(lists: readonly (readonly Said[])[]): Said[]
   export function rowsOf(
     threads: readonly Said[],
     channel: string | null,

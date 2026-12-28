@@ -1143,6 +1143,8 @@ const STRIPE_THREAD = threadOf('task:checkout/stripe-v15', {
   unread: 1,
   state: 'waiting',
   last: { at: iso(2), by: 'agent', says: 'Run npm i stripe@15 to pull in the new API?' },
+  opening: { at: iso(30), by: 'you', says: 'Upgrade checkout to Stripe 15.' },
+  replies: 3,
 })
 const RELEASES: ThreadSaid[] = [
   STRIPE_THREAD,
@@ -1151,22 +1153,30 @@ const RELEASES: ThreadSaid[] = [
     pinned: true,
     unread: 2,
     last: { at: iso(9), by: 'orchestrator', says: 'Notes drafted; ledger-api lands first.' },
+    opening: { at: iso(80), by: 'you', says: 'Draft the 2.4 release notes, ledger-api first.' },
+    replies: 4,
   }),
   threadOf('finding:sentry.new-errors:4121', {
     project: 'checkout',
     title: 'Sentry: TypeError in refunds.ts',
     last: { at: iso(38), by: 'watch', says: '14 events in the last hour' },
+    opening: { at: iso(95), by: 'watch', says: "TypeError: Cannot read 'amount' of undefined" },
+    replies: 2,
   }),
   threadOf('task:search/reindex', {
     project: 'search',
     task: 'search/reindex',
     title: 'reindex',
     last: { at: iso(170), by: 'agent', says: 'Reindexed 2.1M documents, 0 errors.' },
+    opening: { at: iso(240), by: 'orchestrator', says: 'Started reindex in search.' },
+    replies: 1,
   }),
   threadOf('run:weekly-notes:2026-12-26', {
     project: 'checkout',
     title: 'Weekly notes · Fri 26 Dec',
     last: { at: iso(60 * 50), by: 'tade', says: '3 merged, 1 red check' },
+    opening: { at: iso(60 * 50), by: 'tade', says: '3 merged, 1 red check' },
+    replies: 0,
   }),
 ]
 const THREAD_PLACES = PlacesSaid.parse({

@@ -587,7 +587,13 @@ describe('the real folder', () => {
     // `threads.css`), about 6.6 KiB; and that place redesigned as the mockups draw it ("way more
     // love"), the rail's # glyphs and count pills, a channel's head, a thread's chips, Pin and
     // Mute, day dividers and empty states, about 1.5 KiB: 143,934 bytes measured on 2026-12-28.
-    expect(after).toBeLessThan(141 * 1024)
+    // 143 KiB with the Threads place laid out as Slack's app (2026-12-28, asked for by the
+    // person: "As mobile it should have design like slack"): a channel as a stream of
+    // messages with "N replies" under each and its own box, the Threads row across
+    // channels, a channel's details behind ⋯ instead of tabs, and one head on a phone;
+    // the columns' second back links and the agent card went, about 1.6 KiB net, all read
+    // when Threads is first opened, so the first visit takes none of it: 145,494 bytes measured.
+    expect(after).toBeLessThan(143 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     // IBM Plex Mono went without its hinting tables (`cvt`, `fpgm`, `prep`) the same
     // day, for the Threads place's room under the install's bound: the same glyph

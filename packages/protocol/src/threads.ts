@@ -94,6 +94,16 @@ export const ThreadSaid = z.strictObject({
   subjects: z.array(z.string().max(300)).max(16),
   /** Its newest line, or null for a thread with none yet. */
   last: z.strictObject({ at: When, by: z.enum(THREAD_BYS), says: z.string().max(300) }).nullable(),
+  /**
+   * Its first line, as a channel's stream draws a thread (Slack's: the message
+   * that began it, its replies under it). Absent where it is no longer kept,
+   * and from an older Tade, which a device draws from its title instead.
+   */
+  opening: z
+    .strictObject({ at: When, by: z.enum(THREAD_BYS), says: z.string().max(300) })
+    .optional(),
+  /** How many lines came after its first: "3 replies". Absent from an older Tade. */
+  replies: z.int().nonnegative().optional(),
   unread: z.int().nonnegative(),
   waiting: z.int().nonnegative(),
   state: z.enum(THREAD_STATES),

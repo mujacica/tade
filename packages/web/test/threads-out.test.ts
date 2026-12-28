@@ -1,6 +1,6 @@
 import type { PlaceView, Thread } from '@tade/core/pure'
 import { describe, expect, it } from 'vitest'
-import { placeRev, threadRev } from '../src/threads-out.ts'
+import { placeRev, threadOut, threadRev } from '../src/threads-out.ts'
 
 // `tade/1`'s `ThreadSaid.rev` and `PlaceSaid.rev` take at most 64 characters.
 // A rev that carried a thread's title whole broke every `threads` read with a
@@ -61,5 +61,31 @@ describe('a rev', () => {
       })),
     } as unknown as PlaceView
     expect(placeRev(place).length).toBeLessThanOrEqual(MOST)
+  })
+})
+
+describe('a thread as a channel’s stream draws it', () => {
+  const line = (seq: number, says: string) => ({
+    seq,
+    at: seq * 60_000,
+    type: 'said',
+    by: 'you' as const,
+    kind: 'said' as const,
+    says,
+  })
+  const input = { clean: (text: string) => text, agents: new Map() }
+
+  it('says its first line and how many came after it', () => {
+    const one = { ...thread('t'), lines: [line(1, 'Why?'), line(2, 'Because'), line(3, 'Ok')] }
+    const out = threadOut(one, input)
+    expect(out.opening).toMatchObject({ by: 'you', says: 'Why?' })
+    expect(out.replies).toBe(2)
+    expect(threadOut(thread('t'), input)).toMatchObject({ replies: 0 })
+  })
+
+  it('says no first line once it is no longer kept, and counts the lines that went', () => {
+    const out = threadOut({ ...thread('t'), left: 5, lines: [line(9, 'later')] }, input)
+    expect(out.opening).toBeUndefined()
+    expect(out.replies).toBe(5)
   })
 })

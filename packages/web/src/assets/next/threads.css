@@ -1,8 +1,8 @@
-/* The Threads place (`threads-screen.js`), linked as it opens, drawn as the
-   mockups draw it (threads-and-channels-research: web, desktop, mobile, tui):
-   a channel rail, a channel's threads drawn as an agent's line is (`.ag`,
-   side.css), and one thread's conversation with its box at the foot. Three
-   columns on a desk; one at a time on a phone, as far in as the address. */
+/* The Threads place (`threads-screen.js`), linked as it opens, laid out as
+   Slack's: a channel list, a channel as a stream of messages with "N replies"
+   under each and its box at the foot, and one thread. One type scale: words
+   --fs3, a name --fs3 semibold, a time --fs1. Three columns on a desk; one at
+   a time on a phone, as far in as the address. */
 .th-grid {
   flex: 1;
   min-height: 0;
@@ -88,28 +88,24 @@
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
-.th-rail .is-loud .th-n,
-.th-rows .is-loud .th-n {
+.th-rail .is-loud .th-n {
   padding: 0 var(--s1);
   border-radius: 9px;
   background: var(--need-fill);
   color: var(--main-ink);
 }
-.th-where,
-.th-tabs {
+.th-where {
   display: flex;
   flex-wrap: wrap;
   gap: var(--s1);
   flex-basis: 100%;
 }
-.th-where .btn,
-.th-tabs .btn {
+.th-where .btn {
   min-height: 28px;
   border-radius: 99px;
   font-size: var(--fs1);
 }
-.th-where .on,
-.th-tabs .on {
+.th-where .on {
   border-color: var(--st-work);
   color: var(--st-work);
 }
@@ -222,31 +218,121 @@
   border-color: var(--line);
   font-size: var(--fs1);
 }
-.th-back {
-  display: none;
-  color: var(--dim);
-  font-size: var(--fs2);
-  text-decoration: none;
-}
 
-/* A channel's threads, as Slack's list is: a row each, the open one marked. */
+/* A channel's Automations, behind its head's ⋯. */
 .th-rows {
   padding: var(--s1);
 }
-.th-rows li + li {
-  border-top: 1px solid var(--line);
-}
 .th-rows .ag {
-  row-gap: 2px;
-  padding: var(--s3) var(--s2);
+  padding: var(--s2);
   text-decoration: none;
 }
-.th-rows .ag-s:last-child {
+.th-info {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  padding: var(--s3) var(--s4);
+  border-bottom: 1px solid var(--line);
+}
+.th-info h4 {
+  margin: 0;
   color: var(--faint);
+  font: 600 var(--fs1) / 1.4 var(--ui);
+  text-transform: uppercase;
+}
+.th-i {
+  min-width: var(--tap);
+  justify-content: center;
+}
+
+/* A channel, as Slack's: a stream of messages, each a thread's first, its replies under it. */
+.th-list {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.th-stream {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--s2) 0;
+}
+.th-stream a {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: var(--s2) var(--s3);
+  padding: var(--s2) var(--s4);
+  color: var(--ink);
+  text-decoration: none;
+}
+.th-stream a:hover {
+  background: var(--hover);
+}
+.th-stream a.on {
+  background: var(--sel);
+}
+.th-stream .th-av {
+  width: 36px;
+  height: 36px;
+}
+.th-stream p {
+  margin: 0;
+}
+.th-stream p:first-child {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s2);
+  font-size: var(--fs3);
+}
+.th-stream p:first-child .quiet {
   font-size: var(--fs1);
 }
-.th-rows :not(.is-loud) b {
-  font-weight: 500;
+.th-stream b {
+  font-weight: 600;
+}
+.th-about {
+  color: var(--faint);
+  font-size: var(--fs1);
+  overflow-wrap: anywhere;
+}
+.th-says {
+  font-size: var(--fs3);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.th-stream .is-loud .th-says {
+  font-weight: 600;
+}
+.th-replies {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  margin-top: 2px;
+  color: var(--st-here);
+  font: 600 var(--fs2) / 1 var(--ui);
+}
+.th-stream .is-loud .th-n {
+  margin-left: auto;
+  padding: 0 var(--s1);
+  border-radius: 9px;
+  background: var(--need-fill);
+  color: var(--main-ink);
+}
+.th-add {
+  justify-content: flex-start;
+  width: 100%;
+  margin-top: var(--s1);
+  color: var(--faint);
+  font-size: var(--fs2);
+}
+.th-add::before {
+  content: "+";
+  width: 16px;
+  text-align: center;
 }
 .th-said {
   padding: var(--s3) var(--s4);
@@ -297,10 +383,12 @@
 }
 .th-lines {
   flex: 1;
+  min-height: 0;
   overflow: auto;
   padding: var(--s2) var(--s4) var(--s4);
 }
-.th-lines:empty:not(.is-reading) {
+.th-lines:empty:not(.is-reading),
+.th-stream:empty:not(.is-reading) {
   display: none;
 }
 .th-lines li {
@@ -366,26 +454,26 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-/* An agent's words stand as a card, as the mockups' agent lines do. */
-.th-lines .is-agent > div {
-  padding: var(--s2) var(--s3);
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--st-need);
-  border-radius: var(--r2);
-  background: var(--card);
-}
-/* A question, once: its answers as the Inbox card's, and the way to that card. */
+/* A question, once, as a compact attachment under its words, as Slack's: the Inbox card's answers and the way to it. */
 .th-card {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--s2);
-  margin-top: var(--s2);
-  padding: var(--s3);
-  border: 1px dashed var(--st-need);
-  border-radius: var(--r2);
-  background: var(--bg);
+  margin-top: var(--s1);
+  padding: var(--s2) var(--s3);
+  border-left: 3px solid var(--st-need);
+  border-radius: var(--r);
+  background: var(--card);
+}
+.th-card .btn {
+  padding: 0 var(--s3);
+  font-size: var(--fs2);
 }
 .th-card a {
+  display: flex;
+  align-items: center;
+  min-height: var(--tap);
   flex-basis: 100%;
   color: var(--faint);
   font-size: var(--fs1);
@@ -409,7 +497,7 @@
 }
 .th-box textarea {
   flex: 1;
-  min-height: 36px;
+  min-height: var(--tap);
   max-height: 160px;
   padding: var(--s2);
   border: 0;
@@ -423,10 +511,12 @@
   margin: var(--s1) 0 0;
 }
 
-/* A phone: drilled down one column at a time, as far in as the address goes, a way back on each. */
+/* A phone, as Slack's app: one column at a time, the screen's one head naming it,
+   its one back arrow going up; rows a thumb's height, words the same size as a desk's. */
 @media (max-width: 720px) {
   .th-grid {
     grid-template-columns: minmax(0, 1fr);
+    border-top: 0;
   }
   .th-grid > * {
     border-right: 0;
@@ -435,30 +525,60 @@
   .th-grid[data-depth="thread"] > :not(.th-talk) {
     display: none;
   }
-  .th-rail {
-    background: none;
+  .th-grid > section > header {
+    display: none;
   }
-  .th-rail a {
-    min-height: 44px;
-    font-size: var(--fs3);
-  }
-  .th-new .btn {
-    min-height: 44px;
-  }
-  .th-rows .ag {
-    padding: var(--s3);
-  }
-  .th-back {
-    display: block;
-    flex-basis: 100%;
-  }
-  .th-grid header {
+  .th-grid[data-info="true"] .th-talk > header {
+    display: flex;
     min-height: 0;
   }
-  .th-acts {
-    flex-basis: 100%;
+  .th-talk > header .th-hd > div > h3 {
+    display: none;
+  }
+  .th-rail {
+    padding: var(--s2) 0 var(--s5);
+    background: none;
+  }
+  .th-rail h3 {
+    margin: var(--s3) var(--s4) 0;
+  }
+  .th-rail a,
+  .btn.th-add {
+    min-height: var(--tap);
+    padding: 0 var(--s4);
+    border-radius: 0;
+    font-size: var(--fs3);
+  }
+  .th-rail a.on {
+    box-shadow: none;
+  }
+  .th-new {
+    display: none;
+  }
+  .th-make {
+    margin: var(--s2) var(--s4);
+  }
+  .th-stream a {
+    padding: var(--s2) var(--s4);
   }
   .th-box {
     padding: var(--s2) var(--s3) var(--s3);
+  }
+  .th-lines {
+    padding: var(--s2) var(--s4);
+  }
+}
+@media (max-width: 720px) {
+  .threads-screen .mh .acts {
+    flex-basis: auto;
+    flex-wrap: nowrap;
+    margin-left: auto;
+    padding-left: 0;
+  }
+}
+@media (min-width: 721px) {
+  .screen.threads-screen .th-compose,
+  .screen.threads-screen .mh .th-i {
+    display: none;
   }
 }

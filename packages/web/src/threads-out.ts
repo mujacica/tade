@@ -83,6 +83,8 @@ export interface ThreadOut {
   task: string | null
   subjects: string[]
   last: { at: string; by: ThreadBy; says: string } | null
+  opening?: { at: string; by: ThreadBy; says: string }
+  replies?: number
   unread: number
   waiting: number
   state: ThreadStateOut
@@ -264,6 +266,8 @@ function agentOut(agent: ThreadAgentIn): ThreadAgentOut {
 export function threadOut(thread: Thread, input: Pick<ThreadsIn, 'clean' | 'agents'>): ThreadOut {
   const agent = input.agents.get(thread.key)
   const newest = thread.lines.at(-1)
+  // Its first line only while it is still kept: past `THREAD_LINES_KEPT` it is not known here.
+  const first = thread.left === 0 ? thread.lines[0] : undefined
   const state: ThreadStateOut = thread.archived
     ? 'archived'
     : thread.waiting > 0
@@ -294,6 +298,16 @@ export function threadOut(thread: Thread, input: Pick<ThreadsIn, 'clean' | 'agen
             by: newest.by,
             says: cut(input.clean(newest.says), THREADS_OUT_MOST.last),
           },
+    ...(first === undefined
+      ? {}
+      : {
+          opening: {
+            at: iso(first.at),
+            by: first.by,
+            says: cut(input.clean(first.says), THREADS_OUT_MOST.last),
+          },
+        }),
+    replies: Math.max(thread.left + thread.lines.length - 1, 0),
     unread: thread.unread,
     waiting: thread.waiting,
     state,

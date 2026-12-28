@@ -14,10 +14,12 @@ import {
   pressesOf,
   projectsIn,
   railOf,
+  repliesSaid,
   rowOf,
   rowsOf,
   smallCount,
   threadsPath,
+  yoursOf,
 } from '../src/assets/next/threads.js'
 import { threadsScreen } from '../src/assets/next/threads-screen.js'
 import { threadsWanted } from '../src/reads.ts'
@@ -123,32 +125,54 @@ describe('the rail', () => {
 })
 
 describe('a channel’s threads', () => {
-  it('draws each as Slack’s list does: mark, title, count, age; who spoke last and what; kind · where', () => {
-    const row = rowOf(APNS, 'channel:releases', NOW)
+  it('draws each as Slack’s stream does: who began it, when, what; then its replies', () => {
+    const opened = {
+      ...APNS,
+      opening: { at: ago(30), by: 'device', says: 'Start an agent on\nthe APNs sender' },
+      replies: 3,
+    }
+    const row = rowOf(opened, 'channel:releases', NOW)
     expect(row).toMatchObject({
       mark: { glyph: '?', tone: 'need' },
-      title: 'apns-push-sender',
-      age: '2m',
+      by: 'you',
+      author: 'You',
+      says: 'Start an agent on the APNs sender',
+      about: 'apns-push-sender · task · tade',
+      replies: '3 replies · last reply 2m',
       n: '2',
       loud: true,
     })
-    expect([row.said, row.where]).toEqual([
-      'apns-push-sender: Keep the payload generic?',
-      'task · tade',
-    ])
+    expect(row.clock).toMatch(/^\d\d:\d\d$/)
+    // From an older Tade, with no first line: its title is the words, its newest speaker the name.
+    expect(rowOf(APNS, 'channel:releases', NOW)).toMatchObject({
+      author: 'apns-push-sender',
+      says: 'apns-push-sender',
+      about: 'task · tade',
+      replies: '1 reply · last reply 2m',
+    })
     // Linked from another channel, and quiet: said, and its count never loud.
     const quiet = rowOf(NOTICE, 'channel:releases', NOW)
-    expect([quiet.said, quiet.where]).toEqual([
-      'watch: 1 new notification',
-      'finding · tade · linked · quiet',
-    ])
+    expect(quiet.about).toBe('finding · tade · linked · quiet')
     expect(quiet).toMatchObject({ mark: { glyph: '◆' }, n: '', loud: false })
     // Begun on Slack, on a Tade Server: marked with where it came from, as the window marks it.
-    expect(rowOf({ ...APNS, via: 'slack' }, 'channel:releases', NOW).where).toBe('slack · tade')
-    expect(rowOf(DIGEST, 'channel:releases', NOW)).toMatchObject({
+    expect(rowOf({ ...APNS, via: 'slack' }, 'channel:releases', NOW).about).toBe('slack · tade')
+    expect(rowOf({ ...DIGEST, replies: 0 }, 'channel:releases', NOW)).toMatchObject({
       mark: { glyph: '○' },
-      age: '2d',
+      replies: '',
     })
+    expect(repliesSaid(1, ago(0), NOW)).toBe('1 reply · last reply now')
+  })
+
+  it('gathers the threads you are in across channels, newest first, each once', () => {
+    const followed = thread('topic:f1', {
+      followed: true,
+      last: { at: ago(1), by: 'tade', says: 'x' },
+    })
+    const yours = yoursOf([
+      [APNS, DIGEST, followed],
+      [APNS, NOTICE],
+    ])
+    expect(yours.map((one) => one.key)).toEqual([followed.key, APNS.key])
   })
 
   it('marks ★ pinned, ✓ done by its task’s row, and asks-you above both', () => {
@@ -165,13 +189,13 @@ describe('a channel’s threads', () => {
       DIGEST.key,
     ])
     expect(rowsOf(threads, 'channel:releases', '', NOW)).toHaveLength(3)
-    // Newest activity first, as Slack's list is, whatever order they came in.
-    expect(rowsOf([DIGEST, APNS], 'channel:releases', '', NOW).map((one) => one.key)).toEqual([
-      APNS.key,
+    // Oldest first, as Slack's stream is, so the newest is by the box, whatever order they came in.
+    expect(rowsOf([APNS, DIGEST], 'channel:releases', '', NOW).map((one) => one.key)).toEqual([
       DIGEST.key,
+      APNS.key,
     ])
     const done = rowsOf([APNS, DIGEST], 'channel:releases', '', NOW, (task) => task === 'nobody')
-    expect(done.map((one) => one.mark.glyph)).toEqual(['?', '○'])
+    expect(done.map((one) => one.mark.glyph)).toEqual(['○', '?'])
   })
 
   it('says how long ago in the fewest characters', () => {
@@ -448,23 +472,37 @@ describe('the screen', () => {
     expect(doc.head.querySelector('link')?.getAttribute('href')).toBe('/assets/next/threads.css')
     const names = node.querySelectorAll('.th-rail li a').map((one) => one.textContent)
     expect(names).toEqual(['★Release 0.6.0', '#general2', '#releases3', '#quiet'])
-    expect(node.querySelector('.th-rail > a')?.textContent).toBe('≡All unread5')
+    // Threads, as Slack's: the ones you are in, across channels, with how many have something unread.
+    expect(node.querySelector('.th-rail > a')?.textContent).toBe('≡Threads5')
+    expect(node.querySelector('.th-rail > a')?.getAttribute('href')).toBe('/?v=threads&w=yours')
     // The open channel heads its list with how many threads it holds, and the third column waits.
-    expect(node.querySelector('.th-hd p')?.textContent).toBe('4 threads · tade · vrolta')
+    // Its slim head says how many threads; the projects are its filter, behind ⋯.
+    expect(node.querySelector('.th-hd p')?.textContent).toBe('4 threads')
     expect(node.querySelector('.th-talk .th-none b')?.textContent).toBe('Pick a thread')
-    expect(texts(node.querySelectorAll('.th-rows .ag-1 b'))).toEqual([
-      'apns-push-sender',
-      'Weekday digest',
+    // A stream of messages, oldest first, each saying what it is about and its replies.
+    expect(texts(node.querySelectorAll('.th-stream .th-about'))).toEqual([
+      '○ automation · vrolta · linked',
+      '? task · tade · linked',
     ])
-    expect(node.querySelector('.th-rows .mk')?.textContent).toBe('?')
-    expect(node.querySelector('.th-said')?.textContent).toBe('2 more not shown.')
+    // From an older Tade, with no first line: the title is the words, never said twice.
+    expect(texts(node.querySelectorAll('.th-stream .th-says'))).toEqual([
+      'Weekday digest',
+      'apns-push-sender',
+    ])
+    expect(node.querySelector('.th-said')?.textContent).toBe('2 earlier threads are not shown.')
+    expect(node.querySelector('.th-list .th-box textarea')?.getAttribute('placeholder')).toBe(
+      'Message #general',
+    )
+    // No tabs: the filter and the Automations wait behind the head's ⋯.
+    expect(node.querySelector('.th-tabs')).toBeNull()
+    expect(node.querySelector('.th-info')?.hidden).toBe(true)
     expect(texts(node.querySelectorAll('select option'))).toEqual([
       'Every project',
       'tade',
       'vrolta',
     ])
     // A link to a thread keeps the channel it was opened from.
-    expect(node.querySelector('.th-rows a')?.getAttribute('href')).toBe(
+    expect(node.querySelectorAll('.th-stream a')[1]?.getAttribute('href')).toBe(
       '/?v=threads&w=channel:general&at=task:tade/apns-push-sender',
     )
     const gets = m.asked.filter((one) => one.method === 'GET').map((one) => one.path)
@@ -535,11 +573,8 @@ describe('the screen', () => {
     ])
     expect(posted[0]?.body.title).toBe('Release 2.4')
     expect(posted[1]?.body.name).toBe('incidents')
-    // Each conversation leads back where it was opened from, on a phone.
-    m.at({ of: 'channel:releases', at: APNS.key })
-    expect(node.querySelector('.th-talk .th-back')?.getAttribute('href')).toBe(
-      '/?v=threads&w=channel:releases',
-    )
+    // No second way back in a column: the screen's head has the one arrow (`ctx.back`).
+    expect(node.querySelector('.th-back')).toBeNull()
   })
 
   it('starts a thread on its first line, and its own agent on that line where the switch is on', async () => {
@@ -643,7 +678,8 @@ describe('the screen', () => {
     ])
     const node = m.shell.node
     expect(texts(node.querySelectorAll('.th-chip'))).toEqual(['task', 'tade', 'asks you'])
-    expect(texts(node.querySelectorAll('.th-day'))).toEqual(['Today'])
+    // Its first message, then how many replies, as Slack's thread opens.
+    expect(texts(node.querySelectorAll('.th-day'))).toEqual(['1 reply'])
     const [pin, mute] = node.querySelectorAll('.th-acts button')
     expect(texts([pin, mute] as StillElement[])).toEqual(['☆ Pin', 'Mute'])
     pin?.dispatchEvent(new StillEvent('click'))
@@ -778,7 +814,7 @@ describe('the screen', () => {
     expect(stop?.hidden).toBe(true)
   })
 
-  it('lists a channel’s Automations under its own tab, each leading to its project’s', async () => {
+  it('lists a channel’s Automations behind its head’s ⋯, each leading to its project’s', async () => {
     const m = machine()
     m.answers.threads = {
       channel: 'channel:general',
@@ -792,23 +828,58 @@ describe('the screen', () => {
       await settled()
     }
     const node = m.shell.node
-    const [threads, autos] = node.querySelectorAll('.th-tabs button')
-    expect(texts([threads, autos] as StillElement[])).toEqual(['Threads', 'Automations · 1'])
-    const [list, clocks] = node.querySelectorAll('.th-rows')
-    expect([list?.hidden, clocks?.hidden]).toEqual([false, true])
-    autos?.dispatchEvent(new StillEvent('click'))
+    const info = node.querySelector('.th-info')
+    expect(info?.hidden).toBe(true)
+    node.querySelector('.th-list header .th-i')?.dispatchEvent(new StillEvent('click'))
     m.at({ of: 'channel:general' })
-    expect([list?.hidden, clocks?.hidden]).toEqual([true, false])
-    expect(autos?.classList.contains('on')).toBe(true)
-    expect(texts(clocks?.querySelectorAll('b') ?? [])).toEqual(['Weekday digest'])
-    expect(clocks?.querySelector('a')?.getAttribute('href')).toBe('/?v=schedules&at=vrolta')
+    expect(info?.hidden).toBe(false)
+    expect(info?.querySelector('h4')?.textContent).toBe('Automations')
+    expect(texts(info?.querySelectorAll('b') ?? [])).toEqual(['Weekday digest'])
+    expect(info?.querySelector('a')?.getAttribute('href')).toBe('/?v=schedules&at=vrolta')
+    // Moving elsewhere puts them away again.
+    m.at({ of: 'channel:releases' })
+    expect(info?.hidden).toBe(true)
+  })
+
+  it('begins a thread from the channel’s own box, its first line its title', async () => {
+    const m = machine()
+    for (let n = 0; n < 3; n += 1) {
+      m.at({ of: 'channel:general' })
+      await settled()
+    }
+    const box = m.shell.node.querySelector('.th-list .th-box textarea')
+    if (box === null) throw new Error('no box')
+    box.value = 'Why is the fan loud?\nIt started today'
+    box.dispatchEvent(Object.assign(new StillEvent('keydown'), { key: 'Enter' }))
+    await settled()
+    const started = m.asked.find((one) => one.path === '/api/act/thread')
+    expect(started?.body).toMatchObject({
+      change: 'start',
+      channel: 'channel:general',
+      title: 'Why is the fan loud?',
+      text: 'Why is the fan loud?\nIt started today',
+    })
+    expect(box.value).toBe('')
+    expect(m.place().at).toBe('topic:fan01')
+  })
+
+  it('names where you are in the one head on a phone, its back arrow the only one', async () => {
+    wide = false
+    const m = machine()
+    for (let n = 0; n < 3; n += 1) {
+      m.at({ of: 'channel:releases' })
+      await settled()
+    }
+    expect([m.shell.title.textContent, m.shell.sub.textContent]).toEqual(['#releases', '4 threads'])
+    m.at({})
+    expect([m.shell.title.textContent, m.shell.sub.textContent]).toEqual(['Threads', '3 channels'])
   })
 
   it('says a reply where it is typed, once, with the key again where no answer came', async () => {
     const m = machine()
     m.at({ of: 'channel:general', at: APNS.key })
     await settled()
-    const box = m.shell.node.querySelector('.th-box textarea')
+    const box = m.shell.node.querySelector('.th-talk .th-box textarea')
     if (box === null) throw new Error('no box')
     box.value = 'Generic'
     box.dispatchEvent(Object.assign(new StillEvent('keydown'), { key: 'Enter' }))

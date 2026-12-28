@@ -1,11 +1,6 @@
-// The Threads place as the Desk says it (Amir, 28 Dec: "Channels only, one
-// default #general"): the rail — THREADS, PINNED, CHANNELS — a channel's threads
-// as two-line rows, and one thread's whole conversation. Pure: words in, words
-// out, nothing on the page and no clock (`test/desk-threads.test.ts`). Read with
-// its screen (`threads-screen.js`), never with the first visit.
-//
-// What it reads is `tade/1`'s own answers (`@tade/protocol`'s `threads.ts`), as
-// `GET /api/threads` hands them over: the window's Threads fold, cleaned there.
+// The Threads place's words, pure (`test/desk-threads.test.ts`): out of
+// `tade/1`'s answers as `GET /api/threads` hands them over. Read with its
+// screen (`threads-screen.js`), never with the first visit.
 
 /** Where the three reads are asked for: `of` names which, the rest is its own query. */
 export function threadsPath(of, query = {}) {
@@ -17,11 +12,7 @@ export function threadsPath(of, query = {}) {
 /** A count, small: none at nought, and never past 99. */
 export const smallCount = (n) => (n > 0 ? String(Math.min(n, 99)) : '')
 
-/**
- * The rail, top to bottom: THREADS (every channel's unread threads, muted ones
- * not counted), PINNED (threads and channels pinned), then CHANNELS —
- * `#general` first, then the channels made. A pin of a channel gone is left out.
- */
+/** The rail: Threads (unread, muted not counted), PINNED, then CHANNELS, `#general` first; a pin of a channel gone left out. */
 export function railOf(places) {
   const channels = (places?.channels ?? []).map((one) => ({
     key: one.key,
@@ -48,11 +39,7 @@ export function railOf(places) {
   }
 }
 
-/**
- * A thread's mark, as the mockup draws it: `?` it asks you, `★` pinned, `✓`
- * its work is done (`done`, its task's row says), `◆` a finding, `○` an
- * automation's run, `·` anything else.
- */
+/** A thread's mark: `?` asks you, `★` pinned, `✓` done, `◆` a finding, `○` a run, `·` else. */
 export function markOf(thread, done = false) {
   if (thread.waiting > 0) return { glyph: '?', tone: 'need' }
   if (thread.pinned) return { glyph: '★', tone: 'work' }
@@ -85,7 +72,7 @@ export function authorOf(line, thread) {
   return task ? agentName(task) : 'agent'
 }
 
-/** What kind of thread it is, in a word: the platform it was begun on (`via`, `slack`) where it says one, as the window's row does. */
+/** What kind of thread it is, in a word: the platform it was begun on (`via`) where it says one. */
 const kindSaid = (thread) =>
   thread.chat
     ? 'chat'
@@ -97,26 +84,38 @@ const kindSaid = (thread) =>
           ? 'thread agent'
           : thread.kind
 
+/** How many replies and when the last came, as Slack says it under a message: `3 replies · last reply 5m`. */
+export function repliesSaid(n, at, now) {
+  if (!(n > 0)) return ''
+  const age = agoOf(at, now)
+  return `${n} repl${n === 1 ? 'y' : 'ies'}${age && ` · last reply ${age === 'now' ? 'now' : age}`}`
+}
+
 /**
- * One thread as a two-line row, as prominent as an agent's line: its mark,
- * title and age; then its kind, where it lives — its project, and `linked`
- * where its home is not the channel it is drawn in — and who spoke last.
+ * One thread in a channel's stream, as Slack's: who began it, when, what, then
+ * its replies. An older Tade says no first line: its title is the words.
  */
 export function rowOf(thread, channel, now, done = false) {
+  const first = thread.opening ?? thread.last
+  const words = (thread.opening?.says ?? thread.title ?? '').replace(/\s+/g, ' ').trim()
   const where = [kindSaid(thread)]
   if (thread.project !== null) where.push(thread.project)
   if (thread.home !== channel) where.push('linked')
   if (thread.muted) where.push('quiet')
-  const last = thread.last?.says.replace(/\s+/g, ' ').trim()
+  const title = thread.title || thread.key
+  const replies = thread.replies ?? (thread.opening ? 0 : thread.last ? 1 : 0)
   return {
     key: thread.key,
     mark: markOf(thread, done),
-    title: thread.title || thread.key,
-    age: agoOf(thread.last?.at, now),
+    by: first?.by === 'device' ? 'you' : (first?.by ?? 'tade'),
+    author: first ? authorOf(first, thread) : 'Tade',
+    at: first?.at ?? '',
+    clock: first ? clockOf(first.at) : '',
+    title,
+    says: words || title,
+    about: [...(words.startsWith(title) ? [] : [title]), ...where].join(' · '),
+    replies: repliesSaid(replies, thread.last?.at, now),
     n: thread.muted ? '' : smallCount(thread.unread),
-    // Who spoke last and what, as Slack's list says it; where it lives beside the title.
-    said: last ? `${authorOf(thread.last, thread)}: ${last}` : '',
-    where: where.join(' · '),
     loud: thread.unread > 0 && !thread.muted,
   }
 }
@@ -126,16 +125,22 @@ export const projectsIn = (threads) => [
   ...new Set(threads.map((one) => one.project).filter((one) => one !== null)),
 ]
 
-/**
- * A channel's threads, as its list draws them, newest activity first, as
- * Slack's: of one project where one is chosen. `done` says of a task whether its work is done (its row's group).
- */
+/** A channel's stream, oldest first so the newest is by the box, of one project where one is chosen. */
 export function rowsOf(threads, channel, project, now, done = () => false) {
-  const at = (one) => Date.parse(one.last?.at ?? '') || 0
+  const at = (one) => Date.parse(one.opening?.at ?? one.last?.at ?? '') || 0
   return threads
     .filter((one) => project === '' || one.project === project)
-    .sort((a, b) => at(b) - at(a))
+    .sort((a, b) => at(a) - at(b))
     .map((one) => rowOf(one, channel, now, one.task !== null && done(one.task)))
+}
+
+/** The threads you are in, across channels: followed, unread or asking, each once, newest first. */
+export function yoursOf(lists) {
+  const seen = new Map()
+  for (const one of lists.flat())
+    if (one.followed || one.waiting > 0 || (one.unread > 0 && !one.muted)) seen.set(one.key, one)
+  const at = (one) => Date.parse(one.last?.at ?? '') || 0
+  return [...seen.values()].sort((a, b) => at(b) - at(a))
 }
 
 /** The day a line was said on, as a conversation divides them: `Today`, `Yesterday`, `Fri 26 Dec`. */
@@ -159,19 +164,14 @@ export function clockOf(at) {
   return `${two(when.getHours())}:${two(when.getMinutes())}`
 }
 
-/**
- * A line indented as a reply: an answer to a question, and an agent's words in
- * a thread that is not its task's — they answer the thread rather than start it.
- */
+/** A reply, indented: an answer to a question, or an agent's words in a thread not its task's. */
 export const isReply = (line, thread) =>
   (line.kind === 'said' && line.asked !== undefined) ||
   (line.by === 'agent' && thread?.kind !== 'task')
 
 /**
- * A thread's lines as a conversation draws them: who and when, then the words;
- * lines by the same author within five minutes are one message. A question
- * still open is a card, drawn **once**: a second naming the same Inbox item is
- * left out, never a second count.
+ * A thread's lines as messages: one author's within five minutes are one. A
+ * question is a card drawn **once**: a second naming the same item is left out.
  */
 export function messagesOf(view) {
   const thread = view?.thread ?? null
@@ -210,10 +210,7 @@ export function messagesOf(view) {
   return out
 }
 
-/**
- * A thread's head, as the mockups draw it: chips beside its title — its kind,
- * its project, and how it stands, in its tone — then where it lives, under them.
- */
+/** A thread's head: chips — its kind, project and how it stands — then where it lives. */
 export function headOf(thread, channels) {
   if (thread === null) return { chips: [], where: '' }
   const name = (key) => `#${channels?.find((one) => one.key === key)?.name ?? key}`
@@ -234,11 +231,7 @@ export function headOf(thread, channels) {
   return { chips, where: where.join(' · ') }
 }
 
-/**
- * A thread's presses past Pin and Mute, as the mockups draw them: the channels
- * Link… may file it into — every one it is not in yet — its task's agent to
- * open, and whether its topic's own agent is running, for Stop.
- */
+/** A thread's presses past Pin and Mute: channels Link… may add, its task to open, and Stop. */
 export function pressesOf(thread, channels) {
   const filed = [thread?.home, ...(thread?.linkedInto ?? [])]
   return {
@@ -248,7 +241,7 @@ export function pressesOf(thread, channels) {
   }
 }
 
-/** A channel's Automations as its tab lists them: each by name, with the project it works in. */
+/** A channel's Automations: each by name, with its project. */
 export const automationRows = (answer) =>
   (answer?.automations ?? []).map((one) => ({ key: one.id, name: one.name, project: one.project }))
 

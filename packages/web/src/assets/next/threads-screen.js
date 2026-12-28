@@ -1,15 +1,11 @@
-// The Threads place on the Desk, read when it is first opened (`screens.js`):
-// the rail — THREADS, PINNED, CHANNELS — a channel's threads as two-line rows
-// with its projects as a filter, and one thread's whole conversation with a
-// reply box at its foot. Three columns on a desk; on a phone one at a time,
-// as far in as the address goes (`?v=threads&w=<channel>&at=<thread>`).
+// The Threads place, read when first opened, laid out as Slack's (Amir, 28 Dec:
+// "As mobile it should have design like slack"): a channel list, a channel as a
+// stream of messages with "N replies" under each, and one thread. Three columns
+// on a desk; on a phone one at a time, named in the one head above.
 //
-// **A question is drawn once**, as a card naming its Inbox item with "also in
-// Inbox ›": answered here by the very press the Inbox card makes
-// (`cardActsOf`), so one act settles both — never a second item, count or
-// notification. What is open is read again while it is on the screen
-// (`GET /api/threads`, the window's own fold), at most once a beat: status is
-// a query, never a memory this page keeps.
+// **A question is drawn once**, answered by the Inbox card's own press
+// (`cardActsOf`), so one act settles both. What is open is read again at most
+// once a beat: status is a query, never a memory this page keeps.
 
 import { keyOf } from '../controls.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
@@ -30,10 +26,16 @@ import {
   rowsOf,
   smallCount,
   threadsPath,
+  yoursOf,
 } from './threads.js'
 
 /** How often what is open is read again while it is on the screen. */
 const AGAIN_MS = 4_000
+/** The Threads row's own place: every channel's threads you are in, never a channel's key. */
+const YOURS = 'yours'
+/** How many channels the Threads row reads, those with something unread first. */
+const YOURS_MOST = 8
+const narrowNow = () => globalThis.matchMedia?.('(max-width: 720px)').matches === true
 
 const at = (place, part) => pathOf({ ...HOME, view: 'threads', ...part, machine: place.machine })
 
@@ -58,28 +60,41 @@ function emptyOf(glyph, act, does) {
   }
 }
 
+/** Enter sends, as a conversation's box does; Shift+Enter is a new line. */
+function enterSends(box, send) {
+  box.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+      event.preventDefault()
+      void send()
+    }
+  })
+}
+
 export function threadsScreen(ctx, shell) {
   if (document.querySelector('.threads-sheet') === null) {
     const attrs = { rel: 'stylesheet', href: '/assets/next/threads.css' }
-    into(document.head, el('link', { class: 'threads-sheet', attrs }))
+    const sheet = el('link', { class: 'threads-sheet', attrs })
+    // Drawn again once it is laid out, so a stream opens at its newest message.
+    sheet.addEventListener('load', () => ctx.paint())
+    into(document.head, sheet)
   }
   const part = (tag, klass, label) => el(tag, { class: klass, attrs: { 'aria-label': label } })
   const grid = el('div', { class: 'th-grid' })
   const rail = part('nav', 'th-rail', 'Channels')
-  const list = part('section', '', 'Threads')
+  const list = part('section', 'th-list', 'Threads')
   const talk = part('section', 'th-talk', 'Thread')
   into(grid, rail, list, talk)
   shell.scroll.replaceWith(grid)
 
-  // The rail, as Slack's sidebar: New thread and New channel on top, what is unread, then the pins and channels.
+  // The rail: New thread and New channel, Threads, then the pins and channels.
   const top = el('a', { class: 'th-all' })
-  into(top, el('span', { class: 'th-g', text: '≡' }), el('span', { text: 'All unread' }))
+  into(top, el('span', { class: 'th-g', text: '≡' }), el('span', { text: 'Threads' }))
   into(top, el('span', { class: 'th-n' }))
   const newThread = button('New thread', { kind: 'main', icon: 'edit' })
   const newChannel = button('', { icon: 'hash', label: 'New channel' })
   const making = el('form', { class: 'th-make' })
   const name = el('input', { attrs: { 'aria-label': 'Name' } })
-  // A thread's first line and whether an agent starts on it (THREADS-FLOW §6): the only trace of "chat".
+  // A thread's first line and whether an agent starts on it (THREADS-FLOW §6).
   const first = el('textarea', { attrs: { rows: '2', 'aria-label': 'First line' } })
   first.setAttribute('placeholder', 'First line')
   const agent = el('input', { attrs: { type: 'checkbox' } })
@@ -90,7 +105,7 @@ export function threadsScreen(ctx, shell) {
   )
   const makeSend = button('Start', { kind: 'main' })
   makeSend.setAttribute('type', 'submit')
-  // Where it goes, as the mockup's sheet asks: a chip per channel, the open one first picked, or a new one.
+  // Where it goes: a chip per channel, the open one picked, or a new one.
   const where = el('div', { class: 'th-where' })
   let goes = ''
   making.append(name, where, first, withAgent)
@@ -104,11 +119,19 @@ export function threadsScreen(ctx, shell) {
   const pinned = el('ul')
   const channels = el('ul')
   const news = into(el('div', { class: 'th-new' }), newThread, newChannel)
+  const addChannel = button('Add channel', {
+    kind: 'bare th-add',
+    does: () => openMaking('channel'),
+  })
   into(rail, news, making, top, pinnedHead, pinned, el('h3', { text: 'Channels' }), channels)
+  into(rail, addChannel)
   /** What the box makes: a thread in the open channel, or a channel. */
   let makes = 'thread'
   const openMaking = (what) => {
     makes = what
+    // On a phone in a channel the rail is not drawn: the box opens over the stream.
+    if (narrowNow() && grid.dataset.depth !== 'rail') details.before(making)
+    else news.after(making)
     making.hidden = false
     name.value = ''
     name.setAttribute('placeholder', what === 'thread' ? 'Title' : 'Channel name')
@@ -147,22 +170,32 @@ export function threadsScreen(ctx, shell) {
     event.preventDefault()
     const words = name.value.trim()
     if (words === '') return
-    const said = first.value.trim()
-    const body =
-      makes === 'thread'
-        ? { change: 'start', thread: '', channel: goes || shownOpen, title: words, text: said }
-        : { change: 'make', channel: '', name: words.replace(/^#/, '') }
+    if (makes === 'thread') {
+      making.hidden = await start(goes || shownOpen, words, first.value.trim(), agent.checked)
+      return
+    }
     const fresh = { machine: 'here', was: 'new', key: keyOf(), rev: ctx.revOf() }
-    const came = await deliver(ctx, makes, { ...fresh, ...body })
-    const started = makes === 'thread' && came.ok && came.rev?.startsWith('topic:')
-    const hired = started && agent.checked ? await hire(came.rev, said || words) : null
-    ctx.announce(hired === null ? came.said : `${came.said}. ${hired}`)
+    const body = { change: 'make', channel: '', name: words.replace(/^#/, '') }
+    const came = await deliver(ctx, 'channel', { ...fresh, ...body })
+    ctx.announce(came.said)
     making.hidden = came.ok
-    held.places.at = held.threads.at = 0
-    if (started) ctx.go({ ...ctx.place(), of: goes || shownOpen, at: came.rev })
+    held.places.at = 0
     ctx.paint()
   })
-  /** A new topic's own agent, told its first line: `was` is the topic as the machine reads it now. */
+  /** A thread begun in a channel, its agent told its first line where asked; then opened. */
+  async function start(channel, title, said, hireOne) {
+    const fresh = { machine: 'here', was: 'new', key: keyOf(), rev: ctx.revOf() }
+    const body = { change: 'start', thread: '', channel, title, text: said }
+    const came = await deliver(ctx, 'thread', { ...fresh, ...body })
+    const started = came.ok && came.rev?.startsWith('topic:')
+    const hired = started && hireOne ? await hire(came.rev, said || title) : null
+    ctx.announce(hired === null ? came.said : `${came.said}. ${hired}`)
+    held.places.at = held.threads.at = 0
+    if (started) ctx.go({ ...ctx.place(), of: channel, at: came.rev })
+    ctx.paint()
+    return came.ok
+  }
+  /** A new topic's own agent, told its first line, against the topic as read now. */
   async function hire(thread, said) {
     const read = await askInTime(ctx.ask, threadsPath('thread', { thread }))
     const was = read.status === 200 ? read.body?.thread?.rev : undefined
@@ -172,46 +205,68 @@ export function threadsScreen(ctx, shell) {
     return came.said
   }
 
-  // The open channel's list, with its projects as a filter.
+  // A channel, as Slack's: a slim head, its stream of messages, and the box that begins a thread.
   const listName = el('h3')
   const listSub = el('p', { class: 'quiet' })
-  const listBack = el('a', { class: 'th-back', text: '‹ Channels' })
+  // Its details — the project filter and its Automations — behind one press, never tabs.
+  const infoOf = () =>
+    button('', { kind: 'bare th-i', icon: 'more', label: 'Details', does: () => toggleInfo() })
+  const info = infoOf()
+  const headInfo = infoOf()
+  const compose = button('', {
+    kind: 'bare th-i th-compose',
+    icon: 'edit',
+    label: 'New thread',
+    does: () => openMaking('thread'),
+  })
+  shell.acts?.append(compose, headInfo)
+  const toggleInfo = () => {
+    grid.dataset.info = String(grid.dataset.info !== 'true')
+    ctx.paint()
+  }
   const filter = el('select', { attrs: { 'aria-label': 'Project' } })
   filter.addEventListener('change', () =>
     ctx.go({ ...ctx.place(), project: filter.value || null }, 'replace'),
   )
-  const rows = el('ul', { class: 'th-rows' })
+  const autoHead = el('h4')
+  const autoRows = el('ul', { class: 'th-rows' })
+  const details = into(el('div', { class: 'th-info' }), filter, autoHead, autoRows)
+  const rows = el('ol', { class: 'th-stream', attrs: { 'aria-live': 'polite' } })
   const listSaid = el('p', { class: 'quiet th-said' })
   const listNone = emptyOf('#', 'Start one', () => openMaking('thread'))
   const listHead = into(el('div', { class: 'th-hd' }), listName, listSub)
-  // Threads | Automations, as the mockups' tabs: the schedules that post into this channel.
-  let autos = false
-  const tabs = into(el('div', { class: 'th-tabs' }), button('Threads'), button(''))
-  for (const [n, tab] of [...tabs.children].entries())
-    tab.addEventListener('click', () => {
-      autos = n === 1
-      ctx.paint()
-    })
-  const autoRows = el('ul', { class: 'th-rows' })
-  into(
-    list,
-    into(el('header'), listBack, listHead, filter, tabs),
-    rows,
-    autoRows,
-    listNone.node,
-    listSaid,
-  )
+  const chanBox = el('form', { class: 'th-box' })
+  const chanWords = el('textarea', { attrs: { rows: '1', 'aria-label': 'Begin a thread here' } })
+  const chanSend = button('', { kind: 'main', icon: 'send', label: 'Send' })
+  chanSend.setAttribute('type', 'submit')
+  into(chanBox, into(el('div', { class: 'th-field' }), chanWords, chanSend))
+  const begin = async () => {
+    const said = chanWords.value.trim()
+    if (said === '' || shownOpen === '') return
+    chanSend.disabled = true
+    const title = Array.from(said.split('\n')[0]).slice(0, 300).join('')
+    if (await start(shownOpen, title, said, false)) chanWords.value = ''
+    chanSend.disabled = false
+  }
+  chanBox.addEventListener('submit', (event) => {
+    event.preventDefault()
+    void begin()
+  })
+  enterSends(chanWords, begin)
+  into(list, into(el('header'), listHead, info), details, rows, listNone.node, listSaid, chanBox)
+  let streamEnd = true
+  rows.addEventListener('scroll', () => {
+    streamEnd = rows.scrollHeight - rows.scrollTop - rows.clientHeight < 40
+  })
 
-  // The open thread: its head with its chips, Pin and Mute, its conversation, and the reply box.
+  // The open thread: its head, Pin and Mute, its conversation and its box.
   const talkTitle = el('h3')
-  const talkBack = el('a', { class: 'th-back' })
   const chips = el('span', { class: 'th-chips' })
   const talkSub = el('p', { class: 'quiet' })
   const pin = button('Pin', { kind: 'bare' })
   const mute = button('Mute', { kind: 'bare' })
   pin.addEventListener('click', () => toggle(pin, 'pin'))
   mute.addEventListener('click', () => toggle(mute, 'mute'))
-  // Link… files it into another channel too; Open agent goes to its task's page; Stop stops its agent.
   const linking = el('div', { class: 'th-where' })
   const link = button('Link…', { kind: 'bare', does: () => (linking.hidden = !linking.hidden) })
   const open = el('a', { class: 'btn bare', text: 'Open agent' })
@@ -222,30 +277,31 @@ export function threadsScreen(ctx, shell) {
   const talkSaid = el('p', { class: 'quiet th-said' })
   const box = el('form', { class: 'th-box' })
   const words = el('textarea', { attrs: { rows: '1', 'aria-label': 'Reply in this thread' } })
-  const send = button('Send', { kind: 'main' })
+  const send = button('', { kind: 'main', icon: 'send', label: 'Send' })
   send.setAttribute('type', 'submit')
   const boxSaid = el('p', { class: 'quiet', attrs: { role: 'status' } })
   into(box, into(el('div', { class: 'th-field' }), words, send), boxSaid)
   const talkNone = emptyOf('?')
-  into(talk, into(el('header'), talkBack, talkHead, talkActs), lines, talkNone.node, talkSaid, box)
+  into(talk, into(el('header'), talkHead, talkActs), lines, talkNone.node, talkSaid, box)
 
   /** What was read, the path it was read by, when, and why there is nothing. */
   const held = {}
   for (const kind of ['places', 'threads', 'thread'])
     held[kind] = { body: null, path: '', at: 0, why: '', reading: false }
+  held.yours = { lists: new Map(), at: 0, reading: false }
   let view = null
   /** The channel drawn now, where a new thread goes. */
   let shownOpen = ''
-  /** The key words that got no answer were sent with, so the same words again are one act. */
+  /** The key unanswered words went with, so the same words again are one act. */
   let unheard = null
-  /** The threads said seen at their newest line, so a look is written once, never once a beat. */
+  /** Threads said seen at their newest line: a look is written once. */
   const seen = new Set()
   let atEnd = true
   lines.addEventListener('scroll', () => {
     atEnd = lines.scrollHeight - lines.scrollTop - lines.clientHeight < 40
   })
 
-  /** What a thread's own press does — pin, mute or seen, or undoing it — against its `rev` as drawn. */
+  /** A thread's own press — pin, mute, seen — against its `rev` as drawn. */
   async function act(thread, change, channel = '') {
     const fresh = { machine: 'here', key: keyOf(), rev: ctx.revOf() }
     const came = await deliver(ctx, 'thread', {
@@ -319,17 +375,14 @@ export function threadsScreen(ctx, shell) {
     held.thread.at = 0
     if (view !== null) update(view)
   }
-  words.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
-      event.preventDefault()
-      void reply()
-    }
-  })
+  enterSends(words, reply)
 
   function drawRail(place, open) {
     const shown = railOf(held.places.body)
     textIn(top.lastChild, smallCount(shown.unread))
-    hrefIn(top, at(place, {}))
+    hrefIn(top, at(place, { of: YOURS }))
+    classOn(top, 'on', open === YOURS)
+    classOn(top, 'is-loud', shown.unread > 0)
     const make = () => {
       const link = into(el('a'), el('span', { class: 'th-g' }), el('span'))
       return into(el('li'), into(link, el('span', { class: 'th-n' })))
@@ -353,11 +406,45 @@ export function threadsScreen(ctx, shell) {
     return shown
   }
 
+  /** One message of a channel's stream: a face, who and when, the words, and its replies. */
+  function streamItem() {
+    const face = el('span', { class: 'th-av', attrs: { 'aria-hidden': 'true' } })
+    const who = into(
+      el('p'),
+      el('b'),
+      el('span', { class: 'quiet' }),
+      el('span', { class: 'th-n' }),
+    )
+    const about = el('p', { class: 'th-about' })
+    const says = el('p', { class: 'th-says' })
+    const more = el('span', { class: 'th-replies' })
+    const link = into(el('a'), face, into(el('div'), who, about, says, more))
+    return into(el('li'), link)
+  }
+  function fillStream(item, one, href, place) {
+    const link = item.firstChild
+    const [face, body] = link.children
+    const [who, about, says, more] = body.children
+    face.className = `th-av is-${one.by}`
+    textIn(face, one.by === 'orchestrator' || one.by === 'tade' ? '' : one.author[0].toUpperCase())
+    textIn(who.children[0], one.author)
+    textIn(who.children[1], one.clock)
+    textIn(who.children[2], one.n)
+    textIn(about, `${one.mark.glyph === '·' ? '' : `${one.mark.glyph} `}${one.about}`)
+    about.dataset.tone = one.mark.tone
+    textIn(says, one.says)
+    textIn(more, one.replies || 'Reply')
+    hrefIn(link, href)
+    classOn(link, 'on', one.key === place.at)
+    classOn(link, 'is-loud', one.loud)
+  }
+
   function drawList(place, open, now) {
-    const answer = held.threads.body
+    const yours = open === YOURS
+    const answer = yours ? null : held.threads.body
     const channel = held.places.body?.channels?.find((one) => one.key === open)
-    textIn(listName, channel ? `#${channel.name}` : '')
-    const threads = answer?.threads ?? []
+    textIn(listName, yours ? 'Threads' : channel ? `#${channel.name}` : '')
+    const threads = yours ? yoursOf([...held.yours.lists.values()]) : (answer?.threads ?? [])
     const projects = projectsIn(threads)
     const project = place.project ?? ''
     keyed(
@@ -368,14 +455,13 @@ export function threadsScreen(ctx, shell) {
       () => {},
     )
     filter.value = project
-    filter.hidden = projects.length === 0
+    filter.hidden = projects.length < 2 && project === ''
     const done = (task) => ctx.rows().some((row) => row.id === task && row.group === 'done')
+    // The Threads row is newest first, as Slack's; a channel oldest first, its newest by the box.
     const shown = rowsOf(threads, open, project, now, done)
+    if (yours) shown.reverse()
     const clocks = automationRows(answer)
-    textIn(tabs.lastChild.lastChild, `Automations · ${clocks.length}`)
-    for (const [n, tab] of [...tabs.children].entries()) classOn(tab, 'on', autos === (n === 1))
-    rows.hidden = autos
-    autoRows.hidden = !autos
+    textIn(autoHead, clocks.length > 0 ? 'Automations' : 'No automation posts here')
     keyed(
       autoRows,
       clocks,
@@ -388,52 +474,75 @@ export function threadsScreen(ctx, shell) {
         hrefIn(item.firstChild, pathOf(to))
       },
     )
+    details.hidden = grid.dataset.info !== 'true' || yours
+    const homeOf = (key) => threads.find((one) => one.key === key)?.home ?? open
     keyed(
       rows,
       shown,
       (one) => one.key,
-      () => {
-        const first = into(el('span', { class: 'ag-1' }), el('b'), el('span', { class: 'th-n' }))
-        into(first, el('span', { class: 'ag-t' }))
-        const link = into(el('a', { class: 'ag' }), el('span'), first)
-        into(link, el('span', { class: 'ag-s ag-w' }), el('span', { class: 'ag-s ag-w' }))
-        return into(el('li'), link)
-      },
+      streamItem,
       (item, one) => {
-        const link = item.firstChild
-        const [mark, first, said, where] = link.children
-        textIn(mark, one.mark.glyph)
-        mark.className = `mk mk-${one.mark.tone}`
-        textIn(first.children[0], one.title)
-        textIn(first.children[1], one.n)
-        textIn(first.children[2], one.age)
-        textIn(said, one.said || one.where)
-        textIn(where, one.said ? one.where : '')
-        hrefIn(link, at(place, { of: open, at: one.key, project: place.project }))
-        classOn(link, 'on', one.key === place.at)
-        classOn(link, 'is-loud', one.loud)
+        const of = yours ? homeOf(one.key) : open
+        fillStream(item, one, at(place, { of, at: one.key, project: place.project }), place)
       },
     )
+    if (rows.dataset.of !== open) streamEnd = true
+    rows.dataset.of = open
+    // Again once laid out: a scroll before then is clamped to nothing and reads as the person's.
+    const toEnd = () => {
+      rows.scrollTop = rows.scrollHeight
+      streamEnd = true
+    }
+    if (streamEnd && !yours) {
+      toEnd()
+      globalThis.requestAnimationFrame?.(toEnd)
+    }
     const left = answer?.left ?? 0
-    const count = answer === null ? (channel?.threads ?? 0) : threads.length + left
+    const count = yours
+      ? shown.length
+      : answer === null
+        ? (channel?.threads ?? 0)
+        : threads.length + left
+    const counted = `${count} thread${count === 1 ? '' : 's'}`
+    textIn(listSub, yours ? (count > 0 ? counted : '') : channel ? counted : '')
+    const reading = yours ? held.yours.reading && shown.length === 0 : answer === null
+    const empty = !reading && shown.length === 0 && !held.threads.why
+    const none = yours
+      ? 'Nothing waits on you in a thread'
+      : `No threads in ${listName.textContent}${project && ` from ${project}`} yet`
+    listNone.say(empty, none)
+    classOn(rows, 'is-reading', reading && !held.threads.why)
     textIn(
-      listSub,
-      channel && [`${count} thread${count === 1 ? '' : 's'}`, ...projects].join(' · '),
+      listSaid,
+      (yours ? '' : held.threads.why) || (left > 0 ? `${left} earlier threads are not shown.` : ''),
     )
-    const empty = answer !== null && (autos ? clocks : shown).length === 0 && !held.threads.why
-    const none = autos ? 'automations post' : 'threads'
-    listNone.say(empty, `No ${none} in ${listName.textContent}${project && ` from ${project}`} yet`)
-    classOn(rows, 'is-reading', answer === null && !held.threads.why)
-    textIn(listSaid, held.threads.why || (left > 0 ? `${left} more not shown.` : ''))
+    chanBox.hidden = yours || channel === undefined
+    chanWords.setAttribute('placeholder', channel ? `Message #${channel.name}` : '')
+    return { name: listName.textContent, sub: listSub.textContent }
+  }
+
+  /** The threads you are in: every channel's, read a few at a time, those with something unread first. */
+  async function readYours(now) {
+    const one = held.yours
+    if (one.reading || now - one.at < AGAIN_MS) return
+    const channels = (held.places.body?.channels ?? [])
+      .toSorted((a, b) => b.unread + b.waiting - (a.unread + a.waiting))
+      .slice(0, YOURS_MOST)
+    if (channels.length === 0) return
+    Object.assign(one, { at: now, reading: true })
+    const answers = await Promise.all(
+      channels.map((c) => askInTime(ctx.ask, threadsPath('threads', { channel: c.key }))),
+    )
+    for (const [n, answer] of answers.entries())
+      if (answer.status === 200) one.lists.set(channels[n].key, answer.body?.threads ?? [])
+    one.reading = false
+    ctx.paint()
   }
 
   function drawThread(now) {
     const answer = held.thread.body
     const thread = answer?.thread ?? null
     textIn(talkTitle, thread?.title ?? '')
-    const channel = held.places.body?.channels?.find((one) => one.key === shownOpen)
-    textIn(talkBack, `‹ ${channel ? `#${channel.name}` : 'Threads'}`)
-    hrefIn(talkBack, at(ctx.place(), { of: shownOpen, project: ctx.place().project }))
     const head = headOf(thread, held.places.body?.channels)
     keyed(
       chips,
@@ -446,7 +555,8 @@ export function threadsScreen(ctx, shell) {
       },
     )
     textIn(talkSub, head.where)
-    talkActs.hidden = thread === null
+    // On a phone its presses wait behind the head's ⋯, as Slack's thread details do.
+    talkActs.hidden = thread === null || (narrowNow() && grid.dataset.info !== 'true')
     textIn(pin.lastChild, thread?.pinned ? '★ Pinned' : '☆ Pin')
     textIn(mute.lastChild, thread?.muted ? 'Muted' : 'Mute')
     classOn(pin, 'on', thread?.pinned === true)
@@ -477,15 +587,22 @@ export function threadsScreen(ctx, shell) {
       seen.add(mark)
       void act(thread, 'seen')
     }
-    // Kept at the newest line until the person scrolls up, as a conversation is, and opened there.
+    // Kept at the newest line until the person scrolls up.
     if (lines.dataset.of !== thread?.key) atEnd = true
     lines.dataset.of = thread?.key ?? ''
+    // Its first message, then how many replies, as Slack's thread opens; a day's rule among them.
     const days = []
-    for (const one of messagesOf(answer)) {
+    const said = messagesOf(answer)
+    let lastDay = dayOf(said[0]?.at, now)
+    for (const [n, one] of said.entries()) {
       const day = dayOf(one.at, now)
-      if (day !== days.findLast((d) => d.day !== undefined)?.day)
-        days.push({ key: `day:${day}`, day })
+      if (day !== lastDay) days.push({ key: `day:${day}`, day })
+      lastDay = day
       days.push(one)
+      if (n === 0 && said.length > 1) {
+        const count = said.length - 1
+        days.push({ key: 'replies', day: `${count} repl${count === 1 ? 'y' : 'ies'}` })
+      }
     }
     keyed(
       lines,
@@ -501,8 +618,11 @@ export function threadsScreen(ctx, shell) {
         )
         const who = into(el('p'), el('b', { text: one.author }))
         into(who, el('span', { class: 'quiet', text: one.clock }))
-        const klass = `${one.reply ? 'is-reply ' : ''}${one.agent ? 'is-agent' : ''}`.trim()
-        return into(el('li', { class: klass }), face, into(el('div'), who, el('div')))
+        return into(
+          el('li', { class: one.reply ? 'is-reply' : '' }),
+          face,
+          into(el('div'), who, el('div')),
+        )
       },
       (item, one) => {
         if (one.day !== undefined) return
@@ -538,7 +658,7 @@ export function threadsScreen(ctx, shell) {
     const answers = row === null ? [] : cardActsOf(ctx, row).answers
     const also = el('a', { text: row === null ? 'answered · Inbox ›' : 'also in Inbox ›' })
     also.setAttribute('href', pathOf(row === null ? HOME : { ...HOME, item: card.waiting }))
-    // Drawn again only when what it offers changed, so a press is never pulled from under a finger.
+    // Drawn again only when it changed, so a press is never pulled from under a finger.
     const said = [also.textContent, ...answers.map((one) => one.word)].join('\n')
     if (node.dataset.said === said) return
     node.dataset.said = said
@@ -559,26 +679,41 @@ export function threadsScreen(ctx, shell) {
     view = next
     const { place, now } = next
     read('places', threadsPath('places'), now)
-    // A desk opens on the default channel; a phone on the rail, as far in as the address goes.
-    const wide = !globalThis.matchMedia?.('(max-width: 720px)').matches
+    // A desk opens on the default channel; a phone on the channel list.
+    const wide = !narrowNow()
     const first = held.places.body?.default ?? ''
     const open = place.of || (place.at !== '' || wide ? first : '')
-    shownOpen = open || first
-    hrefIn(listBack, at(place, {}))
-    if (open !== '') read('threads', threadsPath('threads', { channel: open }), now)
+    shownOpen = open === YOURS ? '' : open || first
+    if (open === YOURS) void readYours(now)
+    else if (open !== '') read('threads', threadsPath('threads', { channel: open }), now)
     if (place.at !== '') read('thread', threadsPath('thread', { thread: place.at }), now)
     const shown = drawRail(place, open)
-    textIn(shell.title, 'Threads')
-    const counted = held.places.body === null ? 'Reading…' : `${shown.channels.length} channels`
-    textIn(shell.sub, held.places.why || counted)
-    grid.dataset.depth = place.at !== '' ? 'thread' : open !== '' ? 'list' : 'rail'
+    const depth = place.at !== '' ? 'thread' : open !== '' ? 'list' : 'rail'
+    grid.dataset.depth = shell.node.dataset.depth = depth
+    if (grid.dataset.at !== `${open}@${place.at}`) grid.dataset.info = 'false'
+    grid.dataset.at = `${open}@${place.at}`
     list.hidden = open === ''
-    // On a desk the third column stays, saying what to do, rather than the page closing up.
+    // On a desk the third column stays, saying what to do.
     talk.hidden = place.at === '' && !wide
     talk.dataset.empty = String(place.at === '')
-    if (open !== '') drawList(place, open, now)
+    const listed = open !== '' ? drawList(place, open, now) : null
     if (place.at !== '') drawThread(now)
     else talkNone.say(true, 'Pick a thread')
+    // One head, as Slack's: on a phone it names where you are, and its one back arrow goes up a level.
+    const n = shown.channels.length
+    const counted = held.places.body === null ? 'Reading…' : `${n} channel${n === 1 ? '' : 's'}`
+    const thread = held.thread.body?.thread
+    const [title, sub] =
+      wide || depth === 'rail'
+        ? ['Threads', held.places.why || counted]
+        : depth === 'list'
+          ? [listed.name, listed.sub]
+          : ['Thread', thread?.title ?? '']
+    textIn(shell.title, title)
+    textIn(shell.sub, sub)
+    headInfo.hidden = depth === 'rail' || open === YOURS
+    // New thread is the rail's; in a channel its box begins one, as Slack's does.
+    compose.hidden = depth !== 'rail'
   }
 
   return {
