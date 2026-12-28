@@ -25,7 +25,8 @@ export const smallCount = (n) => (n > 0 ? String(Math.min(n, 99)) : '')
 export function railOf(places) {
   const channels = (places?.channels ?? []).map((one) => ({
     key: one.key,
-    name: `#${one.name}`,
+    glyph: '#',
+    name: one.name,
     n: one.muted ? 0 : one.unread,
     muted: one.muted,
   }))
@@ -35,7 +36,7 @@ export function railOf(places) {
     unread: channels.reduce((sum, one) => sum + one.n, 0),
     pinned: (places?.pinned ?? []).flatMap((one) =>
       one.kind === 'thread'
-        ? [{ kind: 'thread', key: one.key, name: `★ ${one.title}`, n: 0 }]
+        ? [{ kind: 'thread', key: one.key, glyph: '★', name: one.title, n: 0 }]
         : byKey.has(one.key)
           ? [{ ...byKey.get(one.key), kind: 'place' }]
           : [],
@@ -137,6 +138,19 @@ export function rowsOf(threads, channel, project, now, done = () => false) {
     .map((one) => rowOf(one, channel, now, one.task !== null && done(one.task)))
 }
 
+/** The day a line was said on, as a conversation divides them: `Today`, `Yesterday`, `Fri 26 Dec`. */
+export function dayOf(at, now) {
+  const when = new Date(at)
+  if (Number.isNaN(when.getTime())) return ''
+  const days = Math.round(
+    (new Date(now).setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 864e5,
+  )
+  if (days === 0) return 'Today'
+  if (days === 1) return 'Yesterday'
+  const [day, month] = when.toDateString().split(' ')
+  return `${day} ${when.getDate()} ${month}`
+}
+
 /** The clock a line was said at, as `09:12`, in the zone the page is in. */
 export function clockOf(at) {
   const when = new Date(at)
@@ -196,17 +210,28 @@ export function messagesOf(view) {
   return out
 }
 
-/** A thread's head, under its title: its kind, where it lives and how it stands. */
+/**
+ * A thread's head, as the mockups draw it: chips beside its title — its kind,
+ * its project, and how it stands, in its tone — then where it lives, under them.
+ */
 export function headOf(thread, channels) {
-  if (thread === null) return ''
+  if (thread === null) return { chips: [], where: '' }
   const name = (key) => `#${channels?.find((one) => one.key === key)?.name ?? key}`
-  const parts = [kindSaid(thread)]
-  if (thread.project !== null) parts.push(thread.project)
-  if (thread.home !== null) parts.push(`in ${name(thread.home)}`)
-  for (const one of thread.linkedInto) parts.push(`linked into ${name(one)}`)
-  if (thread.agent) parts.push(thread.agent.state)
-  else if (thread.waiting > 0) parts.push('asks you')
-  return parts.join(' · ')
+  const chips = [{ said: kindSaid(thread), tone: '' }]
+  if (thread.project !== null) chips.push({ said: thread.project, tone: '' })
+  const stands = thread.agent
+    ? thread.agent.state
+    : thread.waiting > 0
+      ? 'asks you'
+      : thread.state === 'working'
+        ? 'working'
+        : ''
+  const tone = { 'asks you': 'need', running: 'work', working: 'work' }[stands] ?? 'idle'
+  if (stands !== '') chips.push({ said: stands, tone })
+  const where = []
+  if (thread.home !== null) where.push(`in ${name(thread.home)}`)
+  for (const one of thread.linkedInto) where.push(`linked into ${name(one)}`)
+  return { chips, where: where.join(' · ') }
 }
 
 /**

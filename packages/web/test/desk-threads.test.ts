@@ -6,6 +6,7 @@ import {
   agoOf,
   authorOf,
   cardRow,
+  dayOf,
   headOf,
   markOf,
   messagesOf,
@@ -106,13 +107,13 @@ describe('the rail', () => {
   it('is THREADS, PINNED, then CHANNELS with #general first, counts small, muted ones counted nowhere', () => {
     const rail = railOf(PLACES)
     expect(rail.unread).toBe(5)
-    expect(rail.channels.map((one) => [one.name, one.n])).toEqual([
-      ['#general', 2],
-      ['#releases', 3],
-      ['#quiet', 0],
+    expect(rail.channels.map((one) => [one.glyph, one.name, one.n])).toEqual([
+      ['#', 'general', 2],
+      ['#', 'releases', 3],
+      ['#', 'quiet', 0],
     ])
     // A pin of a channel no longer listed is left out, never drawn as a dead row.
-    expect(rail.pinned.map((one) => one.name)).toEqual(['★ Release 0.6.0'])
+    expect(rail.pinned.map((one) => [one.glyph, one.name])).toEqual([['★', 'Release 0.6.0']])
     expect(smallCount(0)).toBe('')
     expect(smallCount(5521)).toBe('99')
     expect(railOf(null)).toEqual({ unread: 0, pinned: [], channels: [] })
@@ -238,10 +239,22 @@ describe('a thread’s conversation', () => {
 
   it('heads a thread with its kind, project, home, links and how it stands', () => {
     const linked = { ...APNS, linkedInto: ['channel:general'] }
-    expect(headOf(linked, PLACES.channels)).toBe(
-      'task · tade · in #releases · linked into #general · asks you',
-    )
-    expect(headOf(null, [])).toBe('')
+    expect(headOf(linked, PLACES.channels)).toEqual({
+      chips: [
+        { said: 'task', tone: '' },
+        { said: 'tade', tone: '' },
+        { said: 'asks you', tone: 'need' },
+      ],
+      where: 'in #releases · linked into #general',
+    })
+    expect(headOf(null, [])).toEqual({ chips: [], where: '' })
+  })
+
+  it('divides a conversation by day: Today, Yesterday, then the date', () => {
+    expect(dayOf(ago(5), NOW)).toBe('Today')
+    expect(dayOf(ago(60 * 24), NOW)).toBe('Yesterday')
+    expect(dayOf(ago(60 * 24 * 3), NOW)).toMatch(/^[A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}$/)
+    expect(dayOf('never', NOW)).toBe('')
   })
 
   it('finds a card’s Inbox row by its item key, never another machine’s', () => {
@@ -410,14 +423,12 @@ describe('the screen', () => {
     }
     const node = m.shell.node
     expect(doc.head.querySelector('link')?.getAttribute('href')).toBe('/assets/next/threads.css')
-    const names = node.querySelectorAll('.th-rail li a').map((one) => one.children[0])
-    expect(names.map((one) => one?.textContent)).toEqual([
-      '★ Release 0.6.0',
-      '#general',
-      '#releases',
-      '#quiet',
-    ])
-    expect(node.querySelector('.th-rail > a')?.textContent).toBe('All unread5')
+    const names = node.querySelectorAll('.th-rail li a').map((one) => one.textContent)
+    expect(names).toEqual(['★Release 0.6.0', '#general2', '#releases3', '#quiet'])
+    expect(node.querySelector('.th-rail > a')?.textContent).toBe('≡All unread5')
+    // The open channel heads its list with how many threads it holds, and the third column waits.
+    expect(node.querySelector('.th-hd p')?.textContent).toBe('4 threads · tade · vrolta')
+    expect(node.querySelector('.th-talk .th-none b')?.textContent).toBe('Pick a thread')
     expect(texts(node.querySelectorAll('.th-rows .ag-1 b'))).toEqual([
       'apns-push-sender',
       'Weekday digest',
@@ -467,7 +478,7 @@ describe('the screen', () => {
     expect(node.querySelector('.th-card a')?.getAttribute('href')).toBe('/?i=asked:q1')
     presses[0]?.dispatchEvent(new StillEvent('click'))
     await settled()
-    const posted = m.asked.filter((one) => one.method === 'POST')
+    const posted = m.asked.filter((one) => one.path !== '/api/act/thread' && one.method === 'POST')
     expect(posted[0]).toMatchObject({
       path: '/api/act/question',
       body: { id: 'q1', picked: 0, machine: 'here' },
@@ -594,6 +605,49 @@ describe('the screen', () => {
     expect(posted).toEqual(['/api/act/thread'])
     expect(box.hidden).toBe(false)
     expect(m.place().at).toBe('')
+  })
+
+  it('says a thread seen once its newest line is shown, pins it from its head, and divides by day', async () => {
+    const m = machine()
+    for (let n = 0; n < 3; n += 1) {
+      m.at({ of: 'channel:general', at: APNS.key })
+      await settled()
+    }
+    const acts = () => m.asked.filter((one) => one.path === '/api/act/thread')
+    // Two unread, looked at: one `seen`, against the rev drawn, never once a beat.
+    expect(acts().map((one) => [one.body.change, one.body.thread, one.body.was])).toEqual([
+      ['seen', APNS.key, APNS.rev],
+    ])
+    const node = m.shell.node
+    expect(texts(node.querySelectorAll('.th-chip'))).toEqual(['task', 'tade', 'asks you'])
+    expect(texts(node.querySelectorAll('.th-day'))).toEqual(['Today'])
+    const [pin, mute] = node.querySelectorAll('.th-acts button')
+    expect(texts([pin, mute] as StillElement[])).toEqual(['☆ Pin', 'Mute'])
+    pin?.dispatchEvent(new StillEvent('click'))
+    await settled()
+    mute?.dispatchEvent(new StillEvent('click'))
+    await settled()
+    expect(acts().map((one) => one.body.change)).toEqual(['seen', 'pin', 'mute'])
+  })
+
+  it('says why a column is empty, with the one thing to do there', async () => {
+    const m = machine()
+    m.answers.threads = {
+      channel: 'channel:quiet',
+      threads: [],
+      left: 0,
+      automations: [],
+      why: null,
+    }
+    for (let n = 0; n < 3; n += 1) {
+      m.at({ of: 'channel:quiet' })
+      await settled()
+    }
+    const none = m.shell.node.querySelectorAll('.th-none')[0]
+    expect(none?.hidden).toBe(false)
+    expect(none?.querySelector('b')?.textContent).toBe('No threads in #quiet yet')
+    none?.querySelector('button')?.dispatchEvent(new StillEvent('click'))
+    expect(m.shell.node.querySelector('.th-make')?.hidden).toBe(false)
   })
 
   it('says a reply where it is typed, once, with the key again where no answer came', async () => {

@@ -586,6 +586,23 @@ describe('the real folder', () => {
     // channel's threads newest first, and a thread's conversation with agents as cards and its
     // reply box (`threads.js`, `threads-screen.js`, `threads.css`), about 6.6 KiB, all read when
     // Threads is first opened, so the first visit takes only its tab.
+    // 120 KiB with Usage and money's board (2026-12-28, asked for by the person):
+    // its tiles, chart, ranking and two columns, in `plain-screen.js` and
+    // Settings' sheet, both read when a plain screen opens, so the first visit
+    // takes none of it and no file is added: 122,639 bytes measured.
+    // 127 KiB with the Threads place on Away (2026-12-28, asked for by the person:
+    // "Channels only, one default #general", laid out as Slack's): the channel
+    // sidebar with New thread and New channel, a channel's threads newest first,
+    // and a thread's conversation with agents as cards and its reply box
+    // (`threads.js`, `threads-screen.js`, `threads.css`), about 6.6 KiB, all read
+    // when Threads is first opened, so the first visit takes only its tab:
+    // 128,967 bytes measured beside the board above.
+    // 129 KiB with the Threads place redesigned as the mockups draw it (2026-12-28,
+    // asked for by the person: "way more love"): the rail's # glyphs and count pills,
+    // a channel's head with its thread count, a thread's chips, Pin and Mute, day
+    // dividers, a look written as `seen`, empty states, reading bars and a framed box
+    // (`threads.js`, `threads-screen.js`, `threads.css`), about 1.5 KiB, all read when
+    // Threads is first opened, so the first visit takes none of it: 131,075 bytes measured.
     expect(after).toBeLessThan(140 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     // IBM Plex Mono went without its hinting tables (`cvt`, `fpgm`, `prep`) the same

@@ -1681,8 +1681,8 @@ declare module '*/assets/next/threads.js' {
   export function smallCount(n: number): string
   export function railOf(places: Said | null): {
     unread: number
-    pinned: { kind: string; key: string; name: string; n: number }[]
-    channels: { key: string; name: string; n: number; muted: boolean }[]
+    pinned: { kind: string; key: string; glyph: string; name: string; n: number }[]
+    channels: { key: string; glyph: string; name: string; n: number; muted: boolean }[]
   }
   export function markOf(thread: Said, done?: boolean): { glyph: string; tone: string }
   export function agoOf(at: string | null | undefined, now: number): string
@@ -1699,7 +1699,11 @@ declare module '*/assets/next/threads.js' {
   export function clockOf(at: string): string
   export function isReply(line: Said, thread: Said | null): boolean
   export function messagesOf(view: Said | null): Message[]
-  export function headOf(thread: Said | null, channels: readonly Said[] | undefined): string
+  export function headOf(
+    thread: Said | null,
+    channels: readonly Said[] | undefined,
+  ): { chips: { said: string; tone: string }[]; where: string }
+  export function dayOf(at: string, now: number): string
   export function cardRow<T extends Said>(card: { waiting: string }, rows: readonly T[]): T | null
 }
 
