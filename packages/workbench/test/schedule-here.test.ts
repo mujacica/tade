@@ -78,12 +78,12 @@ describe('a schedule with no project', () => {
     expect(run?.title).toBe('Disk check · 2026-12-28')
   })
 
-  it('posts in #tade-here where it says nowhere, never a project called here', async () => {
+  it('posts in #general where it says nowhere, never a project called here', async () => {
     const { posts: _, ...plain } = schedule()
     await client.setSchedule(plain, 'orchestrator')
     await client.fireSchedule('disk', { run: true, due: MORNING, missed: 0 })
     const fold = await threads()
-    expect(fold.byKey.get('run:disk')).toMatchObject({ home: 'channel:tade-here', project: null })
+    expect(fold.byKey.get('run:disk')).toMatchObject({ home: 'channel:general', project: null })
     expect(fold.byKey.has('general:here')).toBe(false)
   })
 

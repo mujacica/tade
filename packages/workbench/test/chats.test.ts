@@ -318,7 +318,7 @@ describe('thread agents: here/<topic> (THREADS-FLOW.md §4)', () => {
     // Told it has no task, which thread it answers in, and none of a task's tools.
     const told = launchOf(agent.id).instructions
     expect(told).toContain('You have no task and no project')
-    expect(told).toContain('the thread “Fan noise” in #tade-here')
+    expect(told).toContain('the thread “Fan noise” in #general')
     expect(told).not.toContain('tade_done')
     await expect(openThreadAgent(client, 'topic:k7f2', { cwd: somewhere })).rejects.toThrow(
       /running already/,

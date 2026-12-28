@@ -4,9 +4,9 @@ import { postsWords } from '../../src/view/automations.ts'
 // What an automation's row says under its name about where its runs land.
 
 describe('where an automation posts, in words', () => {
-  it('says #tade-here for one that is nobody’s and says nowhere, and its project otherwise', () => {
-    expect(postsWords({ project: 'here' })).toBe('posts in #tade-here')
-    expect(postsWords({ project: 'tade' })).toBe('posts in tade, as it always has')
+  it('says #general for one that is nobody’s and says nowhere, and nowhere for a project’s', () => {
+    expect(postsWords({ project: 'here' })).toBe('posts in #general')
+    expect(postsWords({ project: 'tade' })).toBe('posts nowhere: its work is its agent’s')
     expect(postsWords({ project: 'here', posts: { place: 'channel:disk', thread: 'new' } })).toBe(
       'a thread each run in #disk',
     )

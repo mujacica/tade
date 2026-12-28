@@ -178,8 +178,8 @@ describe('a schedule that says where it posts', () => {
     await client.fireSchedule('release-notes', { run: true, due: FRIDAY, missed: 0 }, FRIDAY)
     const [fired] = await client.events({ types: ['schedule_fired'] })
     expect(Object.keys(fired?.detail ?? {}).sort()).toEqual(['due', 'missed', 'ran', 'schedule'])
-    const general = (await threads()).byKey.get('general:app')
-    expect(general?.lines.map((one) => one.type)).toEqual(['schedule_fired'])
+    // Channels only: a project has no general thread, so a run that says nowhere makes no row.
+    expect((await threads()).byKey.has('general:app')).toBe(false)
     expect((await threads()).threads.some((one) => one.kind === 'run')).toBe(false)
   })
 
