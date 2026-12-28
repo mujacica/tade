@@ -121,6 +121,26 @@ describe('what the orchestrator was told, and what it holds', () => {
     expect(one.busy).toBe(false)
   })
 
+  it('forgets how full it was once compacted, where its harness says nothing new until a turn ends', async () => {
+    // Pi Durable says how full it is only when a turn ends: an 80% kept past
+    // the summary was compacted again on every beat of the window.
+    const adapter = harness()
+    adapter.afterCompact = null
+    const one = await start(adapter)
+    adapter.emit(ORCHESTRATOR_RUN, { type: 'context', tokens: 160_000, percent: 80 })
+    await one.compact()
+    expect(one.context).toBeNull()
+  })
+
+  it('keeps how full it was when a compaction failed', async () => {
+    const adapter = harness()
+    const one = await start(adapter)
+    adapter.emit(ORCHESTRATOR_RUN, { type: 'context', tokens: 160_000, percent: 80 })
+    adapter.compactFails = 'Not enough messages to compact.'
+    await expect(one.compact()).rejects.toThrow('Not enough messages')
+    expect(one.context).toBe(80)
+  })
+
   it('never compacts across a turn', async () => {
     const adapter = harness()
     const one = await start(adapter)

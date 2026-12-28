@@ -1377,9 +1377,18 @@ export class Orchestrator {
     // A compaction writes to its conversation like a turn does.
     await this.opened()
     this.working = true
+    // How full it was is about the conversation before the summary, and a
+    // harness may say nothing new until its next turn ends (Pi Durable): kept,
+    // it reads as still full and is compacted again on every beat. Not said is
+    // null — put back only if the compaction failed and nothing was said since.
+    const before = this.full
+    this.full = null
     const compacting = (async () => {
       try {
-        await this.adapter.compact(ORCHESTRATOR_RUN)
+        await this.adapter.compact(ORCHESTRATOR_RUN).catch((err: unknown) => {
+          this.full ??= before
+          throw err
+        })
         if (this.holding) this.holding = { ...this.holding, stale: [], known: true }
         // A summary holds no note in the words it was said: each is said
         // again with the next message.
