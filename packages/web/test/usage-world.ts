@@ -14,7 +14,7 @@ export const usagePlans = () => [
   plan({
     harness: 'durable',
     account: null,
-    ownName: 'pickleball',
+    ownName: 'side',
     pays: 'per-token',
     windows: [
       { label: '5h', used: 78, resetsAt: NOW + 4 * HOUR },
@@ -33,7 +33,7 @@ export const usagePlans = () => [
   }),
   plan({
     harness: 'durable',
-    account: 'gcore',
+    account: 'work',
     at: null,
     windows: [],
     cannotTell: 'none of its agents has replied',
