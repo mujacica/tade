@@ -325,8 +325,8 @@ describe('the real folder', () => {
       'next/trees.js',
       // Only loaded when a slash is first typed in a box (`trigger.js`).
       'next/trigger-list.js',
-      // Removed behind an Undo, read with the agent menu and the queue (`agent-menu.js`).
-      'next/undo.js',
+      // Usage and money's board, read with the plain screens (`plain-screen.js`).
+      'next/usage-board.js',
     ])
     // A screen's files are asked for together: one found only inside another would
     // be one more wait, each as long as the line is slow.

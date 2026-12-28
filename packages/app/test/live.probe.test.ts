@@ -455,7 +455,7 @@ describe('what a frame costs to say what was spent', () => {
 function pageOver(live: Live, now: () => number, window: 'today' | 'all'): Spend {
   const wiring = {
     opts: {
-      client: { planUsage: () => [] },
+      client: { planUsage: () => [], accountNow: (name: string | null) => name },
       config: ConfigSchema.parse({ projects: {} }),
     },
     state: { panel: { ...spendPanel(), window }, panes: [], known: [], projectOrder: [] },

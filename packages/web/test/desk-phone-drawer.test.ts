@@ -135,7 +135,7 @@ describe('the phone drawer', () => {
     expect(at.drawer.node.open).toBe(true)
   })
 
-  it('puts machines above the Inbox, Threads, Agents and Tade nav, then the screens that are not settings, then Usage and Settings at its foot, and no projects: they are along the top', () => {
+  it('puts machines above the Inbox, Threads, Agents, Tade, Projects and Accounts nav, then the screens that are not settings, then Usage and Settings at its foot, and no projects: they are along the top', () => {
     const at = made()
     const node = at.drawer.node as StillElement
     expect(node.querySelectorAll('.drawer-machine')).toHaveLength(2)
@@ -157,7 +157,14 @@ describe('the phone drawer', () => {
     expect(foot.map((one) => one.textContent)).toEqual(['Usage', 'Settings'])
     expect(foot.map((one) => one.getAttribute('href'))).toEqual(['/?v=usage', '/?v=settings'])
     const links = (at.frame.drawerTabs.node as StillElement).querySelectorAll('a.tab')
-    expect(links.map((one) => one.textContent)).toEqual(['Inbox 3', 'Threads ', 'Agents ', 'Tade '])
+    expect(links.map((one) => one.textContent)).toEqual([
+      'Inbox 3',
+      'Threads ',
+      'Agents ',
+      'Tade ',
+      'Projects ',
+      'Accounts ',
+    ])
     expect(links[0]?.querySelector('.n')?.textContent).toBe('3')
   })
 
@@ -175,21 +182,36 @@ describe('the phone drawer', () => {
     expect(foot()).toEqual(['page', null])
     at.drawer.update([], 'schedules')
     expect(foot()).toEqual([null, null])
+    // Projects and Accounts have a link of their own above.
+    for (const own of ['links', 'accounts']) {
+      at.drawer.update([], own)
+      expect(foot(), own).toEqual([null, null])
+    }
   })
 
   it('never draws a 0 on a screen: only a count that is not nought', () => {
     const at = made()
     at.frame.update(view(0))
     for (const nav of [at.frame.tabs.node, at.frame.drawerTabs.node] as StillElement[]) {
-      expect(nav.querySelectorAll('.n').map((one) => one.textContent)).toEqual(['', '', '', ''])
+      expect(nav.querySelectorAll('.n').map((one) => one.textContent)).toEqual(Array(6).fill(''))
       expect(nav.querySelectorAll('a.tab')[0]?.getAttribute('aria-label')).toBe('Inbox')
     }
   })
 
-  it('keeps exactly Inbox, Threads, Agents and Tade on the rail down the right as well', () => {
+  it('keeps the same down the right, Projects and Accounts for a wide page alone: a narrow one’s bar has four', () => {
     const at = made()
     const links = (at.frame.tabs.node as StillElement).querySelectorAll('a.tab')
-    expect(links.map((one) => one.textContent)).toEqual(['Inbox 3', 'Threads ', 'Agents ', 'Tade '])
+    expect(links.map((one) => one.textContent)).toEqual([
+      'Inbox 3',
+      'Threads ',
+      'Agents ',
+      'Tade ',
+      'Projects ',
+      'Accounts ',
+    ])
+    expect(
+      links.filter((one) => one.classList.contains('wide-only')).map((one) => one.textContent),
+    ).toEqual(['Projects ', 'Accounts '])
     expect(at.frame.tabs.node).not.toBe(at.frame.drawerTabs.node)
   })
 
@@ -203,6 +225,8 @@ describe('the phone drawer', () => {
       '/?v=threads',
       left,
       '/?v=tade',
+      '/?v=links',
+      '/?v=accounts',
     ])
     at.frame.update({ ...view(), agentsAt: null })
     expect(links[2]?.getAttribute('href')).toBe('/?v=agents')
