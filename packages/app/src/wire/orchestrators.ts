@@ -6,6 +6,7 @@ import {
   perCompany,
   TADE,
 } from '@tade/core'
+import type { TalkListed } from '@tade/web'
 import { conversationShown } from '../flash.ts'
 import type { Frame } from '../frame.ts'
 import { showOrchestrator } from '../model.ts'
@@ -16,6 +17,7 @@ import { Earlier } from './earlier.ts'
 import type { Tellable } from './handed.ts'
 import { Orchestrator, type OrchestratorDeps } from './orchestrator.ts'
 import { saidTo, talkWire } from './talk-wire.ts'
+import { type TalkWith, talkingThrough } from './web-asking.ts'
 
 // Every orchestrator this window holds (`core/src/orchestrators.ts`): Tade's, and a company's
 // where the person has one per company.
@@ -138,6 +140,33 @@ export class Orchestrators implements Subject {
     const { state } = this.wire
     if (moved) this.show(this.idFor(state.project))
     else if (!there.includes(state.talking)) this.show(TADE)
+  }
+
+  /** The same, as a page lists them (`@tade/web`'s `talks.ts`); undefined where there is only one. */
+  listed(): TalkListed[] | undefined {
+    const shown = this.shown()
+    if (shown.length === 0) return undefined
+    const { state, opts } = this.wire
+    return shown.map(({ id, name, busy, fresh }) => ({
+      id: id === TADE ? null : id,
+      name,
+      busy,
+      fresh,
+      last: lastTold(talkOf(state, id)),
+      projects: Object.keys(opts.config.projects).filter((one) => this.idFor(one) === id),
+    }))
+  }
+
+  /** One orchestrator's conversation, for a page that chose it; null where there is none such. */
+  talkWith(id: string): TalkWith | null {
+    if (!orchestratorsOf(this.wire.opts.config).includes(id)) return null
+    this.lookedAt(id)
+    return {
+      talk: talkingThrough(() => this.of(id)),
+      transcript: () => talkOf(this.wire.state, id).transcript,
+      earlier: () => this.earlierOf(id).more(),
+      theirs: () => this.earlierOf(id).said(),
+    }
   }
 
   /** The orchestrators to choose between, Tade first; none where there is only one. */

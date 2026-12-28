@@ -48,6 +48,8 @@ export interface AskCall {
   files?: readonly string[]
   /** Inbox items handed to Tade with these words (`Waiting.key`): written down as handed when they go. */
   inbox?: readonly string[]
+  /** Which orchestrator it is to (`talks.ts`): Tade's unless said. */
+  to?: string
 }
 
 /** A picture or a file a device hands over for the message it is about to send. */
@@ -68,6 +70,8 @@ export interface HandedFile {
  */
 export interface StopCall {
   was: string
+  /** Whose turn (`AskCall.to`). */
+  to?: string
 }
 
 /**

@@ -129,6 +129,78 @@ body > .tabs {
 .tab.on .ic {
   color: var(--st-work);
 }
+/* The orchestrators by name, where there are several: a list in the Tade screen's place. */
+.talks {
+  flex: 0 1 auto;
+  display: grid;
+  gap: 2px;
+  min-height: 0;
+  overflow-y: auto;
+}
+.talks[hidden] {
+  display: none;
+}
+.talk-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+}
+.talk-tab.in-front {
+  color: var(--ink);
+}
+.talk-tab i {
+  position: absolute;
+  top: 6px;
+  left: calc(50% + 10px);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: none;
+}
+.talk-tab.fresh i {
+  background: var(--need-fill);
+}
+.talk-tab.busy i {
+  background: var(--st-work);
+}
+/* The same names at the head of the conversation: only where the page has no list of screens. */
+.talk-names {
+  display: none;
+}
+@media (min-width: 1101px) and (pointer: fine) {
+  .has-names .talk-names {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s1);
+  }
+  .has-names > h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .talk-names .tab {
+    flex-direction: row;
+    gap: var(--s2);
+    min-height: 32px;
+    padding: 0 var(--s3);
+    font-size: var(--fs2);
+  }
+  .talk-names .tab .ic {
+    display: none;
+  }
+  .talk-names .tab.in-front {
+    background: var(--sel);
+  }
+  .talk-names .talk-tab i {
+    position: static;
+  }
+  .talk-names .talk-tab:not(.fresh):not(.busy) i {
+    display: none;
+  }
+}
 .tab .n {
   position: absolute;
   top: 4px;

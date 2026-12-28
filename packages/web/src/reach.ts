@@ -26,6 +26,11 @@ export interface Reach {
    * device reading two places reads two projections, each with its revisions.
    */
   place?: string
+  /**
+   * The orchestrator whose conversation it reads (`talks.ts`), by its id: its lines and
+   * nothing else. Absent, it is the whole machine with Tade's own conversation in it.
+   */
+  talk?: string
 }
 
 /** The reading of one device, by its id: of this machine, or of the place named. */
@@ -42,5 +47,22 @@ const HERE_PLACE = 'here'
  * its ring of deltas and the pages following it are that place's alone.
  */
 export function projectionKey(reach: Reach): string {
+  if (reach.talk !== undefined) return `${reach.device}@${TALK_KEY}${reach.talk}`
   return reach.place === undefined ? reach.device : `${reach.device}@${reach.place}`
+}
+
+/** What begins the key of one orchestrator's conversation: no place's id begins with it. */
+const TALK_KEY = '~'
+
+/** Whether a key is one orchestrator's conversation. */
+export const isTalkKey = (key: string): boolean => key.includes(`@${TALK_KEY}`)
+
+/** The reach a key is of, for a device that is still one (`projectionKey`). */
+export function reachOfKey(device: string, key: string): Reach {
+  const at = key.indexOf('@')
+  if (at === -1) return { device }
+  const named = key.slice(at + 1)
+  return named.startsWith(TALK_KEY)
+    ? { device, talk: named.slice(TALK_KEY.length) }
+    : reachFor(device, named)
 }

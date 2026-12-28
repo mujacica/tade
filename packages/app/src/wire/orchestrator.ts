@@ -876,7 +876,21 @@ export class Orchestrator implements Subject {
    *   consume it — the next thing they say still carries it.
    */
   async askRemote(text: string, arm: Arm, files: readonly string[] = []): Promise<void> {
-    await this.needed()
+    try {
+      await this.needed()
+    } catch (err) {
+      // Said in the conversation, which is what whoever sent it is looking at.
+      const { transcript } = this.wire.state
+      this.wire.put(
+        withTranscript(
+          this.wire.state,
+          problem(transcript, `${why(err)} Nothing was sent.`, this.wire.now()),
+        ),
+      )
+      this.deps.moved?.()
+      this.wire.draw()
+      return
+    }
     const thinker = this.thinker
     const askFrom = thinker?.askFrom
     const cannot = cannotTalk(thinker, arm)

@@ -32,13 +32,14 @@ export interface WebEarlier {
    * (`Earlier`), so what is read is the window's too. `false` is a record that
    * could not be read; the window says where it happened.
    */
-  talk(before: string, want: number): Promise<boolean>
+  /** `whose` is the orchestrator (`talks.ts`), Tade's unless said, here and in `page`. */
+  talk(before: string, want: number, whose?: string): Promise<boolean>
   /**
    * The lines before one that a window which holds only its newest lines does
    * not hold, read out of the record and kept by nobody. Null is a record that
    * could not be read. Absent, what is held is all there is.
    */
-  page?(before: string, signal: AbortSignal): Promise<ChatPage | null>
+  page?(before: string, signal: AbortSignal, whose?: string): Promise<ChatPage | null>
   /**
    * When the calls left off their rows have been cleaned (`TalkIn.later`); null
    * where none is being. A page reads a stretch once, so unlike the newest one
@@ -59,7 +60,7 @@ export async function chatHere(
   // the beginning, which asks the window for nothing.
   if (!LINE_ID.test(at)) return { ...reading.chat(''), earlier: false }
   if (opts.earlier === undefined) return reading.chat(at)
-  const read = await inTime(opts.earlier.talk(at, BUDGET.chat), EARLIER_MS, false)
+  const read = await inTime(opts.earlier.talk(at, BUDGET.chat, reach.talk), EARLIER_MS, false)
   let page = reading.chat(at)
   const ready = page.rows.some((row) => row.kind === 'tool' && row.call === null)
     ? (opts.earlier.ready?.() ?? null)
@@ -71,7 +72,7 @@ export async function chatHere(
   // Nothing held is before it, and there is more in the record.
   if (page.rows.length === 0 && page.earlier && opts.earlier.page !== undefined) {
     const gone = new AbortController()
-    const back = await inTime(opts.earlier.page(at, gone.signal), EARLIER_MS, null)
+    const back = await inTime(opts.earlier.page(at, gone.signal, reach.talk), EARLIER_MS, null)
     gone.abort()
     return back ?? { ...page, why: 'unread', earlier: true }
   }

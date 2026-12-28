@@ -326,8 +326,9 @@ export function plainScreen(ctx, shell) {
       const ask = handButtonOf(ctx, `Ask Tade: ${press.words}`)
       const at = `plain:${press.verb}:${press.about}:${press.tade}`
       const words = () => handSaid({ project: press.about || null, want: press.tade })
-      ask.update(at, words)
-      handed.set(at, () => ask.update(at, words))
+      const about = press.about || null
+      ask.update(at, words, about)
+      handed.set(at, () => ask.update(at, words, about))
       return into(
         el('span', { class: 'plain-off' }),
         ask.node,

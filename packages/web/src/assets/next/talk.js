@@ -24,7 +24,8 @@ const NEAR = 1_200
 /** Whose line it is, in Find. */
 const NAMED = { asked: 'You', tool: 'Step' }
 
-export function talkScreen(ctx) {
+/** `of` says which orchestrator's it is (`talks.js`): its `id`, null for Tade's, and `name()`. */
+export function talkScreen(ctx, of = { id: null }) {
   const node = el('section', { class: 'tade', attrs: { tabindex: '-1', 'aria-label': 'Tade' } })
   // On a phone the visible head is gone; the same heading stays for a screen reader.
   const phoneHeading = el('div', { class: 'sr-only talk-phone-heading' })
@@ -67,7 +68,10 @@ export function talkScreen(ctx) {
   /** What the machine's clock last said, and when that was here. */
   let heard = { at: '', machine: 0, here: 0 }
 
-  const unsent = unsentOf('tade', () => ctx.session()?.device ?? null)
+  const unsent = unsentOf(
+    of.id === null ? 'tade' : `tade:${of.id}`,
+    () => ctx.session()?.device ?? null,
+  )
   const outbox = outboxOf({
     kept: unsent,
     ask: ctx.ask,
@@ -82,23 +86,26 @@ export function talkScreen(ctx) {
   })
 
   // What the Desk cannot press itself goes through this conversation (`hand.js`).
-  handsTo({
-    on: () => talkOf(ctx.store()) !== null,
-    send(words) {
-      const key = outbox.send(words)
-      items.toFoot()
-      return key
+  handsTo(
+    {
+      on: () => talkOf(ctx.store()) !== null,
+      send(words) {
+        const key = outbox.send(words)
+        items.toFoot()
+        return key
+      },
+      state: (key) => handedState(key),
+      draft(words, inbox = []) {
+        // Handed from the Inbox: those items go with the next words sent, and are
+        // with Tade from then (`inbox_handed`); nothing is handed until then.
+        handedKeys = inbox
+        composer.put(words)
+        ctx.screen('tade')
+        requestAnimationFrame(() => requestAnimationFrame(() => composer.focus()))
+      },
     },
-    state: (key) => handedState(key),
-    draft(words, inbox = []) {
-      // Handed from the Inbox: those items go with the next words sent, and are
-      // with Tade from then (`inbox_handed`); nothing is handed until then.
-      handedKeys = inbox
-      composer.put(words)
-      ctx.screen('tade')
-      requestAnimationFrame(() => requestAnimationFrame(() => composer.focus()))
-    },
-  })
+    of.id,
+  )
 
   /** What became of one message sent from a press: in the outbox, or in the conversation. */
   function handedState(key) {
@@ -107,14 +114,20 @@ export function talkScreen(ctx) {
     const all = lines.all()
     const at = all.findIndex((line) => line.kind === 'asked' && line.key === key)
     const busy = talkOf(ctx.store())?.busy === true
-    if (at === -1) return { state: 'sent', said: '', answer: '', busy }
+    if (at === -1) return { state: 'sent', said: '', answer: '', busy, has: false }
     const next = all.findIndex((line, n) => n > at && line.kind === 'asked')
     const turn = all.slice(at + 1, next === -1 ? all.length : next)
     const words = turn
       .filter((line) => line.kind === 'reply' || line.kind === 'own')
       .map(wordsOf)
       .filter((one) => one.trim() !== '')
-    return { state: 'sent', said: '', answer: words.at(-1) ?? '', busy: busy && next === -1 }
+    return {
+      state: 'sent',
+      said: '',
+      answer: words.at(-1) ?? '',
+      busy: busy && next === -1,
+      has: true,
+    }
   }
 
   /** Inbox items Hand put on the line, waiting for the words they go with. */
@@ -376,7 +389,10 @@ export function talkScreen(ctx) {
   globalThis.addEventListener('storage', () => outbox.sync())
 
   return {
+    id: of.id,
     node,
+    /** Its heading, which the names of the others stand in on a wide page (`talks.js`). */
+    head,
     type: () => composer.focus(),
     /** Words typed somewhere else on the page, sent as this box sends them (`outbox.js`). */
     say(words) {
@@ -420,6 +436,11 @@ export function talkScreen(ctx) {
     update(next) {
       view = next
       node.setAttribute('role', next.on ? 'main' : 'complementary')
+      const several = next.talks?.length > 0
+      const name = of.name?.() ?? 'Tade'
+      // Whom it goes to is said before anything is sent, where there are several.
+      textIn(title, several ? name : 'orchestrator')
+      if (node.getAttribute('aria-label') !== name) node.setAttribute('aria-label', name)
       // With the screen to itself the list is hidden at every width, so this is the page's heading.
       topHeading(title, next.on)
       if (next.alone) phoneHeading.append(title)
@@ -433,10 +454,10 @@ export function talkScreen(ctx) {
       names = next.rows.map((row) => `${row.key}:${row.name}`).join('|')
       byKey = new Map(next.rows.map((row) => [row.key, row]))
       classOn(node, 'is-off', talk === null)
-      composer.update(talk)
+      composer.update(talk, name)
       draw()
       const now = talk?.busy === true
-      if (busy && !now) ctx.announce('Tade answered.')
+      if (busy && !now) ctx.announce(`${name} answered.`)
       busy = now
       if (now && ticking === null)
         ticking = setInterval(() => {

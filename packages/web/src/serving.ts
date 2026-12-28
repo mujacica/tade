@@ -31,6 +31,7 @@ import type { WebSharing } from './shared.ts'
 import type { WebShellActing, WebShells } from './shells.ts'
 import type { WebSigningIn } from './signing-in.ts'
 import type { Listener, Origin, Surface } from './surface.ts'
+import type { TalkListed } from './talks.ts'
 import type { Tickets } from './tickets.ts'
 import type { WebTrees } from './trees.ts'
 import type { WebVoice } from './voice.ts'
@@ -131,6 +132,8 @@ export interface ServerOptions {
    * window implements this and keeps a projector per device.
    */
   readingFor: (reach: Reach) => WebReading
+  /** The orchestrators there are to choose between, now (`talks.ts`); absent where there is ever one. */
+  talks?: () => readonly TalkListed[]
   /**
    * A Tade Server's own door (`linked-door.ts`): its devices come in by their
    * tade/1 session, carried in a cookie that `/api/session` mints and only it.

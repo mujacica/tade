@@ -1,0 +1,199 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { StillDocument, type StillElement } from '../scripts/still-dom.ts'
+import { frameOf } from '../src/assets/next/frame.js'
+import { draftToTade, handTo } from '../src/assets/next/hand.js'
+import { HOME } from '../src/assets/next/place.js'
+import { askedOf, isNew, talkOfProject, talksIn } from '../src/assets/next/talks.js'
+import { applySnapshot, emptyStore } from '../src/assets/store.js'
+import { projector } from '../src/reading.ts'
+import type { TalkListed } from '../src/talks.ts'
+import { deskTalk } from './desk-talk-world.ts'
+import { deskInput } from './desk-world.ts'
+import { noTade } from './fake-tade.ts'
+import { NOW, reach } from './fixtures.ts'
+
+// Several orchestrators on the Desk (`talks.js`): listed by name, the open project's in front,
+// and words typed in one staying with it. Every company here is made up.
+
+const KEPT = ['document', 'requestAnimationFrame', 'matchMedia', 'addEventListener'] as const
+const was = KEPT.map((name) => [name, Reflect.get(globalThis, name)] as const)
+
+beforeEach(() => {
+  const doc = new StillDocument()
+  const make = doc.createElement.bind(doc)
+  Object.assign(doc, {
+    createElement: (tag: string) =>
+      Object.assign(make(tag), { select: () => {}, getBoundingClientRect: () => ({ height: 40 }) }),
+  })
+  Object.defineProperty(globalThis, 'document', { value: doc, configurable: true, writable: true })
+  Reflect.set(globalThis, 'requestAnimationFrame', () => 0)
+  Reflect.set(globalThis, 'addEventListener', () => {})
+  Reflect.set(globalThis, 'matchMedia', () => ({ matches: false }))
+})
+
+afterEach(() => {
+  noTade()
+  for (const [name, value] of was)
+    Object.defineProperty(globalThis, name, { value, configurable: true, writable: true })
+})
+
+const TALKS: TalkListed[] = [
+  { id: null, name: 'Tade', busy: false, last: 10, fresh: false, projects: ['notebook'] },
+  { id: 'northwind', name: 'Northwind', busy: false, last: 20, fresh: true, projects: ['ledger'] },
+  { id: 'bluefin', name: 'Bluefin', busy: true, last: null, fresh: false, projects: ['tides'] },
+]
+
+function page(talks: TalkListed[] | undefined = TALKS) {
+  const store = emptyStore()
+  const input = deskInput({ reach: reach(), talk: deskTalk({ lines: [] }) })
+  applySnapshot(store, projector({ ...input, ...(talks ? { talks } : {}) }, NOW).snapshot())
+  const asked: { path: string; body: any }[] = []
+  const followed: string[] = []
+  const closed: string[] = []
+  const ctx = {
+    ask: async (_method: string, path: string, body: unknown) => {
+      asked.push({ path, body })
+      return { status: 200, body: { did: true, rev: 'b1', said: '' } }
+    },
+    session: () => ({ device: 'dev_7f3a9c21' }),
+    store: () => store,
+    revOf: () => 7,
+    sentence: () => '',
+    announce: () => {},
+    place: () => HOME,
+    paint: () => {},
+    now: () => NOW,
+    screen: vi.fn(),
+    talkWith: vi.fn(),
+  }
+  const one = talksIn(ctx, {
+    held: { own: store, store },
+    paint: () => {},
+    follow: (_store, on) => ({
+      open: () => followed.push(on.talk),
+      close: () => closed.push(on.talk),
+      now: () => {},
+    }),
+  })
+  const view = (over: object = {}) => ({
+    store,
+    rows: [],
+    now: NOW,
+    on: true,
+    alone: false,
+    project: null,
+    talks: talks ?? [],
+    ...over,
+  })
+  return { one, ctx, view, asked, followed, closed }
+}
+
+describe('which conversation is in front', () => {
+  it('is the open project’s, followed only while it is', () => {
+    const { one, view, followed, closed } = page()
+    one.update(view({ project: 'ledger' }), true)
+    expect(one.chosen()).toBe('northwind')
+    expect(one.front().node.querySelector('h2').textContent).toBe('Northwind')
+    one.update(view({ project: 'notebook' }), true)
+    expect(one.chosen()).toBeNull()
+    expect(followed).toEqual(['northwind'])
+    expect(closed).toEqual(['northwind'])
+  })
+
+  it('stays the one chosen by name until another project is opened', () => {
+    const { one, view } = page()
+    one.update(view({ project: 'notebook' }), true)
+    one.choose('bluefin')
+    one.update(view({ project: 'notebook' }), true)
+    expect(one.chosen()).toBe('bluefin')
+    one.update(view({ project: 'ledger' }), true)
+    expect(one.chosen()).toBe('northwind')
+  })
+
+  it('is the one there is, named as it always was, where there is one', () => {
+    const { one, view, followed } = page(undefined)
+    one.update(view({ project: 'ledger' }), true)
+    expect(one.chosen()).toBeNull()
+    expect(one.shown()).toEqual([])
+    expect(one.front().node.querySelector('h2').textContent).toBe('orchestrator')
+    expect(followed).toEqual([])
+  })
+})
+
+describe('what is typed and sent', () => {
+  it('stays in the box it was typed in', () => {
+    const { one, view } = page()
+    one.update(view({ project: 'ledger' }), true)
+    const box = () => one.front().node.querySelector('textarea') as { value: string }
+    box().value = 'half a sentence'
+    one.choose('bluefin')
+    expect(box().value).toBe('')
+    one.choose('northwind')
+    expect(box().value).toBe('half a sentence')
+  })
+
+  it('goes to whoever’s the project is', async () => {
+    const { asked, one, view } = page()
+    one.update(view(), true)
+    expect(handTo('From the Desk, in ledger: do it', 'ledger').ok).toBe(true)
+    await expect.poll(() => asked.length).toBeGreaterThan(0)
+    expect(asked[0]).toMatchObject({ path: '/api/ask/ask', body: { to: 'northwind' } })
+    expect(handTo('From the Desk: do it').ok).toBe(true)
+    await expect.poll(() => asked.length).toBeGreaterThan(1)
+    expect(asked[1]?.body).not.toHaveProperty('to')
+    draftToTade('about the tides', [], 'tides')
+    expect(one.chosen()).toBe('bluefin')
+  })
+
+  it('says whom it is to in what the page asks, and nothing else', () => {
+    expect(askedOf('northwind', 'POST', '/api/ask/stop', { was: 'b1' })).toEqual([
+      '/api/ask/stop',
+      { was: 'b1', to: 'northwind' },
+    ])
+    expect(askedOf('northwind', 'GET', '/api/chat?before=9')).toEqual([
+      '/api/chat?before=9&o=northwind',
+      undefined,
+    ])
+    expect(askedOf('northwind', 'POST', '/api/ask/file', { name: 'a' })[1]).toEqual({ name: 'a' })
+  })
+})
+
+describe('the list of them', () => {
+  it('has a mark for something said since it was looked at', () => {
+    const [, northwind] = TALKS as [TalkListed, TalkListed]
+    expect(isNew(northwind, new Map(), false)).toBe(true)
+    expect(isNew(northwind, new Map([['northwind', 20]]), false)).toBe(false)
+    expect(isNew({ ...northwind, last: 30 }, new Map([['northwind', 20]]), false)).toBe(true)
+    expect(talkOfProject(TALKS, 'nobody-has-it')).toBeNull()
+  })
+
+  it('takes the Tade screen’s place in the rail and the drawer, and only where there are several', () => {
+    const { ctx, one } = page()
+    const frame = frameOf(ctx)
+    const draw = (talks: unknown[]) =>
+      frame.update({
+        place: { ...HOME, view: 'tade' },
+        counts: { need: 0, queue: 0 },
+        all: { need: 0, queue: 0 },
+        limits: [],
+        now: NOW,
+        bars: [],
+        live: '',
+        today: null,
+        outside: 0,
+        talks,
+      })
+    draw(one.shown())
+    for (const nav of [frame.tabs.node, frame.drawerTabs.node] as StillElement[]) {
+      const names = nav.querySelectorAll('.talk-tab')
+      expect(names.map((each) => each.getAttribute('aria-label'))).toEqual([
+        'Tade',
+        'Northwind, something new',
+        'Bluefin, answering',
+      ])
+      expect(names[0]?.getAttribute('aria-current')).toBe('page')
+    }
+    draw([])
+    expect((frame.tabs.node as StillElement).querySelector('.talks')?.hidden).toBe(true)
+  })
+})

@@ -14,6 +14,7 @@ import {
   type WebAsking,
 } from '@tade/web'
 import { parseCommand } from '../commands.ts'
+import type { Transcript } from '../transcript.ts'
 
 // The window's end of talking: what a message actually does, and the arm it
 // does it under.
@@ -146,6 +147,14 @@ export interface Talking {
    * handed to neither. Null where it goes on to the orchestrator.
    */
   heldBack?(text: string, device: string, sent?: Sent): Promise<string | null>
+}
+
+/** One orchestrator's conversation as a page reads it and talks in it (`Orchestrators.talkWith`). */
+export interface TalkWith {
+  talk: Talking
+  transcript(): Transcript
+  earlier(): Promise<boolean>
+  theirs(): Promise<ReadonlySet<string>>
 }
 
 /**
@@ -331,6 +340,25 @@ export interface AskingDeps {
   /** `Talking.heldBack`: what a yes that fits two things is answered with, or null. */
   heldBack?: (text: string, device: string, sent: Sent) => Promise<string | null>
   now: () => number
+  /** The same of another orchestrator, by its id (`talks.ts`); null where there is none such. */
+  to?: (id: string) => Talking | null
+}
+
+/** What an ask reaches: the conversation of the orchestrator it names, or Tade's. */
+function reached(deps: AskingDeps, to: string | undefined): AskingDeps {
+  if (to === undefined) return deps
+  const talk = deps.to?.(to) ?? null
+  if (talk === null) throw new NotThere('that orchestrator is not here any more')
+  return {
+    ...deps,
+    seen: () => ({ busy: talk.busy() }),
+    ask: (said, arm, files) => talk.askRemote(said, arm, files),
+    stop: () => talk.stopTurn(),
+    said: (text, device, sent) => talk.remoteSaid(text, device, sent),
+    theirs: (text) => talk.theirSaid(text),
+    handed: (said, device, keys) => talk.handed?.(said, device, keys),
+    heldBack: async (text, device, sent) => (await talk.heldBack?.(text, device, sent)) ?? null,
+  }
 }
 
 /**
@@ -340,11 +368,12 @@ export interface AskingDeps {
  * listener came up, so turning the setting **off** has to mean something
  * before it is built again (`web-follow.ts`), which is also when on applies.
  */
-export function webAsking(deps: AskingDeps): WebAsking {
+export function webAsking(whole: AskingDeps): WebAsking {
   return {
-    unlocked: () => deps.talking(),
+    unlocked: () => whole.talking(),
 
     async ask(call: AskCall, from: From): Promise<Outcome> {
+      const deps = reached(whole, call.to)
       const arm = armOf(deps, from)
       // The window's commands are the window's, never a sentence
       // (`FROM_AWAY`). Answered here, after the arm (a device revoked a second
@@ -402,6 +431,7 @@ export function webAsking(deps: AskingDeps): WebAsking {
     },
 
     async keep(file: HandedFile, from: From): Promise<string> {
+      const deps = whole
       // The device is asked of the list as it is for words: one signed out a
       // second ago leaves nothing here.
       pairedNow(deps, from)
@@ -410,6 +440,7 @@ export function webAsking(deps: AskingDeps): WebAsking {
     },
 
     async stop(call: StopCall, from: From): Promise<Outcome> {
+      const deps = reached(whole, call.to)
       // The device is asked of the list for the same reason it is on `ask`: a
       // device that has been revoked stops nothing.
       pairedNow(deps, from)

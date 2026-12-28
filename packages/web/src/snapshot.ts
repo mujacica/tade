@@ -729,6 +729,7 @@ export function snapshotOf(
       device: reach.device,
       ...(input.reloadOwed === true ? { reloadOwed: true } : {}),
       ...(input.link === undefined ? {} : { link: input.link }),
+      ...(input.talks === undefined ? {} : { talks: [...input.talks] }),
       talk:
         input.talk === null
           ? null

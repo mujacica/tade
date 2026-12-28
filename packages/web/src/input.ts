@@ -18,6 +18,7 @@ import type { InboxIn } from './inbox-out.ts'
 import type { Place } from './places.ts'
 import type { CHAT_LINE_KINDS, Host } from './protocol.ts'
 import type { Reach } from './reach.ts'
+import type { TalkListed } from './talks.ts'
 
 // What the away view is handed, and the reason it is handed this and not more.
 //
@@ -741,6 +742,8 @@ export interface SnapshotInput {
   runs: readonly RunIn[]
   /** The conversation with Tade, or null where talking is turned off. */
   talk: TalkIn | null
+  /** The orchestrators to choose between (`talks.ts`); absent where there is one. */
+  talks?: readonly TalkListed[]
   /** What each account's plan standing is. Already pathless in `@tade/core`. */
   plans: readonly PlanStanding[]
   /**

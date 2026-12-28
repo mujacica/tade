@@ -75,7 +75,7 @@ import { isPlain, plainNone, plainWanted } from './plain.ts'
 import { PreviewOrigins, previewBack, previewDoor } from './preview-origins.ts'
 import { navigates, type PreviewAt, previewAt, previewRouteFor, refuseUpgrade } from './previews.ts'
 import { carryPush } from './pushed.ts'
-import { projectionKey } from './reach.ts'
+import { projectionKey, type Reach } from './reach.ts'
 import { Receipts } from './receipts.ts'
 import { followAssets, isServerCode, SETTLE_MS, serverDir, watchFolder } from './reloading.ts'
 import { askingOf, goneSignal, header, pathOf, queryOf, readBody, wentAway } from './request.ts'
@@ -108,6 +108,7 @@ import { carryShell, shellBefore, shellCursor, shellNamed } from './shells.ts'
 import { signInHere } from './signing-in.ts'
 import { cursorOf } from './stream.ts'
 import { type Listener, type Origin, reachOf, sameHost } from './surface.ts'
+import { talkAsked } from './talks.ts'
 import { isTreeKind, NOTHING, treeWanted } from './trees.ts'
 import { carryVoice, NO_VOICE } from './voice.ts'
 import { wholeOnly } from './whole.ts'
@@ -682,9 +683,9 @@ export function webServer(opts: ServerOptions): WebServer {
     }
     switch (found.route.name) {
       case 'snapshot': {
-        const place = placeAsked(req.url ?? '/')
-        if (place === null) return answer(res, refuse('no_such'))
-        return json(res, opts.readingFor(reachOf(device, place)).snapshot())
+        const reach = reachAsked(req.url ?? '/', device)
+        if (reach === null) return answer(res, refuse('no_such'))
+        return json(res, opts.readingFor(reach).snapshot())
       }
       case 'stream':
         return stream(req, res, device)
@@ -761,11 +762,11 @@ export function webServer(opts: ServerOptions): WebServer {
         return shellLines(req, res)
       case 'voice':
         return json(res, (await opts.voice?.standing()) ?? NO_VOICE)
-      case 'chat':
-        return json(
-          res,
-          await chatHere(queryOf(req.url ?? '/').get('before'), reachOf(device), opts),
-        )
+      case 'chat': {
+        const reach = reachAsked(req.url ?? '/', device)
+        if (reach === null) return answer(res, refuse('no_such'))
+        return json(res, await chatHere(queryOf(req.url ?? '/').get('before'), reach, opts))
+      }
       case 'answered page': {
         const query = queryOf(req.url ?? '/')
         const after = query.get('after') ?? ''
@@ -779,10 +780,18 @@ export function webServer(opts: ServerOptions): WebServer {
           },
         )
       }
-      case 'chat find':
-        return json(res, await findHere(queryOf(req.url ?? '/'), opts.finding, goneSignal(res)))
-      case 'chat page':
-        return json(res, await placeHere(queryOf(req.url ?? '/'), opts.finding, goneSignal(res)))
+      case 'chat find': {
+        const reach = reachAsked(req.url ?? '/', device)
+        if (reach === null) return answer(res, refuse('no_such'))
+        const query = queryOf(req.url ?? '/')
+        return json(res, await findHere(query, opts.finding, goneSignal(res), reach.talk))
+      }
+      case 'chat page': {
+        const reach = reachAsked(req.url ?? '/', device)
+        if (reach === null) return answer(res, refuse('no_such'))
+        const query = queryOf(req.url ?? '/')
+        return json(res, await placeHere(query, opts.finding, goneSignal(res), reach.talk))
+      }
       case 'said find':
         return json(res, await saidHere(queryOf(req.url ?? '/'), opts.said, goneSignal(res)))
       case 'agent menu':
@@ -1078,6 +1087,14 @@ export function webServer(opts: ServerOptions): WebServer {
     }
   }
 
+  /** What a read is of: this machine, a place on the rail, or one orchestrator's conversation (`?o=`). */
+  function reachAsked(url: string, device: Device): Reach | null {
+    const place = placeAsked(url)
+    const talk = talkAsked(url, opts.talks?.() ?? [])
+    if (place === null || talk === undefined) return null
+    return talk === null ? reachOf(device, place) : { device: device.id, talk }
+  }
+
   function stream(req: IncomingMessage, res: ServerResponse, device: Device): void {
     if (streams.full) {
       answer(res, refuse('busy', { after: 5 }))
@@ -1086,12 +1103,11 @@ export function webServer(opts: ServerOptions): WebServer {
     // The place on the rail it follows (`?m=`): this machine, or another the
     // rail lists, whose projection is made here from what it said. A place
     // not on the rail is not a stream anybody may follow.
-    const place = placeAsked(req.url ?? '/')
-    if (place === null) {
+    const reach = reachAsked(req.url ?? '/', device)
+    if (reach === null) {
       answer(res, refuse('no_such'))
       return
     }
-    const reach = reachOf(device, place)
     const reading = opts.readingFor(reach)
     res.writeHead(200, headersFor('stream', 'text/event-stream; charset=utf-8'))
     // A seventeen-byte keep-alive that waits for a full packet is a keep-alive
@@ -1116,7 +1132,7 @@ export function webServer(opts: ServerOptions): WebServer {
       sink,
       snapshot: () => reading.snapshot(),
       // What is written between beats is this machine's conversation's: not another place's.
-      parts: place === HERE && wantsParts(req.url ?? '/'),
+      parts: reach.place === undefined && reach.talk === undefined && wantsParts(req.url ?? '/'),
       rev: reading.rev,
       now: now(),
     })

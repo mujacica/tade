@@ -14,10 +14,26 @@
 
 /** The conversation, once the page has one: `on()`, `send(words) → key`, `state(key)`, `draft(words)`. */
 let talk = null
+/** Each orchestrator's conversation by its id, where there are several (`talks.js`). */
+const others = new Map()
+/** Puts the conversation a project is about in front, and is what it is. */
+let opened = null
 
-/** Hand the page's conversation over: what every hand-over is sent through. */
-export function handsTo(conversation) {
-  talk = conversation
+/** Hand a conversation over, by whose it is: what every hand-over is sent through. */
+export function handsTo(conversation, id = null) {
+  if (id === null) talk = conversation
+  else others.set(id, conversation)
+}
+
+/** Where a press about a project goes (`talks.js`'s `opened`): Tade's own until this is said. */
+export function sayTo(does) {
+  opened = does
+}
+
+/** The conversation a project's words go to, by the id that is in front once it is. */
+function toOf(project) {
+  const id = opened?.(project ?? null)?.id ?? null
+  return id === null ? talk : (others.get(id) ?? talk)
 }
 
 /** Whether a press here can be handed to Tade: talking to it is on for this device. */
@@ -126,14 +142,14 @@ export function handSaid({ project = null, want }) {
  * Words that need the person's own to finish them, put in what they type to Tade
  * and shown there: nothing is sent until they send it.
  */
-export function draftToTade(words, inbox = []) {
-  if (handing()) talk.draft(words, inbox)
+export function draftToTade(words, inbox = [], project = null) {
+  if (handing()) toOf(project).draft(words, inbox)
 }
 
 /** Send it: `{ ok, said, key }`. Nothing is sent where talking to Tade is off here. */
-export function handTo(words) {
+export function handTo(words, project = null) {
   if (!handing()) return { ok: false, said: TADE_OFF, key: null }
-  const key = talk.send(words)
+  const key = toOf(project).send(words)
   return { ok: true, said: 'Sent to Tade. Its answer comes in the conversation.', key }
 }
 
@@ -147,7 +163,9 @@ export const TADE_OFF =
  */
 export function handedSaid(key) {
   if (key === null || key === undefined || talk === null) return null
-  return handedIn(talk.state(key))
+  // Whoever has it says so; one that does not know the key says it was sent, with nothing after.
+  const all = [talk, ...others.values()].map((one) => one.state(key))
+  return handedIn(all.find((one) => one.state !== 'sent' || one.answer !== '' || one.has) ?? all[0])
 }
 
 /** The same, from what the conversation says of it (`talk.state`). Pure. */
