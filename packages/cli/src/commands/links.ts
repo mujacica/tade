@@ -10,6 +10,7 @@ import type { LinkChange } from '@tade/workbench/linking'
 import type { Command } from 'commander'
 import { configExit, type Io } from '../io.ts'
 import { acting } from './accounts.ts'
+import type { Asking } from './machine.ts'
 
 // Which accounts a project's code may go to (`core/src/links.ts`), from a terminal.
 //
@@ -22,13 +23,14 @@ export async function linking(
   io: Io,
   setExit: (code: number) => void,
   change: LinkChange,
+  /** Who answers: this terminal, unless a test says. */
+  answers?: Asking,
 ): Promise<void> {
   let says: string | null = null
   if (!(await acting(io, setExit, { do: 'linking', change }, (said) => (says = said)))) return
   if (says === null) return
   io.out(says)
-  const { ttyAsking } = await import('./machine.ts')
-  const asking = ttyAsking(false)
+  const asking = answers ?? (await import('./machine.ts')).ttyAsking(false)
   if (!asking.interactive) {
     io.err('Nothing was saved: run this in a terminal, where you can answer.')
     return

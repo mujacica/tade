@@ -334,7 +334,6 @@ export const UNSEEN: Record<string, string> = {
   'packages/cli/src/commands/eval.ts': 'a command of the binary',
   'packages/cli/src/commands/host.ts': 'a command of the binary',
   'packages/cli/src/commands/lanes.ts': 'a command of the binary',
-  'packages/cli/src/commands/links.ts': 'a command of the binary',
   'packages/cli/src/commands/mcp.ts': 'a command of the binary',
   'packages/cli/src/commands/notes.ts': 'a command of the binary',
   'packages/cli/src/commands/proposals.ts': 'a command of the binary',
@@ -427,7 +426,6 @@ export const LOADED: Record<string, number> = {
   'packages/cli/src/commands/eval.ts': 1,
   'packages/cli/src/commands/host.ts': 1,
   'packages/cli/src/commands/lanes.ts': 1,
-  'packages/cli/src/commands/links.ts': 1,
   // Its `sources` too, which puts the offer commands' options on as they are registered.
   'packages/cli/src/commands/mcp.ts': 2,
   'packages/cli/src/commands/node.ts': 1,
