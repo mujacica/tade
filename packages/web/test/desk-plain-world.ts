@@ -171,7 +171,7 @@ export const PLAIN: Record<PlainName, (wanted: PlainWanted) => PlainPage> = {
         rows: [
           rowOf('orchestrator.thinking', 'How hard the orchestrator thinks', {
             said: 'medium',
-            facts: [fact('When nothing is set', 'the harness decides')],
+            facts: [fact('When nothing is set', 'high')],
             long: 'How hard it thinks before it answers. It moves from its next reply.',
             presses: [
               pressOf('set', 'Change', 's1', {

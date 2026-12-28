@@ -25,10 +25,15 @@ import { SHARE_DAYS, SHARE_DAYS_MOST } from './shares.ts'
 import { PROJECT_SYNC } from './sync.ts'
 import { TaskSize } from './task-size.ts'
 import { TaskSource } from './task-source.ts'
-import { THINKING_LEVELS, type ThinkingLevel } from './thinking.ts'
+import {
+  DEFAULT_THINKING,
+  THINKING_LEVELS,
+  type ThinkingLevel,
+  thinkingWithin,
+} from './thinking.ts'
 import { UNATTENDED_TURNS_DEFAULT } from './waits.ts'
 
-export { THINKING_LEVELS, type ThinkingLevel }
+export { DEFAULT_THINKING, THINKING_LEVELS, type ThinkingLevel, thinkingWithin }
 
 // Schema for ~/.tade/config.yaml. Objects are strict so a typo'd key is named
 // rather than silently ignored: `parseConfig` reads past it and names it, the
@@ -82,7 +87,7 @@ export const WorkerRoute = z.strictObject({
   provider: z.string().optional(),
   /** Model id; may be `provider/id`. */
   model: z.string().optional(),
-  /** How hard new agents think: the harness's own default when unset. */
+  /** How hard new agents think: `DEFAULT_THINKING` when unset. */
   thinking: z.enum(THINKING_LEVELS).optional(),
   /**
    * A second model, spelled as `model` is, to move to when the first refuses
@@ -180,7 +185,7 @@ export const ProjectLink = z.strictObject({
     .optional(),
   /** The sizes of work it is for; all of them where left out. */
   for: z.array(TaskSize).min(1).optional(),
-  /** How hard it thinks; the model's own default where left out. */
+  /** How hard it thinks; its route's, else `DEFAULT_THINKING`, where left out. */
   thinking: z.enum(THINKING_LEVELS).optional(),
   /** A mark of who was signed in (`identityOf`): somebody else there now is not who was linked. */
   who: z.string().min(1).optional(),
@@ -628,7 +633,7 @@ export const ConfigSchema = z
         // share one session.
         provider: z.string().optional(),
         model: z.string().optional(),
-        /** How hard it thinks before it answers; the harness's own default when unset. */
+        /** How hard it thinks before it answers; `DEFAULT_THINKING` when unset. */
         thinking: z.enum(THINKING_LEVELS).optional(),
         /**
          * Which of its harness's accounts it runs as, so a plan that has run out
