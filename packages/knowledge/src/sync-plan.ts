@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto'
 // |--------------------|--------|----------------------------------|---------------------------------|
 // | `knowledge/`       | yes    | a **note**, verbatim, on the project | told beats derived: the edit wins, the page is regenerated on top |
 // | `notes/`           | yes    | a note appended, or retired      | none: both sides are a union    |
-// | `personas/`, `templates/` | yes | a **draft**, published when merged to `main` | a pull request with the server's side; yours is never overwritten |
+// | `personas/`        | yes    | a **draft**, published when merged to `main` | a pull request with the server's side; yours is never overwritten |
 // | schedules, watches | not yet | — a push would start work, which makes write access a grant | — |
 // | journal, tasks, conversations | no | — a record, not something to edit | — |
 // | `config.yaml`, keys, `people.yaml` | **never** | — | — |
@@ -25,7 +25,6 @@ export type Place =
   | { folder: 'knowledge'; project: string }
   | { folder: 'notes'; target: NoteTarget }
   | { folder: 'personas'; name: string }
-  | { folder: 'templates'; name: string }
   | { folder: 'never'; why: string }
   | { folder: 'later'; why: string }
   | { folder: 'record'; why: string }
@@ -65,10 +64,6 @@ export function placeOf(path: string): Place {
     return /^[a-z0-9][a-z0-9-]{0,63}$/.test(name)
       ? { folder: 'personas', name }
       : { folder: 'other' }
-  }
-  if (top === 'templates' && parts.length === 2 && /\.ya?ml$/.test(second ?? '')) {
-    const name = (second as string).replace(/\.ya?ml$/, '')
-    return NAME.test(name) ? { folder: 'templates', name } : { folder: 'other' }
   }
   if (top === 'schedules' || top === 'watches') {
     return {
@@ -213,7 +208,7 @@ export type Action =
   | {
       do: 'draft' | 'publish'
       key: string
-      kind: 'persona' | 'template'
+      kind: 'persona'
       name: string
       text: string
       by: string
@@ -254,7 +249,7 @@ export function planInbound(commit: InboundCommit, who: Person | null, rights: R
     }
     const unmapped = `nobody here is linked to ${commit.authorName || commit.authorEmail} <${commit.authorEmail}>`
 
-    if (place.folder === 'personas' || place.folder === 'templates') {
+    if (place.folder === 'personas') {
       if (file.after === null) {
         ignore('a deleted file is not a withdrawn version: versions are kept')
         continue
@@ -273,7 +268,7 @@ export function planInbound(commit: InboundCommit, who: Person | null, rights: R
       actions.push({
         do: onMain ? 'publish' : 'draft',
         key,
-        kind: place.folder === 'personas' ? 'persona' : 'template',
+        kind: 'persona',
         name: place.name,
         text: file.after,
         by: who.id,
@@ -387,7 +382,7 @@ export interface Sides {
  *   before it was rendered), so it is written unless held.
  * - `knowledge/`: the server's page is written only where the remote's was
  *   not touched; an edit there wins, and waits (`held`) for regeneration.
- * - `personas/`, `templates/`: both changed means a pull request, **never** an overwrite.
+ * - `personas/`: both changed means a pull request, **never** an overwrite.
  */
 export function decide(place: Place, sides: Sides): Decision {
   const { base, ours, theirs, held } = sides
@@ -396,7 +391,7 @@ export function decide(place: Place, sides: Sides): Decision {
   if (place.folder === 'notes') return 'write'
   if (theirs === base) return 'write'
   if (ours === base) return 'leave'
-  if (place.folder === 'personas' || place.folder === 'templates') return 'pull-request'
+  if (place.folder === 'personas') return 'pull-request'
   return 'leave'
 }
 

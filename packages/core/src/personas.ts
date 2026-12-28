@@ -1,18 +1,14 @@
 import { parse as parseYaml } from 'yaml'
 import { z } from 'zod'
-import { THINKING_LEVELS, type ThinkingLevel } from './config.ts'
-import { DONE_RULES, type DoneRule } from './model.ts'
-import { producesProblem } from './produces.ts'
 
 // A persona: what an agent is told when its task starts, and nothing else.
 //
-// The useful question was never "what is a persona" but "what field does it
-// set that does not already exist", and the answer is almost none: the prompt,
-// the context, the done rule, what it produces, what it will touch, which
-// model and how hard it thinks are all fields on a task already, and anybody
-// who makes a task sets them. So a persona is a *named set of defaults for a
-// task's start* — a thing you stamp out, resolved once when a template is
-// published and never read again — and the one line to keep in your head is:
+// A persona is a name, a title and the words its agent is told first, chosen
+// for a new task by where it came from (`personaByOrigin`) and snapshotted
+// into the task file (`personaSnapshot`). It used to carry start defaults too —
+// a done rule, a document, a model, how hard it thinks — for templates to fold
+// in; those went with the templates on 28 Dec 2026, because nothing else ever
+// read them. The one line to keep in your head is:
 //
 //   A persona may say what an agent is told; it may never say what an agent is
 //   allowed.
@@ -28,53 +24,20 @@ import { producesProblem } from './produces.ts'
 //
 // What a persona is not:
 //
-// - **not a runtime agent.** Nothing here runs. A persona is read at publish
-//   time, folded into a template's snapshot, and the file could be deleted
-//   afterwards without changing a single run.
+// - **not a runtime agent.** Nothing here runs. A persona is read when a task
+//   is made, its words copied into the task file, and the file could be
+//   deleted afterwards without changing a single task already made.
 // - **not a permission grant.** It grants nothing. A task made with one starts
 //   with exactly the approvals, extensions, MCP servers and sign-in this
 //   machine already has.
-// - **not a model or a harness choice.** `model` here is a *wish* — a string
-//   the harness resolves (`resolveModel`), refused if that harness cannot
-//   offer it — and the account stays the person's.
+// - **not a model or a harness choice.** Those are the project's and the
+//   person's, and a persona has no field for either.
 //
 // Pure: text in, a persona or the reasons it is not one out.
 
 /** The one sentence, said once so every refusal and every recipe quotes it. */
 export const PERSONA_RULE =
   'A persona may say what an agent is told; it may never say what an agent is allowed.'
-
-/**
- * How an agent counts as finished, which may depend on where it works.
- *
- * `done: committed` and `done: merged` cannot be kept in a project whose
- * agents share one checkout — nothing there is any one agent's to commit — and
- * `checkPlan` refuses them. A persona is published before anybody knows which
- * project it will be stamped into, so it may give an answer per workspace and
- * the fill picks the one that project earns (`doneFor`). One value still means
- * one value everywhere.
- */
-export const DoneByWorkspace = z
-  .strictObject({
-    checkout: z.enum(DONE_RULES).optional(),
-    worktree: z.enum(DONE_RULES).optional(),
-  })
-  .refine((one) => one.checkout !== undefined || one.worktree !== undefined, {
-    message: 'say a done rule for checkout, for worktree, or both',
-  })
-
-export const PersonaDone = z.union([z.enum(DONE_RULES), DoneByWorkspace])
-export type PersonaDone = z.infer<typeof PersonaDone>
-
-/** Which rule holds where an agent actually works. */
-export function doneFor(
-  done: PersonaDone | undefined,
-  workspace: 'checkout' | 'worktree',
-): DoneRule | undefined {
-  if (done === undefined) return undefined
-  if (typeof done === 'string') return done
-  return done[workspace]
-}
 
 /**
  * Everything a persona may set: the told fields, and nothing else.
@@ -86,22 +49,12 @@ export function doneFor(
 export const Told = z.strictObject({
   persona: z.string(),
   title: z.string().optional(),
-  done: PersonaDone.optional(),
-  produces: z.string().optional(),
-  thinking: z.enum(THINKING_LEVELS).optional(),
-  model: z.string().optional(),
-  touches: z.array(z.string()).optional(),
 })
 
 export interface Persona {
   name: string
   /** What to call it in a list. Its name, when it did not say. */
   title: string
-  done?: PersonaDone
-  produces?: string
-  thinking?: ThinkingLevel
-  model?: string
-  touches?: string[]
   /** What its agent is told first: the body of the file, verbatim. */
   prompt: string
 }
@@ -117,20 +70,20 @@ export interface Persona {
  * an unknown key — so this list is about the *message*, never about the gate.
  *
  * Every entry is a setting that takes the person's own words naming it
- * (`settingReach`), and that is not the same as being a persona's: a persona is stamped out by a template
- * nobody re-reads, and a field here would be authority arriving without
- * anybody deciding it that time.
+ * (`settingReach`), and that is not the same as being a persona's: a persona
+ * is chosen by a rule nobody re-reads, and a field here would be authority
+ * arriving without anybody deciding it that time.
  */
 export const REFUSED: readonly (readonly [string, string])[] = [
   ['account', 'an account is a sign-in: whose money and whose permissions agents run with'],
   ['accounts', 'an account is a sign-in: whose money and whose permissions agents run with'],
   [
     'approval',
-    'approvals decide what agents may do without asking, and a thing a template stamps out does not get to rewrite that loop',
+    'approvals decide what agents may do without asking, and a persona does not get to rewrite that loop',
   ],
   [
     'approvals',
-    'approvals decide what agents may do without asking, and a thing a template stamps out does not get to rewrite that loop',
+    'approvals decide what agents may do without asking, and a persona does not get to rewrite that loop',
   ],
   ['permission', 'what an agent may do without asking is the approval policy, and a person’s'],
   ['permissions', 'what an agent may do without asking is the approval policy, and a person’s'],
@@ -156,7 +109,7 @@ export const REFUSED: readonly (readonly [string, string])[] = [
   ['sandbox', 'what an agent is kept from is its project’s to say, never a start default'],
   [
     'harness',
-    'which harness an agent runs in is resolved by the harness it is for, and a task made from a template has no field for it yet',
+    'which harness an agent runs in is the project’s and the person’s, never a persona’s',
   ],
 ]
 
@@ -221,8 +174,6 @@ export function parsePersona(name: string, text: string): PersonaRead {
   if (told && told.persona !== name) {
     problems.push(`its block says persona: ${told.persona}, and the file is called ${name}.md`)
   }
-  const produces = told?.produces === undefined ? null : producesProblem(told.produces)
-  if (produces) problems.push(`produces: ${produces}`)
   const prompt = (found[2] ?? '').trim()
   if (!prompt) problems.push('it tells its agent nothing: write what it is told under the block')
   if (problems.length > 0 || !told) return { ok: false, problems }
@@ -231,11 +182,6 @@ export function parsePersona(name: string, text: string): PersonaRead {
     persona: {
       name,
       title: told.title?.trim() || name,
-      ...(told.done !== undefined ? { done: told.done } : {}),
-      ...(told.produces !== undefined ? { produces: told.produces.trim() } : {}),
-      ...(told.thinking !== undefined ? { thinking: told.thinking } : {}),
-      ...(told.model !== undefined ? { model: told.model.trim() } : {}),
-      ...(told.touches !== undefined ? { touches: told.touches } : {}),
       prompt,
     },
   }

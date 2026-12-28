@@ -6,7 +6,6 @@ import {
   type Effort,
   effortSays,
   historyFrom,
-  personaProposalsIn,
   producedClause,
   type TadeEvent,
   undecidedProposals,
@@ -256,7 +255,7 @@ export function composeBriefing(input: BriefingInput): string | null {
   }
 
   // The rest of what is put to it and waits on its decision, uncapped for the
-  // same reason: an agent's question to it, and a persona it was offered. A
+  // same reason: an agent's question to it. A
   // briefing is what follows a fresh conversation, and the message that put
   // each may have been in the one that ended.
   const questions = askedIn(events).filter((one) => askedOpen(one) && one.to === 'orchestrator')
@@ -271,18 +270,6 @@ export function composeBriefing(input: BriefingInput): string | null {
       ].join('\n'),
     )
   }
-  const personas = personaProposalsIn(events).filter((one) => one.settled === null)
-  if (personas.length > 0) {
-    sections.push(
-      [
-        'Personas proposed and waiting on you: decide each with tade_persona_decide.',
-        ...personas.map(
-          (one) => `- ${one.name}: ${one.title} (${ago(Math.max(0, input.now - one.at))})`,
-        ),
-      ].join('\n'),
-    )
-  }
-
   const queue = input.queue?.trim()
   if (queue) sections.push(['What is queued and scheduled:', queue].join('\n'))
 

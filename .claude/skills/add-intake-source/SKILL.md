@@ -32,7 +32,7 @@ the argument). `ExtensionWatch` is already the port with the conformance suite, 
 | `packages/core/src/intake-inbox.ts` · `intake-sources.ts` | the inbox (`INBOX_STATES`, `inboxOf`, `inboxStateOf`, `whyNotAct`, `inboxProvenance`, `MATERIAL_LABEL`); where each source stands |
 | `packages/core/src/events.ts` | `intake_received`, `intake_refused`, `intake_accepted`, `intake_held`, `intake_replied` |
 | `packages/core/src/settings-intake.ts` | the controls; drawn only where a loaded watch declares `intake` (`app/src/wire/settings.ts`) |
-| `packages/core/src/reach.ts` · `limits.ts` | `surfaces.intake` in `NEVER` as a prefix, `template`/`document` in `ALLOWED_UNDER`; `planTooTight` |
+| `packages/core/src/reach.ts` · `limits.ts` | `surfaces.intake` in `ASKED` as a prefix; `planTooTight` |
 | `packages/extensions/core/src/watch.ts` · `shape.ts` · `watching.ts` | `Finding.intake`, `Recheck`, `ReplyRequest`, `ReplyReceipt`, `ExtensionWatch.intake`/`recheck`/`reply`/`doorbell`; `intakeProblem`, `doorbellShape`; `askLook`/`askRecheck`/`askReply` and their deadline |
 | `packages/extensions/intake/` | `github.ts` (a labelled issue), `github-commands.ts` (a `/tade` comment, answered as the App), `linear.ts` · `linear-issue.ts` · `linear-api.ts` (one team's labelled issues); `extension.ts` also declares the keys the server's Slack and Linear integrations read |
 | `packages/forges/core/src/tickets.ts` · `packages/status/src/forges.ts` | `Ticket`, `Labelling`, `TicketRemark`, `Forge.ticketRemarks` under `capabilities.tickets`; `forgeAt`: which forge serves a checkout and as whom |
@@ -46,7 +46,7 @@ the argument). `ExtensionWatch` is already the port with the conformance suite, 
 | `packages/app/src/wire/doorbell.ts` · `packages/server/src/server.ts` | the held Tade's half (`hooksFor`, handed over as `serverHooks`), held by the server's listener (`Server.holdHooks`, `hookSourceOf`) |
 | `packages/server/src/setup.ts` · `integration-keys.ts` | the wizard's step 8 (`hookGuides`) and the `extensions.intake.*` keys it writes |
 | `packages/core/src/connect.ts` · `forge-apps.ts` · `packages/web/src/connected.ts` · `packages/app/src/wire/web-connect.ts` | connecting GitHub, the one source with a page (`CONNECT_SOURCES`, `CONNECT_FLOWS`, `githubPage`, `CONNECT_IS_HERE`); where a GitHub App's keys are kept (`GITHUB_APP`, `appsKept`) |
-| `packages/orchestrator/src/tools-templates.ts` | `intakeTools`: two tools, both read-only |
+| `packages/orchestrator/src/tools-intake.ts` | `intakeTools`: two tools, both read-only |
 
 ## The steps
 
@@ -56,13 +56,13 @@ the argument). `ExtensionWatch` is already the port with the conformance suite, 
 2. **Give it a `sources.<name>` grant** in `IntakeSurface`, reusing `IntakeGrant`: `false` for all
    three switches, `[]` for both lists, `propose` for the mode. `accept`, `reply` and `names` are
    three acts — reading somebody's words, posting into somebody else's system, and putting this
-   work's names in a stranger's tracker. `template` and `document` are the owner's to say, because a
-   caller-chosen template is the hole that makes one dangerous.
+   work's names in a stranger's tracker. An accepted request is one ordinary task: templates, which a
+   grant could once name, went on 28 Dec 2026.
 3. **Write its revision comparator** in `REVISIONS`, with a test. ISO timestamps are parsed to a
    time; an opaque id is **not comparable** and says so. Never a lexical comparison: `"10" > "9"` is
    `false`.
-4. **Write the watch.** `check` returns `Finding`s carrying `IntakeCandidate`s — no grant and no
-   template field, because a caller-chosen grant is no grant. `agent` returns Tade's own words
+4. **Write the watch.** `check` returns `Finding`s carrying `IntakeCandidate`s — no grant field,
+   because a caller-chosen grant is no grant. `agent` returns Tade's own words
    (`intakeTitle`, `intakePrompt`), never the body. `recheck` is **required** and answers by looking
    at the source. `reply` is optional and is only the transport. Declare `network`.
 5. **Run the conformance suite** (`extensionConformance`) offline: the capability declared both ways,
@@ -141,7 +141,7 @@ anything that only worked for GitHub is something the shared path got wrong.
   remote kill switch.
 - **Write it down before you make anything.** `intake_received`, then the work, then
   `intake_accepted`; every name is derived from the source's own id, so a retry recognises its own
-  work (`fillFor` before `stampTemplate`).
+  work by name.
 - **Retries are bounded and the giving-up is loud**: `INTAKE_ATTEMPTS`, a minute apart at least, then
   a record saying Tade stopped and why.
 - **The grant and the source are asked again at the moment of starting** (`intakeStands`,
@@ -160,8 +160,6 @@ anything that only worked for GitHub is something the shared path got wrong.
   `INTAKE_SOURCE_TITLES`.
 - **Nothing takes a path**: no `path`, `file`, `dir`, `root`, `command` or `prompt` key on any intake
   route, held by a test.
-- **A template's inputs are filled by what each one *is***, never by a caller's mapping: several
-  document inputs and no required one is refused with the candidates named.
 - **Attachments are references**, and a source whose attachments are only links in the body lists
   none.
 
@@ -243,7 +241,7 @@ in its wizard.
 
 An intake watch in local Tade · a second scheduler · an `IntakeSource` port · a second HTTP client
 for a forge · a listener or socket inside a watch · work, a grant or a word of a prompt out of a
-delivery's payload · a caller-chosen template, grant or repository · an allowlist of display names ·
+delivery's payload · a caller-chosen grant or repository · an allowlist of display names ·
 a confidence threshold that starts work · attachment downloading · a reply carrying an agent's prose
 · a table of pending replies · a status that closes, assigns, labels or merges · a reply to a
 refusal · a backfill of statuses missed · a cursor past a request the look deferred · automatic

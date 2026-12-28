@@ -1227,7 +1227,7 @@ describe('the orchestrator, configuring Tade', () => {
     expect(statSync(join(home, 'config.yaml')).mode & 0o077).toBe(0)
   })
 
-  it('stamps a source from the template the person named, and changes who may file work only on theirs', async () => {
+  it('changes what a source does only on words naming it, and who may file work only on theirs', async () => {
     // Intake's settings are offered only where a loaded watch reads a source
     // (`Settings.rows`), as on a Tade that loads intake's own extension — a
     // server's held Tade, whose agents are in boxes, where a server's rows are drawn.
@@ -1256,29 +1256,28 @@ describe('the orchestrator, configuring Tade', () => {
         home,
       }),
     })
-    // Naming the source is not naming the template: a source's name names all
-    // eight of its settings, and six of those no words reach.
+    // Naming the source is not naming the setting: a source's name names
+    // every one of its settings.
     await theySaid('is github picking anything up?')
     await expect(
       config.change({
-        path: 'surfaces.intake.sources.github.template',
-        value: 'anything',
+        path: 'surfaces.intake.sources.github.mode',
+        value: 'queue',
         said: 'is github picking anything up?',
       }),
     ).rejects.toThrow(/Nothing they have said names/)
-    // Which of the owner's own templates a request is stamped from is the
-    // owner's to choose, so it takes their words and nothing more.
-    await theySaid('stamp github requests from the bug-report template')
+    const mode = 'change what an accepted request does on github to queue'
+    await theySaid(mode)
     const told = await config.change({
-      path: 'surfaces.intake.sources.github.template',
-      value: 'bug-report',
-      said: 'stamp github requests from the bug-report template',
+      path: 'surfaces.intake.sources.github.mode',
+      value: 'queue',
+      said: mode,
     })
     expect(told).toContain('Saved')
-    expect(client.config.surfaces.intake.sources.github.template).toBe('bug-report')
+    expect(client.config.surfaces.intake.sources.github.mode).toBe('queue')
     expect(await changeWritten()).toMatchObject({
-      path: 'surfaces.intake.sources.github.template',
-      now: 'bug-report',
+      path: 'surfaces.intake.sources.github.mode',
+      now: 'queue',
       by: 'orchestrator',
     })
     // Whose words count takes theirs naming it — never what the text read all

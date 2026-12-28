@@ -357,22 +357,6 @@ describe('the Inbox, grouped by the machine’s fold', () => {
     expect(rowPressOf(about[0]!)).toMatchObject({ kind: 'question', word: 'Allow' })
   })
 
-  it('makes a proposed persona a row with Use it and Leave, with Tade until it is passed on', () => {
-    const persona = item({
-      key: 'persona:researcher',
-      kind: 'proposal',
-      group: 'tade',
-      owner: 'orchestrator',
-      task: null,
-      project: '',
-      says: { words: 'persona Researcher: reads before it writes', more: false },
-    })
-    const rows = foldedRows([], { waiting: [persona], answered: [] }, keyOf)
-    expect(rows[0]).toMatchObject({ kind: 'persona', persona: 'researcher', folded: 'tade' })
-    expect(needCount(rows)).toBe(0)
-    expect(rowPressOf(rows[0]!)?.choices?.map((one) => one.word)).toEqual(['Use it', 'Leave'])
-  })
-
   it('leads proposed work to the Proposed work screen, where it is decided with a reason', () => {
     const rows = foldedRows([row({ key: 'app/p', group: 'off' })], inbox, keyOf)
     const proposed = rows.find((one) => one.id === 'app/p')
@@ -479,7 +463,7 @@ describe('Settings, in the five groups', () => {
 
   it('finds every plain screen: with Settings, in the drawer, or where it belongs', () => {
     // What is not a setting is a screen of its own, in the drawer, never under Settings.
-    expect(MORE).toEqual(expect.arrayContaining(['templates', 'usage', 'schedules']))
+    expect(MORE).toEqual(expect.arrayContaining(['usage', 'schedules']))
     expect(MORE).toEqual(expect.arrayContaining(['proposals', 'branches']))
     const elsewhere = ['settings', 'start', 'queued', 'notes', 'chats', 'search', 'folders']
     const reached = [...MORE, ...MACHINE_SCREENS, ...elsewhere, 'intake', 'finished']

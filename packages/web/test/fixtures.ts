@@ -431,7 +431,6 @@ export function source(over: Partial<SourceIn> = {}): SourceIn {
     reply: true,
     names: false,
     mode: 'propose',
-    template: 'reproduce-and-fix',
     projects: ['sentry', 'tade'],
     allowed: 2,
     watch: 'intake.github',

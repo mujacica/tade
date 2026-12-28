@@ -30,7 +30,6 @@ describe('a question asked of a Tade Server’s home', () => {
     ['documents read', ['documents', 'read', 'app/refunds']],
     ['documents cleanup', ['documents', 'cleanup']],
     ['brief', ['brief', '--no-pr']],
-    ['templates dry-run', ['templates', 'dry-run', 'mine']],
   ])('`tade %s` refuses rather than answer from the stale journal (%j)', async (command, args) => {
     const home = tmp('tade-cli-server-home-')
     const log = await EventLog.open({ path: join(home, 'events.jsonl'), indexPath: null })

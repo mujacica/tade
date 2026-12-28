@@ -1,11 +1,7 @@
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { parseTemplate, readDraft, templateDirs, writeDraft } from '@tade/core'
 import { noActivity } from '@tade/core/activity'
 import type { PlainPage, PlainPress } from '@tade/web'
 import { NoLinkRuns } from '@tade/workbench/link-start'
 import { describe, expect, it } from 'vitest'
-import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { plainActing } from '../../src/wire/web-plain-acts.ts'
 import {
   type ChatsShown,
@@ -14,7 +10,6 @@ import {
   intakePage,
   startPage,
 } from '../../src/wire/web-plain-rest.ts'
-import { templateRev, templatesPage } from '../../src/wire/web-plain-templates.ts'
 import { extensionsPage, offeredBy } from '../../src/wire/web-plain-tools.ts'
 import { updatesPage, updatesRev } from '../../src/wire/web-plain-updates.ts'
 import { usagePage } from '../../src/wire/web-plain-usage.ts'
@@ -124,86 +119,6 @@ describe('every kind of chat', () => {
       'bring',
     ])
     expect(page.parts.find((one) => one.key === 'closed')?.said).toBe('durable could not be asked.')
-  })
-})
-
-describe('templates', () => {
-  const DRAFT = `template: mine
-version: 1
-title: One change
-project_input: project
-said_input: summary
-name_suffix: ticket
-inputs:
-  project: { kind: project }
-  ticket: { kind: slug }
-  summary: { kind: text }
-agents:
-  - name: fix
-    persona: implementer
-    prompt: Fix it.
-`
-  async function drafted() {
-    const home = tmp('tade-plain-template-')
-    const read = parseTemplate('mine', DRAFT)
-    if (!read.ok) throw new Error('the draft does not parse')
-    await writeDraft(home, read.template)
-    const kept = await readDraft(home, 'mine')
-    if ('problem' in kept) throw new Error(kept.problem)
-    return { home, template: kept.template }
-  }
-  const call = { name: 'mine', step: -1, field: '', value: '' }
-
-  it('change a draft’s field, add a step and remove it, in its own file', async () => {
-    const { home, template } = await drafted()
-    const acting = doing({ home })
-    let was = templateRev(template)
-    const edit = { ...call, change: 'field' as const, field: 'title', value: 'Two changes', was }
-    const done = await acting.template(edit, FROM)
-    expect(done).toMatchObject({ did: true, said: 'Saved.' })
-    expect(readFileSync(join(templateDirs(home).drafts, 'mine.yaml'), 'utf8')).toContain(
-      'Two changes',
-    )
-    // The same press again is made against what is not there any more.
-    await expect(acting.template(edit, FROM)).rejects.toThrow('changed since')
-    was = done.rev
-    const added = await acting.template({ ...call, change: 'add', was }, FROM)
-    const steps = async () => {
-      const draft = await readDraft(home, 'mine')
-      return 'problem' in draft ? -1 : draft.template.agents.length
-    }
-    expect(await steps()).toBe(2)
-    await acting.template({ ...call, change: 'remove', step: 1, was: added.rev }, FROM)
-    expect(await steps()).toBe(1)
-  })
-
-  it('refuse a field there is not, in the store’s own words, and write nothing', async () => {
-    const { home, template } = await drafted()
-    const was = templateRev(template)
-    const got = await doing({ home }).template(
-      { ...call, change: 'field', field: 'no-such-field', value: 'x', was },
-      FROM,
-    )
-    expect(got).toMatchObject({ did: false, rev: was })
-  })
-
-  it('offer no press on a published one, and say why one cannot be read', async () => {
-    const { template } = await drafted()
-    const open = {
-      name: 'mine',
-      template,
-      snapshot: 'A published version never changes.',
-      problem: null,
-      versions: [1],
-      personas: new Map(),
-    }
-    const names = [{ name: 'mine', versions: [1] }]
-    expect(pressesOf(templatesPage({ names, open }, WANTED))).toEqual([])
-    const draft = templatesPage({ names, open: { ...open, snapshot: null } }, WANTED)
-    expect(pressesOf(draft).map((one) => one.verb)).toContain('template')
-    const bad = { ...open, template: null, problem: 'It does not parse.' }
-    expect(templatesPage({ names, open: bad }, WANTED).parts[0]?.said).toBe('It does not parse.')
-    expect(templatesPage({ names, open: null }, WANTED).parts[0]?.said).toBe('Choose one above.')
   })
 })
 

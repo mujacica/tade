@@ -402,7 +402,6 @@ export const SETTINGS_SCREENS: Scenario[] = [
                 accept: true,
                 projects: ['checkout'],
                 from: ['kim'],
-                template: 'github-bug',
               },
             },
           },

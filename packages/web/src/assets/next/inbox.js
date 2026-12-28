@@ -20,9 +20,6 @@ import { docIdOf, inFilter } from './place.js'
 /** Where proposed work is decided: the Proposed work screen, To decide. */
 export const PROPOSALS = { view: 'proposals', task: null, at: '' }
 
-/** How a proposed persona is keyed in the fold (`@tade/core`'s `PERSONA_KEY`). */
-export const PERSONA_KEY = 'persona:'
-
 import { laneAsked } from './words.js'
 
 /** The groups, in the order they are answered: core's `WAITING_GROUPS`. Only `tade` is not counted. */
@@ -144,26 +141,7 @@ export function foldedRows(rows, inbox, keyOf) {
     // so its row leads there rather than to a task nobody has started.
     return one?.kind === 'proposal' ? { ...folded, tree: PROPOSALS } : folded
   })
-  // A persona the orchestrator proposed: a row of its own, with Tade until it is passed on.
-  for (const one of inbox.waiting) {
-    if (!one.key.startsWith(PERSONA_KEY)) continue
-    const name = one.key.slice(PERSONA_KEY.length)
-    out.push({
-      kind: 'persona',
-      key: keyOf(one.key),
-      id: null,
-      project: one.project,
-      name: `Persona ${name}`,
-      persona: name,
-      group: 'need',
-      task: null,
-      queued: null,
-      at: one.since,
-      what: one.says?.words ?? '',
-      folded: one.group,
-      waiting: one,
-    })
-  }
+
   // And a reader's comments on something shared, answered on its card (`inbox-press.js`).
   for (const one of inbox.waiting) {
     if (one.kind !== 'asked' && one.kind !== 'guest') continue
@@ -464,25 +442,14 @@ export function questionOf(row) {
  * whole, `answer` a question (its box, in its pane), `permission` a yes/no only
  * its lane can take (handed to Tade), `decide` a document, and `open` for the
  * rest, whose answer is reading it. **Answered on the row** (`choices`, each
- * `{ word, typed, main }`): a question put with `tade_ask` (`question`) and a
- * proposed persona (`persona`),
- * as the window's DECISIONS answers them — each where its answers are few and
+ * `{ word, typed, main }`): a question put with `tade_ask` (`question`),
+ * as the window's DECISIONS answers it — each where its answers are few and
  * short enough to be presses (`ROW_CHOICES`, `ROW_CHOICE`); a question that is
  * not opens its sheet (`ask`).
  */
 export function rowPressOf(row) {
   const group = row.inbox ?? inboxGroupOf(row)
-  // A proposed persona: used or left, as DECISIONS' Use it and Leave.
-  if (row.kind === 'persona') {
-    return {
-      kind: 'persona',
-      word: 'Use it',
-      choices: [
-        { word: 'Use it', typed: { decision: 'use' }, main: true },
-        { word: 'Leave', typed: { decision: 'leave' }, main: false },
-      ],
-    }
-  }
+
   // A question put with `tade_ask`: answered here, by its options or in words.
   const question = questionOf(row)
   if (question !== null) {
@@ -633,7 +600,6 @@ export function kindOf(row) {
   if (group === 'stuck')
     return { glyph: '✗', tone: 'fail', said: row.group === 'fail' ? 'failed' : 'gone quiet' }
   if (group === 'tade') return { glyph: '◆', tone: 'idle', said: 'with Tade' }
-  if (row.kind === 'persona') return { glyph: '◇', tone: 'work', said: 'proposes a persona' }
   if (row.kind === 'guest') return { glyph: '✎', tone: 'need', said: 'a reader commented' }
   const there = row.there?.agent
   if (row.task?.approval || there?.approval)

@@ -4,7 +4,7 @@ import type { OrchestratorTool } from './tools-extension.ts'
 // what somebody decided — and letting one go.
 //
 // Beside `tools-extension.ts` rather than in it, the same two reasons
-// `tools-config.ts` and `tools-templates.ts` give: that file is at its budget
+// `tools-config.ts` gives: that file is at its budget
 // and a budget only goes down, and — the better reason — these tools share
 // one boundary, which is worth reading in one place.
 //

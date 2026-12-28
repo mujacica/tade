@@ -277,7 +277,7 @@ export function knowledgeExtension(parts: KnowledgeParts): TadeExtension {
         key: 'sync_repo',
         kind: 'string',
         means:
-          'A private GitHub repository (owner/name) the server keeps its pages, notes, personas and templates in, two ways: an edit there becomes a note, a retirement, a draft or a proposal. Off unless said; stopped, and said, if it is ever public.',
+          'A private GitHub repository (owner/name) the server keeps its pages, notes and personas in, two ways: an edit there becomes a note, a retirement, a draft or a proposal. Off unless said; stopped, and said, if it is ever public.',
         reach: {
           reach: 'asked',
           because: 'where Tade sends your notes and pages',
@@ -289,7 +289,7 @@ export function knowledgeExtension(parts: KnowledgeParts): TadeExtension {
         id: 'mirrors',
         title: 'Repositories known, at each push',
         means:
-          "fetches this project's repository into the server's mirror at every push to it and every ten minutes, indexes the new commit and writes its pages again where what they cite changed — and, where sync_repo names one, syncs notes, pages, personas and templates with it",
+          "fetches this project's repository into the server's mirror at every push to it and every ten minutes, indexes the new commit and writes its pages again where what they cite changed — and, where sync_repo names one, syncs notes, pages and personas with it",
         every: '10m',
         // On by itself: it reads the project's own repository with the
         // server's own credential, uses no model and tells nobody anything;

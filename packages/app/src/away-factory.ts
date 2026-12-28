@@ -147,7 +147,6 @@ export function sourcesIn(rows: readonly SourceStanding[]): SourceIn[] {
     reply: row.reply,
     names: row.names,
     mode: row.mode,
-    template: row.template,
     projects: [...row.projects],
     allowed: row.allowed,
     watch: row.watch,

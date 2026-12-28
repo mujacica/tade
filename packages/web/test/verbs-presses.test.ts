@@ -4,7 +4,6 @@ import { QUESTION, verbFor } from '../src/verbs.ts'
 import {
   DISCARD,
   FINISHED,
-  PERSONA,
   PRESS_VERBS,
   PROPOSAL,
   PUSH,
@@ -153,15 +152,6 @@ describe('the presses’ verbs', () => {
     if (!one.ok || !two.ok || !other.ok) throw new Error('those bodies did not parse')
     expect(one.asked).toMatchObject({ verb: 'question', machine: true, task: '', project: '' })
     expect(new Set([one.asked.payload, two.asked.payload, other.asked.payload]).size).toBe(3)
-  })
-
-  it('use or leave a proposed persona by its name, and nothing else', () => {
-    expect(parses(PERSONA, { ...MACHINE, name: 'researcher', decision: 'use' })).toBe(true)
-    expect(parses(PERSONA, { ...MACHINE, name: 'researcher', decision: 'leave' })).toBe(true)
-    expect(parses(PERSONA, { ...MACHINE, name: 'researcher', decision: 'delete' })).toBe(false)
-    for (const name of ['', '../x', 'Researcher', 'a'.repeat(49)]) {
-      expect(parses(PERSONA, { ...MACHINE, name, decision: 'use' }), name).toBe(false)
-    }
   })
 
   it('reach their own method, with the provenance carried in', async () => {

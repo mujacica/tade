@@ -590,13 +590,10 @@ export interface WebActing extends PressActing {
   reload(call: ReloadCall, from: From): Promise<Outcome>
   chat(call: ChatCall, from: From): Promise<Outcome>
   open(call: OpenCall, from: From): Promise<Outcome>
-  template(call: TemplateCall, from: From): Promise<Outcome>
   /** Turn an extension or a tool server on, where all of it was shown. */
   enable(call: ToolCall, from: From): Promise<Outcome>
   /** Begin the browser sign-in of a tool server that has none kept. */
   connect(call: ConnectCall, from: From): Promise<Outcome>
-  /** Publish a draft template, where all of it was shown. */
-  publish(call: PublishCall, from: From): Promise<Outcome>
   agent(call: AgentCall, from: From): Promise<Outcome>
   timer(call: TimerCall, from: From): Promise<Outcome>
   retell(call: RetellCall, from: From): Promise<Outcome>
@@ -635,12 +632,6 @@ export interface ConnectCall {
 /** Whether a tool server has a sign-in kept, in the word a Connect press's `was` carries. */
 export const signedRev = (signedIn: boolean): string => (signedIn ? 'signed' : 'unsigned')
 
-/** A draft template. What was shown of it is `was`. */
-export interface PublishCall {
-  was: string
-  name: string
-}
-
 /** `check`, `all`, or one program's command. */
 export interface UpdateCall {
   was: string
@@ -669,18 +660,6 @@ export interface OpenCall {
   path: string
   name: string
   create: boolean
-}
-
-export const TEMPLATE_ASKS = ['field', 'add', 'remove'] as const
-
-/** One change to a draft: a field of it or of a step, a step more or less. Publishing is at the machine. */
-export interface TemplateCall {
-  was: string
-  name: string
-  change: (typeof TEMPLATE_ASKS)[number]
-  step: number
-  field: string
-  value: string
 }
 
 /** A new agent in a project. The press's own key is what makes it once. */

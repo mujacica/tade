@@ -217,9 +217,7 @@ function listPage(
   const rows: Line[] = [blank(width)]
   if (plans.length === 0) {
     rows.push(said(width, skin, pointer, 'No plans yet.'))
-    rows.push(
-      said(width, skin, pointer, 'A workflow, or the orchestrator planning one, starts one.'),
-    )
+    rows.push(said(width, skin, pointer, 'The orchestrator planning work starts one.'))
     return rows
   }
   const all = overallOf(plans)

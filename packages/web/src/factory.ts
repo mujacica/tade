@@ -127,7 +127,6 @@ export interface SourceIn {
   reply: boolean
   names: boolean
   mode: IntakeMode | null
-  template: string
   projects: readonly string[]
   allowed: number
   watch: string
@@ -298,7 +297,8 @@ export function sourceRow(one: SourceIn): SourceRow {
     reply: one.reply,
     names: one.names,
     mode: one.mode,
-    template: SOME(one.template),
+    // Templates went on 28 Dec 2026: none to name, kept null so an older page still parses.
+    template: null,
     projects: [...one.projects],
     projectsElsewhere: 0,
     allowed: one.allowed,

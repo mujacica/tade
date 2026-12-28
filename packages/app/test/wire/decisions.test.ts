@@ -1,5 +1,4 @@
-import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
+import { mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { stripTerminalSequences } from '@earendil-works/pi-tui'
@@ -1200,27 +1199,6 @@ describe('answering from a paired device, as DECISIONS answers', () => {
     )
     expect(again.did).toBe(false)
     expect(w.appended).toHaveLength(1)
-  })
-
-  it('uses a proposed persona as DECISIONS’ Use it does, written down as the device', async () => {
-    const home = await mkdtemp(join(tmpdir(), 'tade-decisions-persona-'))
-    await mkdir(join(home, 'personas', 'proposed'), { recursive: true })
-    await writeFile(join(home, 'personas', 'proposed', 'researcher.md'), '# Researcher\n')
-    const proposed = line(1, 'persona_proposed', { name: 'researcher', title: 'Researcher' })
-    const w = windowWith([], [proposed], home)
-    const was = String(Date.parse(proposed.ts))
-    await expect(
-      w.decisions.personaAs({ was: '1', name: 'researcher', decision: 'use' }, DEVICE),
-    ).rejects.toBeInstanceOf(Moved)
-    const done = await w.decisions.personaAs({ was, name: 'researcher', decision: 'use' }, DEVICE)
-    expect(done.did).toBe(true)
-    expect(existsSync(join(home, 'personas', 'active', 'researcher.md'))).toBe(true)
-    expect(w.appended).toEqual([
-      expect.objectContaining({
-        type: 'persona_decided',
-        detail: { name: 'researcher', decision: 'use', because: 'used from the Inbox', by: DEVICE },
-      }),
-    ])
   })
 })
 

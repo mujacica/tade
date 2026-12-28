@@ -121,7 +121,7 @@ describe('the window’s slash commands typed on the away view’s line', () => 
 
   it('every other one is answered by the window too, what it is for included, and no turn starts', async () => {
     const one = await ready()
-    const typed = ['/new fix the double charge', '/settings', '/away', '/workflows', '/Stop sentry']
+    const typed = ['/new fix the double charge', '/settings', '/away', '/plans', '/Stop sentry']
     for (const [n, said] of typed.entries()) {
       // A key each: one key is one message, and these are five.
       const key = `${KEY.slice(0, -1)}${n}`

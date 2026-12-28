@@ -24,7 +24,7 @@ import {
 // touched, where the file-level rules here have already decided which side
 // wins), and a push the remote refuses is fetched, reconciled and tried again.
 //
-// **Not a second truth.** The notes, personas and templates on the server stay
+// **Not a second truth.** The notes and personas on the server stay
 // the record; the repository is a way to edit them. Every change an edit
 // asks for goes through `Applier`, which is the server's own write path, so
 // the rights, the journal line and the retiring-never-deleting of a note are
@@ -80,7 +80,7 @@ export interface Applier {
 
 export interface DraftAsk {
   key: string
-  kind: 'persona' | 'template'
+  kind: 'persona'
   name: string
   text: string
   by: string
@@ -103,7 +103,7 @@ export interface SyncPorts {
   who(author: { email: string; name: string }): Promise<Person | null>
   rights: Rights
   apply: Applier
-  /** The files the server would have in the repository, other than its pages: `notes/…`, `personas/…`, `templates/…`, as text. Read after inbound was applied. */
+  /** The files the server would have in the repository, other than its pages: `notes/…`, `personas/…`, as text. Read after inbound was applied. */
   desired(): Promise<ReadonlyMap<string, string>>
   now(): number
 }
@@ -314,7 +314,7 @@ async function takeInDrafts(
       const commit = await inboundOf(repo, entry.sha, branch)
       if (!commit) continue
       const who = await ports.who({ email: entry.authorEmail, name: entry.authorName })
-      // Only drafts: what is not a persona or a template waits for `main`.
+      // Only drafts: what is not a persona waits for `main`.
       const actions = planInbound(commit, who, ports.rights).filter(
         (a) => a.do === 'draft' || a.do === 'propose',
       )

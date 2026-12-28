@@ -117,8 +117,6 @@ const grant = (over: Partial<IntakeGrantRead> = {}): IntakeGrantRead => ({
   projects: ['app'],
   from: ['kim'],
   mode: 'propose',
-  template: '',
-  document: '',
   ...over,
 })
 

@@ -1,4 +1,3 @@
-import { type PublishPreview, previewPublish, publishTemplate, readPersonas } from '@tade/core'
 import { SERVER_RUNS_AS_YOU } from '@tade/core/pure'
 import type { ExtensionWhole } from '@tade/extensions-core'
 import type { ServerWhole } from '@tade/mcp-core'
@@ -12,7 +11,6 @@ import {
   NotThere,
   type Outcome,
   type PlainPart,
-  type PublishCall,
   partOf,
   pressOf,
   type ToolCall,
@@ -21,7 +19,7 @@ import {
 import { NAMED_LIKE_A_KEY } from './web-lanes.ts'
 import type { PlainDoors } from './web-plain-acts.ts'
 
-// All of what would be turned on or published, as a page shows it before the
+// All of what would be turned on, as a page shows it before the
 // press — and the press, which reads all of it again.
 //
 // **What was shown is what happens.** The page is handed a digest of every word
@@ -188,24 +186,6 @@ export function writtenWhole(one: { name: string; on: boolean }): Whole {
   return { title: one.name, done: one.on, blocks: [], off: NO_TOOLS }
 }
 
-/** A template as publishing it now would write it. */
-export function publishWhole(name: string, one: PublishPreview): Whole {
-  const base = { title: name, done: false, blocks: [], off: '' }
-  if (one.kind === 'refused') return { ...base, off: one.problems.join(' ') }
-  if (one.kind === 'unchanged') {
-    return { ...base, done: true, off: `Version ${one.version} is published already.` }
-  }
-  return {
-    ...base,
-    blocks: [
-      block('Template', name),
-      block('Version', `${one.version}. A published version never changes.`),
-      ...(one.warnings.length === 0 ? [] : [block('Warnings', one.warnings.join('\n'))]),
-      code('All of it, as it will be kept', one.snapshot),
-    ],
-  }
-}
-
 const toolLines = (all: readonly { name: string; description: string }[]): string =>
   lines(
     all.map((tool) => `${tool.name}\n${tool.description}\n`),
@@ -224,7 +204,7 @@ export function wholePart(
   whole: Whole,
   known: readonly string[],
   press: {
-    verb: 'enable' | 'publish'
+    verb: 'enable'
     words: string
     /** The project it is about; this machine, where it is left out. */
     about?: string
@@ -274,27 +254,4 @@ export async function enable(
   // Nothing is waited for between that check and the write this starts with.
   const words = await tools.turnOn(call.kind, call.name, byOf(from))
   return { did: true, rev: call.was, said: said(words) }
-}
-
-/** Publish a draft, where all of it was shown and is still that. */
-export async function publish(
-  doors: PlainDoors,
-  call: PublishCall,
-  said: (words: string) => string,
-): Promise<Outcome> {
-  const { personas } = await readPersonas(doors.home)
-  const now = await previewPublish({ home: doors.home, name: call.name, personas })
-  const whole = publishWhole(call.name, now)
-  if (whole.done) return { did: false, rev: call.was, said: whole.off }
-  if (now.kind === 'refused') return { did: false, rev: call.was, said: said(whole.off) }
-  same(whole, call.was, doors.known())
-  const done = await publishTemplate({
-    home: doors.home,
-    name: call.name,
-    personas,
-    expect: now.hash,
-  })
-  if (done.kind === 'refused')
-    return { did: false, rev: call.was, said: said(done.problems.join(' ')) }
-  return { did: true, rev: call.was, said: said(`${call.name}@${done.version} is published.`) }
 }

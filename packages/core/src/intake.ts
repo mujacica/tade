@@ -1,6 +1,5 @@
 import { z } from 'zod'
 import { fenceFor, OUTSIDE_IS_MATERIAL } from './outside.ts'
-import type { Template } from './templates.ts'
 
 // Work that arrives from outside this machine: a ticket somebody filed, a
 // message somebody sent, a line somebody typed at this machine for Tade to
@@ -172,12 +171,6 @@ export const Intake = z.strictObject({
    * with no grant is refused and never carries one.
    */
   grant: z.string().min(1),
-  /**
-   * Which template, and which published version of it, resolved **here** at the
-   * moment of accepting — never the caller's wish and never "whatever the file
-   * says today". Absent for one ordinary task.
-   */
-  template: z.strictObject({ name: z.string().min(1), version: z.int().positive() }).optional(),
 })
 export type Intake = z.infer<typeof Intake>
 
@@ -185,11 +178,10 @@ export type Intake = z.infer<typeof Intake>
  * What a watch hands over, before any rule has read it: an envelope without
  * the two things only this machine can say.
  *
- * `grant` and `template` are not a connector's to fill in — a caller-chosen
- * grant is no grant, and a caller-chosen template is the hole that makes one
- * dangerous — so they are not in the type a connector returns.
+ * `grant` is not a connector's to fill in — a caller-chosen grant is no
+ * grant — so it is not in the type a connector returns.
  */
-export type IntakeCandidate = Omit<Intake, 'project' | 'mapping' | 'grant' | 'template'> & {
+export type IntakeCandidate = Omit<Intake, 'project' | 'mapping' | 'grant'> & {
   /** What the source called where this came from. The owner's mapping turns it into a project. */
   from: string
 }
@@ -199,8 +191,6 @@ export interface IntakeGranted {
   /** The dotted config path of the grant that matched: `surfaces.intake.sources.linear`. */
   grant: string
   mode: IntakeMode
-  /** The template the grant names, and the published version resolved here. Absent for one task. */
-  template?: { name: string; version: number }
 }
 
 /** `linear:ENG-412:2026-10-09T08:00:00.000Z` — the `Finding.key`, and the whole of idempotency for one revision. */
@@ -244,15 +234,11 @@ export function intakeSuffix(one: { source: string; externalId: string }): strin
  * substring assertion over the result is a sample beside this, never the guard:
  * it passes the day somebody paraphrases.
  */
-export type IntakeSaid = Pick<
-  Intake,
-  'source' | 'externalId' | 'requester' | 'project' | 'mapping' | 'template'
->
+export type IntakeSaid = Pick<Intake, 'source' | 'externalId' | 'requester' | 'project' | 'mapping'>
 
 export function intakeSummary(said: IntakeSaid): string {
   const who = said.requester.id
-  const what = said.template ? ` using ${said.template.name}@${said.template.version}` : ''
-  return `${said.source} ${said.externalId}, from ${said.mapping.from}, asked by @${who} for ${said.project}${what}.`
+  return `${said.source} ${said.externalId}, from ${said.mapping.from}, asked by @${who} for ${said.project}.`
 }
 
 /**
@@ -358,21 +344,6 @@ export const IntakeGrant = z
      * default.
      */
     mode: z.enum(INTAKE_MODES).default('propose'),
-    /**
-     * The published template this source's work is stamped from, chosen HERE
-     * and never by the caller. Empty for one ordinary task.
-     */
-    template: z.string().default(''),
-    /**
-     * Which of that template's document inputs the request body goes in, where
-     * it declares more than one and none of them has to be filled.
-     *
-     * Safe to name here and never safe to let a caller name: every document
-     * input lands in the context file under the material heading, and which
-     * input carries the person's own sentence is not a choice at all. Empty
-     * means the only document input, or the only required one.
-     */
-    document: z.string().default(''),
   })
   .prefault({})
 
@@ -479,10 +450,6 @@ export interface IntakeGrantRead {
   /** The requester allowlist. Empty means nobody, which is the only safe default. */
   from: readonly string[]
   mode: IntakeMode
-  /** The template this source's work is stamped from. Empty for one ordinary task. */
-  template: string
-  /** Which of that template's document inputs takes the request body. Empty for the obvious one. */
-  document: string
 }
 
 /** What the rule said about one candidate. */
@@ -500,7 +467,7 @@ export type IntakeDecision =
    */
   | { outcome: 'refused'; why: IntakeRefusal; because: string }
   /** Allowed, by that grant, at that mode. */
-  | { outcome: 'accepted'; granted: Omit<IntakeGranted, 'template'> & { template: string } }
+  | { outcome: 'accepted'; granted: IntakeGranted }
 
 /**
  * Why something was refused. Four of them are the rule's, read off the
@@ -583,7 +550,7 @@ export function intakeDecision(
   }
   return {
     outcome: 'accepted',
-    granted: { grant: grant.path, mode: grant.mode, template: grant.template },
+    granted: { grant: grant.path, mode: grant.mode },
   }
 }
 
@@ -600,82 +567,6 @@ export function intakeMapped(
 ): { project: string | null; by: string } {
   const by = `${grant.path}.projects`
   return { project: grant.projects.includes(from) ? from : null, by }
-}
-
-/** What a template cannot be filled from an envelope, in a sentence naming the input. */
-export type IntakeInputs = { ok: true; inputs: Record<string, string> } | { problem: string }
-
-/**
- * What fills a template's inputs from one envelope, by what each input *is*.
- *
- * No mapping in the config, deliberately: a config that said which field fills
- * which input would be a place for a stranger's text to be routed into the
- * said field, and the whole design is that it cannot be. So the kinds decide —
- * the project input gets the project, the said input gets **Tade's sentence**,
- * the suffix gets the external id, and the one document input gets the body —
- * and a template that asks for anything else is **refused, naming it**, never
- * stamped with an empty string.
- */
-export function intakeInputs(
-  one: Intake,
-  template: Template,
-  /** Which document input the grant named, where it named one. */
-  document = '',
-): IntakeInputs {
-  const body = bodyInput(template, document)
-  if ('problem' in body) return body
-  const inputs: Record<string, string> = {}
-  for (const [name, input] of Object.entries(template.inputs)) {
-    if (name === template.project_input) inputs[name] = one.project
-    else if (name === template.said_input) inputs[name] = intakeSummary(one)
-    else if (name === template.name_suffix) inputs[name] = intakeSuffix(one)
-    else if (name === body.input) inputs[name] = one.verbatim
-    else if (input.required) {
-      return {
-        problem: `${template.template} needs "${name}", which nothing in a ${one.source} request fills: an intake fills the project, the request, the name suffix and one document, and a template with an unfilled required input is refused rather than stamped with an empty string`,
-      }
-    }
-    // Anything else it declares and does not require is left out, which is
-    // `fillTemplate`'s own answer for an input nobody filled in.
-  }
-  return { ok: true, inputs }
-}
-
-/**
- * Which of a template's document inputs the request body goes in.
- *
- * The grant's own `document` where it names one; the only document input where
- * there is one; the only **required** one where several are declared and one of
- * them has to be filled. Anything else is a choice nobody made, and it is
- * refused with the candidates named rather than guessed at by declaration
- * order — which is the sort of rule that is right until somebody reorders a
- * file.
- *
- * It is safe for a grant to name this and it would not be safe for a caller
- * to: every document input lands in the context file under the material
- * heading, and which input carries the person's own sentence is not a choice at
- * all — `said_input` is filled by `intakeSummary` before this is asked.
- */
-function bodyInput(
-  template: Template,
-  named: string,
-): { input: string | null } | { problem: string } {
-  const documents = Object.entries(template.inputs).filter(([, input]) => input.kind === 'document')
-  if (named) {
-    const found = documents.find(([name]) => name === named)
-    if (!found) {
-      return {
-        problem: `the grant names "${named}" as ${template.template}'s document input, and ${documents.length === 0 ? 'it has none' : `it has ${documents.map(([name]) => name).join(', ')}`}`,
-      }
-    }
-    return { input: named }
-  }
-  if (documents.length <= 1) return { input: documents[0]?.[0] ?? null }
-  const required = documents.filter(([, input]) => input.required)
-  if (required.length === 1) return { input: required[0]?.[0] as string }
-  return {
-    problem: `${template.template} has ${documents.length} document inputs (${documents.map(([name]) => name).join(', ')}) and an intake has one body: say which takes it in the grant's own document key`,
-  }
 }
 
 // --- the sentences said where somebody is deciding

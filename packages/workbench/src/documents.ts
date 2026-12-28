@@ -60,7 +60,7 @@ import { producedDetail, readTaskFile } from './tasks.ts'
  * What deciding about a document needs, which a `Workbench` already is.
  *
  * Taken as a parameter rather than reached for through a method on the
- * workbench, which is how `useTemplate` and `inboxFrom` are already written:
+ * workbench, which is how `inboxFrom` is already written:
  * the workbench is the facade over lanes, the journal and git, and a subject
  * that only needs the journal says so in its type.
  */

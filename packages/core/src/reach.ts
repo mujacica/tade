@@ -670,8 +670,8 @@ export function watchNamedBy(
  * declares some, and its title where it does not. Nothing else: not its
  * search `keywords`, and not a segment of its path. A search word is a
  * synonym, and a synonym is an ordinary word: with them in, "which input
- * field is broken" named the document an intake source fills (`input`), "the
- * body of that issue was empty" the same (`body`), "how are the agents
+ * field is broken" named the document an intake source once filled (`input`),
+ * "the body of that issue was empty" the same (`body`), "how are the agents
  * getting on?" what telemetry sends about agents, "push it when convenient"
  * what agents push, and "I saw it before" the checks needed before a push.
  * The audit in `reach-words.test.ts` holds every `asked` row to a corpus of
@@ -679,10 +679,10 @@ export function watchNamedBy(
  * them, and to its own phrasing naming it.
  *
  * **`saidAs` replaces the title rather than adding to it**, which is what a
- * row whose title is an ordinary word does: `Template`, `Brief`, `Mode`,
- * `Search`, `Reload` and `Notifications` are each a word somebody says about
- * something else, so each such row says what names it instead — "intake
- * template", "project brief", "talk mode".
+ * row whose title is an ordinary word does: `Brief`, `Mode`, `Search`,
+ * `Reload` and `Notifications` are each a word somebody says about something
+ * else, so each such row says what names it instead — "project brief", "talk
+ * mode".
  *
  * **A section, a project's name or a scope never counts as a word of its
  * own**, even where it is the title: each names everything under it, so
@@ -691,8 +691,8 @@ export function watchNamedBy(
  * whose whole path is its name — closing a project is checked that way.
  *
  * **Some rows are named by words said together** (`wordsTogether`), on top
- * of their title: any row by a set it declares (`saidTogether`, "github …
- * template"); a route's row by its route's or harness's name with the
+ * of their title: any row by a set it declares (`saidTogether`, "phone …
+ * install"); a route's row by its route's or harness's name with the
  * setting (`default thinking`, `default model`, `codex model`); an account
  * row by the harness with `account`; an own sign-in's name by the harness
  * with a naming word; a price by the model, the figure and `price`; an
@@ -719,7 +719,7 @@ export function wordsFor(setting: Pick<Setting, 'path' | 'title' | 'saidAs' | 's
   // A row whose title is only its kind is named by whose it is with it
   // (`wordsTogether`), never alone. What a row is said as replaces its title
   // rather than adding to it, which is how a title that is an ordinary word
-  // (`Template`, `Brief`, `Mode`) is left out.
+  // (`Brief`, `Mode`) is left out.
   const owned = Object.hasOwn(OWNED_ROWS, setting.path)
   const rest = (owned ? [] : (setting.saidAs ?? [setting.title]))
     .map((word) => word.trim().toLowerCase())

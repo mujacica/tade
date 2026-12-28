@@ -4,7 +4,7 @@
                                           █│────────────────────────────────────────────────────────────────────────────
    ! stripe-v15                880k tok   █│                                                                            
      wants you to approve npm …  30m 00s  █│  No plans yet.                                                             
-                                          █│  A workflow, or the orchestrator planning one, starts one.                 
+                                          █│  The orchestrator planning work starts one.                                
    ⠋ refunds                   460k tok   █│                                                                            
      working              4m 12s · $0.62  █│                                                                            
                                           █│                                                                            

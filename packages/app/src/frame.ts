@@ -1,13 +1,4 @@
-import type {
-  ListPrice,
-  PlanStanding,
-  Priced,
-  Runtime,
-  TaskRunTime,
-  TaskWorked,
-  WorkflowField,
-  WorkflowPlace,
-} from '@tade/core'
+import type { ListPrice, PlanStanding, Priced, Runtime, TaskRunTime, TaskWorked } from '@tade/core'
 import type {
   Answered,
   InboxPulse,
@@ -126,33 +117,6 @@ export interface ListRowView {
    * project rather than in none.
    */
   project?: string
-}
-
-/**
- * The workflow editor's page, as the window draws it.
- *
- * Every field of it is derived from the draft that was just read: the rows,
- * the form, the preview and what refuses it. Nothing on it is remembered, so
- * the page and the file on disk cannot be two different templates — which is
- * the one failure a form over a file has that is worth designing against.
- */
-export interface WorkflowView {
-  /** The templates, and the chosen one's steps under it. */
-  rows: readonly { id: string; template: string; step: number; label: string; note: string }[]
-  /** What the form is for: the template itself, or one of its steps. */
-  title: string
-  /** Said quietly beside the title: which version this draft is. */
-  says: string
-  fields: readonly WorkflowField[]
-  /** The resolved tree, for the preview. */
-  places: readonly WorkflowPlace[]
-  /** What `templateProblems` refuses it for, in its own words. */
-  problems: readonly string[]
-  warnings: readonly string[]
-  /** The versions already published, each one immutable. */
-  published: readonly number[]
-  /** Why there is nothing to edit. */
-  problem: string | null
 }
 
 /** A section an extension keeps in the sidebar. */
@@ -614,7 +578,6 @@ export interface Frame {
       | 'setup'
       | 'extensionView'
       | 'summary'
-      | 'workflow'
       | 'away'
       | 'domain'
       | 'connect'

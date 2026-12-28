@@ -1,5 +1,5 @@
 // The presses beside an Inbox row (`rowPressOf`), and what pressing them does:
-// Allow a command the row shows whole; answer a question or a proposed persona
+// Allow a command the row shows whole; answer a question
 // by the row's own presses (`choices`); open the box under a question;
 // hand a harness's own yes/no to Tade; open a project's checks; or open the row.
 
@@ -38,9 +38,9 @@ export function rowPress(ctx, row, type) {
       does: () => void press(ctx, row, 'answer', { allow: true }).then((came) => said(came.said)),
     }
   }
-  // Said to this machine: a question put with `tade_ask`, or a proposed persona.
+  // Said to this machine: a question put with `tade_ask`.
   const mayAnswer = actsOf(ctx.session()).steer === true
-  if (one.kind === 'question' || one.kind === 'persona') {
+  if (one.kind === 'question') {
     if (!mayAnswer) return { word: 'Look', does: open }
     const verb = one.kind
     const sent = (typed) => () =>
@@ -109,11 +109,6 @@ export function cardActsOf(ctx, row) {
     // Send to agent, Dismiss: the machine's own press (`shares.js`).
     for (const [at, word] of row.waiting.options.entries())
       add(word, () => import('./shares.js').then((m) => m.guestPress(ctx, row, at)), !at)
-  } else if (row.kind === 'persona') {
-    if (steers) {
-      add('Use it', () => answerOn(ctx, 'persona', row, { decision: 'use' }), true)
-      add('Leave', () => answerOn(ctx, 'persona', row, { decision: 'leave' }))
-    }
   } else if (question !== null && !documentButtons) {
     if (steers) {
       const main = question.recommended ?? 0
@@ -288,21 +283,18 @@ export function handDraft(row) {
 }
 
 /**
- * One press of a question's or a persona's answers, to this machine: the
- * `question` verb names the question and the option by its number (read again
- * at the machine), `persona` the persona; `was` is what the row showed.
+ * One press of a question's answers, to this machine: the `question` verb
+ * names the question and the option by its number (read again at the
+ * machine); `was` is what the row showed.
  */
 export function answerOn(ctx, verb, row, typed) {
-  const body =
-    verb === 'persona'
-      ? { name: row.persona, decision: typed.decision, was: String(row.waiting?.since ?? 0) }
-      : // An option that changes settings is answered at what it changes (`setsRev`).
-        {
-          id: typed.id,
-          picked: typed.picked ?? null,
-          words: typed.words ?? '',
-          was: typed.was ?? 'open',
-        }
+  // An option that changes settings is answered at what it changes (`setsRev`).
+  const body = {
+    id: typed.id,
+    picked: typed.picked ?? null,
+    words: typed.words ?? '',
+    was: typed.was ?? 'open',
+  }
   return deliver(ctx, verb, { machine: 'here', ...body, key: keyOf(), rev: ctx.revOf() })
 }
 

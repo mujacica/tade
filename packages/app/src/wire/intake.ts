@@ -1,22 +1,19 @@
 import { type InboxRow, intakeFrom, type TadeEvent, watchedFrom } from '@tade/core'
 import { surfaceOf } from '@tade/web'
-import type { TemplateDeps } from '@tade/workbench'
+import type { StartReads } from '@tade/workbench'
 import { inboxFrom, intakeMachine } from '@tade/workbench'
-import type { Frame } from '../frame.ts'
 import { withTranscript } from '../model.ts'
-import type { PanelInputs } from '../panels.ts'
 import { problem } from '../transcript.ts'
-import { type Actions, type Subject, type Submits, type Wiring, why } from './context.ts'
+import { type Wiring, why } from './context.ts'
 import { sayDue } from './intake-reply.ts'
 import { type FactoryHeld, nothingHandedOver } from './web-beat.ts'
 import { Bodies, doorsOf, factoryHeld, titlesOf, wouldOf } from './web-factory.ts'
-import { Workflows } from './workflows.ts'
 
 // What has been handed to this Tade from outside, folded for what still reads
 // it: the away view's factory floor (`factory`) and what each source is told
 // back (`sayDue`). A Tade Server's held Tade (`Heart.alone`) is where requests
 // arrive; this machine's window draws none of them — no section down the side
-// and no page to approve one on — and its stored workflows are this subject's.
+// and no page to approve one on.
 //
 // **It derives, it does not remember.** The rows are a fold of the journal and
 // the task files (`inboxFrom`) — the whole journal's lines about intake
@@ -58,7 +55,7 @@ function linesAfter<T extends { seq: number }>(events: readonly T[], seq: number
   return events.slice(from)
 }
 
-export class Intake implements Subject {
+export class Intake {
   private readonly wire: Wiring
   /**
    * The `seq` of the newest line the last look took in, or -1 for "all of it".
@@ -105,48 +102,8 @@ export class Intake implements Subject {
   private floor: FactoryHeld = nothingHandedOver()
   private readonly bodies = new Bodies()
 
-  /**
-   * The stored workflows, which this subject owns rather than being a subject
-   * of their own — `wire/rows.ts`' shape, and its argument: the inbox and the
-   * workflows its grants stamp from are one surface area, and a second entry
-   * in `app.ts` for something that only ever answered about templates would be
-   * wiring with nothing of its own to wire.
-   */
-  private readonly workflows: Workflows
-
   constructor(wire: Wiring) {
     this.wire = wire
-    this.workflows = new Workflows(wire)
-  }
-
-  /** What the open page needs: the workflow being written, when that is the page. */
-  panel(): Frame['panel'] {
-    return this.wire.state.panel?.kind === 'workflow' ? this.workflows.panel() : {}
-  }
-
-  actions(): Actions {
-    return {
-      // A command rather than a control on a heading, for `/away`'s reason:
-      // this is a page whose whole subject is off until somebody writes a
-      // template, and a chip in every window for a feature nobody has used
-      // costs the heading a column to say nothing. `/` lists it and `ctrl+k`
-      // finds it.
-      '/workflows': (name: string) => this.workflows.open(name.trim()),
-    }
-  }
-
-  submits(): Submits {
-    return {
-      workflow: (panel, choice) =>
-        choice === 'choose'
-          ? this.workflows.choose(panel)
-          : this.workflows.from(panel, choice ?? ''),
-    }
-  }
-
-  /** What a panel's keys need that it does not hold: the workflow form's fields. */
-  inputs(): PanelInputs {
-    return this.workflows.inputs()
   }
 
   /**
@@ -222,7 +179,7 @@ export class Intake implements Subject {
   }
 
   /** What `intakeWouldRun` reads: a home, a config and the journal's own reader. */
-  private reads(): TemplateDeps {
+  private reads(): StartReads {
     return {
       home: this.wire.opts.client.home,
       config: this.wire.opts.config,

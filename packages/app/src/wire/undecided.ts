@@ -27,7 +27,6 @@ const MOST = 30
 /** What deciding each kind takes, as the orchestrator's tools name it. */
 function howToDecide(item: Waiting): string {
   if (item.handed) return 'the person handed it to you: settle it on their words'
-  if (item.kind === 'proposal' && item.key.startsWith('persona:')) return 'tade_persona_decide'
   if (item.kind === 'proposal') return 'tade_proposal_decide'
   if (item.kind === 'asked') return 'tade_answer, or tade_ask with pass if it is theirs'
   if (item.kind === 'document') return 'act on their answer and record it with tade_document_triage'

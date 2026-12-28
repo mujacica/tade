@@ -631,12 +631,10 @@ describe('the sentences', () => {
       tool: 'turn an extension or a tool server you have on or off',
       connect: 'begin a tool server’s browser sign-in',
       enable: 'turn an extension or a tool server you have on or off',
-      publish: 'change a draft template and publish it',
       update: 'update what tade runs',
       reload: 'reload tade itself',
       chat: 'open or close a chat',
       open: 'open a folder as a project',
-      template: 'change a draft template',
       agent: 'start a new agent in your own words',
       timer: 'run, rename or remove a schedule or a watch',
       retell: 'change what queued work is told or waits for',
@@ -656,7 +654,6 @@ describe('the sentences', () => {
       resolve: 'resolve a conversation on it as you',
       // The Ledger's Inbox rows (piece 8).
       question: 'answer a question put to you by one of its options',
-      persona: 'use a persona tade proposed or leave it',
       // The Inbox's Later and what a phone looked at (`verbs-presses.ts`).
       later: 'leave an inbox item for later or bring it back',
       seen: 'say which inbox items you looked at',

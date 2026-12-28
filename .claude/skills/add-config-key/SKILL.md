@@ -284,10 +284,9 @@ Two consequences when you add a key:
   phrases, or its title where it has none — **never its `keywords`**, which only find it on the
   panel, and never a segment of its path. A search word is a synonym, and a synonym is an ordinary
   word: `input` as a search word let "which input field is broken" change what an intake source
-  fills. So give a row whose title is an ordinary word (`Template`, `Brief`, `Mode`, a key's
-  `Search`) `saidAs` phrases that say *this* setting — "intake template", "project brief", "reload
-  key" — or `saidTogether` sets, where two ordinary words are this setting only side by side
-  ("github … template") — and the audit (`packages/core/test/reach-words.test.ts`) holds every `asked` row to
+  fills. So give a row whose title is an ordinary word (`Brief`, `Mode`, a key's `Search`) `saidAs`
+  phrases that say *this* setting — "project brief", "reload key" — or `saidTogether` sets, where two
+  ordinary words are this setting only side by side ("phone … install") — and the audit (`packages/core/test/reach-words.test.ts`) holds every `asked` row to
   ordinary sentences naming none of them, and to `spokenAs` naming it. A line it catches is a row to
   narrow, never a line to take out; and a new phrase may only narrow — the rule may refuse more,
   never less. A section, a project's name and a scope never count; a route's,

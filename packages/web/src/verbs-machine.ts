@@ -1,27 +1,24 @@
 import { TaskId, TaskSize } from '@tade/core'
 import { z } from 'zod'
-import {
-  type AgentCall,
-  type BranchCall,
-  type ChatCall,
-  type ConnectCall,
-  type NoteCall,
-  type OpenCall,
-  type PublishCall,
-  type ReloadCall,
-  type RetellCall,
-  type SetCall,
-  TEMPLATE_ASKS,
-  type TemplateCall,
-  type TimerCall,
-  type ToolCall,
-  type UpdateCall,
+import type {
+  AgentCall,
+  BranchCall,
+  ChatCall,
+  ConnectCall,
+  NoteCall,
+  OpenCall,
+  ReloadCall,
+  RetellCall,
+  SetCall,
+  TimerCall,
+  ToolCall,
+  UpdateCall,
 } from './acting.ts'
 import type { Scope } from './surface.ts'
 import type { Asked, Reading, Verb } from './verbs.ts'
 
 // The verbs about this machine rather than one task or project: a setting, a
-// note, an extension, an update, a chat, a project opened, a template.
+// note, an extension, an update, a chat, a project opened.
 //
 // And one more about a project: a new agent.
 //
@@ -101,21 +98,6 @@ const OpenBody = z.strictObject({
   name: z.string().max(80),
   create: z.boolean(),
 })
-const TemplateBody = z.strictObject({
-  ...Rest,
-  name: Name.regex(/^[A-Za-z0-9_-]+$/),
-  change: z.enum(TEMPLATE_ASKS),
-  step: z.int().min(-1).max(99),
-  field: z.string().max(80),
-  value: z.string().max(WORDS),
-})
-
-/** A template's own name has dots in it too (`templateNameProblem`). */
-const PublishBody = z.strictObject({
-  ...Rest,
-  name: Name.regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/),
-})
-
 const OnProject = {
   project: z
     .string()
@@ -355,33 +337,6 @@ export const OPEN: Verb = verb(
   },
 )
 
-export const TEMPLATE: Verb = verb(
-  'template',
-  'projects',
-  'change a draft template',
-  TemplateBody,
-  ({ name, change, step, field, value }) => ({ name, change, step, field, value }),
-  () => 'changed a draft template',
-  ({ was, name, change, step, field, value }): Asked['run'] => {
-    const call: TemplateCall = { was, name, change, step, field, value }
-    return (acting, from) => acting.template(call, from)
-  },
-)
-
-/** Publish a draft as it was shown, its version with it. See `ENABLE` for what `was` is. */
-export const PUBLISH: Verb = verb(
-  'publish',
-  'projects',
-  'publish a draft template, after all of it was shown',
-  PublishBody,
-  ({ name }) => ({ name }),
-  () => 'published a template',
-  ({ was, name }): Asked['run'] => {
-    const call: PublishCall = { was, name }
-    return (acting, from) => acting.publish(call, from)
-  },
-)
-
 /** One project's act among these, whose target is the project. */
 function onProject<T extends { project: string; was: string; key: string; rev: number }>(
   name: string,
@@ -487,10 +442,8 @@ export const MACHINE_VERBS: readonly Verb[] = [
   RELOAD,
   CHAT,
   OPEN,
-  TEMPLATE,
   ENABLE,
   CONNECT,
-  PUBLISH,
   NEW_AGENT,
   TIMER,
   RETELL,

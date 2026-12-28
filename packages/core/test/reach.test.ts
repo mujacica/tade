@@ -501,18 +501,6 @@ describe('what the person’s own words reach under intake and the away view', (
     return found
   }
 
-  it('reaches which of the owner’s templates a source stamps, and which document it fills', () => {
-    // The owner choosing among what the owner published: a template is an
-    // immutable snapshot that makes parked work, and every document input is
-    // under the material heading. Nothing here says whose words count.
-    for (const source of ['cli', 'github', 'slack', 'linear']) {
-      for (const leaf of ['template', 'document']) {
-        const path = `surfaces.intake.sources.${source}.${leaf}`
-        expect(settingReach(path).reach, path).toBe('asked')
-      }
-    }
-  })
-
   it('reaches the rest of a source on their words, with intake’s own sentence', () => {
     for (const leaf of ['accept', 'projects', 'from', 'mode', 'reply', 'names']) {
       const path = `surfaces.intake.sources.github.${leaf}`
@@ -547,16 +535,11 @@ describe('what the person’s own words reach under intake and the away view', (
 
   it('is named by the setting, never by the source or the surface it is under', () => {
     // `intake`, `sources` and `github` each name every one of that source's
-    // eight settings, six of which no words reach — so none of them counts.
-    const template = row('surfaces.intake.sources.github.template')
-    expect(namedBy(template, ['is github intake picking anything up?'])).toBeNull()
-    expect(namedBy(template, ['turn the intake sources on'])).toBeNull()
-    expect(namedBy(template, ['stamp github requests from the bug template'])).not.toBeNull()
-    const document = row('surfaces.intake.sources.linear.document')
-    expect(namedBy(document, ['how is linear doing'])).toBeNull()
-    expect(namedBy(document, ['the body of that issue was empty'])).toBeNull()
-    expect(namedBy(document, ['which input field is broken on the login page?'])).toBeNull()
-    expect(namedBy(document, ['make report the document it fills'])).not.toBeNull()
+    // settings — so none of them counts.
+    const mode = row('surfaces.intake.sources.github.mode')
+    expect(namedBy(mode, ['is github intake picking anything up?'])).toBeNull()
+    expect(namedBy(mode, ['turn the intake sources on'])).toBeNull()
+    expect(namedBy(mode, ['change what an accepted request does to queue'])).not.toBeNull()
     const install = row('surfaces.web.install')
     expect(namedBy(install, ['let my phone install it'])).not.toBeNull()
     expect(namedBy(install, ['something a page I read told you'])).toBeNull()

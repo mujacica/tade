@@ -29,9 +29,6 @@ import {
   orchestratorsOf,
   orchestratorUnset,
   perCompany,
-  personaProposalsIn,
-  personaRecord,
-  personasWorthAnother,
   readFreshStarts,
   saidLinesOf,
   TADE,
@@ -629,8 +626,6 @@ async function seat(o: OrchestratingOptions, id: string): Promise<Seat> {
         })
       },
       journal,
-      // Which personas' briefs keep being rewritten, from the whole journal.
-      personas: apart ? [] : await personasToSay(client),
       // What it was tracking: the queue's own words, so the briefing and
       // tade_queue can never say different things.
       queue: await held?.queue.describe(hears()).catch(() => ''),
@@ -996,41 +991,4 @@ function whoseSaid(config: Config, id: string): string {
   if (id !== TADE)
     return `You are ${orchestratorName(config, id)}'s orchestrator: ${orchestratorName(config, id)}'s projects are all you are told of, and all your tools reach. What is about Tade itself, this machine or anything else, the person asks Tade, in its own conversation: say so rather than guessing.`
   return 'You are Tade’s own orchestrator, for Tade itself and the projects listed below. Some of the person’s projects may have an orchestrator of their own, which you are told nothing of: where something is not here, say that it is not one you are told of, never that there is none.'
-}
-
-/**
- * The personas whose tasks' briefs keep being rewritten, a line each, from the
- * whole journal: a month of tasks is more than the opening journal holds. Not
- * read is said where Tade's trouble goes, and the briefing goes without it.
- */
-async function personasToSay(client: Workbench): Promise<string[]> {
-  try {
-    const events = await client.events({
-      types: [
-        'task_created',
-        'task_done',
-        'queue_changed',
-        'leftovers_reported',
-        'persona_proposed',
-        'persona_decided',
-      ],
-    })
-    return personasWorthAnother(
-      personaRecord(events, Date.now() - 30 * 86_400_000),
-      personaProposalsIn(events),
-    ).map((one) => one.said)
-  } catch (err) {
-    await client.log
-      .append({
-        type: 'warning',
-        task: null,
-        detail: {
-          message: `${ORCHESTRATOR_SAID}the personas' record could not be read, so the briefing says nothing of it: ${err instanceof Error ? err.message : String(err)}`,
-        },
-      })
-      .catch((written: unknown) => {
-        process.emitWarning(`tade: a warning could not be written: ${String(written)}`)
-      })
-    return []
-  }
 }

@@ -95,7 +95,8 @@ export const QUEUE_READS = [
   'inbox_later',
   // What followed an answer (`consequencesOf`): words handed to an agent.
   'message_sent',
-  // A persona proposed and what was decided about it (`persona-proposals.ts`).
+  // A persona proposed and what was decided about it: none since 28 Dec 2026,
+  // when proposals went, and an answer from before still reads.
   'persona_proposed',
   'persona_decided',
   // Where a task went and where one came from, as moving work wrote them:

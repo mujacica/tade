@@ -579,7 +579,6 @@ const SOURCES: SourceIn[] = [
     reply: true,
     names: false,
     mode: 'propose',
-    template: 'reproduce-and-fix',
     projects: ['search', 'checkout'],
     allowed: 2,
     watch: 'intake.github',

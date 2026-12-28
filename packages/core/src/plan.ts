@@ -55,10 +55,9 @@ export interface PlannedAgent {
    * Separate from `prompt` on purpose and it is the whole of what keeps a
    * prompt governing: everything derived, quoted or filled in goes here, where
    * it is material an agent reads, and a prompt stays the words somebody wrote.
-   * A template is the one caller so far (`fillTemplate`), and it is why this
-   * exists: a plan stamped out of a stored shape has a ticket body, a handed
-   * document and a filled-in value to pass on, and none of the three may be
-   * joined into the instruction.
+   * A plan that carries a ticket body, a handed document or a filled-in value
+   * passes it on here, and none of the three may be joined into the
+   * instruction.
    */
   context?: string
   /**

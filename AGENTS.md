@@ -70,7 +70,7 @@ attached to the decision it governs. Load the matching one rather than working f
 | a driver · a harness · a status probe · a task's state · a journal index | `add-workspace-driver` · `add-worker-adapter` · `add-status-probe` · `change-task-state` · `add-journal-index` |
 | a judge · the checks · the reviews · a server's intake source · an integration | `add-judge` · `change-the-checks` · `change-the-reviews` · `add-intake-source` · `add-integration` |
 | the queue, schedules and watches · spend and plan limits | `change-the-queue` · `change-the-spend` |
-| a workflow template or a persona | `add-template-or-persona` |
+| a persona | `add-persona` |
 | the window · the README's pictures | `change-the-window` · `redraw-the-pictures` |
 | what a line said to Tade means | `change-the-grammar` |
 | the release · what the machine must have | `cut-a-release` · `set-up-the-machine` |
@@ -129,9 +129,8 @@ attached to the decision it governs. Load the matching one rather than working f
   (`readyToStart`), never a model deciding again, and writes why. **Evidence may only ever hold**: the
   start-time look at the trees reaches that rule through `queueStateOf`, and a written `order` is only
   a preference among the ready.
-- **A persona says what an agent is told, never what it is allowed**, and a template is a stored
-  `Plan` `checkPlan` keeps: a published version is an immutable snapshot, and using one makes
-  **parked** work (`add-template-or-persona`).
+- **A persona says what an agent is told, never what it is allowed** (`PERSONA_RULE`), chosen by
+  where a task came from and copied into its task file once (`add-persona`).
 - **A task name is never used twice** (a new agent given an old one's name carries on its
   conversation), and **a task's id is in its task file, not its branch** — Tade never renames a branch
   it did not make.

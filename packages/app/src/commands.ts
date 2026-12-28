@@ -208,11 +208,6 @@ function windowActions(
     },
     { name: '/away', about: 'pair a phone, and see which devices are let in', ready: true },
     {
-      name: '/workflows',
-      about: 'write a stored workflow: its steps, what each waits on, and publish it',
-      ready: true,
-    },
-    {
       name: '/plans',
       about: 'every plan, what wants you in each and how far along it is: /plans name for one',
       ready: true,

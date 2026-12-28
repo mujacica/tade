@@ -58,11 +58,9 @@ import {
   type UpdateHost,
 } from './host-machine.ts'
 import { noteMethods } from './host-notes.ts'
-import { personaMethods } from './host-personas.ts'
 import { doneRuleOf, scheduleMethods, taskSizeOf } from './host-queue.ts'
 import { answered, callAllowed, failed, readForIt, scopedTade } from './host-scope.ts'
 import { type ServersHost, serverMethods } from './host-servers.ts'
-import { templateMethods } from './host-templates.ts'
 import { createdIn, type ThreadsHost, threadMethods } from './host-threads.ts'
 import { wordsAllowed } from './host-words.ts'
 import { type Arming, allowMethod, allowTool, waiting } from './origin.ts'
@@ -324,10 +322,6 @@ export class ToolHost {
       ...jobMethods(() => opts.jobs),
       'queue/plan': async (p) => queueOf(opts).plan(planOf(p)),
       'queue/list': async () => queueOf(opts).describe(),
-      // Stored workflows: `host-templates.ts`, where the boundary is.
-      ...templateMethods(tade),
-      // Personas proposed and decided from how past tasks ran: `host-personas.ts`.
-      ...personaMethods(tade),
       // Work that arrived from outside, read and never acted on. Two methods
       // and deliberately not a third: there is no way from here to approve,
       // refuse or retry one. A grant is a setting, changed through

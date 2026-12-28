@@ -8,7 +8,6 @@ import {
   documentOf,
   documentsIn,
   EXECUTIVE_SUMMARY_MOST,
-  personaProposalsIn,
   proposalsIn,
   resolveAbout,
   type TadeEvent,
@@ -67,8 +66,6 @@ const ABOUT_LINES = [
   'run_started',
   'box_started',
   'state_change',
-  'persona_proposed',
-  'persona_decided',
 ] as const
 
 /** Ages in the fewest words: `4 min`, `2 h`, `3 d`. */
@@ -135,7 +132,6 @@ export function inboxMethods(
       tasks: [],
       documents: documentsIn(lines),
       proposals: proposalsIn(lines),
-      personas: personaProposalsIn(lines),
       asked: askedIn(lines),
       now: now(),
     })

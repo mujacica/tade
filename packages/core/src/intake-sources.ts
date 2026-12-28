@@ -95,8 +95,6 @@ export interface SourceStanding {
   reply: boolean
   names: boolean
   mode: IntakeMode | null
-  /** The published template its work is stamped from, or the empty string for one task. */
-  template: string
   /** Which projects it may make work in. Empty is nowhere, and reads as nowhere. */
   projects: readonly string[]
   /** How many handles its grant lists. A count: a handle is the inbox's to show. */
@@ -153,7 +151,6 @@ export function sourceStandingOf(req: {
     reply: grant.reply,
     names: grant.names,
     mode: grant.mode,
-    template: grant.template,
     projects: [...grant.projects],
     allowed: grant.from.length,
     watch: watch?.id ?? '',

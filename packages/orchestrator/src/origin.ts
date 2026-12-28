@@ -202,7 +202,6 @@ export const REMOTE_TOOLS: Readonly<Record<string, Reaching>> = {
   tade_write_extension: { kind: 'local', because: EXECUTES },
   tade_plan: { kind: 'local', because: EXECUTES },
   tade_task_create: { kind: 'local', because: EXECUTES },
-  tade_template_use: { kind: 'local', because: EXECUTES },
   tade_schedule: { kind: 'local', because: EXECUTES },
   // Starts the work a schedule or a watch proposed, or drops it.
   tade_proposal_decide: { kind: 'local', because: EXECUTES },
@@ -258,7 +257,7 @@ export const REMOTE_TOOLS: Readonly<Record<string, Reaching>> = {
   tade_run_cleanup: { kind: 'local', because: CONFIRMS },
 
   // Reads whose answer is wider than a device's own view: a lane's bytes, a
-  // journal detail, a note's words, a template's prompt, a chat's working
+  // journal detail, a note's words, a chat's working
   // directory. Each is a *reading* decision with its own threat model, and the
   // away view already serves what it has decided to serve.
   tade_logs: { kind: 'local', because: READS_WIDE },
@@ -281,12 +280,6 @@ export const REMOTE_TOOLS: Readonly<Record<string, Reaching>> = {
   tade_chat_list: { kind: 'local', because: READS_WIDE },
   tade_run_list: { kind: 'local', because: READS_WIDE },
   tade_queue: { kind: 'local', because: READS_WIDE },
-  tade_templates: { kind: 'local', because: READS_WIDE },
-  tade_personas: { kind: 'local', because: READS_WIDE },
-  // A persona proposed or decided is a decision about what every later agent is told.
-  tade_persona_propose: { kind: 'local', because: DECIDES_FOR_SOMEBODY },
-  tade_persona_decide: { kind: 'local', because: DECIDES_FOR_SOMEBODY },
-  tade_template_dry_run: { kind: 'local', because: READS_WIDE },
 
   // Its own clause, because it is the only one here that is not about what a
   // call can reach.
@@ -433,12 +426,6 @@ export const REMOTE_METHODS: Readonly<Record<string, Reaching>> = {
   'queue/change': never(PUBLISHES),
   'queue/schedule': never(EXECUTES),
   'queue/decide': never(EXECUTES),
-  'template/list': never(READS_WIDE),
-  'template/dry-run': never(READS_WIDE),
-  'template/use': never(EXECUTES),
-  'persona/list': never(READS_WIDE),
-  'persona/propose': never(DECIDES_FOR_SOMEBODY),
-  'persona/decide': never(DECIDES_FOR_SOMEBODY),
   'intake/list': never(GRANTS),
   'intake/show': never(GRANTS),
   'config/settings': never(GRANTS),

@@ -7,7 +7,6 @@ import {
   documentOf,
   LATER_CHOICES,
   LATER_WORDS,
-  PERSONA_KEY,
   printable,
   printableLines,
   setChangeSays,
@@ -229,7 +228,6 @@ export function waitingAnswers(item: Waiting): string[] {
   if (item.kind === 'document') {
     return item.asked !== null && item.options.length > 0 ? [...item.options] : ['Accept', 'Reject']
   }
-  if (item.kind === 'proposal' && item.key.startsWith(PERSONA_KEY)) return ['Use it', 'Leave']
   if (item.kind === 'proposal') return ['Start', 'Leave']
   // A watch paused past its hourly cap is back on only by the person's word.
   if (item.key.startsWith(CAPPED_KEY)) return ['Resume']

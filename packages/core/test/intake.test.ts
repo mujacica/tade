@@ -10,7 +10,6 @@ import {
   intakeContext,
   intakeDecision,
   intakeGrantedHere,
-  intakeInputs,
   intakeItem,
   intakeKey,
   intakeMapped,
@@ -30,7 +29,6 @@ import { INTAKE_REPLY_CAP, intakeRepliesLeft } from '../src/intake-outbox.ts'
 import { advanceCursor, newerRevision } from '../src/intake-revisions.ts'
 import { namedBy, settingReach } from '../src/reach.ts'
 import { settingsOf } from '../src/settings.ts'
-import type { Template } from '../src/templates.ts'
 
 // The rules that decide what an outside request may do here, against the cases
 // they exist for. Pure: no filesystem, no clock, no window.
@@ -44,8 +42,6 @@ const grant = (over: Partial<IntakeGrantRead> = {}): IntakeGrantRead => ({
   projects: ['app'],
   from: ['kim'],
   mode: 'propose',
-  template: '',
-  document: '',
   ...over,
 })
 
@@ -98,7 +94,7 @@ describe('whether an outside request may make work here', () => {
     const decision = intakeDecision(candidate(), one, intakeMapped('app', one))
     expect(decision).toEqual({
       outcome: 'accepted',
-      granted: { grant: 'surfaces.intake.sources.linear', mode: 'propose', template: '' },
+      granted: { grant: 'surfaces.intake.sources.linear', mode: 'propose' },
     })
   })
 
@@ -472,91 +468,6 @@ describe('what the journal says about a delivery', () => {
   })
 })
 
-describe('a template filled from a request', () => {
-  const template = (over: Partial<Template> = {}): Template => ({
-    template: 'bug',
-    version: 2,
-    title: 'A bug',
-    about: '',
-    project_input: 'project',
-    said_input: 'request',
-    name_suffix: 'slug',
-    inputs: {
-      project: { kind: 'project', about: '', required: true },
-      request: { kind: 'text', about: '', required: true },
-      slug: { kind: 'slug', about: '', required: true },
-      body: { kind: 'document', about: '', required: true },
-    },
-    agents: [],
-    ...over,
-  })
-
-  it('puts Tade’s sentence in the said input and the body in the document', () => {
-    const filled = intakeInputs(envelope({ template: { name: 'bug', version: 2 } }), template())
-    expect('ok' in filled && filled.inputs.request).toContain('bug@2')
-    expect('ok' in filled && filled.inputs.request).not.toContain('export button')
-    expect('ok' in filled && filled.inputs.body).toBe(
-      'the export button 500s when the selection is empty',
-    )
-    expect('ok' in filled && filled.inputs.project).toBe('app')
-  })
-
-  it('is refused, naming the input, rather than stamped with an empty string', () => {
-    const asks = template({
-      inputs: { ...template().inputs, severity: { kind: 'text', about: '', required: true } },
-    })
-    const filled = intakeInputs(envelope(), asks)
-    expect('problem' in filled && filled.problem).toContain('severity')
-    expect('problem' in filled && filled.problem).toContain('refused')
-  })
-
-  it('fills the one document a template requires, and leaves an optional one out', () => {
-    const asks = template({
-      inputs: {
-        ...template().inputs,
-        body: { kind: 'document', about: '', required: true },
-        extra: { kind: 'document', about: '', required: false },
-      },
-    })
-    const filled = intakeInputs(envelope(), asks)
-    expect('ok' in filled && filled.inputs.body).toContain('export button')
-    // Left out rather than stamped with an empty string: `fillTemplate`'s own
-    // answer for an input nobody filled in.
-    expect('ok' in filled && 'extra' in filled.inputs).toBe(false)
-  })
-
-  it('asks the grant which document, where a template leaves the choice open', () => {
-    const asks = template({
-      inputs: {
-        ...template().inputs,
-        body: { kind: 'document', about: '', required: false },
-        extra: { kind: 'document', about: '', required: false },
-      },
-    })
-    // Never by declaration order, which is a rule that is right until somebody
-    // reorders a file: the candidates are named and a person says which.
-    const open = intakeInputs(envelope(), asks)
-    expect('problem' in open && open.problem).toContain('say which takes it')
-    expect('problem' in open && open.problem).toContain('extra')
-    const said = intakeInputs(envelope(), asks, 'extra')
-    expect('ok' in said && said.inputs.extra).toContain('export button')
-    expect('ok' in said && 'body' in said.inputs).toBe(false)
-  })
-
-  it('refuses a document the grant names and the template does not have', () => {
-    const named = intakeInputs(envelope(), template(), 'nowhere')
-    expect('problem' in named && named.problem).toContain('"nowhere"')
-    expect('problem' in named && named.problem).toContain('body')
-  })
-
-  it('leaves an optional input it cannot fill out, and refuses a required one', () => {
-    const optional = template({
-      inputs: { ...template().inputs, severity: { kind: 'text', about: '', required: false } },
-    })
-    expect(intakeInputs(envelope(), optional)).toMatchObject({ ok: true })
-  })
-})
-
 describe('the shape of the settings', () => {
   const paths = (): string[] =>
     // A server's rows: intake is drawn only where a server reads it.
@@ -569,14 +480,12 @@ describe('the shape of the settings', () => {
     // Table-tested over every key the schema actually produces, so a key added
     // next month carries intake's sentence on the day it is added. The person
     // opened these to their own words on 2026-12-17: every key is `asked`, and
-    // all but the owner's two choices — which template, which document — say
-    // that intake is whose words can make work here.
+    // says that intake is whose words can make work here.
     const found = paths()
     expect(found.length).toBeGreaterThan(0)
-    const owners = /\.(template|document)$/
     for (const path of found) {
       expect(settingReach(path).reach, path).toBe('asked')
-      if (!owners.test(path)) expect(settingReach(path).because, path).toContain('whose words')
+      expect(settingReach(path).because, path).toContain('whose words')
     }
     expect(settingReach('surfaces.intake.sources.linear.something-new').reach).toBe('asked')
   })
@@ -601,7 +510,6 @@ describe('the shape of the settings', () => {
         projects: [],
         from: [],
         mode: 'propose',
-        template: '',
       })
     }
   })

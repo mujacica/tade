@@ -212,6 +212,14 @@ export const LESSONS_ARE_NOTES =
   'lessons are gone: what is worth keeping goes in a note, and nothing looks back at a finished task to write one'
 
 /**
+ * What became of stored workflows (templates): an intake grant's `template`
+ * and `document` named one to stamp out and which of its inputs took the
+ * request's body. Templates went on 28 Dec 2026 — none was ever used — so an
+ * accepted request is one ordinary task, as a grant that named none always was.
+ */
+export const TEMPLATES_ARE_GONE = 'templates are gone: an accepted request makes one ordinary task'
+
+/**
  * Watches Tade used to offer and does not any more, and what to say about
  * each: a schedule written for one — by hand, or as a standing watch — is
  * skipped rather than failing every look for ever, and said once.
@@ -272,6 +280,8 @@ const GONE: readonly (readonly [pattern: string, said: string])[] = [
   ['disk.transcripts', CONVERSATIONS_KEPT],
   ['disk.transcripts_days', CONVERSATIONS_KEPT],
   ['orchestrator.reflect', LESSONS_ARE_NOTES],
+  ['surfaces.intake.sources.*.template', TEMPLATES_ARE_GONE],
+  ['surfaces.intake.sources.*.document', TEMPLATES_ARE_GONE],
   ['surfaces.voice', VOICE_IS_GONE],
 ]
 

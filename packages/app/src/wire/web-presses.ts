@@ -25,7 +25,6 @@ import {
   NotOffered,
   NotThere,
   type Outcome,
-  type PersonaCall,
   type PressActing,
   type ProposalCall,
   type QuestionCall,
@@ -71,7 +70,6 @@ import { checksOf, treeAt } from './web-trees.ts'
 // | `run` | the extension host's own call, as its button's | the action looked up again |
 // | `push` | `git push` of its branch, never forced | its head read again; git refuses what moved |
 // | `question` | `Decisions.answerAsked`, DECISIONS' own answer | the question read again: still open, the option by its number |
-// | `persona` | `decidePersona`, as DECISIONS' Use it / Leave | its proposal read again, by when it was proposed |
 // | `later` | `Decisions.laterAs`, DECISIONS' own Later | the item read again: still waiting, at the rev shown |
 // | `seen` | `Decisions.seenAs`, DECISIONS' own look | each item read again: only one still waiting, at the rev shown, is written |
 //
@@ -90,8 +88,6 @@ export interface PressDoors {
   decide?(req: ProposalRequest): Promise<string>
   /** A `tade_ask` question answered as DECISIONS answers one (`Decisions.answerAsked`). */
   question?(call: QuestionCall, by: string): Promise<Outcome>
-  /** A proposed persona used or left as DECISIONS does (`Decisions.personaAs`). */
-  persona?(call: PersonaCall, by: string): Promise<Outcome>
   /** An Inbox item left for later, or brought back, as DECISIONS does (`Decisions.laterAs`). */
   later?(call: LaterCall, by: string): Promise<Outcome>
   /** Inbox items looked at on a device, written as DECISIONS writes a look (`Decisions.seenAs`). */
@@ -275,11 +271,6 @@ export function pressActing(deps: ActingDeps & { presses: PressDoors }): PressAc
       const door = doors.question
       if (door === undefined) throw new NotOffered('nothing here holds the questions')
       return alone(`question ${call.id}`, call.was, () => door(call, byOf(from)))
-    },
-    persona: (call, from) => {
-      const door = doors.persona
-      if (door === undefined) throw new NotOffered('nothing here holds the proposed personas')
-      return alone(`persona ${call.name}`, call.was, () => door(call, byOf(from)))
     },
     later: (call, from) => {
       const door = doors.later

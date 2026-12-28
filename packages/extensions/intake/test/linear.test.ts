@@ -811,7 +811,6 @@ describe('what the owner’s grant decides about a Linear request', () => {
       projects: [],
       from: [],
       mode: 'propose',
-      template: '',
     })
   })
 })
@@ -864,8 +863,6 @@ function grant(over: Partial<IntakeGrantRead>): IntakeGrantRead {
     projects: ['app'],
     from: [],
     mode: 'propose',
-    template: '',
-    document: '',
     ...over,
   }
 }

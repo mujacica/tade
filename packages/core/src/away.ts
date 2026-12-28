@@ -169,16 +169,16 @@ export const ACTING_IS_NOT_YOU =
   'switch its model, change how hard it thinks, run it as another account or in another harness, let it spend $10 more, remove an agent with its worktree and branch, ' +
   'close every finished agent, stop a command or a helper Tade left running in the background, push a task’s branch — never forced — decide about proposed work, answer a question put to you by one of its options or in your own words, ' +
   'leave an Inbox item for later or bring it back, say which Inbox items you looked at, ' +
-  'use a persona Tade proposed or leave it, delete a document for a reason that is written down, ' +
+  'delete a document for a reason that is written down, ' +
   'and close a project: closing deletes nothing and stops nothing, but the project’s own ' +
   'settings go with it. It can also start a new agent in your own words, open a folder as a project, ' +
   'open or close a chat, write or forget a note, make a schedule, run, rename or remove a schedule or a watch, hush a watch’s trouble, ' +
   'choose whether a check runs here or is left to CI, ' +
   'change what queued work is told or waits for, rename the branch of an agent that has a folder of its own, ' +
-  'change a draft template and publish it, turn an ' +
+  'turn an ' +
   'extension or a tool server you have on or off, begin a tool server’s browser sign-in, write down a tool server of your own, off until it is turned on, run an extension’s own action, ' +
-  'let a lesson Tade proposed for itself count or turn it down, update what Tade runs, reload Tade itself (the owner’s own device alone, never a paired guest), change any setting, edit a file in a project’s tree and save it, and pick up work that came from ' +
-  'outside, which approves it. Publishing and turning one on happen only after the page has shown all of it. ' +
+  'update what Tade runs, reload Tade itself (the owner’s own device alone, never a paired guest), change any setting, edit a file in a project’s tree and save it, and pick up work that came from ' +
+  'outside, which approves it. Turning one on happens only after the page has shown all of it. ' +
   'It can open a terminal on this machine, type in it and close it, and type into an agent’s own screen: ' +
   'what is typed there runs as you, as it would here. An approval shows the command it is about, with this machine’s paths ' +
   'shortened — where the task works as ./, your home as ~, any other path cut to its last name ' +
@@ -201,9 +201,9 @@ export const ACTING_IS_NOT_YOU_SHORT = 'every paired device acts as you'
  * a persona what one is told, and a new extension or tool server what code
  * there is to turn on. None of them has a route, and
  * `packages/web/test/separation.test.ts` reads this list against the route
- * table rather than trusting the sentence. **Publishing a workflow and turning
- * on what is already here are two a person asked for** (3 Dec), once all of it
- * was shown (`wire/web-plain-whole.ts`).
+ * table rather than trusting the sentence. **Turning on what is already here
+ * is one a person asked for** (3 Dec), once all of it was shown
+ * (`wire/web-plain-whole.ts`).
  *
  * It is said with what a device *can* do in the same breath, because a page
  * that only listed refusals would read as a surface nobody finished.
@@ -213,7 +213,7 @@ export const LOCAL_ONLY_ACTS =
   'this machine and have no route at all. A device can read what has been handed over, ' +
   'follow what the work does, pick up a request from outside, which approves it, write down a ' +
   'tool server of its own, which stays off, and, with all ' +
-  'of it shown first, publish a workflow or turn on a tool that is here already.'
+  'of it shown first, turn on a tool that is here already.'
 
 /** The short clause, for the one line a control gets. */
 export const LOCAL_ONLY_SHORT = 'granting and writing extensions stay acts at the machine'

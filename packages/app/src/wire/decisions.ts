@@ -26,8 +26,6 @@ import {
   laterUntil,
   markOf,
   overridesFrom,
-  PERSONA_KEY,
-  personaProposalsIn,
   proposalsIn,
   type SetChange,
   seenMark,
@@ -58,9 +56,7 @@ import {
   NotOffered,
   NotThere,
   type Outcome,
-  type PersonaCall,
   type PlaceActed,
-  personaRev,
   type QuestionCall,
   questionRev,
   type SeenCall,
@@ -71,7 +67,6 @@ import {
 } from '@tade/web'
 import { waitingPlaces } from '@tade/web/threads-out'
 import { triageDocument } from '@tade/workbench'
-import { decidePersona } from '@tade/workbench/persona-proposals'
 import { laneReasonOut } from '../away.ts'
 import { handedSays, proposalsStanding, waitingTasksOf } from '../decisions.ts'
 import type { Frame } from '../frame.ts'
@@ -97,9 +92,7 @@ import { askStartSize, sizeItems, taskStartSizes } from './start-size.ts'
 import { documentName, documentsHeld, readDocumentBrief } from './web-documents.ts'
 
 const startsProposal = (item: Waiting): boolean =>
-  item.kind === 'proposal' &&
-  !item.key.startsWith(PERSONA_KEY) &&
-  waitingAnswers(item)[0] === 'Start'
+  item.kind === 'proposal' && waitingAnswers(item)[0] === 'Start'
 
 // DECISIONS: what waits on somebody, held once a beat for every surface that
 // counts it — the side's list, this machine's tile on the away view's rail
@@ -360,7 +353,6 @@ export class Decisions implements Subject {
       documents: documentsHeld(events),
       ...(documentText ? { documentText } : {}),
       proposals: this.proposals(rows, events),
-      personas: personaProposalsIn(events),
       asked: askedIn(events),
       seen: inboxSeenIn(events),
       handed: inboxHandedIn(events),
@@ -1413,14 +1405,6 @@ export class Decisions implements Subject {
       this.forget()
       return press === 'send' ? `${task}: the reader’s comments were sent` : 'Dismissed.'
     }
-    // A persona the orchestrator proposed: used or left, from here, as a person's word.
-    if (item.key.startsWith(PERSONA_KEY)) {
-      return this.decidePersonaAs(
-        item.key.slice(PERSONA_KEY.length),
-        n === 0 ? 'use' : 'leave',
-        'you',
-      )
-    }
     if (item.kind === 'proposal') {
       // Gone since it was drawn — finished, removed, picked up, its project
       // closed: nothing to decide, and the list drops it on this redraw.
@@ -1701,30 +1685,6 @@ export class Decisions implements Subject {
     this.both = null
     if (acted.kind === 'did') return acted.outcome.said
     throw new Error(acted.said)
-  }
-
-  /** A persona the orchestrator proposed, used or left from a paired device (the `persona` verb). */
-  async personaAs(call: PersonaCall, by: string): Promise<Outcome> {
-    const one = personaProposalsIn(this.events()).findLast((each) => each.name === call.name)
-    if (one === undefined) throw new NotThere(`no persona called ${call.name} was proposed`)
-    const now = personaRev(one)
-    if (now !== call.was) throw new Moved(`${call.name} has been proposed again since`, now)
-    if (one.settled !== null)
-      throw new NotOffered(`${call.name} is decided already: ${one.settled}`)
-    const said = await this.decidePersonaAs(call.name, call.decision, by)
-    return { did: true, rev: now, said }
-  }
-
-  private decidePersonaAs(name: string, decision: 'use' | 'leave', by: string): Promise<string> {
-    return decidePersona(
-      { home: this.wire.opts.home, log: this.wire.opts.client.log },
-      {
-        name,
-        decision,
-        because: decision === 'use' ? 'used from the Inbox' : 'left from the Inbox',
-        by,
-      },
-    )
   }
 
   /** Answer a question put with `tade_ask`, written down as `by`'s, and tell whoever asked. */

@@ -225,21 +225,6 @@ describe('a press on this machine', () => {
     }
   })
 
-  it('publishes a template by its name alone, and carries none of it', () => {
-    const body = { ...rest, name: 'one-change' }
-    expect(reads('publish', body)).toBe(true)
-    expect(reads('publish', { ...body, name: 'one.change_2' })).toBe(true)
-    for (const more of [{ text: 'x' }, { version: 2 }, { machine: 'cellar' }, { name: '../x' }]) {
-      expect(reads('publish', { ...body, ...more }), JSON.stringify(more)).toBe(false)
-    }
-  })
-
-  it('changes a draft and has no body that publishes one', () => {
-    const body = { ...rest, name: 'fix', step: -1, field: '', value: '' }
-    expect(reads('template', { ...body, change: 'add' })).toBe(true)
-    expect(reads('template', { ...body, change: 'publish' })).toBe(false)
-  })
-
   it('says which note it is about, unless it adds one', () => {
     const note = (over: object) => reads('note', { ...rest, scope: '', ...over })
     expect(note({ change: 'add', note: '', words: 'one' })).toBe(true)
@@ -325,7 +310,6 @@ describe('a press on this machine, at either door', () => {
       acting: actingStub({
         enable: did('enable'),
         tool: did('tool'),
-        publish: did('publish'),
         set: did('set'),
         update: did('update'),
       }),
@@ -348,11 +332,10 @@ describe('a press on this machine, at either door', () => {
   }
 
   for (const [door, origin] of Object.entries(DOORS)) {
-    it(`turns on, off, publishes, sets and updates from ${door}, with no passkey of its own`, async () => {
+    it(`turns on, off, sets and updates from ${door}, with no passkey of its own`, async () => {
       const presses = [
         ['enable', on],
         ['tool', { ...on, key: 'abcdefgh12345679', on: false }],
-        ['publish', { ...body, key: 'abcdefgh1234567a', name: 'fix' }],
         [
           'set',
           { ...body, key: 'abcdefgh1234567b', setting: 'surfaces.web.passkey_hours', value: '4' },

@@ -281,7 +281,6 @@ export function draw(state: AppState, given: Frame, last: LastFrame | null = nul
     setup: extra.setup ?? null,
     extensionView: extra.extensionView ?? null,
     summary: extra.summary ?? null,
-    workflow: extra.workflow ?? null,
     away: extra.away ?? null,
     domain: extra.domain ?? null,
     connect: extra.connect ?? null,

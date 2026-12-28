@@ -127,10 +127,8 @@ const acting: WebActing = {
   reload: (call) => did('reload', call),
   chat: (call) => did('chat', call),
   open: (call) => did('open', call),
-  template: (call) => did('template', call),
   enable: (call) => did('enable', call),
   connect: (call) => did('connect', call),
-  publish: (call) => did('publish', call),
   agent: (call) => did('agent', call),
   timer: (call) => did('timer', call),
   retell: (call) => did('retell', call),
@@ -148,7 +146,6 @@ const acting: WebActing = {
   approve: (call) => did('approve', call),
   resolve: (call) => did('resolve', call),
   question: (call) => did('question', call),
-  persona: (call) => did('persona', call),
   later: (call) => did('later', call),
   seen: (call) => did('seen', call),
 }
@@ -172,7 +169,7 @@ const question = (id: string, over: Partial<Asked>): Asked => ({
 /**
  * What waits on the person as the window folds it (`waitingItems`, the Inbox's
  * groups): the world's own tasks, two questions put with `tade_ask` — one whose
- * options fit on its row and one whose do not — and a persona proposed.
+ * options fit on its row and one whose do not.
  */
 function inboxOf(tasks: readonly TaskIn[]) {
   const said = (one: TaskIn) => (one.reason?.kind === 'clause' ? one.reason.said : undefined)
@@ -227,17 +224,6 @@ function inboxOf(tasks: readonly TaskIn[]) {
         task: 'parcel-api/refill-limiter',
         at: NOW - 120_000,
       }),
-    ],
-    personas: [
-      {
-        name: 'researcher',
-        title: 'Researcher',
-        why: 'reads the code and the history before it writes a line',
-        replaces: false,
-        at: NOW - 1_800_000,
-        by: 'orchestrator',
-        settled: null,
-      },
     ],
     now: NOW,
   })

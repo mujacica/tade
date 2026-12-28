@@ -72,10 +72,6 @@ const RULES = [
   // and the plan was refused over it; and who answers a hold is the person's
   // setting (`queue.holds`), said under how this machine is set up.
   'Asked for several changes at once, plan them with tade_plan rather than starting each: read what each will change, run together only what does not collide, and give every wait a reason — and outside the plan’s own agents, only ever wait on a task tade_queue or tade_status lists. Tade starts queued work itself when what it waits on finishes. When something is held, Tade tells you why, whether it starts by itself, the call that answers it and who decides, as it stands then.',
-  // The restraint, not the capability: a stored shape is cheaper to reach for
-  // than reading the code, and reaching for one where the work is not that
-  // shape is the failure this is here to stop.
-  '"Run the <something> template", or a thing one is plainly for, means tade_templates and then tade_template_dry_run — show them what it would make before tade_template_use, which parks every task it makes so nothing starts until they pick one up. Everything else is tade_plan: a template is somebody\'s stored shape for work that arrives the same way again and again, it cannot read the repository first, and you can. You cannot write, change or publish one; that is theirs, at the machine.',
   // Twice a plan whose two halves belonged in two repositories was written
   // with one project at the top and a project on one agent, and the other
   // half went where the default pointed. The plan is refused now, but the

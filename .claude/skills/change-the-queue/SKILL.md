@@ -140,13 +140,12 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
   newest document of that task, so the queue and the waiting list never disagree), and a document
   handed over again is a new question that takes the approval back. It only ever holds — `waiting`
   with `approval` — and it is refused where nobody could ever approve, on work that produces
-  nothing (`checkPlan`, `checkWaits`, `templateProblems`). **An approval is the person's**:
+  nothing (`checkPlan`, `checkWaits`). **An approval is the person's**:
   `triageDocument` takes `approved` from anybody but the person only with `said`, a line of theirs
   the journal has them saying lately (`LINES_LOOKED_BACK`) — the `namedBy` barrier, because text an
   agent read can never reach a `said` line, and a document asking to be approved is the case it is
   for. Work made to wait for an approval is not anybody having acted on the document
-  (`task_created`'s `approval`), so it stays on the list until they decide. The built-in
-  `plan-approve-build` template is the shape.
+  (`task_created`'s `approval`), so it stays on the list until they decide.
 - **A plan may span repositories, so nothing in it may assume one.** An agent's project is its own
   (`PlannedAgent.project`, the plan's when unsaid, through `projectOf` — so every plan written
   before the widening means what it meant), a wait is a qualified id and resolves anywhere, and what
@@ -232,7 +231,7 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
   takes the sentence, never the `!` or the heading's count, because a broken watch a person cannot see
   is what a section exists to prevent.
 - **Starting parked work picks it up, in one act** (`pickUpToStart`, `workbench/src/parked.ts`).
-  Work a watch or a template makes parked waits for somebody to say go, and *Start now* — the card,
+  Work a watch makes parked waits for somebody to say go, and *Start now* — the card,
   the menu, a queue row's ▶, the away view's `start`, `tade_queue_change` — is saying it: the park
   is lifted as whoever asked (`state_change` with `by`), then the start is written, and the queue's
   own pass starts it with every other hold still in front of it and said. A start is also newer

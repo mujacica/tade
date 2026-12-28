@@ -1,6 +1,3 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { previewPublish, templateDirs } from '@tade/core'
 import type { ExtensionWhole } from '@tade/extensions-core'
 import type { ServerWhole } from '@tade/mcp-core'
 import {
@@ -15,15 +12,11 @@ import {
   wholeOf,
 } from '@tade/web'
 import { describe, expect, it } from 'vitest'
-import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import type { PlainDoors } from '../../src/wire/web-plain-acts.ts'
-import { publishAt } from '../../src/wire/web-plain-templates.ts'
 import { switchAt } from '../../src/wire/web-plain-tools.ts'
 import {
   enable,
   extensionWhole,
-  publish,
-  publishWhole,
   serverWhole,
   type Whole,
   wholePart,
@@ -308,111 +301,12 @@ describe('turning one on', () => {
   })
 })
 
-describe('publishing a template', () => {
-  const DRAFT = `template: mine
-version: 1
-title: One change
-project_input: project
-said_input: summary
-name_suffix: ticket
-inputs:
-  project: { kind: project }
-  ticket: { kind: slug }
-  summary: { kind: text }
-agents:
-  - name: fix
-    prompt: |
-      Fix it.
-    touches: [src/**]
-    done: idle
-`
-  const put = (home: string, text = DRAFT) => {
-    const { drafts } = templateDirs(home)
-    mkdirSync(drafts, { recursive: true })
-    writeFileSync(join(drafts, 'mine.yaml'), text)
-  }
-  const doorsAt = (home: string, known: readonly string[] = []) =>
-    ({ home, known: () => known }) as unknown as PlainDoors
-  const shown = async (home: string) => {
-    const now = await previewPublish({ home, name: 'mine', personas: new Map() })
-    const whole = publishWhole('mine', now)
-    return { now, whole, was: wholeOf(whole.blocks, []) ?? '' }
-  }
-  const kept = (home: string) => join(templateDirs(home).published, 'mine', '1.yaml')
-
-  it('shows every byte that would be kept, and keeps exactly those', async () => {
-    const home = tmp('tade-publish-')
-    put(home)
-    const { now, whole, was } = await shown(home)
-    if (now.kind !== 'ready') throw new Error(JSON.stringify(now))
-    expect(whole.blocks.at(-1)?.words).toBe(now.snapshot)
-    expect(whole.blocks.map((one) => one.words)).toContain('mine')
-    const got = await publish(doorsAt(home), { was, name: 'mine' }, said)
-    expect(got).toMatchObject({ did: true, said: 'mine@1 is published.' })
-    expect(readFileSync(kept(home), 'utf8')).toBe(now.snapshot)
-    // Again: it is there, and nothing is done twice.
-    expect(await publish(doorsAt(home), { was, name: 'mine' }, said)).toMatchObject({ did: false })
-    expect(wholePart((await shown(home)).whole, [], PRESS).presses).toEqual([])
-  })
-
-  const PRESS = { verb: 'publish', words: 'Publish it', typed: {}, done: 'done' } as const
-
-  it('refuses a draft that has changed since, and writes nothing', async () => {
-    const home = tmp('tade-publish-')
-    put(home)
-    const { was } = await shown(home)
-    put(home, DRAFT.replace('Fix it.', 'Fix it differently.'))
-    await expect(publish(doorsAt(home), { was, name: 'mine' }, said)).rejects.toBeInstanceOf(Moved)
-    expect(() => readFileSync(kept(home))).toThrow()
-  })
-
-  it('refuses one not all of which can be shown', async () => {
-    const home = tmp('tade-publish-')
-    put(home, DRAFT.replace('Fix it.', 'Fix /home/someone/app/src.'))
-    const { whole } = await shown(home)
-    expect(offOf(wholePart(whole, [], PRESS))).toBe('Do it at the machine.')
-    for (const was of ['', 'w1']) {
-      await expect(publish(doorsAt(home), { was, name: 'mine' }, said)).rejects.toBeInstanceOf(
-        AtMachine,
-      )
-    }
-    expect(() => readFileSync(kept(home))).toThrow()
-  })
-
-  it('says what is wrong with one that cannot be published at all', async () => {
-    const home = tmp('tade-publish-')
-    const none = await publish(doorsAt(home), { was: 'w', name: 'mine' }, said)
-    expect(none).toMatchObject({ did: false })
-    put(home, DRAFT.replace('idle', 'never-heard-of-it'))
-    const bad = await publish(doorsAt(home), { was: 'w', name: 'mine' }, said)
-    expect(bad.did).toBe(false)
-    const { whole } = await shown(home)
-    expect(offOf(wholePart(whole, [], PRESS))).toBe('Do it at the machine.')
-  })
-
-  it('refuses to change a version that is published', async () => {
-    const home = tmp('tade-publish-')
-    put(home)
-    const { was } = await shown(home)
-    await publish(doorsAt(home), { was, name: 'mine' }, said)
-    put(home, DRAFT.replace('Fix it.', 'Fix it differently.'))
-    const got = await publish(doorsAt(home), { was, name: 'mine' }, said)
-    expect(got.did).toBe(false)
-    expect(got.said).toContain('bump version to 2')
-    expect(readFileSync(kept(home), 'utf8')).toContain('Fix it.')
-  })
-})
-
 describe('where each is shown', () => {
   it('is an address of its own, for a name and never a place', () => {
     expect(switchAt('on/server/linear')).toEqual({ kind: 'server', name: 'linear' })
     expect(switchAt('on/extension/my-one')).toEqual({ kind: 'extension', name: 'my-one' })
     for (const at of ['', 'servers', 'on/server/', 'on/key/x', 'on/server/../x', 'on/server/a/b']) {
       expect(switchAt(at), at).toBeNull()
-    }
-    expect(publishAt('publish/one.change_2')).toBe('one.change_2')
-    for (const at of ['', 'mine', 'publish/', 'publish/../x', 'publish/.x']) {
-      expect(publishAt(at), at).toBeNull()
     }
   })
 })

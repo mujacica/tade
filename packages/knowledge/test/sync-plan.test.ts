@@ -45,7 +45,8 @@ describe('what a path in the repository is', () => {
       target: { kind: 'personal', owner: 'u_amir' },
     })
     expect(placeOf('personas/reviewer.md')).toEqual({ folder: 'personas', name: 'reviewer' })
-    expect(placeOf('templates/release.yaml')).toEqual({ folder: 'templates', name: 'release' })
+    // Templates went on 28 Dec 2026: a file there is nothing sync knows.
+    expect(placeOf('templates/release.yaml')).toEqual({ folder: 'other' })
     for (const path of [
       'config.yaml',
       'people.yaml',
@@ -295,7 +296,7 @@ describe('when both sides changed a file', () => {
     expect(decide(page, { base: 'v1', ours: 'v2', theirs: 'v1', held: true })).toBe('leave')
   })
 
-  it('opens a pull request for a persona or a template and never overwrites', () => {
+  it('opens a pull request for a persona and never overwrites', () => {
     expect(decide(persona, { base: 'v1', ours: 'mine', theirs: 'yours', held: false })).toBe(
       'pull-request',
     )

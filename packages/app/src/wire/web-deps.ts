@@ -165,14 +165,10 @@ export interface AwayDeps {
   /**
    * The presses a device was missing that are another subject's to carry
    * out (`web-presses.ts`): a schedule made (`Schedules.set`), proposed
-   * work decided (`decideProposal`), and a question or a proposed persona
-   * answered as DECISIONS does (`Decisions`), one method each. Absent, each is
+   * work decided (`decideProposal`), and a question answered as DECISIONS does (`Decisions`), one method each. Absent, each is
    * `not_offered`.
    */
-  presses?: Pick<
-    PressDoors,
-    'schedule' | 'decide' | 'question' | 'persona' | 'later' | 'seen' | 'quit'
-  >
+  presses?: Pick<PressDoors, 'schedule' | 'decide' | 'question' | 'later' | 'seen' | 'quit'>
   /**
    * The threads for a paired device (`thread-reads.ts`): the `places`,
    * `threads` and `thread` reads, the thread verbs, and words said in a

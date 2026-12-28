@@ -92,8 +92,6 @@ const grant = (over: Partial<IntakeGrantRead> = {}): IntakeGrantRead => ({
   projects: ['vrolta'],
   from: ['mia'],
   mode: 'propose',
-  template: '',
-  document: '',
   ...over,
 })
 

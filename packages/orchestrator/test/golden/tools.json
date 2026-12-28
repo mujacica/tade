@@ -568,7 +568,7 @@
   },
   {
     "name": "tade_intake_show",
-    "description": "One request in full: where it came from, the handle the source gave, the dotted path of the grant in the owner’s own config that allowed it, the published template version it was stamped from, what approving it would start — one row per task, what each waits on and why — and what bounds that work. **It starts nothing and changes nothing.** Call it before saying what would happen if somebody approved something, and read the rows back rather than summarising them. The request’s own words are deliberately not in the answer; if somebody wants to read it, the page in the window shows it under a heading saying whose words they are.",
+    "description": "One request in full: where it came from, the handle the source gave, the dotted path of the grant in the owner’s own config that allowed it, what approving it would start — one row per task, what each waits on and why — and what bounds that work. **It starts nothing and changes nothing.** Call it before saying what would happen if somebody approved something, and read the rows back rather than summarising them. The request’s own words are deliberately not in the answer; if somebody wants to read it, the page in the window shows it under a heading saying whose words they are.",
     "parameters": {
       "type": "object",
       "properties": {
@@ -704,79 +704,6 @@
       "required": [
         "task"
       ],
-      "additionalProperties": false
-    }
-  },
-  {
-    "name": "tade_persona_decide",
-    "description": "Decide a proposed persona: use it — tasks made from then on are told it, and work already made keeps what it was told — or leave it, which keeps it aside so the same idea is not proposed again. Decide it yourself, the way you decide any proposal, with a sentence why that somebody can read later; it is written down as the trace of who decided it. Put it to the person with tade_ask only when you genuinely cannot tell.",
-    "parameters": {
-      "type": "object",
-      "properties": {
-        "name": {
-          "type": "string",
-          "description": "the proposed persona, as tade_personas lists it"
-        },
-        "decision": {
-          "type": "string",
-          "enum": [
-            "use",
-            "leave"
-          ],
-          "description": "use it, or leave it"
-        },
-        "because": {
-          "type": "string",
-          "description": "why, in a sentence of your own"
-        }
-      },
-      "required": [
-        "name",
-        "decision",
-        "because"
-      ],
-      "additionalProperties": false
-    }
-  },
-  {
-    "name": "tade_persona_propose",
-    "description": "Propose a better persona: what agents made from that origin are told, in your words, when a persona’s record says its briefs keep being retold or its tasks keep leaving the same thing behind. Give it the name of the one it would take the place of, or a new name. It may say only what an agent is told — how to go about the work — never what it may do: no accounts, approvals, tools, pushing or anything else that is the project’s or the person’s, and one that tries is refused. Say why from the record, in a sentence. It does nothing until it is decided: it waits with you in the Inbox, and you decide it with tade_persona_decide.",
-    "parameters": {
-      "type": "object",
-      "properties": {
-        "name": {
-          "type": "string",
-          "description": "lowercase with dashes: a persona in use to replace, or a new one"
-        },
-        "title": {
-          "type": "string",
-          "description": "what to call it in a list"
-        },
-        "prompt": {
-          "type": "string",
-          "description": "what its agents are told, as prose: how to go about this kind of work. Several short paragraphs at most"
-        },
-        "why": {
-          "type": "string",
-          "description": "one sentence from the record: what in how its tasks went this answers"
-        }
-      },
-      "required": [
-        "name",
-        "title",
-        "prompt",
-        "why"
-      ],
-      "additionalProperties": false
-    }
-  },
-  {
-    "name": "tade_personas",
-    "description": "The personas new tasks are told as — chosen by where a task came from: a leftover is follow-up, a document is researcher, what a schedule or watch found is implementer — and how each one’s tasks went over the last 30 days: how many, how many finished, how many had their prompt retold after they were made, how many left something behind. Counts, never a verdict. Also what is proposed and waiting on your decision. Read it before proposing one, and when Tade tells you a persona’s briefs keep being rewritten.",
-    "parameters": {
-      "type": "object",
-      "properties": {},
-      "required": [],
       "additionalProperties": false
     }
   },
@@ -1921,66 +1848,6 @@
         "name",
         "intent"
       ],
-      "additionalProperties": false
-    }
-  },
-  {
-    "name": "tade_template_dry_run",
-    "description": "What a published template would make, before anything is made: one row per task, what each is told to be, where it works, how it counts as finished, what it waits on and why, and which of them would run into work already going. It also says what the template grants, which is nothing, and what bounds the work — what each project may spend today, how many agents it allows at once, and where each sign-in stands against its plan. **It writes nothing and starts nothing.** Call it before tade_template_use, every time, and read it back to the person rather than summarising it: the point of it is that they see what would happen. One that will not dry-run cleanly is not one to use.",
-    "parameters": {
-      "type": "object",
-      "properties": {
-        "template": {
-          "type": "string",
-          "description": "the template, as tade_templates lists it"
-        },
-        "version": {
-          "type": "number",
-          "description": "a published version; the newest when not said"
-        },
-        "inputs": {
-          "type": "object",
-          "description": "what it is filled in with, name to value, as the dry run lists what it takes. A value is never put into what an agent is told — it goes in the task’s own context file — so what came from outside goes in whichever input the template says is for material, never in the one-line request"
-        }
-      },
-      "required": [
-        "template"
-      ],
-      "additionalProperties": false
-    }
-  },
-  {
-    "name": "tade_template_use",
-    "description": "Stamp a published template out: it makes the tasks through the same plan path tade_plan uses, with the same refusals, and **every one of them parked**. Nothing starts. A person picks them up — tade_queue_change with start, or in the window — and the queue takes it from there, so say that back rather than implying work is under way. Dry-run it first and show them what it would make: three agents is a real amount of somebody’s money and a real amount of their repository. Use it only for work whose shape genuinely repeats, and only when they asked for that template or for the thing it is plainly for; for anything else write the plan yourself with tade_plan. It makes nothing if the plan cannot be kept, and says why.",
-    "parameters": {
-      "type": "object",
-      "properties": {
-        "template": {
-          "type": "string",
-          "description": "the template, as tade_templates lists it"
-        },
-        "version": {
-          "type": "number",
-          "description": "a published version; the newest when not said"
-        },
-        "inputs": {
-          "type": "object",
-          "description": "what it is filled in with, name to value: the same as the dry run took"
-        }
-      },
-      "required": [
-        "template"
-      ],
-      "additionalProperties": false
-    }
-  },
-  {
-    "name": "tade_templates",
-    "description": "Stored workflows somebody here wrote down and published: a plan with holes in it, for work whose shape arrives the same way again and again. This lists the published ones with the newest version of each. You cannot write one, change one or publish one — that is a person at this machine, with `tade templates publish` — and one that is only a draft is not listed here. Reach for tade_plan for everything else: it can read the repository first and a template cannot.",
-    "parameters": {
-      "type": "object",
-      "properties": {},
-      "required": [],
       "additionalProperties": false
     }
   },

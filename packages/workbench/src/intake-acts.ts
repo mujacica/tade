@@ -23,8 +23,8 @@ import {
 } from '@tade/core'
 import { readJournal } from './events.ts'
 import { intakeGrant, intakeSourceOf } from './intake.ts'
+import { budgetFrom, busyFrom, type StartReads, type Unread } from './start-reads.ts'
 import { readTaskFile, taskContextPath } from './tasks.ts'
-import { budgetFrom, busyFrom, type TemplateDeps, type Unread } from './templates.ts'
 import type { Workbench } from './workbench.ts'
 
 /**
@@ -418,14 +418,12 @@ export interface WouldStart {
  * not.** A proposal's tasks were made when the request was accepted — parked,
  * with their context files and their waits already written down — so the
  * honest answer to "what happens if I press approve" is *those* tasks read
- * back off their own files, not a second fill of the template that would have
- * to guess at the body again. A template dry run is the other question (what
- * would this template make) and `tade templates dry-run` is where it is asked.
+ * back off their own files, not a guess at what the body would have made.
  *
  * Three things are said beside the rows, each from the thing that already
  * answers it: what the grant says **now**, because a grant is permission at
  * the moment of acting; what work already going on touches the same files
- * (`busyFrom`, the same read a template dry run warns from); and what the
+ * (`busyFrom`); and what the
  * projects have spent today (`budgetFrom`). What nothing here can read is said
  * rather than drawn as room — a plan window is only readable by the process
  * supervising the agents.
@@ -443,7 +441,7 @@ export interface IntakeWouldRun {
 }
 
 export async function intakeWouldRun(
-  deps: TemplateDeps,
+  deps: StartReads,
   row: InboxRow,
   /** Where each sign-in stands against its plan. Null, honestly, when nothing could read it. */
   plans: readonly string[] | null = null,
@@ -513,9 +511,11 @@ export async function intakeWouldRun(
 function grantSays(row: InboxRow): string[] {
   return [
     `Allowed by ${row.grant || 'nothing: it was refused'}${row.mode ? `, at ${row.mode}` : ''}.`,
+    // Templates went on 28 Dec 2026; a request accepted before then may still
+    // name the one it was stamped from, and that stays true of it.
     row.template
       ? `Stamped from ${row.template.name}@${row.template.version}, which was resolved when it was accepted and cannot change now.`
-      : 'No template: one ordinary task.',
+      : 'One ordinary task.',
     'It grants nothing. The request is material in a context file, nothing in it can change a setting, and the grant is asked again — with the source — at the moment anything starts.',
   ]
 }

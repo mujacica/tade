@@ -12,7 +12,7 @@ import { PLAIN_WORDS } from './plain.js'
  * The screens that are not settings — a thing to do or to look at, never an
  * answer kept — so they are here rather than in Settings (settings redesign §3).
  */
-export const MORE = ['usage', 'schedules', 'proposals', 'templates', 'branches']
+export const MORE = ['usage', 'schedules', 'proposals', 'branches']
 
 /** How near the left edge a finger starts a drawer swipe, and how far it travels. */
 export const DRAWER_EDGE = 24

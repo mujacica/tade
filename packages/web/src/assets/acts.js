@@ -75,9 +75,7 @@ export const NEEDS = {
   reload: 'projects',
   chat: 'agents',
   open: 'projects',
-  template: 'projects',
   enable: 'projects',
-  publish: 'projects',
   agent: 'agents',
   timer: 'agents',
   retell: 'agents',
@@ -97,7 +95,6 @@ export const NEEDS = {
   resolve: 'projects',
   // The Ledger's Inbox rows.
   question: 'steer',
-  persona: 'steer',
   later: 'steer',
   seen: 'steer',
 }

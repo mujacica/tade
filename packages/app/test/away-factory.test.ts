@@ -162,7 +162,6 @@ describe('the doors', () => {
       reply: false,
       names: false,
       mode: 'propose',
-      template: '',
       projects: ['sentry'],
       allowed: 1,
       watch: 'intake.github',

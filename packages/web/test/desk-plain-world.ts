@@ -420,41 +420,6 @@ export const PLAIN: Record<PlainName, (wanted: PlainWanted) => PlainPage> = {
     ],
     ...(at.startsWith('on/') ? turnOn(at.split('/').at(-1) ?? '') : {}),
   }),
-  templates: ({ at }) => ({
-    ...plainNone('templates', null),
-    at,
-    parts: [
-      partOf('all', 'Templates', {
-        rows: [
-          rowOf('fix', 'fix-a-bug', { said: 'Version 2', to: { page: 'templates', at: 'fix' } }),
-        ],
-        presses: [
-          pressOf('publish', 'Publish', '', {
-            to: { page: 'templates', at: 'publish/fix-a-bug' },
-          }),
-        ],
-      }),
-    ],
-    ...(at !== 'publish/fix-a-bug'
-      ? {}
-      : {
-          parts: [
-            partOf('whole', 'fix-a-bug', {
-              blocks: [
-                { name: 'Template', words: 'fix-a-bug', code: false },
-                { name: 'Version', words: '3. A published version never changes.', code: false },
-                { name: 'All of it, as it will be kept', words: SNAPSHOT, code: true },
-              ],
-              presses: [
-                pressOf('publish', 'Publish it', 'w2', {
-                  typed: { name: 'fix-a-bug' },
-                  sure: 'Press again',
-                }),
-              ],
-            }),
-          ],
-        }),
-  }),
   updates: () => ({
     ...plainNone('updates', null),
     said: 'Asked 2 hours ago.',

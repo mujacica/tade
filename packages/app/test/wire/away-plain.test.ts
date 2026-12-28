@@ -654,7 +654,7 @@ describe('what only a window has', () => {
 describe('the rest', () => {
   it('are each read, or say why not, and never throw', async () => {
     const one = await ready()
-    for (const page of ['usage', 'templates', 'chats', 'intake']) {
+    for (const page of ['usage', 'chats', 'intake']) {
       const got = await read(one, page)
       expect(got.page, page).toBe(page)
       expect(got.why, page).not.toBe('trouble')
@@ -670,20 +670,6 @@ describe('the rest', () => {
   it('approve no request from outside: the screen of them has no press at all', async () => {
     const one = await ready({ intake: true })
     expect(pressesIn(await read(one, 'intake'))).toEqual([])
-  })
-
-  it('change a draft, and publish nothing', async () => {
-    const one = await ready()
-    const none = await send(one, {
-      verb: 'template',
-      about: '',
-      typed: { name: 'mine', change: 'add', step: -1, field: '', value: '' },
-      was: 't1',
-    })
-    expect(none.status).not.toBe(200)
-    for (const press of pressesIn(await read(one, 'templates'))) {
-      expect(press.words).not.toMatch(/publish/i)
-    }
   })
 
   it('refuse a chat that is not there, and a race now there are none', async () => {

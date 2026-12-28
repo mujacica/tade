@@ -16,7 +16,6 @@ import {
   intakeContext,
   intakeDecision,
   intakeFrom,
-  intakeInputs,
   intakeItem,
   intakeKey,
   intakeMapped,
@@ -26,12 +25,10 @@ import {
   intakeSuffix,
   intakeSummary,
   machineLabel,
-  readPublished,
   type StartSays,
   sayingSays,
 } from '@tade/core'
 import { readTaskFile } from './tasks.ts'
-import { fillFor, stampTemplate, type TemplateFilled } from './templates.ts'
 import type { Workbench } from './workbench.ts'
 
 // Taking in work that came from outside this machine.
@@ -65,7 +62,7 @@ import type { Workbench } from './workbench.ts'
 export interface Taken {
   /** The work made for it, or null when nothing was. */
   task: string | null
-  /** Every task made, where a template made several. */
+  /** Every task made: one, for one request. */
   tasks: readonly string[]
   outcome: 'ignored' | 'refused' | 'accepted' | 'adopted' | 'held' | 'waiting'
   /** Tade's own sentence about what happened, for a transcript or a tool's answer. */
@@ -87,8 +84,6 @@ export function intakeGrant(config: Config, source: IntakeSource): IntakeGrantRe
     projects: grant.projects,
     from: grant.from,
     mode: grant.mode,
-    template: grant.template,
-    document: grant.document,
   }
 }
 
@@ -129,7 +124,7 @@ export async function takeIntake(
     /** The watch, as `<extension>.<id>`, for a recheck or a reply later. */
     watch: string
     candidate: IntakeCandidate
-    /** What the watch would tell an agent, for a request with no template. */
+    /** What the watch would tell an agent. */
     agent: {
       title: string
       prompt: string
@@ -171,9 +166,8 @@ export async function takeIntake(
     hash: candidate.material.hash,
     ref: candidate.material.ref,
     // Where the request is at its source, where it is anywhere a person could
-    // open. Written on the line rather than looked up later for the reason the
-    // template version is: by the time somebody reads the row, only the line
-    // knows what the source said.
+    // open. Written on the line rather than looked up later: by the time
+    // somebody reads the row, only the line knows what the source said.
     ...(candidate.url ? { url: candidate.url } : {}),
   }
 
@@ -292,8 +286,6 @@ export async function takeIntake(
       project,
       grant: granted.grant,
       mode: granted.mode,
-      template: granted.template,
-      document: grant.document,
       agent: req.agent,
       items,
     })
@@ -306,7 +298,6 @@ export async function takeIntake(
         grant: granted.grant,
         mode: granted.mode,
         tasks: made.tasks,
-        ...(made.template ? { template: made.template.name, version: made.template.version } : {}),
         ...(made.adopted ? { adopted: true } : {}),
       },
     })
@@ -343,7 +334,6 @@ export async function takeIntake(
 /** What carrying one delivery out produced. */
 interface CarriedOut {
   tasks: string[]
-  template: { name: string; version: number } | null
   /** True where the work was already there: a window that died between the two writes. */
   adopted: boolean
 }
@@ -364,8 +354,6 @@ async function carryOut(
     project: string
     grant: string
     mode: IntakeMode
-    template: string
-    document: string
     agent: {
       title: string
       prompt: string
@@ -377,28 +365,8 @@ async function carryOut(
 ): Promise<CarriedOut> {
   const { candidate, project } = req
   const suffix = intakeSuffix(candidate)
-  let filled: TemplateFilled | null = null
-  let names: string[]
-  let envelope: Intake
-  if (req.template) {
-    const published = await readPublished(tade.home, req.template)
-    if ('problem' in published) {
-      throw new Error(`${req.grant}.template names ${req.template}: ${published.problem}`)
-    }
-    // The version is resolved HERE, now, and written down — never the caller's
-    // wish and never "whatever the file says today": a draft moves on, and a
-    // task made from one in March must not read as having come from this
-    // week's shape.
-    const version = published.template.version
-    envelope = envelopeFor(candidate, project, req.grant, { name: req.template, version })
-    const inputs = intakeInputs(envelope, published.template, req.document)
-    if (!('ok' in inputs)) throw new Error(inputs.problem)
-    filled = await fillFor(tade, { template: req.template, version, inputs: inputs.inputs })
-    names = [...filled.names]
-  } else {
-    envelope = envelopeFor(candidate, project, req.grant)
-    names = [`${project}/${suffix}`]
-  }
+  const envelope = envelopeFor(candidate, project, req.grant)
+  const names = [`${project}/${suffix}`]
 
   const standing = await whoseAlready(tade, names, {
     items: req.items,
@@ -410,21 +378,7 @@ async function carryOut(
     // told per task and telling it twice is the same fact — and let the caller
     // write the record this time.
     if (req.mode === 'propose') for (const name of names) await tade.parkTask(name, true)
-    return {
-      tasks: names,
-      template: filled ? { name: filled.template, version: filled.version } : null,
-      adopted: true,
-    }
-  }
-
-  if (filled) {
-    const used = await stampTemplate(tade, filled, `intake:${candidate.source}`)
-    const made = used.made.made.map((task) => task.id)
-    // Parked by `stampTemplate` whatever the mode, because a template makes
-    // several tasks and a plan half-started is nobody's idea of a workflow. A
-    // granted `queue` lifts them here, one at a time, through the one door.
-    if (req.mode === 'queue') for (const id of made) await tade.parkTask(id, false)
-    return { tasks: made, template: { name: used.template, version: used.version }, adopted: false }
+    return { tasks: names, adopted: true }
   }
 
   const made = await tade.createTask({
@@ -451,7 +405,7 @@ async function carryOut(
   // already in the window, the CLI, the voice grammar and the orchestrator.
   // Parked again through the one door, for the journal line that says so.
   if (req.mode === 'propose') await tade.parkTask(made.id, true)
-  return { tasks: [made.id], template: null, adopted: false }
+  return { tasks: [made.id], adopted: false }
 }
 
 /**
@@ -459,22 +413,16 @@ async function carryOut(
  * the project, the key that mapped it, and the grant that allowed it.
  *
  * A connector never sees this function, which is the point: `IntakeCandidate`
- * is what a watch returns and it has no `grant` and no `template` field at all,
- * so there is no shape in which one could ask for either.
+ * is what a watch returns and it has no `grant` field at all, so there is no
+ * shape in which one could ask for one.
  */
-function envelopeFor(
-  candidate: IntakeCandidate,
-  project: string,
-  grant: string,
-  template?: { name: string; version: number },
-): Intake {
+function envelopeFor(candidate: IntakeCandidate, project: string, grant: string): Intake {
   const { from, ...rest } = candidate
   return {
     ...rest,
     project,
     mapping: { from, by: `${grant}.projects` },
     grant,
-    ...(template ? { template } : {}),
   }
 }
 

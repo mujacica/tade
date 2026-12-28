@@ -225,7 +225,6 @@ const ALLOWED: Record<string, number> = {
   'packages/core/src/run.ts': 2,
   'packages/core/src/schedule.ts': 1,
   'packages/core/src/task-file-read.ts': 1,
-  'packages/core/src/templates-store.ts': 5,
   'packages/core/src/which.ts': 1,
   'packages/drivers/core/src/waiting.ts': 1,
   'packages/drivers/pty/src/emulator.ts': 1,

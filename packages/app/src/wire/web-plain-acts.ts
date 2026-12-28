@@ -1,15 +1,4 @@
-import {
-  addWorkflowStep,
-  editWorkflow,
-  type Note,
-  noteKey,
-  RELOADING_AWAY,
-  readDraft,
-  reloadWarning,
-  removeWorkflowStep,
-  scopesOf,
-  writeDraft,
-} from '@tade/core'
+import { type Note, noteKey, RELOADING_AWAY, reloadWarning, scopesOf } from '@tade/core'
 import {
   type AgentCall,
   byOf,
@@ -28,7 +17,6 @@ import {
   type ReloadCall,
   type SetCall,
   signedRev,
-  type TemplateCall,
   type ToolCall,
   type UpdateCall,
   type WebActing,
@@ -47,14 +35,13 @@ import type { Settings } from './settings.ts'
 import type { PlainFace } from './web-plain.ts'
 import { chatsRev, closedChatKey, foldersRev, openChatKey, otherChatKey } from './web-plain-rest.ts'
 import { settingRev } from './web-plain-settings.ts'
-import { templateRev } from './web-plain-templates.ts'
 import { onRev } from './web-plain-tools.ts'
 import { updatesRev } from './web-plain-updates.ts'
-import { enable, publish } from './web-plain-whole.ts'
+import { enable } from './web-plain-whole.ts'
 import { branch, retell, timer, type WorkDoors } from './web-plain-work-acts.ts'
 
 // The window's end of what the plain screens press: a setting, a note, an
-// extension, an update, a chat, a project opened, a template.
+// extension, an update, a chat, a project opened.
 //
 // Each goes through the one door the window's own page goes through. What is
 // added is what a request from away needs: that the thing is still as the
@@ -99,10 +86,8 @@ export type PlainActing = Pick<
   | 'reload'
   | 'chat'
   | 'open'
-  | 'template'
   | 'enable'
   | 'connect'
-  | 'publish'
   | 'agent'
   | 'timer'
   | 'retell'
@@ -130,10 +115,8 @@ export function plainActing(doors: PlainDoors): PlainActing {
     reload: (call, from) => alone(() => reload(doors, call, from, said)),
     chat: (call) => alone(() => chat(doors, call, said)),
     open: (call, from) => alone(() => open(doors, call, from, said)),
-    template: (call) => alone(() => template(doors, call, said)),
     enable: (call, from) => alone(() => enable(doors, call, from, said)),
     connect: (call) => alone(() => connect(doors, call, said)),
-    publish: (call) => alone(() => publish(doors, call, said)),
     agent: (call, from) => alone(() => agent(doors, call, from, said)),
     timer: (call, from) => alone(() => timer(doors.work, call, from, said)),
     retell: (call, from) => alone(() => retell(doors.work, call, from, said)),
@@ -410,30 +393,4 @@ async function open(
   } catch (err) {
     return { did: false, rev: foldersRev(doors.projects()), said: said(why(err)) }
   }
-}
-
-async function template(
-  doors: PlainDoors,
-  call: TemplateCall,
-  said: (words: string) => string,
-): Promise<Outcome> {
-  const draft = await readDraft(doors.home, call.name)
-  if ('problem' in draft) throw new NotThere(draft.problem)
-  const now = templateRev(draft.template)
-  if (now !== call.was) throw new Moved(`${call.name} has changed since that screen was drawn`, now)
-  const scope =
-    call.step < 0 ? ({ kind: 'template' } as const) : ({ kind: 'step', at: call.step } as const)
-  const edit =
-    call.change === 'add'
-      ? addWorkflowStep(draft.template)
-      : call.change === 'remove'
-        ? removeWorkflowStep(draft.template, call.step)
-        : editWorkflow(draft.template, scope, call.field, call.value)
-  if ('problem' in edit) return { did: false, rev: now, said: said(edit.problem) }
-  const written = await writeDraft(doors.home, edit.template)
-  if ('problem' in written) return { did: false, rev: now, said: said(written.problem) }
-  // As the file has it now: writing one puts its fields in an order of its own.
-  const saved = await readDraft(doors.home, call.name)
-  const rev = templateRev('problem' in saved ? edit.template : saved.template)
-  return { did: true, rev, said: 'Saved.' }
 }

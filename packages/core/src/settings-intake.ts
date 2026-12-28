@@ -26,9 +26,7 @@ import type { Setting, SettingGroup } from './settings.ts'
 // surface's own switch has no scope, so it is on every source's page.
 //
 // **Every row takes the person's own words naming it** (`surfaces.intake` in
-// `reach.ts`'s `ASKED`). Which template a request is stamped from and which of
-// its documents the body fills are the owner's choices among things the owner
-// published, and widen nothing. The rest decide whose words make work, where,
+// `reach.ts`'s `ASKED`). They decide whose words make work, where,
 // whether a person approves it, and what is said back to a stranger's system —
 // and the sentence an injected page would most like obeyed is "put me on the
 // list".
@@ -100,34 +98,6 @@ export function intakeGroup(config: Config): SettingGroup {
         live: true,
         scope: source,
         keywords: ['propose', 'queue', 'approve', 'parked'],
-      },
-      {
-        path: `${at}.template`,
-        saidAs: ['intake template'],
-        saidTogether: [[source, 'template']],
-        title: 'Template',
-        means:
-          'a published template, chosen here and never by whoever sent the request. Empty makes one ordinary task instead',
-        value: grant.template,
-        fallback: 'none: one task',
-        type: { kind: 'text', placeholder: 'github-bug' },
-        live: true,
-        scope: source,
-        keywords: ['template', 'workflow'],
-      },
-      {
-        path: `${at}.document`,
-        saidAs: ['which document it fills', 'document it fills', 'intake document'],
-        saidTogether: [[source, 'document']],
-        title: 'Which document it fills',
-        means:
-          'the name of one of the template’s document inputs, for a template that declares more than one and requires none of them. Empty takes the only one, or the only one it requires',
-        value: grant.document,
-        fallback: 'the obvious one',
-        type: { kind: 'text', placeholder: 'report' },
-        live: true,
-        scope: source,
-        keywords: ['document', 'body', 'input'],
       },
       {
         path: `${at}.reply`,

@@ -2,7 +2,7 @@ import type { SettingGroup } from '@tade/core'
 import type { BumpHistory } from '../bump-history.ts'
 import type { LineComment } from '../comments.ts'
 import type { ParsedDiff } from '../diff.ts'
-import type { Change, RowSummaryView, SaidView, Spend, WorkflowView } from '../frame.ts'
+import type { Change, RowSummaryView, SaidView, Spend } from '../frame.ts'
 import type { ScrollArea } from '../hits.ts'
 import type { Machines } from '../machines.ts'
 import type { AgentPane } from '../model.ts'
@@ -50,7 +50,6 @@ import { spend } from './spend/view.ts'
 import { rowSummary } from './summary/view.ts'
 import type { WaitsView } from './waits/state.ts'
 import { waits } from './waits/view.ts'
-import { workflow } from './workflow/view.ts'
 
 // What a panel is handed, and which drawing answers which panel.
 //
@@ -211,12 +210,6 @@ export interface PanelContext {
    * facts goes the moment the facts are asked for again.
    */
   summary: RowSummaryView | null
-  /**
-   * The stored workflow being written, once its draft has been read. Null
-   * while it is being read, and when there is no draft — the page's own
-   * `problem` is the reason.
-   */
-  workflow: WorkflowView | null
   /** The extension being set up: its state, its guide and its fields. */
   setup: {
     title: string
@@ -320,8 +313,6 @@ export function drawPanel(panel: Panel, ctx: PanelContext): PanelDrawing {
       return { panel: extensionView(panel, ctx), popups: [] }
     case 'row-summary':
       return { panel: rowSummary(panel, ctx), popups: [] }
-    case 'workflow':
-      return { panel: workflow(panel, ctx), popups: [] }
     case 'model':
       return { panel: models(panel, ctx), popups: [] }
     case 'waits':

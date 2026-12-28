@@ -1,4 +1,4 @@
-import type { SettingGroup, WorkflowField } from '@tade/core'
+import type { SettingGroup } from '@tade/core'
 // Type-only, so the pure panel model never loads the driver stack behind it.
 import type { UpdateLook as UpdatesShown } from '@tade/workbench/programs'
 
@@ -71,12 +71,6 @@ import {
 import { type SpendPanel, spendClick, spendKey } from './panels/spend/state.ts'
 import { type RowSummaryPanel, rowSummaryClick, rowSummaryKey } from './panels/summary/state.ts'
 import { type WaitRow, type WaitsPanel, waitsClick, waitsKey } from './panels/waits/state.ts'
-import {
-  type WorkflowPanel,
-  type WorkflowRow,
-  workflowClick,
-  workflowKey,
-} from './panels/workflow/state.ts'
 import type { SearchEntry } from './search.ts'
 
 // Panels: the questions the window asks, floating over it.
@@ -113,7 +107,6 @@ export type Panel =
   | ExtensionViewPanel
   | ModelPanel
   | RowSummaryPanel
-  | WorkflowPanel
   | WaitsPanel
   | SaidPanel
 
@@ -200,10 +193,6 @@ export interface PanelInputs {
    * itself rather than hope they reach the subject.
    */
   bindings?: Readonly<Record<string, string>>
-  /** The fields of the workflow being written, in the order the keyboard walks them. */
-  workflowFields?: readonly WorkflowField[]
-  /** The rows of its list: the templates, and the chosen one's steps. */
-  workflowRows?: readonly WorkflowRow[]
   /** The tabs the extension's own page offers, and whether it is windowed. */
   viewTabs?: readonly { id: string; title: string }[]
   viewWindowed?: boolean
@@ -238,12 +227,6 @@ export function panelKey(
   if (panel.kind === 'extensions') return extensionsKey(panel, key, data, inputs)
   if (panel.kind === 'row-summary') return rowSummaryKey(panel, key)
   if (panel.kind === 'said') return saidKey(panel, key)
-  if (panel.kind === 'workflow') {
-    return workflowKey(panel, key, data, {
-      fields: inputs.workflowFields ?? [],
-      rows: inputs.workflowRows ?? [],
-    })
-  }
   if (panel.kind === 'away') return awayKey(panel, key, inputs)
   if (panel.kind === 'quit') return quitKey(panel, key)
   if (panel.kind === 'reload') return reloadKey(panel, key)
@@ -296,12 +279,6 @@ export function panelClick(panel: Panel, control: string, inputs: PanelInputs = 
   if (panel.kind === 'extensions') return extensionsClick(panel, control, inputs)
   if (panel.kind === 'row-summary') return rowSummaryClick(panel, control)
   if (panel.kind === 'said') return saidClick(panel, control)
-  if (panel.kind === 'workflow') {
-    return workflowClick(panel, control, {
-      fields: inputs.workflowFields ?? [],
-      rows: inputs.workflowRows ?? [],
-    })
-  }
   if (panel.kind === 'away') return awayClick(panel, control)
   if (panel.kind === 'quit') return quitClick(panel, control)
   if (panel.kind === 'reload') return reloadClick(panel, control)

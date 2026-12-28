@@ -130,8 +130,6 @@ const grant: IntakeGrantRead = {
   projects: ['app'],
   from: ['kim'],
   mode: 'propose',
-  template: '',
-  document: '',
 }
 
 describe('a /tade comment on GitHub', () => {

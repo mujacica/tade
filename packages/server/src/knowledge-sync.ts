@@ -1,14 +1,7 @@
 import { appendFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { personaDirs } from '@tade/core/persona-store'
 import { parsePersona } from '@tade/core/personas'
-import {
-  parseTemplate,
-  personaDirs,
-  publishTemplate,
-  readPersonas,
-  templateDirs,
-  writeDraft,
-} from '@tade/core/templates-store'
 import {
   type Applier,
   type NoteTarget,
@@ -95,7 +88,7 @@ export function syncRights(people: () => People, mode: () => Mode): Rights {
       if (!found) return `${who.id} does not use this server now`
       return found.role === 'owner' || found.role === 'admin'
         ? null
-        : 'a persona or a template is published by an admin; a draft on a branch is checked for anybody'
+        : 'a persona is published by an admin; a draft on a branch is checked for anybody'
     },
   }
 }
@@ -159,7 +152,7 @@ export interface SyncForge {
   postStatus(a: { commit: string; ok: boolean; description: string }): Promise<void>
 }
 
-/** The `Applier` over the server's notes, personas and templates. */
+/** The `Applier` over the server's notes and personas. */
 export function syncApplier(opts: {
   home: string
   notes: ServerNotes
@@ -183,11 +176,7 @@ export function syncApplier(opts: {
   const scopeOf = (target: NoteTarget): string | null =>
     target.kind === 'project' ? target.project : null
   const check = async (a: Parameters<Applier['draft']>[0]) => {
-    if (a.kind === 'persona') {
-      const read = parsePersona(a.name, a.text)
-      return read.ok ? { ok: true, problems: [] } : { ok: false, problems: read.problems }
-    }
-    const read = parseTemplate(a.name, a.text)
+    const read = parsePersona(a.name, a.text)
     return read.ok ? { ok: true, problems: [] } : { ok: false, problems: read.problems }
   }
   return {
@@ -249,24 +238,10 @@ export function syncApplier(opts: {
     async publish(a) {
       const checked = await check(a)
       if (!checked.ok) return checked
-      if (a.kind === 'persona') {
-        const dirs = personaDirs(home)
-        await mkdir(dirs.active, { recursive: true })
-        await writeFile(join(dirs.active, `${a.name}.md`), a.text, 'utf8')
-        return { ok: true, problems: [] }
-      }
-      const read = parseTemplate(a.name, a.text)
-      if (!read.ok) return { ok: false, problems: read.problems }
-      const drafted = await writeDraft(home, read.template)
-      if ('problem' in drafted) return { ok: false, problems: [drafted.problem] }
-      const published = await publishTemplate({
-        home,
-        name: a.name,
-        personas: (await readPersonas(home)).personas,
-      })
-      return published.kind === 'refused'
-        ? { ok: false, problems: published.problems }
-        : { ok: true, problems: [] }
+      const dirs = personaDirs(home)
+      await mkdir(dirs.active, { recursive: true })
+      await writeFile(join(dirs.active, `${a.name}.md`), a.text, 'utf8')
+      return { ok: true, problems: [] }
     },
     propose,
     async openPullRequest(a) {
@@ -285,8 +260,7 @@ export function syncApplier(opts: {
 
 /**
  * What the server would have in the repository besides its pages: every live
- * note, one file per scope, verbatim; the personas written here; and the
- * template drafts as they are written.
+ * note, one file per scope, verbatim; and the personas written here.
  */
 export async function syncDesired(opts: {
   home: string
@@ -335,10 +309,6 @@ export async function syncDesired(opts: {
   const personas = personaDirs(opts.home).active
   for (const name of await files(personas, /\.md$/)) {
     out.set(`personas/${name}`, await readFile(join(personas, name), 'utf8'))
-  }
-  const drafts = templateDirs(opts.home).drafts
-  for (const name of await files(drafts, /\.ya?ml$/)) {
-    out.set(`templates/${name}`, await readFile(join(drafts, name), 'utf8'))
   }
   return out
 }

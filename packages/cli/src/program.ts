@@ -77,14 +77,6 @@ export const COMMANDS: readonly { names: readonly string[]; load: () => Promise<
     load: async () => (await import('./commands/proposals.ts')).registerExtensions,
   },
   { names: ['mcp'], load: async () => (await import('./commands/mcp.ts')).registerMcp },
-  {
-    names: ['templates'],
-    load: async () => (await import('./commands/templates.ts')).registerTemplates,
-  },
-  {
-    names: ['personas'],
-    load: async () => (await import('./commands/templates.ts')).registerPersonas,
-  },
 ]
 
 /** The flags that list every command, which only every command can answer. */

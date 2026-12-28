@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { cleanText } from './screen.ts'
 
 // The plain screens of a page: settings, what was used and paid, notes,
-// extensions, templates, updates, chats and the like. Each is read when somebody
+// extensions, updates, chats and the like. Each is read when somebody
 // opens it, as the same few parts — headings, rows, a few facts, what may be
 // pressed — so there is one drawing of all of them.
 //
@@ -27,7 +27,6 @@ export const PLAIN_PAGES = [
   'usage',
   'notes',
   'extensions',
-  'templates',
   'updates',
   'chats',
   'folders',

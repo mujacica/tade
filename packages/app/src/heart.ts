@@ -1045,7 +1045,6 @@ export class Heart {
         decide: (req) => this.queue.tools().decide(req),
         // Answered from the Inbox as DECISIONS answers: whoever asked is told.
         question: (call, by) => this.decisions.answerAsked(call, by),
-        persona: (call, by) => this.decisions.personaAs(call, by),
         later: (call, by) => this.decisions.laterAs(call, by),
         seen: (call, by) => this.decisions.seenAs(call, by),
         // A background job stopped from the page's foot or the phone.

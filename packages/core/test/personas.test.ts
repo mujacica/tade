@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { doneFor, PERSONA_RULE, parsePersona, REFUSED } from '../src/personas.ts'
-import { BUILT_IN_PERSONAS } from '../src/templates-builtin.ts'
+import { PERSONA_RULE, parsePersona, REFUSED } from '../src/personas.ts'
+import { BUILT_IN_PERSONAS } from '../src/personas-builtin.ts'
 
-// A persona is task-start defaults and nothing else, and the whole of what is
+// A persona is a name, a title and what its agent is told, and the whole of what is
 // worth testing is the refusals: what it may not say, said in the words of the
 // rule rather than as "unrecognized key", and a block that will not read
 // refused whole rather than loaded with a field missing.
@@ -13,31 +13,24 @@ describe('a persona', () => {
   it('is the told fields, and the body is what its agent is told', () => {
     const read = parsePersona(
       'implementer',
-      file(
-        'persona: implementer\ntitle: Implementer\ndone: said\nthinking: high',
-        'Make one change.',
-      ),
+      file('persona: implementer\ntitle: Implementer', 'Make one change.'),
     )
     expect(read.ok).toBe(true)
     if (!read.ok) return
-    expect(read.persona).toMatchObject({
+    expect(read.persona).toEqual({
       name: 'implementer',
       title: 'Implementer',
-      done: 'said',
-      thinking: 'high',
       prompt: 'Make one change.',
     })
   })
 
-  it('may give a done rule per workspace, because a shared checkout cannot keep one', () => {
-    const read = parsePersona(
-      'implementer',
-      file('persona: implementer\ndone:\n  worktree: committed\n  checkout: said'),
-    )
-    expect(read.ok).toBe(true)
-    if (!read.ok) return
-    expect(doneFor(read.persona.done, 'worktree')).toBe('committed')
-    expect(doneFor(read.persona.done, 'checkout')).toBe('said')
+  // Start defaults went with the templates that folded them in: a persona
+  // that still says one is refused, so it is never read as having set it.
+  it('refuses a done rule, a document or a model, which only templates ever read', () => {
+    for (const field of ['done: said', 'produces: plan.md', 'thinking: high', 'model: opus']) {
+      const read = parsePersona('p', file(`persona: p\n${field}`))
+      expect(read.ok, field).toBe(false)
+    }
   })
 
   // The point of the list: the answer has to teach, because the mistake it
@@ -59,7 +52,7 @@ describe('a persona', () => {
   })
 
   it('refuses a block that will not read, rather than loading it with a field missing', () => {
-    const read = parsePersona('p', file('persona: p\ndone: [this: is'))
+    const read = parsePersona('p', file('persona: p\ntitle: [this: is'))
     expect(read.ok).toBe(false)
     if (read.ok) return
     expect(read.problems.join('\n')).toMatch(/not readable/)
@@ -79,13 +72,6 @@ describe('a persona', () => {
     expect(read.problems.join('\n')).toContain('the file is called tester.md')
   })
 
-  it('refuses a document that would escape the task’s documents folder', () => {
-    const read = parsePersona('p', file('persona: p\nproduces: ../../etc/passwd'))
-    expect(read.ok).toBe(false)
-    if (read.ok) return
-    expect(read.problems.join('\n')).toMatch(/climbs out of the task's documents folder/)
-  })
-
   it('refuses one that tells its agent nothing', () => {
     const read = parsePersona('p', '---\npersona: p\n---\n\n   \n')
     expect(read.ok).toBe(false)
@@ -98,15 +84,11 @@ describe('a persona', () => {
       const read = parsePersona(name, text)
       expect(read.ok, `${name}: ${read.ok ? '' : read.problems.join('; ')}`).toBe(true)
     }
+    // The three that carry every task a persona is chosen for (`personaByOrigin`).
     expect(Object.keys(BUILT_IN_PERSONAS).sort()).toEqual([
-      'documenter',
       'follow-up',
       'implementer',
-      'planner',
       'researcher',
-      'reviewer',
-      'tester',
-      'triage',
     ])
   })
 
@@ -114,7 +96,7 @@ describe('a persona', () => {
   // persona that sets `push` is told "whether finished work goes to a remote is
   // the project's, and nothing Tade runs pushes". `implementer` said it as a
   // sentence instead — "Do not push and do not merge" — which no key check
-  // could see, and a body is folded into the task's intent, so under
+  // could see, and a body goes into what its agent is told, so under
   // `push: branch-and-review` an agent read that and `pushTold`'s "push your
   // own branch and open a review for it" in one prompt. It obeyed the persona,
   // and nothing reports finished work left unpushed: `review.pushed` starts from

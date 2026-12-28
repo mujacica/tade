@@ -11,7 +11,7 @@ import {
 } from '@tade/core'
 import type { WatchOffer } from '@tade/extensions-core'
 import type { IntakeIn, SourceIn, WouldIn } from '@tade/web'
-import { intakeGrant, intakeWouldRun, materialOf, type TemplateDeps } from '@tade/workbench'
+import { intakeGrant, intakeWouldRun, materialOf, type StartReads } from '@tade/workbench'
 import { type IntakeBody, intakeIn, intakeTitles, sourcesIn } from '../away-factory.ts'
 import type { FactoryHeld, RunFrom } from './web-beat.ts'
 
@@ -173,7 +173,7 @@ export const DECIDABLE: readonly InboxRow['state'][] = ['proposed', 'held']
  * rather than folded into a sentence a device may not be allowed to read.
  */
 export async function wouldOf(
-  deps: TemplateDeps,
+  deps: StartReads,
   rows: readonly InboxRow[],
 ): Promise<Map<string, WouldIn>> {
   const out = new Map<string, WouldIn>()

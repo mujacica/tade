@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { composeAgentPrompt } from '../src/compose.ts'
 import { personaByOrigin, personaSnapshot } from '../src/persona-origin.ts'
 import { PERSONA_RULE, parsePersona } from '../src/personas.ts'
-import { BUILT_IN_PERSONAS } from '../src/templates-builtin.ts'
+import { BUILT_IN_PERSONAS } from '../src/personas-builtin.ts'
 
 // Where a task came from picks how its agent is told to work: by rule, and
 // only where the origin says something a persona could add.

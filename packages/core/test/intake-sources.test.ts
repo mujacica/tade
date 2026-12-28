@@ -28,8 +28,6 @@ const grant = (over: Partial<IntakeGrantRead> = {}): IntakeGrantRead => ({
   projects: ['sentry'],
   from: ['octocat'],
   mode: 'propose',
-  template: '',
-  document: '',
   ...over,
 })
 
@@ -217,16 +215,15 @@ describe('the four an empty inbox would otherwise be silent about', () => {
 })
 
 describe('what one door carries beside its state', () => {
-  it('carries the grant as a path, the mode, the template and the counts', () => {
+  it('carries the grant as a path, the mode and the counts', () => {
     const row = standing({
-      grant: { reply: true, names: true, template: 'reproduce-and-fix', from: ['a', 'b'] },
+      grant: { reply: true, names: true, from: ['a', 'b'] },
       watch: watch([look({ found: 1, fresh: 1 })]),
     })
     expect(row.grant).toBe('surfaces.intake.sources.github')
     expect(row.reply).toBe(true)
     expect(row.names).toBe(true)
     expect(row.mode).toBe('propose')
-    expect(row.template).toBe('reproduce-and-fix')
     // A **count** of handles and never the handles: who asked is one request's
     // own record, and a door's row is about the door.
     expect(row.allowed).toBe(2)

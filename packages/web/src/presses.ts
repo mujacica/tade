@@ -20,10 +20,6 @@ export type ProposalChoice = (typeof PROPOSAL_CHOICES)[number]
 /** What a schedule does each time it runs. */
 export const SCHEDULE_DOES = ['agent', 'ask', 'watch'] as const
 
-/** What becomes of a persona the orchestrator proposed, as DECISIONS' Use it / Leave. */
-export const PERSONA_CHOICES = ['use', 'leave'] as const
-export type PersonaChoice = (typeof PERSONA_CHOICES)[number]
-
 /** How an Inbox item is left for later, as core's `LATER_CHOICES`; `back` brings it back now. */
 export const LATER_ASKS = ['hour', 'morning', 'monday', 'changes', 'back'] as const
 export type LaterAsk = (typeof LATER_ASKS)[number]
@@ -194,19 +190,6 @@ export function questionRev(asked: { answered: unknown; withdrawn?: unknown }): 
   return asked.answered === null || asked.answered === undefined ? 'open' : 'answered'
 }
 
-/** What a proposed persona's `was` is: when it was proposed, so one proposed again is another. */
-export function personaRev(persona: { at: number }): string {
-  return String(persona.at)
-}
-
-/** Use a persona the orchestrator proposed, or leave it. */
-export interface PersonaCall {
-  /** When it was proposed (`personaRev`): one proposed again since is another. */
-  was: string
-  name: string
-  decision: PersonaChoice
-}
-
 /** The presses, one method each, owed by every `WebActing`. */
 export interface PressActing {
   proposal(call: ProposalCall, from: From): Promise<Outcome>
@@ -222,7 +205,6 @@ export interface PressActing {
   approve(call: ApproveCall, from: From): Promise<Outcome>
   resolve(call: ResolveCall, from: From): Promise<Outcome>
   question(call: QuestionCall, from: From): Promise<Outcome>
-  persona(call: PersonaCall, from: From): Promise<Outcome>
   later(call: LaterCall, from: From): Promise<Outcome>
   seen(call: SeenCall, from: From): Promise<Outcome>
 }

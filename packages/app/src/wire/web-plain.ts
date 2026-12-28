@@ -1,15 +1,6 @@
 import { homedir } from 'node:os'
 import { dirname } from 'node:path'
-import {
-  GROUPS,
-  HARNESS_CHOICES,
-  previewPublish,
-  readDraft,
-  readPersonas,
-  readPublished,
-  readTemplates,
-  type SettingChange,
-} from '@tade/core'
+import { GROUPS, HARNESS_CHOICES, type SettingChange } from '@tade/core'
 import {
   BUDGET,
   inTime,
@@ -42,7 +33,6 @@ import { notesPage } from './web-plain-notes.ts'
 import { actionsPart, finishedPage, proposalsPage } from './web-plain-presses.ts'
 import { chatsPage, foldersPage, foldersRev, intakePage, startPage } from './web-plain-rest.ts'
 import { settingRev, settingsAt, settingsPage } from './web-plain-settings.ts'
-import { publishAt, publishPage, type TemplateShown, templatesPage } from './web-plain-templates.ts'
 import {
   extensionsPage,
   offeredBy,
@@ -52,7 +42,7 @@ import {
 } from './web-plain-tools.ts'
 import { type UpdatesShown, updatesPage } from './web-plain-updates.ts'
 import { usageNow, usagePage } from './web-plain-usage.ts'
-import { publishWhole, type Whole } from './web-plain-whole.ts'
+import type { Whole } from './web-plain-whole.ts'
 import { branchesPage, queuedPage, schedulesPage, searchPage } from './web-plain-work.ts'
 import { searched, type WorkDoors } from './web-plain-work-acts.ts'
 import { actionsHere, finishedHere, proposalsHere, troubleOf } from './web-presses.ts'
@@ -259,13 +249,6 @@ export function plainWired(
         tools,
       )
     },
-    templates: async (wanted) => {
-      const name = publishAt(wanted.at)
-      if (name === null) return templatesPage(await templates(client.home, wanted.at), wanted)
-      const { personas } = await readPersonas(client.home)
-      const now = await previewPublish({ home: client.home, name, personas })
-      return publishPage(name, publishWhole(name, now), wanted, of.known())
-    },
     updates: async (wanted) => {
       const updates = of.face().updates
       if (updates === undefined) return plainNone('updates', 'off')
@@ -380,35 +363,6 @@ function foldersOf(wire: Wiring, project: string): AgentFolder[] {
     const review = (live?.seenActions(task)?.review ?? null) !== null
     return [{ task, title: title || (task.split('/')[1] ?? task), worktree, review }]
   })
-}
-
-/** The templates there are, and the one that is open with its draft or its newest version. */
-async function templates(home: string, name: string) {
-  const { templates: all } = await readTemplates(home)
-  const names = all.map((one) => ({ name: one.name, versions: one.versions }))
-  if (!all.some((one) => one.name === name)) return { names, open: null }
-  const { personas } = await readPersonas(home)
-  const draft = await readDraft(home, name)
-  const versions = all.find((one) => one.name === name)?.versions ?? []
-  const base = { name, versions, personas }
-  let open: TemplateShown
-  if (!('problem' in draft)) {
-    open = { ...base, template: draft.template, snapshot: null, problem: null }
-  } else if ('missing' in draft) {
-    const published = await readPublished(home, name)
-    open =
-      'problem' in published
-        ? { ...base, template: null, snapshot: null, problem: published.problem }
-        : {
-            ...base,
-            template: published.template,
-            snapshot: published.builtIn
-              ? 'Tade ships this one. Give yours another name.'
-              : 'A published version never changes.',
-            problem: null,
-          }
-  } else open = { ...base, template: null, snapshot: null, problem: draft.problem }
-  return { names, open }
 }
 
 /** The requests through the rows a device is sent already, newest first. */

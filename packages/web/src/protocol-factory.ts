@@ -221,7 +221,7 @@ export const SourceRowSchema = z.strictObject({
   reply: z.boolean(),
   names: z.boolean(),
   mode: z.enum(INTAKE_MODES).nullable(),
-  /** The published workflow its work is stamped from, or null for one task. */
+  /** Always null: templates are gone, and every request is one task. Kept so an older page still parses. */
   template: z.string().nullable(),
   /** The projects it may make work in. */
   projects: z.array(z.string()),
