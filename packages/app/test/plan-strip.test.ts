@@ -312,13 +312,13 @@ describe('what a subscription has left, in the strip', () => {
     // are said nowhere else; when each window comes back, and the window that
     // is not the tightest, are both on the page this opens.
     //
-    // The widths in this file and the three below each went up by 14 — the
-    // columns the fourth button in the strip takes — when the anti-sleep hold
-    // arrived beside the sound. What is held here is the *order* things are
+    // The widths in this file and the ones below went up by 14 when the
+    // anti-sleep hold arrived beside the sound, and came down again when the
+    // sound and the talk key went with voice. What is held here is the *order* things are
     // given up in and never the number: a control is kept over a figure,
     // because what is cut from the drawing is not cut from the program and
     // every figure here is one click away on the page this opens.
-    const narrow = plain(foot(strip({ width: 134 })))
+    const narrow = plain(foot(strip({ width: 120 })))
     expect(narrow).toContain('claude-opus-5 ▾')
     expect(narrow).toContain('high ▾')
     expect(narrow).toContain('5h █████░ 78%')
@@ -337,8 +337,8 @@ describe('what a subscription has left, in the strip', () => {
   })
 
   it('gives up the bar before the share, and the share last of all', () => {
-    expect(plain(foot(strip({ width: 78 })))).toContain('5h 78%')
-    const tiny = plain(foot(strip({ width: 70 })))
+    expect(plain(foot(strip({ width: 72 })))).toContain('5h 78%')
+    const tiny = plain(foot(strip({ width: 64 })))
     expect(tiny).not.toContain('5h')
     expect(tiny).toContain('$0.35')
   })

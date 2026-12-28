@@ -261,7 +261,7 @@ describe('a paste the terminal did not bracket', () => {
       await start()
       await until('the first frame', () => terminal.written.includes('refunds'))
       terminal.press('\x1f') // opens the line you type into
-      await until('the dictation line', () => terminal.written.includes('▏'))
+      await until('the dictation line', () => terminal.written.includes('enter sends'))
       const before = timings.span('doRender')?.count ?? 0
       const said = 'and '.repeat(500)
       terminal.type(said)

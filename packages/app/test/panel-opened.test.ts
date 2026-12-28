@@ -21,17 +21,17 @@ describe('recording a TUI panel open', () => {
     expect(openedPanel(spend, null)).toBeNull()
 
     const agents = settingsPanel('agents')
-    const voice = settingsPanel('voice')
+    const shares = settingsPanel('shares')
     const away = settingsPanel('away')
     // Both old section names draw in the same group, but they are different
     // pages for the usage ledger; `requested` keeps that distinction.
-    expect(voice.category).toBe(away.category)
+    expect(shares.category).toBe(away.category)
     expect(openedPanel(agents, { ...agents, row: 3 })).toBeNull()
-    expect(openedPanel(agents, voice)).toEqual({ panel: 'settings', category: 'voice' })
-    expect(openedPanel(voice, away)).toEqual({ panel: 'settings', category: 'away' })
-    expect(panelOpenEvent(agents, voice)).toEqual({
+    expect(openedPanel(agents, shares)).toEqual({ panel: 'settings', category: 'shares' })
+    expect(openedPanel(shares, away)).toEqual({ panel: 'settings', category: 'away' })
+    expect(panelOpenEvent(agents, shares)).toEqual({
       type: 'panel_opened',
-      detail: { panel: 'settings', category: 'voice', surface: 'tui' },
+      detail: { panel: 'settings', category: 'shares', surface: 'tui' },
     })
   })
 

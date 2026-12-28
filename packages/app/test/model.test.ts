@@ -585,7 +585,7 @@ describe('the bottom panel', () => {
     expect(current).toMatchObject({ bottom: 'orchestrator', keyboard: 'pane' })
   })
 
-  it('gives a terminal with the keyboard every key but talking, the leader and Search', () => {
+  it('gives a terminal with the keyboard every key but the leader and Search', () => {
     const inTerminal = showTerminal(withTerminals(state(), tabs), 'checkout/terminals/1')
     expect(laneWithKeyboard(inTerminal)).toBe('checkout/terminals/1')
     expect(agentHasKeyboard(inTerminal)).toBe(false)
@@ -595,7 +595,6 @@ describe('the bottom panel', () => {
     }
     // ctrl+k is Search at its prompt, and nano's cut in nano: the driver says which.
     expect(keyAction('search', inTerminal)).toEqual({ kind: 'search-or-lane', when: 'at-prompt' })
-    expect(keyAction('talk-down', inTerminal).kind).toBe('talk-start')
     expect(keyAction('leader', inTerminal).kind).toBe('lead')
     expect(keyAction('reload', state())).toEqual({ kind: 'run', action: 'reload' })
     expect(keyAction('tab', showOrchestrator(inTerminal)).kind).toBe('focus-next')

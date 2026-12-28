@@ -585,10 +585,10 @@ describe('the focused agent', () => {
 
   it('says which project it is waiting in, where there is no room for the total', () => {
     // The tab carries its own project's mark, which is the answer a total at
-    // the right cannot give — so that is what a narrow window keeps. 90 columns
+    // the right cannot give — so that is what a narrow window keeps. 70 columns
     // is past the total and short of where the tab you are in trades its mark
-    // for its own `×` (`LADDER`, view/top.ts), which 80 already is.
-    const top = plain(renderApp(state(), frame({ width: 90 }))[0] ?? '')
+    // for its own `×` (`LADDER`, view/top.ts), which 58 already is.
+    const top = plain(renderApp(state(), frame({ width: 70 }))[0] ?? '')
     expect(top).not.toContain('! 1')
     expect(top).toContain('checkout !')
   })
@@ -598,10 +598,10 @@ describe('the orchestrator strip', () => {
   it('is always there, even with nothing said yet', () => {
     const text = renderApp(state(), frame()).join('\n')
     expect(text).toContain('orchestrator')
-    // The key you talk with, as keys you press: a cap has ground before it
-    // and the `+` has ground either side, so a combination reads as two keys
-    // rather than as one long block.
-    expect(text).toContain('[ ctrl ] + [ space ]')
+    // The key for Search, as keys you press: a cap has ground before it and the
+    // `+` has ground either side, so a combination reads as two keys rather than
+    // as one long block.
+    expect(renderApp(state(), frame({ width: 120 })).join('\n')).toContain('[ ctrl ] + [ k ]')
   })
 
   it('shows what was heard, where it went and why', () => {
@@ -944,7 +944,7 @@ describe('agent spend', () => {
       byTask: {},
       runtime: { ...noRuntime(), ms: 80 * 60_000, runs: 2, running: true },
     }
-    const rows = renderApp(state(), { ...frame({ width: 80 }), spend })
+    const rows = renderApp(state(), { ...frame({ width: 70 }), spend })
     const footer = plain(rows[rows.length - 1] ?? '')
     // The tokens go first, the time and the money stay.
     expect(footer).not.toContain('tok')
@@ -953,18 +953,18 @@ describe('agent spend', () => {
   })
 
   it('gives the figures up to the controls before it gives up a control', () => {
-    // Narrower than the four buttons and one figure together. The shedding
+    // Narrower than the three buttons and one figure together. The shedding
     // order inside the status is what `costToday` is about and it still holds
     // — the money is the last of those to go — but the status as a whole comes
     // after the controls, because what is cut from the drawing is not cut from
     // the program: every figure here is one click away on the page this opens,
     // and a control that is not drawn cannot be reached at all.
     const rows = renderApp(state(), {
-      ...frame({ width: 56 }),
+      ...frame({ width: 50 }),
       spend: { tokens: 1_500, usd: 0.351, hasCost: true, byTask: {} },
     })
     const footer = plain(rows[rows.length - 1] ?? '')
-    expect(footer).toContain('Mute')
+    expect(footer).toContain('Settings')
     expect(footer).toContain('Keep awake')
     expect(footer).not.toContain('billed')
   })

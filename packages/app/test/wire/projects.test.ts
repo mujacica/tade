@@ -189,7 +189,7 @@ describe('the window, closing a project', () => {
     await over(CROWDED, 120)
     // Every project still has its tab, the others' names cut with `…` to buy
     // the room (`Fits.cut`), and the one you are in whole.
-    expect(tabs().text).toContain('[ app ]')
+    expect(tabs().text).toMatch(/\[ app( \S+)? \]/)
     for (const project of CROWDED) expect(tabs().text).toContain(project.slice(0, 5))
     expect(closesDrawn()).toBe(1)
     const at = closeOf('app')

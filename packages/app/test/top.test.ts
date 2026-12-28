@@ -175,9 +175,9 @@ describe('the project tabs', () => {
     expect(said(160)).toContain('checkout ! ⠋')
     // Narrower: the marks lose the spaces between them, then everything but
     // the first — which is the most urgent, because that is the order.
-    expect(said(120)).toContain('checkout !⠋')
-    expect(said(96)).not.toContain('checkout !⠋')
-    expect(said(96)).toMatch(/checkout !\s/)
+    expect(said(100)).toContain('checkout !⠋')
+    expect(said(80)).not.toContain('checkout !⠋')
+    expect(said(80)).toMatch(/checkout !\s/)
   })
 
   it('holds a stalled agent still, as the agent list does, and turns while one still speaks', () => {
@@ -228,7 +228,7 @@ describe('the figures at the right', () => {
   it('draws no total at all where there is no room to say whose it is', () => {
     // A figure nobody can place is the spinner this started as: short of room
     // the total is what goes, and the tabs carry the answer alone.
-    const text = strip(world([working, wantsYou, finished]), 96)
+    const text = strip(world([working, wantsYou, finished]), 80)
     expect(text).not.toContain('! 1')
     expect(text).toContain('checkout !')
     expect(text).toContain('search ✓')
@@ -438,9 +438,9 @@ describe('more projects than room', () => {
   it('puts the ones with no room in the `⋯` rather than cutting the row', () => {
     const text = row(120)
     expect(text).toContain('⋯')
-    // The `+` is still there, and so is the talk key.
+    // The `+` is still there, and so is the key for Search.
     expect(text).toContain('+')
-    expect(text).toContain('space')
+    expect(text).toContain('search')
   })
 
   it('says how many have no tab, and that one of them wants you', () => {
@@ -594,21 +594,21 @@ describe('the × that closes a project', () => {
   })
 
   it('cuts the names of the other tabs before the one you are in gives it up', () => {
-    // Five projects, one with a long name, in 120 columns: every tab on the
+    // Five projects, one with a long name, in 100 columns: every tab on the
     // row and the close beside the one you are in, bought by cutting the names
     // of the others with `…` — never the name of the one you are in.
     const FIVE = ['tade', 'tade-web', 'vrolta', 'sentry', 'sentry-options-automator']
     for (const here of ['tade', 'sentry-options-automator']) {
       const state = selectProject(world([], FIVE), here)
-      const row = drawn(state, 120)
+      const row = drawn(state, 100)
       expect(closers(row).map((one) => one.project)).toEqual([here])
       const tabbed = new Set(
         row.hits.flatMap((hit) => (hit.target.kind === 'project' ? [hit.target.project] : [])),
       )
       expect([...tabbed].sort(), here).toEqual([...FIVE].sort())
-      expect(strip(state, 120), here).toContain(` ${here} `)
+      expect(strip(state, 100), here).toContain(` ${here} `)
     }
-    expect(strip(selectProject(world([], FIVE), 'tade'), 120)).toContain('sentry-op…')
+    expect(strip(selectProject(world([], FIVE), 'tade'), 100)).toContain('sentry-op…')
   })
 
   it('stays on the tab you are in however many projects are open', () => {

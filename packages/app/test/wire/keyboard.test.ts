@@ -124,7 +124,7 @@ describe('the window, taking a keystroke', () => {
     // At the orchestrator's line, ctrl+v as Ghostty sends it under kitty, and
     // its release. pi's editor has no ctrl+v of its own: it did nothing.
     terminal.press('\x1f')
-    await until('the line', () => terminal.written.includes('▏'))
+    await until('the line', () => terminal.written.includes('enter sends'))
     terminal.press('\x1b[118;5u')
     terminal.press('\x1b[118;5:3u')
     await until('the text on the line', () =>
@@ -179,7 +179,7 @@ process.stdin.on('data', (bytes) => {
     terminal.written = ''
     // ctrl+/, the window's key for the line.
     terminal.press('\x1f')
-    await until('the dictation line', () => terminal.written.includes('▏'))
+    await until('the dictation line', () => terminal.written.includes('enter sends'))
   })
 
   it('holds a line addressed to Tade rather than typing it at the agent', async () => {
@@ -675,8 +675,12 @@ process.stdin.on('data', (bytes) => {
     terminal.press('\x1b')
     expect(shown('last-answer')).toBe(false)
     // Page down reads on to the answers; up an arrow at a time goes back.
-    for (const _ of Array(4)) terminal.press('\x1b[6~')
-    await until('its last answer', () => shown('last-answer') && !shown('clause-0 of'))
+    // A page at a time until the answers are in view: how many pages that is is the card's height.
+    await until('its last answer', () => {
+      if (shown('last-answer') && !shown('clause-0 of')) return true
+      terminal.press('\x1b[6~')
+      return false
+    })
     terminal.press('\x1b[5~')
     terminal.press('\x1b[5~')
     for (const _ of Array(30)) terminal.press('\x1b[A')

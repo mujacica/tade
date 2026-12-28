@@ -92,7 +92,9 @@ describe('the size each agent is made', () => {
     const tabs = () => shown().findIndex((row) => row.includes('orchestrator') && row.includes('━'))
     const resting = tabs()
 
-    terminal.press('\x1f')
+    // The agent has the keyboard: the leader, then escape, is the way to Tade's line.
+    terminal.press('\x1d')
+    terminal.press('\x1b')
     for (const char of 'what is refunds doing') terminal.press(char)
     terminal.press('\r')
     await until('the conversation given room', () => tabs() < resting)

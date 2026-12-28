@@ -198,10 +198,8 @@ describe('nothing else in Tade sends to a model', () => {
       // The second reads which models a public list says take that address, and sends nothing to it.
       ['packages/answers/src/drafter.ts', 'packages/extensions/models/src/catalog.ts'],
     ],
-    [/\/audio\/transcriptions/, ['packages/voice/stt/src/openai.ts']],
     [/\/v1\/systemone/, ['packages/judges/jev/src/index.ts']],
     [/exec\(\s*'claude'/, ['packages/extensions/done-gate/src/checker.ts']],
-    [/new OpenAiTranscriber\(/, ['packages/voice/stt/src/index.ts']],
     [/makeJevJudge\b/, ['packages/judges/jev/src/index.ts', 'packages/workbench/src/judges.ts']],
   ]
 
