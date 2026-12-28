@@ -45,6 +45,7 @@ import {
   linkedSurface,
   localNameAtOnce,
   localNameHere,
+  modelTokensOut,
   PARTS_EVERY_MS,
   PARTS_OF,
   type PairingAsk,
@@ -2288,6 +2289,7 @@ export class Away implements Subject {
     if (reach.place !== undefined) return this.placeInput(reach, reach.place)
     const parts = this.collections()
     const apiKeys = this.wire.live?.apiKeySpend() ?? []
+    const spent = this.wire.live?.spendToday() ?? null
     return {
       ...parts,
       reloadOwed: this.deps.reloadOwed?.() ?? false,
@@ -2303,7 +2305,9 @@ export class Away implements Subject {
       host: this.deps.host?.() ?? null,
       // The very same today fold the terminal foot draws, rather than a second
       // sum over the project rows this projection budgets.
-      spendToday: this.wire.live?.spendToday()?.total ?? null,
+      spendToday: spent?.total ?? null,
+      // The same fold by model: the tokens of each, for the orchestrator's usage.
+      models: spent === null ? null : modelTokensOut(spent.byModel, this.known()),
       // What the extensions keep in the window's foot, cleaned of every key known here.
       ...(this.deps.foot ? { foot: footOut(this.deps.foot(), this.known()) } : {}),
       // What the orchestrator left running, cleaned of every key known here (`backgroundOut`).

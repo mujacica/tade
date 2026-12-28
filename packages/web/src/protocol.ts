@@ -5,6 +5,7 @@ import { API_KEYS_MOST, ApiKeyRowSchema } from './api-keys.ts'
 import { DeskOutSchema } from './desk.ts'
 import { BACKGROUND_MOST, BackgroundJobSchema, FOOT_MOST, FootItemSchema } from './foot.ts'
 import { InboxOutSchema } from './inbox-out.ts'
+import { ModelTokensSchema } from './model-tokens.ts'
 import { PLACE_KINDS } from './places.ts'
 import {
   type IntakeRow,
@@ -1003,6 +1004,11 @@ export const SnapshotSchema = z.strictObject({
   /** API-key spend beside the plans, whole and optional from an older Tade. */
   apiKeys: z.array(ApiKeyRowSchema).max(API_KEYS_MOST).optional(),
   /**
+   * Tokens by model since `fresh.spendSince` (`model-tokens.ts`). Null before the
+   * journal is read; absent from an older Tade and from another machine.
+   */
+  models: ModelTokensSchema.nullable().optional(),
+  /**
    * The machine rail: this machine first, then each Tade Server it is linked
    * to (`places.ts`). Absent from an older Tade, which is this machine alone.
    */
@@ -1088,6 +1094,8 @@ export const DeltaSchema = z.strictObject({
   background: z.array(BackgroundJobSchema).max(BACKGROUND_MOST).optional(),
   /** API-key spend, whole; null clears a field an older snapshot carried. */
   apiKeys: z.array(ApiKeyRowSchema).max(API_KEYS_MOST).nullable().optional(),
+  /** Tokens by model, whole, whenever any of them moved. */
+  models: ModelTokensSchema.nullable().optional(),
   /** The machine rail, whole, whenever any place on it moved. */
   places: z.array(PlaceRowSchema).max(64).optional(),
   /** What waits and what was answered, whole, whenever any of it moved. */

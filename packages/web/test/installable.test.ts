@@ -294,6 +294,8 @@ describe('the real folder', () => {
       // Only loaded when Start needs the person's size choice.
       'next/start-size.js',
       'next/talk-find.js',
+      // Every account's limits beside the conversation, read after the first paint.
+      'next/talk-usage.js',
       'next/timeline-screen.js',
       'next/tree-checks.js',
       'next/tree-edit.js',
@@ -335,6 +337,7 @@ describe('the real folder', () => {
         'next/settings.css',
         // What Share made, linked by `shares.js` on its press.
         'next/shares.css',
+        'next/talk-usage.css',
         // A tree's screens and a document's comments, linked as they open (`treeSheet`).
         'next/tree.css',
       ],
@@ -446,6 +449,7 @@ describe('the real folder', () => {
     // (`treeSheet`, `doc-comments.js`), the few rules the page shares with them went to
     // `docs.css`, and a `[hidden]` rule that only repeated `desk.css`'s went from every
     // sheet: 135,953 bytes measured on 2026-12-27, 2,287 under it.
+    // Every account in the foot, and how many had no room: 137,073 bytes measured on 2026-12-28.
     expect(wire).toBeLessThan(135 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a
@@ -534,7 +538,10 @@ describe('the real folder', () => {
     // 119 KiB with `tree.css` read when a tree's screen, a project's or a document's
     // comments open rather than with the page (above): its 2.1 KiB moved here from the
     // first visit, 120,587 bytes measured on 2026-12-27.
-    expect(after).toBeLessThan(119 * 1024)
+    // 122 KiB with every account's limits and each model's tokens beside Tade's words
+    // (`talk-usage.js`, `.css`, asked for by the person), about 3.1 KiB read once the
+    // page is up and none of it on the first visit: 123,785 bytes measured on 2026-12-28.
+    expect(after).toBeLessThan(122 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     expect(type).toBeLessThan(84 * 1024)
   })
@@ -676,6 +683,8 @@ describe('the real folder', () => {
     // every press is: 420,874 bytes measured on 2026-12-28, 10 over 411.
     // The same bound held with an account's own folder and the own sign-in turned off
     // on the Accounts screen: 292 bytes, 421,166 bytes measured on 2026-12-28.
-    expect(wire).toBeLessThan(412 * 1024)
+    // 416 KiB with the accounts in the foot and beside Tade's words (above):
+    // 425,795 bytes measured on 2026-12-28.
+    expect(wire).toBeLessThan(416 * 1024)
   })
 })

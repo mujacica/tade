@@ -27,6 +27,9 @@ const BOOT = new URL('../src/assets/next/boot.js', import.meta.url)
  */
 const AGENT_HEAD = new URL('../src/assets/next/agent-head-later.js', import.meta.url)
 
+/** The usage beside Tade's words, read after the first visit too. */
+const USAGE = new URL('../src/assets/next/talk-usage.js', import.meta.url)
+
 async function visited(world: World, visit: Visit): Promise<Still[]> {
   const device = world.devices.find((one) => one.id === visit.device)
   if (device === undefined) throw new Error(`the world has no device ${visit.device}`)
@@ -40,6 +43,7 @@ async function visited(world: World, visit: Visit): Promise<Still[]> {
   for (const [name, file] of [
     ['agent-pane-sheet', 'agent.css'],
     ['agent-head-sheet', 'agent-head.css'],
+    ['talk-usage-sheet', 'talk-usage.css'],
   ] as const) {
     const sheet = doc.createElement('link')
     sheet.setAttribute('class', name)
@@ -48,6 +52,7 @@ async function visited(world: World, visit: Visit): Promise<Still[]> {
     doc.head.append(sheet)
   }
   await ((await import(AGENT_HEAD.href)) as { agentHeadRead(): Promise<unknown> }).agentHeadRead()
+  await import(USAGE.href)
   await import(BOOT.href)
   await page.settle()
   // The login opens no stream: the machine answers nothing more until it is used.

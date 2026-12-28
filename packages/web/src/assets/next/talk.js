@@ -12,6 +12,7 @@ import { composerOf } from './composer.js'
 import { handsTo } from './hand.js'
 import { button, topHeading } from './make.js'
 import { outboxOf } from './outbox.js'
+import { sheetRead } from './pane-later.js'
 import { historyOf } from './said-keys.js'
 import { itemsOf, wordsOf } from './talk-items.js'
 import { linesOf } from './talk-lines.js'
@@ -340,6 +341,23 @@ export function talkScreen(ctx) {
     return Math.max(0, Math.floor((heard.machine + (Date.now() - heard.here) - since) / 1000))
   }
 
+  /** Every account's limits beside the words: null, being read, failed, or made. */
+  let usage = null
+  function usageRead() {
+    usage = 'reading'
+    Promise.all([import('./talk-usage.js'), sheetRead('talk-usage-sheet', 'talk-usage.css')]).then(
+      ([{ usagePanel }]) => {
+        usage = usagePanel()
+        head.after(usage.node)
+        ctx.paint()
+      },
+      (err) => {
+        usage = 'failed'
+        ctx.announce(`Usage could not be read (${err?.message ?? err}).`)
+      },
+    )
+  }
+
   function draw() {
     if (view === null) return
     items.update(all())
@@ -393,6 +411,7 @@ export function talkScreen(ctx) {
     back: () => {
       outbox.back()
       failed = false
+      if (usage === 'failed') usage = null
     },
     /** Every line held, for Find: by its words, newest first. */
     findable(does) {
@@ -434,6 +453,9 @@ export function talkScreen(ctx) {
       byKey = new Map(next.rows.map((row) => [row.key, row]))
       classOn(node, 'is-off', talk === null)
       composer.update(talk)
+      // A phone reads it with its own page; a desk has the conversation always.
+      if (usage === null && next.store.had && (next.on || !next.alone)) usageRead()
+      usage?.update?.(next.store, next.now)
       draw()
       const now = talk?.busy === true
       if (busy && !now) ctx.announce('Tade answered.')

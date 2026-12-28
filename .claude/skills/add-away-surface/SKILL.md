@@ -507,6 +507,13 @@ devices are phones and browsers, and the one way to another Tade is a Tade Serve
   the first key — provider, key-paid tokens, cost today and over seven days — and Usage lists every
   key with the provider's own reading and a label naming a saved key or environment variable,
   never its value. Plan tokens and API-rate estimates are not key spend.
+- **No account is left out of the page without a sign** (`accountsSaid` in `next/foot.js`): one that
+  has reported nothing says so and is never 0%, and what an account is recorded as paying by never
+  hides limits it reports. The foot gives accounts the room there is (`footFits`) and links to the
+  rest by their number; beside Tade's words each limit is a ring with its figure in words
+  (`talk-usage.js`), and tokens by model are a second list (`model-tokens.ts`, over `spendToday`'s
+  period), since a model has no limit. A picture has no layout, so its foot's widths are written
+  down (`FOOT_AT` in `pictures.ts`).
 - **A `.ts` file in `src/assets/` is renamed to `.js` at publish**, so it is served under one name here
   and another on somebody else's machine. `git add` every asset, too: staging copies only
   `git ls-files` output, so an un-added `.css` is a page with no styles everywhere but here
