@@ -1,4 +1,4 @@
-import { type Arm, ConfigSchema } from '@tade/core'
+import { type Arm, ConfigSchema, type ReloadJob } from '@tade/core'
 import { rememberUpdates, type UpdateLook } from '@tade/workbench/programs'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
@@ -46,6 +46,8 @@ function world(
     ownCode?: readonly string[]
     /** How many lanes a reload would end. */
     stops?: number
+    /** The background jobs a reload would stop. */
+    jobs?: readonly ReloadJob[]
     /** How far the turn in flight reaches: the keyboard's unless given. */
     arm?: Arm
     /** No screen (`tade serve`). */
@@ -138,6 +140,7 @@ function world(
   const subject = new Updates(wire, {
     reload: () => did.push({ what: 'reload', with: [] }),
     reloadStops: () => over.stops ?? 0,
+    background: () => over.jobs ?? [],
     ...(over.arm ? { arm: () => over.arm as Arm } : {}),
     ...(over.faceless ? { faceless: true as const } : {}),
     ...(over.server ? { server: () => over.server ?? null } : {}),
@@ -152,6 +155,11 @@ function world(
   })
   return { subject, did, told, reads, home, at: () => state }
 }
+
+const JOBS: readonly ReloadJob[] = [
+  { id: 'j-build', what: 'Build the docs', command: null, agent: null },
+  { id: 'j-find', what: 'Find what filled the disk', command: null, agent: null },
+]
 
 /** The run's lines typed, by their command. */
 const typed = (did: Did[]) =>
@@ -468,6 +476,17 @@ describe('the orchestrator’s tools', () => {
     expect(here.did.some((d) => d.what === 'reloadWindow')).toBe(false)
   })
 
+  it('names the background jobs at the panel even where no lane would stop', async () => {
+    const here = world({ said: ['restart tade'], jobs: JOBS })
+    const said = await here.subject.tools().reload({ said: 'restart tade' })
+    expect(said).toContain(
+      'Reloading stops 2 background jobs: Build the docs (j-build), Find what filled the disk (j-find)',
+    )
+    expect(said).toContain('the reload panel is theirs to press')
+    expect(said).toContain('Start them again after Tade is back.')
+    await waitFor(() => here.did.some((d) => d.what === 'reload'))
+  })
+
   it('goes ahead on their words from their own phone, saying where the phone shows what stops and comes back', async () => {
     const phone = world({
       said: ['restart tade'],
@@ -483,6 +502,20 @@ describe('the orchestrator’s tools', () => {
     expect(phone.did.some((d) => d.what === 'reloadWindow')).toBe(false)
     await waitFor(() => phone.did.some((d) => d.what === 'reloadWindow'))
     expect(phone.did.some((d) => d.what === 'reload')).toBe(false)
+  })
+
+  it('names a background job on the phone without saying nought terminals close', async () => {
+    const phone = world({
+      said: ['restart tade'],
+      jobs: [JOBS[0] as ReloadJob],
+      arm: { how: 'owner', device: 'a1b2c3d4e5f60718', theirs: true },
+    })
+    const said = await phone.subject.tools().reload({ said: 'restart tade' })
+    expect(said).toBe(stopsAndComeBack(0, [JOBS[0] as ReloadJob]))
+    expect(said).toContain('Reloading stops 1 background job: Build the docs (j-build).')
+    expect(said).not.toContain('0 terminals')
+    expect(said).toContain('Start it again after Tade is back.')
+    await waitFor(() => phone.did.some((d) => d.what === 'reloadWindow'))
   })
 
   it('never takes a narrower device’s turn, or a machine link’s, for the person’s press', async () => {
@@ -515,6 +548,14 @@ describe('the orchestrator’s tools', () => {
       const serve = world({ said: ['restart tade'], stops: 2, arm: phone, faceless: true })
       expect(await serve.subject.tools().reload({ said: 'restart tade' })).toBe(stopsAndComeBack(2))
       await waitFor(() => serve.did.some((d) => d.what === 'reloadWindow'))
+    })
+
+    it('stops no background jobs on a turn that is not their phone’s, since there is no panel to ask at', async () => {
+      const serve = world({ said: ['restart tade'], jobs: JOBS, faceless: true })
+      await expect(serve.subject.tools().reload({ said: 'restart tade' })).rejects.toThrow(
+        'Reloading stops 2 background jobs: Build the docs (j-build), Find what filled the disk (j-find)',
+      )
+      expect(serve.did.some((d) => d.what === 'reload' || d.what === 'reloadWindow')).toBe(false)
     })
 
     it('stops no lanes on a turn that is not their phone’s, since there is no panel to ask at', async () => {

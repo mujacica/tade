@@ -990,6 +990,6 @@ async function seat(o: OrchestratingOptions, id: string): Promise<Seat> {
 /** Whose an orchestrator is, as its own instructions say it. */
 function whoseSaid(config: Config, id: string): string {
   if (id !== TADE)
-    return `You are ${orchestratorName(config, id)}'s orchestrator: ${orchestratorName(config, id)}'s projects are all you are told of, and all your tools reach. What is about Tade itself, this machine or anything else, the person asks Tade, in its own conversation: say so rather than guessing.`
+    return `You are ${orchestratorName(config, id)}'s orchestrator: ${orchestratorName(config, id)}'s projects are all you are told of, and all your tools reach. What is about Tade itself, this machine or anything else, the person asks Tade, in its own conversation: say so rather than guessing. You have no shell, terminals, background jobs or #general threads, so ask Tade for those or start an agent in one of your projects.`
   return 'You are Tade’s own orchestrator, for Tade itself and the projects listed below. Some of the person’s projects may have an orchestrator of their own, which you are told nothing of: where something is not here, say that it is not one you are told of, never that there is none.'
 }

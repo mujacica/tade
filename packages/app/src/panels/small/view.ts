@@ -1,5 +1,11 @@
 import { visibleWidth, wrapTextWithAnsi } from '@earendil-works/pi-tui/dist/utils.js'
-import { KEYS_AND_AGENTS, printable, RELOADING_CLOSES, terminalsOpen } from '@tade/core/pure'
+import {
+  KEYS_AND_AGENTS,
+  printable,
+  RELOADING_CLOSES,
+  reloadingStopsJobs,
+  terminalsOpen,
+} from '@tade/core/pure'
 import { type Hit, sameTarget } from '../../hits.ts'
 import { keyCaps } from '../../keys.ts'
 import { blank, box, type Drawn, Row } from '../../ui.ts'
@@ -196,10 +202,12 @@ export function reload(panel: ReloadPanel, ctx: PanelContext): Drawn {
   const row = () => new Row(inner, skin, pointer)
   const running = ctx.running
   const updated = panel.updated
-  // Only terminals end on a reload: an agent lives in its host and its lane
-  // opens again where it was. Asked because one would close, or offered
-  // because Tade moved, which says what it costs only where it costs something.
-  const stops = running > 0 && updated?.survives !== true
+  // Terminal lanes and background jobs end on a reload: an agent lives in its
+  // host and its lane opens again where it was. Asked because one would stop,
+  // or offered because Tade moved, which says the cost only where there is one.
+  const terminalStops = running > 0 && updated?.survives !== true
+  const jobs = ctx.backgroundJobs ?? []
+  const stops = terminalStops || jobs.length > 0
   const rows: { text: string; hits: Hit[] }[] = [blank(inner)]
   if (updated) {
     for (const line of wrapTo(
@@ -211,7 +219,7 @@ export function reload(panel: ReloadPanel, ctx: PanelContext): Drawn {
     }
     rows.push(blank(inner))
   }
-  if (stops) {
+  if (terminalStops) {
     rows.push(
       row()
         .space()
@@ -223,7 +231,27 @@ export function reload(panel: ReloadPanel, ctx: PanelContext): Drawn {
         .text(RELOADING_CLOSES, updated ? skin.hint : undefined)
         .build(),
     )
-  } else {
+  }
+  if (jobs.length > 0) {
+    if (terminalStops) rows.push(blank(inner))
+    for (const line of wrapTextWithAnsi(printable(`${reloadingStopsJobs(jobs)}.`), inner - 2)) {
+      rows.push(
+        row()
+          .space()
+          .text(line, updated ? skin.hint : skin.you)
+          .build(),
+      )
+    }
+    if (!terminalStops) {
+      rows.push(
+        row()
+          .space()
+          .text('Agents keep working, and the conversation carries on.', skin.hint)
+          .build(),
+      )
+    }
+  }
+  if (!stops) {
     rows.push(
       row()
         .space()

@@ -357,6 +357,7 @@ export class App {
       setTitle: (title) => this.terminal.setTitle(title),
       stop: () => this.stop(),
       news: () => this.news(),
+      background: () => this.heart.background.running(),
       machines: () => this.servers.machines(),
       waiting: () => this.heart.decisions.count(),
     })
@@ -374,6 +375,7 @@ export class App {
       reload: () => this.window.reload(),
       reloadNow: () => this.window.reloadNow(),
       reloadStops: () => this.window.reloadStops(),
+      background: () => this.heart.background.running(),
       arm: () => this.orchestrator.arm(),
       terminal: (name) => this.machine.watched(name),
       news: (said) => this.orchestrator.note(said),

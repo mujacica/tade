@@ -2,8 +2,8 @@ import { LinkCheck, type SignedInAs } from './link-check.ts'
 import { type Carrier, type Holds, linksInUse, NOT_SENT, outsideRefused } from './links.ts'
 
 // The one door for everything Tade sends to a model outside the harness: the
-// done-gate's own Claude Code, a judge, speech to text on a web service, an
-// answer's draft, and an extension of yours. The harness's requests pass
+// done-gate's own Claude Code, a judge, an answer's draft, and an extension of
+// yours. The harness's requests pass
 // `account-gate.ts`; both ask the same rules (`links.ts`) of the same config,
 // read as it is sent (`link-check.ts`).
 //
@@ -16,7 +16,7 @@ import { type Carrier, type Holds, linksInUse, NOT_SENT, outsideRefused } from '
 // is no way to give it for a key.
 //
 // It holds what asks it. The registries ask it themselves (`makeJudge`,
-// `makeTranscriber`, `makeDrafter`), so nothing built there can forget; an
+// `makeDrafter`), so nothing built there can forget; an
 // extension that sends by itself has to ask, and one that does not is stopped
 // by nothing (`add-extension` says what that leaves it).
 

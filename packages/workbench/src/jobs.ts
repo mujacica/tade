@@ -33,7 +33,7 @@ import type { EventStore } from './events.ts'
 // `job_finished` and tells the orchestrator.
 //
 // **A helper is a thread agent** (`here/<topic>`): a topic is started in
-// #tade-here and its agent told what to dig for, through the workbench's own
+// #general and its agent told what to dig for, through the workbench's own
 // door (`threadAgentIn`), so it has no task, no branch and nothing to commit.
 // Its end is the first turn that ends with nothing waiting: its own last words
 // are what the orchestrator is told, and it is stopped, its thread kept. A turn
@@ -94,7 +94,7 @@ export interface JobsHost {
   readonly home: string
   readonly log: EventStore
   readonly config: Config
-  /** Start a helper: a thread in #tade-here, and its agent told `prompt`. Its agent's id. */
+  /** Start a helper: a thread in #general, and its agent told `prompt`. Its agent's id. */
   startHelper(what: string, prompt: string): Promise<string>
   /** Stop a helper's agent, its thread kept. */
   stopHelper(agent: string): Promise<void>

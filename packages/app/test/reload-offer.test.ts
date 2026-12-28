@@ -56,6 +56,26 @@ describe('the reload offered after Tade moved', () => {
     expect(rows).not.toContain('Reload anyway')
   })
 
+  it('names every background job even where no terminal would close', () => {
+    const asked: ReloadPanel = { kind: 'reload', field: 'cancel', busy: false }
+    const jobs = [
+      { id: 'j-build', what: 'Build the docs', command: null, agent: null },
+      { id: 'j-test', what: 'Run the checks', command: null, agent: null },
+    ]
+    const drawn = drawPanel(asked, context({ running: 0, backgroundJobs: jobs })).panel
+    const rows = plainRows(drawn)
+      .map((row) => row.replace(/│/g, ''))
+      .join(' ')
+      .replace(/\s+/g, ' ')
+    expect(rows).toContain('Reloading stops 2 background jobs:')
+    expect(rows).toContain('Build the docs (j-build)')
+    expect(rows).toContain('Run the checks (j-test)')
+    expect(rows).toContain('Agents keep working')
+    expect(rows).toContain('Reload anyway')
+    const width = visibleWidth(drawn.rows[0] ?? '')
+    for (const row of drawn.rows) expect(visibleWidth(row)).toBe(width)
+  })
+
   it('never names the driver', () => {
     for (const [survives, running] of [
       [true, 0],

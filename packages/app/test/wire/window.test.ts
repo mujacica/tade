@@ -314,6 +314,40 @@ describe('the window, remembering itself', () => {
   })
 })
 
+describe('the reload confirmation', () => {
+  it('asks and names background jobs even where no terminal would close', () => {
+    let state = initialState()
+    let jobs = [{ id: 'j-build', what: 'Build the docs', command: null, agent: null }]
+    const wire = {
+      opts: {
+        config: ConfigSchema.parse({}),
+        home: '/tmp/tade-home',
+        client: { driver: { capabilities: { detach: false } } },
+      },
+      get state() {
+        return state
+      },
+      put: (next: AppState) => {
+        state = next
+      },
+      draw: () => {},
+    } as unknown as Wiring
+    const window = new Window(wire, {
+      setTitle: () => {},
+      stop: async () => {},
+      news: () => {},
+      background: () => jobs,
+    })
+
+    window.reload()
+
+    expect(state.panel).toEqual({ kind: 'reload', field: 'cancel', busy: false })
+    expect(window.panel()).toEqual({ running: 0, backgroundJobs: jobs })
+    jobs = []
+    expect(window.panel()).toEqual({ running: 0, backgroundJobs: [] })
+  })
+})
+
 // How the window says a moment, which every region showing a time reads off
 // the frame. A region is kept over what it read (`view/last-frame.ts`), so a
 // clock made again every frame was a queue or a schedule drawn again every

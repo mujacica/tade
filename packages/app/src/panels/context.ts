@@ -1,4 +1,5 @@
 import type { SettingGroup } from '@tade/core'
+import type { ReloadJob } from '@tade/core/pure'
 import type { BumpHistory } from '../bump-history.ts'
 import type { LineComment } from '../comments.ts'
 import type { ParsedDiff } from '../diff.ts'
@@ -180,6 +181,8 @@ export interface PanelContext {
    * agent, which keeps working in its host and opens again where it was.
    */
   running: number
+  /** The background jobs a reload stops, read live while its confirmation is open. */
+  backgroundJobs?: readonly ReloadJob[]
   /** How many lines of the terminal being searched match. */
   found: number
   /** What the terminal being searched is called. */

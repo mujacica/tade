@@ -20,7 +20,7 @@ import type { ThreadTalk } from './thread-talk.ts'
 // them): what `tade_background` reaches, what the footer and the away view
 // count, and what Tade closing ends.
 //
-// A helper is a topic in #tade-here with an agent of its own, through the same
+// A helper is a topic in #general with an agent of its own, through the same
 // two doors `tade_thread start` with `agent` goes through — the thread through
 // `ThreadTalk`, the agent through `threadAgentIn` — so it is a thread agent
 // like any other: drawn in Threads, typed to there, stopped from its tab.
@@ -60,7 +60,7 @@ export class BackgroundJobs implements Subject {
         return deps.wire.opts.config
       },
       startHelper: async (what, prompt) => {
-        // Left out, the place is #tade-here: what is nobody's project.
+        // Left out, the place is #general: what is nobody's project.
         const said = await deps
           .threadTalk()
           .tools()
@@ -116,7 +116,7 @@ export class BackgroundJobs implements Subject {
         const job = await this.jobs.start({ ...ask, by: 'orchestrator' })
         const where =
           job.kind === 'helper'
-            ? `as ${job.agent}, in a thread of its own in #tade-here; you are told what it found when its turn ends`
+            ? `as ${job.agent}, in a thread of its own in #general; you are told what it found when its turn ends`
             : `in ${job.cwd}, stopped after ${Math.round((job.limit ?? 0) / 60)}m; you are told how it ended and the end of what it printed`
         return `started background job ${job.id} (${job.what}) ${where}. Your turn can end now: carry on with the person. tade_background stop with job ${job.id} ends it.`
       },

@@ -558,6 +558,7 @@ export interface Frame {
       | 'homeDir'
       | 'entries'
       | 'running'
+      | 'backgroundJobs'
       | 'searching'
       | 'viewing'
       | 'found'

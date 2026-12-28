@@ -4,6 +4,8 @@ import {
   type LaneId,
   LINES_LOOKED_BACK,
   RELOAD_REACH,
+  type ReloadJob,
+  reloadingStopsJobs,
   reloadNamedBy,
   UPDATE_REACH,
   updateCheckEvery,
@@ -77,6 +79,8 @@ export interface UpdatesDeps {
   reload(): void
   /** How many terminals a reload would close (`reloadStopsOf`): never an agent. */
   reloadStops(): number
+  /** The background jobs a reload stops, named in its answer and confirmation. */
+  background?(): readonly ReloadJob[]
   /**
    * How far the orchestrator's turn in flight reaches (`Orchestrator.arm`):
    * a reload asked from the person's own phone is pressed there, never on a
@@ -632,6 +636,12 @@ export class Updates implements Subject {
         const server = this.serverHere()
         if (server) return server.restart()
         const stops = this.deps.reloadStops()
+        const jobs = this.deps.background?.() ?? []
+        const cost = reloadCost(stops, jobs)
+        const restartJobs =
+          jobs.length > 0
+            ? ` Start ${jobs.length === 1 ? 'it' : 'them'} again after Tade is back.`
+            : ''
         const arm = this.deps.arm?.()
         const reload = this.wire.opts.reloadWindow
         const theirs = arm?.how === 'owner' && arm.theirs === true
@@ -639,9 +649,9 @@ export class Updates implements Subject {
         // start Tade again: said, never answered as though it were reloading.
         if (this.deps.faceless) {
           if (!reload) throw new Error(NO_WINDOW)
-          if (stops > 0 && !theirs) {
+          if (cost !== '' && !theirs) {
             throw new Error(
-              `${terminalsWould(stops)} close, and with no screen there is no panel to ask at: a restart that closes them is theirs to ask for from their own phone, or to press on its restart bar. Agents keep working either way.`,
+              `${cost}, and with no screen there is no panel to ask at: a restart that stops what is named is theirs to ask for from their own phone, or to press on its restart bar. Agents keep working either way.`,
             )
           }
         }
@@ -649,8 +659,8 @@ export class Updates implements Subject {
         // the panel this window would put up is at a screen they are not at,
         // so the count is said where the phone shows it — the conversation —
         // and the window starts again as the restart bar's second press does.
-        if (stops > 0 && reload && theirs) {
-          const said = stopsAndComeBack(stops)
+        if ((stops > 0 || jobs.length > 0) && reload && theirs) {
+          const said = stopsAndComeBack(stops, jobs)
           this.wire.put(
             withTranscript(
               this.wire.state,
@@ -668,8 +678,8 @@ export class Updates implements Subject {
         // After the answer is on its way: a reload ends this window, and with it
         // the turn the answer would have gone to.
         setTimeout(() => this.deps.reload(), ANSWERED_MS)
-        return stops > 0
-          ? `Asked them: ${terminalsWould(stops)} close, so the reload panel is theirs to press. Agents keep working either way.`
+        return cost !== ''
+          ? `Asked them: ${cost}, so the reload panel is theirs to press. Agents keep working either way.${restartJobs}`
           : RELOADING_SAID
       },
     }
@@ -709,10 +719,26 @@ function terminalsWould(stops: number): string {
     : `${stops} terminals are open here and would`
 }
 
-/** What a reload asked from the person's own phone says it closes, and that agents carry on. */
-export function stopsAndComeBack(stops: number): string {
-  const terminals = `${stops} terminal${stops === 1 ? '' : 's'}`
-  return `Restarting Tade in a moment, as asked from your phone: ${terminals} open here ${stops === 1 ? 'closes' : 'close'} now. Agents keep working, and Tade opens again where it was.`
+/** Everything a reload would stop, as clauses joined for an answer. */
+function reloadCost(stops: number, jobs: readonly ReloadJob[]): string {
+  return [stops > 0 ? `${terminalsWould(stops)} close` : '', reloadingStopsJobs(jobs)]
+    .filter(Boolean)
+    .join('. ')
+}
+
+/** What a reload asked from the person's own phone says it stops, and that agents carry on. */
+export function stopsAndComeBack(stops: number, jobs: readonly ReloadJob[] = []): string {
+  const jobCost = reloadingStopsJobs(jobs)
+  if (jobCost === '') {
+    const terminals = `${stops} terminal${stops === 1 ? '' : 's'}`
+    return `Restarting Tade in a moment, as asked from your phone: ${terminals} open here ${stops === 1 ? 'closes' : 'close'} now. Agents keep working, and Tade opens again where it was.`
+  }
+  const terminals =
+    stops > 0
+      ? `${stops} terminal${stops === 1 ? '' : 's'} open here ${stops === 1 ? 'closes' : 'close'} now. `
+      : ''
+  const again = ` Start ${jobs.length === 1 ? 'it' : 'them'} again after Tade is back.`
+  return `Restarting Tade in a moment, as asked from your phone: ${terminals}${jobCost}. Agents keep working, and Tade opens again where it was.${again}`
 }
 
 /** The answer, or null when it did not come in time. */

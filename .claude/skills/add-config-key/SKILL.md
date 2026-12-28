@@ -195,7 +195,7 @@ content to this account: a link, the mark, and whatever else is added there late
 sends asks `sendRefused`; the harness asks it before every request (`durable/src/account-gate.ts`),
 over a record of the projects a conversation holds that is only ever added to; what reaches a model
 outside the harness asks `outsideRefused` through one door (`core/src/outside-door.ts`: the done-gate, a
-judge, speech to text on a web service, an answer's draft), and both read the config and who is signed
+judge, an answer's draft), and both read the config and who is signed
 in the same way (`link-check.ts`). A new way of starting
 or moving an agent asks it too, and a new `ToolHost` method says in `host-words.ts` what it tells an
 agent. With no links anywhere none of it refuses anything, and a test for each says so.

@@ -1650,6 +1650,7 @@ export class Heart {
           )
       },
       reloadStops: () => reloadStopsOf(this.wire),
+      background: () => this.background.running(),
       arm: () => this.orchestrator.arm(),
       // A lane of its own, opened by the workbench in the first project: with
       // no screen nothing is put in front, and the phone that asked follows it

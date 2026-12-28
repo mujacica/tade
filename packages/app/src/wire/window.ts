@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { isChatLane } from '@tade/core/pure'
+import { isChatLane, type ReloadJob } from '@tade/core/pure'
 import { conversationShown, flashing, unreadSince } from '../flash.ts'
 import type { Frame } from '../frame.ts'
 import {
@@ -60,6 +60,8 @@ export interface WindowDeps {
   stop(): Promise<void>
   /** A frame for news (`TimedScreen.requestNews`): what the spinner's clock asks for. */
   news(): void
+  /** The background jobs a reload stops, named in its confirmation. */
+  background?(): readonly ReloadJob[]
   /**
    * The linked Tade Servers, whose agents the title and the tab's bar count
    * beside this machine's own; none linked where absent.
@@ -224,10 +226,14 @@ export class Window implements Subject {
     void this.deps.stop()
   }
 
-  /** Reload, asking first for the same reason. */
+  /** Reload, asking first when it would stop a terminal or a background job. */
   reload(): void {
-    if (this.reloadStops() > 0) {
-      this.wire.put({ ...this.wire.state, panel: { kind: 'reload', field: 'cancel', busy: false } })
+    const jobs = this.deps.background?.() ?? []
+    if (this.reloadStops() > 0 || jobs.length > 0) {
+      this.wire.put({
+        ...this.wire.state,
+        panel: { kind: 'reload', field: 'cancel', busy: false },
+      })
       this.wire.draw()
       return
     }
@@ -255,10 +261,14 @@ export class Window implements Subject {
     return reloadStopsOf(this.wire)
   }
 
-  /** What the close and reload panels say would close: the count they were opened on. */
+  /** What the close and reload panels say would close, read live while they are open. */
   panel(): Frame['panel'] {
     const kind = this.wire.state.panel?.kind
-    return kind === 'quit' || kind === 'reload' ? { running: this.reloadStops() } : {}
+    if (kind === 'quit') return { running: this.reloadStops() }
+    if (kind === 'reload') {
+      return { running: this.reloadStops(), backgroundJobs: this.deps.background?.() ?? [] }
+    }
+    return {}
   }
 
   /** The bottom panel at that size, or back to the size it was. */
