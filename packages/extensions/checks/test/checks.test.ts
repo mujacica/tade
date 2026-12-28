@@ -693,6 +693,9 @@ describe('the own-diff check', () => {
 
   it('says nothing of Tade in the commit with no attribution, and writes down whose it is', async () => {
     const { repo, home } = shared()
+    // The commit is the checkout's own, by whoever it says commits there.
+    repo.git('config', 'user.name', 'Pat Person')
+    repo.git('config', 'user.email', 'pat@person.invalid')
     writeFileSync(
       join(home, 'config.yaml'),
       `projects:\n  demo:\n    root: ${repo.root}\n    no_attribution: 'on'\n`,
@@ -714,6 +717,7 @@ describe('the own-diff check', () => {
 
     expect((await commit('Add mine\n\nWhy it is.')).text).toContain('Committed ')
     expect(repo.git('log', '-1', '--format=%B').trim()).toBe('Add mine\n\nWhy it is.')
+    expect(repo.git('log', '-1', '--format=%an <%ae>, %cn <%ce>')).not.toMatch(/tade/i)
     expect(repo.git('reflog', '-1')).not.toMatch(/tade/i)
     const sha = repo.head().trim()
     expect((await readAttribution(home)).commits.get(sha)).toBe('demo/one')
