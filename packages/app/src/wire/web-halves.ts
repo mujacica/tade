@@ -51,6 +51,8 @@ export interface Halving {
   config: () => Config
   /** The facts a task's row carried, out of the row itself (`factsOf`). */
   seen: (task: string) => TaskFacts | null
+  /** Why comments may not open this task's stopped agent: another act's (`sendRefused`), or null. */
+  refused: (task: string) => string | null
   /** The project rows the projection was built from: what a project verb's `was` is checked against. */
   projects: () => readonly ProjectIn[]
   /** The agents and projects subjects, for the lifecycle verbs. */
@@ -189,9 +191,9 @@ function actingFor(deps: Halving): ServerOptions['acting'] {
     // A file edited on a page, written over the same trees the page read it from.
     ...saveActing(deps.finish),
     // Comments on a change's lines, said with the hunks read out of those trees again.
-    ...reviewActing({ ...doors, held: deps.finish.held }),
+    ...reviewActing({ ...doors, held: deps.finish.held, refused: deps.refused }),
     // Comments on a document's passages, to the task the journal says wrote it.
-    ...annotateActing({ ...doors, work: deps.tade }),
+    ...annotateActing({ ...doors, work: deps.tade, refused: deps.refused }),
     ...deps.plain,
     ...pressActing({ ...doors, presses: deps.presses }),
   }

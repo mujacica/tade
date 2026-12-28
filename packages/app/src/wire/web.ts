@@ -108,6 +108,7 @@ import type { Entry } from '../transcript.ts'
 import { shortModel } from '../view/text.ts'
 import type { GlanceBeside } from './away-glance.ts'
 import { AwayLink, LAPTOP_USER, type LinkAsking } from './away-link.ts'
+import { sendRefused } from './comments.ts'
 import { commitReads } from './commit-reads.ts'
 import { type Actions, notify, type Subject, type Submits, type Wiring, why } from './context.ts'
 import { documentReads } from './document-reads.ts'
@@ -646,6 +647,7 @@ export class Away implements Subject {
       home: this.wire.opts.home,
       config: () => withActing(this.config()),
       seen: (task) => this.factsOn(task),
+      refused: (task) => sendRefused(this.wire, task),
       projects: () => this.collections().projects,
       lifecycle: this.deps.lifecycle,
       finish: trees.finish,
@@ -853,6 +855,7 @@ export class Away implements Subject {
         home: this.wire.opts.home,
         config: () => this.config(),
         seen: (task) => this.factsOn(task),
+        refused: (task) => sendRefused(this.wire, task),
         projects: () => this.collections().projects,
         lifecycle: this.deps.lifecycle,
         finish: trees.finish,

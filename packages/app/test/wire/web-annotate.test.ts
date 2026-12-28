@@ -5,7 +5,14 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { forDocument } from '../../src/comments.ts'
 import { annotateActing } from '../../src/wire/web-annotate.ts'
 import { documentsHeld } from '../../src/wire/web-documents.ts'
-import { agentDoor, type DoorSaid, type DoorWorld, doorWorld, heardLine } from './agent-door.ts'
+import {
+  agentDoor,
+  type DoorSaid,
+  type DoorWorld,
+  doorWorld,
+  heardLine,
+  refusedOver,
+} from './agent-door.ts'
 
 // Send all on a document's pane: every comment on its passages said to the
 // task that wrote it as one message, by `comments.ts`, and only about the
@@ -24,6 +31,8 @@ let refuse: Error | null
 /** The journal and lanes the door decides by (`agent-door.ts`), and what it took. */
 let world: DoorWorld
 let reopened: DoorSaid[]
+/** What the test says of the task beside the journal, for the rule the act asks (`refusedOver`). */
+let about: Parameters<typeof refusedOver>[1]
 let lane: { id: string; alive: boolean }[]
 
 beforeEach(() => {
@@ -34,6 +43,7 @@ beforeEach(() => {
   refuse = null
   world = doorWorld({ worktrees: new Set([TASK]) })
   reopened = []
+  about = {}
   lane = [{ id: `${TASK}/agent`, alive: true }]
 })
 
@@ -56,6 +66,7 @@ const acting = () =>
       events: async () => [],
     },
     lifecycle: { agents: () => agentDoor(world, reopened) as never },
+    refused: (task) => refusedOver(world, about)(task),
     work: {
       home: HOME,
       log: { read: async () => [...lines], append: async () => undefined },
@@ -152,6 +163,20 @@ describe('comments on a document sent from its pane', () => {
     // Running by the time the next one got there: the door told it, and says so plainly.
     expect((await acting().annotate(call(), FROM)).said).toBe('sent its agent 2 comments')
     expect(reopened.map((one) => one.came)).toEqual(['reopened', 'told'])
+  })
+
+  it('refuse a crafted call that would open what another act starts, whatever the page drew', async () => {
+    stopped()
+    // Told before and somewhere to work: the door alone would open it.
+    world.heard.push(heardLine('run_started', TASK, { adapter: 'durable', told: true }))
+    // Queued work, whose own Start now starts it: the call echoes the row's revision.
+    about = { queue: 'ready' }
+    facts = { ...facts, queue: 'ready' }
+    await expect(acting().annotate(call(), FROM)).rejects.toThrow(
+      new NotOffered('it is queued work: Start now in its queue starts it'),
+    )
+    expect(reopened).toEqual([])
+    expect(told).toEqual([])
   })
 
   it('never start an agent that was never told anything: nothing is opened and nothing goes', async () => {

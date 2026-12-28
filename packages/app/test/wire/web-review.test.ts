@@ -13,7 +13,14 @@ import type { Steering } from '../../src/away.ts'
 import { forAgent } from '../../src/comments.ts'
 import { reviewActing, withHunks } from '../../src/wire/web-review.ts'
 import type { TreesHeld } from '../../src/wire/web-trees.ts'
-import { agentDoor, type DoorSaid, type DoorWorld, doorWorld, heardLine } from './agent-door.ts'
+import {
+  agentDoor,
+  type DoorSaid,
+  type DoorWorld,
+  doorWorld,
+  heardLine,
+  refusedOver,
+} from './agent-door.ts'
 import { configOf, held as nothingHeld } from './trees-held.ts'
 
 // Send all on a page: every comment on a task's change said to its agent as
@@ -33,10 +40,13 @@ let refuse: Error | null
 /** The journal and lanes the door decides by (`agent-door.ts`), and what it took. */
 let world: DoorWorld
 let reopened: DoorSaid[]
+/** What the test says of the task beside the journal, for the rule the act asks (`refusedOver`). */
+let about: Parameters<typeof refusedOver>[1]
 
 beforeEach(() => {
   world = doorWorld({ worktrees: new Set([TASK]) })
   reopened = []
+  about = {}
   repo = mkrepo()
   told = []
   facts = { ...noFacts(), agents: 1, lane: 'running', starts: 1 }
@@ -73,6 +83,7 @@ const acting = () =>
       events: async () => [],
     },
     lifecycle: { agents: () => agentDoor(world, reopened) as never },
+    refused: (task) => refusedOver(world, about)(task),
   })
 const call = (comments: ReviewCall['comments'], over: Partial<ReviewCall> = {}): ReviewCall => ({
   task: TASK,
@@ -189,6 +200,30 @@ describe('comments sent from a page', () => {
     world.opening.add(TASK)
     await expect(acting().review(call(one), FROM)).rejects.toBeInstanceOf(Moved)
     expect(reopened).toEqual([])
+  })
+
+  it('refuse a crafted call that would open what another act starts, whatever the page drew', async () => {
+    repo.commit('start', { 'totals.ts': 'one\n' })
+    begin()
+    const one = [line({ line: 1 })]
+    // Stopped, told before and somewhere to work: the door alone would open it.
+    facts = { ...facts, agents: 1, lane: 'stopped' }
+    steering = { how: null, why: 'no agent is running on it' }
+    world.heard.push(heardLine('run_started', TASK, { adapter: 'durable', told: true }))
+    // A request from outside nobody approved: the row's revision does not say
+    // where the work came from, so the call echoes it and passes `was`.
+    about = { origin: 'intake', parked: true }
+    await expect(acting().review(call(one), FROM)).rejects.toThrow(
+      new NotOffered(
+        'it came from outside this machine: approving it is its own act, with its own checks',
+      ),
+    )
+    // Queued work, whose own Start now starts it.
+    about = { queue: 'ready' }
+    facts = { ...facts, queue: 'ready' }
+    await expect(acting().review(call(one), FROM)).rejects.toThrow('it is queued work')
+    expect(reopened).toEqual([])
+    expect(told).toEqual([])
   })
 
   it('open a stopped agent that was told before again, with them as its message', async () => {
