@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { describeEvent } from '../src/attention.ts'
 import { composeAgentPrompt } from '../src/compose.ts'
 import { DEFAULT_URGENCY, type TadeEvent } from '../src/events.ts'
 import { FEED_TYPES } from '../src/feeds.ts'
@@ -65,7 +64,7 @@ describe('a person_answered line', () => {
 
   it('is said without the words, makes no sound, and travels with the task', () => {
     const one = line(1, 'person_answered', { words: 'the secret plan', how: 'lane' })
-    expect(describeEvent(one)).not.toContain('secret')
+    expect(describeWork(summariseWork([one], 'shop/plan', 1), 1)).not.toContain('secret')
     expect(DEFAULT_URGENCY.person_answered).toBe('routine')
     expect(FEED_TYPES).toContain('person_answered')
   })

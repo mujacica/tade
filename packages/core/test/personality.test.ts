@@ -11,11 +11,11 @@ import {
 } from '../src/personality.ts'
 import { namedBy, settingReach } from '../src/reach.ts'
 import { settingsOf } from '../src/settings.ts'
-import { speakable, spokenSummary } from '../src/speech.ts'
+import { speakable } from '../src/speech.ts'
 
 // How the orchestrator sounds, and that it is only that. What a personality
 // may never move is held where it is enforced — reach in the window, the
-// person's words by `namedBy`, the spoken clamp in `spokenSummary` — and
+// person's words by `namedBy`, the markup and swears out of `speakable` — and
 // which tool each reaches for is the live test's (`live.test.ts`); here is
 // what the instructions say and where.
 
@@ -104,7 +104,7 @@ describe('a censored swear is never read out loud', () => {
       'Systemd hit its start limit. Classic systemd.',
     )
     expect(speakable('The deploy is down again, #$%!.')).toBe('The deploy is down again,.')
-    expect(spokenSummary('It failed. #$%@ systemd.')).not.toMatch(/[#$%@*]/)
+    expect(speakable('It failed. #$%@ systemd.')).not.toMatch(/[#$%@*]/)
   })
 
   it('leaves what only looks like one alone', () => {

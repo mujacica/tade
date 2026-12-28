@@ -12,7 +12,6 @@ and one that is in it has to be worth reading months later.
 |---|---|
 | `packages/core/src/events.ts` | the name in `EventType`, and its `DEFAULT_URGENCY` |
 | `packages/core/src/summary.ts` | how it reads in "what has this agent been doing" |
-| `packages/core/src/attention.ts` | whether it is worth interrupting a human for |
 | `packages/core/src/history.ts` | only if it changes what a task *is* (waiting, state) |
 
 `DEFAULT_URGENCY` is a `Record<EventType, Urgency>`, so the compiler will make you choose one.

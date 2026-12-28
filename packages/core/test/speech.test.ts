@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { REST_ON_SCREEN, speakable, speakableSoFar, spokenSummary } from '../src/speech.ts'
+import { speakable } from '../src/speech.ts'
 
 describe('speakable', () => {
   it('leaves plain words exactly as they are', () => {
@@ -124,102 +124,5 @@ describe('speakable', () => {
     expect(speakable('## What I found\nTwo failures')).toBe('What I found. Two failures')
     // A line that already ends in punctuation is not given a second full stop.
     expect(speakable('What I found:\nTwo failures.')).toBe('What I found: Two failures.')
-  })
-})
-
-describe('spokenSummary', () => {
-  it('says a short answer whole, and says nothing about a rest there is none of', () => {
-    const answer = 'Refunds has an agent on it now. Which opus: 4.1, 4.6 or 5?'
-    expect(spokenSummary(answer)).toBe(answer)
-  })
-
-  it('stops after a few sentences and leaves the rest on the screen', () => {
-    const answer = [
-      'The retry loop charges twice.',
-      'It is in the webhook handler.',
-      'Two agents are on it.',
-      'The first one has a branch already.',
-      'I can start a third.',
-    ].join(' ')
-    const said = spokenSummary(answer)
-    expect(said).toBe(
-      `The retry loop charges twice. It is in the webhook handler. Two agents are on it. ${REST_ON_SCREEN}`,
-    )
-  })
-
-  it('a code block is not what it summarises', () => {
-    const answer = [
-      'Two tests fail.',
-      '',
-      '```sh',
-      'pnpm vitest run packages/core',
-      '```',
-      '',
-      'Both are in state.ts.',
-    ].join('\n')
-    expect(spokenSummary(answer)).toBe('Two tests fail. Both are in state.ts.')
-  })
-
-  it('cuts one very long sentence at a word rather than stopping dead', () => {
-    const long = `It ${'went on and on '.repeat(40)}forever.`
-    const said = spokenSummary(long)
-    expect(said.length).toBeLessThan(400)
-    expect(said.endsWith(REST_ON_SCREEN)).toBe(true)
-    expect(said).not.toMatch(/\son$/)
-  })
-
-  it('says nothing at all for an answer that was all markup', () => {
-    expect(spokenSummary('```\nconst x = 1\n```')).toBe('')
-  })
-})
-
-describe('speakableSoFar', () => {
-  it('hands back finished sentences and keeps the rest', () => {
-    expect(speakableSoFar('First sentence. Second')).toEqual({
-      say: ['First sentence.'],
-      keep: 'Second',
-    })
-  })
-
-  it('waits for a fence to close rather than saying half of one', () => {
-    const first = speakableSoFar('Here it is. ```ts\nconst x = 1\n')
-    expect(first.say).toEqual(['Here it is.'])
-    expect(first.keep).toContain('```')
-
-    const whole = speakableSoFar(`${first.keep}const y = 2\n\`\`\`\nThat is the bug.\n`)
-    expect(whole.say).toEqual(['That is the bug.'])
-    expect(whole.keep).toBe('')
-  })
-
-  it('says nothing for a chunk that is only markup', () => {
-    expect(speakableSoFar('```\n').say).toEqual([])
-  })
-
-  it('hands back every sentence a fast chunk finished, in order', () => {
-    // A model that answers in one burst still has to come out one sentence at
-    // a time, in the order it wrote them.
-    expect(speakableSoFar('One. Two. Three. And a half').say).toEqual(['One.', 'Two.', 'Three.'])
-  })
-
-  it('waits for the breath after a full stop, which is what ends a sentence', () => {
-    // Nothing after the stop yet: the next chunk may be `5` of `3.5`.
-    expect(speakableSoFar('It costs 3.')).toEqual({ say: [], keep: 'It costs 3.' })
-    expect(speakableSoFar('It costs 3.5 dollars. ').say).toEqual(['It costs 3.5 dollars.'])
-  })
-
-  it('carries a sentence across as many chunks as it arrives in', () => {
-    let keep = ''
-    const said: string[] = []
-    for (const chunk of ['The retry ', 'loop charges ', 'twice. It is ', 'in the webhook. ']) {
-      const so = speakableSoFar(keep + chunk)
-      keep = so.keep
-      said.push(...so.say)
-    }
-    expect(said).toEqual(['The retry loop charges twice.', 'It is in the webhook.'])
-    expect(keep).toBe('')
-  })
-
-  it('a line of its own ends a sentence, even with no full stop', () => {
-    expect(speakableSoFar('## What I found\n').say).toEqual(['What I found'])
   })
 })

@@ -10,29 +10,22 @@ import { loopbackHost } from './surface.ts'
 // that stops one being sent. Pure: facts in, a notice or nothing out — no
 // clock read, no I/O, no async.
 //
-// ## Why this is not `decideAttention`, and what it borrows from it
+// ## What it borrows from `attention.ts`
 //
-// `decideAttention` answers *how loudly* — speak, earcon, silent — and that is
-// a different question from this one, because a notification has exactly one
-// loudness. A phone either buzzes or nothing happened. So the **selection** is
-// here and it is a shorter list than voice's: five transitions somebody who is
-// out of the room would want to know about. Reusing `SPOKEN_STATES` would have
-// got two of them wrong in the quiet direction — `task_done` is `notable`, so
-// a finished piece of work would be an earcon and a phone would never hear
-// about it.
+// A notification has exactly one loudness: a phone either buzzes or nothing
+// happened. So the **selection** is here: five transitions somebody who is out
+// of the room would want to know about.
 //
-// What it **does** borrow is every limit, out of the same `AttentionSettings`
-// the earbud reads: the hourly budget, the quiet hours (through
-// `inQuietHours`, which is exported so there is one rule about midnight rather
-// than two) and the presence window. A second set of quiet hours for phones is
+// What it **does** borrow is every limit, out of the one `AttentionSettings`
+// table: the hourly budget, the quiet hours (through `inQuietHours`, which is
+// exported so there is one rule about midnight rather than two) and the
+// presence window. A second set of quiet hours for phones is
 // the drift `@tade/core`'s `attention.ts` is kept in one piece to prevent.
 //
-// ## Presence is read wider here, and that is deliberate
+// ## Presence is whether somebody is here at all
 //
-// Voice drops *the focused task* to an earcon while you type in its lane: the
-// question there is which lane has your attention. A notification is for
-// somebody who is **not here at all**, so the question is only whether they
-// are — any keypress in the window inside `focusWindowMs` and nothing is sent
+// A notification is for somebody who is **not here at all**, so the question
+// is only whether they are — any keypress in the window inside `focusWindowMs` and nothing is sent
 // about anything. That is the whole of "no spam while the user is active", and
 // it is why `push`'s window in `DEFAULT_ATTENTION` is two minutes rather than
 // thirty seconds: somebody at the keyboard is at the keyboard between
@@ -275,7 +268,7 @@ export function foundBetween(was: ReadonlySet<string> | null, now: readonly Foun
 /** Everything that decides whether a notice is sent, and what it may say. */
 export interface Noticing {
   now: number
-  /** The limits, out of the same settings the earbud reads. */
+  /** The limits, out of the one table every surface reads (`attentionFor`). */
   settings: AttentionSettings
   /** How many notifications went out in the last hour, for the budget. */
   sentInLastHour: number

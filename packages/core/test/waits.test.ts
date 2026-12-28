@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { describeEvent } from '../src/attention.ts'
 import type { TadeEvent } from '../src/events.ts'
 import { markOf } from '../src/mark.ts'
 import type { AgentSignal } from '../src/model.ts'
@@ -278,7 +277,6 @@ describe('a wait for a time', () => {
     const wait = waiting(T, { for: 'time', until })
     expect(waitingFrom([wait], T).get(TASK)).toEqual({ for: 'time', what: 'CI on my push', until })
     expect(waitingFrom([wait, line('agent_woken', until, { id: wait.detail.id })], T).size).toBe(0)
-    expect(describeEvent(wait)).toBe('is waiting until 11:00 UTC, and is woken then')
   })
 
   it('a wait for anything else is still replaced by what the person said', () => {

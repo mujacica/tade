@@ -11,11 +11,10 @@
 //
 // What keeps it to wording is not this text, which a model could be talked out
 // of, but where the rest is enforced: reach in the window (`settingReach`),
-// the person's words against what they said (`namedBy`), and what is spoken
-// out loud cut to a few sentences after the model has answered
-// (`spokenSummary`). What this text adds is the one rule none of those can
-// hold — the first sentence is the plain finding, because it is the part read
-// out loud — and the live test holds each personality to vanilla's choice of
+// the person's words against what they said (`namedBy`), and the markup and
+// swears taken out of a line said for it (`speakable`). What this text adds is
+// the one rule none of those can hold — the first sentence is the plain
+// finding, because it is the part read out loud — and the live test holds each personality to vanilla's choice of
 // tools (`packages/orchestrator/test/live.test.ts`).
 //
 // **Vanilla is nothing.** Its section is empty, so the instructions are the
