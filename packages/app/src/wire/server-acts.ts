@@ -179,14 +179,14 @@ export function noteOnServer(
 /**
  * A press about what a server says of a project past its tasks (its `look`):
  * queued work retold, a schedule paused, turned back on, run, renamed or
- * removed, a project's checks run.
+ * removed, a watch made loud or quiet, a project's checks run.
  */
 export type ServerPress =
   | { kind: 'retell'; task: string; words: string }
   | {
       kind: 'schedule'
       schedule: string
-      change: 'pause' | 'resume' | 'run' | 'rename' | 'remove'
+      change: 'pause' | 'resume' | 'run' | 'rename' | 'remove' | 'loud' | 'quiet'
       name?: string
     }
   | { kind: 'checks'; project: string }

@@ -657,7 +657,9 @@ export class ServerAgents implements Subject, ThereDoor {
   scheduleItems(id: string): readonly MenuItem[] {
     const one = this.schedule(id)
     const machine = this.deps.machines().remotes.find((each) => each.name === refOf(id).machine)
-    return one && machine ? thereScheduleItems(one, machine) : []
+    if (!one || !machine) return []
+    const said = schedulesOf(machine.detail).find((each) => there(machine.name, each.id) === id)
+    return thereScheduleItems(one, machine, said?.loud)
   }
 
   async onSchedule(id: string, change: string): Promise<void> {
@@ -684,7 +686,14 @@ export class ServerAgents implements Subject, ThereDoor {
     }
     // Run now is the queue's `start` of a schedule there, as it is here.
     const asked = change === 'start' ? 'run' : change
-    if (asked !== 'pause' && asked !== 'resume' && asked !== 'run' && asked !== 'remove') {
+    if (
+      asked !== 'pause' &&
+      asked !== 'resume' &&
+      asked !== 'run' &&
+      asked !== 'remove' &&
+      asked !== 'loud' &&
+      asked !== 'quiet'
+    ) {
       return this.say(`${one.name} on ${machine}: ${change} is not something done from here`)
     }
     try {

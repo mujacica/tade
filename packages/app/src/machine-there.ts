@@ -19,6 +19,11 @@ export interface ScheduleThere {
    * Absent where the server did not say, which is never drawn as nothing.
    */
   prompt?: string
+  /**
+   * For a watch: what it finds is pushed and rung, or only counted in its
+   * thread. Absent for a schedule, and where the server did not say.
+   */
+  loud?: boolean
 }
 
 /** A machine a linked server knows of, and what it is labelled with, as the server last said. */

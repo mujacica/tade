@@ -271,6 +271,20 @@ describe('a schedule there, as a schedule here', () => {
       'vps is not linked right now',
     )
   })
+
+  it('offers Make loud or Make quiet on a watch where that machine said how loud it is', () => {
+    const view = scheduleThere({ ...nightly, kind: 'watch' }, 'vps')
+    const ids = (loud?: boolean) =>
+      thereScheduleItems(view, machine([]), loud).map((item) => item.id)
+    expect(ids(false)).toContain('schedule-loud')
+    expect(ids(true)).toContain('schedule-quiet')
+    // A server that did not say offers neither: nothing guessed.
+    expect(ids().some((id) => id === 'schedule-loud' || id === 'schedule-quiet')).toBe(false)
+    expect(
+      thereScheduleItems(view, machine([], DOWN), false).find((item) => item.id === 'schedule-loud')
+        ?.off,
+    ).toBe('vps is not linked right now')
+  })
 })
 
 describe('the agents there that want you', () => {

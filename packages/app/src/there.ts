@@ -432,11 +432,25 @@ export function thereItems(
   })
 }
 
-/** A schedule there's menu: a schedule here's, off where its link is down. */
-export function thereScheduleItems(one: ScheduleView, machine: Machine): MenuItem[] {
-  if (machine.link === 'live') return scheduleMenuItems(one)
+/**
+ * A schedule there's menu: a schedule here's, off where its link is down — with
+ * Make loud or Make quiet where that machine said how loud a watch is (`loud`).
+ */
+export function thereScheduleItems(
+  one: ScheduleView,
+  machine: Machine,
+  loud?: boolean,
+): MenuItem[] {
+  const items = scheduleMenuItems(one)
+  if (loud !== undefined)
+    items.splice(2, 0, {
+      id: loud ? 'schedule-quiet' : 'schedule-loud',
+      label: loud ? 'Make quiet' : 'Make loud',
+      note: loud ? 'pushes what it finds' : 'thread only',
+    })
+  if (machine.link === 'live') return items
   const down = `${machine.name} is not linked right now`
-  return scheduleMenuItems(one).map((item) =>
+  return items.map((item) =>
     item.off || item.id === 'schedule-open' ? item : { ...item, off: down },
   )
 }

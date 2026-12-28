@@ -99,6 +99,13 @@ export const ScheduleNow = z.strictObject({
    * said — never told nothing.
    */
   prompt: z.string().max(SCHEDULE_TOLD_MOST).optional(),
+  /**
+   * For a watch: whether what it finds is pushed and rung (`true`) or only
+   * counted in its thread (`false`) — what a `timer` of `loud` or `quiet`
+   * turns. Absent for a schedule that is not a watch, and from a server older
+   * than it, which is not said.
+   */
+  loud: z.boolean().optional(),
 })
 export type ScheduleNow = z.infer<typeof ScheduleNow>
 

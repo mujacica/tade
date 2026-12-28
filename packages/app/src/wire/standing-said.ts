@@ -92,6 +92,8 @@ export async function standingOf(
           timer: timerRev(one),
           // What it runs, so a row there says what it is for without opening it.
           ...(view === undefined ? {} : { prompt: view.prompt.slice(0, SCHEDULE_TOLD_MOST) }),
+          // A watch says how loud it is, so another machine can offer the other.
+          ...(view?.watch === undefined ? {} : { loud: view.watch.loud === true }),
         }
       }),
     schedulesMore: 0,

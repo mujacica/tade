@@ -283,6 +283,8 @@ export interface StandingHeld {
     timer: string
     /** What it runs each time: absent from a server too old to say. */
     prompt?: string
+    /** A watch's loudness: absent for a schedule, and from a server too old to say. */
+    loud?: boolean
   }[]
   schedulesMore: number
   checks: {
@@ -1037,6 +1039,7 @@ function schedulesIn(standing: ReadonlyMap<string, StandingHeld>): ScheduleThere
         ...(schedule.prompt === undefined
           ? {}
           : { prompt: paragraphs(schedule.prompt, SCHEDULE_TOLD_MOST) }),
+        ...(schedule.loud === undefined ? {} : { loud: schedule.loud }),
       }
     }),
   )

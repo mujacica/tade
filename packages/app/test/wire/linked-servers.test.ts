@@ -715,12 +715,13 @@ describe('a linked server in the project list', () => {
               {
                 id: 'nightly',
                 name: 'nightly',
-                kind: 'agent',
+                kind: 'watch',
                 when: 'every night at 2',
                 paused: false,
                 next: '2026-12-10T02:00:00.000Z',
                 clock: 's0.n0',
                 timer: 't1',
+                loud: false,
               },
             ],
             schedulesMore: 0,
@@ -788,6 +789,21 @@ describe('a linked server in the project list', () => {
       clock: 'nightly',
       was: 's0.n0',
       change: 'pause',
+    })
+    // A quiet watch there: made loud with its timer's `was`, as a phone makes it.
+    const more = wired.find('[ ≡ ]')
+    wired.click(more.col + 2, more.row)
+    await until(said('its watch menu'), () => rows().some((row) => row.includes('Make loud')))
+    const loud = wired.find('Make loud')
+    wired.click(loud.col + 1, loud.row)
+    await until(said('make loud asked there'), () =>
+      servers.asked.some((one) => one.verb === 'timer'),
+    )
+    expect(servers.asked.find((one) => one.verb === 'timer')?.body).toMatchObject({
+      project: 'shop',
+      clock: 'nightly',
+      was: 't1',
+      change: 'loud',
     })
   })
 

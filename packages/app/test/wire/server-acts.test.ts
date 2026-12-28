@@ -210,6 +210,8 @@ describe('a press about what a server says of a project past its tasks', () => {
       name: 'nights',
     })
     await pressOnServer(deps, 'next', { kind: 'schedule', schedule: 'nightly', change: 'run' })
+    await pressOnServer(deps, 'next', { kind: 'schedule', schedule: 'nightly', change: 'loud' })
+    await pressOnServer(deps, 'next', { kind: 'schedule', schedule: 'nightly', change: 'quiet' })
     await pressOnServer(deps, 'next', { kind: 'checks', project: 'shop' })
     expect(servers.asked.map(({ verb, body: { key: _key, ...rest } }) => [verb, rest])).toEqual([
       [
@@ -229,6 +231,11 @@ describe('a press about what a server says of a project past its tasks', () => {
         { project: 'shop', was: 't1', clock: 'nightly', change: 'rename', name: 'nights', rev: 7 },
       ],
       ['timer', { project: 'shop', was: 't1', clock: 'nightly', change: 'run', name: '', rev: 7 }],
+      ['timer', { project: 'shop', was: 't1', clock: 'nightly', change: 'loud', name: '', rev: 7 }],
+      [
+        'timer',
+        { project: 'shop', was: 't1', clock: 'nightly', change: 'quiet', name: '', rev: 7 },
+      ],
       ['check', { project: 'shop', was: 'kabc.ui.0', task: '', rev: 7 }],
     ])
     // Each body is one the server's own table reads.

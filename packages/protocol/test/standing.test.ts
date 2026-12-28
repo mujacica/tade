@@ -55,6 +55,12 @@ describe('a schedule in a look', () => {
     ).toThrow()
   })
 
+  it('says how loud a watch is, and nothing where an older server did not', () => {
+    const loud = schedule('w', { kind: 'watch', loud: true })
+    expect(ProjectStanding.parse(standing([loud])).schedules[0]?.loud).toBe(true)
+    expect(ProjectStanding.parse(standing([schedule('a')])).schedules[0]?.loud).toBeUndefined()
+  })
+
   it('is cut to fit by its words before any schedule is left out', () => {
     const many = Array.from({ length: 20 }, (_, n) =>
       schedule(`s${n}`, { prompt: 'y'.repeat(SCHEDULE_TOLD_MOST) }),
