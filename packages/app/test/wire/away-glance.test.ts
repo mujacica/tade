@@ -13,6 +13,7 @@ import {
   inboxSaysOf,
   limitsOf,
   spendOf,
+  talksOf,
 } from '../../src/wire/away-glance.ts'
 
 // What a phone's machine pill and an iPad's machine card read off a glance:
@@ -418,5 +419,43 @@ describe('what each option of a question changes, on a glance', () => {
   it('says none where no option changes anything, which is not an empty list', () => {
     const [one] = askedOf({ inbox: { waiting: [item({})], answered: [] } } as never)
     expect(one).not.toHaveProperty('sets')
+  })
+})
+
+describe('the orchestrators a glance lists', () => {
+  it('are the page’s own, each project a name a glance takes, and past the most counted', () => {
+    const many = Array.from({ length: 70 }, (_, at) => `p${at}`)
+    const talks = talksOf([
+      {
+        id: null,
+        name: 'Tade',
+        busy: false,
+        last: null,
+        fresh: false,
+        projects: ['app', 'Not A Name'],
+      },
+      { id: 'acme', name: 'A'.repeat(200), busy: true, last: 1, fresh: true, projects: many },
+    ])
+    expect(talks[0]).toEqual({
+      id: null,
+      name: 'Tade',
+      busy: false,
+      fresh: false,
+      projects: ['app'],
+      projectsMore: 0,
+    })
+    expect(talks[1]?.name.length).toBeLessThanOrEqual(80)
+    expect(talks[1]?.projects).toHaveLength(64)
+    expect(talks[1]?.projectsMore).toBe(6)
+    const glance = {
+      projects: [],
+      projectsMore: 0,
+      tasks: [],
+      tasksMore: 0,
+      queue: [],
+      queueMore: 0,
+      talks,
+    }
+    expect(GlanceSchema.safeParse(glance).success).toBe(true)
   })
 })
