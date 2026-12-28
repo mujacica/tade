@@ -2,6 +2,7 @@ import { askedIn, ConfigSchema, type EventInput, type TadeEvent } from '@tade/co
 import type { Workbench } from '@tade/workbench'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { inboxMethods } from '../src/host-inbox.ts'
+import { inboxTools } from '../src/tools-inbox.ts'
 
 // `tade_ask` with `sets`: each option's exact changes, resolved when it is
 // asked against the rows Tade offers, so the card draws what a press applies.
@@ -133,5 +134,22 @@ describe('an option that changes settings', () => {
         sets: [[{ path: 'mcp.servers.linear.enabled', value: 'false' }]],
       }),
     ).rejects.toThrow(/sets goes on a question of your own/)
+  })
+
+  it('reaches inbox/ask from tade_ask with every option’s changes, as given', async () => {
+    const asked: Record<string, unknown>[] = []
+    const tool = inboxTools(async (method, params) => {
+      expect(method).toBe('inbox/ask')
+      asked.push(params)
+      return 'Asked'
+    }).find((one) => one.name === 'tade_ask')
+    const ctx = {} as Parameters<NonNullable<typeof tool>['run']>[2]
+    const sets = [[{ path: 'mcp.servers.linear.enabled', value: 'false' }], []]
+    await tool?.run({ question: 'Off?', options: ['Off', 'Leave it'], sets }, 'c1', ctx)
+    await tool?.run({ question: 'Which?', options: ['A', 'B'] }, 'c2', ctx)
+    expect(asked).toEqual([
+      { question: 'Off?', options: ['Off', 'Leave it'], sets },
+      { question: 'Which?', options: ['A', 'B'] },
+    ])
   })
 })
