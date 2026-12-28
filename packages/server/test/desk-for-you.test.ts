@@ -4,9 +4,11 @@ import type { Glance, GlanceQueued, GlanceTask } from '@tade/protocol/glance'
 import { describe, expect, it } from 'vitest'
 import {
   agentsOf,
+  conversationTitleOf,
   FOR_YOU,
   forYouOf,
   historyPath,
+  keyedThreadOf,
   type LostNode,
   lostLine,
   lostWaiting,
@@ -416,5 +418,31 @@ describe('the desk putting a screen in its main', () => {
     show(history, tasks)
     expect(main.replaced).toBe(2)
     expect(main.childNodes).toEqual([history, tasks])
+  })
+})
+
+describe('what a conversation is called', () => {
+  it('names a keyed thread by the title its person’s Tade gave it, not by its key', () => {
+    const titles = new Map([['topic:k7f2', 'Pricing page copy']])
+    expect(conversationTitleOf('thread:topic:k7f2', 'u_1', titles)).toBe(
+      'Thread · Pricing page copy',
+    )
+    // Until the read answers, or where it cannot, the key stands.
+    expect(conversationTitleOf('thread:topic:k7f2', 'u_1')).toBe('Thread · topic:k7f2')
+    expect(conversationTitleOf('thread:topic:k7f2', 'u_1', new Map([['topic:k7f2', ' ']]))).toBe(
+      'Thread · topic:k7f2',
+    )
+  })
+
+  it('keeps every other conversation’s name, and asks a title only of a keyed thread', () => {
+    const titles = new Map([['task:tade/fix', 'never read']])
+    expect(conversationTitleOf('orchestrator:u_1', 'u_1', titles)).toBe('Your Tade')
+    expect(conversationTitleOf('agent:tade/fix', 'u_1', titles)).toBe('Agent · tade/fix')
+    expect(conversationTitleOf('thread:tade/fix', 'u_1', titles)).toBe('Thread · tade/fix')
+    expect(keyedThreadOf('thread:topic:k7f2')).toBe('topic:k7f2')
+    expect(keyedThreadOf('thread:general:here')).toBe('general:here')
+    expect(keyedThreadOf('thread:task:tade/fix')).toBeNull()
+    expect(keyedThreadOf('thread:tade/fix')).toBeNull()
+    expect(keyedThreadOf('agent:tade/fix')).toBeNull()
   })
 })

@@ -95,6 +95,12 @@ declare module '*/desk/for-you.js' {
   export function searchOf(place: Place): string
   export function inFilter(only: string[], project: string | null): boolean
   export function nameOf(task: string): string
+  export function keyedThreadOf(conversation: string): string | null
+  export function conversationTitleOf(
+    conversation: string,
+    user: string,
+    titles?: ReadonlyMap<string, string>,
+  ): string
   export function asksOf(task: GlanceTask): boolean
   export function shownWhole(approval: GlanceTask['approval']): boolean
   export function forYouOf(

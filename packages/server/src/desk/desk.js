@@ -20,7 +20,15 @@
 
 import { attentionAfter, countShown, notify } from '/desk/attention.js'
 import { LinkClient, LOGIN_LAPSED, newKey } from '/desk/client.js'
-import { agentsOf, MARK_LOOK, MARK_WORDS, nameOf, placeFrom } from '/desk/for-you.js'
+import {
+  agentsOf,
+  conversationTitleOf,
+  keyedThreadOf,
+  MARK_LOOK,
+  MARK_WORDS,
+  nameOf,
+  placeFrom,
+} from '/desk/for-you.js'
 import { agoOf, forYouScreens, searchOf } from '/desk/for-you-view.js'
 import { grantsScreen } from '/desk/grants-view.js'
 import { intakeScreen } from '/desk/intake-view.js'
@@ -486,13 +494,6 @@ for (const sheet of document.querySelectorAll('dialog.sheet'))
     if (event.target === sheet) sheet.close('')
   })
 
-function titleOf(conversation, user) {
-  if (conversation === `orchestrator:${user}`) return 'Your Tade'
-  if (conversation.startsWith('agent:')) return `Agent · ${conversation.slice(6)}`
-  if (conversation.startsWith('thread:')) return `Thread · ${conversation.slice(7)}`
-  return conversation
-}
-
 /**
  * Who said a message, in words: you, your Tade, an agent by its task's name, or
  * whoever a surface named — never a server's own id for them.
@@ -626,6 +627,37 @@ async function deskPage(start = 'tade', task = null, returned = null) {
   const user = me.user
   /** Every conversation's newest message, as the `conversations` stream says. */
   const heads = new Map([[`orchestrator:${user}`, null]])
+  /**
+   * A thread that is no task's, by its key, as its person's own Tade titled it
+   * (a `thread` read): the conversations stream carries only its key.
+   */
+  const titles = new Map()
+  const titleAsked = new Set()
+  const titleOf = (conversation) => conversationTitleOf(conversation, user, titles)
+  /** Ask once for a keyed thread's title; until it answers, or where it cannot, its key stands. */
+  function askTitle(conversation) {
+    const key = keyedThreadOf(conversation)
+    if (key === null || titleAsked.has(key)) return
+    titleAsked.add(key)
+    client
+      .read('here', {
+        name: 'thread',
+        task: 'here',
+        n: null,
+        query: `thread=${encodeURIComponent(key)}`,
+      })
+      .then((readed) => {
+        const named = readed.body ? JSON.parse(readed.body)?.thread?.title : null
+        if (typeof named !== 'string' || named.trim() === '') return
+        titles.set(key, named)
+        drawList()
+        if (open === conversation) title.textContent = titleOf(open)
+      })
+      // A Tade that shows no threads, or a read that failed: the key stays the title, and why is said.
+      .catch((err) =>
+        console.warn(`The desk could not read the title of ${key}: ${err?.message ?? err}`),
+      )
+  }
   const tasks = new Map()
   let open = task ? `agent:${task}` : `orchestrator:${user}`
   let openSub = null
@@ -810,7 +842,7 @@ async function deskPage(start = 'tade', task = null, returned = null) {
           conversation,
           glyph: conversation.startsWith('thread:') ? '#' : '›',
           tone: conversation.startsWith('thread:') ? 'idle' : 'here',
-          name: titleOf(conversation, user),
+          name: titleOf(conversation),
           age: agoOf(last?.ts),
           line: last?.message?.text ?? 'nothing said yet',
           // Begun on a platform (a Slack thread): marked with it, and its project a filter (THREADS.md §3.6).
@@ -1263,7 +1295,7 @@ async function deskPage(start = 'tade', task = null, returned = null) {
         : []),
     )
     messages.replaceChildren()
-    title.textContent = titleOf(conversation, user)
+    title.textContent = titleOf(conversation)
     drawSplit()
     openSub = client.subscribe(streamOf(conversation), null, {
       item: (item) => {
@@ -1383,6 +1415,7 @@ async function deskPage(start = 'tade', task = null, returned = null) {
     item: (item) => {
       if (!item.message) return
       heads.set(item.message.conversation, item)
+      askTitle(item.message.conversation)
       drawList()
     },
     resync: () => heads.clear(),

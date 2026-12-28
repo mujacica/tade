@@ -134,6 +134,32 @@ export const inFilter = (only, project) => only.length === 0 || only.includes(pr
 /** The second half of a task's id: what a person calls it. */
 export const nameOf = (task) => task.slice(task.indexOf('/') + 1)
 
+/**
+ * The key of a thread that is no task's (`thread:topic:k7f2` → `topic:k7f2`),
+ * which the person's own Tade keeps and names; null for a task's thread or any
+ * other conversation. The kinds are `@tade/protocol`'s `THREAD_KINDS` but `task`.
+ */
+export function keyedThreadOf(conversation) {
+  const found = /^thread:((?:effort|finding|review|run|asked|topic|general):.+)$/.exec(conversation)
+  return found ? found[1] : null
+}
+
+/**
+ * What a conversation is called in the desk's list and over its pane: your
+ * Tade, an agent by its task, a task's thread by its task, and a thread that
+ * is no task's by the title its person's Tade gave it (`titles`, by key, read
+ * with a `thread` read) — its key only until that answers.
+ */
+export function conversationTitleOf(conversation, user, titles = new Map()) {
+  if (conversation === `orchestrator:${user}`) return 'Your Tade'
+  if (conversation.startsWith('agent:')) return `Agent · ${conversation.slice(6)}`
+  const keyed = keyedThreadOf(conversation)
+  const title = keyed === null ? '' : (titles.get(keyed) ?? '').trim()
+  if (title !== '') return `Thread · ${title}`
+  if (conversation.startsWith('thread:')) return `Thread · ${conversation.slice(7)}`
+  return conversation
+}
+
 /** What waits on the person in one task: a command or a question. */
 export const asksOf = (task) => task.wantsYou || task.question || task.approval !== null
 
