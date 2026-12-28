@@ -1,4 +1,4 @@
-import { couldHaveBeen, matchActions, parseCommand } from '../commands.ts'
+import { type Action, chosenAction, couldHaveBeen, parseCommand } from '../commands.ts'
 import { sameTarget, type Target } from '../hits.ts'
 import { elsewhereOf, machineAlone, selectAgent } from '../machines.ts'
 import type { ExtensionViewPanel } from '../panels/extensions/setup.ts'
@@ -62,6 +62,10 @@ export interface RouterDeps {
   searchOpened(): void
   /** The Updates page was opened: what is installed here is read. */
   lookAtWhatIsInstalled(): void
+  /** The skills the `/` menu lists after the commands (`slash-skills.ts`). */
+  skills?(): readonly Action[]
+  /** A line that calls one of them, sent with it to where the line goes. */
+  sendSkill?(said: string): Promise<void>
 }
 
 export class Router {
@@ -129,10 +133,16 @@ export class Router {
    */
   async act(said: string): Promise<void> {
     const { name, rest } = parseCommand(said)
-    const [chosen] = matchActions(this.wire.state, name)
+    const skills = this.deps.skills?.() ?? []
+    const chosen = chosenAction(this.wire.state, name, skills)
     if (!chosen) {
       // Said what it could have been, and never handed on: a slash line is a verb, not a sentence.
-      const near = couldHaveBeen(this.wire.state, name)
+      const near = couldHaveBeen(this.wire.state, name, skills)
+      // A skill's word typed before its list was read: looked up at the act, which says if not.
+      if (near.length === 0 && this.deps.sendSkill) {
+        await this.deps.sendSkill(said)
+        return
+      }
       notify(
         this.wire,
         near.length > 0
@@ -145,6 +155,11 @@ export class Router {
     if (!chosen.ready) {
       notify(this.wire, chosen.about)
       this.wire.draw()
+      return
+    }
+    // A skill goes with the words, whole, to whoever the line is for (`slash-skills.ts`).
+    if (chosen.skill && this.deps.sendSkill) {
+      await this.deps.sendSkill(said)
       return
     }
     const does = this.table()[chosen.name]

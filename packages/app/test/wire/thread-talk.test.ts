@@ -115,18 +115,21 @@ function talking(
   const asked: [string, string][] = []
   const said: string[] = []
   const agents: [string, Record<string, unknown>][] = []
+  const skills: [string, string][] = []
   const talk = new ThreadTalk({
     threads,
     words,
     log: log as never,
     tasks: () => TASKS,
     projects: () => ['tade', 'tade-mobile', 'unsampled'],
-    steer: async (task, words) => {
+    steer: async (task, words, skill) => {
       steered.push([task, words])
+      if (skill) skills.push(['steer', skill.name])
       return 'told'
     },
-    ask: async (words, above) => {
+    ask: async (words, above, _thread, skill) => {
       asked.push([words, above])
+      if (skill) skills.push(['ask', skill.name])
       return opts.answer ?? 'Both agents landed; cut it now.'
     },
     said: (text) => said.push(text),
@@ -155,6 +158,7 @@ function talking(
     asked,
     said,
     agents,
+    skills,
     broughtBack,
     noted,
     chatReads: () => chatReads,
@@ -264,6 +268,17 @@ describe('a line typed in a thread', () => {
     await window.talk.typed('task:tade/release-notes', 'add the threads section')
     expect(window.steered).toEqual([['tade/release-notes', 'add the threads section']])
     expect(window.asked).toEqual([])
+  })
+
+  it('takes the skill a line calls to whoever the line is for', async () => {
+    const window = talking()
+    const deploy = { name: 'deploy', path: '/x/SKILL.md', text: 'Run it.' }
+    await window.talk.typed('task:tade/release-notes', '/deploy now', undefined, deploy)
+    await window.talk.typed('topic:t1', '/deploy now', undefined, deploy)
+    expect(window.skills).toEqual([
+      ['steer', 'deploy'],
+      ['ask', 'deploy'],
+    ])
   })
 
   it('goes to the orchestrator, told where it was said, and files its answer in the thread', async () => {

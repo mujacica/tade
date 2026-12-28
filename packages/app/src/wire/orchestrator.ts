@@ -672,6 +672,8 @@ export class Orchestrator implements Subject {
     text: string,
     about: string | null = null,
     files: readonly string[] = [],
+    /** The skill the words call (`slash-skills.ts`), which goes to the model under them. */
+    skill?: SkillSaid,
   ): Promise<string> {
     if (!this.thinker && !this.deps.need) return 'The orchestrator is still starting.'
     this.wire.put(
@@ -710,7 +712,7 @@ export class Orchestrator implements Subject {
     const message = withNews(text, this.newsWaiting, clockOf, THEIR_WORDS, above, this.linkOf)
     this.newsWaiting = []
     try {
-      return await this.thinker.ask(message, images)
+      return await this.thinker.ask(message, images, skill ? { skill } : undefined)
     } catch (err) {
       this.wire.put(
         withTranscript(
@@ -1011,6 +1013,38 @@ export class Orchestrator implements Subject {
         if (this.answering === attached) this.answering = []
       })
   }
+  /**
+   * A line that calls one of its skills (`slash-skills.ts`): shown at once as theirs, and handed
+   * to it with the skill, past the grammar — a slash word is a verb, and this one is the skill's.
+   * Already remembered as theirs, by the line it was typed on (`Keyboard.submit`).
+   */
+  sayWithSkill(said: string, skill: SkillSaid): void {
+    if (said === '') return
+    this.deps.sent?.(said, null)
+    const attached = [...this.wire.state.attached]
+    this.answering = attached
+    this.answeringDevice = false
+    this.wire.put(
+      withTranscript(
+        { ...this.wire.state, attached: [] },
+        youSaid(this.wire.state.transcript, said, this.wire.now(), attached),
+      ),
+    )
+    this.wire.draw()
+    void this.ask(said, null, attached, skill)
+      .then((reply) => {
+        // Settled as the grammar settles a free line: a turn that said nothing says so.
+        const turn = { utterance: said, intent: 'free' as const, reply, at: this.wire.now() }
+        this.wire.put(
+          withTranscript(this.wire.state, fromTurn(this.wire.state.transcript, turn, this.busy())),
+        )
+        this.wire.draw()
+      })
+      .finally(() => {
+        if (this.answering === attached) this.answering = []
+      })
+  }
+
   account(): NonNullable<Frame['orchestratorAccount']> {
     const config = this.wire.opts.config
     const { provider, model, harness, account } = this.settings()

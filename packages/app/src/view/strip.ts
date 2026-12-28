@@ -1,5 +1,5 @@
 import { printable } from '@tade/core/pure'
-import { isAction, matchActions } from '../commands.ts'
+import { type Action, isAction, matchActions } from '../commands.ts'
 import type { Frame } from '../frame.ts'
 import { type Hit, rowHit, sameTarget, shift } from '../hits.ts'
 import { type AppState, activeTerminal, THREAD_TAB } from '../model.ts'
@@ -199,11 +199,8 @@ export function renderStrip(
   // Choosing a command: the commands that fit, best first, in place of the conversation.
   const commands: Line[] = []
   if (isAction(state.dictation)) {
-    const found = matchActions(state, state.dictation ?? '')
-    for (const action of found) {
-      const line = ` ${action.name.padEnd(10)} ${action.about}`
-      commands.push(quiet(action.ready ? line : skin.hint(line)))
-    }
+    const found = matchActions(state, state.dictation ?? '', frame.slashSkills)
+    for (const action of found) commands.push(quiet(actionRow(action, skin)))
     if (found.length === 0) commands.push(quiet(skin.hint('  no command like that')))
   }
 
@@ -296,11 +293,8 @@ function threadTab(
   const hits: Hit[] = []
   let regions: Regions = {}
   if (isAction(state.dictation)) {
-    const found = matchActions(state, state.dictation ?? '')
-    const lines = found.map((action) => {
-      const line = ` ${action.name.padEnd(10)} ${action.about}`
-      return fit(action.ready ? line : skin.hint(line), width)
-    })
+    const found = matchActions(state, state.dictation ?? '', frame.slashSkills)
+    const lines = found.map((action) => fit(actionRow(action, skin), width))
     if (found.length === 0) lines.push(fit(skin.hint('  no command like that'), width))
     const shown = lines.slice(0, bodyRoom)
     for (let gap = bodyRoom - shown.length; gap > 0; gap--) rows.push(' '.repeat(width))
@@ -335,4 +329,10 @@ function talkRows(talk: TalkShown, width: number, skin: Skin): string[] {
     rows.push(tone(`${n === 0 ? ' ◇ ' : '   '}${part}`))
   }
   return rows
+}
+
+/** One row of the `/` menu: its name and what it does, quiet where it cannot be done now. */
+function actionRow(action: Action, skin: Skin): string {
+  const line = ` ${action.name.padEnd(10)} ${action.about}`
+  return action.ready ? line : skin.hint(line)
 }

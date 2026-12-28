@@ -16,6 +16,7 @@ import {
   waitingDocuments,
 } from '@tade/core'
 import type { ExtensionWorkbench } from '@tade/extensions-core'
+import type { SkillSaid } from '@tade/harnesses-core'
 import {
   type LaneRecord,
   lostChats,
@@ -1355,10 +1356,13 @@ export class Agents implements Subject {
     task: string,
     message: string,
     by: string | null,
+    /** The skill the words call (`slash-skills.ts`), which goes with them (`steerAgent`). */
+    skill?: SkillSaid,
   ): Promise<'told' | 'reopened' | 'untold' | 'nowhere' | 'busy'> {
     const client = this.wire.opts.client
+    const opts = skill === undefined ? {} : { skill }
     if (client.runs().some((run) => run.task === task)) {
-      await client.steerAgent(task, message)
+      await client.steerAgent(task, message, opts)
       return 'told'
     }
     const heard = await client.events({ types: ['run_started', 'turn_started'], task })
@@ -1369,7 +1373,7 @@ export class Agents implements Subject {
     this.opening.add(task)
     try {
       const lane = await client.reopenAgent({ task: task as never, cwd: worktree, pastLimit: true })
-      await client.steerAgent(task, message)
+      await client.steerAgent(task, message, opts)
       await this.wire.live?.refresh()
       const past = lane.over ? `, ${pastLimitSays(projectOf(task), lane.over, 'opened')}` : ''
       // Said where you look, so it never happens silently: from away, by whom.

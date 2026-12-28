@@ -18,6 +18,12 @@ export interface Action {
   about: string
   /** False when it cannot be done right now, with `about` saying why. */
   ready: boolean
+  /**
+   * A skill of the conversation the line goes to (`wire/slash-skills.ts`):
+   * sent with the words, as the web sends one, rather than carried out here.
+   * Listed after the commands, so a letter or two still finds those first.
+   */
+  skill?: true
 }
 
 /**
@@ -242,15 +248,37 @@ export function parseCommand(typed: string): { name: string; rest: string } {
   return { name: line.slice(0, space), rest: line.slice(space + 1).trim() }
 }
 
-/** The actions matching what has been typed after the slash. */
-export function matchActions(state: AppState, typed: string): Action[] {
+/**
+ * The actions matching what has been typed after the slash: the commands,
+ * then `skills` — those of the conversation the line goes to.
+ */
+export function matchActions(
+  state: AppState,
+  typed: string,
+  skills: readonly Action[] = [],
+): Action[] {
   // Only the first word chooses the command: the words after it are what the
   // command is *for*, and they must not narrow the list to nothing while you
   // are still typing them.
   const want = parseCommand(typed).name.replace(/^\//, '').toLowerCase()
-  const all = actions(state)
+  const all = [...actions(state), ...skills]
   if (want === '') return all
-  return all.filter((action) => action.name.slice(1).startsWith(want))
+  return all.filter((action) => action.name.slice(1).toLowerCase().startsWith(want))
+}
+
+/**
+ * What a typed line carries out: the action named exactly, or the first
+ * command its word begins. A skill only ever by its whole word, since one
+ * sent by a slip of the keys is words to a model that cannot be taken back.
+ */
+export function chosenAction(
+  state: AppState,
+  typed: string,
+  skills: readonly Action[] = [],
+): Action | undefined {
+  const name = parseCommand(typed).name.toLowerCase()
+  const found = matchActions(state, typed, skills)
+  return found.find((one) => one.name.toLowerCase() === name) ?? found.find((one) => !one.skill)
 }
 
 /**
@@ -258,11 +286,18 @@ export function matchActions(state: AppState, typed: string): Action[] {
  * from it (`/pinn`, `/mvoe`), nearest first, at most three — so a line that
  * runs nothing says what would have, rather than only that nothing did.
  */
-export function couldHaveBeen(state: AppState, typed: string): string[] {
+export function couldHaveBeen(
+  state: AppState,
+  typed: string,
+  skills: readonly Action[] = [],
+): string[] {
   const want = parseCommand(typed).name.replace(/^\//, '').toLowerCase()
   if (want === '') return []
-  return actions(state)
-    .map((action) => ({ name: action.name, far: distance(want, action.name.slice(1)) }))
+  return [...actions(state), ...skills.filter((one) => one.ready)]
+    .map((action) => ({
+      name: action.name,
+      far: distance(want, action.name.slice(1).toLowerCase()),
+    }))
     .filter((one) => one.far <= Math.min(2, Math.max(1, want.length - 2)))
     .sort((a, b) => a.far - b.far)
     .slice(0, 3)

@@ -86,7 +86,12 @@ export function saidDetail(
 }
 
 export interface Thinker {
-  ask(text: string, images?: readonly WorkerImageFile[]): Promise<string>
+  /** `skill`: the one the words call (`skills`), sent to the model under them (`withSkill`). */
+  ask(
+    text: string,
+    images?: readonly WorkerImageFile[],
+    opts?: { skill?: SkillSaid },
+  ): Promise<string>
   /** Tell it something without cutting across what it is doing: after its turn, if it is on one. */
   tell?(text: string): Promise<void>
   /**

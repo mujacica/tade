@@ -769,12 +769,13 @@ async function seat(o: OrchestratingOptions, id: string): Promise<Seat> {
               // Through `freshly`: what is typed while it goes on fresh, or is
               // started again, goes to the one started after it, not to this
               // one, stopped.
-              ask: (text, images = []) =>
+              ask: (text, images = [], opts = {}) =>
                 freshly.askFor(
                   started,
                   text,
                   120_000,
                   images.map(({ data, mimeType }) => ({ data, mimeType })),
+                  opts,
                 ),
               tell: (text) => freshly.tell(started, text),
               // Its thinking level, moved without restarting it: the

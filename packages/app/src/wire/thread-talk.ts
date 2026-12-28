@@ -13,6 +13,7 @@ import {
   threadAgentOf,
   threadKind,
 } from '@tade/core'
+import type { SkillSaid } from '@tade/harnesses-core'
 import { theirLine } from '@tade/workbench'
 import type { ThreadWords } from '@tade/workbench/thread-words'
 import { threadTypedInto } from '../model.ts'
@@ -100,9 +101,9 @@ export interface ThreadTalkDeps {
   /** The projects open here: a place named by a project's name is its section. */
   projects(): readonly string[]
   /** Steer an agent here, as Send does (`Agents.tellReopening`); throws what that throws. */
-  steer(task: string, words: string): Promise<string>
+  steer(task: string, words: string, skill?: SkillSaid): Promise<string>
   /** Ask the orchestrator, `above` its words as Tade's (`Orchestrator.ask`), and hand back its answer. */
-  ask(words: string, above: string, thread: string): Promise<string>
+  ask(words: string, above: string, thread: string, skill?: SkillSaid): Promise<string>
   /** Say something in the main conversation, as Tade did it (`tadeDid`). */
   said(text: string, thread: string): void
   /**
@@ -167,6 +168,8 @@ export class ThreadTalk {
     line: string,
     /** A paired device of the person's it was typed on (`thread-reads.ts`), and the act's key. */
     from?: { device: string; key: string },
+    /** The skill the line calls (`slash-skills.ts`), which goes with it to whoever it is for. */
+    skill?: SkillSaid,
   ): Promise<{ to: 'tade' | string; answer?: string }> {
     if (threadKind(thread) === null) throw new Error(`${thread} is not a thread`)
     const { to, text } = addressed(line, thread, this.deps.tasks())
@@ -184,7 +187,7 @@ export class ThreadTalk {
       // first under its old id, and what that was — its conversation carried
       // on, or a new one — said in the thread before the words reach it.
       if (oldChatOfThread(thread) === to.task) await this.bringBackChat(thread)
-      await this.deps.steer(to.task, text)
+      await this.deps.steer(to.task, text, skill)
       return { to: to.task }
     }
     // A bare line in a topic with an agent of its own steers it, as a task's
@@ -197,7 +200,7 @@ export class ThreadTalk {
         await this.deps.startAgent(thread, {})
         this.deps.said(`brought ${own} back on its conversation, to tell it what you said`, thread)
       }
-      await this.deps.steer(own, text)
+      await this.deps.steer(own, text, skill)
       return { to: own }
     }
     // Where it was said goes above their words either way; threads that could not be read are said so.
@@ -211,7 +214,7 @@ export class ThreadTalk {
       from === undefined
         ? where
         : `${cameFromAway({ how: 'owner', device: from.device, theirs: true })}\n\n${where}`
-    const answer = await this.deps.ask(text, above, thread)
+    const answer = await this.deps.ask(text, above, thread, skill)
     if (answer.trim() !== '') await this.deps.words.reply(thread, answer, BY_TADE)
     return { to: 'tade', answer }
   }

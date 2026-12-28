@@ -60,6 +60,7 @@ import { Search } from './wire/search.ts'
 import type { ServerTools } from './wire/server-tools.ts'
 import type { Servers } from './wire/servers.ts'
 import type { Settings, SettingTools } from './wire/settings.ts'
+import { SlashSkills, skillsAt } from './wire/slash-skills.ts'
 import { Spend } from './wire/spend.ts'
 import { talkWire } from './wire/talk-wire.ts'
 import { ThreadTab } from './wire/thread-tab.ts'
@@ -153,6 +154,8 @@ export class App {
   private readonly notes: Notes
   /** Running a task's checks, reading what one printed, saying which run here. */
   private readonly checks: Checks
+  /** The skills the `/` menu lists after the commands (`wire/slash-skills.ts`). */
+  private readonly skills: SlashSkills
   /** What a line said to Tade is made of before the orchestrator hears it (`grammar.ts`). */
   private readonly said: SaidTo
   /** The away view: who may read Tade from off this machine, while this window is open. */
@@ -400,6 +403,19 @@ export class App {
       showTerminal: (id) => this.lanes.showTerminal(id),
       openFind: (id, query) => this.lanes.openFind(id, query),
     })
+    // The `/` menu's skills: the orchestrator's for its line, an agent's for a line that goes to it.
+    this.skills = new SlashSkills(this.wire, {
+      at: (state) =>
+        skillsAt(state, (thread) => this.orchestrators.idFor(this.heart.threads.about(thread))),
+      read: (at, taken) =>
+        at.to === 'agent'
+          ? this.opts.client.agentSkills(at.task)
+          : this.orchestrators.of(at.id).skills(taken),
+      send: (at, said, skill) => {
+        if (at.thread !== null) this.heart.sayInThreadWith(at.thread, said, skill)
+        else if (at.to === 'talk') this.orchestrators.of(at.id).sayWithSkill(said, skill)
+      },
+    })
     this.checks = new Checks(this.wire, {
       sections: () => this.extensions.lists(),
       callId: () => this.extensions.callId(),
@@ -446,6 +462,7 @@ export class App {
       // A line typed with a thread open is that thread's (`thread-talk.ts`).
       say: (said) => this.servers.say(said) || this.heart.sayInThread(said) || this.front.say(said),
       threads: () => this.heart.threads.shown() ?? undefined,
+      skills: () => this.skills.shown(),
     })
     this.lanes = new Lanes(this.wire, {
       size: () => this.room(),
@@ -550,6 +567,7 @@ export class App {
       this.window,
       this.lanes,
       this.keyboard,
+      this.skills,
       this.files,
       this.agents,
       this.routes,
@@ -596,6 +614,8 @@ export class App {
       loadExtensionView: (panel) => this.extensions.refreshExtensionView(panel.extension, panel),
       searchOpened: () => this.search.opened(),
       lookAtWhatIsInstalled: () => void this.updates.lookAtWhatIsInstalled(),
+      skills: () => this.skills.shown(),
+      sendSkill: (said) => this.skills.send(said),
     })
     this.closed = new Promise((resolve) => {
       this.settle = resolve

@@ -23,7 +23,7 @@ import {
   rowStarts,
   withSelection,
 } from '@tade/input'
-import { matchActions } from '../commands.ts'
+import { type Action, matchActions } from '../commands.ts'
 import type { Frame } from '../frame.ts'
 import type { ScrollArea } from '../hits.ts'
 import { filePaths, imagePaths, pasted } from '../images.ts'
@@ -151,6 +151,8 @@ export interface KeyboardDeps {
   say(said: string): void
   /** What the Threads place shows now, for its `j`, `k` and enter (`threadsStep`); undefined while it is read. */
   threads(): Frame['threads']
+  /** The skills the `/` menu lists after the commands, which tab completes too (`slash-skills.ts`). */
+  skills?(): readonly Action[]
 }
 
 export class Keyboard implements Subject {
@@ -356,7 +358,8 @@ export class Keyboard implements Subject {
         return { consume: true }
       case 'complete': {
         // Tab on a command being typed finishes it, as a shell would.
-        const [best] = matchActions(this.wire.state, this.wire.state.dictation ?? '')
+        const typed = this.wire.state.dictation ?? ''
+        const [best] = matchActions(this.wire.state, typed, this.deps.skills?.() ?? [])
         if (best) {
           this.selection.letGo()
           this.editor.setText(`${best.name} `)

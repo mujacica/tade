@@ -14,6 +14,7 @@ import {
 } from '@tade/core'
 import { machineWatch } from '@tade/extension-resources'
 import { type ExtensionWorkbench, gatedOf } from '@tade/extensions-core'
+import type { SkillSaid } from '@tade/harnesses-core'
 import type { WebSharing } from '@tade/web'
 import {
   bringBackOldChat,
@@ -871,14 +872,15 @@ export class Heart {
       log: this.wire.opts.client.log,
       tasks: () => (this.wire.live?.tasks ?? []).map((task) => task.task),
       projects: () => Object.keys(this.wire.opts.config.projects),
-      steer: async (task, message) => {
-        const sent = await this.agents.tellReopening(task, message, null)
+      steer: async (task, message, skill) => {
+        const sent = await this.agents.tellReopening(task, message, null, skill)
         if (sent === 'told' || sent === 'reopened') return sent
         throw new Error(
           `${task} was not told: ${sent === 'untold' ? 'it was never started' : sent === 'nowhere' ? 'Tade does not know where it works' : 'it is being opened already'}`,
         )
       },
-      ask: (message, above, thread) => this.orchestrators.of(threadIn(thread)).ask(message, above),
+      ask: (message, above, thread, skill) =>
+        this.orchestrators.of(threadIn(thread)).ask(message, above, [], skill),
       said: (text, thread) => this.orchestrators.of(threadIn(thread)).didInThread(text),
       // A topic's own agent is the workbench's, by the topic (`threadAgentIn`).
       startAgent: async (thread, req) => {
@@ -1589,10 +1591,15 @@ export class Heart {
   sayInThread(said: string): boolean {
     const thread = threadTyping(this.wire.state, said)
     if (thread === null) return false
+    this.sayInThreadWith(thread, said)
+    return true
+  }
+
+  /** A line in `thread`, with the skill it calls where it calls one (`slash-skills.ts`). */
+  sayInThreadWith(thread: string, said: string, skill?: SkillSaid): void {
     this.orchestrators
       .of(this.orchestrators.idFor(this.threads.about(thread)))
-      .sayInThread(thread, said, (key, line) => this.threadTalk.typed(key, line))
-    return true
+      .sayInThread(thread, said, (key, line) => this.threadTalk.typed(key, line, undefined, skill))
   }
 
   /** What the orchestrator's `tade_thread` does, through the Threads place's own doors (`thread-talk.ts`). */

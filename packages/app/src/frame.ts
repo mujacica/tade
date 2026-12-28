@@ -8,6 +8,7 @@ import type {
   WaitingInThread,
 } from '@tade/core/pure'
 import type { CursorStyle, LanePointing, LaneScrolling } from '@tade/drivers-core'
+import type { Action } from './commands.ts'
 import type { FileEntry } from './files.ts'
 import type { LayoutPrefs } from './layout.ts'
 import type { Linker } from './links.ts'
@@ -368,6 +369,11 @@ export interface Frame {
   cardRead?: CardRead | null
   /** The orchestrator's own screen, when it is running where you can see it. */
   orchestrator?: string
+  /**
+   * The skills of the conversation the line goes to, as the `/` menu lists them after the
+   * commands (`wire/slash-skills.ts`): the last list read, while the menu is open.
+   */
+  slashSkills?: readonly Action[]
   /**
    * The terminal in front of the bottom panel: its screen as captured, and —
    * while finding in it — its scrollback as plain text, the line found, and

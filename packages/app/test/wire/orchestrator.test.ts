@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ConfigSchema, loadConfig } from '@tade/core'
 import type { Workbench } from '@tade/workbench'
@@ -126,6 +126,54 @@ describe('the window, talking to the orchestrator', () => {
       },
     }
   }
+
+  it('lists its skills after the commands, and sends one with the words that call it', async () => {
+    const dir = tmp('tade-slash-skill-')
+    mkdirSync(join(dir, 'deploy'))
+    const path = join(dir, 'deploy', 'SKILL.md')
+    writeFileSync(path, '---\nname: deploy\ndescription: ship it\n---\nRun the release.\n')
+    const asked: { text: string; skill: unknown }[] = []
+    await start({
+      thinker: {
+        ask: async (text: string, _images?: unknown, opts?: { skill?: unknown }) => {
+          asked.push({ text: theirWords(text), skill: opts?.skill })
+          return 'Shipping.'
+        },
+        skills: async () => ({
+          skills: [
+            {
+              name: 'deploy',
+              folder: 'deploy',
+              about: 'ship the harbor',
+              path,
+              from: 'project' as const,
+              cwd: dir,
+              off: null,
+              word: 'deploy',
+              whose: 'app',
+            },
+          ],
+          why: null,
+        }),
+      },
+    })
+    await until('the first frame', () => terminal.written.includes('refunds'))
+    terminal.press('\x1f')
+    // After every command, so a letter or two finds it: the rows are the menu's few.
+    for (const char of '/dep') terminal.press(char)
+    await until('the skill in the menu', () =>
+      /\/deploy +app skill · ship the harbor/.test(screenOf(terminal.written).join('\n')),
+    )
+    for (const char of 'loy the harbor') terminal.press(char)
+    terminal.press('\r')
+    await until('the orchestrator to be asked', () => asked.length === 1)
+    // The grammar never sees it: it is the skill's, and goes with it, whole.
+    expect(asked[0]).toEqual({
+      text: '/deploy the harbor',
+      skill: { name: 'deploy', path, text: 'Run the release.' },
+    })
+    await until('the answer on screen', () => terminal.written.includes('Shipping.'))
+  })
 
   it('hears a typed yes to its own question, kept as the person’s', async () => {
     const window = await talked()

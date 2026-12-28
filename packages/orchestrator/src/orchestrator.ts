@@ -1414,8 +1414,15 @@ export class Orchestrator {
     if (this.gone) throw new Error(`The orchestrator is not running: ${this.gone}`)
   }
 
-  /** Say something, with pictures if there are any. Replies arrive through `onMessage`. */
-  async ask(text: string, images: readonly WorkerImage[] = []): Promise<void> {
+  /**
+   * Say something, with pictures if there are any. Replies arrive through `onMessage`. `skill`:
+   * the one the words call (`Orchestrator.skills`), which goes to the model under them.
+   */
+  async ask(
+    text: string,
+    images: readonly WorkerImage[] = [],
+    opts: { skill?: SkillSaid } = {},
+  ): Promise<void> {
     if (this.gone) throw new Error(`The orchestrator is not running: ${this.gone}`)
     // The person's words: mid-turn they are steered into the turn, which its
     // harness reads at its next step, and what Tade tells it meanwhile waits
@@ -1428,7 +1435,7 @@ export class Orchestrator {
       const heard = this.heardFromPerson(text, null, this.working)
       this.working = true
       try {
-        await this.say(text, images)
+        await this.say(text, images, opts.skill ? { skill: opts.skill } : undefined)
       } catch (err) {
         this.unheard(heard)
         throw err
@@ -1793,6 +1800,7 @@ export class Orchestrator {
     text: string,
     timeoutMs = 120_000,
     images: readonly WorkerImage[] = [],
+    opts: { skill?: SkillSaid } = {},
   ): Promise<string> {
     // Listened for only once a compaction is over: whatever it does is not
     // this answer, and its end is not this answer's end. The person's words
@@ -1819,7 +1827,7 @@ export class Orchestrator {
       offIdle = this.onIdle(resolve)
     })
     try {
-      await this.ask(text, images)
+      await this.ask(text, images, opts)
       const timer = new Promise<'slow'>((resolve) => {
         const handle = setTimeout(() => resolve('slow'), timeoutMs)
         handle.unref?.()
