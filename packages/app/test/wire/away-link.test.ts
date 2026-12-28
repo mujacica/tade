@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { request } from 'node:http'
 import { join } from 'node:path'
 import { noSpend, ScheduleDoes, taskDocumentsDir } from '@tade/core'
+import { objectIn, textOf, workIn } from '@tade/harnesses-core'
 import {
   CHECK_ROWS_SAID,
   CHECKED_AGO_MS,
@@ -27,10 +28,14 @@ import {
 import { LINK_PATH, PROTOCOL, sessionProof } from '@tade/protocol/frames'
 import { makeDeviceKey, signWith } from '@tade/protocol/keys'
 import { askToLink, pollOnce } from '@tade/protocol/linking'
+import { WorkKept } from '@tade/web'
+import type { WorkSource } from '@tade/workbench'
 import { afterEach, describe, expect, it } from 'vitest'
-import { gitEnv } from '../../../../test/fixtures/mkrepo.ts'
+import { gitEnv, tmp } from '../../../../test/fixtures/mkrepo.ts'
 import type { ServerHeld } from '../../src/servers.ts'
 import { LINK_DEVICES_FILE } from '../../src/wire/away-link.ts'
+import { runWorkJob } from '../../src/wire/work.ts'
+import type { WorkDoor } from '../../src/wire/work-door.ts'
 import { closeAll, type Machine, machine, revOf, waitFor } from './away-harness.ts'
 import { realWriteKey } from './away-settings.ts'
 
@@ -92,11 +97,57 @@ async function revoke(one: Machine, device: string): Promise<void> {
   await one.away.carry(`away-revoke:${device}`)
 }
 
+/**
+ * An agent's record, one line of its words in it, read through the window's own work thread: what a
+ * `work` read answers, where the Mac app and a phone draw an agent's screen from.
+ */
+function agentRecord(): { work: WorkDoor; agentWork: (task: string) => Promise<WorkSource> } {
+  const file = join(tmp('tade-away-link-work-'), 'record.jsonl')
+  writeFileSync(file, `${JSON.stringify({ text: 'The migration is written; its tests pass.' })}\n`)
+  const kept = new WorkKept()
+  const work: WorkDoor = {
+    ask: (job, signal) =>
+      runWorkJob(
+        job,
+        {
+          adapter: () => ({
+            work: (_task, _cwd, ask) =>
+              workIn(file, ask, {
+                read: (line) => {
+                  const text = textOf(objectIn(line)?.text)
+                  return text === null
+                    ? null
+                    : [{ kind: 'reply', at: 0, message: null, text, part: null }]
+                },
+              }),
+            workThreads: async () => [],
+          }),
+          wait: (ms) => new Promise((done) => setTimeout(done, Math.min(ms, 20))),
+          now: () => Date.now(),
+          text: null,
+          kept,
+        },
+        () => signal.aborted,
+      ),
+  }
+  const agentWork = async (task: string): Promise<WorkSource> => ({
+    harness: 'pi',
+    task,
+    cwd: '/work/app',
+    options: { runDir: 'r', socketDir: 's', approvals: 'bypass' },
+    everyMs: 250,
+    can: {} as WorkSource['can'],
+  })
+  return { work, agentWork }
+}
+
 /** A machine with acting and talking on, listening, and a question waiting on the person. */
 async function laptop(
   over: { busy?: () => boolean; stop?: () => Promise<boolean> } = {},
 ): Promise<Machine> {
   const one = await machine({
+    // Its agents' own records, read as its Away page reads them (`work`).
+    ...agentRecord(),
     talking: true,
     writesSaid: true,
     pushes: true,
@@ -426,6 +477,12 @@ serverConformance('a laptop’s Away', async () => {
       }
       await one.refresh()
       return { task: one.task, none: 'app/nothing-yet' }
+    },
+    // The first task's agent, running, its record holding what it said: read as its Away page reads it.
+    working: async () => {
+      one.running(one.task)
+      await one.refresh()
+      return one.task
     },
     // A document app/plan handed over, waiting on the person, and the first task's agent saying what it runs on.
     documenting: async () => {

@@ -149,6 +149,9 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
     documents: deps.read !== undefined,
     commits: deps.read !== undefined,
     hunks: deps.read !== undefined,
+    // And one of its own agents' work, as its Away page reads it (`readsHere`'s work half): what the
+    // Mac app and a phone draw an agent's conversation from, where a laptop streams no agent's.
+    work: deps.read !== undefined,
     // And the few settings a device draws, each with the `was` its `set` takes (`setting-reads.ts`).
     settings: deps.read !== undefined,
     why: {
@@ -161,6 +164,7 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
             commits: NOT_COMMITS,
             hunks: NOT_HUNKS,
             settings: NOT_SETTINGS,
+            work: NOT_WORK,
           }
         : {}),
     },
@@ -172,6 +176,10 @@ const NOT_COMMITS = 'this machine shows a task’s commits on its Away page'
 const NOT_HUNKS = 'this machine shows a file’s diff on its Away page'
 const NOT_SETTINGS = 'this machine shows its settings on its Away page'
 
+const NOT_WORK = 'this machine shows its agents’ work on its Away page'
+
+/** An agent's work, its words in pieces and a search of it (`reads.ts`): what a welcome's `work` says. */
+const WORK_READS: readonly ReadAsk['name'][] = ['work', 'work text', 'work find']
 const NOT_LOOKED = 'this machine says where its projects stand on its Away page'
 const NOT_PEEKED = 'this machine says what a checkout holds on its Away page'
 
@@ -216,8 +224,8 @@ export interface AwayLinkDeps {
   peek?: (ask: PeekAsk) => Promise<PeekNow | string>
   /**
    * One read of this machine's own halves (`readsHere`): what its Away's own
-   * route answers a paired phone. Only the documents agents wrote are asked
-   * of it here (`DOCUMENT_READS`); an agent's work is read on its Away page.
+   * route answers a paired phone: the documents agents wrote (`DOCUMENT_READS`),
+   * and its own agents' work (`WORK_READS`), with commits, hunks and settings.
    */
   read?: (ask: ReadAsk, by?: string) => Promise<Readed>
   /**
@@ -515,29 +523,35 @@ export class AwayBackend implements LinkBackend {
    * A read of this machine's own documents (`documents`, `document piece`),
    * answered as its Away's `/api/documents` answers a paired phone, or of a
    * task's newest commits (`commits`), as its Desk lists them, or of one
-   * file's diff as hunks (`hunks`), as its side reads it. Nothing else is
-   * read here: an agent's work is drawn on its Away page.
+   * file's diff as hunks (`hunks`), as its side reads it, or of one of its
+   * agents' work (`work`), as its Away page reads it. Nothing else is read here.
    */
   async read(asker: Asker, place: string, ask: ReadAsk): Promise<Readed> {
     const commits = COMMIT_READS.includes(ask.name)
     const hunks = HUNK_READS.includes(ask.name)
     const settings = SETTINGS_READS.includes(ask.name)
-    if (place !== 'here' || !(commits || hunks || settings || DOCUMENT_READS.includes(ask.name)))
+    const work = WORK_READS.includes(ask.name)
+    if (
+      place !== 'here' ||
+      !(commits || hunks || settings || work || DOCUMENT_READS.includes(ask.name))
+    )
       return {
         body: null,
         refused:
-          'a laptop answers only a read of its own documents, a task’s commits, a file’s diff or its settings here',
+          'a laptop answers only a read of its own agents’ work, documents, a task’s commits, a file’s diff or its settings here',
       }
     if (this.deps.read === undefined)
       return {
         body: null,
-        refused: commits
-          ? NOT_COMMITS
-          : hunks
-            ? NOT_HUNKS
-            : settings
-              ? NOT_SETTINGS
-              : NOT_DOCUMENTS,
+        refused: work
+          ? NOT_WORK
+          : commits
+            ? NOT_COMMITS
+            : hunks
+              ? NOT_HUNKS
+              : settings
+                ? NOT_SETTINGS
+                : NOT_DOCUMENTS,
       }
     // The device that asked, as its pushes are kept: whose own choices a `settings` read says.
     return this.deps.read(ask, linkedId(asker.device))
