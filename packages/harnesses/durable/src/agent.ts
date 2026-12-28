@@ -21,9 +21,9 @@ import { createEditTool, createReadTool, createWriteTool } from '@earendil-works
 import { runProgram, senderOfTask } from '@tade/core'
 import { type SessionUsage, WORKER_ENV, type WorkerCommand } from '@tade/harnesses-core'
 import { ownProcessor, pictureProcessor } from '@tade/harnesses-core/fit'
-import { createClaudeCodeProvider } from '../vendor/pi-claude-code/provider.ts'
 import { claudeAccount, codexAccount, signInOf } from './account.ts'
 import { AccountGate, gated, stayedSays } from './account-gate.ts'
+import { AccountList } from './account-list.ts'
 import { answerWaiting, askTool } from './ask.ts'
 import { BoxEnvServer } from './box-env.ts'
 import {
@@ -37,6 +37,7 @@ import {
 } from './boxed.ts'
 import { keptBash } from './calls.ts'
 import { reread } from './catalog.ts'
+import { claudeProvider } from './claude-models.ts'
 import { Decision, gateExtension } from './gate.ts'
 import { healingExtension, statusFaults, toolNames } from './heal.ts'
 import type { HostToLane } from './host-wire.ts'
@@ -747,7 +748,9 @@ export class Agent {
   /** Claude through this agent's Claude Code sign-in, and nothing else. */
   private claudeOnly(): Models {
     const only = createModels()
-    only.setProvider(createClaudeCodeProvider(this.claude) as never)
+    only.setProvider(
+      claudeProvider(this.claude, new AccountList(this.launch.models, null)) as never,
+    )
     return only
   }
 
@@ -759,7 +762,9 @@ export class Agent {
         ...(this.launch.auth ? { authPath: this.launch.auth } : {}),
         allowModelNetwork: false,
       })
-      runtime.registerNativeProvider(createClaudeCodeProvider(this.claude) as never)
+      runtime.registerNativeProvider(
+        claudeProvider(this.claude, new AccountList(this.launch.models, null)) as never,
+      )
       return runtime
     })()
     return this.everything

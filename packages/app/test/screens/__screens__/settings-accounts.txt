@@ -5,22 +5,22 @@
  ▌ !│ □ Changed only           5  │                                                                                │    
  ▌  │                             │ Your sign-ins                                                                 ▕│    
     │  How agents work           ▕│ ▸ its own sign-in       ● you@example.com · max · 34% of 5h · 3 agents        ▕│    
-   ⠋│    push never · approvals… ▕│     Sign in again…     Sign out     Name it…     Move to a folder…            ▕│    
-    │                            ▕│                                                                               ▕│    
-    │▌ Models & money            ▕│     Turn off                                                                  ▕│    
- ▸ S│▌   Tade on its default · … ▕│   work                  ○ not signed in yet                                   ▕│    
- ▸ A│▌                           ▕│                         new agents in infra                                   ▕│    
- ▾ C│  Reaching you            ● ▕│     Sign in…     Its folder…     Use for new agents     Remove                ▕│    
-  M │    away off · muted        ▕│                                                                               ▕│    
-  A │                            ▕│     Add an account…     Add one in a folder you have…                         ▕│    
-  M │  Projects              ▲ 1 ▕│                                                                               ▕│    
-    │    2 differ from machine   ▕│     Add an API-key account…                                                   ▕│    
- ▾ F│                            ▕│                                                                               ▕│    
-   ▾│  This machine            ● ▕│ Kept in config.yaml as you typed it, so you can read it back — and any        ▕│    
-    │    laptop · awake          ▕│ agent you run can read it too: agents run as you, and nothing sandboxes       ▕│    
-    │                            ▕│ them. To keep one out of the file, export its variable instead, which wins    ▕│    
-   ▸│ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ and is never written down, or leave this unset.                               ▕│    
-    │  Tade itself               ▕│                                                                               ▕│    
+   ⠋│    push never · approvals… ▕│                         3 models, read 2h ago                                 ▕│    
+    │                            ▕│     Sign in again…     Sign out     Name it…     Move to a folder…            ▕│    
+    │▌ Models & money            ▕│                                                                               ▕│    
+ ▸ S│▌   Tade on its default · … ▕│     Turn off                                                                  ▕│    
+ ▸ A│▌                           ▕│   work                  ○ not signed in yet                                   ▕│    
+ ▾ C│  Reaching you            ● ▕│                         new agents in infra · models never read               ▕│    
+  M │    away off · muted        ▕│     Sign in…     Its folder…     Use for new agents     Remove                ▕│    
+  A │                            ▕│                                                                               ▕│    
+  M │  Projects              ▲ 1 ▕│     Add an account…     Add one in a folder you have…                         ▕│    
+    │    2 differ from machine   ▕│                                                                               ▕│    
+ ▾ F│                            ▕│     Add an API-key account…     Refresh models                                ▕│    
+   ▾│  This machine            ● ▕│                                                                               ▕│    
+    │    laptop · awake          ▕│ Kept in config.yaml as you typed it, so you can read it back — and any        ▕│    
+    │                            ▕│ agent you run can read it too: agents run as you, and nothing sandboxes       ▕│    
+   ▸│ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ them. To keep one out of the file, export its variable instead, which wins    ▕│    
+    │  Tade itself               ▕│ and is never written down, or leave this unset.                               ▕│    
 ━   │    telemetry · extensions… ▕│                                                                               ▕│   ━
     │                            ▕│                                                                               ▕│    
     │                            ▕│                                                                               ▕│   ▕

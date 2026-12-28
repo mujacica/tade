@@ -20,11 +20,12 @@ import { MUST_CARRY } from '@tade/core'
 import { WORKER_ENV, type WorkerCommand } from '@tade/harnesses-core'
 import { ownProcessor, pictureProcessor } from '@tade/harnesses-core/fit'
 import { closeClaudeProcesses } from '../vendor/pi-claude-code/claude-cli.ts'
-import { createClaudeCodeProvider } from '../vendor/pi-claude-code/provider.ts'
 import { AccountGate, gated } from './account-gate.ts'
+import { AccountList } from './account-list.ts'
 import { BoxEnvServer } from './box-env.ts'
 import { boxedFallback, boxedModel, boxedOf, boxedTools, lentModels } from './boxed.ts'
 import { reread } from './catalog.ts'
+import { claudeProvider } from './claude-models.ts'
 import { healingExtension, statusFaults, toolNames } from './heal.ts'
 import { readLaunch } from './launch.ts'
 import { CLAUDE_CODE, type ModelRef, refName, refusalMove, wanted } from './models.ts'
@@ -136,7 +137,7 @@ let everything: Promise<Models> | null = null
 /** Claude through the Claude Code sign-in, and nothing else: all an orchestrator on Claude needs. */
 function claudeOnly(): Models {
   const only = createModels()
-  only.setProvider(createClaudeCodeProvider() as never)
+  only.setProvider(claudeProvider(undefined, new AccountList(launch.models, null)) as never)
   return only
 }
 
@@ -148,7 +149,9 @@ function allModels(): Promise<Models> {
       ...(launch.auth ? { authPath: launch.auth } : {}),
       allowModelNetwork: false,
     })
-    runtime.registerNativeProvider(createClaudeCodeProvider() as never)
+    runtime.registerNativeProvider(
+      claudeProvider(undefined, new AccountList(launch.models, null)) as never,
+    )
     return runtime
   })()
   return everything

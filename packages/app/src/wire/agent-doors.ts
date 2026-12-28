@@ -280,7 +280,7 @@ async function menuFor(
               }
             }),
             current: vitals?.model ?? null,
-            why: offered.why === null ? null : `It ${offered.why}`,
+            why: offered.why === null ? (offered.trouble ?? null) : `It ${offered.why}`,
           }
         })
         .catch((err: unknown) => {

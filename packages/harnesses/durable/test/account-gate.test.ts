@@ -78,6 +78,7 @@ async function world(opts: {
     store: join(home, 'runs', 'durable', 'x.sqlite'),
     limits: join(home, 'limits.json'),
     account: opts.account,
+    models: null,
     model: { provider: CLAUDE_CODE, modelId: 'm' },
     modelGiven: true,
     family: null,

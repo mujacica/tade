@@ -3,6 +3,7 @@ import {
   type Config,
   goneSaid,
   type LaneId,
+  modelsAsked,
   orchestratorAccount,
   ownSignInName,
   ownSignInOn,
@@ -475,6 +476,12 @@ export class Machine implements Subject {
           await this.wire.opts.client.useAccount(harness, name)
           this.onPage(`New agents run as ${name ?? own ?? 'its own sign-in'}.`, null, false)
           break
+        case 'models': {
+          this.onPage('Asking each account for its models…')
+          this.onPage(modelsAsked(await this.wire.opts.client.refreshModels()), null, false)
+          await this.deps.refreshModels()
+          break
+        }
         case 'folder': {
           if (!name) return
           const now = this.views.find((one) => one.harness === harness && one.name === name)

@@ -64,6 +64,11 @@ export function senderOfTask(task: string): Sender {
   return isChatTask(task) ? { projects: [] } : { projects: [project], agentOf: project }
 }
 
+/** What work about a project sends, whoever it is done for: a new agent of it, or nothing's for none. */
+export function senderAbout(project: string | null | undefined): Sender {
+  return project ? { projects: [project], agentOf: project } : { projects: [] }
+}
+
 /** Whether a project says which accounts it goes to. An empty list is an answer: none. */
 export function hasLinks(config: Linking, project: string): boolean {
   return Object.hasOwn(config.projects, project) && config.projects[project]?.links !== undefined

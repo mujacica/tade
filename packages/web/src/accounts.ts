@@ -47,6 +47,8 @@ export interface AccountAway {
   who: string | null
   plan: string | null
   problem: string | null
+  /** How its list of models stands: `9 models, read 2h ago`. */
+  models?: string
   /** How much of each of its plan's windows is used, shortest first: `5h 42%`. */
   windows: { label: string; minutes: number; used: number }[]
   agents: number
@@ -83,6 +85,8 @@ const Name = z.string().min(1).max(NAME_MAX)
 /** What a call asks: a look, or one press. Nothing else is read. */
 export const AccountsCall = z.discriminatedUnion('do', [
   z.strictObject({ do: z.literal('look') }),
+  // Every account asked for its models now.
+  z.strictObject({ do: z.literal('models') }),
   z.strictObject({
     do: z.literal('use'),
     harness: Name,

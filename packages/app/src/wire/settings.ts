@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import {
+  accountFor,
   type ChangedLine,
   type Config,
   clearedByHarness,
@@ -889,10 +890,16 @@ export class Settings implements Subject {
     const config = this.wire.opts.config
     const harness =
       path === 'orchestrator.thinking' ? config.orchestrator.harness : resolveRoute(config).harness
-    const ask = this.wire.opts.models ?? ((id: string) => this.wire.opts.client.harnessModels(id))
+    const account =
+      path === 'orchestrator.thinking'
+        ? orchestratorAccount(config)
+        : accountFor(config, null, harness)
+    const ask =
+      this.wire.opts.models ??
+      ((id: string, on?: string | null) => this.wire.opts.client.harnessModels(id, on))
     let offered: Awaited<ReturnType<typeof ask>>
     try {
-      offered = await ask(harness)
+      offered = await ask(harness, account)
     } catch (err) {
       this.said(`Could not read ${harness}’s model catalog to check thinking levels: ${why(err)}`)
       return
