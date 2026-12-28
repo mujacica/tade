@@ -27,6 +27,13 @@ import type { ExtensionContext, ExtensionWorkbench, JsonSchema, Link, ProjectRef
 export interface Finding {
   key: string
   title: string
+  /**
+   * The keys of the other things this one finding stands for, where a watch
+   * found several that are one piece of work — 21 Sentry issues out of one
+   * trace are one freeze. Each is written down as found with it, so none is
+   * offered again on its own, and the finding is new while any of them is.
+   */
+  covers?: readonly string[]
   /** More about it, for the agent that starts on it: written into its context. */
   detail?: string
   links?: readonly Link[]

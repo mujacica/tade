@@ -247,6 +247,115 @@ export function cameBackKey(issue: Json, how: (typeof CAME_BACK)[number]): strin
   return `${id}:${how}@${when}`
 }
 
+/** The key of issues found together in one trace: `trace:<id>`, the issues in `covers`. */
+const TRACE_KEY = 'trace:'
+
+/**
+ * The issues of one look, grouped by a trace they share: one Explore query of
+ * which traces each issue's events are in, and issues joined wherever two
+ * share one. In the order Sentry listed them; an issue in no trace with
+ * another is a group of its own (`trace: null`).
+ *
+ * **One freeze is one finding.** On 28 Dec a Mac app hang made 21 issues in
+ * one session, all in trace f6178011; each was proposed on its own, two a
+ * look, for hours. Asked only where there are two issues to group.
+ */
+export async function sameTrace(
+  sentry: SentryApi,
+  slugs: readonly string[],
+  issues: readonly Json[],
+): Promise<{ trace: string | null; issues: Json[] }[]> {
+  const idOf = (one: Json) => String(one.id ?? shortIdOf(one))
+  if (issues.length < 2) return issues.map((one) => ({ trace: null, issues: [one] }))
+  const rows = await sentry.events({
+    dataset: 'errors',
+    fields: ['issue.id', 'trace', 'count()'],
+    query: `issue.id:[${issues.map(idOf).join(',')}]`,
+    period: '14d',
+    limit: 100,
+    projects: slugs,
+  })
+  // Each issue's first trace it shares, by union over the rows.
+  const traceOf = new Map<string, string>()
+  const joined = new Map<string, string>()
+  const root = (id: string): string => {
+    const up = joined.get(id)
+    return up === undefined || up === id ? id : root(up)
+  }
+  for (const row of rows) {
+    const id = String(row['issue.id'] ?? '')
+    const trace = typeof row.trace === 'string' ? row.trace : ''
+    if (id === '' || trace === '') continue
+    const first = traceOf.get(trace)
+    if (first === undefined) traceOf.set(trace, id)
+    else if (root(first) !== root(id)) joined.set(root(id), root(first))
+  }
+  // The trace a group is known by: the first that joined two of its issues.
+  const traceOfGroup = new Map<string, string>()
+  for (const row of rows) {
+    const id = String(row['issue.id'] ?? '')
+    const trace = typeof row.trace === 'string' ? row.trace : ''
+    const first = traceOf.get(trace)
+    if (id === '' || first === undefined || first === id || traceOfGroup.has(root(id))) continue
+    traceOfGroup.set(root(id), trace)
+  }
+  const groups = new Map<string, { trace: string | null; issues: Json[] }>()
+  for (const one of issues) {
+    const at = root(idOf(one))
+    const group = groups.get(at) ?? { trace: traceOfGroup.get(at) ?? null, issues: [] }
+    groups.set(at, group)
+    group.issues.push(one)
+  }
+  return [...groups.values()]
+}
+
+/** Issues found together in one trace, as one finding: every short id in its title, each issue's link. */
+function traceFinding(
+  sentry: SentryApi,
+  trace: string,
+  issues: readonly Json[],
+): { key: string; title: string; covers: string[]; links: Link[]; detail: string } {
+  const ids = issues.map(shortIdOf)
+  const first = issues[0] ?? {}
+  return {
+    key: `${TRACE_KEY}${trace}`,
+    title: `${issues.length} issues in one trace (${ids.join(', ')}): ${String(first.title ?? '')}`,
+    covers: issues.map((one) => String(one.id ?? shortIdOf(one))),
+    links: [
+      link(`trace ${trace.slice(0, 8)}`, sentry.webUrl(`/explore/traces/trace/${trace}/`)),
+      ...issues.flatMap((one) =>
+        typeof one.permalink === 'string' ? [link(shortIdOf(one), one.permalink)] : [],
+      ),
+    ],
+    detail: issues.map((one) => `- ${shortIdOf(one)}: ${String(one.title ?? '')}`).join('\n'),
+  }
+}
+
+/** What an agent on issues found together in one trace is told: the first in full, the rest by name. */
+async function traceAgent(
+  sentry: SentryApi,
+  finding: { key: string; title: string; covers?: readonly string[]; detail?: string },
+): Promise<{ title: string; prompt: string; context: string; links: Link[] }> {
+  const trace = finding.key.slice(TRACE_KEY.length)
+  const [first] = finding.covers ?? []
+  if (first === undefined) throw new Error(`${finding.title} names no issue`)
+  const details = await detailsOf(sentry, first)
+  const shortId = shortIdOf(details.issue)
+  const n = finding.covers?.length ?? 1
+  return {
+    title: `fix ${shortId} and ${n - 1} more`,
+    prompt: [
+      `Fix the ${n} Sentry issues of trace ${trace}: they happened together, so they are most likely one cause.`,
+      'Everything Sentry knows about the first is in the context file Tade left with this task, with the rest listed under it.',
+      'Find the cause rather than guarding the symptom, add a test that fails without the fix, and commit with',
+      `"Fixes <SHORT-ID>" in the message for each one it fixes, so Sentry resolves them when it is released.`,
+      'sentry_issue, sentry_trace and sentry_events read more from Sentry if you need it.',
+    ].join(' '),
+    context: `${details.text}\n\n## The ${n} issues of trace ${trace}\n\n${finding.detail ?? finding.title}`,
+    links: details.links,
+  }
+}
+
 export const sentryExtension: TadeExtension = {
   name: 'sentry',
   title: 'Sentry',
@@ -632,20 +741,29 @@ export const sentryExtension: TadeExtension = {
             })
           }
         }
+        // Issues that share a trace are one thing that went wrong: one finding.
+        const together = await sameTrace(sentry, slugs, page.items).catch((err: unknown) => {
+          throw asLookFailed(err)
+        })
         return {
           found: [
-            ...page.items.map((found) => ({
-              key: String(found.id ?? shortIdOf(found)),
-              title: `${shortIdOf(found)}: ${String(found.title ?? '')}`,
-              ...links(found),
-            })),
+            ...together.map((group) =>
+              group.issues.length === 1 || group.trace === null
+                ? group.issues.map((found) => ({
+                    key: String(found.id ?? shortIdOf(found)),
+                    title: `${shortIdOf(found)}: ${String(found.title ?? '')}`,
+                    ...links(found),
+                  }))
+                : [traceFinding(sentry, group.trace, group.issues)],
+            ),
             ...back,
-          ],
+          ].flat(),
           since: new Date(Math.max(Date.parse(from), ctx.now() - OVERLAP_MS)).toISOString(),
         }
       },
       agent: async (finding, ctx) => {
         const sentry = api(ctx)
+        if (finding.key.startsWith(TRACE_KEY)) return traceAgent(sentry, finding)
         const details = await detailsOf(sentry, finding.key.split(':')[0] ?? finding.key)
         const shortId = shortIdOf(details.issue)
         return {

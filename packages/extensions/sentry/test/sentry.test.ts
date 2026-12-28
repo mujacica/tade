@@ -451,6 +451,67 @@ describe('watching Sentry for new errors', () => {
     expect(again.found.filter((one) => !seen.has(one.key))).toEqual([])
   })
 
+  it('finds issues that share a trace as one finding, naming every short id', async () => {
+    // 28 Dec: one Mac app hang made 21 issues in one session, all in one
+    // trace; each was proposed on its own, two a look, for hours.
+    const hang = (n: number) => ({
+      ...issue,
+      id: `50${n}`,
+      shortId: `MOBILE-${n}`,
+      title: `App Hanging ${n}`,
+      permalink: `https://acme.sentry.io/issues/50${n}/`,
+    })
+    const listed = [hang(1), hang(2), hang(3), issue]
+    const { fetcher, asked } = sentry({
+      'GET https://us.sentry.io/api/0/organizations/acme/issues/': (url) =>
+        Response.json(
+          /is:(regressed|escalating)/.test(url.searchParams.get('query') ?? '') ? [] : listed,
+        ),
+      'GET https://us.sentry.io/api/0/organizations/acme/events/': () =>
+        Response.json({
+          data: [
+            { 'issue.id': '501', trace: 'f61780112cc947019167bf70a0913c7f', 'count()': 3 },
+            { 'issue.id': '502', trace: 'f61780112cc947019167bf70a0913c7f', 'count()': 1 },
+            { 'issue.id': '503', trace: 'f61780112cc947019167bf70a0913c7f', 'count()': 2 },
+            { 'issue.id': '4411', trace: 'a1b2c3d4e5f60718293a4b5c6d7e8f90', 'count()': 9 },
+          ],
+        }),
+      'GET https://us.sentry.io/api/0/organizations/acme/issues/501/': () => Response.json(hang(1)),
+      'GET https://us.sentry.io/api/0/organizations/acme/issues/501/events/recommended/': () =>
+        Response.json(event),
+    })
+    const looked = await (await host(fetcher)).look('sentry.new-errors', {
+      project: 'shop',
+      input: {},
+      since: null,
+      turnedOn: '2026-09-14T06:00:00.000Z',
+    })
+    const traces = asked.find((one) => one.url.pathname.endsWith('/events/'))
+    expect(traces?.url.searchParams.get('query')).toBe('issue.id:[501,502,503,4411]')
+    expect(traces?.url.searchParams.getAll('field')).toEqual(['issue.id', 'trace', 'count()'])
+    expect(looked.found.map((one) => one.key)).toEqual([
+      'trace:f61780112cc947019167bf70a0913c7f',
+      '4411',
+    ])
+    const [freeze] = looked.found
+    expect(freeze?.title).toBe(
+      '3 issues in one trace (MOBILE-1, MOBILE-2, MOBILE-3): App Hanging 1',
+    )
+    expect(freeze?.covers).toEqual(['501', '502', '503'])
+    expect(freeze?.links?.map((one) => one.title)).toEqual([
+      'trace f6178011',
+      'MOBILE-1',
+      'MOBILE-2',
+      'MOBILE-3',
+    ])
+    // One agent for the freeze, told the first in full and the rest by name.
+    const agent = await looked.agent(freeze!)
+    expect(agent.title).toBe('fix MOBILE-1 and 2 more')
+    expect(agent.prompt).toContain('3 Sentry issues of trace f61780112cc947019167bf70a0913c7f')
+    expect(agent.context).toContain('## Most relevant frame')
+    expect(agent.context).toContain('- MOBILE-3: App Hanging 3')
+  })
+
   it('says why it cannot look, rather than finding nothing', async () => {
     const { fetcher } = sentry({
       'GET https://us.sentry.io/api/0/organizations/acme/issues/': () =>

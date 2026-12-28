@@ -2763,6 +2763,8 @@ export class Workbench {
     change: 'rename' | 'pause' | 'resume' | 'remove'
     by: string
     name?: string
+    /** For a pause by its cap: how many arrived in the hour, which its line says. */
+    arrived?: number
   }): Promise<KeptSchedule | null> {
     let kept: KeptSchedule | null = null
     // A watch paused by its cap, or resumed from one, says so in its thread (`capThread`).
@@ -2775,7 +2777,7 @@ export class Workbench {
             ...capThread(was),
             says:
               req.change === 'pause'
-                ? cappedSays(was.name, watchCapOf(was.does))
+                ? cappedSays(was.name, watchCapOf(was.does), req.arrived)
                 : `${was.name} is back on, resumed by ${req.by}`,
           }
         : {}
@@ -2876,7 +2878,7 @@ export class Workbench {
    */
   async watchFound(
     id: string,
-    finding: { key: string; title: string; intake?: IntakeCandidate },
+    finding: { key: string; title: string; covers?: readonly string[]; intake?: IntakeCandidate },
     outcome:
       | {
           agent: FoundWork
@@ -2900,6 +2902,8 @@ export class Workbench {
       schedule: id,
       key: finding.key,
       title: finding.title,
+      // What else it stands for (`Finding.covers`), found with it: never offered again alone.
+      ...(finding.covers && finding.covers.length > 0 ? { covers: [...finding.covers] } : {}),
       ...(watch ? { watch } : {}),
       // Where its schedule said what it finds lands (`findingLanding`).
       ...foundLanded(schedule, finding.key),

@@ -418,14 +418,95 @@ describe('what a watch has done', () => {
     const found = [{ key: 'a' }, { key: 'b' }, { key: 'c' }, { key: 'd' }]
     expect(newFindings(found, new Set(['b']), 2)).toEqual({
       fresh: [{ key: 'a' }, { key: 'c' }, { key: 'd' }],
+      arrived: [{ key: 'a' }, { key: 'c' }, { key: 'd' }],
       acting: [{ key: 'a' }, { key: 'c' }],
       left: 1,
     })
     expect(newFindings(found, new Set(['a', 'b', 'c', 'd']), 2)).toEqual({
       fresh: [],
+      arrived: [],
       acting: [],
       left: 0,
     })
+  })
+
+  it('acts on what an earlier look left waiting, and never calls it new again', () => {
+    // 28 Dec: a Sentry watch found 21 issues of one freeze, proposed two and
+    // left 19; every look after said "19 new" and counted them to its cap.
+    const at = (minutes: number) => new Date(Date.UTC(2026, 11, 28, 10, minutes)).toISOString()
+    const look = (minutes: number, fresh: string[], left: number): TadeEvent => ({
+      ts: at(minutes),
+      type: 'watch_checked',
+      seq: 0,
+      urgency: 'routine',
+      task: null,
+      lane: null,
+      run: null,
+      detail: { schedule: 'errors', found: 4, fresh, left, since: null },
+    })
+    const found = (minutes: number, key: string): TadeEvent => ({
+      ts: at(minutes),
+      type: 'watch_found',
+      seq: 0,
+      urgency: 'routine',
+      task: null,
+      lane: null,
+      run: null,
+      detail: { schedule: 'errors', key, title: key, told: 'orchestrator' },
+    })
+    const watched = watchedFrom(
+      [look(0, ['a', 'b', 'c', 'd'], 2), found(0, 'a'), found(0, 'b')],
+      'errors',
+    )
+    expect([...(watched.waiting ?? [])]).toEqual(['c', 'd'])
+    const all = [{ key: 'a' }, { key: 'b' }, { key: 'c' }, { key: 'd' }, { key: 'e' }]
+    expect(newFindings(all, watched.seen, 2, watched.waiting)).toEqual({
+      fresh: [{ key: 'c' }, { key: 'd' }, { key: 'e' }],
+      // Only `e` arrived since the last look: `c` and `d` are its backlog.
+      arrived: [{ key: 'e' }],
+      acting: [{ key: 'c' }, { key: 'd' }],
+      left: 1,
+    })
+    // Taken up by a later look, it is neither waiting nor new.
+    const later = watchedFrom(
+      [
+        look(0, ['a', 'b', 'c', 'd'], 2),
+        found(0, 'a'),
+        found(0, 'b'),
+        look(60, [], 0),
+        found(60, 'c'),
+        found(60, 'd'),
+      ],
+      'errors',
+    )
+    expect([...(later.waiting ?? [])]).toEqual([])
+  })
+
+  it('takes one finding that stands for several as all of them', () => {
+    // Sentry issues of one trace: one finding (`Finding.covers`).
+    const group = { key: 'trace:f617', covers: ['1', '2', '3'] }
+    const written: TadeEvent = {
+      ts: new Date(Date.UTC(2026, 11, 28, 10)).toISOString(),
+      type: 'watch_found',
+      seq: 0,
+      urgency: 'routine',
+      task: null,
+      lane: null,
+      run: null,
+      detail: { schedule: 'errors', key: 'trace:f617', covers: ['1', '2', '3'], title: 'x' },
+    }
+    const watched = watchedFrom([written], 'errors')
+    // Found with it: none of them is offered again on its own.
+    expect([...watched.seen].sort()).toEqual(['1', '2', '3', 'trace:f617'])
+    expect(newFindings([{ key: '2' }], watched.seen, 2).fresh).toEqual([])
+    // Made of issues an earlier look left waiting, the group is backlog, not news.
+    const backlog = newFindings([group], new Set(['1']), 2, new Set(['2', '3']))
+    expect(backlog.fresh).toEqual([group])
+    expect(backlog.arrived).toEqual([])
+    expect(newFindings([group], new Set(['1']), 2, new Set(['2'])).arrived).toEqual([group])
+    // One more of that trace later is new, though the trace was offered before.
+    const more = { key: 'trace:f617', covers: ['1', '2', '3', '4'] }
+    expect(newFindings([more], watched.seen, 2).arrived).toEqual([more])
   })
 })
 

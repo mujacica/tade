@@ -104,6 +104,13 @@ export interface Watched {
   elsewhereAt?: string
   /** Every key it has found, so one finding never starts work twice. */
   seen: ReadonlySet<string>
+  /**
+   * What an earlier look found new and nothing has been done with yet: past the
+   * most one look acts on, or its cap. **Backlog, not news** — the next look
+   * that finds it again acts on it, but never counts it as new (`newFindings`).
+   * Absent where whatever made this did not fold it, which reads as none.
+   */
+  waiting?: ReadonlySet<string>
   /** Newest first. */
   looks: WatchLook[]
   /**
@@ -128,6 +135,8 @@ export function watchedFrom(events: readonly TadeEvent[], schedule: string): Wat
   let since: string | null = null
   let elsewhereAt: string | undefined
   const seen = new Set<string>()
+  // Every key a look said was new: what of it is not seen by the end is waiting.
+  const offered = new Set<string>()
   const looks: WatchLook[] = []
   const findings: WatchFinding[] = []
   let looked = 0
@@ -160,6 +169,9 @@ export function watchedFrom(events: readonly TadeEvent[], schedule: string): Wat
           if (Number.isFinite(to)) run.at = to
         }
       }
+      if (Array.isArray(event.detail.fresh)) {
+        for (const key of event.detail.fresh) if (typeof key === 'string') offered.add(key)
+      }
       const until = count(event.detail.until)
       looked += 1
       looks.push({
@@ -180,6 +192,8 @@ export function watchedFrom(events: readonly TadeEvent[], schedule: string): Wat
       const key = text(event.detail.key)
       if (!key) continue
       seen.add(key)
+      // What it stood for besides (`Finding.covers`): found with it.
+      for (const also of coveredKeys(event.detail.covers)) seen.add(also)
       findings.push({
         at,
         key,
@@ -193,7 +207,23 @@ export function watchedFrom(events: readonly TadeEvent[], schedule: string): Wat
     }
   }
   const back = elsewhereAt ? { elsewhereAt } : {}
-  return { since, ...back, seen, looks: looks.reverse(), looked, findings: findings.reverse() }
+  const waiting = new Set([...offered].filter((key) => !seen.has(key)))
+  return {
+    since,
+    ...back,
+    seen,
+    waiting,
+    looks: looks.reverse(),
+    looked,
+    findings: findings.reverse(),
+  }
+}
+
+/** A line's `covers` (`Finding.covers`): only strings, never a word of anything else. */
+function coveredKeys(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((key): key is string => typeof key === 'string' && key !== '')
+    : []
 }
 
 /** A line's `quiet`: how many looks before it were not written, nought for anything but a whole number. */
@@ -500,15 +530,30 @@ export function describeLook(look: WatchLook): string {
  * of what was never found before, in the order the watch gave them. How many
  * more wait is said, so a look that leaves some can start its next look where
  * this one started, and find them again.
+ *
+ * `arrived` is what of it is **new since the last look**: never found before
+ * and not `waiting` — what an earlier look found and left for this one is
+ * backlog. Only `arrived` is written as the look's `fresh`, said as new, and
+ * counted against the hourly cap (`capArrived`): on 28 Dec a Sentry watch that
+ * found 21 issues of one freeze said "19 new" at every look for hours after,
+ * and paused itself on its own backlog.
  */
-export function newFindings<T extends { key: string }>(
+export function newFindings<T extends { key: string; covers?: readonly string[] }>(
   found: readonly T[],
   seen: ReadonlySet<string>,
   most: number,
-): { fresh: T[]; acting: T[]; left: number } {
-  const fresh = found.filter((one) => !seen.has(one.key))
+  waiting: ReadonlySet<string> = new Set(),
+): { fresh: T[]; arrived: T[]; acting: T[]; left: number } {
+  // A finding that stands for several is those several: new while any of
+  // them is unseen, and arrived only where one of them is not backlog either
+  // — a group made of issues an earlier look left waiting is backlog too.
+  const keysOf = (one: T) => (one.covers && one.covers.length > 0 ? one.covers : [one.key])
+  const fresh = found.filter((one) => keysOf(one).some((k) => !seen.has(k)))
+  const arrived = fresh.filter(
+    (one) => !waiting.has(one.key) && keysOf(one).some((k) => !seen.has(k) && !waiting.has(k)),
+  )
   const acting = fresh.slice(0, Math.max(0, most))
-  return { fresh, acting, left: fresh.length - acting.length }
+  return { fresh, arrived, acting, left: fresh.length - acting.length }
 }
 
 /**

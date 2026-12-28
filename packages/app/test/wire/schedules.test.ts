@@ -367,9 +367,12 @@ describe('the window, and what it watches', () => {
 
     // The one that waited is found by the next look, and what is already on
     // the same thing is named with where it stands.
+    // It is what the last look left, not news: said as that, and written as nothing new.
     expect(await tools.change({ schedule: 'rain', change: 'start' })).toBe(
-      'Rain found 1 new: app/bring-in-roof waits for the orchestrator to decide.',
+      'Rain took 1 of what it found before: app/bring-in-roof waits for the orchestrator to decide.',
     )
+    const roofLook = (await client.events({ types: ['watch_checked'] })).at(-1)
+    expect(roofLook?.detail).toMatchObject({ found: 3, fresh: [], left: 0 })
     await until('the orchestrator told about the roof', () =>
       told.some((text) => text.includes('- app/bring-in-roof: rain over the roof')),
     )
@@ -1061,14 +1064,16 @@ describe('the window, and what it watches', () => {
       thread: 'general:app',
       home: 'project:app',
     })
-    expect(String(paused?.detail.says)).toContain('more than 3 things in an hour')
-    // And in the Inbox, as stuck.
+    expect(String(paused?.detail.says)).toBe(
+      'Rain is paused: 5 new at once, and the most it starts in an hour is 3. Nothing is lost: resume it and it carries on from where it stopped',
+    )
+    // And in the Inbox, as held for the person: a pause, never failed or stuck.
     const decisions = (window as unknown as { heart: { decisions: Decisions } }).heart.decisions
     await until('in the Inbox', () =>
       decisions.waiting().some((each) => each.key === `${CAPPED_KEY}rain`),
     )
     const item = decisions.waiting().find((each) => each.key === `${CAPPED_KEY}rain`)
-    expect(item).toMatchObject({ kind: 'stuck', group: 'stuck', owner: 'person' })
+    expect(item).toMatchObject({ kind: 'held', group: 'asks', owner: 'person' })
     expect(item && waitingAnswers(item)).toEqual(['Resume'])
 
     // The orchestrator cannot resume it on its own word.
@@ -1101,6 +1106,54 @@ describe('the window, and what it watches', () => {
     )
     expect(wire.live?.watchedOf('rain').seen.size).toBe(5)
     expect(client.schedules().find((each) => each.id === 'rain')?.paused).toBe(false)
+  })
+
+  it('never pauses on a backlog it found before: only what arrived counts to its cap', async () => {
+    // 28 Dec: a Sentry watch paused on 21 issues at once (right), was resumed,
+    // and paused again at every look after on the 19 it had left (wrong).
+    const found = Array.from({ length: 5 }, (_, n) => ({ key: `e${n}`, title: `error ${n}` }))
+    const extensions = await ExtensionHost.load({
+      builtin: [
+        {
+          name: 'weather',
+          title: 'Weather',
+          description: 'Whether it is raining.',
+          watches: [
+            {
+              id: 'rain',
+              title: 'Rain',
+              means: 'Tells every drop.',
+              every: '1h',
+              offers: 'ask',
+              check: async () => ({ found }),
+            },
+          ],
+        },
+      ],
+      config: { extensions: {}, projects: { app: { root: repo.root } } },
+      home,
+    })
+    const window = await start({ extensions, thinker: { ask: async () => 'ok' } })
+    const { schedules } = window as unknown as { schedules: Schedules }
+    await schedules.turnWatch('weather.rain', 'app', true, 'you')
+    const one = client.schedules().find((each) => each.id === 'rain')
+    if (one?.does.kind !== 'watch') throw new Error('no watch')
+    await client.setSchedule({ ...one, does: { ...one.does, cap: 2 } }, 'you')
+    const tools = window.queueTools()
+    const paused = () => client.schedules().find((each) => each.id === 'rain')?.paused === true
+    // Five at once past a cap of two: a flood, so it pauses.
+    await tools.change({ schedule: 'rain', change: 'start' })
+    await until('paused by its cap', paused)
+    await client.changeSchedule({ id: 'rain', change: 'resume', by: 'you' })
+    // Resumed, it works through the three it left, two an hour, and never pauses on them.
+    expect(await tools.change({ schedule: 'rain', change: 'start' })).toBe(
+      'Rain took 2 of what it found before: the orchestrator is told; 1 more waits for its next look.',
+    )
+    expect(paused()).toBe(false)
+    const looks = (await client.events({ types: ['watch_checked'] })).filter(
+      (each) => each.detail.schedule === 'rain',
+    )
+    expect(looks.map((each) => each.detail.fresh)).toEqual([['e0', 'e1', 'e2', 'e3', 'e4'], []])
   })
 
   it('looks with no watch Tade no longer has, keeps its schedule, and says so once a window', async () => {

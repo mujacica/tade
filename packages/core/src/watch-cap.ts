@@ -13,7 +13,8 @@ import { generalThread, type Landing, runLanding } from './threads.ts'
 //
 // **Past it the watch pauses, and says so — never silently.** The pause is an
 // ordinary schedule pause whose `by` is `PAUSED_BY_CAP`, so it is in the queue
-// and the Automations like any other; the Inbox reads it as a `stuck` item
+// and the Automations like any other; the Inbox reads it as a `held` item —
+// held for you, never failed or stuck, because nothing went wrong
 // (`cappedWatches`, `waitingItems`); and the pause's line lands in the watch's
 // thread (`capThread`). What it found past the cap is not lost: the look left
 // it for the next (`left`), whose cursor stays where it was.
@@ -61,10 +62,34 @@ export function capRoom(
   now: number,
   one: Turned,
 ): number {
-  const resumed = !one.paused && one.turned ? Date.parse(one.turned.at) : Number.NaN
-  const from = Math.max(now - CAP_WINDOW_MS, Number.isFinite(resumed) ? resumed : 0)
+  const from = capFrom(now, one)
   const said = findings.filter((finding) => finding.at > from).length
   return Math.max(0, cap - said)
+}
+
+/** Where the cap's hour starts: an hour ago, or the last resume where that is later. */
+function capFrom(now: number, one: Turned): number {
+  const resumed = !one.paused && one.turned ? Date.parse(one.turned.at) : Number.NaN
+  return Math.max(now - CAP_WINDOW_MS, Number.isFinite(resumed) ? resumed : 0)
+}
+
+/**
+ * How many genuinely new things arrived in the cap's hour, this look's
+ * `arrived` with them: what each look said was new (`WatchLook.fresh`, which
+ * is only what arrived since the look before — `newFindings`), never what an
+ * earlier look found and left waiting. **What pauses a watch is this passing
+ * its cap**, a flood of new things; a backlog it works through `most` at a
+ * time is metered by `capRoom` and waits, and never pauses it. On 28 Dec a
+ * Sentry watch paused itself on 19 issues it had found hours before.
+ */
+export function capArrived(
+  looks: readonly { at: number; fresh: number }[],
+  arrived: number,
+  now: number,
+  one: Turned,
+): number {
+  const from = capFrom(now, one)
+  return looks.filter((look) => look.at > from).reduce((sum, look) => sum + look.fresh, arrived)
 }
 
 /**
@@ -89,9 +114,22 @@ export function capThread(schedule: Pick<Schedule, 'id' | 'project' | 'posts'>):
   )
 }
 
+/**
+ * What a pause is, after the watch's name: how many arrived, where it is
+ * known, and the most it starts in an hour. Said as a pause — it is the cap
+ * doing its job, never a failure, so no surface draws it as trouble.
+ */
+export function cappedLine(cap: number, arrived?: number): string {
+  const many =
+    arrived !== undefined && arrived > cap
+      ? `${arrived} new at once`
+      : `more than ${cap} new in an hour`
+  return `paused: ${many}, and the most it starts in an hour is ${cap}`
+}
+
 /** What the pause says, in its thread and on screen. */
-export function cappedSays(name: string, cap: number): string {
-  return `${name} found more than ${cap} things in an hour, so it is paused until you resume it — what it found past that waits for its next look`
+export function cappedSays(name: string, cap: number, arrived?: number): string {
+  return `${name} is ${cappedLine(cap, arrived)}. Nothing is lost: resume it and it carries on from where it stopped`
 }
 
 /** A watch paused by its cap, as the Inbox draws it. */
@@ -104,7 +142,7 @@ export interface CappedWatch {
   at: number | null
 }
 
-/** Every watch paused by its cap and not resumed since: one `stuck` Inbox item each. */
+/** Every watch paused by its cap and not resumed since: one `held` Inbox item each, never `stuck`. */
 export function cappedWatches(
   schedules: readonly (Pick<Schedule, 'id' | 'name' | 'project' | 'does'> & Turned)[],
 ): CappedWatch[] {

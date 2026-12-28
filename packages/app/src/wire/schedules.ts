@@ -1,5 +1,6 @@
 import {
   bellDue,
+  capArrived,
   cappedSays,
   capRoom,
   DEFAULT_MOST,
@@ -932,14 +933,21 @@ export class Schedules implements Subject {
     // backlog, and fifty Jev findings waited hours that way on 2026-12-16.
     // And no watch posts more than its cap in a rolling hour (`watch-cap.ts`):
     // what is past it waits for the look after the person resumes it.
+    // Only what arrived since the last look is new (`newFindings`'s `arrived`):
+    // what an earlier look left waiting is backlog, acted on `most` at a time
+    // within the room the cap leaves, and never said as new or counted towards
+    // the pause. The pause is for a flood of new things (`capArrived`).
     const cap = watchCapOf(does)
-    const room = capRoom(watched.findings, cap, this.wire.now(), one)
-    const { fresh, acting, left } = newFindings(
+    const now = this.wire.now()
+    const room = capRoom(watched.findings, cap, now, one)
+    const { fresh, arrived, acting, left } = newFindings(
       looked.found,
       watched.seen,
       Math.min(room, does.found === 'ask' ? Number.POSITIVE_INFINITY : does.most),
+      watched.waiting,
     )
-    const capped = fresh.length > room
+    const inHour = capArrived(watched.looks, arrived.length, now, one)
+    const capped = inHour > cap && acting.length < fresh.length
     let modelOffers: number | null = null
     if (does.watch === BETTER_MODEL && acting.length > 0) {
       // Put the comparisons in the journal before advancing the cursor. On a
@@ -961,7 +969,7 @@ export class Schedules implements Subject {
     }
     const look = {
       found: looked.found.length,
-      fresh: fresh.map((finding) => finding.key),
+      fresh: arrived.map((finding) => finding.key),
       left,
       // Where it stays, once rather than again at every look (`sinceSaid`).
       ...sinceSaid(left > 0 ? watched.since : looked.since, watched.since),
@@ -981,8 +989,8 @@ export class Schedules implements Subject {
     // Inbox item until the person resumes it — never silently.
     if (capped) {
       await client
-        .changeSchedule({ id: one.id, change: 'pause', by: PAUSED_BY_CAP })
-        .then(() => say(cappedSays(one.name, cap), true))
+        .changeSchedule({ id: one.id, change: 'pause', by: PAUSED_BY_CAP, arrived: inHour })
+        .then(() => say(cappedSays(one.name, cap, inHour)))
         .catch((err) => this.wire.note(err))
     }
     // A look with nothing to look at may say so, and it is not a failure: a
@@ -1015,6 +1023,11 @@ export class Schedules implements Subject {
     this.wakes.cause({ watch: does.watch })
     const waits =
       left > 0 ? `; ${left} more ${left === 1 ? 'waits' : 'wait'} for its next look` : ''
+    // What it found that is new, never what an earlier look left waiting.
+    const news =
+      arrived.length > 0
+        ? `found ${arrived.length} new`
+        : `took ${acting.length} of what it found before`
     // A quiet watch's findings are posted in their home thread and told to
     // nobody (`ExtensionWatch.quiet`, THREADS.md §3.8): no message to the
     // orchestrator, no line on the strip. The thread's count is the whole of
@@ -1029,7 +1042,7 @@ export class Schedules implements Subject {
       }
       this.stillOpen()
       if (!signal.aborted) await this.wire.live?.refresh()
-      const said = `${one.name} found ${fresh.length} new: posted in its thread${waits}`
+      const said = `${one.name} ${news}: posted in its thread${waits}`
       return asked ? say(said) : said
     }
     if (does.found === 'ask') {
@@ -1050,7 +1063,7 @@ export class Schedules implements Subject {
         }),
         `${one.name} found something`,
       )
-      const said = `${one.name} found ${fresh.length} new: the orchestrator is told${waits}`
+      const said = `${one.name} ${news}: the orchestrator is told${waits}`
       this.drawn(said, one.project)
       this.wire.draw()
       return said
@@ -1075,7 +1088,7 @@ export class Schedules implements Subject {
       failed.length > 0 ? `could not start work on ${failed.join('; ')}` : '',
     ].filter(Boolean)
     return say(
-      `${one.name} found ${fresh.length} new: ${parts.join('; ')}${waits}`,
+      `${one.name} ${news}: ${parts.join('; ')}${waits}`,
       // Trouble only where something actually went wrong. A rule that said no
       // is Tade working, and drawing it red teaches people to ignore red.
       started.length === 0 && decided.length === 0 && !offered,

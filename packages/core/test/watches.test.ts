@@ -17,6 +17,8 @@ import { waitingItems } from '../src/waiting.ts'
 import {
   CAP_WINDOW_MS,
   CAPPED_KEY,
+  capArrived,
+  cappedLine,
   cappedSays,
   cappedWatches,
   capRoom,
@@ -157,7 +159,7 @@ describe('how far the orchestrator reaches into a watch', () => {
 describe('a watch’s hourly cap', () => {
   // A watch's hourly cap (THREADS.md §8 row 2.2): 12 findings in a rolling hour
   // unless its schedule says, then paused — said in its thread and in the Inbox
-  // as `stuck` — until the person resumes it.
+  // as `held`, never as failed — until the person resumes it.
 
   const NOW = Date.parse('2026-12-27T20:00:00.000Z')
   const watch: ScheduleDoes = {
@@ -212,6 +214,30 @@ describe('a watch’s hourly cap', () => {
       // A pause written later is not a resume: the hour stands.
       const paused = { paused: true, turned: { by: PAUSED_BY_CAP, at: iso(NOW - 5 * 60_000) } }
       expect(capRoom(findings, 12, NOW, paused)).toBe(0)
+    })
+
+    it('pauses for what arrived in the hour, never for a backlog it already found', () => {
+      const on = { paused: false }
+      const look = (minutesAgo: number, fresh: number) => ({ ...at(minutesAgo), fresh })
+      // 21 at once in one look is past a cap of 12.
+      expect(capArrived([], 21, NOW, on)).toBe(21)
+      // Looks that said nothing new, however much they took from the backlog, count nought.
+      expect(capArrived([look(10, 0), look(40, 0)], 0, NOW, on)).toBe(0)
+      // What arrived in the hour adds up; what arrived before it does not.
+      expect(capArrived([look(10, 5), look(50, 6), look(70, 21)], 2, NOW, on)).toBe(13)
+      // A resume starts the hour again.
+      const resumed = { paused: false, turned: { by: 'you', at: iso(NOW - 20 * 60_000) } }
+      expect(capArrived([look(10, 5), look(50, 6)], 2, NOW, resumed)).toBe(7)
+    })
+
+    it('says a pause as a pause: how many, and the most it starts in an hour', () => {
+      expect(cappedSays('New errors', 12, 21)).toBe(
+        'New errors is paused: 21 new at once, and the most it starts in an hour is 12. Nothing is lost: resume it and it carries on from where it stopped',
+      )
+      expect(cappedLine(12)).toBe(
+        'paused: more than 12 new in an hour, and the most it starts in an hour is 12',
+      )
+      expect(cappedSays('New errors', 12)).not.toMatch(/fail|stuck/)
     })
 
     it('is capped only while paused by its cap, not by anybody else', () => {
@@ -275,7 +301,7 @@ describe('a watch’s hourly cap', () => {
       const fold = threadsFrom([paused, renamed], { places, projects: ['tade'], now: NOW })
       const said = fold.byKey.get('run:errors')?.lines.map((one) => one.says)
       expect(said).toEqual([cappedSays('New errors', 12)])
-      expect(said?.[0]).toContain('paused until you resume it')
+      expect(said?.[0]).toContain('resume it')
     })
   })
 
@@ -289,7 +315,7 @@ describe('a watch’s hourly cap', () => {
       turned: { by, at: iso(NOW - 60_000) },
     })
 
-    it('has one stuck item for a watch paused past its cap, and none once resumed', () => {
+    it('has one held item for a watch paused past its cap, never a failed one, and none once resumed', () => {
       const capped = cappedWatches([kept(true, PAUSED_BY_CAP), { ...kept(true, 'you'), id: 'x' }])
       expect(capped).toEqual([
         { schedule: 'errors', name: 'New errors', project: 'tade', cap: 12, at: NOW - 60_000 },
@@ -298,13 +324,15 @@ describe('a watch’s hourly cap', () => {
       expect(items).toHaveLength(1)
       expect(items[0]).toMatchObject({
         key: `${CAPPED_KEY}errors`,
-        kind: 'stuck',
-        group: 'stuck',
+        kind: 'held',
+        group: 'asks',
         owner: 'person',
         project: 'tade',
         task: null,
       })
-      expect(items[0]?.says).toContain('more than 12 things in an hour')
+      expect(items[0]?.says).toBe(
+        'New errors is paused: more than 12 new in an hour, and the most it starts in an hour is 12',
+      )
       expect(cappedWatches([kept(false, 'you')])).toEqual([])
     })
   })
