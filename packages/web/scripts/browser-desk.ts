@@ -142,7 +142,6 @@ const acting: WebActing = {
   hush: (call) => did('hush', call),
   where: (call) => did('where', call),
   discard: (call) => did('discard', call),
-  skill: (call) => did('skill', call),
   server: (call) => did('server', call),
   run: (call) => did('run', call),
   push: (call) => did('push', call),

@@ -593,29 +593,6 @@ export const PLAIN: Record<PlainName, (wanted: PlainWanted) => PlainPage> = {
       ],
     }
   },
-  skills: () => ({
-    ...plainNone('skills', null),
-    parts: [
-      partOf('skills', '', {
-        rows: [
-          rowOf('run-the-related-tests', 'run-the-related-tests', {
-            said: 'Proposed',
-            tone: 'warn',
-            long: `# Run the related tests\n\n${'Run only the tests a change touches, by the import graph, and say which ones ran. '.repeat(6)}`,
-            presses: [
-              pressOf('skill', 'Let it count', 'k1', {
-                typed: { name: 'run-the-related-tests', change: 'activate' },
-                sure: 'It is in the prompt from the next start. Press again',
-              }),
-              pressOf('skill', 'Turn it down', 'k1', {
-                typed: { name: 'run-the-related-tests', change: 'reject' },
-              }),
-            ],
-          }),
-        ],
-      }),
-    ],
-  }),
   intake: () => ({
     ...plainNone('intake', null),
     parts: [

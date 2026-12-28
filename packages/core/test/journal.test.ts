@@ -30,10 +30,9 @@ describe('what may be dropped', () => {
 
   it('reads urgency as a thing about subscribers, never as a thing about the file', () => {
     // `trace` says what is dropped first when a subscriber falls behind, which
-    // is a different question. `reflected` is `trace` and is the only record
-    // that a finished task was looked back over — dropped, Tade would look
-    // again and spend a turn per task doing it.
-    expect(isSample(event({ type: 'reflected', urgency: 'trace' }))).toBe(false)
+    // is a different question. `commit_seen` is written once because `git log`
+    // cannot answer again after a rebase, whatever urgency it carries.
+    expect(isSample(event({ type: 'commit_seen', urgency: 'trace' }))).toBe(false)
     // And the other way: a byte count somebody marked notable is still a byte
     // count about bytes that live in the lane's scrollback.
     expect(isSample(event({ urgency: 'notable' }))).toBe(true)

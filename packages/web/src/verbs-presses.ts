@@ -7,7 +7,6 @@ import {
   PROPOSAL_CHOICES,
   SCHEDULE_DOES,
   SERVER_TRANSPORTS,
-  SKILL_CHANGES,
 } from './presses.ts'
 import type { Scope } from './surface.ts'
 import type { Asked, Reading, Verb } from './verbs.ts'
@@ -144,12 +143,6 @@ const DiscardBody = z
     confirm: z.literal(true),
   })
   .refine((body) => projectOf(body.task) === body.project)
-
-const SkillBody = z.strictObject({
-  ...OnMachine,
-  name: Named,
-  change: z.enum(SKILL_CHANGES),
-})
 
 /** What `tade mcp add` takes, and the schema refuses what does not go with its transport. */
 const ServerBody = z
@@ -446,22 +439,6 @@ export const DISCARD: Verb = verbOf({
       acting.discard({ project, task, was, name, why }, from),
 })
 
-/** Let a lesson Tade proposed count from its next start, or turn it down. */
-export const SKILL: Verb = verbOf({
-  name: 'skill',
-  needs: 'projects',
-  about: 'let a lesson Tade proposed for itself count, or turn it down',
-  on: 'machine',
-  body: SkillBody,
-  target: onMachine,
-  fields: ({ name, change }) => ({ name, change }),
-  said: ({ change }) => (change === 'activate' ? 'let a lesson count' : 'turned a lesson down'),
-  run:
-    ({ was, name, change }): Asked['run'] =>
-    (acting, from) =>
-      acting.skill({ was, name, change }, from),
-})
-
 /** Write down a tool server of the person's own, off: turning it on is `enable`. */
 export const SERVER: Verb = verbOf({
   name: 'server',
@@ -564,7 +541,6 @@ export const PRESS_VERBS: readonly Verb[] = [
   HUSH,
   WHERE,
   DISCARD,
-  SKILL,
   SERVER,
   RUN,
   PUSH,

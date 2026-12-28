@@ -95,8 +95,7 @@ describe('what compaction drops', () => {
   it('keeps every kind of event that is the only record there is of itself', async () => {
     // The whole risk of this change in one test. `commit_seen` and `check_ran`
     // are written once precisely because `git log` and `checks.jsonl` cannot
-    // answer again later; `reflected` is `trace` like the byte counts and is
-    // what stops a finished task being looked back over twice; `usage` is
+    // answer again later; `usage` is
     // every dollar anybody ever spent. The journal is far over its ceiling, so
     // everything droppable has gone.
     const samples = [...SAMPLED_TYPES]

@@ -35,7 +35,6 @@ export const PLAIN_PAGES = [
   'intake',
   'proposals',
   'finished',
-  'skills',
 ] as const
 export type PlainName = (typeof PLAIN_PAGES)[number]
 

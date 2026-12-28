@@ -1,16 +1,7 @@
 import { stat } from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type {
-  Arm,
-  Config,
-  Effort,
-  Note,
-  SkillActivity,
-  TadeEvent,
-  ThinkingLevel,
-  Unsubscribe,
-} from '@tade/core'
+import type { Arm, Config, Effort, Note, TadeEvent, ThinkingLevel, Unsubscribe } from '@tade/core'
 import {
   accountModelsDir,
   byOf,
@@ -122,12 +113,6 @@ export interface OrchestratorOptions {
   heardBefore?: readonly TadeEvent[]
   /** Which notes its conversation has heard now, whole, to be written down as `orchestrator_heard`. */
   onHeard?: (notes: readonly string[]) => void
-  /**
-   * What has happened lately, which decides which lessons still apply. Without
-   * it nothing has happened anywhere, so every lesson about something in
-   * particular is treated as quiet.
-   */
-  activity?: SkillActivity
   /** Supplied so the same facts always compose the same prompt. */
   now?: number
   /**

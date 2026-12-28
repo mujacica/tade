@@ -110,7 +110,7 @@ describe('changing which harness the orchestrator talks through', () => {
 
   it('asks nobody for a setting that is not a harness', async () => {
     const it_ = world()
-    await it_.settings.write('orchestrator.reflect', 'false')
+    await it_.settings.write('orchestrator.compact_at', '70')
     expect(it_.config()).toContain('kimi-k2.6')
     expect(it_.asked).toEqual([])
   })

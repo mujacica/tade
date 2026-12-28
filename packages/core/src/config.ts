@@ -643,12 +643,6 @@ export const ConfigSchema = z
         per_company: z.boolean().optional(),
         /** Where its own tools and extensions are read from; `extensions` in the home when unset (`extensionsRoot`). */
         extensions: z.string().optional(),
-        /**
-         * Look back at a task once it has finished, and write down a lesson if
-         * there is one. Costs a turn per finished task; set false if you would
-         * rather propose lessons yourself.
-         */
-        reflect: z.boolean().default(true),
         /** How full its context may get, in percent, before Tade compacts it between turns; 0 never. */
         compact_at: z.int().min(0).max(100).default(80),
         /**

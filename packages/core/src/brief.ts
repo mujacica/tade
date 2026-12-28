@@ -21,12 +21,10 @@ export interface BriefTask {
 export interface BriefOptions {
   /** Local hour, 0–23, so machines agree on what "morning" means. */
   localHour: number
-  /** At most one, and only when there is room for it. */
-  proposal?: string | null
   /**
    * What extensions found worth saying — new Sentry issues, a vulnerable
-   * dependency — each a clause. Said after what is stopped and before the
-   * proposal: they are about the work, and you asked for them.
+   * dependency — each a clause. Said after what is stopped: they are about
+   * the work, and you asked for them.
    */
   extras?: readonly string[]
 }
@@ -67,9 +65,6 @@ export function composeBrief(tasks: readonly BriefTask[], opts: BriefOptions): B
   }
 
   clauses.push(...(opts.extras ?? []))
-
-  // One proposal, and only when the brief is short enough to hear it out.
-  if (opts.proposal && clauses.length <= 4) clauses.push(opts.proposal)
 
   return { greeting, clauses, spoken: `${greeting}. ${sentence(clauses)}.` }
 }

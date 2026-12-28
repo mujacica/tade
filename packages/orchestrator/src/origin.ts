@@ -202,8 +202,6 @@ export const REMOTE_TOOLS: Readonly<Record<string, Reaching>> = {
   tade_write_extension: { kind: 'local', because: EXECUTES },
   tade_plan: { kind: 'local', because: EXECUTES },
   tade_task_create: { kind: 'local', because: EXECUTES },
-  // Makes work, parked for the person: it is still work, and work is theirs to ask for.
-  tade_propose_check: { kind: 'local', because: EXECUTES },
   tade_template_use: { kind: 'local', because: EXECUTES },
   tade_schedule: { kind: 'local', because: EXECUTES },
   // Starts the work a schedule or a watch proposed, or drops it.
@@ -247,7 +245,6 @@ export const REMOTE_TOOLS: Readonly<Record<string, Reaching>> = {
   tade_limits: { kind: 'local', because: GRANTS },
   tade_intake: { kind: 'local', because: GRANTS },
   tade_intake_show: { kind: 'local', because: GRANTS },
-  tade_propose_skill: { kind: 'local', because: GRANTS },
 
   // Work, or Tade's own reach, becoming visible to other people.
   tade_updates: { kind: 'local', because: PUBLISHES },
@@ -419,7 +416,6 @@ export const REMOTE_METHODS: Readonly<Record<string, Reaching>> = {
   'worker/remove': never(CONFIRMS),
   'task/park': never(TIDIES),
   'task/create': never(EXECUTES),
-  'check/propose': never(EXECUTES),
   'task/done': never(CONFIRMS),
   'task/rename': never(PUBLISHES),
   // A path, which is what a narrowed device is never handed.

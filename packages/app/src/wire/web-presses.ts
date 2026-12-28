@@ -5,11 +5,9 @@ import { chosenAfter } from '@tade/checks-core'
 import {
   type Asker,
   checksFor,
-  loadableSkills,
   markOf,
   type ProposalStanding,
   proposalsIn,
-  skillDirs,
   type When,
 } from '@tade/core'
 import { git } from '@tade/status'
@@ -37,7 +35,6 @@ import {
   type ScheduleCall,
   type SeenCall,
   type ServerCall,
-  type SkillCall,
   type WhereCall,
 } from '@tade/web'
 import { deleteDocument, documentsOf, recordAuthored } from '@tade/workbench'
@@ -70,7 +67,6 @@ import { checksOf, treeAt } from './web-trees.ts'
 // | `hush` | the window's own `hush` | the trouble read again, never named by the page |
 // | `where` | `Settings.writeKey`, as ACTIONS' `check-here` | the checks page read again |
 // | `discard` | `deleteDocument` (`tade_document_delete`'s) | the document's revision read again |
-// | `skill` | a rename in Tade's own `skills/`, recorded as `tade skills` does | the file read again and compared |
 // | `server` | `Settings.writeKey` of `mcp.servers.<name>`, off | a name already taken is refused |
 // | `run` | the extension host's own call, as its button's | the action looked up again |
 // | `push` | `git push` of its branch, never forced | its head read again; git refuses what moved |
@@ -173,35 +169,6 @@ export function schedulesRev(schedules: readonly ScheduleView[], project: string
   )
 }
 
-/** A lesson as it was read: its words, so what is let count is what was shown. */
-export function skillRev(text: string): string {
-  return digest('k', text)
-}
-
-/** The lessons Tade proposed for itself and nobody decided about, with their words. */
-export function proposedSkills(home: string): { name: string; text: string }[] {
-  const dirs = skillDirs(join(home, 'skills'))
-  let files: string[] = []
-  try {
-    files = loadableSkills(readdirSync(dirs.proposed))
-  } catch (err) {
-    // No folder is nothing proposed; anything else is a folder that could not be read.
-    if (missing(err)) return []
-    throw err
-  }
-  return files.flatMap((file) => {
-    try {
-      return [
-        { name: file.replace(/\.md$/, ''), text: readFileSync(join(dirs.proposed, file), 'utf8') },
-      ]
-    } catch (err) {
-      // Decided about between the listing and the read: it is not proposed any more.
-      if (missing(err)) return []
-      throw err
-    }
-  })
-}
-
 /** Whether an error is a file or folder that is not there. */
 const missing = (err: unknown): boolean => (err as { code?: unknown } | null)?.code === 'ENOENT'
 
@@ -297,7 +264,6 @@ export function pressActing(deps: ActingDeps & { presses: PressDoors }): PressAc
     where: (call, from) => alone(`checks ${call.project}`, call.was, () => where(call, from)),
     discard: (call, from) =>
       alone(`document ${call.task} ${call.name}`, call.was, () => discard(call, from)),
-    skill: (call, from) => alone(`lesson ${call.name}`, call.was, () => skill(call, from)),
     server: (call, from) => alone('servers', call.was, () => server(call, from)),
     run: (call, from) => alone(`run ${call.extension}`, call.was, () => run(call, from)),
     push: (call, from) => alone(`push ${call.task}`, call.was, () => push(call, from)),
@@ -538,32 +504,6 @@ export function pressActing(deps: ActingDeps & { presses: PressDoors }): PressAc
     await deleteDocument(client, { task: call.task, path: one.path, why: call.why, by: byOf(from) })
     said(`${byOf(from)} deleted ${call.name} of ${call.task}: ${call.why.trim()}`)
     return { did: true, rev: `${now}.gone`, said: 'Deleted, and the journal says who and why.' }
-  }
-
-  async function skill(call: SkillCall, from: From): Promise<Outcome> {
-    const home = wire.opts.home
-    const one = proposedSkills(home).find((each) => each.name === call.name)
-    if (one === undefined) throw new NotThere(`nothing is proposed called ${call.name}`)
-    const now = skillRev(one.text)
-    if (now !== call.was) throw new Moved(`${call.name} has changed since it was shown`, now)
-    const dirs = skillDirs(join(home, 'skills'))
-    const target = call.change === 'activate' ? dirs.active : dirs.rejected
-    mkdirSync(target, { recursive: true })
-    const to = join(target, `${call.name}.md`)
-    if (existsSync(to)) throw new NotOffered(`there is a lesson called ${call.name} there already`)
-    renameSync(join(dirs.proposed, `${call.name}.md`), to)
-    // A decision about what Tade may do to itself is worth a commit, as `tade skills` makes one.
-    await recordAuthored(dirs.root, `${call.change} lesson ${call.name} (${byOf(from)})`).catch(
-      (err: unknown) => wire.note(err),
-    )
-    return {
-      did: true,
-      rev: 'gone',
-      said:
-        call.change === 'activate'
-          ? 'It is in the prompt the next time Tade starts.'
-          : 'Turned down, and kept so it is not proposed again.',
-    }
   }
 
   async function server(call: ServerCall, from: From): Promise<Outcome> {

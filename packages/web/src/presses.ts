@@ -20,9 +20,6 @@ export type ProposalChoice = (typeof PROPOSAL_CHOICES)[number]
 /** What a schedule does each time it runs. */
 export const SCHEDULE_DOES = ['agent', 'ask', 'watch'] as const
 
-/** What may become of a lesson Tade proposed for itself. */
-export const SKILL_CHANGES = ['activate', 'reject'] as const
-
 /** What becomes of a persona the orchestrator proposed, as DECISIONS' Use it / Leave. */
 export const PERSONA_CHOICES = ['use', 'leave'] as const
 export type PersonaChoice = (typeof PERSONA_CHOICES)[number]
@@ -133,13 +130,6 @@ export interface DiscardCall {
   why: string
 }
 
-/** Let a lesson Tade proposed for itself count, or turn it down. */
-export interface SkillCall {
-  was: string
-  name: string
-  change: (typeof SKILL_CHANGES)[number]
-}
-
 /** Write down a tool server of the person's own, off until somebody turns it on. */
 export interface ServerCall {
   was: string
@@ -226,7 +216,6 @@ export interface PressActing {
   hush(call: HushCall, from: From): Promise<Outcome>
   where(call: WhereCall, from: From): Promise<Outcome>
   discard(call: DiscardCall, from: From): Promise<Outcome>
-  skill(call: SkillCall, from: From): Promise<Outcome>
   server(call: ServerCall, from: From): Promise<Outcome>
   run(call: RunCall, from: From): Promise<Outcome>
   push(call: BranchPushCall, from: From): Promise<Outcome>

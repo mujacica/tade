@@ -649,7 +649,6 @@ describe('the sentences', () => {
       hush: 'hush a watch’s trouble',
       where: 'choose whether a check runs here',
       discard: 'delete a document for a reason',
-      skill: 'let a lesson tade proposed for itself count',
       server: 'write down a tool server of your own, off until it is turned on',
       run: 'run an extension’s own action',
       push: 'push a task’s branch — never forced',

@@ -70,23 +70,6 @@ describe('composeBrief', () => {
     expect(brief.spoken).toBe('Morning. nothing running, 2 waiting to start and 1 parked.')
   })
 
-  it('adds at most one proposal, and only when there is room', () => {
-    const short = composeBrief([task({ task: 'a/b', state: 'working' })], {
-      localHour: 8,
-      proposal: 'want the integration suite before every payments PR?',
-    })
-    expect(short.spoken).toContain('integration suite')
-
-    // A brief already full of decisions does not also get a suggestion.
-    const busy = composeBrief(
-      Array.from({ length: 5 }, (_, i) =>
-        task({ task: `p/t${i}`, state: 'blocked' as const, waiting: 'a decision' }),
-      ),
-      { localHour: 8, proposal: 'want a rule for that?' },
-    )
-    expect(busy.spoken).not.toContain('want a rule')
-  })
-
   it("says what extensions found after what is stopped, instead of 'nothing running'", () => {
     const brief = composeBrief([], {
       localHour: 9,

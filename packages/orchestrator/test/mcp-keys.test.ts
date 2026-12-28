@@ -80,7 +80,6 @@ describe('a written MCP config', () => {
       'TADE_EXTENSIONS',
       'TADE_EXTENSION_TOOLS',
       'TADE_HOME',
-      'TADE_SKILLS',
       'TADE_SOCKET',
     ])
   })

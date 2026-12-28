@@ -388,8 +388,7 @@ Recipes: `set-up-the-machine` and `cut-a-release`.
   in the commit and the review, then in whatever fails when it stops being true.
   `test/guide.test.ts` fails if one comes back.
 - **`.claude/skills/` holds the recipes** (the table above). Add or update one when you create a new
-  extension point, or when a change teaches you something a recipe should have said. Not
-  `<TADE_HOME>/skills`, which is what Tade itself has learned.
+  extension point, or when a change teaches you something a recipe should have said.
 - **Third-party notices are generated**: after changing dependencies run `pnpm notices`, or a test
   fails while the file is behind the lockfile or its script.
 

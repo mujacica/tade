@@ -37,12 +37,16 @@ export const RENAMED_TYPES = {
  * whose `detail.replay` names a replay is a measurement and never work, so the
  * scorecards and the estimates still leave it out (`evaluationsFrom`,
  * `taskCostsFrom`).
+ *
+ * `reflected` joined them on 28 Dec 2026, with the lessons it marked a task
+ * looked back over for.
  */
 export const RETIRED_TYPES = [
   'race_won',
   'replay_started',
   'replay_graded',
   'replay_stopped',
+  'reflected',
 ] as const
 
 /** A name in the journal that Tade no longer writes. */

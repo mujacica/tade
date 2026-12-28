@@ -206,7 +206,6 @@ const LOOKS: Look[] = [
   { name: 'plain-proposal-start', path: '?v=proposals', does: (page) => press(page, 'Start it') },
   { name: 'plain-proposal-hand', path: '?v=proposals', does: (page) => press(page, 'Hand to') },
   { name: 'plain-finished-sure', path: '?v=finished', does: (page) => press(page, 'Close all') },
-  { name: 'plain-skill-sure', path: '?v=skills', does: (page) => press(page, 'Let it count') },
   { name: 'plain-link', path: '?v=devices', does: (page) => press(page, 'Link one', true) },
   { name: 'plain-linking', path: '?v=devices', does: (page) => linked(page) },
 ]
@@ -595,18 +594,6 @@ async function missing(made: Engine, origin: string, state: object): Promise<voi
     await sure()
     await page.waitForTimeout(300)
     note('finished', where, asked.at(-1)?.verb === 'finished', JSON.stringify(asked.at(-1)))
-    await go(page, origin, '?v=skills')
-    await press(page, 'Let it count')
-    note('lesson asks first', where, asked.length === 2, `${asked.length} sent by one press`)
-    await sure()
-    await page.waitForTimeout(300)
-    const lesson = asked.at(-1) ?? {}
-    note(
-      'lesson',
-      where,
-      lesson.verb === 'skill' && lesson.change === 'activate',
-      JSON.stringify(lesson),
-    )
     await go(page, origin, '?v=devices')
     await linked(page)
     const link = asked.find((one) => one.press === 'link') ?? {}

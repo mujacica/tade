@@ -318,20 +318,12 @@ export interface Wired {
   beats(count: number): Promise<void>
 }
 
-/**
- * The repository every test here starts from: one commit past the first, and
- * two tasks — and a home Tade has opened before, whose `skills` is already the
- * repository Tade keeps there (`recordAuthored`, which makes it). Opening a home
- * for the first time makes that repository, three git processes more on every
- * open; a home somebody uses has had it since its first, and `authored.test.ts`
- * is where the first time is tested.
- */
+/** The repository every test here starts from: one commit past the first, and two tasks. */
 async function worldToCopy(): Promise<Repo> {
   const repo = mkrepo()
   repo.commit('first')
   repo.addTask('refunds', { project: 'app', intent: 'refunds double-charge on retries' })
   repo.addTask('search', { project: 'app', intent: 'search is slow above ten thousand rows' })
-  await recordAuthored(join(repo.home, 'skills'), 'lessons proposed since Tade was last open')
   return repo
 }
 

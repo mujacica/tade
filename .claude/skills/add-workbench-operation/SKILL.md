@@ -97,10 +97,6 @@ in step.
   a model apart from this machine's (`NOTES_FROM_ELSEWHERE`), and a note about a task this journal
   never heard of is kept rather than guessed gone (`notesToRetire`). `notes_shared` stays in
   `EVENT_TYPES` so old journals read, and nothing writes it.
-- **`reflected` is the only record that a finished task was looked back over**, which is why
-  `needsReflection` (`core/src/reflect.ts`) reads it out of the journal instead of remembering it, and
-  why it may not be dropped: without it Tade looks again and spends a turn per finished task every
-  morning. It is `trace` urgency and is *not* in `SAMPLED_TYPES` — see `add-event-type`.
 - **Removing a task deletes the temporary folder its agent's harness gave it, after saving what is
   unfinished there** (`scratch.ts`; `WorkerAdapter.scratch` says which). It runs after the removal,
   one folder at a time, all of it other programs under one deadline, and closing Tade stops it.

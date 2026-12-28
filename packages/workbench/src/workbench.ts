@@ -1089,7 +1089,6 @@ export class Workbench {
         extensionsRoot(opts.home, config.orchestrator.extensions),
         'tools written since Tade was last open',
       )
-      await recordAuthored(join(opts.home, 'skills'), 'lessons proposed since Tade was last open')
       // Before anything looks at the tasks: a removal Tade stopped in the middle
       // of is finished, so none is left half removed.
       for (const done of await finishRemovals({ home: opts.home, config, log }).catch(

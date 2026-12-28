@@ -48,7 +48,6 @@ const MACHINE_ACTS = [
   ['schedules', 'Make an automation', 'Run one now, rename, pause or remove it'],
   ['proposals', 'Decide proposed work', 'Start it, make it wait, hand it on or leave it'],
   ['finished', 'Close every finished agent', 'Their worktrees and branches go with them'],
-  ['skills', 'Let a lesson count, or turn it down', 'What Tade proposed to learn'],
   ['notes', 'Remember a note', 'Or change one, or forget it'],
   ['settings', 'Change a setting', 'Any of them, from here'],
   ['accounts', 'Add, use or sign out an account', 'Who agents run as'],

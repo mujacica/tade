@@ -21,11 +21,6 @@ export const TOOLS_SERVER = 'tade'
 /** The `tade` CLI in a source checkout, which the status tool shells out to. */
 const CLI_BIN = fileURLToPath(new URL('../../cli/src/bin.ts', import.meta.url))
 
-/** Where approved lessons live, beside everything else Tade keeps. */
-export function skillsRoot(opts: { home: string }): string {
-  return join(opts.home, 'skills')
-}
-
 /**
  * What Tade's own tools are told, and nothing else: where to call back to,
  * where Tade keeps things, how to run the CLI that answers "where are we"
@@ -48,7 +43,6 @@ export function toolsTold(opts: OrchestratorOptions): Record<string, string> {
     // Where extensions live, so the tools do not have to guess at paths the
     // config may have moved.
     TADE_EXTENSIONS: extensionsRoot(opts.home, opts.config?.orchestrator.extensions),
-    TADE_SKILLS: skillsRoot(opts),
     TADE_CLI: lastingNode(),
     TADE_CLI_ARGS: CLI_BIN,
     // The extension tools listed for this run, said here rather than left to

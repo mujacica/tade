@@ -1,16 +1,8 @@
 import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import {
-  composePrompt,
-  livingSkills,
-  NOTES_IN_CONVERSATION,
-  readYouProfile,
-  type ToldPrint,
-} from '@tade/core'
+import { composePrompt, NOTES_IN_CONVERSATION, readYouProfile, type ToldPrint } from '@tade/core'
 import { composeBriefing } from './briefing.ts'
-import { activeSkills } from './extensions.ts'
-import { skillsRoot } from './launch.ts'
 import type { OrchestratorOptions } from './orchestrator.ts'
 
 // What the orchestrator is told when it starts, composed once and
@@ -53,7 +45,6 @@ export interface Telling {
 export type TellingInput = Pick<
   OrchestratorOptions,
   | 'config'
-  | 'activity'
   | 'now'
   | 'extensions'
   | 'journal'
@@ -95,21 +86,6 @@ export function tellingOf(opts: TellingInput): Telling {
   // A persona's record, where it says its briefs keep being rewritten: the
   // evidence it may propose a better one from (`persona-proposals.ts`).
   const personas = personasSaid(opts.personas ?? [])
-  // Only the lessons that still apply: one about a project nobody has touched
-  // in a month is noise in every prompt.
-  const skills = config
-    ? livingSkills(
-        activeSkills(skillsRoot(opts)).filter(
-          // Where something is kept from it, one that says it is about a project of its own.
-          (skill) =>
-            !opts.tells ||
-            (Object.hasOwn(config.projects, skill.about?.split('/')[0] ?? '') &&
-              opts.tells(skill.text)),
-        ),
-        opts.activity ?? { lastSeenAt: {}, known: Object.keys(config.projects) },
-        now,
-      )
-    : []
   // Read, never counted here: what it is told must be the same bytes at every
   // start while nothing changed, and counting is `keepYou`'s, at a fresh start.
   const you =
@@ -119,7 +95,6 @@ export function tellingOf(opts: TellingInput): Telling {
   const standing = config
     ? composePrompt({
         config,
-        skills,
         you,
         ...(opts.extensions?.prompt ? { extensions: opts.extensions.prompt } : {}),
       })

@@ -1,12 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  CHECK_SHAPES,
-  type Confirmable,
-  checkProposal,
-  madeTwice,
-  seenTwiceProblem,
-  TWICE,
-} from '../src/mistakes.ts'
+import { CHECK_SHAPES, type Confirmable, checkProposal, madeTwice, TWICE } from '../src/mistakes.ts'
 
 // Mistakes become checks: when the same mistake has been seen twice in one
 // project, what is proposed is something a machine runs, and only proposed.
@@ -125,39 +118,5 @@ describe('what a proposal is', () => {
     const proposal = checkProposal({ ...mistake, tally })
     expect(proposal.context).toContain('2 of 3, too few to call')
     expect(proposal.context).not.toContain('%')
-  })
-
-  it('carries the orchestrator’s own account when it is reflection that saw it', () => {
-    const proposal = checkProposal({
-      project: 'shop',
-      name: 'floating-promises',
-      what: 'A promise is started and never awaited.',
-      seen: [{ task: 'shop/a' }, { task: 'shop/b' }],
-      by: 'reflection',
-      account: 'Both times the person asked for the missing await in review.',
-    })
-    expect(proposal.prompt).toContain('each time it had to be corrected')
-    expect(proposal.context).toContain('- **shop/a**\n- **shop/b**')
-    expect(proposal.context).toContain('Both times the person asked for the missing await')
-  })
-})
-
-describe('what the orchestrator may name as twice', () => {
-  const made = (task: string) => ['shop/a', 'shop/b', 'blog/c'].includes(task)
-
-  it('is two different tasks Tade made, in the project the check is for', () => {
-    expect(seenTwiceProblem('shop', ['shop/a', 'shop/b'], made)).toBeNull()
-  })
-
-  it('counts a task named twice once', () => {
-    expect(seenTwiceProblem('shop', ['shop/a', ' shop/a'], made)).toMatch(/only shop\/a was/)
-    expect(seenTwiceProblem('shop', [], made)).toMatch(/no task was/)
-  })
-
-  it('refuses a task in another project, and one that never existed', () => {
-    expect(seenTwiceProblem('shop', ['shop/a', 'blog/c'], made)).toMatch(/blog\/c is not in shop/)
-    expect(seenTwiceProblem('shop', ['shop/a', 'shop/z'], made)).toMatch(
-      /never been a task called shop\/z/,
-    )
   })
 })

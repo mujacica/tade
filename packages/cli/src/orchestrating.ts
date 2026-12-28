@@ -4,7 +4,6 @@ import { join } from 'node:path'
 import type { App } from '@tade/app'
 import { thinkerOffers } from '@tade/app/panels/menu/state'
 import {
-  activityFrom,
   type Config,
   carriedMessage,
   configFor,
@@ -18,7 +17,6 @@ import {
   gatesFrom,
   heardOf,
   heardTooMuch,
-  historyFrom,
   keepYou,
   LOCAL,
   loadConfig,
@@ -630,8 +628,6 @@ async function seat(o: OrchestratingOptions, id: string): Promise<Seat> {
           detail: { notes: [...notes] },
         })
       },
-      // And which of its own lessons still apply.
-      activity: activityFrom(historyFrom(journal, Date.now()), Object.keys(config.projects)),
       journal,
       // Which personas' briefs keep being rewritten, from the whole journal.
       personas: apart ? [] : await personasToSay(client),

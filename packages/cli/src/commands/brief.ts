@@ -1,5 +1,4 @@
 import { homedir } from 'node:os'
-import { join } from 'node:path'
 import {
   type BriefTask,
   composeBrief,
@@ -11,7 +10,7 @@ import {
   tadeHome,
   waitingOn,
 } from '@tade/core'
-import { loadExtensions, proposedSkills } from '@tade/orchestrator'
+import { loadExtensions } from '@tade/orchestrator'
 import { collectStatus } from '@tade/status'
 import { serverHomeSays } from '@tade/status/server-home'
 import { readJournal } from '@tade/workbench/events'
@@ -72,10 +71,6 @@ export function registerBrief(program: Command, io: Io, setExit: (code: number) 
             reason: task.reason,
           })),
         )
-        // At most one lesson waiting to be read, and only if the brief is
-        // short enough to hear it out: the parameter existed and nothing ever
-        // filled it, so Tade proposed things nobody was ever told about.
-        const [waitingSkill] = proposedSkills(join(home, 'skills'))
         // What the extensions found — new errors, vulnerable dependencies —
         // said in the same breath, with what to ask about each after it.
         const extensions = await loadExtensions({
@@ -87,11 +82,6 @@ export function registerBrief(program: Command, io: Io, setExit: (code: number) 
         const brief = composeBrief(tasks, {
           localHour: new Date().getHours(),
           extras: [...machines, ...found.items.map((item) => item.said)],
-          ...(waitingSkill
-            ? // No full stop: the brief joins its clauses and ends the sentence
-              // itself, and two in a row is the sort of thing you hear.
-              { proposal: `I wrote down a lesson called ${waitingSkill.name}, worth a look` }
-            : {}),
         })
         // Printed as text (`printable`): it carries what an agent asked to run,
         // and what an extension's source answered.

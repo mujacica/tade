@@ -13,7 +13,6 @@ import {
   RUN,
   SCHEDULE,
   SERVER,
-  SKILL,
   type Verb,
 } from '@tade/web'
 import { describe, expect, it } from 'vitest'
@@ -28,7 +27,6 @@ import {
   newSchedulePart,
   newServerPart,
   proposalsPage,
-  skillsPage,
 } from '../../src/wire/web-plain-presses.ts'
 import {
   actionRev,
@@ -40,7 +38,6 @@ import {
   pushRev,
   schedulesRev,
   serversRev,
-  skillRev,
   whenOf,
 } from '../../src/wire/web-presses.ts'
 import { revOf, sayRevOf } from '../../src/wire/web-reviews.ts'
@@ -287,32 +284,6 @@ describe('proposed work decided from away', () => {
   })
 })
 
-describe('a lesson let count from away', () => {
-  it('moves what was shown, and refuses words that changed since', async () => {
-    const home = tmp('tade-home-')
-    const proposed = join(home, 'skills', 'proposed')
-    mkdirSync(proposed, { recursive: true })
-    writeFileSync(join(proposed, 'small-commits.md'), 'Commit in small pieces.\n')
-    const one = world({ home })
-    await expect(
-      one.acting.skill(
-        { name: 'small-commits', change: 'activate', was: skillRev('something else') },
-        PHONE,
-      ),
-    ).rejects.toThrow(Moved)
-    const got = await one.acting.skill(
-      { name: 'small-commits', change: 'activate', was: skillRev('Commit in small pieces.\n') },
-      PHONE,
-    )
-    expect(got.did).toBe(true)
-    expect(existsSync(join(home, 'skills', 'active', 'small-commits.md'))).toBe(true)
-    expect(existsSync(join(proposed, 'small-commits.md'))).toBe(false)
-    await expect(
-      one.acting.skill({ name: 'small-commits', change: 'reject', was: 'k' }, PHONE),
-    ).rejects.toThrow(NotThere)
-  })
-})
-
 describe('a tool server written down from away', () => {
   it('is written through the one door, off, and a name taken is refused', async () => {
     const one = world()
@@ -504,12 +475,6 @@ describe('the pages’ presses', () => {
     ).rows[0]?.presses[0]
     if (run === undefined) throw new Error('no press')
     ok(RUN, sent(run))
-    const skills = skillsPage([{ name: 'small-commits', text: 'x' }], {
-      at: '',
-      find: '',
-      from: 0,
-    } as never)
-    for (const press of skills.parts[0]?.rows[0]?.presses ?? []) ok(SKILL, sent(press))
     const proposals = proposalsPage(
       [
         {

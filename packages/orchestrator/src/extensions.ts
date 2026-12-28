@@ -14,16 +14,12 @@ import {
   extensionEnabled,
   extensionsRoot,
   loadable,
-  loadableSkills,
   loadConfig,
   noAttributionFor,
   projectsTold,
   routingOf,
   runProgram,
   runtimeDir,
-  type Skill,
-  skillAbout,
-  skillDirs,
   writeSetting,
 } from '@tade/core'
 import { checksExtension } from '@tade/extension-checks'
@@ -69,29 +65,6 @@ export function enabledTools(
   return writtenTools(root)
     .filter((tool) => extensionEnabled(settings[tool.name], 'yours'))
     .map((tool) => tool.path)
-}
-
-/** Lessons a human has approved. Never throws. */
-export function activeSkills(root: string): Skill[] {
-  return skillsIn(skillDirs(root).active)
-}
-
-/** Lessons waiting to be read, so the brief can raise one. Never throws. */
-export function proposedSkills(root: string): Skill[] {
-  return skillsIn(skillDirs(root).proposed)
-}
-
-function skillsIn(dir: string): Skill[] {
-  try {
-    return loadableSkills(readdirSync(dir)).map((file) => {
-      const text = readFileSync(join(dir, file), 'utf8')
-      const about = skillAbout(text)
-      return { name: basename(file, '.md'), text, ...(about ? { about } : {}) }
-    })
-  } catch {
-    // No skills directory is the normal case, not an error.
-    return []
-  }
 }
 
 // ── Tade's extensions ───────────────────────────────────────────────────────

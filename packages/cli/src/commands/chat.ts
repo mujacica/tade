@@ -1,10 +1,8 @@
 import { join } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import {
-  activityFrom,
   configRefused,
   defaultConfigPath,
-  historyFrom,
   loadConfig,
   perCompany,
   printable,
@@ -107,7 +105,6 @@ export function registerChat(program: Command, io: Io, setExit: (code: number) =
             detail: { notes: [...notes] },
           })
         },
-        activity: activityFrom(historyFrom(journal, Date.now()), Object.keys(cfg.config.projects)),
         journal,
         home,
         socket: tools.path,

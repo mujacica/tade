@@ -23,14 +23,7 @@ import { duration } from './runtime.ts'
 // proposal nobody decided about is still parked, still listed, and still in
 // the next briefing (`proposalsIn`), so a finding is never dropped.
 //
-// A check the orchestrator proposes itself (`tade_propose_check`) is the
-// third way in, and decided the same way: what it proposed is made parked,
-// marked as a proposal on its own `task_created` line, and it says what
-// becomes of it with the same tool — so whether a check starts now, after
-// what is changing the same files, or not at all is written down with a
-// reason, and one left undecided is in the next briefing like any other.
-//
-// What an agent found and did not fix is the fourth (`leftovers.ts`): each
+// What an agent found and did not fix is the third (`leftovers.ts`): each
 // item made parked, on one `leftovers_reported` line for the report, told at
 // once with what may be on the same thing (`describeLeftovers`) and decided
 // with the same tool, so nothing an agent found is left in its last message.

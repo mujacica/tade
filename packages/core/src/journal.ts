@@ -27,10 +27,7 @@ import { usageKeyOf, usageMerged } from './spend-fold.ts'
  * Named by *type*, though all happen to be `trace`. Urgency says what is
  * dropped first when a subscriber falls behind, which is a different question
  * from what may be dropped from the file, and reading the first as the second
- * is silently destructive: `reflected` is `trace` too, and it is the only
- * record that a finished task was looked back over — dropped, Tade would look
- * again and spend a turn per task doing it. Everything else is worse still:
- * `commit_seen` and `check_ran` are written once precisely because `git log`
+ * is silently destructive: `commit_seen` and `check_ran` are written once precisely because `git log`
  * and a worktree's `checks.jsonl` cannot answer again later. So the list is
  * the list, and adding to it is a line somebody argues for.
  */

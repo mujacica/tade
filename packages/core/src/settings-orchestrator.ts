@@ -136,15 +136,6 @@ export function orchestratorGroup(
         live: true,
       },
       {
-        path: 'orchestrator.reflect',
-        title: 'Look back at finished tasks',
-        means: 'write down a lesson when a task lands, if there is one to write',
-        value: String(config.orchestrator.reflect),
-        fallback: 'true',
-        type: { kind: 'flag' },
-        live: true,
-      },
-      {
         // Read by the window between turns, so it moves at once.
         path: 'orchestrator.compact_at',
         saidAs: ['compact at', 'compact your context', 'when you compact'],

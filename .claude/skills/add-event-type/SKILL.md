@@ -75,8 +75,7 @@ nothing anywhere reads back: 232,324 of 270,784 lines, 42 MB of 54, in eleven da
   trace sample for `tade usage`: after compaction its counts are printed as lower bounds (`≥`), never
   as a claim that the dropped opens did not happen. All are `trace`, and reading urgency as the list
   is silently destructive: urgency says what is dropped when a *subscriber* falls behind, which is a
-  different question. `reflected` is `trace` too, and it is the only record that a finished task was
-  looked back over — dropped, Tade would look again and spend a turn per task doing it. `commit_seen`
+  different question. `commit_seen`
   and `check_ran` are written once precisely because `git log` and a worktree's `checks.jsonl` cannot
   answer again. So the list is the list: nothing outside it is droppable, and adding to it is a line
   somebody argues for.

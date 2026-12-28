@@ -353,7 +353,7 @@ describe('what is still waiting for a decision', () => {
   it('folds a check the orchestrator proposed itself, which no schedule made', () => {
     seq = 0
     const journal = [
-      // Made by `tade_propose_check` (`host-lessons.ts`): marked on its own creation.
+      // As `tade_propose_check` made them before it went: marked on its own creation.
       event('task_created', 'tade/check-floating-promises', {
         by: 'orchestrator',
         proposed: true,

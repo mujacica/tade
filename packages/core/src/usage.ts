@@ -154,12 +154,6 @@ const FEATURES: readonly Feature[] = [
     on('changes', 'setting changes', ['config_changed']),
     saidOn(/\bsettings?\b/i),
   ]),
-  feature('lessons', 'Lessons / skills', [
-    on('reflections', 'reflections', ['reflected']),
-    toolOn('proposals', /^tade_propose_(?:skill|check)$/, 'proposal calls'),
-    panelOn(['skills', 'lessons']),
-    saidOn(/\blessons?\b/i),
-  ]),
   feature('proposed-work', 'Proposed work', [
     on('parked', 'parked tasks proposed', ['task_created'], {
       when: (event) => event.detail.proposed === true || event.detail.parked === true,

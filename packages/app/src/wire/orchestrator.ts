@@ -11,7 +11,6 @@ import {
   type LastWords,
   mayHearTask,
   namesUnheard,
-  needsReflection,
   orchestratorAccount,
   orchestratorAt,
   orchestratorFor,
@@ -22,7 +21,6 @@ import {
   PICKED_BY_HARNESS,
   parseUtterance,
   pointsUnheard,
-  reflectionPrompt,
   signsInAs,
   TADE,
   THINKING_LEVELS,
@@ -203,8 +201,6 @@ export class Orchestrator implements Subject {
    * which on a Tade Server nobody ever presses (`nobodyHere`).
    */
   private theirsAt: number | null = null
-  /** Tasks being looked back at right now, so two polls cannot double up. */
-  private readonly reflecting = new Set<string>()
   /** What happened that the orchestrator has not heard yet: it goes with the next thing said to it. */
   private newsWaiting: News[] = []
   /** The tasks as last seen, so what changed between two looks is news. */
@@ -1082,41 +1078,6 @@ export class Orchestrator implements Subject {
     }
   }
 
-  /**
-   * Look back at tasks that have finished.
-   *
-   * Nothing was ever prompting the orchestrator to notice a lesson; a tool it
-   * may call whenever it likes is one it calls to be helpful rather than when
-   * it has learned something. A finished task is the one moment there is
-   * something to learn from, and the journal remembers which have been looked
-   * at, so nothing is reflected on twice.
-   *
-   * Quiet by design: it proposes, and what it proposes waits for you in
-   * `tade skills` and the next brief. Nothing is said out loud.
-   */
-  async reflect(tasks: readonly TaskSnapshot[]): Promise<void> {
-    const thinker = this.thinker
-    if (!thinker || !this.wire.opts.config.orchestrator.reflect) return
-    const finished = needsReflection(
-      tasks
-        .filter(
-          (task) =>
-            orchestratorFor(this.wire.opts.config, task.task.split('/')[0] ?? null) === this.id,
-        )
-        .map((task) => ({ task: task.task, state: task.state })),
-      this.wire.live?.events ?? [],
-    ).filter((task) => !this.reflecting.has(task))
-
-    for (const task of finished) {
-      this.reflecting.add(task)
-      // Recorded before asking, not after: an ask that fails or is interrupted
-      // must not make Tade ask again about the same task every two seconds.
-      await this.wire.opts.client.log
-        .append({ type: 'reflected', task, detail: { by: 'orchestrator' } })
-        .catch(() => {})
-      await this.tell(reflectionPrompt(task)).catch(() => {})
-    }
-  }
   /**
    * Tell the orchestrator something now rather than with the next thing you
    * say: after the turn it is on, never across it. Sent in the middle of your

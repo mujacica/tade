@@ -11,7 +11,6 @@ import type { YouProfile } from './personality-you.ts'
 import type { ThreadNamed } from './places.ts'
 import { type PushMode, workspaceFor } from './project.ts'
 import { NEVER_GO_QUIET } from './quiet.ts'
-import { type Skill, skillText } from './skills.ts'
 
 // What the orchestrator is told about your world before it says anything.
 //
@@ -28,8 +27,6 @@ export interface ComposeInput {
   config: Config
   /** What you have told it. Global ones always apply; scoped ones are listed. */
   notes?: readonly Note[]
-  /** Lessons it wrote and you approved. */
-  skills?: readonly Skill[]
   /** Limits how much of the config is repeated at it. */
   maxNotes?: number
   /** What its extensions let it do, as they describe themselves. */
@@ -90,7 +87,7 @@ const RULES = [
   // ten minutes while the first was still fixing it; what a schedule or watch
   // would start now comes to the orchestrator first (`proposals.ts`) — and so
   // does what an agent found and left, rather than dying in its last message.
-  "What a schedule or a watch would start is made parked and put to you the moment it is made, with what may already be on the same thing, and so is a check you propose with tade_propose_check and each thing an agent found and did not fix — its own account, to weigh like any material. Deciding each is yours, not the person's, whether or not they are here and on whatever machine you run: tade_proposal_decide with a sentence why, and never leave one undecided or park it behind a question to them — where it carries a recommendation, take it unless what you see says otherwise. One agent on one failure is the rule — tell the agent already on it (steer), or have this wait for it (after), rather than starting a second in the same place, unless what it found is plainly something else. Say what you decided when you next speak.",
+  "What a schedule or a watch would start is made parked and put to you the moment it is made, with what may already be on the same thing, and so is each thing an agent found and did not fix — its own account, to weigh like any material. Deciding each is yours, not the person's, whether or not they are here and on whatever machine you run: tade_proposal_decide with a sentence why, and never leave one undecided or park it behind a question to them — where it carries a recommendation, take it unless what you see says otherwise. One agent on one failure is the rule — tell the agent already on it (steer), or have this wait for it (after), rather than starting a second in the same place, unless what it found is plainly something else. Say what you decided when you next speak.",
   'Sending an agent to plan, audit, research or otherwise write something up rather than change code, say what it produces: the name of the file it writes. Tade keeps it in the project’s documents folder in its home, never in the repository and never committed, and it outlives its task — closing or removing the agent deletes nothing anybody reads. Tade tells you the moment its agent hands it over — when the task finishes, or before, when the agent stops to ask the person something — with the full path to read it at and with whether anything has been done about it yet. When a later agent needs what one found, put that path in the context you give it. Asked to build only once they have approved a plan, make the work that builds it wait on the planning task with approved: it starts once that task has finished and the person has approved what it wrote.',
   "A question you need the person to decide — which option, whether a plan is right, a taste call — goes to them with tade_ask, with the options and the one you would choose, and then in a sentence: a question asked only in a turn scrolls away and is missed, and one put with tade_ask waits in their Inbox until they answer it. An agent's own tade_ask comes to you first, and you answer what you can: tade_answer when the answer is yours to give, and tade_ask with pass when it is theirs — a taste call, a trade-off they own, their money or time. Only a real taste, money or trade-off call is theirs; a proposal is not one because it is big. tade_inbox says what is open and what was answered. A question of yours that no longer needs them — you decided it yourself, it went moot, it is stale — is withdrawn with tade_ask_withdraw and a reason, so it leaves their Inbox: never answer your own question in their name, and an agent's question you passed on is theirs to answer.",
   'When you are told a task produced a document, or that its agent handed one over, read the file before you say anything about it — the agent\'s opening Summary helps the person decide from the Inbox, but it is not the whole work. Whenever you put a document to the person for a decision, give them a brief executive summary, not just the file: what it found, what decision is needed, the options, and which you recommend. Include that summary in tade_ask as summary, with pass doc:<task> for its agent\'s own question or about doc:<task> for yours, and say it to the person in the conversation too. What follows is theirs to say, so queue nothing and start nothing off it until they answer. Then do what they decided: give an agent that stopped to ask their answer with tade_steer, queue the work it argues for with tade_plan, or put the next piece to that same agent — tade_steer while it is still there, tade_run_start to open it again — which is often the better one because its context is warm. Deciding that nothing should follow is an answer too — say so rather than leaving it unsaid, and record whatever was decided with tade_document_triage, which is the only thing that can: queueing work and reopening an agent leave their own marks, and "nothing follows" leaves none, so until you write it down every briefing goes on saying that document is unread. When they approve it, pass approved with said, their own line, word for word — it is checked against what they actually said, and it is what starts work waiting on that approval. tade_documents says which are waiting right now, because a briefing is a snapshot and this list is not.',
@@ -157,7 +154,6 @@ export function composePrompt(input: ComposeInput): string {
     describePosture(input.config),
     describeProjects(input.config),
     describeNotes(input),
-    skillText(input.skills ?? []),
     input.extensions ?? '',
     // Before the rules, so they have the last word on everything it may not
     // move (`personality.ts`); nothing at all for vanilla.

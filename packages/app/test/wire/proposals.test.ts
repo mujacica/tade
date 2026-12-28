@@ -442,7 +442,7 @@ describe('the window, and what a schedule or a watch puts to the orchestrator', 
   it('decides a check the orchestrator proposed itself, which has no schedule behind it', async () => {
     const window = await start({ thinker: { ask: async () => 'ok', tell: async () => {} } })
     await until('the first frame', () => terminal.written.includes('refunds'))
-    // What `tade_propose_check` makes (`host-lessons.ts`): a task the
+    // As `tade_propose_check` made one before it went: a task the
     // orchestrator made, parked, and marked as a proposal on its own line.
     const made = await client.createTask({
       project: 'app',

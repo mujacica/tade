@@ -862,7 +862,7 @@ table at its head) and `wire/web-plain-presses.ts` (the pages): an agent's harne
 `agent-doors.ts`), closing every finished agent (`finished`, the Finished agents screen), making a
 schedule and hushing a watch (`schedule`, `hush`, on Schedules), deciding proposed work (`proposal`,
 the Proposed work screen), deleting a document (`discard`, on its pane; triage is `decide`), where a
-check runs (`where`, on each check), a lesson let count (`skill`, the Lessons screen), a tool server
+check runs (`where`, on each check), a tool server
 written down off (`server`) and an extension's action run (`run`, both on Extensions), a task's
 branch pushed, never forced (`push`, on Branches), a shell renamed (the shell act's `rename`), a
 device asking at the door let in (`MACHINE`'s `away` `allow`, on Devices), and an update with no

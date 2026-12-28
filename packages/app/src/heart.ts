@@ -1316,7 +1316,6 @@ export class Heart {
         // A server's boxed agents taken back up once a node can be asked, each once.
         this.agents.reopenBoxes()
         void this.schedules.runDue().then(() => this.advanceQueue())
-        for (const one of orchestrators) void one.reflect(tasks)
         void this.batches.beat()
         this.stalls.beat(this.now())
         this.turnsEnded.beat(this.now())

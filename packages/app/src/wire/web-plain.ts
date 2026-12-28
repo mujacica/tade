@@ -41,7 +41,7 @@ import type { Settings } from './settings.ts'
 import { type AgentFolder, agentBranches } from './web-agent-branch.ts'
 import { type PlainDoors, plainActing } from './web-plain-acts.ts'
 import { notesPage } from './web-plain-notes.ts'
-import { actionsPart, finishedPage, proposalsPage, skillsPage } from './web-plain-presses.ts'
+import { actionsPart, finishedPage, proposalsPage } from './web-plain-presses.ts'
 import {
   chatsPage,
   evaluationsPage,
@@ -64,13 +64,7 @@ import { usageNow, usagePage } from './web-plain-usage.ts'
 import { publishWhole, type Whole } from './web-plain-whole.ts'
 import { branchesPage, queuedPage, schedulesPage, searchPage } from './web-plain-work.ts'
 import { searched, type WorkDoors } from './web-plain-work-acts.ts'
-import {
-  actionsHere,
-  finishedHere,
-  proposalsHere,
-  proposedSkills,
-  troubleOf,
-} from './web-presses.ts'
+import { actionsHere, finishedHere, proposalsHere, troubleOf } from './web-presses.ts'
 import { withProposalSizes } from './web-size-field.ts'
 
 // The plain screens of a page, read out of what the window already holds, and
@@ -352,7 +346,6 @@ export function plainWired(
       )
       return finishedPage(tasks, unread, wanted)
     },
-    skills: (wanted) => skillsPage(proposedSkills(wire.opts.home), wanted),
   }
 
   return {

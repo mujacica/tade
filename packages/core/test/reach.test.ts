@@ -979,12 +979,12 @@ describe('whether the person themselves named it', () => {
       return found
     }
     // Each named here by its title and nothing else of it.
-    const reflect = row('orchestrator.reflect')
-    expect(namedBy(reflect, ['stop: no look back at finished tasks'])).not.toBeNull()
+    const learn = row('orchestrator.learn_you')
+    expect(namedBy(learn, ['stop: no learn how you talk'])).not.toBeNull()
     expect(
       namedBy(row('workers.routes.default.model'), ['set the agent model to opus']),
     ).not.toBeNull()
-    expect(spokenAs(reflect)).toBe('look back at finished tasks')
+    expect(spokenAs(learn)).toBe('learn how you talk')
   })
 
   it('is empty-handed with nothing to look at', () => {

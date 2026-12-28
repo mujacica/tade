@@ -98,8 +98,6 @@ describe('the tools the orchestrator has', () => {
       'tade_project_reorder',
       'tade_project_sync',
       'tade_proposal_decide',
-      'tade_propose_check',
-      'tade_propose_skill',
       'tade_queue',
       'tade_queue_change',
       'tade_reload',

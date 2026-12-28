@@ -169,7 +169,6 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
   preview_closed:
     'written by the master about a preview it serves at its own host, which no other journal serves',
   recording_kept: 'written by the master about files kept in its own home, which no node holds',
-  reflected: 'trace: that this machine looked back over a task, which no other machine asks',
   tool_call: 'one per tool an agent calls: the volume of a lane, not its record',
   background_work:
     'what an agent of this machine left running, read only by this machine’s `tade status` (`backgroundFrom`)',

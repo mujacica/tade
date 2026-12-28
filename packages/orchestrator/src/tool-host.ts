@@ -51,7 +51,6 @@ import { approvalMethods } from './host-approvals.ts'
 import { documentMethods } from './host-documents.ts'
 import { inboxMethods } from './host-inbox.ts'
 import { type JobsHost, jobMethods } from './host-jobs.ts'
-import { lessonMethods } from './host-lessons.ts'
 import {
   type InventoryHost,
   inventoryMethods,
@@ -317,8 +316,6 @@ export class ToolHost {
       ...documentMethods(tade),
       // Questions as Inbox items: `host-inbox.ts`.
       ...inboxMethods(tade),
-      // A mistake seen twice, proposed as a check and parked: `host-lessons.ts`.
-      ...lessonMethods(tade),
       // Updating what Tade runs and reloading the window: `host-machine.ts`.
       ...machineMethods(() => opts.updates),
       ...inventoryMethods(() => opts.inventory),

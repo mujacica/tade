@@ -78,10 +78,6 @@ export const COMMANDS: readonly { names: readonly string[]; load: () => Promise<
   },
   { names: ['mcp'], load: async () => (await import('./commands/mcp.ts')).registerMcp },
   {
-    names: ['skills'],
-    load: async () => (await import('./commands/proposals.ts')).registerSkills,
-  },
-  {
     names: ['templates'],
     load: async () => (await import('./commands/templates.ts')).registerTemplates,
   },

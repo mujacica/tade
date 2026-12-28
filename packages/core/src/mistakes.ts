@@ -5,8 +5,7 @@ import { type Calibrated, calibrationOf, precisionSaid, type Tally } from './cal
 // A lesson written as prose is one more paragraph an agent may read past; a
 // check is something a machine runs and no agent can. So when the same mistake
 // has been seen twice in one project — Jev's verdicts confirming one question
-// real about two changes, or the orchestrator looking back and seeing the same
-// correction twice — what Tade proposes is a deterministic check: a line in the
+// real about two changes — what Tade proposes is a deterministic check: a line in the
 // commit hook, a lint rule or a test, and never a prose skill.
 //
 // And only ever proposes. A judge may add caution and nothing else, and a
@@ -16,7 +15,7 @@ import { type Calibrated, calibrationOf, precisionSaid, type Tally } from './cal
 // what is changing the same files, or left — and writes down why. Nothing here
 // starts it, and nothing here can.
 //
-// Pure: findings or tasks in; which mistakes were made twice, and the work a
+// Pure: findings in; which mistakes were made twice, and the work a
 // proposal is, out.
 
 /** How many times one mistake has to have been seen in one project before a check is proposed. */
@@ -85,10 +84,8 @@ export interface Mistake {
   what: string
   /** Each time it was made: the change, the file, and what was written down about it then. */
   seen: readonly { task: string; file?: string; said?: string }[]
-  /** What whoever saw it twice said about those times, in their own words, where they said it once for all of them. */
-  account?: string
-  /** Who saw it twice: the verdicts on Jev's findings, or the orchestrator looking back. */
-  by: 'verdicts' | 'reflection'
+  /** Who saw it twice: the verdicts on Jev's findings. */
+  by: 'verdicts'
   /** The precision table's row for it, where the verdicts are what saw it. */
   tally?: Tally
 }
@@ -103,10 +100,7 @@ export interface CheckProposal {
 /** A mistake seen twice, as the parked work that would make it one a machine catches. */
 export function checkProposal(mistake: Mistake): CheckProposal {
   const tasks = mistake.seen.map((one) => one.task)
-  const how =
-    mistake.by === 'verdicts'
-      ? 'and each time a verdict confirmed it was real'
-      : 'and each time it had to be corrected'
+  const how = 'and each time a verdict confirmed it was real'
   return {
     title: `check for ${mistake.name}`,
     // Tade's own sentences, and the mistake in the words it was named in. What
@@ -122,10 +116,7 @@ export function checkProposal(mistake: Mistake): CheckProposal {
 }
 
 function contextOf(mistake: Mistake): string {
-  const by =
-    mistake.by === 'verdicts'
-      ? 'the verdict on the finding'
-      : 'the orchestrator, looking back at the task'
+  const by = 'the verdict on the finding'
   return [
     `# Made twice in ${mistake.project}: ${mistake.name}`,
     '',
@@ -143,37 +134,8 @@ function contextOf(mistake: Mistake): string {
       const said = one.said?.trim()
       return `- **${one.task}**${one.file ? ` · ${one.file}` : ''}${said ? ` — ${said}` : ''}`
     }),
-    ...(mistake.account?.trim() ? ['', mistake.account.trim()] : []),
     '',
   ].join('\n')
-}
-
-/**
- * Why the orchestrator may not propose a check about these tasks, or null.
- *
- * Counted here, in code, because a model cannot count: at least `TWICE`
- * different tasks, every one in the project the check would be added to, and
- * every one a task Tade made. Whether they were the *same* correction is the
- * orchestrator's reading, and so is whether the check it proposes starts.
- */
-export function seenTwiceProblem(
-  project: string,
-  tasks: readonly string[],
-  made: (task: string) => boolean,
-): string | null {
-  const distinct = [...new Set(tasks.map((task) => task.trim()).filter(Boolean))]
-  const elsewhere = distinct.filter((task) => task.split('/')[0] !== project)
-  if (elsewhere.length > 0) {
-    return `${listed(elsewhere)} ${elsewhere.length === 1 ? 'is' : 'are'} not in ${project}: a check is proposed to the project the mistake was made in twice`
-  }
-  const unknown = distinct.filter((task) => !made(task))
-  if (unknown.length > 0) {
-    return `there has never been a task called ${listed(unknown)}: name the tasks the correction was made in, as tade_status or tade_logs give them`
-  }
-  if (distinct.length < TWICE) {
-    return `a check is proposed for a mistake made twice, and ${distinct.length === 0 ? 'no task was' : `only ${distinct[0]} was`} named: until it happens again, a lesson is what fits`
-  }
-  return null
 }
 
 function listed(items: readonly string[]): string {

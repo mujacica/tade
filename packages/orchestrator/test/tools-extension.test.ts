@@ -28,7 +28,6 @@ afterEach(async () => {
     'TADE_CLI',
     'TADE_CLI_ARGS',
     'TADE_EXTENSIONS',
-    'TADE_SKILLS',
     'TADE_EXTENSION_TOOLS',
     'TADE_HOME',
   ])
@@ -458,35 +457,6 @@ describe('writing something down for a person to read', () => {
         by('tade_write_extension').run({ name, source: 'x', why: 'y' }, 'c1', {}),
       ).rejects.toThrow('not a usable name')
     }
-  })
-
-  it('writes a lesson with the thing it is about on its own line', async () => {
-    const where = tmp('tade-skills-')
-    const { by } = await tools({ TADE_SKILLS: where })
-
-    await by('tade_propose_skill').run(
-      { name: 'run-alone', text: '  The suite needs the machine to itself.  ', about: '  Shop  ' },
-      'c1',
-      {},
-    )
-    // Read back from that line, and read by a person: a lesson scoped to
-    // something stops being mentioned once that thing goes quiet.
-    expect(readFileSync(join(where, 'proposed', 'run-alone.md'), 'utf8')).toBe(
-      'about: shop\n\nThe suite needs the machine to itself.\n',
-    )
-  })
-
-  it('leaves the subject line off a lesson about working here in general', async () => {
-    const where = tmp('tade-skills-')
-    const { by } = await tools({ TADE_SKILLS: where })
-    await by('tade_propose_skill').run(
-      { name: 'general', text: 'Commit your own files.' },
-      'c1',
-      {},
-    )
-    expect(readFileSync(join(where, 'proposed', 'general.md'), 'utf8')).toBe(
-      'Commit your own files.\n',
-    )
   })
 })
 

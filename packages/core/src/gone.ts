@@ -204,6 +204,14 @@ export const VOICE_IS_GONE =
   'Tade no longer listens or speaks: your phone’s or your computer’s own dictation types into the line'
 
 /**
+ * What became of lessons (`orchestrator.reflect`, `tade skills`,
+ * `tade_propose_skill`), which Tade proposed for itself and nobody ever
+ * approved one of: what is worth keeping goes in a note.
+ */
+export const LESSONS_ARE_NOTES =
+  'lessons are gone: what is worth keeping goes in a note, and nothing looks back at a finished task to write one'
+
+/**
  * Watches Tade used to offer and does not any more, and what to say about
  * each: a schedule written for one — by hand, or as a standing watch — is
  * skipped rather than failing every look for ever, and said once.
@@ -263,6 +271,7 @@ const GONE: readonly (readonly [pattern: string, said: string])[] = [
   ['disk.warn_below_percent', LOW_DISK_IS_ONE_ROW],
   ['disk.transcripts', CONVERSATIONS_KEPT],
   ['disk.transcripts_days', CONVERSATIONS_KEPT],
+  ['orchestrator.reflect', LESSONS_ARE_NOTES],
   ['surfaces.voice', VOICE_IS_GONE],
 ]
 

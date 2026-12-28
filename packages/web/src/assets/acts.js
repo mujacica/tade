@@ -90,7 +90,6 @@ export const NEEDS = {
   hush: 'steer',
   where: 'projects',
   discard: 'projects',
-  skill: 'projects',
   server: 'projects',
   run: 'projects',
   push: 'projects',

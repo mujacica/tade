@@ -30,7 +30,6 @@ export const PLAIN_WORDS = {
   intake: { name: 'Requests from outside', said: 'To read: they are approved at the server' },
   proposals: { name: 'Proposed work', said: 'What automations and agents put to you' },
   finished: { name: 'Finished agents', said: 'Close every one that has finished' },
-  skills: { name: 'Lessons', said: 'What Tade proposed to learn, to let count or turn down' },
 }
 
 export const PLAIN_VIEWS = Object.keys(PLAIN_WORDS)

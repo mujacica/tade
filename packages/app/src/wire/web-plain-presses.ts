@@ -19,7 +19,6 @@ import {
   proposalRev,
   schedulesRev,
   serversRev,
-  skillRev,
   troubleOf,
 } from './web-presses.ts'
 
@@ -137,41 +136,6 @@ export function finishedPage(
               facts: [{ name: 'Project', words: task.slice(0, task.indexOf('/')), tone: '' }],
             }),
           ),
-        }),
-      ],
-      wanted.from,
-    ),
-  }
-}
-
-/** The lessons Tade proposed for itself, each whole, to let count or turn down. */
-export function skillsPage(
-  proposed: readonly { name: string; text: string }[],
-  wanted: PlainWanted,
-): PlainPage {
-  return {
-    ...plainNone('skills', null),
-    ...plainPaged(
-      [
-        partOf('skills', '', {
-          said: proposed.length === 0 ? 'Nothing is proposed.' : '',
-          rows: proposed.map((one) => {
-            const was = skillRev(one.text)
-            return rowOf(one.name, one.name, {
-              said: 'Proposed',
-              tone: 'warn',
-              long: one.text,
-              presses: [
-                pressOf('skill', 'Let it count', was, {
-                  typed: { name: one.name, change: 'activate' },
-                  sure: 'It is in the prompt from the next start. Press again',
-                }),
-                pressOf('skill', 'Turn it down', was, {
-                  typed: { name: one.name, change: 'reject' },
-                }),
-              ],
-            })
-          }),
         }),
       ],
       wanted.from,

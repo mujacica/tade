@@ -11,7 +11,6 @@ import {
   RUN,
   SCHEDULE,
   SERVER,
-  SKILL,
   WHERE,
 } from '../src/verbs-presses.ts'
 import { actingStub } from './harness.ts'
@@ -124,10 +123,7 @@ describe('the presses’ verbs', () => {
     }
   })
 
-  it('name a lesson and an action by the names the machine has, and nothing else', () => {
-    expect(parses(SKILL, { ...MACHINE, name: 'small-commits', change: 'reject' })).toBe(true)
-    expect(parses(SKILL, { ...MACHINE, name: '../x', change: 'activate' })).toBe(false)
-    expect(parses(SKILL, { ...MACHINE, name: 'x', change: 'delete' })).toBe(false)
+  it('name an action by the names the machine has, and nothing else', () => {
     const run = { ...MACHINE, extension: 'deps', action: 'update', project: '' }
     expect(parses(RUN, run)).toBe(true)
     expect(parses(RUN, { ...run, project: 'tade' })).toBe(true)

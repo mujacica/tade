@@ -197,7 +197,6 @@ export const ADVANCED: readonly string[] = [
     'median_samples',
     'median_min_minutes',
   ].map((key) => `workers.bump.${key}`),
-  'orchestrator.reflect',
   'orchestrator.compact_at',
   'orchestrator.background.most',
   'orchestrator.background.limit_minutes',

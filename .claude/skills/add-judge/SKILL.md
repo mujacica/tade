@@ -334,12 +334,6 @@ a lint rule or a test — never a lesson (`core/src/mistakes.ts`, the reasons be
   person to pick it up, and so it waited on them: deciding when a check starts is scheduling, which
   is the orchestrator's, and the person is told what it decided. One key per question per project,
   so a third confirmation is not a second proposal, and one somebody removed stays removed.
-- **Reflection is the other way in.** The orchestrator looking back at merged work is told that a
-  correction it has seen before is a check, not a second lesson (`reflectionPrompt`), and
-  `tade_propose_check` counts the tasks it names in code (`seenTwiceProblem`) before it makes the
-  same proposal — marked on its own `task_created` (`proposed`, no schedule), so it is decided with
-  the same tool and an undecided one is in the next briefing. What was said about each time goes in
-  the context file as material, never in the prompt.
 
 ## A judge asked again
 

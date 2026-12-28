@@ -1,55 +1,31 @@
-import { existsSync, mkdirSync, readdirSync, renameSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import {
-  activityFrom,
   type Config,
   configRefused,
   defaultConfigPath,
   extensionEnabled,
   extensionsRoot,
-  historyFrom,
   isExtensionName,
-  loadableSkills,
   loadConfig,
   printable,
   printableLines,
-  skillDirs,
-  skillStanding,
   tadeHome,
 } from '@tade/core'
 import type { LoadedExtension } from '@tade/extensions-core'
-import { activeSkills, brokerFor, loadExtensions, writtenTools } from '@tade/orchestrator'
-import { serverHomeSays } from '@tade/status/server-home'
+import { brokerFor, loadExtensions, writtenTools } from '@tade/orchestrator'
 import { recordAuthored } from '@tade/workbench'
-import { readJournal } from '@tade/workbench/events'
 import { heldBy } from '@tade/workbench/lock'
 import type { Command } from 'commander'
 import { writeFromShell } from '../config-write.ts'
 import { configExit, Exit, type Io } from '../io.ts'
 
-// What Tade wrote for itself: tools, and lessons.
+// What Tade wrote for itself: tools.
 //
 // A tool lives in the extensions directory with every other extension and is
 // off until somebody turns it on; turning one on takes effect the next time
 // Tade starts, because a hot-reloaded half-broken tool inside a running
-// orchestrator is an evening lost. A lesson still waits in `proposed/` until
-// it is read, because a lesson nobody read is a rule you did not agree to.
-
-const SKILLS = {
-  root: () => join(tadeHome(), 'skills'),
-  activated: 'will be in the prompt next time Tade starts',
-}
-
-/** The lessons in one directory, by name. Never throws: no directory is none. */
-function skillNames(dir: string): string[] {
-  try {
-    return loadableSkills(readdirSync(dir))
-      .map((file) => file.replace('.md', ''))
-      .sort((a, b) => a.localeCompare(b))
-  } catch {
-    return []
-  }
-}
+// orchestrator is an evening lost.
 
 /**
  * When an extension turned off from a terminal is off. A window or `tade serve`
@@ -284,84 +260,4 @@ export function registerExtensions(
         setExit(Exit.error)
       }
     })
-}
-
-export function registerSkills(program: Command, io: Io, setExit: (code: number) => void): void {
-  const group = program
-    .command('skills')
-    .description('Lessons Tade wrote for itself: what is proposed, and what it goes by')
-
-  group
-    .command('list', { isDefault: true })
-    .description('What is active, proposed and turned down')
-    .option('-c, --config <path>', 'config file path', defaultConfigPath())
-    .action(async (opts: { config: string }) => {
-      // Which lessons are dormant is read off what was worked on, and a
-      // server's `events.jsonl` is one nobody writes (`server-home.ts`).
-      const server = await serverHomeSays(tadeHome(), 'tade skills')
-      if (server !== null) {
-        io.err(server)
-        setExit(Exit.error)
-        return
-      }
-      const dirs = skillDirs(SKILLS.root())
-      const show = (label: string, found: string[]) =>
-        io.out(`${label.padEnd(10)}${found.length > 0 ? found.join(', ') : '—'}`)
-      show('active', skillNames(dirs.active))
-      // A lesson about something nobody has touched in a month is still
-      // approved; it just is not said. Show which, and why, or it looks like
-      // Tade quietly forgot.
-      const cfg = await loadConfig(opts.config)
-      const quiet = skillStanding(
-        activeSkills(dirs.root),
-        activityFrom(
-          historyFrom(await readJournal(tadeHome(), { limit: 5_000 }), Date.now()),
-          cfg.ok ? Object.keys(cfg.config.projects) : [],
-        ),
-        Date.now(),
-      ).filter((standing) => standing.dormant)
-      for (const standing of quiet) {
-        io.out(`  ${standing.skill.name}: not being said — ${standing.reason}`)
-      }
-      const proposed = skillNames(dirs.proposed)
-      show('proposed', proposed)
-      show('rejected', skillNames(dirs.rejected))
-      if (proposed.length > 0) {
-        io.out('')
-        io.out(`read one in ${dirs.proposed}, then \`tade skills activate <name>\`.`)
-      }
-    })
-
-  for (const [verb, done] of [
-    ['activate', SKILLS.activated],
-    ['reject', 'kept, so it is not proposed again'],
-  ] as const) {
-    group
-      .command(`${verb} <name>`)
-      .description(
-        verb === 'activate' ? 'Let a proposed lesson count' : 'Turn a proposed lesson down',
-      )
-      .action(async (name: string) => {
-        if (!isExtensionName(name)) {
-          io.err(`${name} is not a name Tade will use`)
-          setExit(Exit.invalidInput)
-          return
-        }
-        const dirs = skillDirs(SKILLS.root())
-        const source = join(dirs.proposed, `${name}.md`)
-        if (!existsSync(source)) {
-          io.err(`nothing proposed called ${name}`)
-          setExit(Exit.invalidInput)
-          return
-        }
-        const target = verb === 'activate' ? dirs.active : dirs.rejected
-        mkdirSync(target, { recursive: true })
-        renameSync(source, join(target, `${name}.md`))
-        // A decision about what Tade may do to itself is worth a commit: the
-        // question later is never "what is active" — the directory says that
-        // — but "when did this start, and what was going on when I agreed".
-        await recordAuthored(dirs.root, `${verb} lesson ${name}`)
-        io.out(`${name} — ${done}`)
-      })
-  }
 }

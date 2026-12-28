@@ -440,9 +440,7 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
   that park (`NotYours`). Work a watch says is always decided
   (`WatchAgent.parked` — `jev.mistakes`'s checks) is the opposite: a proposal **even under
   `decides: itself`**, because no rule may start it. It used to be parked "for a person" and was
-  never put to anybody, so four `check-for-*` tasks waited on the person on 2026-10-16. A check the
-  orchestrator proposes itself (`tade_propose_check`) is one too, marked on its own `task_created`
-  with no schedule behind it, and decided with the same tool. And
+  never put to anybody, so four `check-for-*` tasks waited on the person on 2026-10-16. And
   it is a setting on the schedule, `decides: orchestrator | itself`, absent meaning the orchestrator
   so every schedule written before it is routed: `itself` is the old way, for a schedule somebody
   wants run unwatched, and `Schedules.set` refuses `decides` where nothing starts (an ask, a watch

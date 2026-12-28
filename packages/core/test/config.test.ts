@@ -211,6 +211,14 @@ projects:
     expect(ownAnswers(r.config, 'demo').checks).toEqual({})
   })
 
+  it('drops the lessons switch and says what became of lessons', () => {
+    const r = parseConfig('orchestrator:\n  reflect: false\n')
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.warnings.join('\n')).toContain('orchestrator.reflect is ignored')
+    expect('reflect' in r.config.orchestrator).toBe(false)
+  })
+
   it('reads an archive turned off as delete, and a reporter of none as nothing sent', () => {
     const r = parseConfig(
       'telemetry:\n  driver: none\n  dsn: https://k@o1.ingest.sentry.io/1\nconversations:\n  archive: false\n',
