@@ -15,12 +15,12 @@
     │                            ▕│                                                                               ▕│    
     │  Projects              ▲ 1 ▕│ What it means   never: nothing leaves the machine; branch: the branch they    ▕│    
     │    2 differ from machine   ▕│                 are on; branch-and-review: their own branch, with a review    ▕│    
-    │                            ▕│                 opened on it. Unset follows where agents work — branch-and-r… ▕│    
-    │  Project groups            ▕│ Default         never                                                         ▕│╮   
-────│    none yet                ▕│ Takes effect    now                                                           ▕││   
-   ⊞│                            ▕│ Who may change  you · Tade on your words                                      ▕││   
-   ⌥│  This machine            ● ▕│ History         1 change; last by Tade on your words · 12-21                  ▕│╯   
-   ○│    laptop · awake          ▕│ In the file     agents.push  in  ~/.tade/config.yaml                          ▕│    
+ ▾ F│                            ▕│                 opened on it. Unset follows where agents work — branch-and-r… ▕│    
+   ▾│  Project groups            ▕│ ↺ Default       never                                                         ▕│    
+    │    none yet                ▕│ Takes effect    now                                                           ▕│    
+    │                            ▕│ Who may change  you · Tade on your words                                      ▕│    
+   ▸│  This machine            ● ▕│ History         1 change; last by Tade on your words · 12-21                  ▕│    
+    │    laptop · awake          ▕│ In the file     agents.push  in  ~/.tade/config.yaml                          ▕│    
 ━   │                            ▕│                                                                               ▕│   ━
     │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    
     │  Tade itself               ▕│                                                                               ▕│   ▕

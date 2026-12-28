@@ -59,7 +59,17 @@ describe('what there is to change', () => {
   it('shows the default in brackets when nothing is set', () => {
     // A blank where a value should be reads as broken. What it will do
     // instead, marked as not-your-choice, reads as a default.
-    expect(describeSetting(find('orchestrator.model'))).toContain('(the harness decides)')
+    expect(describeSetting(find('orchestrator.model'))).toContain('(default: the harness decides)')
+  })
+
+  it('says the default beside a value somebody changed, and nothing beside one at it', () => {
+    // `tade config` prints what the Settings page offers to reset to, in the
+    // same words: a changed value and what resetting it gives.
+    expect(describeSetting(find('approvals.mode', { approvals: { mode: 'policy' } }))).toMatch(
+      /policy {2}\(default: \S+/,
+    )
+    const same = find('approvals.mode')
+    expect(describeSetting({ ...same, value: same.fallback })).not.toContain('default:')
   })
 
   it('says which project a scoped setting is about, where a list crosses them', () => {
@@ -594,7 +604,7 @@ describe('keys and tokens', () => {
     expect(setting.path).toBe('extensions.jev.key')
     expect(setting.type.kind).toBe('text')
     expect(setting.fallback).toBe('not set')
-    expect(describeSetting(setting)).toContain('(not set)')
+    expect(describeSetting(setting)).toContain('(default: not set)')
   })
 
   it('shows the key it has, and says where the one in use comes from', () => {

@@ -15,14 +15,14 @@
     │                            ▕│ Said twice                 Use the group’s                                    ▕│    
     │▌ Projects              ● 2 ▕│                                                                               ▕│    
     │▌   2 differ from machine   ▕│ Where agents work                                                this machine ▕│    
-    │▌                           ▕│     ◉ as this machine says (checkout)                                         ▕│    
-    │  Project groups          ● ▕│     ○ checkout                                                                ▕│╮   
-────│    Client A                ▕│     ○ worktree                                                                ▕││   
-   ⊞│                            ▕│                                                                               ▕││   
-   ⌥│  This machine              ▕│▌What agents push          never                     ▾  ● this project · clear ▕│╯   
-   ○│    laptop · may sleep      ▕│▌                         never: nothing of checkout reaches its remote;       ▕│    
+ ▾ F│▌                           ▕│     ◉ as this machine says (checkout)                                         ▕│    
+   ▾│  Project groups          ● ▕│     ○ checkout                                                                ▕│    
+    │    Client A                ▕│     ○ worktree                                                                ▕│    
+    │                            ▕│                                                                               ▕│    
+   ▸│  This machine              ▕│▌What agents push          never                   ▾  ● this project · ↺ reset ▕│    
+    │    laptop · may sleep      ▕│▌                         never: nothing of checkout reaches its remote;       ▕│    
 ━   │                            ▕│▌                         branch: agents push the branch they are on; branch-… ▕│   ━
-    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│▌  From this project. r clears it, and the Client A group answers.             ▕│    
+    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│▌  From this project. r resets it, and the Client A group answers.             ▕│    
     │  Tade itself               ▕│▌                                                                              ▕│   ▕
     │    telemetry · extensions… ▕│ Worktree setup            what the project says                Tade’s default ▕│   ▕
     │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕

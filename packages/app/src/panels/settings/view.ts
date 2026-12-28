@@ -835,12 +835,12 @@ function answeredAside(setting: Setting, panel: SettingsPanel): string | null {
   if (!setting.answered || panel.detail !== null || panel.changed || panel.search !== '')
     return null
   const { by, from } = setting.answered
-  return from === 'project' ? `${by} · clear` : by.replace(/^the /, '')
+  return from === 'project' ? `${by} · ↺ reset` : by.replace(/^the /, '')
 }
 
 /** The same in a sentence, for the row you are on, with how to give its own answer up. */
 function answeredSays({ by, under, from }: NonNullable<Setting['answered']>): string {
-  return from === 'project' ? `From ${by}. r clears it, and ${under} answers.` : `From ${by}.`
+  return from === 'project' ? `From ${by}. r resets it, and ${under} answers.` : `From ${by}.`
 }
 
 /** Where a row found by a search lives: `This machine › Journal`. */

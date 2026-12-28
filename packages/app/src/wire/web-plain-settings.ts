@@ -521,7 +521,7 @@ function rowPage(
       { name: 'Means', words: one.means, code: false },
       ...(one.fallback === '' || secret
         ? []
-        : [{ name: 'When nothing is set', words: shownAs(one, one.fallback), code: false }]),
+        : [{ name: 'Default', words: shownAs(one, one.fallback), code: false }]),
       { name: 'Takes effect', words: one.live ? 'now' : 'on the next restart', code: false },
       {
         name: 'Who may change it',
@@ -623,8 +623,8 @@ function settingRow(group: SettingGroup, one: Setting, wide: boolean): PlainRow 
       ...(one.says
         ? [{ name: one.says.name, words: one.says.lines.join('; '), tone: '' as const }]
         : []),
-      ...(!secret && one.value !== '' && one.fallback !== ''
-        ? [{ name: 'When nothing is set', words: shownAs(one, one.fallback), tone: '' as const }]
+      ...(!secret && one.fallback !== '' && isChanged(one)
+        ? [{ name: 'Default', words: shownAs(one, one.fallback), tone: '' as const }]
         : []),
       ...(one.live ? [] : [{ name: 'A change', words: 'needs a restart', tone: '' as const }]),
     ],
@@ -664,6 +664,19 @@ export function meantBy(one: Pick<Setting, 'means'>, value: string): string {
   return value
 }
 
+/**
+ * What the press that unsets a value says: what the row goes back to, named.
+ *
+ * It said *Put it back*, which reads as undoing the last thing you did rather
+ * than as going back to what Tade does when nothing is set. Now it says where
+ * it goes — `↺ Default: Off` — and, on a project's row whose group or the
+ * machine answers once its own is gone, whose answer that is.
+ */
+export function resetWords(one: Setting): string {
+  const now = one.fallback === '' ? '' : `: ${shownAs(one, one.fallback)}`
+  return one.answered ? `↺ As ${one.answered.under} says${now}` : `↺ Default${now}`
+}
+
 function pressesOf(group: SettingGroup, one: Setting, secret: boolean): PlainPress[] {
   const was = settingRev(group, one)
   if (one.type.kind === 'act')
@@ -673,12 +686,14 @@ function pressesOf(group: SettingGroup, one: Setting, secret: boolean): PlainPre
         sure: one.type.sure,
       }),
     ]
-  const back = one.answered ? `Clear it: ${one.answered.under} answers` : 'Put it back'
-  const clear = pressOf('set', secret ? 'Remove it' : back, was, {
+  const clear = pressOf('set', secret ? 'Remove it' : resetWords(one), was, {
     typed: { setting: one.path, value: '' },
     sure: secret ? 'Remove it? Press again' : '',
   })
   const isSet = one.value !== ''
+  // The reset is offered beside a value somebody changed, never beside one that
+  // is what nothing set would be anyway: `↺ Default: Off` beside Off says nothing.
+  const resets = secret ? isSet : one.answered ? isSet : isChanged(one)
   const type = one.type
   if (type.kind === 'flag') {
     const on = (one.value === '' ? one.fallback : one.value) === 'true'
@@ -692,7 +707,7 @@ function pressesOf(group: SettingGroup, one: Setting, secret: boolean): PlainPre
           typed: { setting: one.path, value: on ? 'false' : 'true' },
         },
       ),
-      ...(isSet && words === undefined ? [clear] : []),
+      ...(resets && words === undefined ? [clear] : []),
     ]
   }
   const value = secret ? '' : one.value
@@ -718,6 +733,6 @@ function pressesOf(group: SettingGroup, one: Setting, secret: boolean): PlainPre
       typed: { setting: one.path },
       asks: [ask],
     }),
-    ...(isSet && (type.kind !== 'choice' || one.answered) ? [clear] : []),
+    ...(resets ? [clear] : []),
   ]
 }

@@ -154,6 +154,13 @@
   align-items: center;
   gap: var(--s1) var(--s2);
 }
+/* A reset names what it goes back to, which can be a sentence: it wraps
+   inside the row rather than running out of it on a phone. */
+.plain-presses > .btn {
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+}
 .plain-part > .plain-presses,
 .plain-find {
   padding: var(--s3) 0 2px;

@@ -124,24 +124,40 @@ describe('one setting’s page', () => {
     { at: '2026-12-01T09:00:00.000Z', path: 'agents', by: 'cli', was: 'a', now: 'b' },
   ]
 
+  const blocks = (shown: PlainPage) =>
+    Object.fromEntries((shown.parts[2]?.blocks ?? []).map((b) => [b.name, b.words]))
+
+  it('offers no reset beside a value that is its default already', () => {
+    const at = settingsPage(settingsOf(ConfigSchema.parse({ approvals: { mode: 'bypass' } })), {
+      at: 'row/approvals.mode',
+      find: '',
+      from: 0,
+    })
+    const words = at.parts[0]?.rows[0]?.presses.map((press) => press.words) ?? []
+    expect(words.some((one) => one.startsWith('↺'))).toBe(false)
+  })
+
   it('says what it means, who may change it, where it is in the file, and what was done to it', () => {
     const one = page('row/agents.push', '', { history })
     expect(one.up).toEqual({ at: 'how-agents-work', words: 'How agents work › Agents' })
     expect(one.tabs.find((tab) => tab.on)?.at).toBe('how-agents-work')
-    const [control, projects, about, past] = one.parts
+    const [control, projects, , past] = one.parts
     expect(control?.title).toBe('What agents push')
     expect(control?.marks).toEqual(['Safety', 'Your words'])
     expect(control?.rows[0]).toMatchObject({ name: 'This machine', changed: true })
     expect(control?.rows[0]?.presses.length).toBeGreaterThan(0)
+    // Its reset says what it goes back to, never "Put it back".
+    const reset = control?.rows[0]?.presses.find((press) => press.typed.value === '')
+    expect(reset?.words).toMatch(/^↺ Default: /)
+    expect(blocks(one)['Default']).toBeDefined()
     expect(projects?.title).toBe('Projects · 1 differ')
     expect(projects?.rows.map((row) => [row.name, row.said])).toEqual([
       ['app', 'Nothing of app reaches its remote'],
       ['web', expect.stringMatching(/^as this machine/)],
     ])
-    const blocks = Object.fromEntries((about?.blocks ?? []).map((b) => [b.name, b.words]))
-    expect(blocks['In config.yaml']).toBe('agents.push: branch')
-    expect(blocks['Who may change it']).toMatch(/only when your own words name it/)
-    expect(blocks['Takes effect']).toBe('now')
+    expect(blocks(one)['In config.yaml']).toBe('agents.push: branch')
+    expect(blocks(one)['Who may change it']).toMatch(/only when your own words name it/)
+    expect(blocks(one)['Takes effect']).toBe('now')
     expect(past?.title).toBe('History · 2')
     expect(past?.rows[0]).toMatchObject({
       name: 'not set → never',
@@ -200,7 +216,7 @@ describe('project groups', () => {
     expect(web.facts).toContainEqual({ name: 'From', words: 'the Client A group', tone: '' })
     expect(web.presses.map((one) => one.words)).toEqual(['Change'])
     const clear = row('projects/app', 'projects.app.push').presses[1]
-    expect(clear?.words).toBe('Clear it: the Client A group answers')
+    expect(clear?.words).toBe('↺ As the Client A group says: never')
     expect(clear?.typed).toEqual({ setting: 'projects.app.push', value: '' })
   })
 
