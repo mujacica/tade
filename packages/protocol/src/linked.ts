@@ -103,7 +103,9 @@ export function clientOf(
     device: server.device,
     ...(server.origin ? { origin: server.origin } : {}),
     sign: (text) => signWith(server.key.privateKey, text),
-    caps: { streams: true, says: true, acts: true, terminal: true },
+    // And what each option of a question changes: the window draws it under
+    // the option and answers at its revision (`setsThere`).
+    caps: { streams: true, says: true, acts: true, terminal: true, asksSets: true },
     ...(opts.onState ? { onState: opts.onState } : {}),
   })
 }

@@ -104,6 +104,48 @@ describe('a linked server, as a machine', () => {
     ])
   })
 
+  it('keeps what each option of a question there changes, and its revision, only where it lines up with the options', () => {
+    const question = {
+      id: 'q1',
+      question: 'Turn linear off?',
+      options: ['Yes', 'No'],
+      recommended: 0,
+      project: '',
+      task: null,
+      since: null,
+    }
+    const off = {
+      path: 'mcp.servers.linear.enabled',
+      says: 'MCP server linear: on → off',
+      reach: '',
+    }
+    const sets = [
+      { was: 'open:0a1b2c3d', changes: [off] },
+      { was: 'open', changes: [] },
+    ]
+    const glanced = (asked: unknown[]) =>
+      serverMachine(
+        held([], {
+          glance: {
+            said: {
+              projects: [],
+              projectsMore: 0,
+              tasks: [],
+              tasksMore: 0,
+              queue: [],
+              queueMore: 0,
+              asked,
+            },
+            at: 1,
+          } as ServerHeld['glance'],
+        }),
+      ).detail.asked
+    expect(glanced([{ ...question, sets }])?.[0]?.sets).toEqual(sets)
+    // One option's changes and not the other's is none: never drawn under the wrong one.
+    expect(glanced([{ ...question, sets: sets.slice(0, 1) }])?.[0]).not.toHaveProperty('sets')
+    expect(glanced([question])?.[0]).not.toHaveProperty('sets')
+  })
+
   it('has your conversation with its orchestrator there as its talk, a line per message, once the server is read for it', () => {
     expect(serverMachine(held([])).talk).toBeNull()
     const message = (role: 'person' | 'tade' | 'agent', text: string | null) =>

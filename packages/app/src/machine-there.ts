@@ -55,6 +55,17 @@ export interface MachineDetail {
   asked?: readonly AskedThere[]
 }
 
+/**
+ * What one option of a question there changes, as that machine's Inbox card
+ * words it, and the revision a press on it is answered at there (`setsRev`
+ * there) — sent back as the `question` verb's `was`, so that machine applies
+ * exactly what this card drew.
+ */
+export interface SetsThere {
+  was: string
+  changes: readonly { path: string; says: string; reach: string }[]
+}
+
 /** One question waiting on the person on another machine: answered there by its id. */
 export interface AskedThere {
   id: string
@@ -66,6 +77,8 @@ export interface AskedThere {
   task: string | null
   /** When it began waiting, in this machine's clock; null where that machine did not say. */
   since: number | null
+  /** What each option changes there, in its words, and the revision it is answered at (`SetsThere`). */
+  sets?: readonly SetsThere[]
 }
 
 /** A machine's schedules, as it last sent them; none before it did. */

@@ -1360,7 +1360,12 @@ export class Decisions implements Subject {
     }
     // A question another machine put is answered there, as the person's.
     const far = askedThere(item.asked)
-    if (far !== null) return this.answerThere(far, n < item.options.length ? n : null, answer)
+    if (far !== null) {
+      const picked = n < item.options.length ? n : null
+      // The card drew what that option changes there, so it is answered at that machine's revision of it.
+      const at = picked === null ? undefined : item.setsThere?.[picked]?.was
+      return this.answerThere(far, picked, answer, at)
+    }
     // A question with its own options is answered by those options, and
     // whoever asked is told; a document it is about is decided by the same
     // answer. A document question without options falls through to Accept or
@@ -1679,6 +1684,8 @@ export class Decisions implements Subject {
     far: { machine: string; id: string },
     picked: number | null,
     words: string,
+    /** What the card drew that option as changing there (`setsThere`'s `was`); `open` where nothing. */
+    was = 'open',
   ): Promise<string> {
     const carry = this.deps.actThere
     if (carry === undefined) throw new Error(`${far.machine} is not linked from this window`)
@@ -1687,7 +1694,7 @@ export class Decisions implements Subject {
       id: far.id,
       picked,
       words: picked === null ? words : '',
-      was: 'open',
+      was,
       key: randomUUID().replace(/-/g, ''),
       rev: 0,
     })

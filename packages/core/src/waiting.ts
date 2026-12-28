@@ -107,6 +107,12 @@ export interface Waiting {
    * drawn under it, and applied as the person's own act. Absent where none does.
    */
   sets?: SetChange[][] | null
+  /**
+   * For a question another machine put: what each option changes there, in
+   * that machine's words, and the revision a press on it is answered at there.
+   * Drawn under the option; applied there, never here. Absent where none does.
+   */
+  setsThere?: readonly { was: string; changes: readonly { says: string; reach: string }[] }[]
   /** The open question about it (`question_asked`'s id), or null. */
   asked: string | null
   /**

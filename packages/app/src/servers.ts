@@ -209,6 +209,11 @@ export interface GlanceHeld {
     project: string
     task: string | null
     since: string | null
+    /** What each option changes there, and the revision it is answered at (`GlanceAsked.sets`). */
+    sets?: readonly {
+      was: string
+      changes: readonly { path: string; says: string; reach: string }[]
+    }[]
   }[]
 }
 
@@ -795,8 +800,36 @@ function askedIn(held: ServerHeld): AskedThere[] | null {
       project: text(one.project, NAME_MOST),
       task: one.task === null ? null : text(one.task, NAME_MOST),
       since: Number.isFinite(since) ? since : null,
+      ...setsIn(one.sets, options.length),
     }
   })
+}
+
+/** The longest revision a press is answered at, as `tade/1` carries one. */
+const REV_MOST = 64
+
+/**
+ * What each option of a question there changes, as that machine said it, and
+ * the revision each is answered at — kept exactly, since it is sent back as it
+ * came. All or nothing: sets that do not line up with the options are none, so
+ * a card never draws one option's changes under another.
+ */
+function setsIn(
+  sets: NonNullable<GlanceHeld['asked']>[number]['sets'],
+  options: number,
+): Pick<AskedThere, 'sets'> {
+  if (sets === undefined || sets.length !== options) return {}
+  if (sets.some((one) => one.was === '' || one.was.length > REV_MOST)) return {}
+  return {
+    sets: sets.map((one) => ({
+      was: one.was,
+      changes: one.changes.map((change) => ({
+        path: text(change.path, TOLD_MOST),
+        says: text(change.says, TOLD_MOST),
+        reach: text(change.reach, TOLD_MOST),
+      })),
+    })),
+  }
 }
 
 /** What a server said beside its projects: its schedules, and what its machines are labelled with. */

@@ -139,6 +139,8 @@ function askedItemThere(machine: string, one: AskedThere): Waiting {
     options: [...one.options],
     recommended: one.recommended,
     asked: `there:${machine}:${one.id}`,
+    // What each option changes there, drawn under it and answered at its revision there.
+    ...(one.sets === undefined ? {} : { setsThere: one.sets }),
     seen: true,
   }
 }

@@ -853,7 +853,10 @@ function cardRows(
   // on one row and a row each, wrapped whole, where they do not.
   const answers = waitingAnswers(item)
   // An option that changes settings has them under it, so each takes a row of its own.
-  const changing = (n: number) => item.sets?.[n] ?? []
+  // Another machine's are in its own words, already said there.
+  const changing = (n: number): { says: string; reach: string }[] =>
+    item.setsThere?.[n]?.changes.map((one) => ({ says: one.says, reach: one.reach })) ??
+    (item.sets?.[n] ?? []).map((one) => ({ says: setChangeSays(one), reach: one.reach }))
   const across =
     answers.length > 0 &&
     answers.every((_, n) => changing(n).length === 0) &&
@@ -897,7 +900,7 @@ function cardRows(
       }
       // What pressing it changes, plainly: the setting's own label, was → now, and what it reaches.
       for (const change of changing(n)) {
-        for (const line of wrapWords(printable(`sets ${setChangeSays(change)}`), room - 2))
+        for (const line of wrapWords(printable(`sets ${change.says}`), room - 2))
           rows.push(
             new Row(width, skin, pointer).space(7).text(line, skin.signal, pickOf(n)).build(),
           )

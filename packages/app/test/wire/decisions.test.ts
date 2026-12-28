@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { stripTerminalSequences } from '@earendil-works/pi-tui'
 import {
   answeredFrom,
   approvedFrom,
@@ -15,6 +16,8 @@ import {
 import { itemRev, Moved, NotOffered, type PlaceActed, type WebActing } from '@tade/web'
 import { describe, expect, it, vi } from 'vitest'
 import { blocked, task } from '../../../web/test/fixtures.ts'
+import type { Frame } from '../../src/frame.ts'
+import type { AskedThere } from '../../src/machine-there.ts'
 import { type Machines, NO_DETAIL } from '../../src/machines.ts'
 import {
   type AppState,
@@ -23,9 +26,12 @@ import {
   withProjects,
   withTasks,
 } from '../../src/model.ts'
+import { COLOUR } from '../../src/skin.ts'
 import { there } from '../../src/there.ts'
+import { NO_POINTER } from '../../src/ui.ts'
 import {
   DECISIONS_ACTIONS,
+  renderDecision,
   threadOf,
   threadTakes,
   waitingAnswers,
@@ -294,7 +300,7 @@ describe('a question a linked server put', () => {
     task: null,
     since: NOW - 60_000,
   }
-  const ipax = (asked: readonly (typeof route)[]): Machines => ({
+  const ipax = (asked: readonly AskedThere[]): Machines => ({
     here: 'laptop',
     remotes: [
       {
@@ -385,6 +391,47 @@ describe('a question a linked server put', () => {
     )
     expect(done).toMatchObject({ did: true, said: 'ipax: Answered: B' })
     expect(carried).toEqual([expect.objectContaining({ id: 'q-route', picked: 1 })])
+  })
+
+  it('draws what an option changes there, and answers it at that machine’s revision of it', async () => {
+    const off = {
+      path: 'mcp.servers.linear.enabled',
+      says: 'MCP server linear: on → off',
+      reach: '',
+    }
+    const sets = [
+      { was: 'open:0a1b2c3d', changes: [off] },
+      { was: 'open', changes: [] },
+    ]
+    const carried: Record<string, unknown>[] = []
+    const w = windowWith([], [], '/nowhere', {
+      machines: ipax([{ ...route, sets }]),
+      actThere: async (_machine, _verb, body) => {
+        carried.push(body)
+        return { kind: 'did', outcome: { did: true, rev: 'answered', said: 'ipax: Answered: A' } }
+      },
+    })
+    w.set({ side: 'decisions' })
+    const [item] = w.decisions.facts().waiting ?? []
+    const card = renderDecision(
+      { now: NOW, waiting: [item!] } as unknown as Frame,
+      item!,
+      100,
+      30,
+      COLOUR,
+      NO_POINTER,
+    )
+    expect(card.rows.map((row) => stripTerminalSequences(row)).join('\n')).toContain(
+      'sets MCP server linear: on → off',
+    )
+    // Its first option changes something there: sent at what the card drew, never `open`.
+    await w.decisions.actions()[DECISIONS_ACTIONS.pick]?.(`0 ${item!.key}`)
+    // Its second changes nothing, and is answered at `open` as before.
+    await w.decisions.actions()[DECISIONS_ACTIONS.pick]?.(`1 ${item!.key}`)
+    expect(carried).toEqual([
+      expect.objectContaining({ id: 'q-route', picked: 0, was: 'open:0a1b2c3d' }),
+      expect.objectContaining({ id: 'q-route', picked: 1, was: 'open' }),
+    ])
   })
 
   it('says why, where the server would not take the answer', async () => {
