@@ -6,6 +6,7 @@ import type { PanelContext } from '../context.ts'
 import { BAR, column, type Line, panelSize, rowLook } from '../frame.ts'
 import {
   contextSaid,
+  groupOf,
   type ModelChoice,
   type ModelPanel,
   modelChoices,
@@ -111,22 +112,22 @@ export function models(panel: ModelPanel, ctx: PanelContext): Drawn {
   }
   const lines: Line[] = []
   let chosenLine = 0
-  let provider: string | null = null
+  let group: string | null = null
   choices.forEach((choice, at) => {
-    const payer = payers[choice.provider] ?? null
-    const off = payer?.usable === false
-    if (choice.provider !== provider) {
+    const payer = choice.link ? null : (payers[choice.provider] ?? null)
+    const off = payer?.usable === false || choice.link?.off !== undefined
+    if (groupOf(choice) !== group) {
       // Each provider once, with what pays for it: a subscription and whose,
-      // or which key — never the key itself.
-      provider = choice.provider
+      // or which key — never the key itself. A project's links, by account.
+      group = groupOf(choice)
       if (lines.length > 0) lines.push(blank(inner))
       lines.push(
         fitted(
           new Row(inner, skin)
             .space()
             .text(
-              printable(payer?.said ?? providerName(choice.provider)),
-              off ? skin.waiting : skin.label,
+              printable(choice.link ? group : (payer?.said ?? providerName(choice.provider))),
+              off && !choice.link ? skin.waiting : skin.label,
             ),
           inner,
         ),
@@ -138,6 +139,7 @@ export function models(panel: ModelPanel, ctx: PanelContext): Drawn {
     const pointed = sameTarget(ctx.pointer.hover, target)
     const inUse =
       ctx.currentModel !== null &&
+      choice.link?.here !== false &&
       (choice.id === ctx.currentModel || choice.id.endsWith(`/${ctx.currentModel}`))
     const r = new Row(inner, skin)
       .marker(on)
@@ -151,7 +153,7 @@ export function models(panel: ModelPanel, ctx: PanelContext): Drawn {
     // Its name in what the middle has left, where it says more than the id.
     const nameRoom = middle - visibleWidth(shownId) - 2
     const name = printable(choice.name)
-    const said = name.toLowerCase() === id.toLowerCase() ? '' : name
+    const said = choice.link ? choice.link.use : name.toLowerCase() === id.toLowerCase() ? '' : name
     if (said && nameRoom >= 8) {
       const cut = visibleWidth(said) > nameRoom ? truncateToWidth(said, nameRoom, '…') : said
       r.space(2)
@@ -249,6 +251,7 @@ function currentPayer(ctx: PanelContext): string | null {
   const now = ctx.currentModel
   if (!now) return null
   const model = ctx.models.find((one) => one.id === now || one.id.endsWith(`/${now}`))
+  if (model?.link) return printable(model.link.account)
   const payer = model ? ctx.payers?.[model.provider] : undefined
   return payer ? printable(payer.said) : null
 }

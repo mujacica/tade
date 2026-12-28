@@ -144,6 +144,7 @@ export function projectGroups(config: Config, boxed = false): SettingGroup[] {
         },
         ...groupRows(config, name, boxed),
         ...projectAnswers(config, name, boxed),
+        ...shareRow(config, name),
         ...allowRows(config, name),
         // One row per check somebody has answered about on the ACTIONS page —
         // and only those, because a check id is only knowable by reading the
@@ -857,17 +858,43 @@ function routeRow(config: Config, { at, name, who, own }: Place): Setting[] {
   ]
 }
 
+/** How a start chooses among a project's links (`link-start.ts`): only where it has any. */
+function shareRow(config: Config, name: string): Setting[] {
+  const project = config.projects[name]
+  if (project?.links === undefined) return []
+  return [
+    {
+      path: `projects.${name}.share`,
+      title: 'When several links could run',
+      means: `whether ${name}'s new agents take the first of its links that can run, or the least used plan among those with that one's model; its links are made with \`tade links\``,
+      value: project.share ?? '',
+      fallback: 'in-order',
+      type: { kind: 'choice', options: ['', 'in-order', 'evenly'] },
+      live: true,
+      keywords: [name, 'links', 'rotation', 'accounts', 'share'],
+      scope: name,
+    },
+  ]
+}
+
 /**
  * Which account this project's new agents of each harness run as, for every
  * harness somebody has added an account to: empty is the machine's answer
  * (`accountFor`), and `default` the harness's own sign-in where the machine's
  * is another. Remembered in the config, so the project starts there every time.
  */
-function accountRows(config: Config, { at, name, who, own: answers }: Place): Setting[] {
+function accountRows(config: Config, { at, name, who, own: answers, group }: Place): Setting[] {
   return HARNESS_CHOICES.flatMap((harness): Setting[] => {
     const names = accountsOffered(config, harness.id)
     const on = ownSignInOn(config)
     if (names.length === 0) return []
+    // Its links decide instead (`link-rows.ts`): shown only to be taken away.
+    if (
+      !group &&
+      hasLinks(config, name) &&
+      answers.accounts?.[harness.id as HarnessId] === undefined
+    )
+      return []
     const own = on ? ownSignInSaid(ownSignInName(config, harness.id)) : NO_ACCOUNT
     const machine = accountFor(config, null, harness.id) ?? own
     return [

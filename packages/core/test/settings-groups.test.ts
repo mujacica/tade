@@ -448,6 +448,7 @@ describe('who answers a setting', () => {
       'brief',
       'group',
       'links',
+      'share',
       'allow',
     ])
     expect(Object.keys(GroupConfigSchema.shape.checks.unwrap().shape)).not.toContain('run_here')

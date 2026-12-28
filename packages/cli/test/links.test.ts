@@ -53,13 +53,33 @@ describe('tade links', () => {
     const said = JSON.parse((await tade('links', '--json')).out)
     expect(said).toEqual({
       projects: [
-        { project: 'ledger', links: ['northwind'] },
+        {
+          project: 'ledger',
+          links: [{ at: 1, account: 'northwind', for: ['small', 'medium', 'large'] }],
+        },
         { project: 'tides', links: null },
       ],
       everyProject: ['spare'],
     })
     expect((await tade('links')).out).toContain('may see every project: spare')
   })
+
+  it('lists each link’s model, work and thinking in order, and refuses a size there is not', async () => {
+    writeFileSync(
+      join(home, 'config.yaml'),
+      file().replace(
+        'links: [{ account: northwind }]',
+        'share: evenly, links: [{ account: northwind, model: claude-opus-5-6, for: [large], thinking: high }, { account: northwind, model: sonnet }]',
+      ),
+    )
+    const said = (await tade('links')).out
+    expect(said).toMatch(
+      /ledger +1\. northwind · claude-opus-5-6 for heavy work thinks: high\n +2\. northwind · sonnet\n +shared evenly/,
+    )
+    const bad = await tade('links', 'add', 'tides', 'spare', '--for', 'huge')
+    expect(bad.code).toBe(2)
+    expect(bad.err).toContain('for:')
+  }, 60_000)
 
   it('says what a change means and saves nothing with nobody there to press', async () => {
     const before = file()
@@ -147,7 +167,7 @@ describe('answering at the terminal', () => {
       err: () => {},
     })
     expect(listed).toBe(0)
-    expect(out.join('\n')).toMatch(/ledger +northwind/)
+    expect(out.join('\n')).toMatch(/ledger +1\. northwind · any model it has/)
     expect((await answered({ do: 'clear', project: 'ledger' }, true)).said).toContain(
       'ledger has no linked accounts.',
     )

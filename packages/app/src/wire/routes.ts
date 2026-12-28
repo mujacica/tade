@@ -1,6 +1,7 @@
 import {
   accountFor,
   type Config,
+  hasLinks,
   modelChosen,
   orchestratorAccount,
   orchestratorRoute,
@@ -223,12 +224,14 @@ export class Routes implements Subject {
     const route = focused
       ? resolveRoute(this.wire.opts.config, { project: focused.project })
       : orchestratorRoute(this.wire.opts.config)
-    const model = this.wire.live?.vitals(state.focused)?.model ?? route.model ?? null
+    // Which of a project's links it takes is known once it has started, never off a route.
+    const hoped = focused && hasLinks(this.wire.opts.config, focused.project) ? null : route.model
+    const model = this.wire.live?.vitals(state.focused)?.model ?? hoped ?? null
     const provider = this.providerOf(model, route.provider ?? null)
     return {
       route: {
         harness: state.focused ? this.harnessShown(state.focused) : route.harness,
-        model: route.model ?? null,
+        model: hoped ?? null,
         thinking: route.thinking ?? null,
         provider,
         credential: this.deps.credential(provider),
@@ -716,7 +719,15 @@ export class Routes implements Subject {
     const asked = worktree
       ? await this.wire.opts.client.agentModels(target).catch(() => null)
       : null
-    if (asked) return this.keep(asked, this.accountOf(target))
+    // A project's links are over several accounts, and are nobody's own list to keep.
+    if (asked) return asked.linked ? asked : this.keep(asked, this.accountOf(target))
+    if (this.linked(target))
+      return {
+        harness: this.harnessShown(target),
+        models: [],
+        linked: true,
+        why: 'could not be asked which models its project links',
+      }
     // Nowhere to ask about this agent in particular: its harness is known all
     // the same, and what that harness runs is the same answer.
     return this.learnModels(this.harnessShown(target), this.accountOf(target))
@@ -737,7 +748,10 @@ export class Routes implements Subject {
         : this.harnessShown(target)
     const shown = {
       harness,
-      models: this.lastSaid(harness, this.accountOf(target))?.models ?? [],
+      // Its project's links alone, which are read as it opens: never the whole of an account's list.
+      models: this.linked(target)
+        ? []
+        : (this.lastSaid(harness, this.accountOf(target))?.models ?? []),
       why: null,
       asking: true,
     }
@@ -758,6 +772,11 @@ export class Routes implements Subject {
     this.wire.draw()
   }
 
+  /** Whether a picker's target is an agent of a project whose links say what it may run on. */
+  private linked(target: string): boolean {
+    return target !== 'orchestrator' && hasLinks(this.wire.opts.config, target.split('/')[0] ?? '')
+  }
+
   /** Where the model in use is in a list: so enter is a no-op and ↑↓ is "the one next to it". */
   private inUse(target: string, models: readonly ModelChoice[]): number {
     const current =
@@ -767,7 +786,9 @@ export class Routes implements Subject {
     if (!current) return 0
     return Math.max(
       0,
-      models.findIndex((one) => one.id === current || one.id.endsWith(`/${current}`)),
+      models.findIndex(
+        (one) => one.link?.here !== false && (one.id === current || one.id.endsWith(`/${current}`)),
+      ),
     )
   }
 

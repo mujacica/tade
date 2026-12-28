@@ -12,14 +12,22 @@ import {
   hasLinks,
   isOwnSignIn,
   linkedTo,
+  linkRows,
   linksInUse,
   linksWith,
   linksWithout,
+  modelRefused,
   outsideRefused,
+  rowSaid,
   type Sender,
   senderOfTask,
   sendRefused,
   signInChosen,
+  TASK_SIZES,
+  type TaskSize,
+  type ThinkingLevel,
+  workSaid,
+  workWord,
 } from '@tade/core'
 import { type AccountStatus, identityOf } from '@tade/harnesses-core'
 import type { KeptWrite } from './config-kept.ts'
@@ -38,7 +46,19 @@ import type { LaneRecord } from './registry.ts'
 const HARNESS = 'durable'
 
 export type LinkChange =
-  | { do: 'link' | 'unlink'; project: string; account: string }
+  /** One more row, or one changed: the account, and what of `ProjectLink` was said. */
+  | {
+      do: 'link'
+      project: string
+      account: string
+      model?: string | undefined
+      for?: TaskSize[] | undefined
+      thinking?: ThinkingLevel | undefined
+      /** Tried before the others. */
+      first?: boolean | undefined
+    }
+  /** An account, or one model of it. */
+  | { do: 'unlink'; project: string; account: string; model?: string | undefined }
   /** Every link of a project: it goes to any account nobody links again. */
   | { do: 'clear'; project: string }
   | { do: 'every'; account: string; on: boolean }
@@ -60,6 +80,14 @@ export interface LinkHost {
   working(): Promise<LaneRecord[]>
   /** Who receives what a running agent sends: its account, or a provider's own sign-in. */
   carrier(lane: LaneRecord): Promise<Carrier>
+  /** The model a running agent is on; undefined where nothing said. */
+  model(lane: LaneRecord): Promise<string | undefined>
+  /** Why an account cannot run a model, or think that hard on it, by what it said it has; null where it can, or never said. */
+  lacks(
+    account: string | null,
+    model: string,
+    thinking: ThinkingLevel | undefined,
+  ): Promise<string | null>
   /** Who would receive what new agents of a project on `account` send, whatever size or role they have. */
   carriers(project: string | null, account: string | null): Carrier[]
   /** The same for the orchestrator. */
@@ -148,16 +176,27 @@ function changed(
   const name = accountOf(config, change.account) ?? 'default'
   const links =
     change.do === 'link'
-      ? linksWith(config, change.project, name, who)
-      : linksWithout(config, change.project, name)
+      ? linksWith(
+          config,
+          change.project,
+          {
+            account: name,
+            ...(change.model ? { model: change.model } : {}),
+            ...(change.for ? { for: change.for } : {}),
+            ...(change.thinking ? { thinking: change.thinking } : {}),
+            ...(change.first ? { first: true } : {}),
+          },
+          who,
+        )
+      : linksWithout(config, change.project, name, change.model)
   if (change.do === 'unlink' && links.length === (project.links ?? []).length)
     throw new Error(
-      `${change.project} does not link ${accountSaid(config, name === 'default' ? null : name)}`,
+      `${change.project} does not link ${change.model ? `${change.model} on ` : ''}${accountSaid(config, name === 'default' ? null : name)}`,
     )
   // The last one: said as clearing, since a project that links nobody runs nowhere.
   if (change.do === 'unlink' && links.length === 0)
     throw new Error(
-      `that is the only account ${change.project} links, and with none left nothing of it could run. Link another first, or take its links away altogether with \`tade links clear ${change.project}\`, after which it may go to any account no project links.`,
+      `that is the only link ${change.project} has, and with none left nothing of it could run. Link another first, or take its links away altogether with \`tade links clear ${change.project}\`, after which it may go to any account no project links.`,
     )
   project.links = links
   return { after, writes: [{ key, value: links }] }
@@ -165,7 +204,7 @@ function changed(
 
 /** What runs now and would be refused after: the orchestrator, new agents by project, and working ones. */
 export async function wouldStop(
-  on: Pick<LinkHost, 'config' | 'working' | 'carrier' | 'carriers' | 'thinks'>,
+  on: Pick<LinkHost, 'config' | 'working' | 'carrier' | 'model' | 'carriers' | 'thinks'>,
   after: Config,
 ): Promise<string[]> {
   const stops = (sender: Sender, account: Carrier, then = account) =>
@@ -182,9 +221,21 @@ export async function wouldStop(
     const then = accountFor(after, project, HARNESS)
     if (stops(sender, now, then))
       said.push(`new agents in ${project}, which run as ${accountSaid(after, then)}`)
+    // What its route runs matters only to a link that names no model.
+    if (hasLinks(after, project) && linkRows(after, project).every((row) => row.model)) continue
     for (const one of on.carriers(project, now))
       if (one !== null && typeof one === 'object' && stops(sender, one))
         said.push(`new agents in ${project} whose model runs on ${accountSaid(after, one)}`)
+  }
+  for (const project of Object.keys(after.projects)) {
+    // A size nothing is linked for any more: all its links are for others.
+    if (!hasLinks(after, project) || linkedTo(after, project).length === 0) continue
+    for (const size of TASK_SIZES)
+      if (
+        linkRows(after, project, size).length === 0 &&
+        (!hasLinks(on.config, project) || linkRows(on.config, project, size).length > 0)
+      )
+        said.push(`new agents in ${project} for ${workSaid(size)}: nothing is linked for it`)
   }
   const chats = accountFor(on.config, null, HARNESS)
   if (stops({ projects: [] }, chats))
@@ -196,6 +247,15 @@ export async function wouldStop(
     const every = linksInUse(on.config) && freelyTold(on.config, sender, carrier)
     if (stops({ ...sender, every }, carrier))
       said.push(`${lane.task}, working now as ${accountSaid(on.config, carrier)}`)
+    else if (sender.agentOf && (carrier === null || typeof carrier === 'string')) {
+      const model = await on.model(lane)
+      const refused = (config: Config) =>
+        model !== undefined && modelRefused(config, sender.agentOf ?? '', carrier, model) !== null
+      if (refused(after) && !refused(on.config))
+        said.push(
+          `${lane.task}, working now on ${model} as ${accountSaid(on.config, carrier)}, until its model is switched`,
+        )
+    }
   }
   return [...said, ...stopsOutside(on.config, after)]
 }
@@ -239,6 +299,11 @@ export async function linkingSays(on: LinkHost, change: LinkChange): Promise<str
     if (why) throw new Error(why)
     return allowMeans(change)
   }
+  if (change.do === 'link' && change.model) {
+    const account = accountOf(on.config, change.account)
+    const lacks = await on.lacks(account, change.model, change.thinking)
+    if (lacks) throw new Error(lacks)
+  }
   const stops = await wouldStop(on, after)
   const lines = [meansOf(on.config, after, change)]
   lines.push(
@@ -269,13 +334,26 @@ function meansOf(
     return change.on
       ? `Your orchestrator and chats may run as ${name} with any project in them, so every project's content may be sent to it. An agent still runs as it only where its project links it.`
       : `${name} will carry only what the projects linked to it allow.`
+  const order = `${change.project}’s links, in the order they are tried: ${linkRows(
+    after,
+    change.project,
+  )
+    .map(
+      (row, index) =>
+        `${index + 1}. ${rowSaid(after, row)}${row.for.length === TASK_SIZES.length ? '' : ` for ${row.for.map(workWord).join(' and ')} work`}${row.thinking ? `, thinking ${row.thinking}` : ''}`,
+    )
+    .join('; ')}.`
   if (change.do === 'unlink')
-    return `Nothing of ${change.project} will be sent to ${name} any more.`
+    return change.model &&
+      linkedTo(after, change.project).includes(accountOf(config, change.account))
+      ? `Nothing of ${change.project} will run on ${change.model} as ${name} any more. ${order}`
+      : `Nothing of ${change.project} will be sent to ${name} any more.`
   const first = config.projects[change.project]?.links === undefined
   return [
     `The code of ${change.project} will be sent to Anthropic, on ${name}.`,
     `From now on ${name} carries only the projects linked to it.`,
     ...(first ? [`${change.project} will run only on accounts linked to it.`] : []),
+    order,
   ].join(' ')
 }
 

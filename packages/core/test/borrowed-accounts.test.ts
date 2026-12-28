@@ -17,6 +17,15 @@ import { type Config, ConfigSchema } from '../src/config.ts'
 import { parseConfig } from '../src/config-file.ts'
 import { connectionGiven, envGiven, mayKnowOf, notesGiven, projectsNamed } from '../src/given.ts'
 import {
+  bareModel,
+  linkRows,
+  linksWith,
+  linksWithout,
+  modelRefused,
+  nameCovers,
+  sizeSaid,
+} from '../src/link-rows.ts'
+import {
   freelyTold,
   linkedTo,
   linksInUse,
@@ -45,6 +54,7 @@ import {
   signInUse,
   signsInAs,
 } from '../src/project.ts'
+import { type Queued, type QueueFacts, queueStateOf } from '../src/queue.ts'
 import { settingReach } from '../src/reach.ts'
 import { settingsOf } from '../src/settings.ts'
 import { modelRowAccount } from '../src/settings-models.ts'
@@ -369,13 +379,14 @@ describe('links between projects and accounts', () => {
       expect(mayRunOn(c, 'tides', 'keyed')).toBe(false)
     })
 
-    it('and new agents start on a linked one: the one chosen where it is linked, else the first', () => {
+    it('and new agents are the first link’s, whatever was chosen beside the links', () => {
       const c = config({ workers: { accounts: { durable: 'northwind' } } })
       expect(accountFor(c, 'tides', 'durable')).toBe('bluefin-team')
-      expect(accountFor(c, 'tides', 'durable', 'bluefin-pro')).toBe('bluefin-pro')
+      expect(accountFor(c, 'tides', 'durable', 'bluefin-pro')).toBe('bluefin-team')
       expect(accountFor(c, 'tides', 'durable', 'northwind')).toBe('bluefin-team')
       expect(accountFor(c, 'notebook', 'durable')).toBe('northwind')
       expect(signInUse(c, 'durable', 'bluefin-team').projects).toEqual(['tides'])
+      expect(signInUse(c, 'durable', 'bluefin-pro').projects).toEqual(['tides'])
     })
   })
 
@@ -577,13 +588,132 @@ describe('links between projects and accounts', () => {
       )
       const said = c.ok ? c.warnings.join('\n') : ''
       expect(said).toContain('projects.tides.links names keyed')
-      expect(said).toContain('projects.tides.accounts names other')
+      expect(said).toContain('projects.tides.accounts does nothing while tides has links')
+      // Its group's answers do as little, and are named where they are written.
+      const grouped = read(
+        [
+          'accounts:',
+          '  team: { harness: durable }',
+          '  other: { harness: durable }',
+          'groups:',
+          '  sea: { accounts: { durable: other }, worker: default }',
+          'projects:',
+          '  tides: { root: /t, group: sea, links: [{ account: team, model: opus }] }',
+          '',
+        ].join('\n'),
+      )
+      const both = grouped.ok ? grouped.warnings.join('\n') : ''
+      expect(both).toContain('groups.sea.accounts does nothing while tides has links')
+      expect(both).toContain('groups.sea.worker does nothing for tides')
     })
 
     it('an empty list is an answer: nothing of it runs anywhere', () => {
       const c = config({ projects: { tides: { root: '/t', links: [] } } })
       expect(linksInUse(c)).toBe(true)
       expect(sendRefused(c, agent('tides'), null)).toContain('no account that can run it')
+    })
+  })
+
+  describe('links that name models', () => {
+    const LINKS = [
+      { account: 'bluefin-team', model: 'claude-opus-5-6', for: ['large'], thinking: 'high' },
+      { account: 'bluefin-pro', model: 'opus', for: ['large'] },
+      { account: 'bluefin-team', model: 'claude-code/claude-sonnet-5-6', for: ['medium', 'small'] },
+    ]
+    const c = config({ projects: { tides: { root: '/t', links: LINKS }, plain: { root: '/p' } } })
+
+    it('are rows in the order they are written, for the sizes they name', () => {
+      expect(linkRows(c, 'tides', 'large').map((row) => [row.at, row.account, row.model])).toEqual([
+        [1, 'bluefin-team', 'claude-opus-5-6'],
+        [2, 'bluefin-pro', 'opus'],
+      ])
+      expect(linkRows(c, 'tides', 'small').map((row) => row.model)).toEqual(['claude-sonnet-5-6'])
+      expect(linkRows(c, 'plain')).toEqual([])
+      expect(linkRows(config(), 'tides', 'small').map((row) => row.at)).toEqual([1, 2])
+    })
+
+    it('say what each size starts on, in order, and nothing of a project with none', () => {
+      expect(sizeSaid(c, 'tides', 'large')).toBe(
+        'bluefin-team · claude-opus-5-6, then bluefin-pro · opus',
+      )
+      expect(sizeSaid(c, 'plain', 'large')).toBeNull()
+      const heavy = config({ projects: { tides: { root: '/t', links: LINKS.slice(0, 1) } } })
+      expect(sizeSaid(heavy, 'tides', 'small')).toBe('nothing is linked for it')
+    })
+
+    it('spell one model one way, and a line covers all of itself and no other', () => {
+      for (const said of ['claude-code/claude-opus-5-6', 'opus-5.6', 'claude-opus-5-6[1m]'])
+        expect(bareModel(said)).toBe('claude-opus-5-6')
+      expect(bareModel('claude-haiku-4-5-20251001')).toBe('claude-haiku-4-5')
+      expect(nameCovers('opus', 'claude-code/claude-opus-5-7')).toBe(true)
+      expect(nameCovers('opus', 'claude-sonnet-5-6')).toBe(false)
+      expect(nameCovers('claude-opus-5-6', 'claude-opus-5-7')).toBe(false)
+    })
+
+    it('refuse a model that is not linked on that account, with how to link it', () => {
+      expect(modelRefused(c, 'tides', 'bluefin-team', 'claude-opus-5-6')).toBeNull()
+      expect(modelRefused(c, 'tides', 'bluefin-pro', 'claude-code/claude-opus-5-7')).toBeNull()
+      expect(modelRefused(c, 'tides', 'bluefin-pro', 'claude-sonnet-5-6')).toContain(
+        'tade links add tides bluefin-pro --model claude-sonnet-5-6',
+      )
+      // A project with none, and a link that names no model, hold nobody to one.
+      expect(modelRefused(c, 'plain', 'spare', 'claude-sonnet-5-6')).toBeNull()
+      expect(modelRefused(config(), 'tides', 'bluefin-pro', 'claude-sonnet-5-6')).toBeNull()
+    })
+
+    it('are written whole: one added, one changed, the account alone only confirmed', () => {
+      const models = (rows: readonly { model?: string | undefined }[]) =>
+        rows.map((row) => row.model)
+      const sonnet = { account: 'bluefin-pro', model: 'claude-sonnet-5-6' }
+      const added = linksWith(c, 'tides', sonnet, 'mark')
+      expect(added).toHaveLength(4)
+      expect(added[3]).toEqual({ ...sonnet, who: 'mark' })
+      // Who is signed in is the account's, so each of its rows says it.
+      expect(added[1]?.who).toBe('mark')
+      expect(added[0]?.who).toBeUndefined()
+      const opus = { account: 'bluefin-team', model: 'claude-opus-5-6' }
+      const changed = linksWith(c, 'tides', { ...opus, for: ['medium'] }, null)
+      expect(changed).toHaveLength(3)
+      expect(changed[0]).toMatchObject({ for: ['medium'], thinking: 'high' })
+      expect(models(linksWith(c, 'tides', { ...sonnet, first: true }, null))[0]).toBe(
+        'claude-sonnet-5-6',
+      )
+      expect(models(linksWith(c, 'tides', { account: 'bluefin-team' }, 'mark'))).toEqual(
+        models(LINKS),
+      )
+      expect(models(linksWith(c, 'tides', { account: 'bluefin-pro', first: true }, null))[0]).toBe(
+        'opus',
+      )
+      // A first model named on an account linked whole takes that link's place.
+      const whole = linksWith(config(), 'tides', sonnet, null)
+      expect(models(whole)).toEqual([undefined, 'claude-sonnet-5-6'])
+      expect(linksWithout(c, 'tides', 'bluefin-team')).toHaveLength(1)
+      expect(linksWithout(c, 'tides', 'bluefin-team', 'opus-5.6')).toHaveLength(2)
+    })
+
+    it('hold queued work while none can run it, and only then', () => {
+      const item: Queued = {
+        task: 'tides/fix',
+        project: 'tides',
+        parked: false,
+        start: { after: [], prompt: 'go', touches: [] },
+      }
+      const facts: QueueFacts = { tasks: new Map(), finished: new Map(), events: [], now: 0 }
+      expect(queueStateOf(item, facts).kind).toBe('ready')
+      expect(queueStateOf(item, { ...facts, unlinked: () => null }).kind).toBe('ready')
+      expect(queueStateOf(item, { ...facts, unlinked: () => 'no room' })).toEqual({
+        kind: 'held',
+        on: null,
+        because: 'no room',
+      })
+    })
+
+    it('are refused in the file where a model or a size is none there could be', () => {
+      const read = (row: string) =>
+        parseConfig(`projects:\n  tides: { root: /t, links: [{ account: default, ${row} }] }\n`).ok
+      expect(read('model: opus, for: [small], thinking: low')).toBe(true)
+      for (const row of ['model: default', 'model: "two words"', 'for: []', 'for: [huge]'])
+        expect(read(row), row).toBe(false)
     })
   })
 

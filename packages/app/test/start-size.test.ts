@@ -12,7 +12,16 @@ const config = ConfigSchema.parse({
       deep: { harness: 'durable', provider: 'anthropic', model: 'opus' },
     },
   },
-  projects: { pinned: { root: '/pinned', worker: 'deep' } },
+  projects: {
+    pinned: { root: '/pinned', worker: 'deep' },
+    linked: {
+      root: '/linked',
+      links: [
+        { account: 'default', model: 'opus', for: ['large'] },
+        { account: 'default', model: 'sonnet' },
+      ],
+    },
+  },
 })
 
 describe('what a start size will run on', () => {
@@ -29,6 +38,15 @@ describe('what a start size will run on', () => {
       'anthropic/opus',
       'anthropic/opus',
       'anthropic/opus',
+    ])
+  })
+
+  it('shows a linked project’s links in the order they are tried, and no route', () => {
+    const own = 'your own sign-in'
+    expect(startSizes(config, { project: 'linked', role: 'act' }).map((one) => one.model)).toEqual([
+      `${own} · sonnet`,
+      `${own} · sonnet`,
+      `${own} · opus, then ${own} · sonnet`,
     ])
   })
 })

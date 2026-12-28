@@ -606,7 +606,7 @@ export class Agent {
     const model = { provider: command.provider, modelId: command.id }
     let submitted = false
     try {
-      const why = await this.gate?.refused(model.provider)
+      const why = await this.gate?.refused(model.provider, model.modelId)
       if (why) {
         answer(why)
         return
@@ -797,7 +797,7 @@ export class Agent {
 
   /** Throws why a model's provider may not carry this conversation, before it is moved there. */
   private async mayMove(model: ModelRef): Promise<void> {
-    const why = await this.gate?.refused(model.provider)
+    const why = await this.gate?.refused(model.provider, model.modelId)
     if (why) throw new Error(why)
   }
 

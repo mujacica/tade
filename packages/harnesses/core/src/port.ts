@@ -809,6 +809,20 @@ export interface HarnessModel {
    * own `capabilities.thinkingLevels` stand.
    */
   thinkingLevels?: readonly ThinkingLevel[]
+  /** Whose it is and what for, where a project's links say what may be offered; absent elsewhere. */
+  link?: ModelLink
+}
+
+/** One of a project's linked models, as a list of them shows it. */
+export interface ModelLink {
+  /** The account it is on, as it is called: what the list is grouped by. */
+  account: string
+  /** The work it is for, in words: `heavy`, `easy, normal`. */
+  use: string
+  /** On the account the agent it is offered to runs as. */
+  here: boolean
+  /** Why it cannot be chosen now. */
+  off?: string
 }
 
 /**
@@ -831,6 +845,8 @@ export interface HarnessModels {
   why: string | null
   /** The account that was asked: null for the harness's own sign-in, absent where it keeps no list per account. */
   account?: string | null
+  /** Only what a project links, over several accounts: never what one account has. */
+  linked?: true
   /** What is wrong with that account's list — never read, or its last refresh failed — in words. */
   trouble?: string
 }

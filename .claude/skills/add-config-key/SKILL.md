@@ -200,6 +200,12 @@ in the same way (`link-check.ts`). A new way of starting
 or moving an agent asks it too, and a new `ToolHost` method says in `host-words.ts` what it tells an
 agent. With no links anywhere none of it refuses anything, and a test for each says so.
 
+A link may name a model, sizes and thinking, and **the rows are read in `core/src/link-rows.ts` alone**.
+A new agent takes the first row for its size that can run (`pickRow`, `workbench/src/link-start.ts`);
+another reason a row cannot run is a line in its `whyNot`. Where none can, `NoLinkRuns` says each row's
+reason: a caller shows its words, and the queue waits and tries again (`linkWait`). A list of models
+for a linked project is `linkedModels`, never an account's own.
+
 **What a linked project's agents are given is `never` too** (`projects.<name>.allow`): the person
 allows a variable, a connection or a note about everything by name, with `tade links allow`.
 `core/src/given.ts` is the one reading of it, and everything that hands an agent something of the

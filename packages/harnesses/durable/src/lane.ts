@@ -351,7 +351,7 @@ function obey(command: WorkerCommand): void {
 
 async function configure(model: ModelRef, thinking: string | null): Promise<void> {
   try {
-    const why = await gate.refused(model.provider)
+    const why = await gate.refused(model.provider, model.modelId)
     if (why) throw new Error(why)
     await reach(model)
     await root?.configure(

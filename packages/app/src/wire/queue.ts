@@ -29,6 +29,7 @@ import {
   waitsElsewhere,
 } from '@tade/core'
 import { type HandedOn, handOnWaits, readTaskFile, theirLine } from '@tade/workbench'
+import { NoLinkRuns } from '@tade/workbench/link-start'
 import { ScheduledRouteHold } from '@tade/workbench/scheduled-route'
 import { acknowledge } from '../flash.ts'
 import type { Frame } from '../frame.ts'
@@ -252,6 +253,8 @@ export class Queue implements Subject {
   private readonly waitSaid = new Map<string, string>()
   /** The work whose start was refused for want of a node, said once until it starts (`NO_NODE`). */
   private readonly nodeWaitSaid = new Set<string>()
+  /** What was said of work none of its project's links can run, by task (`NoLinkRuns.key`). */
+  private readonly linkWaitSaid = new Map<string, string>()
   /** What each piece of queued work was last said to wait on for its needs (`needs.ts`): said once a reason. */
   private readonly needsSaid = new Map<string, string>()
 
@@ -497,12 +500,13 @@ export class Queue implements Subject {
         })
         started.push(task)
         this.nodeWaitSaid.delete(task)
+        this.linkWaitSaid.delete(task)
         if (outside) probing ??= task
         this.startNumber.set(task, ++this.starts)
         // A person's start past the limit says so, beside the journal's `over`.
         const past = lane.over ? pastLimitSays(item.project, lane.over) : null
         if (past) this.pastSaid.set(task, `${task} ${past}`)
-        const answer = [because, lane.routeNote, past].filter(Boolean).join('; ')
+        const answer = [because, lane.passed, lane.routeNote, past].filter(Boolean).join('; ')
         this.deps.orchestrator().note(`started ${task}: ${answer}`)
         this.said(`started ${task}: ${answer}`)
       } catch (err) {
@@ -515,6 +519,16 @@ export class Queue implements Subject {
         if ((await readTaskFile(this.wire.opts.home, task))?.parked) continue
         if (err instanceof ScheduledRouteHold) {
           await this.holdStart(task, err.message, err.plan, facts.events)
+          continue
+        }
+        // None of its project's links can run it now: it waits, held by why
+        // (`linkWait`), and is tried again. Said once a reason, to both.
+        if (err instanceof NoLinkRuns) {
+          if (this.linkWaitSaid.get(task) !== err.key) {
+            this.linkWaitSaid.set(task, err.key)
+            this.said(`${task} waits: ${err.message}`)
+            this.deps.orchestrator().note(`${task} waits: ${err.message}`)
+          }
           continue
         }
         // Refused for want of a node — the server's node was between links,

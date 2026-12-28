@@ -187,6 +187,18 @@ describe('a turn', () => {
     expect(one.sent()).toBe(1)
   })
 
+  it('is held to the models linked on that account, read at each request', async () => {
+    const named = (model: string) =>
+      CONFIG.replace('{ account: northwind }', `{ account: northwind, model: ${model} }`)
+    const one = await world({ yaml: named('m'), account: 'northwind' })
+    expect((await one.say('one')).status).toBe('done')
+    one.write(named('claude-opus-5-6'))
+    expect((await one.say('two')).status).toBe('unanswered')
+    expect(one.sent()).toBe(1)
+    expect(await one.gate.refused(CLAUDE_CODE, 'm')).toContain('ledger links only claude-opus-5-6')
+    expect(await one.gate.refused(CLAUDE_CODE, 'claude-opus-5-6')).toBeNull()
+  })
+
   it('is refused however often it is tried, by a name that reads like a failure to retry', async () => {
     const yaml = CONFIG.replaceAll('ledger', 'network-error-timeout')
     const one = await world({
