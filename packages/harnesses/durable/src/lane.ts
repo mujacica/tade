@@ -455,6 +455,17 @@ const gate = new AccountGate({
   env: process.env,
 })
 
+// What its commands inherit, taken out of this process's own: a linked project's agent gets the
+// fixed list and what the person allowed (`core/src/given.ts`).
+{
+  const inherited: Record<string, string> = {}
+  for (const [key, value] of Object.entries(process.env))
+    if (value !== undefined) inherited[key] = value
+  const { env } = gate.given(inherited)
+  for (const name of Object.keys(inherited)) if (!(name in env)) delete process.env[name]
+  if (env.PATH !== undefined) process.env.PATH = env.PATH
+}
+
 /** The providers the Harness reaches, read at every request: swapped when an agent leaves Claude Code. */
 let models: Models = claudeOnly()
 let everything: Promise<Models> | null = null

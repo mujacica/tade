@@ -122,6 +122,52 @@ describe('what an agent’s call is handed', () => {
   })
 })
 
+describe('what a call knows of links', () => {
+  async function linked(projects: Record<string, { root: string; links?: object[] }>) {
+    let had: ToolContext['linked']
+    const asking: TadeExtension = {
+      name: 'asking',
+      title: 'Asking',
+      description: 'Says what it knows.',
+      tools: [
+        {
+          name: 'asking_links',
+          description: 'What it knows.',
+          parameters: object({}),
+          for: ['agent', 'orchestrator'],
+          run: async (_input, ctx) => {
+            had = ctx.linked
+            return { text: 'asked' }
+          },
+        },
+      ],
+    }
+    const host = await ExtensionHost.load({
+      builtin: [asking],
+      config: { extensions: {}, projects },
+      home: '/home',
+      env: {},
+    })
+    await host.call('asking_links', {}, { caller: byAgent })
+    const agents = had
+    await host.call('asking_links', {}, { caller: { kind: 'orchestrator' } })
+    expect(had).toBeUndefined()
+    return agents
+  }
+
+  it('is nothing where nobody has any, and otherwise whose it may be told of', async () => {
+    const [shop, ledger] = [{ root: '/src/shop' }, { root: '/src/ledger' }]
+    const links = [{ account: 'northwind' }]
+    expect(await linked({ shop, ledger })).toBeUndefined()
+    const own = await linked({ shop: { ...shop, links }, ledger })
+    expect([own?.own, own?.knows('shop'), own?.knows('ledger')]).toEqual([true, true, false])
+    expect(own?.connection('notion')).toBe(false)
+    const other = await linked({ shop, ledger: { ...ledger, links } })
+    expect([other?.own, other?.knows('ledger')]).toEqual([false, false])
+    expect(other?.connection('notion')).toBe(true)
+  })
+})
+
 describe('what everybody else’s call is handed', () => {
   it.each<[string, Caller]>([
     ['the orchestrator', { kind: 'orchestrator' }],

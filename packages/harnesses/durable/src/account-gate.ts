@@ -9,6 +9,8 @@ import {
   type Carrier,
   type Config,
   ConfigSchema,
+  type EnvGiven,
+  envGiven,
   freelyTold,
   type Holds,
   linkedWho,
@@ -111,6 +113,19 @@ export class AccountGate {
   inUse(): boolean {
     const config = this.config()
     return typeof config === 'string' || linksInUse(config)
+  }
+
+  /**
+   * What its commands run under, out of `env` (`core/src/given.ts`): all of it
+   * but for an agent of a project with links. Read at every command, so what
+   * the person allows is there at the next one.
+   */
+  given(env: Readonly<Record<string, string>>): EnvGiven {
+    const { agentOf } = this.sender
+    if (agentOf === undefined) return { env: { ...env }, held: [], whole: true }
+    const config = this.config()
+    // One that does not load now is taken as it last did.
+    return envGiven(typeof config === 'string' ? (this.read?.config ?? null) : config, agentOf, env)
   }
 
   /** Why a request to `provider` may not be sent, in words that say what to do; null where it may. */

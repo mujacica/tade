@@ -3,10 +3,13 @@ import { isAbsolute, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import {
   appsKept,
+  connectionGiven,
   type DeclaredReach,
   type DeclaredReaches,
   extensionEnabled,
   findSecret,
+  type LinkedProjects,
+  mayKnowOf,
   runProgram,
   secretPath,
 } from '@tade/core'
@@ -26,6 +29,7 @@ import type {
   ExtensionContext,
   ExtensionInstall,
   ExtensionSetting,
+  ExtensionTool,
   ExtensionWorkbench,
   JsonSchema,
   JudgeFinding,
@@ -38,6 +42,7 @@ import type {
   StatusItem,
   TadeExtension,
   ToolAnswer,
+  ToolContext,
   ViewAt,
   ViewTab,
 } from './port.ts'
@@ -203,7 +208,12 @@ export interface HostOptions {
   safe?: boolean
   config: {
     extensions: Readonly<Record<string, Readonly<Record<string, unknown>>>>
-    projects: Readonly<Record<string, { root: string; test_command?: string | undefined }>>
+    projects: Readonly<
+      Record<
+        string,
+        { root: string; test_command?: string | undefined } & LinkedProjects['projects'][string]
+      >
+    >
   }
   home: string
   routing?: ReturnType<NonNullable<ExtensionContext['routing']>>
@@ -1153,11 +1163,49 @@ export class ExtensionHost {
     }
   }
 
-  /** The tools a caller of this kind is offered: only from extensions that are ready. */
-  specs(audience: Audience): ToolSpec[] {
+  /** Whether a tool is offered to a project's agents: one of a connection's only where that is on for it. */
+  private givenTo(project: string, entry: Entry, tool?: ExtensionTool): boolean {
+    const connection = connectionOf(entry, tool)
+    return connection === null || connectionGiven(this.opts.config, project, connection)
+  }
+
+  /** What a call knows of links (`ToolContext.linked`): nothing where no project has one. */
+  private linkedFor(own: string | null): Pick<ToolContext, 'linked'> {
+    const { config } = this.opts
+    if (own === null || !Object.values(config.projects).some((one) => one.links !== undefined))
+      return {}
+    return {
+      linked: {
+        own: config.projects[own]?.links !== undefined,
+        knows: (project) => mayKnowOf(config, own, project),
+        connection: (name) => connectionGiven(config, own, name),
+      },
+    }
+  }
+
+  /** The connections there are here, by the name a project allows one by. */
+  connections(): string[] {
+    const names = this.ready().flatMap((entry) => [
+      connectionOf(entry),
+      ...(entry.extension.tools ?? []).map((tool) => connectionOf(entry, tool)),
+    ])
+    return [...new Set(names.filter((one) => one !== null))].sort()
+  }
+
+  /** `list`, without the connections a project's agents are not given. */
+  listFor(project: string): LoadedExtension[] {
+    return this.entries.filter((entry) => this.givenTo(project, entry)).map((entry) => entry.loaded)
+  }
+
+  /**
+   * The tools a caller of this kind is offered: only from extensions that are
+   * ready, and for an agent of `project` only the connections it is given.
+   */
+  specs(audience: Audience, project?: string): ToolSpec[] {
     return this.ready().flatMap((entry) =>
       (entry.extension.tools ?? [])
         .filter((tool) => tool.for.includes(audience))
+        .filter((tool) => project === undefined || this.givenTo(project, entry, tool))
         .map((tool) => ({
           name: tool.name,
           label: `${entry.extension.title}: ${tool.title ?? tool.name.slice(entry.extension.name.length + 1).replace(/_/g, ' ')}`,
@@ -1233,6 +1281,12 @@ export class ExtensionHost {
     // left its input: a `project` there is that server's, never one of these. One
     // of yours may mean something else by it too, so only a project here is refused.
     const own = agentProject(options)
+    // Asked at the call too: a harness keeps the tools it was handed at launch.
+    if (own !== null && !this.givenTo(own, entry, tool)) {
+      throw new Error(
+        `${name} is not turned on for this project’s agents, and only the person can turn it on`,
+      )
+    }
     const another =
       own === null || tool.server !== undefined || entry.loaded.source === 'mcp'
         ? null
@@ -1278,6 +1332,7 @@ export class ExtensionHost {
           progress: (text) => emit('progress', text),
           signal: controller.signal,
           tade: windowFor(options.tade ?? null, entry.extension.name, own),
+          ...this.linkedFor(own),
           holding: async (about) => {
             const held = await this.hold({ ...about, signal: controller.signal })
             return { wait: held.hold?.wait ?? null, problems: held.problems }
@@ -1537,6 +1592,7 @@ export class ExtensionHost {
   /** What an agent working in a project is told about the extensions it can use there. */
   agentPrompt(project: ProjectRef, agent: { boxed: boolean } = { boxed: false }): string {
     const lines = this.ready()
+      .filter((entry) => this.givenTo(project.name, entry))
       .map((entry) =>
         safely(
           () => entry.extension.agents?.(confined(entry.ctx, project.name), project, agent) ?? '',
@@ -1651,6 +1707,17 @@ function projectsOf(opts: HostOptions): ProjectRef[] {
     root: value.root,
     ...(value.test_command ? { test: value.test_command } : {}),
   }))
+}
+
+/**
+ * The connection a tool or a whole extension is, by the name a project allows
+ * it by, or null: an MCP server's, a linked Tade Server's lent one, or an
+ * extension that says it reads with one sign-in (`TadeExtension.connection`).
+ */
+function connectionOf(entry: Entry, tool?: ExtensionTool): string | null {
+  if (tool?.server !== undefined) return tool.server
+  if (entry.loaded.source === 'mcp') return entry.extension.name.replace(/^mcp-/, '')
+  return entry.extension.connection ? entry.extension.name : null
 }
 
 /** The window a tool is handed, or none: an agent's, only its own project's. */

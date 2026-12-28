@@ -64,6 +64,24 @@ const linkText = (links: unknown): unknown[] =>
 
 const NOTHING: Carries = () => []
 
+const inProject = (input: Params): string | null => (input.project ? newIn(input.project) : null)
+
+/**
+ * What an extension's tool puts in front of an agent of what it is handed: in
+ * words said to it, or in a record or a review its own tools read back. What
+ * the orchestrator writes about a finding is not here: its verdicts are its
+ * own to give, and an agent of a linked project is not shown their words (`jev`).
+ */
+export const TOOLS_CARRY: Readonly<Record<string, (input: Params) => readonly Told[]>> = {
+  sentry_fix: (input) => [{ task: inProject(input), texts: [input.note] }],
+  done_gate_send_back: (input) => [{ task: text(input.task) || null, texts: [input.said] }],
+  done_gate_overrule: (input) => [{ task: text(input.task) || null, texts: [input.said] }],
+  review_say: (input) => [{ task: inProject(input), texts: [input.body] }],
+  review_open: (input) => [
+    { task: text(input.task) || inProject(input), texts: [input.title, input.body] },
+  ],
+}
+
 /** What each method of the host carries to an agent. */
 export const WORDS_CARRIED: Readonly<Record<string, Carries>> = {
   'task/create': (p) => [
@@ -151,15 +169,10 @@ export const WORDS_CARRIED: Readonly<Record<string, Carries>> = {
   'config/change': (p) =>
     text(p.path) === 'agents.instructions' ? [{ task: null, texts: [p.value] }] : [],
   // What a tool of Tade's own puts in front of an agent it starts.
-  'extension/call': (p) =>
-    p.tool === 'sentry_fix'
-      ? [
-          {
-            task: fields(p.input).project ? newIn(fields(p.input).project) : null,
-            texts: [fields(p.input).note],
-          },
-        ]
-      : [],
+  'extension/call': (p) => {
+    const tool = text(p.tool)
+    return Object.hasOwn(TOOLS_CARRY, tool) ? (TOOLS_CARRY[tool]?.(fields(p.input)) ?? []) : []
+  },
 
   'origin/allow': NOTHING,
   'status/read': NOTHING,
@@ -260,7 +273,7 @@ const who = (project: string | null): string =>
 const clip = (words: string): string => (words.length > 120 ? `${words.slice(0, 119)}…` : words)
 
 function refusal(project: string | null, one: string): string {
-  return `Not passed on, and nothing was started or changed. ${who(project)} can only be the person's own words, word for word, or a pointer: a path, document or task of that project, like "Read <path>". This is neither: "${clip(one)}". Pass a line of theirs as they said it, or ask them to say it; what they typed is kept.`
+  return `Not passed on, and nothing was started or changed. ${who(project)} can only be the person's own words, word for word, or a pointer: a path, document or task of that project, like "Read <path>". This is neither: "${clip(one)}". Pass a line of theirs as they said it, or ask them to say it; what they typed is kept.${project === null ? ' Where it is for one project alone, name that project.' : ''}`
 }
 
 function nameRefusal(project: string | null, one: string): string {

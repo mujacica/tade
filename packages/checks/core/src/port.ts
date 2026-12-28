@@ -431,6 +431,11 @@ export interface RunnerOptions {
    * timeout, so enough of them turns a slow green run into a `timed out` one.
    */
   giveWay?: number
+  /**
+   * What the commands run under, for a runner whose commands run here: this
+   * machine's own environment unless said.
+   */
+  env?: Readonly<Record<string, string>>
   /** Where the commands run, for a runner whose commands do not run here (`box`). */
   shell?: Shell
   /**

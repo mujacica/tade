@@ -357,6 +357,22 @@ export const ProjectConfigSchema = z.strictObject({
    * link it (`links.ts`). A list rather than a map, so it is written whole.
    */
   links: z.array(ProjectLink).optional(),
+  /**
+   * What the agents of a project with links are given beside the fixed list
+   * (`given.ts`), each by name: variables of the environment, connections
+   * (`linear`, `notion`), and notes about everything, by when each was taken.
+   */
+  allow: z
+    .strictObject({
+      env: z
+        .array(
+          z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/, 'a variable is named, without its value'),
+        )
+        .optional(),
+      connections: z.array(z.string().min(1)).optional(),
+      notes: z.array(z.string().min(1)).optional(),
+    })
+    .optional(),
 })
 
 /**

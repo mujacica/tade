@@ -242,6 +242,22 @@ export class Agent {
     this.env = agentEnv(env)
   }
 
+  /** What its commands run under: the lane's environment, or what a linked project's agents get of it. */
+  private commandEnv(): Record<string, string> {
+    return this.gate?.given(this.env).env ?? this.env
+  }
+
+  /**
+   * The same for Pi Durable's own way to run one, which lays it over the
+   * host's: where not all of it is given, the rest is taken out.
+   */
+  private shellEnv(): NodeJS.ProcessEnv {
+    const given = this.gate?.given(this.env)
+    if (!given || given.whole) return this.env
+    const without = Object.fromEntries(Object.keys(process.env).map((name) => [name, undefined]))
+    return { ...without, ...given.env }
+  }
+
   /** Whether a turn is under way: the host starts again on new code only between turns. */
   get working(): boolean {
     return this.watcher.working
@@ -864,7 +880,7 @@ export class Agent {
             createEditTool(),
             keptBash({
               dir: this.opts.calls,
-              envOf: () => this.env,
+              envOf: () => this.commandEnv(),
               lettingGo: this.opts.lettingGo,
             }),
           ],
@@ -908,7 +924,9 @@ export class Agent {
         // Its own environment, never the host's: its box's, or the lane's, which its commands ran
         // under before.
         env: ({ cwd: at }) =>
-          box ? box.env(at ?? cwd) : new NodeExecutionEnv({ cwd: at ?? cwd, shellEnv: this.env }),
+          box
+            ? box.env(at ?? cwd)
+            : new NodeExecutionEnv({ cwd: at ?? cwd, shellEnv: this.shellEnv() }),
         onReport: (report) => this.reported(report),
       },
       context,

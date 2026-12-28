@@ -33,6 +33,7 @@ import {
   type Culprit,
   checksFor,
   culpritOf,
+  envGiven,
   type Narrowing,
   nextToTry,
   projectDir,
@@ -874,7 +875,10 @@ export async function narrowRed(opts: {
       }
       const ran = await runProgram('sh', ['-c', opts.command], {
         cwd: tree.dir,
-        env: { ...process.env, [SLOT_ENV]: slot.path },
+        env: {
+          ...envGiven(opts.config, opts.project, process.env).env,
+          [SLOT_ENV]: slot.path,
+        },
         timeoutMs: NARROW_MS,
       })
       const said: Tried =

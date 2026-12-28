@@ -245,6 +245,10 @@ const NEVER: readonly (readonly [string | RegExp, string])[] = [
     'a link is where a project’s code may be sent, and it is yours to make, with `tade links`',
   ],
   [
+    /^projects\.[^.]+\.allow(?:\.|$)/,
+    'what a linked project’s agents are given beside their own is yours to allow, with `tade links allow`',
+  ],
+  [
     'orchestrator.extensions',
     'that is the folder my own tools are read from, and what Tade commits of what it wrote',
   ],

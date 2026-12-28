@@ -7,6 +7,7 @@ import {
   documentsIn,
   type EventFilter,
   joined,
+  mayKnowOf,
   type Plan,
   type PlanBusy,
   type PlannedAgent,
@@ -117,6 +118,17 @@ export async function makePlan(
       tasks.delete(event.task)
       if (!started.has(event.task) && Date.parse(event.ts) >= since) unstarted.add(event.task)
     }
+  }
+  // What is said to every agent of a plan reaches a linked project's too, so
+  // each is told its own half (`given.ts`).
+  const reaches = projectsIn(plan)
+  const apart = reaches.filter((one) =>
+    reaches.some((other) => !mayKnowOf(deps.config, one, other)),
+  )
+  if (plan.context && apart.length > 0) {
+    throw new Error(
+      `the plan was not made: it spans ${joined(reaches)}, which may not be told of each other while one is linked to accounts, so nothing is said to all its agents: put what each needs in that agent's own context, about its own project only`,
+    )
   }
   const check = checkPlan(plan, {
     workspace: (project) => workspaceFor(deps.config, project),

@@ -10,7 +10,9 @@ import {
   type HarnessId,
   OWN_SIGN_IN,
 } from './config.ts'
+import { allowedTo } from './given.ts'
 import { typedHome } from './home.ts'
+import { hasLinks } from './links.ts'
 import { HARNESS_CHOICES } from './model.ts'
 import { accountsOffered, ownSignInOn } from './own-sign-in.ts'
 import { PREPARE_DEADLINE_MINUTES } from './prepare.ts'
@@ -246,6 +248,7 @@ export function projectGroups(config: Config, boxed = false): SettingGroup[] {
           scope: name,
         },
         ...accountRows(config, name),
+        ...allowRows(config, name),
         ...routeRow(config, name),
         {
           // `budget` rather than the project's name, which the page says once
@@ -437,4 +440,37 @@ function accountRows(config: Config, name: string): Setting[] {
       },
     ]
   })
+}
+
+/**
+ * What the agents of a project with links are given beside the fixed list
+ * (`given.ts`): rows only where it has links, since without them it does nothing.
+ */
+function allowRows(config: Config, name: string): Setting[] {
+  if (!hasLinks(config, name)) return []
+  const row = (key: 'env' | 'connections', title: string, means: string, placeholder: string) => ({
+    path: `projects.${name}.allow.${key}`,
+    title,
+    means,
+    value: allowedTo(config, name, key).join(' '),
+    fallback: 'none',
+    type: { kind: 'text', placeholder, list: true } as const,
+    live: true,
+    keywords: [name, 'links', 'allow'],
+    scope: name,
+  })
+  return [
+    row(
+      'env',
+      'Variables allowed',
+      `environment variables ${name}'s agents get beside the fixed list; \`tade links given ${name}\` says which are left out`,
+      'DATABASE_URL',
+    ),
+    row(
+      'connections',
+      'Connections allowed',
+      `MCP servers, notion or confluence turned on for ${name}'s agents, who can then read everything that sign-in can, other projects' things too`,
+      'linear notion',
+    ),
+  ]
 }

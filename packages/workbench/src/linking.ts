@@ -1,9 +1,12 @@
 import {
+  type Allowable,
   accountFor,
   accountSaid,
+  allowedTo,
   type Carrier,
   type Config,
   freelyTold,
+  hasLinks,
   isOwnSignIn,
   linkedTo,
   linksInUse,
@@ -16,6 +19,7 @@ import {
 } from '@tade/core'
 import { type AccountStatus, identityOf } from '@tade/harnesses-core'
 import type { KeptWrite } from './config-kept.ts'
+import { howToAllow } from './given.ts'
 import type { Asked } from './own-folders.ts'
 import type { LaneRecord } from './registry.ts'
 
@@ -34,6 +38,16 @@ export type LinkChange =
   /** Every link of a project: it goes to any account nobody links again. */
   | { do: 'clear'; project: string }
   | { do: 'every'; account: string; on: boolean }
+  /** One thing a linked project's agents are given beside the fixed list, by name (`given.ts`). */
+  | Allowing<'allow'>
+  | Allowing<'disallow'>
+
+interface Allowing<How extends 'allow' | 'disallow'> {
+  do: How
+  project: string
+  what: Allowable
+  name: string
+}
 
 /** What these acts need of the workbench. */
 export interface LinkHost {
@@ -46,6 +60,10 @@ export interface LinkHost {
   carriers(project: string | null, account: string | null): Carrier[]
   /** The same for the orchestrator. */
   thinks(): Carrier
+  /** What a project's agents would not be given under a config, a line each. */
+  held(after: Config, project: string): string[]
+  /** Why there is nothing of that name here to allow, or null. */
+  missing(what: Allowable, name: string): string | null
   /** Who an account is signed in as, asked now. */
   signedIn(account: string | null): Promise<AccountStatus>
   write(writes: readonly KeptWrite[], asked?: Asked): Promise<void>
@@ -73,7 +91,7 @@ function changed(
   config: Config,
   change: LinkChange,
   who: string | null,
-): { after: Config; write: KeptWrite } {
+): { after: Config; writes: KeptWrite[] } {
   const after = structuredClone(config)
   if (change.do === 'every') {
     const name = accountOf(config, change.account)
@@ -82,14 +100,46 @@ function changed(
     if (account) account.every_project = value
     else after.workers.own_every_project = value
     const key = name === null ? 'workers.own_every_project' : `accounts.${name}.every_project`
-    return { after, write: { key, value } }
+    return { after, writes: [{ key, value }] }
   }
   const project = after.projects[change.project]
   if (!project) throw new Error(`no project called ${change.project}`)
+  if (change.do === 'allow' || change.do === 'disallow') {
+    const { what, name } = change
+    if (!hasLinks(config, change.project))
+      throw new Error(
+        `${change.project} has no linked accounts, so its agents are given everything already`,
+      )
+    const had = allowedTo(config, change.project, what)
+    if ((change.do === 'allow') === had.includes(name))
+      throw new Error(
+        `${name} is ${change.do === 'allow' ? 'allowed' : 'not allowed'} for ${change.project} already`,
+      )
+    const names = change.do === 'allow' ? [...had, name].sort() : had.filter((one) => one !== name)
+    project.allow = { ...project.allow, [what]: names }
+    return {
+      after,
+      writes: [
+        {
+          key: `projects.${change.project}.allow.${what}`,
+          value: names.length > 0 ? names : undefined,
+        },
+      ],
+    }
+  }
   const key = `projects.${change.project}.links`
   if (change.do === 'clear') {
     delete project.links
-    return { after, write: { key, value: undefined } }
+    // What was allowed goes too, or linking it again would allow it unasked.
+    const allowed = project.allow !== undefined
+    delete project.allow
+    return {
+      after,
+      writes: [
+        { key, value: undefined },
+        ...(allowed ? [{ key: `projects.${change.project}.allow`, value: undefined }] : []),
+      ],
+    }
   }
   const name = accountOf(config, change.account) ?? 'default'
   const links =
@@ -106,7 +156,7 @@ function changed(
       `that is the only account ${change.project} links, and with none left nothing of it could run. Link another first, or take its links away altogether with \`tade links clear ${change.project}\`, after which it may go to any account no project links.`,
     )
   project.links = links
-  return { after, write: { key, value: links } }
+  return { after, writes: [{ key, value: links }] }
 }
 
 /** What runs now and would be refused after: the orchestrator, new agents by project, and working ones. */
@@ -149,6 +199,11 @@ export async function wouldStop(
 /** What a change means and what would stop because of it, in words. Saves nothing. */
 export async function linkingSays(on: LinkHost, change: LinkChange): Promise<string> {
   const { after } = changed(on.config, change, null)
+  if (change.do === 'allow' || change.do === 'disallow') {
+    const why = change.do === 'allow' ? on.missing(change.what, change.name) : null
+    if (why) throw new Error(why)
+    return allowMeans(change)
+  }
   const stops = await wouldStop(on, after)
   const lines = [meansOf(on.config, after, change)]
   lines.push(
@@ -156,10 +211,22 @@ export async function linkingSays(on: LinkHost, change: LinkChange): Promise<str
       ? 'Nothing that runs now stops because of it.'
       : `This stops because of it:\n${stops.map((one) => `  - ${one}`).join('\n')}`,
   )
+  // The first link is what takes things away from a project's agents: said before it is made.
+  if (change.do === 'link' && !hasLinks(on.config, change.project)) {
+    const held = on.held(after, change.project)
+    if (held.length > 0)
+      lines.push(
+        `${change.project}'s agents are no longer given:\n${held.join('\n')}\nA command that needs one of these fails without it. ${howToAllow(change.project)}`,
+      )
+  }
   return lines.join('\n')
 }
 
-function meansOf(config: Config, after: Config, change: LinkChange): string {
+function meansOf(
+  config: Config,
+  after: Config,
+  change: Exclude<LinkChange, { what: Allowable }>,
+): string {
   if (change.do === 'clear')
     return `${change.project} will have no linked accounts: it may go to any account no project links.${linksInUse(after) ? '' : ' No project links one after this, so nothing is held to links any more.'}`
   const name = accountSaid(config, accountOf(config, change.account))
@@ -175,6 +242,20 @@ function meansOf(config: Config, after: Config, change: LinkChange): string {
     `From now on ${name} carries only the projects linked to it.`,
     ...(first ? [`${change.project} will run only on accounts linked to it.`] : []),
   ].join(' ')
+}
+
+function allowMeans({
+  do: how,
+  project,
+  what,
+  name,
+}: Extract<LinkChange, { do: 'allow' | 'disallow' }>): string {
+  if (how === 'disallow') return `${project}'s agents are no longer given ${name}.`
+  if (what === 'env')
+    return `${project}'s agents get the variable ${name}, with its value, at their next command. It goes to ${project}'s accounts wherever an agent prints it.`
+  if (what === 'notes')
+    return `${project}'s new agents are told the note about everything taken at ${name}.`
+  return `${project}'s agents can use ${name}, and read everything its sign-in can read: other projects' things too, which then go to ${project}'s accounts. Tade cannot narrow what it answers. An agent working now is offered it when it is started again.`
 }
 
 /** Make a change, where `seen` is still what `linkingSays` says of it. What it did, in words. */
@@ -199,10 +280,12 @@ export async function linkNow(
         `who ${change.account} is signed in as could not be told${status.problem ? ` (${status.problem})` : ''}, so it was not linked: sign it in first`,
       )
   }
-  const { after, write } = changed(on.config, change, who)
-  await on.write([write], asked)
+  const { after, writes } = changed(on.config, change, who)
+  await on.write(writes, asked)
   await on.note({ linking: change.do, ...change, by: asked?.by ?? 'you' })
   if (change.do === 'clear') return `${change.project} has no linked accounts.`
+  if (change.do === 'allow') return `${change.name} is allowed for ${change.project}.`
+  if (change.do === 'disallow') return `${change.name} is not allowed for ${change.project}.`
   const name = accountSaid(after, accountOf(after, change.account))
   if (change.do === 'every')
     return change.on ? `${name} may see every project.` : `${name} may not see every project.`

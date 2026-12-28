@@ -211,6 +211,43 @@ describe('making a plan', () => {
     )
   })
 
+  it('says nothing to all its agents where one project of it is linked to accounts', async () => {
+    const plan = {
+      project: 'app',
+      said: 'one change in two places',
+      context: 'the whole of it',
+      agents: [
+        agent('here', { project: 'app', context: 'our half' }),
+        agent('there', { project: 'web', context: 'their half' }),
+      ],
+    }
+    const spanning = (links: object) => {
+      client.config = {
+        ...client.config,
+        projects: {
+          app: { root: repo.root, ...links },
+          web: { root: mkrepo().root },
+        },
+      }
+    }
+    spanning({ links: [{ account: 'northwind' }] })
+    await expect(client.planTasks(plan)).rejects.toThrow(
+      "put what each needs in that agent's own context",
+    )
+    expect(existsSync(taskDir(home, 'app/here'))).toBe(false)
+    const { context: _shared, ...halves } = plan
+    const { made } = await client.planTasks(halves)
+    const told = (task: string) => readFileSync(taskContextPath(home, task), 'utf8')
+    expect(made.map((one) => told(one.id).trim())).toEqual(['our half', 'their half'])
+    // With no links, what is said to all of them reaches each, as it did.
+    spanning({})
+    await client.planTasks({
+      ...plan,
+      agents: [agent('here-2', { project: 'app' }), agent('there-2', { project: 'web' })],
+    })
+    expect(told('web/there-2')).toContain('the whole of it')
+  })
+
   it('refuses two agents of one plan that would be one conversation', async () => {
     await expect(
       client.planTasks({ project: 'app', said: '', agents: [agent('x.y'), agent('x-y')] }),

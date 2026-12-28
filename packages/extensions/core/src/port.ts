@@ -869,6 +869,17 @@ export interface ToolContext extends ExtensionContext {
   /** What only an open window can do. Null when there is none — a question asked from the CLI. */
   tade: ExtensionWorkbench | null
   /**
+   * Set where an agent calls while any project here is linked to accounts
+   * (`core/src/given.ts`): what the tool answers goes to that agent's account.
+   * `own` is whether its own project is linked, `knows` whether it may be told
+   * what is another project's, and `connection` whether a connection is on for it.
+   */
+  linked?: {
+    own: boolean
+    knows(project: string): boolean
+    connection(name: string): boolean
+  }
+  /**
    * Ask every extension whether an act should wait (`hold.ts`): the first
    * sentence that holds it, or null, and what could not be asked — said, never
    * dropped. A tool that opens a review asks before it does.
@@ -879,6 +890,13 @@ export interface ToolContext extends ExtensionContext {
 }
 
 export interface TadeExtension {
+  /**
+   * Its tools answer out of one sign-in for the whole machine and cannot tell
+   * which project what they read is about. So agents of a project linked to
+   * accounts are offered none of them until the person turns it on for that
+   * project, as with an MCP server (`connectionGiven`).
+   */
+  connection?: true
   /** Lowercase with dashes. Its settings live under this key; its tools start with it. */
   name: string
   title: string

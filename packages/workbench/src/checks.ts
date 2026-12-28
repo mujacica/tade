@@ -27,7 +27,9 @@ import {
   type ChecksConfig,
   type Config,
   checksFor,
+  envGiven,
   expandHome,
+  hasLinks,
   overrideFor,
   projectDir,
   readingOf,
@@ -307,6 +309,10 @@ export async function runProjectChecks(opts: {
       : makeRunner('local', {
           parallel: rule.parallel,
           giveWay: opts.config.agents.give_way,
+          // What a check prints is read by the project's agents, whoever ran it.
+          ...(hasLinks(opts.config, opts.project)
+            ? { env: envGiven(opts.config, opts.project, process.env).env }
+            : {}),
           // What a check's preparations keep between runs: Tade's, never the project's.
           keep: join(projectDir(opts.tadeHome, opts.project), 'prepared'),
         }))

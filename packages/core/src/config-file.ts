@@ -21,6 +21,7 @@ import {
 import type { z } from 'zod'
 import { awayProblems } from './away.ts'
 import { type Config, ConfigSchema } from './config.ts'
+import { allowWarnings } from './given.ts'
 import { dropGone } from './gone.ts'
 import { defaultConfigPath } from './home.ts'
 import { linkWarnings } from './links.ts'
@@ -136,6 +137,7 @@ export function parseConfig(text: string, path = '<inline>', read: ReadFor = {})
   warnings.push(...ownSignInWarnings(parsed.data))
   // A link that does not do what it reads like, and an account chosen that is not linked.
   warnings.push(...linkWarnings(parsed.data))
+  warnings.push(...allowWarnings(parsed.data))
   return { ok: true, config: parsed.data, path, exists: true, warnings, unknown: unknownPaths }
 }
 
