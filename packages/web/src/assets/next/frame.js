@@ -32,8 +32,8 @@ export const FIND_KEY = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ??
  * The screens: the Inbox, the threads, the agents and the conversation with Tade
  * (`also` are the views each is lit on). Down the right on a wide screen, and
  * standing in a Duo's right strip where there is one (`asideOf`); a floating bar
- * along the bottom on a narrow one (`phone.css`). The drawer has the same four,
- * and Usage and Settings at its foot (`phone-drawer.js`).
+ * along the bottom on a narrow one, without the `wide` ones (`phone.css`). The drawer has
+ * them all, and Usage and Settings at its foot (`phone-drawer.js`).
  */
 const TABS = [
   { key: 'you', word: 'Inbox', icon: 'inbox', count: true },
@@ -45,6 +45,9 @@ const TABS = [
     also: ['project', 'terminals', 'timeline', 'changes', 'commits', 'checks', 'reviews', 'files'],
   },
   { key: 'tade', word: 'Tade', icon: 'talk' },
+  // Who agents and Tade run as: its own place, never a link at the foot of Settings. On a narrow
+  // page it is the drawer's, and the bar along the bottom keeps its four (`phone.css`).
+  { key: 'accounts', word: 'Accounts', icon: 'person', wide: true },
 ]
 
 export function frameOf(ctx) {
@@ -191,6 +194,7 @@ function tabsOf(ctx, shown) {
   const links = shown.map((tab) => {
     const link = placeLink(ctx, 'tab', () => ctx.screen(tab.key))
     link.setAttribute('aria-label', tab.word)
+    classOn(link, 'wide-only', tab.wide === true)
     // The space is a text node, not layout: axe and a screen reader read the
     // same `Inbox 3` as the label, while flex ignores the whitespace itself.
     into(link, icon(tab.icon), el('span', { text: tab.word }), ' ', el('span', { class: 'n' }))

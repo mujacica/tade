@@ -354,6 +354,7 @@ export function plainScreen(ctx, shell) {
     }
     if (press.asks.length > 0) {
       const made = button(press.words, {
+        ...(press.main === true ? { kind: 'main' } : {}),
         does: () => {
           open = open === holder ? null : holder
           holder.tadePress = press
@@ -382,19 +383,40 @@ export function plainScreen(ctx, shell) {
       })
     }
     return press.sure === ''
-      ? button(press.words, { does })
+      ? button(press.words, { does, ...(press.main === true ? { kind: 'main' } : {}) })
       : sureButton(press.words, does, { sure: press.sure })
   }
 
   function formNode(press) {
     const form = el('form', { class: 'plain-form' })
+    // A field or an option shown only while another field says one of `is` (`when`):
+    // Add an account asks the provider first, then only what that provider has.
+    const shows = (when) =>
+      when === undefined ||
+      when.is.includes(form.querySelector(`[name="${when.ask}"]`)?.value ?? '')
+    const follow = () => {
+      for (const label of form.querySelectorAll('.plain-field')) {
+        const ask = label.tadeAsk
+        label.hidden = !shows(ask.when)
+        const pick = label.querySelector('select')
+        if (pick === null) continue
+        for (const option of pick.options) option.hidden = !shows(option.tadeWhen)
+        if (pick.selectedOptions[0]?.hidden) {
+          const first = [...pick.options].find((one) => !one.hidden)
+          if (first) pick.value = first.value
+        }
+      }
+      for (const label of form.querySelectorAll('.plain-field')) label.tadeNote?.()
+    }
     const fields = press.asks.map((ask) => {
       const label = el('label', { class: 'plain-field' })
+      label.tadeAsk = ask
       const name = el('span', { text: ask.label })
       if (ask.kind === 'pick') {
         const pick = el('select', { attrs: { name: ask.name } })
         for (const option of ask.options) {
           const made = el('option', { text: option.words, attrs: { value: option.value } })
+          made.tadeWhen = option.when
           if (option.value === ask.value) made.setAttribute('selected', '')
           pick.append(made)
         }
@@ -402,7 +424,11 @@ export function plainScreen(ctx, shell) {
         const noteIn = () => {
           textIn(note, ask.options.find((one) => one.value === pick.value)?.note ?? '')
         }
-        pick.addEventListener('change', noteIn)
+        label.tadeNote = noteIn
+        pick.addEventListener('change', () => {
+          noteIn()
+          follow()
+        })
         noteIn()
         return into(label, name, pick, note)
       }
@@ -434,7 +460,9 @@ export function plainScreen(ctx, shell) {
     form.addEventListener('submit', (event) => {
       event.preventDefault()
       const values = Object.fromEntries(new FormData(form).entries())
-      const { filled, missing } = filledIn(press.asks, values)
+      // What is hidden is not asked: it is neither missing nor sent.
+      const asked = press.asks.filter((ask) => shows(ask.when))
+      const { filled, missing } = filledIn(asked, values)
       problem.hidden = missing.length === 0
       textIn(problem, missing.length === 0 ? '' : `Fill in ${missing.join(', ')}.`)
       if (missing.length > 0) return
@@ -443,7 +471,9 @@ export function plainScreen(ctx, shell) {
         save.disabled = false
       })
     })
-    return into(form, ...fields, problem, into(el('div', { class: 'plain-presses' }), save, cancel))
+    into(form, ...fields, problem, into(el('div', { class: 'plain-presses' }), save, cancel))
+    follow()
+    return form
   }
 
   function rowNode() {
@@ -545,8 +575,29 @@ export function plainScreen(ctx, shell) {
     box.tadeIs = is
     const form =
       open === holder && holder.tadePress !== undefined ? formNode(holder.tadePress) : null
+    // What is done less often waits behind ⋯ (`menu`), the one main act beside it.
+    const menu = presses.filter((press) => press.menu === true)
+    const more =
+      menu.length === 0
+        ? []
+        : [
+            into(
+              el('details', {
+                class: 'plain-menu',
+                attrs: menu.some((press) => holder.tadePress === press && open === holder)
+                  ? { open: '' }
+                  : {},
+              }),
+              el('summary', { class: 'btn quiet', text: '⋯', attrs: { 'aria-label': 'More' } }),
+              into(
+                el('div', { class: 'plain-menu-list' }),
+                ...menu.map((press) => pressNode(press, holder)),
+              ),
+            ),
+          ]
     box.replaceChildren(
-      ...presses.map((press) => pressNode(press, holder)),
+      ...presses.filter((press) => press.menu !== true).map((press) => pressNode(press, holder)),
+      ...more,
       ...(form === null ? [] : [form]),
     )
     box.hidden = presses.length === 0
@@ -658,6 +709,7 @@ export function plainScreen(ctx, shell) {
   function draw() {
     if (page === null || place === null) return
     parts.classList.toggle('away-devices', place.view === 'devices')
+    parts.classList.toggle('account-cards', place.view === 'accounts')
     const settings = place.view === 'settings'
     const onHome = settings && place.at === '' && wanted === ''
     classOn(shell.col, 'is-settings', settings)

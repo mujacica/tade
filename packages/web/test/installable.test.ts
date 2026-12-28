@@ -660,7 +660,10 @@ describe('the real folder', () => {
     // 132 KiB with settings changed where they stand (`settings-edit.js` and its rules in
     // `settings.css`), read with Settings and never on the first visit, about 1.6 KiB:
     // 134,161 bytes measured on 2026-12-28.
-    expect(after).toBeLessThan(132 * 1024)
+    // 133 KiB with Accounts its own place (`plain-own.js`'s cards, Add asking the provider
+    // first, a card's ⋯ and its rules in `plain.css`), read with the screen: 135,713 bytes
+    // measured on 2026-12-28.
+    expect(after).toBeLessThan(133 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     // IBM Plex Mono went without its hinting tables (`cvt`, `fpgm`, `prep`) the same
     // day, for the Threads place's room under the install's bound: the same glyph
@@ -816,6 +819,7 @@ describe('the real folder', () => {
     // 428 KiB with settings changed where they stand (`settings-edit.js`, a switch, a list or a
     // field per row, and the line that asks before a safety row moves): 437,583 bytes measured
     // on 2026-12-28, 1,359 over 426.
-    expect(wire).toBeLessThan(428 * 1024)
+    // 430 KiB with Accounts its own place (above): 439,315 bytes measured on 2026-12-28.
+    expect(wire).toBeLessThan(430 * 1024)
   })
 })

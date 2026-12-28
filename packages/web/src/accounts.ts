@@ -37,6 +37,18 @@ export interface AccountAway {
   /** What its own sign-in is called, on that row (`workers.default_names`). */
   ownName: string | null
   kind: 'subscription' | 'api-key'
+  /** Whose account it is, as people call the provider: `Claude`, `DeepSeek`. */
+  provider: string
+  /** Marked as allowed to see every project. */
+  everyProject: boolean
+  /** The company it is, by its title, or null. */
+  company: string | null
+  /** Which projects it may carry, worked out from the rules (`carriesSaid`). */
+  carries: string
+  /** Whether Tade's own conversation runs as it. */
+  forTade: boolean
+  /** A key account's spend by Tade's own count, `$0.40 today · $2.10 this week`; null for a plan. */
+  spent?: string | null
   /** The person's own folder it is, where it is one. */
   folder: string | null
   /** Whether its harness keeps accounts apart, so one can be added beside it. */
@@ -66,6 +78,17 @@ export interface AccountsAnswer {
   accounts: AccountAway[] | null
   /** Whether the harness's own sign-in is an account at all: off, it is no row above. */
   own: boolean
+  /** What the own sign-in is called, where somebody named it: shown on its card while it is off. */
+  ownName: string | null
+  /**
+   * Who Tade's own conversation may run as (`tadeOffers`): each account, and why
+   * not where it may not. `tade` is the one it runs as now; null for the own sign-in.
+   */
+  tade: { account: string | null; offers: { account: string | null; words: string; off: string }[] }
+  /** Keys this machine pays with that are no account (environment, pi's `auth.json`): provider and where, never the key. */
+  machine: { provider: string; where: string }[]
+  /** The providers Add offers, each with how it may be paid for. */
+  providers: { id: string; title: string; pays: ('subscription' | 'api-key')[] }[]
   /** What a press did or why it did not, or why there is nothing to show. */
   said: string | null
   /** Whether `said` is trouble rather than news. */
@@ -103,6 +126,7 @@ export const AccountsCall = z.discriminatedUnion('do', [
     name: Name,
     kind: z.enum(['subscription', 'api-key']),
     folder: Folder.optional(),
+    provider: z.string().max(NAME_MAX).optional(),
   }),
   // An empty folder is the one Tade makes.
   z.strictObject({ do: z.literal('folder'), account: Name, folder: Folder }),
@@ -113,6 +137,8 @@ export const AccountsCall = z.discriminatedUnion('do', [
     name: z.string().max(NAME_MAX).optional(),
   }),
   z.strictObject({ do: z.literal('own'), on: z.boolean() }),
+  // Tade's own conversation to another account (`orchestrator.account`): empty is the own sign-in.
+  z.strictObject({ do: z.literal('tade'), account: z.string().max(NAME_MAX) }),
   z.strictObject({ do: z.literal('remove'), account: Name }),
   // An empty name takes the name away.
   z.strictObject({

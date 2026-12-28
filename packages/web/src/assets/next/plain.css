@@ -231,3 +231,67 @@
     min-width: 44px;
   }
 }
+
+/* Accounts: Tade's line and each account a card, two abreast where there is room. */
+.plain-screen .parts.account-cards {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr));
+  align-items: start;
+}
+.account-cards .plain-part {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.account-cards .plain-part:is(.is-half, [data-key="tade"]) {
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+}
+.account-cards .plain-part.is-half {
+  grid-column: auto;
+}
+.account-cards .plain-part > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s1) var(--s2);
+}
+.account-cards .plain-part > header h3 {
+  margin: 0;
+}
+.account-cards .set-marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1);
+}
+.account-cards .set-mark {
+  padding: 1px var(--s2);
+  border-radius: var(--r);
+  background: var(--raised);
+  color: var(--dim);
+  font: 600 var(--fs1) / 18px var(--ui);
+  white-space: nowrap;
+}
+.account-cards .plain-part > .lead,
+.account-cards .plain-part > p.quiet {
+  margin: var(--s2) 0 0;
+}
+.account-cards .plain-part.is-half .plain-row {
+  border-bottom: 0;
+}
+.plain-menu {
+  position: relative;
+}
+.plain-menu > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.plain-menu > summary::-webkit-details-marker {
+  display: none;
+}
+.plain-menu-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s2);
+  margin-top: var(--s2);
+}

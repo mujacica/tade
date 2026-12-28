@@ -3,6 +3,13 @@ import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import {
+  carriesSaid,
+  PROVIDERS,
+  providerOf,
+  providerTitle,
+  tadeOffers,
+} from '../src/account-cards.ts'
+import {
   type AccountModels,
   MODELS_EVERY_MS,
   MODELS_RETRY_MS,
@@ -88,6 +95,7 @@ import {
   accountFor,
   isAccountOf,
   isOwnSignIn,
+  ownSignInLabel,
   ownSignInName,
   signInChosen,
   signInUse,
@@ -149,6 +157,17 @@ describe('a sign-in an older Tade filed as Claude Code’s', () => {
   it('takes those accounts as durable’s', () => {
     expect(isAccountOf(config, 'work', 'durable')).toBe(true)
     expect(isAccountOf(config, 'ghost', 'durable')).toBe(false)
+  })
+
+  it('labels nothing with the own sign-in’s name while it is turned off', () => {
+    // `@personal, @pickleball` for one plan: `pickleball` was the off sign-in's
+    // name, drawn beside the account that really ran.
+    const off = { workers: { ...config.workers, own_sign_in: false } }
+    expect(ownSignInName(off, 'durable')).toBe('mine')
+    expect(ownSignInLabel(off, 'durable')).toBeNull()
+    expect(ownSignInLabel(config, 'durable')).toBe('mine')
+    // What a name means is still known: `mine` is the own sign-in, refused while off.
+    expect(isOwnSignIn(off, 'durable', 'mine')).toBe(true)
   })
 
   it('knows the own sign-in by the name somebody gave it', () => {
@@ -1448,4 +1467,92 @@ it('has a model row choose among the account it is for, where that is not the ma
     workers: config.workers,
   })
   expect(modelRowAccount(grouped, 'workers.routes.site.model')).toBe('solo')
+})
+
+// What the Accounts page says about each account, held to the separation
+// rules: a sentence naming where a project runs is `mayRunOn`, never prose.
+
+// The mockup's world: work and side are plans, home is a company's, deepseek a key.
+const CARDS = ConfigSchema.parse({
+  projects: {
+    atlas: { root: '/src/atlas', links: [{ account: 'work' }] },
+    harbor: { root: '/src/harbor', links: [{ account: 'work' }] },
+    lumen: { root: '/src/lumen' },
+    quill: { root: '/src/quill' },
+    garden: { root: '/src/garden', group: 'home', links: [{ account: 'home' }] },
+  },
+  groups: { home: { title: 'Home', company: true } },
+  accounts: {
+    work: { harness: 'durable', every_project: true },
+    side: { harness: 'durable' },
+    home: { harness: 'durable', company: 'home' },
+    deepseek: { harness: 'durable', kind: 'api-key', provider: 'deepseek' },
+  },
+  workers: { own_sign_in: false },
+})
+
+const cardProjects = Object.keys(CARDS.projects)
+const namedIn = (said: string) =>
+  cardProjects.filter((one) => new RegExp(`\\b${one}\\b`).test(said))
+
+describe('which projects an account may carry', () => {
+  it('names exactly the projects the gate lets run on it', () => {
+    for (const account of ['work', 'side', 'home']) {
+      const said = carriesSaid(CARDS, account)
+      const may = cardProjects.filter((project) => mayRunOn(CARDS, project, account))
+      expect(namedIn(said), `${account}: ${said}`).toEqual(may)
+    }
+  })
+
+  it('says why an unlinked account carries what it does, and a company’s whose', () => {
+    // lumen and quill link nothing, so they may run on an account nobody links.
+    expect(carriesSaid(CARDS, 'side')).toBe('lumen and quill (they link nothing)')
+    expect(carriesSaid(CARDS, 'work')).toBe('atlas and harbor')
+    expect(carriesSaid(CARDS, 'home')).toBe("garden (Home's)")
+  })
+
+  it('says a key carries no project work yet, whatever links it', () => {
+    expect(carriesSaid(CARDS, 'deepseek')).toBe('no project work yet')
+  })
+
+  it('says nothing can run on an account when every project links another', () => {
+    const all = ConfigSchema.parse({
+      projects: { atlas: { root: '/a', links: [{ account: 'work' }] } },
+      accounts: { work: { harness: 'durable' }, spare: { harness: 'durable' } },
+    })
+    expect(carriesSaid(all, 'spare')).toBe('none: every project links another account')
+    expect(cardProjects.some((one) => mayRunOn(all, one, 'spare'))).toBe(false)
+  })
+
+  it('is every project where nothing is linked anywhere', () => {
+    const open = ConfigSchema.parse({
+      projects: { a: { root: '/a' } },
+      accounts: { work: { harness: 'durable' } },
+    })
+    expect(carriesSaid(open, 'work')).toBe('every project')
+  })
+})
+
+describe('who Tade may run as', () => {
+  it('offers only what may see every project, and says why not of the rest', () => {
+    expect(tadeOffers(CARDS, null)).toEqual([
+      { account: 'work', words: 'work', off: '' },
+      { account: 'side', words: 'side', off: 'not allowed to see every project' },
+      { account: 'home', words: 'home', off: "Home's: never sees every project" },
+      { account: 'deepseek', words: 'deepseek', off: 'can’t yet: a key account' },
+    ])
+  })
+
+  it('lists the own sign-in while it is on, by its name', () => {
+    const on = ConfigSchema.parse({ accounts: { work: { harness: 'durable' } } })
+    expect(tadeOffers(on, 'mine')[0]).toEqual({ account: null, words: 'mine', off: '' })
+  })
+})
+
+describe('an account’s provider', () => {
+  it('is Claude where it says none, and as people call it otherwise', () => {
+    expect(providerOf({})).toBe('anthropic')
+    expect(providerTitle(providerOf(CARDS.accounts.deepseek ?? {}))).toBe('DeepSeek')
+    expect(PROVIDERS.find((one) => one.id === 'deepseek')?.pays).toEqual(['api-key'])
+  })
 })

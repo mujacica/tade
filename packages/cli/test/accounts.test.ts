@@ -86,6 +86,24 @@ describe('tade accounts', () => {
     expect(config().workers?.accounts?.['durable']).toBeUndefined()
   })
 
+  it('adds an account of another provider as its key, and refuses one that has no plan', async () => {
+    writeFileSync(join(home, 'config.yaml'), 'projects: {}\n')
+    const config = () => parseYaml(readFileSync(join(home, 'config.yaml'), 'utf8'))
+    const added = await tade('accounts', 'add', 'ds', '--provider', 'deepseek')
+    expect(added.code).toBe(0)
+    expect(added.stdout).toContain('set its key')
+    expect(config().accounts.ds).toMatchObject({ kind: 'api-key', provider: 'deepseek' })
+    // Claude's is the one an account is where it says none, so it is not written.
+    await tade('accounts', 'add', 'plain', '--provider', 'anthropic', '--api-key')
+    expect(config().accounts.plain.provider).toBeUndefined()
+    const unknown = await tade('accounts', 'add', 'x', '--provider', 'nowhere')
+    expect(unknown.code).not.toBe(0)
+    expect(unknown.stderr).toContain('not a provider an account can be of')
+    const folder = await tade('accounts', 'add', 'y', '--provider', 'openai', '--folder', '~/.y')
+    expect(folder.code).not.toBe(0)
+    expect(folder.stderr).toContain('only a Claude plan has a folder')
+  })
+
   it('names a harness’s own sign-in, lists it by that name, and takes it as that sign-in', async () => {
     const repo = mkrepo()
     writeFileSync(join(home, 'config.yaml'), `projects:\n  app:\n    root: ${repo.root}\n`)

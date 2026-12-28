@@ -85,6 +85,7 @@ import {
   otherFolders,
   ownAnswers,
   ownOffSays,
+  ownSignInLabel,
   ownSignInName,
   ownSignInOn,
   PAUSED_BY_CAP,
@@ -96,6 +97,7 @@ import {
   type PlanChoice,
   type PlanSaid,
   type PlanSource,
+  PROVIDERS,
   placesFrom,
   planKey,
   planLabel,
@@ -2077,7 +2079,7 @@ export class Workbench {
       planLabel({
         harness: signIn,
         account: one ?? null,
-        ownName: ownSignInName(this.config, harness),
+        ownName: ownSignInLabel(this.config, harness),
       })
     await this.writeSwap({
       type: 'account_swapped',
@@ -2190,7 +2192,7 @@ export class Workbench {
         ]).finally(() => clearTimeout(late))
         return status?.signedIn === true
       },
-      ownName: (harness, name) => (name === null ? ownSignInName(this.config, harness) : null),
+      ownName: (harness, name) => (name === null ? ownSignInLabel(this.config, harness) : null),
       write: (line) => this.writeSwap(line),
       move: async (agent, to) => {
         try {
@@ -5024,6 +5026,8 @@ export class Workbench {
     share?: boolean
     /** A folder of the person's it is, rather than one Tade makes: left as it is. */
     folder?: string
+    /** Whose it is (`account-cards.ts`'s `PROVIDERS`); Claude's where left out. */
+    provider?: string
     /** Who asked, and their words, as the `config_changed` line says it: the orchestrator, on a line of theirs. */
     by?: { by: string; said: string }
   }): Promise<void> {
@@ -5043,7 +5047,21 @@ export class Workbench {
       )
     }
     const kind = req.kind ?? 'subscription'
+    const provider = req.provider?.trim().toLowerCase() || undefined
+    const offered = provider === undefined ? null : PROVIDERS.find((one) => one.id === provider)
+    if (provider !== undefined && !offered)
+      throw new Error(
+        `${provider} is not a provider an account can be of: ${PROVIDERS.map((one) => one.id).join(', ')}`,
+      )
+    if (offered && !offered.pays.includes(kind))
+      throw new Error(
+        `a ${offered.title} account is paid for with ${offered.pays.map((one) => (one === 'api-key' ? 'an API key' : 'a plan')).join(' or ')}`,
+      )
+    // Claude's is what an account is where it says none, so it is not written.
+    const whose = provider === undefined || provider === 'anthropic' ? undefined : provider
     const folder = req.folder?.trim() || undefined
+    if (folder && whose)
+      throw new Error('only a Claude plan has a folder: a key account keeps nothing on disk')
     // Its settings are its folder's own: nothing is shared into one of the person's.
     const share = folder ? false : (req.share ?? true)
     if (folder) {
@@ -5052,7 +5070,13 @@ export class Workbench {
     }
     await this.writeConfig(
       `accounts.${name}`,
-      { harness: req.harness, kind, share, ...(folder ? { folder } : {}) },
+      {
+        harness: req.harness,
+        kind,
+        share,
+        ...(whose ? { provider: whose } : {}),
+        ...(folder ? { folder } : {}),
+      },
       false,
       req.by,
     )
@@ -5458,7 +5482,7 @@ export class Workbench {
       account: req.account,
       restarted: running,
       carried,
-      ownName: req.account === null ? ownSignInName(this.config, harness) : null,
+      ownName: req.account === null ? ownSignInLabel(this.config, harness) : null,
     }
   }
 

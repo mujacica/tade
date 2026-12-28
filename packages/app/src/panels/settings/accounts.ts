@@ -33,6 +33,10 @@ export interface AccountShown {
   /** What its own sign-in is called, on that row, where somebody named it (`workers.default_names`). */
   ownName?: string | null
   kind: 'subscription' | 'api-key'
+  /** Whose it is, as the harness names the provider (`providerOf`). */
+  whose?: string
+  /** Which projects it may carry, in words worked out from the rules (`carriesSaid`). */
+  carries?: string
   /** The person's own folder it is, where it is one. */
   folder?: string | null
   canAdd: boolean

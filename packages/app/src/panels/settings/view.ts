@@ -4,10 +4,12 @@ import type { SuggestedSetting } from '@tade/core/model-suggestions'
 import {
   cardOf,
   changedHere,
+  KEY_CANNOT_CARRY,
   KEYS_AND_AGENTS,
   modelListSaid,
   printable,
   projectOverrides,
+  providerTitle,
   settingLabel,
   windowUsed,
 } from '@tade/core/pure'
@@ -345,7 +347,7 @@ export function settings(panel: SettingsPanel, ctx: PanelContext): PanelDrawing 
         const status = one.status.signedIn
           ? [
               one.kind === 'api-key'
-                ? '● paid with an API key'
+                ? `● ${providerTitle(one.whose ?? 'anthropic')} · API key`
                 : `● ${one.status.who ?? 'signed in'}${one.status.plan ? ` · ${one.status.plan}` : ''}`,
               one.limits?.windows[0] ? windowUsed(one.limits.windows[0]) : null,
               one.agents > 0 ? `${one.agents} agent${one.agents === 1 ? '' : 's'}` : null,
@@ -366,6 +368,9 @@ export function settings(panel: SettingsPanel, ctx: PanelContext): PanelDrawing 
         // And the orchestrator, where there is another sign-in it could be on.
         const whose = [
           one.folder ? `in ${one.folder}` : '',
+          // Which projects it may carry, worked out from the rules (`carriesSaid`).
+          one.carries ? `projects: ${one.carries}` : '',
+          one.kind === 'api-key' ? KEY_CANNOT_CARRY : '',
           one.projects && one.projects.length > 0 ? `new agents in ${one.projects.join(', ')}` : '',
           one.forOrchestrator && mine.length > 1 ? 'the orchestrator' : '',
           one.models ? printable(modelListSaid(one.models, ctx.now)) : '',

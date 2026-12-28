@@ -30,6 +30,7 @@ export const AccountRequest = z.discriminatedUnion('do', [
     kind: z.enum(['subscription', 'api-key']),
     share: z.boolean(),
     folder: z.string().min(1).optional(),
+    provider: z.string().min(1).optional(),
   }),
   /** A folder the person has, or null for the one Tade makes. */
   z.strictObject({
@@ -153,6 +154,7 @@ export async function accountDone(
         kind: request.kind,
         share: request.share,
         ...(request.folder ? { folder: request.folder } : {}),
+        ...(request.provider ? { provider: request.provider } : {}),
       })
       return request.name.trim().toLowerCase()
     case 'remove':

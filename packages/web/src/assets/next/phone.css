@@ -389,7 +389,7 @@
   body > .tabs .tab.by-names {
     display: flex;
   }
-  body > .tabs .talks {
+  body > .tabs :is(.talks, .wide-only) {
     display: none;
   }
   body.pushed > .tabs,

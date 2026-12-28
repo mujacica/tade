@@ -887,6 +887,8 @@ export class Heart {
       use: () => this.settings.use(this.wire.opts.client.config),
       reread: () => face.settings.loadAccounts(),
       moveThinker: () => this.orchestrator.moveAccount(true),
+      setTade: (account, device) =>
+        this.settings.write('orchestrator.account', account, `device ${device}`),
     })
     this.closing = new CloseWhenDone(this.wire, {
       orchestrator: this.orchestrators.about,

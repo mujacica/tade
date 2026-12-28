@@ -19,6 +19,10 @@ const VIEW = {
   name: 'work',
   ownName: null,
   kind: 'subscription' as const,
+  whose: 'anthropic',
+  everyProject: true,
+  company: null,
+  carries: 'shop',
   folder: '~/.claude-work',
   canAdd: true,
   why: null,
@@ -67,7 +71,15 @@ function world(over: { refuse?: string } = {}) {
   const wire = {
     opts: {
       config: ConfigSchema.parse({
-        projects: { shop: { root: '/tmp/shop' } },
+        projects: {
+          shop: { root: '/tmp/shop', links: [{ account: 'work' }] },
+          docs: { root: '/tmp/docs' },
+        },
+        accounts: {
+          work: { harness: 'durable', every_project: true },
+          side: { harness: 'durable' },
+          ds: { harness: 'durable', kind: 'api-key', provider: 'deepseek' },
+        },
       }),
       home,
       client,
@@ -86,6 +98,10 @@ function world(over: { refuse?: string } = {}) {
     use: () => did.push({ what: 'use', with: [] }),
     reread: () => did.push({ what: 'reread', with: [] }),
     moveThinker: () => did.push({ what: 'moveThinker', with: [] }),
+    setTade: async (account: string, device: string) => {
+      did.push({ what: 'setTade', with: [account, device] })
+      return `Saved. The orchestrator starts again as ${account}.`
+    },
   })
   return {
     subject,
@@ -111,6 +127,11 @@ describe('this machine’s accounts, at its door', () => {
         name: 'work',
         ownName: null,
         kind: 'subscription',
+        provider: 'Claude',
+        everyProject: true,
+        company: null,
+        carries: 'shop',
+        forTade: false,
         folder: '~/.claude-work',
         canAdd: true,
         why: null,
@@ -213,5 +234,40 @@ describe('folders and the own sign-in, from a phone', () => {
         with: [{ name: 'two', harness: 'durable', kind: 'subscription', folder: '~/.claude-two' }],
       },
     ])
+  })
+
+  it('moves Tade only to an account allowed to see every project, through the settings path', async () => {
+    const { subject, did } = world()
+    const look = await subject.carry({ do: 'look' }, 'phone1')
+    expect(look.tade.offers).toEqual([
+      { account: null, words: 'your own sign-in', off: 'not allowed to see every project' },
+      { account: 'work', words: 'work', off: '' },
+      { account: 'side', words: 'side', off: 'not allowed to see every project' },
+      { account: 'ds', words: 'ds', off: 'can’t yet: a key account' },
+    ])
+    const refused = await subject.carry({ do: 'tade', account: 'side' }, 'phone1')
+    expect(refused).toMatchObject({ trouble: true })
+    expect(refused.said).toContain('not allowed to see every project')
+    expect(did.some((one) => one.what === 'setTade')).toBe(false)
+    const moved = await subject.carry({ do: 'tade', account: 'work' }, 'phone1')
+    expect(moved).toMatchObject({ trouble: false })
+    expect(did).toContainEqual({ what: 'setTade', with: ['work', 'phone1'] })
+  })
+
+  it('adds an account of the provider asked for, and offers every provider Add knows', async () => {
+    const { subject, did } = world()
+    const look = await subject.carry({ do: 'look' }, 'phone1')
+    expect(look.providers.map((one) => one.title)).toEqual(
+      expect.arrayContaining(['Claude', 'DeepSeek', 'OpenRouter']),
+    )
+    await subject.carry(
+      { do: 'add', harness: 'durable', name: 'ds2', kind: 'api-key', provider: 'deepseek' },
+      'phone1',
+    )
+    expect(did.find((one) => one.what === 'addAccount')?.with[0]).toMatchObject({
+      name: 'ds2',
+      kind: 'api-key',
+      provider: 'deepseek',
+    })
   })
 })

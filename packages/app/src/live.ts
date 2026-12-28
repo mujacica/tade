@@ -1172,6 +1172,11 @@ export class Live {
    * on a five-minute clock and never waited for here. Null until the journal
    * has been read, which is unknown rather than no keys.
    */
+  /** What this machine's keys are, as last read (provider and where, never a key): empty before. */
+  keyReadingsHeld(): readonly KeyReading[] {
+    return this.keyReadings?.readings ?? NO_KEY_READINGS
+  }
+
   apiKeySpend(): readonly KeySpend[] | null {
     if (!this.read) return null
     const now = this.now()

@@ -133,6 +133,16 @@ export const Account = z.strictObject({
   harness: Harness,
   /** Signed in to a plan, in the harness's own sign-in; or paid for with an API key Tade keeps. */
   kind: z.enum(['subscription', 'api-key']).default('subscription'),
+  /**
+   * Whose it is, as the harness names the provider: `anthropic`, `deepseek`,
+   * `openrouter`. Left out, it is Claude's, which every account was before
+   * there was a choice (`account-cards.ts`). Only Claude's can carry project
+   * work today; another's is a key said so on its card.
+   */
+  provider: z
+    .string()
+    .regex(/^[a-z0-9][a-z0-9-]*$/)
+    .optional(),
   /** Start it with your own settings, skills and plugins, rather than bare. */
   share: z.boolean().default(true),
   /**
