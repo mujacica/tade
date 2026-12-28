@@ -167,7 +167,7 @@ const ALLOWED: Record<string, number> = {
   'packages/app/src/wire/lanes.ts': 1,
   'packages/app/src/wire/machine.ts': 3,
   'packages/app/src/wire/network.ts': 2,
-  'packages/app/src/wire/orchestrator.ts': 5,
+  'packages/app/src/wire/orchestrator.ts': 3,
   'packages/app/src/wire/outbox.ts': 2,
   'packages/app/src/wire/projects.ts': 1,
   'packages/app/src/wire/proposals.ts': 3,
@@ -204,7 +204,7 @@ const ALLOWED: Record<string, number> = {
   'packages/cli/src/commands/documents.ts': 1,
   'packages/cli/src/commands/lanes.ts': 1,
   'packages/cli/src/commands/mcp.ts': 1,
-  'packages/cli/src/commands/proposals.ts': 2,
+  'packages/cli/src/commands/proposals.ts': 1,
   // `ownUnit`: a cgroup that cannot be read is no unit, so no restart is
   // offered, and the bar says nobody would start it again. Off Linux there is
   // no /proc to read at all, and that is the ordinary answer, not a failure.
@@ -323,7 +323,7 @@ const ALLOWED: Record<string, number> = {
   'packages/mcp/core/src/protocol.ts': 1,
   'packages/mcp/http/src/index.ts': 8,
   'packages/mcp/stdio/src/index.ts': 6,
-  'packages/orchestrator/src/extensions.ts': 8,
+  'packages/orchestrator/src/extensions.ts': 7,
   'packages/orchestrator/src/orchestrator.ts': 3,
   'packages/orchestrator/src/told.ts': 1,
   'packages/orchestrator/src/tool-host.ts': 3,
