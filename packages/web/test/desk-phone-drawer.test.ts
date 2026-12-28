@@ -134,7 +134,7 @@ describe('the phone drawer', () => {
     expect(at.drawer.node.open).toBe(true)
   })
 
-  it('puts machines above the Inbox, Agents, Tade and Settings nav, then the screens that are not settings, and no projects: they are along the top', () => {
+  it('puts machines above the Inbox, Threads, Agents, Tade and Settings nav, then the screens that are not settings, and no projects: they are along the top', () => {
     const at = made()
     const node = at.drawer.node as StillElement
     expect(node.querySelectorAll('.drawer-machine')).toHaveLength(2)
@@ -147,14 +147,20 @@ describe('the phone drawer', () => {
     ])
     expect(node.querySelectorAll('.drawer-more a')).toHaveLength(MORE.length)
     const links = (at.frame.drawerTabs.node as StillElement).querySelectorAll('a.tab')
-    expect(links.map((one) => one.textContent)).toEqual(['Inbox3', 'Agents', 'Tade', 'Settings'])
+    expect(links.map((one) => one.textContent)).toEqual([
+      'Inbox3',
+      'Threads',
+      'Agents',
+      'Tade',
+      'Settings',
+    ])
     expect(links[0]?.querySelector('.n')?.textContent).toBe('3')
   })
 
-  it('keeps exactly Inbox, Agents and Tade on the rail down the right as well', () => {
+  it('keeps exactly Inbox, Threads, Agents and Tade on the rail down the right as well', () => {
     const at = made()
     const links = (at.frame.tabs.node as StillElement).querySelectorAll('a.tab')
-    expect(links.map((one) => one.textContent)).toEqual(['Inbox3', 'Agents', 'Tade'])
+    expect(links.map((one) => one.textContent)).toEqual(['Inbox3', 'Threads', 'Agents', 'Tade'])
     expect(at.frame.tabs.node).not.toBe(at.frame.drawerTabs.node)
   })
 
@@ -163,9 +169,14 @@ describe('the phone drawer', () => {
     const left = '/?v=agents&j=parcel-api&t=parcel-api/refill-limiter'
     at.frame.update({ ...view(), agentsAt: left })
     const links = (at.frame.tabs.node as StillElement).querySelectorAll('a.tab')
-    expect(links.map((one) => one.getAttribute('href'))).toEqual(['/', left, '/?v=tade'])
+    expect(links.map((one) => one.getAttribute('href'))).toEqual([
+      '/',
+      '/?v=threads',
+      left,
+      '/?v=tade',
+    ])
     at.frame.update({ ...view(), agentsAt: null })
-    expect(links[1]?.getAttribute('href')).toBe('/?v=agents')
+    expect(links[2]?.getAttribute('href')).toBe('/?v=agents')
   })
 
   it('closes after a screen or machine is chosen', () => {
