@@ -18,7 +18,9 @@ import {
 } from '../src/settings.ts'
 import { DEVICE_MAY } from '../src/settings-away.ts'
 import { openedGroup } from '../src/settings-opened.ts'
+import { companyOrchestratorRows } from '../src/settings-orchestrator.ts'
 import { SHARE_DAYS, SHARE_DAYS_MOST } from '../src/shares.ts'
+import { DEFAULT_THINKING, THINKING_LEVELS, thinkingWithin } from '../src/thinking.ts'
 
 // The settings worth putting in front of somebody, and what writing one back
 // does to the file they wrote by hand.
@@ -1040,5 +1042,80 @@ describe('Shares, as a person changes them', () => {
     expect(() => config({ shares: { days: SHARE_DAYS_MOST + 1 } })).toThrow()
     expect(() => config({ shares: { days: 0 } })).toThrow()
     expect(find('shares.days').means).toContain(String(SHARE_DAYS_MOST))
+  })
+})
+
+// How hard an agent thinks where nobody said: Tade's default, within what its
+// model can do, and said as that wherever somebody reads a thinking row.
+const thinkingRow = (path: string, over: Record<string, unknown> = {}) => {
+  const found = settingsOf(config(over), [], {}, null, true)
+    .flatMap((group) => group.settings)
+    .find((setting) => setting.path === path)
+  if (!found) throw new Error(`no setting called ${path}`)
+  return found
+}
+
+describe('the default level', () => {
+  it('is high', () => {
+    expect(DEFAULT_THINKING).toBe('high')
+  })
+})
+
+describe('a level within what a model can do', () => {
+  it('is the level asked for where the model has it', () => {
+    expect(thinkingWithin('high', ['low', 'medium', 'high', 'xhigh', 'max'])).toBe('high')
+    expect(thinkingWithin('high', THINKING_LEVELS)).toBe('high')
+  })
+
+  it('is the nearest above where the model has nothing at that level', () => {
+    // pi's clamp goes up first: `high` mapped away leaves `xhigh`.
+    expect(thinkingWithin('high', ['off', 'low', 'xhigh'])).toBe('xhigh')
+  })
+
+  it('is the most the model can below it where there is nothing above', () => {
+    expect(thinkingWithin('high', ['off', 'minimal', 'low', 'medium'])).toBe('medium')
+    expect(thinkingWithin('high', ['low'])).toBe('low')
+  })
+
+  it('is off for a model that cannot think at all', () => {
+    expect(thinkingWithin('high', ['off'])).toBe('off')
+    expect(thinkingWithin('high', [])).toBe('off')
+  })
+})
+
+describe('what a thinking row says where nothing is set', () => {
+  it('is high for new agents, each size, and the orchestrator', () => {
+    for (const path of [
+      'workers.routes.default.thinking',
+      'workers.sizes.small.thinking',
+      'workers.sizes.medium.thinking',
+      'workers.sizes.large.thinking',
+      'orchestrator.thinking',
+    ]) {
+      const setting = thinkingRow(path)
+      expect(setting.value).toBe('')
+      expect(setting.fallback).toBe(DEFAULT_THINKING)
+      expect(describeSetting(setting)).toContain(`(${DEFAULT_THINKING})`)
+    }
+    expect(thinkingRow('workers.routes.default.thinking').means).toContain('high when unset')
+    expect(thinkingRow('orchestrator.thinking').means).toContain('high when unset')
+  })
+
+  it('is high for a company’s own orchestrator', () => {
+    const c = config({
+      orchestrator: { per_company: true },
+      groups: { northwind: { title: 'Northwind', company: true } },
+    })
+    const thinking = companyOrchestratorRows(c, 'northwind').find((one) =>
+      one.path.endsWith('.orchestrator.thinking'),
+    )
+    expect(thinking?.value).toBe('')
+    expect(thinking?.fallback).toBe(DEFAULT_THINKING)
+  })
+
+  it('is the default route’s level for a size, where the person chose one', () => {
+    const over = { workers: { routes: { default: { thinking: 'low' } } } }
+    expect(thinkingRow('workers.routes.default.thinking', over).value).toBe('low')
+    expect(thinkingRow('workers.sizes.medium.thinking', over).fallback).toBe('low')
   })
 })
