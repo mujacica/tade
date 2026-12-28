@@ -65,19 +65,20 @@ describe('the window, opening something in the lower pane', () => {
     )
   }
 
-  /** A thread with an agent, from the `+`: the second row. */
+  /** A thread with an agent, from the `+`: the third row. */
   async function threadWithAgent(): Promise<void> {
     await openPlus()
+    terminal.press('\x1b[B')
     terminal.press('\x1b[B')
     terminal.press('\r')
     await until('its agent', () => threadAgent(client)?.alive === true, 60_000)
   }
 
-  it('offers a thread, a thread with an agent and a terminal, and no chat to bring back', async () => {
+  it('offers a terminal, a thread and a thread with an agent, and no chat to bring back', async () => {
     await start()
     await openPlus()
     const rows = screenOf(terminal.written)
-    for (const item of ['New thread', 'New thread with an agent', 'Terminal'])
+    for (const item of ['Terminal', 'New thread', 'New thread with an agent'])
       expect(rows.some((row) => row.includes(item))).toBe(true)
     expect(rows.some((row) => row.includes('ctrl+t'))).toBe(true)
     expect(rows.some((row) => row.includes('Bring a chat back'))).toBe(false)
@@ -87,9 +88,7 @@ describe('the window, opening something in the lower pane', () => {
   it('opens a terminal when that is what was chosen', async () => {
     await start()
     await openPlus()
-    // The third item, two down from where the menu opens.
-    terminal.press('\x1b[B')
-    terminal.press('\x1b[B')
+    // The first item, already highlighted where the menu opens.
     terminal.press('\r')
     await until(
       'a terminal on the tabs',

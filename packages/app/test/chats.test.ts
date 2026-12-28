@@ -51,22 +51,23 @@ describe('the lower pane, where chats were', () => {
 })
 
 describe('the `+` at the end of the tabs', () => {
-  it('offers a thread, a thread with an agent, and a terminal — and no chat, nor a picker', () => {
+  it('offers a terminal first, then the thread items — and no chat, nor a picker', () => {
     const items = bottomNewItems()
-    expect(items.map((item) => item.id)).toEqual(['thread', 'thread-agent', 'terminal'])
+    expect(items.map((item) => item.id)).toEqual(['terminal', 'thread', 'thread-agent'])
     expect(items.map((item) => item.label)).toEqual([
+      'Terminal',
       'New thread',
       'New thread with an agent',
-      'Terminal',
     ])
-    expect(items[0]?.note).toBe('ctrl+shift+t')
-    expect(items[2]?.note).toBe('ctrl+t')
+    expect(items.map((item) => item.divider)).toEqual([undefined, true, undefined])
+    expect(items[0]?.note).toBe('ctrl+t')
+    expect(items[1]?.note).toBe('ctrl+shift+t')
   })
 
   it('says the keys as they are bound, and none where none is', () => {
     const items = bottomNewItems({ thread: 'f6' })
-    expect(items[0]?.note).toBe('f6')
-    expect(items[2]?.note).toBeUndefined()
+    expect(items[1]?.note).toBe('f6')
+    expect(items[0]?.note).toBeUndefined()
   })
 })
 

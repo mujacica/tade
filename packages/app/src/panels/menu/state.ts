@@ -139,8 +139,8 @@ export interface MenuItem {
  * with an agent of its own in it, or a shell (THREADS-FLOW.md §6).
  *
  * A menu rather than a button each, because they are the same act — open
- * something in the lower pane. What a chat was is the second row: a thread
- * with an agent in it and no project, given a home and a title. Which harness
+ * something in the lower pane. What a chat was is a thread with an agent in
+ * it and no project, given a home and a title. Which harness
  * the agent runs on is Tade's business, as it was a chat's; there is one.
  * The keys are said beside the two that have one, read from the bindings.
  */
@@ -151,14 +151,18 @@ export function bottomNewItems(
   },
 ): MenuItem[] {
   return [
-    { id: 'thread', label: 'New thread', ...(keys.thread ? { note: keys.thread } : {}) },
-    { id: 'thread-agent', label: 'New thread with an agent' },
     {
       id: 'terminal',
       label: 'Terminal',
-      divider: true,
       ...(keys.terminal ? { note: keys.terminal } : {}),
     },
+    {
+      id: 'thread',
+      label: 'New thread',
+      divider: true,
+      ...(keys.thread ? { note: keys.thread } : {}),
+    },
+    { id: 'thread-agent', label: 'New thread with an agent' },
   ]
 }
 

@@ -22,10 +22,10 @@
       │ ▸ NOTES  4                          +    ▕│  ▸ Edit src/webhooks.ts  +12 −4                                                                             
       │ ▾ GIT                                    ▕│  ▸ bash npm i stripe@15                                                                                     
 ━   orchestrator     # Fan noise · #tade-here  ● ≡  ╭─ Open below ────────────────╮━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
-                                                    │▌ New thread   ctrl+shift+t ▕│                                                                             
- Fan noise  topic · #tade-here   ◆ agent here/k7f2 ·│  New thread with an agent  ▕│                                                         Stop   Move…   Pin  
-                                                    │────────────────────────────▕│                                                                             
-               agent. Stop: tade_run_stop here/k7f2 │  Terminal           ctrl+t ▕│                                                                            ▕
+                                                    │▌ Terminal           ctrl+t ▕│                                                                             
+ Fan noise  topic · #tade-here   ◆ agent here/k7f2 ·│────────────────────────────▕│                                                         Stop   Move…   Pin  
+                                                    │  New thread   ctrl+shift+t ▕│                                                                             
+               agent. Stop: tade_run_stop here/k7f2 │  New thread with an agent  ▕│                                                                            ▕
  agent  13:49  mds_stores at 180% for 20 min: Spotli╰─────────────────────────────╯eloper. Exclude it?                                                         █
  agent  13:50  ? Wants to run sudo mdutil -i off ~/Library/Developer                                                                                           █
 ─ ↳ Fan noise ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
