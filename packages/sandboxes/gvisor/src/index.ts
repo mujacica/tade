@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import {
   appendFileSync,
   closeSync,
@@ -24,7 +24,9 @@ import {
   collect,
   type ExecOptions,
   type Executed,
+  execStoppable,
   isMissing,
+  LINE_MARK,
   narrowKept,
   type ProgramOptions,
   type Sandbox,
@@ -740,14 +742,29 @@ class GvisorBox implements Sandbox {
 
   async exec(argv: readonly string[], options: ExecOptions = {}): Promise<Executed> {
     if (argv.length === 0) throw new Error('there is no program to run')
+    // A line with a deadline is marked, and what carries its mark is stopped
+    // once the deadline ends it (`execStoppable`): the box's `timeout` is the
+    // machine's own (`/usr` is bound in), and only GNU's ends the program's
+    // whole process group; uutils' (0.10, Ubuntu's coreutils) ends the program
+    // alone, and what that started would run on in the box. A line already
+    // marked is being run by `execStoppable`, which does the same itself.
+    if (options.timeoutMs === undefined || options.env?.[LINE_MARK] !== undefined)
+      return this.run(argv, options)
+    const { stopped: _, ...ran } = await execStoppable(
+      { info: this.info, exec: (line, opts) => this.run(line, opts ?? {}) },
+      argv,
+      { ...options, mark: `${this.info.id}-exec-${randomBytes(8).toString('hex')}` },
+    )
+    return ran
+  }
+
+  /** `argv` run in the box by `runsc exec`, its deadline kept inside by `timeout`. */
+  private async run(argv: readonly string[], options: ExecOptions): Promise<Executed> {
     keepLogsSmall(this.dir)
     const deadline = options.timeoutMs
     // The deadline is kept inside the box, by `timeout`: ending only `runsc
-    // exec` out here would leave what it started running in the box. It is the
-    // machine's own `timeout` (`/usr` is bound in), and only GNU's ends the
-    // program's whole process group; uutils' (0.10, Ubuntu's coreutils) ends
-    // the program alone, and what that started runs on in the box. A stop that
-    // reaches all of it is `execStoppable`'s.
+    // exec` out here would leave what it started running in the box, and what
+    // `timeout` itself leaves is stopped by its mark (`exec`).
     const inner =
       deadline === undefined
         ? [...argv]
@@ -767,9 +784,13 @@ class GvisorBox implements Sandbox {
       ...(options.stdin === undefined ? {} : { stdin: options.stdin }),
       timeoutMs: (deadline ?? 24 * 3600_000) + RUNSC_MS,
     })
+    // uutils' `timeout` ends 124; GNU's ends 128+9, since `-s KILL` reaches it
+    // too with the rest of its process group.
     const timedOut =
       ran.timedOut ||
-      (deadline !== undefined && ran.code === 124 && Date.now() - started >= deadline)
+      (deadline !== undefined &&
+        (ran.code === 124 || ran.code === 137) &&
+        Date.now() - started >= deadline)
     return { ...ran, code: timedOut ? null : ran.code, timedOut }
   }
 

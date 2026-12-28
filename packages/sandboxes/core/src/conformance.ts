@@ -653,6 +653,49 @@ export function testSandboxProvider(
       expect(ran).toMatchObject({ code: null, timedOut: true })
     })
 
+    it('ends what a program started in the background when it runs past its time', async (ctx) => {
+      skipUnlessReady(ctx)
+      const b = await box()
+      // Found by a variable of its own in /proc: where there is none, what is
+      // left cannot be told from anything else running, and is not asked about.
+      if ((await b.exec(['test', '-r', '/proc/self/environ'])).code !== 0) ctx.skip()
+      const left = `CONFORMANCE_LEFT=${b.info.id}`
+      // The background sleep holds the output open, as a test runner's workers
+      // do; a `timeout` that ends only the program it started (uutils') leaves
+      // it running, and the exec unanswered.
+      const ran = await b.exec(['sh', '-c', 'sleep 600 & sleep 600'], {
+        timeoutMs: 1_000,
+        env: { CONFORMANCE_LEFT: b.info.id },
+      })
+      expect(ran).toMatchObject({ code: null, timedOut: true })
+      const found = await b.exec([
+        'sh',
+        '-c',
+        'grep -lzxF -e "$1" /proc/[0-9]*/environ 2>/dev/null; true',
+        'left',
+        left,
+      ])
+      expect(found.stdout).toBe('')
+    }, 20_000)
+
+    it('says a program ran past its time where the box’s `timeout` is GNU’s, which ends 128+9', async (ctx) => {
+      skipUnlessReady(ctx)
+      const b = await box()
+      // Ended by `-s KILL`, GNU's `timeout` is killed with the rest of its
+      // process group, so the line ends 137 rather than 124. This one is put
+      // first on the line's PATH and stands in for that end of it: it runs
+      // nothing, and at the deadline it is killed.
+      const path = (await b.exec(['sh', '-c', 'printf %s "$PATH"'])).stdout
+      const gnu = `${b.info.workdir}/gnu`
+      expect((await b.exec(['mkdir', '-p', gnu])).code).toBe(0)
+      await b.write(`${gnu}/timeout`, '#!/bin/sh\nsleep "$3"\nkill -KILL $$\n', 0o755)
+      const ran = await b.exec(['sleep', '30'], {
+        timeoutMs: 1_000,
+        env: { PATH: `${gnu}:${path}` },
+      })
+      expect(ran).toMatchObject({ code: null, timedOut: true })
+    })
+
     it('ends what a program started when it runs past its time (execStoppable)', async (ctx) => {
       skipUnlessReady(ctx)
       const b = await box()
