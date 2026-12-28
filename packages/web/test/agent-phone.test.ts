@@ -175,6 +175,11 @@ describe('the agent phone stylesheet', () => {
   it('puts an icon-only Stop beside Send and tightens both message boxes', () => {
     expect(rule('.pane .composer')).toContain('align-items: flex-end')
     expect(rule('.agent-dock-stop .btn-words')).toContain('display: none')
+    // As tall as the row, and drawn as quietly as the arrow beside it: no box.
+    const stop = rule('.agent-dock-stop .head-primary')
+    expect(stop).toContain('height: 44px')
+    expect(stop).toContain('border-color: transparent')
+    expect(stop).toContain('background: none')
     expect(rule('.agent-dock-stop + .send')).toContain('margin-left: var(--s1)')
     // Centred by `.composer`'s one rule (`pane.css`), never a second one here.
     expect(rule('.pane .composer textarea')).not.toContain('padding:')

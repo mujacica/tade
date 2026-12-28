@@ -415,7 +415,16 @@ async function keyboard(
       scroll !== null && scroll.bottom > scroll.top,
       `${scroll?.top}–${scroll?.bottom} of conversation`,
     )
-    note('keyboard inset', 'phone', input?.paddingLeft === '8px', input?.paddingLeft ?? 'missing')
+    // Right by the clip, never a second gap after it (Amir's phone, 2026-12-28).
+    note('keyboard inset', 'phone', input?.paddingLeft === '0px', input?.paddingLeft ?? 'missing')
+    // Three lines typed stay inside the box's border: the field scrolls past its cap.
+    const field = await box('.talk-field')
+    note(
+      'keyboard words',
+      'phone',
+      input !== null && field !== null && input.top >= field.top && input.bottom <= field.bottom,
+      `typed ${input?.top}–${input?.bottom} in a box at ${field?.top}–${field?.bottom}`,
+    )
     if (shots !== null) await page.screenshot({ path: join(shots, 'keyboard-focus.png') })
 
     await page.evaluate(`(() => { document.activeElement?.blur() })()`)
