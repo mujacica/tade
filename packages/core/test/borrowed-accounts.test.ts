@@ -180,6 +180,12 @@ describe('the own sign-in as an account', () => {
     expect(leftOnOwn(off(), off({ orchestrator: {} }))).toContain('leave the orchestrator running')
     // One already so in the file does not stop an unrelated change.
     expect(leftOnOwn(off({ orchestrator: {} }), off({ orchestrator: {} }))).toBeNull()
+    // A project left on it by its group, as one left on it by itself.
+    const inGroup = off({
+      groups: { web: { accounts: { durable: 'default' } } },
+      projects: { site: { root: '/site', group: 'web' } },
+    })
+    expect(leftOnOwn(off(), inGroup)).toContain('project site')
     const read = parseConfig('workers:\n  own_sign_in: false\n', '/x')
     expect(read.ok && read.warnings.join()).toContain('new agents: `tade accounts use <account>`')
   })
@@ -522,4 +528,12 @@ it('has a model row choose among the account it is for, where that is not the ma
   expect(modelRowAccount(config, 'workers.sizes.small.model')).toBeUndefined()
   expect(modelRowAccount(config, 'workers.routes.site.model')).toBe('solo')
   expect(modelRowAccount(config, 'workers.routes.default.model')).toBeUndefined()
+  // A route and an account a project has from its group are its own as much.
+  const grouped = ConfigSchema.parse({
+    accounts: config.accounts,
+    projects: { site: { root: '/site', group: 'web' } },
+    groups: { web: { worker: 'site', accounts: { durable: 'solo' } } },
+    workers: config.workers,
+  })
+  expect(modelRowAccount(grouped, 'workers.routes.site.model')).toBe('solo')
 })

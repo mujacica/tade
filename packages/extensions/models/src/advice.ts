@@ -23,7 +23,7 @@ interface Target {
   primary?: string | null
 }
 
-export type Routing = Pick<Config, 'workers' | 'projects' | 'orchestrator'>
+export type Routing = Pick<Config, 'workers' | 'projects' | 'groups' | 'orchestrator'>
 
 /** Rechecked on a press: a different default route or thinking level is a different choice. */
 export const targetStamp = (target: Target): string =>

@@ -416,6 +416,8 @@ describe('the shape of the rule', () => {
       'documents',
       'drivers',
       'extensions',
+      // As a project's own settings are, key by key; its commands `never` (`neverMoved`).
+      'groups',
       'journal',
       'machine',
       'mcp',

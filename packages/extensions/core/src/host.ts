@@ -619,8 +619,14 @@ export class ExtensionHost {
   }
 
   useRouting(config: NonNullable<HostOptions['routing']>): void {
-    const { workers, projects, orchestrator, accounts } = config
-    this.opts.routing = { workers, projects, orchestrator, ...(accounts ? { accounts } : {}) }
+    const { workers, projects, groups, orchestrator, accounts } = config
+    this.opts.routing = {
+      workers,
+      projects,
+      groups,
+      orchestrator,
+      ...(accounts ? { accounts } : {}),
+    }
   }
 
   /**

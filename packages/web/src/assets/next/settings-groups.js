@@ -14,6 +14,7 @@ const ICONS = {
   'models-and-money': 'person',
   'reaching-you': 'inbox',
   projects: 'folder',
+  'project-groups': 'copy',
   'this-machine': 'settings',
   'tade-itself': 'more',
   server: 'lock',

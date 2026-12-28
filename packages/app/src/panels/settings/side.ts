@@ -39,6 +39,10 @@ export function sideSummary(page: SettingsGroupFilled, groups: readonly SettingG
     if (scopes === 0) return 'none open'
     return differ === 0 ? `${scopes} open` : `${differ} differ from machine`
   }
+  if (page.id === 'project-groups') {
+    const names = page.sections.flatMap((one) => one.scoped?.scopes ?? []).map((one) => one.title)
+    return names.length === 0 ? 'none yet' : names.join(' · ')
+  }
   if (page.id === TADE_ITSELF) return 'telemetry · extensions · updates · keys'
   return cardOf(page)
     .slice(0, 2)

@@ -29,11 +29,13 @@ import { projectGroups } from './settings-projects.ts'
 import { queueGroup } from './settings-queue.ts'
 import { sharesGroup } from './settings-shares.ts'
 import { findableBy, KEY_BINDINGS, settingFound, settingLabel, stepped } from './settings-shown.ts'
+import type { SettingValue } from './settings-values.ts'
 import { windowGroup } from './settings-window.ts'
 import { KEEP_AWAKE_MEANS } from './sleep.ts'
 import { UNATTENDED_TURNS_DEFAULT, UNATTENDED_TURNS_MEANS } from './waits.ts'
 
 export { rowToAdd } from './settings-models.ts'
+export { applySetting, type SettingValue } from './settings-values.ts'
 export { findableBy, KEY_BINDINGS, settingFound, settingLabel, stepped }
 
 // The settings a person actually changes, and what each one means.
@@ -65,6 +67,8 @@ export type SettingKind =
   | {
       kind: 'text'
       placeholder: string
+      /** What its button says on a page, where typing it makes something rather than changes it. */
+      press?: string
       /**
        * Read back as pairs — `tade=tade-app, web=web-a+web-b` — for a setting
        * whose reader wants a map rather than a line of text.
@@ -103,7 +107,11 @@ export type SettingKind =
     }
   /** A span of the day, `22:00-07:00`, shown as two times. */
   | { kind: 'hours' }
-  | { kind: 'flag' }
+  | {
+      kind: 'flag'
+      /** What on and off are called, and turning it either way, where a switch is not what it is. */
+      words?: { on: string; off: string; turnOn: string; turnOff: string }
+    }
   /** A key or combination, chosen by pressing it. */
   | { kind: 'key'; printable?: boolean }
   /**
@@ -113,6 +121,12 @@ export type SettingKind =
    */
   /** `account`: whose models, where not the one the machine's new agents run as; null is the own sign-in. */
   | { kind: 'model'; harness: string; account?: string | null }
+  /**
+   * Something done rather than a value kept, by writing it empty: a group removed, a
+   * project's answers cleared. `press` is its button, `sure` what is asked before it
+   * is done (empty where once is enough).
+   */
+  | { kind: 'act'; press: string; sure: string }
 
 export interface Setting {
   /** Dotted path into the config, which is also how it is written back. */
@@ -159,6 +173,13 @@ export interface Setting {
    * three rows called `Brief` are three rows nobody can tell apart.
    */
   scope?: string
+  /**
+   * Who answers a project's row now, and who would if the project said nothing: `this
+   * project`, `the Client A group`, `this machine`. Only where there are project groups.
+   */
+  answered?: { by: string; under: string; from: 'project' | 'group' | 'machine' | 'default' }
+  /** What changing it would do, a line each, drawn with it so nobody presses it to find out. */
+  says?: { name: string; lines: readonly string[] }
   /**
    * Behind its group's one fold, `Advanced · n`: never changed in three months
    * and rarely worth reading past (`ADVANCED`). Search still finds it.
@@ -1200,7 +1221,9 @@ export function describeSetting(setting: Setting): string {
   const shown = setting.value === '' ? `(${setting.fallback})` : setting.value
   // Which project's brief, where it is one of several: a list that crosses
   // scopes says which per row, since the heading above it cannot.
-  return `${settingLabel(setting).padEnd(30)} ${shown}`
+  // And whose answer it is, where a group may have given it.
+  const from = setting.answered ? `  — ${setting.answered.by}` : ''
+  return `${settingLabel(setting).padEnd(30)} ${shown}${from}`
 }
 
 /** A map setting as it is typed: `tade=tade-app, web=web-a+web-b`. */
@@ -1245,43 +1268,6 @@ export function readPairs(text: string): PairsRead {
   }
   return { pairs }
 }
-
-/**
- * Put a value where it belongs in a config object, making the objects on the
- * way. Empty means "unset", which is how a setting goes back to its default
- * rather than being written down as an empty string.
- */
-export function applySetting(
-  config: Record<string, unknown>,
-  path: string,
-  value: SettingValue,
-): void {
-  const parts = path.split('.')
-  const last = parts.pop()
-  if (!last) return
-  let here = config
-  for (let i = 0; i < parts.length; i++) {
-    const part = parts[i]!
-    const next = here[part]
-    if (typeof next === 'string' && i === 2 && parts[0] === 'workers' && parts[1] === 'sizes') {
-      here[part] = { model: next }
-    } else if (typeof next !== 'object' || next === null) {
-      here[part] = {}
-    }
-    here = here[part] as Record<string, unknown>
-  }
-  if (value === undefined || value === '') delete here[last]
-  else here[last] = value
-}
-
-/** What a setting can be written down as. */
-export type SettingValue =
-  | string
-  | number
-  | boolean
-  | readonly string[]
-  | Readonly<Record<string, string | string[]>>
-  | undefined
 
 /** What a typed answer means for a setting, or undefined if it cannot mean anything. */
 export function parseSetting(setting: Setting, said: string): SettingValue {
