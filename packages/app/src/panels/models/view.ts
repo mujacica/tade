@@ -210,7 +210,14 @@ export function models(panel: ModelPanel, ctx: PanelContext): Drawn {
               .build()
           : asking && choices.length > 0
             ? new Row(inner, skin).space().text(asking, skin.hint).build()
-            : blank(inner),
+            : ctx.modelsFrom?.trouble
+              ? fitted(
+                  new Row(inner, skin)
+                    .space()
+                    .text(printable(ctx.modelsFrom.trouble), skin.waiting),
+                  inner,
+                )
+              : blank(inner),
         new Row(inner, skin, ctx.pointer)
           .space()
           .text(

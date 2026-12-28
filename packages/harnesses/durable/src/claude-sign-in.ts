@@ -268,7 +268,8 @@ export class ClaudeSignIn {
     return this.configDir !== defaultConfigDir(homedir())
   }
 
-  private accountEnv(): NodeJS.ProcessEnv {
+  /** What `claude` is asked in, as this account: never a key of the person's own, nor their session. */
+  accountEnv(): NodeJS.ProcessEnv {
     const env = { ...this.env }
     delete env.ANTHROPIC_API_KEY
     delete env.ANTHROPIC_AUTH_TOKEN
