@@ -66,6 +66,12 @@ export interface RunRequest {
    * git in outside it. Such a run says nothing about any commit but its own.
    */
   readTree?: boolean
+  /**
+   * What the commands are told on top of the machine's own environment, for
+   * a run in a tree that is not the checkout: the checkout's virtualenv
+   * (`checkoutEnv`), which no clone has.
+   */
+  env?: Readonly<Record<string, string>>
   now?: () => number
 }
 
@@ -271,7 +277,9 @@ export async function runChecks(request: RunRequest): Promise<CheckLog[]> {
         logs.add(check, chunk)
         request.onOutput?.(check, chunk)
       },
-      ...(slot ? { env: { [SLOT_ENV]: slot.path } } : {}),
+      ...(slot || request.env
+        ? { env: { ...request.env, ...(slot ? { [SLOT_ENV]: slot.path } : {}) } }
+        : {}),
     })
     const trouble = await ended()
     const all = covering(

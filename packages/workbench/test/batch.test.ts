@@ -29,7 +29,7 @@ import {
   runsTypeScriptOnNode,
   treeAt,
 } from '../src/batch.ts'
-import { checksAt } from '../src/checks.ts'
+import { checkoutEnv, checksAt } from '../src/checks.ts'
 
 // The full checks for a batch, in a tree of their own at exactly the commit,
 // and a red one narrowed to whose commit broke it. Real repositories, real
@@ -124,6 +124,55 @@ describe('a fresh batch tree', () => {
     if (!('runs' in full)) throw new Error(full.problem)
     expect(full.runs.map((run) => [run.check, run.state])).toEqual([['tests', 'passed']])
     expect(existsSync(join(batchDir(repo.home, 'shop'), '.git', 'hooks', 'pre-commit'))).toBe(false)
+  })
+})
+
+// snuba's shape: its hook runs mypy from the checkout's ignored `.venv`, where
+// its dependencies are installed. Run in a clone with none, it failed with
+// 1,086 `import-not-found` errors that had nothing to do with the change.
+describe('a related run in the batch tree, for a project with a virtualenv', () => {
+  it('finds the checkout’s virtualenv first on its PATH, activated', async () => {
+    const repo = mkrepo()
+    repo.commit('the hook', { '.gitignore': '/.venv/\n' })
+    const venv = join(repo.root, '.venv')
+    mkdirSync(join(venv, 'bin'), { recursive: true })
+    writeFileSync(join(venv, 'pyvenv.cfg'), 'home = /usr/bin\n')
+    writeFileSync(
+      join(venv, 'bin', 'tade-typecheck'),
+      `#!/bin/sh\ntest "$VIRTUAL_ENV" = '${venv}'\n`,
+      { mode: 0o755 },
+    )
+    mkdirSync(join(repo.root, '.git', 'hooks'), { recursive: true })
+    writeFileSync(join(repo.root, '.git', 'hooks', 'pre-commit'), '#!/bin/sh\ntade-typecheck\n', {
+      mode: 0o755,
+    })
+    const config = ConfigSchema.parse({ projects: { shop: { root: repo.root } } })
+    writeFileSync(join(repo.root, 'a.txt'), 'a')
+    const related = await runBatch({
+      config,
+      home: repo.home,
+      userHome: repo.home,
+      project: 'shop',
+      root: repo.root,
+      commit: repo.head(),
+      by: 'shop/a',
+      paths: ['a.txt'],
+    })
+    if (!('runs' in related)) throw new Error(related.problem)
+    expect(existsSync(join(batchDir(repo.home, 'shop'), '.venv'))).toBe(false)
+    expect(related.runs.map((run) => [run.check, run.state])).toEqual([['pre-commit', 'passed']])
+  })
+
+  it('is told nothing where the checkout has no virtualenv, or a folder that is not one', async () => {
+    const root = tmp()
+    expect(checkoutEnv(root, '/usr/bin')).toEqual({})
+    mkdirSync(join(root, '.venv', 'bin'), { recursive: true })
+    expect(checkoutEnv(root, '/usr/bin')).toEqual({})
+    writeFileSync(join(root, '.venv', 'pyvenv.cfg'), '')
+    expect(checkoutEnv(root, '/usr/bin')).toEqual({
+      VIRTUAL_ENV: join(root, '.venv'),
+      PATH: `${join(root, '.venv', 'bin')}:/usr/bin`,
+    })
   })
 })
 

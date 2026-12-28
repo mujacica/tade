@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import {
   type Check,
@@ -234,6 +235,28 @@ export async function checksTold(
   }
 }
 
+/** Where a Python project keeps its virtualenv, in the order looked for. */
+const VENVS = ['.venv', 'venv']
+
+/**
+ * What a check run in a tree of Tade's own (`runIn`) is told so it finds the
+ * checkout's installed dependencies: the checkout's virtualenv, activated as
+ * `activate` would — `VIRTUAL_ENV`, and its `bin` first on `PATH`. A clone has
+ * none, and the setup a batch tree runs is read from lockfiles that install
+ * JavaScript; without this, snuba's pre-commit mypy found no package at all
+ * and failed with 1,086 `import-not-found` errors that had nothing to do with
+ * the change (28 Dec). A folder without `pyvenv.cfg` is not one; none is `{}`.
+ */
+export function checkoutEnv(root: string, path = process.env.PATH ?? ''): Record<string, string> {
+  for (const name of VENVS) {
+    const venv = join(root, name)
+    if (!existsSync(join(venv, 'pyvenv.cfg'))) continue
+    const bin = join(venv, 'bin')
+    return { VIRTUAL_ENV: venv, PATH: path ? `${bin}:${path}` : bin }
+  }
+  return {}
+}
+
 /** Run a project's checks here, the way Tade runs them: one at a time, written down. */
 export async function runProjectChecks(opts: {
   config: Config
@@ -322,6 +345,9 @@ export async function runProjectChecks(opts: {
     project: { name: opts.project, root: opts.runIn ?? opts.worktree },
     records: recordsDir(opts.tadeHome, opts.project, whose({ ...opts, inBox: !!opts.shell })),
     ...(opts.shell ? { readTree: false } : {}),
+    ...(opts.runIn !== undefined && opts.runIn !== opts.worktree && !opts.shell
+      ? { env: checkoutEnv(opts.worktree) }
+      : {}),
     checks: plan,
     commit: opts.commit,
     by: opts.by,
