@@ -361,7 +361,9 @@ function machine() {
     ask: async (method: string, path: string, body?: unknown) => {
       asked.push({ method, path, body })
       if (path === '/api/act/thread')
-        return { status: 200, body: { did: true, rev: 'topic:fan01', said: 'started' } }
+        return answers.refuse === true
+          ? { status: 409, body: { error: 'there', said: 'there is no channel there' } }
+          : { status: 200, body: { did: true, rev: 'topic:fan01', said: 'started' } }
       if (method === 'POST') return { status: 200, body: { did: true, said: 'answered' } }
       const of = new URL(path, 'http://here').searchParams.get('of') ?? ''
       return { status: 200, body: answers[of] }
@@ -546,6 +548,26 @@ describe('the screen', () => {
     const after = m.asked.filter((one) => one.method === 'POST').map((one) => one.path)
     expect(after).toEqual(['/api/act/thread', '/api/act/threadagent', '/api/act/thread'])
     expect(m.asked.filter((one) => one.method === 'POST')[2]?.body.text).toBe('')
+  })
+
+  it('starts no agent where the thread was refused, and keeps the box open', async () => {
+    const m = machine()
+    m.answers.refuse = true
+    m.at({ of: 'channel:general' })
+    await settled()
+    const node = m.shell.node
+    const box = node.querySelector('.th-make')
+    const [name, agent] = node.querySelectorAll('.th-make input')
+    if (box === null || name === undefined || agent === undefined) throw new Error('no box')
+    node.querySelectorAll('.th-new button')[0]?.dispatchEvent(new StillEvent('click'))
+    name.value = 'Fan noise'
+    agent.checked = true
+    box.dispatchEvent(new StillEvent('submit'))
+    await settled()
+    const posted = m.asked.filter((one) => one.method === 'POST').map((one) => one.path)
+    expect(posted).toEqual(['/api/act/thread'])
+    expect(box.hidden).toBe(false)
+    expect(m.place().at).toBe('')
   })
 
   it('says a reply where it is typed, once, with the key again where no answer came', async () => {
