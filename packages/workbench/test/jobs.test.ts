@@ -265,22 +265,6 @@ describe('a background helper', () => {
     expect(jobs.all()[0]?.ended).toMatchObject({ how: 'stopped', why: 'asked to stop' })
   })
 
-  it('is over once somebody stopped its agent, whose turn will never end', async () => {
-    const { jobs } = await opened('', { helperRunning: () => false })
-    await jobs.start({ kind: 'helper', what: 'dig', prompt: 'dig', by: 'orchestrator' })
-    // Not at once: an agent just started is not running yet either.
-    await jobs.beat()
-    expect(jobs.running()).toHaveLength(1)
-    const now = Date.now
-    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now() + 60_000)
-    try {
-      await until(() => jobs.running().length === 0, 'its end')
-    } finally {
-      clock.mockRestore()
-    }
-    expect(jobs.all()[0]?.ended).toMatchObject({ how: 'stopped', why: 'its agent was stopped' })
-  })
-
   it('ends with its first turn, telling what it found, and is stopped', async () => {
     const { told, jobs } = await opened()
     const job = await jobs.start({

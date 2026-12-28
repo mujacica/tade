@@ -109,7 +109,9 @@ export function appKey(data: string, ctx: KeyContext): string | null {
   // Search. Cmd+K arrives as super+k only where the terminal reports the Cmd
   // key at all; Terminal.app and most others keep Cmd for themselves.
   if (key === 'super+k') return 'search'
-  const pressed = normalKey(key)
+  // A terminal without the kitty protocol sends ctrl+/ and ctrl+- as the same byte, 0x1f, which
+  // pi-tui names `ctrl+-`: read as the slash, or the line's own key (`ctrl+/`) never opens it there.
+  const pressed = data === '\x1f' ? 'ctrl+/' : normalKey(key)
   const bound = boundBy(ctx.bindings)
   // A number held with its modifiers: that agent, or that project.
   const number = /^(.*)\+([1-9])$/.exec(pressed)

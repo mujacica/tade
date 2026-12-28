@@ -451,7 +451,7 @@ const ALLOWED: Record<string, number> = {
   'packages/workbench/src/start-reads.ts': 1,
   'packages/workbench/src/task-said.ts': 1,
   'packages/workbench/src/tasks.ts': 3,
-  'packages/workbench/src/workbench.ts': 31,
+  'packages/workbench/src/workbench.ts': 30,
   'packages/workbench/src/workers.ts': 4,
 }
 

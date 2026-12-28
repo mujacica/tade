@@ -443,6 +443,7 @@ describe('who answers a setting', () => {
       'share',
       'allow',
       'other_folders',
+      'builds',
     ])
     expect(Object.keys(GroupConfigSchema.shape.checks.unwrap().shape)).not.toContain('run_here')
   })

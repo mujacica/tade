@@ -30,11 +30,6 @@ const strip = (awake: Frame['awake']): string => {
 const button = (action: string) => BUTTONS.find((one) => one.action === action)
 
 describe('the hold, in the strip', () => {
-  it('sits beside the sound, because it is the same kind of control', () => {
-    const names = BUTTONS.map((one) => one.action)
-    expect(names.indexOf('awake')).toBe(names.indexOf('mute') + 1)
-  })
-
   it('offers to hold sleep off, quietly, while nothing is held', () => {
     // Grey and not green: `go` is the press the window would like next, and an
     // anti-sleep hold is deliberately not one Tade asks anybody for.

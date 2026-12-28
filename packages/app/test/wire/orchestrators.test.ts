@@ -19,7 +19,6 @@ import { wireAbout } from '../../src/wire/talk-wire.ts'
 function config(per_company = true) {
   return ConfigSchema.parse({
     orchestrator: { per_company },
-    surfaces: { voice: { speak: false, muted: true } },
     groups: {
       northwind: {
         title: 'Northwind',
@@ -77,13 +76,10 @@ function several(per_company = true) {
     (id) =>
       ({
         anchored: (next: AppState) => next,
-        voice: {
+        said: {
           ready: () => true,
           awaiting: () => null,
           handle: async (said: string) => all.spokenTo().ask(said),
-          speakChunk: () => {},
-          speakMessage: () => {},
-          flushSpeech: () => {},
         },
         remember: (said: string) => remembered.push({ said, whose: all.whose(id) }),
         credentialProblem: () => null,

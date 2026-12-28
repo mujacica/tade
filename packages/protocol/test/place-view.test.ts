@@ -121,6 +121,9 @@ describe('a read of a place, by name', () => {
       'commits',
       'hunks',
       'settings',
+      'places',
+      'threads',
+      'thread',
     ])
     const body = 'x'.repeat(READ_MOST)
     const answer = { t: 'readed', id: 'd1', body, refused: null }
