@@ -26,6 +26,7 @@ describe('Settings’ home', () => {
       'Models & money',
       'Reaching you',
       'Projects',
+      'Project groups',
       'This machine',
       'Tade itself',
     ])
@@ -169,5 +170,68 @@ describe('one setting’s page', () => {
 
   it('is gone, and says so, where there is no such setting', () => {
     expect(page('row/no.such').why).toBe('gone')
+  })
+})
+
+describe('project groups', () => {
+  const rows = settingsOf(
+    ConfigSchema.parse({
+      projects: {
+        app: { root: '/src/app', group: 'client', push: 'never', sync: 'off' },
+        web: { root: '/src/web', group: 'client' },
+        notes: { root: '/src/notes' },
+      },
+      groups: { client: { title: 'Client A', push: 'branch', sync: 'off' } },
+    }),
+  )
+  const at = (where: string) => settingsPage(rows, { at: where, find: '', from: 0 })
+  const row = (where: string, key: string) => {
+    const found = rowsOf(at(where)).find((one) => one.key === key && one.presses.length > 0)
+    if (!found) throw new Error(`no ${key} on ${where}`)
+    return found
+  }
+  const from = (key: string) =>
+    row('projects/app', key).facts.find((one) => one.name === 'From')?.words
+
+  it('say of each of a project’s values who gives it, and clear its own for the group’s', () => {
+    expect(from('projects.app.push')).toBe('this project')
+    expect(from('projects.app.checks.before')).toBe('this machine')
+    const web = row('projects/web', 'projects.web.push')
+    expect(web.facts).toContainEqual({ name: 'From', words: 'the Client A group', tone: '' })
+    expect(web.presses.map((one) => one.words)).toEqual(['Change'])
+    const clear = row('projects/app', 'projects.app.push').presses[1]
+    expect(clear?.words).toBe('Clear it: the Client A group answers')
+    expect(clear?.typed).toEqual({ setting: 'projects.app.push', value: '' })
+  })
+
+  it('offer to clear what the project and its group both say, naming it', () => {
+    const same = row('projects/app', 'projects.app.same_as_group')
+    expect(same.facts).toContainEqual({
+      name: 'The same in both',
+      words: 'Keep in step: off',
+      tone: '',
+    })
+    expect(rowsOf(at('projects/web')).some((one) => one.key.endsWith('same_as_group'))).toBe(false)
+  })
+
+  it('say what putting a project in, taking it out and removing the group change', () => {
+    const page = 'project-groups/client'
+    const put = row(page, 'groups.client.projects.notes')
+    expect(put.presses.map((one) => one.words)).toEqual(['Put it in'])
+    expect(put.facts[0]?.words).toContain('What agents push: never → branch')
+    expect(row(page, 'groups.client.projects.web').presses[0]?.words).toBe('Take it out')
+    const remove = row(page, 'groups.client')
+    expect(remove.presses).toHaveLength(1)
+    expect(remove.presses[0]).toMatchObject({ words: 'Remove it', typed: { value: '' } })
+    expect(remove.presses[0]?.sure).toContain('Remove Client A?')
+    expect(remove.facts[0]?.words).toContain('web — What agents push: branch → never')
+    // Its own answer stays, so nothing about app's push is among them.
+    expect(remove.facts[0]?.words).not.toContain('app — What agents push')
+  })
+
+  it('make a first one where there are none', () => {
+    const none = page('project-groups')
+    expect(rowsOf(none).map((one) => one.key)).toEqual(['new_group'])
+    expect(rowsOf(none)[0]?.presses[0]?.words).toBe('Make a group')
   })
 })

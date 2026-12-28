@@ -16,15 +16,15 @@
   M │  Projects              ▲ 1 ▕│ TASK SIZE BUMPS                                                               █│    
     │    2 differ from machine   ▕│ Automatic bumps                 ────████ on                                   ▕│    
  ▾ F│                            ▕│                                                                               ▕│    
-   ▾│  This machine            ● ▕│                                                                               ▕│    
-    │    laptop · awake          ▕│ ▾ Advanced · 25                                                               ▕│    
+   ▾│  Project groups            ▕│                                                                               ▕│    
+    │    none yet                ▕│ ▾ Advanced · 25                                                               ▕│    
     │                            ▕│                                                                               ▕│    
-   ▸│ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    
-    │  Tade itself               ▕│ MODELS & MONEY                                                                ▕│    
-━   │    telemetry · extensions… ▕│▌Agent fallback model             no fallback                          ▾       ▕│   ━
-    │                            ▕│▌                                the model new agents move to when a request   ▕│    
-    │                            ▕│▌                                is refused on content policy, from the next … ▕│   ▕
-    │                            ▕│▌                                                                              ▕│   ▕
+   ▸│  This machine            ● ▕│                                                                               ▕│    
+    │    laptop · awake          ▕│ MODELS & MONEY                                                                ▕│    
+━   │                            ▕│▌Agent fallback model             no fallback                          ▾       ▕│   ━
+    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│▌                                the model new agents move to when a request   ▕│    
+    │  Tade itself               ▕│▌                                is refused on content policy, from the next … ▕│   ▕
+    │    telemetry · extensions… ▕│▌                                                                              ▕│   ▕
     │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕

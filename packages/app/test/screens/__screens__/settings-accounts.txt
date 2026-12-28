@@ -16,15 +16,15 @@
   M │  Projects              ▲ 1 ▕│ agent you run can read it too: agents run as you, and nothing sandboxes       ▕│    
     │    2 differ from machine   ▕│ them. To keep one out of the file, export its variable instead, which wins    ▕│    
  ▾ F│                            ▕│ and is never written down, or leave this unset.                               ▕│    
-   ▾│  This machine            ● ▕│                                                                               ▕│    
+   ▾│  Project groups            ▕│                                                                               ▕│    
+    │    none yet                ▕│                                                                               ▕│    
+    │                            ▕│                                                                               ▕│    
+   ▸│  This machine            ● ▕│                                                                               ▕│    
     │    laptop · awake          ▕│                                                                               ▕│    
-    │                            ▕│                                                                               ▕│    
-   ▸│ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    
-    │  Tade itself               ▕│                                                                               ▕│    
-━   │    telemetry · extensions… ▕│                                                                               ▕│   ━
-    │                            ▕│                                                                               ▕│    
-    │                            ▕│                                                                               ▕│   ▕
-    │                            ▕│                                                                               ▕│   ▕
+━   │                            ▕│                                                                               ▕│   ━
+    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    
+    │  Tade itself               ▕│                                                                               ▕│   ▕
+    │    telemetry · extensions… ▕│                                                                               ▕│   ▕
     │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕

@@ -1,6 +1,9 @@
 import {
   configRefused,
   describeSetting,
+  effectsSaid,
+  type GroupWrite,
+  groupWrites,
   loadConfig,
   parseSetting,
   refusedSays,
@@ -59,6 +62,29 @@ export async function editSettings(ui: Ui, path: string, written: Written): Prom
     const changed = await change(ui, chosen.setting)
     if (changed === null) continue
     const before = heldIn(path)
+    const typed = changed === undefined ? '' : String(changed)
+    let shared: GroupWrite[] | null
+    try {
+      shared = groupWrites(loaded.config, chosen.setting.path, typed)
+    } catch (err) {
+      ui.say(`  ${err instanceof Error ? err.message : String(err)}`)
+      continue
+    }
+    if (shared !== null) {
+      if (shared.length === 0) {
+        ui.say('  It is so already.')
+        continue
+      }
+      // Said before anything is written, since what a group change moves is elsewhere.
+      const changes = effectsSaid(loaded.config, chosen.setting.path, typed)
+      ui.say(changes.length === 0 ? '  No value changes.' : '  What changes:')
+      for (const line of changes) ui.say(`    ${line}`)
+      if (!(await ui.confirm('Go ahead?', true))) continue
+      for (const one of shared) write(path, one.path, one.value)
+      for (const one of shared) await written(before, one.path, one.value)
+      ui.say(`${chosen.setting.title}: done`)
+      continue
+    }
     write(path, chosen.setting.path, changed)
     await written(before, chosen.setting.path, changed)
     ui.say(
@@ -74,6 +100,8 @@ async function change(ui: Ui, setting: Setting): Promise<SettingValue | null> {
   ui.say('')
   ui.say(`${setting.title}: ${setting.means}`)
 
+  if (setting.type.kind === 'act')
+    return (await ui.confirm(setting.type.press, false)) ? undefined : null
   if (setting.type.kind === 'choice') {
     const options = [...setting.type.options, `leave it (${setting.value || setting.fallback})`]
     const picked = await ui.choose(setting.title, options)

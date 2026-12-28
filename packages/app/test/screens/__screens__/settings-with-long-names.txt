@@ -16,16 +16,16 @@
   M │  Projects              ▲ 1 ▕│ What happened around them  ────████ on                           ↻ on restart █│    
     │    2 differ from machine   ▕│                                                                               █│    
  ▾ F│                            ▕│ Numbers                    ────████ on                           ↻ on restart █│    
-   ▾│  This machine            ● ▕│                                                                               █│    
-    │    laptop · awake          ▕│ What agents do             ────████ on                           ↻ on restart █│    
+   ▾│  Project groups            ▕│                                                                               █│    
+    │    none yet                ▕│ What agents do             ────████ on                           ↻ on restart █│    
     │                            ▕│                                                                               ▕│    
-   ▸│ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ Read Sentry back           ────████ on                           ↻ on restart ▕│    
-    │▌ Tade itself               ▕│                                                                               ▕│    
-━   │▌   telemetry · extensions… ▕│ Sentry organization         $SENTRY_ORG, or sentry-cli’s default              ▕│   ━
-    │▌                           ▕│                                                                               ▕│    
-    │                            ▕│ Sentry projects             each project’s own name                           ▕│   ▕
-    │                            ▕│                                                                               ▕│   ▕
-    │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
+   ▸│  This machine            ● ▕│ Read Sentry back           ────████ on                           ↻ on restart ▕│    
+    │    laptop · awake          ▕│                                                                               ▕│    
+━   │                            ▕│ Sentry organization         $SENTRY_ORG, or sentry-cli’s default              ▕│   ━
+    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    
+    │▌ Tade itself               ▕│ Sentry projects             each project’s own name                           ▕│   ▕
+    │▌   telemetry · extensions… ▕│                                                                               ▕│   ▕
+    │▌                           ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

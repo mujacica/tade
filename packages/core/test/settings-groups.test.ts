@@ -17,6 +17,7 @@ import {
 
 const CONFIG = ConfigSchema.parse({
   projects: { app: { root: '/src/app' } },
+  groups: { client: {} },
   accounts: { work: { harness: 'durable' } },
   workers: { routes: { default: {}, fast: { harness: 'durable' } } },
   extensions: { sentry: {} },
@@ -39,6 +40,7 @@ describe('the five groups', () => {
       'Models & money',
       'Reaching you',
       'Projects',
+      'Project groups',
       'This machine',
       'Tade itself',
       'Server',

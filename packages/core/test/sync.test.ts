@@ -161,9 +161,9 @@ describe('the rules', () => {
 describe('the setting', () => {
   it('is origin unless the project says otherwise, and refuses anything else', () => {
     const config = ConfigSchema.parse({ projects: { app: { root: '/src/app' } } })
-    expect(syncFor(config.projects, 'app')).toBe('origin')
+    expect(syncFor(config, 'app')).toBe('origin')
     const asked = parseConfig('projects:\n  app:\n    root: /src/app\n    sync: ask\n')
-    expect(asked.ok && syncFor(asked.config.projects, 'app')).toBe('ask')
+    expect(asked.ok && syncFor(asked.config, 'app')).toBe('ask')
     expect(asked.ok && asked.warnings).toEqual([])
     const wrong = parseConfig('projects:\n  app:\n    root: /src/app\n    sync: always\n')
     expect(wrong.ok).toBe(false)
@@ -175,7 +175,7 @@ describe('the setting', () => {
       const r = parseConfig(`projects:\n  app:\n    root: /src/app\n    sync: ${was}\n`)
       expect(r.ok).toBe(true)
       if (!r.ok) continue
-      expect(syncFor(r.config.projects, 'app')).toBe('origin')
+      expect(syncFor(r.config, 'app')).toBe('origin')
       expect(r.warnings).toEqual([
         expect.stringMatching(
           new RegExp(`^projects\\.app\\.sync: ${was} is read as origin: .*origin only`),

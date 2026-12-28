@@ -2,13 +2,14 @@ import { createHash } from 'node:crypto'
 import { isChatTask, topicOfAgent } from './chat.ts'
 import { checksTold } from './checks.ts'
 import type { AgentWorkspace, ChecksConfig, Config, QueueHolds } from './config.ts'
+import { answersFor, groupOf } from './groups.ts'
 import { PLAN_TIGHT } from './limits.ts'
 import { machineLabel } from './machine-name.ts'
 import { type Note, scopesOf } from './memory.ts'
 import { personalitySection } from './personality.ts'
 import type { YouProfile } from './personality-you.ts'
 import type { ThreadNamed } from './places.ts'
-import type { PushMode } from './project.ts'
+import { type PushMode, workspaceFor } from './project.ts'
 import { NEVER_GO_QUIET } from './quiet.ts'
 import { type Skill, skillText } from './skills.ts'
 
@@ -186,9 +187,9 @@ function describePosture(config: Config): string {
   // A project that answers differently is named. "Where does an agent work"
   // has one answer per project, not per machine, so a briefing that said the
   // machine's would be confidently wrong about half of somebody's day.
-  for (const [name, project] of Object.entries(config.projects)) {
-    const own = project?.workspace
-    if (!own || own === config.agents.workspace) continue
+  for (const name of Object.keys(config.projects)) {
+    const own = workspaceFor(config, name)
+    if (own === config.agents.workspace) continue
     lines.push(`In ${name}, ${WORKSPACE_SAID[own].project}.`)
   }
   lines.push(
@@ -197,8 +198,8 @@ function describePosture(config: Config): string {
       : 'Approvals are off, so nothing is ever held up. Every tool call is still recorded, so you can say afterwards what an agent did.',
   )
   lines.push(HOLDS_SAID[config.queue.holds], CHANGED_IN_PLACE)
-  for (const [name, project] of Object.entries(config.projects)) {
-    const budget = project.budget
+  for (const name of Object.keys(config.projects)) {
+    const budget = answersFor(config, name).budget
     if (!budget) continue
     const limits = [
       budget.usd_per_day === undefined ? '' : `$${budget.usd_per_day.toFixed(2)}`,
@@ -227,7 +228,9 @@ function describeProjects(config: Config): string {
   const lines = names.map((name) => {
     const project = config.projects[name]
     const brief = project?.brief ? ` — ${project.brief}` : ''
-    return `- ${name}: ${project?.root ?? ''}${brief}`
+    const group = groupOf(config, name)
+    const shares = group === null ? '' : ` (group ${group})`
+    return `- ${name}: ${project?.root ?? ''}${shares}${brief}`
   })
   return ['Projects on this machine:', ...lines].join('\n')
 }

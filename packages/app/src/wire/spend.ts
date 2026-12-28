@@ -1,4 +1,5 @@
 import {
+  answersFor,
   listPriceOf,
   noSpend,
   planStandings,
@@ -142,9 +143,9 @@ export class Spend implements Subject {
       accounts: this.wire.opts.config.accounts,
       apiKeys: live.apiKeySpend() ?? [],
       budgets: Object.fromEntries(
-        Object.entries(this.wire.opts.config.projects).map(([name, project]) => [
+        Object.keys(this.wire.opts.config.projects).map((name) => [
           name,
-          project.budget,
+          answersFor(this.wire.opts.config, name).budget,
         ]),
       ),
     })

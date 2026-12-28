@@ -525,7 +525,8 @@ export function settings(panel: SettingsPanel, ctx: PanelContext): PanelDrawing 
     const differ =
       own && setting.scope === undefined ? projectOverrides(setting.path, ctx.settings) : []
     const changed = changedHere(setting)
-    const aside = form >= 72 ? differAside(differ) : null
+    const aside = form >= 72 ? (differAside(differ) ?? answeredAside(setting, panel)) : null
+    const clears = aside !== null && setting.answered?.from === 'project'
     const marks = aside ? visibleWidth(aside) + 4 : changed ? 3 : 0
     const room = Math.max(
       4,
@@ -547,8 +548,11 @@ export function settings(panel: SettingsPanel, ctx: PanelContext): PanelDrawing 
     if (restart || changed || aside) {
       line.right((r) => {
         if (aside) {
-          r.text('● ', skin.done)
-          r.text(aside, skin.hint, { kind: 'control', id: `detail:${setting.path}` })
+          if (setting.answered === undefined || changed) r.text('● ', skin.done)
+          r.text(aside, skin.hint, {
+            kind: 'control',
+            id: `${clears ? 'reset' : 'detail'}:${setting.path}`,
+          })
           r.space()
         } else if (changed) r.text('●', skin.done).space()
         if (restart) r.text(restart, skin.hint).space()
@@ -661,6 +665,19 @@ export function settings(panel: SettingsPanel, ctx: PanelContext): PanelDrawing 
         if (note.mark) r.text(i === 0 ? note.mark : ' ', note.tone).space()
         lines.push(r.text(piece, skin.hint).build())
       })
+    }
+    // Where a project's value comes from, for the row you are on, and what pressing an act
+    // or moving a project between groups would change, before anybody presses it.
+    if (focused && panel.detail === null && !listOpen) {
+      const under = (text: string, most: number) => {
+        for (const piece of wrapTo(printable(text), Math.max(4, form - 5), most))
+          lines.push(beneath(3, NO_POINTER).text(piece, skin.hint).build())
+      }
+      if (setting.answered) under(answeredSays(setting.answered), 2)
+      if (setting.says) {
+        under(`${setting.says.name}:`, 1)
+        for (const line of setting.says.lines) under(`  ${line}`, 4)
+      }
     }
     // The row under every setting, which belongs to that setting: the band
     // covers it, clicking it lands on the setting, and the marker runs down it.
@@ -812,10 +829,23 @@ function keysSaid(panel: SettingsPanel): string {
 /** Which projects answer a machine setting for themselves, as said beside its row: `2 projects: never ›`. */
 function differAside(differ: readonly Setting[]): string | null {
   if (differ.length === 0) return null
-  const values = new Set(differ.map((one) => one.value))
+  const values = new Set(differ.map((one) => one.value || one.fallback))
   const what = values.size === 1 ? `: ${[...values][0]}` : ' differ'
   const who = differ.length === 1 ? (differ[0]?.scope ?? '1 project') : `${differ.length} projects`
   return `${who}${what} ›`
+}
+
+/** Who answers a project's row, beside it: `Client A group`, or its own, which a press clears. */
+function answeredAside(setting: Setting, panel: SettingsPanel): string | null {
+  if (!setting.answered || panel.detail !== null || panel.changed || panel.search !== '')
+    return null
+  const { by, from } = setting.answered
+  return from === 'project' ? `${by} · clear` : by.replace(/^the /, '')
+}
+
+/** The same in a sentence, for the row you are on, with how to give its own answer up. */
+function answeredSays({ by, under, from }: NonNullable<Setting['answered']>): string {
+  return from === 'project' ? `From ${by}. r clears it, and ${under} answers.` : `From ${by}.`
 }
 
 /** Where a row found by a search lives: `This machine › Journal`. */

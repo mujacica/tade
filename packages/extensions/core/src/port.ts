@@ -759,7 +759,7 @@ export interface ExtensionContext {
   settings: Readonly<Record<string, unknown>>
   projects: readonly ProjectRef[]
   /** Read the current model routing, including inherited defaults, without writing settings. */
-  routing?(): Pick<Config, 'workers' | 'orchestrator' | 'projects'> | undefined
+  routing?(): Pick<Config, 'workers' | 'orchestrator' | 'projects' | 'groups'> | undefined
   /**
    * A project by name, or the only one there is. Throws, in words a model can
    * act on, when there is no such project or it has to be said which.

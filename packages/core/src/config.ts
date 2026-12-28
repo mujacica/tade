@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { WebSurface } from './away.ts'
 import { BackupConfigSchema } from './backup.ts'
+import { OWN_SIGN_IN } from './borrows.ts'
 import { BoxesConfigSchema } from './boxes.ts'
 import { BudgetSchema } from './budget.ts'
 import { BumpConfig } from './bump-config.ts'
@@ -135,13 +136,8 @@ export const Account = z.strictObject({
 })
 export type Account = z.infer<typeof Account>
 
-/**
- * What a project says one harness's new agents run as: an account by its name,
- * or `default` for the harness's own sign-in — which is how a project on a
- * machine whose agents run as `work` says that its own run as you. Unset is the
- * machine's answer (`workers.accounts`), read through `accountFor`.
- */
-export const OWN_SIGN_IN = 'default'
+export { OWN_SIGN_IN }
+
 const ProjectAccount = z.union([z.literal(OWN_SIGN_IN), AccountName])
 
 /**
@@ -250,6 +246,8 @@ const ProjectChecksConfigSchema = ChecksConfigSchema.omit({ suites: true }).exte
   ci: ChecksConfigSchema.shape.ci.unwrap().optional(),
 })
 
+const GroupName = z.string().regex(/^[a-z0-9][a-z0-9-]*$/)
+
 export const ProjectConfigSchema = z.strictObject({
   /**
    * Where the project's checkout is, absolute once read: `~/vrolta` in the
@@ -276,6 +274,8 @@ export const ProjectConfigSchema = z.strictObject({
    */
   title: z.string().min(1).optional(),
   brief: z.string().optional(),
+  /** The group whose answers stand under this project's own (`groups.ts`): one, or none. */
+  group: GroupName.optional(),
   /**
    * Where this project's agents work, over `agents.workspace`. A repository
    * whose agents work on one thing at a time wants `checkout`; two unrelated
@@ -326,6 +326,25 @@ export const ProjectConfigSchema = z.strictObject({
    */
   accounts: z.partialRecord(Harness, ProjectAccount).optional(),
 })
+
+/**
+ * What several projects share, set once (`groups.ts`): every setting a project can
+ * answer for itself but what is only ever one project's — where it is, what it is
+ * called, its brief, and which of its own checks run here, since a check id is read out
+ * of one repository. Made out of the project's schema, so a setting a project gains is
+ * one a group can answer on the same day. A budget or `max_parallel` here is each
+ * project's own default, never a total between them.
+ */
+export const GroupConfigSchema = ProjectConfigSchema.omit({
+  root: true,
+  brief: true,
+  group: true,
+}).extend({
+  /** What to call it on screen, where that is not its name: renaming changes this alone. */
+  title: z.string().min(1).optional(),
+  checks: ProjectChecksConfigSchema.omit({ run_here: true }).optional(),
+})
+export type GroupConfig = z.infer<typeof GroupConfigSchema>
 
 /**
  * The ways Tade can talk to a server, as a declaration names them.
@@ -1056,6 +1075,8 @@ export const ConfigSchema = z
      */
     prices: z.record(z.string().min(1), ModelPriceSchema).default({}),
     projects: z.record(z.string().regex(/^[a-z0-9][a-z0-9-]*$/), ProjectConfigSchema).default({}),
+    /** Settings several projects share, by the name each project's `group` says. */
+    groups: z.record(GroupName, GroupConfigSchema).default({}),
     /** This machine. */
     machine: z
       .strictObject({
@@ -1182,21 +1203,43 @@ export const ConfigSchema = z
       if (message)
         ctx.addIssue({ code: 'custom', path: ['workers', 'sizes', size, 'account'], message })
     }
-    for (const [name, project] of Object.entries(config.projects)) {
-      if (project.worker && !routes.includes(project.worker)) {
+    // A group names a route and accounts as a project does, and is held to the same.
+    for (const [section, entries] of [
+      ['projects', config.projects],
+      ['groups', config.groups],
+    ] as const)
+      for (const [name, one] of Object.entries(entries)) {
+        if (one.worker && !routes.includes(one.worker)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [section, name, 'worker'],
+            message: `unknown route "${one.worker}" (have: ${routes.join(', ') || 'none'})`,
+          })
+        }
+        for (const [harness, account] of Object.entries(one.accounts ?? {})) {
+          const message = accountIssue(harness, account)
+          if (message)
+            ctx.addIssue({ code: 'custom', path: [section, name, 'accounts', harness], message })
+        }
+      }
+    for (const [name, { group }] of Object.entries(config.projects)) {
+      if (group !== undefined && !Object.hasOwn(config.groups, group)) {
         ctx.addIssue({
           code: 'custom',
-          path: ['projects', name, 'worker'],
-          message: `unknown route "${project.worker}" (have: ${routes.join(', ') || 'none'})`,
+          path: ['projects', name, 'group'],
+          message: `unknown group "${group}" (have: ${Object.keys(config.groups).join(', ') || 'none'})`,
         })
-      }
-      for (const [harness, account] of Object.entries(project.accounts ?? {})) {
-        const message = accountIssue(harness, account)
-        if (message)
-          ctx.addIssue({ code: 'custom', path: ['projects', name, 'accounts', harness], message })
       }
     }
   })
 
-export type Config = z.infer<typeof ConfigSchema>
+type Parsed = z.infer<typeof ConfigSchema>
 export type ProjectConfig = z.infer<typeof ProjectConfigSchema>
+/**
+ * The config as everything reads it. **A project is typed without what its group can
+ * answer**, so reading `config.projects[name].push` does not compile: `answersFor`
+ * (`groups.ts`) is the one place that says what a project answers.
+ */
+export type Config = Omit<Parsed, 'projects'> & {
+  projects: Record<string, Pick<ProjectConfig, 'root' | 'title' | 'brief' | 'group'>>
+}

@@ -49,6 +49,7 @@ const ICONS = {
   'models-and-money': 'queue',
   'reaching-you': 'people',
   projects: 'proj',
+  'project-groups': 'proj',
   'this-machine': 'laptop',
   'tade-itself': 'set',
   server: 'box',
@@ -58,7 +59,10 @@ const ICONS = {
 const SERVER_LINKS = ['intake', 'grants', 'people']
 
 /** A row's name where it is one of several scopes' (a project, an intake source). */
-const labelOf = (row) => (row.scope ? `${row.scope} · ${row.title}` : row.title)
+const labelOf = (row) =>
+  row.scope
+    ? `${row.scope}${row.path.startsWith('groups.') ? ' group' : ''} · ${row.title}`
+    : row.title
 
 /** The page Updates is in Settings' list, beside core's `GROUPS`. */
 const UPDATES = 'updates'
@@ -221,8 +225,43 @@ export function settingsScreen({
     return parts.filter((one) => one !== '')
   }
 
+  /** An act's button, pressed once more where it asks to be, and what doing it said. */
+  function act(row) {
+    const answer = h('p', { class: 'said' }, told.get(row.path) ?? '')
+    let sure = row.type.sure === ''
+    const press = h(
+      'button',
+      {
+        class: 'quiet',
+        type: 'button',
+        disabled: !held.held,
+        onclick: async () => {
+          if (!sure) {
+            sure = true
+            press.textContent = row.type.sure
+            return
+          }
+          press.disabled = true
+          answer.textContent = 'Saving…'
+          try {
+            told.set(row.path, await write(row.path, ''))
+            histories.delete(row.path)
+            await load()
+          } catch (error) {
+            told.set(row.path, error.message)
+            answer.textContent = error.message
+            press.disabled = false
+          }
+        },
+      },
+      row.type.press,
+    )
+    return h('div', { class: 'kv setting' }, h('div', { class: 'set' }, press), answer)
+  }
+
   /** The field a row is changed with, its Save, and what its last change said. */
   function setting(row) {
+    if (row.type.kind === 'act') return act(row)
     const canWrite = held.held
     const choices = choicesOf(row)
     const shown = typed.get(row.path) ?? (row.secret ? '' : row.value)
@@ -349,6 +388,13 @@ export function settingsScreen({
         h(
           'dl',
           { class: 'facts' },
+          ...(row.answered ? [h('dt', {}, 'Comes from'), h('dd', {}, row.answered.by)] : []),
+          ...(row.says
+            ? [
+                h('dt', {}, row.says.name),
+                h('dd', {}, h('ul', {}, ...row.says.lines.map((one) => h('li', {}, one)))),
+              ]
+            : []),
           h('dt', {}, 'Default'),
           h('dd', {}, row.secret ? 'not set' : row.fallback || 'not set'),
           h('dt', {}, 'Takes effect'),

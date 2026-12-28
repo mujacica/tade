@@ -5,8 +5,8 @@
  ▌ │ □ Changed only  │                              │   
  ▌ │                 │  sends to nothing            │ook
    │                ▕│                              │ook
-   │  Projects  ▲ 1 ▕│ Updates ›                   █│rip
-   │    2 differ f… ▕│                             ▕│   
+   │  Project g…    ▕│ Updates ›                   █│rip
+   │    none yet    ▕│                             ▕│   
    │                ▕│▌Send to                   ↻ ▕│   
  ▸ │  This mach…  ● ▕│▌   $TADE_TELEMETRY_DSN, o…  ▕│   
  ▸ │    laptop · a… █│▌  a Sentry DSN of yours,    ▕│   

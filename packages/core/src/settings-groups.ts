@@ -19,6 +19,7 @@ export type SettingsGroupId =
   | 'models-and-money'
   | 'reaching-you'
   | 'projects'
+  | 'project-groups'
   | 'this-machine'
   | 'tade-itself'
   | 'server'
@@ -61,6 +62,12 @@ export const GROUPS: readonly SettingsGroupShown[] = [
     title: 'Projects',
     question: 'what is different about this project?',
     holds: ['projects'],
+  },
+  {
+    id: 'project-groups',
+    title: 'Project groups',
+    question: 'what do several projects share?',
+    holds: ['project-groups'],
   },
   {
     id: 'this-machine',
@@ -212,6 +219,10 @@ export const ADVANCED: readonly string[] = [
   'projects.*.checks.full',
   'projects.*.checks.ci',
   'projects.*.checks.parallel',
+  'groups.*.prepare.deadline_minutes',
+  'groups.*.checks.full',
+  'groups.*.checks.ci',
+  'groups.*.checks.parallel',
   'journal.max_mb',
   'notes.keep_days',
   'disk.keep_days',
@@ -236,6 +247,10 @@ export const SAFETY: readonly string[] = [
   'projects.*.checks.before',
   'projects.*.checks.on_red',
   'projects.*.budget',
+  'groups.*.push',
+  'groups.*.checks.before',
+  'groups.*.checks.on_red',
+  'groups.*.budget',
   'surfaces.web.bind',
   'surfaces.web.network',
   'surfaces.web.public',

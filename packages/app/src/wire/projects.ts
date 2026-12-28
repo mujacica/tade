@@ -125,6 +125,7 @@ const CONFIGURABLE = [
   'root',
   'title',
   'brief',
+  'group',
   'workspace',
   'push',
   'worker',
