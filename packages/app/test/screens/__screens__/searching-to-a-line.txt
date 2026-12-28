@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ AGENTS ╭─ Search ──────────────────────────────────────────────────────────────────────────────── ctrl+k ─╮▾     ×   
-          │ ⌕ hooks.ts:42▏                                                                                   │──────────
- ▌ ! strip│     @ agents     # in files     > actions                                file:42 goes to a line  │          
- ▌   wants│                                                                                                  │          
-          │ FILES  4                                                                                        ▕│          
-   ⠋ refun│▌ □ src/webhooks.ts  checkout                                                            line 42 ▕│          
-     worki│  □ src/webhooks.ts  checkout › stripe-v15                                               line 42 ▕│          
-          │  □ src/webhooks.test.ts  checkout                                                       line 42 ▕│          
- ▸ SMART Q│  □ src/webhooks.test.ts  checkout › stripe-v15                                          line 42 ▕│          
- ▸ AUTOMAT│ IN FILES  2                                                                                     ▕│          
- ▾ CHANGES│  ≡ src/webhooks.ts:9  checkout › stripe-v15  const event = await stripe.webhooks.constructEventA▕│          
-  M packag│  ≡ README.md:7  checkout  - `pnpm test` runs everything, webhooks included                      ▕│          
-  A src/we│                                                                                                 ▕│          
-  M src/we│                                                                                                 ▕│          
-          │                                                                                                 ▕│          
- ▾ FILES  │                                                                                                 ▕│          
-   ▾ src/ │                                                                                                 ▕│          
-       web│                                                                                                 ▕│          
-       web│                                                                                                 ▕│          
-   ▸ test/│                                                                                                 ▕│          
-     packa│                                                                                                 ▕│          
+  ▄▄▄ │ ▾ ╭─ Search ──────────────────────────────────────────────────────────────────────────────── ctrl+k ─╮          
+   ✓  │   │ ⌕ hooks.ts:42▏                                                                                   │──────────
+  ▀▀▀ │ ▌ │     @ agents     # in files     > actions                                file:42 goes to a line  │          
+  ▄▄▄ │ ▌ │                                                                                                  │          
+   #  │   │ FILES  4                                                                                        ▕│          
+  ▀▀▀ │   │▌ □ src/webhooks.ts  checkout                                                            line 42 ▕│          
+──────│   │  □ src/webhooks.ts  checkout › stripe-v15                                               line 42 ▕│          
+▖ ▄▄▄ │   │  □ src/webhooks.test.ts  checkout                                                       line 42 ▕│          
+▌  M  │ ▸ │  □ src/webhooks.test.ts  checkout › stripe-v15                                          line 42 ▕│          
+▘ ▀▀▀ │ ▸ │ IN FILES  2                                                                                     ▕│          
+      ┃ ▾ │  ≡ src/webhooks.ts:9  checkout › stripe-v15  const event = await stripe.webhooks.constructEventA▕│ged,      
+      │  M│  ≡ README.md:7  checkout  - `pnpm test` runs everything, webhooks included                      ▕│re.       
+      │  A│                                                                                                 ▕│          
+      │  M│                                                                                                 ▕│          
+      │   │                                                                                                 ▕│          
+      │ ▾ │                                                                                                 ▕│          
+      │   │                                                                                                 ▕│──────╮   
+──────│   │                                                                                                 ▕│      │   
+   ⊞  │   │                                                                                                 ▕│      │   
+   ⌥  │   │                                                                                                 ▕│──────╯   
+   ○  │   │                                                                                                 ▕│          
 ━   orches│                                                                                                 ▕│     ↓   ━
           │                                                                                                 ▕│          
           │                                                                                                 ▕│         ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Keep awake           claude-opus-5 ▾ │ high ▾ │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+                 away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

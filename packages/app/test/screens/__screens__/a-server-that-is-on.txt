@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ A╭─ Extensions ─────────────────────────────────────────────────────────────────────────────────────────── esc ─╮×   
-    │  search extensions          │ GitHub  mcp                                                             ready  │────
- ▌ !│                             │ 2 tools · 1 setting                                                            │    
- ▌  │ ● Checks                   ▕│                                                                                │    
-    │                            ▕│ Issues, pull requests and code search on GitHub. From the MCP server          ▕│    
-   ⠋│ ● Dependencies             ▕│ `github`, which nobody here wrote.                                            ▕│    
+  ▄▄╭─ Extensions ─────────────────────────────────────────────────────────────────────────────────────────── esc ─╮    
+   ✓│  search extensions          │ GitHub  mcp                                                             ready  │────
+  ▀▀│                             │ 2 tools · 1 setting                                                            │    
+  ▄▄│ ● Checks                   ▕│                                                                                │    
+   #│                            ▕│ Issues, pull requests and code search on GitHub. From the MCP server          ▕│    
+  ▀▀│ ● Dependencies             ▕│ `github`, which nobody here wrote.                                            ▕│    
+────│                            ▕│                                                                               ▕│    
+▖ ▄▄│ ● Jev                      ▕│   Settings…     Turn off                                                      ▕│    
+▌  M│                            ▕│                                                                               ▕│    
+▘ ▀▀│ ◐ Sentry                 ! ▕│ HOW IT IS USED                                                                ▕│    
+    │                            ▕│ · Ask about an issue or a pull request by number and get what it actually     ▕│    
+    │ ○ Done-gate                ▕│   says.                                                                       ▕│    
     │                            ▕│                                                                               ▕│    
-    │ ● Jev                      ▕│   Settings…     Turn off                                                      ▕│    
- ▸ S│                            ▕│                                                                               ▕│    
- ▸ A│ ◐ Sentry                 ! ▕│ HOW IT IS USED                                                                ▕│    
- ▾ C│                            ▕│ · Ask about an issue or a pull request by number and get what it actually     ▕│    
-  M │ ○ Done-gate                ▕│   says.                                                                       ▕│    
-  A │                            ▕│                                                                               ▕│    
-  M │ ✗ standup                ! ▕│ TOOLS                                                                         ▕│    
+    │ ✗ standup                ! ▕│ TOOLS                                                                         ▕│    
     │                            ▕│ mcp_github_issue  Read an issue                             reads · get_issue ▕│    
- ▾ F│▌● GitHub                   ▕│ mcp_github_search Search code                             reads · search_code ▕│    
-   ▾│▌                           ▕│                                                                               ▕│    
-    │ ○ release-notes            ▕│ OPTIONS  Settings…                                                            ▕│    
-    │                            ▕│ API key             tsk_0123456789                                            ▕│    
-   ▸│ · Written by Tade        1 ▕│                                                                               ▕│    
-    │                            ▕│ THE SERVER                                                                    ▕│    
+    │▌● GitHub                   ▕│ mcp_github_search Search code                             reads · search_code ▕│    
+    │▌                           ▕│                                                                               ▕│╮   
+────│ ○ release-notes            ▕│ OPTIONS  Settings…                                                            ▕││   
+   ⊞│                            ▕│ API key             tsk_0123456789                                            ▕││   
+   ⌥│ · Written by Tade        1 ▕│                                                                               ▕│╯   
+   ○│                            ▕│ THE SERVER                                                                    ▕│    
 ━   │ · MCP servers            4 ▕│ https://api.githubcopilot.com/mcp/                                            ▕│   ━
     │                            ▕│ last asked Mon 21 Sep 08:12                                                   ▕│    
     │ · Agents' own            2 ▕│ Reviews, checks and merges are the Forge port’s, not this server’s.           ▕│   ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Keep awake           claude-opus-5 ▾ │ high ▾ │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+                 away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

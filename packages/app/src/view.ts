@@ -1,7 +1,7 @@
 import { waitingCounts } from '@tade/core/pure'
 import type { Frame } from './frame.ts'
 import { type Hit, rowHit, sameTarget, shift, type Target } from './hits.ts'
-import { railShown, resolveLayout } from './layout.ts'
+import { RAIL_FOOT, railHoldsButtons, railShown, resolveLayout } from './layout.ts'
 import { type AppState, conversing } from './model.ts'
 import { drawPanel } from './panels/context.ts'
 import type { MenuPanel } from './panels/menu/state.ts'
@@ -12,7 +12,7 @@ import { type Drawn, overlay, type Pointer, shiftRegions } from './ui.ts'
 import { renderFoot } from './view/foot.ts'
 import { drawnFor, fittedRows, type LastFrame, type RegionName } from './view/last-frame.ts'
 import { renderMain } from './view/main.ts'
-import { renderRail } from './view/rail.ts'
+import { railTip, renderRail } from './view/rail.ts'
 import { renderSidebar } from './view/sidebar.ts'
 import { renderStrip } from './view/strip.ts'
 import { clockOf } from './view/text.ts'
@@ -69,6 +69,9 @@ export function draw(state: AppState, given: Frame, last: LastFrame | null = nul
     resolveLayout({ ...frame.layout, ...state.sizes, bottom: state.bottomMode, grow, rail }, frame)
   // The sidebar and the pane start past the rail and its edge.
   const railCols = railWidth > 0 ? railWidth + 1 : 0
+  // Settings, Extensions and the awake hold at the rail's foot wherever there
+  // is a rail, and along the bottom row where there is not.
+  const holds = railHoldsButtons(railWidth, bodyHeight)
   // The clamped width, not the asked-for one: a terminal too narrow to hold a
   // readable sidebar and a pane still gets whole rows, just wider than itself.
   // The bottom panel and the buttons are the whole of it: the rail stops above
@@ -134,7 +137,7 @@ export function draw(state: AppState, given: Frame, last: LastFrame | null = nul
       renderStrip(s, f, width, stripHeight, skin, pointer),
     ),
   )
-  add(region('foot', [width], (s, f) => renderFoot(s, f, width, skin, pointer)))
+  add(region('foot', [width, holds], (s, f) => renderFoot(s, f, width, skin, pointer, !holds)))
 
   /**
    * The rail down the left of the sidebar and the pane, and its edge: a
@@ -144,8 +147,8 @@ export function draw(state: AppState, given: Frame, last: LastFrame | null = nul
    */
   function composeRail(): void {
     const height = bodyHeight
-    const drawn = region('rail', [railWidth, height], (s, f) =>
-      renderRail(s, f, railWidth, height, skin, pointer),
+    const drawn = region('rail', [railWidth, height, holds], (s, f) =>
+      renderRail(s, f, railWidth, height, skin, pointer, holds),
     )
     if (railWidth <= 0) return
     const edge: Target = { kind: 'divider', edge: 'rail' }
@@ -221,6 +224,24 @@ export function draw(state: AppState, given: Frame, last: LastFrame | null = nul
   if (toast && !covers) {
     window = overlay(window, toast, toastAt, width, skin, false)
   }
+  // What a button at the rail's foot does, beside it while the pointer is on
+  // it. It takes no clicks: what is under it is still what a click lands on,
+  // and it goes the moment the pointer leaves the button.
+  const tip = holds && !state.panel ? railTip(state.hover, frame, skin) : null
+  if (tip) {
+    const tall = tip.drawn.rows.length
+    const at = below + bodyHeight - RAIL_FOOT + 1 + tip.index
+    const row = Math.max(below, Math.min(at - 1, below + bodyHeight - tall))
+    const laid = overlay(
+      window,
+      { rows: tip.drawn.rows, hits: [] },
+      { row, col: railCols },
+      width,
+      skin,
+      false,
+    )
+    window = { ...laid, hits: window.hits }
+  }
   if (!state.panel) return window
   const extra = frame.panel ?? {}
   const drawing = drawPanel(state.panel, {
@@ -287,6 +308,7 @@ export function draw(state: AppState, given: Frame, last: LastFrame | null = nul
     connect: extra.connect ?? null,
     bumpHistory: extra.bumpHistory ?? null,
     settingHistory: extra.settingHistory ?? null,
+    folderReports: extra.folderReports ?? null,
   })
   const panelWidth = Math.max(0, ...drawing.panel.rows.map((row) => widthOf(row)))
   // The wheel scrolls whatever panel it is over, anywhere on it: under every

@@ -39,6 +39,8 @@ export const FACE_OWN = [
   'actionsScroll',
   'railScroll',
   'terminalScroll',
+  'menuPick',
+  'menuTop',
   'historySearch',
   'chose',
   'hover',

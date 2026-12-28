@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ AGENTS  2      ╭─ review #418 — stripe v15 ───────────────────────────────────────────────── esc ─╮-opus-5 ▾     ×   
-                  │                                                                                 ▕│──────────────────
- ▌ ! stripe-v15   │ draft · ✗ checks · review required                                              ▕│                  
- ▌   wants you to │                                                                                 ▕│                  
-                  │ CHECKS ───────────────────────────────────────────  3 passed · 1 failed · 5 ran ▕│                  
-   ⠋ refunds      │  ✓ format                               ✓ types                                 ▕│                  
-     working      │  ✗ tests                                ✓ licences                              ▕│                  
-                  │  ⋯ integration                                                                  ▕│                  
- ▸ SMART QUEUE    │                                                                                 ▕│                  
- ▸ AUTOMATIONS    │ VERDICTS ────────────────────────────────────────  1 approval · 1 wants changes ▕│                  
- ▾ CHANGES  3     │  ✓ jo                                   ✗ sam                                   ▕│nged,             
-  M package.json  │  · coderabbitai (a bot)                                                         ▕│ure.              
-  A src/webhooks.t│                                                                                 ▕│                  
-  M src/webhooks.t│ Branch       stripe-v15 → main                                                  ▕│                  
-                  │ Repository   acme/checkout                                                      ▕│                  
- ▾ FILES          │ Author       mujacica — yours                                                   ▕│                  
-   ▾ src/         │ Unresolved   2 conversations                                                    ▕│───────╮          
-       webhooks.te│ Files        7, +148 −162                                                       ▕│       │          
-       webhooks.ts│ Task         checkout/stripe-v15                                                ▕│       │          
-   ▸ test/        │                                                                                 ▕│───────╯          
-     package.json │ https://github.com/acme/checkout/pull/418                                       ▕│                  
+  ▄▄▄ │ ▾ AGENTS  ╭─ review #418 — stripe v15 ───────────────────────────────────────────────── esc ─╮                  
+   ✓  │           │                                                                                 ▕│──────────────────
+  ▀▀▀ │ ▌ ! stripe│ draft · ✗ checks · review required                                              ▕│                  
+  ▄▄▄ │ ▌   wants │                                                                                 ▕│                  
+   #  │           │ CHECKS ───────────────────────────────────────────  3 passed · 1 failed · 5 ran ▕│                  
+  ▀▀▀ │   ⠋ refund│  ✓ format                               ✓ types                                 ▕│                  
+──────│     workin│  ✗ tests                                ✓ licences                              ▕│                  
+▖ ▄▄▄ │           │  ⋯ integration                                                                  ▕│                  
+▌  M  │ ▸ SMART QU│                                                                                 ▕│                  
+▘ ▀▀▀ │ ▸ AUTOMATI│ VERDICTS ────────────────────────────────────────  1 approval · 1 wants changes ▕│                  
+      ┃ ▾ CHANGES │  ✓ jo                                   ✗ sam                                   ▕│API changed,      
+      │  M package│  · coderabbitai (a bot)                                                         ▕│ signature.       
+      │  A src/web│                                                                                 ▕│                  
+      │  M src/web│ Branch       stripe-v15 → main                                                  ▕│                  
+      │           │ Repository   acme/checkout                                                      ▕│                  
+      │ ▾ FILES   │ Author       mujacica — yours                                                   ▕│                  
+      │   ▾ src/  │ Unresolved   2 conversations                                                    ▕│──────────────╮   
+──────│       webh│ Files        7, +148 −162                                                       ▕│              │   
+   ⊞  │       webh│ Task         checkout/stripe-v15                                                ▕│              │   
+   ⌥  │   ▸ test/ │                                                                                 ▕│──────────────╯   
+   ○  │     packag│ https://github.com/acme/checkout/pull/418                                       ▕│                  
 ━   orchestrator  │                                                                                 ▕│━━━━   ↑     ↓   ━
                   │                                                                                 ▕│                  
                   │                                                                                 ▕│                 ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Keep awake           claude-opus-5 ▾ │ high ▾ │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+                 away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

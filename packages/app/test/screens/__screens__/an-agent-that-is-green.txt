@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +        claude-opus-5 ▾     ×   
-                                          █│────────────────────────────────────────────────────────────────────────────
- ▌ ! stripe-v15                880k tok   █│                                                                            
- ▌   wants you to approve npm …  30m 00s  █│  tade/stripe-v15                                          3 ahead of main  
-                                          █│                                                                            
-   ⠋ refunds                   460k tok   █│  THIS AGENT’S COMMITS ────────────────────────────────────────  3 +203 −75 
-     working              4m 12s · $0.62  █│  ● a1b2c3d move to the stripe v15 payment inte…  6 files +148 −62  12m ago 
-                                          █│  ● 9f0e1d2 keep the old webhook shape working …  2 files +24 −4  1h 0m ago 
- ▸ SMART QUEUE          nothing is queued █│  ● 3ab77c1 name the webhook ids the way the docs …  3 files +31 −9  3m ago 
- ▸ AUTOMATIONS         nothing on a clock █│  ◌ Nothing uncommitted.                                                    
- ▾ CHANGES  3                     vs main █│                                                                            
-  M package.json                    +2 −1 █│  CHECKS ──────────────────────────────  ✓✓✓  green at a1b2c3d    Run all   
-  A src/webhooks.test.ts              +48 █│  ✓ format    ▁   2.4s  4m ago                         493 files checked  ▾ 
-  M src/webhooks.ts                +12 −4 █│  ✓ types     ▁   6.1s  ran at 9f0e1d2                                    ▾ 
-                                          ▕│  ✓ tests     █ 2m 28s  2m ago                   2559 passed · 3 skipped  ▾ 
- ▾ FILES                                  ▕│                                                                            
-   ▾ src/                                 ▕│  ALSO ON THIS BRANCH ────────────────────────────────  2, not this agent’s 
-       webhooks.test.ts                   ▕│  · 77c4ab0 a test for the refund…  checkout/refunds  1 file +31  2h 0m ago 
-       webhooks.ts                        ▕│  · 5510ee7 bump the sdk                           2 files +8 −8  5h 0m ago 
-   ▸ test/                                ▕│                                                                            
-     package.json                         ▕│                                                                            
+  ▄▄▄ │ ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +                         
+   ✓  │                                          █│─────────────────────────────────────────────────────────────────────
+  ▀▀▀ │ ▌ ! stripe-v15                880k tok   █│                                                                     
+  ▄▄▄ │ ▌   wants you to approve npm …  30m 00s  █│  tade/stripe-v15                                   3 ahead of main  
+   #  │                                          █│                                                                     
+  ▀▀▀ │   ⠋ refunds                   460k tok   █│  THIS AGENT’S COMMITS ─────────────────────────────────  3 +203 −75 
+──────│     working              4m 12s · $0.62  █│  ● a1b2c3d move to the stripe v15 payme…  6 files +148 −62  12m ago 
+▖ ▄▄▄ │                                          █│  ● 9f0e1d2 keep the old webhook shape w…  2 files +24 −4  1h 0m ago 
+▌  M  │ ▸ SMART QUEUE          nothing is queued █│  ● 3ab77c1 name the webhook ids the way th…  3 files +31 −9  3m ago 
+▘ ▀▀▀ │ ▸ AUTOMATIONS         nothing on a clock █│  ◌ Nothing uncommitted.                                             
+      ┃ ▾ CHANGES  3                     vs main █│                                                                     
+      │  M package.json                    +2 −1 █│  CHECKS ───────────────────────  ✓✓✓  green at a1b2c3d    Run all   
+      │  A src/webhooks.test.ts              +48 █│  ✓ format    ▁   2.4s  4m ago                  493 files checked  ▾ 
+      │  M src/webhooks.ts                +12 −4 █│  ✓ types     ▁   6.1s  ran at 9f0e1d2                             ▾ 
+      │                                          ▕│  ✓ tests     █ 2m 28s  2m ago            2559 passed · 3 skipped  ▾ 
+      │ ▾ FILES                                  ▕│                                                                     
+      │   ▾ src/                                 ▕│  ALSO ON THIS BRANCH ─────────────────────────  2, not this agent’s 
+──────│       webhooks.test.ts                   ▕│  · 77c4ab0 a test for the…  checkout/refunds  1 file +31  2h 0m ago 
+   ⊞  │       webhooks.ts                        ▕│  · 5510ee7 bump the sdk                    2 files +8 −8  5h 0m ago 
+   ⌥  │   ▸ test/                                ▕│                                                                     
+   ○  │     package.json                         ▕│                                                                     
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Keep awake           claude-opus-5 ▾ │ high ▾ │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+                 away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

@@ -99,6 +99,60 @@ export function labelled(
 }
 
 /**
+ * One of the window's buttons as the rail's foot draws it (`view/rail.ts`): a
+ * glyph in a box the width of a machine's letter, the short name beside it
+ * where the rail is open, and what it does — said beside it under the pointer,
+ * with the key that does the same (`railTip`).
+ *
+ * Glyphs both Menlo (Terminal's fallback) and JetBrains Mono (Ghostty's) have
+ * at their own size, so none is drawn out of a math font larger than its cell:
+ * `⌥` the option key for Settings, `⊞` a grid of add-ons for Extensions, and an
+ * eye for the hold — `○` closed while the machine may sleep, `◉` open and red
+ * while it is held awake, the same red `labelled` gives the word, and `⊘`
+ * where nothing here can hold it.
+ */
+export function glyphed(
+  button: { label: string; action: string },
+  frame: Pick<Frame, 'awake' | 'bindings' | 'extensionsNeedYou'>,
+): { glyph: string; name: string; look: Look; says: string; key: string | null } {
+  const { look } = labelled(button, frame)
+  if (button.action === 'awake') {
+    const key = 'Settings › This machine'
+    if (frame.awake?.problem != null)
+      return { glyph: '⊘', name: 'No caffeinate', look, says: frame.awake.problem, key }
+    return frame.awake?.held === true
+      ? { glyph: '◉', name: 'Held awake', look, says: 'held awake — press to let it sleep', key }
+      : {
+          glyph: '○',
+          name: 'Keep awake',
+          look,
+          says: 'hold the machine awake while Tade is open',
+          key,
+        }
+  }
+  if (button.action === 'extensions') {
+    const needed = frame.extensionsNeedYou ?? 0
+    return {
+      glyph: '⊞',
+      name: 'Extensions',
+      look,
+      says:
+        needed > 0
+          ? `${needed} need setting up or are broken`
+          : 'what Tade can use, and from where',
+      key: frame.bindings?.extensions ?? 'ctrl+shift+e',
+    }
+  }
+  return {
+    glyph: '⌥',
+    name: 'Settings',
+    look,
+    says: 'see and change what Tade has been told',
+    key: frame.bindings?.settings ?? 'ctrl+,',
+  }
+}
+
+/**
  * Columns a plan window's bar takes. The context meter's own width, because it
  * is the same kind of figure drawn the same way — how much of something is
  * gone — and two meters of different widths in one window read as two
@@ -503,9 +557,14 @@ export function renderFoot(
   width: number,
   skin: Skin,
   pointer: Pointer,
+  /**
+   * Whether the buttons are drawn here. Off wherever the rail holds them at
+   * its foot (`railHoldsButtons`), which leaves the whole row to the figures.
+   */
+  buttons = true,
 ): Drawn {
   const row = new Row(width, skin, pointer).space()
-  for (const button of BUTTONS) {
+  for (const button of buttons ? BUTTONS : []) {
     const press: Target = { kind: 'action', name: button.action }
     // What each one says and wears is `labelled`'s, which carries the reasons.
     const { label, look } = labelled(button, frame)

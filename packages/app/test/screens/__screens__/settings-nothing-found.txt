@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
-    │  dark theme                 │ Nothing for “dark theme”                                                       │────
- ▌ !│ □ Changed only           5  │                                                                                │    
- ▌  │                             │                                                                               ▕│    
-    │  How agents work           ▕│ ────────────────────────────────────────────────────────────────────────      ▕│    
-   ⠋│    push never · approvals… ▕│▌Nothing matches.  Ask Tade — it reads every setting and says which            ▕│    
-    │                            ▕│▌                                                                              ▕│    
-    │  Models & money            ▕│                                                                               ▕│    
- ▸ S│    Tade on its default · … ▕│                                                                               ▕│    
- ▸ A│                            ▕│                                                                               ▕│    
- ▾ C│  Reaching you            ● ▕│                                                                               ▕│    
-  M │    away off · reach loopb… ▕│                                                                               ▕│    
-  A │                            ▕│                                                                               ▕│    
-  M │  Projects              ▲ 1 ▕│                                                                               ▕│    
-    │    2 differ from machine   ▕│                                                                               ▕│    
- ▾ F│                            ▕│                                                                               ▕│    
-   ▾│  Project groups            ▕│                                                                               ▕│    
-    │    none yet                ▕│                                                                               ▕│    
+  ▄▄╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮    
+   ✓│  dark theme                 │ Nothing for “dark theme”                                                       │────
+  ▀▀│ □ Changed only           5  │                                                                                │    
+  ▄▄│                             │                                                                               ▕│    
+   #│  How agents work           ▕│ ────────────────────────────────────────────────────────────────────────      ▕│    
+  ▀▀│    push never · approvals… ▕│▌Nothing matches.  Ask Tade — it reads every setting and says which            ▕│    
+────│                            ▕│▌                                                                              ▕│    
+▖ ▄▄│  Models & money            ▕│                                                                               ▕│    
+▌  M│    Tade on its default · … ▕│                                                                               ▕│    
+▘ ▀▀│                            ▕│                                                                               ▕│    
+    │  Reaching you            ● ▕│                                                                               ▕│    
+    │    away off · reach loopb… ▕│                                                                               ▕│    
     │                            ▕│                                                                               ▕│    
-   ▸│  This machine            ● ▕│                                                                               ▕│    
-    │    laptop · awake          ▕│                                                                               ▕│    
+    │  Projects              ▲ 1 ▕│                                                                               ▕│    
+    │    2 differ from machine   ▕│                                                                               ▕│    
+    │                            ▕│                                                                               ▕│    
+    │  Project groups            ▕│                                                                               ▕│╮   
+────│    none yet                ▕│                                                                               ▕││   
+   ⊞│                            ▕│                                                                               ▕││   
+   ⌥│  This machine            ● ▕│                                                                               ▕│╯   
+   ○│    laptop · awake          ▕│                                                                               ▕│    
 ━   │                            ▕│                                                                               ▕│   ━
     │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    
     │  Tade itself               ▕│                                                                               ▕│   ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Keep awake           claude-opus-5 ▾ │ high ▾ │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+                 away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

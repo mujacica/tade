@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ AGENTS  2  ╭─ Shortcuts ──────────────────────────────────────────────────────────────────────── esc ─╮s-5 ▾     ×   
-              │                                                                                         █│──────────────
- ▌ ! stripe-v1│ Agent by number              ctrl   +   1–9    the agent in that place in the sidebar   █│              
- ▌   wants you│ Project by nu╭─ Next waiting agent ───────────────────────────────── esc ─╮hat place a… █│              
-              │ Tade from a l│                                                            │n a key here █│              
-   ⠋ refunds  │ Search       │              Press the keys for Next waiting agent.        │n nano, vim  █│              
-     working  │ Next agent   │                                                            │             █│              
-              │ Previous agen│                        ctrl   +   g                        │             █│              
- ▸ SMART QUEUE│ Talk to Tade │                                                            │             █│              
- ▸ AUTOMATIONS│▌Next waiting │ ✓ Nothing in pi or your shell uses this.                   │             █│              
- ▾ CHANGES  3 │ New agent    │                                                            │re in        █│,             
-  M package.js│ New terminal │ Suggested:    ctrl   +   space      F5      ctrl   +   t   │             █│              
-  A src/webhoo│ New thread   │ Not a key that types a character.                          │ttom panel   █│              
-  M src/webhoo│ Threads tab  │                                                            │low          █│              
-              │ Previous unre│                               Try another     Use ctrl+g   │ove with so… █│              
- ▾ FILES      │ Next unread t╰────────────────────────────────────────────────────────────╯below with … █│              
-   ▾ src/     │ Open project                 ctrl   +   o    add or go to a repository                  █│───╮          
-       webhook│ Extensions                   ctrl   +   shift   +   e    turn them on and off           █│   │          
-       webhook│ Settings                     ctrl   +   ,    this panel                                 ▕│   │          
-   ▸ test/    │ Bottom panel fills window    ctrl   +   shift   +   f    it takes the whole window      ▕│───╯          
-     package.j│ Shortcuts                    F1    the sheet of every shortcut                          ▕│              
+  ▄▄▄ │ ▾ AGEN╭─ Shortcuts ──────────────────────────────────────────────────────────────────────── esc ─╮              
+   ✓  │       │                                                                                         █│──────────────
+  ▀▀▀ │ ▌ ! st│ Agent by number              ctrl   +   1–9    the agent in that place in the sidebar   █│              
+  ▄▄▄ │ ▌   wa│ Project by nu╭─ Next waiting agent ───────────────────────────────── esc ─╮hat place a… █│              
+   #  │       │ Tade from a l│                                                            │n a key here █│              
+  ▀▀▀ │   ⠋ re│ Search       │              Press the keys for Next waiting agent.        │n nano, vim  █│              
+──────│     wo│ Next agent   │                                                            │             █│              
+▖ ▄▄▄ │       │ Previous agen│                        ctrl   +   g                        │             █│              
+▌  M  │ ▸ SMAR│ Talk to Tade │                                                            │             █│              
+▘ ▀▀▀ │ ▸ AUTO│▌Next waiting │ ✓ Nothing in pi or your shell uses this.                   │             █│              
+      ┃ ▾ CHAN│ New agent    │                                                            │re in        █│changed,      
+      │  M pac│ New terminal │ Suggested:    ctrl   +   space      F5      ctrl   +   t   │             █│nature.       
+      │  A src│ New thread   │ Not a key that types a character.                          │ttom panel   █│              
+      │  M src│ Threads tab  │                                                            │low          █│              
+      │       │ Previous unre│                               Try another     Use ctrl+g   │ove with so… █│              
+      │ ▾ FILE│ Next unread t╰────────────────────────────────────────────────────────────╯below with … █│              
+      │   ▾ sr│ Open project                 ctrl   +   o    add or go to a repository                  █│──────────╮   
+──────│       │ Extensions                   ctrl   +   shift   +   e    turn them on and off           █│          │   
+   ⊞  │       │ Settings                     ctrl   +   ,    this panel                                 ▕│          │   
+   ⌥  │   ▸ te│ Bottom panel fills window    ctrl   +   shift   +   f    it takes the whole window      ▕│──────────╯   
+   ○  │     pa│ Shortcuts                    F1    the sheet of every shortcut                          ▕│              
 ━   orchestrat│ Plans                        ctrl   +   shift   +   p    every plan, and its graph      ▕│   ↑     ↓   ━
               │ Reload                       ctrl   +   shift   +   r    restart with your changes      ▕│              
               │ Allow                        a    allow what an agent asks, while one waits             ▕│             ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Keep awake           claude-opus-5 ▾ │ high ▾ │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+                 away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ A╭─ Extensions ─────────────────────────────────────────────────────────────────────────────────────────── esc ─╮×   
-    │  search extensions          │ MCP servers                                                                    │────
- ▌ !│                             │ 4 servers nobody has turned on                                                 │    
- ▌  │ ● Checks                   ▕│                                                                                │    
-    │                            ▕│ Tool servers Tade knows about, none of them on. Turning one on is yours, and  █│    
-   ⠋│ ● Dependencies             ▕│ nothing here holds it.                                                        █│    
-    │                            ▕│                                                                               █│    
-    │ ● Jev                      ▕│ ○ Postgres  postgres                                   Install…     Turn on   █│    
- ▸ S│                            ▕│   Read a database's schema and query it.                                      █│    
- ▸ A│ ◐ Sentry                 ! ▕│   mcp-server-postgres ${project}                                              █│    
- ▾ C│                            ▕│   postgres needs a credential: paste one                                      █│    
-  M │ ○ Done-gate                ▕│   install: npm install --global @modelcontextprotocol/server-postgres         █│    
-  A │                            ▕│   Its credential is a connection string, kept where credentials are kept.     █│    
-  M │ ✗ standup                ! ▕│                                                                               █│    
+  ▄▄╭─ Extensions ─────────────────────────────────────────────────────────────────────────────────────────── esc ─╮    
+   ✓│  search extensions          │ MCP servers                                                                    │────
+  ▀▀│                             │ 4 servers nobody has turned on                                                 │    
+  ▄▄│ ● Checks                   ▕│                                                                                │    
+   #│                            ▕│ Tool servers Tade knows about, none of them on. Turning one on is yours, and  █│    
+  ▀▀│ ● Dependencies             ▕│ nothing here holds it.                                                        █│    
+────│                            ▕│                                                                               █│    
+▖ ▄▄│ ● Jev                      ▕│ ○ Postgres  postgres                                   Install…     Turn on   █│    
+▌  M│                            ▕│   Read a database's schema and query it.                                      █│    
+▘ ▀▀│ ◐ Sentry                 ! ▕│   mcp-server-postgres ${project}                                              █│    
+    │                            ▕│   postgres needs a credential: paste one                                      █│    
+    │ ○ Done-gate                ▕│   install: npm install --global @modelcontextprotocol/server-postgres         █│    
+    │                            ▕│   Its credential is a connection string, kept where credentials are kept.     █│    
+    │ ✗ standup                ! ▕│                                                                               █│    
     │                            ▕│ ○ GitHub  github                                                    Turn on   █│    
- ▾ F│ ● GitHub                   ▕│   Issues, pull requests and code search on GitHub.                            █│    
-   ▾│                            ▕│   https://api.githubcopilot.com/mcp/                                          █│    
-    │ ○ release-notes            ▕│   github needs a credential: paste one                                        █│    
-    │                            ▕│   Reviews, checks and merges are the Forge port’s, not this server’s.         █│    
-   ▸│ · Written by Tade        1 ▕│                                                                               █│    
-    │                            ▕│ ○ Sentry (MCP)  sentry                                              Turn on   █│    
+    │ ● GitHub                   ▕│   Issues, pull requests and code search on GitHub.                            █│    
+    │                            ▕│   https://api.githubcopilot.com/mcp/                                          █│╮   
+────│ ○ release-notes            ▕│   github needs a credential: paste one                                        █││   
+   ⊞│                            ▕│   Reviews, checks and merges are the Forge port’s, not this server’s.         █││   
+   ⌥│ · Written by Tade        1 ▕│                                                                               █│╯   
+   ○│                            ▕│ ○ Sentry (MCP)  sentry                                              Turn on   █│    
 ━   │▌· MCP servers            4 ▕│   Errors, traces and releases in Sentry, as its own server answers them.      ▕│   ━
     │▌                           ▕│   https://mcp.sentry.dev/mcp                                                  ▕│    
     │ · Agents' own            2 ▕│   sentry needs a credential: paste one                                        ▕│   ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Keep awake           claude-opus-5 ▾ │ high ▾ │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+                 away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

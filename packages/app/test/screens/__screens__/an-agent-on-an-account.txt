@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ✕ ⠋3 ● ○ ‖   ×  ≡     +            ! 1 waiting  ⠋ 3 working      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ AGENTS  9                H  X     +    █│ Update n…    agent    actions     +     claude-opus-5 ▾     high ▾     ×   
-                                          █│──────────────────────────────────────────── @personal · 62% of 5h left ▾ ──
-   ⠋ Agent spend invisible be… 600k tok   █│                                                                            
-     working                       $5.73  █│                                                                            
-                                          █│                                                                            
- ▌ ● Update notes panel to matc…  ×  ≡    █│                                                                            
- ▌   idle · waiting for you               █│ ❯ the notes panel should read like the agent rows do now                   
-                                          █│                                                                            
-   ! stripe-v15                300k tok   █│● The rows went to two lines each in 4f2a1c9 — a name, and what it is doing.
-     wants you to approve npm i …  $1.26  ▕│  panel is still one line and a date.                                       
-                                          ▕│                                                                            
-   ✓ refunds                              ▕│  Read notes.ts, edited notes.ts · +5 −2 · 6s                               
-     finished · Refunds charge once, w…   ▕│                                                                            
-                                          ▕│● A note is two lines now, like an agent: its headline, then who said it and
-   ⠋ Receipts print the tax rate of to…   ▕│                                                                            
-     working                              ▕│✻ Worked for 16s · 2 tool calls · ↑ 22k ↓ 1.4k tokens · done 0:00           
-                                          ▕│                                                                            
-   ⠋ Retry failed webhooks with backoff   ▕│────────────────────────────────────────────────────────────────────────────
-     working                              ▕│❯                                                                           
-                                          ▕│────────────────────────────────────────────────────────────────────────────
-   ✕ reload                               ▕│  worked 16s · ↑ 22k ↓ 1.4k tokens                                         c
+  ▄▄▄ │ ▾ AGENTS  9                H  X     +    █│ Update …    agent    actions     +          claude-opus-5 ▾     ×   
+   ✓  │                                          █│───────────────────────────────────── @personal · 62% of 5h left ▾ ──
+  ▀▀▀ │   ⠋ Agent spend invisible be… 600k tok   █│                                                                     
+  ▄▄▄ │     working                       $5.73  █│                                                                     
+   #  │                                          █│                                                                     
+  ▀▀▀ │ ▌ ● Update notes panel to matc…  ×  ≡    █│                                                                     
+──────│ ▌   idle · waiting for you               █│ ❯ the notes panel should read like the agent rows do now            
+▖ ▄▄▄ │                                          █│                                                                     
+▌  M  │   ! stripe-v15                300k tok   █│● The rows went to two lines each in 4f2a1c9 — a name, and what it is
+▘ ▀▀▀ │     wants you to approve npm i …  $1.26  ▕│  panel is still one line and a date.                                
+      ┃                                          ▕│                                                                     
+      │   ✓ refunds                              ▕│  Read notes.ts, edited notes.ts · +5 −2 · 6s                        
+      │     finished · Refunds charge once, w…   ▕│                                                                     
+      │                                          ▕│● A note is two lines now, like an agent: its headline, then who said
+      │   ⠋ Receipts print the tax rate of to…   ▕│                                                                     
+      │     working                              ▕│✻ Worked for 16s · 2 tool calls · ↑ 22k ↓ 1.4k tokens · done 0:00    
+      │                                          ▕│                                                                     
+──────│   ⠋ Retry failed webhooks with backoff   ▕│─────────────────────────────────────────────────────────────────────
+   ⊞  │     working                              ▕│❯                                                                    
+   ⌥  │                                          ▕│─────────────────────────────────────────────────────────────────────
+   ○  │   ✕ reload                               ▕│  worked 16s · ↑ 22k ↓ 1.4k tokens                                   
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Keep awake             claude-opus-5 ▾ · openrouter │ high ▾ │ 900k tok │ $1.90 billed ▾ 
+                                           away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 900k tok │ $1.90 billed ▾ 

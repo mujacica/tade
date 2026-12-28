@@ -114,14 +114,18 @@ describe('the rail’s width', () => {
     expect(railShown(0, 0, true)).toBe(true)
   })
 
-  it('comes off what everything below the top row has, and only while a server is linked', () => {
-    const none = resolveLayout({}, { width: 140, height: 30 })
+  it('comes off what everything below the top row has, and on a narrow window only while asked for', () => {
+    // From `RAIL.always` columns it is always drawn: the window's buttons are at its foot.
+    expect(resolveLayout({}, { width: RAIL.always, height: 30 }).railWidth).toBe(RAIL.boxes)
+    const none = resolveLayout({}, { width: RAIL.always - 1, height: 30 })
     expect(none.railWidth).toBe(0)
     const rail = resolveLayout({ rail: true }, { width: 140, height: 30 })
     expect(rail.railWidth).toBe(RAIL.boxes)
     expect(rail.railWidth + 1 + rail.sidebarWidth + 1 + rail.mainWidth).toBe(140)
-    // A dragged width is ignored with no server to draw it for.
-    expect(resolveLayout({ railWidth: 20 }, { width: 140, height: 30 }).railWidth).toBe(0)
+    // A dragged width is ignored where there is no rail to draw it for.
+    expect(resolveLayout({ railWidth: 20 }, { width: RAIL.always - 1, height: 30 }).railWidth).toBe(
+      0,
+    )
     // Too narrow for more, only the boxes.
     expect(resolveLayout({ rail: true, railWidth: 24 }, { width: 40, height: 30 }).railWidth).toBe(
       RAIL.boxes,
@@ -345,14 +349,17 @@ describe('the Inbox’s tile', () => {
     ).toBe('clear')
   })
 
-  it('draws the rail with no server linked while anything waits, and not otherwise', () => {
+  it('draws the rail with no server linked while anything waits, and not otherwise, on a narrow window', () => {
+    // Below `RAIL.always` the rail is drawn only for a reason; from it, always.
+    const narrow = (waiting: Waiting[]) => frame({ waiting, width: RAIL.always - 1 })
     const rows = (waiting: Waiting[]) =>
-      draw(world(), frame({ waiting })).rows.map((row) => stripTerminalSequences(row))
+      draw(world(), narrow(waiting)).rows.map((row) => stripTerminalSequences(row))
     expect(rows([asked('a')])[3]?.slice(0, RAIL.boxes + 1)).toBe('▌ [1] │')
     expect(rows([])[2]?.startsWith(' ')).toBe(true)
-    expect(
-      draw(world(), frame({ waiting: [] })).hits.some((hit) => sameTarget(hit.target, INBOX_TILE)),
-    ).toBe(false)
+    expect(draw(world(), narrow([])).hits.some((hit) => sameTarget(hit.target, INBOX_TILE))).toBe(
+      false,
+    )
+    expect(draw(world(), frame()).hits.some((hit) => sameTarget(hit.target, INBOX_TILE))).toBe(true)
   })
 })
 
@@ -506,8 +513,8 @@ describe('the window with a server linked', () => {
     expect(drawn.hits.some((hit) => hit.target.kind === 'machine' && hit.row === 2 + 8)).toBe(true)
   })
 
-  it('draws none with no server linked, as it always was', () => {
-    const drawn = draw(world(), frame())
+  it('draws no machine with no server linked on a narrow window, as it always was', () => {
+    const drawn = draw(world(), frame({ width: RAIL.always - 1 }))
     expect(drawn.hits.some((hit) => hit.target.kind === 'machine')).toBe(false)
   })
 })

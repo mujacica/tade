@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ AGENTS  2╭─ src/webhooks.ts · stripe-v15 ─────────────────────────────────────────────────── +3 −1 esc ─╮5 ▾     ×   
-            │ @@ -38,5 +38,7 @@ export async function handle(req, res) {                                  ▕│────────────
- ▌ ! stripe-│  38     const sig = req.headers['stripe-signature']                                         ▕│            
- ▌   wants y│  39 -   const event = stripe.webhooks.constructEvent(body, sig, key)                        ▐│            
-            │  39 +   const event = await stripe.webhooks.constructEventAsync(                            ▐│            
-   ⠋ refunds│  40 +     body, sig, key, undefined, cryptoProvider,                                        ▐│            
-     working│  41 +   )                                                                                   ▐│            
-            │  42     if (event.type === 'charge.refunded') {                                             ▕│            
- ▸ SMART QUE│  43       await refund(event)                                                               ▕│            
- ▸ AUTOMATIO│                                                                                             ▕│            
- ▾ CHANGES  │                                                                                             ▕│            
-  M package.│                                                                                             ▕│            
-  A src/webh│                                                                                             ▕│            
-  M src/webh│                                                                                             ▕│            
-            │                                                                                             ▕│            
- ▾ FILES    │                                                                                             ▕│            
-   ▾ src/   │                                                                                             ▕│─╮          
-       webho│                                                                                             ▕│ │          
-       webho│                                                                                             ▕│ │          
-   ▸ test/  │                                                                                             ▕│─╯          
-     package│                                                                                             ▕│            
+  ▄▄▄ │ ▾ AG╭─ src/webhooks.ts · stripe-v15 ─────────────────────────────────────────────────── +3 −1 esc ─╮            
+   ✓  │     │ @@ -38,5 +38,7 @@ export async function handle(req, res) {                                  ▕│────────────
+  ▀▀▀ │ ▌ ! │  38     const sig = req.headers['stripe-signature']                                         ▕│            
+  ▄▄▄ │ ▌   │  39 -   const event = stripe.webhooks.constructEvent(body, sig, key)                        ▐│            
+   #  │     │  39 +   const event = await stripe.webhooks.constructEventAsync(                            ▐│            
+  ▀▀▀ │   ⠋ │  40 +     body, sig, key, undefined, cryptoProvider,                                        ▐│            
+──────│     │  41 +   )                                                                                   ▐│            
+▖ ▄▄▄ │     │  42     if (event.type === 'charge.refunded') {                                             ▕│            
+▌  M  │ ▸ SM│  43       await refund(event)                                                               ▕│            
+▘ ▀▀▀ │ ▸ AU│                                                                                             ▕│            
+      ┃ ▾ CH│                                                                                             ▕│anged,      
+      │  M p│                                                                                             ▕│ture.       
+      │  A s│                                                                                             ▕│            
+      │  M s│                                                                                             ▕│            
+      │     │                                                                                             ▕│            
+      │ ▾ FI│                                                                                             ▕│            
+      │   ▾ │                                                                                             ▕│────────╮   
+──────│     │                                                                                             ▕│        │   
+   ⊞  │     │                                                                                             ▕│        │   
+   ⌥  │   ▸ │                                                                                             ▕│────────╯   
+   ○  │     │                                                                                             ▕│            
 ━   orchestr│                                                                                             ▕│ ↑     ↓   ━
             │                                                                                             ▕│            
             │                                                                                             ▕│           ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Keep awake           claude-opus-5 ▾ │ high ▾ │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+                 away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

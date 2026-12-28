@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
-    │  find a setting…            │ Updates                                                                        │────
- ▌ !│ □ Changed only           5  │                                                                                │    
- ▌  │                             │     Check for updates                                                         █│    
-    │  How agents work           ▕│   checked Thu 1 Jan 00:00                                                     █│    
-   ⠋│    push never · approvals… ▕│                                                                               █│    
-    │                            ▕│ Tade                                                                          █│    
-    │  Models & money            ▕│   0.1.0 · main · f8d73e1 · a git checkout at ~/src/tade                       █│    
- ▸ S│    Tade on its default · … ▕│   ● origin/main is at 1a2b3c4 and this checkout is on f8d73e1                 █│    
- ▸ A│                            ▕│   git -C ~/src/tade pull --ff-only && pnpm install                            █│    
- ▾ C│  Reaching you            ● ▕│     Update Tade…     Reload Tade…                                             █│    
-  M │    away off · reach loopb… ▕│                                                                               █│    
-  A │                            ▕│ Programs it runs                                                              █│    
-  M │  Projects              ▲ 1 ▕│   git             2.39.5      · cannot tell                                   █│    
+  ▄▄╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮    
+   ✓│  find a setting…            │ Updates                                                                        │────
+  ▀▀│ □ Changed only           5  │                                                                                │    
+  ▄▄│                             │     Check for updates                                                         █│    
+   #│  How agents work           ▕│   checked Thu 1 Jan 00:00                                                     █│    
+  ▀▀│    push never · approvals… ▕│                                                                               █│    
+────│                            ▕│ Tade                                                                          █│    
+▖ ▄▄│  Models & money            ▕│   0.1.0 · main · f8d73e1 · a git checkout at ~/src/tade                       █│    
+▌  M│    Tade on its default · … ▕│   ● origin/main is at 1a2b3c4 and this checkout is on f8d73e1                 █│    
+▘ ▀▀│                            ▕│   git -C ~/src/tade pull --ff-only && pnpm install                            █│    
+    │  Reaching you            ● ▕│     Update Tade…     Reload Tade…                                             █│    
+    │    away off · reach loopb… ▕│                                                                               █│    
+    │                            ▕│ Programs it runs                                                              █│    
+    │  Projects              ▲ 1 ▕│   git             2.39.5      · cannot tell                                   █│    
     │    2 differ from machine   ▕│                   the system’s own · /usr/bin/git                             █│    
- ▾ F│                            ▕│                   no command · the system updates it — macOS: `xcode-select   █│    
-   ▾│  Project groups            ▕│                   --install`                                                  █│    
-    │    none yet                ▕│                                                                               █│    
-    │                            ▕│   restic          —           ○ not installed · optional                      █│    
-   ▸│  This machine            ● ▕│                   nothing here needs it                                       █│    
-    │    laptop · awake          ▕│                   no command · nothing on your PATH answers to `restic`       ▕│    
+    │                            ▕│                   no command · the system updates it — macOS: `xcode-select   █│    
+    │  Project groups            ▕│                   --install`                                                  █│╮   
+────│    none yet                ▕│                                                                               █││   
+   ⊞│                            ▕│   restic          —           ○ not installed · optional                      █││   
+   ⌥│  This machine            ● ▕│                   nothing here needs it                                       █│╯   
+   ○│    laptop · awake          ▕│                   no command · nothing on your PATH answers to `restic`       ▕│    
 ━   │                            ▕│                                                                               ▕│   ━
     │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│   pi              0.85.1      · cannot tell                                   ▕│    
     │▌ Tade itself           ● 2 ▕│                   shipped with Tade · ~/src/tade/node_modules/@earendil-work… ▕│   ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Keep awake           claude-opus-5 ▾ │ high ▾ │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+                 away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

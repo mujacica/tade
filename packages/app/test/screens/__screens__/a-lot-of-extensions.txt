@@ -1,15 +1,15 @@
  ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +          ! 1  ⠋ 1   in checkout    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ ╭─ Extensions ───────────────────────────────────────────────────────────────────────── esc ─╮   
+  ▄╭─ Extensions ───────────────────────────────────────────────────────────────────────── esc ─╮   
    │  search extensions          │ screenshots  yours                                    ready  │───
- ▌ │                             │ 1 tool                                                       │   
- ▌ │ ● changelog                ▕│                                                              │   
+  ▀│                             │ 1 tool                                                       │   
+  ▄│ ● changelog                ▕│                                                              │   
    │                            ▕│ Takes a picture of the app at a route.                      █│   
-   │ ● linear                   ▕│                                                             █│╮  
-   │                            ▕│   Open folder     Turn off                                  █││  
+  ▀│ ● linear                   ▕│                                                             █│╮  
+───│                            ▕│   Open folder     Turn off                                  █││  
    │ ● oncall                   ▕│                                                             █││  
- ▸ │                            █│ TOOLS                                                       █│╯  
- ▸ │ ● postgres                 █│ screenshots_run Takes a picture of the a… orchestrator only █│   
+   │                            █│ TOOLS                                                       █│╯  
+   │ ● postgres                 █│ screenshots_run Takes a picture of the a… orchestrator only █│   
 ━  │                            █│                                                             ▕│  ━
    │▌● screenshots              ▕│                                                              │   
    │▌                           ▕│ tab moves · ↑↓ reads · enter presses                 Done    │  ▕
@@ -17,4 +17,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Keep awake         claude-opus-5 ▾ │ high ▾ │ 2h 5m │ $1.40 billed ▾ 
+        claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

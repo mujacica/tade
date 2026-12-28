@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ AGENTS  2╭─ Set up Sentry ──────────────────────────────────────────────────────────────────────── esc ─╮5 ▾     ×   
-            │ ◐ Needs setting up: no Sentry token                                                         ▕│────────────
- ▌ ! stripe-│                                                                                             ▕│            
- ▌   wants y│  Create a user auth token with org:read, project:read, event:read and event:write.          ▕│            
-            │  Paste it below, or log in with sentry-cli login and leave it empty.                        ▕│            
-   ⠋ refunds│  Say which Sentry project each of your projects sends to.                                   ▕│            
-     working│ Create a token ↗                                                                            ▕│            
-            │                                                                                             ▕│            
- ▸ SMART QUE│ Kept in config.yaml as you typed it, so you can read it back — and any agent you run can    ▕│            
- ▸ AUTOMATIO│ read it too: agents run as you, and nothing sandboxes them. To keep one out of the file,    ▕│            
- ▾ CHANGES  │ export its variable instead, which wins and is never written down, or leave this unset.     ▕│            
-  M package.│                                                                                             ▕│            
-  A src/webh│ Auth token       sntryu_typed_just_now▏                                                     ▕│            
-  M src/webh│                 $SENTRY_AUTH_TOKEN wins when it is set                                      ▕│            
-            │ Organization     acme                                                                       ▕│            
- ▾ FILES    │                 its slug, as in the URL                                                     ▕│            
-   ▾ src/   │                   acme     acme-labs                                                        ▕│─╮          
-       webho│ Projects         checkout                checkout-web checkout-api                     ×    ▕│ │          
-       webho│                  refunds                 refunds                                       ×    ▕│ │          
-   ▸ test/  │                   + search     + Another                                                    ▕│─╯          
-     package│                 only where a Sentry project is called something else                        ▕│            
+  ▄▄▄ │ ▾ AG╭─ Set up Sentry ──────────────────────────────────────────────────────────────────────── esc ─╮            
+   ✓  │     │ ◐ Needs setting up: no Sentry token                                                         ▕│────────────
+  ▀▀▀ │ ▌ ! │                                                                                             ▕│            
+  ▄▄▄ │ ▌   │  Create a user auth token with org:read, project:read, event:read and event:write.          ▕│            
+   #  │     │  Paste it below, or log in with sentry-cli login and leave it empty.                        ▕│            
+  ▀▀▀ │   ⠋ │  Say which Sentry project each of your projects sends to.                                   ▕│            
+──────│     │ Create a token ↗                                                                            ▕│            
+▖ ▄▄▄ │     │                                                                                             ▕│            
+▌  M  │ ▸ SM│ Kept in config.yaml as you typed it, so you can read it back — and any agent you run can    ▕│            
+▘ ▀▀▀ │ ▸ AU│ read it too: agents run as you, and nothing sandboxes them. To keep one out of the file,    ▕│            
+      ┃ ▾ CH│ export its variable instead, which wins and is never written down, or leave this unset.     ▕│anged,      
+      │  M p│                                                                                             ▕│ture.       
+      │  A s│ Auth token       sntryu_typed_just_now▏                                                     ▕│            
+      │  M s│                 $SENTRY_AUTH_TOKEN wins when it is set                                      ▕│            
+      │     │ Organization     acme                                                                       ▕│            
+      │ ▾ FI│                 its slug, as in the URL                                                     ▕│            
+      │   ▾ │                   acme     acme-labs                                                        ▕│────────╮   
+──────│     │ Projects         checkout                checkout-web checkout-api                     ×    ▕│        │   
+   ⊞  │     │                  refunds                 refunds                                       ×    ▕│        │   
+   ⌥  │   ▸ │                   + search     + Another                                                    ▕│────────╯   
+   ○  │     │                 only where a Sentry project is called something else                        ▕│            
 ━   orchestr│                                                                                             ▕│ ↑     ↓   ━
             │                                                                                             ▕│            
             │                                                                                             ▕│           ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Keep awake           claude-opus-5 ▾ │ high ▾ │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+                 away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

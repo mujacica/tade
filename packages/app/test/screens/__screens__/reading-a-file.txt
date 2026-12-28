@@ -1,23 +1,23 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ ╭─ File ─────────────────────────────────────────────────────────────────────────────────────────────────── esc ─╮   
+  ▄╭─ File ─────────────────────────────────────────────────────────────────────────────────────────────────── esc ─╮   
    │ ~/src/checkout/src/webhooks.ts  typescript · 15 lines · 1 KB                                          Changes  │───
- ▌ │────────────────────────────────────────────────────────────────────────────────────────────────────────────────│   
- ▌ │   1 │ import Stripe from 'stripe'                                                                             ▕│   
+  ▀│────────────────────────────────────────────────────────────────────────────────────────────────────────────────│   
+  ▄│   1 │ import Stripe from 'stripe'                                                                             ▕│   
    │   2 │ import { refund } from './ledger.ts'                                                                    ▕│   
-   │   3 │                                                                                                         ▕│   
-   │   4 │ /** Every event Stripe sends us, checked before anything acts on it. */                                 ▕│   
-   │   5 │ export async function handle(body: string, sig: string): Promise<void> {                                ▕│   
- ▸ │   6 │   const key = process.env.STRIPE_WEBHOOK_SECRET                                                         ▕│   
- ▸ │   7 │   if (!key) throw new Error('no webhook secret')                                                        ▕│   
- ▾ │   8 │   const cryptoProvider = Stripe.createSubtleCryptoProvider()                                            ▕│   
-  M│▶  9 │   const event = await stripe.webhooks.constructEventAsync(                                              ▕│   
-  A│  10 │     body, sig, key, undefined, cryptoProvider,                                                          ▕│   
-  M│  11 │   )                                                                                                     ▕│   
+  ▀│   3 │                                                                                                         ▕│   
+───│   4 │ /** Every event Stripe sends us, checked before anything acts on it. */                                 ▕│   
+▖ ▄│   5 │ export async function handle(body: string, sig: string): Promise<void> {                                ▕│   
+▌  │   6 │   const key = process.env.STRIPE_WEBHOOK_SECRET                                                         ▕│   
+▘ ▀│   7 │   if (!key) throw new Error('no webhook secret')                                                        ▕│   
+   │   8 │   const cryptoProvider = Stripe.createSubtleCryptoProvider()                                            ▕│   
+   │▶  9 │   const event = await stripe.webhooks.constructEventAsync(                                              ▕│   
+   │  10 │     body, sig, key, undefined, cryptoProvider,                                                          ▕│   
+   │  11 │   )                                                                                                     ▕│   
    │  12 │   if (event.type === 'charge.refunded') {                                                               ▕│   
- ▾ │  13 │     await refund(event)                                                                                 ▕│   
+   │  13 │     await refund(event)                                                                                 ▕│   
    │  14 │   }                                                                                                     ▕│   
-   │  15 │ }                                                                                                       ▕│   
+───│  15 │ }                                                                                                       ▕│   
    │                                                                                                               ▕│   
    │                                                                                                               ▕│   
    │                                                                                                               ▕│   
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Keep awake           claude-opus-5 ▾ │ high ▾ │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+                 away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

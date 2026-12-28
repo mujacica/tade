@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
-    │  find a setting…            │ Project groups                                what do several projects share?  │────
- ▌ !│ □ Changed only           7  │ for   Client A                                                                 │    
- ▌  │                             │                                                                                │    
-    │  How agents work           ▕│ New group                          type a name to make one                    █│    
-   ⠋│    push never · approvals… ▕│                                                                               █│    
-    │                            ▕│ Called                             Client A                                   █│    
-    │  Models & money            ▕│                                                                               █│    
- ▸ S│    Tade on its default · … ▕│ PROJECTS IN IT                                                                █│    
- ▸ A│                            ▕│ checkout                          ────████ on                                 █│    
- ▾ C│  Reaching you              ▕│                                                                               █│    
-  M │    away off · reach loopb… ▕│ search                            ────████ on                                 █│    
-  A │                            ▕│                                                                               ▕│    
-  M │  Projects              ● 2 ▕│▌infra                             ████──── off                                ▕│    
+  ▄▄╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮    
+   ✓│  find a setting…            │ Project groups                                what do several projects share?  │────
+  ▀▀│ □ Changed only           7  │ for   Client A                                                                 │    
+  ▄▄│                             │                                                                                │    
+   #│  How agents work           ▕│ New group                          type a name to make one                    █│    
+  ▀▀│    push never · approvals… ▕│                                                                               █│    
+────│                            ▕│ Called                             Client A                                   █│    
+▖ ▄▄│  Models & money            ▕│                                                                               █│    
+▌  M│    Tade on its default · … ▕│ PROJECTS IN IT                                                                █│    
+▘ ▀▀│                            ▕│ checkout                          ────████ on                                 █│    
+    │  Reaching you              ▕│                                                                               █│    
+    │    away off · reach loopb… ▕│ search                            ────████ on                                 █│    
+    │                            ▕│                                                                               ▕│    
+    │  Projects              ● 2 ▕│▌infra                             ████──── off                                ▕│    
     │    2 differ from machine   ▕│▌                                  whether infra is in this group; its own     ▕│    
- ▾ F│                            ▕│▌                                  answers stay and still win.                 ▕│    
-   ▾│▌ Project groups          ● ▕│▌  Put in, what changes:                                                       ▕│    
-    │▌   Client A                ▕│▌    What agents push: never → branch                                          ▕│    
-    │▌                           ▕│▌    Keep in step: origin → off                                                ▕│    
-   ▸│  This machine              ▕│▌    Budget a day: no budget → 20                                              ▕│    
-    │    laptop · may sleep      ▕│▌    Full run: batched where the project has test:related → per-task           ▕│    
+    │                            ▕│▌                                  answers stay and still win.                 ▕│    
+    │▌ Project groups          ● ▕│▌  Put in, what changes:                                                       ▕│╮   
+────│▌   Client A                ▕│▌    What agents push: never → branch                                          ▕││   
+   ⊞│▌                           ▕│▌    Keep in step: origin → off                                                ▕││   
+   ⌥│  This machine              ▕│▌    Budget a day: no budget → 20                                              ▕│╯   
+   ○│    laptop · may sleep      ▕│▌    Full run: batched where the project has test:related → per-task           ▕│    
 ━   │                            ▕│▌                                                                              ▕│   ━
     │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ WHAT THEY SHARE                                                               ▕│    
     │  Tade itself               ▕│ Where agents work                                                             ▕│   ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Keep awake           claude-opus-5 ▾ │ high ▾ │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+                 away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

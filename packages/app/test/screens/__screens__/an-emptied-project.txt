@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout   ×  ≡     +                                                       ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ AGENTS                            +    ▕│                                                                            
-                                          ▕│                                                                            
-   none yet — + starts one                ▕│                                                                            
-                                          ▕│                                                                            
- ▸ SMART QUEUE          nothing is queued ▕│                                      ██████                                
- ▸ AUTOMATIONS         nothing on a clock ▕│                                      ██████                                
- ▾ CHANGES                                ▕│                                      ██████                                
-   nothing changed                        ▕│                                ██████                                      
-                                          ▕│                                ██████                                      
- ▾ FILES                                  ▕│                                ██████                                      
-   ▸ src/                                 ▕│                                                                            
-   ▸ test/                                ▕│                                                                            
-     package.json                         ▕│                                                                            
-     README.md                            ▕│                       + New agent      Open project                        
-                                          ▕│                                                                            
- ▸ NOTES                             +    ▕│                                in checkout                                 
- ▾ GIT                                    ▕│                                                                            
-   repo     ~/src/checkout                ▕│                                                                            
-   branch   main                          ▕│                                                                            
-   path     /Users/me/src/checkout        ▕│                                                                            
-                                          ▕│                                                                            
+  ▄▄▄ │ ▾ AGENTS                            +    ▕│                                                                     
+   ✓  │                                          ▕│                                                                     
+  ▀▀▀ │   none yet — + starts one                ▕│                                                                     
+  ▄▄▄ │                                          ▕│                                                                     
+   #  │ ▸ SMART QUEUE          nothing is queued ▕│                                  ██████                             
+  ▀▀▀ │ ▸ AUTOMATIONS         nothing on a clock ▕│                                  ██████                             
+──────│ ▾ CHANGES                                ▕│                                  ██████                             
+  ▄▄▄ │   nothing changed                        ▕│                            ██████                                   
+   M  │                                          ▕│                            ██████                                   
+  ▀▀▀ │ ▾ FILES                                  ▕│                            ██████                                   
+      ┃   ▸ src/                                 ▕│                                                                     
+      │   ▸ test/                                ▕│                                                                     
+      │     package.json                         ▕│                                                                     
+      │     README.md                            ▕│                    + New agent      Open project                    
+      │                                          ▕│                                                                     
+      │ ▸ NOTES                             +    ▕│                             in checkout                             
+      │ ▾ GIT                                    ▕│                                                                     
+──────│   repo     ~/src/checkout                ▕│                                                                     
+   ⊞  │   branch   main                          ▕│                                                                     
+   ⌥  │   path     /Users/me/src/checkout        ▕│                                                                     
+   ○  │                                          ▕│                                                                     
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Keep awake                              away off │ claude-opus-5 ▾ · openrouter │ high ▾ 
+                                                                       away off │ claude-opus-5 ▾ · openrouter │ high ▾ 

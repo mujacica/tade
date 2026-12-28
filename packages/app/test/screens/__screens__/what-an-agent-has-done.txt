@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +        claude-opus-5 ▾     ×   
-                                          █│────────────────────────────────────────────────────────────────────────────
- ▌ ! stripe-v15                880k tok   █│                                                                           █
- ▌   wants you to approve npm …  30m 00s  █│  tade/stripe-v15                                         3 ahead of main  █
-                                          █│  #418 stripe v15                                                   draft  █
-   ⠋ refunds                   460k tok   █│    ✗ checks · review required  acme/checkout  stripe-v15      5h 0m open  █
-     working              4m 12s · $0.62  █│                                                                           █
-                                          █│  THIS AGENT’S COMMITS ───────────────────────────────────────  2 +172 −66 █
- ▸ SMART QUEUE          nothing is queued █│  ● a1b2c3d move to the stripe v15 payment int…  6 files +148 −62  12m ago █
- ▸ AUTOMATIONS         nothing on a clock █│  ● 9f0e1d2 keep the old webhook shape working…  2 files +24 −4  1h 0m ago █
- ▾ REVIEWS  3                             ▕│  ◌ 3 files not committed         shared checkout — nobody’s to attribute  █
-                                          ▕│                                                                           █
-   #418 stripe v15                 draft  ▕│  CHECKS ───────────────────────────────  ✓✓✗  red at a1b2c3d    Run all   █
-     ✗ checks…               5h 0m open   ▕│  ✓ format    ▁   2.1s  13m ago            493 files checked · 0 errors  ▾ █
-                                          ▕│  ✓ types     ▂   6.4s  13m ago                                          ▾ █
-   #412 retry refunds once  open · ready  ▕│  ✗ tests     █ 1m 04s  12m ago      4 failed · 2072 passed · 3 skipped  ▾ █
-     ✓ checks · approved     1d 2h open   ▕│      packages/app/test/screens.test.ts:37:5  what-an-agent-has-do…        █
-                                          ▕│      and 3 more                                                           █
-   #77 bump zod               open · you  ▕│                                                                           █
-     ⋯ checks                  40m open   ▕│  ALSO ON THIS BRANCH ───────────────────────────────  2, not this agent’s █
-                                          ▕│  · 77c4ab0 a test for the refun…  checkout/refunds  1 file +31  2h 0m ago ▕
+  ▄▄▄ │ ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +                         
+   ✓  │                                          █│─────────────────────────────────────────────────────────────────────
+  ▀▀▀ │ ▌ ! stripe-v15                880k tok   █│                                                                    █
+  ▄▄▄ │ ▌   wants you to approve npm …  30m 00s  █│  tade/stripe-v15                                  3 ahead of main  █
+   #  │                                          █│  #418 stripe v15                                            draft  █
+  ▀▀▀ │   ⠋ refunds                   460k tok   █│    ✗ checks · review required                          5h 0m open  █
+──────│     working              4m 12s · $0.62  █│                                                                    █
+▖ ▄▄▄ │                                          █│  THIS AGENT’S COMMITS ────────────────────────────────  2 +172 −66 █
+▌  M  │ ▸ SMART QUEUE          nothing is queued █│  ● a1b2c3d move to the stripe v15 paym…  6 files +148 −62  12m ago █
+▘ ▀▀▀ │ ▸ AUTOMATIONS         nothing on a clock █│  ● 9f0e1d2 keep the old webhook shape …  2 files +24 −4  1h 0m ago █
+      ┃ ▾ REVIEWS  3                             ▕│  ◌ 3 files not committed   shared checkout — nobody’s to attribu…  █
+      │                                          ▕│                                                                    █
+      │   #418 stripe v15                 draft  ▕│  CHECKS ────────────────────────  ✓✓✗  red at a1b2c3d    Run all   █
+      │     ✗ checks…               5h 0m open   ▕│  ✓ format    ▁   2.1s  13m ago     493 files checked · 0 errors  ▾ █
+      │                                          ▕│  ✓ types     ▂   6.4s  13m ago                                   ▾ █
+      │   #412 retry refunds once  open · ready  ▕│  ✗ tests     █ 1m 04s  12m ago                                     █
+      │     ✓ checks · approved     1d 2h open   ▕│      packages/app/test/screens.test.ts:37:5  what-an-agent…        █
+──────│                                          ▕│      and 3 more                                                    █
+   ⊞  │   #77 bump zod               open · you  ▕│                                                                    █
+   ⌥  │     ⋯ checks                  40m open   ▕│  ALSO ON THIS BRANCH ────────────────────────  2, not this agent’s █
+   ○  │                                          ▕│  · 77c4ab0 a test for th…  checkout/refunds  1 file +31  2h 0m ago ▕
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Keep awake           claude-opus-5 ▾ │ high ▾ │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+                 away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

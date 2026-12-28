@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
-    │  find a setting…            │ How agents work                                 what may they do without you?  │────
- ▌ !│ □ Changed only           5  │                                                                                │    
- ▌  │                             │  push never · approvals bypass · checks before push · red hold · wakes 8       │    
-    │▌ How agents work           ▕│                                                                                │    
-   ⠋│▌   push never · approvals… ▕│▌Where agents work              ◉ checkout     ○ worktree                      █│    
-    │▌                           ▕│▌                             checkout: all in the project’s own checkout at   █│    
-    │  Models & money            ▕│▌                             once; worktree: one each                         █│    
- ▸ S│    Tade on its default · … ▕│▌                                                                              █│    
- ▸ A│                            ▕│ When agents commit            own-files                            ▾          █│    
- ▾ C│  Reaching you            ● ▕│                                                                               █│    
-  M │    away off · reach loopb… ▕│ What agents push              never                  ▾  ● 2 projects: never › █│    
-  A │                            ▕│                                                                               █│    
-  M │  Projects              ▲ 1 ▕│ Approvals                      ◉ bypass     ○ policy             ↻ on restart █│    
+  ▄▄╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮    
+   ✓│  find a setting…            │ How agents work                                 what may they do without you?  │────
+  ▀▀│ □ Changed only           5  │                                                                                │    
+  ▄▄│                             │  push never · approvals bypass · checks before push · red hold · wakes 8       │    
+   #│▌ How agents work           ▕│                                                                                │    
+  ▀▀│▌   push never · approvals… ▕│▌Where agents work              ◉ checkout     ○ worktree                      █│    
+────│▌                           ▕│▌                             checkout: all in the project’s own checkout at   █│    
+▖ ▄▄│  Models & money            ▕│▌                             once; worktree: one each                         █│    
+▌  M│    Tade on its default · … ▕│▌                                                                              █│    
+▘ ▀▀│                            ▕│ When agents commit            own-files                            ▾          █│    
+    │  Reaching you            ● ▕│                                                                               █│    
+    │    away off · reach loopb… ▕│ What agents push              never                  ▾  ● 2 projects: never › █│    
+    │                            ▕│                                                                               █│    
+    │  Projects              ▲ 1 ▕│ Approvals                      ◉ bypass     ○ policy             ↻ on restart █│    
     │    2 differ from machine   ▕│                                                                               █│    
- ▾ F│                            ▕│ Tools held by a Tade Server  ████──── off                                     █│    
-   ▾│  Project groups            ▕│                                                                               █│    
-    │    none yet                ▕│ Rules for every agent                                                         ▕│    
-    │                            ▕│                                                                               ▕│    
-   ▸│  This machine            ● ▕│ Close agents when done       ████──── off                                     ▕│    
-    │    laptop · awake          ▕│                                                                               ▕│    
+    │                            ▕│ Tools held by a Tade Server  ████──── off                                     █│    
+    │  Project groups            ▕│                                                                               █│╮   
+────│    none yet                ▕│ Rules for every agent                                                         ▕││   
+   ⊞│                            ▕│                                                                               ▕││   
+   ⌥│  This machine            ● ▕│ Close agents when done       ████──── off                                     ▕│╯   
+   ○│    laptop · awake          ▕│                                                                               ▕│    
 ━   │                            ▕│ No attribution               ████──── off                                     ▕│   ━
     │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    
     │  Tade itself               ▕│                                                                               ▕│   ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Keep awake           claude-opus-5 ▾ │ high ▾ │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+                 away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

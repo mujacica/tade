@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +        claude-opus-5 ▾     ×   
-                                          █│────────────────────────────────────────────────────────────────────────────
- ▌ ! stripe-v15                880k tok   █│                                                                            
- ▌   wants you to approve npm …  30m 00s  █│                                                                            
-                                          █│                                                                            
-   ⠋ refunds               ╭─ Remove stripe-v15? ───────────────────────────────────── esc ─╮                           
-     working              4│                                                                │                           
-                           │ Its worktree has work that isn't merged:                       │                           
- ▸ SMART QUEUE          not│   M package.json                                               │                           
- ▸ AUTOMATIONS         noth│   A src/webhooks.test.ts                                       │                           
- ▾ CHANGES  3              │   M src/webhooks.ts                                            │e API changed,             
-  M package.json           │   3 commits on tade/stripe-v15 that main doesn't have          │nt signature.              
-  A src/webhooks.test.ts   │                                                                │                           
-  M src/webhooks.ts        │ Deletes the worktree and branch; the conversation stays.       │                           
-                           │                                                                │                           
- ▾ FILES                   │                                    Keep it     Remove anyway   │                           
-   ▾ src/                  ╰────────────────────────────────────────────────────────────────╯────────────────╮          
-       webhooks.test.ts                   ▕│  │ bash  npm i stripe@15                                        │          
-       webhooks.ts                        ▕│  │   Allow once     Deny                                        │          
-   ▸ test/                                ▕│  ╰──────────────────────────────────────────────────────────────╯          
-     package.json                         ▕│                                                                            
+  ▄▄▄ │ ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +                         
+   ✓  │                                          █│─────────────────────────────────────────────────────────────────────
+  ▀▀▀ │ ▌ ! stripe-v15                880k tok   █│                                                                     
+  ▄▄▄ │ ▌   wants you to approve npm …  30m 00s  █│                                                                     
+   #  │                                          █│                                                                     
+  ▀▀▀ │   ⠋ refunds        ╭─ Remove stripe-v15? ───────────────────────────────────── esc ─╮                           
+──────│     working        │                                                                │                           
+▖ ▄▄▄ │                    │ Its worktree has work that isn't merged:                       │                           
+▌  M  │ ▸ SMART QUEUE      │   M package.json                                               │                           
+▘ ▀▀▀ │ ▸ AUTOMATIONS      │   A src/webhooks.test.ts                                       │                           
+      ┃ ▾ CHANGES  3       │   M src/webhooks.ts                                            │ignature API changed,      
+      │  M package.json    │   3 commits on tade/stripe-v15 that main doesn't have          │ructEvent signature.       
+      │  A src/webhooks.tes│                                                                │                           
+      │  M src/webhooks.ts │ Deletes the worktree and branch; the conversation stays.       │                           
+      │                    │                                                                │                           
+      │ ▾ FILES            │                                    Keep it     Remove anyway   │                           
+      │   ▾ src/           ╰────────────────────────────────────────────────────────────────╯───────────────────────╮   
+──────│       webhooks.test.ts                   ▕│  │ bash  npm i stripe@15                                        │   
+   ⊞  │       webhooks.ts                        ▕│  │   Allow once     Deny                                        │   
+   ⌥  │   ▸ test/                                ▕│  ╰──────────────────────────────────────────────────────────────╯   
+   ○  │     package.json                         ▕│                                                                     
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Keep awake           claude-opus-5 ▾ │ high ▾ │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+                 away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

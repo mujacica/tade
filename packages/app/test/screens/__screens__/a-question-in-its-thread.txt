@@ -17,10 +17,10 @@
       │                                          ▕│                                       │                                                                     
       │                                          ▕│                                       │                                                                     
       │                                          ▕│                                       │                                                                     
-      │                                          ▕│ follows: task:release-* in tade, tad… │ Tade   12:20  Ship Tade Mobile 0.1.0 to TestFlight                  
-      │                                          ▕│                                       │ agent  13:20  Build 14 is in TestFlight.                            
-      │                                          ▕│ n new · T talk about this · / cmds    │                                                                     
-      │                                          ▕│ p pin · m mute · a autos · ⌫ archive  │ 1–3 pick · y recommended · @tade asks Tade · @<task> steers it · /… 
+──────│                                          ▕│ follows: task:release-* in tade, tad… │ Tade   12:20  Ship Tade Mobile 0.1.0 to TestFlight                  
+   ⊞  │                                          ▕│                                       │ agent  13:20  Build 14 is in TestFlight.                            
+   ⌥  │                                          ▕│ n new · T talk about this · / cmds    │                                                                     
+   ○  │                                          ▕│ p pin · m mute · a autos · ⌫ archive  │ 1–3 pick · y recommended · @tade asks Tade · @<task> steers it · /… 
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕
@@ -31,4 +31,4 @@
 ─ ↳ mobile-0-1-0-testflight ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything · in # releases › mobile-0-1-0-testflight                                                                                                    
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Keep awake                away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+                                                         away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

@@ -1,23 +1,23 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ ╭─ Model for the orchestrator ───────────────────────────────────────────────────────────────────────────── esc ─╮   
+  ▄╭─ Model for the orchestrator ───────────────────────────────────────────────────────────────────────────── esc ─╮   
    │  ▏type to narrow: opus, kimi, openrouter…                                                                      │───
- ▌ │ the orchestrator is on claude-code/claude-opus-5-5 · Claude subscription · personal                            │   
- ▌ │                                                                                                                │   
+  ▀│ the orchestrator is on claude-code/claude-opus-5-5 · Claude subscription · personal                            │   
+  ▄│                                                                                                                │   
    │    $ per 1M tokens                                                            context      in     out  cached  │   
-   │ Claude subscription · personal                                                                                ▕│   
-   │  ● claude-opus-5-5  Claude Opus 5.5 on a Claude Code plan                          1M                         ▕│   
-   │▌   claude-sonnet-5  Claude Sonnet 5 on a Claude Code plan                        200k                         ▕│   
- ▸ │                                                                                                               ▕│   
- ▸ │ OpenRouter key from OPENROUTER_API_KEY                                                                        ▕│   
- ▾ │    anthropic/claude-opus-5  Claude Opus 5                                          1M      $5     $25   $0.50 ▕│   
-  M│    moonshotai/kimi-k2.6  Kimi K2.6                                               262k   $0.95      $4   $0.16 ▕│   
-  A│    nvidia/nemotron-3-super-120b-a12b:free  Nemotron 3 Super (free)               131k    free                 ▕│   
-  M│                                                                                                               ▕│   
-   │ Mistral key (saved)                                                                                           ▕│   
- ▾ │    devstral-medium-latest  Devstral Medium                                       128k   $0.40      $2  $0.040 ▕│   
+  ▀│ Claude subscription · personal                                                                                ▕│   
+───│  ● claude-opus-5-5  Claude Opus 5.5 on a Claude Code plan                          1M                         ▕│   
+▖ ▄│▌   claude-sonnet-5  Claude Sonnet 5 on a Claude Code plan                        200k                         ▕│   
+▌  │                                                                                                               ▕│   
+▘ ▀│ OpenRouter key from OPENROUTER_API_KEY                                                                        ▕│   
+   │    anthropic/claude-opus-5  Claude Opus 5                                          1M      $5     $25   $0.50 ▕│   
+   │    moonshotai/kimi-k2.6  Kimi K2.6                                               262k   $0.95      $4   $0.16 ▕│   
+   │    nvidia/nemotron-3-super-120b-a12b:free  Nemotron 3 Super (free)               131k    free                 ▕│   
    │                                                                                                               ▕│   
-   │ Ollama key (saved)                                                                                            ▕│   
+   │ Mistral key (saved)                                                                                           ▕│   
+   │    devstral-medium-latest  Devstral Medium                                       128k   $0.40      $2  $0.040 ▕│   
+   │                                                                                                               ▕│   
+───│ Ollama key (saved)                                                                                            ▕│   
    │    qwen3-coder:30b                                                                     varies                 ▕│   
    │                                                                                                               ▕│   
    │ DeepSeek — no key                                                                                             ▕│   
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Keep awake           claude-opus-5 ▾ │ high ▾ │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+                 away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

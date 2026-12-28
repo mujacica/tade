@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ A╭─ Extensions ─────────────────────────────────────────────────────────────────────────────────────────── esc ─╮×   
-    │  search extensions          │ Sentry  built-in                                                  needs setup  │────
- ▌ !│                             │ 7 tools · 1 watch · 2 settings                                                 │    
- ▌  │ ● Checks                   ▕│                                                                                │    
-    │                            ▕│ Reads the errors, traces, logs and metrics your projects send to Sentry, and  █│    
-   ⠋│ ● Dependencies             ▕│ hands fixes to agents.                                                        █│    
-    │                            ▕│                                                                               █│    
-    │ ● Jev                      ▕│ ▲ no Sentry token: set $SENTRY_AUTH_TOKEN to a user auth token (org:read,     █│    
- ▸ S│                            ▕│   project:read, event:read, event:write), or log in with sentry-cli           █│    
- ▸ A│ ◐ Sentry                 ! ▕│                                                                               █│    
- ▾ C│                            ▕│ Not read: extensions.sentry.orgg                                              █│    
-  M │ ○ Done-gate                ▕│                                                                               █│    
-  A │                            ▕│   Set up…     Turn off                                                        █│    
-  M │ ✗ standup                ! ▕│                                                                               █│    
+  ▄▄╭─ Extensions ─────────────────────────────────────────────────────────────────────────────────────────── esc ─╮    
+   ✓│  search extensions          │ Sentry  built-in                                                  needs setup  │────
+  ▀▀│                             │ 7 tools · 1 watch · 2 settings                                                 │    
+  ▄▄│ ● Checks                   ▕│                                                                                │    
+   #│                            ▕│ Reads the errors, traces, logs and metrics your projects send to Sentry, and  █│    
+  ▀▀│ ● Dependencies             ▕│ hands fixes to agents.                                                        █│    
+────│                            ▕│                                                                               █│    
+▖ ▄▄│ ● Jev                      ▕│ ▲ no Sentry token: set $SENTRY_AUTH_TOKEN to a user auth token (org:read,     █│    
+▌  M│                            ▕│   project:read, event:read, event:write), or log in with sentry-cli           █│    
+▘ ▀▀│ ◐ Sentry                 ! ▕│                                                                               █│    
+    │                            ▕│ Not read: extensions.sentry.orgg                                              █│    
+    │ ○ Done-gate                ▕│                                                                               █│    
+    │                            ▕│   Set up…     Turn off                                                        █│    
+    │ ✗ standup                ! ▕│                                                                               █│    
     │                            ▕│ HOW IT IS USED                                                                █│    
- ▾ F│ ● GitHub                   ▕│ · Says what is breaking in production (sentry_issues, sentry_issue,           █│    
-   ▾│                            ▕│   sentry_trace).                                                              ▕│    
-    │ ○ release-notes            ▕│ · Turns an error into work (sentry_fix): an agent with the stack already in   ▕│    
-    │                            ▕│   hand.                                                                       ▕│    
-   ▸│ · Written by Tade        1 ▕│ · Lets new errors find you: proposes a fix for each new or returning issue.   ▕│    
-    │                            ▕│ · Says something back — resolve, ignore, assign — only when you asked for     ▕│    
+    │ ● GitHub                   ▕│ · Says what is breaking in production (sentry_issues, sentry_issue,           █│    
+    │                            ▕│   sentry_trace).                                                              ▕│╮   
+────│ ○ release-notes            ▕│ · Turns an error into work (sentry_fix): an agent with the stack already in   ▕││   
+   ⊞│                            ▕│   hand.                                                                       ▕││   
+   ⌥│ · Written by Tade        1 ▕│ · Lets new errors find you: proposes a fix for each new or returning issue.   ▕│╯   
+   ○│                            ▕│ · Says something back — resolve, ignore, assign — only when you asked for     ▕│    
 ━   │ · MCP servers            4 ▕│   it.                                                                         ▕│   ━
     │                            ▕│ · The token is kept in `config.yaml`, which any agent you run can read.       ▕│    
     │ · Agents' own            2 ▕│                                                                               ▕│   ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Keep awake           claude-opus-5 ▾ │ high ▾ │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+                 away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

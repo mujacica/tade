@@ -17,10 +17,10 @@
    L  │                                          █│   ──────────────────────────────────────────────────────────   █│                                           
   ▀▀▀ │   ◇ ledger-retry                    3h   █│                                                                █│                                           
       │     checkout                             █│    Read it    Open agent    Hand to Tade    Later              █│                                           
-      │                                          █│                                                                █│                                           
-      │ ▾ RED CHECKS  1                          ▕│   1–3 pick · y recommended · j/k next · l later                █│                                           
-      │                                          ▕│   t hand to Tade · o open · c link · x tick · type to answer   █│                                           
-      │   ✗ refunds                        25m   ▕│                                                                █│                                           
+──────│                                          █│                                                                █│                                           
+   ⊞  │ ▾ RED CHECKS  1                          ▕│   1–3 pick · y recommended · j/k next · l later                █│                                           
+   ⌥  │                                          ▕│   t hand to Tade · o open · c link · x tick · type to answer   █│                                           
+   ○  │   ✗ refunds                        25m   ▕│                                                                █│                                           
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Keep awake                away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+                                                         away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

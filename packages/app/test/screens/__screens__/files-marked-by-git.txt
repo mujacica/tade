@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▸ AGENTS  2                         +    ▕│ stripe-…    agent    shell    actions     +        claude-opus-5 ▾     ×   
- ▸ SMART QUEUE          nothing is queued ▕│────────────────────────────────────────────────────────────────────────────
- ▸ AUTOMATIONS         nothing on a clock ▕│                                                                            
- ▸ CHANGES  3                     vs main ▕│                                                                            
- ▾ FILES                                  ▕│                                                                            
-   ▾ src/                               • ▕│                                                                            
-       webhooks.test.ts                 U ▕│                                                                            
-       webhooks.ts                      M ▕│                                                                            
-   ▸ test/                              • ▕│                                                                            
-     package.json                         ▕│                                                                            
-     README.md                            ▕│  ● Upgrading stripe to v15. The webhook signature API changed,             
-                                          ▕│    so src/webhooks.ts needs the new constructEvent signature.              
- ▸ NOTES  4                          +    ▕│                                                                            
- ▾ GIT                                    ▕│  ▸ Read src/webhooks.ts                                                    
-   repo     ~/src/checkout                ▕│  ▸ Edit src/webhooks.ts  +12 −4                                            
-   branch   tade/stripe-v15               ▕│  ▸ bash npm i stripe@15                                                    
-   from     main                          ▕│  ╭─ wants approval ─────────────────────────────────────────────╮          
-   worktree …/checkout-stripe-v15         ▕│  │ bash  npm i stripe@15                                        │          
-   path     /Users/me/.tade/worktrees/    ▕│  │   Allow once     Deny                                        │          
-            checkout-stripe-v15           ▕│  ╰──────────────────────────────────────────────────────────────╯          
-                                          ▕│                                                                            
+  ▄▄▄ │ ▸ AGENTS  2                         +    ▕│ stripe-…    agent    shell    actions     +                         
+   ✓  │ ▸ SMART QUEUE          nothing is queued ▕│─────────────────────────────────────────────────────────────────────
+  ▀▀▀ │ ▸ AUTOMATIONS         nothing on a clock ▕│                                                                     
+  ▄▄▄ │ ▸ CHANGES  3                     vs main ▕│                                                                     
+   #  │ ▾ FILES                                  ▕│                                                                     
+  ▀▀▀ │   ▾ src/                               • ▕│                                                                     
+──────│       webhooks.test.ts                 U ▕│                                                                     
+▖ ▄▄▄ │       webhooks.ts                      M ▕│                                                                     
+▌  M  │   ▸ test/                              • ▕│                                                                     
+▘ ▀▀▀ │     package.json                         ▕│                                                                     
+      ┃     README.md                            ▕│  ● Upgrading stripe to v15. The webhook signature API changed,      
+      │                                          ▕│    so src/webhooks.ts needs the new constructEvent signature.       
+      │ ▸ NOTES  4                          +    ▕│                                                                     
+      │ ▾ GIT                                    ▕│  ▸ Read src/webhooks.ts                                             
+      │   repo     ~/src/checkout                ▕│  ▸ Edit src/webhooks.ts  +12 −4                                     
+      │   branch   tade/stripe-v15               ▕│  ▸ bash npm i stripe@15                                             
+      │   from     main                          ▕│  ╭─ wants approval ─────────────────────────────────────────────╮   
+──────│   worktree …/checkout-stripe-v15         ▕│  │ bash  npm i stripe@15                                        │   
+   ⊞  │   path     /Users/me/.tade/worktrees/    ▕│  │   Allow once     Deny                                        │   
+   ⌥  │            checkout-stripe-v15           ▕│  ╰──────────────────────────────────────────────────────────────╯   
+   ○  │                                          ▕│                                                                     
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Keep awake           claude-opus-5 ▾ │ high ▾ │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+                 away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { ActionsView, CheckView, CommitView } from '../src/frame.ts'
 import type { Turn } from '../src/grammar.ts'
 import { type Hit, hitAt, sameTarget, type Target } from '../src/hits.ts'
+import { RAIL } from '../src/layout.ts'
 import {
   type AppState,
   addTurn,
@@ -733,7 +734,10 @@ describe('notes down the side', () => {
     draw(
       { ...state(), folded: ['agents', 'changes', 'files', 'where'], project: 'checkout' },
       { ...frame({ width: 120, height: 40 }), notes, layout: { sidebarWidth } },
-    ).rows.map((row) => plain(row).slice(0, sidebarWidth - 1))
+    ).rows.map((row) =>
+      // Past the rail, which a window this wide always draws (`RAIL.always`).
+      plain(row).slice(RAIL.boxes + 1, RAIL.boxes + sidebarWidth),
+    )
 
   it('says what a note is about over the words it was told in', () => {
     const rows = side([
@@ -1082,14 +1086,17 @@ describe('the bar down the right of what scrolls', () => {
 
   it('leaves a row of room under the sidebar, and only where it scrolls', () => {
     const scrolled = draw(state({ scroll: 500 }), tall())
-    const sidebar = scrolled.hits.find((hit) => hit.target.kind === 'scroll')
+    const sidebar = scrolled.hits.find(
+      (hit) => hit.target.kind === 'scroll' && hit.target.area === 'sidebar',
+    )
+    const from = sidebar?.from ?? 0
     const width = sidebar ? sidebar.to + 1 : 0
     // Read to the end, the last section has a blank row under it rather than
     // sitting against the strip below.
     const drawnRows = scrolled.hits
       .filter((hit) => hit.target.kind === 'scrollbar' && hit.target.area === 'sidebar')
       .map((hit) => plain(scrolled.rows[hit.row] ?? ''))
-    const text = drawnRows.map((row) => row.slice(0, width - 1))
+    const text = drawnRows.map((row) => row.slice(from, width - 1))
     expect(text.at(-1)?.trim()).toBe('')
     expect(text.at(-2)?.trim()).not.toBe('')
     // The thumb is at the foot of its track: the room is part of what scrolls.

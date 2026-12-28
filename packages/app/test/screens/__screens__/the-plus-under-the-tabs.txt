@@ -17,10 +17,10 @@
       │       webhooks.ts                        █│                                                                                                             
       │   ▸ test/                                █│  ● Upgrading stripe to v15. The webhook signature API changed,                                              
       │     package.json                         ▕│    so src/webhooks.ts needs the new constructEvent signature.                                               
-      │     README.md                            ▕│                                                                                                             
-      │                                          ▕│  ▸ Read src/webhooks.ts                                                                                     
-      │ ▸ NOTES  4                          +    ▕│  ▸ Edit src/webhooks.ts  +12 −4                                                                             
-      │ ▾ GIT                                    ▕│  ▸ bash npm i stripe@15                                                                                     
+──────│     README.md                            ▕│                                                                                                             
+   ⊞  │                                          ▕│  ▸ Read src/webhooks.ts                                                                                     
+   ⌥  │ ▸ NOTES  4                          +    ▕│  ▸ Edit src/webhooks.ts  +12 −4                                                                             
+   ○  │ ▾ GIT                                    ▕│  ▸ bash npm i stripe@15                                                                                     
 ━   orchestrator     # Fan noise · # general  ● ≡   ╭─ Open below ────────────────╮━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                     │▌ Terminal           ctrl+t ▕│                                                                             
  Fan noise  topic · # general   ◆ agent here/k7f2 · │────────────────────────────▕│                                                         Stop   Move…   Pin  
@@ -31,4 +31,4 @@
 ─ ↳ Fan noise ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Steer the agent · @tade asks Tade · / commands                                                                                                                 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Keep awake                away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+                                                         away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

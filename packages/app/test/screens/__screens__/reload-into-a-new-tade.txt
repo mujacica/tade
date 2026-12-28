@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +        claude-opus-5 ▾     ×   
-                                          █│────────────────────────────────────────────────────────────────────────────
- ▌ ! stripe-v15                880k tok   █│                                                                            
- ▌   wants you to approve npm …  30m 00s  █│                                                                            
-                                          █│                                                                            
-   ⠋ refunds                   460k tok   █│                                                                            
-     working              4m ╭─ Reload into the new Tade? ────────────────────────── esc ─╮                             
-                             │                                                            │                             
- ▸ SMART QUEUE          nothi│ Tade was updated to 1a2b3c4. This window runs the one it   │                             
- ▸ AUTOMATIONS         nothin│ opened on until it reloads.                                │                             
- ▾ CHANGES  3                │                                                            │ure API changed,             
-  M package.json             │ 2 terminals are open in this window.                       │vent signature.              
-  A src/webhooks.test.ts     │ Reloading closes them. Agents keep working.                │                             
-  M src/webhooks.ts          │                                                            │                             
-                             │                                  Later     Reload anyway   │                             
- ▾ FILES                     ╰────────────────────────────────────────────────────────────╯                             
-   ▾ src/                                 ▕│  ╭─ wants approval ─────────────────────────────────────────────╮          
-       webhooks.test.ts                   ▕│  │ bash  npm i stripe@15                                        │          
-       webhooks.ts                        ▕│  │   Allow once     Deny                                        │          
-   ▸ test/                                ▕│  ╰──────────────────────────────────────────────────────────────╯          
-     package.json                         ▕│                                                                            
+  ▄▄▄ │ ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +                         
+   ✓  │                                          █│─────────────────────────────────────────────────────────────────────
+  ▀▀▀ │ ▌ ! stripe-v15                880k tok   █│                                                                     
+  ▄▄▄ │ ▌   wants you to approve npm …  30m 00s  █│                                                                     
+   #  │                                          █│                                                                     
+  ▀▀▀ │   ⠋ refunds                   460k tok   █│                                                                     
+──────│     working          ╭─ Reload into the new Tade? ────────────────────────── esc ─╮                             
+▖ ▄▄▄ │                      │                                                            │                             
+▌  M  │ ▸ SMART QUEUE        │ Tade was updated to 1a2b3c4. This window runs the one it   │                             
+▘ ▀▀▀ │ ▸ AUTOMATIONS        │ opened on until it reloads.                                │                             
+      ┃ ▾ CHANGES  3         │                                                            │ signature API changed,      
+      │  M package.json      │ 2 terminals are open in this window.                       │structEvent signature.       
+      │  A src/webhooks.test.│ Reloading closes them. Agents keep working.                │                             
+      │  M src/webhooks.ts   │                                                            │                             
+      │                      │                                  Later     Reload anyway   │                             
+      │ ▾ FILES              ╰────────────────────────────────────────────────────────────╯                             
+      │   ▾ src/                                 ▕│  ╭─ wants approval ─────────────────────────────────────────────╮   
+──────│       webhooks.test.ts                   ▕│  │ bash  npm i stripe@15                                        │   
+   ⊞  │       webhooks.ts                        ▕│  │   Allow once     Deny                                        │   
+   ⌥  │   ▸ test/                                ▕│  ╰──────────────────────────────────────────────────────────────╯   
+   ○  │     package.json                         ▕│                                                                     
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Keep awake               reload Tade │ claude-opus-5 ▾ │ high ▾ │ 2h 5m │ $1.40 billed ▾ 
+   reload Tade │ away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

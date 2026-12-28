@@ -121,7 +121,19 @@ export const SIDEBAR_MOST = 80
  * the line under it start, where its counted marks join the name, and the
  * most it is ever given — past that nothing it draws is cut.
  */
-export const RAIL = { boxes: 6, named: 14, counted: 22, most: 26 } as const
+export const RAIL = { boxes: 6, named: 14, counted: 22, most: 26, always: 100 } as const
+
+/** Rows the window's own buttons take at the rail's foot: a rule, then one row each. */
+export const RAIL_FOOT = 4
+
+/**
+ * Whether the window's own buttons are glued to the foot of the rail rather
+ * than drawn along the bottom row: wherever there is a rail, and room under at
+ * least one tile of it for them.
+ */
+export function railHoldsButtons(railWidth: number, bodyHeight: number): boolean {
+  return railWidth > 0 && bodyHeight >= RAIL_FOOT + 3
+}
 
 /**
  * Whether the rail is drawn: a server linked, anything waiting on the person,
@@ -163,7 +175,13 @@ export function resolveLayout(
 ): Layout {
   // The rail and its edge come off the left of the sidebar and the pane,
   // and only ever the boxes' width where the window is too narrow for more.
-  const wantedRail = prefs.rail === true ? railWidthOf(prefs.railWidth) : 0
+  // From `RAIL.always` columns the rail is drawn whatever is going on: the
+  // window's own buttons — Settings, Extensions, the awake hold — are glued to
+  // its foot (`view/rail.ts`), which keeps the row along the bottom for the
+  // figures. Narrower, seven columns off the pane leave it under fifty, and the
+  // buttons go back on the bottom row (`renderFoot`'s `buttons`).
+  const wantedRail =
+    prefs.rail === true || frame.width >= RAIL.always ? railWidthOf(prefs.railWidth) : 0
   const railWidth =
     wantedRail > RAIL.boxes && frame.width - wantedRail - 1 < MINIMUM.sidebar + MINIMUM.main + 1
       ? RAIL.boxes

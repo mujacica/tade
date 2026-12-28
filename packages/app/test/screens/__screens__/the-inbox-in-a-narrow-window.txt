@@ -23,10 +23,10 @@
       │ ▾ RED CHECKS  1                          ▕│   1–2 pick · y recommended · j/k next          ▕
       │                                          ▕│   l later · t hand to Tade · o open · c link   ▕
       │   ✗ refunds                        25m   ▕│   x tick · type to answer                      ▕
-      │     checkout                             ▕│                                                ▕
-      │                                          ▕│                                                ▕
-      │                                          ▕│────────────────────────────────────────────────▕
-      │                                          ▕│  UP NEXT  3                                    ▕
+──────│     checkout                             ▕│                                                ▕
+   ⊞  │                                          ▕│                                                ▕
+   ⌥  │                                          ▕│────────────────────────────────────────────────▕
+   ○  │                                          ▕│  UP NEXT  3                                    ▕
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                     
                                                                                                    ▕
@@ -37,4 +37,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Keep awake         claude-opus-5 ▾ │ high ▾ │ 2h 5m │ $1.40 billed ▾ 
+        claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

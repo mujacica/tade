@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +        claude-opus-5 ▾     ×   
-                                          █│────────────────────────────────────────────────────────────────────────────
- ▌ ! stripe-v15                880k tok   █│                                                                            
- ▌   wants you to approve npm …  30m 00s  █│                                                                            
-                                          █│                                                                            
-   ⠋ refunds                   460k tok   █│                                                                            
-     working           ╭─ AWAY VIEW ────────────────────────────────────────────────────── esc ─╮                       
-                       │                                                                        │                       
- ▸ SMART QUEUE         │ ○ Off — nothing is listening                    Settings › Away view   │                       
- ▸ AUTOMATIONS         │                                                                        │                       
- ▾ CHANGES  3          │ DEVICES                                                                │I changed,             
-  M package.json       │ No device has been paired.                                             │ignature.              
-  A src/webhooks.test.t│                                                                        │                       
-  M src/webhooks.ts    │ an agent on this machine could pair itself     Disconnect everything   │                       
-                       ╰────────────────────────────────────────────────────────────────────────╯                       
- ▾ FILES                                  ▕│  ▸ bash npm i stripe@15                                                    
-   ▾ src/                                 ▕│  ╭─ wants approval ─────────────────────────────────────────────╮          
-       webhooks.test.ts                   ▕│  │ bash  npm i stripe@15                                        │          
-       webhooks.ts                        ▕│  │   Allow once     Deny                                        │          
-   ▸ test/                                ▕│  ╰──────────────────────────────────────────────────────────────╯          
-     package.json                         ▕│                                                                            
+  ▄▄▄ │ ▾ AGENTS  2                         +    █│ stripe-…    agent    shell    actions     +                         
+   ✓  │                                          █│─────────────────────────────────────────────────────────────────────
+  ▀▀▀ │ ▌ ! stripe-v15                880k tok   █│                                                                     
+  ▄▄▄ │ ▌   wants you to approve npm …  30m 00s  █│                                                                     
+   #  │                                          █│                                                                     
+  ▀▀▀ │   ⠋ refunds                   460k tok   █│                                                                     
+──────│     working    ╭─ AWAY VIEW ────────────────────────────────────────────────────── esc ─╮                       
+▖ ▄▄▄ │                │                                                                        │                       
+▌  M  │ ▸ SMART QUEUE  │ ○ Off — nothing is listening                    Settings › Away view   │                       
+▘ ▀▀▀ │ ▸ AUTOMATIONS  │                                                                        │                       
+      ┃ ▾ CHANGES  3   │ DEVICES                                                                │ture API changed,      
+      │  M package.json│ No device has been paired.                                             │Event signature.       
+      │  A src/webhooks│                                                                        │                       
+      │  M src/webhooks│ an agent on this machine could pair itself     Disconnect everything   │                       
+      │                ╰────────────────────────────────────────────────────────────────────────╯                       
+      │ ▾ FILES                                  ▕│  ▸ bash npm i stripe@15                                             
+      │   ▾ src/                                 ▕│  ╭─ wants approval ─────────────────────────────────────────────╮   
+──────│       webhooks.test.ts                   ▕│  │ bash  npm i stripe@15                                        │   
+   ⊞  │       webhooks.ts                        ▕│  │   Allow once     Deny                                        │   
+   ⌥  │   ▸ test/                                ▕│  ╰──────────────────────────────────────────────────────────────╯   
+   ○  │     package.json                         ▕│                                                                     
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Keep awake           claude-opus-5 ▾ │ high ▾ │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+                 away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

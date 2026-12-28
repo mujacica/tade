@@ -1,35 +1,35 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
-    │  find a setting…            │ Reaching you                 how does Tade get your attention, here and away?  │────
- ▌ !│ □ Changed only           6  │                                                                                │    
- ▌  │                             │  away on · reach loopback · home network · public none · passkey 12h · trus…   │    
-    │  How agents work           ▕│                                                                                │    
-   ⠋│    push never · approvals… ▕│ NOTIFICATIONS                                                                 █│    
-    │                            ▕│▌Notifications           ████──── off                                          █│    
-    │  Models & money            ▕│▌                        a desktop notification when an agent starts wanting   █│    
- ▸ S│    Tade on its default · … ▕│▌                        you while the window is behind something else, once … █│    
- ▸ A│                            ▕│▌                                                                              █│    
- ▾ C│▌ Reaching you            ● ▕│ Inbox attention           ◉ full     ○ quiet     ○ off                        █│    
-  M │▌   away on · reach loopba… ▕│                                                                               █│    
-  A │▌                           ▕│                                                                               █│    
-  M │  Projects              ▲ 1 ▕│ AWAY VIEW                                                                     █│    
+  ▄▄╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮    
+   ✓│  find a setting…            │ Reaching you                 how does Tade get your attention, here and away?  │────
+  ▀▀│ □ Changed only           6  │                                                                                │    
+  ▄▄│                             │  away on · reach loopback · home network · public none · passkey 12h · trus…   │    
+   #│  How agents work           ▕│                                                                                │    
+  ▀▀│    push never · approvals… ▕│ NOTIFICATIONS                                                                 █│    
+────│                            ▕│▌Notifications           ████──── off                                          █│    
+▖ ▄▄│  Models & money            ▕│▌                        a desktop notification when an agent starts wanting   █│    
+▌  M│    Tade on its default · … ▕│▌                        you while the window is behind something else, once … █│    
+▘ ▀▀│                            ▕│▌                                                                              █│    
+    │▌ Reaching you            ● ▕│ Inbox attention           ◉ full     ○ quiet     ○ off                        █│    
+    │▌   away on · reach loopba… ▕│                                                                               █│    
+    │▌                           ▕│                                                                               █│    
+    │  Projects              ▲ 1 ▕│ AWAY VIEW                                                                     █│    
     │    2 differ from machine   ▕│ Serve the away view     ────████ on                                         ● █│    
- ▾ F│                            ▕│                                                                               █│    
-   ▾│  Project groups            ▕│ ● On — this Mac and your tailnet reach it                           port 7654 █│    
+    │                            ▕│                                                                               █│    
+    │  Project groups            ▕│ ● On — this Mac and your tailnet reach it                           port 7654 █│    
     │    none yet                ▕│                                                                               █│    
     │                            ▕│ THIS LAPTOP                                                                   █│    
-   ▸│  This machine            ● ▕│ http://localhost:7654                                            Open   Copy  █│    
+    │  This machine            ● ▕│ http://localhost:7654                                            Open   Copy  █│    
     │    laptop · awake          ▕│ No pairing or passkey needed on this Mac.                                     █│    
     │                            ▕│ Also http://127.0.0.1:7654                                                    █│    
     │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               █│    
- ▸ N│  Tade itself               ▕│ PHONE & OTHER DEVICES                                                         █│    
- ▾ G│    telemetry · extensions… ▕│ https://studio.yak-bebop.ts.net                                               █│    
-   r│                            ▕│ Tailscale · pairing and a passkey are required                                █│    
-   b│                            ▕│ PAIR A DEVICE                                                       New code  █│    
-   f│                            ▕│                                                                               █│    
-   w│                            ▕│                                                                               █│    
-   p│                            ▕│      █▀▀▀▀▀█ ▄█▀█▀▄▀  ██ ▄▄█   █▀▀▀▀▀█                                        █│    
+    │  Tade itself               ▕│ PHONE & OTHER DEVICES                                                         █│    
+    │    telemetry · extensions… ▕│ https://studio.yak-bebop.ts.net                                               █│    
+    │                            ▕│ Tailscale · pairing and a passkey are required                                █│    
+    │                            ▕│ PAIR A DEVICE                                                       New code  █│    
+    │                            ▕│                                                                               █│    
+    │                            ▕│                                                                               █│    
+    │                            ▕│      █▀▀▀▀▀█ ▄█▀█▀▄▀  ██ ▄▄█   █▀▀▀▀▀█                                        █│    
     │                            ▕│      █ ███ █ █ ▄  ▄▄▄▀▄▀ ▀█▄▄█ █ ███ █                                        █│    
     │                            ▕│      █ ▀▀▀ █  ▄    █ ▀▄█▀▄▄█▀▄ █ ▀▀▀ █                                        █│    
     │                            ▕│      ▀▀▀▀▀▀▀ █ ▀▄█ █ █ █ ▀ █▄▀ ▀▀▀▀▀▀▀                                        ▕│    
@@ -46,11 +46,11 @@
     │                            ▕│      █ ███ █  █▄███▀█▀▄ █▀ ▀ ██▀██▀▄█▄                                        ▕│    
     │                            ▕│      █ ▀▀▀ █  █▄█▄  █▀ ▄█▄▀█▄▀  ██▀▄▀▀                                        ▕│    
     │                            ▕│      ▀▀▀▀▀▀▀ ▀ ▀▀  ▀▀▀▀    ▀ ▀  ▀   ▀                                         ▕│    
-    │                            ▕│                                                                               ▕│    
-    │                            ▕│                                                                               ▕│    
-    │                            ▕│                                                                               ▕│    
-    │                            ▕│ https://studio.yak-bebop.ts.net/pair#t=Qp3vNn1bXg7kQ2mPvR4tLz8   Open   Copy  ▕│    
-    │                            ▕│ Scan it with a phone’s camera, or open the link · 1:24 left                   ▕│    
+    │                            ▕│                                                                               ▕│╮   
+────│                            ▕│                                                                               ▕││   
+   ⊞│                            ▕│                                                                               ▕││   
+   ⌥│                            ▕│ https://studio.yak-bebop.ts.net/pair#t=Qp3vNn1bXg7kQ2mPvR4tLz8   Open   Copy  ▕│╯   
+   ○│                            ▕│ Scan it with a phone’s camera, or open the link · 1:24 left                   ▕│    
 ━   │                            ▕│                                                                               ▕│   ━
     │                            ▕│ DEVICES  1 paired · 1 connected                                               ▕│    
     │                            ▕│                                                                               ▕│   ▕
@@ -61,4 +61,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Keep awake                   away on │ claude-opus-5 ▾ │ high ▾ │ 2h 5m │ $1.40 billed ▾ 
+                  away on │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

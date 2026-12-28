@@ -23,7 +23,7 @@ import {
   rowStarts,
   withSelection,
 } from '@tade/input'
-import { type Action, matchActions } from '../commands.ts'
+import { type Action, isAction, matchActions } from '../commands.ts'
 import type { Frame } from '../frame.ts'
 import type { ScrollArea } from '../hits.ts'
 import { filePaths, imagePaths, pasted } from '../images.ts'
@@ -50,6 +50,7 @@ import {
   laneThere,
   laneWithKeyboard,
   leaveLine,
+  menuPicked,
   notSeen,
   openLine,
   panelMoved,
@@ -359,7 +360,9 @@ export class Keyboard implements Subject {
       case 'complete': {
         // Tab on a command being typed finishes it, as a shell would.
         const typed = this.wire.state.dictation ?? ''
-        const [best] = matchActions(this.wire.state, typed, this.deps.skills?.() ?? [])
+        const found = matchActions(this.wire.state, typed, this.deps.skills?.() ?? [])
+        // The row the arrows picked, or the best where none was.
+        const best = found[Math.min(this.wire.state.menuPick, found.length - 1)]
         if (best) {
           this.selection.letGo()
           this.editor.setText(`${best.name} `)
@@ -720,7 +723,31 @@ export class Keyboard implements Subject {
       this.wire.draw()
       return
     }
+    // The `/` menu open: the arrows move its pick, and enter on a picked row
+    // carries out that one rather than the first the word begins.
+    if (isAction(this.wire.state.dictation) && (key === 'up' || key === 'down')) {
+      const found = matchActions(
+        this.wire.state,
+        this.wire.state.dictation ?? '',
+        this.deps.skills?.() ?? [],
+      )
+      const reach = this.deps.reach('menu')
+      const shown = scrollable(reach) ? reach.shown : found.length
+      this.wire.put(menuPicked(this.wire.state, key === 'up' ? -1 : 1, found.length, shown))
+      this.wire.draw()
+      return
+    }
     if (key === 'enter') {
+      const typed = this.wire.state.dictation ?? ''
+      if (isAction(typed) && this.wire.state.menuPick > 0 && !/\s/.test(typed.trim())) {
+        const found = matchActions(this.wire.state, typed, this.deps.skills?.() ?? [])
+        const picked = found[Math.min(this.wire.state.menuPick, found.length - 1)]
+        // Into the line as well as the editor: `submit` takes the line's text.
+        if (picked) {
+          this.editor.setText(picked.name)
+          this.wire.put(setDictation(this.wire.state, picked.name))
+        }
+      }
       this.submit()
       return
     }

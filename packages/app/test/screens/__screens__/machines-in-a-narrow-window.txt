@@ -8,13 +8,13 @@
   ▀▀▀█│ ▸ AUTOMATIONS         nothing on a clock ▕│                  ██████                         
 ─────█│ ▾ CHANGES                                ▕│                  ██████                         
 ▖ ▄▄▄█┃   no checkout here                       ▕│                  ██████                         
-▌  M █│                                          ▕│                                                 
-▘ ▀▀▀█│ ▾ FILES                                  ▕│                                                 
-▖ ▄▄▄█│   …                                      ▕│                                                 
-▌  V █│                                          ▕│          + New agent      Open project          
-▘ ▀▀▀█│ ▸ NOTES                             +    ▕│                                                 
-  ▄▄▄█│ ▾ GIT                                    ▕│                     in web                      
-   L ▕│   —                                      ▕│                                                 
+▌  M ▕│                                          ▕│                                                 
+▘ ▀▀▀▕│ ▾ FILES                                  ▕│                                                 
+▖ ▄▄▄▕│   …                                      ▕│                                                 
+──────│                                          ▕│          + New agent      Open project          
+   ⊞  │ ▸ NOTES                             +    ▕│                                                 
+   ⌥  │ ▾ GIT                                    ▕│                     in web                      
+   ○  │   —                                      ▕│                                                 
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                     
                                                                                                    ▕
@@ -25,4 +25,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                  
 ────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Keep awake         claude-opus-5 ▾ │ high ▾ │ 2h 5m │ $1.40 billed ▾ 
+        claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

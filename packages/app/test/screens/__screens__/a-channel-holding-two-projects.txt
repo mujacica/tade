@@ -17,10 +17,10 @@
       │                                          ▕│                                       │       ╭─ asks you ──────────────────────────────────────────────    
       │                                          ▕│                                       │       │ ? Wants to push to origin/main: git push --follow-tags      
       │                                          ▕│                                       │       │   origin main                                               
-      │                                          ▕│ follows: task:release-* in tade, tad… │       │ 1   Allow   ★  2   Deny…    3   Always                      
-      │                                          ▕│                                       │       ╰ also in Inbox ›                                             
-      │                                          ▕│ n new · T talk about this · / cmds    │                                                                     
-      │                                          ▕│ p pin · m mute · a autos · ⌫ archive  │ 1–3 pick · y recommended · @tade asks Tade · @<task> steers it · /… 
+──────│                                          ▕│ follows: task:release-* in tade, tad… │       │ 1   Allow   ★  2   Deny…    3   Always                      
+   ⊞  │                                          ▕│                                       │       ╰ also in Inbox ›                                             
+   ⌥  │                                          ▕│ n new · T talk about this · / cmds    │                                                                     
+   ○  │                                          ▕│ p pin · m mute · a autos · ⌫ archive  │ 1–3 pick · y recommended · @tade asks Tade · @<task> steers it · /… 
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕
@@ -31,4 +31,4 @@
 ─ ↳ Release 0.6.0 ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything · in # releases › Release 0.6.0                                                                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Keep awake                away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+                                                         away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

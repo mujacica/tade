@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ✕ ⠋3 ● ○ ‖   ×  ≡     +            ! 1 waiting  ⠋ 3 working      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ AGENTS  9                H  X     +    █│ refunds    agent    actions     +          gpt-6-luna ▾     high ▾     ×   
-                                          █│────────────────────────────────────────────────────────────────────────────
-   ⠋ Agent spend invisible be… 600k tok   █│                                                                            
-     working                       $5.73  █│                                                                            
-                                          █│                                                                            
-   ● Update notes panel to match the n…   █│                                                                            
-     idle · waiting for you               █│ ❯ a refund must reach the card exactly once, retries or not                
-                                          █│                                                                            
-   ! stripe-v15                300k tok   █│● A retry sent the refund again because the write came before the ledger sai
-     wants you to approve npm i …  $1.26  ▕│                                                                            
-                                          ▕│  Read refunds.ts, edited refunds.ts, ran 1 command · +6 −2 · 28s           
- ▌ ✓ refunds                      ×  ≡    ▕│                                                                            
- ▌   finished · Refunds charge once, w…   ▕│● The write waits for the ledger’s acknowledgement now, and a test sends the
-                                          ▕│  twice.                                                                    
-   ⠋ Receipts print the tax rate of to…   ▕│                                                                            
-     working                              ▕│✻ Worked for 41s · 3 tool calls · ↑ 31k ↓ 2.1k tokens · done 0:00           
-                                          ▕│                                                                            
-   ⠋ Retry failed webhooks with backoff   ▕│────────────────────────────────────────────────────────────────────────────
-     working                              ▕│❯                                                                           
-                                          ▕│────────────────────────────────────────────────────────────────────────────
-   ✕ reload                               ▕│  worked 41s · ↑ 31k ↓ 2.1k tokens                                         c
+  ▄▄▄ │ ▾ AGENTS  9                H  X     +    █│ refunds    agent    actions     +              gpt-6-luna ▾     ×   
+   ✓  │                                          █│─────────────────────────────────────────────────────────────────────
+  ▀▀▀ │   ⠋ Agent spend invisible be… 600k tok   █│                                                                     
+  ▄▄▄ │     working                       $5.73  █│                                                                     
+   #  │                                          █│                                                                     
+  ▀▀▀ │   ● Update notes panel to match the n…   █│                                                                     
+──────│     idle · waiting for you               █│ ❯ a refund must reach the card exactly once, retries or not         
+▖ ▄▄▄ │                                          █│                                                                     
+▌  M  │   ! stripe-v15                300k tok   █│● A retry sent the refund again because the write came before the led
+▘ ▀▀▀ │     wants you to approve npm i …  $1.26  ▕│                                                                     
+      ┃                                          ▕│  Read refunds.ts, edited refunds.ts, ran 1 command · +6 −2 · 28s    
+      │ ▌ ✓ refunds                      ×  ≡    ▕│                                                                     
+      │ ▌   finished · Refunds charge once, w…   ▕│● The write waits for the ledger’s acknowledgement now, and a test se
+      │                                          ▕│  twice.                                                             
+      │   ⠋ Receipts print the tax rate of to…   ▕│                                                                     
+      │     working                              ▕│✻ Worked for 41s · 3 tool calls · ↑ 31k ↓ 2.1k tokens · done 0:00    
+      │                                          ▕│                                                                     
+──────│   ⠋ Retry failed webhooks with backoff   ▕│─────────────────────────────────────────────────────────────────────
+   ⊞  │     working                              ▕│❯                                                                    
+   ⌥  │                                          ▕│─────────────────────────────────────────────────────────────────────
+   ○  │   ✕ reload                               ▕│  worked 41s · ↑ 31k ↓ 2.1k tokens                                   
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Keep awake             claude-opus-5 ▾ · openrouter │ high ▾ │ 900k tok │ $1.90 billed ▾ 
+                                           away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 900k tok │ $1.90 billed ▾ 

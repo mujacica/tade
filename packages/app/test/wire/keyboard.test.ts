@@ -497,6 +497,33 @@ process.stdin.on('data', (bytes) => {
     expect(terminal.written).toContain('/settings')
   })
 
+  it('moves through its commands with the arrows, and enter carries out the one picked', async () => {
+    // 24 rows leave the menu far fewer rows than it has commands: the arrows
+    // scroll it, and what is below is said on its last row.
+    await start()
+    await until('the first frame', () => terminal.written.includes('refunds'))
+    terminal.press('\t')
+    terminal.press('\t')
+    terminal.press('/')
+    await until('the command list', () =>
+      screenOf(terminal.written).some((row) => /↓ \d+ command/.test(row)),
+    )
+    // Down to /help, near the end, a row at a time: the menu scrolls to keep
+    // the pick in view, and the rows that went off the top are counted.
+    const picked = () => screenOf(terminal.written).find((row) => row.startsWith('›')) ?? ''
+    for (let i = 0; i < 40 && !picked().startsWith('›/help'); i++) {
+      const was = picked()
+      terminal.press('\x1b[B')
+      await until('the pick moved', () => picked() !== was)
+    }
+    expect(picked()).toMatch(/^›\/help/)
+    expect(screenOf(terminal.written).some((row) => /↑ \d/.test(row))).toBe(true)
+    terminal.written = ''
+    terminal.press('\r')
+    // /help, and not /new, the first its word begins: it says the keys.
+    await until('what /help says', () => terminal.written.includes('/ lists commands'))
+  })
+
   it('puts the caret where you click in what you have typed', async () => {
     await start()
     await until('the first frame', () => terminal.written.includes('refunds'))

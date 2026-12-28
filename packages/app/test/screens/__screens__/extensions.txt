@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ A╭─ Extensions ─────────────────────────────────────────────────────────────────────────────────────────── esc ─╮×   
-    │  search extensions          │ Jev  built-in                                                           ready  │────
- ▌ !│                             │ 9 tools · 4 watches · 5 settings                                               │    
- ▌  │ ● Checks                   ▕│                                                                                │    
-    │                            ▕│ Asks a judge bounded questions about diffs, logs, requests, plans and queues: █│    
-   ⠋│ ● Dependencies             ▕│ probabilities to act on, never verdicts and never prose.                      █│    
-    │                            ▕│                                                                               █│    
-    │▌● Jev                      ▕│   Settings…     What Jev flagged     Review the latest commits     Turn off   █│    
- ▸ S│▌                           ▕│                                                                               █│    
- ▸ A│ ◐ Sentry                 ! ▕│ HOW IT IS USED                                                                █│    
- ▾ C│                            ▕│ · Reads branches that go quiet against the review pack, once its watch is     █│    
-  M │ ○ Done-gate                ▕│   on.                                                                         ▕│    
-  A │                            ▕│ · Hands what it flagged to the agent that wrote it, which answers with        ▕│    
-  M │ ✗ standup                ! ▕│   jev_account.                                                                ▕│    
+  ▄▄╭─ Extensions ─────────────────────────────────────────────────────────────────────────────────────────── esc ─╮    
+   ✓│  search extensions          │ Jev  built-in                                                           ready  │────
+  ▀▀│                             │ 9 tools · 4 watches · 5 settings                                               │    
+  ▄▄│ ● Checks                   ▕│                                                                                │    
+   #│                            ▕│ Asks a judge bounded questions about diffs, logs, requests, plans and queues: █│    
+  ▀▀│ ● Dependencies             ▕│ probabilities to act on, never verdicts and never prose.                      █│    
+────│                            ▕│                                                                               █│    
+▖ ▄▄│▌● Jev                      ▕│   Settings…     What Jev flagged     Review the latest commits     Turn off   █│    
+▌  M│▌                           ▕│                                                                               █│    
+▘ ▀▀│ ◐ Sentry                 ! ▕│ HOW IT IS USED                                                                █│    
+    │                            ▕│ · Reads branches that go quiet against the review pack, once its watch is     █│    
+    │ ○ Done-gate                ▕│   on.                                                                         ▕│    
+    │                            ▕│ · Hands what it flagged to the agent that wrote it, which answers with        ▕│    
+    │ ✗ standup                ! ▕│   jev_account.                                                                ▕│    
     │                            ▕│ · Sweeps what nobody answered to the orchestrator, which writes the verdict   ▕│    
- ▾ F│ ● GitHub                   ▕│   (jev_verdict).                                                              ▕│    
-   ▾│                            ▕│ · Says which questions earn their place, and why each open finding is still   ▕│    
-    │ ○ release-notes            ▕│   open.                                                                       ▕│    
-    │                            ▕│ · Proposes a check, parked for you, once a question is confirmed real twice   ▕│    
-   ▸│ · Written by Tade        1 ▕│   in a project.                                                               ▕│    
-    │                            ▕│ · Judges anything in front of you (jev_ask): a diff, a log, something         ▕│    
+    │ ● GitHub                   ▕│   (jev_verdict).                                                              ▕│    
+    │                            ▕│ · Says which questions earn their place, and why each open finding is still   ▕│╮   
+────│ ○ release-notes            ▕│   open.                                                                       ▕││   
+   ⊞│                            ▕│ · Proposes a check, parked for you, once a question is confirmed real twice   ▕││   
+   ⌥│ · Written by Tade        1 ▕│   in a project.                                                               ▕│╯   
+   ○│                            ▕│ · Judges anything in front of you (jev_ask): a diff, a log, something         ▕│    
 ━   │ · MCP servers            4 ▕│   pasted.                                                                     ▕│   ━
     │                            ▕│ · Reads things back before somebody guesses: a request, a plan, a queue       ▕│    
     │ · Agents' own            2 ▕│   order.                                                                      ▕│   ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Keep awake           claude-opus-5 ▾ │ high ▾ │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 
+                 away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ ≈$11.40 at list │ $1.40 billed ▾ 

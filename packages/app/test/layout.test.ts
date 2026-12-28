@@ -48,7 +48,8 @@ describe('resolveLayout', () => {
     // A 90-column sidebar in a 100-column terminal is not a layout.
     const layout = resolveLayout({ sidebarWidth: 90 }, { width: 100, height: 40 })
     expect(layout.mainWidth).toBeGreaterThanOrEqual(MINIMUM.main)
-    expect(layout.sidebarWidth + layout.mainWidth + 1).toBe(100)
+    // The rail and its edge are the rest: a window this wide always draws one.
+    expect(layout.railWidth + 1 + layout.sidebarWidth + layout.mainWidth + 1).toBe(100)
   })
 
   it('keeps the bottom panel to a third unasked: it is context, not the view', () => {

@@ -1,26 +1,26 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ AGENTS  2  ╭─ Usage and money ───────────────────────────────────────────────────────────────── esc ─╮us-5 ▾     ×   
-              │ ~$15.22 mixed                   Today    This window    7 days    30 days    All time   │───────────────
- ▌ ! stripe-v1│                                                                                        █│               
- ▌   wants you│ 20.4M              1h 32m                  12           4            6                 █│               
-              │ tokens             agents working          you said     agents       commits           █│               
-   ⠋ refunds  │ 81% from cache     2h 5m open · 3 runs                  16 turns     +3,194 −720       █│               
-     working  │                                                                                        █│               
-              │ TOKENS PER DAY                                                                         █│               
- ▸ SMART QUEUE│        2.3M    2.8M    1.8M    6.6M    4.5M            2.5M                            █│               
- ▸ AUTOMATIONS│   6.6M                         ███████                                                 █│               
- ▾ CHANGES  3 │                                ███████ ▄▄▄▄▄▄▄                                         █│d,             
-  M package.js│                ▁▁▁▁▁▁▁         ███████ ███████                                         █│.              
-  A src/webhoo│        ▆▆▆▆▆▆▆ ███████ ▃▃▃▃▃▃▃ ███████ ███████         ▇▇▇▇▇▇▇                         █│               
-  M src/webhoo│      0 ███████ ███████ ███████ ███████ ███████         ███████                         ▕│               
-              │        Mon 7   Tue 8   Wed 9   Thu 10  Fri 11  Sat 12  Sun 13                          ▕│               
- ▾ FILES      │                                                                                        ▕│               
-   ▾ src/     │ BY AGENT                             Agent    Project    Model    Sign-in    Provider  ▕│────╮          
-       webhook│   checkout/stripe-v15, search/reindex and checkout/refunds — 78% of tokens             ▕│    │          
-       webhook│ ◆ orchestrator              claude-opus-5     ███▊       3.3M    16%        —    $4.70 ▕│    │          
-   ▸ test/    │ ⠋ refunds                   claude-opus-5     ████▏      3.7M    18%      33m    $5.02 ▕│────╯          
-     package.j│ · search/reindex            gpt-5.3-codex     █████▋     5.0M    25%        —   ≈$3.88 ▕│               
+  ▄▄▄ │ ▾ AGEN╭─ Usage and money ───────────────────────────────────────────────────────────────── esc ─╮               
+   ✓  │       │ ~$15.22 mixed                   Today    This window    7 days    30 days    All time   │───────────────
+  ▀▀▀ │ ▌ ! st│                                                                                        █│               
+  ▄▄▄ │ ▌   wa│ 20.4M              1h 32m                  12           4            6                 █│               
+   #  │       │ tokens             agents working          you said     agents       commits           █│               
+  ▀▀▀ │   ⠋ re│ 81% from cache     2h 5m open · 3 runs                  16 turns     +3,194 −720       █│               
+──────│     wo│                                                                                        █│               
+▖ ▄▄▄ │       │ TOKENS PER DAY                                                                         █│               
+▌  M  │ ▸ SMAR│        2.3M    2.8M    1.8M    6.6M    4.5M            2.5M                            █│               
+▘ ▀▀▀ │ ▸ AUTO│   6.6M                         ███████                                                 █│               
+      ┃ ▾ CHAN│                                ███████ ▄▄▄▄▄▄▄                                         █│ changed,      
+      │  M pac│                ▁▁▁▁▁▁▁         ███████ ███████                                         █│gnature.       
+      │  A src│        ▆▆▆▆▆▆▆ ███████ ▃▃▃▃▃▃▃ ███████ ███████         ▇▇▇▇▇▇▇                         █│               
+      │  M src│      0 ███████ ███████ ███████ ███████ ███████         ███████                         ▕│               
+      │       │        Mon 7   Tue 8   Wed 9   Thu 10  Fri 11  Sat 12  Sun 13                          ▕│               
+      │ ▾ FILE│                                                                                        ▕│               
+      │   ▾ sr│ BY AGENT                             Agent    Project    Model    Sign-in    Provider  ▕│───────────╮   
+──────│       │   checkout/stripe-v15, search/reindex and checkout/refunds — 78% of tokens             ▕│           │   
+   ⊞  │       │ ◆ orchestrator              claude-opus-5     ███▊       3.3M    16%        —    $4.70 ▕│           │   
+   ⌥  │   ▸ te│ ⠋ refunds                   claude-opus-5     ████▏      3.7M    18%      33m    $5.02 ▕│───────────╯   
+   ○  │     pa│ · search/reindex            gpt-5.3-codex     █████▋     5.0M    25%        —   ≈$3.88 ▕│               
 ━   orchestrat│ ✓ search/pagination         claude-sonnet-5   █▍         1.2M   5.9%      18m    $1.62 ▕│━   ↑     ↓   ━
               │ ! stripe-v15                claude-opus-5     ████████   7.1M    35%      41m  ≈$30.29 ▕│               
               │                                                                                        ▕│              ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Keep awake         claude-opus-5 ▾ │ @personal ⇄ 7d ██████ 93% │ 2h 5m │ ~$1.88 billed ▾ 
+    claude-opus-5 ▾ │ high ▾ │ @personal ⇄ 7d ██████ 93% ↻ 1d 0h │ 2.5M tok │ 2h 5m │ ≥≈$4.22 at list │ ~$1.88 billed ▾ 

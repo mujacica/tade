@@ -279,6 +279,14 @@ export interface AppState {
    * filled by a transcriber later: both feed the same sentence to the surface.
    */
   dictation: string | null
+  /**
+   * The `/` menu's picked row, counted from the top of the commands that fit
+   * what is typed, and the row its window starts at: the arrows and the wheel
+   * move them, and both go back to the top whenever the line changes
+   * (`setDictation`), since what fits changed with it.
+   */
+  menuPick: number
+  menuTop: number
   /** Searching back through what you said, as ctrl+r does in a shell. */
   historySearch: { query: string; skip: number; draft: string; missing: boolean } | null
   /**
@@ -613,6 +621,8 @@ export function initialState(): AppState {
     presses: 0,
     question: null,
     dictation: null,
+    menuPick: 0,
+    menuTop: 0,
     historySearch: null,
     held: null,
     notice: null,
@@ -1621,6 +1631,9 @@ export function offsetOf(
     // Counted from the top, as the side is: the first machine is this one.
     case 'rail':
       return Math.max(0, Math.min(state.railScroll, total - shown))
+    // Counted from the top, where the drawing put it: it follows the pick.
+    case 'menu':
+      return Math.max(0, Math.min(drawn ?? state.menuTop, total - shown))
     case 'sidebar':
       return Math.max(0, Math.min(state.scroll, total - shown))
     // A page rather than a screen: it counts down from the top, as the
@@ -1832,6 +1845,13 @@ export function atOffset(
   switch (area) {
     case 'rail':
       return { ...state, railScroll: offset }
+    // The pick comes along, so it is never left out of view.
+    case 'menu':
+      return {
+        ...state,
+        menuTop: offset,
+        menuPick: Math.max(offset, Math.min(state.menuPick, offset + Math.max(1, reach.shown) - 1)),
+      }
     case 'sidebar':
       return { ...state, scroll: offset }
     case 'actions':
@@ -1981,7 +2001,25 @@ export function setQuestion(state: AppState, question: AppState['question']): Ap
  */
 export function setDictation(state: AppState, dictation: string | null): AppState {
   if (dictation === null) return leaveLine(state)
-  return { ...state, dictation }
+  if (dictation === state.dictation) return state
+  return { ...state, dictation, menuPick: 0, menuTop: 0 }
+}
+
+/**
+ * The `/` menu's pick moved `by` rows among `total`, and its window moved only
+ * as far as keeps the pick in it, `shown` rows tall.
+ */
+export function menuPicked(state: AppState, by: number, total: number, shown: number): AppState {
+  if (total <= 0) return state
+  const pick = Math.max(0, Math.min(total - 1, state.menuPick + by))
+  const room = Math.max(1, shown)
+  const top = Math.max(
+    0,
+    Math.min(total - room, Math.max(pick - room + 1, Math.min(state.menuTop, pick))),
+  )
+  return pick === state.menuPick && top === state.menuTop
+    ? state
+    : { ...state, menuPick: pick, menuTop: top }
 }
 
 /**
