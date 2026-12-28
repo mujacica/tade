@@ -200,12 +200,30 @@ export function filedIn(thread: Filed): string[] {
 }
 
 /**
+ * A `rev` out of what it moves with, as a digest: the protocol takes at most 64
+ * characters (`ThreadSaid.rev`), and a title alone may be 300 — the words once
+ * went in whole, and a long title made every `threads` read refuse to parse,
+ * which a phone saw as "something went wrong here". Two FNV-1a passes, 16 hex
+ * characters: a rev only has to move when its parts do, never to be secret.
+ */
+export function revOf(text: string): string {
+  let a = 0x811c9dc5
+  let b = 0x01000193
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i)
+    a = Math.imul(a ^ c, 0x01000193) >>> 0
+    b = Math.imul(b ^ c, 0x811c9dc5) >>> 0
+  }
+  return a.toString(16).padStart(8, '0') + b.toString(16).padStart(8, '0')
+}
+
+/**
  * What a verb about a thread echoes as `was`: its home, links, pins, mutes,
  * follows, archive and agent — what a press toggles — and never a new line,
  * so a phone that drew a thread a line ago still pins it.
  */
 export function threadRev(thread: Thread, agent: ThreadAgentIn | undefined): string {
-  return [
+  const parts = [
     thread.home,
     thread.linkedInto.join(','),
     `p${thread.pinned ? 1 : 0}`,
@@ -215,13 +233,12 @@ export function threadRev(thread: Thread, agent: ThreadAgentIn | undefined): str
     `g${agent === undefined ? '-' : agent.running ? 'r' : agent.gone ? 'x' : 's'}`,
     thread.title,
   ]
-    .join('|')
-    .slice(0, 200)
+  return revOf(parts.join('|'))
 }
 
 /** What a verb about a channel echoes as `was`: its name, pin, mute, archive and rules. */
 export function placeRev(place: PlaceView): string {
-  return [
+  const parts = [
     place.name,
     `p${place.pinned ? 1 : 0}`,
     `m${place.muted ? 1 : 0}`,
@@ -230,8 +247,7 @@ export function placeRev(place: PlaceView): string {
       .map((one) => `${one.kind}:${one.projects.join('+')}:${one.match ?? ''}`)
       .join(','),
   ]
-    .join('|')
-    .slice(0, 200)
+  return revOf(parts.join('|'))
 }
 
 function agentOut(agent: ThreadAgentIn): ThreadAgentOut {
