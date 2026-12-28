@@ -4,6 +4,7 @@ import { FakeConfluence } from '@tade/integrations-confluence/fake'
 import { copyOf, knowledgeDbPath, marked, openKnowledgeDb } from '@tade/knowledge'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
+import { UNLINKED } from '../../../../test/fixtures/open-door.ts'
 import { confluenceExtension } from '../src/extension.ts'
 
 // The Confluence extension against the fake Confluence (never a real site or
@@ -26,6 +27,7 @@ function world(opts: { env?: Record<string, string> } = {}) {
   let now = START
   const base = {
     extension: 'confluence',
+    ...UNLINKED,
     settings: { site: confluence.site, email: confluence.email } as Record<string, unknown>,
     projects: [{ name: 'shop', root: home }],
     project: () => ({ name: 'shop', root: home }),
@@ -145,6 +147,7 @@ describe('the documents watch', () => {
     const watch = confluenceExtension.watches?.[0] as ExtensionWatch
     const result = await watch.check({
       extension: 'confluence',
+      ...UNLINKED,
       settings: { site: w.confluence.site, email: w.confluence.email },
       projects: [],
       project: () => ({ name: 'shop', root: w.home }),

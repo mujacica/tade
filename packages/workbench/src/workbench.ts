@@ -115,6 +115,7 @@ import {
   type SinceSaid,
   type StartCondition,
   type Stuck,
+  senderAbout,
   senderOfTask,
   sendRefused,
   signInChosen,
@@ -479,6 +480,8 @@ export interface WorkbenchExtensions {
     /** Its agent works in a box, so a tool that reads or writes its files here refuses it. */
     boxed?: boolean
   }): WorkerExtras | undefined
+  /** Whether what is written to a task may be about any project (`freelyTold`), once a workbench holds the tasks. */
+  useWork?(freely: (task: string) => Promise<boolean>): void
   /** The connections there are here, by the name a linked project allows one by (`given.ts`). */
   connections?(): readonly string[]
   /** Run a tool an agent called. Throws with the reason it could not. */
@@ -592,10 +595,6 @@ const SIGNED_IN_MS = 5_000
 
 /** The orchestrator, which may have heard of any project (`links.ts`). */
 const ANY: Sender = { projects: [], every: true }
-
-/** A new agent of a project, or of none. */
-const projectSender = (project: string | null): Sender =>
-  project === null ? { projects: [] } : { projects: [project], agentOf: project }
 
 /**
  * Removed tasks' conversations archived at once: each is a copy and a gzip of
@@ -1039,6 +1038,7 @@ export class Workbench {
             call,
           ),
       })
+      opts.extensions?.useWork?.((task) => workbench.freelyTold(task))
       await log.append({
         type: 'tade_opened',
         // Which Tade it is, written down because a running process cannot be
@@ -4486,10 +4486,7 @@ export class Workbench {
     const route = resolveRoute(this.config, query)
     const id = harness ?? route.harness
     const account = this.accountUsing(id, query.project ?? null, route.account)
-    const adapter = this.adapterFor(
-      id,
-      this.swappedFor(id, account, projectSender(query.project ?? null)),
-    )
+    const adapter = this.adapterFor(id, this.swappedFor(id, account, senderAbout(query.project)))
     const chosen = model ?? startingModel(routeIn(route, id), []).model
     return adapter.launchModel ? adapter.launchModel(chosen) : chosen
   }
@@ -5612,7 +5609,7 @@ export class Workbench {
     project: string | null = null,
   ): Promise<{ provider: string; id: string }> {
     const id = harness ?? resolveRoute(this.config, project ? { project } : {}).harness
-    const account = this.swappedFor(id, this.accountUsing(id, project), projectSender(project))
+    const account = this.swappedFor(id, this.accountUsing(id, project), senderAbout(project))
     const found = await this.adapterFor(id, account).resolveModel(said)
     if (!found.ok) throw new Error(found.reason)
     return { provider: found.provider, id: found.id }

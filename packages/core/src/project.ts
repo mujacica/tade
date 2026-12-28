@@ -79,7 +79,7 @@ export function noAttributionFor(
  * from its links may carry it is `sendRefused`'s, asked before a start.
  */
 export function accountFor(
-  config: Config,
+  config: Pick<Config, 'accounts' | 'projects' | 'groups' | 'workers'>,
   project: string | null,
   harness: string,
   sizeAccountChosen?: string,
@@ -117,7 +117,11 @@ export function sizeAccount(
 }
 
 /** Whether an added account is one this harness can run as: its own, or the one it borrows. */
-export function isAccountOf(config: Config, name: string, harness: string): boolean {
+export function isAccountOf(
+  config: Pick<Config, 'accounts'>,
+  name: string,
+  harness: string,
+): boolean {
   return config.accounts[name]?.harness === signsInAs(harness)
 }
 
@@ -125,7 +129,7 @@ export function isAccountOf(config: Config, name: string, harness: string): bool
  * What a harness's own sign-in is called (`workers.default_names`), or null
  * where nobody has named it. A label: it signs in where it always did.
  */
-export function ownSignInName(config: Config, harness: string): string | null {
+export function ownSignInName(config: Pick<Config, 'workers'>, harness: string): string | null {
   return config.workers.default_names[signsInAs(harness) as HarnessId] ?? null
 }
 
@@ -136,7 +140,11 @@ export function ownSignInName(config: Config, harness: string): string | null {
  * by it. The schema refuses an added account of that harness with the same
  * name, so this is never two sign-ins.
  */
-export function isOwnSignIn(config: Config, harness: string, name: string): boolean {
+export function isOwnSignIn(
+  config: Pick<Config, 'workers'>,
+  harness: string,
+  name: string,
+): boolean {
   return name === OWN_SIGN_IN || name === ownSignInName(config, harness)
 }
 

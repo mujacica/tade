@@ -1,5 +1,6 @@
 import {
   type AccountModels,
+  type AccountsTold,
   accountDir,
   type Config,
   type InstallCommand,
@@ -351,7 +352,11 @@ export function carryRefused(
  * for one paid for with an API key, the command that reads that key from
  * where Tade keeps it — never the key.
  */
-export function harnessAccount(config: Config, home: string, name: string): HarnessAccount {
+export function harnessAccount(
+  config: { accounts: AccountsTold },
+  home: string,
+  name: string,
+): HarnessAccount {
   const account = config.accounts[name]
   if (!account) throw new Error(`no account called ${name}`)
   return {

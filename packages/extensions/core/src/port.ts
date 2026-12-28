@@ -1,4 +1,4 @@
-import type { DeclaredReach, JudgeReplayScore, Routing } from '@tade/core'
+import type { DeclaredReach, Door, Holds, JudgeReplayScore, Routing } from '@tade/core'
 import type { Advice, AdviseRequest } from './advise.ts'
 import type { Hold, HoldRequest } from './hold.ts'
 import type { ExtensionWatch } from './watch.ts'
@@ -840,6 +840,21 @@ export interface ExtensionContext {
   apps?(): readonly { host: string; id: string; key: string; slug?: string }[]
   fetch: typeof fetch
   /**
+   * The door for anything sent to a model or another service that keeps or
+   * learns from what it is given (`core/src/outside-door.ts`): `pass` just
+   * before each send, saying who receives it and which projects are in it. It
+   * throws where a project is linked to accounts and this is not one, and
+   * passes everything while no project has links. `makeJudge` asks it for you.
+   * `fetch` and `exec` do not: what goes out on those is yours to ask about.
+   */
+  outside: Door
+  /**
+   * What words written for a task, or by its agent, may have in them: its own
+   * project, and with `every` any there is, because who wrote them had heard
+   * of any. What to pass on to `outside` beside a project's own files.
+   */
+  holds(task: string): Promise<Holds>
+  /**
    * Run a program. Never throws: a failure is its code and what it said.
    * `maxBuffer` is the bytes of each output kept; past it the program is
    * stopped and that is said, so a caller that asks for a bounded answer gets
@@ -855,9 +870,9 @@ export interface ExtensionContext {
       /**
        * Variables put over Tade's own environment for this one program: how a
        * credential is handed to git for one push without being on its command
-       * line, which anybody on the machine can read.
+       * line, which anybody on the machine can read. Undefined takes one away.
        */
-      env?: Readonly<Record<string, string>>
+      env?: Readonly<Record<string, string | undefined>>
     },
   ): Promise<ExecResult>
   /** Tade's home. */
