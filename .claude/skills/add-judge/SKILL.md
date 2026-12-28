@@ -84,7 +84,8 @@ named every file of the change rather than one batch's (`stateOf`'s `whole`).
 **Rewording or raising one is measured, not argued**: replay the recorded changes that have a verdict
 under the old words and the new, side by side through the same judge, and write the numbers beside
 the question (confirmed still raised, wrong ones raised). A wording that clears every wrong finding
-and every real one with it is a deletion, not a fix. A bar of its own goes in `RAISED`.
+and every real one with it is a deletion, not a fix. A bar of its own goes in `RAISED`; what one
+project's verdicts raise it to is `learned.ts`'s, below.
 
 ## Rules
 
@@ -299,6 +300,20 @@ whether its own questions earn their place is the judge marking its own homework
   is a fact nobody has, and a bar is a picture of a rate, so it is drawn only where the rate may be
   read as one. A question is called `costs` — firing and wrong — only once the verdicts say so,
   which is what makes that answer worth anything when it comes.
+
+## What the verdicts teach the reviewer
+
+`learned.ts` reads one project's verdicts of the last 30 days, per question, as arithmetic — a
+judge never sets its own bar — and `raisedIn`, the watch and `jev_review` take what it says:
+
+- **A bar of its own** (`learnedBar`): a run of `RUN` false positives raises it to just above the
+  lowest of them, a confirmation takes the newest raise back, and it is never under `barOf`.
+- **Muted** (`MUTE_UNDER`, `MUTE_AFTER`): under 5% over ≥50 verdicts, it surfaces nothing there.
+  Still asked, its answers recorded and what it would have raised kept in `Review.held`, so the
+  record keeps growing; said in `jev_findings`, never left to read as nothing found.
+- **Counter-examples** (`examplesFor`): the newest false positives' own sentences go in the judge's
+  state as `judged_not_a_finding_before_in_this_repository`, measured by `roomFor`. A verdict's,
+  never an account's; none at all where nobody judged, so that ask is unchanged.
 
 ## A mistake made twice becomes a check
 
