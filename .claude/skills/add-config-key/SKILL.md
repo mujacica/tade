@@ -263,7 +263,7 @@ are exactly two files it can go wrong in:
   itself says. `GroupConfigSchema` is made out of `ProjectConfigSchema`, so **a key you add to a
   project is a key of a group too**, unless it is one project's alone — then omit it there. Its row
   goes in `answerRows` (`settings-projects.ts`), which draws both, and a key with a machine-wide
-  answer in `MACHINE_ANSWERS`; `core/test/groups.test.ts` fails until its order is held in `EVERY`.
+  answer in `MACHINE_ANSWERS`; `core/test/settings-groups.test.ts` fails until its order is held in `EVERY`.
   A number that adds up (a budget, agents at once) is each project's own in a group, never a total,
   and its row says so (`each`).
 - **One reader, and every call site goes through it**: `checksFor` (`core/src/checks.ts`),

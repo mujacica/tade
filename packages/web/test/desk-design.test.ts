@@ -116,12 +116,9 @@ describe('how a pane and a list are laid out', () => {
   })
 
   it('makes Settings’ filters a thumb’s size where the pointer is coarse, and only there', () => {
-    const sheet = read('next/settings.css').replace(/\/\*[\s\S]*?\*\//g, '')
-    expect(
-      sheet.match(/\.set-chip \{[^}]*\}/g)?.map((one) => /min-height: ([^;]+)/.exec(one)?.[1]),
-    ).toEqual(['32px', 'var(--tap)'])
-    expect(sheet).toMatch(
-      /@media \(pointer: coarse\) \{\s*\.set-chip \{\s*min-height: var\(--tap\);/,
+    expect(ruled('next/settings.css', '.set-chip')).toContain('min-height: 32px')
+    expect(read('next/settings.css')).toMatch(
+      /@media \(pointer: coarse\) \{\s*\.set-chip,\s*\.set-screens a \{[^}]*min-height: var\(--tap\);/,
     )
   })
 

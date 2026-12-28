@@ -40,13 +40,13 @@ describe('Settings’ filters', () => {
         ])
     draw('changed')
     expect(said()).toEqual([
-      ['true', null],
+      ['page', null],
       [null, null],
     ])
     draw('safety')
     expect(said()).toEqual([
       [null, null],
-      ['true', null],
+      ['page', null],
     ])
     // A search is over every setting, so neither filter is what is shown.
     draw('safety', 'push')

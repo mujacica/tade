@@ -78,7 +78,7 @@
   border-radius: 50%;
   background: var(--st-done);
 }
-.set-chip.on {
+.set-chip[aria-current] {
   border-color: var(--main);
   color: var(--ink);
 }
@@ -102,7 +102,7 @@
 .set-group:hover {
   background: var(--hover);
 }
-.set-group.on {
+.set-group[aria-current] {
   background: var(--sel);
   border-left-color: var(--main);
 }
@@ -171,9 +171,7 @@
 }
 /* A thumb's size on a touch screen (`browser-desk.ts`'s targets). */
 @media (pointer: coarse) {
-  .set-chip {
-    min-height: var(--tap);
-  }
+  .set-chip,
   .set-screens a {
     display: inline-flex;
     align-items: center;
