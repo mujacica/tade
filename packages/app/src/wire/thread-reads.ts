@@ -1,6 +1,13 @@
 import { byOf, channelIdFor, type ScheduleHome, threadAgentOf, type Waiting } from '@tade/core'
 import { READ_MOST } from '@tade/protocol/place'
-import { PlacesSaid, ThreadsSaid, ThreadViewSaid, threadsAsked } from '@tade/protocol/threads'
+import {
+  PlaceSaid,
+  PlacesSaid,
+  ThreadSaid,
+  ThreadsSaid,
+  ThreadViewSaid,
+  threadsAsked,
+} from '@tade/protocol/threads'
 import { cleanText, type From, Moved, NotThere, type Outcome } from '@tade/web'
 import type { WebThreadReads } from '@tade/web/reads'
 import {
@@ -64,6 +71,24 @@ const travels = (body: string): number => new TextEncoder().encode(JSON.stringif
  * A body held to a frame: dropped from the far end of `list` (`keep` makes it
  * again with fewer), what was dropped counted by whoever made it.
  */
+/**
+ * The rows the schema takes, and why any was left out: one thread or channel
+ * that does not fit (TADE-21, a `rev` past 64) costs itself, never the list —
+ * a whole read refused was a phone's "something went wrong here" for every
+ * thread in `#general`. Counted into `left`, and said.
+ */
+export function sayable<T>(
+  rows: readonly T[],
+  schema: { safeParse(row: T): { success: boolean } },
+  what: string,
+): { kept: T[]; dropped: number; why: string | null } {
+  const kept = rows.filter((row) => schema.safeParse(row).success)
+  const dropped = rows.length - kept.length
+  const why =
+    dropped === 0 ? null : `${dropped} ${what}${dropped === 1 ? '' : 's'} could not be said here`
+  return { kept, dropped, why }
+}
+
 function fitted<T>(make: (most: number) => T, length: number): string {
   let most = length
   let body = JSON.stringify(make(most))
@@ -106,14 +131,16 @@ export class ThreadReads implements WebThreadReads {
     const { input } = await this.input()
     if (asked.name === 'places') {
       const out = placesOut(input)
+      const ok = sayable(out.channels, PlaceSaid, 'channel')
       return fitted((most) => {
-        const channels = out.channels.slice(0, most)
+        const channels = ok.kept.slice(0, most)
         return PlacesSaid.parse({
           ...out,
           channels,
           left: out.left + out.channels.length - channels.length,
+          why: out.why ?? ok.why,
         })
-      }, out.channels.length)
+      }, ok.kept.length)
     }
     if (asked.name === 'threads') {
       const out = threadsOut(input, asked.channel, asked.q, this.deps.schedules())
@@ -127,14 +154,16 @@ export class ThreadReads implements WebThreadReads {
             why: 'there is no such channel here',
           }),
         )
+      const ok = sayable(out.threads, ThreadSaid, 'thread')
       return fitted((most) => {
-        const threads = out.threads.slice(0, most)
+        const threads = ok.kept.slice(0, most)
         return ThreadsSaid.parse({
           ...out,
           threads,
           left: out.left + out.threads.length - threads.length,
+          why: out.why ?? ok.why,
         })
-      }, out.threads.length)
+      }, ok.kept.length)
     }
     const thread = input.fold.byKey.get(asked.thread)
     const agent = thread ? agentOf(thread.task, thread.key) : null
