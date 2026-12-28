@@ -96,6 +96,44 @@ function canonicalModelId(info: DiscoveredClaudeModel): string {
   return withoutContextSuffix(info.resolvedModel || ALIASES[withoutContextSuffix(info.value)] || info.value);
 }
 
+function exactRoute(info: DiscoveredClaudeModel, id: string): string {
+  return /\[1m\]$/u.test(info.value) || /\[1m\]$/u.test(info.resolvedModel ?? "") ? `${id}[1m]` : id;
+}
+
+/**
+ * Tade: one model of an account's own list (`AccountModel`) as Pi runs it. Its route rides on the model
+ * rather than in the tables above, which every account in this process shares.
+ */
+export function claudeModel(one: {
+  id: string;
+  name?: string;
+  thinkingLevels?: string[];
+  contextWindow?: number;
+  route?: string;
+}): ClaudeCodeModel {
+  const efforts = one.thinkingLevels?.filter((level) => level !== "off" && level !== "minimal");
+  const info: DiscoveredClaudeModel = {
+    value: one.route ?? one.id,
+    displayName: one.name ?? one.id,
+    description: "",
+    supportsEffort: Boolean(efforts?.length),
+    supportsAdaptiveThinking: Boolean(efforts?.length),
+    ...(efforts?.length ? { supportedEffortLevels: efforts as never } : {}),
+  };
+  const builtin = BUILTIN_ANTHROPIC_MODELS[one.id];
+  const made = builtin ? fromBuiltin(info, one.id, builtin) : fallbackModel(info, one.id);
+  // A level the account does not list is one the model refuses, `off` included.
+  const refused = builtin || !one.thinkingLevels ? [] : ["off", "minimal"].filter((level) => !one.thinkingLevels?.includes(level));
+  return {
+    ...made,
+    ...(refused.length
+      ? { thinkingLevelMap: { ...made.thinkingLevelMap, ...Object.fromEntries(refused.map((level) => [level, null])) } }
+      : {}),
+    ...(one.contextWindow ? { contextWindow: one.contextWindow } : {}),
+    ...(one.route ? { route: one.route } : {}),
+  };
+}
+
 function fallbackModel(info: DiscoveredClaudeModel, id: string): ClaudeCodeModel {
   const supported = info.supportedEffortLevels;
   const thinkingLevelMap = supported?.length
@@ -147,7 +185,9 @@ export function modelFromDiscovery(info: DiscoveredClaudeModel): ClaudeCodeModel
   const id = canonicalModelId(info);
   const builtinId = id === "default" ? withoutContextSuffix(info.resolvedModel || "") : id;
   const builtin = BUILTIN_ANTHROPIC_MODELS[builtinId];
-  NATIVE_ROUTE_BY_ID.set(id, info.value);
+  // Tade: the exact model, never an alias. `opus` moves to the next Opus by itself, so an agent told
+  // to run 5.5 would run whatever that alias means the day it is asked.
+  NATIVE_ROUTE_BY_ID.set(id, id === "default" ? info.value : exactRoute(info, id));
   NATIVE_TOOL_CHANGES_BY_ID.set(id, builtin?.compat?.supportsMidConvoToolChanges === true);
   ADAPTIVE_THINKING_BY_ID.set(id, info.supportsAdaptiveThinking === true);
   DISABLED_THINKING_BY_ID.set(
@@ -177,7 +217,11 @@ function canonicalRoute(model: string): string {
 /** Whether Claude Code reports adaptive thinking for this model. Unknown models are assumed to support it. */
 export function supportsAdaptiveThinking(model: string): boolean {
   const canonical = canonicalRoute(model);
-  return ADAPTIVE_THINKING_BY_ID.get(model) ?? ADAPTIVE_THINKING_BY_ID.get(canonical) ?? true;
+  const known = ADAPTIVE_THINKING_BY_ID.get(model) ?? ADAPTIVE_THINKING_BY_ID.get(canonical);
+  if (known !== undefined) return known;
+  // Tade: an older model an account still lists (Opus 4.5) is in no table here; Pi's catalog knows.
+  const builtin = BUILTIN_ANTHROPIC_MODELS[canonical];
+  return builtin ? builtin.compat?.forceAdaptiveThinking === true : true;
 }
 
 /** Whether the API accepts `thinking: { type: "disabled" }` for this model. */

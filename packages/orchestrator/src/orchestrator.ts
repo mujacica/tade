@@ -11,6 +11,7 @@ import type {
   Unsubscribe,
 } from '@tade/core'
 import {
+  accountModelsDir,
   byOf,
   cameFromAway,
   changedFrom,
@@ -286,6 +287,7 @@ function adapterFor(
         ? { account: harnessAccount(opts.config, opts.home, account) }
         : {}),
       socketDir: opts.runDir,
+      modelsDir: accountModelsDir(opts.home),
       approvals: 'bypass',
       // Tade's own interface: gating its tool calls on an approval would mean
       // asking permission to answer "where are we".

@@ -1,12 +1,15 @@
 import { spawn } from 'node:child_process'
 import { join } from 'node:path'
 import {
+  accountModelsDir,
+  accountSaid,
   type Config,
   configRefused,
   defaultConfigPath,
   goneSaid,
   HARNESS_IDS,
   loadConfig,
+  modelListSaid,
   orchestratorAccount,
   ownSignInName,
   ownSignInOn,
@@ -19,7 +22,7 @@ import {
 import type { LaunchSpec } from '@tade/harnesses-core'
 import type { AccountRequest } from '@tade/workbench/account-requests'
 // Subpath imports: the CLI must not load the driver stack to read who is signed in.
-import { harnessAccount, listAccounts } from '@tade/workbench/accounts'
+import { harnessAccount, listAccounts, signIns } from '@tade/workbench/accounts'
 import { HARNESS_ADAPTERS } from '@tade/workbench/harnesses'
 import type { Command } from 'commander'
 import { configExit, Exit, type Io } from '../io.ts'
@@ -121,6 +124,7 @@ export function adapterFor(config: Config, home: string, harness: string, chosen
   return make({
     runDir: join(home, 'runs'),
     socketDir: runtimeDir(home),
+    modelsDir: accountModelsDir(home),
     approvals: config.approvals.mode,
     ...(name ? { account: harnessAccount(config, home, name) } : {}),
   })
@@ -214,6 +218,7 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
         const used = shortest ? ` · ${windowUsed(shortest)}` : ''
         io.out(`${view.forNewAgents ? '▸' : ' '} ${name.padEnd(24)} ${who}${used}`)
         if (view.folder) io.out(`  ${''.padEnd(24)} in ${view.folder}`)
+        if (view.models) io.out(`  ${''.padEnd(24)} ${modelListSaid(view.models, Date.now())}`)
         // The projects that run as it whatever the machine says.
         if (view.projects.length > 0) {
           io.out(`  ${''.padEnd(24)} new agents in ${view.projects.join(', ')}`)
@@ -258,7 +263,10 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
             return
           }
           io.out(signing.how)
-          setExit(await runHere(signing.launch, io.err))
+          const code = await runHere(signing.launch, io.err)
+          // Whoever is signed in now has models of their own.
+          if (code === Exit.ok) await adapter.refreshModels?.()
+          setExit(code)
         } catch (err) {
           io.err((err as Error).message)
           setExit(Exit.invalidInput)
@@ -327,9 +335,53 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
         const signing = adapter.signIn()
         if (!signing) return
         io.out(signing.how)
-        setExit(await runHere(signing.launch, io.err))
+        const code = await runHere(signing.launch, io.err)
+        if (code === Exit.ok) await adapter.refreshModels?.()
+        setExit(code)
       },
     )
+
+  accounts
+    .command('models [account]')
+    .description(
+      'The models each account has, as that account last said them — `default` for your own sign-in',
+    )
+    .option('--refresh', 'ask the account now, which spends no model turn')
+    .option('--json', 'machine-readable output')
+    .action(async (named: string | undefined, opts: { refresh?: boolean; json?: boolean }) => {
+      const cfg = await loadConfig(defaultConfigPath())
+      if (!cfg.ok) {
+        io.err(configRefused(cfg))
+        setExit(configExit(cfg))
+        return
+      }
+      const { config } = cfg
+      try {
+        const which =
+          named === undefined ? signIns(config) : [{ harness: THE_HARNESS, name: named }]
+        const lists = await Promise.all(
+          which.map(async ({ harness, name }) => {
+            const adapter = adapterFor(config, tadeHome(), harness, name)
+            return (opts.refresh ? await adapter.refreshModels?.() : adapter.modelList?.()) ?? null
+          }),
+        )
+        const read = lists.filter((one) => one !== null)
+        if (opts.json) {
+          io.out(JSON.stringify(read, null, 2))
+          return
+        }
+        for (const list of read) {
+          const own = ownSignInName(config, THE_HARNESS)
+          const name = list.account ?? own ?? accountSaid(null)
+          io.out(`${name}: ${modelListSaid(list, Date.now())}`)
+          for (const one of list.models)
+            io.out(`  ${one.id.padEnd(34)} ${one.name}${one.default ? ' (its default)' : ''}`)
+        }
+      } catch (err) {
+        io.err((err as Error).message)
+        setExit(Exit.invalidInput)
+      }
+    })
 
   accounts
     .command('remove <name>')

@@ -334,6 +334,14 @@ export function testHarness(name: string, options: HarnessConformanceOptions): v
         if (!found.ok) expect(found.reason.length).toBeGreaterThan(0)
       })
 
+      it('keeps a list per account or says it keeps none, and settles any model without throwing', async () => {
+        const one = await adapter()
+        const list = one.modelList?.() ?? null
+        if (list?.readAt === null) expect(list.models).toEqual([])
+        const settled = await one.settleModel?.({ id: 'surely-not-a-model-anyone-offers' })
+        if (settled && !settled.ok) expect(settled.reason.length).toBeGreaterThan(0)
+      })
+
       it('says in its own words when it cannot say which models it runs', async () => {
         // Nothing may fall back to another harness's list, so an empty answer
         // has to carry a sentence instead — and a list has to carry none.

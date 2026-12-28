@@ -54,8 +54,11 @@ export interface Balancing {
   ownName(harness: string, account: string | null): string | null
   /** Append a line and fold it into `current`. */
   write(line: EventInput): Promise<void>
-  /** Move one agent, its conversation carried where its harness can. */
-  move(agent: RunningAgent, to: string | null): Promise<{ carried: boolean }>
+  /**
+   * Move one agent, its conversation carried where its harness can. Null where it stays because the
+   * account it would go to does not have its model, which whoever moves it has said.
+   */
+  move(agent: RunningAgent, to: string | null): Promise<{ carried: boolean } | null>
 }
 
 /** The sign-in work meant for `account` runs as now, ignoring a swap onto one that has gone. */
@@ -114,7 +117,9 @@ export async function balanceAccounts(b: Balancing): Promise<void> {
     const want = here(agent.harness, home)
     // Its home may be a sign-in turned off since: it stays where it runs.
     if (want === agent.account || !b.exists(agent.harness, want)) continue
-    const { carried } = await b.move(agent, want)
+    const moved = await b.move(agent, want)
+    if (!moved) continue
+    const { carried } = moved
     await b.write({
       type: 'account_swapped',
       task: agent.task,

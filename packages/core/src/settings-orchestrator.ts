@@ -5,7 +5,7 @@ import { PERSONALITIES, PERSONALITY_ABOUT } from './personality.ts'
 import { orchestratorAccount, ownSignInName } from './project.ts'
 import { catalogModelLevels } from './routes.ts'
 import type { Setting, SettingGroup } from './settings.ts'
-import { accountsAbout, NO_ACCOUNT, ownSignInSaid } from './settings-models.ts'
+import { accountsAbout, modelType, NO_ACCOUNT, ownSignInSaid } from './settings-models.ts'
 
 // The one you talk to: what it runs in, on and at, and when Tade makes its
 // conversation shorter. Its own file because `settings.ts` is at its budget,
@@ -43,7 +43,7 @@ export function orchestratorGroup(
             : config.orchestrator.model
           : '',
         fallback: 'the harness decides',
-        type: { kind: 'model', harness: config.orchestrator.harness },
+        type: modelType(config, config.orchestrator.harness, 'orchestrator.model'),
         live: false,
       },
       {

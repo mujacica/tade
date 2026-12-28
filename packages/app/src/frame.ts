@@ -585,6 +585,7 @@ export interface Frame {
       | 'comments'
       | 'commentTo'
       | 'choices'
+      | 'modelTroubles'
       | 'settings'
       | 'accounts'
       | 'ownOff'
