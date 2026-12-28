@@ -190,31 +190,32 @@
     max-height: 26dvh;
   }
 }
-/* A phone on its side has the width and not the height, so it stands beside there too. */
+/* A phone on its side has the width and not the height, so it stands beside there too.
+   A panel docked at a side (`dock.js`) never has: there it is over the words. */
 @media (min-width: 901px), (min-width: 721px) and (max-height: 520px) {
   .tade {
     --w-usage: 416px;
   }
-  .tade > .usage {
+  body:not(.tade-side) .tade > .usage {
     position: absolute;
     top: 0;
     right: 0;
     max-width: 60%;
     border: 0;
   }
-  .tade > .usage.is-open {
+  body:not(.tade-side) .tade > .usage.is-open {
     bottom: 0;
     width: var(--w-usage);
     max-width: none;
     border-left: 1px solid var(--line);
   }
-  .tade:has(> .usage.is-open) {
+  body:not(.tade-side) .tade:has(> .usage.is-open) {
     padding-right: var(--w-usage);
   }
-  .tade:has(> .usage.is-open) > .latest {
+  body:not(.tade-side) .tade:has(> .usage.is-open) > .latest {
     right: calc(var(--w-usage) + var(--s5));
   }
-  .us-body {
+  body:not(.tade-side) .us-body {
     flex: 1;
     max-height: none;
   }
@@ -224,18 +225,22 @@
     --w-usage: 340px;
   }
 }
+/* Docked at a side it is over the words, which keep the most of the height. */
+.tade-side .us-body {
+  max-height: 32dvh;
+}
 /* The strip is wide and low: the models stand beside the accounts. */
 @media (min-width: 1400px) {
   body:not(.on-talk) .tade {
     --w-usage: 660px;
   }
-  body:not(.on-talk) .us-body {
+  body:not(.on-talk, .tade-side) .us-body {
     display: grid;
     grid-template-columns: minmax(0, 384px) minmax(0, 1fr);
     align-content: start;
     gap: 0 var(--s5);
   }
-  body:not(.on-talk) .us-by-model {
+  body:not(.on-talk, .tade-side) .us-by-model {
     padding-top: var(--s1);
   }
 }

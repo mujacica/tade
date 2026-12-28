@@ -42,14 +42,16 @@ export function sheetsLinked(): string[] {
   const linked = [...shell.matchAll(/<link rel="stylesheet" href="\/assets\/([^"]+)"/g)].map(
     (one) => one[1] ?? '',
   )
-  // A tree's screens' sheet, the reading pane's and its agent's when they are opened, and
-  // the usage beside Tade's words.
+  // A tree's screens' sheet, the terminals', the reading pane's and its agent's when they
+  // are opened, the usage beside Tade's words, and the orchestrator's panel at a side.
   return [
     ...linked,
     'next/tree.css',
+    'next/shell.css',
     'next/agent.css',
     'next/agent-head.css',
     'next/talk-usage.css',
+    'next/dock.css',
   ]
 }
 

@@ -10,6 +10,7 @@ body {
   --w-side: 280px;
   --w-list: 400px;
   --h-orch: 192px;
+  --w-orch: 400px;
   /* The top's own inset is inside this row, never overflowing into the pane. */
   --h-top: calc(52px + var(--sat));
   /* The phone's own band under it is room the foot bar takes, never covers. */
@@ -223,6 +224,9 @@ body.on-inbox .grip-side {
 }
 .grip-orch::after {
   inset: 3px 0;
+}
+.grip-orchw {
+  display: none;
 }
 
 /* The rail: Tade's mark, the Inbox's tile, a rule, then each machine. */

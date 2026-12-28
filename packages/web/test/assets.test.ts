@@ -239,7 +239,7 @@ describe('what the client may never do', () => {
       expect(text, name).not.toContain('document.cookie')
       expect(text, name).not.toContain('sessionStorage')
       // **Nine things are kept in `localStorage`.** How wide or tall each pane
-      // was dragged (`next/sizes.js`), which version of Tade the restart bar was put
+      // was dragged and where the orchestrator's is docked (`next/sizes.js`), which version of Tade the restart bar was put
       // away for (`next/restart-hidden.js`), why no copy of the page was kept when
       // its bar was put away (`next/copy-hidden.js`), light, dark or the system's as
       // this device chose it (`next/theme.js`), the Agents list's Hide finished

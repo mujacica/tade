@@ -267,6 +267,8 @@ describe('the real folder', () => {
       'next/asking.js',
       // Only loaded when a document is first opened (`docs-pane.js`).
       'next/doc-comments.js',
+      // Moving the orchestrator's panel, read after the first paint (`dock.js`).
+      'next/dock-move.js',
       // Only loaded when a path is opened (`file-links.js`).
       'next/file-view.js',
       'next/findable.js',
@@ -332,11 +334,15 @@ describe('the real folder', () => {
         'next/agent-head.css',
         'next/agent.css',
         'next/doc-comments.css',
+        // The orchestrator's panel at a side, linked by `dock.js` with what moves it.
+        'next/dock.css',
         'next/file-view.css',
         'next/picture-view.css',
         'next/settings.css',
         // What Share made, linked by `shares.js` on its press.
         'next/shares.css',
+        // The terminals, linked as they open (`screens.js`).
+        'next/shell.css',
         'next/talk-usage.css',
         // A tree's screens and a document's comments, linked as they open (`treeSheet`).
         'next/tree.css',
@@ -450,6 +456,10 @@ describe('the real folder', () => {
     // `docs.css`, and a `[hidden]` rule that only repeated `desk.css`'s went from every
     // sheet: 135,953 bytes measured on 2026-12-27, 2,287 under it.
     // Every account in the foot, and how many had no room: 137,073 bytes measured on 2026-12-28.
+    // The same bound held with the orchestrator's panel docked at a side (`dock.js`, `sizes.js`,
+    // asked for by the person), about 1.4 KiB: 138,563 bytes with its rules in the page, 323 over.
+    // They are read with what moves it (`dock.css`), and the terminals' sheet, which only their
+    // own screen draws, with that screen (`shell.css`): 137,160 bytes measured on 2026-12-28.
     expect(wire).toBeLessThan(135 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a
@@ -541,7 +551,9 @@ describe('the real folder', () => {
     // 122 KiB with every account's limits and each model's tokens beside Tade's words
     // (`talk-usage.js`, `.css`, asked for by the person), about 3.1 KiB read once the
     // page is up and none of it on the first visit: 123,785 bytes measured on 2026-12-28.
-    expect(after).toBeLessThan(122 * 1024)
+    // 125 KiB with the panel at a side and moved (`dock-move.js`, `dock.css`), about 2.5 KiB, and
+    // the terminals' sheet come from the first visit, 1.0 KiB: 127,739 bytes measured on 2026-12-28.
+    expect(after).toBeLessThan(125 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     expect(type).toBeLessThan(84 * 1024)
   })
@@ -685,6 +697,8 @@ describe('the real folder', () => {
     // on the Accounts screen: 292 bytes, 421,166 bytes measured on 2026-12-28.
     // 416 KiB with the accounts in the foot and beside Tade's words (above):
     // 425,795 bytes measured on 2026-12-28.
-    expect(wire).toBeLessThan(416 * 1024)
+    // 420 KiB with the orchestrator's panel docked at a side and moved (above): 429,751 bytes
+    // measured on 2026-12-28.
+    expect(wire).toBeLessThan(420 * 1024)
   })
 })
