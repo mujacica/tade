@@ -267,6 +267,8 @@ describe('the real folder', () => {
       'next/asking.js',
       // Only loaded when a document is first opened (`docs-pane.js`).
       'next/doc-comments.js',
+      // Moving the orchestrator's panel, read after the first paint (`dock.js`).
+      'next/dock-move.js',
       // Only loaded when a path is opened (`file-links.js`).
       'next/file-view.js',
       'next/findable.js',
@@ -446,7 +448,11 @@ describe('the real folder', () => {
     // `frame.js`, 2026-12-27, asked for by the person): about 0.9 KiB over a bound
     // that had 51 bytes left. The drawing beside Tade's words is not in it
     // (`talk-usage.js`): 139,134 bytes measured.
-    expect(wire).toBeLessThan(136 * 1024)
+    // 138 KiB with the orchestrator's panel docked at a side (`dock.js`, `sizes.js`,
+    // `frame.css`, 2026-12-28, asked for by the person): where it stands is drawn
+    // with the page, or it would jump there after, about 1.4 KiB. Dragging it and
+    // its menu are read later (`dock-move.js`): 140,610 bytes measured.
+    expect(wire).toBeLessThan(138 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a
     // queue (`queue-graph.js`, 4.7 KB) did the same day, 51 KB until
@@ -534,7 +540,9 @@ describe('the real folder', () => {
     // 119 KiB with every account's limits and each model's tokens beside Tade's
     // words (`talk-usage.js`, `.css`, 2026-12-27, asked for by the person), about
     // 3.1 KiB read once the page is up: 121,609 bytes measured.
-    expect(after).toBeLessThan(119 * 1024)
+    // 121 KiB with the panel moved by dragging and by its menu (`dock-move.js`,
+    // above), about 1.8 KiB: 123,466 bytes measured.
+    expect(after).toBeLessThan(121 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     expect(type).toBeLessThan(84 * 1024)
   })
@@ -673,6 +681,7 @@ describe('the real folder', () => {
     // The same foot change, reusing the live word's bytes: 420,735 bytes measured.
     // 416 KiB with the accounts in the foot and beside Tade's words (above):
     // 425,301 bytes measured.
-    expect(wire).toBeLessThan(416 * 1024)
+    // 419 KiB with the orchestrator's panel moved (above): 428,910 bytes measured.
+    expect(wire).toBeLessThan(419 * 1024)
   })
 })

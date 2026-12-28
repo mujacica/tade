@@ -396,6 +396,10 @@ export function talkScreen(ctx) {
   return {
     node,
     type: () => composer.focus(),
+    /** Its head, which the panel is moved by (`dock-move.js`). */
+    head,
+    /** Do what moves the panel, with the conversation kept at its place (`dock.js`). */
+    through: (does) => items.through(does),
     /** Words typed somewhere else on the page, sent as this box sends them (`outbox.js`). */
     say(words) {
       outbox.send(words, [])
@@ -442,7 +446,7 @@ export function talkScreen(ctx) {
       // With the screen to itself the list is hidden at every width, so this is the page's heading.
       topHeading(title, next.on)
       if (next.alone) phoneHeading.append(title)
-      else if (title.parentNode !== head) head.append(title)
+      else if (title.parentNode !== head) back.after(title)
       const talk = talkOf(next.store)
       const at = next.store.fresh?.at ?? ''
       if (at !== heard.at) heard = { at, machine: Date.parse(at) || next.now, here: Date.now() }

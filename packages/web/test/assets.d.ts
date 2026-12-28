@@ -1222,23 +1222,71 @@ declare module '*/assets/next/words.js' {
 
 declare module '*/assets/next/sizes.js' {
   export const SIZES: Record<
-    'rail' | 'side' | 'list' | 'orch',
+    'rail' | 'side' | 'list' | 'orch' | 'orchw',
     { prop: string; min: number; max: number; start: number; axis: 'x' | 'y'; word: string }
   >
   export const STEP: number
   export function sized(name: string, px: number, room?: number): number
-  export function sizesIn(text: string | null | undefined): Record<string, number>
-  export function sizesKept(): Record<string, number>
-  export function dragged(name: string, from: number, by: number, room?: number): number
-  export function sizesOn(
-    body: unknown,
-    room?: (name: string) => number,
-  ): {
+  export type Dock = 'bottom' | 'right' | 'left'
+  export const DOCKS: readonly Dock[]
+  export function roomIn(
+    name: string,
+    has: {
+      width: number
+      height: number
+      rail: number
+      column: number
+      panel: number
+      dock: Dock
+    },
+  ): number
+  type Kept = { [name in 'rail' | 'side' | 'list' | 'orch' | 'orchw']?: number } & { dock?: Dock }
+  export function sizesIn(text: string | null | undefined): Kept
+  export function sizesKept(): Kept
+  export function dragged(
+    name: string,
+    from: number,
+    by: number,
+    room?: number,
+    after?: boolean,
+  ): number
+  export function sizesOn(body: unknown): {
     now(name: string): number
+    shown(name: string): number
+    dock(): Dock
+    dockTo(at: Dock): void
     set(name: string, px: number, kept?: boolean): number
     reset(name: string): number
     grip(name: string): any
   }
+}
+
+declare module '*/assets/next/dock.js' {
+  import type { Dock } from '*/assets/next/sizes.js'
+  export const SIDE_FITS: string
+  export function standsAt(chosen: Dock, fits: boolean): Dock
+  export function dockOf(
+    ctx: unknown,
+    sizes: unknown,
+    talk: unknown,
+  ): { update(onTalk: boolean, had: boolean): void }
+}
+
+declare module '*/assets/next/dock-move.js' {
+  import type { Dock } from '*/assets/next/sizes.js'
+
+  type Box = { left: number; top: number; right: number; bottom: number }
+  type Point = { x: number; y: number }
+  export function landingAt(to: Point, from: Point, room: Box, own: Box, now: Dock): Dock
+  export function landingBox(
+    at: Dock,
+    room: Box,
+    has: { rail: number; height: number; width: number },
+  ): { left: number; top: number; width: number; height: number }
+  export function moverOf(
+    ctx: unknown,
+    on: { head: unknown; sizes: unknown; at(): Dock },
+  ): { update(can: boolean): void }
 }
 
 declare module '*/assets/next/foot.js' {
@@ -2166,6 +2214,7 @@ declare module '*/assets/next/vlist.js' {
     follows?(): boolean
   }): {
     update(items: readonly { key: string }[]): void
+    through(does: () => void): void
     toFoot(): void
     reveal(key: string): unknown
     pinned(): boolean

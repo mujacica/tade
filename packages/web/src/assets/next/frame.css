@@ -10,6 +10,7 @@ body {
   --w-side: 280px;
   --w-list: 400px;
   --h-orch: 192px;
+  --w-orch: 400px;
   /* The top's own inset is inside this row, never overflowing into the pane. */
   --h-top: calc(52px + var(--sat));
   /* The phone's own band under it is room the foot bar takes, never covers. */
@@ -223,6 +224,99 @@ body.on-inbox .grip-side {
 }
 .grip-orch::after {
   inset: 3px 0;
+}
+.grip-orchw {
+  display: none;
+}
+
+/* The orchestrator docked at a side (`dock.js`), on a desk alone: a column
+   between the top and the foot, beside the pane at the right or the rail at the
+   left. The pane keeps 420px; short of room the panel gives way, then the column
+   beside the pane, each to its least (`roomIn`, `sizes.js`). */
+body.tade-side {
+  --beside: var(--w-side);
+  --beside-least: 208px;
+  --free: calc(100vw - var(--w-rail) - 420px);
+  --w-tade: max(320px, min(var(--w-orch), var(--free) - var(--beside)));
+  --w-col: max(var(--beside-least), min(var(--beside), var(--free) - var(--w-tade)));
+  grid-template-columns: var(--w-rail) var(--w-col) minmax(0, 1fr) var(--w-tade);
+  grid-template-rows: var(--h-top) auto minmax(0, 1fr) var(--h-foot);
+  grid-template-areas:
+    "rail top top top"
+    "rail bars bars bars"
+    "rail side main orch"
+    "foot foot foot foot";
+}
+body.tade-left {
+  grid-template-columns: var(--w-rail) var(--w-tade) var(--w-col) minmax(0, 1fr);
+  grid-template-areas:
+    "rail top top top"
+    "rail bars bars bars"
+    "rail orch side main"
+    "foot foot foot foot";
+}
+body.tade-side.on-inbox {
+  --beside: var(--w-list);
+  --beside-least: 280px;
+}
+body.tade-side.on-screen {
+  --beside: 0px;
+  --beside-least: 0px;
+}
+/* Nothing is open beside the Inbox's list: it has the pane's room, never the panel's. */
+body.tade-side.on-inbox:not(.pushed):has(> .empty-pane:not([hidden])) > .list {
+  grid-column: side-start / main-end;
+}
+.tade-side .grip {
+  bottom: var(--h-foot);
+}
+.tade-side :is(.grip-side, .grip-list) {
+  left: calc(var(--w-rail) + var(--w-col) - 4px);
+}
+.tade-left :is(.grip-side, .grip-list) {
+  left: calc(var(--w-rail) + var(--w-tade) + var(--w-col) - 4px);
+}
+.tade-side .grip-orch {
+  display: none;
+}
+.tade-side .grip-orchw {
+  display: block;
+  top: var(--h-top);
+  right: calc(var(--w-tade) - 4px);
+  width: 7px;
+  cursor: col-resize;
+}
+.tade-left .grip-orchw {
+  right: auto;
+  left: calc(var(--w-rail) + var(--w-tade) - 4px);
+}
+.grip-orchw::after {
+  inset: 0 3px;
+}
+/* An agent's head in what is left: closer, so its presses keep to its second line. */
+.tade-side .wtop .mh {
+  column-gap: var(--s2);
+  padding-left: var(--s4);
+  padding-right: var(--s3);
+}
+/* Its head is what it is dragged by, where there is somewhere to drag it. */
+.tade > .mh.moves {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+body.docking,
+body.docking .mh.moves {
+  cursor: grabbing;
+  user-select: none;
+}
+/* Where it would land. */
+.dock-ghost {
+  position: fixed;
+  z-index: 7;
+  border: 2px solid var(--amber);
+  background: color-mix(in srgb, var(--amber) 16%, transparent);
+  pointer-events: none;
 }
 
 /* The rail: Tade's mark, the Inbox's tile, a rule, then each machine. */

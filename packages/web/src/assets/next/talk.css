@@ -558,6 +558,19 @@
 body:not(.on-talk) .tade .ti:first-child {
   padding-top: var(--s2);
 }
+/* Docked at a side (`dock.js`) it is narrow and tall: its edge is beside it. */
+.tade-side .tade {
+  border-top: 0;
+  border-left: 1px solid var(--line);
+}
+.tade-left .tade {
+  border-left: 0;
+  border-right: 1px solid var(--line);
+}
+.tade-side .tade :is(.talk-scroll, .dock) {
+  padding-left: var(--s4);
+  padding-right: var(--s4);
+}
 /* The strip runs the whole width, as the window's bottom panel does: its lines
    and its box start at the left edge rather than in a column in the middle.
    Its own screen keeps the column a conversation is read in. */
@@ -568,6 +581,10 @@ body:not(.on-talk) .tade .dock > * {
 body:not(.on-talk) .tade .mh {
   padding-left: var(--s5);
   padding-right: var(--s5);
+}
+body.tade-side .tade .mh {
+  padding-left: var(--s4);
+  padding-right: var(--s2);
 }
 body:not(.on-talk) .tade .ti-line {
   text-align: left;

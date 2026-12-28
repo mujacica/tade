@@ -30,6 +30,9 @@ const AGENT_HEAD = new URL('../src/assets/next/agent-head-later.js', import.meta
 /** The usage beside Tade's words, read after the first visit too. */
 const USAGE = new URL('../src/assets/next/talk-usage.js', import.meta.url)
 
+/** What the orchestrator's panel is moved by, its press beside its name: the same. */
+const DOCK = new URL('../src/assets/next/dock-move.js', import.meta.url)
+
 async function visited(world: World, visit: Visit): Promise<Still[]> {
   const device = world.devices.find((one) => one.id === visit.device)
   if (device === undefined) throw new Error(`the world has no device ${visit.device}`)
@@ -53,6 +56,7 @@ async function visited(world: World, visit: Visit): Promise<Still[]> {
   }
   await ((await import(AGENT_HEAD.href)) as { agentHeadRead(): Promise<unknown> }).agentHeadRead()
   await import(USAGE.href)
+  await import(DOCK.href)
   await import(BOOT.href)
   await page.settle()
   // The login opens no stream: the machine answers nothing more until it is used.
