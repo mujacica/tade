@@ -31,7 +31,9 @@ beforeEach(() => {
   Reflect.set(globalThis, 'matchMedia', () => ({ matches: false }))
 })
 
-afterEach(() => {
+afterEach(async () => {
+  // What a conversation reads once it is drawn (`talk-usage.js`) is made in this document.
+  await vi.dynamicImportSettled()
   noTade()
   for (const [name, value] of was)
     Object.defineProperty(globalThis, name, { value, configurable: true, writable: true })
