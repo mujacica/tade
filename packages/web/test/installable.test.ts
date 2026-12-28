@@ -341,9 +341,9 @@ describe('the real folder', () => {
         'next/settings.css',
         // What Share made, linked by `shares.js` on its press.
         'next/shares.css',
-        'next/talk-usage.css',
         // The terminals, linked as they open (`screens.js`).
         'next/shell.css',
+        'next/talk-usage.css',
         // A tree's screens and a document's comments, linked as they open (`treeSheet`).
         'next/tree.css',
       ],
