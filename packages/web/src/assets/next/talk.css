@@ -168,9 +168,8 @@
   grid-template-columns: minmax(0, 1fr);
   gap: var(--s2);
 }
+/* A block, not a grid: WebKit sized a card's row before its words went under its name. */
 .refs {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
   border-top: 1px solid var(--line);
 }
 .ref {

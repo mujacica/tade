@@ -146,11 +146,6 @@
   color: var(--amber);
 }
 
-/* As its lane (`draw.ts`). Not the box, whose placeholder is measured in the page's face. */
-.work-scroll,
-.mtabs {
-  font-family: var(--mono);
-}
 .ti-reply .say-it,
 .fold-run,
 .ti-doing .doing {

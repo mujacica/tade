@@ -122,6 +122,20 @@ describe('how a pane and a list are laid out', () => {
     )
   })
 
+  it('sets an agent’s words in the face Tade’s are in, its cards and table columns as tall and wide as their words', () => {
+    // Only code, commands and paths are mono (`desk.css`'s `code, pre`); the whole
+    // screen was, and the person asked for Tade's face. A grid of cards let WebKit
+    // keep a card one line tall with its words on two, and an 80px floor on every
+    // column left a phone's table a loose "0 bytes" column.
+    for (const name of SHEETS.filter((one) => one.startsWith('next')))
+      for (const [, selector = '', body = ''] of read(name)
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .matchAll(/([^{}]+)\{([^{}]*)\}/g))
+        if (/\.work-scroll\b/.test(selector)) expect(body, name).not.toContain('--mono')
+    expect(ruled('next/talk.css', '.refs')).not.toContain('grid')
+    expect(ruled('next/pane.css', '.ui-md th,\n.ui-md td')).not.toContain('min-width')
+  })
+
   it('draws a row’s press in a column of one width, and its rule under the press too', () => {
     expect(ruled('next/side.css', '.grp-rows:has(> li.has-press) > li')).toMatch(
       /grid-template-columns: minmax\(0, 1fr\) \d+px/,
