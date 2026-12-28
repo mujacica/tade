@@ -240,10 +240,6 @@ const FEATURES: readonly Feature[] = [
     }),
     saidOn(/\b(away|web|phone|mobile)\b/i),
   ]),
-  feature('unsampled', 'Unsampled MCP server', [
-    toolOn('tools', /^mcp_unsampled_/, 'Unsampled tool calls'),
-    saidOn(/\bunsampled\b/i),
-  ]),
   feature('remotes', 'Remotes (machine links)', [
     on('events', 'remote events', [
       'remote_linked',
