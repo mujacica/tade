@@ -112,6 +112,8 @@ export const WORDS_CARRIED: Readonly<Record<string, Carries>> = {
       names: [p.name, ...strings(p.input)],
     },
   ],
+  // Leftovers decided start work the orchestrator already holds, in words it already wrote.
+  'queue/leftovers': NOTHING,
   'queue/decide': (p) => {
     if (p.decision !== 'steer') return []
     const from = text(p.task).split('/')[0]
@@ -121,17 +123,7 @@ export const WORDS_CARRIED: Readonly<Record<string, Carries>> = {
       return [{ task: on, texts: [p.message, `everything ${text(p.task)} was told`] }]
     return [{ task: on, texts: [p.message] }]
   },
-  'check/propose': (p) => [{ task: newIn(p.project), texts: [p.mistake, p.seen], names: [p.name] }],
-  'template/use': (p, tade) => {
-    const values = strings(p.inputs)
-    const projects = values.filter((one) => Object.hasOwn(tade.config.projects, one))
-    const texts = values.filter((one) => !projects.includes(one))
-    return projects.length > 0
-      ? projects.map((project) => ({ task: newIn(project), texts }))
-      : [{ task: null, texts }]
-  },
-  // A persona is what every project's agents are told they are.
-  'persona/propose': (p) => [{ task: null, texts: [p.title, p.prompt], names: [p.name] }],
+
   // A note is told to every agent it is about.
   'memory/remember': (p) =>
     (p.scope === null || p.scope === undefined ? [null] : [p.scope].flat()).map((scope) => ({
@@ -196,10 +188,6 @@ export const WORDS_CARRIED: Readonly<Record<string, Carries>> = {
   'inbox/ask': NOTHING,
   'inbox/withdraw': NOTHING,
   'inbox/list': NOTHING,
-  'template/list': NOTHING,
-  'template/dry-run': NOTHING,
-  'persona/list': NOTHING,
-  'persona/decide': NOTHING,
   'intake/list': NOTHING,
   'intake/show': NOTHING,
   'config/settings': NOTHING,

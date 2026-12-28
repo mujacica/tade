@@ -117,10 +117,10 @@ export const SCOPE: Readonly<Record<string, Asks>> = {
       : { machine: true as const }),
   }),
   'queue/schedule': project(),
+  'queue/leftovers': task(),
   'queue/decide': (p) => ({
     about: [text(p.task), ...(text(p.on).includes('/') ? [text(p.on)] : [])],
   }),
-  'check/propose': (p) => ({ about: [text(p.project), ...list(p.tasks).map(text)] }),
   'documents/list': LINES,
   'documents/triage': task(),
   'documents/delete': task(),
@@ -129,14 +129,6 @@ export const SCOPE: Readonly<Record<string, Asks>> = {
   'inbox/answer': NOTHING,
   'inbox/withdraw': NOTHING,
   'inbox/list': LINES,
-  'template/list': LINES,
-  // Which of its inputs are projects is the template's to say, so every value is asked after.
-  'template/dry-run': (p) => ({ about: filledIn(p) }),
-  'template/use': (p) => ({ about: filledIn(p) }),
-  // What a persona is told reaches every project's agents, and its record is of all of them.
-  'persona/list': MACHINE,
-  'persona/propose': MACHINE,
-  'persona/decide': MACHINE,
   'intake/list': MACHINE,
   'intake/show': MACHINE,
   'config/settings': LINES,
@@ -204,15 +196,6 @@ export const SCOPE: Readonly<Record<string, Asks>> = {
   'jobs/start': SHELL,
   'jobs/stop': SHELL,
   'jobs/list': SHELL,
-}
-
-/** The values a template is filled in with that may name a project: one word, no spaces. */
-function filledIn(p: Params): string[] {
-  const inputs = p.inputs
-  if (typeof inputs !== 'object' || inputs === null) return []
-  return Object.values(inputs).flatMap((one) =>
-    typeof one === 'string' && /^\S+$/.test(one) ? [`word:${one}`] : [],
-  )
 }
 
 /** Said of anything that is not this orchestrator's, whether or not there is such a thing. */

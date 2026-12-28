@@ -52,6 +52,7 @@ export const RESERVED: readonly string[] = [
   'env',
   'inbox',
   'intake',
+  'leftovers',
   'limits',
   'logs',
   'machines',
