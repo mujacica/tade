@@ -203,6 +203,10 @@ export const NO_INBOX_SAYS =
 export const NO_JOBS =
   'that Tade is older than this device and says nothing of what its orchestrator left running: update it'
 
+/** Why a glance's questions carry no option's changes: the server's welcome does not say `asksSets`. */
+export const NO_ASKS_SETS =
+  'that Tade is older than this device and does not say what an option changes: answer that question where the changes are shown, or update it'
+
 /** Why a server's own documents are not read: its welcome does not say `documents`. */
 export const NO_DOCUMENTS_HERE =
   'that Tade is older than this device and sends none of its documents: update it'

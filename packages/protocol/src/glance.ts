@@ -380,6 +380,31 @@ export const GlanceAsked = z.strictObject({
   task: z.string().max(300).nullable(),
   /** When it began waiting, where that is known. */
   since: When.nullable(),
+  /**
+   * What each option changes when pressed (`tade_ask`'s `sets`), in the
+   * options' order: each change as the Inbox card words it, and the
+   * revision a press on that option is answered at — what a device that drew
+   * them sends as the `question` verb's `was`, in place of `open`. Sent only
+   * to a device whose hello says `asksSets`; absent where no option changes
+   * anything, and from any other device, which is not "changes nothing".
+   */
+  sets: z
+    .array(
+      z.strictObject({
+        was: Rev,
+        changes: z
+          .array(
+            z.strictObject({
+              path: z.string().max(200),
+              says: z.string().max(1_300),
+              reach: z.string().max(400),
+            }),
+          )
+          .max(8),
+      }),
+    )
+    .max(20)
+    .optional(),
 })
 export type GlanceAsked = z.infer<typeof GlanceAsked>
 
@@ -615,6 +640,8 @@ export interface GlanceReads {
   inboxSays?: boolean
   /** What the orchestrator left running in the background (`Glance.jobs`). */
   jobs?: boolean
+  /** What each option of an open question changes (`GlanceAsked.sets`). */
+  asksSets?: boolean
 }
 
 /**
@@ -642,6 +669,10 @@ export function glanceFor(glance: Glance, reads: GlanceReads): Glance {
   const machine = reads.machine === true
   const checkRows = reads.checkRows === true
   const says = reads.inboxSays === true
+  const question = (one: GlanceAsked): GlanceAsked => {
+    const { sets, ...kept } = one
+    return reads.asksSets === true && sets !== undefined ? { ...kept, sets } : kept
+  }
   const row = <T extends GlanceTask | GlanceElsewhere>(one: T): T => {
     const { vitals, machine: _machine, checkRows: rows, says: said, ...kept } = one
     return {
@@ -670,7 +701,9 @@ export function glanceFor(glance: Glance, reads: GlanceReads): Glance {
     ...(reads.spend === true && spend !== undefined ? { spend } : {}),
     ...(reads.jobs === true && jobs !== undefined ? { jobs } : {}),
     tasks: tasks.map(row),
-    ...(reads.asks && asked !== undefined ? { asked, askedMore: askedMore ?? 0 } : {}),
+    ...(reads.asks && asked !== undefined
+      ? { asked: asked.map(question), askedMore: askedMore ?? 0 }
+      : {}),
     ...(reads.documents && documents !== undefined
       ? { documents: documents.map(document), documentsMore: documentsMore ?? 0 }
       : {}),

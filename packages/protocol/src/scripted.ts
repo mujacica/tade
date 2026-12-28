@@ -95,6 +95,7 @@ export class ScriptedBackend implements LinkBackend {
     checkRows: true,
     inboxSays: true,
     jobs: true,
+    asksSets: true,
     hunks: true,
     settings: true,
     threads: true,

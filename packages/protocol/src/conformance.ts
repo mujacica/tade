@@ -1263,6 +1263,33 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       ])
     })
 
+    it('says what an option of a question changes only to a device whose hello reads it, and why where it cannot', async () => {
+      if (!server.waiting) return
+      await server.waiting()
+      const token = await sessionOf(server, await linkDevice(server))
+      // A device that reads questions and not their changes reads each as it always has.
+      const asks = await socket(token, { streams: true, asks: true })
+      asks.raw.send({ t: 'glance', id: 'g1' })
+      const before = await asks.raw.next('glanced', (frame) => frame.id === 'g1')
+      for (const one of before.glance.asked ?? []) expect(one).not.toHaveProperty('sets')
+      const newer = await socket(token, { streams: true, asks: true, asksSets: true })
+      newer.raw.send({ t: 'glance', id: 'g2' })
+      const after = await newer.raw.next('glanced', (frame) => frame.id === 'g2')
+      expect(newer.raw.closed).toBeNull()
+      if (newer.welcome.caps.asksSets !== true) {
+        // One that cannot say them says why, and puts none on a question.
+        expect(newer.welcome.why.asksSets).toBeTruthy()
+        for (const one of after.glance.asked ?? []) expect(one).not.toHaveProperty('sets')
+        return
+      }
+      // Read against the schema by the socket: one entry per option, each answered at its own `was`.
+      for (const one of after.glance.asked ?? []) {
+        if (one.sets === undefined) continue
+        expect(one.sets.length).toBeLessThanOrEqual(one.options.length)
+        for (const option of one.sets) expect(option.was).toBeTruthy()
+      }
+    })
+
     it('says what a project of yours holds in its checkout and notes, and refuses one it has not', async () => {
       const device = await linkDevice(server)
       const { raw, welcome } = await socket(await sessionOf(server, device))

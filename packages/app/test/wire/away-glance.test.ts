@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import type { CheckView } from '../../src/frame.ts'
 import type { GlanceHeld } from '../../src/servers.ts'
 import {
+  askedOf,
   checkRowsOf,
   elsewhereOf,
   inboxSaysOf,
@@ -300,5 +301,41 @@ describe('what the Inbox says of each row on a glance', () => {
     expect(says.task('tade/four')).toBeUndefined()
     expect(says.task('tade/five')).toBeUndefined()
     expect(inboxSaysOf({} as never).task('tade/one')).toBeUndefined()
+  })
+})
+
+describe('what each option of a question changes, on a glance', () => {
+  const sets = [
+    {
+      was: 'open:0a1b2c3d',
+      changes: [{ path: 'agents.commit', says: 'Commit: ask → auto', reach: 'every new agent' }],
+    },
+    { was: 'open', changes: [] },
+  ]
+  const item = (over: Record<string, unknown>) => ({
+    key: 'asked:q1',
+    rev: 'r',
+    kind: 'asked',
+    group: 'asks',
+    owner: 'person',
+    project: 'tade',
+    task: null,
+    doc: null,
+    since: 1_000,
+    says: { words: 'Commit on their own?', more: false },
+    options: ['Yes', 'No'],
+    recommended: 0,
+    asked: 'q1',
+    seen: false,
+    ...over,
+  })
+  it('carries the Inbox row’s changes and the revision a press on each option is answered at', () => {
+    const [one] = askedOf({ inbox: { waiting: [item({ sets })], answered: [] } } as never)
+    expect(one?.sets).toEqual(sets)
+    expect(GlanceSchema.shape.asked.unwrap().element.parse(one)).toEqual(one)
+  })
+  it('says none where no option changes anything, which is not an empty list', () => {
+    const [one] = askedOf({ inbox: { waiting: [item({})], answered: [] } } as never)
+    expect(one).not.toHaveProperty('sets')
   })
 })

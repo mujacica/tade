@@ -5,6 +5,7 @@ import type { Duplex } from 'node:stream'
 import { type WebSocket, WebSocketServer } from 'ws'
 import {
   NO_ALWAYS,
+  NO_ASKS_SETS,
   NO_CHECK_ROWS,
   NO_COMMITS_HERE,
   NO_DOCUMENTS_HERE,
@@ -352,6 +353,8 @@ export interface BackendCapabilities {
   inboxSays?: boolean
   /** Whether it puts what its orchestrator left running on a glance (`Glance.jobs`). */
   jobs?: boolean
+  /** Whether it puts what each option of an open question changes on a glance (`GlanceAsked.sets`). */
+  asksSets?: boolean
   /**
    * Whether an approval may be answered for the rest of its task (`answer`'s
    * `always: 'task'`). No backend keeps such a rule yet, so none says it.
@@ -1407,6 +1410,7 @@ export class LinkServer {
           checkRows: frame.caps.checkRows === true,
           inboxSays: frame.caps.inboxSays === true,
           jobs: frame.caps.jobs === true,
+          asksSets: frame.caps.asksSets === true,
           notices: frame.caps.notices === true,
         })
       }
@@ -1495,6 +1499,7 @@ class Peer {
   private readsCheckRows = false
   private readsInboxSays = false
   private readsJobs = false
+  private readsAsksSets = false
   /** Older clients read a `code` on a strict `refused` or `closed` frame as malformed (`reasons`). */
   private readsReasons = false
   /** Verbs relayed down to this socket's local Tade and not yet answered, by the frame's id. */
@@ -1623,6 +1628,7 @@ class Peer {
       checkRows?: boolean
       inboxSays?: boolean
       jobs?: boolean
+      asksSets?: boolean
       notices?: boolean
     } = {
       place: false,
@@ -1647,6 +1653,7 @@ class Peer {
     this.readsCheckRows = offers.checkRows === true
     this.readsInboxSays = offers.inboxSays === true
     this.readsJobs = offers.jobs === true
+    this.readsAsksSets = offers.asksSets === true
     this.readsReasons = offers.reasons === true
     this.offersNotices = offers.notices === true
     const caps = this.backend.capabilities
@@ -1674,6 +1681,7 @@ class Peer {
         checkRows: this.saysOnGlance('checkRows'),
         inboxSays: this.saysOnGlance('inboxSays'),
         jobs: this.saysOnGlance('jobs'),
+        asksSets: this.saysOnGlance('asksSets'),
         machines: caps.machines === true && this.backend.machines !== undefined,
         tools: this.lendsTools,
         peeks: caps.peeks === true && this.backend.peek !== undefined,
@@ -1737,6 +1745,7 @@ class Peer {
           ? {}
           : { inboxSays: caps.why.inboxSays ?? NO_INBOX_SAYS }),
         ...(this.saysOnGlance('jobs') ? {} : { jobs: caps.why.jobs ?? NO_JOBS }),
+        ...(this.saysOnGlance('asksSets') ? {} : { asksSets: caps.why.asksSets ?? NO_ASKS_SETS }),
         // A backend that cannot say a project's checkout says so, whatever it wrote (R3).
         ...(caps.peeks === true && this.backend.peek !== undefined ? {} : { peeks: NO_PEEKS }),
         ...(this.takesPushes
@@ -1934,7 +1943,15 @@ class Peer {
 
   /** Whether its glance carries `what`: only where it glances at all. */
   private saysOnGlance(
-    what: 'places' | 'limits' | 'spend' | 'machine' | 'checkRows' | 'inboxSays' | 'jobs',
+    what:
+      | 'places'
+      | 'limits'
+      | 'spend'
+      | 'machine'
+      | 'checkRows'
+      | 'inboxSays'
+      | 'jobs'
+      | 'asksSets',
   ): boolean {
     const caps = this.backend.capabilities
     return caps.glances === true && this.backend.glance !== undefined && caps[what] === true
@@ -2296,6 +2313,7 @@ class Peer {
           checkRows: this.readsCheckRows && this.saysOnGlance('checkRows'),
           inboxSays: this.readsInboxSays && this.saysOnGlance('inboxSays'),
           jobs: this.readsJobs && this.saysOnGlance('jobs'),
+          asksSets: this.readsAsksSets && this.saysOnGlance('asksSets'),
         })
         return this.out({ t: 'glanced', id: frame.id, glance })
       }

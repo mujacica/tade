@@ -128,6 +128,8 @@ export const LAPTOP_CAPABILITIES: BackendCapabilities = {
   inboxSays: true,
   // And what its orchestrator left running in the background, for a phone's count.
   jobs: true,
+  // And what each option of an open question changes, so a phone answers one that changes settings.
+  asksSets: true,
   turns: true,
   looks: true,
   peeks: true,

@@ -366,3 +366,34 @@ describe('what the Inbox says of each row on a glance', () => {
     expect(out.tasks.every((one) => one.says === undefined)).toBe(true)
   })
 })
+
+describe('what each option of a question changes on a glance', () => {
+  const asked = {
+    id: 'q1',
+    question: 'Commit on their own?',
+    options: ['Yes', 'No'],
+    recommended: 0,
+    project: '',
+    task: null,
+    since: null,
+  }
+  const sets = [
+    {
+      was: 'open:0a1b2c3d',
+      changes: [{ path: 'agents.commit', says: 'Commit: ask → auto', reach: 'every new agent' }],
+    },
+    { was: 'open', changes: [] },
+  ]
+  const with_: Glance = { ...glance(1, 0), asked: [{ ...asked, sets }], askedMore: 0 }
+  const none = { asks: true, documents: true, vitals: true }
+
+  it('goes only to a device whose hello reads it, and the question is as it was to any other', () => {
+    const older = glanceFor(with_, none)
+    expect(older.asked).toEqual([asked])
+    const newer = glanceFor(with_, { ...none, asksSets: true })
+    expect(newer.asked?.[0]?.sets).toEqual(sets)
+    expect(GlanceSchema.parse(newer)).toEqual(newer)
+    // A device that reads no questions reads none of their changes either.
+    expect(glanceFor(with_, { ...none, asks: false, asksSets: true })).not.toHaveProperty('asked')
+  })
+})

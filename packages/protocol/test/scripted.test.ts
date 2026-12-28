@@ -246,6 +246,16 @@ serverConformance('scripted', async () => {
             project: '',
             task: null,
             since: '2026-12-10T07:00:00.000Z',
+            // Its first option changes a setting, which only an `asksSets` device reads.
+            sets: [
+              {
+                was: 'open:0a1b2c3d',
+                changes: [
+                  { path: 'agents.model', says: 'Model: sol → opus', reach: 'every new agent' },
+                ],
+              },
+              { was: 'open', changes: [] },
+            ],
           },
         ],
         askedMore: 0,

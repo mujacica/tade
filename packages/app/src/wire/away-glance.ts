@@ -318,7 +318,7 @@ const ASKED_ID = /^[A-Za-z0-9_.:-]{1,80}$/
  * the person owns with an open question on it, oldest first. A question with
  * Tade, or left for later, is not waiting on them now.
  */
-function askedOf(snapshot: Snapshot): GlanceAsked[] {
+export function askedOf(snapshot: Snapshot): GlanceAsked[] {
   const out: GlanceAsked[] = []
   for (const one of snapshot.inbox?.waiting ?? []) {
     if (one.asked === null || one.owner !== 'person' || !ASKED_ID.test(one.asked)) continue
@@ -333,6 +333,8 @@ function askedOf(snapshot: Snapshot): GlanceAsked[] {
       project: cut(one.project, 200),
       task: one.task === null ? null : cut(one.task, 300),
       since: one.since === null ? null : new Date(one.since).toISOString(),
+      // What each option changes, as the Inbox card words it (`setsOut`, cleaned there).
+      ...(one.sets === undefined ? {} : { sets: one.sets.slice(0, 20) }),
     })
   }
   return out.sort((a, b) => (a.since ?? '').localeCompare(b.since ?? ''))

@@ -441,6 +441,13 @@ export const CAPABILITIES = [
    */
   'jobs',
   /**
+   * What each option of an open question changes when pressed
+   * (`GlanceAsked.sets`), with the revision a press on it is answered at:
+   * said by a server's welcome, read by a device whose hello says it, which
+   * draws each change under its option and answers at that revision.
+   */
+  'asksSets',
+  /**
    * One file's diff as hunks (`place.ts`'s `hunks` read, `hunks.ts`): a
    * server that says it in its welcome answers it for its own place (`here`),
    * bounded, and never with a line that looks like it holds a key.
