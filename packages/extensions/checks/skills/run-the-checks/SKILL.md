@@ -54,7 +54,12 @@ description: How to run a project's own checks through Tade before committing or
    then working out what checking that project means is yours: run its tests, its type checker, its
    linter, and say in your last message what you ran and what it said. Nothing recorded a run, so
    your word is the only evidence there is.
-10. **If a failure is certainly not yours** — a flake, an outage, somebody else's half-finished work
+10. **A commit hook red over somebody else's file in a shared checkout** is not yours to work around.
+   Ask `checks_run` with `related: true`, your `paths` and `commit: "<message>"`: the hook runs on HEAD
+   and your paths alone, then in the checkout. Green alone and red there, Tade commits exactly those
+   paths for you (`Tade-Checked:` says why), names whose file it is and tells them. Green in both,
+   nothing is committed and you commit as usual. Never `--no-verify`.
+11. **If a failure is certainly not yours** — a flake, an outage, somebody else's half-finished work
    in a shared checkout — call `checks_override` with the scope and the reason in your own words,
    then push. It is written down with your name on it, the person is told what you said, and the
    red run stays red. Never use it because a check is slow.

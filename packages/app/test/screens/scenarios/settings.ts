@@ -262,7 +262,7 @@ export const SETTINGS_SCREENS: Scenario[] = [
   {
     name: 'settings-task-size-bump-history',
     about: 'Recent task size bumps: the task, both models, the detector and when it happened.',
-    state: { ...base(), panel: { ...settingsPanel('task-bumps'), scroll: 102, following: false } },
+    state: { ...base(), panel: { ...settingsPanel('task-bumps'), scroll: 106, following: false } },
     frame: frame({ panel: bumpFacts }),
   },
   {

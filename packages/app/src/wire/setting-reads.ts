@@ -11,10 +11,18 @@ import { settingRev } from './web-plain-settings.ts'
 // list is ever said — none of it a key — and a row this machine does not have
 // is left out rather than guessed.
 
-/** The protocol's `settings` read over this machine's own settings. */
-export function settingReads(rows: () => readonly SettingGroup[]): WebSettingsReads {
+/**
+ * The protocol's `settings` read over this machine's own settings, and — where
+ * it is given `happenings` and a device asked — which transitions that device
+ * chose to be told about (`web-push.ts`'s `happeningsOf`): its own, never
+ * another's.
+ */
+export function settingReads(
+  rows: () => readonly SettingGroup[],
+  happenings?: (device: string) => readonly string[],
+): WebSettingsReads {
   return {
-    async said() {
+    async said(device) {
       const wanted = new Set<string>(SETTINGS_READ_PATHS)
       const found = rows().flatMap((group) =>
         group.settings
@@ -26,7 +34,9 @@ export function settingReads(rows: () => readonly SettingGroup[]): WebSettingsRe
             was: settingRev(group, one),
           })),
       )
-      return JSON.stringify(settingsSaid(found))
+      const chose =
+        happenings === undefined || device === undefined ? undefined : happenings(device)
+      return JSON.stringify(settingsSaid(found, chose))
     },
   }
 }

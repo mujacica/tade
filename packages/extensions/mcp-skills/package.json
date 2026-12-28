@@ -8,9 +8,11 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@tade/extensions-core": "workspace:*"
+    "@tade/extensions-core": "workspace:*",
+    "@tade/mcp-core": "workspace:*"
   },
   "devDependencies": {
-    "@tade/mcp-core": "workspace:*"
+    "@tade/mcp-broker": "workspace:*",
+    "@tade/mcp-scripted": "workspace:*"
   }
 }
