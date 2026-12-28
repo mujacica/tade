@@ -21,6 +21,8 @@ import {
   SETTING_QUIET,
   serverConformance,
   startSizesFor,
+  THREADED_CHANNEL,
+  THREADED_TITLE,
   TOOL_CALLED,
   VITALS_SAID,
 } from '@tade/protocol/conformance'
@@ -35,6 +37,7 @@ import {
   readHunksOf,
   readSettingsOf,
 } from '@tade/protocol/scripted'
+import { ScriptedThreads } from '@tade/protocol/scripted-threads'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { SoftAuthenticator } from '../../web/test/authenticator.ts'
@@ -405,12 +408,36 @@ serverConformance('Tade Server', async () => {
       }))
       return null
     },
+    // The person's Tade, holding its threads: a channel the person made and a topic in it,
+    // read through its reads, pressed through its thread verbs, and said in by its words.
+    threading: async () => {
+      const held = new ScriptedThreads()
+      const home = held.channel(THREADED_CHANNEL)
+      const topic = `topic:t${Math.random().toString(16).slice(2, 9)}`
+      held.file(topic, { home, title: THREADED_TITLE, lines: ['what goes in it?'] })
+      server.holdReads('u_1', async (ask) => held.read(ask))
+      const acted = (verb: string) => async (call: object) => {
+        const done = held.act(verb, { machine: 'here', key: 'k'.repeat(12), rev: 0, ...call })
+        if (done === 'malformed' || done === null) throw new Error('malformed')
+        return done
+      }
+      server.holdThreads('u_1', {
+        acting: {
+          thread: acted('thread'),
+          channel: acted('channel'),
+          threadagent: acted('threadagent'),
+        },
+        say: async (thread, text) =>
+          held.said(thread, text) ? { seq: 1, again: false } : 'there is no such thread',
+      })
+      return { topic }
+    },
     // The person's Tade, holding its notifications' details off, quiet hours, and a key beside them.
     setting: async () => {
       const rows = new Map([
         ['surfaces.web.push_details', { value: 'false', fallback: 'true', was: 's0details' }],
         [
-          'surfaces.web.attention.quiet',
+          'surfaces.voice.attention.quiet',
           { value: SETTING_QUIET, fallback: 'none', was: 's0quiet' },
         ],
         ['surfaces.web.apns_key', { value: SETTING_KEY, fallback: '', was: 's0key' }],

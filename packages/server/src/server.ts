@@ -48,7 +48,7 @@ import { peerOf } from '@tade/web/proxied'
 import { type HomeLock, lockHome } from '@tade/workbench/lock'
 import { readTaskFile } from '@tade/workbench/tasks'
 import { parseDocument } from 'yaml'
-import { ServerActs, type Standing, signInDoor } from './acting.ts'
+import { ServerActs, type Standing, signInDoor, type ThreadsHeld } from './acting.ts'
 import { API_PREFIX, Api, type HeldTasks } from './api.ts'
 import { AUDIT_KINDS, AUDITED, type Audited, type AuditKind, audited } from './audit.ts'
 import { Connect } from './connect.ts'
@@ -2417,6 +2417,15 @@ export class Server {
    */
   holdReads(user: string, reads: (ask: ReadAsk, by: string) => Promise<Readed>): () => void {
     return this.acts?.holdReads(user, reads) ?? (() => {})
+  }
+
+  /**
+   * A user's Tade keeps their threads here (`ServerActs.holdThreads`): the words
+   * said in a thread that is no task's, and its thread verbs. The function
+   * handed back lets go.
+   */
+  holdThreads(user: string, threads: ThreadsHeld): () => void {
+    return this.acts?.holdThreads(user, threads) ?? (() => {})
   }
 
   /**

@@ -288,6 +288,8 @@ export class ServerBackend implements LinkBackend {
       hunks: true,
       // And the few settings a device draws, as its person's own Tade holds them (`settings.ts`).
       settings: true,
+      // And the threads, as its person's own Tade folds them (`threads.ts`): read and pressed there.
+      threads: true,
       why: terminal ? {} : { terminal: nodes ? NO_NODE : NO_LANES },
       // No node yet is a wait, which a device decides by the code and not the words.
       ...(!terminal && nodes ? { codes: { terminal: 'no_node' as const } } : {}),

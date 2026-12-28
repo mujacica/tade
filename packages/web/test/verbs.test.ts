@@ -212,6 +212,10 @@ const BODIES: Readonly<Record<string, Record<string, unknown>>> = {
   persona: { ...MACHINE, name: 'reviewer', decision: 'use' },
   later: { ...MACHINE, item: 'asked:q1', when: 'morning' },
   seen: { ...MACHINE, items: [{ item: 'asked:q1', was: 'i1a2b3' }] },
+  // The threads (`verbs-threads.ts`): a thread pinned, a channel muted, a topic's agent started.
+  thread: { ...MACHINE, change: 'pin', thread: 'topic:k7f2' },
+  channel: { ...MACHINE, change: 'mute', channel: 'channel:releases' },
+  threadagent: { ...MACHINE, change: 'start', thread: 'topic:k7f2' },
 }
 
 /** That verb's own valid body, with whatever a test wants changed. */
@@ -385,6 +389,11 @@ describe('the verb table', () => {
         // A verdict and a settled conversation on a review, as `comment` is.
         ['approve', 'projects'],
         ['resolve', 'projects'],
+        // Where things are drawn and what is followed, never what work does.
+        ['thread', 'steer'],
+        ['channel', 'steer'],
+        // A topic's own agent costs like any agent.
+        ['threadagent', 'agents'],
       ]),
     )
     // And none of them is `read`, which would skip what an act is asked.
@@ -693,6 +702,9 @@ describe('the lifecycle verbs', () => {
       'skill',
       'server',
       'run',
+      'thread',
+      'channel',
+      'threadagent',
     ])
     const got = CLOSE.read({ ...PROJECT, confirm: true })
     if (!got.ok) throw new Error('that body did not parse')
@@ -1193,6 +1205,9 @@ describe('the route table', () => {
       '/api/act/push',
       '/api/act/approve',
       '/api/act/resolve',
+      '/api/act/thread',
+      '/api/act/channel',
+      '/api/act/threadagent',
     ])
     for (const route of ACTS) {
       expect(route.method).toBe('POST')

@@ -19,6 +19,7 @@ import type { Scope } from './surface.ts'
 import { SOURCE_MOST, TreePath } from './trees.ts'
 import { MACHINE_VERBS } from './verbs-machine.ts'
 import { PRESS_VERBS } from './verbs-presses.ts'
+import { THREAD_VERBS } from './verbs-threads.ts'
 
 // Every verb a paired device may ask for, as a closed table.
 //
@@ -1485,6 +1486,7 @@ export const VERBS: readonly Verb[] = [
   ANNOTATE,
   ...MACHINE_VERBS,
   ...PRESS_VERBS,
+  ...THREAD_VERBS,
 ]
 
 /** The verb of that name, or null. The one lookup, and it is closed. */
