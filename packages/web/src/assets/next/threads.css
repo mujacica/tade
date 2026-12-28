@@ -562,7 +562,7 @@
     padding: var(--s2) var(--s4);
   }
   .th-box {
-    padding: var(--s2) var(--s3) var(--s3);
+    padding: var(--s2) var(--s3) max(var(--s3), var(--sab));
   }
   .th-lines {
     padding: var(--s2) var(--s4);

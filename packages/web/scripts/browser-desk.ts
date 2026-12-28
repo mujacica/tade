@@ -11,6 +11,14 @@ import type { Reach } from '../src/reach.ts'
 import { projector } from '../src/reading.ts'
 import { webServer } from '../src/server.ts'
 import { OFF } from '../src/surface.ts'
+import type {
+  PlaceOut,
+  PlacesOut,
+  ThreadLineOut,
+  ThreadOut,
+  ThreadsOut,
+  ThreadViewOut,
+} from '../src/threads-out.ts'
 import { Tickets } from '../src/tickets.ts'
 import { exitFor, said, sayReport, worstOf } from '../test/browser-plan.ts'
 import { deskAgent, deskInput } from '../test/desk-world.ts'
@@ -48,12 +56,30 @@ import {
 
 /** The access question's id, as a Tade Server's surface layer names one. */
 const ACCESS_ASKED = 'surface-proposal:access-3f9a0c2d71e4b5a8c6d0'
+const THREAD_TASK = 'parcel-api/webhook-retries'
+const THREAD_KEY = `task:${THREAD_TASK}`
+const THREAD_CHANNEL = 'channel:releases'
 
 const LOOKS = [
   { name: 'you', path: '/' },
   // This machine chosen on the rail: its agents, queue and work, and an agent open beside them.
   { name: 'machine', path: '/?v=agents&j=parcel-api' },
   { name: 'machine-agent', path: '/?v=agents&j=parcel-api&t=parcel-api/refill-limiter' },
+  // Threads: the channels, one channel's stream, and one thread. On a phone
+  // these are three screens, one column at a time.
+  { name: 'threads-rail', path: '/?v=threads', waits: '.th-rail li a', phone: true },
+  {
+    name: 'threads-channel',
+    path: '/?v=threads&w=channel:releases',
+    waits: '.th-stream li a',
+    phone: true,
+  },
+  {
+    name: 'threads-thread',
+    path: '/?v=threads&w=channel:releases&at=task:parcel-api/webhook-retries',
+    waits: '.th-lines li',
+    phone: true,
+  },
   { name: 'project', path: '/?by=project' },
   { name: 'filtered', path: '/?p=harbor-web&p=parcel-api' },
   // The Inbox with nothing waiting in it: Tade's mark in the pane's place.
@@ -295,6 +321,142 @@ const FOOT = footOut(
   [],
 )
 
+/** The Threads place, with a task's approval drawn once beside its conversation. */
+const threadAgo = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString()
+const placeOut = (name: string, over: Partial<PlaceOut> = {}): PlaceOut => ({
+  key: `channel:${name}`,
+  name,
+  unread: 0,
+  waiting: 0,
+  threads: 0,
+  muted: false,
+  archived: false,
+  pinned: false,
+  follows: [],
+  rev: name,
+  ...over,
+})
+const threadOut = (key: string, over: Partial<ThreadOut> = {}): ThreadOut => ({
+  key,
+  kind: key.slice(0, key.indexOf(':')) as ThreadOut['kind'],
+  home: THREAD_CHANNEL,
+  linkedInto: [],
+  project: null,
+  title: key,
+  task: null,
+  subjects: [],
+  last: null,
+  unread: 0,
+  waiting: 0,
+  state: 'open',
+  pinned: false,
+  followed: false,
+  muted: false,
+  rev: key.slice(0, 60),
+  ...over,
+})
+const THREAD_ROWS: ThreadOut[] = [
+  threadOut(THREAD_KEY, {
+    project: 'parcel-api',
+    task: THREAD_TASK,
+    title: 'webhook-retries',
+    waiting: 1,
+    state: 'waiting',
+    followed: true,
+    last: { at: threadAgo(2), by: 'agent', says: 'Run npm install undici@8?' },
+    opening: {
+      at: threadAgo(30),
+      by: 'you',
+      says: 'Retry failed webhooks without losing their payload.',
+    },
+    replies: 3,
+  }),
+  threadOut('topic:release-2-4', {
+    title: 'Release 2.4',
+    pinned: true,
+    followed: true,
+    unread: 2,
+    last: { at: threadAgo(9), by: 'orchestrator', says: 'Notes drafted; ledger-api lands first.' },
+    opening: {
+      at: threadAgo(80),
+      by: 'you',
+      says: 'Draft the 2.4 release notes, ledger-api first.',
+    },
+    replies: 4,
+  }),
+]
+const THREAD_PLACES: PlacesOut = {
+  default: 'channel:general',
+  pinned: [{ kind: 'thread', key: 'topic:release-2-4', title: 'Release 2.4' }],
+  channels: [
+    placeOut('general', { unread: 1, threads: 4 }),
+    placeOut('releases', { unread: 2, waiting: 1, threads: THREAD_ROWS.length }),
+    placeOut('incidents', { unread: 1, threads: 1 }),
+  ],
+  archived: [],
+  left: 0,
+  why: null,
+}
+const THREAD_LINES: ThreadLineOut[] = [
+  {
+    seq: 1,
+    at: threadAgo(30),
+    by: 'you',
+    kind: 'said',
+    says: 'Retry failed webhooks without losing their payload.',
+  },
+  {
+    seq: 2,
+    at: threadAgo(29),
+    by: 'orchestrator',
+    kind: 'said',
+    says: 'Started webhook-retries in parcel-api.',
+  },
+  {
+    seq: 3,
+    at: threadAgo(12),
+    by: 'agent',
+    kind: 'said',
+    says: 'The retry now keeps the original payload and its signature.',
+  },
+  {
+    seq: 4,
+    at: threadAgo(2),
+    by: 'agent',
+    kind: 'card',
+    says: 'Run npm install undici@8?',
+    card: {
+      waiting: `approval:${THREAD_TASK}:req_webhook-retries`,
+      rev: 'req_webhook-retries',
+    },
+  },
+]
+
+async function readThreads(name: 'places' | 'threads' | 'thread', query: string): Promise<string> {
+  const wanted = new URLSearchParams(query)
+  if (name === 'places') return JSON.stringify(THREAD_PLACES)
+  if (name === 'threads') {
+    const channel = wanted.get('channel') ?? ''
+    const out: ThreadsOut = {
+      channel,
+      threads: channel === THREAD_CHANNEL ? THREAD_ROWS : [],
+      left: 0,
+      automations: [],
+      why: null,
+    }
+    return JSON.stringify(out)
+  }
+  const thread = THREAD_ROWS.find((one) => one.key === wanted.get('thread')) ?? null
+  const out: ThreadViewOut = {
+    thread,
+    lines: thread?.key === THREAD_KEY ? THREAD_LINES : [],
+    left: 0,
+    agentWords: 'read',
+    why: null,
+  }
+  return JSON.stringify(out)
+}
+
 /** The world, with a command of many screens. */
 function worldIn(reach: Reach) {
   const world = deskInput({ reach, places: PLACES, host: HOST, foot: FOOT })
@@ -321,6 +483,7 @@ async function serve(home: string) {
     roots: FALLBACK_ROOTS,
     surface: { ...OFF, enabled: true, port: 0, acting: true, talking: true, installing: false },
     acting,
+    threads: { read: readThreads },
     menus: {
       menu: async (task) => ({
         items:
@@ -383,6 +546,8 @@ async function run(): Promise<void> {
           if (one.type?.() === 'error') noise.push(one.text?.() ?? '')
         })
         for (const look of LOOKS) {
+          // These three are the phone geometry pass, where `measured` runs.
+          if ('phone' in look && (size.name !== 'phone' || !dark)) continue
           const where = `${look.name} @ ${size.name} ${dark ? 'dark' : 'light'}`
           try {
             await page.goto(origin + look.path)

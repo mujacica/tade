@@ -55,6 +55,9 @@ export const CUT_ALLOWED: readonly Cut[] = [
   // The Desk's: what an agent was asked, over 420 characters, with `Show all`
   // under it that opens every character in place (`foldable`, next/make.js).
   { selector: '.fold-text.is-folded', how: 'clamp', mark: 'button.more' },
+  // A thread's opening line in a channel's stream, four lines as Slack draws it;
+  // the row opens the thread, where the whole conversation wraps.
+  { selector: '.th-says', how: 'clamp', mark: null },
   // What an agent is doing, on one line of its row in the Inbox: the person asked
   // on 2026-12-06 for one plain line per agent, so a screen holds many. Its row
   // opens the agent, where all of it is. A command is never cut where its row

@@ -95,6 +95,25 @@ describe('the cut check', () => {
   })
 })
 
+describe('the Desk walk', () => {
+  it('visits the three Threads screens through the phone shape checks', () => {
+    const desk = script('browser-desk.ts')
+    for (const name of ['threads-rail', 'threads-channel', 'threads-thread'])
+      expect(desk, name).toContain(`name: '${name}'`)
+    for (const path of [
+      '/?v=threads',
+      '/?v=threads&w=channel:releases',
+      '/?v=threads&w=channel:releases&at=task:parcel-api/webhook-retries',
+    ])
+      expect(desk, path).toContain(`path: '${path}'`)
+    for (const waits of ['.th-rail li a', '.th-stream li a', '.th-lines li'])
+      expect(desk, waits).toContain(`waits: '${waits}'`)
+    expect(desk.match(/phone: true/g)).toHaveLength(3)
+    expect(desk).toContain("if ('phone' in look && (size.name !== 'phone' || !dark)) continue")
+    expect(desk).toContain('if (dark) await measured(page, size, where)')
+  })
+})
+
 describe('the insets, as the harness answers a stylesheet', () => {
   it('turns every inset into the property the harness sets, and nothing else', () => {
     const css = [

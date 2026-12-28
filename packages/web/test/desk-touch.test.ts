@@ -122,6 +122,16 @@ describe('a touch screen', () => {
     )
   })
 
+  it('keeps a Threads composer above the home indicator', () => {
+    const sheet = sheetFor(
+      { width: 390, height: 844, pointer: 'coarse', scope: 'f' },
+      new Set([...HAS, '.th-box']),
+    )
+    expect(lastOf(sheet, '.th-box', 'padding')).toBe(
+      'var(--s2) var(--s3) max(var(--s3), var(--sab))',
+    )
+  })
+
   // Too short for a dock, the screen scrolls rather than its `.scroll` (work.css),
   // so the screen is what ends above the band: browser-desk-plain.ts measured
   // Notes' and Usage's rows under the home indicator at duo-small-side, and a
