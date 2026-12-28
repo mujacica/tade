@@ -369,7 +369,7 @@ describe('a background helper', () => {
       detail: { id: 'q1', answer: 'yes', by: 'orchestrator' },
     })
     jobs.heard(turnDone(9_999))
-    await until(() => jobs.running().length === 0, 'its end')
+    await until(() => jobs!.running().length === 0, 'its end')
     expect(jobs.all()[0]?.ended?.how).toBe('finished')
     expect(stops).toBe(1)
     expect(told).toHaveLength(1)
