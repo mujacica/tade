@@ -31,6 +31,7 @@ import {
   answeredBefore,
   apiKeysOut,
   BUDGET,
+  backgroundOut,
   CONFIRM_MS,
   type Confirmed,
   type ConnectWhere,
@@ -46,6 +47,7 @@ import {
   linkedSurface,
   localNameAtOnce,
   localNameHere,
+  modelTokensOut,
   PARTS_EVERY_MS,
   PARTS_OF,
   type PairingAsk,
@@ -126,7 +128,7 @@ import type { RecordDoor } from './record-door.ts'
 import { settingReads } from './setting-reads.ts'
 import { standingOf, startSizesOf } from './standing-said.ts'
 import { vocabulary } from './voice.ts'
-import { armingFor, type Paired, seenFrom, webAsking } from './web-asking.ts'
+import { armingFor, type Paired, seenFrom, talkSkills, webAsking } from './web-asking.ts'
 import { awayThereFrom } from './web-away-there.ts'
 import { type AwayHeld, nothingYet, partsFrom, talkFor, upSinceOf } from './web-beat.ts'
 import { Calls } from './web-calls.ts'
@@ -170,6 +172,7 @@ import { sentPictures } from './web-sent-pictures.ts'
 import { letGoOfRevoked, revokeEvery, revokeOne, type Sessions } from './web-sessions.ts'
 import { Shells } from './web-shells.ts'
 import { OrchestratorSignIn } from './web-sign-in.ts'
+import { webSkills } from './web-skills.ts'
 import { heard, toldTo } from './web-told.ts'
 import { type TreesWired, treesWired } from './web-trees-half.ts'
 import { webVoice } from './web-voice.ts'
@@ -493,7 +496,8 @@ export class Away implements Subject {
       talking: () => true,
       devices: () => (this.relayedPaired(id) === null ? [] : [device]),
       seen: () => this.conversation(),
-      ask: (said, arm, files) => talk.askRemote(said, arm, files),
+      ask: (said, arm, files, skill) => talk.askRemote(said, arm, files, skill),
+      skills: () => talkSkills(talk),
       stop: () => talk.stopTurn(),
       said: (text, from, sent) => talk.remoteSaid(text, from, sent),
       theirs: (text) => talk.theirSaid(text),
@@ -883,6 +887,15 @@ export class Away implements Subject {
         : { sharing: this.deps.sharing }),
       ...this.shellsHalf(),
       voice: this.voiceHalf(),
+      skills: webSkills({
+        agent: (task) => this.wire.opts.client.agentSkills(task),
+        talk: async (whose) => {
+          if (whose === undefined) return talkSkills(this.deps.talk)
+          const one = this.deps.talkWith?.(whose)
+          return one ? talkSkills(one.talk) : { skills: [], why: 'it is not here any more' }
+        },
+        known: () => this.known(),
+      }),
       trees: trees.trees,
       plain: plain.plain,
       saidPicture: (id) => (this.talking() ? this.pictureIn(id) : Promise.resolve(null)),
@@ -2300,6 +2313,7 @@ export class Away implements Subject {
     if (reach.place !== undefined) return this.placeInput(reach, reach.place)
     const parts = this.collections()
     const apiKeys = this.wire.live?.apiKeySpend() ?? []
+    const spent = this.wire.live?.spendToday() ?? null
     return {
       ...parts,
       reloadOwed: this.deps.reloadOwed?.() ?? false,
@@ -2316,9 +2330,15 @@ export class Away implements Subject {
       host: this.deps.host?.() ?? null,
       // The very same today fold the terminal foot draws, rather than a second
       // sum over the project rows this projection budgets.
-      spendToday: this.wire.live?.spendToday()?.total ?? null,
+      spendToday: spent?.total ?? null,
+      // The same fold by model: the tokens of each, for the orchestrator's usage.
+      models: spent === null ? null : modelTokensOut(spent.byModel, this.known()),
       // What the extensions keep in the window's foot, cleaned of every key known here.
       ...(this.deps.foot ? { foot: footOut(this.deps.foot(), this.known()) } : {}),
+      // What the orchestrator left running, cleaned of every key known here (`backgroundOut`).
+      ...(this.deps.background
+        ? { background: backgroundOut(this.deps.background(), this.known()) }
+        : {}),
       // API-key spend beside the foot's plans, cleaned of every key known here.
       ...(apiKeys.length > 0 ? { apiKeys: apiKeysOut(apiKeyRows(apiKeys), this.known()) } : {}),
       // The machine rail: this machine, then each Tade Server it is linked to.

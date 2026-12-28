@@ -10,6 +10,7 @@ import {
   CLOSE_WHEN_DONE,
   type Config,
   type HarnessId,
+  NO_ATTRIBUTION,
   OWN_SIGN_IN,
 } from './config.ts'
 import { allowedTo } from './given.ts'
@@ -28,6 +29,11 @@ import {
 import { typedHome } from './home.ts'
 import { hasLinks, linkedTo } from './links.ts'
 import { HARNESS_CHOICES } from './model.ts'
+import {
+  NO_ATTRIBUTION_MEANS,
+  NO_ATTRIBUTION_SAID,
+  NO_ATTRIBUTION_WORDS,
+} from './no-attribution.ts'
 import { accountsOffered, ownSignInOn } from './own-sign-in.ts'
 import { PREPARE_DEADLINE_MINUTES } from './prepare.ts'
 import {
@@ -141,6 +147,7 @@ export function projectGroups(config: Config, boxed = false): SettingGroup[] {
         },
         ...groupRows(config, name, boxed),
         ...projectAnswers(config, name, boxed),
+        ...shareRow(config, name),
         ...allowRows(config, name),
         // One row per check somebody has answered about on the ACTIONS page —
         // and only those, because a check id is only knowable by reading the
@@ -199,7 +206,8 @@ function groupPlace(config: Config, name: string, boxed: boolean): Place {
 }
 
 /** The settings with a machine-wide answer under a project's and its group's. */
-const MACHINE_ANSWERS = /^(?:workspace|push|worker|close_when_done|checks\..+|accounts\..+)$/
+const MACHINE_ANSWERS =
+  /^(?:workspace|push|worker|close_when_done|no_attribution|checks\..+|accounts\..+)$/
 
 /**
  * A project's own answers, each with who answers it now and who would if the project
@@ -379,6 +387,19 @@ function answerRows(config: Config, place: Place, boxed: boolean): Setting[] {
       type: { kind: 'choice', options: ['', ...CLOSE_WHEN_DONE] } as const,
       live: true,
       keywords: [name, ...CLOSE_WHEN_DONE_WORDS],
+      scope: name,
+    },
+    {
+      path: `${at}.no_attribution`,
+      saidAs: NO_ATTRIBUTION_SAID,
+      title: SHARED_TITLES['agents.no_attribution'],
+      means: `on or off for ${who}; unset follows the Agents setting. On, it ${NO_ATTRIBUTION_MEANS}`,
+      short: `on or off for ${who}; unset follows the Agents setting`,
+      value: own.no_attribution ?? '',
+      fallback: config.agents.no_attribution ? 'on' : 'off',
+      type: { kind: 'choice', options: ['', ...NO_ATTRIBUTION] } as const,
+      live: true,
+      keywords: [name, ...NO_ATTRIBUTION_WORDS],
       scope: name,
     },
     {
@@ -853,6 +874,25 @@ function routeRow(config: Config, { at, name, who, own }: Place): Setting[] {
   ]
 }
 
+/** How a start chooses among a project's links (`link-start.ts`): only where it has any. */
+function shareRow(config: Config, name: string): Setting[] {
+  const project = config.projects[name]
+  if (project?.links === undefined) return []
+  return [
+    {
+      path: `projects.${name}.share`,
+      title: 'When several links could run',
+      means: `whether ${name}'s new agents take the first of its links that can run, or the least used plan among those with that one's model; its links are made with \`tade links\``,
+      value: project.share ?? '',
+      fallback: 'in-order',
+      type: { kind: 'choice', options: ['', 'in-order', 'evenly'] },
+      live: true,
+      keywords: [name, 'links', 'rotation', 'accounts', 'share'],
+      scope: name,
+    },
+  ]
+}
+
 /**
  * Which account this project's new agents of each harness run as, for every
  * harness somebody has added an account to: empty is the machine's answer
@@ -869,6 +909,13 @@ function accountRows(config: Config, { at, name, who, own: answers, group }: Pla
     const names = accountsOffered(config, harness.id, company)
     const on = ownSignInOn(config) && companyOfAccount(config, null) === company
     if (names.length === 0) return []
+    // Its links decide instead (`link-rows.ts`): shown only to be taken away.
+    if (
+      !group &&
+      hasLinks(config, name) &&
+      answers.accounts?.[harness.id as HarnessId] === undefined
+    )
+      return []
     const own = on ? ownSignInSaid(ownSignInName(config, harness.id)) : NO_ACCOUNT
     const machine = accountFor(config, null, harness.id) ?? own
     return [

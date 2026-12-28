@@ -152,6 +152,7 @@ describe('what is typed and sent', () => {
       '/api/chat?before=9&o=northwind',
       undefined,
     ])
+    expect(askedOf('northwind', 'GET', '/api/talk/skills')[0]).toBe('/api/talk/skills?o=northwind')
     expect(askedOf('northwind', 'POST', '/api/ask/file', { name: 'a' })[1]).toEqual({ name: 'a' })
   })
 })

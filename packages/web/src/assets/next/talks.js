@@ -89,6 +89,11 @@ export function talksIn(ctx, deps) {
     choose,
     chosen: () => chosen,
     front,
+    /** What the panel is moved by, and what moves it (`dock.js`): the one in front's. */
+    get head() {
+      return front().head
+    },
+    through: (does) => front().through(does),
     /** Whose it is, by the project; Tade's where the machine has one. */
     of: (name) => (name === null || name === '' ? null : talkOfProject(listed(), name)),
     /** The conversation words about a project go to, in front. */
@@ -119,7 +124,7 @@ export function talksIn(ctx, deps) {
       const now = talks.find((one) => one.id === chosen)
       if (looking && now !== undefined && now.last !== null) seen.set(chosen, now.last)
       const store = chosen === null ? view.store : others.get(chosen).store
-      front().update({ ...view, store, talks })
+      front().update({ ...view, store, talks, machine: view.store })
       names.update({ place: ctx.place(), talks: here ? api.shown() : [] })
       const head = front().head
       if (names.node.parentNode !== head) head.append(names.node)
@@ -153,7 +158,7 @@ export function askedOf(id, method, path, body) {
     // The revision is a line of the conversation's own state, and it may not have been read yet.
     return [path, { ...body, was: body.was || UNREAD, to: id }]
   }
-  if (method === 'GET' && /^\/api\/chat\b/.test(path))
+  if (method === 'GET' && /^\/api\/(chat|talk\/skills)\b/.test(path))
     return [`${path}${path.includes('?') ? '&' : '?'}o=${encodeURIComponent(id)}`, body]
   return [path, body]
 }

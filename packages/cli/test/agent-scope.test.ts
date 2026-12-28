@@ -22,6 +22,7 @@ import { BOX_TOOLS } from '@tade/workbench/agent-tools'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { githubReplay } from '../../../test/fixtures/forge/github.ts'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
+import { OPEN_DOOR } from '../../../test/fixtures/open-door.ts'
 import { CI_WORKFLOW, ciWorkflow } from '../../../test/fixtures/workflow.ts'
 import { checkout } from '../../extensions/review/test/repo.ts'
 import { environmentExtension } from '../src/server-environment.ts'
@@ -364,7 +365,8 @@ beforeAll(async () => {
       environmentExtension({ propose: async () => ({ id: 'p-1' }) }),
       knowledgeExtension({
         db: () => knowledge,
-        drafter: async () => makeDrafter('scripted', { answers: { cheap: echo, dear: echo } }),
+        drafter: async () =>
+          makeDrafter('scripted', { answers: { cheap: echo, dear: echo } }, OPEN_DOOR),
         repos: async () => [
           { repo: 'acme/api', projects: [OWN.project] },
           { repo: OTHER.repo, projects: [OTHER.project] },

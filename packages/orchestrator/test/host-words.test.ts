@@ -146,6 +146,15 @@ describe('words to an agent of a linked project', () => {
     ).rejects.toThrow('name that project')
   })
 
+  it('are held in what a background helper is told, and not in a command, which no agent hears', async () => {
+    const start = (over: Record<string, unknown>) =>
+      wordsAllowed(tade(), 'jobs/start', { kind: 'helper', what: 'Fix totals', ...over })
+    await start({ prompt: said[0] })
+    await expect(start({ prompt: 'Look at how tides does it.' })).rejects.toThrow('Not passed on')
+    await expect(start({ prompt: said[0], what: 'Copy tides' })).rejects.toThrow('has a word in it')
+    await start({ kind: 'command', what: 'Run the tests', command: 'pnpm test' })
+  })
+
   it('are free where the agent may be told anything', async () => {
     free = true
     await steer('Whatever I like.', 'tides/fix')

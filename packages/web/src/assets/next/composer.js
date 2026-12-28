@@ -14,6 +14,7 @@ import { button } from './make.js'
 import { micOf } from './mic.js'
 import { lostSaid } from './outbox.js'
 import { saidKeysOf } from './said-keys.js'
+import { triggerOn } from './trigger.js'
 
 /** How long a message may be (`ASK_BOUND`). Longer is said, and never cut. */
 export const WORDS_MOST = 4_000
@@ -115,6 +116,14 @@ export function composerOf(ctx, on) {
     put: (words) => put(words),
     send: () => go(),
   })
+  // What can be invoked here, listed on a slash.
+  const slash = triggerOn(input, {
+    opens: /^\s*\//,
+    sources: (list) => [list.slashOf(ctx, () => '/api/talk/skills')],
+    over: field,
+    put: (words) => put(words),
+    failed: (why) => say(why, true),
+  })
   into(row, attach, input, mic.node, stop, send)
   into(field, chips, row)
   into(node, field, said.node, came, why, loose, picker)
@@ -172,6 +181,7 @@ export function composerOf(ctx, on) {
     const words = input.value
     const now = sendSaid(words, files.length)
     if (!mine) return
+    slash.close()
     if (!now.goes) {
       if (now.said !== '') say(now.said, true)
       return
@@ -259,14 +269,15 @@ export function composerOf(ctx, on) {
     event.preventDefault()
     go()
   })
-  input.addEventListener('input', () => {
+  input.addEventListener('input', (event) => {
     said.typed()
     keep()
     fit()
     settle()
+    slash.typed(event)
   })
   input.addEventListener('keydown', (event) => {
-    if (said.key(event)) return
+    if (slash.key(event) || said.key(event)) return
     // Enter sends at a keyboard; on a phone it is the only way to a new line.
     const keyboard = globalThis.matchMedia?.('(pointer: fine)').matches === true
     if (event.key !== 'Enter' || event.shiftKey || event.isComposing || !keyboard) return

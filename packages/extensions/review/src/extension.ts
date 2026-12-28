@@ -1,5 +1,12 @@
 import { fileURLToPath } from 'node:url'
-import { hostNameIn } from '@tade/core'
+import {
+  branchOfTask,
+  carriesTrailer,
+  hostNameIn,
+  recordAttribution,
+  recordedBranches,
+  reviewAddress,
+} from '@tade/core'
 import {
   agentProject,
   boolean,
@@ -48,7 +55,7 @@ import {
   summaryOf,
   threadLines,
 } from './format.ts'
-import { branchOfTask, pushAsTheApp } from './push.ts'
+import { pushAsTheApp } from './push.ts'
 import { attemptsUnder, found } from './record.ts'
 import { grantedNow, reviewerSettings, reviewerTools } from './reviewer.ts'
 import { reviewFix, toReview } from './reviewer-watch.ts'
@@ -401,15 +408,25 @@ export const reviewExtension: TadeExtension = {
   },
 
   agents(_ctx, project) {
+    const plain = project.noAttribution === true
     return [
-      `When your work is pushed and ready for somebody to look at, open a review with review_open rather than \`gh pr create\`: Tade fills in the \`${TASK_TRAILER}:\` trailer that makes it yours, and keeps its link with your task. It opens published rather than as a draft, because you open one on work you have already seen green — ask for a draft only while something on it is still unfinished.`,
-      `Put \`${TASK_TRAILER}: <your task>\` in every commit message in ${project.name}. It is the only thing that says which work a commit belongs to once it is on somebody else's machine.`,
+      plain
+        ? 'When your work is pushed and ready for somebody to look at, open a review with review_open rather than `gh pr create`: Tade keeps which task it is in its own records, so its title and body say nothing of Tade, and neither do you. It opens published rather than as a draft, because you open one on work you have already seen green — ask for a draft only while something on it is still unfinished.'
+        : `When your work is pushed and ready for somebody to look at, open a review with review_open rather than \`gh pr create\`: Tade fills in the \`${TASK_TRAILER}:\` trailer that makes it yours, and keeps its link with your task. It opens published rather than as a draft, because you open one on work you have already seen green — ask for a draft only while something on it is still unfinished.`,
+      ...(plain
+        ? []
+        : [
+            `Put \`${TASK_TRAILER}: <your task>\` in every commit message in ${project.name}. It is the only thing that says which work a commit belongs to once it is on somebody else's machine.`,
+          ]),
       "To work on a review that already exists, get onto its own branch with review_checkout rather than fetching it by hand: a branch named after the number — `pr-412` — tracks nothing, is on nobody else's machine, and cannot be pushed back to the review.",
     ].join(' ')
   },
 
   harness: {
-    durable: { skills: ['skills/open-a-review'] },
+    durable: {
+      skills: ['skills/open-a-review'],
+      plainSkills: ['skills/open-a-review-plain'],
+    },
   },
 
   tools: [
@@ -605,7 +622,7 @@ export const reviewExtension: TadeExtension = {
     {
       name: 'review_open',
       description:
-        'Open a review for a branch that is already pushed, published rather than as a draft — or, where Tade pushes as its forge app (a Tade Server), push your task’s branch first and open it as the app. The body carries the Tade-Task trailer, so the work stays attributable; a branch that already has one is handed back rather than opened twice.',
+        'Open a review for a branch that is already pushed, published rather than as a draft — or, where Tade pushes as its forge app (a Tade Server), push your task’s branch first and open it as the app. The body carries the Tade-Task trailer, so the work stays attributable — or, where the project keeps Tade’s name out (no_attribution), Tade keeps whose it is itself; a branch that already has one is handed back rather than opened twice.',
       parameters: object(
         {
           project: projectInput,
@@ -634,8 +651,10 @@ export const reviewExtension: TadeExtension = {
         // here first, from the project's repository, and everything below is
         // read there rather than in the agent's box.
         const asked = input.branch ? String(input.branch) : null
+        const plain = where.project.noAttribution === true
+        const taskBranch = task ? await branchOfTask(ctx.home, task) : ''
         const asTheApp =
-          task && (asked === null || asked === branchOfTask(task))
+          task && (asked === null || asked === taskBranch)
             ? await pushAsTheApp(ctx, where, task)
             : null
         // An agent's own folder only where it is the project's checkout or one
@@ -652,9 +671,7 @@ export const reviewExtension: TadeExtension = {
           asTheApp?.branch ??
           asked ??
           (elsewhere
-            ? task
-              ? branchOfTask(task)
-              : ''
+            ? taskBranch
             : (await run(ctx, root, ['rev-parse', '--abbrev-ref', 'HEAD'])).trim())
         if (!branch || branch === 'HEAD') {
           throw new Error('there is no branch here to open a review for')
@@ -691,10 +708,17 @@ export const reviewExtension: TadeExtension = {
           ])
         ).trim()
         const title = input.title ? String(input.title) : subject || branch
-        const said = input.body ? String(input.body) : await template(ctx, settings.body)
-        const body = [said.trim(), task ? `${TASK_TRAILER}: ${task}` : '']
+        const said = input.body ? String(input.body) : await template(ctx, settings.body, plain)
+        const body = [said.trim(), task && !plain ? `${TASK_TRAILER}: ${task}` : '']
           .filter(Boolean)
           .join('\n\n')
+        // Refused rather than rewritten: these are somebody's words. Only Tade's own lines,
+        // never the word itself, which a change may be about.
+        if (plain && carriesTrailer(`${title}\n${body}`)) throw new Error(plainSaid(where))
+        const older =
+          plain && branch.startsWith('tade/')
+            ? ` (its branch, ${branch}, was named before \`no_attribution\` was on and still says tade/)`
+            : ''
         // A forge is read by whoever it lets read it, and this machine's host
         // name is the one name the person never chose for it (`machine.name`).
         if (hostNameIn(`${branch}\n${title}\n${body}`)) {
@@ -723,9 +747,19 @@ export const reviewExtension: TadeExtension = {
           body,
           draft,
         })
+        // Whose it is, kept here because its body may not say.
+        const unkept =
+          plain && task
+            ? await recordAttribution(ctx.home, [
+                { kind: 'review', review: reviewAddress(made.ref), task },
+              ]).then(
+                () => '',
+                (err: Error) => ` (it is open, and whose it is could not be kept: ${err.message})`,
+              )
+            : ''
         forget()
         return {
-          text: `Opened ${where.forge.words.short} ${where.forge.words.number(made.ref.number)}${draft ? ' as a draft' : ''}: ${made.url}${unasked}`,
+          text: `Opened ${where.forge.words.short} ${where.forge.words.number(made.ref.number)}${draft ? ' as a draft' : ''}: ${made.url}${unasked}${unkept}${older}`,
           said: `Opened ${where.forge.words.number(made.ref.number)}`,
           data: made,
           links: [{ title: made.title, url: made.url }],
@@ -753,7 +787,7 @@ export const reviewExtension: TadeExtension = {
         const pushed = await pushAsTheApp(ctx, where, task)
         if (!pushed) {
           throw new Error(
-            `Tade does not push to ${where.repo} as its app here: push ${branchOfTask(task)} yourself, as you would any branch`,
+            `Tade does not push to ${where.repo} as its app here: push ${await branchOfTask(ctx.home, task)} yourself, as you would any branch`,
           )
         }
         forget()
@@ -791,6 +825,8 @@ export const reviewExtension: TadeExtension = {
             )
           }
         }
+        if (where.project.noAttribution && carriesTrailer(String(input.body ?? '')))
+          throw new Error(plainSaid(where))
         // Asked of the same forge that writes, so it is the same sign-in.
         if (input.as) {
           const who = await where.forge.whoami()
@@ -1339,7 +1375,14 @@ export const reviewExtension: TadeExtension = {
       async check(ctx) {
         const where = await whereOf(ctx, ctx.watching)
         if ('problem' in where) throw new Error(where.problem)
-        const heads = await onOrigin(ctx, ctx.watching.root, where, 'tade/*')
+        const kept = [...(await recordedBranches(ctx.home, ctx.watching.name)).keys()]
+        const heads = await onOrigin(
+          ctx,
+          ctx.watching.root,
+          where,
+          'tade/*',
+          ...kept.map((branch) => `refs/heads/${branch}`),
+        )
         const findings: Finding[] = []
         for (const line of heads.split('\n')) {
           const branch = line.split('\t')[1]?.replace('refs/heads/', '').trim()
@@ -1441,13 +1484,13 @@ async function onOrigin(
   ctx: ExtensionContext,
   root: string,
   where: Where,
-  pattern: string,
+  ...patterns: string[]
 ): Promise<string> {
-  const args = ['-C', root, 'ls-remote', '--heads', 'origin', pattern]
+  const args = ['-C', root, 'ls-remote', '--heads', 'origin', ...patterns]
   const got = await ctx.exec('git', args, { timeoutMs: 10_000 })
   if (got.code === 0) return got.stdout
   const said = got.stderr.trim().split('\n')[0]?.trim() || `git ended with ${got.code}`
-  const asked = `could not ask origin which branches it has matching ${pattern}: ${said}`
+  const asked = `could not ask origin which branches it has matching ${patterns.join(', ')}: ${said}`
   throw NOTHING_ANSWERED.test(got.stderr) ? new Unreachable(where.host, asked) : new Error(asked)
 }
 
@@ -1455,11 +1498,21 @@ async function onOrigin(
 const NOTHING_ANSWERED =
   /could not resolve|unable to look up|failed to connect|couldn't connect|unable to connect|connection refused|timed out|no route to host|network is unreachable/i
 
+/** Why words were not put on a forge that may not carry Tade's name. */
+function plainSaid(where: Where): string {
+  return `${where.project.name} keeps Tade's name out of what goes on its reviews (\`no_attribution\`): take every line that begins with \`Tade-\` out of it and ask again`
+}
+
 /** The body a project wants its reviews to have, when it says. */
-async function template(_ctx: ExtensionContext, path: string | undefined): Promise<string> {
-  if (!path) return 'Opened by Tade on behalf of the work below.'
+async function template(
+  _ctx: ExtensionContext,
+  path: string | undefined,
+  plain: boolean,
+): Promise<string> {
+  const unsaid = plain ? '' : 'Opened by Tade on behalf of the work below.'
+  if (!path) return unsaid
   const { readFile } = await import('node:fs/promises')
-  return readFile(path, 'utf8').catch(() => 'Opened by Tade on behalf of the work below.')
+  return readFile(path, 'utf8').catch(() => unsaid)
 }
 
 /** What an agent sent at a review is given to read first. */

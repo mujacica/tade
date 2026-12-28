@@ -466,3 +466,31 @@ describe('a company’s own orchestrator', () => {
     expect(config().orchestrator?.per_company).toBeUndefined()
   }, 60_000)
 })
+
+describe('what is sent outside the harness', () => {
+  it('is said to stop with the rest: speaking on a web service, and Jev', async () => {
+    const { TYPESAFE_API_KEY } = process.env
+    process.env.TYPESAFE_API_KEY = 'k'
+    try {
+      const at = join(home, 'config.yaml')
+      writeFileSync(
+        at,
+        `${readFileSync(at, 'utf8')}surfaces: { voice: { stt: { driver: groq } } }\n`,
+      )
+      await client.close()
+      client = await Workbench.open({
+        home,
+        version: '9.9.9',
+        harnessHome: tmp('tade-linking-own-'),
+      })
+      const says = await client.linkingSays({ do: 'link', project: 'ledger', account: 'northwind' })
+      expect(says).toContain('speaking to Tade, which is heard on groq')
+      expect(says).toContain('Jev in ledger: it reads nothing there')
+      expect(says).not.toContain('Jev in tides')
+      expect(says).toContain('a sentence typed into search')
+    } finally {
+      if (TYPESAFE_API_KEY === undefined) delete process.env.TYPESAFE_API_KEY
+      else process.env.TYPESAFE_API_KEY = TYPESAFE_API_KEY
+    }
+  })
+})

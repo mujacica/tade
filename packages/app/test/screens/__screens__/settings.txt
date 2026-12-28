@@ -17,14 +17,14 @@
     │    2 differ from machine   ▕│                                                                               █│    
  ▾ F│                            ▕│ Tools held by a Tade Server  ████──── off                                     █│    
    ▾│  Project groups            ▕│                                                                               █│    
-    │    none yet                ▕│ Rules for every agent                                                         █│    
+    │    none yet                ▕│ Rules for every agent                                                         ▕│    
     │                            ▕│                                                                               ▕│    
    ▸│  This machine            ● ▕│ Close agents when done       ████──── off                                     ▕│    
     │    laptop · awake          ▕│                                                                               ▕│    
-━   │                            ▕│                                                                               ▕│   ━
-    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ CHECKS                                                                        ▕│    
-    │  Tade itself               ▕│ Checks needed before          push                         ▾  ● search: off › ▕│   ▕
-    │    telemetry · extensions… ▕│                                                                               ▕│   ▕
+━   │                            ▕│ No attribution               ████──── off                                     ▕│   ━
+    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    
+    │  Tade itself               ▕│                                                                               ▕│   ▕
+    │    telemetry · extensions… ▕│ CHECKS                                                                        ▕│   ▕
     │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕

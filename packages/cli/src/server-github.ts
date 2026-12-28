@@ -1,4 +1,4 @@
-import { appsKept, type Config, runProgram } from '@tade/core'
+import { appsKept, type Config, noAttributionFor, runProgram } from '@tade/core'
 import { taskOnDesk } from '@tade/server/desk-tasks'
 import type { StartRepo } from '@tade/server/start-gate'
 import { forgeAt } from '@tade/status'
@@ -76,7 +76,7 @@ export async function asTheApp(
   repo: BoxedRepo,
   task: string,
   how: {
-    config: Pick<Config, 'extensions'>
+    config: Pick<Config, 'extensions'> & Parameters<typeof noAttributionFor>[0]
     env: Readonly<Record<string, string | undefined>>
     /** Who asked for the work, as `people.yaml` keeps them: its co-author. */
     asker: Asker
@@ -102,14 +102,16 @@ export async function asTheApp(
     if (push === null) return { repo, warning: null }
     const author = await place.forge.appAuthor()
     const by = coAuthor(how.asker, repo.author)
+    // With no attribution the App and who asked are all a commit says.
+    const plain = noAttributionFor(how.config, task.split('/')[0] ?? '')
     const trailers = [
       ...(by ? [`Co-authored-by: ${by.name} <${by.email}>`] : []),
       // A loopback origin is a link nobody who reads the commit can open, so none is written.
-      ...(how.origin?.startsWith('https://')
+      ...(!plain && how.origin?.startsWith('https://')
         ? [`Tade-Session: ${taskOnDesk(how.origin, task)}`]
         : []),
       // Last, as every commit in Tade ends: git reads only the last paragraph's trailers.
-      `Tade-Task: ${task}`,
+      ...(plain ? [] : [`Tade-Task: ${task}`]),
     ].filter((one) => TRAILER.test(one))
     return {
       repo: { ...repo, author, trailers },

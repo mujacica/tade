@@ -193,9 +193,18 @@ every-project`, which say first what would stop and save on a press (`workbench/
 `mayRunOn` (an agent of this project on this account: only a link) and `mayBeSent` (this project's
 content to this account: a link, the mark, and whatever else is added there later). Everything that
 sends asks `sendRefused`; the harness asks it before every request (`durable/src/account-gate.ts`),
-over a record of the projects a conversation holds that is only ever added to. A new way of starting
+over a record of the projects a conversation holds that is only ever added to; what reaches a model
+outside the harness asks `outsideRefused` through one door (`core/src/outside-door.ts`: the done-gate, a
+judge, speech to text on a web service, an answer's draft), and both read the config and who is signed
+in the same way (`link-check.ts`). A new way of starting
 or moving an agent asks it too, and a new `ToolHost` method says in `host-words.ts` what it tells an
 agent. With no links anywhere none of it refuses anything, and a test for each says so.
+
+A link may name a model, sizes and thinking, and **the rows are read in `core/src/link-rows.ts` alone**.
+A new agent takes the first row for its size that can run (`pickRow`, `workbench/src/link-start.ts`);
+another reason a row cannot run is a line in its `whyNot`. Where none can, `NoLinkRuns` says each row's
+reason: a caller shows its words, and the queue waits and tries again (`linkWait`). A list of models
+for a linked project is `linkedModels`, never an account's own.
 
 **A company is a project group the person marked as one** (`groups.<name>.company`), and an account
 says whose it is (`accounts.<name>.company`, `workers.own_company`): one company's or nobody's, never

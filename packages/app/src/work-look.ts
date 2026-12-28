@@ -1,5 +1,5 @@
 import { checkKind, pendingWords, readOutcome, settled } from '@tade/checks-core'
-import type { Config } from '@tade/core'
+import { type Config, readAttribution } from '@tade/core'
 import { git } from '@tade/status'
 import { checksAt } from '@tade/workbench/checks'
 import type { ActionsView, CheckView } from './frame.ts'
@@ -51,7 +51,7 @@ export async function lookAtWork(at: WorkAt): Promise<ActionsView> {
     '--shortstat',
     ...(from ? [`${from}..HEAD`] : []),
   ])
-  const commits = log.ok ? commitsFrom(log.stdout) : []
+  const commits = log.ok ? commitsFrom(log.stdout, (await readAttribution(tadeHome)).commits) : []
   const stood = await checksAt({
     config,
     project,

@@ -158,6 +158,9 @@ export const WORDS_CARRIED: Readonly<Record<string, Carries>> = {
   // Kept with the change, and told to the agent where it is taken up again later.
   'worker/bump': (p) => [{ task: text(p.task), texts: [p.reason] }],
   'thread/agent': (p) => [{ task: THREAD, texts: [p.prompt] }],
+  // A helper is a thread's agent, and `what` its thread's title. A command is the orchestrator's own shell.
+  'jobs/start': (p) =>
+    p.kind === 'helper' ? [{ task: THREAD, texts: [p.prompt], names: [p.what] }] : [],
   // A topic's title is told to the agent in it.
   'threads/act': (p) => [{ task: THREAD, texts: [p.prompt, p.title] }],
   'chat/open': (p) => [{ task: CHAT, texts: [p.prompt] }],
@@ -228,6 +231,8 @@ export const WORDS_CARRIED: Readonly<Record<string, Carries>> = {
   'servers/say': NOTHING,
   'threads/list': NOTHING,
   'thread/stop': NOTHING,
+  'jobs/stop': NOTHING,
+  'jobs/list': NOTHING,
   'worker/list': NOTHING,
   'events/read': NOTHING,
   'chat/list': NOTHING,

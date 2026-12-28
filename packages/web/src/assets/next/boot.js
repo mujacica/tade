@@ -26,6 +26,7 @@ import { agentsAtHeld, backToList, goneTo } from './agents-at.js'
 import { layoutOn, overInbox, SPLIT } from './aside.js'
 import { asker, sentence, stream } from './ask.js'
 import { copyBarOf } from './copy-hidden.js'
+import { dockOf } from './dock.js'
 import { docsPaneOf } from './docs-pane.js'
 import { emptyOf, emptyScreen } from './empty.js'
 import { fileLinksOn } from './file-links.js'
@@ -46,7 +47,6 @@ import { inboxHeldOf } from './inbox-held.js'
 import { rowPress } from './inbox-press.js'
 import { wireKeys } from './keys.js'
 import { listOf } from './list.js'
-import { loginScreen } from './login.js'
 import { chosenPlace, followIn, machineAtHeld, onMachine, QUIET, storesFor } from './machine-at.js'
 import { confirmsOn } from './make.js'
 import { filterOf, findOf } from './over.js'
@@ -505,6 +505,8 @@ function draw() {
   const sections = inbox.sections(held.store, now)
   const front = inbox.front(sections, now, alone)
   const carded = front.row !== null && !onScreen() && !onTalk()
+  // First: the conversation's place is taken before anything here moves it.
+  dock?.update(onTalk(), held.store.had)
   document.body.classList.toggle('pushed', place.task !== null || (carded && place.item !== null))
   document.body.classList.toggle('on-screen', onScreen() || onTalk())
   document.body.classList.toggle('on-talk', onTalk())
@@ -525,6 +527,7 @@ function draw() {
     machine: placesIn(held.store.places).find((one) => one.id === HERE)?.name ?? 'This machine',
     today: todayOf(held.store),
     foot: held.store.foot ?? [],
+    background: held.store.background ?? [],
     host: held.store.host,
     all,
     outside: all.need - counts.need,
@@ -816,7 +819,10 @@ function unpaired() {
 
 /** Off this machine's door with no login that holds: the passkey and nothing else (`login.js`). */
 function login(devices) {
-  loginScreen({ ask, held, devices, took: tookDevices, signedOut })
+  // Not read, the page says it is taking long, with its way to try again (`index.html`).
+  import('./login.js').then(({ loginScreen }) =>
+    loginScreen({ ask, held, devices, took: tookDevices, signedOut }),
+  )
 }
 
 /** What the machine answers at the start, and whether it did. */
@@ -860,17 +866,8 @@ async function start() {
   void installed()
 }
 
-/** The dragged sizes (`sizes.js`), once the page is open. */
-let sizes = null
-
-/** How much room the window has for a region now: the pane keeps 360px beside the rail and a column, the strip's cover 240px. */
-function roomFor(name) {
-  const width = globalThis.innerWidth ?? Number.POSITIVE_INFINITY
-  const height = globalThis.innerHeight ?? Number.POSITIVE_INFINITY
-  if (name === 'orch') return height - 240 - 96
-  if (name === 'rail') return Number.POSITIVE_INFINITY
-  return width - (sizes?.now('rail') ?? 64) - 360
-}
+/** Where the orchestrator's panel stands (`dock.js`), once the page is open. */
+let dock = null
 
 /** The page, for a session the machine knows. */
 function opens(devices) {
@@ -878,7 +875,8 @@ function opens(devices) {
   held.ended = () => void signedOut()
   talk.restore()
   const sprite = document.querySelector('svg.sprite')
-  sizes = sizesOn(document.body, roomFor)
+  const sizes = sizesOn(document.body)
+  dock = dockOf(ctx, sizes, talk)
   document.body.replaceChildren(
     sprite,
     rail.node,
@@ -898,6 +896,7 @@ function opens(devices) {
     sizes.grip('side'),
     sizes.grip('list'),
     sizes.grip('orch'),
+    sizes.grip('orchw'),
     filter.node,
     find.node,
     sheet.node,

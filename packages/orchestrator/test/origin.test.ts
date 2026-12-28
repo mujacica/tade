@@ -34,8 +34,8 @@ function methodNames(): string[] {
   // at a known depth. Read rather than exported, because the record is built
   // inside `listen` out of closures over its options — and a second exported
   // list of the same names is the thing this test exists to prevent. The
-  // approval, document, lesson, persona, template, update, schedule, note, server, thread and
-  // remote methods are spread into it from their own files, one level up.
+  // approval, document, lesson, persona, template, update, schedule, note, server, thread, job
+  // and remote methods are spread into it from their own files, one level up.
   const keys = (source: string, depth: number): string[] =>
     [...source.matchAll(new RegExp(`^ {${depth}}'([a-z]+\\/[a-z-]+)':`, 'gm'))].map(
       (found) => found[1] ?? '',
@@ -54,6 +54,7 @@ function methodNames(): string[] {
       'host-notes.ts',
       'host-servers.ts',
       'host-threads.ts',
+      'host-jobs.ts',
     ].flatMap((file) => keys(read(file), 4)),
   ]
 }

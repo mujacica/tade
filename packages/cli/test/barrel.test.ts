@@ -39,7 +39,7 @@ async function loadedBy(args: readonly string[]): Promise<string[]> {
 }
 
 describe('the commands that read a file or two', () => {
-  it.each([['notes'], ['summary'], ['schedules'], ['config']])(
+  it.each([['notes'], ['summary'], ['schedules'], ['config'], ['usage']])(
     '`tade %s --help` loads core by file, never its barrel',
     async (command) => {
       const loaded = await loadedBy([command, '--help'])

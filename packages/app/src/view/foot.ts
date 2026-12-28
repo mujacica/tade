@@ -668,6 +668,15 @@ export function renderFoot(
         owe()
       }
     }
+    // What the orchestrator left running so it could keep answering: never
+    // shed, since it is the one sign that work goes on with nobody's turn on
+    // it, and pressed it lists each with its age and a Stop (`wire/jobs.ts`).
+    if ((frame.background ?? 0) > 0) {
+      const press: Target = { kind: 'action', name: 'background-jobs' }
+      pay(r)
+      r.text(`⧗ ${frame.background} in background`, lit(press, skin.busy), press)
+      owe()
+    }
     // What could move forward, the run moving it, or the reload it is owed:
     // `updatesChip` says which, and pressing it does what it says.
     const chip = show.updates && frame.updates ? updatesChip(frame.updates) : null

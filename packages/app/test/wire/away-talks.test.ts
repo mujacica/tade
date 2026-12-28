@@ -1,7 +1,11 @@
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
+import { join } from 'node:path'
 import type { Arm } from '@tade/core'
+import type { SkillSaid } from '@tade/harnesses-core'
 import { chatRev } from '@tade/web'
 import { afterEach, describe, expect, it } from 'vitest'
+import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { emptyTranscript, said, type Transcript } from '../../src/transcript.ts'
 import type { TalkWith } from '../../src/wire/web-asking.ts'
 import { ask, COOKIE, closeAll, KEY, type Machine, machine, paired } from './away-harness.ts'
@@ -14,8 +18,15 @@ afterEach(closeAll)
 const MARKERS = { northwind: 'quokka in the ledger', bluefin: 'axolotl in the tides' }
 type Company = keyof typeof MARKERS
 
-async function several(): Promise<{ one: Machine; heard: [string, string, Arm][] }> {
-  const heard: [string, string, Arm][] = []
+type Heard = [id: string, words: string, arm: Arm, skill?: SkillSaid]
+
+async function several(): Promise<{ one: Machine; heard: Heard[] }> {
+  const heard: Heard[] = []
+  const skillsAt = tmp('tade-away-talk-skills-')
+  for (const id of Object.keys(MARKERS)) {
+    mkdirSync(join(skillsAt, id))
+    writeFileSync(join(skillsAt, id, 'SKILL.md'), '---\nname: close\n---\nClose it.\n')
+  }
   const conversation = (id: Company): TalkWith => {
     const transcript: Transcript = said(emptyTranscript(), MARKERS[id], 1_000)
     return {
@@ -26,8 +37,8 @@ async function several(): Promise<{ one: Machine; heard: [string, string, Arm][]
         arm: () => ({ how: 'local' }),
         busy: () => id === 'bluefin',
         whose: () => '',
-        askRemote: async (words, arm) => {
-          heard.push([id, words, arm])
+        askRemote: async (words, arm, _files, skill) => {
+          heard.push([id, words, arm, ...(skill ? [skill] : [])] as Heard)
         },
         stopTurn: async () => {
           heard.push([id, 'stopped', { how: 'local' }])
@@ -35,6 +46,22 @@ async function several(): Promise<{ one: Machine; heard: [string, string, Arm][]
         },
         remoteSaid: () => {},
         theirSaid: () => {},
+        skills: async () => ({
+          skills: [
+            {
+              name: `${id}-close`,
+              word: `${id}-close`,
+              folder: `${id}-close`,
+              about: 'Closes the books.',
+              path: join(skillsAt, id, 'SKILL.md'),
+              from: 'project' as const,
+              cwd: null,
+              whose: id,
+              off: null,
+            },
+          ],
+          why: null,
+        }),
       },
     }
   }
@@ -118,6 +145,29 @@ describe('several orchestrators on a page', () => {
     const gone = await ask(one.port, 'ask', words({ key: `${KEY}3`, to: 'gone' }))
     expect(gone.status).not.toBe(200)
     expect(heard).toHaveLength(2)
+  })
+
+  it('are each asked for their own skills by name, and for no other’s', async () => {
+    const { one, heard } = await several()
+    const listed = async (path: string) =>
+      JSON.parse((await read(one.port, path)).body) as {
+        skills: { word: string }[]
+        commands: { word: string }[]
+      }
+    const northwind = await listed('/api/talk/skills?o=northwind')
+    expect(northwind.skills.map((each) => each.word)).toEqual(['northwind-close'])
+    expect(northwind.commands).toEqual([])
+    expect((await listed('/api/talk/skills')).skills).toEqual([])
+    expect((await read(one.port, '/api/talk/skills?o=nobody')).status).toBe(404)
+    const said = '/northwind-close the month'
+    expect((await ask(one.port, 'ask', words({ said, to: 'northwind' }))).status).toBe(200)
+    expect(heard.at(-1)?.[3]).toMatchObject({ name: 'northwind-close', text: 'Close it.' })
+    // Another's is only words to one that does not have it.
+    expect(
+      (await ask(one.port, 'ask', words({ said, key: `${KEY}4`, to: 'bluefin' }))).status,
+    ).toBe(200)
+    expect(heard.at(-1)?.[0]).toBe('bluefin')
+    expect(heard.at(-1)?.[3]).toBeUndefined()
   })
 
   it('are stopped one at a time', async () => {

@@ -5,6 +5,7 @@ import {
   cardOf,
   changedHere,
   KEYS_AND_AGENTS,
+  modelListSaid,
   printable,
   projectOverrides,
   settingLabel,
@@ -366,6 +367,7 @@ export function settings(panel: SettingsPanel, ctx: PanelContext): PanelDrawing 
           one.folder ? `in ${one.folder}` : '',
           one.projects && one.projects.length > 0 ? `new agents in ${one.projects.join(', ')}` : '',
           one.forOrchestrator && mine.length > 1 ? 'the orchestrator' : '',
+          one.models ? printable(modelListSaid(one.models, ctx.now)) : '',
         ].filter((part) => part !== '')
         if (whose.length > 0) {
           const said = whose.join(' · ')

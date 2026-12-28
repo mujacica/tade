@@ -90,7 +90,7 @@ export interface GatherOptions {
 }
 
 /** The repository a citation is of (`owner/name@sha:path`), or null for a citation of no repository. */
-function repoOfCite(cite: string): string | null {
+export function repoOfCite(cite: string): string | null {
   const at = cite.indexOf('@')
   if (at <= 0) return null
   const repo = cite.slice(0, at)

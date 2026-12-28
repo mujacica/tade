@@ -4,8 +4,10 @@ import {
   askedIn,
   ConfigSchema,
   loadConfig,
+  type TadeEvent,
   THINKING_LEVELS,
   waitingItems,
+  watchedFrom,
   watchSchedule,
   writeSetting,
 } from '@tade/core'
@@ -23,7 +25,6 @@ import {
   visibleItems,
   visibleSettings,
 } from '../../src/panels/settings/state.ts'
-import { ScheduleFold } from '../../src/schedule-fold.ts'
 import type { Wiring } from '../../src/wire/context.ts'
 import { Decisions } from '../../src/wire/decisions.ts'
 import { answerModelAdvice, offerModelAdvice } from '../../src/wire/model-inbox.ts'
@@ -199,21 +200,16 @@ describe('model suggestions through the settings and Inbox doors', () => {
       Date.now(),
     )
     const told = vi.fn(async () => {})
-    // The window's own fold of what a watch did, fed the journal when asked.
-    const fold = new ScheduleFold()
-    let read = 0
+    let watchLines: TadeEvent[] = []
     const scheduling = {
       ...w.wire,
       live: {
-        watchedOf: fold.watchedOf.bind(fold),
-        quietLook: fold.quietLook.bind(fold),
-        quietOf: fold.quietOf.bind(fold),
+        watchedOf: (id: string) => watchedFrom(watchLines, id),
+        // Neither look here repeats the last, so none is held (`quietLook`).
+        quietLook: () => {},
+        quietOf: () => undefined,
         refresh: async () => {
-          for (const event of await client.events({ types: ['watch_checked', 'watch_found'] })) {
-            if (event.seq <= read) continue
-            read = event.seq
-            fold.add(event)
-          }
+          watchLines = await client.events({ types: ['watch_checked', 'watch_found'] })
         },
       },
     } as unknown as Wiring

@@ -7,7 +7,7 @@ import {
   string,
 } from '@tade/extensions-core'
 import { JudgeError, type Question } from '@tade/judges-core'
-import { Asking, allowed, periodMs, thresholds } from './ask.ts'
+import { Asking, allowed, notToJudge, periodMs, thresholds } from './ask.ts'
 import {
   CHARS_PER_TOKEN,
   type Change,
@@ -446,6 +446,10 @@ export const reviewWatch: ExtensionWatch = {
   }),
   check: async (ctx) => {
     const found = allowed(ctx, ctx.watching)
+    const about = { projects: [found.name] }
+    const held = await notToJudge(ctx, about)
+    // A standing fact and not a look that failed: it stays so until somebody changes a link.
+    if (held) return { found: [], said: `Jev reads nothing here. ${held}` }
     const limits = thresholds(ctx)
     const report = typeof ctx.input.threshold === 'number' ? ctx.input.threshold : limits.report
     const settle = periodMs(ctx.input.settle ?? SETTLE, 10 * 60_000)
@@ -474,7 +478,7 @@ export const reviewWatch: ExtensionWatch = {
     // One budget for the whole look, so a rebase storm cannot turn into a bill
     // nobody asked for: what it has already spent is what the next change is
     // measured against.
-    const asking = Asking.from(ctx)
+    const asking = Asking.from(ctx, about)
     // The version the record last heard answer, before this look adds to it.
     const previous = readReviews(ctx.home).at(-1)?.version ?? ''
     // What fails leaves its cursor where it was and is read again next time.

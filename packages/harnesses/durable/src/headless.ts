@@ -20,19 +20,22 @@ import { MUST_CARRY, TADE } from '@tade/core'
 import { WORKER_ENV, type WorkerCommand } from '@tade/harnesses-core'
 import { ownProcessor, pictureProcessor } from '@tade/harnesses-core/fit'
 import { closeClaudeProcesses } from '../vendor/pi-claude-code/claude-cli.ts'
-import { createClaudeCodeProvider } from '../vendor/pi-claude-code/provider.ts'
 import { AccountGate, gated } from './account-gate.ts'
+import { AccountList } from './account-list.ts'
 import { BoxEnvServer } from './box-env.ts'
 import { boxedFallback, boxedModel, boxedOf, boxedTools, lentModels } from './boxed.ts'
 import { reread } from './catalog.ts'
+import { claudeProvider } from './claude-models.ts'
 import { healingExtension, statusFaults, toolNames } from './heal.ts'
 import { readLaunch } from './launch.ts'
 import { CLAUDE_CODE, type ModelRef, refName, refusalMove, wanted } from './models.ts'
 import { loadModules, modulesExtension } from './modules.ts'
+import { PlainRequests, plainModels } from './plain.ts'
 import { folderTold, ownGuideText, skillsIn, skillsText, withSkills } from './prompt.ts'
 import { openLaunchRoot } from './resume.ts'
 import type { Said } from './said.ts'
 import { Watcher } from './signals.ts'
+import { listed } from './tools.ts'
 import { HeadlessIn, type HeadlessOut, lineOf } from './wire.ts'
 
 // A durable agent run headless, as Tade's own child: the thing you talk to.
@@ -141,7 +144,7 @@ let everything: Promise<Models> | null = null
 /** Claude through the Claude Code sign-in, and nothing else: all an orchestrator on Claude needs. */
 function claudeOnly(): Models {
   const only = createModels()
-  only.setProvider(createClaudeCodeProvider() as never)
+  only.setProvider(claudeProvider(undefined, new AccountList(launch.models, null)) as never)
   return only
 }
 
@@ -153,7 +156,9 @@ function allModels(): Promise<Models> {
       ...(launch.auth ? { authPath: launch.auth } : {}),
       allowModelNetwork: false,
     })
-    runtime.registerNativeProvider(createClaudeCodeProvider() as never)
+    runtime.registerNativeProvider(
+      claudeProvider(undefined, new AccountList(launch.models, null)) as never,
+    )
     return runtime
   })()
   return everything
@@ -258,7 +263,7 @@ async function compact(): Promise<void> {
 
 /** Throws why a model's provider may not carry this conversation, before it is moved there. */
 async function mayMove(model: ModelRef): Promise<void> {
-  const why = await gate?.refused(model.provider)
+  const why = await gate?.refused(model.provider, model.modelId)
   if (why) throw new Error(why)
 }
 
@@ -419,12 +424,18 @@ async function open(): Promise<void> {
       ],
     }),
   )
+  const asked = launch.plain
+    ? plainModels(
+        new PlainRequests(listed(process.env[WORKER_ENV.tools]), { skills: launch.skills, cwd }),
+      )
+    : (one: Models) => one
   mkdirSync(dirname(launch.store), { recursive: true, mode: 0o700 })
   const storage = await openNodeSqliteStorage(launch.store)
   harness = await Harness.open(
     storage,
     {
-      models: () => gated(models, gate),
+      // The gate is the outer one: what it refuses is not reworded, and never sent.
+      models: () => gated(asked(models), gate),
       registry,
       env: ({ cwd: at }) => (box ? box.env(at ?? cwd) : new NodeExecutionEnv({ cwd: at ?? cwd })),
       onReport: reported,

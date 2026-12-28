@@ -37,6 +37,7 @@ import { frameOf } from './wire/frame.ts'
 import { Images } from './wire/images.ts'
 import type { Intake } from './wire/intake.ts'
 import type { InventoryTools } from './wire/inventory.ts'
+import type { BackgroundTools } from './wire/jobs.ts'
 import { Keyboard } from './wire/keyboard.ts'
 import { Lag, stalled } from './wire/lag.ts'
 import { Lanes } from './wire/lanes.ts'
@@ -595,6 +596,7 @@ export class App {
       this.away,
       this.heart.decisions,
       this.heart.threads,
+      this.heart.background,
       new ThreadTab(this.wire, {
         threads: this.heart.threads,
         run: (action) => this.router.run(action),
@@ -1007,6 +1009,11 @@ export class App {
   /** What the orchestrator's `tade_thread` does. */
   threadTools(): ThreadTools {
     return this.heart.threadTools()
+  }
+
+  /** What the orchestrator's `tade_background` does. */
+  backgroundTools(): BackgroundTools {
+    return this.heart.backgroundTools()
   }
 
   /** What the orchestrator's linked-server tools do. */

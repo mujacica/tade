@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import {
+  accountFor,
   type ChangedLine,
   type Config,
   clearedByHarness,
@@ -661,7 +662,7 @@ export class Settings implements Subject {
     // The extensions with them, because a project opened is a project every
     // extension may be asked about and every watch may look at — on the next
     // call and the next look, not after Tade is started again.
-    this.wire.opts.extensions?.useProjects(projectsTold(config))
+    this.wire.opts.extensions?.useProjects(projectsTold(config), config.agents)
     this.wire.opts.extensions?.useRouting(routingOf(config))
     // And an MCP server turned off, by whichever door: off is at once, and so
     // is the end of its session, and of its program where it runs one.
@@ -905,10 +906,16 @@ export class Settings implements Subject {
     const config = this.wire.opts.config
     const harness =
       path === 'orchestrator.thinking' ? config.orchestrator.harness : resolveRoute(config).harness
-    const ask = this.wire.opts.models ?? ((id: string) => this.wire.opts.client.harnessModels(id))
+    const account =
+      path === 'orchestrator.thinking'
+        ? orchestratorAccount(config)
+        : accountFor(config, null, harness)
+    const ask =
+      this.wire.opts.models ??
+      ((id: string, on?: string | null) => this.wire.opts.client.harnessModels(id, on))
     let offered: Awaited<ReturnType<typeof ask>>
     try {
-      offered = await ask(harness)
+      offered = await ask(harness, account)
     } catch (err) {
       this.said(`Could not read ${harness}’s model catalog to check thinking levels: ${why(err)}`)
       return
@@ -1096,6 +1103,11 @@ export class Settings implements Subject {
     if (!loaded.ok) {
       if (before !== null) writeFileSync(this.path, before)
       throw new Error(loaded.issues[0]?.message ?? 'the config would not load with that')
+    }
+    const left = leftOnOwn(this.wire.opts.config, loaded.config)
+    if (left) {
+      if (before !== null) writeFileSync(this.path, before)
+      throw new Error(left)
     }
     this.use(loaded.config)
     this.deps.loadAccounts()

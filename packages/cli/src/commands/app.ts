@@ -12,6 +12,7 @@ import {
   isReady,
   keptByService,
   loadConfig,
+  OutsideDoor,
   readiness,
   tadeHome,
   type Unclosed,
@@ -137,7 +138,7 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
       // falls back to a typed line and `tade voice` says what is missing.
       const voice = cfg.config.surfaces.voice
       const recorder = makeRecorder(voice.mic)
-      const transcriber = makeTranscriber(voice.stt)
+      const transcriber = makeTranscriber(voice.stt, new OutsideDoor({ home: tadeHome() }))
       const canHear = (await recorder.available()).ok && (await transcriber.available()).ok
 
       const home = tadeHome()

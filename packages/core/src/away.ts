@@ -167,14 +167,14 @@ export const ACTING_IS_NOT_YOU =
   'merge setting allows it, write a comment on one as you, approve one or resolve a conversation on it as you, mark work finished, stop an ' +
   'agent, start one — saying nothing to it, where it left off if it ran before — rename it, ' +
   'switch its model, change how hard it thinks, run it as another account or in another harness, let it spend $10 more, remove an agent with its worktree and branch, ' +
-  'close every finished agent, push a task’s branch — never forced — decide about proposed work, answer a question put to you by one of its options or in your own words, ' +
+  'close every finished agent, stop a command or a helper Tade left running in the background, push a task’s branch — never forced — decide about proposed work, answer a question put to you by one of its options or in your own words, ' +
   'leave an Inbox item for later or bring it back, say which Inbox items you looked at, ' +
   'use a persona Tade proposed or leave it, delete a document for a reason that is written down, ' +
   'and close a project: closing deletes nothing and stops nothing, but the project’s own ' +
   'settings go with it. It can also start a new agent in your own words, open a folder as a project, ' +
   'open or close a chat, write or forget a note, make a schedule, run, rename or remove a schedule or a watch, hush a watch’s trouble, ' +
   'choose whether a check runs here or is left to CI, ' +
-  'change what queued work is told or waits for, switch, make, rename or pull a project’s branch, ' +
+  'change what queued work is told or waits for, rename the branch of an agent that has a folder of its own, ' +
   'change a draft template and publish it, turn an ' +
   'extension or a tool server you have on or off, begin a tool server’s browser sign-in, write down a tool server of your own, off until it is turned on, run an extension’s own action, ' +
   'let a lesson Tade proposed for itself count or turn it down, update what Tade runs, reload Tade itself (the owner’s own device alone, never a paired guest), change any setting, edit a file in a project’s tree and save it, and pick up work that came from ' +

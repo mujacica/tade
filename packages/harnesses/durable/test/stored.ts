@@ -131,3 +131,11 @@ export function aQuestion(id: string, said: string): FauxResponseStep[] {
     fauxAssistantMessage(fauxText(said)),
   ]
 }
+
+/** A call of pi's own `write` of `file`, answered as it worked, then a reply. */
+export function aWrite(id: string, file: string): FauxResponseStep[] {
+  return [
+    calling(fauxToolCall('write', { path: file, content: 'written' }, { id })),
+    fauxAssistantMessage(fauxText('Wrote it.')),
+  ]
+}

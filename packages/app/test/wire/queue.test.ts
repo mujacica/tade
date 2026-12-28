@@ -2,6 +2,7 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ConfigSchema, NO_NODE, taskDir } from '@tade/core'
 import { readTaskFile, type Workbench } from '@tade/workbench'
+import { NoLinkRuns } from '@tade/workbench/link-start'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Live } from '../../src/live.ts'
 import type { AppState } from '../../src/model.ts'
@@ -928,6 +929,37 @@ describe('the window, and the work waiting in it', () => {
       },
       SPAWNING_MS,
     )
+  })
+
+  it('holds nothing for a start none of its project’s links can run, says why once, and starts it once one can', async () => {
+    const window = await start()
+    await until('the first frame', () => terminal.written.includes('refunds'))
+    const startQueued = client.startQueued.bind(client)
+    let refusals = 0
+    client.startQueued = async (req) => {
+      if (req.task === 'app/no-room' && refusals < 2) {
+        refusals++
+        throw new NoLinkRuns(`no linked account can run this: 5h plan 9${refusals}% used`)
+      }
+      return startQueued(req)
+    }
+    await client.createTask({
+      project: 'app',
+      slug: 'no-room',
+      intent: 'waits for a plan',
+      by: 'orchestrator',
+      start: { after: [], prompt: 'Carry on.', touches: [] },
+    })
+    await until(
+      'its agent started once a link could run it',
+      async () => {
+        await window.queueTools().advance()
+        return client.runs().some((run) => run.task === 'app/no-room')
+      },
+      SPAWNING_MS,
+    )
+    expect(refusals).toBe(2)
+    expect(await client.events({ types: ['queue_held'] })).toEqual([])
   })
 
   // ipax, 2026-12-12: a reinstall restarted the server while its node was being

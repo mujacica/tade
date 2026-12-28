@@ -211,9 +211,6 @@
 .icard-doors .btn:not(.main) {
   color: var(--dim);
 }
-.icard-doors .btn[hidden] {
-  display: none;
-}
 
 /* Handing it to Tade: a door beside Later, in Tade's amber, never one of the answers. */
 .icard-doors .icard-hand {
@@ -229,9 +226,6 @@
   text-decoration: underline;
   text-underline-offset: 3px;
   overflow-wrap: anywhere;
-}
-.icard-doc[hidden] {
-  display: none;
 }
 
 /* What comes after: each its glyph, agent and age, its project, and what it asks. */
@@ -349,18 +343,11 @@
   gap: var(--s4);
   padding: var(--s4);
 }
-.empty-pane[hidden] {
-  display: none;
-}
 .empty-acts {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: var(--s2);
-}
-.empty-acts[hidden],
-.empty-in[hidden] {
-  display: none;
 }
 .empty-in {
   margin: 0;
@@ -382,9 +369,6 @@
   gap: var(--s2);
   margin-top: var(--s2);
 }
-.icard-later[hidden] {
-  display: none;
-}
 .icard-later .icard-n {
   margin-right: var(--s1);
   color: var(--dim);
@@ -394,9 +378,6 @@
   margin-top: var(--s3);
   color: var(--dim);
   font-size: var(--fs1);
-}
-.icard-keys[hidden] {
-  display: none;
 }
 /* A row swiped left far enough to be left for later says so in the gap it leaves. */
 .grp-rows > li {
@@ -426,9 +407,6 @@
 .icard-thread {
   display: grid;
   gap: var(--s2);
-}
-.icard-thread[hidden] {
-  display: none;
 }
 .icard-thread-rows {
   display: grid;

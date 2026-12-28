@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import {
   type IntakeCandidate,
   intakeHash,
@@ -207,7 +208,13 @@ export const githubCommands: ExtensionWatch = {
     try {
       const answered = await place.forge.answer(
         { repo: ref.repo, number: ref.number, host: place.host },
-        { body: request.say, mark: request.mark },
+        {
+          body: request.say,
+          // As stable, and says nothing: it is only ever compared with itself.
+          mark: ctx.watching.noAttribution
+            ? createHash('sha256').update(request.mark).digest('hex')
+            : request.mark,
+        },
       )
       return { posted: answered.posted, ...(answered.already ? { already: true } : {}) }
     } catch (err) {

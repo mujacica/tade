@@ -1,7 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { type DraftTier, drafterFromLend } from '@tade/answers'
-import { appsKept, type Config, extensionEnabled, runProgram } from '@tade/core'
+import { appsKept, type Config, extensionEnabled, OutsideDoor, runProgram } from '@tade/core'
 import { expandHome, projectDir } from '@tade/core/home'
 import { NOTION_CONNECTION } from '@tade/core/notion-connection'
 import { findSecret } from '@tade/core/secrets'
@@ -142,6 +142,8 @@ export function serverKnowledge(opts: {
 }): { extension: TadeExtension; close(): void } {
   const { server, user, config } = opts
   const env = opts.env ?? process.env
+  // Whether an answer's draft, and the judge that reads it, may be sent what is in it.
+  const door = new OutsideDoor({ home: server.home })
   let db: Database | null = null
   // What a user of a team's server may read (design §13.1): the forge asked as
   // the App about their linked account, kept a while, and which of the
@@ -241,7 +243,10 @@ export function serverKnowledge(opts: {
     drafter: async (models: Partial<Record<DraftTier, string>>) => {
       const lent = await server.lending.borrow(DRAFTS_ON)
       if (typeof lent === 'string') return lent
-      return drafterFromLend(lent.env, { models })
+      return drafterFromLend(lent.env, door, {
+        models,
+        called: `this server’s ${lent.route} key`,
+      })
     },
     judge: (): Judge | null => {
       const name = typeof jev?.judge === 'string' && jev.judge !== '' ? jev.judge : 'jev'
@@ -249,11 +254,23 @@ export function serverKnowledge(opts: {
         typeof jev?.key_env === 'string' && jev.key_env !== '' ? jev.key_env : 'TYPESAFE_API_KEY'
       const key = findSecret({ settings: jev, key: 'key', env, variables: [variable] })
       if (!key) return null
-      return makeJudge(name, {
-        key: key.value,
-        ...(typeof jev?.url === 'string' ? { url: jev.url } : {}),
-        ...(typeof jev?.model === 'string' ? { model: jev.model } : {}),
-      })
+      return makeJudge(
+        name,
+        {
+          key: key.value,
+          ...(typeof jev?.url === 'string' ? { url: jev.url } : {}),
+          ...(typeof jev?.model === 'string' ? { model: jev.model } : {}),
+        },
+        door,
+      )
+    },
+    projectsIn: async (repos) => {
+      const of = await projectsOf()
+      const found = repos.map((repo) => of.get(repo.toLowerCase()) ?? [])
+      return {
+        projects: [...new Set(found.flat())],
+        every: found.some((one) => one.length === 0),
+      }
     },
     user: () => user,
     notion: () => notionReady(config, env),

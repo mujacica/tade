@@ -6,6 +6,7 @@ import {
   type Config,
   composeBrief,
   couldMeanEither,
+  heardOf,
   type LaneId,
   type LastWords,
   mayHearTask,
@@ -28,6 +29,7 @@ import {
   type ThinkingLevel,
   toolSaid,
 } from '@tade/core'
+import type { SkillSaid, SkillsHere } from '@tade/harnesses-core'
 import type { Frame } from '../frame.ts'
 import { readImage } from '../images.ts'
 import {
@@ -875,7 +877,12 @@ export class Orchestrator implements Subject {
    *   *the person's* conversation, and a question from a phone must not
    *   consume it — the next thing they say still carries it.
    */
-  async askRemote(text: string, arm: Arm, files: readonly string[] = []): Promise<void> {
+  async askRemote(
+    text: string,
+    arm: Arm,
+    files: readonly string[] = [],
+    skill?: SkillSaid,
+  ): Promise<void> {
     try {
       await this.needed()
     } catch (err) {
@@ -911,7 +918,7 @@ export class Orchestrator implements Subject {
     const words = [text, ...named.map((path) => `[file: ${path}]`)].join(
       named.length > 0 ? '\n\n' : '',
     )
-    await askFrom.call(thinker, words, arm, images, () => {
+    const began = () => {
       // For an agent this turn starts, as files attached at the keyboard are. Only
       // as the turn begins: words waiting behind another turn would have their
       // files handed to that one's agents.
@@ -925,7 +932,22 @@ export class Orchestrator implements Subject {
       this.wire.put(withTranscript(this.wire.state, thinking(begun, now)))
       this.deps.moved?.()
       this.wire.draw()
-    })
+    }
+    await askFrom.call(thinker, words, arm, images, began, skill ? { skill } : {})
+  }
+
+  /**
+   * The skills a person may invoke by name here: those of the projects it may hear of, which
+   * are the ones this conversation holds, of its account, and Tade's. `taken` are the commands.
+   */
+  async skills(taken: Iterable<string>): Promise<SkillsHere> {
+    if (!this.thinker) return { skills: [], why: 'Tade is still starting' }
+    // The account's folder there is the server's own, which is nobody's to list.
+    if (this.wire.opts.client.scope !== null || !this.thinker.skills)
+      return { skills: [], why: 'skills cannot be called by name here yet' }
+    const { config } = this.wire.opts
+    const roots = heardOf(config, this.id).map((name) => [name, config.projects[name]?.root ?? ''])
+    return this.thinker.skills(Object.fromEntries(roots), taken)
   }
 
   /**

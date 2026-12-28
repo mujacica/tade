@@ -135,6 +135,7 @@ const acting: WebActing = {
   branch: (call) => did('branch', call),
   proposal: (call) => did('proposal', call),
   finished: (call) => did('finished', call),
+  quit: (call) => did('quit', call),
   schedule: (call) => did('schedule', call),
   hush: (call) => did('hush', call),
   where: (call) => did('where', call),

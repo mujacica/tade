@@ -105,6 +105,7 @@ export function accountsPage(answer) {
                 },
               ),
               ...(off ? [call('Use your own sign-in', { do: 'own', on: true })] : []),
+              ...(all.length > 0 ? [call('Refresh models', { do: 'models' })] : []),
             ]
           : [],
         rows: all
@@ -130,6 +131,7 @@ function accountRow(one, call) {
         fact(each.label, `${Math.round(each.used)}% used`, each.used >= 90 ? 'bad' : ''),
       ),
       fact('Agents now', String(one.agents)),
+      ...(one.models ? [fact('Models', one.models)] : []),
       ...(one.projects.length === 0 ? [] : [fact('Projects', one.projects.join(', '))]),
       ...(one.forNewAgents ? [fact('New agents', 'use this one')] : []),
       ...(one.install === null ? [] : [fact('To install it', one.install)]),

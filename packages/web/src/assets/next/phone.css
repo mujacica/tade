@@ -61,9 +61,6 @@
 .over.phone-drawer::backdrop {
   background: var(--veil);
 }
-.over.phone-drawer[hidden] {
-  display: none;
-}
 .drawer-head {
   display: flex;
   flex: none;

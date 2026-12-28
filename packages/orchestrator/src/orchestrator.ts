@@ -12,6 +12,7 @@ import type {
   Unsubscribe,
 } from '@tade/core'
 import {
+  accountModelsDir,
   byOf,
   cameFromAway,
   changedFrom,
@@ -24,6 +25,7 @@ import {
   heardIn,
   heldIn,
   LOCAL,
+  noAttributionFor,
   noteKey,
   notesToSay,
   onOwnSignIn,
@@ -43,9 +45,13 @@ import {
   type HarnessModels,
   type HistoryAsk,
   type HistoryPage,
+  invocable,
   modelsOffered,
   NO_HISTORY,
   offer,
+  type SkillSaid,
+  type SkillsHere,
+  skillOwner,
   type ToolAnswer,
   type WorkerAdapter,
   type WorkerCapabilities,
@@ -296,6 +302,7 @@ function adapterFor(
         ? { account: harnessAccount(opts.config, opts.home, account) }
         : {}),
       socketDir: opts.runDir,
+      modelsDir: accountModelsDir(opts.home),
       approvals: 'bypass',
       // Tade's own interface: gating its tool calls on an approval would mean
       // asking permission to answer "where are we".
@@ -626,6 +633,8 @@ export interface FromAway {
   ready?: () => Promise<void>
   /** Told where it waited for a turn and then could not be sent. */
   unsent?: (err: unknown) => void
+  /** The skill the words call, which goes to the model under them (`WorkerAdapter.prompt`). */
+  skill?: SkillSaid
 }
 
 export class Orchestrator {
@@ -820,6 +829,8 @@ export class Orchestrator {
       )
     }
     if (instructions) mine.instructions = instructions
+    // It is nobody's project, so the machine's answer is its.
+    if (opts.config && noAttributionFor(opts.config, null)) mine.plain = true
 
     const orchestrator = new Orchestrator(adapter)
     orchestrator.runningAs = runsAs(opts)
@@ -1088,7 +1099,7 @@ export class Orchestrator {
   private async say(
     text: string,
     images: readonly WorkerImage[],
-    opts?: { whenBusy?: 'steer' | 'queue' },
+    opts?: { whenBusy?: 'steer' | 'queue'; skill?: SkillSaid },
   ): Promise<void> {
     const briefing = this.briefing
     const carried = this.carried
@@ -1584,7 +1595,7 @@ export class Orchestrator {
       await this.say(
         as.message?.() ?? [cameFromAway(arm), '', wordsHeading(arm), text].join('\n'),
         images,
-        { whenBusy: 'steer' },
+        { whenBusy: 'steer', ...(as.skill ? { skill: as.skill } : {}) },
       )
     } catch (err) {
       this.unheard(heard)
@@ -1676,6 +1687,7 @@ export class Orchestrator {
         await this.say(
           as.message?.() ?? [cameFromAway(arm), '', wordsHeading(arm), text].join('\n'),
           images,
+          as.skill ? { skill: as.skill } : undefined,
         )
       } catch (err) {
         this.unheard(heard)
@@ -1718,6 +1730,24 @@ export class Orchestrator {
    */
   models(): Promise<HarnessModels> {
     return modelsOffered(this.adapter)
+  }
+
+  /**
+   * The skills a person may invoke by name here: those of `projects`, a root by name — the ones
+   * this orchestrator holds, and no other — of the account it runs as, and what it was handed.
+   * `taken` are the window's own commands, which are never a skill's.
+   */
+  async skills(
+    projects: Readonly<Record<string, string>>,
+    taken: Iterable<string>,
+  ): Promise<SkillsHere> {
+    if (!this.adapter.skills)
+      return { skills: [], why: `${this.adapter.id} takes no skill by name` }
+    const names = new Map(Object.entries(projects).map(([name, root]) => [root, name]))
+    const found = await this.adapter.skills(ORCHESTRATOR_RUN, [...names.keys()])
+    const owner = (one: (typeof found)[number]) =>
+      skillOwner(one, (cwd) => names.get(cwd) ?? cwd, this.runningAs)
+    return { skills: invocable(found, owner, taken), why: null }
   }
 
   /** A model said the way people say it, among its harness's. Throws what to ask. */

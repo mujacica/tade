@@ -42,13 +42,17 @@ export const CHANGED_FORMAT =
  * nobody, which is always an allowed answer — it is left out rather than
  * guessed at.
  */
-export function changedFrom(stdout: string): { commit: string; task: string; paths: string[] }[] {
+export function changedFrom(
+  stdout: string,
+  /** Whose the commits with no trailer are, where Tade kept it (`readAttribution`). */
+  recorded?: ReadonlyMap<string, string>,
+): { commit: string; task: string; paths: string[] }[] {
   const out: { commit: string; task: string; paths: string[] }[] = []
   for (const record of stdout.split('\u0001')) {
     if (record === '') continue
     const [commit = '', trailer = '', rest = ''] = record.split('\u0002')
-    const task = (trailer.split('\u0003')[0] ?? '').trim()
-    if (task === '') continue
+    const task = trailer.split('\u0003')[0]?.trim() || recorded?.get(commit)
+    if (!task) continue
     const paths = rest
       .split('\n')
       .map((line) => line.trim())
@@ -290,7 +294,11 @@ const byPath = (a: Change, b: Change) => a.path.localeCompare(b.path)
  * squash merge and a machine with no Tade on it. A commit that names no task
  * is unattributed, and that is a first-class answer rather than a guess.
  */
-export function commitsFrom(stdout: string): CommitView[] {
+export function commitsFrom(
+  stdout: string,
+  /** Whose the commits with no trailer are, where Tade kept it (`readAttribution`). */
+  recorded?: ReadonlyMap<string, string>,
+): CommitView[] {
   return stdout.split('\u0001').flatMap((entry) => {
     if (entry.trim() === '') return []
     const [head, ...rest] = entry.split('\u0000\n')
@@ -310,7 +318,7 @@ export function commitsFrom(stdout: string): CommitView[] {
         subject: subject ?? '',
         // Several trailers on one commit is somebody copying a message: the
         // first is the one it was written for.
-        task: (trailer ?? '').split(',')[0]?.trim() || null,
+        task: (trailer ?? '').split(',')[0]?.trim() || recorded?.get(sha) || null,
         files: stat?.[1] ? Number(stat[1]) : null,
         added: stat?.[2] ? Number(stat[2]) : null,
         removed: stat?.[3] ? Number(stat[3]) : null,

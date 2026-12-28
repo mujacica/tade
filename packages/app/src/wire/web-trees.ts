@@ -3,7 +3,14 @@ import { type FileHandle, lstat, open, readdir, realpath } from 'node:fs/promise
 import { dirname, join, sep } from 'node:path'
 import { stripVTControlCharacters } from 'node:util'
 import { logPath, pendingWords, readRuns, runningIn, settled } from '@tade/checks-core'
-import { type Config, expandHome, overrideFor, recordsDir, type TadeEvent } from '@tade/core'
+import {
+  type Config,
+  expandHome,
+  overrideFor,
+  readAttribution,
+  recordsDir,
+  type TadeEvent,
+} from '@tade/core'
 import { git, gitBytes } from '@tade/status'
 import {
   type ChangedFile,
@@ -242,20 +249,36 @@ async function commits(
   if (tree.head.head === '') return { ...NOTHING.commits(null), tree: tree.head }
   const since = tree.head.base ? await measuredFrom(tree) : ''
   const page = TREE_PAGES.commits
+  const { commits: recorded } = await readAttribution(held.home)
+  const signed = ['--fixed-strings', `--grep=Tade-Task: ${wanted.task}`]
+  // Commits nothing in them says are its, which `--grep` cannot find: listed by id instead.
+  const kept =
+    tree.head.shared && [...recorded.values()].includes(wanted.task)
+      ? await ownIn(tree.root, wanted.task, signed, recorded)
+      : null
+  if (kept !== null && !kept.ok)
+    return { ...NOTHING.commits(kept.timedOut ? 'slow' : 'unread'), tree: tree.head }
+  const shown = kept?.shas.slice(wanted.from, wanted.from + page + 1)
+  if (shown?.length === 0)
+    return { tree: tree.head, commits: [], from: wanted.from, next: null, why: null }
   const log = await git(tree.root, [
     'log',
     '--no-color',
-    '-n',
-    String(page + 1),
-    `--skip=${wanted.from}`,
     FORMAT,
     '--shortstat',
-    // In a shared checkout a task's commits are the ones that say so.
-    ...(tree.head.shared ? ['--fixed-strings', `--grep=Tade-Task: ${wanted.task}`] : []),
-    ...(since !== '' && since !== 'HEAD' ? [`${since}..HEAD`] : []),
+    ...(shown
+      ? ['--no-walk=unsorted', ...shown]
+      : [
+          '-n',
+          String(page + 1),
+          `--skip=${wanted.from}`,
+          // In a shared checkout a task's commits are the ones that say so.
+          ...(tree.head.shared ? signed : []),
+          ...(since !== '' && since !== 'HEAD' ? [`${since}..HEAD`] : []),
+        ]),
   ])
   if (!log.ok) return { ...NOTHING.commits(log.timedOut ? 'slow' : 'unread'), tree: tree.head }
-  const read = commitsFrom(log.stdout)
+  const read = commitsFrom(log.stdout, recorded)
   // A subject may quote another's trailer: whose it is, is the trailer itself.
   const mine = read.filter((one) => !tree.head.shared || one.task === wanted.task)
   return {
@@ -265,6 +288,26 @@ async function commits(
     next: read.length > page ? wanted.from + page : null,
     why: null,
   }
+}
+
+/** A task's own commits in a checkout it shares, newest first: those that say so, and those Tade recorded. */
+async function ownIn(
+  root: string,
+  task: string,
+  signed: readonly string[],
+  recorded: ReadonlyMap<string, string>,
+): Promise<{ ok: true; shas: string[] } | { ok: false; timedOut: boolean }> {
+  const [said, all] = await Promise.all([
+    git(root, ['log', '--format=%H', ...signed]),
+    git(root, ['log', '--format=%H']),
+  ])
+  const failed = [said, all].find((one) => !one.ok)
+  if (failed) return { ok: false, timedOut: failed.timedOut === true }
+  const names = new Set(said.stdout.split('\n'))
+  const shas = all.stdout
+    .split('\n')
+    .filter((sha) => sha !== '' && (names.has(sha) || recorded.get(sha) === task))
+  return { ok: true, shas }
 }
 
 function commitRow(held: TreesHeld, one: ReturnType<typeof commitsFrom>[number]): CommitRow {
@@ -293,7 +336,8 @@ async function commit(
     shown('--name-status'),
     shown('--numstat'),
   ])
-  const one = log.ok ? commitsFrom(log.stdout)[0] : undefined
+  const { commits: recorded } = await readAttribution(held.home)
+  const one = log.ok ? commitsFrom(log.stdout, recorded)[0] : undefined
   if (one === undefined || !names.ok) return NOTHING.commit('none')
   const all = diffFrom(names.stdout, counts.ok ? counts.stdout : '')
   return { commit: commitRow(held, one), ...filesPage(all, wasIn(names.stdout), wanted.from) }

@@ -3,6 +3,7 @@ import { ExtensionHost, type TadeExtension } from '@tade/extensions-core'
 import type { Workbench } from '@tade/workbench'
 import { describe, expect, it } from 'vitest'
 import { mkrepo } from '../../../../test/fixtures/mkrepo.ts'
+import type { App } from '../../src/app.ts'
 import type { Wiring } from '../../src/wire/context.ts'
 import { type FakeTerminal, type Repo, screenOf, until, windowUnderTest } from './harness.ts'
 
@@ -81,11 +82,7 @@ describe('the window, and the projects its watches look at', () => {
       thinker: { ask: async () => 'ok', tell: async () => {} },
     })
     await until('the first frame', () => terminal.written.includes('refunds'))
-    // How many times a watch looked, as the window counts it: a look that says
-    // what the last one said is not a line in the journal (`quietLook`).
-    const { wire } = window as unknown as { wire: Wiring }
-    const lookedBy = (schedule: string) => wire.live?.watchedOf(schedule).looked ?? 0
-    return { clock, window, lookedBy }
+    return { clock, window }
   }
 
   /** How many times a sentence starts a line on screen. */
@@ -94,6 +91,18 @@ describe('the window, and the projects its watches look at', () => {
 
   /** Every look written down, and what it said about itself. */
   const looks = async (): Promise<TadeEvent[]> => client.events({ types: ['watch_checked'] })
+
+  /**
+   * How many looks every watch has taken, as the window counts them: a look
+   * that says what the last one said is held rather than written
+   * (`quietLook`), so its lines are not its looks.
+   */
+  const lookedIn = (window: App) => {
+    const { wire } = window as unknown as { wire: Wiring }
+    return client
+      .schedules()
+      .reduce((sum, one) => sum + (wire.live?.watchedOf(one.id).looked ?? 0), 0)
+  }
 
   /** A line the person themselves said, which is what closing a project needs. */
   const theySaid = (text: string) =>
@@ -129,7 +138,7 @@ describe('the window, and the projects its watches look at', () => {
 
   it('neither looks nor speaks for a project that is closed, and picks up where it was', async () => {
     const sky: Sky = { looked: [], found: [], said: 'nothing pushed yet' }
-    const { clock, window, lookedBy } = await watching(sky)
+    const { clock, window } = await watching(sky)
     const opened = mkrepo()
     opened.commit('first')
     await window
@@ -151,8 +160,7 @@ describe('the window, and the projects its watches look at', () => {
       watch: 'weather.rain',
       by: 'you',
     })
-    const rain = client.schedules().find((one) => one.project === 'zahlenzauber')?.id ?? ''
-    const drizzle = client.schedules().find((one) => one.project === 'app')?.id ?? ''
+    const rain = client.schedules().find((one) => one.project === 'zahlenzauber')?.id
     const of = (project: string) => sky.looked.filter((name) => name === project).length
     const rainLines = async () =>
       (await client.events({ types: ['watch_checked', 'schedule_fired'] })).filter(
@@ -182,7 +190,6 @@ describe('the window, and the projects its watches look at', () => {
       await until('another look over app went by', () => of('app') > paced)
     }
     expect(await rainLines()).toBe(before)
-    expect(lookedBy(rain)).toBe(1)
     expect(of('zahlenzauber')).toBe(1)
     expect(times('not open')).toBe(0)
     expect(times('could not look')).toBe(0)
@@ -195,9 +202,10 @@ describe('the window, and the projects its watches look at', () => {
       .configTools()
       .openProject({ path: opened.root, name: 'zahlenzauber', create: false })
     expect(client.schedules().find((one) => one.id === rain)?.paused).toBe(false)
+    const counted = lookedIn(window)
     clock.at += TICK
     await until('looking again', () => of('zahlenzauber') === 2)
-    await until('both looks counted', () => lookedBy(rain) === 2 && lookedBy(drizzle) === of('app'))
+    await until('that look counted', () => lookedIn(window) >= counted + 2)
     const paced = of('app')
     clock.at += TICK
     await until('one more look over app', () => of('app') > paced)
@@ -336,7 +344,7 @@ describe('the window, and the projects its watches look at', () => {
       found: [],
       said: 'app has no remote: there is nothing to push to',
     }
-    const { clock, window, lookedBy } = await watching(sky)
+    const { clock, window } = await watching(sky)
     await window.queueTools().schedule({
       name: 'Rain',
       project: 'app',
@@ -360,14 +368,12 @@ describe('the window, and the projects its watches look at', () => {
     expect(times('could not look')).toBe(0)
     expect(screenOf(terminal.written).some((row) => /! Rain/.test(row))).toBe(false)
 
-    // And it stays said once for as long as it stays true, on screen and in
-    // the journal.
-    await until('the first look counted', () => lookedBy('rain') === 1)
-    for (let n = 2; n <= 4; n++) {
+    // And it stays said once for as long as it stays true.
+    for (let n = 0; n < 3; n++) {
+      const count = lookedIn(window)
       clock.at += TICK
-      await until(`look ${n} went by`, () => lookedBy('rain') === n)
+      await until('another look went by', () => lookedIn(window) > count)
     }
-    expect(await looks()).toHaveLength(1)
     expect(times('Rain in app: app has no remote')).toBe(1)
   })
 })

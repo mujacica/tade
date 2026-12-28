@@ -15,7 +15,7 @@ import {
 } from '@tade/extensions-core'
 import { askOf } from './ask.ts'
 import { changedFiles } from './changes.ts'
-import { accountName, mcpBin, PLAYWRIGHT_MCP_AT } from './checker.ts'
+import { accountName, cannotRun, mcpBin, PLAYWRIGHT_MCP_AT } from './checker.ts'
 import { type GateRun, recordRow, runGate } from './gate.ts'
 import { assetFor, ENGINE, enginePath, installLine } from './impeccable.ts'
 import { journalLines } from './journal.ts'
@@ -201,8 +201,8 @@ async function look(
       continue
     }
     const fresh = await readRecord(ctx.home)
-    held = heldBy({
-      windows: windowsFor(events, 'durable', accountName(ctx), now),
+    const capped = heldBy({
+      windows: windowsFor(events, 'durable', accountName(ctx, project.name), now),
       windowAt,
       forTask: startsFor(fresh, task),
       perTask,
@@ -211,10 +211,12 @@ async function look(
       // the day's cap does not leave it unlooked (per_task still bounds it).
       perDay: sentBack(fresh, task) ? Number.POSITIVE_INFINITY : perDay,
     })
+    // No account or model it may run on is waited out like the caps, and uses up no run.
+    held = capped ?? (await cannotRun(ctx, project.name, task, fresh))
     if (held) {
       // Per task is for good; the day and the window come round again, and
       // the same reason is written once, not at every look while it stands.
-      const final = held.includes('per_task')
+      const final = capped?.includes('per_task') ?? false
       const last = fresh.findLast((line) => line.task === task)
       if (!(last?.kind === 'skipped' && last.why === held)) {
         await writeLine(ctx.home, { kind: 'skipped', at: now, task, why: held, final })
@@ -399,13 +401,15 @@ export const doneGateExtension: TadeExtension = {
     {
       key: 'account',
       kind: 'string',
-      means: 'the Claude account it runs as; the one your agents run as unless set',
+      means:
+        'the Claude account it runs as; the one your agents run as unless set. A project linked to accounts is only looked at on one of them',
       reach: { reach: 'asked', because: 'it is whose plan every run spends' },
     },
     {
       key: 'model',
       kind: 'string',
-      means: 'the Claude model it runs on (sonnet unless set)',
+      means:
+        'the Claude model it runs on, off its account’s own list: one by its id, or `sonnet` for the newest that account has. Unset, it starts on the newest Sonnet and stays on that one',
       reach: { reach: 'asked', because: 'it decides how much of the plan a run takes' },
     },
     {

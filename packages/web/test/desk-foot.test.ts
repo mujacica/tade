@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { limitsOf } from '../src/assets/next/folds.js'
 import {
+  accountsSaid,
   extensionsSaid,
+  footFits,
   liveSaid,
   machineSaid,
-  meteredOf,
   todayOf,
   todaySaid,
 } from '../src/assets/next/foot.js'
@@ -12,9 +13,10 @@ import { applyDelta, applySnapshot, emptyStore } from '../src/assets/store.js'
 import { projector } from '../src/reading.ts'
 import { deskInput } from './desk-world.ts'
 import { NOW, reach } from './fixtures.ts'
+import { usageStore } from './usage-world.ts'
 
-// The foot bar's words, as the window's foot says them: the tightest plan
-// windows with when each starts again, and today every turn `≈ at list` beside
+// The foot bar's words: every account with its limits and when each resets, or
+// how many had no room, and today every turn `≈ at list` beside
 // what keys billed — a plan-only day is nought billed, an idle day says nothing.
 
 const spend = (over: object = {}) => ({
@@ -37,34 +39,51 @@ const spend = (over: object = {}) => ({
   ...over,
 })
 
-describe('the plan windows', () => {
-  const limits = [
-    {
-      key: 'a',
-      name: '@personal',
-      why: null,
-      remembered: false,
-      windows: [
-        { label: '5h', used: 46, resetsAt: NOW + 112 * 60_000 },
-        { label: '7d', used: 93, resetsAt: NOW + 3 * 86_400_000 },
-      ],
-      reset: [],
-    },
-    { key: 'b', name: '@work', why: 'not read yet', remembered: false, windows: [], reset: [] },
-  ]
+describe('the accounts', () => {
+  const limits = limitsOf(usageStore())
+  const said = accountsSaid(limits, NOW)
 
-  it('are the tightest first, with their tone and when each starts again', () => {
-    const shown = meteredOf(limits, NOW)
-    expect(shown.map((one) => [one.label, one.said, one.tone])).toEqual([
-      ['7d', '93%', 'fail'],
-      ['5h', '46%', 'done'],
+  it('are each there once, the fullest first and one that reported nothing last', () => {
+    expect(said.map((one) => one.name)).toEqual(['@personal', '@pickleball', '@gcore'])
+    expect(said[0]?.parts.map((one) => [one.label, one.said, one.resets, one.tone])).toEqual([
+      ['5h', 'at least 96% used, nearly full', 'resets in 4 h 48 min', 'fail'],
+      ['7d', 'at least 61% used', 'resets in 3 days', 'done'],
     ])
-    expect(shown[1]?.resets).toBe('in 1 h 52 min')
   })
 
-  it('leave out a sign-in that could not say, which Usage says why of', () => {
-    expect(meteredOf(limits, NOW).every((one) => one.name === '@personal')).toBe(true)
-    expect(meteredOf(limits, NOW, 1)).toHaveLength(1)
+  it('show the limits of one recorded as paid per token', () => {
+    expect(said[1]?.parts.map((one) => [one.label, one.said])).toEqual([
+      ['5h', '78% used, filling up'],
+      ['7d', '0% used'],
+    ])
+  })
+
+  it('never say 0% of one that has not reported', () => {
+    expect(said[2]).toMatchObject({ known: false, why: 'none of its agents has replied' })
+    expect(said[2]?.parts.map((one) => [one.used, one.said])).toEqual([
+      [null, 'no limits reported yet'],
+    ])
+  })
+
+  it('say a limit that started over as reset, with no share', () => {
+    const [one] = limits
+    if (one === undefined) throw new Error('no limits')
+    const over = { ...one, why: null, windows: [], reset: [{ label: '5h', at: NOW - 60_000 }] }
+    expect(accountsSaid([over], NOW)[0]?.parts).toMatchObject([
+      { label: '5h', used: null, said: 'has reset', resets: 'not reported since' },
+    ])
+  })
+
+  it('lose no account without a count of it, at any width', () => {
+    for (let room = -100; room < 2_400; room += 25) {
+      const fits = footFits(said, room)
+      expect(fits.shown.length + fits.more, `${room}px`).toBe(3)
+      // The fullest is the last to go.
+      if (fits.shown.length > 0) expect(fits.shown[0]?.name).toBe('@personal')
+    }
+    expect(footFits(said, 2_400)).toMatchObject({ more: 0 })
+    expect(footFits(said, 2_400).shown.map((one) => one.times)).toEqual([true, true, false])
+    expect(footFits(said, 0)).toEqual({ shown: [], more: 3 })
   })
 })
 

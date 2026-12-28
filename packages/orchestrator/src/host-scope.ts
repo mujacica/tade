@@ -200,6 +200,10 @@ export const SCOPE: Readonly<Record<string, Asks>> = {
   'terminal/read': SHELL,
   'terminal/search': SHELL,
   'lane/write': SHELL,
+  // A command runs in any folder, and a helper is an agent that reads this machine's.
+  'jobs/start': SHELL,
+  'jobs/stop': SHELL,
+  'jobs/list': SHELL,
 }
 
 /** The values a template is filled in with that may name a project: one word, no spaces. */
