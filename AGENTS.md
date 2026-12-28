@@ -173,9 +173,10 @@ attached to the decision it governs. Load the matching one rather than working f
   come free: four agents, one checkout or four, never start four suites.
 - Overruling `checks.before` is an act, not a setting — `checks_override`, with a reason — and a red
   run that was overruled is still recorded red.
-- **Batched** (`checks.full`, `batchedFor`), agents run the hook and `related`, and the window runs the
-  full checks once a batch on HEAD in its own tree (`wire/batches.ts`); a red batch is one proposal
-  naming whose commit broke it. Related is never the full run; a push needs the full one.
+- **Batched** (`checks.full`, `batchedFor`), agents commit on the hook (`related` too only where
+  `checks.before` names `commit`), and the window runs the full checks once a batch on HEAD in its
+  own tree (`wire/batches.ts`); a red batch is one proposal naming whose commit broke it. Related is
+  never the full run; a push needs the full one.
 
 ### Judges
 

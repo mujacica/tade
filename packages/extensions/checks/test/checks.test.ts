@@ -541,6 +541,8 @@ describe('the related run', () => {
     expect(answer.text).toContain('✓ `related` passed')
     // Nobody set `checks.full`, and the project says how to run related tests.
     expect(answer.text).toContain('The full run is batched')
+    // `push`, the default, asks for no related run before each commit.
+    expect(answer.text).toContain('An agent commits on the commit hook alone')
   })
 
   it('says the full run is CI’s, not pending, where checks.before is off and no batch is coming', async () => {
@@ -554,6 +556,18 @@ describe('the related run', () => {
     const answer = await host.call('checks_list', {}, { caller: { kind: 'orchestrator' } })
     expect(answer.text).toContain("**unknown** — related tests passed, full run is CI's")
     expect(answer.text).not.toContain('full run pending')
+    expect(answer.text).toContain('An agent commits on the commit hook alone')
+  })
+
+  it('says an agent runs the related checks before it commits where checks.before names commit', async () => {
+    const where = related()
+    writeFileSync(
+      join(where.home, 'config.yaml'),
+      `checks:\n  before: commit\nprojects:\n  demo:\n    root: ${where.root}\n`,
+    )
+    const host = await load(where)
+    const answer = await host.call('checks_list', {}, { caller: { kind: 'orchestrator' } })
+    expect(answer.text).toContain('An agent runs checks_run with related: true before it commits')
   })
 
   it('runs the full checks at HEAD, so another agent’s uncommitted file does not turn them red', async () => {

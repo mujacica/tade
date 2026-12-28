@@ -222,8 +222,11 @@ and that record.
   `commit_let_through`. Agents never get `--no-verify` or a hooks path; this is the one way past.
 - **Batched, the full checks run once for every batch of commits** (`checks.full: batched`, and unset
   where the project has a `related` check — `batchedFor`, only ever in a shared checkout, where one
-  full run at HEAD covers every task committed before it). The agent is told the related run is what
-  "passes its checks" means (`checksTold`'s batch wording); a commit under `checks.before` is held
+  full run at HEAD covers every task committed before it). The agent is told what a commit needs by
+  `checksTold`'s batch wording, following `checks.before` (`runsBefore(…, 'commit')`): the related
+  run before every commit only where it names `commit`, and otherwise the commit hook alone — format
+  and lint, seconds — with one full run before a push; a related run per commit, several agents
+  queueing for `checks.suites`, was minutes per commit and most of the machine. A commit under `checks.before` is held
   to the hook and `related` (`quickLook`), and **a push to the full checks, always** — leaving the
   machine is never batched, and CI and `release.yml` stay full. The heart's pass (`wire/batches.ts`,
   on its beat, paced to `BATCH_LOOK_MS`) asks the pure rule (`batchDue`): HEAD settled (`SETTLE_MS`), not green,

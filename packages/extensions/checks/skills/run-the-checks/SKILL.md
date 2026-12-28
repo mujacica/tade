@@ -30,8 +30,11 @@ description: How to run a project's own checks through Tade before committing or
    message rather than working around it.
 6. **Run only what you need while you iterate** (`checks_run` with `only`, or with
    `related: true`), and run all of them before you finish — unless the full run is batched.
-7. **Where the full run is batched, the related run is what finishing needs.** What you are told
-   says so when it is: `checks_run` with `related: true` runs the commit hook and `related`, the
+7. **Where the full run is batched, a commit needs only what `checks.before` asks of it.** What
+   you are told says which. Under `push` (the default) or `off`, commit on the commit hook alone —
+   no `checks_run` before a commit — and run the full checks once before you push (under `off`,
+   CI's). Where `checks.before` names `commit`, run the related look before every commit:
+   `checks_run` with `related: true` runs the commit hook and `related`, the
    tests your change touches, picked from the import graph — pass `paths`, the files you changed,
    so another agent's half-written work is not in it: in a shared checkout it then runs in a tree of
    its own, at HEAD and those paths, so name every file your change needs. Then commit and call your work done. The

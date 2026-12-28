@@ -26,6 +26,7 @@ import {
   OVERRIDE_LIMIT_MS,
   overrideProblem,
   recordAttribution,
+  runsBefore,
 } from '@tade/core'
 import {
   agentProject,
@@ -119,7 +120,7 @@ export const checksExtension: TadeExtension = {
   orchestrator() {
     return [
       'For "is this green" and "what is red", call checks_list — it reads files and asks nothing of the network.',
-      'To have them run, checks_run: it takes minutes, runs one suite at a time on this machine, and answers with what failed. Where the full checks are batched, the window runs them once for each batch of commits on HEAD and puts a red one to you with the commit that broke it; an agent runs checks_run with related: true before it commits, which is never the full checks passing.',
+      'To have them run, checks_run: it takes minutes, runs one suite at a time on this machine, and answers with what failed. Where the full checks are batched, the window runs them once for each batch of commits on HEAD and puts a red one to you with the commit that broke it; an agent commits on the commit hook alone, runs checks_run with related: true before each commit only where checks.before names commit, and runs the full checks once before it pushes. A related run is never the full checks passing.',
       'A red check is not a reason to start an agent on your own: tell the person, or hand it to the agent whose commit it is.',
       'What a project checks is read from its own CI workflows and its commit hook, so there is nothing to configure and no file to write. Where checks_list says a project says nothing, the answer is not a gate Tade invents: say what CI it is missing, and that its agents are told to work out what checking it means and run that themselves.',
     ].join(' ')
@@ -188,9 +189,15 @@ export const checksExtension: TadeExtension = {
           `The rule here: checks run before ${stood.rule.before}, and a red one ${meansRed(stood.rule)}.`,
           ...(stood.batched
             ? [
-                batchRunsFor(stood.rule)
-                  ? 'The full run is batched: an agent runs checks_run with related: true before it commits, and the window runs the full checks once for every batch of commits, on HEAD. A push needs them green on the exact tree.'
-                  : "The full run is CI's: checks.before is off, so the window runs no batch on HEAD, and an agent runs checks_run with related: true before it commits.",
+                `${
+                  batchRunsFor(stood.rule)
+                    ? 'The full run is batched: the window runs the full checks once for every batch of commits, on HEAD, and a push needs them green on the exact tree.'
+                    : "The full run is CI's: checks.before is off, so the window runs no batch on HEAD."
+                } ${
+                  runsBefore(stood.rule, 'commit')
+                    ? 'An agent runs checks_run with related: true before it commits.'
+                    : 'An agent commits on the commit hook alone, with no checks_run before it.'
+                }`,
               ]
             : []),
         )
@@ -204,7 +211,7 @@ export const checksExtension: TadeExtension = {
     {
       name: 'checks_run',
       description:
-        'Run this project’s checks here, now, and answer with what passed, what failed and the failing tail. Takes minutes. Tade runs one set at a time per checkout and as many suites as checks.suites allows on the whole machine (one unless somebody changed it), so pass `wait` and this queues for its turn rather than starting a second suite beside somebody else’s. Use this rather than typing the suite into a shell: a full suite from a shell waits for the same turn, and nothing records what it found. With related: true it runs the quick look instead — the commit hook and the tests your change touches, picked from the import graph — which is what a commit needs where the full run is batched, and is never recorded as the full checks passing.',
+        'Run this project’s checks here, now, and answer with what passed, what failed and the failing tail. Takes minutes. Tade runs one set at a time per checkout and as many suites as checks.suites allows on the whole machine (one unless somebody changed it), so pass `wait` and this queues for its turn rather than starting a second suite beside somebody else’s. Use this rather than typing the suite into a shell: a full suite from a shell waits for the same turn, and nothing records what it found. With related: true it runs the quick look instead — the commit hook and the tests your change touches, picked from the import graph — which is what a commit needs where checks.before names commit and the full run is batched, and is never recorded as the full checks passing. Elsewhere a commit needs only the commit hook, and the full run goes once before a push.',
       parameters: object({
         project: projectInput,
         only: list(string('a check id'), 'run only these checks; all of them when empty'),

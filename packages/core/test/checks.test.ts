@@ -158,19 +158,34 @@ describe('what an agent is told about them', () => {
     expect(told).toContain('checks_override')
   })
 
-  it('tells an agent where the full run is batched that the related run is what finishing needs', () => {
+  it('tells an agent where the full run is batched to commit on the hook and run the full checks once before a push', () => {
     const told = checksTold(rule, ['pre-commit', 'format', 'tests', 'related'], false, {
       related: 'related',
     })
     expect(told).toContain('`pre-commit`, `format`, `tests`, and the full run of them is batched')
-    expect(told).toContain('checks_run with related: true')
-    expect(told).toContain('do not run the full suite yourself')
+    // `push`, the default, asks for no run before each commit: the hook is it.
+    expect(told).toContain('Commit on the commit hook alone')
+    expect(told).not.toContain('related: true')
+    expect(told).toContain('do not run the full suite yourself until you push')
     // Leaving the machine is never batched.
-    expect(told).toContain('Before you push, the full checks have to be green on the exact tree')
-    // A project with no related check still has the commit hook to run.
-    expect(checksTold(rule, ['pre-commit', 'tests'], false, { related: null })).toContain(
-      'related: true — the commit hook.',
-    )
+    expect(told).toContain('Before you push, run the full checks once and have them green')
+  })
+
+  it('tells an agent to run the related checks before every commit only where checks.before names commit', () => {
+    for (const before of ['commit', 'commit and push'] as const) {
+      const each = ConfigSchema.parse({ checks: { before } }).checks
+      const told = checksTold(each, ['pre-commit', 'format', 'tests', 'related'], false, {
+        related: 'related',
+      })
+      expect(told).toContain(
+        'Before you commit and call your work done, run checks_run with related: true',
+      )
+      expect(told).not.toContain('Commit on the commit hook alone')
+      // A project with no related check still has the commit hook to run.
+      expect(checksTold(each, ['pre-commit', 'tests'], false, { related: null })).toContain(
+        'related: true — the commit hook.',
+      )
+    }
   })
 
   it('tells an agent where checks.before is off that CI is the full run, and claims no batch', () => {
@@ -181,11 +196,13 @@ describe('what an agent is told about them', () => {
       related: 'related',
     })
     expect(told).toContain("the full run of them is CI's: Tade runs no full checks on this machine")
-    expect(told).toContain('checks_run with related: true — the commit hook and `related`')
+    // Off names no commit, so a commit needs the hook and nothing more.
+    expect(told).toContain('Commit on the commit hook alone')
+    expect(told).not.toContain('related: true')
     expect(told).toContain('do not run the full suite yourself, before a push either')
     // Nothing promises a batch the window will not run, or a full run before a push.
     expect(told).not.toContain('once for every batch')
-    expect(told).not.toContain('Before you push, the full checks have to be green')
+    expect(told).not.toContain('Before you push, run the full checks')
     expect(fullChecksOff('tade')).toBe(
       'The full checks are off for tade: CI runs them. Tade runs no batch on HEAD while checks.before is off.',
     )

@@ -215,7 +215,8 @@ export function checksTold(
 ): string | null {
   if (!checks) return null
   if (ids.length === 0) return CHECK_IT_YOURSELF
-  if (batch) return batchedTold(ids, batch.related, hold, batchRunsFor(checks))
+  if (batch)
+    return batchedTold(ids, batch.related, hold, batchRunsFor(checks), runsBefore(checks, 'commit'))
   const when =
     checks.before === 'off'
       ? 'before you push'
@@ -239,6 +240,13 @@ export function checksTold(
  * "passes its checks" means before it commits and calls its work done, that
  * the full suite is not its to run, and that a push still needs one.
  *
+ * The look before each commit follows `checks.before` (`runsBefore`): only a
+ * rule that names `commit` has the agent run checks_run with related: true
+ * before every commit. Under `push` or `off` the commit hook — format and lint,
+ * seconds — is the whole of it, because a related run per commit, with several
+ * agents queueing for `checks.suites`, was minutes per commit and most of the
+ * machine; the full run happens once, before a push.
+ *
  * The related check is named where the project has one; without one, the
  * commit hook is the whole of the look before a commit, and the batch is
  * where everything else is caught.
@@ -248,26 +256,30 @@ function batchedTold(
   related: string | null,
   hold: boolean,
   runs: boolean,
+  perCommit: boolean,
 ): string {
   const full = ids.filter((id) => id !== related)
   const quick = related
     ? `run checks_run with related: true — the commit hook and \`${related}\`, the tests your change touches — and pass paths: the files you changed, so somebody else's half-done work is not in it`
     : 'run checks_run with related: true — the commit hook'
+  const beforeCommit = perCommit
+    ? `Before you commit and call your work done, ${quick}.`
+    : 'Commit on the commit hook alone: it formats and lints what you commit, in seconds, and a commit needs nothing more — no checks_run before it.'
   if (!runs) {
     // `checks.before: off` (`batchRunsFor`): no batch on HEAD, and nothing
     // here claims one. CI is the full run.
     return [
       `This project's checks are ${full.map((id) => `\`${id}\``).join(', ')}, and the full run of them is CI's: Tade runs no full checks on this machine.`,
-      `Before you commit and call your work done, ${quick}. That is what passing its checks means here: do not run the full suite yourself, before a push either — CI runs it.`,
+      `${beforeCommit} That is what passing its checks means here: do not run the full suite yourself, before a push either — CI runs it.`,
       'A red check is something to fix, not something to mention.',
       'If you push with something red, call checks_override first with the reason: it is written down, and the person is told what you said.',
     ].join(' ')
   }
   return [
     `This project's checks are ${full.map((id) => `\`${id}\``).join(', ')}, and the full run of them is batched.`,
-    `Before you commit and call your work done, ${quick}. That is what passing its checks means here: do not run the full suite yourself.`,
+    `${beforeCommit} That is what passing its checks means here: do not run the full suite yourself until you push.`,
     'Tade runs the full checks once for every batch of commits, on HEAD, and a red one is put to the orchestrator with the commit that broke it.',
-    `Before you push, the full checks have to be green on the exact tree: checks_run without related, and with wait, since it takes minutes and one suite runs at a time on this machine. Run them through checks_run, not in a shell, so what ran is recorded.`,
+    `Before you push, run the full checks once and have them green on the exact tree: checks_run without related, and with wait, since it takes minutes and one suite runs at a time on this machine. Run them through checks_run, not in a shell, so what ran is recorded.`,
     'A red check is something to fix, not something to mention.',
     hold
       ? 'If you are certain a failure is not yours, call checks_override with the reason; the person is told what you said.'
