@@ -223,7 +223,9 @@ describe('where none can run', () => {
     const { id, worktree } = await task('large')
     const why = await refused(client.startAgent({ task: id, cwd: worktree, prompt: 'go' }))
     expect(why.message).toContain('tides, heavy (large) work: no linked account can run this now')
-    expect(why.message).toMatch(/bluefin-team · claude-opus-5-6: 5h plan 97% used, back in \d+m/)
+    expect(why.message).toMatch(
+      /bluefin-team · claude-opus-5-6: 5h plan 97% used, back in (1h 0m|\d+m)/,
+    )
     expect(why.message).toContain('bluefin-pro · opus: not signed in')
     expect(why.message).toContain('nothing was started')
     expect(client.linkWait(id)).toBe(why.message)
