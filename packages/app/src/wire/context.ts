@@ -13,7 +13,14 @@ import type {
 } from '@tade/core'
 import { THEIR_WORDS_TYPES, theirWords } from '@tade/core'
 import type { ExtensionHost, ExtensionWorkbench } from '@tade/extensions-core'
-import type { HarnessModels, HistoryAsk, HistoryPage, ToolAnswer } from '@tade/harnesses-core'
+import type {
+  HarnessModels,
+  HistoryAsk,
+  HistoryPage,
+  SkillSaid,
+  SkillsHere,
+  ToolAnswer,
+} from '@tade/harnesses-core'
 import { copyText } from '@tade/input/clipboard'
 import type { ServerWhole } from '@tade/mcp-core'
 import type { StatusCollector } from '@tade/status'
@@ -121,8 +128,11 @@ export interface Thinker {
       message?: () => string
       ready?: () => Promise<void>
       unsent?: (err: unknown) => void
+      skill?: SkillSaid
     },
   ): Promise<void>
+  /** The skills a person may invoke by name here: `projects`' own, by name and root, and its account's. */
+  skills?(projects: Readonly<Record<string, string>>, taken: Iterable<string>): Promise<SkillsHere>
   /** How far the turn in flight reaches: what the `ToolHost` asks at every call. */
   arm?(): Arm
   /** Whether a turn is in flight, so a surface says *still answering* rather than guessing. */

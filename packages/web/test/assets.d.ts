@@ -1828,6 +1828,33 @@ declare module '*/assets/next/acts.js' {
   }>
 }
 
+declare module '*/assets/next/trigger-list.js' {
+  export interface Row {
+    word: string
+    name: string
+    about: string
+    from: string
+    off: string | null
+  }
+  export interface Source {
+    char: string
+    at: 'start' | 'word'
+    label: string
+    read(): Promise<{ rows: Row[]; note: string }>
+  }
+  export function triggerAt(
+    words: string,
+    caret: number,
+    sources: readonly Pick<Source, 'char' | 'at'>[],
+  ): { source: Pick<Source, 'char' | 'at'>; from: number; typed: string } | null
+  export function narrowed(rows: readonly Row[], typed: string): Row[]
+  export function slashOf(ctx: unknown, path: () => string): Source
+  export function triggerList(
+    input: unknown,
+    on: { sources: readonly Source[]; over: unknown; put(words: string): void },
+  ): { key(event: unknown): boolean; typed(event?: unknown): void; close(): void }
+}
+
 declare module '*/assets/next/in-time.js' {
   export const ANSWER_MS: number
   export const LATE: string

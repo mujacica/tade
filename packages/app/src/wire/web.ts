@@ -125,7 +125,7 @@ import type { RecordDoor } from './record-door.ts'
 import { settingReads } from './setting-reads.ts'
 import { standingOf, startSizesOf } from './standing-said.ts'
 import { vocabulary } from './voice.ts'
-import { armingFor, type Paired, seenFrom, webAsking } from './web-asking.ts'
+import { armingFor, type Paired, seenFrom, talkSkills, webAsking } from './web-asking.ts'
 import { awayThereFrom } from './web-away-there.ts'
 import { type AwayHeld, nothingYet, partsFrom, talkFor, upSinceOf } from './web-beat.ts'
 import { Calls } from './web-calls.ts'
@@ -169,6 +169,7 @@ import { sentPictures } from './web-sent-pictures.ts'
 import { letGoOfRevoked, revokeEvery, revokeOne, type Sessions } from './web-sessions.ts'
 import { Shells } from './web-shells.ts'
 import { OrchestratorSignIn } from './web-sign-in.ts'
+import { webSkills } from './web-skills.ts'
 import { heard, toldTo } from './web-told.ts'
 import { type TreesWired, treesWired } from './web-trees-half.ts'
 import { webVoice } from './web-voice.ts'
@@ -501,7 +502,8 @@ export class Away implements Subject {
       talking: () => true,
       devices: () => (this.relayedPaired(id) === null ? [] : [device]),
       seen: () => this.conversation(),
-      ask: (said, arm, files) => talk.askRemote(said, arm, files),
+      ask: (said, arm, files, skill) => talk.askRemote(said, arm, files, skill),
+      skills: () => talkSkills(talk),
       stop: () => talk.stopTurn(),
       said: (text, from, sent) => talk.remoteSaid(text, from, sent),
       theirs: (text) => talk.theirSaid(text),
@@ -889,6 +891,11 @@ export class Away implements Subject {
         : { sharing: this.deps.sharing }),
       ...this.shellsHalf(),
       voice: this.voiceHalf(),
+      skills: webSkills({
+        agent: (task) => this.wire.opts.client.agentSkills(task),
+        talk: () => talkSkills(this.deps.talk),
+        known: () => this.known(),
+      }),
       trees: trees.trees,
       plain: plain.plain,
       saidPicture: (id) =>

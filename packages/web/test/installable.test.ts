@@ -308,6 +308,8 @@ describe('the real folder', () => {
       'next/tree-say.js',
       'next/tree-screen.js',
       'next/trees.js',
+      // Only loaded when a slash is first typed in a box (`trigger.js`).
+      'next/trigger-list.js',
     ])
     // A screen's files are asked for together: one found only inside another would
     // be one more wait, each as long as the line is slow.
@@ -346,6 +348,8 @@ describe('the real folder', () => {
         'next/talk-usage.css',
         // A tree's screens and a document's comments, linked as they open (`treeSheet`).
         'next/tree.css',
+        // The list over a box, linked by `trigger-list.js` when it is first opened.
+        'next/trigger-list.css',
       ],
     )
     let wire = 0
@@ -460,6 +464,9 @@ describe('the real folder', () => {
     // asked for by the person), about 1.4 KiB: 138,563 bytes with its rules in the page, 323 over.
     // They are read with what moves it (`dock.css`), and the terminals' sheet, which only their
     // own screen draws, with that screen (`shell.css`): 137,160 bytes measured on 2026-12-28.
+    // The same bound held with the list a slash opens over a box (asked for by the person): the
+    // first visit takes only what notices the slash (`trigger.js`), about 0.35 KiB: 137,503 bytes
+    // measured on 2026-12-28.
     expect(wire).toBeLessThan(135 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a
@@ -553,7 +560,9 @@ describe('the real folder', () => {
     // page is up and none of it on the first visit: 123,785 bytes measured on 2026-12-28.
     // 125 KiB with the panel at a side and moved (`dock-move.js`, `dock.css`), about 2.5 KiB, and
     // the terminals' sheet come from the first visit, 1.0 KiB: 127,739 bytes measured on 2026-12-28.
-    expect(after).toBeLessThan(125 * 1024)
+    // 128 KiB with the list a slash opens over a box (`trigger-list.js`, `trigger-list.css`), read
+    // when one is first typed, about 2.8 KiB: 130,593 bytes measured on 2026-12-28.
+    expect(after).toBeLessThan(128 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     expect(type).toBeLessThan(84 * 1024)
   })
@@ -699,6 +708,7 @@ describe('the real folder', () => {
     // 425,795 bytes measured on 2026-12-28.
     // 420 KiB with the orchestrator's panel docked at a side and moved (above): 429,751 bytes
     // measured on 2026-12-28.
-    expect(wire).toBeLessThan(420 * 1024)
+    // 424 KiB with the list a slash opens over a box (above): 433,210 bytes measured on 2026-12-28.
+    expect(wire).toBeLessThan(424 * 1024)
   })
 })

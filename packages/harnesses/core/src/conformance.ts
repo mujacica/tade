@@ -1,5 +1,5 @@
-import { realpath, rm, symlink } from 'node:fs/promises'
-import { relative } from 'node:path'
+import { mkdir, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { join, relative } from 'node:path'
 import {
   declarationProblems,
   LIMITS_SUPPORT,
@@ -733,6 +733,28 @@ export function testHarness(name: string, options: HarnessConformanceOptions): v
         expect(handle.task).toBe(told.task)
         expect((await one.list()).map((h) => h.run)).toContain(told.run)
         await expect(one.supervise(told)).rejects.toThrow()
+      })
+
+      it('finds the skills of the projects it is asked about and no other, where it loads any', async () => {
+        const one = await adapter()
+        if (!one.capabilities.skills) return
+        const mine = await options.cwd()
+        const other = await options.cwd()
+        for (const [cwd, name] of [
+          [mine, 'add-berth'],
+          [other, 'close-lock'],
+        ] as const) {
+          const dir = join(cwd, '.claude', 'skills', name)
+          await mkdir(dir, { recursive: true })
+          await writeFile(join(dir, 'SKILL.md'), `---\nname: ${name}\ndescription: Does it.\n---\n`)
+        }
+        const told = await spec({ cwd: mine })
+        const found = (await one.skills?.(told.run, [mine])) ?? []
+        const projects = found.filter((skill) => skill.from === 'project')
+        expect(projects.map(({ name, cwd, off }) => ({ name, cwd, off }))).toEqual([
+          { name: 'add-berth', cwd: mine, off: null },
+        ])
+        expect(found.map((skill) => skill.name)).not.toContain('close-lock')
       })
 
       it('lets go of every run on detach, and can supervise it again after', async () => {
