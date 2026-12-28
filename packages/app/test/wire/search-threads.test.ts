@@ -28,7 +28,7 @@ function facts(): ThreadsFacts {
     .map((line) => JSON.parse(line) as TadeEvent)
   const places = placesFrom(events)
   const fold = threadsFrom(events, { places, projects: PROJECTS, now: NOW })
-  return { fold, area: threadArea(fold, places, PROJECTS), links: new Map() }
+  return { fold, area: threadArea(fold, places), links: new Map() }
 }
 
 function searchIn(home: string) {

@@ -6,24 +6,24 @@ import { NO_POINTER } from '../src/ui.ts'
 import { DECISIONS_ACTIONS } from '../src/view/decisions.ts'
 import { renderThread } from '../src/view/threads.ts'
 import { frame } from './screens/scenarios/fixtures.ts'
-import { INBOX, onThisMac } from './screens/scenarios/machines.ts'
-import { THREAD_LINES, threadsFacts } from './screens/scenarios/threads.ts'
+import { onThisMac } from './screens/scenarios/machines.ts'
+import { RELEASE_WAITS, THREAD_LINES, threadsFacts } from './screens/scenarios/threads.ts'
 
 // THREADS.md row 1.6: a question drawn in its thread is answered there with
 // the Inbox's own pick, so either place settles the one item; and a line typed
 // in a thread goes to whom its mention, or else the thread's kind, says.
 
-const asked = INBOX[1]
+const asked = RELEASE_WAITS[0]
 const drawThread = (width: number) => {
-  const facts = threadsFacts(THREAD_LINES, ['checkout', 'search', 'tade'], INBOX)
+  const facts = threadsFacts(THREAD_LINES, ['tade', 'tade-mobile', 'search'], RELEASE_WAITS)
   const state = {
     ...onThisMac(),
     side: 'threads' as const,
-    threads: { place: 'project:tade', thread: 'task:tade/intake-webhooks' },
+    threads: { place: 'channel:releases', thread: 'topic:r060' },
   }
   const drawn = renderThread(
     state,
-    frame({ width, height: 30, threads: facts, waiting: INBOX }),
+    frame({ width, height: 30, threads: facts, waiting: RELEASE_WAITS }),
     width,
     30,
     COLOUR,
@@ -46,11 +46,13 @@ describe('a card in its thread', () => {
       new Set([
         `${DECISIONS_ACTIONS.pick}0 ${asked?.key}`,
         `${DECISIONS_ACTIONS.pick}1 ${asked?.key}`,
+        `${DECISIONS_ACTIONS.pick}2 ${asked?.key}`,
       ]),
     )
     const text = drawn.rows.map((row) => stripTerminalSequences(row)).join('\n')
-    expect(text).toContain('Register it now')
-    expect(text).toContain('Wait for the doorbell')
+    expect(text).toContain('Allow')
+    expect(text).toContain('Always')
+    expect(text).toContain('also in Inbox ›')
     // The Inbox is still a door to the same card.
     expect(
       drawn.hits.some(
@@ -62,10 +64,18 @@ describe('a card in its thread', () => {
   })
 
   it('puts the options a row each where they do not fit across', () => {
-    const rows = drawThread(60).rows.map((row) => stripTerminalSequences(row))
+    const rows = drawThread(40).rows.map((row) => stripTerminalSequences(row))
     const at = (words: string) => rows.findIndex((row) => row.includes(words))
-    expect(at('Register it now')).toBeGreaterThan(-1)
-    expect(at('Wait for the doorbell')).toBeGreaterThan(at('Register it now'))
+    expect(at('Allow')).toBeGreaterThan(-1)
+    expect(at('Always')).toBeGreaterThan(at('Allow'))
+  })
+
+  it('draws the question once: one card, however many lines of the thread name it', () => {
+    const text = drawThread(120)
+      .rows.map((row) => stripTerminalSequences(row))
+      .join('\n')
+    expect(text.split('Wants to push to origin/main').length - 1).toBe(1)
+    expect(text.split('also in Inbox ›').length - 1).toBe(1)
   })
 })
 

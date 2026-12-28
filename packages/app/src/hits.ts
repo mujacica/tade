@@ -148,6 +148,8 @@ export type ScrollArea =
   | 'actions'
   | 'page'
   | 'card'
+  /** The open channel's list of threads, the Threads place's middle column (`view/threads.ts`). */
+  | 'list'
 
 /** The part of a command one row of an approval card draws (`view/approval.ts`). */
 export interface Reads {

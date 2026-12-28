@@ -49,11 +49,11 @@ describe('a schedule with no project', () => {
     expect(nothingStarted('tade', [])).toBe('tade is not open, so nothing was started')
   })
 
-  it('posts in #tade-here where it says nowhere, and where it says otherwise', () => {
-    expect(runLanding(disk, DUE)).toEqual({ thread: 'run:disk', home: 'channel:tade-here' })
+  it('posts in #general where it says nowhere, and where it says otherwise', () => {
+    expect(runLanding(disk, DUE)).toEqual({ thread: 'run:disk', home: 'channel:general' })
     expect(runLanding({ ...disk, posts: { thread: 'new' } }, DUE)).toEqual({
       thread: 'run:disk:2026-12-28T08:00:00Z',
-      home: 'channel:tade-here',
+      home: 'channel:general',
     })
     expect(runLanding({ ...disk, posts: { place: 'channel:disk' } }, DUE)).toEqual({
       thread: 'run:disk',

@@ -6,6 +6,7 @@ import type { Skin } from '../skin.ts'
 import { talkingTo } from '../talk-tab.ts'
 import { type Drawn, fit, type Pointer, Row } from '../ui.ts'
 import { shortened } from './text.ts'
+import { placeLabel } from './threads.ts'
 
 // The line you type to Tade on, and the box drawn around it.
 //
@@ -33,6 +34,18 @@ function threadOf(state: AppState, frame: Frame): string | null {
   return title === '' ? key : title
 }
 
+/** The thread a line goes into, said with its channel: `# releases › Release 0.6.0`. */
+function threadPlace(state: AppState, frame: Frame): string | null {
+  const key = threadTypedInto(state)
+  const facts = frame.threads
+  if (key === null || facts === undefined || 'loading' in facts) return null
+  const one = facts.fold.byKey.get(key)
+  if (one === undefined) return null
+  const home = one.channels[0]
+  const title = printable(one.title)
+  return home === undefined ? title : `${placeLabel(home, facts.area)} › ${title}`
+}
+
 /**
  * What an empty line invites. In the lower pane's Threads tab it says who a
  * bare line goes to (THREADS-FLOW.md §6): the agent, where the thread has one
@@ -42,7 +55,9 @@ function threadOf(state: AppState, frame: Frame): string | null {
 function invite(state: AppState, frame: Frame, thread: string | null): string {
   if (thread === null)
     return `Ask ${(talkingTo(state) === null && talkedTo(frame)) || 'Tade'} anything`
-  if (state.bottom !== THREAD_TAB) return 'Say it in this thread'
+  // In the Threads place, as the mockup says it: where the line goes, channel and thread.
+  if (state.bottom !== THREAD_TAB)
+    return `Ask Tade anything · in ${threadPlace(state, frame) ?? thread}`
   const facts = frame.threads
   const one = facts === undefined || 'loading' in facts ? undefined : facts.fold.byKey.get(thread)
   const key = state.bottomThread

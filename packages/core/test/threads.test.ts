@@ -95,15 +95,12 @@ describe('threadOf: one home per line (§3.2)', () => {
     expect(at(15)?.thread).toBe('task:tade/threads-research')
   })
 
-  it('puts the orchestrator’s question about nothing where the person last wrote', () => {
-    // The person wrote in topic:t1 at line 17; the question at 18 names nothing.
-    expect(at(18)).toMatchObject({ thread: 'topic:t1', home: 'channel:releases', project: null })
-  })
-
-  it('puts the orchestrator’s question about nothing, with nobody having written, in #tade-here', () => {
+  it('never puts the orchestrator’s question about nothing in a thread: it is the Inbox’s', () => {
+    // The person wrote in topic:t1 at line 17; the question at 18 names nothing,
+    // and lands neither there nor in a thread of its own.
+    expect(at(18)).toBeNull()
     const lone = lines().filter((one) => one.seq === 18)
-    const routed = routeAll(lone).out.get(18)
-    expect(routed).toMatchObject({ thread: 'asked:q3', home: 'channel:tade-here' })
+    expect(routeAll(lone).out.get(18)).toBeNull()
   })
 
   it('keeps a question passed on in the thread its agent asked it in', () => {
@@ -126,8 +123,8 @@ describe('threadOf: one home per line (§3.2)', () => {
     expect(at(23)).toMatchObject({ thread: 'finding:github-tade:n-77', home: 'project:tade' })
   })
 
-  it('puts a run that asks Tade in its project’s default thread, and a look that did nothing nowhere', () => {
-    expect(at(24)).toEqual({ thread: 'general:vrolta', home: 'project:vrolta', project: 'vrolta' })
+  it('puts a run that says nowhere it posts in no thread: a project has no default thread now', () => {
+    expect(at(24)).toBeNull()
     expect(at(25)).toBeNull()
   })
 
@@ -164,8 +161,8 @@ describe('threadOf: one home per line (§3.2)', () => {
     expect(at(30)?.thread).toBe('topic:t1')
   })
 
-  it('puts a chat in #tade-here, which is nobody’s project', () => {
-    expect(at(41)).toEqual({ thread: 'task:chats/3', home: 'channel:tade-here', project: null })
+  it('puts a chat in #general, which is nobody’s project', () => {
+    expect(at(41)).toEqual({ thread: 'task:chats/3', home: 'channel:general', project: null })
   })
 
   it('places none of what it does not know, nor a person’s line with no thread', () => {
@@ -212,21 +209,21 @@ describe('a thread agent’s lines (THREADS-FLOW.md §4.5)', () => {
     line(4, 'permission_request', 'chats/3', { summary: 'ls ~' }),
   ]
 
-  it('lands in its topic, read off its id, homed in #tade-here and nobody’s project', () => {
+  it('lands in its topic, read off its id, homed in #general and nobody’s project', () => {
     const { out } = routeAll(agentLines)
     for (const seq of [1, 2, 3]) {
       expect(out.get(seq)).toEqual({
         thread: 'topic:k7f2',
-        home: 'channel:tade-here',
+        home: 'channel:general',
         project: null,
       })
     }
   })
 
-  it('still reads a legacy chat’s lines into its own thread in #tade-here', () => {
+  it('still reads a legacy chat’s lines into its own thread in #general', () => {
     expect(routeAll(agentLines).out.get(4)).toEqual({
       thread: 'task:chats/3',
-      home: 'channel:tade-here',
+      home: 'channel:general',
       project: null,
     })
   })
@@ -262,12 +259,12 @@ describe('chats from before threads (THREADS-FLOW.md §4.8)', () => {
     chat('chats/9', 'regal plan, does it make sense?', NOW - 3 * DAY),
   ]
 
-  it('makes each a thread in #tade-here, titled by its first line, marked a chat', () => {
+  it('makes each a thread in #general, titled by its first line, marked a chat', () => {
     const threads = threadsFrom([], { places: placesFrom([]), projects: [], chats, now: NOW })
     const three = threads.byKey.get('task:chats/3')
     expect(three).toMatchObject({
       kind: 'task',
-      home: 'channel:tade-here',
+      home: 'channel:general',
       project: null,
       title: 'what is eating my disk?',
       chat: true,
@@ -278,14 +275,14 @@ describe('chats from before threads (THREADS-FLOW.md §4.8)', () => {
     expect(threads.byKey.get('task:chats/7')?.title).toBe('chat 7')
   })
 
-  it('folds a quiet one under Older in #tade-here after two weeks, as a section does', () => {
+  it('folds a quiet one under Older in #general after two weeks', () => {
     const threads = threadsFrom([], { places: placesFrom([]), projects: [], chats, now: NOW })
     expect(threads.byKey.get('task:chats/3')?.older).toBe(true)
     expect(threads.byKey.get('task:chats/7')?.older).toBe(true)
     expect(threads.byKey.get('task:chats/9')?.older).toBe(false)
   })
 
-  it('never folds a pinned one, nor any other thread of #tade-here', () => {
+  it('never folds a pinned one, and folds any other quiet thread of #general', () => {
     const pinned = placesFrom([
       {
         seq: 1,
@@ -311,8 +308,8 @@ describe('chats from before threads (THREADS-FLOW.md §4.8)', () => {
     const threads = threadsFrom([agent], { places: pinned, projects: [], chats, now: NOW })
     expect(threads.byKey.get('task:chats/3')?.pinned).toBe(true)
     expect(threads.byKey.get('task:chats/3')?.older).toBe(false)
-    // A topic in #tade-here is a channel's thread, which never folds.
-    expect(threads.byKey.get('topic:k7f2')?.older).toBe(false)
+    // Quiet for forty days and pinned nowhere: under Older, whatever its kind.
+    expect(threads.byKey.get('topic:k7f2')?.older).toBe(true)
   })
 
   it('keeps the lines its thread already had, and is a chat whether or not it had any', () => {
@@ -352,13 +349,9 @@ describe('chats from before threads (THREADS-FLOW.md §4.8)', () => {
 })
 
 describe('threadsFrom: every thread, a fold', () => {
-  it('gives every open project its default thread, whether or not anything was said there', () => {
+  it('gives no project a default thread: there are no sections, only channels', () => {
     const { threads } = fold()
-    for (const project of PROJECTS) {
-      const general = threads.byKey.get(`general:${project}`)
-      expect(general?.home, project).toBe(`project:${project}`)
-      expect(general?.title).toBe('general')
-    }
+    for (const project of PROJECTS) expect(threads.byKey.has(`general:${project}`)).toBe(false)
   })
 
   it('makes a topic with a task made from it one thread, holding both', () => {
@@ -370,7 +363,6 @@ describe('threadsFrom: every thread, a fold', () => {
     expect(topic?.lines.map((one) => one.type)).toEqual([
       'thread_started',
       'said',
-      'question_asked',
       'conversation_attached',
       'task_created',
       'task_done',
@@ -425,7 +417,6 @@ describe('threadsFrom: every thread, a fold', () => {
     // A question still waits in it: never folded away, however quiet.
     expect(threads.byKey.get('task:tade/threads-research')?.older).toBe(false)
     expect(threads.byKey.get('topic:t1')?.older).toBe(false)
-    expect(threads.byKey.get('general:tade')?.older).toBe(false)
     expect(threads.byKey.get('task:tade/apns-push-sender')?.older).toBe(false)
   })
 
@@ -505,7 +496,8 @@ describe('ThreadFolder: the fold kept as lines arrive', () => {
     const topic = folder
       .finish({ places: moved, projects: PROJECTS, now: NOW })
       .byKey.get('topic:t1')
-    expect(topic?.home).toBe('project:tade')
+    // Moved into a section by an older Tade: `#general` now, its project kept as a filter.
+    expect(topic?.home).toBe('channel:general')
     expect(topic?.project).toBe('tade')
   })
 })
@@ -525,7 +517,9 @@ describe('the Inbox and its threads (§4)', () => {
     // One `Waiting` row however many places draw the thread.
     expect(waiting.filter((one) => one.key === 'asked:q4')).toHaveLength(1)
     expect(linked.get('approval:tade/release-0-6-0:r1')?.thread).toBe('task:tade/release-0-6-0')
-    expect(linked.get('asked:q3')?.thread).toBe('topic:t1')
+    // A question the orchestrator put about nothing is the Inbox's alone.
+    expect(waiting.find((one) => one.key === 'asked:q3')).toBeDefined()
+    expect(linked.get('asked:q3')).toBeUndefined()
     expect(linked.get('proposal:unsampled/fix-typeerror-checkout')?.thread).toBe(
       'finding:sentry-unsampled:UNSAMPLED-4F2',
     )
@@ -548,37 +542,168 @@ describe('the Inbox and its threads (§4)', () => {
   })
 })
 
-describe('threadArea: Pinned, Channels, Sections (§3.1)', () => {
-  it('lays the three tiers out of the fold, a channel holding threads from two projects', () => {
+describe('threadArea: Pinned, then Channels — no sections (channels only)', () => {
+  it('lays out PINNED and CHANNELS, #general first, a channel holding threads from two projects', () => {
     const { places, threads } = fold()
-    const area = threadArea(threads, places, PROJECTS)
+    const area = threadArea(threads, places)
     expect(
       area.pinned.map((one) => (one.kind === 'thread' ? one.thread.key : one.place.key)),
     ).toEqual(['topic:t1'])
-    expect(area.channels.map((one) => one.name)).toEqual([
-      'tade-here',
-      'releases',
-      'incidents-24-7',
-    ])
+    expect(area.channels.map((one) => one.name)).toEqual(['general', 'releases', 'incidents-24-7'])
+    expect(Object.keys(area).sort()).toEqual(['archived', 'channels', 'pinned'])
     const releases = area.channels.find((one) => one.key === 'channel:releases')
-    const projects = new Set(releases?.threads.map((one) => one.project))
-    expect(projects).toEqual(new Set([null, 'tade']))
-    expect(area.sections.map((one) => one.name)).toEqual(PROJECTS)
-    expect(area.sections[0]?.threads.some((one) => one.key === 'general:tade')).toBe(true)
+    expect(new Set(releases?.threads.map((one) => one.project))).toEqual(new Set([null, 'tade']))
+    // A project is a filter on a channel's list, never a place of its own.
+    expect(releases?.projects).toEqual(['tade'])
   })
 
-  it('folds a closed project’s section into Closed with nothing lost', () => {
+  it('draws a project’s own task, finding or check in no channel until it is filed', () => {
     const { places, threads } = fold()
-    const area = threadArea(threads, places, ['tade'])
-    expect(area.closed.map((one) => one.name)).toEqual(['tade-mobile', 'unsampled', 'vrolta'])
+    const area = threadArea(threads, places)
+    const shown = new Set(area.channels.flatMap((one) => one.threads.map((t) => t.key)))
+    // Nobody filed these: their conversation is the agent's line, not a thread row.
+    expect(threads.byKey.get('task:tade/threads-research')?.channels).toEqual([])
+    expect(shown.has('task:tade/threads-research')).toBe(false)
+    expect(shown.has('task:tade-mobile/mobile-0-1-0-testflight')).toBe(false)
+    expect(shown.has('finding:github-tade:n-77')).toBe(false)
+    // Filed by hand, and by a channel's follow rule: shown there, and only there.
+    expect(threads.byKey.get('task:tade/apns-push-sender')?.channels).toEqual(['channel:releases'])
+    expect(threads.byKey.get('finding:sentry-unsampled:UNSAMPLED-4F2')?.channels).toEqual([
+      'channel:incidents',
+    ])
   })
 
-  it('counts nothing unread in a muted thread, and still counts what waits in it', () => {
+  it('counts nothing unread in a muted thread', () => {
     const { places, threads } = fold()
-    const area = threadArea(threads, places, PROJECTS)
-    const tade = area.sections.find((one) => one.name === 'tade')
-    expect(tade?.waiting).toBeGreaterThan(0)
     const finding = threads.byKey.get('finding:github-tade:n-77')
     expect(finding?.muted).toBe(true)
+    const area = threadArea(threads, places)
+    for (const channel of area.channels)
+      for (const thread of channel.threads) if (thread.muted) expect(channel.unread).toBe(0)
+  })
+})
+
+describe('unread counts threads with words new since the person looked (Amir, 28 Dec)', () => {
+  const T0 = Date.parse('2026-12-28T08:00:00.000Z')
+  const event = (seq: number, type: string, task: string | null, detail = {}): TadeEvent =>
+    ({
+      seq,
+      ts: new Date(T0 + seq * 1000).toISOString(),
+      type,
+      urgency: 'routine',
+      task,
+      lane: null,
+      run: null,
+      detail,
+    }) as TadeEvent
+  const topic = event(1, 'thread_started', null, {
+    thread: 'topic:a',
+    home: 'channel:general',
+    title: 'Fan noise',
+    by: 'you',
+  })
+
+  it('counts a thread once however many lines are new, and never notices or tool output', () => {
+    const noise = Array.from({ length: 500 }, (_, i) =>
+      event(10 + i, 'permission_granted', 'here/a', { tool: 'Bash' }),
+    )
+    const events = [
+      topic,
+      ...noise,
+      event(600, 'failed', 'here/a', { reason: 'a tool said no' }),
+      event(601, 'said_back', null, { thread: 'topic:a', text: 'It is Spotlight.' }),
+      event(602, 'said_back', null, { thread: 'topic:a', text: 'Stopping it.' }),
+    ]
+    const threads = threadsFrom(events, { places: placesFrom(events), now: T0 + 3_600_000 })
+    expect(threads.byKey.get('topic:a')?.unread).toBe(2)
+    const area = threadArea(threads, placesFrom(events))
+    // A place counts threads, not lines: one.
+    expect(area.channels[0]?.unread).toBe(1)
+  })
+
+  it('counts nothing when only notices and a quiet watch arrived', () => {
+    const events = [
+      topic,
+      event(2, 'permission_granted', 'here/a', { tool: 'Bash' }),
+      event(3, 'task_done', 'here/a', { summary: 'done' }),
+    ]
+    const threads = threadsFrom(events, { places: placesFrom(events), now: T0 + 60_000 })
+    expect(threads.byKey.get('topic:a')?.unread).toBe(0)
+  })
+
+  it('counts nothing after the person opened it (`thread_seen`)', () => {
+    const said = event(2, 'said_back', null, { thread: 'topic:a', text: 'Found it.' })
+    const seen = event(3, 'thread_seen', null, {
+      thread: 'topic:a',
+      upTo: T0 + 2000,
+      by: 'you',
+    })
+    const before = threadsFrom([topic, said], { places: placesFrom([topic]), now: T0 + 60_000 })
+    expect(before.byKey.get('topic:a')?.unread).toBe(1)
+    const events = [topic, said, seen]
+    const after = threadsFrom(events, { places: placesFrom(events), now: T0 + 60_000 })
+    expect(after.byKey.get('topic:a')?.unread).toBe(0)
+  })
+
+  it('never counts a question: it is counted once, in the Inbox', () => {
+    const filed = event(2, 'thread_linked', null, {
+      thread: 'task:tade/fix',
+      into: 'channel:general',
+      by: 'you',
+    })
+    const asked = event(3, 'question_asked', 'tade/fix', {
+      id: 'q9',
+      question: 'Which gateway?',
+      by: 'agent',
+      to: 'person',
+    })
+    const events = [filed, asked]
+    const threads = threadsFrom(events, { places: placesFrom(events), now: T0 + 60_000 })
+    const fix = threads.byKey.get('task:tade/fix')
+    expect(fix?.lines.map((one) => one.kind)).toEqual(['card'])
+    expect(fix?.unread).toBe(0)
+  })
+})
+
+describe('a question never makes a thread (Amir, 28 Dec)', () => {
+  const T0 = Date.parse('2026-12-28T08:00:00.000Z')
+  const asked = (seq: number, id: string): TadeEvent =>
+    ({
+      seq,
+      ts: new Date(T0 + seq * 1000).toISOString(),
+      type: 'question_asked',
+      urgency: 'blocking',
+      task: null,
+      lane: null,
+      run: null,
+      detail: { id, question: `Question ${id}?`, by: 'orchestrator', to: 'person' },
+    }) as TadeEvent
+
+  it('folds ten orchestrator questions into no thread at all, in no channel', () => {
+    const events = Array.from({ length: 10 }, (_, i) => asked(i + 1, `q${i}`))
+    const threads = threadsFrom(events, { places: placesFrom(events), now: T0 + 60_000 })
+    expect(threads.threads).toEqual([])
+    expect(threads.threads.some((one) => one.kind === 'asked')).toBe(false)
+  })
+
+  it('files what the person says in the strip, and Tade’s answer, in #general’s Tade thread', () => {
+    const said = {
+      ...asked(1, 'x'),
+      type: 'said',
+      urgency: 'routine',
+      detail: { text: 'why is the fan on?' },
+    } as TadeEvent
+    const back = {
+      ...asked(2, 'x'),
+      type: 'said_back',
+      urgency: 'routine',
+      detail: { text: 'Spotlight is indexing.' },
+    } as TadeEvent
+    const threads = threadsFrom([said, back], { places: placesFrom([]), now: T0 + 60_000 })
+    const tade = threads.byKey.get('general:here')
+    expect(tade).toMatchObject({ home: 'channel:general', title: 'Tade', project: null })
+    expect(tade?.lines.map((one) => one.by)).toEqual(['you', 'orchestrator'])
+    // Read where it was said, in the strip: never counted unread here.
+    expect(tade?.unread).toBe(0)
   })
 })

@@ -344,7 +344,13 @@ export interface AppState {
    * The Threads place: the place open, the thread open, and whether the pane
    * shows what is open's Automations (`a`) rather than its threads or lines.
    */
-  threads: { place: string | null; thread: string | null; automations?: boolean }
+  threads: {
+    place: string | null
+    thread: string | null
+    automations?: boolean
+    /** The open channel's list narrowed to one project (`/threads #releases tade`): a filter, never a place. */
+    project?: string | null
+  }
   /**
    * The thread the lower pane's Threads tab shows (`THREAD_TAB`), by its key:
    * the one opened last — from the Threads place, `ctrl+j`, a new thread — or
@@ -354,6 +360,8 @@ export interface AppState {
   bottomThread: string | null
   /** How many rows that thread is scrolled back from its newest line. */
   threadScroll: number
+  /** How far the Threads place's middle list is scrolled, from its top. */
+  listScroll: number
   /** The DECISIONS items ticked to answer together, by key, in the order ticked. */
   ticked: string[]
   /**
@@ -623,6 +631,7 @@ export function initialState(): AppState {
     threads: { place: null, thread: null },
     bottomThread: null,
     threadScroll: 0,
+    listScroll: 0,
     ticked: [],
     inboxWords: {},
     inboxMode: 'keys',
@@ -1648,6 +1657,9 @@ export function offsetOf(
     // The same, for the request its bar was drawn for.
     case 'card':
       return state.card.of === of ? Math.max(0, Math.min(state.card.offset, total - shown)) : 0
+    // Counted from the top, as a list down the side is.
+    case 'list':
+      return Math.max(0, Math.min(state.listScroll, total - shown))
   }
 }
 
@@ -1855,6 +1867,8 @@ export function atOffset(
       return { ...state, page: { of: pageOf(state), offset } }
     case 'card':
       return { ...state, card: { of: reach.of ?? '', offset } }
+    case 'list':
+      return { ...state, listScroll: offset }
   }
 }
 

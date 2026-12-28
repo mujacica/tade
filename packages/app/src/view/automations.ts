@@ -57,12 +57,10 @@ export function postsWords(one: Pick<ScheduleView, 'posts' | 'project'>): string
       ? null
       : key.startsWith('channel:')
         ? `#${key.slice('channel:'.length)}`
-        : key.slice('project:'.length)
-  // Nobody's (`here`) has no default thread: it posts in #tade-here (`runLanding`).
+        : '#general'
+  // Nobody's (`here`) posts in #general (`runLanding`); a project's says nowhere and makes no thread.
   if (posts === undefined)
-    return one.project === HERE
-      ? 'posts in #tade-here'
-      : `posts in ${one.project}, as it always has`
+    return one.project === HERE ? 'posts in #general' : 'posts nowhere: its work is its agent’s'
   const where = place(posts.place)
   if (posts.thread === 'new') return `a thread each run${where ? ` in ${where}` : ''}`
   if (posts.thread) return `posts in ${posts.thread}`

@@ -22,7 +22,7 @@ function facts(): ThreadsFacts {
     .map((line) => JSON.parse(line) as TadeEvent)
   const places = placesFrom(lines)
   const fold = threadsFrom(lines, { places, projects: PROJECTS, waiting: [], now: NOW })
-  return { area: threadArea(fold, places, PROJECTS), fold, links: waitingThreads([], fold) }
+  return { area: threadArea(fold, places), fold, links: waitingThreads([], fold) }
 }
 
 const at = (threads: AppState['threads']): AppState => ({
@@ -65,12 +65,13 @@ describe('the Threads place’s keys', () => {
     expect(threadsStep(open(first), shown, 0)).toBeNull()
   })
 
-  it('on the list of every place, steps through what it draws: Pinned, then the places', () => {
+  it('with no channel chosen, steps through #general’s threads: the list is never of nothing', () => {
     const shown = facts()
-    const everywhere = at({ place: null, thread: null })
-    expect(threadsStep(everywhere, shown, 1)).toBe(`${THREADS_ACTIONS.thread}topic:t1`)
-    expect(threadsStep(at({ place: null, thread: 'topic:t1' }), shown, 1)).toBe(
-      `${THREADS_ACTIONS.place}${shown.area.channels[0]?.key}`,
+    const general = shown.area.channels.find((one) => one.key === 'channel:general')
+    const first = general?.threads.find((one) => !one.older)?.key
+    expect(first).toBeDefined()
+    expect(threadsStep(at({ place: null, thread: null }), shown, 1)).toBe(
+      `${THREADS_ACTIONS.thread}${first}`,
     )
   })
 

@@ -400,7 +400,8 @@ export class Search implements Subject {
           if (words === null) unread.push(`${thread.key}: no answer in ${DOCUMENTS_MS / 1_000}s`)
           return {
             thread,
-            places: [thread.home, ...thread.linkedInto].map((key) => placeLabel(key, facts.area)),
+            // The channels it is filed in, as a filter word says them: `#releases`.
+            places: thread.channels.map((key) => placeLabel(key, facts.area).replace('# ', '#')),
             words: words ?? [],
           }
         }),

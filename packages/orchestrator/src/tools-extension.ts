@@ -678,7 +678,7 @@ export function orchestratorTools(
 
   tool(
     'tade_chat_open',
-    'Old name, kept for one release: chats are threads now. Use tade_thread start with `agent` true. Starts a thread in #tade-here with an agent of its own — no task, no project, no branch, nothing to commit, costing money like any agent — told `prompt` first.',
+    'Old name, kept for one release: chats are threads now. Use tade_thread start with `agent` true. Starts a thread in #general with an agent of its own — no task, no project, no branch, nothing to commit, costing money like any agent — told `prompt` first.',
     object({
       harness: string('which harness runs it: durable, the one there is and the default'),
       prompt: string('what to ask it first, in their words. Leave it out to just open one'),

@@ -93,10 +93,10 @@ describe('runLanding', () => {
     expect(runLanding(posting({ thread: 'topic:r060' }), DUE + 1)?.thread).toBe('topic:r060')
   })
 
-  it('lands in a section’s default thread, or a channel’s one thread for the schedule, given only a place', () => {
+  it('lands in a channel’s one thread for the schedule given only a place, a section being #general now', () => {
     expect(runLanding(posting({ place: 'project:vrolta' }), DUE)).toEqual({
-      thread: 'general:vrolta',
-      home: 'project:vrolta',
+      thread: 'run:notes',
+      home: 'channel:general',
     })
     expect(runLanding(posting({ place: 'channel:releases' }), DUE)).toEqual({
       thread: 'run:notes',
@@ -181,12 +181,12 @@ describe('threadOf reads where a run landed off its line', () => {
     ])
   })
 
-  it('routes a run with nothing on its line as it always did', () => {
+  it('makes no thread of a run that says nowhere it posts: a project has no default thread', () => {
     const ask = line('schedule_fired', { schedule: 'notes', ran: true })
     const look = line('schedule_fired', { schedule: 'sentry', ran: true })
     const watch: ScheduleHome = { id: 'sentry', project: 'tade', does: 'watch' }
     expect(route([ask, look], [base, watch]).map((one) => one?.thread ?? null)).toEqual([
-      'general:tade',
+      null,
       null,
     ])
   })
@@ -224,9 +224,9 @@ describe('automationsIn', () => {
   ]
   const ids = (where: string) => automationsIn(where, all).map((one) => one.id)
 
-  it('lists a section’s every schedule of its project, and those posting into it', () => {
-    expect(ids('project:vrolta')).toEqual(['digest', 'into-vrolta'])
-    expect(ids('project:tade')).toEqual(['notes', 'pr', 'into-vrolta', 'channel-own'])
+  it('reads a section from before channels as #general, listing what lands there', () => {
+    expect(ids('project:vrolta')).toEqual(['into-vrolta'])
+    expect(ids('channel:general')).toEqual(['into-vrolta'])
   })
 
   it('lists a channel’s those whose posts.place it is', () => {
@@ -238,7 +238,8 @@ describe('automationsIn', () => {
     expect(ids('task:tade/fix')).toEqual(['pr'])
     expect(ids('run:notes:2026-12-25T16:00:00Z')).toEqual(['notes'])
     expect(ids('finding:digest:x')).toEqual(['digest'])
-    expect(ids('general:vrolta')).toEqual(['into-vrolta'])
+    expect(ids('general:vrolta')).toEqual([])
+    expect(ids('run:into-vrolta')).toEqual(['into-vrolta'])
     expect(ids('run:channel-own')).toEqual(['channel-own'])
     expect(ids('not a key')).toEqual([])
   })

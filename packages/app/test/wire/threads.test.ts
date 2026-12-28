@@ -144,9 +144,14 @@ describe('the Threads subject', () => {
     window.set({ side: 'threads' })
     expect(window.threads.facts()).toEqual({ threads: { loading: 'reading the threads…' } })
     const shown = await read(window)
-    expect(shown.area.sections.map((one) => one.name)).toEqual(['tade', 'tade-mobile', 'unsampled'])
-    expect(shown.area.channels.map((one) => one.key)).toContain('channel:releases')
-    expect(shown.fold.byKey.get('general:tade')?.home).toBe('project:tade')
+    // Channels only: #general first, then the person's own; no section per project.
+    expect(shown.area.channels.map((one) => one.key)).toEqual([
+      'channel:general',
+      'channel:releases',
+      'channel:incidents',
+    ])
+    expect(Object.keys(shown.area).sort()).toEqual(['archived', 'channels', 'pinned'])
+    expect(shown.fold.byKey.has('general:tade')).toBe(false)
     window.threads.shown()
     expect(window.reads).toBe(1)
   })
@@ -228,10 +233,11 @@ describe('the Threads subject', () => {
     })
   })
 
-  it('never archives #tade-here', async () => {
+  it('never archives #general, by its name or the one it had', async () => {
     const window = windowWith()
     await read(window)
     const before = window.appended.length
+    await window.threads.actions()[THREADS_ACTIONS.archive]?.('channel:general')
     await window.threads.actions()[THREADS_ACTIONS.archive]?.('channel:tade-here')
     expect(window.appended.length).toBe(before)
   })
@@ -256,8 +262,9 @@ describe('the Threads subject', () => {
     await read(window)
     window.threads.actions()[THREADS_ACTIONS.fromItem]?.('asked:q4')
     expect(window.state.side).toBe('threads')
+    // Where it is filed: #releases, by hand. There are no sections.
     expect(window.state.threads).toEqual({
-      place: 'project:tade',
+      place: 'channel:releases',
       thread: 'task:tade/apns-push-sender',
     })
   })
@@ -265,14 +272,15 @@ describe('the Threads subject', () => {
   it('writes what was seen once a look, and only while something is unread', async () => {
     const window = windowWith()
     await read(window)
+    // Nothing was said in it since: only a notice and a card, so nothing is written.
     window.threads.actions()[THREADS_ACTIONS.thread]?.('task:tade/apns-push-sender')
+    // Tade's answer at 09:31 came after the person last looked: opening it marks it seen.
+    window.threads.actions()[THREADS_ACTIONS.thread]?.('topic:t1')
     await new Promise((resolve) => setImmediate(resolve))
     const seen = window.appended.filter((one) => one.type === 'thread_seen')
     expect(seen).toHaveLength(1)
-    expect(seen[0]?.detail).toMatchObject({
-      thread: 'task:tade/apns-push-sender',
-      surface: 'window',
-    })
+    expect(seen[0]?.detail).toMatchObject({ thread: 'topic:t1', surface: 'window' })
+    expect(window.threads.shown()?.fold.byKey.get('topic:t1')?.unread).toBe(0)
   })
 })
 
@@ -299,13 +307,14 @@ describe('when the journal or the schedules cannot be read', () => {
     expect(window.reads).toBe(2)
   })
 
-  it('says the schedules could not be read, and homes their findings in #tade-here', async () => {
+  it('says the schedules could not be read, and leaves their findings where they were filed', async () => {
     const window = windowWith(lines(), [], { schedulesFail: 'schedules.jsonl is not readable' })
     const shown = await read(window)
     expect(window.noted.some((one) => one.includes('schedules.jsonl is not readable'))).toBe(true)
-    expect(shown.fold.byKey.get('finding:sentry-unsampled:UNSAMPLED-4F2')?.home).toBe(
-      'channel:tade-here',
-    )
+    // Never all of them in #general: only where a channel's follow rule files it.
+    expect(shown.fold.byKey.get('finding:sentry-unsampled:UNSAMPLED-4F2')?.channels).toEqual([
+      'channel:incidents',
+    ])
   })
 })
 

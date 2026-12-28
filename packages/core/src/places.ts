@@ -7,8 +7,15 @@ import type { TadeEvent } from './events.ts'
 // and a closed project's folds into Closed with nothing lost. A **channel** is
 // a long-lasting place that belongs to no project — `#releases`, `#incidents`
 // — which only the person makes, renames, archives, pins, mutes and points at
-// threads with follow rules. `#tade-here` is a channel from the start, for what
-// is nobody's project: chats, the machine, spend.
+// threads with follow rules. `#general` is a channel from the start, for what
+// is nobody's project: thread agents, chats, one-off requests.
+//
+// **Channels only** (Amir, 28 Dec 2026: "Channels only, one default #general").
+// The Threads area draws no section: a `project:` key is still read where an
+// older line wrote one, and means `#general` with that project as a filter
+// (`channelOf`). `#general` was `#tade-here` until then; a line naming
+// `channel:tade-here` is read as `#general` (`placeKey`), so nothing older is
+// lost and nothing is rewritten.
 //
 // **Told, never kept.** Nothing else can say that `#releases` exists, what it
 // is called or what it follows, so each of those is a journal line, appended
@@ -29,9 +36,14 @@ import type { TadeEvent } from './events.ts'
 export type PlaceKey = `project:${string}` | `channel:${string}`
 
 /** The channel every machine has from the start, for what is nobody's project. */
-export const TADE_HERE = 'tade-here'
+export const DEFAULT_CHANNEL = 'general'
 /** Its key. */
-export const TADE_HERE_PLACE: PlaceKey = `channel:${TADE_HERE}`
+export const DEFAULT_PLACE: PlaceKey = `channel:${DEFAULT_CHANNEL}`
+/** What `#general` was called until channels were all there is: its lines are read as `#general`'s. */
+export const OLD_DEFAULT_CHANNEL = 'tade-here'
+/** The old names, kept for the readers that still say them. */
+export const TADE_HERE = DEFAULT_CHANNEL
+export const TADE_HERE_PLACE: PlaceKey = DEFAULT_PLACE
 
 /** A channel's id: lowercase letters, digits and dashes, minted once and never renamed. */
 export const CHANNEL_ID = /^[a-z0-9][a-z0-9-]{0,47}$/
@@ -60,7 +72,7 @@ export interface PlaceChannel {
   key: PlaceKey
   id: string
   name: string
-  /** When it was made (ms); `#tade-here`'s is 0. */
+  /** When it was made (ms); `#general`'s is 0. */
   at: number
   /** Who made it: the person, or the orchestrator on their words. */
   by: string
@@ -95,7 +107,7 @@ export interface ThreadTold {
 
 /** Everything the person told about places and threads, folded. */
 export interface Places {
-  /** Every channel, `#tade-here` first, then in the order made; archived ones included. */
+  /** Every channel, `#general` first, then in the order made; archived ones included. */
   channels: readonly PlaceChannel[]
   /** What is pinned, places and threads alike, in the order pinned. */
   pinned: readonly string[]
@@ -153,9 +165,18 @@ const timeOf = (ts: string): number => {
 export function placeKey(value: unknown): PlaceKey | null {
   const key = text(value)
   if (key.startsWith('project:') && key.length > 'project:'.length) return key as PlaceKey
+  if (key === `channel:${OLD_DEFAULT_CHANNEL}`) return DEFAULT_PLACE
   if (key.startsWith('channel:') && CHANNEL_ID.test(key.slice('channel:'.length)))
     return key as PlaceKey
   return null
+}
+
+/**
+ * The channel a place is drawn in: itself, or — for a section an older line
+ * named, there being none now — `#general`, its project kept as a filter.
+ */
+export function channelOf(place: PlaceKey): PlaceKey {
+  return place.startsWith('project:') ? DEFAULT_PLACE : place
 }
 
 /** The project a section's key is of, or null for a channel's. */
@@ -222,11 +243,11 @@ const untold = (): ThreadTold => ({
 export function placesFrom(events: readonly TadeEvent[]): Places {
   const channels = new Map<string, PlaceChannel>([
     [
-      TADE_HERE,
+      DEFAULT_CHANNEL,
       {
-        key: TADE_HERE_PLACE,
-        id: TADE_HERE,
-        name: TADE_HERE,
+        key: DEFAULT_PLACE,
+        id: DEFAULT_CHANNEL,
+        name: DEFAULT_CHANNEL,
         at: 0,
         by: 'tade',
         archived: false,
@@ -292,8 +313,8 @@ export function placesFrom(events: readonly TadeEvent[]): Places {
         const place = placeKey(detail.place)
         const archived = event.type === 'place_archived'
         const one = channelAt(place)
-        // `#tade-here` is renamed, never archived: it is where what is nobody's lands.
-        if (one && one.id !== TADE_HERE) setChannel(one, { archived })
+        // `#general` is renamed, never archived: it is where what is nobody's lands.
+        if (one && one.id !== DEFAULT_CHANNEL) setChannel(one, { archived })
         const project = place ? projectOfPlace(place) : null
         if (project !== null) {
           if (archived) archivedSections.add(project)
@@ -448,7 +469,7 @@ export function toldOf(places: Places, key: string): ThreadTold {
   return places.threads.get(key) ?? untold()
 }
 
-/** A thread as an agent is told it: its title, and its home as a person reads it (`#tade-here`). */
+/** A thread as an agent is told it: its title, and its home as a person reads it (`#general`). */
 export interface ThreadNamed {
   title: string
   home: string
@@ -456,18 +477,17 @@ export interface ThreadNamed {
 
 /**
  * A topic as its agent is told it: its title as last renamed, and where it is
- * now, as the list names it — `#tade-here`, or a section's project. Null for a
+ * now, as the list names it — `#general`, or a channel the person made. Null for a
  * topic nobody started, which no agent stands in.
  */
 export function threadNamed(places: Places, topic: string): ThreadNamed | null {
   const told = places.threads.get(topic)
   if (!told?.started) return null
-  const home = told.movedTo ?? told.started.home
-  const project = projectOfPlace(home)
+  const home = channelOf(told.movedTo ?? told.started.home)
   const channel = places.channels.find((one) => one.key === home)
   return {
     title: told.title ?? told.started.title,
-    home: project ?? `#${channel?.name ?? home.slice('channel:'.length)}`,
+    home: `#${channel?.name ?? home.slice('channel:'.length)}`,
   }
 }
 

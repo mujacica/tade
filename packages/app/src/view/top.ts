@@ -1,3 +1,4 @@
+import { DEFAULT_PLACE } from '@tade/core/pure'
 import type { Frame, LaneView } from '../frame.ts'
 import { pointingIn, sameTarget, type Target } from '../hits.ts'
 import { keyCaps } from '../keys.ts'
@@ -620,7 +621,7 @@ export function renderTop(
       else
         r.text('Threads', skin.you)
           .space(2)
-          .text(place === null ? 'every project' : placeLabel(place, threadsArea(frame)), skin.hint)
+          .text(placeLabel(place ?? DEFAULT_PLACE, threadsArea(frame)), skin.hint)
     }
     const fitsInbox = (show: Fits): boolean => {
       const probe = new Row(width, skin)

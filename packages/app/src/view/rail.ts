@@ -186,26 +186,24 @@ const THREADS_TONE = 179
 
 /**
  * The Threads tile's face: always `#`, so it is never read as a count of
- * what waits — that is the Inbox's — with the violet edge while a question
- * waits in a thread, and the line under its name saying what waits there and
- * how many places have something unread, or `quiet`.
+ * what waits — that is the Inbox's, and a question is counted there once —
+ * and the line under its name saying how many threads have words new since
+ * you looked, or `quiet`.
  */
 function threadsTile(frame: Frame, skin: Skin): Pick<TileOf, 'label' | 'tone' | 'edge' | 'line'> {
   const facts = frame.threads
   const area = facts === undefined || 'loading' in facts ? null : facts.area
-  const places = area === null ? [] : [...area.channels, ...area.sections]
-  const unread = places.filter((one) => one.unread > 0).length
-  const waiting = area === null ? 0 : area.sections.reduce((sum, one) => sum + one.waiting, 0)
+  // Threads with words new since you looked, never lines; what waits on you is the Inbox's count, never here.
+  const unread = area === null ? 0 : area.channels.reduce((sum, one) => sum + one.unread, 0)
   return {
     label: '#',
     tone: THREADS_TONE,
-    edge: waiting > 0 ? 'waiting' : null,
+    edge: null,
     line: (room) => {
       const parts: Said['parts'] = []
-      if (waiting > 0) parts.push({ text: `${waiting} asks`, paint: skin.waiting })
       if (unread > 0) parts.push({ text: `${unread} unread`, paint: skin.signal })
       if (parts.length === 0)
-        parts.push({ text: area === null ? 'every project' : 'quiet', paint: skin.hint })
+        parts.push({ text: area === null ? 'channels' : 'quiet', paint: skin.hint })
       const fits = parts.map((one) => one.text).join(' · ').length <= room
       return { parts: fits ? parts : parts.slice(0, 1), sep: ' · ' }
     },

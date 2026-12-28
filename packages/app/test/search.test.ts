@@ -759,10 +759,10 @@ describe('threads', () => {
     projects: PROJECTS,
     now: Date.parse('2026-12-27T10:00:00.000Z'),
   })
-  const area = threadArea(fold, places, PROJECTS)
+  const area = threadArea(fold, places)
   const threads: SearchThread[] = fold.threads.map((thread) => ({
     thread,
-    places: [thread.home, ...thread.linkedInto].map((key) => placeLabel(key, area)),
+    places: thread.channels.map((key) => placeLabel(key, area).replace('# ', '#')),
     words:
       thread.key === 'topic:t1'
         ? [{ at: '2026-12-27T09:31:00.000Z', author: 'orchestrator', text: 'The tag waits on CI.' }]

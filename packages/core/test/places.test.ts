@@ -10,6 +10,7 @@ import {
   placeKey,
   placesFrom,
   TADE_HERE_PLACE,
+  threadNamed,
   toldOf,
 } from '../src/places.ts'
 
@@ -106,7 +107,23 @@ describe('placesFrom', () => {
       told('place_made', { place: 'channel:empty' }),
     ])
     expect(places.channels.find((one) => one.id === 'releases')?.name).toBe('releases')
-    expect(places.channels.map((one) => one.id)).toEqual(['tade-here', 'releases', 'incidents'])
+    expect(places.channels.map((one) => one.id)).toEqual(['general', 'releases', 'incidents'])
+  })
+
+  it('reads #tade-here’s old lines as #general’s, rewriting nothing', () => {
+    const old = told('thread_started', {
+      thread: 'topic:old',
+      home: 'channel:tade-here',
+      title: 'From before',
+    })
+    const pin = told('place_pinned', { place: 'channel:tade-here' })
+    const places = placesFrom([old, pin])
+    expect(places.channels.map((one) => one.key)).toEqual(['channel:general'])
+    expect(toldOf(places, 'topic:old').started?.home).toBe('channel:general')
+    expect(places.pinned).toEqual(['channel:general'])
+    expect(threadNamed(places, 'topic:old')).toEqual({ title: 'From before', home: '#general' })
+    // The line itself still says what it said.
+    expect(old.detail.home).toBe('channel:tade-here')
   })
 
   it('pins, mutes, follows and links, each taken back by its own line', () => {

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { sectionOf, TADE_HERE_PLACE, threadAgentOf } from '@tade/core'
+import { DEFAULT_PLACE, sectionOf, threadAgentOf } from '@tade/core'
 import { stopThreadAgent, threadAgentIn, threadAgentsKnown } from '@tade/workbench'
 import type { Frame } from '../frame.ts'
 import { DEFAULT_BINDINGS } from '../keys.ts'
@@ -205,14 +205,15 @@ export class ThreadTab implements Subject {
 
   /**
    * A new topic in the lower pane, with the line open to type in it. Its home
-   * is the project in front's section, or `#tade-here` with none (D5) — and
-   * `#tade-here` for one with an agent, which is nobody's project. Called
+   * is `#general` — channels only — with the project in front kept as its
+   * filter, and none for one with an agent, which is nobody's project. Called
    * `New thread` until its first line names it; its agent, where asked for, is
    * started now, so the first line steers it.
    */
   private async newThread(agent: boolean): Promise<void> {
     const project = this.wire.state.project
-    const home = agent || project === null ? TADE_HERE_PLACE : sectionOf(project)
+    // An older reader takes `project:` for its project; this one reads it as #general (`channelOf`).
+    const home = agent || project === null ? DEFAULT_PLACE : sectionOf(project)
     const thread = `topic:${randomUUID().slice(0, 8)}`
     await this.deps.threads.told(
       'thread_started',

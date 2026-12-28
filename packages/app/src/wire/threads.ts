@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto'
 import {
   channelIdFor,
   chatNumberOf,
+  DEFAULT_PLACE,
   FOLLOW_KINDS,
   type FollowKind,
-  generalThread,
   HERE,
   type OldChatThread,
   PLACE_LINES,
@@ -12,9 +12,7 @@ import {
   type Places,
   placeKey,
   placesFrom,
-  projectOfPlace,
   type ScheduleHome,
-  sectionOf,
   type TadeEvent,
   THREAD_READS,
   ThreadFolder,
@@ -30,7 +28,7 @@ import type { AgentWord, Frame, ThreadsFacts } from '../frame.ts'
 import { openedThread, projects, THREAD_TAB, threadTypedInto } from '../model.ts'
 import { type PromptPanel, promptPanel } from '../panels/small/state.ts'
 import { AUTOMATIONS_ACTIONS } from '../view/automations.ts'
-import { THREADS_ACTIONS } from '../view/threads.ts'
+import { placeOpen, THREADS_ACTIONS } from '../view/threads.ts'
 import { type AgentWords, agentWordsThrough } from './agent-words.ts'
 import { type Actions, notify, type Prompts, type Subject, type Wiring, why } from './context.ts'
 
@@ -90,7 +88,7 @@ export interface ThreadsDeps {
    */
   words?: AgentWords | null
   /**
-   * The chats from before threads (`oldChats`), each a thread in `#tade-here`
+   * The chats from before threads (`oldChats`), each a thread in `#general`
    * under Older (THREADS-FLOW.md §4.8). Read once, beside the journal; absent,
    * there are none.
    */
@@ -237,7 +235,7 @@ export class Threads implements Subject {
 
   /**
    * The schedules, so a finding is homed in its schedule's project. One that
-   * cannot be read homes its findings in `#tade-here` and says why: a finding
+   * cannot be read leaves its findings in no channel and says why: a finding
    * in the wrong place is worse said than silent.
    */
   private schedules(): ScheduleHome[] {
@@ -252,7 +250,7 @@ export class Threads implements Subject {
     } catch (err) {
       this.wire.note(
         new Error(
-          `threads: the schedules could not be read, so findings land in #tade-here: ${why(err)}`,
+          `threads: the schedules could not be read, so their findings are in no channel until filed: ${why(err)}`,
         ),
       )
       return []
@@ -325,7 +323,7 @@ export class Threads implements Subject {
       now: this.wire.now(),
     })
     const shown: ThreadsShown = {
-      area: threadArea(fold, places, open),
+      area: threadArea(fold, places),
       fold,
       links: waitingThreads(waiting, fold),
     }
@@ -404,13 +402,9 @@ export class Threads implements Subject {
     return shown
   }
 
-  /** The thread open, or the place's default thread, or nothing. */
-  private current(): string | null {
-    const { place } = this.wire.state.threads
-    const thread = threadTypedInto(this.wire.state)
-    if (thread !== null) return thread
-    const project = place === null ? null : projectOfPlace(place as PlaceKey)
-    return project === null ? null : generalThread(project)
+  /** The thread open, else the channel open — `#general` where none was chosen. */
+  private current(): string {
+    return threadTypedInto(this.wire.state) ?? placeOpen(this.wire.state)
   }
 
   private open(next: Partial<typeof this.wire.state.threads>): void {
@@ -451,11 +445,18 @@ export class Threads implements Subject {
       })
     const buttons: Actions = {
       [THREADS_ACTIONS.side]: () => this.open({}),
+      // `/threads #releases tade`: a channel, and a project to narrow its list to — a filter, never a place.
       '/threads': (rest) => {
-        const named = rest.trim().replace(/^#/, '')
+        const [first = '', second = ''] = rest.trim().split(/\s+/)
+        const named = first.replace(/^#/, '')
         const channel = this.places?.channels.find((one) => one.id === named || one.name === named)
-        const place = named === '' ? null : channel ? channel.key : sectionOf(named)
-        this.open({ place, thread: null })
+        const project = (channel ? second : first) || null
+        const known = project !== null && projects(this.wire.state).includes(project)
+        this.open({
+          place: channel ? channel.key : null,
+          thread: null,
+          project: known ? project : null,
+        })
       },
       [THREADS_ACTIONS.place]: (place) =>
         this.open({ place: place === '' ? null : place, thread: null }),
@@ -469,7 +470,9 @@ export class Threads implements Subject {
           this.wire.draw()
           return
         }
-        this.open({ place: link.home, thread: link.thread })
+        // Where it is filed: the first channel that holds it.
+        const thread = this.shown()?.fold.byKey.get(link.thread)
+        this.open({ place: thread?.channels[0] ?? null, thread: link.thread })
       },
       [THREADS_ACTIONS.pin]: (key) =>
         act(async () => {
@@ -485,11 +488,7 @@ export class Threads implements Subject {
           const target = key || this.current()
           if (!target) return
           if (placeKey(target) !== null) {
-            const channel = this.places?.channels.find((one) => one.key === target)
-            const project = projectOfPlace(target as PlaceKey)
-            const muted =
-              channel?.muted ??
-              (project !== null && this.places?.mutedSections.has(project) === true)
+            const muted = this.places?.channels.find((one) => one.key === target)?.muted === true
             await this.tell(muted ? 'place_unmuted' : 'place_muted', { place: target })
             notify(this.wire, muted ? 'Unmuted.' : 'Muted: its questions still reach the Inbox.')
             return
@@ -510,8 +509,8 @@ export class Threads implements Subject {
           const target = key || this.current()
           if (!target) return
           if (placeKey(target) !== null) {
-            if (target === 'channel:tade-here')
-              throw new Error('#tade-here is renamed, never archived.')
+            if (placeKey(target) === DEFAULT_PLACE)
+              throw new Error('#general is renamed, never archived.')
             await this.tell('place_archived', { place: target })
             this.open({ place: null, thread: null })
             return
@@ -634,7 +633,7 @@ export class Threads implements Subject {
               "Only a topic moves: a task's thread is its project's. /link shows it in another place.",
             )
           const into = this.placeNamed(rest)
-          if (into === null) throw new Error('Move it where? /move #releases, or a project.')
+          if (into === null) throw new Error('Move it where? /move #releases.')
           const from = this.kept?.shown.fold.byKey.get(target)?.home ?? null
           await this.tell('thread_moved', { thread: target, from, into })
           this.open({ place: into, thread: target })
@@ -691,9 +690,7 @@ export class Threads implements Subject {
    * else the first open (§3.7).
    */
   private automationProject(where: string, asks = false): string {
-    const thread = this.kept?.shown.fold.byKey.get(where)
-    const place = placeKey(where)
-    const own = thread?.project ?? (place !== null ? projectOfPlace(place) : null)
+    const own = this.kept?.shown.fold.byKey.get(where)?.project ?? null
     if (own === null && asks) return HERE
     const project = own ?? this.wire.state.project ?? projects(this.wire.state)[0] ?? null
     if (project === null) throw new Error('No project for it to work in: open one first.')
@@ -707,12 +704,16 @@ export class Threads implements Subject {
     notify(this.wire, made)
   }
 
-  /** A place as somebody typed it: a channel by id or name, `project:…`, or a project's name. */
+  /** A channel as somebody typed it, by id or name; null where it names none (channels only). */
   private placeNamed(text: string): PlaceKey | null {
     const named = text.trim().replace(/^#/, '')
     if (named === '') return null
     const channel = this.places?.channels.find((one) => one.id === named || one.name === named)
-    return channel?.key ?? placeKey(named) ?? sectionOf(named)
+    const key = placeKey(named.startsWith('channel:') ? named : `channel:${named}`)
+    return (
+      channel?.key ??
+      (key !== null && this.places?.channels.some((one) => one.key === key) ? key : null)
+    )
   }
 
   private ask(
@@ -764,8 +765,8 @@ export class Threads implements Subject {
       'thread-new': async (_panel, text) => {
         const title = text.trim()
         if (title === '') throw new Error('A thread needs a title.')
-        const place =
-          this.wire.state.threads.place ?? sectionOf(projects(this.wire.state)[0] ?? 'tade')
+        // In the channel open, `#general` where none was chosen: there are no sections now.
+        const place = placeOpen(this.wire.state)
         const thread = `topic:${randomUUID().slice(0, 8)}`
         await this.tell('thread_started', { thread, home: place, title, said: title })
         done()
@@ -780,7 +781,7 @@ export class Threads implements Subject {
       'thread-move': async (panel, text) => {
         if (!panel.target) return
         const into = this.placeNamed(text)
-        if (into === null) throw new Error('Move it where? #releases, or a project.')
+        if (into === null) throw new Error('Move it where? #releases.')
         const from = this.kept?.shown.fold.byKey.get(panel.target)?.home ?? null
         await this.tell('thread_moved', { thread: panel.target, from, into })
         done()
@@ -823,10 +824,8 @@ export class Threads implements Subject {
       },
       'thread-link': async (panel, text) => {
         if (!panel.target) return
-        const named = text.trim().replace(/^#/, '')
-        const channel = this.places?.channels.find((one) => one.id === named || one.name === named)
-        const into = channel?.key ?? placeKey(named) ?? (named ? sectionOf(named) : null)
-        if (into === null) throw new Error('Name a channel, #releases, or a project.')
+        const into = this.placeNamed(text)
+        if (into === null) throw new Error('Name a channel: #general, #releases.')
         await this.tell('thread_linked', { thread: panel.target, into })
         done()
       },

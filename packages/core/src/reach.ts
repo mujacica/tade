@@ -999,8 +999,9 @@ export function theirWords(lines: readonly WordsLine[]): { said: string[]; press
 /**
  * Whether an answer says yes, no, or neither (THREADS-FLOW.md §3.4): what the
  * orchestrator's one question about a channel — "make #disk for this? (yes ·
- * put it in #tade-here · no)" — is answered with. `#tade-here` is a no to the
- * channel, whatever else it says. Null for anything else, which answers nothing.
+ * put it in #general · no)" — is answered with. `#general` (`#tade-here`, as it
+ * was called) is a no to the channel, whatever else it says. Null for anything
+ * else, which answers nothing.
  */
 export function saysYes(answer: string): boolean | null {
   const said = answer.trim().toLowerCase()

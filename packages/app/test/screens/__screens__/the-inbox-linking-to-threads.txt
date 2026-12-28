@@ -1,26 +1,26 @@
  ▄▀   T A D E    Inbox  every project                                                      ! 1 waiting  ⠋ 1 working   in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-▖ ▄▄▄ │ INBOX  5 ●2                 this machine █│                                                                █│                                           
-▌  5  │──────────────────────────────────────────█│  tade › intake-webhooks                         2 of 5   ‹  ›  █│                                           
-▘ ▀▀▀ │ ▾ NEEDS YOU  2                           █│  ? asks you · waiting 14m                                      █│  UP NEXT  3                               
-▖ ▄▄▄ │                                          █│                                                                █│                                           
-▌  #  │  ●! stripe-v15                      2m   █│   Register the webhook on acme/checkout now, or wait for the   █│  ¶ rankings-audit                      1h 
-▘ ▀▀▀ │     checkout                             █│   doorbell? Registering now means a test delivery reaches      █│    search                                 
-──────│                                          █│   the watch today; waiting keeps the repository untouched      █│    The ranking cache never expires: fix…  
-▖ ▄▄▄ │ ▌●? Register the webhook on acme/… 14m   █│   until the doorbell lands.                                    █│                                           
-▌  M  │ ▌   ↳ tade › intake-webhooks · #relea…   █│                                                                █│  ◇ ledger-retry                        3h 
-▘ ▀▀▀ │                                          █│   1   Register it now    ★ recommended                         █│    checkout                               
-      ┃ ▾ DOCUMENTS TO DECIDE  1                 █│                                                                █│    Leftover: a refund retried after a t…  
-      │                                          █│   2   Wait for the doorbell                                    █│                                           
-      │   ¶ rankings-audit                  1h   █│                                                                █│  ✗ refunds                            25m 
-      │     search                               █│   ──────────────────────────────────────────────────────────   █│    checkout                               
-      │                                          █│     Answer in your own words…                                  █│    tests failed at 4f2a91c: refunds.tes…  
-      │ ▾ PROPOSALS AND REQUESTS  1              █│   ──────────────────────────────────────────────────────────   █│                                           
-      │                                          █│                                                                █│                                           
-      │   ◇ ledger-retry                    3h   ▕│    Open agent    Open in thread    Hand to Tade    Later       █│                                           
-      │     checkout                             ▕│                                                                █│                                           
-      │                                          ▕│   1–2 pick · y recommended · j/k next · l later                █│                                           
-      │ ▾ RED CHECKS  1                          ▕│   t hand to Tade · o open · c link · x tick · type to answer   ▕│                                           
+▖ ▄▄▄ │ INBOX  1 ●1                 this machine ▕│                                                                 │                                           
+▌  1  │──────────────────────────────────────────▕│  tade › release-0-6-0                                           │                                           
+▘ ▀▀▀ │ ▾ NEEDS YOU  1                           ▕│  ? asks you · waiting 14m                                       │                                           
+  ▄▄▄ │                                          ▕│                                                                 │                                           
+   #  │ ▌●? Wants to push to origin/main:… 14m   ▕│   Wants to push to origin/main: git push --follow-tags origin   │                                           
+  ▀▀▀ │ ▌   ↳ # releases › Release 0.6.0         ▕│   main                                                          │                                           
+──────│                                          ▕│                                                                 │                                           
+▖ ▄▄▄ │                                          ▕│   1   Allow     2   Deny…     3   Always                        │                                           
+▌  M  │                                          ▕│                                                                 │                                           
+▘ ▀▀▀ │                                          ▕│   ───────────────────────────────────────────────────────────   │                                           
+      ┃                                          ▕│     Answer in your own words…                                   │                                           
+      │                                          ▕│   ───────────────────────────────────────────────────────────   │                                           
+      │                                          ▕│                                                                 │                                           
+      │                                          ▕│    Open agent    Open in thread    Hand to Tade    Later        │                                           
+      │                                          ▕│                                                                 │                                           
+      │                                          ▕│   1–3 pick · y recommended · j/k next · l later                 │                                           
+      │                                          ▕│   t hand to Tade · o open · c link · x tick · type to answer    │                                           
+      │                                          ▕│                                                                 │                                           
+      │                                          ▕│                                                                 │                                           
+      │                                          ▕│                                                                 │                                           
+      │                                          ▕│                                                                 │                                           
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕

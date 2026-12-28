@@ -40,7 +40,7 @@ import { barBeside, gutterBeside, paged } from './rows.ts'
 import { renderSchedule } from './schedule.ts'
 import { belowFirst, besideFirst, splitView } from './split.ts'
 import { shortened, shortModel } from './text.ts'
-import { automationsTitle, renderNoThread, renderThread } from './threads.ts'
+import { automationsTitle, renderNoThread, renderThread, renderThreadsPane } from './threads.ts'
 
 // The middle: the agent you are watching.
 //
@@ -74,21 +74,13 @@ export function renderMain(
   }
   // The Threads place: the open thread, or what to do with none open — never the agent behind it.
   if (state.side === 'threads') {
-    if (state.threads.automations === true) {
-      const drawn = renderAutomations(
-        state,
-        frame,
-        width,
-        height,
-        skin,
-        pointer,
-        automationsTitle(state, frame),
-      )
-      if (drawn !== null) return drawn
-    }
-    return (
-      renderThread(state, frame, width, height, skin, pointer) ??
-      renderNoThread(width, height, skin, pointer)
+    // The open channel's threads down the middle; on the right its Autos (`a`), or the open
+    // thread's conversation.
+    return renderThreadsPane(state, frame, width, height, skin, pointer, (w, h) =>
+      state.threads.automations === true
+        ? (renderAutomations(state, frame, w, h, skin, pointer, automationsTitle(state, frame)) ??
+          renderNoThread(w, h, skin, pointer))
+        : (renderThread(state, frame, w, h, skin, pointer) ?? renderNoThread(w, h, skin, pointer)),
     )
   }
   const pane = state.panes.find((p) => p.task === state.focused)

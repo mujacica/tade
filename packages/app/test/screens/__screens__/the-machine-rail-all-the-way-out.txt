@@ -5,7 +5,7 @@
   ▀▀▀ clear               │   ! stripe-v15                880k tok   █│                                                                                         
   ▄▄▄                     │     wants you to approve npm …  30m 00s  █│                                                                                         
    #  Threads             │                                          █│                                                                                         
-  ▀▀▀ every project       │ ▌ ⠋ refunds                   460k tok   █│                                                                                         
+  ▀▀▀ channels            │ ▌ ⠋ refunds                   460k tok   █│                                                                                         
 ──────────────────────────│ ▌   working              4m 12s · $0.62  █│                                                                                         
 ▖ ▄▄▄                     │                                          █│                                                                                         
 ▌  M  this Mac            │ ▸ SMART QUEUE          nothing is queued █│                                                                                         

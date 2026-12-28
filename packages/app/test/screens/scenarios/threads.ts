@@ -29,18 +29,24 @@ const line = (
     detail,
   }) as TadeEvent
 
-/** A morning: a release channel following two projects, a pinned topic, a Sentry finding, a question. */
+/**
+ * A morning, as the mockup draws it (`tui.png`): #releases, a channel of the
+ * person's, holding a pinned topic and threads filed from two projects — one
+ * by hand, one by a follow rule — with an agent asking to push; a run of an
+ * automation that posts there; and #incidents following Sentry findings.
+ */
 export const THREAD_LINES: TadeEvent[] = [
   line(0, 'place_made', null, { place: 'channel:releases', name: 'releases', by: 'you' }),
   line(1, 'place_made', null, { place: 'channel:incidents', name: 'incidents', by: 'you' }),
   line(2, 'place_follows', null, {
     place: 'channel:releases',
-    rule: { kind: 'task', projects: ['checkout', 'search'], match: 'release-*' },
+    rule: { kind: 'task', projects: ['tade', 'tade-mobile'], match: 'release-*' },
   }),
   line(3, 'place_follows', null, {
     place: 'channel:incidents',
     rule: { kind: 'finding', projects: [], match: 'sentry.new-errors:*' },
   }),
+  line(4, 'place_pinned', null, { place: 'channel:releases' }),
   line(10, 'thread_started', null, {
     thread: 'topic:r060',
     home: 'channel:releases',
@@ -49,49 +55,89 @@ export const THREAD_LINES: TadeEvent[] = [
     by: 'you',
   }),
   line(11, 'place_pinned', null, { thread: 'topic:r060' }),
-  line(12, 'task_created', 'checkout/release-0-6-0', {
-    intent_spoken: 'Tag checkout 0.6.0 and write its notes',
+  line(12, 'conversation_attached', 'tade/release-0-6-0', {
+    integration: 'tade',
+    thread: 'topic:r060',
+    place: 'channel:releases',
+  }),
+  line(12, 'task_created', 'tade/release-0-6-0', {
+    intent_spoken: 'Tag tade 0.6.0 and push it',
     by: 'orchestrator',
   }),
-  line(14, 'said', null, { text: 'Is the stripe bump in it?', thread: 'topic:r060' }),
-  line(15, 'said_back', null, {
-    text: 'Yes: stripe-v15 merged at 09:40, so 0.6.0 carries it.',
+  line(13, 'said_back', null, {
+    text: 'release-0-6-0 in tade; linked it here.',
     thread: 'topic:r060',
   }),
-  line(20, 'task_created', 'tade/intake-webhooks', {
-    intent_spoken: 'Wire the GitHub webhook to the doorbell',
+  line(20, 'task_created', 'tade-mobile/mobile-0-1-0-testflight', {
+    intent_spoken: 'Ship Tade Mobile 0.1.0 to TestFlight',
     by: 'orchestrator',
   }),
-  line(40, 'question_asked', 'tade/intake-webhooks', {
-    id: 'q1',
-    question: INBOX[1]?.says,
-    options: ['Register it now', 'Wait for the doorbell'],
-    recommended: 0,
-    by: 'agent',
-    to: 'person',
+  line(30, 'thread_linked', null, {
+    thread: 'task:tade-mobile/mobile-0-1-0-testflight',
+    into: 'channel:releases',
   }),
-  line(50, 'watch_found', 'search/fix-typeerror', {
+  line(40, 'said', null, {
+    text: '@mobile-0-1-0-testflight is the build up?',
+    thread: 'topic:r060',
+  }),
+  line(41, 'said_back', null, {
+    text: 'Yes: build 14 is in TestFlight.',
+    thread: 'topic:r060',
+  }),
+  line(44, 'said', null, { text: '/every fri 16:00 post merged PRs here', thread: 'topic:r060' }),
+  line(45, 'said_back', null, {
+    text: 'Made Weekly release notes: posts a thread here each Friday.',
+    thread: 'topic:r060',
+  }),
+  line(60, 'schedule_fired', null, {
+    schedule: 'release-notes',
+    due: new Date(NOW - 60 * MINUTE).toISOString(),
+    ran: true,
+    thread: 'run:release-notes:2026-09-13T13:00:00Z',
+    home: 'channel:releases',
+    title: 'Weekly release notes',
+  }),
+  line(80, 'task_done', 'tade-mobile/mobile-0-1-0-testflight', {
+    by: 'agent',
+    summary: 'Build 14 is in TestFlight.',
+  }),
+  line(90, 'watch_found', 'search/fix-typeerror', {
     schedule: 'sentry-search',
     watch: 'sentry.new-errors',
     key: 'SEARCH-4F2',
     title: 'TypeError: rank is undefined in ranking.ts',
     proposed: true,
   }),
-  line(60, 'thread_linked', null, {
-    thread: 'task:tade/intake-webhooks',
-    into: 'channel:releases',
+  line(100, 'question_asked', 'tade/release-0-6-0', {
+    id: 'q1',
+    question: 'Wants to push to origin/main: git push --follow-tags origin main',
+    options: ['Allow', 'Deny…', 'Always'],
+    recommended: 0,
+    by: 'agent',
+    to: 'person',
   }),
-  line(70, 'thread_seen', null, { thread: 'topic:r060', upTo: NOW - 110 * MINUTE }),
+  line(110, 'thread_seen', null, { thread: 'topic:r060', upTo: NOW - 78 * MINUTE }),
 ]
 
+/** Ten questions the orchestrator put to the person about nothing: the Inbox's, never a thread each. */
+export const ASKED_LINES: TadeEvent[] = Array.from({ length: 10 }, (_, i) =>
+  line(112, 'question_asked', null, {
+    id: `o${i}`,
+    question: `Question ${i} from the orchestrator?`,
+    options: ['yes', 'no'],
+    by: 'orchestrator',
+    to: 'person',
+  }),
+)
+
 /**
- * A generic question that became a topic in #tade-here with a thread agent in it
+ * A generic question that became a topic in #general with a thread agent in it
  * (THREADS-FLOW.md §3.1): the old chat, with a home and a title.
  */
 export const FAN_LINES: TadeEvent[] = [
   line(108, 'thread_started', null, {
     thread: 'topic:k7f2',
-    home: 'channel:tade-here',
+    home: 'channel:general',
     title: 'Fan noise',
     said: 'why is my laptop’s fan going?',
     by: 'orchestrator',
@@ -115,13 +161,28 @@ export function threadsFacts(
   const places = placesFrom(lines)
   const folder = new ThreadFolder(places, [
     { id: 'sentry-search', project: 'search', does: 'agent' },
+    { id: 'release-notes', project: 'tade', name: 'Weekly release notes', does: 'ask' },
   ])
   for (const one of lines) folder.add(one)
   const fold = folder.finish({ places, projects, waiting, now: NOW })
-  return { area: threadArea(fold, places, projects), fold, links: waitingThreads(waiting, fold) }
+  return { area: threadArea(fold, places), fold, links: waitingThreads(waiting, fold) }
 }
 
-const PROJECTS = ['checkout', 'search', 'tade']
+const PROJECTS = ['tade', 'tade-mobile', 'search']
+
+/** What waits on the person in this morning: the release agent asking to push, which the Inbox holds. */
+export const RELEASE_WAITS: Waiting[] = [
+  {
+    ...(INBOX[1] as Waiting),
+    key: 'asked:q1',
+    project: 'tade',
+    task: 'tade/release-0-6-0',
+    says: 'Wants to push to origin/main: git push --follow-tags origin main',
+    options: ['Allow', 'Deny…', 'Always'],
+    recommended: 0,
+    asked: 'q1',
+  },
+]
 
 /** Schedules as AUTOMATIONS has them: two posting into #releases, one plain, one watch. */
 const AUTOMATIONS: ScheduleView[] = [
@@ -185,7 +246,7 @@ const AUTOMATIONS: ScheduleView[] = [
   },
 ]
 const wide = (over: Partial<Frame> = {}): Frame => frame({ width: 160, height: 34, ...over })
-const facts = () => threadsFacts(THREAD_LINES, PROJECTS, INBOX)
+const facts = () => threadsFacts(THREAD_LINES, PROJECTS, RELEASE_WAITS)
 const inThreads = (place: string | null, thread: string | null): AppState => ({
   ...onThisMac(),
   side: 'threads',
@@ -194,7 +255,7 @@ const inThreads = (place: string | null, thread: string | null): AppState => ({
 
 /** The fan topic in the lower pane's Threads tab, its agent running in `~` and what it said. */
 const fanFacts = (): ThreadsFacts => ({
-  ...threadsFacts([...THREAD_LINES, ...FAN_LINES], PROJECTS, INBOX),
+  ...threadsFacts([...THREAD_LINES, ...FAN_LINES], PROJECTS, RELEASE_WAITS),
   said: {
     thread: 'topic:k7f2',
     words: [
@@ -258,50 +319,42 @@ export const THREAD_SCREENS: Scenario[] = [
   {
     name: 'threads-every-place',
     about:
-      'The Threads place, under the Inbox on the rail: what you pinned, your channels with ' +
-      '#tade-here, then a section per project, each with what is unread and what asks you in it.',
+      'The Threads place, under the Inbox on the rail, with nothing chosen: THREADS and its count, ' +
+      'PINNED, then CHANNELS — #general first, for what is nobody’s project — and #general’s ' +
+      'threads down the middle. No section per project: a project is a filter on a channel.',
     state: inThreads(null, null),
-    frame: wide({ threads: facts(), waiting: INBOX }),
+    frame: wide({ threads: facts(), waiting: RELEASE_WAITS }),
   },
   {
     name: 'a-channel-holding-two-projects',
     about:
-      '#releases: a pinned topic thread homed here, and task threads from two projects shown ' +
-      'by a follow rule and by hand, each keeping its own project as its home. The topic is ' +
-      'open: what you said in it, and Tade’s answer filed under it.',
+      'As the mockup draws it: #releases chosen, its threads down the middle — a pinned topic, ' +
+      'tasks filed from tade and tade-mobile, an automation’s run — each with its kind and where ' +
+      'it lives, who spoke last, its age and what is unread, the follow rule under them and the ' +
+      'keys. On the right the pinned topic’s whole conversation, the agent’s push drawn once as ' +
+      'a card with its numbered answers and also in Inbox.',
     state: inThreads('channel:releases', 'topic:r060'),
-    frame: wide({ threads: facts(), waiting: INBOX }),
+    frame: wide({ threads: facts(), waiting: RELEASE_WAITS }),
   },
   {
     name: 'a-question-in-its-thread',
     about:
-      'A task’s thread with its agent’s question drawn where it was asked: the same item the ' +
-      'Inbox draws, opened from here to answer.',
-    state: inThreads('project:tade', 'task:tade/intake-webhooks'),
-    frame: wide({ threads: facts(), waiting: INBOX }),
+      'A task filed in #releases by hand, open: what its agent said, and that its work is done — a ' +
+      'task’s conversation is its agent’s, shown here only because it was filed.',
+    state: inThreads('channel:releases', 'task:tade-mobile/mobile-0-1-0-testflight'),
+    frame: wide({ threads: facts(), waiting: RELEASE_WAITS }),
   },
   {
     name: 'a-channels-automations',
     about:
-      '#releases’ Automations (`a`): the schedules that post there — a weekly ask whose every ' +
-      'run is a thread of its own here, and a paused one — each with Pause and Run now, and ' +
-      'Every… and Watch… to make one that posts here, as /every and /watch do.',
+      '#releases’ Autos (`a`): the schedules that post there — a weekly ask whose every run is a ' +
+      'thread of its own here, and a paused one — each with Pause and Run now, and Every… and ' +
+      'Watch… to make one that posts here, as /every and /watch do.',
     state: {
       ...inThreads('channel:releases', null),
       threads: { place: 'channel:releases', thread: null, automations: true },
     },
-    frame: wide({ threads: facts(), waiting: INBOX, schedules: AUTOMATIONS }),
-  },
-  {
-    name: 'a-sections-automations',
-    about:
-      'A project’s section’s Automations: every schedule of the project, a watch first, then ' +
-      'what runs on a clock — the ones that post elsewhere say where.',
-    state: {
-      ...inThreads('project:checkout', null),
-      threads: { place: 'project:checkout', thread: null, automations: true },
-    },
-    frame: wide({ threads: facts(), waiting: INBOX, schedules: AUTOMATIONS }),
+    frame: wide({ threads: facts(), waiting: RELEASE_WAITS, schedules: AUTOMATIONS }),
   },
   {
     name: 'the-inbox-linking-to-threads',
@@ -309,6 +362,6 @@ export const THREAD_SCREENS: Scenario[] = [
       'The Inbox with each row saying where its card is in the threads — its home, and the ' +
       'channels it is linked into — and Open in thread on the card.',
     state: { ...onThisMac(), side: 'decisions', decision: 'asked:q1' },
-    frame: wide({ threads: facts(), waiting: INBOX }),
+    frame: wide({ threads: facts(), waiting: RELEASE_WAITS }),
   },
 ]

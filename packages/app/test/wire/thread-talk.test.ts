@@ -205,7 +205,7 @@ describe('a chat from before threads (THREADS-FLOW.md §4.8)', () => {
     )
   })
 
-  it('is drawn in #tade-here › Older, titled by its first line, once the chats are read', async () => {
+  it('is drawn in #general › Older, titled by its first line, once the chats are read', async () => {
     const window = talking({
       oldChats: [
         {
@@ -222,7 +222,7 @@ describe('a chat from before threads (THREADS-FLOW.md §4.8)', () => {
     const three = window.threads.shown()?.fold.byKey.get('task:chats/24')
     expect(shown).not.toBeNull()
     expect(three).toMatchObject({
-      home: 'channel:tade-here',
+      home: 'channel:general',
       title: 'what is eating my disk?',
       chat: true,
       older: true,
@@ -274,7 +274,7 @@ describe('a line typed in a thread', () => {
     const [[words, above]] = window.asked as [[string, string]]
     expect(words).toBe('is it time to cut 0.6.0?')
     expect(above).toBe(
-      'Said in the thread "Release 0.6.0" (topic:t1), home #releases; your answer is filed there.',
+      'Said in the thread "Release 0.6.0" (topic:t1), in #releases; your answer is filed there.',
     )
     expect(file(window.home, 'topic:t1').map((one) => [one.n, one.author, one.text])).toEqual([
       [1, 'you', 'is it time to cut 0.6.0?'],
@@ -329,7 +329,7 @@ describe('a line typed in a thread', () => {
     await window.threads.ready()
     await window.threads.told(
       'thread_started',
-      { thread: 'topic:n1', home: 'channel:tade-here', title: 'New thread', said: '' },
+      { thread: 'topic:n1', home: 'channel:general', title: 'New thread', said: '' },
       'you',
     )
     await window.talk.typed('topic:n1', 'why is my laptop’s fan going?')
@@ -349,7 +349,7 @@ describe('a line typed in a thread', () => {
 })
 
 describe('tade_thread', () => {
-  it('starts a thread for a request that is no project’s, in #tade-here, and answers there', async () => {
+  it('starts a thread for a request that is no project’s, in #general, and answers there', async () => {
     const window = talking()
     const answer = await window.act({
       act: 'start',
@@ -358,25 +358,30 @@ describe('tade_thread', () => {
     })
     const started = window.appended.find((one) => one.type === 'thread_started')
     expect(started?.detail).toMatchObject({
-      home: 'channel:tade-here',
+      home: 'channel:general',
       title: 'Flights to Lisbon',
       by: 'orchestrator',
     })
     const key = String(started?.detail.thread)
     expect(key).toMatch(/^topic:[0-9a-f]{8}$/)
     expect(file(window.home, key).map((one) => one.text)).toEqual(['Here are three options.'])
-    expect(answer).toContain(`(${key}) in #tade-here`)
+    expect(answer).toContain(`(${key}) in #general`)
     // Said in the main conversation too.
     expect(window.said).toEqual([answer])
-    expect(window.threads.shown()?.fold.byKey.get(key)?.home).toBe('channel:tade-here')
+    expect(window.threads.shown()?.fold.byKey.get(key)?.home).toBe('channel:general')
   })
 
-  it('starts a thread in a project’s section, and refuses a place that is none', async () => {
+  it('starts a thread named for a project in #general, its project its filter, and refuses a place that is none', async () => {
     const window = talking()
     await window.act({ act: 'start', title: 'Flaky checkout test', place: 'tade' })
     expect(window.appended.at(-1)?.detail).toMatchObject({ home: 'project:tade' })
+    const key = String(window.appended.at(-1)?.detail.thread)
+    expect(window.threads.shown()?.fold.byKey.get(key)).toMatchObject({
+      home: 'channel:general',
+      project: 'tade',
+    })
     await expect(window.act({ act: 'start', title: 'x', place: 'nowhere' })).rejects.toThrow(
-      'nowhere is no channel or open project here',
+      'nowhere is no channel here',
     )
   })
 
@@ -409,7 +414,7 @@ describe('tade_thread', () => {
       detail: {
         id: 'q-disk',
         question: 'Make #disk for this, and a schedule at 08:00 that posts there?',
-        options: ['yes', 'put it in #tade-here', 'no'],
+        options: ['yes', 'put it in #general', 'no'],
         recommended: 0,
         to: 'person',
         by: 'orchestrator',
@@ -436,11 +441,11 @@ describe('tade_thread', () => {
       expect(made(pressed)).toHaveLength(1)
     })
 
-    it('refuses it on a no or #tade-here, saying the work goes to #tade-here', async () => {
-      for (const answer of ['no', 'put it in #tade-here']) {
+    it('refuses it on a no or #general, saying the work goes to #general', async () => {
+      for (const answer of ['no', 'put it in #general', 'put it in #tade-here']) {
         const window = talking({ earlier: [asked], said: [answer] })
         await expect(window.act({ act: 'channel', name: 'disk', said: answer })).rejects.toThrow(
-          /so it is not made: put what it was for in #tade-here/,
+          /so it is not made: put what it was for in #general/,
         )
         expect(made(window)).toEqual([])
       }
@@ -449,7 +454,7 @@ describe('tade_thread', () => {
           asked,
           {
             type: 'question_answered',
-            detail: { id: 'q-disk', answer: 'put it in #tade-here', picked: 1, by: 'you' },
+            detail: { id: 'q-disk', answer: 'put it in #general', picked: 1, by: 'you' },
           },
         ],
       })
@@ -628,6 +633,6 @@ describe('tade_thread', () => {
     ).toContain('topic:t1')
     expect((await window.list({ q: 'zzzz-no-such-words' })).threads).toEqual([])
     expect((await window.list({ kind: 'waiting' })).threads).toEqual([])
-    await expect(window.list({ in: 'nowhere' })).rejects.toThrow('no channel or open project')
+    await expect(window.list({ in: 'nowhere' })).rejects.toThrow('no channel here')
   })
 })

@@ -58,15 +58,15 @@ the agents spent — never graded by the agent that did it, and never remembered
 
 ## Inbox and every machine
 
-![The Inbox with what waits on every machine, then a linked Tade Server chosen on the rail, one of its agents, and its own orchestrator](https://raw.githubusercontent.com/mujacica/tade/main/images/inbox.svg)
+![The Inbox with what waits on every machine, a channel's threads with one open as a conversation, then a linked Tade Server chosen on the rail, one of its agents, and its own orchestrator](https://raw.githubusercontent.com/mujacica/tade/main/images/inbox.svg)
 
 - **One Inbox.** A question, a command to allow, a document to decide, a proposal or a red check —
   from every project and machine, answered with a number.
 - **Every machine on a rail.** Link a Tade Server and stand on it from your laptop: its projects, its
   agents and its own orchestrator.
-- **Threads under the Inbox.** One conversation per subject — a task, a finding, a topic you start —
-  each project a section with a default thread, plus channels of your own that follow threads across
-  projects. Every Inbox row links to the thread its question was asked in.
+- **Threads under the Inbox.** Channels — `#general` for what is nobody's project, and your own —
+  each listing its threads with who spoke last, and the open one as a whole conversation. A task is
+  in a channel only when it is filed there; a question stays in the Inbox and is drawn once.
 
 ## Away and Tade Server
 

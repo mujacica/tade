@@ -3,9 +3,9 @@
 ▖ ▄▄▄ │ ▾ AGENTS                            +    █│ checkout › refunds    agent    actions     +              claude-opus-5 ▾     high ▾   ctx ██░░░░ 41%   ×   
 ▌  5  │                                          █│─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ▘ ▀▀▀ │   none yet — + starts one                █│                                                                                                             
-▖ ▄▄▄ │                                          █│                                                                                                             
-▌  #  │ ▸ SMART QUEUE          nothing is queued █│                                                                                                             
-▘ ▀▀▀ │ ▸ AUTOMATIONS         nothing on a clock █│                                                                                                             
+  ▄▄▄ │                                          █│                                                                                                             
+   #  │ ▸ SMART QUEUE          nothing is queued █│                                                                                                             
+  ▀▀▀ │ ▸ AUTOMATIONS         nothing on a clock █│                                                                                                             
 ──────│ ▾ CHANGES  3                     vs main █│                                                                                                             
 ▖ ▄▄▄ │  M package.json                    +2 −1 █│                                                                                                             
 ▌  M  │  A src/webhooks.test.ts              +48 █│                                                                                                             
@@ -21,13 +21,13 @@
       │                                          ▕│  ▸ Read src/webhooks.ts                                                                                     
       │ ▸ NOTES  4                          +    ▕│  ▸ Edit src/webhooks.ts  +12 −4                                                                             
       │ ▾ GIT                                    ▕│  ▸ bash npm i stripe@15                                                                                     
-━   orchestrator     # Fan noise · #tade-here  ● ≡  ╭─ Open below ────────────────╮━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
+━   orchestrator     # Fan noise · # general  ● ≡   ╭─ Open below ────────────────╮━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                     │▌ Terminal           ctrl+t ▕│                                                                             
- Fan noise  topic · #tade-here   ◆ agent here/k7f2 ·│────────────────────────────▕│                                                         Stop   Move…   Pin  
+ Fan noise  topic · # general   ◆ agent here/k7f2 · │────────────────────────────▕│                                                         Stop   Move…   Pin  
                                                     │  New thread   ctrl+shift+t ▕│                                                                             
                agent. Stop: tade_run_stop here/k7f2 │  New thread with an agent  ▕│                                                                            ▕
  agent  13:49  mds_stores at 180% for 20 min: Spotli╰─────────────────────────────╯eloper. Exclude it?                                                         █
- agent  13:50  ? Wants to run sudo mdutil -i off ~/Library/Developer                                                                                           █
+ agent  13:50  asked you in the Inbox: Wants to run sudo mdutil -i off ~/Library/Developer                                                                     █
 ─ ↳ Fan noise ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Steer the agent · @tade asks Tade · / commands                                                                                                                 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────

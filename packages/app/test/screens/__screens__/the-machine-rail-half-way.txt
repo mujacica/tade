@@ -5,7 +5,7 @@
   ▀▀▀ clear         │   ! Webhooks ring the doorbell           █│                                                                                               
   ▄▄▄               │     wants approval: gh api               █│                                                                                               
    #  Threads       │                                          █│                                               ██████                                          
-  ▀▀▀ every project │   ⠋ remote-link                          █│                                               ██████                                          
+  ▀▀▀ channels      │   ⠋ remote-link                          █│                                               ██████                                          
 ────────────────────│     working · running the suite          █│                                               ██████                                          
 ▖ ▄▄▄               │                                          █│                                         ██████                                                
 ▌  M  this Mac      │   ⠋ mirror-branches                      █│                                         ██████                                                

@@ -427,27 +427,28 @@ export class ThreadTalk {
     return thread as ThreadKey
   }
 
-  /** A place as named: a channel by id or name, `project:…`, or an open project's name. */
+  /** A channel as named, by id or name — channels only: a project is no place now. */
   private placeOf(named: string, shown: ThreadsShown): PlaceKey {
     const said = named.trim().replace(/^#/, '')
-    if (said === '') throw new Error('Name a place: a channel, #releases, or a project.')
+    if (said === '') throw new Error('Name a channel: #general, #releases.')
     const channels = [...shown.area.channels, ...shown.area.archived]
     const channel = channels.find(
       (one) => one.key === said || one.key === `channel:${said}` || one.name === said,
     )
     if (channel) return channel.key
+    // An open project's name, as an older prompt says it: #general, the project kept as its filter.
     const key = placeKey(said)
     const project = key === null ? said : key.startsWith('project:') ? key.slice(8) : null
     if (project !== null && this.deps.projects().includes(project)) return sectionOf(project)
     throw new Error(
-      `${named.trim()} is no channel or open project here: channels ${channels.map((one) => `#${one.name}`).join(', ') || 'none'}; projects ${this.deps.projects().join(', ') || 'none'}`,
+      `${named.trim()} is no channel here: channels ${channels.map((one) => `#${one.name}`).join(', ') || 'none'}. A project is a filter on a channel, never a place.`,
     )
   }
 
   /**
    * The person's words making `#name` (THREADS-FLOW.md §3.4), or why not: their
    * answer to the orchestrator's own question naming it (`channelAnswer`) — a
-   * yes makes it, a no or "#tade-here" refuses it and says where the work goes
+   * yes makes it, a no or "#general" refuses it and says where the work goes
    * instead — or else a line of theirs asking for it. A bare yes names no
    * channel, so it counts only as the answer to a question that named this one.
    */
@@ -461,13 +462,13 @@ export class ThreadTalk {
     if (answer?.yes === true) return answer.answer
     if (answer?.yes === false)
       throw new Error(
-        `they answered "${answer.answer.trim()}" to making #${name}, so it is not made: put what it was for in #tade-here (posts place #tade-here), and never ask again for the same channel`,
+        `they answered "${answer.answer.trim()}" to making #${name}, so it is not made: put what it was for in #general (posts place #general), and never ask again for the same channel`,
       )
     const line = await this.asked(said, `making the channel #${name}`)
     // "yes", "ok do it": an answer to something, never a request naming this channel.
     if (saysYes(line) !== null && !line.toLowerCase().includes(name.toLowerCase()))
       throw new Error(
-        `"${line.trim()}" names no channel: ${CHANNEL_REACH.because}, so ask them once with tade_ask, naming #${name} and the schedule, with the options yes · put it in #tade-here · no — their answer to that is what makes it`,
+        `"${line.trim()}" names no channel: ${CHANNEL_REACH.because}, so ask them once with tade_ask, naming #${name} and the schedule, with the options yes · put it in #general · no — their answer to that is what makes it`,
       )
     return line
   }
@@ -511,18 +512,17 @@ export function whereSaid(thread: string, shown: ThreadsShown | string): string 
     return `Said in the thread ${thread} (where it is homed cannot be said: ${shown}); your answer is filed there.`
   const one = shown.fold.byKey.get(thread)
   if (!one) return `Said in the thread ${thread}; your answer is filed there.`
-  const linked = one.linkedInto.map((key) => labelOf(key, shown))
-  return `Said in the thread "${one.title}" (${thread}), home ${labelOf(one.home, shown)}${
-    linked.length > 0 ? `, linked into ${linked.join(', ')}` : ''
+  const [home, ...linked] = one.channels.map((key) => labelOf(key, shown))
+  return `Said in the thread "${one.title}" (${thread}), in ${home ?? '#general'}${
+    linked.length > 0 ? `, also in ${linked.join(', ')}` : ''
   }; your answer is filed there.`
 }
 
-/** A place's name as somebody reads it: `#releases`, or a section's project. */
+/** A channel's name as somebody reads it: `#releases`. */
 function labelOf(key: string, shown: ThreadsShown): string {
-  const all = [...shown.area.channels, ...shown.area.sections, ...shown.area.archived]
+  const all = [...shown.area.channels, ...shown.area.archived]
   const known = all.find((one) => one.key === key)
-  if (known) return known.kind === 'channel' ? `#${known.name}` : known.name
-  return key.startsWith('project:') ? key.slice(8) : `#${key.slice(key.indexOf(':') + 1)}`
+  return known ? `#${known.name}` : `#${key.slice(key.indexOf(':') + 1)}`
 }
 
 function titleOf(thread: string, shown: ThreadsShown): string {
