@@ -1,4 +1,4 @@
-import { duration } from '@tade/core'
+import { duration, lookCount, lookTimes } from '@tade/core'
 import { findingsOf, type OpenFinding, RUNGS, shorten } from './loop.ts'
 import {
   ENOUGH,
@@ -241,7 +241,7 @@ function overviewTab(read: Read, at: PageAt): string[] {
   lines.push(
     read.reviews.length === 0
       ? `Nothing read ${called(at)}. The review watch reads each agent’s change once it has stopped moving; jev_review reads on demand.`
-      : `${read.reviews.length} change${read.reviews.length === 1 ? '' : 's'} · ${read.flagged} flagged · ${money(read.usd)} · ${read.looks.length} look${read.looks.length === 1 ? '' : 's'}`,
+      : `${read.reviews.length} change${read.reviews.length === 1 ? '' : 's'} · ${read.flagged} flagged · ${money(read.usd)} · ${lookCount(read.looks)} look${lookCount(read.looks) === 1 ? '' : 's'}`,
   )
   const last = read.looks[0]
   if (last?.problem) {
@@ -499,7 +499,9 @@ function versionLines(read: Read): string[] {
 
 /** Whether the watch can look at all: every look in the window, newest first. */
 function looksTab(read: Read, at: PageAt, now: number): string[] {
-  const lines = [`## ${read.looks.length} look(s) ${called(at)}`, '']
+  // Counted, never the lines: a quiet look is written as a count on the next (`quietLook`).
+  const looks = lookCount(read.looks)
+  const lines = [`## ${looks} look(s) ${called(at)}`, '']
   if (read.looks.length === 0) {
     lines.push(
       `The review watch has not looked ${called(at)}. It is a schedule like any other — pause it, change it or remove it in the queue.`,
@@ -514,7 +516,9 @@ function looksTab(read: Read, at: PageAt, now: number): string[] {
           // A look that found nothing looked. Only one thing on this tab is
           // wrong, and it is a look that could not look.
           `${look.problem ? BAD : GOOD} ${duration(Math.max(0, now - look.at))} ago`,
-          look.problem ? look.problem : `found ${look.found}, ${look.fresh} new`,
+          look.problem
+            ? look.problem
+            : `found ${look.found}, ${look.fresh} new${lookTimes(look) > 1 ? ` (${lookTimes(look)} looks)` : ''}`,
         ]),
       ),
     ),
@@ -523,7 +527,7 @@ function looksTab(read: Read, at: PageAt, now: number): string[] {
   lines.push(
     trouble.length === 0
       ? 'Every look in this window looked. A look that finds nothing is a look, not a failure.'
-      : `${trouble.length} of ${read.looks.length} could not look. A change too big for one ask is read as far as the budget goes and what was left out is named on the finding; a look that could read nothing at all is what this says.`,
+      : `${trouble.length} of ${looks} could not look. A change too big for one ask is read as far as the budget goes and what was left out is named on the finding; a look that could read nothing at all is what this says.`,
   )
   return lines
 }

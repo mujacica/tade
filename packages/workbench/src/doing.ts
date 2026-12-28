@@ -173,6 +173,28 @@ export class Doings {
     for (const key of [...this.calls.keys()]) if (key.startsWith(`${run}:`)) this.calls.delete(key)
   }
 
+  /**
+   * What a task's agent wrote before this window watched, as its harness's own record keeps it:
+   * read back on opening, so a file it left uncommitted is still its after a restart. A file
+   * already written while this window watched keeps the newer time.
+   */
+  recalled(task: string, wrote: readonly Wrote[]): void {
+    if (!task || wrote.length === 0) return
+    const files = this.wrote.get(task) ?? new Map<string, number>()
+    const all = [...files].map(([path, at]) => ({ path, at }))
+    for (const one of wrote) {
+      const at = files.get(one.path)
+      if (at === undefined || at < one.at) all.push(one)
+    }
+    const kept = new Map<string, number>()
+    for (const one of all.sort((a, b) => a.at - b.at)) {
+      kept.delete(one.path)
+      kept.set(one.path, one.at)
+    }
+    while (kept.size > KEPT_WRITES) kept.delete(kept.keys().next().value as string)
+    this.wrote.set(task, kept)
+  }
+
   /** What each task's agent wrote, by task, oldest first. */
   wroteBy(): Map<string, Wrote[]> {
     const out = new Map<string, Wrote[]>()

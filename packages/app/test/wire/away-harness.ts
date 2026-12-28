@@ -17,6 +17,7 @@ import {
   type TadeEvent,
   type TaskSize,
   taskDir,
+  type WatchFinding,
   type Workspace,
   writeSetting,
 } from '@tade/core'
@@ -194,6 +195,8 @@ export interface Machine {
   hurried: string[]
   /** Re-read the journal into the faked `Live`, and drop the memoised beat. */
   refresh(): Promise<void>
+  /** A watch schedule found this, as its looks would have written it down (`Live.watchedOf`). */
+  finds(schedule: string, finding: WatchFinding): void
   /** Open the panel, which is what `panel()` draws only when it is open. */
   show(): void
   /** What a device said to Tade, in the order it was said. */
@@ -391,6 +394,8 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
   let spentOn: Record<string, Spend> = {}
   let servers: readonly ServerHeld[] = []
   const trees = new Map<string, { root: string; base: string | null }>()
+  const found = new Map<string, WatchFinding[]>()
+  let revision = 0
 
   const live = {
     get events() {
@@ -413,7 +418,16 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
     seenActions: (task: string) => looked.get(task) ?? null,
     // No schedule here has come due yet, which is what `Live` answers for one.
     runsOf: () => NEVER_RAN,
-    watchedOf: () => ({ since: null, seen: new Set<string>(), looks: [], findings: [] }),
+    watchedOf: (schedule: string) => ({
+      since: null,
+      seen: new Set<string>(),
+      looks: [],
+      findings: found.get(schedule) ?? [],
+    }),
+    // Moves as the journal is read again: what a fold kept on it (`FoundKept`) is made again.
+    get revision() {
+      return revision
+    },
     // Nothing spent unless a test says so, which is what `Live` answers before its first fold.
     spendToday: () =>
       spent === null ? { byTask: {}, byModel: {} } : { byTask: {}, byModel: spentOn, total: spent },
@@ -763,7 +777,11 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
     },
     refresh: async () => {
       events = await client.events({})
+      revision++
       away.beat()
+    },
+    finds: (schedule, finding) => {
+      found.set(schedule, [...(found.get(schedule) ?? []), finding])
     },
     show: () => {
       state = { ...state, panel: awayPanel() }

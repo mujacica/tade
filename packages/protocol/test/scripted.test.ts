@@ -96,6 +96,16 @@ serverConformance('scripted', async () => {
         category: 'approval',
       })
     },
+    // A loud automation's finding: no task, so nothing to open.
+    finding: async (device) => {
+      server.link.notify(device, {
+        happening: 'found',
+        title: 'Tade',
+        says: 'Something is new from an automation',
+        tag: 'tade',
+        category: 'proposal',
+      })
+    },
     // A document waiting on the person, long enough to be read in pieces, and an agent's vitals on a glance.
     documenting: async () => {
       const repeats = 600

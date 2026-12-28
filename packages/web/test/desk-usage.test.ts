@@ -135,9 +135,12 @@ describe('the panel', () => {
 })
 
 describe('the foot', () => {
-  const foot = (width: number) => {
+  const foot = (width: number, background: object[] = []) => {
     const doc = Reflect.get(globalThis, 'document') as StillDocument
     doc.measured = { '.footbar': width }
+    // The work's own part of the line has no class; empty, it takes no room.
+    const width400 = { x: 0, y: 0, width: 400, height: 30 }
+    doc.bounds = background.length === 0 ? {} : { '.footbar > span:not([class])': width400 }
     const frame = frameOf({})
     frame.update({
       place: HOME,
@@ -149,6 +152,7 @@ describe('the foot', () => {
       live: 'Live',
       today: null,
       outside: 0,
+      background,
     })
     return frame.foot.node as StillElement
   }
@@ -172,5 +176,10 @@ describe('the foot', () => {
     expect(more(1_150)?.textContent).toBe('+1 more account')
     expect(more(300)?.textContent).toBe('3 accounts')
     expect(more(300)?.getAttribute('href')).toContain('v=usage')
+  })
+  it('counts the room background work takes before it says how many accounts fit', () => {
+    const jobs = [{ id: 'j-aaaaaa', what: 'Find the disk hog', kind: 'helper', at: '' }]
+    expect(foot(1_250).querySelector('.fb-more')?.hidden).toBe(true)
+    expect(foot(1_250, jobs).querySelector('.fb-more')?.textContent).toBe('+2 more accounts')
   })
 })

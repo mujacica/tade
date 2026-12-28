@@ -345,6 +345,12 @@ async function ciOnNotPushed(
   if (!counted.ok) {
     return { kind: 'cannot tell', said: gitWouldNotSay(here.commit, counted.said) }
   }
+  // The first read and this count are separate walks. A push or fetch between
+  // them can make the first say local-only and this say every commit is on
+  // origin. Zero is that newer answer, not a parse failure: ask about HEAD
+  // itself rather than falling back to an older remote commit. Check the
+  // literal so an empty answer does not become zero through Number('').
+  if (counted.out === '0') return await asked(where, here)
   const unpushed = Number(counted.out)
   if (!Number.isInteger(unpushed) || unpushed < 1) {
     return {

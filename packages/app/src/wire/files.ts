@@ -1,6 +1,6 @@
 import { basename, isAbsolute, relative, resolve } from 'node:path'
 import { expandHome, type LaneId } from '@tade/core'
-import { agentBranch, discardIn, pullIn, renameIn, switchIn } from '../checkout-write.ts'
+import { agentBranch, discardIn, renameIn } from '../checkout-write.ts'
 import { type ParsedDiff, parseDiff } from '../diff.ts'
 import {
   chooseEditor,
@@ -28,7 +28,7 @@ import {
 import { fileBodySize } from '../panels/file/view.ts'
 import { branchMenuItems, changeMenuItems, fileMenuItems } from '../panels/menu/state.ts'
 import type { PanelOutcome } from '../panels/outcome.ts'
-import { type BranchRow, branchPanel, promptPanel } from '../panels/small/state.ts'
+import { promptPanel } from '../panels/small/state.ts'
 import type { Panel } from '../panels.ts'
 import type { Ui } from '../screen.ts'
 import type { Skin } from '../skin.ts'
@@ -59,8 +59,7 @@ import { documentName, documentsHeld } from './web-documents.ts'
 // here. A path clicked anywhere in the window resolves against the agent's
 // worktree — that is what `resolvePath` and `hereOnDisk` are — and everything
 // else follows from where that lands: read it, edit it and save it, read what
-// git says changed about it, throw those changes away, or move the whole
-// checkout to another branch.
+// git says changed about it, or throw those changes away.
 //
 // The file the viewer has open is `viewed.ts` beside this, read once and kept:
 // this subject is what git says about the checkout, that one is the one file.
@@ -100,8 +99,6 @@ export class Files implements Subject {
   private readonly viewed = new Viewed()
   /** The diff the diff panel is showing, once git has answered. */
   private diff: ParsedDiff | null = null
-  /** The project checkout's branches, for the Switch branch panel. */
-  private branchRows: BranchRow[] = []
   private readonly here: Here
 
   constructor(wire: Wiring, deps: FilesDeps) {
@@ -125,12 +122,11 @@ export class Files implements Subject {
     return this.here.facts()
   }
 
-  /** The file being read, the diff beside it, or the branches to switch to. */
+  /** The file being read, or the diff beside it. */
   panel(width: number): Frame['panel'] {
     const panel = this.wire.state.panel
     if (panel?.kind === 'file') return { viewing: this.viewing(width), diff: this.viewed.diff() }
     if (panel?.kind === 'diff') return { diff: this.diff }
-    if (panel?.kind === 'branch') return { branches: this.branchRows }
     return {}
   }
 
@@ -139,7 +135,6 @@ export class Files implements Subject {
     const file = panel?.kind === 'file' ? this.body(panel) : null
     return {
       text: this.textAt(panel),
-      branches: this.branchRows,
       ...(panel?.kind === 'file' ? { diffRows: this.viewed.rows(panel.edit) } : {}),
       ...(panel?.kind === 'diff'
         ? {
@@ -221,7 +216,6 @@ export class Files implements Subject {
 
   submits(): Submits {
     return {
-      branch: (_panel, choice) => this.switchBranch(choice ?? ''),
       confirm: (panel) => this.discard(panel.task, panel.path),
       file: async (panel, choice) => {
         if (choice === 'comment' || choice === 'send') return this.deps.comment(panel, choice)
@@ -267,16 +261,6 @@ export class Files implements Subject {
    */
   prompts(): Prompts {
     return {
-      'new-branch': async (panel, text) => {
-        const here = this.hereOnDisk()
-        if (!here)
-          return promptFailed(this.wire, panel, 'There is no checkout here to make a branch in.')
-        const out = await switchIn(here, text, true)
-        if (!out.ok) return promptFailed(this.wire, panel, out.said)
-        this.wire.put(
-          acknowledge({ ...this.wire.state, panel: null }, `on ${text}`, this.wire.now()),
-        )
-      },
       'rename-branch': async (panel, text) => {
         const here = this.hereOnDisk()
         if (!here)
@@ -615,17 +599,6 @@ export class Files implements Subject {
       ? (this.wire.live?.factsOf(focused.task)?.branch ?? '')
       : (this.wire.live?.branchAt(here ?? '') ?? '')
     switch (item) {
-      case 'switch': {
-        this.branchRows = here ? await (this.wire.live?.branchesOf(here) ?? []) : []
-        this.wire.put({ ...this.wire.state, panel: branchPanel() })
-        break
-      }
-      case 'new':
-        this.wire.put({
-          ...this.wire.state,
-          panel: promptPanel('new-branch', 'New branch', 'BRANCH NAME'),
-        })
-        break
       case 'rename':
         this.wire.put({
           ...this.wire.state,
@@ -637,13 +610,6 @@ export class Files implements Subject {
           ),
         })
         break
-      case 'pull': {
-        if (!here) break
-        const out = await pullIn(here)
-        if (out.ok) flash(this.wire, `pulled ${branch || 'the branch'}`)
-        else notify(this.wire, `pull failed: ${out.said}`)
-        break
-      }
       case 'copy':
         if (branch) await this.deps.copy(branch)
         return
@@ -671,22 +637,6 @@ export class Files implements Subject {
       this.wire.draw()
     }
   }
-  /** Switch the project's checkout to a branch, or to a new one. */
-  async switchBranch(choice: string): Promise<void> {
-    const panel = this.wire.state.panel
-    const [verb, ...rest] = choice.split(':')
-    const name = rest.join(':')
-    const here = this.hereOnDisk()
-    if (!here || !name || panel?.kind !== 'branch') return
-    const out = await switchIn(here, name, verb === 'create')
-    if (!out.ok) {
-      this.wire.put({ ...this.wire.state, panel: { ...panel, busy: false, error: out.said } })
-      return
-    }
-    this.wire.put(acknowledge({ ...this.wire.state, panel: null }, `on ${name}`, this.wire.now()))
-    await this.wire.live?.refresh()
-  }
-
   /** Throw away a file's uncommitted changes: back to the last commit, or gone if never committed. */
   async discard(task: string | null, path: string): Promise<void> {
     const panel = this.wire.state.panel

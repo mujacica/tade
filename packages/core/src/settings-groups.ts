@@ -192,6 +192,8 @@ export const ADVANCED: readonly string[] = [
   ].map((key) => `workers.bump.${key}`),
   'orchestrator.reflect',
   'orchestrator.compact_at',
+  'orchestrator.background.most',
+  'orchestrator.background.limit_minutes',
   'queue.hold_scheduled',
   'checks.full',
   'checks.parallel',

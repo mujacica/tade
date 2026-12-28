@@ -22,6 +22,7 @@ import {
   type KeyReading,
   type KeySpend,
   keySpendFrom,
+  type LookSays,
   noSpend,
   pricesFrom,
   type Queued,
@@ -60,7 +61,6 @@ import type { PendingApproval } from '@tade/workbench/workers'
 import { aboutRoot } from './away-lifecycle.ts'
 import { StateSince } from './away-since.ts'
 import {
-  branchesIn,
   ChangesHeld,
   CheckoutGate,
   changesIn,
@@ -715,6 +715,22 @@ export class Live {
     return this.schedules.watchedOf(schedule)
   }
 
+  /** A look a watch took and did not write, because it said what the last one said (`quietLook`). */
+  quietLook(schedule: string, at: number, look: LookSays): void {
+    this.schedules.quietLook(schedule, at, look)
+    this.told()
+  }
+
+  /** The looks not written since a watch's last line, for that line to carry (`quietSaid`). */
+  quietOf(schedule: string): { n: number; at: number } | undefined {
+    return this.schedules.quietOf(schedule)
+  }
+
+  /** Every watch's looks not written yet, as the lines a closing window writes (`ScheduleFold.unwritten`). */
+  unwritten(): ReturnType<ScheduleFold['unwritten']> {
+    return this.schedules.unwritten()
+  }
+
   /** Tasks whose own rule was met at the last look and not yet written down: the window's to write. */
   get rulesMet(): readonly { task: string; rule: DoneRule }[] {
     return this.met
@@ -892,11 +908,6 @@ export class Live {
     if (marks === null || marks === STILL) return
     this.marks.set(root, { at: this.now(), marks })
     if (JSON.stringify(marks) !== JSON.stringify(seen?.marks ?? {})) this.told()
-  }
-
-  /** The project checkout's branches, newest first, and the one it is on. */
-  branchesOf(root: string): Promise<{ name: string; current: boolean; when: string }[]> {
-    return branchesIn(root)
   }
 
   /**
