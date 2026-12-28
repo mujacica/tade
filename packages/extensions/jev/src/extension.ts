@@ -56,6 +56,7 @@ import {
   whoseIn,
 } from './changes.ts'
 import { circlingIn } from './circles.ts'
+import { examplesFor, learnedOf } from './learned.ts'
 import { findingsOf, shorten } from './loop.ts'
 import { mistakesWatch } from './mistakes.ts'
 import { JEV_TABS, jevPage, whoseFrom } from './page.ts'
@@ -63,7 +64,6 @@ import { pairsOf, planLines, planRubric, readPlan, recordPlan } from './plans.ts
 import {
   BAD_TURNS,
   BEYOND_THE_REQUEST,
-  barOf,
   CIRCLING,
   COMMAND_ASKS,
   cautionFrom,
@@ -86,7 +86,7 @@ import {
 import { forgetRead, recordOf, whoseRecordOf } from './record.ts'
 import { judgeReplayFacts, replayTools } from './replay.ts'
 import { answersTable, describe, statusLine } from './report.ts'
-import { notAsked, raisedIn, readChange, reviewLine, reviewWatch } from './review.ts'
+import { heldIn, notAsked, raisedIn, readChange, reviewLine, reviewWatch } from './review.ts'
 import { readReviews, recordReview } from './reviews.ts'
 import { recordStart } from './starts.ts'
 import { standingsOf, stuckSays } from './stuck.ts'
@@ -657,9 +657,17 @@ export const jevExtension: TadeExtension = {
         const limits = thresholds(ctx)
         const report = typeof input.threshold === 'number' ? input.threshold : limits.report
         const asking = Asking.from(ctx, { projects: [found.name] })
-        const reading = await readChange(asking, unit, change, reviewQuestions(only), {
+        // What this project's verdicts taught: a bar of its own per question,
+        // the ones muted here, and what was judged not a finding before.
+        const learned = learnedOf(findingsOf(readReviews(ctx.home)), unit.project, ctx.now())
+        const questions = reviewQuestions(only)
+        const reading = await readChange(asking, unit, change, questions, {
           ...(ctx.signal ? { signal: ctx.signal } : {}),
           progress: ctx.progress,
+          examples: examplesFor(
+            learned,
+            questions.map((one) => one.id),
+          ),
         }).catch((err: unknown) => {
           throw notAsked(err, ctx.signal)
         })
@@ -671,15 +679,17 @@ export const jevExtension: TadeExtension = {
             { requests: asking.requests, usd: asking.usd },
             report,
             ctx.now(),
+            learned,
           ),
         )
         forgetRead()
-        const raised = raisedIn(reading, report)
+        const raised = raisedIn(reading, report, learned)
+        const held = heldIn(reading, report, learned)
         const rows = Object.entries(reading.answers)
           .sort(([, a], [, b]) => b - a)
           .map(
             ([id, probability]) =>
-              `| ${id} | ${probability.toFixed(2)} | ${reading.where[id] ?? ''} | ${probability >= limits.act ? 'worth acting on' : probability >= barOf(id, report) ? 'reported' : ''} |`,
+              `| ${id} | ${probability.toFixed(2)} | ${reading.where[id] ?? ''} | ${raised.includes(id) ? (probability >= limits.act ? 'worth acting on' : 'reported') : held.includes(id) ? (learned.muted[id] ? 'muted in this project' : 'under the bar this project’s verdicts set') : ''} |`,
           )
         return {
           text: [

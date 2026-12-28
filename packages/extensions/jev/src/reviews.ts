@@ -65,6 +65,13 @@ export interface Review {
   /** The questions that cleared the reporting threshold. */
   raised: string[]
   /**
+   * The questions that cleared the pack's own bar and were kept back by what
+   * the project's verdicts taught (`learned.ts`): muted, or under a bar those
+   * verdicts raised. Asked, recorded, reaching nobody — and kept, so what a
+   * muted question would have said can still be counted.
+   */
+  held?: string[]
+  /**
    * Whether the review watch made this reading. What it raises it tells the
    * moment it raises it, a change nobody in particular wrote with its verdict
    * asked for in the same line, so the sweep does not ask a second time in
@@ -289,6 +296,7 @@ export function readReviews(home: string): Review[] {
       answers: { ...(line.answers ?? {}) },
       where: { ...(line.where ?? {}) },
       raised: Array.isArray(line.raised) ? line.raised.map(String) : [],
+      ...(Array.isArray(line.held) && line.held.length > 0 ? { held: line.held.map(String) } : {}),
       ...(line.told === true ? { told: true } : {}),
       account: { ...(line.account ?? {}) },
       verdict: { ...(line.verdict ?? {}) },

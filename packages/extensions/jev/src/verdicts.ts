@@ -1,6 +1,7 @@
 import type { ExtensionTool, ExtensionWatch } from '@tade/extensions-core'
 import { agentProject, object, oneOf, string } from '@tade/extensions-core'
-import { allowed, periodMs, project } from './ask.ts'
+import { allowed, periodMs, project, thresholds } from './ask.ts'
+import { learnedOf, learnedSaid } from './learned.ts'
 import {
   citedIn,
   findingNamed,
@@ -96,12 +97,24 @@ export const loopTools: ExtensionTool[] = [
         ...(named ? { project: named } : {}),
         ...(task ? { task } : {}),
       }
+      // What each project's verdicts taught the reviewer, said where somebody
+      // decides which questions earn their place: a muted question is still
+      // asked, and must not read as one that found nothing.
+      const report = thresholds(ctx).report
+      const folded = findingsOf(reviews)
+      const taught = [...new Set(folded.map((one) => one.project))]
+        .filter((name) => !named || name === named)
+        .sort()
+        .flatMap((name) => learnedSaid(name, report, learnedOf(folded, name, ctx.now())) ?? [])
       return {
-        text: findingsReport(
-          { ...record, reviews },
-          about,
-          whoseFrom(record, ctx.tade?.agents() ?? null),
-        ),
+        text: [
+          findingsReport(
+            { ...record, reviews },
+            about,
+            whoseFrom(record, ctx.tade?.agents() ?? null),
+          ),
+          ...taught,
+        ].join('\n\n'),
         said: statusLine(record).text,
         data: { findings: record.findings.length, reviews: record.reviews.length },
       }

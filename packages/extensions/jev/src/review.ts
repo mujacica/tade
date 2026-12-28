@@ -20,6 +20,7 @@ import {
   unitsIn,
 } from './changes.ts'
 
+import { examplesFor, type Learned, learnedOf, NOTHING_LEARNED, surfaces } from './learned.ts'
 import { findingKey, findingsOf, shorten } from './loop.ts'
 import { barOf, RUBRIC, reviewQuestions, SETTLE, titleOf } from './questions.ts'
 import { forgetRead } from './record.ts'
@@ -94,6 +95,7 @@ export function roomFor(
   unit: Pick<Unit, 'branch' | 'tasks'>,
   change: Change,
   questions: readonly Question[],
+  examples: readonly string[] = [],
 ): number {
   // Every question as the judge is given it, which for a yes-no with `means` is
   // the proposition and both readings of it. Counted, not allowed for: the
@@ -105,12 +107,29 @@ export function roomFor(
   // batch a file lands in, so the whole change's names are counted and not one
   // batch's.
   const around = JSON.stringify(
-    stateOf(
-      unit,
-      change.files.map((file) => ({ ...file, patch: '' })),
+    withExamples(
+      stateOf(
+        unit,
+        change.files.map((file) => ({ ...file, patch: '' })),
+      ),
+      examples,
     ),
   ).length
   return Math.max(LEAST_ROOM, Math.floor(budget) - asked - around)
+}
+
+/**
+ * The state with what this repository's verdicts said was not a finding, where
+ * there is any (`learned.ts`): a sentence somebody wrote citing the change, as
+ * material beside the diff. Nothing at all where there is none, so a project
+ * with no verdicts is asked exactly as before.
+ */
+export function withExamples(
+  state: Record<string, unknown>,
+  examples: readonly string[],
+): Record<string, unknown> {
+  if (examples.length === 0) return state
+  return { ...state, judged_not_a_finding_before_in_this_repository: [...examples] }
 }
 
 /**
@@ -125,7 +144,12 @@ export async function readChange(
   unit: Pick<Unit, 'branch' | 'tasks'>,
   change: Change,
   questions: readonly Question[],
-  options: { signal?: AbortSignal; progress?: (text: string) => void } = {},
+  options: {
+    signal?: AbortSignal
+    progress?: (text: string) => void
+    /** Counter-examples from this repository's verdicts (`examplesFor`). */
+    examples?: readonly string[]
+  } = {},
 ): Promise<Reading> {
   const reading: Reading = {
     version: '',
@@ -136,7 +160,8 @@ export async function readChange(
     part: partSaid(change),
   }
   let severity = -1
-  const room = roomFor(asking, unit, change, questions)
+  const examples = options.examples ?? []
+  const room = roomFor(asking, unit, change, questions, examples)
   // A batch that would not fit is cut to fit, rather than sent to be refused:
   // the ask is built from what is in hand, so whether it will fit is knowable
   // here and a 400 is not information anybody needed. What is cut is counted all
@@ -154,7 +179,11 @@ export async function readChange(
     options.progress?.(`reading ${batch.map((one) => one.file).join(', ')}`)
     let judged: Awaited<ReturnType<typeof asking.askAll>>
     try {
-      judged = await asking.askAll(stateOf(unit, batch, change.files), questions, options.signal)
+      judged = await asking.askAll(
+        withExamples(stateOf(unit, batch, change.files), examples),
+        questions,
+        options.signal,
+      )
     } catch (err) {
       // One batch nobody could read is not a change nobody could read. A whole
       // reading lost to one refused ask reached somebody as a single red line
@@ -299,10 +328,30 @@ export function cannotLook(err: JudgeError, waiting: number): Error {
   return new Error(`Jev cannot answer at all, so ${what}: ${err.message}`)
 }
 
-/** The questions that cleared the reporting threshold, or their own higher bar, highest first. */
-export function raisedIn(reading: Reading, report: number): string[] {
+/**
+ * The questions that cleared the reporting threshold, their own higher bar and
+ * whatever this project's verdicts raised it to, highest first — and never one
+ * those verdicts muted (`learned.ts`).
+ */
+export function raisedIn(
+  reading: Reading,
+  report: number,
+  learned: Learned = NOTHING_LEARNED,
+): string[] {
   return Object.entries(reading.answers)
-    .filter(([id, probability]) => probability >= barOf(id, report))
+    .filter(([id, probability]) => surfaces(id, probability, report, learned))
+    .sort(([, a], [, b]) => b - a)
+    .map(([id]) => id)
+}
+
+/**
+ * What cleared the pack's own bar and was kept back by what the project's
+ * verdicts taught: still asked, recorded, reaching nobody.
+ */
+export function heldIn(reading: Reading, report: number, learned: Learned): string[] {
+  const raised = new Set(raisedIn(reading, report, learned))
+  return Object.entries(reading.answers)
+    .filter(([id, probability]) => probability >= barOf(id, report) && !raised.has(id))
     .sort(([, a], [, b]) => b - a)
     .map(([id]) => id)
 }
@@ -314,7 +363,9 @@ export function reviewLine(
   cost: { requests: number; usd: number },
   report: number,
   at: number,
+  learned: Learned = NOTHING_LEARNED,
 ): Review {
+  const held = heldIn(reading, report, learned)
   return {
     at: new Date(at).toISOString(),
     project: unit.project,
@@ -337,7 +388,8 @@ export function reviewLine(
     cost_usd: cost.usd,
     answers: { ...reading.answers },
     where: { ...reading.where },
-    raised: raisedIn(reading, report),
+    raised: raisedIn(reading, report, learned),
+    ...(held.length > 0 ? { held } : {}),
     account: {},
     verdict: {},
   }
@@ -359,9 +411,10 @@ export function findingsIn(
   reading: Reading,
   unit: Unit,
   thresholds: { report: number; act: number },
+  learned: Learned = NOTHING_LEARNED,
 ): Finding[] {
   const nobodys = !oneAgents({ unit: unit.key, tasks: unit.tasks })
-  return raisedIn(reading, thresholds.report).map((question) => ({
+  return raisedIn(reading, thresholds.report, learned).map((question) => ({
     key: findingKey(unit.key, question, changeOf(unit)),
     title: `${unit.key}: ${shorten(titleOf(question), 120)}${nobodys ? NOBODYS : ''}`,
     detail: findingDetail({
@@ -514,6 +567,17 @@ export const reviewWatch: ExtensionWatch = {
     // evidence the judge can answer: counted here, it let a look in which
     // every ask was refused read as a look that found nothing.
     let answered = 0
+    // What each project's verdicts taught, read once per look and only where
+    // there is a change to read.
+    const verdicts = still.length > 0 ? findingsOf(readReviews(ctx.home)) : []
+    const taught = new Map<string, Learned>()
+    const learnedFor = (name: string): Learned => {
+      const had = taught.get(name)
+      if (had) return had
+      const made = learnedOf(verdicts, name, ctx.now())
+      taught.set(name, made)
+      return made
+    }
     for (const unit of still) {
       try {
         const change = await changesFor(ctx, unit)
@@ -525,8 +589,14 @@ export const reviewWatch: ExtensionWatch = {
           continue
         }
         const before = { requests: asking.requests, usd: asking.usd }
-        const reading = await readChange(asking, unit, change, reviewQuestions(only), {
+        const learned = learnedFor(unit.project)
+        const questions = reviewQuestions(only)
+        const reading = await readChange(asking, unit, change, questions, {
           signal: ctx.signal,
+          examples: examplesFor(
+            learned,
+            questions.map((one) => one.id),
+          ),
         })
         answered += 1
         since[unit.key] = unit.head
@@ -538,10 +608,11 @@ export const reviewWatch: ExtensionWatch = {
             { requests: asking.requests - before.requests, usd: asking.usd - before.usd },
             report,
             ctx.now(),
+            learned,
           ),
           told: true,
         })
-        findings.push(...findingsIn(reading, unit, { ...limits, report }))
+        findings.push(...findingsIn(reading, unit, { ...limits, report }, learned))
       } catch (err) {
         if (err instanceof Unreadable) {
           untold.push({ unit, said: `it could not be read: ${err.message}` })
