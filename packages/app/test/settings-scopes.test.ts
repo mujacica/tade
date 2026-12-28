@@ -27,6 +27,7 @@ describe('the Projects page, which is one project at a time', () => {
       'projects.checkout.workspace',
       'projects.checkout.push',
       'projects.checkout.prepare.command',
+      'projects.checkout.builds.shared',
       'projects.checkout.max_parallel',
       'projects.checkout.close_when_done',
       'projects.checkout.no_attribution',

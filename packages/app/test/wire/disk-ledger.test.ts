@@ -16,10 +16,16 @@ afterEach(async () => {
   for (const one of opened.splice(0)) await one.close().catch(() => {})
 })
 
-async function world(opts: { workspace: 'checkout' | 'worktree'; soft: number }) {
+async function world(opts: { workspace: 'checkout' | 'worktree'; soft: number; shared?: string }) {
   const repo = mkrepo()
   const config = ConfigSchema.parse({
-    projects: { shop: { root: repo.root, workspace: opts.workspace } },
+    projects: {
+      shop: {
+        root: repo.root,
+        workspace: opts.workspace,
+        builds: opts.shared ? { shared: opts.shared } : undefined,
+      },
+    },
     disk: { agent_soft_gb: opts.soft },
   })
   writeFileSync(join(repo.home, 'config.yaml'), `projects:\n  shop:\n    root: ${repo.root}\n`)
@@ -81,6 +87,30 @@ describe('the disk ledger’s looks', () => {
     expect(second?.detail.folders).toContainEqual(
       expect.objectContaining({ kind: 'work', shared: true }),
     )
+    expect(await w.lines('question_asked')).toEqual([])
+  })
+
+  it('measures a project’s shared build folder without charging its growth to one agent', async () => {
+    const shared = tmp('tade-ledger-shared-')
+    const w = await world({ workspace: 'worktree', soft: 0.0001, shared })
+    const build = join(shared, 'DerivedData')
+    mkdirSync(build)
+    await w.watch.look()
+    writeFileSync(join(build, 'big'), 'x'.repeat(300_000))
+    await w.watch.look()
+    const [, second] = await w.lines('disk_measured')
+    expect(second?.detail.folders).toContainEqual(
+      expect.objectContaining({
+        path: build,
+        kind: 'build',
+        tasks: ['shop/a'],
+        shared: true,
+      }),
+    )
+    const measured = ((second?.detail.folders ?? []) as { path: string; bytes: number }[]).find(
+      (one) => one.path === build,
+    )
+    expect(measured?.bytes).toBeGreaterThan(250_000)
     expect(await w.lines('question_asked')).toEqual([])
   })
 

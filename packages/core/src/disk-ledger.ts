@@ -7,9 +7,10 @@ import type { TadeEvent } from './events.ts'
 // "where did my disk go" took four messages and a `du` the orchestrator ran
 // inline. So while a window is open it measures, once an hour, the folders
 // running agents write in — where each works, its harness's scratch folder,
-// and the build folders made from it (Xcode's DerivedData) — and writes what
-// it found as one `disk_measured` line. Everything here is a fold over those
-// lines; nothing keeps a tally.
+// and the build folders made from it (Xcode's DerivedData and any shared build
+// folders a project declares) — and writes what it found as one
+// `disk_measured` line. Everything here is a fold over those lines; nothing
+// keeps a tally.
 //
 // **Growth, not bytes written.** A folder's size is what `du` can say; a file
 // written and deleted between two looks is not in it. That is the figure a full
@@ -18,7 +19,8 @@ import type { TadeEvent } from './events.ts'
 // **A shared folder is nobody's.** A project's own checkout, where several
 // agents work at once (`workspace: checkout`), is counted by folder and never
 // put down to one agent — the guide's "uncommitted work in a shared checkout is
-// nobody's". A folder only one agent works in is that agent's.
+// nobody's". Its declared shared build folders are shared too, even while one
+// agent is running. A folder only one agent works in is that agent's.
 //
 // Pure: no I/O, no clock reads (take `now`), no async.
 
@@ -33,7 +35,10 @@ export interface DiskMeasure {
   kind: DiskFolderKind
   /** The tasks whose agents write in it. */
   tasks: string[]
-  /** Whether it is shared: a project's own checkout, or more than one task's. */
+  /**
+   * Whether it is shared: a project's own checkout or declared build folder, or
+   * more than one task's.
+   */
   shared: boolean
 }
 

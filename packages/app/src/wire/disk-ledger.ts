@@ -10,6 +10,7 @@ import {
   expandHome,
   pastSoftCap,
   runProgram,
+  sharedBuildFolders,
   stringEnv,
   workspaceFor,
 } from '@tade/core'
@@ -23,9 +24,11 @@ import type { Wiring } from './context.ts'
 //
 // Which folders: where each running agent works; its harness's scratch folder,
 // where its harness gives one (`scratchFolders`); and the build folders made
-// from it — Xcode's DerivedData names the project it built in `info.plist`. A
-// project's own checkout under `workspace: checkout` is shared, and so is any
-// folder two agents work in: its growth is the folder's, never an agent's.
+// from it — Xcode's DerivedData names the project it built in `info.plist`, and
+// a project's declared shared build folders come from its config. A project's
+// own checkout under `workspace: checkout`, a declared shared build folder, and
+// any folder two agents work in are shared: growth is the folder's, never an
+// agent's.
 //
 // Nothing here waits without a deadline, and a look that could not size a
 // folder writes `bytes: null` for it rather than nought.
@@ -96,7 +99,8 @@ export class DiskLedgerWatch {
       const cwd = this.wire.live?.worktreeOf(task) ?? null
       if (!cwd) continue
       const project = task.split('/')[0] ?? ''
-      const root = config.projects[project]?.root
+      const configured = config.projects[project]
+      const root = configured?.root
       const inCheckout =
         workspaceFor(config, project) === 'checkout' ||
         (root !== undefined && resolve(expandHome(root)) === resolve(cwd))
@@ -104,6 +108,12 @@ export class DiskLedgerWatch {
       for (const folder of await client.scratchFolders(task, cwd))
         add(folder, 'scratch', task, false)
       for (const folder of builds.get(resolve(cwd)) ?? []) add(folder, 'build', task, inCheckout)
+      const shared = configured?.builds?.shared
+      // Shared by the project, not owned by whichever agent happens to be running.
+      if (shared) {
+        for (const { folder } of sharedBuildFolders(expandHome(shared)))
+          add(folder, 'build', task, true)
+      }
     }
     if (places.size === 0) return []
     const sizes = await sized([...places.keys()])
