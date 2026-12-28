@@ -1,7 +1,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Setting, SettingGroup } from '@tade/core'
-import type { PlainPage, PlainPress } from '@tade/web'
+import type { PlainPage, PlainPress, PlainRow } from '@tade/web'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PlainFace } from '../../src/wire/web-plain.ts'
 import { plainActing } from '../../src/wire/web-plain-acts.ts'
@@ -53,9 +53,14 @@ const rowIn = (page: PlainPage, key: string) => {
   if (row === undefined) throw new Error(`no row ${key}`)
   return row
 }
+/** What a row is changed with: its control where it is changed in place, then its buttons. */
+const changesOf = (row: PlainRow): PlainPress[] => [
+  ...(row.edit === undefined ? [] : [row.edit.press]),
+  ...row.presses,
+]
 const pressesIn = (page: PlainPage): PlainPress[] => [
   ...page.parts.flatMap((part) => part.presses),
-  ...rowsOf(page).flatMap((row) => row.presses),
+  ...rowsOf(page).flatMap(changesOf),
 ]
 const pressIn = (page: PlainPage, words: string): PlainPress => {
   const press = pressesIn(page).find((one) => one.words === words)
@@ -90,7 +95,7 @@ const settingIn = async (one: Machine, path: string) =>
 describe('settings from a page', () => {
   it('write the config through the one path, as the device that asked', async () => {
     const one = await ready()
-    const [press] = (await settingIn(one, 'agents.instructions')).presses
+    const [press] = changesOf(await settingIn(one, 'agents.instructions'))
     if (press === undefined) throw new Error('it cannot be changed')
     const got = await send(one, press, { value: 'be brief' })
     expect(got).toMatchObject({ status: 200, body: { did: true } })
@@ -141,10 +146,13 @@ describe('settings from a page', () => {
       ],
     })
     expect(JSON.stringify(shown)).not.toContain('not sent to Away')
-    const [toggle] = rowIn(shown, 'workers.bump.enabled').presses
-    const [threshold] = rowIn(shown, 'workers.bump.window_minutes').presses
+    const [toggle] = changesOf(rowIn(shown, 'workers.bump.enabled'))
+    const [threshold] = changesOf(rowIn(shown, 'workers.bump.window_minutes'))
     if (!toggle || !threshold) throw new Error('bump settings are not editable')
-    expect(await send(one, toggle)).toMatchObject({ status: 200, body: { did: true } })
+    expect(await send(one, toggle, { value: 'false' })).toMatchObject({
+      status: 200,
+      body: { did: true },
+    })
     expect(await send(one, threshold, { value: '61' })).toMatchObject({ body: { did: false } })
     expect(await send(one, threshold, { value: '20' })).toMatchObject({
       status: 200,
@@ -166,7 +174,7 @@ describe('settings from a page', () => {
 
   it('refuse what was changed since the screen was drawn', async () => {
     const one = await ready()
-    const [press] = (await settingIn(one, 'agents.instructions')).presses
+    const [press] = changesOf(await settingIn(one, 'agents.instructions'))
     if (press === undefined) throw new Error('it cannot be changed')
     await send(one, press, { value: 'first' })
     const again = await send(one, press, { value: 'second' })
@@ -208,7 +216,7 @@ describe('settings from a page', () => {
     const page = () => settingsPage([group(held)], { at: 'tade-itself', find: '', from: 0 })
     const from = { how: 'remote' as const, device: '00112233445566aa' }
     const set = async (value: string) => {
-      const was = rowsOf(page())[0]?.presses[0]?.was ?? ''
+      const was = changesOf(rowsOf(page())[0] as PlainRow)[0]?.was ?? ''
       return acting.set({ setting: 'extensions.sentry.token', value, was }, from)
     }
     expect(rowsOf(page())[0]?.said).toBe('Not set')
@@ -227,7 +235,7 @@ describe('settings from a page', () => {
     const one = await ready()
     const before = configOf(one)
     const found = rowsOf(await read(one, 'settings', '?find=max_parallel'))[0]
-    const press = found?.presses[0]
+    const press = found === undefined ? undefined : changesOf(found)[0]
     if (press === undefined) throw new Error('it cannot be changed')
     const got = await send(one, press, { value: 'many' })
     expect(got.body).toMatchObject({ did: false })
@@ -278,12 +286,12 @@ describe('a setting no words of the orchestrator reach', () => {
     const all = await read(one, 'settings', '?find=approv')
     const rows = rowsOf(all).filter((row) => row.key.startsWith('approvals'))
     expect(rows.length).toBeGreaterThan(0)
-    for (const row of rows) expect(row.presses.length, row.key).toBeGreaterThan(0)
+    for (const row of rows) expect(changesOf(row).length, row.key).toBeGreaterThan(0)
   })
 
   it('is written through the one path, and its line names the device', async () => {
     const one = await ready()
-    const [press] = (await settingIn(one, 'machine.name')).presses
+    const [press] = changesOf(await settingIn(one, 'machine.name'))
     if (press === undefined) throw new Error('it cannot be changed')
     const got = await send(one, press, { value: 'cellar' })
     expect(got).toMatchObject({ status: 200, body: { did: true } })

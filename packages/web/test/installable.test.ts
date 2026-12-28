@@ -293,6 +293,8 @@ describe('the real folder', () => {
       'next/queue-graph.js',
       'next/queue-part.js',
       'next/server-screen.js',
+      // Changing a setting where it stands, with what opens it (`plain-screen.js`).
+      'next/settings-edit.js',
       'next/settings-groups.js',
       'next/settings-home.js',
       'next/setup-board.js',
@@ -655,7 +657,10 @@ describe('the real folder', () => {
     // compose icon, Recent, Pinned, then Channels as rows with their newest thread, and Add channel
     // at the list's foot (`threads.js`, `threads-screen.js`, `threads.css`), all read when Threads
     // opens, so the first visit takes none of it: 159,967 bytes measured.
-    expect(after).toBeLessThan(157 * 1024)
+    // 132 KiB with settings changed where they stand (`settings-edit.js` and its rules in
+    // `settings.css`), read with Settings and never on the first visit, about 1.6 KiB:
+    // 134,161 bytes measured on 2026-12-28.
+    expect(after).toBeLessThan(132 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     // IBM Plex Mono went without its hinting tables (`cvt`, `fpgm`, `prep`) the same
     // day, for the Threads place's room under the install's bound: the same glyph
@@ -808,10 +813,9 @@ describe('the real folder', () => {
     // 424 KiB with the list a slash opens over a box (above): 433,210 bytes measured on 2026-12-28.
     // 426 KiB with the orchestrators by name (above), about 2.6 KiB: 435,829 bytes measured on
     // 2026-12-28.
-    // The Threads place (`threads.js`, `threads-screen.js`, `threads.css`, about 6.6 KiB, read
-    // when it opens), with the home-screen icons as a 1-bit palette of their two colours
-    // (`scripts/icons.ts`), 5,612 bytes to 646, and IBM Plex Mono without its hinting.
-    // 2026-12-28, Amir: "why do we have those stupid limits? let's make it 512kb".
-    expect(wire).toBeLessThan(512 * 1024)
+    // 428 KiB with settings changed where they stand (`settings-edit.js`, a switch, a list or a
+    // field per row, and the line that asks before a safety row moves): 437,583 bytes measured
+    // on 2026-12-28, 1,359 over 426.
+    expect(wire).toBeLessThan(428 * 1024)
   })
 })

@@ -103,6 +103,30 @@ export interface PlainRow {
   over?: string
   /** Not what Tade does on its own: drawn with the changed mark. */
   changed?: boolean
+  /** Changed where it stands and saved as it changes, where the row is one value. */
+  edit?: PlainEdit
+}
+
+/**
+ * A row's value as a control of its own: a switch, a list or a field, sent
+ * through `press` with `value` filled in the moment it changes.
+ */
+export interface PlainEdit {
+  kind: 'switch' | 'pick' | 'line'
+  /** What it is now: the option or the words the control starts at. */
+  value: string
+  /** A pick's options, or a switch's two words. */
+  options: { value: string; words: string }[]
+  /** What an empty field means. */
+  hint: string
+  press: PlainPress
+  /**
+   * Asked once, in place, before it moves: why this row is worth a second
+   * look. Empty is saved at once. Not asked of its reset, which is one press.
+   */
+  sure: string
+  /** Beside the control while it is changed: what going back says (`↺ Default: Off`), or empty. */
+  reset: string
 }
 
 export interface PlainPart {

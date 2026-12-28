@@ -20,6 +20,7 @@ import {
 import {
   askOf,
   isCredential,
+  type PlainEdit,
   type PlainPage,
   type PlainPart,
   type PlainPress,
@@ -615,6 +616,7 @@ function settingRow(group: SettingGroup, one: Setting, wide: boolean): PlainRow 
         ? 'Not set'
         : one.fallback
     : shownAs(one, one.value === '' ? one.fallback : one.value)
+  const edit = secret ? {} : editOf(group, one)
   return rowOf(one.path, wide ? settingLabel(one) : one.title, {
     said: now === '' ? 'Nothing set' : now,
     tone: one.value === '' ? 'quiet' : '',
@@ -623,14 +625,91 @@ function settingRow(group: SettingGroup, one: Setting, wide: boolean): PlainRow 
       ...(one.says
         ? [{ name: one.says.name, words: one.says.lines.join('; '), tone: '' as const }]
         : []),
-      ...(!secret && one.fallback !== '' && isChanged(one)
+      ...(!secret && one.fallback !== '' && isChanged(one) && !edit.edit
         ? [{ name: 'Default', words: shownAs(one, one.fallback), tone: '' as const }]
         : []),
       ...(one.live ? [] : [{ name: 'A change', words: 'needs a restart', tone: '' as const }]),
     ],
     long: one.means,
-    presses: pressesOf(group, one, secret),
+    // Where it is changed in place, its control holds its reset too.
+    presses: edit.edit ? [] : pressesOf(group, one, secret),
+    ...edit,
   })
+}
+
+/** Why a safety row asks before it moves off its default, as it is asked in place. */
+export const SAFETY_ASKS =
+  'This decides what agents may do without you, or what leaves this machine.'
+
+/**
+ * The control a row is changed with where it stands: a switch for a flag, a
+ * list for a choice, a field for a number or words. Every other kind — a key,
+ * hours, a model, an act — keeps its own presses.
+ */
+function editOf(group: SettingGroup, one: Setting): { edit?: PlainEdit } {
+  const type = one.type
+  // A press named for what it does (`Put it in`, `Make a group`), or one that
+  // says what it would change, is an act and keeps its button: a switch would
+  // hide what pressing it does.
+  if (one.says || (type.kind === 'flag' && type.words) || (type.kind === 'text' && type.press))
+    return {}
+  const press = pressOf('set', one.title, settingRev(group, one), {
+    typed: { setting: one.path },
+  })
+  const sure = one.safety === true ? SAFETY_ASKS : ''
+  const now = one.value === '' ? one.fallback : one.value
+  const reset = (one.answered ? one.value !== '' : isChanged(one)) ? resetWords(one) : ''
+  if (type.kind === 'flag')
+    return {
+      edit: {
+        kind: 'switch',
+        value: now === 'true' ? 'true' : 'false',
+        options: [
+          { value: 'false', words: shownAs(one, 'false') },
+          { value: 'true', words: shownAs(one, 'true') },
+        ],
+        hint: '',
+        press,
+        sure,
+        reset,
+      },
+    }
+  if (type.kind === 'choice') {
+    // A set with an empty option is "this one's own, or the answer above it":
+    // empty is chosen there, and the fallback never stands in for it.
+    const optional = type.options.includes('')
+    return {
+      edit: {
+        kind: 'pick',
+        value: optional ? one.value : now,
+        options: type.options.map((option) => ({
+          value: option,
+          words:
+            type.about?.[option]?.label ??
+            (option === ''
+              ? `${one.answered ? `As ${one.answered.under} says` : 'As it comes'}${one.fallback === '' ? '' : ` (${meantBy(one, one.fallback)})`}`
+              : meantBy(one, option)),
+        })),
+        hint: '',
+        press,
+        sure,
+        reset,
+      },
+    }
+  }
+  if (type.kind === 'number' || type.kind === 'text')
+    return {
+      edit: {
+        kind: 'line',
+        value: one.value,
+        options: [],
+        hint: one.fallback === '' ? 'Nothing set' : shownAs(one, one.fallback),
+        press,
+        sure,
+        reset,
+      },
+    }
+  return {}
 }
 
 /** A value as a person reads it: a flag's words, an option's own name, or what it means. */

@@ -26,6 +26,7 @@ import {
   sharesPage,
   toldOf,
 } from './plain-own.js'
+import { editNode } from './settings-edit.js'
 import { settingsHome } from './settings-home.js'
 import { setupBoard } from './setup-board.js'
 
@@ -101,6 +102,8 @@ export function plainScreen(ctx, shell) {
    * press meanwhile sent a second removal.
    */
   const sending = new Set()
+  /** What came of a row's in-place change, by its key, kept while its page is open. */
+  const noted = new Map()
 
   const where = () => ({ at: place?.at ?? '', find: wanted })
 
@@ -454,11 +457,39 @@ export function plainScreen(ctx, shell) {
     const out = el('a', { class: 'review-out', attrs: { rel: 'noreferrer', target: '_blank' } })
     const presses = el('div', { class: 'plain-presses' })
     item.tadeLong = long
-    return into(item, over, head, facts, long.node, out, presses)
+    item.tadeEdit = el('div', { class: 'set-edit-at' })
+    head.after(item.tadeEdit)
+    return into(item, over, head, item.tadeEdit, facts, long.node, out, presses)
+  }
+
+  /** A row's value changed where it stands: sent as a press is, and the page read again. */
+  async function saveEdit(row, edit, value) {
+    const is = isOf(edit.press, { value })
+    const key = keyFor(is)
+    const got = await deliver(ctx, edit.press.verb, bodyOf(edit.press, { value }, key, ctx.revOf()))
+    lost = got.lost === true ? { is, key } : null
+    if (got.ok) noted.set(row.key, '✓ Saved')
+    else noted.delete(row.key)
+    if (got.ok) void read()
+    return got
+  }
+
+  function editIn(item, row) {
+    const slot = item.tadeEdit
+    const edit = row.edit ?? null
+    const is = JSON.stringify(edit)
+    slot.hidden = edit === null
+    if (slot.tadeIs === is) return
+    slot.tadeIs = is
+    slot.replaceChildren(
+      ...(edit === null
+        ? []
+        : [editNode(edit, (value) => saveEdit(row, edit, value), noted.get(row.key) ?? '')]),
+    )
   }
 
   function rowIn(item, row) {
-    const [, head, facts, , out, presses] = item.children
+    const [, head, , facts, , out, presses] = item.children
     textIn(item.tadeOver, row.over ?? '')
     item.tadeOver.hidden = (row.over ?? '') === ''
     classOn(item, 'is-changed', row.changed === true)
@@ -482,6 +513,10 @@ export function plainScreen(ctx, shell) {
     else if (row.to === null) name.removeAttribute('href')
     else name.setAttribute('href', pathOf({ ...HOME, view: row.to.page, at: row.to.at }))
     textIn(word, row.said)
+    // Its value is the control under it, where it has one.
+    word.hidden = row.edit !== undefined
+    classOn(item, 'is-edit', row.edit !== undefined)
+    editIn(item, row)
     word.className = `plain-said ${row.tone === '' ? '' : `is-${row.tone}`}`.trim()
     facts.replaceChildren(
       ...row.facts
@@ -706,6 +741,7 @@ export function plainScreen(ctx, shell) {
         return
       }
       open = null
+      noted.clear()
       typed = false
       wanted = ''
       find.value = ''

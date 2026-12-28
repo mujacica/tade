@@ -61,7 +61,7 @@
   position: absolute;
   inset: 0;
 }
-.plain-row :is(.plain-presses, .plain-long, .review-out) {
+.plain-row :is(.plain-presses, .plain-long, .review-out, .set-edit-at) {
   position: relative;
   z-index: 1;
 }

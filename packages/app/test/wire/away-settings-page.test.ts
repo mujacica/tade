@@ -1,7 +1,12 @@
 import { ConfigSchema, settingsOf } from '@tade/core'
 import type { PlainPage } from '@tade/web'
 import { describe, expect, it } from 'vitest'
-import { HISTORY_MOST, settingsAt, settingsPage } from '../../src/wire/web-plain-settings.ts'
+import {
+  HISTORY_MOST,
+  SAFETY_ASKS,
+  settingsAt,
+  settingsPage,
+} from '../../src/wire/web-plain-settings.ts'
 
 // Settings on a page, grouped as every surface groups it (`GROUPS`): its home,
 // a group's page with the summary card, the Changed and Safety filters, a
@@ -86,6 +91,44 @@ describe('a group’s page', () => {
   })
 })
 
+describe('changing a setting where it stands', () => {
+  const rows = rowsOf(page('how-agents-work'))
+  const row = (key: string) => {
+    const found = rows.find((one) => one.key === key && one.edit !== undefined)
+    if (!found) throw new Error(`no control for ${key}`)
+    return found
+  }
+
+  it('is a switch, a list or a field, set through the same press, with no Change beside it', () => {
+    const close = row('agents.close_when_done')
+    expect(close.edit).toMatchObject({ kind: 'switch', value: 'false', sure: '' })
+    expect(close.edit?.press).toMatchObject({
+      verb: 'set',
+      typed: { setting: 'agents.close_when_done' },
+    })
+    expect(close.presses).toEqual([])
+    expect(row('agents.workspace').edit?.kind).toBe('pick')
+    expect(row('agents.instructions').edit).toMatchObject({ kind: 'line', hint: 'Nothing set' })
+  })
+
+  it('asks before a safety row moves, and offers its reset beside a changed value', () => {
+    const push = row('agents.push')
+    expect(push.edit?.sure).toBe(SAFETY_ASKS)
+    expect(push.edit?.value).toBe('branch')
+    expect(push.edit?.reset).toMatch(/^↺ Default: /)
+    expect(row('agents.close_when_done').edit?.reset).toBe('')
+  })
+
+  it('leaves a key to its own presses, and never puts it in a field', () => {
+    const keyed = settingsOf(CONFIG, [
+      { path: 'extensions.jev.key', title: 'Jev key', means: 'a key', value: 'tsk_1', from: null },
+    ])
+    const all = rowsOf(settingsPage(keyed, { at: 'row/extensions.jev.key', find: '', from: 0 }))
+    expect(all[0]?.edit).toBeUndefined()
+    expect(JSON.stringify(all)).not.toContain('tsk_1')
+  })
+})
+
 describe('the filters and search', () => {
   it('lists only what is changed, each saying where it lives', () => {
     const changed = page('changed')
@@ -133,8 +176,7 @@ describe('one setting’s page', () => {
       find: '',
       from: 0,
     })
-    const words = at.parts[0]?.rows[0]?.presses.map((press) => press.words) ?? []
-    expect(words.some((one) => one.startsWith('↺'))).toBe(false)
+    expect(at.parts[0]?.rows[0]?.edit?.reset).toBe('')
   })
 
   it('says what it means, who may change it, where it is in the file, and what was done to it', () => {
@@ -145,10 +187,8 @@ describe('one setting’s page', () => {
     expect(control?.title).toBe('What agents push')
     expect(control?.marks).toEqual(['Safety', 'Your words'])
     expect(control?.rows[0]).toMatchObject({ name: 'This machine', changed: true })
-    expect(control?.rows[0]?.presses.length).toBeGreaterThan(0)
-    // Its reset says what it goes back to, never "Put it back".
-    const reset = control?.rows[0]?.presses.find((press) => press.typed.value === '')
-    expect(reset?.words).toMatch(/^↺ Default: /)
+    // Changed where it stands; its reset says what it goes back to, never "Put it back".
+    expect(control?.rows[0]?.edit?.reset).toMatch(/^↺ Default: /)
     expect(blocks(one)['Default']).toBeDefined()
     expect(projects?.title).toBe('Projects · 1 differ')
     expect(projects?.rows.map((row) => [row.name, row.said])).toEqual([
@@ -202,7 +242,9 @@ describe('project groups', () => {
   )
   const at = (where: string) => settingsPage(rows, { at: where, find: '', from: 0 })
   const row = (where: string, key: string) => {
-    const found = rowsOf(at(where)).find((one) => one.key === key && one.presses.length > 0)
+    const found = rowsOf(at(where)).find(
+      (one) => one.key === key && (one.presses.length > 0 || one.edit !== undefined),
+    )
     if (!found) throw new Error(`no ${key} on ${where}`)
     return found
   }
@@ -214,10 +256,10 @@ describe('project groups', () => {
     expect(from('projects.app.checks.before')).toBe('this machine')
     const web = row('projects/web', 'projects.web.push')
     expect(web.facts).toContainEqual({ name: 'From', words: 'the Client A group', tone: '' })
-    expect(web.presses.map((one) => one.words)).toEqual(['Change'])
-    const clear = row('projects/app', 'projects.app.push').presses[1]
-    expect(clear?.words).toBe('↺ As the Client A group says: never')
-    expect(clear?.typed).toEqual({ setting: 'projects.app.push', value: '' })
+    expect(web.edit?.reset).toBe('')
+    const app = row('projects/app', 'projects.app.push').edit
+    expect(app?.reset).toMatch(/^↺ As the Client A group says: /)
+    expect(app?.press.typed).toEqual({ setting: 'projects.app.push' })
   })
 
   it('offer to clear what the project and its group both say, naming it', () => {
