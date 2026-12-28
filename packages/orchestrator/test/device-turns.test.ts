@@ -55,6 +55,20 @@ describe('a device’s words around a turn of its own', () => {
     expect(one.arm).toEqual(LOCAL)
   })
 
+  it('sends the skill this machine’s own words call with them, to the harness', async () => {
+    const adapter = harness()
+    const one = await start(adapter)
+    const skills: unknown[] = []
+    const send = adapter.prompt.bind(adapter)
+    adapter.prompt = (run, message, images, opts) => {
+      skills.push(opts?.skill)
+      return send(run, message, images, opts)
+    }
+    const deploy = { name: 'deploy', path: '/x/deploy/SKILL.md', text: 'Run the release.' }
+    await one.ask('/deploy the harbor', [], { skill: deploy })
+    expect(skills).toEqual([deploy])
+  })
+
   it('sends the pictures that came with a device’s words, at once and after a turn before them', async () => {
     const adapter = harness()
     const one = await start(adapter)
