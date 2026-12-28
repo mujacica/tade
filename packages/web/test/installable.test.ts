@@ -439,7 +439,11 @@ describe('the real folder', () => {
     // were trimmed to keep the first visit under the unchanged bound: 138,197
     // bytes measured. browser-desk.ts's separate 256 KiB file budget is unmoved.
     // The disk figure, with a connection word only where it is not live: 138,212 bytes measured.
-    expect(wire).toBeLessThan(135 * 1024)
+    // 135 KiB until a company could have an orchestrator of its own (2026-12-28,
+    // asked for by the person): the list of them by name, a conversation each and
+    // whom a message goes to (`talks.js`, `frame.js`, `hand.js`), about 2.3 KiB
+    // on the first visit because the conversation is.
+    expect(wire).toBeLessThan(138 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a
     // queue (`queue-graph.js`, 4.7 KB) did the same day, 51 KB until
@@ -664,6 +668,8 @@ describe('the real folder', () => {
     // 412 KiB with an account's own folder and the own sign-in turned off on the
     // Accounts screen (2026-12-27): 292 bytes, where 74 were left. 421,082 bytes
     // measured, 806 below it.
-    expect(wire).toBeLessThan(412 * 1024)
+    // 414 KiB with the orchestrators by name (above, 2026-12-28), about 2.3 KiB:
+    // 423,623 bytes measured.
+    expect(wire).toBeLessThan(414 * 1024)
   })
 })

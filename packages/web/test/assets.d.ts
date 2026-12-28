@@ -1693,14 +1693,14 @@ declare module '*/assets/next/talks.js' {
   ): [string, Record<string, unknown> | undefined]
   export function talksIn(
     ctx: unknown,
-    deps: { held: any; paint(): void; follow(store: any, on: any): any },
+    deps: { held: any; follow(store: any, on: any): any },
   ): {
     choose(id: string | null): void
     chosen(): string | null
     front(): { node: any }
     opened(project: string | null): { node: any }
     shown(): { id: string | null; name: string; on: boolean; busy: boolean; fresh: boolean }[]
-    update(view: any, looking: boolean): void
+    update(view: any): void
   }
 }
 

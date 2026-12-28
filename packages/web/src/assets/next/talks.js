@@ -6,10 +6,9 @@
 // its own (`?o=`) while it is in front; Tade's is on the page's own, as it always was.
 
 import { classOn } from '../dom.js'
-import { emptyStore, talkOf } from '../store.js'
+import { emptyStore } from '../store.js'
 import { talksList } from './frame.js'
 import { sayTo } from './hand.js'
-import { QUIET } from './machine-at.js'
 import { talkScreen } from './talk.js'
 
 /** The orchestrators as this machine last said them; none where there is one. */
@@ -28,7 +27,7 @@ export function isNew(one, seen, on) {
 }
 
 /**
- * `deps`: `held` the page's stores, `follow(store, on)` a stream into a store, and `paint()`.
+ * `deps`: `held` the page's stores, and `follow(store, on)`, a stream into one of them.
  * The page has the node of whichever is in front (`front().node`), and no other.
  */
 export function talksIn(ctx, deps) {
@@ -68,7 +67,7 @@ export function talksIn(ctx, deps) {
     for (const [id, one] of others) {
       if (id === chosen) {
         if (one.link !== null) continue
-        one.link = deps.follow(one.store, { ...QUIET, talk: id })
+        one.link = deps.follow(one.store, { talk: id })
         one.link.open()
       } else {
         one.link?.close()
@@ -83,7 +82,7 @@ export function talksIn(ctx, deps) {
     front().node.replaceWith(next.node)
     chosen = id
     followed()
-    deps.paint()
+    ctx.paint()
   }
 
   const api = {
@@ -106,19 +105,21 @@ export function talksIn(ctx, deps) {
         on: one.id === chosen,
         fresh: isNew(one, seen, false),
       })),
-    /** `project` the one open now; `looking` whether the conversation is on the screen. */
-    update(view, looking) {
+    /** `open` is the row in the pane, whose project counts where none is chosen. */
+    update(view) {
+      const about = ctx.place().project ?? view.open?.project
       const talks = listed()
+      // On its own screen, or in the strip a wide page has under the work.
+      const looking = view.on || !view.alone
       // Another machine is drawn with its own conversation, and it has the one.
       const here = view.store === deps.held.own
       if (!here || (chosen !== null && !talks.some((one) => one.id === chosen))) choose(null)
-      else if (view.project !== null && view.project !== project)
-        choose(talkOfProject(talks, view.project))
-      if (here && view.project !== null) project = view.project
+      else if (about && about !== project) choose(talkOfProject(talks, about))
+      if (here && about) project = about
       const now = talks.find((one) => one.id === chosen)
       if (looking && now !== undefined && now.last !== null) seen.set(chosen, now.last)
       const store = chosen === null ? view.store : others.get(chosen).store
-      front().update({ ...view, store })
+      front().update({ ...view, store, talks })
       names.update({ place: ctx.place(), talks: here ? api.shown() : [] })
       const head = front().head
       if (names.node.parentNode !== head) head.append(names.node)
@@ -135,7 +136,6 @@ export function talksIn(ctx, deps) {
     findable: (does) => front().findable(does),
     reveal: (id) => front().reveal(id),
     search: (typed, heard) => front().search(typed, heard),
-    talking: () => talkOf(deps.held.own) !== null,
   }
   sayTo((name) => api.opened(name))
   return api

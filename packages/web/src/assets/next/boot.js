@@ -85,7 +85,7 @@ import { keepRestartHidden, restartHiddenKept, restartPutAway } from './restart-
 import { reviewRows } from './review-rows.js'
 import { PANE_VIEWS, screensOf } from './screens.js'
 import { sizesOn } from './sizes.js'
-import { talksIn, talksOf } from './talks.js'
+import { talksIn } from './talks.js'
 import { themeKept, themeOn } from './theme.js'
 import { unreached } from './unreached.js'
 
@@ -153,7 +153,6 @@ const ctx = {
     const next = { ...place, view, task: null, item: null }
     go(view === 'agents' ? agentsAt.back(next, place) : next, 'push')
   },
-  /** One orchestrator's conversation, opened from its name: no project is changed. */
   talkWith: (id) => {
     talk.choose(id)
     ctx.screen('tade')
@@ -258,20 +257,8 @@ const docs = docsPaneOf(ctx)
 const screens = screensOf(ctx)
 const filter = filterOf(ctx)
 const find = findOf(ctx)
-/** The conversations: one, or each orchestrator's by name (`talks.js`), with one of them in front. */
-const talk = talksIn(ctx, {
-  held,
-  paint: () => paint(),
-  follow: (store, on) =>
-    stream(store, ask, {
-      ...on,
-      changed: () => paint(),
-      broke: (said) => {
-        broke = said
-      },
-      signedOut: () => void signedOut(),
-    }),
-})
+/** The conversations, with one of them in front (`talks.js`). */
+const talk = talksIn(ctx, { held, follow: (store, on) => following(store, on) })
 /**
  * Everything there is to find (`findable.js`): read the first time Find is
  * opened (`later.js`'s reason), so a first open never pays for it. Find opens at
@@ -329,17 +316,20 @@ function choose(id, agent = null) {
   follow()
   paint()
 }
+/** A stream beside this machine's own: another machine's, or one orchestrator's conversation. */
+const following = (store, on) =>
+  stream(store, ask, {
+    ...QUIET,
+    ...on,
+    changed: () => paint(),
+    broke: (said) => {
+      broke = said
+    },
+    signedOut: () => void signedOut(),
+  })
 const follow = () =>
   followIn(held, place, (id, store) => {
-    const there = stream(store, ask, {
-      ...QUIET,
-      place: () => id,
-      changed: () => paint(),
-      broke: (said) => {
-        broke = said
-      },
-      signedOut: () => void signedOut(),
-    })
+    const there = following(store, { place: () => id })
     there.open()
     return there
   })
@@ -579,18 +569,7 @@ function draw() {
     pane.update({ row: open, now, none: noPaneSaid(), alone: (alone && !split()) || overInbox() })
   if (pane.node.hidden) pane.rest()
   docs.update({ row: held.store.had ? read : null, rows, place, now, alone })
-  talk.update(
-    {
-      store: held.store,
-      rows,
-      now,
-      on: onTalk(),
-      alone,
-      project: place.project ?? open?.project ?? null,
-      talks: talksOf(held.own),
-    },
-    onTalk() || !alone,
-  )
+  talk.update({ store: held.store, rows, now, on: onTalk(), alone, open })
   titleIn()
   agentsAt.seen(place, chosen === HERE)
   machineAt.seen(place)

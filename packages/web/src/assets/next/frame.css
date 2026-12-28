@@ -142,9 +142,8 @@ body > .tabs {
 }
 .talk-name {
   max-width: 100%;
-  overflow: hidden;
+  overflow-wrap: anywhere;
   text-align: center;
-  text-overflow: ellipsis;
 }
 .talk-tab.in-front {
   color: var(--ink);

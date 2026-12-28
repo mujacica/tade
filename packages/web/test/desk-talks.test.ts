@@ -43,7 +43,7 @@ const TALKS: TalkListed[] = [
   { id: 'bluefin', name: 'Bluefin', busy: true, last: null, fresh: false, projects: ['tides'] },
 ]
 
-function page(talks: TalkListed[] | undefined = TALKS) {
+function page(talks: TalkListed[] | null = TALKS) {
   const store = emptyStore()
   const input = deskInput({ reach: reach(), talk: deskTalk({ lines: [] }) })
   applySnapshot(store, projector({ ...input, ...(talks ? { talks } : {}) }, NOW).snapshot())
@@ -68,7 +68,6 @@ function page(talks: TalkListed[] | undefined = TALKS) {
   }
   const one = talksIn(ctx, {
     held: { own: store, store },
-    paint: () => {},
     follow: (_store, on) => ({
       open: () => followed.push(on.talk),
       close: () => closed.push(on.talk),
@@ -81,8 +80,7 @@ function page(talks: TalkListed[] | undefined = TALKS) {
     now: NOW,
     on: true,
     alone: false,
-    project: null,
-    talks: talks ?? [],
+    open: null,
     ...over,
   })
   return { one, ctx, view, asked, followed, closed }
@@ -91,10 +89,10 @@ function page(talks: TalkListed[] | undefined = TALKS) {
 describe('which conversation is in front', () => {
   it('is the open project’s, followed only while it is', () => {
     const { one, view, followed, closed } = page()
-    one.update(view({ project: 'ledger' }), true)
+    one.update(view({ open: { project: 'ledger' } }))
     expect(one.chosen()).toBe('northwind')
     expect(one.front().node.querySelector('h2').textContent).toBe('Northwind')
-    one.update(view({ project: 'notebook' }), true)
+    one.update(view({ open: { project: 'notebook' } }))
     expect(one.chosen()).toBeNull()
     expect(followed).toEqual(['northwind'])
     expect(closed).toEqual(['northwind'])
@@ -102,17 +100,17 @@ describe('which conversation is in front', () => {
 
   it('stays the one chosen by name until another project is opened', () => {
     const { one, view } = page()
-    one.update(view({ project: 'notebook' }), true)
+    one.update(view({ open: { project: 'notebook' } }))
     one.choose('bluefin')
-    one.update(view({ project: 'notebook' }), true)
+    one.update(view({ open: { project: 'notebook' } }))
     expect(one.chosen()).toBe('bluefin')
-    one.update(view({ project: 'ledger' }), true)
+    one.update(view({ open: { project: 'ledger' } }))
     expect(one.chosen()).toBe('northwind')
   })
 
   it('is the one there is, named as it always was, where there is one', () => {
-    const { one, view, followed } = page(undefined)
-    one.update(view({ project: 'ledger' }), true)
+    const { one, view, followed } = page(null)
+    one.update(view({ open: { project: 'ledger' } }))
     expect(one.chosen()).toBeNull()
     expect(one.shown()).toEqual([])
     expect(one.front().node.querySelector('h2').textContent).toBe('orchestrator')
@@ -123,7 +121,7 @@ describe('which conversation is in front', () => {
 describe('what is typed and sent', () => {
   it('stays in the box it was typed in', () => {
     const { one, view } = page()
-    one.update(view({ project: 'ledger' }), true)
+    one.update(view({ open: { project: 'ledger' } }))
     const box = () => one.front().node.querySelector('textarea') as { value: string }
     box().value = 'half a sentence'
     one.choose('bluefin')
@@ -134,7 +132,7 @@ describe('what is typed and sent', () => {
 
   it('goes to whoever’s the project is', async () => {
     const { asked, one, view } = page()
-    one.update(view(), true)
+    one.update(view())
     expect(handTo('From the Desk, in ledger: do it', 'ledger').ok).toBe(true)
     await expect.poll(() => asked.length).toBeGreaterThan(0)
     expect(asked[0]).toMatchObject({ path: '/api/ask/ask', body: { to: 'northwind' } })
