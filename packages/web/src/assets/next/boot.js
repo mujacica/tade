@@ -3,7 +3,6 @@
 // A new screen is a word in `place.js`'s `VIEWS`, a row in `frame.js`'s `SCREENS` and in `screens.js`.
 
 import { actsOf } from '../acts.js'
-import { attentionAfter, countShown, notify } from '../attention.js'
 import { answersWith } from '../conversation.js'
 import { el, textIn } from '../dom.js'
 import { shortClockOf } from '../figures.js'
@@ -28,16 +27,7 @@ import { dockOf } from './dock.js'
 import { docsPaneOf } from './docs-pane.js'
 import { emptyOf, emptyScreen } from './empty.js'
 import { fileLinksOn } from './file-links.js'
-import {
-  crossed,
-  docsIn,
-  everyRow,
-  keyOf,
-  limitsOf,
-  openedIn,
-  projectsIn,
-  queuedIn,
-} from './folds.js'
+import { docsIn, everyRow, keyOf, limitsOf, openedIn, projectsIn, queuedIn } from './folds.js'
 import { bytesSaid, liveSaid, todayOf } from './foot.js'
 import { frameOf } from './frame.js'
 import { emptySaid, foldedRows, needCount } from './inbox.js'
@@ -104,7 +94,6 @@ const machineAt = machineAtHeld()
 const oldAddress =
   location.pathname !== DESK || new URLSearchParams(location.search).get('v') === 'queue'
 if (oldAddress) history.replaceState(null, '', pathOf(place))
-let wanted = null
 let rows = []
 let broke = null
 let changed = false
@@ -575,7 +564,12 @@ function draw() {
   if (pane.node.hidden) pane.rest()
   docs.update({ row: held.store.had ? read : null, rows, place, now, alone })
   talk.update({ store: held.store, rows, now, on: onTalk(), alone, open })
-  titleIn()
+  // The title, badge, pulse and notification over what waits (`inbox-held.js`).
+  const crossedSaid = inbox.heed(
+    held.store.had,
+    place.view === 'you' && document.visibilityState === 'visible',
+  )
+  if (crossedSaid !== '') textIn(frame.announce, crossedSaid)
   agentsAt.seen(place, chosen === HERE)
   machineAt.seen(place)
   // The Inbox in front of somebody is looked at, as the window's is (`inbox_seen`).
@@ -628,66 +622,11 @@ function railIn(need, now, total) {
   if (pill.node.parentNode !== frame.top.here) frame.top.here.append(pill.node)
 }
 
-/**
- * The Inbox pulses while something has just arrived, then settles to its
- * steady violet: a class on the body the rail's tile and the phone's tab read,
- * taken off when the pulse is over.
- */
-let settling = null
-function pulseIn(now) {
-  document.body.classList.toggle('inbox-arrived', now.pulsing)
-  // A reminder is the softer pulse: something has waited unseen for minutes.
-  document.body.classList.toggle('inbox-reminded', now.kind === 'reminder')
-  if (!now.pulsing || settling !== null) return
-  settling = setTimeout(() => {
-    settling = null
-    document.body.classList.remove('inbox-arrived', 'inbox-reminded')
-  }, now.until - Date.now())
-}
-
 /** The last view, kept on this device where the machine allows it: counts and a time (`offline.js`). */
 function keep(now) {
   if (held.shell?.keepsView !== true || !held.store.had || now - keptAt < 30_000) return
   keptAt = now
   void saveView(countsOf(held.store, now))
-}
-
-/**
- * What needs you everywhere, filtered or not: the tab's title, its icon and
- * the home screen's badge, a pulse on the Inbox when something new waits,
- * and a notification where this browser was allowed to show one
- * (`attention.js`). Only once the machine has said: arriving is not news.
- */
-let badged = -1
-let noticed = null
-function titleIn() {
-  const need = inbox.waiting()
-  const n = need.length
-  if (n !== badged) {
-    badged = n
-    countShown(n, '/assets/icon-192.png')
-  }
-  if (!held.store.had) return
-  // When it asks for the eye is the window's rule (`inbox-attention.js`): a row's own fold says whose
-  // it is and whether it was seen, and nothing moves while the Inbox is in front of you.
-  noticed = attentionAfter(
-    noticed,
-    need.map((row) => ({
-      key: row.key,
-      title: row.name,
-      ...(row.waiting ? { rev: row.waiting.rev, seen: row.waiting.seen } : {}),
-    })),
-    Date.now(),
-    { looking: place.view === 'you' && document.visibilityState === 'visible' },
-  )
-  pulseIn(noticed)
-  if (noticed.came.length > 0)
-    notify(noticed.came).catch((err) =>
-      ctx.announce(`This browser would not show the notification: ${err?.message ?? err}.`),
-    )
-  const said = crossed(wanted, need)
-  wanted = need.map(({ key, name }) => ({ key, name }))
-  if (said !== '') textIn(frame.announce, said)
 }
 
 function noneSaid() {

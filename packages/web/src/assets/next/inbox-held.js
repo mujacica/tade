@@ -5,6 +5,8 @@
 //
 // What is pure about the Inbox is `inbox.js`; this is the state over it.
 
+import { attentionAfter, countShown, notify } from '../attention.js'
+import { crossed } from './folds.js'
 import {
   answeredRows,
   cardIn,
@@ -91,8 +93,67 @@ export function inboxHeldOf(ctx, { place, go, replace, keyOf, monogramOf }) {
     questions.open(question, says)
   }
 
+  /** The badge's count as last shown, the attention fold, and what waited at the last paint. */
+  let badged = -1
+  let noticed = null
+  let wanted = null
+  /**
+   * The Inbox pulses while something has just arrived, then settles to its steady violet: a class
+   * on the body the rail's tile and the phone's tab read, taken off when the pulse is over.
+   */
+  let settling = null
+  const pulseIn = (now) => {
+    document.body.classList.toggle('inbox-arrived', now.pulsing)
+    // A reminder is the softer pulse: something has waited unseen for minutes.
+    document.body.classList.toggle('inbox-reminded', now.kind === 'reminder')
+    if (!now.pulsing || settling !== null) return
+    settling = setTimeout(() => {
+      settling = null
+      document.body.classList.remove('inbox-arrived', 'inbox-reminded')
+    }, now.until - Date.now())
+  }
+  const waiting = () =>
+    rows.filter((row) => {
+      const group = inboxGroupOf(row)
+      return group !== null && group !== 'tade' && group !== 'later'
+    })
+
   return {
     card,
+    /**
+     * What needs you everywhere, filtered or not: the tab's title, its icon and the home screen's
+     * badge, a pulse on the Inbox when something new waits, and a notification where this browser
+     * was allowed to show one (`attention.js`). Only once the machine has said (`had`): arriving is
+     * not news. Hands back what crossed since the last paint, for the page to announce, or ''.
+     */
+    heed(had, looking) {
+      const need = waiting()
+      if (need.length !== badged) {
+        badged = need.length
+        countShown(badged, '/assets/icon-192.png')
+      }
+      if (!had) return ''
+      // When it asks for the eye is the window's rule (`inbox-attention.js`): a row's own fold says
+      // whose it is and whether it was seen, and nothing moves while the Inbox is in front of you.
+      noticed = attentionAfter(
+        noticed,
+        need.map((row) => ({
+          key: row.key,
+          title: row.name,
+          ...(row.waiting ? { rev: row.waiting.rev, seen: row.waiting.seen } : {}),
+        })),
+        Date.now(),
+        { looking },
+      )
+      pulseIn(noticed)
+      if (noticed.came.length > 0)
+        notify(noticed.came).catch((err) =>
+          ctx.announce(`This browser would not show the notification: ${err?.message ?? err}.`),
+        )
+      const said = crossed(wanted, need)
+      wanted = need.map(({ key, name }) => ({ key, name }))
+      return said
+    },
     /** This paint's rows: the page's own and every other place's, each first drawn where it was. */
     rows(own, places, now) {
       rows = [...own, ...thereRows(placesIn(places), keyOf, monogramOf)]
@@ -111,11 +172,7 @@ export function inboxHeldOf(ctx, { place, go, replace, keyOf, monogramOf }) {
     /** The groups of what is in it, as the tile counts them (`inboxGroupOf`). */
     groups: () => rows.map((row) => ({ group: inboxGroupOf(row) })).filter((one) => one.group),
     /** What waits on the person, for the title and the pulse. */
-    waiting: () =>
-      rows.filter((row) => {
-        const group = inboxGroupOf(row)
-        return group !== null && group !== 'tade' && group !== 'later'
-      }),
+    waiting,
     /** The sections inside the place's filter, with what was answered at their foot. */
     sections(store, now) {
       const done = answeredRows(store.inbox, keyOf, now)
