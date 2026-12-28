@@ -12,6 +12,7 @@ import {
   plainPaged,
   pressOf,
   rowOf,
+  type UsageBoard,
 } from '../src/plain.ts'
 
 // The plain screens as a machine would send them, with each thing one can hold:
@@ -26,6 +27,101 @@ const fact = (name: string, words: string, tone: '' | 'bad' | 'good' | 'warn' = 
   words,
   tone,
 })
+
+const ranked = (name: string, bar: number, figure: string, percent: string, cost: string) => ({
+  key: name,
+  name,
+  model: 'claude-opus-5',
+  bar,
+  figure,
+  percent,
+  cost,
+  tone: cost.startsWith('≈') ? ('quiet' as const) : ('' as const),
+})
+
+/** Usage and money's board as `usageBoard` says one, after the reference the person drew. */
+export const USAGE: UsageBoard = {
+  nothing: '',
+  tiles: [
+    { key: 'tokens', figure: '66.10B', word: 'Tokens', more: '97% from cache' },
+    { key: 'time', figure: '870h 12m', word: 'Agents working', more: '1,204h open · 412 runs' },
+    { key: 'said', figure: '2,264', word: 'Your messages', more: 'Said to Tade' },
+    { key: 'agents', figure: '1,276', word: 'Agents', more: '8,993 turns' },
+    { key: 'commits', figure: '3,011', word: 'Commits', more: '+1.12M −302k' },
+  ],
+  plans: [
+    { key: 'p', name: '@personal', said: '7d 71% · resets in 3d 23h', tone: 'warn', why: '' },
+    { key: 'w', name: '@work', said: '?', tone: 'quiet', why: 'It has not said yet.' },
+  ],
+  swap: 'Moves to another account at 90%',
+  chart: {
+    title: 'Tokens per day',
+    said: 'Dec 21 – Dec 27',
+    axis: ['25.00B', '12.50B', '0'],
+    bars: [
+      ['Mon 21', '3.45B', 0.138],
+      ['Tue 22', '3.47B', 0.139],
+      ['Wed 23', '3.00B', 0.12],
+      ['Thu 24', '10.49B', 0.42],
+      ['Fri 25', '8.30B', 0.332],
+      ['Sat 26', '17.11B', 0.684],
+      ['Sun 27', '20.28B', 0.811],
+    ].map(([label, figure, share]) => ({
+      key: String(label),
+      label: String(label),
+      figure: String(figure),
+      share: Number(share),
+    })),
+  },
+  ranked: {
+    title: 'Tokens by project',
+    led: 'dasengine and meh accounted for 96% of tokens.',
+    rows: [
+      ranked('dasengine', 1, '42.58B', '64%', '≈$18,120 at list'),
+      ranked('meh', 0.49, '20.80B', '31%', '≈$8,840 at list'),
+      ranked('sentry-12-26', 0.037, '1.56B', '2.4%', '$612'),
+      ranked('mild', 0.0095, '403.22M', '0.6%', '$171'),
+      ranked('junior', 0.0094, '401.17M', '0.6%', '$168'),
+      ranked('telescope-simulator', 0.0067, '287.10M', '0.4%', '≈$120 at list'),
+      ranked('harbor-web', 0.0009, '40.10M', '<0.1%', '$17.20'),
+      ranked('parcel-api', 0.0005, '20.65M', '<0.1%', '$8.90'),
+    ],
+    shown: 6,
+    other: {
+      key: 'other',
+      name: '2 more',
+      model: '',
+      bar: 0.0014,
+      figure: '60.75M',
+      percent: '<0.1%',
+      cost: '',
+      tone: 'quiet',
+    },
+  },
+  split: [
+    { name: 'Read from cache', figure: '63.85B', share: 0.966 },
+    { name: 'Written to cache', figure: '1.62B', share: 0.0245 },
+    { name: 'Output', figure: '395.49M', share: 0.006 },
+    { name: 'New input', figure: '231.70M', share: 0.0035 },
+  ],
+  agents: [
+    { name: 'Turns', figure: '8,993' },
+    { name: 'Longest turn', figure: '10h 7m' },
+    { name: 'Failed turns', figure: '234 · 2.6%' },
+    { name: 'Stopped turns', figure: '41' },
+    { name: 'Context compactions', figure: '1,043' },
+    { name: 'Questions for you', figure: '370' },
+  ],
+  cost: {
+    name: 'At list price',
+    figure: '≈$28,153',
+    said: 'Known rates only, and not billed: plans pay a flat fee. 305.00M tokens with no price.',
+    lines: [
+      { name: 'Billed', figure: '$977', tone: '' },
+      { name: 'Priced by Tade', figure: '≈$4.20', tone: 'quiet' },
+    ],
+  },
+}
 
 /** Proposed work to decide, with its four decisions, as `proposalRow` draws one. */
 function proposed(task: string, title: string, over: Partial<PlainRow>) {
@@ -214,11 +310,22 @@ export const PLAIN: Record<PlainName, (wanted: PlainWanted) => PlainPage> = {
   usage: ({ at }) => ({
     ...plainNone('usage', null),
     at,
-    tabs: ['today', 'week', 'month'].map((one) => tab(one, one, one === (at || 'today'))),
-    by: ['project', 'model'].map((one) => tab(`today/${one}`, `by ${one}`, one === 'project')),
-    said: 'Money marked ~ is a guess made from tokens.',
+    tabs: [
+      ['today', 'Today'],
+      ['week', '7 days'],
+      ['month', '30 days'],
+      ['all', 'All time'],
+    ].map(([id = '', words = '']) =>
+      tab(`${id}/project`, words, id === (at.split('/')[0] || 'week')),
+    ),
+    by: ['Agent', 'Project', 'Model', 'Sign-in'].map((one) =>
+      tab(`week/${one.toLowerCase()}`, one, one === 'Project'),
+    ),
+    said: '',
+    usage: USAGE,
     parts: [
       partOf('plans', 'Plan limits', {
+        folded: true,
         rows: [
           rowOf('durable', 'Pi Durable', {
             facts: [fact('5 hours', '42% used'), fact('Week', '91% used', 'bad')],
@@ -226,6 +333,7 @@ export const PLAIN: Record<PlainName, (wanted: PlainWanted) => PlainPage> = {
         ],
       }),
       partOf('rows', 'What was used', {
+        folded: true,
         rows: [
           rowOf('parcel-api', 'parcel-api', {
             said: '~$4.20',

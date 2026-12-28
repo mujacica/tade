@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseTemplate, readDraft, templateDirs, writeDraft } from '@tade/core'
+import { noActivity } from '@tade/core/activity'
 import type { PlainPage, PlainPress } from '@tade/web'
 import { NoLinkRuns } from '@tade/workbench/link-start'
 import { describe, expect, it } from 'vitest'
@@ -300,6 +301,15 @@ describe('usage', () => {
       rows: [],
       plan: [],
       budgets: [],
+      by: 'agent',
+      split: { cacheRead: 0, cacheWrite: 0, output: 0, input: 0, unsplit: 0, fromCache: null },
+      days: [],
+      hours: [],
+      led: null,
+      usdAtList: 0,
+      listPrice: 'none',
+      tokensAtListUnrated: 0,
+      activity: noActivity(),
       ...over,
     }) as never
 
@@ -417,6 +427,126 @@ describe('usage', () => {
     expect(rows.find((one) => one.key === 'web')?.said).toBe('No budget')
     expect(rows.find((one) => one.key === 'idle')).toBeUndefined()
   })
+  it('draws the board out of the fold: only what was counted, money apart from what is at list', () => {
+    const runtime = {
+      ms: 7_200_000,
+      runs: 3,
+      running: false,
+      workingMs: 3_600_000,
+      workingUnknown: 0,
+    }
+    const row = (label: string, tokens: number, share: number, over = {}) => ({
+      ...money,
+      label,
+      kind: 'project',
+      model: null,
+      tokens,
+      share,
+      priced: 'none',
+      onPlan: 'none',
+      runtime: null,
+      ...over,
+    })
+    const day = Date.parse('2026-12-21T00:00:00')
+    const page = usagePage({ ...WANTED, at: 'week/project' }, () =>
+      view({
+        by: 'project',
+        tokens: 66_100_000_000,
+        usdExact: 977,
+        usdListed: 4.2,
+        runtime,
+        usdAtList: 28_153.23,
+        listPrice: 'partly',
+        tokensAtListUnrated: 305_000_000,
+        split: {
+          cacheRead: 63_850_000_000,
+          cacheWrite: 1_620_000_000,
+          output: 395_490_000,
+          input: 231_700_000,
+          unsplit: 0,
+          fromCache: 0.97,
+        },
+        days: [3.45e9, 20.28e9].map((tokens, n) => ({ at: day + n * 86_400_000, tokens })),
+        led: { labels: ['dasengine', 'meh'], share: 0.96 },
+        rows: [
+          row('meh', 20_800_000_000, 0.315, { priced: 'exact', usd: 612 }),
+          row('dasengine', 42_580_000_000, 0.644, { onPlan: 'partly', usdOnPlan: 18_120 }),
+          ...Array.from({ length: 7 }, (_, n) => row(`p${n}`, 1_000_000, 0.001)),
+        ],
+        plan: [
+          {
+            label: '@personal',
+            windows: [{ label: '7d', used: 71, resetsIn: 3_600_000 }],
+            cannotTell: null,
+          },
+          { label: 'default', windows: [], cannotTell: 'It has not been reported.' },
+        ],
+        activity: {
+          ...noActivity(),
+          turns: 40,
+          failedTurns: 1,
+          commits: 3,
+          added: 1_200,
+          removed: 30,
+        },
+      }),
+    )
+    const board = page.usage
+    expect(board?.tiles.map((one) => [one.word, one.figure, one.more])).toEqual([
+      ['Tokens', '66.10B', '97% from cache'],
+      ['Agents working', '1h 0m', '2h 0m open · 3 runs'],
+      ['Commits', '3', '+1,200 −30'],
+    ])
+    // A plan that cannot tell is a quiet mark with its reason kept, never a paragraph.
+    expect(board?.plans).toEqual([
+      {
+        key: '@personal',
+        name: '@personal',
+        said: '7d 71% · resets in 1h 0m',
+        tone: 'good',
+        why: '',
+      },
+      {
+        key: 'default',
+        name: 'default',
+        said: '?',
+        tone: 'quiet',
+        why: 'It has not been reported.',
+      },
+    ])
+    expect(board?.chart).toMatchObject({ title: 'Tokens per day', axis: ['25.00B', '12.50B', '0'] })
+    expect(board?.chart.bars.map((one) => [one.label, one.figure])).toEqual([
+      ['Mon 21', '3.45B'],
+      ['Tue 22', '20.28B'],
+    ])
+    expect(board?.ranked.led).toBe('dasengine and meh accounted for 96% of tokens.')
+    const [top, second] = board?.ranked.rows ?? []
+    // A plan's turns at list price are marked as such and quiet; money is plain.
+    expect(top).toMatchObject({
+      name: 'dasengine',
+      bar: 1,
+      cost: '≥≈$18,120 at list',
+      tone: 'quiet',
+    })
+    expect(second).toMatchObject({ name: 'meh', cost: '$612', tone: '' })
+    expect(board?.ranked).toMatchObject({ shown: 6, other: { name: '3 more', figure: '3.00M' } })
+    expect(board?.split[0]).toMatchObject({ name: 'Read from cache', figure: '63.85B' })
+    expect(board?.agents.map((one) => one.name)).not.toContain('Longest turn')
+    expect(board?.agents).toContainEqual({ name: 'Failed turns', figure: '1 · 2.5%' })
+    // At list is a floor where some turns had no rate, and never a bill.
+    expect(board?.cost).toMatchObject({
+      figure: '≥≈$28,153',
+      lines: [
+        { name: 'Billed', figure: '$977', tone: '' },
+        { name: 'Priced by Tade', figure: '≈$4.20', tone: 'quiet' },
+      ],
+    })
+    expect(board?.cost.said).toContain('305.00M tokens with no price.')
+    // What a board says nothing of, the parts under it keep, folded.
+    expect(page.parts.find((one) => one.key === 'total')?.folded).toBe(true)
+    expect(usagePage(WANTED, () => view({})).usage?.nothing).toBe('Nothing today.')
+  })
+
   it('puts a key in use beside the plans: provider, tokens and cost, with the provider’s own facts', () => {
     const page = usagePage(WANTED, () =>
       view({

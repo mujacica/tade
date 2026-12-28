@@ -137,6 +137,59 @@ export interface PlainPage {
   chips?: PlainTab[]
   /** What this place is inside of, to go back up to. */
   up?: { at: string; words: string }
+  /** Usage and money's own board, drawn above its parts (`usage-board.js`). */
+  usage?: UsageBoard
+}
+
+/**
+ * What the agents used, as figures already said: the page draws them and
+ * counts nothing. Shares are 0 to 1. Money billed and money at list price are
+ * separate words and never one figure.
+ */
+export interface UsageBoard {
+  /** `Nothing today.` where the range used nothing, and the board is only its switches. */
+  nothing: string
+  tiles: { key: string; figure: string; word: string; more: string }[]
+  plans: { key: string; name: string; said: string; tone: Tone; why: string }[]
+  /** Where work moves to another account, in a few words. */
+  swap: string
+  chart: {
+    title: string
+    said: string
+    /** The top of the scale, its half and nought, said. */
+    axis: string[]
+    bars: { key: string; label: string; figure: string; share: number }[]
+  }
+  ranked: {
+    title: string
+    led: string
+    rows: UsageRanked[]
+    /** How many rows are drawn before Show all, with `other` under them. */
+    shown: number
+    /** The rows past `shown`, added up; null where there are none. */
+    other: UsageRanked | null
+  }
+  split: { name: string; figure: string; share: number }[]
+  agents: { name: string; figure: string }[]
+  /** Every turn at list price: a figure of what it would have cost, never a bill. */
+  cost: {
+    name: string
+    figure: string
+    said: string
+    lines: { name: string; figure: string; tone: Tone }[]
+  }
+}
+
+export interface UsageRanked {
+  key: string
+  name: string
+  model: string
+  /** Against the biggest row, which fills its bar. */
+  bar: number
+  figure: string
+  percent: string
+  cost: string
+  tone: Tone
 }
 
 /** One of a page's places to go. Settings' groups say more about themselves. */
@@ -307,6 +360,7 @@ export function plainOut(page: PlainPage, known: readonly string[]): PlainPage {
     by: page.by.map(tab),
     ...(page.chips === undefined ? {} : { chips: page.chips.map(tab) }),
     ...(page.up === undefined ? {} : { up: { ...page.up, words: clean(page.up.words) } }),
+    ...(page.usage === undefined ? {} : { usage: cleanAll(page.usage, clean) }),
     said: clean(page.said),
     why: page.why === null ? null : clean(page.why),
     parts: page.parts.map((part) => ({
@@ -337,4 +391,17 @@ export function plainOut(page: PlainPage, known: readonly string[]): PlainPage {
       })),
     })),
   }
+}
+
+/** Every word of a board through the same cleaning, its numbers and tones as they are. */
+function cleanAll<T>(value: T, clean: (text: string) => string): T {
+  if (typeof value === 'string') return clean(value) as T
+  if (Array.isArray(value)) return value.map((one) => cleanAll(one, clean)) as T
+  if (value === null || typeof value !== 'object') return value
+  return Object.fromEntries(
+    Object.entries(value).map(([name, one]) => [
+      name,
+      name === 'tone' ? one : cleanAll(one, clean),
+    ]),
+  ) as T
 }

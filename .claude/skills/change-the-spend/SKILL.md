@@ -445,8 +445,11 @@ in midnights rather than rolling hours, so `7 days` is this one and the six befo
   turns, the longest turn, failed and stopped turns, compactions and questions for you are counts
   `ActivityFold` keeps (a few numbers a turn, never the lines), drawn as a tile or a row of the
   AGENTS column — every commit with what it changed is still on an agent's ACTIONS page. Only counts
-  the journal writes: an agent's own compactions are not journalled, so `compactions` is the
-  orchestrator's, and a count of nothing is no tile.
+  the journal writes: `compactions` counts both an agent's own (`agent_compacted`) and the
+  orchestrator's (`orchestrator_compacted`), and a count of nothing is no tile.
+- **The away view draws the same fold, said, never counted again**: `usageBoard`
+  (`app/src/wire/web-plain-usage.ts`) words every figure into `PlainPage.usage`, and
+  `plain-screen.js` only lays it out (its rules in `settings.css`, read with the plain screens).
 
 ### A name is the one column that cannot be abbreviated without lying
 

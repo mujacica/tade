@@ -254,6 +254,7 @@
 }
 .plain-part > header[role="button"] {
   cursor: pointer;
+  min-height: 44px;
 }
 .plain-part > header[role="button"] h3::before {
   content: "▸ ";
@@ -278,4 +279,334 @@
 .set-ask .btn {
   color: var(--main);
   font-weight: 700;
+}
+/* Usage and money's board (`usage-board.js`): its figures, chart, ranking and two columns. */
+.ub {
+  display: grid;
+  gap: var(--s5);
+  margin-bottom: var(--s5);
+}
+.ub-seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--r2);
+  background: var(--card);
+}
+.ub-seg a {
+  padding: 5px var(--s3);
+  border-radius: 7px;
+  color: var(--dim);
+  font-size: var(--fs2);
+  white-space: nowrap;
+}
+.ub-seg a.on {
+  background: var(--sel);
+  color: var(--ink);
+  font-weight: 600;
+}
+.ub-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--s2);
+}
+.ub-tiles > div,
+.ub-cost {
+  display: grid;
+  gap: 2px;
+  align-content: start;
+  padding: var(--s3) var(--s4);
+  border-radius: var(--r2);
+  background: var(--card);
+  min-width: 0;
+}
+.ub-tiles > :first-child {
+  background: var(--raised);
+}
+.ub-tiles span,
+.ub-tiles small,
+.ub-facts dd,
+.ub-axis,
+.ub-bars span,
+.ub-plans,
+.ub-all {
+  color: var(--dim);
+  font-size: var(--fs2);
+}
+.ub-tiles b {
+  font-size: var(--fs5);
+  font-weight: 650;
+}
+.ub-tiles small,
+.ub-axis,
+.ub-bars :is(span, small) {
+  font-size: var(--fs1);
+}
+.ub-plans {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s4);
+  margin: calc(var(--s3) * -1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.ub-plans b {
+  margin-right: var(--s1);
+  color: var(--ink);
+}
+.ub-plans .is-good {
+  color: var(--st-done);
+}
+.ub-plans .is-warn {
+  color: var(--st-work);
+}
+.ub-plans .is-bad {
+  color: var(--st-fail);
+}
+.ub-card {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+}
+.ub-card > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+}
+.ub-card h3 {
+  font-size: var(--fs3);
+  font-weight: 650;
+  margin-right: auto;
+}
+.ub-card > header > .quiet {
+  font-size: var(--fs2);
+}
+.ub-card > p,
+.ub-cost p {
+  margin: 0;
+  font-size: var(--fs2);
+}
+.ub-card > p:empty {
+  display: none;
+}
+.ub-plot {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--s2);
+  height: 190px;
+}
+.ub-axis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding-bottom: 22px;
+  text-align: right;
+  line-height: 0;
+}
+.ub-bars {
+  display: flex;
+  gap: var(--s2);
+  border-bottom: 1px solid var(--line);
+  background:
+    linear-gradient(var(--line) 0 0) 0 0 / 100% 1px no-repeat,
+    linear-gradient(var(--line) 0 0) 0 calc(50% - 11px) / 100% 1px no-repeat;
+}
+.ub-bars > div {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  min-width: 0;
+  white-space: nowrap;
+}
+.ub-bars small {
+  color: var(--ink);
+  font-weight: 600;
+  padding-bottom: 3px;
+}
+.ub-bars i {
+  width: min(100%, 64px);
+  height: var(--h);
+  max-height: calc(100% - 40px);
+  min-height: 1px;
+  border-radius: 4px 4px 0 0;
+}
+.ub-bars i,
+.ub-meter i,
+.ub-stack i {
+  display: block;
+  background: var(--m-4);
+}
+.ub-bars span {
+  line-height: 22px;
+}
+.ub-bars.is-many {
+  gap: 2px;
+}
+.ub-bars.is-many small,
+.ub-bars.is-many > :nth-child(even) span {
+  visibility: hidden;
+}
+.ub-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ub-row {
+  display: grid;
+  grid-template-columns: minmax(0, 13rem) minmax(0, 1fr) 5.5rem 3.5rem 8rem;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 32px;
+  font-size: var(--fs2);
+}
+.ub-row > :nth-child(n + 3) {
+  text-align: right;
+  white-space: nowrap;
+}
+.ub-name {
+  overflow-wrap: anywhere;
+}
+.ub-row.is-other .ub-name {
+  color: var(--dim);
+}
+.ub-meter i,
+.ub-stack {
+  height: 6px;
+  border-radius: 3px;
+}
+.ub-meter i {
+  width: var(--w);
+}
+.ub-all {
+  justify-self: end;
+  min-height: 32px;
+}
+.ub-low {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s6);
+  align-items: start;
+}
+.ub-stack {
+  display: flex;
+  gap: 2px;
+  overflow: hidden;
+}
+.ub-stack i {
+  width: var(--w);
+}
+.ub-facts {
+  margin: 0;
+  font-size: var(--fs2);
+}
+.ub-facts > div,
+.ub-cost p {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s3);
+  min-height: 28px;
+  align-items: center;
+}
+.ub-facts dd {
+  margin: 0;
+}
+.ub-split dt::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: var(--s2);
+  border-radius: 2px;
+  background: var(--m-4);
+}
+.ub-stack :nth-child(2),
+.ub-split div:nth-child(2) dt::before {
+  background: var(--m-5);
+}
+.ub-stack :nth-child(3),
+.ub-split div:nth-child(3) dt::before {
+  background: var(--amber);
+}
+.ub-stack :nth-child(4),
+.ub-split div:nth-child(4) dt::before {
+  background: var(--m-2);
+}
+.ub-stack :nth-child(5),
+.ub-split div:nth-child(5) dt::before {
+  background: var(--m-off);
+}
+.ub-cost b {
+  font-size: var(--fs4);
+}
+.ub-cost .is-quiet {
+  color: var(--dim);
+}
+@media (max-width: 720px) {
+  .ub {
+    gap: var(--s4);
+  }
+  .ub-tiles {
+    grid-template-columns: 1fr 1fr;
+  }
+  .ub-tiles b {
+    font-size: var(--fs4);
+  }
+  .ub-plot {
+    height: 160px;
+  }
+  .ub-bars {
+    gap: 4px;
+  }
+  .ub-bars small {
+    font-size: 10px;
+  }
+  /* `Mon 21` over two lines, so seven days fit a phone without running together. */
+  .ub-bars span {
+    white-space: normal;
+    text-align: center;
+    line-height: 1.2;
+    height: 30px;
+    padding-top: 2px;
+  }
+  .ub-axis {
+    padding-bottom: 30px;
+  }
+  .ub-bars {
+    background-position:
+      0 0,
+      0 calc(50% - 15px);
+  }
+  .ub-bars i {
+    max-height: calc(100% - 48px);
+  }
+  .ub-tiles > :last-child:nth-child(odd) {
+    grid-column: span 2;
+  }
+  /* A row's bar goes under its name, so the name keeps the width. */
+  .ub-row {
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+    gap: 0 var(--s2);
+    padding: var(--s1) 0;
+  }
+  .ub-meter {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  .ub-low {
+    grid-template-columns: 1fr;
+    gap: var(--s5);
+  }
+}
+@media (pointer: coarse) {
+  .ub-seg a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .ub-all {
+    min-height: 44px;
+  }
 }
