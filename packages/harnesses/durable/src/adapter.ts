@@ -100,6 +100,7 @@ import {
   limitsInStore,
   sessionInStore,
   spentInStore,
+  wroteInStore,
 } from './store-history.ts'
 import { findInStore, SCHEMA, Store, workInStore } from './store-read.ts'
 import { HeadlessOut, lineOf } from './wire.ts'
@@ -407,6 +408,11 @@ export class DurableAdapter implements WorkerAdapter {
   /** None: `why['work.helpers']`. */
   async workThreads(): Promise<WorkThread[]> {
     return []
+  }
+
+  /** Out of the task's own store: every file a write or an edit that worked named. */
+  async wrote(task: string, _cwd: string): Promise<{ path: string; at: number }[]> {
+    return wroteInStore(this.storeOf(task))
   }
 
   /**
