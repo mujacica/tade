@@ -725,7 +725,7 @@ body.on-inbox .grip-side {
 .m-part {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--s1);
 }
 .m-track {
   width: 44px;

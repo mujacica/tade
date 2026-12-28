@@ -155,22 +155,16 @@ export class SlashSkills implements Subject {
     const key = keyOf(at)
     if (this.asking.has(key)) return
     this.asking.add(key)
-    const reading = this.reading(at)
-    void inTime(
-      reading.then(
-        () => true,
-        () => true,
-      ),
-      this.deps.within ?? SKILLS_MS,
-      false,
-    ).then(() => this.asking.delete(key))
-    reading.then(
+    const reading = this.reading(at).then(
       (here) => {
         this.kept.set(key, skillRows(here))
         this.wire.draw()
       },
       // Failed: the last list stays offered, and the next opening asks again.
       (err: unknown) => this.wire.note(err),
+    )
+    void inTime(reading, this.deps.within ?? SKILLS_MS, undefined).then(() =>
+      this.asking.delete(key),
     )
   }
 }
