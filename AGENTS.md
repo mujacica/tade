@@ -150,7 +150,7 @@ attached to the decision it governs. Load the matching one rather than working f
   (the default) is every agent in the project's checkout; `worktree` is a worktree and branch each,
   prepared as the project says (`prepare.ts`). **Nothing that runs git on a task's directory may
   assume the directory is the task's alone — ask `task.workspace`.**
-- **A project's links say which accounts may carry it** (`core/src/links.ts`), asked at every
+- **Links say which accounts and models may carry a project** (`core/src/links.ts`), asked at each
   send (`account-gate.ts`); where it cannot tell, it refuses.
 - **Nothing Tade writes is inside a project** (`core/src/home.ts`, held by `test/own-files.test.ts`):
   task files, context, attachments, check runs and locks live under `<TADE_HOME>/projects/<name>/`, so

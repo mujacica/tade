@@ -195,6 +195,12 @@ over a record of the projects a conversation holds that is only ever added to. A
 or moving an agent asks it too, and a new `ToolHost` method says in `host-words.ts` what it tells an
 agent. With no links anywhere none of it refuses anything, and a test for each says so.
 
+A link may name a model, sizes and thinking, and **the rows are read in `core/src/link-rows.ts` alone**.
+A new agent takes the first row for its size that can run (`pickRow`, `workbench/src/link-start.ts`);
+another reason a row cannot run is a line in its `whyNot`. Where none can, `NoLinkRuns` says each row's
+reason: a caller shows its words, and the queue waits and tries again (`linkWait`). A list of models
+for a linked project is `linkedModels`, never an account's own.
+
 **What a harness's own sign-in is called is a label beside them** (`workers.default_names.<h>`,
 decided 2026-10-18): `asked`, outside the `accounts` subtree, since naming one signs nothing in, and named only by the harness with a naming word (`DEFAULT_NAME_ROW`, `NAMING`). The name works
 wherever an account is chosen — `workers.accounts`, a project's, `orchestrator.account`,

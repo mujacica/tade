@@ -256,7 +256,7 @@ async function compact(): Promise<void> {
 
 /** Throws why a model's provider may not carry this conversation, before it is moved there. */
 async function mayMove(model: ModelRef): Promise<void> {
-  const why = await gate?.refused(model.provider)
+  const why = await gate?.refused(model.provider, model.modelId)
   if (why) throw new Error(why)
 }
 

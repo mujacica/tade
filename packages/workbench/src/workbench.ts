@@ -13,6 +13,7 @@ import {
   accountFor,
   accountModelsDir,
   accountModelsFile,
+  accountSaid,
   atOnceIn,
   type BackgroundWork,
   type Carrier,
@@ -47,11 +48,14 @@ import {
   type LaneId,
   type LookTrouble,
   leftOnOwn,
+  linkRows,
   linksInUse,
   loadConfig,
   machineLabel,
   modelDetail,
   modelLastRunOn,
+  modelLinked,
+  modelRefused,
   modelsDue,
   moveRefused,
   NeedsUnmet,
@@ -96,6 +100,7 @@ import {
   resolveRoute,
   roleOfTask,
   routeIn,
+  rowModel,
   runtimeDir,
   type Schedule,
   type Scopes,
@@ -110,6 +115,7 @@ import {
   signInSaid,
   signsInAs,
   sinceLastLook,
+  sizeSaid,
   sourceOf,
   spendFrom,
   startingModel,
@@ -129,6 +135,7 @@ import {
   taskOrigin,
   threadNamed,
   topicOfAgent,
+  UNSIZED,
   type Unsubscribe,
   watchCapOf,
   withoutAccount,
@@ -250,6 +257,15 @@ import {
 } from './harnesses.ts'
 import { takeBackOwnIgnore } from './ignore.ts'
 import { type Taken, takeIntake } from './intake.ts'
+import {
+  linkedModelSaid,
+  linkedModels,
+  NoLinkRuns,
+  pickedSaid,
+  pickRow,
+  type RowHost,
+  type RowPicked,
+} from './link-start.ts'
 import { type LinkChange, type LinkHost, linkedProjects, linkingSays, linkNow } from './linking.ts'
 import { type HomeLock, lockHome } from './lock.ts'
 import { ensureMachine, type MachineFile, mintEpoch } from './machine-file.ts'
@@ -561,6 +577,12 @@ const COMMITS_SEEN = 200
 /** How long a sign-in that has said nothing about its plan has to say it is signed in, before a swap passes it by. */
 const SIGNED_IN_MS = 5_000
 
+/** An agent started: past its project's limit by `over`, and with the links it passed over, in words. */
+export type Started = LaneRecord & { over?: PastLimit; passed?: string }
+
+/** How long work no link could run waits before it is tried again (`linkWait`). */
+const LINK_RETRY_MS = 2 * 60_000
+
 /** The orchestrator, which may have heard of any project (`links.ts`). */
 const ANY: Sender = { projects: [], every: true }
 
@@ -668,6 +690,8 @@ export class Workbench {
   private modelsMoved = false
   /** Adapters made only to ask for an account's models, where agents are boxed (`lister`). */
   private readonly listers = new Map<string, WorkerAdapter>()
+  /** Tasks no link of their project could run when last tried, with why (`linkWait`). */
+  private readonly linkWaits = new Map<string, { said: string; until: number; config: Config }>()
   /** Agents past the limit's guard and not yet listed as running (`guardParallel`). */
   private readonly pastGuard = new Set<string>()
   /** The temporary folders of removed tasks, settled one after another (`scratch.ts`). */
@@ -1917,7 +1941,11 @@ export class Workbench {
       (harness) => this.adapterFor(harness).capabilities.accounts,
     )
     const newAgents = harnesses.flatMap((harness) =>
-      [null, ...Object.keys(this.config.projects)].map((project) => ({
+      [
+        null,
+        // New agents of a linked project take the link that has room: no swap sends them anywhere.
+        ...Object.keys(this.config.projects).filter((one) => !hasLinks(this.config, one)),
+      ].map((project) => ({
         harness,
         account: this.accountUsing(harness, project) ?? null,
         ...(project ? { sender: { projects: [project], agentOf: project } as Sender } : {}),
@@ -2394,6 +2422,8 @@ export class Workbench {
    */
   private async queuedStart(req: CreateTaskRequest): Promise<StartCondition | undefined> {
     if (!req.start || !req.size) return req.start
+    // Which link runs it is decided as it starts, when what can run is known.
+    if (hasLinks(this.config, req.project)) return req.start
     const role = roleOfTask(req.produces, kindOf(req.kind))
     const source = sourceOf({ via: req.via, by: req.by })
     const resolved = resolveRoute(this.config, {
@@ -2462,7 +2492,10 @@ export class Workbench {
     const file = await readTaskFile(this.home, task)
     if (!file?.start || file.parked) return null
     const req = { task: task as TaskId, cwd }
-    const { harness, account, adapter } = await this.launchSignIn(req)
+    const { harness, account, adapter, link } = await this.launchSignIn({
+      ...req,
+      ...(file.start.model ? { model: file.start.model } : {}),
+    })
     if (!adapter.startCredential) return null
     const unusable = this.accountUnusable(task, account)
     if (unusable) {
@@ -2473,12 +2506,14 @@ export class Workbench {
     // Where the harness keeps its model, the journal's last model is not
     // proof of the credential a saved conversation will use.
     if (resuming && adapter.capabilities.resumeKeeps) return null
-    const model = await this.launchModel(
-      { ...req, ...(!resuming && file.start.model ? { model: file.start.model } : {}) },
-      harness,
-      adapter,
-      resuming,
-    )
+    const model = link
+      ? link.model
+      : await this.launchModel(
+          { ...req, ...(!resuming && file.start.model ? { model: file.start.model } : {}) },
+          harness,
+          adapter,
+          resuming,
+        )
     const choice = { harness, account: account ?? null }
     const found = await adapter.settleModel?.(model)
     if (found && !found.ok)
@@ -2504,7 +2539,7 @@ export class Workbench {
     why: string
     /** The route an intake start was checked against, if it could be verified. */
     verified?: CheckedLaunch
-  }): Promise<LaneRecord & { over?: PastLimit; routeNote?: string }> {
+  }): Promise<Started & { routeNote?: string }> {
     const file = await readTaskFile(this.home, req.task)
     if (!file?.start || file.parked) throw notStartable(req.task, file)
     if (file.workspace !== 'checkout' && req.from && req.from.length > 0) {
@@ -2803,6 +2838,7 @@ export class Workbench {
 
   /** A person's choice about queued work, written down for the queue to read: `queue-changes.ts`. */
   changeQueued(req: QueueChangeRequest): Promise<StartCondition | null> {
+    if (req.task) this.linkWaits.delete(req.task)
     return changeQueued(this, req)
   }
 
@@ -3017,7 +3053,7 @@ export class Workbench {
    * An agent that was already told what to do must never be told again: it
    * would start the work over, on top of what it has already done.
    */
-  reopenAgent(req: Omit<StartRunRequest, 'prompt'>): Promise<LaneRecord & { over?: PastLimit }> {
+  reopenAgent(req: Omit<StartRunRequest, 'prompt'>): Promise<Started> {
     return this.startAgent({ ...req, prompt: '' })
   }
 
@@ -3035,7 +3071,7 @@ export class Workbench {
   async startAgent(
     req: StartRunRequest,
     checks: { scheduled?: (note: string | null) => void; verified?: CheckedLaunch } = {},
-  ): Promise<LaneRecord & { over?: PastLimit }> {
+  ): Promise<Started> {
     // One start of a task's agent at a time. Between the "already running"
     // check and the spawn are seconds of asking harnesses and the journal, and
     // on 2026-11-23 a click opening a task the orchestrator had just made got
@@ -3064,7 +3100,7 @@ export class Workbench {
   async startFresh(
     req: { task: string; cwd: string; why: string; by: string; pastLimit?: boolean },
     how: 'started' | 'offered' = 'offered',
-  ): Promise<LaneRecord & { over?: PastLimit }> {
+  ): Promise<Started> {
     const file = await readTaskFile(this.home, req.task)
     if (file === null) throw new Error(`there is no task ${req.task}`)
     // Its last words, read before anything is set aside: after, there is nothing to read. One that
@@ -3148,6 +3184,81 @@ export class Workbench {
     return needsUnmetHere(needs, machineLabel(), this.ownLabels().latest()?.labels ?? null)
   }
 
+  /**
+   * Why no link of a task's project could run it when it was last tried, or
+   * null once it is worth trying again: a while later, a plan having started
+   * over, the config changed, or the accounts having been looked at.
+   */
+  linkWait(task: string): string | null {
+    const wait = this.linkWaits.get(task)
+    if (!wait) return null
+    return wait.config === this.config && Date.now() < wait.until ? wait.said : null
+  }
+
+  /** Throws why none of a project's links can run new work of a size now, before any is made. */
+  async linkReady(project: string, size?: TaskSize): Promise<void> {
+    if (!hasLinks(this.config, project)) return
+    const query: RouteQuery = { project, role: 'act', ...(size ? { size } : {}) }
+    await pickRow(this.rowHost(query), { project, size })
+  }
+
+  /** What choosing among a project's links asks of this workbench (`link-start.ts`). */
+  private rowHost(query: RouteQuery): RowHost {
+    const { config } = this
+    return {
+      config,
+      home: this.home,
+      now: () => Date.now(),
+      adapter: (account) => this.adapterFor('durable', account),
+      standings: () => planStandings(this.planUsage(), Date.now()),
+      onRoute: async (adapter) => {
+        const resolved = resolveRoute(config, query)
+        const warn = async (message: string) => {
+          await this.log.append({ type: 'warning', detail: { message } })
+        }
+        const model = await modelOnRoute(resolved, 'durable', adapter, this.disagreeing, warn)
+        const { thinking } = routeIn(resolved, 'durable')
+        return { ...(model ? { model } : {}), ...(thinking ? { thinking } : {}) }
+      },
+    }
+  }
+
+  /**
+   * The link a new agent of a linked project starts on; null where its project
+   * has none, or it has a conversation, which stays on the account and model it
+   * is on. Throws `NoLinkRuns` where none can run it.
+   */
+  private async linkFor(
+    req: Pick<StartRunRequest, 'task' | 'cwd' | 'account' | 'model'>,
+    harness: string,
+  ): Promise<RowPicked | null> {
+    const project = req.task.split('/')[0] ?? ''
+    if (this.boxed || !hasLinks(this.config, project)) return null
+    if (await this.keptOn(req.task, req.cwd, harness, undefined)) return null
+    const named = req.account ?? (await this.taskAccount(req.task))
+    const account = named === null ? undefined : signInChosen(this.config, harness, named)
+    const refused = account === undefined ? null : this.notLinked(req.task, account)
+    if (refused) throw new Error(refused)
+    const { role, size, source } = await this.taskRoute(req.task)
+    const { config } = this
+    try {
+      const picked = await pickRow(this.rowHost({ project, role, size, source }), {
+        project,
+        size,
+        account,
+        model: req.model,
+      })
+      this.linkWaits.delete(req.task)
+      return picked
+    } catch (err) {
+      if (err instanceof NoLinkRuns) {
+        const until = Math.min(Date.now() + LINK_RETRY_MS, err.roomAt ?? Number.POSITIVE_INFINITY)
+        this.linkWaits.set(req.task, { said: err.message, until, config })
+      }
+      throw err
+    }
+  }
+
   /** This machine's labels, worked out on it every so often: made the first time a task needs one. */
   private ownLabels(): OwnLabels {
     this.labelsHere ??= new OwnLabels()
@@ -3171,14 +3282,36 @@ export class Workbench {
   }
 
   /** The adapter the launch and its credential check use, including a standing account swap. */
-  private async launchSignIn(req: Pick<StartRunRequest, 'task' | 'cwd' | 'account' | 'harness'>) {
+  private async launchSignIn(
+    req: Pick<StartRunRequest, 'task' | 'cwd' | 'account' | 'harness' | 'model'>,
+  ) {
     const harness = req.harness ?? (await this.harnessOf(req.task))
+    const link = await this.linkFor(req, harness)
+    if (link) {
+      const account = link.row.account ?? undefined
+      return { harness, meant: account, account, adapter: this.adapterFor(harness, account), link }
+    }
     const named = req.account ? signInChosen(this.config, harness, req.account) : null
     const meant = req.account
       ? (named ?? undefined)
       : await this.accountOf(req.task, harness, req.cwd)
-    const account = req.account ? meant : this.swappedFor(harness, meant, senderOfTask(req.task))
-    return { harness, meant, account, adapter: this.adapterFor(harness, account) }
+    let account = req.account ? meant : this.swappedFor(harness, meant, senderOfTask(req.task))
+    // A swap takes a conversation only where its project links the model it is on.
+    if (account !== meant && (await this.modelNotLinked(req.task, harness, account)))
+      account = meant
+    return { harness, meant, account, adapter: this.adapterFor(harness, account), link }
+  }
+
+  /** Why the model a task's conversation is on may not go on as an account its project links; null where it may. */
+  private async modelNotLinked(
+    task: string,
+    harness: string,
+    account: string | undefined,
+  ): Promise<string | null> {
+    const project = task.split('/')[0] ?? ''
+    if (!hasLinks(this.config, project)) return null
+    const on = await this.lastModelOf(task, harness)
+    return on ? modelRefused(this.config, project, account ?? null, on.id) : null
   }
 
   /**
@@ -3292,7 +3425,7 @@ export class Workbench {
       scheduled,
       verified,
     }: { scheduled?: (note: string | null) => void; verified?: CheckedLaunch },
-  ): Promise<LaneRecord & { over?: PastLimit }> {
+  ): Promise<Started> {
     await guardBudget(this, req.task, Date.now())
     // Operate and answer tasks are done on the master — by the verbs, or from
     // the knowledge layer — never by an agent (design §5.1): one asked to
@@ -3329,7 +3462,7 @@ export class Workbench {
       // Two agents in one worktree is two agents editing the same files.
       throw new Error(`${req.task} already has an agent running: steer it or stop it first`)
     }
-    const { harness, meant, account, adapter } = await this.launchSignIn(req)
+    const { harness, meant, account, adapter, link } = await this.launchSignIn(req)
     const unusable = this.accountUnusable(req.task, account)
     if (unusable) throw new Error(unusable)
     const resuming = await this.bringConversation(req, harness, account)
@@ -3352,17 +3485,27 @@ export class Workbench {
     // Coming back, a harness that keeps its model is left on it; one that does
     // not is told again what it last ran on, as the journal heard it.
     const keeps = resuming && adapter.capabilities.resumeKeeps
-    const thinking = req.thinking ?? (keeps ? undefined : await this.thinkingFor(req.task, harness))
-    const asked = await this.launchModel(req, harness, adapter, resuming)
-    await this.accountReady(
-      req.task,
-      account,
-      adapter,
-      asked ?? (resuming ? await this.lastModelOf(req.task, harness) : undefined),
-    )
+    const thinking =
+      req.thinking ??
+      (link ? link.thinking : keeps ? undefined : await this.thinkingFor(req.task, harness))
+    const asked = link ? link.model : await this.launchModel(req, harness, adapter, resuming)
+    // A link that was picked has been asked all of this.
+    if (!link)
+      await this.accountReady(
+        req.task,
+        account,
+        adapter,
+        asked ?? (resuming ? await this.lastModelOf(req.task, harness) : undefined),
+      )
     // One coming back stays on the model its conversation has, which nothing here chooses.
-    const model = keeps && !asked ? asked : await this.settled(req.task, adapter, asked)
+    const model = link || (keeps && !asked) ? asked : await this.settled(req.task, adapter, asked)
     if (keeps && !asked) await this.sayModelGone(req.task, harness, adapter)
+    // A conversation told to go on on another model goes on only on one its project links.
+    const unlinked =
+      !link && model
+        ? modelRefused(this.config, req.task.split('/')[0] ?? '', account ?? null, model.id)
+        : null
+    if (unlinked) throw new Error(`${req.task} was not started. ${unlinked}`)
     const choice = { harness, account: account ?? null }
     if (verified) {
       // The source can take time to ask. Do not start on a route other than
@@ -3394,7 +3537,7 @@ export class Workbench {
     }
     // The route's fallback model, handed over only where the harness declares
     // it moves on a content-policy refusal; a wish nothing reads is not handed.
-    const fallback = await this.fallbackFor(req.task, harness, adapter)
+    const fallback = await this.fallbackFor(req.task, harness, adapter, account)
     const port = await worktreePortEnv(this.home, req.task)
     const spec = {
       run: lane as RunId,
@@ -3423,6 +3566,7 @@ export class Workbench {
       run: lane as RunId,
       ...(size ? { size } : {}),
       ...(over ? { over } : {}),
+      ...(link ? { link: { at: link.row.at, skipped: link.skipped } } : {}),
       model: spec.model,
       ...(spec.thinking ? { thinking: spec.thinking } : {}),
       harness: adapterKey(harness, account),
@@ -3452,7 +3596,8 @@ export class Workbench {
       })
       this.followExit(lane)
       if (account !== meant) void this.startedSwapped(req.task, harness, meant, account)
-      return over ? { ...record, over } : record
+      const passed = link && pickedSaid(this.config, link)
+      return { ...record, ...(over ? { over } : {}), ...(passed ? { passed } : {}) }
     } catch (err) {
       // Nothing to supervise after all.
       await this.workers.stop(lane as RunId).catch(() => {})
@@ -3470,7 +3615,7 @@ export class Workbench {
     boxed: BoxedAgents,
     req: StartRunRequest,
     over: PastLimit | null,
-  ): Promise<LaneRecord & { over?: PastLimit }> {
+  ): Promise<Started> {
     if (this.inBoxes.has(req.task))
       throw new Error(`${req.task} already has an agent running: steer it or stop it first`)
     // What leaves a box goes through its server's way out, where nothing holds it to links yet.
@@ -4087,10 +4232,20 @@ export class Workbench {
       ran?.harness === harness && (!ran.account || isAccountOf(this.config, ran.account, harness))
     const project = task.split('/')[0] ?? null
     const sized = usable ? undefined : await this.sizeAccountOf(task)
-    const last = usable ? ran.account : this.accountUsing(harness, project, sized)
+    const last = usable
+      ? ran.account
+      : ((await this.firstLinked(task)) ?? this.accountUsing(harness, project, sized))
     if ((usable && ran.alive) || this.otherSignIns(harness, last).length === 0) return last
     const kept = await this.keptOn(task, cwd ?? ran?.spec.cwd ?? '', harness, last)
     return kept ? kept.account : last
+  }
+
+  /** The account of the first of its project's links for a task's size, where one is added. */
+  private async firstLinked(task: string): Promise<string | undefined> {
+    const project = task.split('/')[0] ?? ''
+    if (!hasLinks(this.config, project)) return undefined
+    const { size } = await this.taskRoute(task)
+    return linkRows(this.config, project, size ?? UNSIZED)[0]?.account ?? undefined
   }
 
   /** The account chosen by a task's size (`workers.sizes.<size>.account`), when size wins in `resolveRoute`. */
@@ -4243,12 +4398,17 @@ export class Workbench {
     return support
   }
 
-  /** A planned new agent's model, before checking its credentials or launching anything. */
+  /** A planned new agent's model, to be shown: before checking its credentials or launching anything. */
   plannedAgentModel(
     query: RouteQuery,
     harness?: string,
     model?: WorkerModel,
   ): WorkerModel | undefined {
+    if (query.project && !model) {
+      // Which of its links runs it is known only as it starts: all of them, in order.
+      const said = sizeSaid(this.config, query.project, query.size ?? UNSIZED)
+      if (said !== null) return { id: said }
+    }
     const route = resolveRoute(this.config, query)
     const id = harness ?? route.harness
     const account = this.accountUsing(id, query.project ?? null, route.account)
@@ -4343,6 +4503,7 @@ export class Workbench {
     // asked only here, where somebody asked, never on a beat.
     for (const view of views) {
       const key = `${view.harness}\u0000${view.name ?? ''}`
+      if (view.status.signedIn) this.linkWaits.clear()
       const lister = this.lister(view.harness, view.name)
       const models = lister.modelList?.() ?? null
       if (models) {
@@ -4594,6 +4755,23 @@ export class Workbench {
       config: this.config,
       working: async () => (this.boxed ? [] : (await this.workingAgents()).lanes),
       carrier: (lane) => this.carrierOf(lane),
+      model: async (lane) => (await this.lastModelOf(lane.task, lane.harness ?? 'durable'))?.id,
+      lacks: async (account, said, thinking) => {
+        const adapter = this.adapterFor('durable', account)
+        const found = await adapter.settleModel?.(rowModel(said))
+        // Never read is not the same as not there: it is asked again as work starts.
+        if (found?.ok === false) return found.gone ? found.reason : null
+        const model = found?.model ?? rowModel(said)
+        const elsewhere = adapter.carriedElsewhere?.(model)
+        if (elsewhere)
+          return `${said} runs on ${accountSaid(this.config, elsewhere)}, which cannot be linked yet`
+        const levels = (await adapter.models()).find((one) =>
+          one.id.endsWith(model.id),
+        )?.thinkingLevels
+        return thinking && levels && !levels.includes(thinking)
+          ? `${model.id} thinks at ${levels.join(', ')}, not ${thinking}`
+          : null
+      },
       carriers: (project, account) => {
         const found = new Map<string, Carrier>()
         for (const role of ROUTE_ROLES)
@@ -4685,6 +4863,9 @@ export class Workbench {
       if (name !== undefined && hasLinks(this.config, project)) {
         const why = sendRefused(this.config, { projects: [project], agentOf: project }, name)
         if (why) throw new Error(why)
+        throw new Error(
+          `${project} has links, and its new agents start on the first that can run: put this one first with \`tade links add ${project} ${name ?? OWN_SIGN_IN} --first\``,
+        )
       }
       const said = name === undefined ? undefined : (name ?? OWN_SIGN_IN)
       await this.writeConfig(`projects.${project}.accounts.${harness}`, said)
@@ -4772,8 +4953,15 @@ export class Workbench {
     const stays =
       kept && moveRefused(this.config, senderOfTask(req.task), kept.account ?? null, req.account)
     if (stays) throw new Error(`${req.task} stays where it is. ${stays}`)
+    const unlinked = await this.modelNotLinked(req.task, harness, req.account ?? undefined)
+    if (kept && unlinked) throw new ModelNotThere(`${req.task} stays where it is: ${unlinked}`)
     const lane = `${req.task}/agent` as LaneId
     const running = this.registry.get(lane)?.alive === true
+    if (running && !kept)
+      await this.linkFor(
+        { task: req.task as TaskId, cwd: req.worktree, account: req.account ?? OWN_SIGN_IN },
+        harness,
+      )
     if (running) await this.stopAgent(req.task)
     const carried =
       kept && from !== to
@@ -5067,6 +5255,10 @@ export class Workbench {
     const config = this.config
     const { role, source } = await this.taskRoute(task)
     const query = { project, role, source }
+    if (!undo && hasLinks(config, project))
+      throw new Error(
+        `${project} chooses its models with links, and a running agent is not moved between them by size yet: switch its model instead`,
+      )
     const current = resolveRoute(config, { ...query, size: from })
     const target = resolveRoute(config, { ...query, size: to })
     if (
@@ -5201,10 +5393,8 @@ export class Workbench {
     const adapter = this.workers.adapterOf(run)
     // Named among what its own harness offers: another harness's model is no
     // model at all to this one.
-    const found = await adapter.resolveModel(said)
-    if (!found.ok) throw new Error(found.reason)
-    const model = { provider: found.provider, id: found.id }
     const at = this.registry.get(run as unknown as LaneId)?.account ?? null
+    const model = await this.modelSaid(task.split('/')[0] ?? '', said, adapter, at)
     const why = sendRefused(
       this.config,
       senderOfTask(task),
@@ -5218,6 +5408,23 @@ export class Workbench {
   }
 
   /**
+   * A model somebody said: among a project's links where it has any — on one
+   * account alone where the agent is on it — else among what the harness offers.
+   */
+  private async modelSaid(
+    project: string,
+    said: string,
+    adapter: WorkerAdapter,
+    only?: string | null,
+  ): Promise<{ provider: string; id: string }> {
+    if (hasLinks(this.config, project))
+      return linkedModelSaid(this.rowHost({ project }), project, said, only)
+    const found = await adapter.resolveModel(said)
+    if (!found.ok) throw new Error(found.reason)
+    return { provider: found.provider, id: found.id }
+  }
+
+  /**
    * The models a task's agent could run on: its own harness's, on the account
    * it runs as — a model is reached through a sign-in, and another account's
    * catalog is not this agent's. An empty answer carries the harness's own
@@ -5225,7 +5432,11 @@ export class Workbench {
    */
   async agentModels(task: string): Promise<HarnessModels> {
     const harness = await this.harnessOf(task)
-    return modelsOffered(this.adapterFor(harness, await this.accountOf(task, harness)))
+    const account = await this.accountOf(task, harness)
+    const project = task.split('/')[0] ?? ''
+    return hasLinks(this.config, project)
+      ? linkedModels(this.rowHost({ project }), project, harness, account ?? null)
+      : modelsOffered(this.adapterFor(harness, account))
   }
 
   /**
@@ -5264,9 +5475,10 @@ export class Workbench {
       await this.accountOf(task, harness),
       senderOfTask(task),
     )
-    const found = await this.adapterFor(harness, account).resolveModel(said)
-    if (!found.ok) throw new Error(found.reason)
-    return { provider: found.provider, id: found.id }
+    // One that has run goes on where it is; a new one may start on any of its project's links.
+    const ran = this.registry.get(`${task}/agent` as LaneId) !== undefined
+    const only = ran ? (account ?? null) : undefined
+    return this.modelSaid(task.split('/')[0] ?? '', said, this.adapterFor(harness, account), only)
   }
 
   /**
@@ -5293,6 +5505,10 @@ export class Workbench {
       prompt: '',
       ...(record.harness ? { harness: record.harness } : {}),
       ...(record.account ? { account: record.account } : {}),
+      // Said outright where links would otherwise choose again.
+      ...(!record.account && hasLinks(this.config, task.split('/')[0] ?? '')
+        ? { account: OWN_SIGN_IN }
+        : {}),
       ...change,
     })
   }
@@ -5343,9 +5559,7 @@ export class Workbench {
   ): Promise<{ provider: string; id: string }> {
     const id = harness ?? resolveRoute(this.config, project ? { project } : {}).harness
     const account = this.swappedFor(id, this.accountUsing(id, project), projectSender(project))
-    const found = await this.adapterFor(id, account).resolveModel(said)
-    if (!found.ok) throw new Error(found.reason)
-    return { provider: found.provider, id: found.id }
+    return this.modelSaid(project ?? '', said, this.adapterFor(id, account))
   }
 
   /** The tasks in a project waiting on their review to be merged or closed (`settled`), unfinished. */
@@ -5836,6 +6050,7 @@ export class Workbench {
     task: string,
     harness: string,
     adapter: WorkerAdapter,
+    account?: string,
   ): Promise<WorkerModel | undefined> {
     const support = adapter.capabilities.refusalFallback
     if (!support || support === 'none') return undefined
@@ -5854,12 +6069,20 @@ export class Workbench {
     const { model } = startingModel(at, offered)
     if (this.boxed) return model
     const found = await adapter.settleModel?.(model)
-    if (!found || found.ok) return found?.model ?? model
+    const to = found?.ok === false ? undefined : (found?.model ?? model)
+    // Only ever another model its project links, on the account it runs as.
+    const unlinked =
+      to !== undefined &&
+      hasLinks(this.config, project ?? '') &&
+      (!!adapter.carriedElsewhere?.(to) ||
+        !modelLinked(this.config, project ?? '', account ?? null, to.id))
+    if (to && !unlinked) return to
+    const why = found?.ok === false ? found.reason : `${project} does not link ${to?.id}`
     // It is for a refusal that may never come, so the agent starts without it, and that is said.
     await this.log.append({
       type: 'warning',
       task,
-      detail: { message: `${task} has no fallback model to move to: ${found.reason}` },
+      detail: { message: `${task} has no fallback model to move to: ${why}` },
     })
     return undefined
   }

@@ -54,9 +54,8 @@ export function closeWhenDoneFor(config: Config, project: string | null): boolea
  * agent already working runs as — its task and its lane say that, and it
  * stays on it when somebody changes this underneath it.
  *
- * A project with links runs only on one of them (`links.ts`): what was chosen
- * where it is linked, and otherwise the first. Whether an account nobody chose
- * from its links may carry it is `sendRefused`'s, asked before a start.
+ * A project with links runs only on those, in their order, so this is the first
+ * of them; which one a start takes is decided as it starts (`link-start.ts`).
  */
 export function accountFor(
   config: Config,
@@ -67,13 +66,8 @@ export function accountFor(
   const signs = signsInAs(harness)
   const own = project ? config.projects[project]?.accounts?.[signs as HarnessId] : undefined
   if (project && hasLinks(config, project)) {
-    const linked = linkedTo(config, project)
-    const wanted = [own, sizeAccountChosen].flatMap((name) =>
-      name === undefined ? [] : [isOwnSignIn(config, signs, name) ? null : name],
-    )
-    const picked = wanted.find((name) => linked.includes(name))
-    if (picked !== undefined) return picked
-    if (linked[0] !== undefined) return linked[0]
+    const [first] = linkedTo(config, project)
+    if (first !== undefined) return first
   }
   const chosen = own ?? sizeAccountChosen ?? config.workers.accounts[signs as HarnessId]
   if (!chosen || isOwnSignIn(config, signs, chosen)) return null
@@ -161,7 +155,11 @@ export function signInUse(config: Config, harness: string, account: string | nul
       ([, project]) =>
         project.accounts?.[harness as HarnessId] !== undefined || project.links !== undefined,
     )
-    .filter(([name]) => accountFor(config, name, harness) === account)
+    .filter(([name]) =>
+      hasLinks(config, name)
+        ? linkedTo(config, name).includes(account)
+        : accountFor(config, name, harness) === account,
+    )
     .map(([name]) => name)
   const orchestrator =
     config.orchestrator.harness === harness && orchestratorAccount(config) === account

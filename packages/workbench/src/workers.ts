@@ -83,6 +83,8 @@ export interface StartRunRequest {
   pastLimit?: boolean
   /** Written by the workbench when it did: the limit, and how many now run. */
   over?: PastLimit
+  /** Which of its project's links it starts on, and those passed over with why (`link-start.ts`). */
+  link?: { at: number; skipped: readonly string[] }
   /**
    * Who writes down what its model calls cost. `egress` for a run behind the
    * egress proxy on a key route: the proxy sees every call — subagents and a
@@ -529,6 +531,7 @@ export class WorkerSupervisor {
         approvals: this.approvals.mode,
         // A person's start past `max_parallel`, and by how much, so it is never silent.
         ...(request.over ? { over: request.over } : {}),
+        ...(request.link ? { link: request.link } : {}),
         // Told something, so its conversation is one to come back to (`wasTold`).
         ...(request.prompt ? { told: true } : {}),
         // Whose record its spend is, where it is not its harness's (`reconcileSpend` reads it).

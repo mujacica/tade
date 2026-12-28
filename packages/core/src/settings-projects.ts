@@ -408,10 +408,40 @@ function routeRow(config: Config, name: string): Setting[] {
  */
 function accountRows(config: Config, name: string): Setting[] {
   const project = config.projects[name]
+  return [...shareRow(config, name), ...accountChoices(config, name, project)]
+}
+
+/** How a start chooses among a project's links (`link-start.ts`): only where it has any. */
+function shareRow(config: Config, name: string): Setting[] {
+  const project = config.projects[name]
+  if (project?.links === undefined) return []
+  return [
+    {
+      path: `projects.${name}.share`,
+      title: 'When several links could run',
+      means: `whether ${name}'s new agents take the first of its links that can run, or the least used plan among those with that one's model; its links are made with \`tade links\``,
+      value: project.share ?? '',
+      fallback: 'in-order',
+      type: { kind: 'choice', options: ['', 'in-order', 'evenly'] },
+      live: true,
+      keywords: [name, 'links', 'rotation', 'accounts', 'share'],
+      scope: name,
+    },
+  ]
+}
+
+function accountChoices(
+  config: Config,
+  name: string,
+  project: Config['projects'][string] | undefined,
+): Setting[] {
   return HARNESS_CHOICES.flatMap((harness): Setting[] => {
     const names = accountsOffered(config, harness.id)
     const on = ownSignInOn(config)
     if (names.length === 0) return []
+    // Its links decide instead (`link-rows.ts`): shown only to be taken away.
+    if (project?.links !== undefined && project.accounts?.[harness.id as HarnessId] === undefined)
+      return []
     const own = on ? ownSignInSaid(ownSignInName(config, harness.id)) : NO_ACCOUNT
     const machine = accountFor(config, null, harness.id) ?? own
     return [

@@ -2,21 +2,28 @@ import {
   accountSaid,
   configRefused,
   defaultConfigPath,
-  linkedTo,
+  linkRows,
   loadConfig,
+  ProjectLink,
+  rowSaid,
   seesEveryProject,
+  TASK_SIZES,
+  THINKING_LEVELS,
+  workWord,
 } from '@tade/core'
 import type { LinkChange } from '@tade/workbench/linking'
 import type { Command } from 'commander'
-import { configExit, type Io } from '../io.ts'
+import { configExit, Exit, type Io } from '../io.ts'
 import { acting } from './accounts.ts'
 import type { Asking } from './machine.ts'
 
-// Which accounts a project's code may go to (`core/src/links.ts`), from a terminal.
+// Which accounts and models a project's work may go to (`core/src/link-rows.ts`), from a terminal.
 //
 // **Each change is said first and saved on a press** (`linking.ts`): what it
 // means and what would stop because of it. With nobody at the terminal to press,
 // it is only said. There is no flag that presses for them.
+
+const NOWHERE = 'no account that can run it'
 
 /** Say what a change would stop, ask, and do it on a yes. */
 export async function linking(
@@ -42,10 +49,16 @@ export async function linking(
   await acting(io, setExit, { do: 'linking', change, seen: says }, (did) => io.out(did ?? ''))
 }
 
+/** A size by its name, or by what the screens call that work. */
+const sizeNamed = (said: string): string =>
+  TASK_SIZES.find((size) => size === said || workWord(size) === said) ?? said
+
 export function registerLinks(program: Command, io: Io, setExit: (code: number) => void): void {
   const links = program
     .command('links')
-    .description('Which accounts each project’s code may go to: with a link, to no other')
+    .description(
+      'Which accounts and models each project’s work may go to: with a link, to no other',
+    )
     .option('--json', 'machine-readable output')
     .action(async (opts: { json?: boolean }) => {
       const cfg = await loadConfig(defaultConfigPath())
@@ -60,32 +73,89 @@ export function registerLinks(program: Command, io: Io, setExit: (code: number) 
       )
       const projects = Object.entries(config.projects).map(([project, entry]) => ({
         project,
-        links: entry.links === undefined ? null : linkedTo(config, project),
+        links: entry.links === undefined ? null : linkRows(config, project),
+        ...(entry.share ? { share: entry.share } : {}),
       }))
       if (opts.json) {
         io.out(JSON.stringify({ projects, everyProject: every }, null, 2))
         return
       }
       const named = (one: string | null) => accountSaid(config, one)
-      for (const { project, links: to } of projects)
-        io.out(
-          `${project.padEnd(24)} ${to === null ? 'no links: any account no project links' : to.map(named).join(', ') || 'no account that can run it'}`,
-        )
+      for (const { project, links: rows, share } of projects) {
+        if (rows === null || rows.length === 0) {
+          const none = rows === null ? 'no links: any account no project links' : NOWHERE
+          io.out(`${project.padEnd(24)} ${none}`)
+          continue
+        }
+        for (const [index, row] of rows.entries())
+          io.out(
+            [
+              (index === 0 ? project : '').padEnd(24),
+              `${row.at}.`,
+              rowSaid(config, row),
+              ...(row.for.length === TASK_SIZES.length
+                ? []
+                : [`for ${row.for.map(workWord).join(' and ')} work`]),
+              ...(row.thinking ? [`thinks: ${row.thinking}`] : []),
+            ].join(' '),
+          )
+        if (share === 'evenly') io.out(`${''.padEnd(24)} shared evenly among links of one model`)
+      }
       if (every.length > 0) io.out(`may see every project: ${every.map(named).join(', ')}`)
     })
   links
     .command('add <project> <account>')
     .description(
-      'Let a project’s code go to an account — `default` for your own sign-in. Again, to confirm who is signed in to it now',
+      'Let a project’s work run on an account — `default` for your own sign-in — or change a link it has. The account alone, again, confirms who is signed in to it now',
     )
-    .action((project: string, account: string) =>
-      linking(io, setExit, { do: 'link', project, account }),
+    .option(
+      '--model <model>',
+      'one model, like claude-opus-5-6, or `opus` for the newest it has; every model it has where left out',
+    )
+    .option(
+      '--for <sizes>',
+      `the work it is for: ${TASK_SIZES.join(', ')}; all of it where left out`,
+    )
+    .option('--thinking <level>', `how hard it thinks: ${THINKING_LEVELS.join(', ')}`)
+    .option('--first', 'try it before the project’s other links, rather than after them')
+    .action(
+      async (
+        project: string,
+        account: string,
+        opts: { model?: string; for?: string; thinking?: string; first?: boolean },
+      ) => {
+        const said = ProjectLink.safeParse({
+          account,
+          ...(opts.model ? { model: opts.model } : {}),
+          ...(opts.for ? { for: opts.for.split(',').map((one) => sizeNamed(one.trim())) } : {}),
+          ...(opts.thinking ? { thinking: opts.thinking } : {}),
+        })
+        if (!said.success) {
+          io.err(
+            said.error.issues.map((one) => `${String(one.path[0])}: ${one.message}`).join('\n'),
+          )
+          setExit(Exit.invalidInput)
+          return
+        }
+        await linking(io, setExit, {
+          do: 'link',
+          project,
+          ...said.data,
+          ...(opts.first ? { first: true } : {}),
+        })
+      },
     )
   links
     .command('remove <project> <account>')
-    .description('Take one link away')
-    .action((project: string, account: string) =>
-      linking(io, setExit, { do: 'unlink', project, account }),
+    .description('Take an account’s links away, or one model of it')
+    .option('--model <model>', 'only the link that names this model')
+    .action((project: string, account: string, opts: { model?: string }) =>
+      linking(io, setExit, {
+        do: 'unlink',
+        project,
+        account,
+        ...(opts.model ? { model: opts.model } : {}),
+      }),
     )
   links
     .command('clear <project>')

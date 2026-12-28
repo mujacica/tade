@@ -1,0 +1,264 @@
+import type { Config, ProjectLink } from './config.ts'
+import { accountSaid, hasLinks, isOwn, type Linking } from './links.ts'
+import { TASK_SIZES, type TaskSize } from './task-size.ts'
+import type { ThinkingLevel } from './thinking.ts'
+
+// The rows of a project's links (`projects.<name>.links`): one account and one
+// of its models, for work of some sizes, in the order they are tried.
+//
+// **What a project does not link it never uses**, model as well as account. A
+// start takes the first row for its size that can run
+// (`workbench/src/link-start.ts`), and every request asks `modelRefused`
+// (`durable/src/account-gate.ts`), so one unlinked under an agent stops there.
+//
+// A row that names no model is every model its account has. One that names a
+// line — `opus` — is the newest of it that account has, which only the
+// account's own list can say. Pure.
+
+/** The provider every account that can be linked runs on so far. */
+const CARRIED = 'claude-code'
+
+/** One row, as a start reads it. */
+export interface LinkRow {
+  /** Its place in the list, from 1. */
+  at: number
+  /** The account; null for the own sign-in. */
+  account: string | null
+  /** As it is written, without a provider; absent for every model the account has. */
+  model?: string
+  for: readonly TaskSize[]
+  thinking?: ThinkingLevel
+  /** Who was signed in when it was linked. */
+  who?: string
+}
+
+/** What each size of work is called where a person reads it, with the word they type for it. */
+const WORK: Readonly<Record<TaskSize, string>> = {
+  small: 'easy',
+  medium: 'normal',
+  large: 'heavy',
+}
+
+/** The one word for it: `heavy`. */
+export function workWord(size: TaskSize): string {
+  return WORK[size]
+}
+
+export function workSaid(size: TaskSize): string {
+  return `${WORK[size]} (${size}) work`
+}
+
+/** The size of work nobody gave one. */
+export const UNSIZED: TaskSize = 'medium'
+
+/**
+ * A model by the one spelling everything here compares: without its provider,
+ * its date or how much it holds, and `opus-5.6` as the id it is short for.
+ */
+export function bareModel(said: string): string {
+  const name = said
+    .trim()
+    .toLowerCase()
+    .replace(/^(?:claude-code|anthropic)\//, '')
+    .replace(/\[1m\]$/, '')
+    .replace(/-(?:\d{8}|latest)$/, '')
+  if (name.includes('/')) return name
+  if (/^claude-[a-z]+$/.test(name)) return name.slice('claude-'.length)
+  const id = /^(?:opus|sonnet|haiku|fable)-\d/.test(name) ? `claude-${name}` : name
+  return id.startsWith('claude-') ? id.replaceAll('.', '-') : id
+}
+
+/** Whether a name is a whole line of models, `opus`, rather than one of them. */
+export function isLine(said: string): boolean {
+  return /^[a-z]+$/.test(bareModel(said))
+}
+
+/** Whether a name — one model, or a line — covers a model of this id. */
+export function nameCovers(said: string, id: string): boolean {
+  const name = bareModel(said)
+  const bare = bareModel(id)
+  return bare === name || (isLine(name) && bare.startsWith(`claude-${name}-`))
+}
+
+/** A row's model as a harness is asked for it: its provider in front, so no other can answer. */
+export function rowModel(model: string): { provider: string; id: string } {
+  const bare = bareModel(model)
+  const slash = bare.indexOf('/')
+  return slash > 0
+    ? { provider: bare.slice(0, slash), id: bare }
+    : { provider: CARRIED, id: `${CARRIED}/${bare}` }
+}
+
+function rowOf(config: Linking, link: ProjectLink, index: number): LinkRow {
+  return {
+    at: index + 1,
+    account: isOwn(config, link.account) ? null : link.account,
+    ...(link.model === undefined ? {} : { model: bareModel(link.model) }),
+    for: link.for ?? TASK_SIZES,
+    ...(link.thinking ? { thinking: link.thinking } : {}),
+    ...(link.who ? { who: link.who } : {}),
+  }
+}
+
+/** A project's rows in the order they are tried; those for one size where it is given. */
+export function linkRows(config: Linking, project: string, size?: TaskSize): LinkRow[] {
+  if (!hasLinks(config, project)) return []
+  return (config.projects[project]?.links ?? [])
+    .map((link, index) => rowOf(config, link, index))
+    .filter((row) => size === undefined || row.for.includes(size))
+}
+
+/** A row in a sentence: `bluefin-team · claude-opus-5-6`. `otherwise` is what is said of a row naming no model. */
+export function rowSaid(
+  config: Linking,
+  row: Pick<LinkRow, 'account' | 'model'>,
+  otherwise = 'any model it has',
+): string {
+  return `${accountSaid(config, row.account)} · ${row.model ?? otherwise}`
+}
+
+/**
+ * What work of one size starts on in a linked project, for a list to choose a
+ * size from; null where the project has no links. Which row can run is only
+ * known at the start, so it says the order.
+ */
+export function sizeSaid(
+  config: Linking,
+  project: string,
+  size: TaskSize,
+  otherwise?: string,
+): string | null {
+  if (!hasLinks(config, project)) return null
+  const rows = linkRows(config, project, size).map((row) => rowSaid(config, row, otherwise))
+  return rows.length === 0 ? 'nothing is linked for it' : rows.join(', then ')
+}
+
+/**
+ * Whether a project's agents may use a model on an account it links: any row of
+ * that account that covers it, whatever size it is for. A line covers all of
+ * itself here, so an agent is not stopped because a newer one came out.
+ */
+export function modelLinked(
+  config: Linking,
+  project: string,
+  account: string | null,
+  model: string,
+): boolean {
+  return linkRows(config, project).some(
+    (row) => row.account === account && (row.model === undefined || nameCovers(row.model, model)),
+  )
+}
+
+/** Why an agent of `project` may not use a model on an account it links, or null where it may. */
+export function modelRefused(
+  config: Linking,
+  project: string,
+  account: string | null,
+  model: string,
+): string | null {
+  if (!hasLinks(config, project) || modelLinked(config, project, account, model)) return null
+  const has = linkRows(config, project).filter((row) => row.account === account)
+  // Not linked to the account at all is `sendRefused`'s to say.
+  if (has.length === 0) return null
+  const names = [...new Set(has.map((row) => row.model))].join(', ')
+  return `${project} links only ${names} on ${accountSaid(config, account)}, and this is ${bareModel(model)}. Switch its model, or link this one with \`${linkCommand(project, account, model)}\`.`
+}
+
+/** The command that links a model. */
+export function linkCommand(
+  project: string,
+  account: string | null,
+  model?: string,
+  size?: TaskSize,
+): string {
+  return [
+    `tade links add ${project} ${account ?? 'default'}`,
+    ...(model ? [`--model ${bareModel(model)}`] : []),
+    ...(size ? [`--for ${size}`] : []),
+  ].join(' ')
+}
+
+/** What of a row a person says. */
+export type LinkSaid = Pick<ProjectLink, 'account' | 'model' | 'for' | 'thinking'> & {
+  /** Tried before every other row. */
+  first?: boolean
+}
+
+const sameAccount = (config: Linking, one: string, other: string): boolean =>
+  one === other || (isOwn(config, one) && isOwn(config, other))
+
+const sameModel = (one: string | undefined, other: string | undefined): boolean =>
+  (one === undefined ? undefined : bareModel(one)) ===
+  (other === undefined ? undefined : bareModel(other))
+
+/**
+ * The links of a project with one more: what is written, the list whole. The
+ * account alone, where it is linked already, only confirms who is signed in
+ * there, or puts its links first. The same account and model again is that row changed in what is
+ * said, and a first model named on an account linked whole takes that row's place.
+ */
+export function linksWith(
+  config: Linking,
+  project: string,
+  said: LinkSaid,
+  who: string | null,
+): ProjectLink[] {
+  const had = config.projects[project]?.links ?? []
+  const signedIn = (row: ProjectLink): ProjectLink => {
+    if (!sameAccount(config, row.account, said.account)) return row
+    const { who: _was, ...rest } = row
+    return { ...rest, ...(who ? { who } : {}) }
+  }
+  const rows = had.map(signedIn)
+  const ours = had.filter((row) => sameAccount(config, row.account, said.account))
+  // The account alone never adds a link to every model it has: it is those there, tried first if said.
+  if (said.model === undefined && !said.for && !said.thinking && ours.length > 0) {
+    if (!said.first) return rows
+    const mine = (row: ProjectLink) => sameAccount(config, row.account, said.account)
+    return [...rows.filter(mine), ...rows.filter((row) => !mine(row))]
+  }
+  const at = had.findIndex(
+    (one) =>
+      sameAccount(config, one.account, said.account) &&
+      (sameModel(one.model, said.model) || (one.model === undefined && !one.for && !one.thinking)),
+  )
+  // What was not said again of a row stays as it was.
+  const row = signedIn({
+    ...had[at],
+    account: said.account,
+    ...(said.model === undefined ? {} : { model: bareModel(said.model) }),
+    ...(said.for ? { for: said.for } : {}),
+    ...(said.thinking ? { thinking: said.thinking } : {}),
+  })
+  if (said.first) return [row, ...rows.filter((_, index) => index !== at)]
+  return at < 0 ? [...rows, row] : rows.map((one, index) => (index === at ? row : one))
+}
+
+/** The links of a project without an account, or without one model of it. */
+export function linksWithout(
+  config: Linking,
+  project: string,
+  account: string,
+  model?: string,
+): ProjectLink[] {
+  return (config.projects[project]?.links ?? []).filter(
+    (one) =>
+      !sameAccount(config, one.account, account) ||
+      (model !== undefined && !sameModel(one.model, model)),
+  )
+}
+
+/** What a config says beside its links that the links decide instead. */
+export function linkRowWarnings(config: Config): string[] {
+  return Object.entries(config.projects).flatMap(([project, { links, accounts, worker }]) => {
+    if (links === undefined) return []
+    const said: string[] = []
+    if (accounts?.durable !== undefined)
+      said.push(
+        `projects.${project}.accounts does nothing while ${project} has links: its agents start on the first of those that can run`,
+      )
+    if (worker !== undefined && links.length > 0 && links.every((one) => one.model !== undefined))
+      said.push(`projects.${project}.worker does nothing: every link of ${project} names its model`)
+    return said
+  })
+}

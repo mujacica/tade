@@ -13,6 +13,7 @@ import {
   type Holds,
   linkedWho,
   linksInUse,
+  modelRefused,
   notSentSays,
   parseConfig,
   realFolder,
@@ -113,8 +114,8 @@ export class AccountGate {
     return typeof config === 'string' || linksInUse(config)
   }
 
-  /** Why a request to `provider` may not be sent, in words that say what to do; null where it may. */
-  async refused(provider: string): Promise<string | null> {
+  /** Why a request to `provider`, for `model`, may not be sent, in words that say what to do; null where it may. */
+  async refused(provider: string, model?: string): Promise<string | null> {
     const config = this.config()
     if (typeof config === 'string') return config
     if (!linksInUse(config)) return null
@@ -132,6 +133,11 @@ export class AccountGate {
     const { agentOf } = this.sender
     const why = sendRefused(config, { ...holds, ...(agentOf ? { agentOf } : {}) }, carrier)
     if (why) return why
+    // An agent runs only on the models its project links, as well as the accounts.
+    if (agentOf && model && (carrier === null || typeof carrier === 'string')) {
+      const unlinked = modelRefused(config, agentOf, carrier, model)
+      if (unlinked) return unlinked
+    }
     // Told freely here, it may have any project in it: written down before it is sent.
     if (!holds.every && freelyTold(config, this.sender, carrier)) {
       try {
@@ -228,7 +234,7 @@ const onOwn = (config: Config, name: string | undefined): boolean =>
 
 const said = (err: unknown): string => (err instanceof Error ? err.message : String(err))
 
-type Sending = (model: { provider: string }, ...rest: unknown[]) => unknown
+type Sending = (model: { provider: string; id?: string }, ...rest: unknown[]) => unknown
 
 /** Answer with a stream of events, and with the finished message. */
 const STREAMS: ReadonlySet<string> = new Set(['stream', 'streamSimple', 'streamDeferred'])
@@ -247,8 +253,8 @@ export function stayedSays(model: string): string {
 /** `models`, with every request asked of `gate` just before it is sent. Null gates nothing. */
 export function gated(models: Models, gate: AccountGate | null): Models {
   if (!gate) return models
-  const refusal = async (model: { provider: string }) => {
-    const why = await gate.refused(model.provider)
+  const refusal = async (model: { provider: string; id?: string }) => {
+    const why = await gate.refused(model.provider, model.id)
     if (why) throw new Error(notSentSays(why))
   }
   return new Proxy(models, {

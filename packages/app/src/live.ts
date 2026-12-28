@@ -654,6 +654,8 @@ export class Live {
       ...(nowhere ? { nowhere } : {}),
       // What queued work needs of the machine, asked as each piece is looked at (`needs.ts`).
       unmet: (needs) => this.opts.client.needsUnmet(needs),
+      // Why its project's links could not run it when it was last tried (`link-start.ts`).
+      unlinked: (task) => this.opts.client.linkWait(task),
     }
   }
 

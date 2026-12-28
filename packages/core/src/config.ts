@@ -162,9 +162,20 @@ export type Account = z.infer<typeof Account>
 export const OWN_SIGN_IN = 'default'
 const ProjectAccount = z.union([z.literal(OWN_SIGN_IN), AccountName])
 
-/** One account a project's work may go to (`links.ts`), and who it was signed in as when linked. */
+/** One account and model a project's work may go to (`link-rows.ts`), and who it was signed in as when linked. */
 export const ProjectLink = z.strictObject({
   account: ProjectAccount,
+  /** One model, or `opus` for the newest of that line the account has; every model it has where left out. */
+  model: z
+    .string()
+    .trim()
+    .regex(/^[\w./[\]-]+$/, 'a model by its id, like claude-opus-5-6, or a line of them, like opus')
+    .refine((said) => !/(?:^|\/)default$/i.test(said), 'leave the model out for every model it has')
+    .optional(),
+  /** The sizes of work it is for; all of them where left out. */
+  for: z.array(TaskSize).min(1).optional(),
+  /** How hard it thinks; the model's own default where left out. */
+  thinking: z.enum(THINKING_LEVELS).optional(),
   /** A mark of who was signed in (`identityOf`): somebody else there now is not who was linked. */
   who: z.string().min(1).optional(),
 })
@@ -352,11 +363,17 @@ export const ProjectConfigSchema = z.strictObject({
    */
   accounts: z.partialRecord(Harness, ProjectAccount).optional(),
   /**
-   * The accounts this project's work may go to, in the order they are tried.
-   * Written, it goes to no other, and each of them carries only projects that
-   * link it (`links.ts`). A list rather than a map, so it is written whole.
+   * The accounts and models this project's work may go to, in the order they
+   * are tried (`link-rows.ts`). Written, it goes to no other, and each account
+   * carries only projects that link it (`links.ts`). A list rather than a map,
+   * so it is written whole.
    */
   links: z.array(ProjectLink).optional(),
+  /**
+   * How a start chooses among links that can run: the first of them, or
+   * `evenly`, the least used plan among those with the first one's model.
+   */
+  share: z.enum(['in-order', 'evenly']).optional(),
 })
 
 /**

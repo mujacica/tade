@@ -1,5 +1,5 @@
 import { isChatTask } from './chat.ts'
-import type { Config, ProjectLink } from './config.ts'
+import type { Config } from './config.ts'
 
 // Which accounts may carry which projects (`projects.<name>.links`), and the
 // one mark that lets an account see them all (`accounts.<name>.every_project`).
@@ -54,7 +54,8 @@ const isLinked = (config: Linking, project: string, account: Carrier): boolean =
   return (sent === null || typeof sent === 'string') && linkedTo(config, project).includes(sent)
 }
 
-function isOwn(config: Linking, name: string): boolean {
+/** Whether a name an account is written by is the own sign-in's. */
+export function isOwn(config: Linking, name: string): boolean {
   return name === 'default' || Object.values(config.workers.default_names).includes(name)
 }
 
@@ -226,26 +227,6 @@ export function notSentSays(why: string): string {
   return `${NOT_SENT}${why} What was said is kept in this conversation: say “go on” once that is done.`
 }
 
-/** The links of a project with one more, or without one: what is written, the list whole. */
-export function linksWith(
-  config: Linking,
-  project: string,
-  account: string,
-  who: string | null,
-): ProjectLink[] {
-  const row: ProjectLink = { account, ...(who ? { who } : {}) }
-  const had = config.projects[project]?.links ?? []
-  const same = (one: ProjectLink) =>
-    one.account === account || (isOwn(config, one.account) && isOwn(config, account))
-  return had.some(same) ? had.map((one) => (same(one) ? row : one)) : [...had, row]
-}
-
-export function linksWithout(config: Linking, project: string, account: string): ProjectLink[] {
-  return (config.projects[project]?.links ?? []).filter(
-    (one) => one.account !== account && !(isOwn(config, one.account) && isOwn(config, account)),
-  )
-}
-
 /** The start of every refusal of the gate's, so nothing takes its words for a provider's. */
 export const NOT_SENT = 'Not sent. '
 
@@ -266,19 +247,13 @@ export function linkedWho(
 /** What a config says about links that does not do what it reads like. */
 export function linkWarnings(config: Config): string[] {
   const said: string[] = []
-  for (const [project, { links, accounts }] of Object.entries(config.projects)) {
+  for (const [project, { links }] of Object.entries(config.projects)) {
     if (links === undefined) continue
     for (const { account } of links)
       if (config.accounts[account]?.kind === 'api-key')
         said.push(
           `projects.${project}.links names ${account}, which is paid for with an API key: agents do not run on its key yet, so nothing in ${project} runs on it`,
         )
-    const chosen = accounts?.durable
-    const as = chosen === undefined || isOwn(config, chosen) ? null : chosen
-    if (chosen !== undefined && !linkedTo(config, project).includes(as))
-      said.push(
-        `projects.${project}.accounts names ${chosen}, which ${project} does not link, so its new agents run as ${offered(config, project)} instead`,
-      )
   }
   for (const [name, account] of Object.entries(config.accounts))
     if (account.every_project && account.kind === 'api-key')
