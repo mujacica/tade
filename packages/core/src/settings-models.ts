@@ -8,6 +8,7 @@ import {
   type ThinkingLevel,
 } from './config.ts'
 import { HARNESS_CHOICES } from './model.ts'
+import { accountsOffered, ownSignInOn } from './own-sign-in.ts'
 import { accountFor, ownSignInName, signsInAs } from './project.ts'
 import { catalogModelLevels, modelChosen, resolveRoute, roleRoute, sizeModel } from './routes.ts'
 import type { Setting, SettingGroup } from './settings.ts'
@@ -58,6 +59,56 @@ export function modelsGroup(
   }
 }
 
+/** What a choice that named the own sign-in falls back to while that is off. */
+export const NO_ACCOUNT = 'none chosen'
+
+/** Whether the own sign-in is an account at all: written by the workbench's act (`useOwnSignIn`). */
+function ownRow(on: boolean): Setting {
+  return {
+    path: 'workers.own_sign_in',
+    title: 'Use your own sign-in',
+    means:
+      'whether ~/.claude (or the CLAUDE_CONFIG_DIR Tade was started with) is an account; off, it is shown nowhere and nothing runs as it, and its folder and sign-in are left as they are',
+    value: String(on),
+    fallback: 'true',
+    type: { kind: 'flag' },
+    live: true,
+    keywords: ['default account', 'claude', 'disable'],
+    saidAs: ['use your own sign-in', 'use my own sign-in', 'own sign-in off', 'own sign-in on'],
+    saidTogether: [
+      ['own sign-in', 'turn off'],
+      ['own sign-in', 'turn on'],
+      ['own sign-in', 'disable'],
+      ['own sign-in', 'enable'],
+      ['default claude', 'disable'],
+      ['~/.claude', 'disable'],
+    ],
+  }
+}
+
+/** The folder each added account is, for one the person keeps: written by `setAccountFolder`. */
+function folderRows(config: Config, harness: string): Setting[] {
+  return Object.entries(config.accounts).flatMap(([name, account]): Setting[] => {
+    if (account.harness !== harness || account.kind === 'api-key') return []
+    return [
+      {
+        path: `accounts.${name}.folder`,
+        title: `${name} account folder`,
+        means: `the Claude Code folder ${name} is, one you already have: its sign-in, CLAUDE.md, skills and plugins; Tade changes nothing of yours in it, and the one it had is left as it is`,
+        value: account.folder ?? '',
+        fallback: 'one Tade makes',
+        type: { kind: 'text', placeholder: '~/.claude-work' },
+        live: true,
+        keywords: ['CLAUDE_CONFIG_DIR', 'claude'],
+        saidTogether: [
+          [`${name} account`, 'folder'],
+          [`${name} account`, '~/.claude'],
+        ],
+      },
+    ]
+  })
+}
+
 /**
  * Which account each harness's new agents run as, for a harness somebody has
  * added one to: a default like a model, so a row the orchestrator changes on
@@ -66,14 +117,17 @@ export function modelsGroup(
  */
 function accountRows(config: Config): Setting[] {
   return HARNESS_CHOICES.flatMap((harness): Setting[] => {
-    const names = Object.keys(config.accounts).filter(
-      (name) => config.accounts[name]?.harness === harness.id,
-    )
+    const names = accountsOffered(config, harness.id)
+    const on = ownSignInOn(config)
     const called = ownSignInName(config, harness.id)
-    if (names.length === 0) return called === null ? [] : [nameRow(harness, called)]
-    const own = ownSignInSaid(called)
+    const label = on ? [nameRow(harness, called)] : []
+    if (names.length === 0)
+      return [...(called === null ? [] : label), ownRow(on), ...folderRows(config, harness.id)]
+    const own = on ? ownSignInSaid(called) : NO_ACCOUNT
     return [
-      nameRow(harness, called),
+      ...label,
+      ownRow(on),
+      ...folderRows(config, harness.id),
       {
         path: `workers.accounts.${harness.id}`,
         title: 'Agent account',
@@ -83,9 +137,9 @@ function accountRows(config: Config): Setting[] {
         fallback: own,
         type: {
           kind: 'choice',
-          options: ['', ...names],
+          options: [...(on ? [''] : []), ...names],
           list: true,
-          about: accountsAbout(names, { '': own }),
+          about: accountsAbout(names, on ? { '': own } : {}),
         },
         live: true,
         keywords: ['sign-in', 'subscription'],
@@ -313,10 +367,9 @@ function sizeRows(
     const fromModel = chosen?.model ? modelChosen(chosen.model).provider : undefined
     const providerFallback = fromModel ? `${fromModel} (from model)` : 'the model names it'
     const signs = signsInAs(harness)
-    const accountNames = Object.keys(config.accounts).filter(
-      (name) => config.accounts[name]?.harness === signs,
-    )
-    const own = ownSignInSaid(ownSignInName(config, harness))
+    const accountNames = accountsOffered(config, signs)
+    const on = ownSignInOn(config)
+    const own = on ? ownSignInSaid(ownSignInName(config, harness)) : NO_ACCOUNT
     const machineAccount = accountFor(config, null, harness) ?? own
     return [
       {
@@ -389,11 +442,11 @@ function sizeRows(
         fallback: machineAccount,
         type: {
           kind: 'choice',
-          options: ['', OWN_SIGN_IN, ...accountNames],
+          options: ['', ...(on ? [OWN_SIGN_IN] : []), ...accountNames],
           list: true,
           about: accountsAbout(accountNames, {
             '': `as agents do (${machineAccount})`,
-            [OWN_SIGN_IN]: own,
+            ...(on ? { [OWN_SIGN_IN]: own } : {}),
           }),
         },
         live: true,

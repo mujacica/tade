@@ -29,6 +29,7 @@ import {
   extensionsRoot,
   fallbackIn,
   finishedFrom,
+  folderTrouble,
   GIVE_UP,
   HERE,
   harnessNow,
@@ -36,8 +37,10 @@ import {
   type IntakeCandidate,
   isAccountOf,
   isCapped,
+  isChatLane,
   type LaneId,
   type LookTrouble,
+  leftOnOwn,
   loadConfig,
   machineLabel,
   modelDetail,
@@ -50,8 +53,11 @@ import {
   noRoomSays,
   noSpend,
   OWN_SIGN_IN,
+  onOwnSignIn,
   orchestratorAccount,
+  ownOffSays,
   ownSignInName,
+  ownSignInOn,
   PAUSED_BY_CAP,
   type PastLimit,
   PLACE_LINES,
@@ -112,6 +118,7 @@ import {
   topicOfAgent,
   type Unsubscribe,
   watchCapOf,
+  withoutAccount,
   workspaceFor,
 } from '@tade/core'
 import { tipsOf } from '@tade/core/git-bundle'
@@ -189,6 +196,7 @@ import {
 import { guardBudget } from './budget.ts'
 import { checksQueueWait, externalProblem, stoppedInstruction } from './bump-detectors.ts'
 import { carryPiece, mcpForBox } from './carried.ts'
+import { reopenChat } from './chats.ts'
 import { boxSetup, checksGate, checksTold, sharesCheckout } from './checks.ts'
 import {
   type CiSettledReport,
@@ -233,6 +241,16 @@ import { ensureMachine, type MachineFile, mintEpoch } from './machine-file.ts'
 import { Memory, type Noted } from './memory.ts'
 import { type RetireRequest, retireNote, settleNotes } from './notes.ts'
 import { OpenWaits } from './open-waits.ts'
+import {
+  type Asked,
+  agentsAway,
+  type FolderHost,
+  folderRefused,
+  forgetFolder,
+  moveOwn,
+  setFolder,
+  setOwnSignIn,
+} from './own-folders.ts'
 import { notStartable, type ParkedBy, park } from './parked.ts'
 import { personaFor } from './persona-for.ts'
 import { makePlan, type PlanMade } from './plans.ts'
@@ -659,6 +677,10 @@ export class Workbench {
   private readonly bringing = new Map<string, Promise<void>>()
   /** Each boxed task's last word on why its work was not brought back, said once until it changes (`bringingBack`). */
   private readonly leftSaid = new Map<string, string>()
+  /** When each account was last given another folder, by its plan's key (`keepFolders`). */
+  private readonly foldersSince = new Map<string, number>()
+  /** The folder each account's adapter was made for, by its key. */
+  private readonly accountDirs = new Map<string, string>()
   /** Each account being removed, which a second removal joins (`removeAccount`): one an account. */
   private readonly removingAccounts = new Map<string, Promise<void>>()
   /** This machine's labels, once a task needed one (`needsUnmet`). */
@@ -1728,6 +1750,7 @@ export class Workbench {
     this.stopRemembering ??= this.log.subscribe((event) => this.keepPlans([event]), {
       types: ['plan_said'],
     })
+    this.keepFolders(await this.log.read({ types: ['state_change'] }))
     this.keepPlans(await this.log.read({ types: ['plan_said'] }))
   }
 
@@ -1762,10 +1785,22 @@ export class Workbench {
     return this.openWaits.of(task, now)
   }
 
+  /** An account given another folder is on another plan: what it said before is not this one's. */
+  private keepFolders(changes: readonly TadeEvent[]): void {
+    for (const { ts, detail } of changes) {
+      if (typeof detail.account !== 'string' || typeof detail.folder !== 'string') continue
+      const key = planKey('durable', detail.account)
+      const at = Date.parse(ts)
+      this.foldersSince.set(key, at)
+      if ((this.plansSaid.get(key)?.at ?? at) < at) this.plansSaid.delete(key)
+    }
+  }
+
   /** Keep each sign-in's newest reading out of `said`, never an older one over a newer. */
   private keepPlans(said: readonly TadeEvent[]): void {
     for (const [key, reading] of plansSaidFrom(said)) {
       const was = this.plansSaid.get(key)
+      if (reading.at < (this.foldersSince.get(key) ?? 0)) continue
       if (!was || reading.at >= was.at) this.plansSaid.set(key, reading)
     }
   }
@@ -1814,7 +1849,8 @@ export class Workbench {
 
   /** Whether a sign-in is still one a harness runs as: its own, or an account it signs in as (`isAccountOf`). */
   private readonly signInExists = (harness: string, name: string | null): boolean =>
-    name === null || isAccountOf(this.config, name, harness)
+    (name === null || isAccountOf(this.config, name, harness)) &&
+    (ownSignInOn(this.config) || !onOwnSignIn(this.config, name))
 
   /** Said once a start went where a swap sent it, so it comes back with the rest: no news of its own. */
   private async startedSwapped(
@@ -1970,7 +2006,11 @@ export class Workbench {
   }
 
   /** Start a lane again from its stored spec, after it went away. */
-  relaunch(lane: LaneId): Promise<LaneRecord> {
+  async relaunch(lane: LaneId): Promise<LaneRecord> {
+    const record = this.registry.get(lane)
+    const unusable =
+      record?.kind === 'agent' ? this.accountUnusable(record.task, record.account) : null
+    if (unusable) throw new Error(unusable)
     return this.registry.relaunch(lane)
   }
 
@@ -2394,6 +2434,11 @@ export class Workbench {
     const req = { task: task as TaskId, cwd }
     const { harness, account, adapter } = await this.launchSignIn(req)
     if (!adapter.startCredential) return null
+    const unusable = this.accountUnusable(task, account)
+    if (unusable) {
+      const choice = { harness, account: account ?? null }
+      return { choice, selected: { id: '' }, check: { kind: 'blocked', because: unusable } }
+    }
     const resuming = (await this.keptOn(task, cwd, harness, account)) !== null
     // Where the harness keeps its model, the journal's last model is not
     // proof of the credential a saved conversation will use.
@@ -3104,6 +3149,39 @@ export class Workbench {
     return { harness, meant, account, adapter: this.adapterFor(harness, account) }
   }
 
+  /**
+   * Why a task's agent may not start as `account`, or null: the own sign-in
+   * while that is off, or a folder of the person's that is not there. Never
+   * another account in its place.
+   */
+  private accountUnusable(task: string, account: string | undefined): string | null {
+    const name = account ?? null
+    if (!ownSignInOn(this.config) && onOwnSignIn(this.config, name)) {
+      const project = task.split('/')[0] ?? ''
+      const where = this.config.projects[project] ? ` --project ${project}` : ''
+      return ownOffSays(
+        task,
+        name,
+        `choose an account with Account in its menu, or for new agents with \`tade accounts use <account>${where}\``,
+      )
+    }
+    const trouble = name ? folderTrouble(this.config, this.home, name) : null
+    return trouble ? `${task} runs as ${name}, and nothing was started: ${trouble}` : null
+  }
+
+  /** Throws why an agent may not run as an account: `accountUnusable`, or its folder not signed in. */
+  private async accountReady(
+    task: string,
+    account: string | undefined,
+    adapter: WorkerAdapter,
+    model?: WorkerModel,
+  ): Promise<void> {
+    const unusable = this.accountUnusable(task, account)
+    if (unusable) throw new Error(unusable)
+    const trouble = await adapter.accountTrouble?.(model)
+    if (trouble) throw new Error(`${task} runs as ${account}, and nothing was started: ${trouble}`)
+  }
+
   private async launchModel(
     req: Pick<StartRunRequest, 'task' | 'model'>,
     harness: string,
@@ -3166,6 +3244,8 @@ export class Workbench {
       throw new Error(`${req.task} already has an agent running: steer it or stop it first`)
     }
     const { harness, meant, account, adapter } = await this.launchSignIn(req)
+    const unusable = this.accountUnusable(req.task, account)
+    if (unusable) throw new Error(unusable)
     const resuming = await this.bringConversation(req, harness, account)
     const extras = withTade(
       req.extras ??
@@ -3188,6 +3268,7 @@ export class Workbench {
     const keeps = resuming && adapter.capabilities.resumeKeeps
     const thinking = req.thinking ?? (keeps ? undefined : await this.thinkingFor(req.task, harness))
     const model = await this.launchModel(req, harness, adapter, resuming)
+    await this.accountReady(req.task, account, adapter, model)
     const choice = { harness, account: account ?? null }
     if (verified) {
       // The source can take time to ask. Do not start on a route other than
@@ -3854,21 +3935,22 @@ export class Workbench {
     if (!account) return own
     const key = adapterKey(id, account)
     const known = this.adapters[key]
-    if (known) return known
+    const as = this.accountFor(account)
+    // One made for another folder is let go of once nothing runs in it.
+    const moved = this.accountDirs.get(key) !== as.dir
+    if (known && (!moved || this.runsOn(known).length > 0)) return known
     // An account's own adapter, made the first time an agent needs it and
     // answering its runs from then on.
-    const made = this.harnesses[id]?.({
-      ...this.harnessOptions,
-      account: this.accountFor(account),
-    })
+    const made = this.harnesses[id]?.({ ...this.harnessOptions, account: as })
     if (!made) throw new Error(`no harness called ${id}`)
     this.adapters[key] = made
+    this.accountDirs.set(key, as.dir)
     this.workers.add(key, made)
     return made
   }
 
   /**
-   * An account as its harness is given it: its folder under Tade's home, and
+   * An account as its harness is given it: its folder, and
    * for one paid by API key, the command that reads that key from where Tade
    * keeps it — never the key.
    */
@@ -4175,6 +4257,8 @@ export class Workbench {
     harness: string
     kind?: 'subscription' | 'api-key'
     share?: boolean
+    /** A folder of the person's it is, rather than one Tade makes: left as it is. */
+    folder?: string
     /** Who asked, and their words, as the `config_changed` line says it: the orchestrator, on a line of theirs. */
     by?: { by: string; said: string }
   }): Promise<void> {
@@ -4190,12 +4274,23 @@ export class Workbench {
     }
     if (ownSignInName(this.config, req.harness) === name) {
       throw new Error(
-        `${name} is what ${req.harness}'s own sign-in is called: give this one another name`,
+        `${name} is what ${req.harness}'s own sign-in is called: give this one another name, or have an account take that one over in a folder you have, with \`tade accounts move-own <folder>\``,
       )
     }
     const kind = req.kind ?? 'subscription'
-    const share = req.share ?? true
-    await this.writeConfig(`accounts.${name}`, { harness: req.harness, kind, share }, false, req.by)
+    const folder = req.folder?.trim() || undefined
+    // Its settings are its folder's own: nothing is shared into one of the person's.
+    const share = folder ? false : (req.share ?? true)
+    if (folder) {
+      const refused = folderRefused(this.config, this.home, name, folder)
+      if (refused) throw new Error(refused)
+    }
+    await this.writeConfig(
+      `accounts.${name}`,
+      { harness: req.harness, kind, share, ...(folder ? { folder } : {}) },
+      false,
+      req.by,
+    )
     await this.adapterFor(req.harness, name).prepareAccount(share)
     await this.log.append({
       type: 'state_change',
@@ -4205,33 +4300,27 @@ export class Workbench {
 
   /**
    * Take an account away: signed out, its folder removed, its name gone —
-   * and nothing left pointing at it. Refused while an agent runs as it.
+   * and nothing left pointing at it. A folder of the person's own stays, signed in.
+   * `agentsTo`: the account its agents, working and saved, go on as. Refused while an agent runs as it.
    *
    * A second removal while one runs joins it rather than starting another:
    * signing out and deleting the folder take seconds, so a second press — from
    * the window, the away view or `tade accounts remove` — arrived while the
    * first was still working, passed every check and wrote `removed` twice.
    */
-  removeAccount(name: string, by?: { by: string; said: string }): Promise<void> {
+  removeAccount(name: string, by?: Asked, agentsTo?: string): Promise<void> {
     const running = this.removingAccounts.get(name)
     if (running) return running
-    const removal = this.removeAccountOnce(name, by).finally(() => {
+    const removal = this.removeAccountOnce(name, by, agentsTo).finally(() => {
       this.removingAccounts.delete(name)
     })
     this.removingAccounts.set(name, removal)
     return removal
   }
 
-  private async removeAccountOnce(name: string, by?: { by: string; said: string }): Promise<void> {
+  private async removeAccountOnce(name: string, by?: Asked, agentsTo?: string): Promise<void> {
     const account = this.config.accounts[name]
     if (!account) throw new Error(`no account called ${name}`)
-    const adapter = this.adapterFor(account.harness, name)
-    const busy = this.workers.list().filter((run) => this.workers.adapterOf(run.run) === adapter)
-    if (busy.length > 0) {
-      throw new Error(
-        `${busy.map((run) => run.task).join(', ')} ${busy.length === 1 ? 'runs' : 'run'} as ${name}: stop ${busy.length === 1 ? 'it' : 'them'} first`,
-      )
-    }
     // The orchestrator is in another process, with its conversation in this
     // account's folder: moved first, so nothing is taken from under it.
     if (orchestratorAccount(this.config) === name) {
@@ -4239,8 +4328,16 @@ export class Workbench {
         `the orchestrator runs as ${name}: move it to another account first, in Settings › Orchestrator`,
       )
     }
-    if (account.kind === 'subscription') await adapter.signOut().catch(() => {})
-    await rm(join(this.home, 'accounts', name), { recursive: true, force: true })
+    const left = leftOnOwn(this.config, withoutAccount(this.config, name))
+    if (left) throw new Error(left)
+    if (agentsTo) await agentsAway(this.folders(), name, agentsTo)
+    const busy = this.runsOn(this.adapterFor(account.harness, name))
+    if (busy.length > 0) {
+      throw new Error(
+        `${busy.map((run) => run.task).join(', ')} ${busy.length === 1 ? 'runs' : 'run'} as ${name}: stop ${busy.length === 1 ? 'it' : 'them'} first`,
+      )
+    }
+    await forgetFolder(this.folders(), name)
     if (this.config.workers.accounts[account.harness] === name) {
       await this.writeConfig(`workers.accounts.${account.harness}`, undefined)
     }
@@ -4256,10 +4353,72 @@ export class Workbench {
     }
     await this.writeConfig(`accounts.${name}`, undefined, false, by)
     delete this.adapters[adapterKey(account.harness, name)]
+    this.accountDirs.delete(adapterKey(account.harness, name))
     await this.log.append({
       type: 'state_change',
       detail: { account: name, harness: account.harness, removed: true, by: by?.by ?? 'you' },
     })
+  }
+
+  /** Give an account a folder the person has, or with null the one Tade makes (`setFolder`). */
+  setAccountFolder(name: string, folder: string | null, asked?: Asked): Promise<string> {
+    return setFolder(this.folders(), name, folder, asked)
+  }
+
+  /** The own sign-in's label moved to an account in a folder the person has (`moveOwn`). */
+  moveOwnSignIn(
+    req: { folder: string; name?: string | null | undefined },
+    asked?: Asked,
+  ): Promise<string> {
+    return moveOwn(this.folders(), req, asked)
+  }
+
+  /** The own sign-in on or off as an account (`setOwnSignIn`). */
+  useOwnSignIn(
+    on: boolean,
+    opts: { agentsTo?: string | undefined; asked?: Asked | undefined } = {},
+  ): Promise<string> {
+    return setOwnSignIn(this.folders(), on, opts)
+  }
+
+  /** The runs an adapter answers, by the supervisor. */
+  private runsOn(adapter: WorkerAdapter): WorkerHandle[] {
+    return this.workers.list().filter((run) => this.workers.adapterOf(run.run) === adapter)
+  }
+
+  /** What the acts on folders and the own sign-in need of this (`own-folders.ts`). */
+  private folders(): FolderHost {
+    const config = () => this.config
+    return {
+      home: this.home,
+      get config() {
+        return config()
+      },
+      asking: (as, name) => {
+        const made = this.harnesses[as.accounts[name]?.harness ?? 'durable']?.({
+          ...this.harnessOptions,
+          account: harnessAccount(as, this.home, name),
+        })
+        if (!made) throw new Error(`no harness runs ${name}`)
+        return made
+      },
+      lanes: () => this.registry.list(),
+      working: async () => (this.boxed ? [] : (await this.workingAgents()).lanes),
+      idle: (lane) =>
+        this.workers.turnOf(lane.id) === 'idle' &&
+        (this.workers.backgroundOf(lane.id)?.length ?? 0) === 0,
+      stop: (task) => this.stopAgent(task),
+      again: async (lane) => {
+        const now = this.registry.get(lane.id as LaneId) ?? lane
+        if (isChatLane(now.id) || topicOfAgent(now.id) !== null) await reopenChat(this, now)
+        else await this.reopenAgent({ task: now.task as TaskId, cwd: now.spec.cwd })
+      },
+      setLaneAccount: (lane, name) => this.registry.setAccount(lane.id as LaneId, name),
+      write: (writes, asked) => this.writeConfigs(writes, asked),
+      note: async (detail) => {
+        this.keepFolders([await this.log.append({ type: 'state_change', detail })])
+      },
+    }
   }
 
   /**
@@ -4357,6 +4516,13 @@ export class Workbench {
     const kept = await this.keptOn(req.task, req.worktree, harness, current)
     const from = this.adapterFor(harness, kept ? kept.account : current)
     const to = this.adapterFor(harness, req.account ?? undefined)
+    // Asked before it is stopped: one that could not start there goes on where it is.
+    await this.accountReady(
+      req.task,
+      req.account ?? undefined,
+      to,
+      await this.lastModelOf(req.task, harness),
+    )
     const lane = `${req.task}/agent` as LaneId
     const running = this.registry.get(lane)?.alive === true
     if (running) await this.stopAgent(req.task)
@@ -4395,13 +4561,21 @@ export class Workbench {
    * driven from their phone — and is this process's own answer by default.
    */
   signInFor(harness: string, name: string | null, here?: SignInHere): SignIn {
+    this.ownOnOrThrow(name)
     const spec = this.adapterFor(harness, name ?? undefined).signIn(here)
     if (!spec)
       throw new Error(`${name ?? harness} has nothing to sign in to: it is paid for with a key`)
     return spec
   }
 
+  /** Refuses signing the own sign-in in or out while it is turned off: it is no account here. */
+  private ownOnOrThrow(name: string | null): void {
+    if (name === null && !ownSignInOn(this.config))
+      throw new Error('your own sign-in is turned off here: name an account, or turn it back on')
+  }
+
   async signOut(harness: string, name: string | null): Promise<void> {
+    this.ownOnOrThrow(name)
     await this.adapterFor(harness, name ?? undefined).signOut()
     await this.log.append({
       type: 'state_change',
@@ -4433,9 +4607,14 @@ export class Workbench {
     key: string,
     value: KeptWrite['value'],
     secret = false,
-    asked?: { by: string; said: string },
+    asked?: Asked,
   ): Promise<void> {
-    const kept = keptIn(this.home, [{ key, value, secret }], asked?.by ?? 'window')
+    await this.writeConfigs([{ key, value, secret }], asked)
+  }
+
+  /** `writeConfig` for several keys at once: all of them, or none where the config would not load. */
+  private async writeConfigs(writes: readonly KeptWrite[], asked?: Asked): Promise<void> {
+    const kept = keptIn(this.home, writes, asked?.by ?? 'window')
     this.config = kept.config
     const changes = asked ? kept.changes.map((one) => ({ ...one, said: asked.said })) : kept.changes
     await recordKept(changes, (line) => this.log.append(line))

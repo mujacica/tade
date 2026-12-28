@@ -156,6 +156,8 @@ const ASKED: readonly (readonly [string | RegExp, string])[] = [
   // person types it (`askedSetting` refuses one), and signing in is the
   // harness's own, in a browser.
   ['accounts', 'an account is a sign-in: whose money and whose permissions agents run with'],
+  // `~/.claude` as an account at all: off, whatever ran as it runs as another.
+  ['workers.own_sign_in', 'your own sign-in is whose money and whose permissions agents run with'],
   [
     /^workers\.routes\.[a-z0-9-]+\.(?:harnesses\.[a-z0-9-]+\.)?provider$/,
     'a route’s provider is where an agent’s work is sent',

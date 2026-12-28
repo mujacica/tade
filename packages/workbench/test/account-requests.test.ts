@@ -37,6 +37,18 @@ function acts(refuse?: string) {
       asked.push(['name', harness, name])
       return name?.toLowerCase() ?? null
     },
+    setAccountFolder: async (name, folder) => {
+      asked.push(['folder', name, folder])
+      return 'moved'
+    },
+    moveOwnSignIn: async (req) => {
+      asked.push(['move-own', req])
+      return 'moved'
+    },
+    useOwnSignIn: async (on, opts) => {
+      asked.push(['own', on, opts])
+      return 'done'
+    },
   }
   return { tade, asked }
 }

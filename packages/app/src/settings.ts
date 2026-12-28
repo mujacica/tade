@@ -1,6 +1,8 @@
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import {
   configRefused,
   describeSetting,
+  leftOnOwn,
   loadConfig,
   parseSetting,
   refusedSays,
@@ -23,6 +25,9 @@ import type { Ui } from './screen.ts'
 
 const DONE = 'done'
 
+/** The rows whose change is the workbench's own act: agents may be running in what they name. */
+export const ACTED = /^(?:accounts\.[a-z0-9-]+\.folder|workers\.own_sign_in)$/
+
 /**
  * How a change made here is written down as `config_changed`: by its caller,
  * who knows who is asking and whether it holds the journal — the window into
@@ -39,7 +44,13 @@ export type Written = (
  * Choose a setting, change it, repeat. Every change is written immediately,
  * and written down (`written`).
  */
-export async function editSettings(ui: Ui, path: string, written: Written): Promise<void> {
+export async function editSettings(
+  ui: Ui,
+  path: string,
+  written: Written,
+  /** Does a change that is more than a write (`ACTED`), and says what it did. */
+  act?: (key: string, value: SettingValue | undefined) => Promise<string>,
+): Promise<void> {
   for (;;) {
     const loaded = await loadConfig(path)
     if (!loaded.ok) throw new Error(configRefused(loaded))
@@ -58,8 +69,25 @@ export async function editSettings(ui: Ui, path: string, written: Written): Prom
 
     const changed = await change(ui, chosen.setting)
     if (changed === null) continue
+    if (ACTED.test(chosen.setting.path)) {
+      try {
+        if (!act) throw new Error('only this Tade’s own config can have that changed')
+        ui.say(await act(chosen.setting.path, changed))
+      } catch (err) {
+        ui.say(`  ${(err as Error).message}`)
+      }
+      continue
+    }
     const before = heldIn(path)
+    const text = existsSync(path) ? readFileSync(path, 'utf8') : ''
     write(path, chosen.setting.path, changed)
+    const now = await loadConfig(path)
+    const left = now.ok ? leftOnOwn(loaded.config, now.config) : null
+    if (left) {
+      writeFileSync(path, text, { mode: 0o600 })
+      ui.say(`  ${left}`)
+      continue
+    }
     await written(before, chosen.setting.path, changed)
     ui.say(
       changed === undefined

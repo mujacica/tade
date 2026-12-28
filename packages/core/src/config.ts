@@ -1,3 +1,4 @@
+import { resolve } from 'node:path'
 import { z } from 'zod'
 import { WebSurface } from './away.ts'
 import { BackupConfigSchema } from './backup.ts'
@@ -132,6 +133,18 @@ export const Account = z.strictObject({
    * can check it against the one the console shows you.
    */
   key: z.string().optional(),
+  /**
+   * The folder this account is, where the person already keeps one
+   * (`~/.claude-work`): its sign-in, its CLAUDE.md, its skills and its plugins.
+   * Theirs, so Tade never makes, links into, moves or removes anything in it.
+   * Unset, it is one Tade makes under its home (`accountDir`), which is what
+   * `share` is about.
+   */
+  folder: z
+    .string()
+    .trim()
+    .regex(/^(?:\/|~\/)./, 'a folder is written whole: from / or from ~/')
+    .optional(),
 })
 export type Account = z.infer<typeof Account>
 
@@ -585,6 +598,13 @@ export const ConfigSchema = z
          * sign-in.
          */
         default_names: z.partialRecord(Harness, AccountName).default({}),
+        /**
+         * Whether the harness's own sign-in (`~/.claude`, or the
+         * `CLAUDE_CONFIG_DIR` Tade was started with) is an account at all. Off,
+         * it is listed and offered nowhere and nothing runs as it
+         * (`own-sign-in.ts`); its folder and its sign-in are left as they are.
+         */
+        own_sign_in: z.boolean().default(true),
         /**
          * Moving work off a plan about to run out, to another signed-in
          * account of the same harness with room (`swap.ts`): new agents at
@@ -1160,6 +1180,24 @@ export const ConfigSchema = z
           path: ['workers', 'default_names', harness],
           message: `"${name}" is already a ${harness} account added beside its own sign-in: call the own sign-in something else, or remove that account first`,
         })
+    }
+    // One folder is one sign-in. By what is written here; by where each really
+    // is as it is set and before an agent starts (`folderTaken`).
+    const folders = new Map<string, string>()
+    for (const [name, account] of Object.entries(config.accounts)) {
+      if (account.folder === undefined) continue
+      const at = resolve(expandHome(account.folder))
+      const other = folders.get(at)
+      if (other !== undefined || account.kind === 'api-key')
+        ctx.addIssue({
+          code: 'custom',
+          path: ['accounts', name, 'folder'],
+          message:
+            other !== undefined
+              ? `"${other}" already has the folder ${account.folder}: one folder is one account`
+              : `"${name}" is paid for with an API key, which has no folder of its own`,
+        })
+      folders.set(at, name)
     }
     for (const [harness, name] of Object.entries(config.workers.accounts)) {
       const message = accountIssue(harness, name)

@@ -44,6 +44,7 @@ import {
   SignalChannel,
   type SignIn,
   type SignInHere,
+  type StartCredential,
   steeredWords,
   type ToolAnswer,
   WORKER_ENV,
@@ -544,12 +545,14 @@ export class DurableAdapter implements WorkerAdapter {
     return ref ? { provider: ref.provider, id: ref.modelId } : undefined
   }
 
-  startCredential(model: WorkerModel, cwd: string) {
+  startCredential(model: WorkerModel, cwd: string): Promise<StartCredential> {
     const ref = wanted(model, undefined).model
     if (!ref) throw new Error('the launch model does not name a provider')
     const env = this.opts.env ?? process.env
     const account = this.opts.account
     const dir = account?.kind === 'subscription' ? account.dir : env.CLAUDE_CONFIG_DIR
+    const missing = this.claude.missing()
+    if (missing) return Promise.resolve({ kind: 'blocked', because: missing })
     return askStartCredential(
       ref,
       this.opts.auth,
@@ -563,6 +566,20 @@ export class DurableAdapter implements WorkerAdapter {
       },
       cwd,
     )
+  }
+
+  /**
+   * Its folder not there, or not signed in where the model is Claude's: every other one is
+   * signed in elsewhere. What Claude Code would not say is not a sign-out, and stops nothing.
+   */
+  async accountTrouble(model: WorkerModel | undefined): Promise<string | null> {
+    if (!this.opts.account?.theirs) return null
+    const missing = this.claude.missing()
+    if (missing) return missing
+    const ref = wanted(model, undefined).model
+    if (ref && ref.provider !== CLAUDE_CODE) return null
+    const status = await this.claude.status()
+    return status.signedIn || !status.answered ? null : status.problem
   }
 
   /** Who the Claude Code account it runs as is signed in as: Claude Code's own answer. */
@@ -588,7 +605,9 @@ export class DurableAdapter implements WorkerAdapter {
     if (!this.limitsRead) {
       this.limitsRead = true
       try {
-        this.planLimits = newer(this.planLimits, limitsIn(this.limitsFile()) ?? this.storedLimits())
+        // What any agent's store kept may be another account's: never said of a named folder.
+        const stored = () => (this.opts.account?.theirs ? null : this.storedLimits())
+        this.planLimits = newer(this.planLimits, limitsIn(this.limitsFile()) ?? stored())
       } catch (err) {
         // A file that is there and could not be read: said, and the next answer brings a reading.
         this.opts.onWarning(`could not read the plan its agents kept: ${(err as Error).message}`)
@@ -675,6 +694,7 @@ export class DurableAdapter implements WorkerAdapter {
     const said: DurableLaunch = {
       store: storePath(this.opts.runDir, spec.task),
       limits: this.limitsFile(),
+      ...this.folderTold(),
       model: chosen.model,
       modelGiven: spec.model !== undefined,
       strictRoute: spec.strictRoute,
@@ -771,6 +791,7 @@ export class DurableAdapter implements WorkerAdapter {
     const said: DurableLaunch = {
       store: storePath(this.opts.runDir, spec.task),
       limits: this.limitsFile(),
+      ...this.folderTold(),
       model: chosen.model,
       modelGiven: spec.model !== undefined,
       family: chosen.family,
@@ -1371,8 +1392,17 @@ export class DurableAdapter implements WorkerAdapter {
 
   /** Where this account's lanes leave their plan reading: one plan per account. */
   private limitsFile(): string {
-    const account = this.opts.account?.name ?? 'own'
+    // By the folder too where it is the person's: another folder is another plan.
+    const { name = 'own', dir, theirs } = this.opts.account ?? {}
+    const account = theirs ? `${name}\n${dir}` : name
     return join(this.opts.runDir, DURABLE, 'plans', `${hashOf(account)}.json`)
+  }
+
+  /** The person's own folder and what they call it, for the agent to read its guide and skills in. */
+  private folderTold(): Pick<DurableLaunch, 'folder'> {
+    const account = this.opts.account
+    if (!account?.theirs || account.kind !== 'subscription') return {}
+    return { folder: { name: account.name, dir: account.dir } }
   }
 
   private runEnv(spec: WorkerSpec): Record<string, string> {

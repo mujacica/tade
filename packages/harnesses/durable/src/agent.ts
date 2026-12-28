@@ -53,7 +53,7 @@ import {
   refusalMove,
   wanted,
 } from './models.ts'
-import { promptExtension, promptParts } from './prompt.ts'
+import { folderTold, promptExtension, promptParts } from './prompt.ts'
 import { openLaunchRoot } from './resume.ts'
 import { lastRetune, retuneRoot } from './retune-root.ts'
 import type { Drawn, Said } from './said.ts'
@@ -694,7 +694,7 @@ export class Agent {
       { timeoutMs: LOGIN_CHECK_MS, env: this.env, cwd: this.opts.cwd },
     )
     // Signed out, it says so and exits 1: the answer is on standard output either way.
-    return claudeAccount(ran.stdout, dir ? basename(dir) : null)
+    return claudeAccount(ran.stdout, this.launch.folder?.name ?? (dir ? basename(dir) : null))
   }
 
   /** pi's ChatGPT sign-in, out of `auth.json`: its plan and address, and nothing else of it. */
@@ -847,7 +847,10 @@ export class Agent {
       registry.install(
         healingExtension({ cwd, processor: ownProcessor, tools: () => toolNames(registry) }),
       )
-      registry.install(promptExtension(promptParts(cwd, this.launch.skills)))
+      const told = this.launch.folder
+        ? folderTold(this.launch.folder.dir, (said) => this.show({ kind: 'note', text: said }))
+        : null
+      registry.install(promptExtension(promptParts(cwd, this.launch.skills, told)))
     }
     this.stopStatus = statusFaults((said) => this.say(said))
     registry.install(

@@ -256,13 +256,13 @@ export const SETTINGS_SCREENS: Scenario[] = [
   {
     name: 'settings-task-size-bumps',
     about: 'Automatic task size bumps: detector switches, editable thresholds and recorded fires.',
-    state: { ...base(), panel: { ...settingsPanel('task-bumps'), row: 19 } },
+    state: { ...base(), panel: { ...settingsPanel('task-bumps'), row: 20 } },
     frame: frame({ panel: bumpFacts }),
   },
   {
     name: 'settings-task-size-bump-history',
     about: 'Recent task size bumps: the task, both models, the detector and when it happened.',
-    state: { ...base(), panel: { ...settingsPanel('task-bumps'), scroll: 104, following: false } },
+    state: { ...base(), panel: { ...settingsPanel('task-bumps'), scroll: 106, following: false } },
     frame: frame({ panel: bumpFacts }),
   },
   {

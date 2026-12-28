@@ -18,6 +18,11 @@ export const DurableLaunch = z.object({
   record: z.string().optional(),
   /** Where the lane leaves the last plan reading it heard, for the adapter's `limits()`. */
   limits: z.string().min(1),
+  /**
+   * The person's own Claude Code folder its account is, and that account's name: its guide and
+   * skills are told to the agent (`prompt.ts`). Absent for every other account.
+   */
+  folder: z.object({ name: z.string().min(1), dir: z.string().min(1) }).optional(),
   /** The model a new conversation starts on, or a start gives a resumed conversation. */
   model: Ref.nullable(),
   /**

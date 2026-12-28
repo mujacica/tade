@@ -674,6 +674,8 @@ describe('the real folder', () => {
     // 412 KiB with the page's half of background jobs (2dbd7f416): a Stop in the
     // foot for each (`frame.js`) and its verb (`acts.js`), sent and answered as
     // every press is: 420,874 bytes measured on 2026-12-28, 10 over 411.
+    // The same bound held with an account's own folder and the own sign-in turned off
+    // on the Accounts screen: 292 bytes, 421,166 bytes measured on 2026-12-28.
     expect(wire).toBeLessThan(412 * 1024)
   })
 })

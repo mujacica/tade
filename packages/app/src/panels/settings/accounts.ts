@@ -19,6 +19,8 @@ export interface AccountAction {
   danger?: boolean
   /** The harness it is about. */
   harness: string
+  /** The person's own folder that account is. */
+  folder?: string | null
   /** The account it is about, `null` being its harness's own sign-in; absent for adding one. */
   account?: string | null
 }
@@ -30,6 +32,8 @@ export interface AccountShown {
   /** What its own sign-in is called, on that row, where somebody named it (`workers.default_names`). */
   ownName?: string | null
   kind: 'subscription' | 'api-key'
+  /** The person's own folder it is, where it is one. */
+  folder?: string | null
   canAdd: boolean
   why: string | null
   status: { signedIn: boolean; who: string | null; plan: string | null; problem: string | null }
@@ -54,11 +58,15 @@ export interface AccountShown {
  * harness, in the order the page draws them — which is the order the
  * keyboard walks them, since both come from here.
  */
-export function accountActions(accounts: readonly AccountShown[]): AccountAction[] {
+export function accountActions(
+  accounts: readonly AccountShown[],
+  /** The own sign-in is turned off, so it has no row and turning it on is offered (`workers.own_sign_in`). */
+  ownOff = false,
+): AccountAction[] {
   const actions: AccountAction[] = []
   const id = (verb: string, harness: string, name: string | null) =>
     `account:${verb}:${harness}:${name ?? ''}`
-  const harnesses = [...new Set(accounts.map((one) => one.harness))]
+  const harnesses = harnessesShown(accounts, ownOff)
   for (const harness of harnesses) {
     const mine = accounts.filter((one) => one.harness === harness)
     for (const one of mine) {
@@ -88,6 +96,20 @@ export function accountActions(accounts: readonly AccountShown[]): AccountAction
       if (at === null && (one.canAdd || one.ownName)) {
         actions.push({ id: id('name', harness, at), label: 'Name it…', harness, account: at })
       }
+      // Its label to an account in a folder the person has, then the own
+      // sign-in off: refused, saying what still runs as it, until nothing does.
+      if (at === null && one.canAdd) {
+        actions.push({
+          id: id('move-own', harness, at),
+          label: 'Move to a folder…',
+          harness,
+          account: at,
+        })
+        actions.push({ id: id('own-off', harness, at), label: 'Turn off', harness, account: at })
+      }
+      if (at !== null && one.kind === 'subscription') {
+        actions.push({ id: id('folder', harness, at), label: 'Its folder…', harness, account: at })
+      }
       if (!one.forNewAgents && (one.canAdd || mine.length > 1)) {
         actions.push({
           id: id('use', harness, at),
@@ -113,15 +135,35 @@ export function accountActions(accounts: readonly AccountShown[]): AccountAction
           danger: true,
           harness,
           account: at,
+          ...(one.folder ? { folder: one.folder } : {}),
         })
       }
     }
-    if (mine.some((one) => one.canAdd)) {
+    if (ownOff || mine.some((one) => one.canAdd)) {
       actions.push({ id: id('add', harness, null), label: 'Add an account…', harness })
-      actions.push({ id: id('add-key', harness, null), label: 'Add an API-key account…', harness })
+      actions.push({
+        id: id('add-folder', harness, null),
+        label: 'Add one in a folder you have…',
+        harness,
+      })
+      // An API key's agents run on the own sign-in, so with that off there is none to add.
+      if (ownOff)
+        actions.push({ id: id('own-on', harness, null), label: 'Use your own sign-in', harness })
+      else
+        actions.push({
+          id: id('add-key', harness, null),
+          label: 'Add an API-key account…',
+          harness,
+        })
     }
   }
   return actions
+}
+
+/** The harnesses with sign-ins to draw: one with none left still has what adds one. */
+export function harnessesShown(accounts: readonly AccountShown[], ownOff: boolean): string[] {
+  const all = [...new Set(accounts.map((one) => one.harness))]
+  return all.length === 0 && ownOff ? ['durable'] : all
 }
 
 /**
@@ -134,19 +176,32 @@ export function accountActions(accounts: readonly AccountShown[]): AccountAction
  * had been thrown away — so it was pressed twice more, and the account was
  * removed twice at once.
  */
-export function accountChoice(panel: SettingsPanel, id: string): PanelOutcome {
+export function accountChoice(
+  panel: SettingsPanel,
+  id: string,
+  /** The person's own folder the account is, which removing it leaves as it is. */
+  folder: string | null = null,
+): PanelOutcome {
   if (panel.removing === id) return stay(panel)
   if (!id.startsWith('account:remove:')) {
     return { panel: { ...panel, confirm: null }, submit: true, choice: id }
   }
-  if (panel.confirm !== id) return stay({ ...panel, confirm: id, saved: null, error: null })
+  if (panel.confirm !== id)
+    return stay({
+      ...panel,
+      confirm: id,
+      saved: folder ? `${folder} and its sign-in are left as they are.` : null,
+      error: null,
+    })
   const name = id.split(':')[3] ?? ''
   return {
     panel: {
       ...panel,
       confirm: null,
       removing: id,
-      saved: `Removing ${name}: signing it out and deleting its folder…`,
+      saved: folder
+        ? `Removing ${name} from Tade: ${folder} is left as it is…`
+        : `Removing ${name}: signing it out and deleting its folder…`,
       error: null,
     },
     submit: true,

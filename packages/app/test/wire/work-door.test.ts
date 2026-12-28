@@ -103,12 +103,14 @@ describe('the thread agents’ records are read on', () => {
   it('ends one that is stuck, and the next ask starts another', async () => {
     const door = doorOf(
       `(source) => ({ work: async () => { if (source.harness === 'stuck') for (;;) {} return NONE }, workThreads: async () => [] })`,
-      { askMs: 3_000 },
+      // The first ask's limit covers starting the thread too, which took over 3 s on a CI runner
+      // where `pictures.test.ts` ran beside this file.
+      { askMs: 10_000 },
     )
     await door.ask(job(), never)
     const stuck = door.ask(job({ source: { ...job().source, harness: 'stuck' } }), never)
     const beside = door.ask(job(), never)
-    await expect(stuck).rejects.toThrow('longer than 3s')
+    await expect(stuck).rejects.toThrow('longer than 10s')
     await expect(beside).rejects.toThrow()
     expect(await door.ask(job(), never)).toContain('"record":"R"')
   })

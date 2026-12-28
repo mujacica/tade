@@ -132,6 +132,8 @@ export interface PanelContext {
   settingHistory?: HistoryShown | null
   /** Every account agents can run as, each harness's own sign-in first. */
   accounts: readonly AccountShown[]
+  /** The harness's own sign-in is turned off (`workers.own_sign_in`), so none of them is it. */
+  ownOff?: boolean
   /**
    * What the Updates page knows: what is installed here and, once somebody
    * has asked, what is current. Null until the page has looked.

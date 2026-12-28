@@ -17,7 +17,7 @@ import { awayLines } from '../away/view.ts'
 import { cap, padTo, sideWidth, withFocus, wrapTo } from '../cells.ts'
 import type { PanelContext, PanelDrawing, SharesShown } from '../context.ts'
 import { BAR, beside, column, type Line, panelSize, TWO_PANE, tabRow } from '../frame.ts'
-import { accountActions } from './accounts.ts'
+import { accountActions, harnessesShown } from './accounts.ts'
 import { bumpLines } from './bumps.ts'
 import { connectLines, connectsHere } from './connect.ts'
 import {
@@ -259,7 +259,8 @@ export function settings(panel: SettingsPanel, ctx: PanelContext): PanelDrawing 
   let anchor: { line: number; col: number; setting: Setting } | null = null
 
   if (panel.category === ACCOUNTS && own) {
-    const actions = accountActions(ctx.accounts)
+    const ownOff = ctx.ownOff === true
+    const actions = accountActions(ctx.accounts, ownOff)
     const focused = panel.focus === 'form' ? (actions[panel.row]?.id ?? null) : null
     const named = Math.min(22, Math.max(6, form - 30))
     /** The last line that was a row of buttons, so two never end up touching. */
@@ -313,7 +314,20 @@ export function settings(panel: SettingsPanel, ctx: PanelContext): PanelDrawing 
       }
       put()
     }
-    const harnesses = [...new Set(ctx.accounts.map((one) => one.harness))]
+    // What an act said, whole, where the foot's one line would cut it: what
+    // still runs as the own sign-in, and how to move each, is a list.
+    const told = panel.error ?? panel.saved
+    if (told && visibleWidth(told) > form - 4) {
+      for (const line of wrapTo(told, form - 2, 40))
+        body.push(
+          new Row(form, skin)
+            .space()
+            .text(line, panel.error ? skin.waiting : skin.hint)
+            .build(),
+        )
+      body.push(blank(form))
+    }
+    const harnesses = harnessesShown(ctx.accounts, ownOff)
     for (const harness of harnesses) {
       // Headed as your sign-ins, never by the harness: there is one, and which
       // it is is Tade's business, not the person's.
@@ -349,6 +363,7 @@ export function settings(panel: SettingsPanel, ctx: PanelContext): PanelDrawing 
         // project (`projects.<name>.accounts`), and set on its Projects page.
         // And the orchestrator, where there is another sign-in it could be on.
         const whose = [
+          one.folder ? `in ${one.folder}` : '',
           one.projects && one.projects.length > 0 ? `new agents in ${one.projects.join(', ')}` : '',
           one.forOrchestrator && mine.length > 1 ? 'the orchestrator' : '',
         ].filter((part) => part !== '')
@@ -387,7 +402,7 @@ export function settings(panel: SettingsPanel, ctx: PanelContext): PanelDrawing 
       }
       body.push(blank(form))
     }
-    if (ctx.accounts.length === 0)
+    if (ctx.accounts.length === 0 && !ownOff)
       for (const line of wrapTo('Asking who is signed in…', form - 2, 4)) {
         body.push(new Row(form, skin).space().text(line, skin.hint).build())
       }

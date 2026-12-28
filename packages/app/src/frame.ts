@@ -587,6 +587,7 @@ export interface Frame {
       | 'choices'
       | 'settings'
       | 'accounts'
+      | 'ownOff'
       | 'updates'
       | 'updatesBusy'
       | 'lanesSurvive'

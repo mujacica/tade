@@ -631,6 +631,7 @@ export const PLAIN: Record<PlainName, (wanted: PlainWanted) => PlainPage> = {
 
 export const ACCOUNTS: AccountsAnswer = {
   said: null,
+  own: true,
   trouble: false,
   keys: 'An agent runs as you and can read every key Tade keeps.',
   accounts: [
@@ -640,6 +641,7 @@ export const ACCOUNTS: AccountsAnswer = {
       name: null,
       ownName: null,
       kind: 'subscription',
+      folder: null,
       canAdd: true,
       why: null,
       signedIn: true,
@@ -659,6 +661,7 @@ export const ACCOUNTS: AccountsAnswer = {
       name: 'work',
       ownName: null,
       kind: 'api-key',
+      folder: null,
       canAdd: true,
       why: null,
       signedIn: false,

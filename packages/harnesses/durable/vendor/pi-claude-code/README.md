@@ -35,5 +35,7 @@ Tade's own changes:
   `mcp__pi__mcp__pi__read` for `mcp__pi__read`) resolves to
   the offered tool it names, never to a name itself offered (`piToolName` in `stream.ts`, held by
   `test/tool-name.test.ts`), rather than Pi Durable answering `tool_unavailable` for a tool it has.
+- a sign-in that went says the line for the folder it is in (`loginHint` in `claude-cli.ts`): plain
+  `claude auth login` signs in another one.
 
 Upgrading means taking upstream again and reapplying all of them.

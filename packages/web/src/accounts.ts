@@ -37,6 +37,8 @@ export interface AccountAway {
   /** What its own sign-in is called, on that row (`workers.default_names`). */
   ownName: string | null
   kind: 'subscription' | 'api-key'
+  /** The person's own folder it is, where it is one. */
+  folder: string | null
   /** Whether its harness keeps accounts apart, so one can be added beside it. */
   canAdd: boolean
   /** Why not, in its harness's words. */
@@ -60,6 +62,8 @@ export interface AccountAway {
 export interface AccountsAnswer {
   /** What each harness said, or null where they could not be asked. */
   accounts: AccountAway[] | null
+  /** Whether the harness's own sign-in is an account at all: off, it is no row above. */
+  own: boolean
   /** What a press did or why it did not, or why there is nothing to show. */
   said: string | null
   /** Whether `said` is trouble rather than news. */
@@ -71,6 +75,9 @@ export interface AccountsAnswer {
   keys: string
 }
 
+/** The most a folder's path may be on the wire. */
+const FOLDER_MAX = 1024
+const Folder = z.string().max(FOLDER_MAX)
 const Name = z.string().min(1).max(NAME_MAX)
 
 /** What a call asks: a look, or one press. Nothing else is read. */
@@ -91,7 +98,17 @@ export const AccountsCall = z.discriminatedUnion('do', [
     harness: Name,
     name: Name,
     kind: z.enum(['subscription', 'api-key']),
+    folder: Folder.optional(),
   }),
+  // An empty folder is the one Tade makes.
+  z.strictObject({ do: z.literal('folder'), account: Name, folder: Folder }),
+  // The own sign-in's label to an account in a folder; the name where it has none.
+  z.strictObject({
+    do: z.literal('move-own'),
+    folder: Folder,
+    name: z.string().max(NAME_MAX).optional(),
+  }),
+  z.strictObject({ do: z.literal('own'), on: z.boolean() }),
   z.strictObject({ do: z.literal('remove'), account: Name }),
   // An empty name takes the name away.
   z.strictObject({
