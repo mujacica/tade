@@ -271,7 +271,8 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
   new, how much waits for the next look and where that look starts, or why it could not look — which
   is how a watch keeps nothing itself. **Except a look that says what the last one said**
   (`quietLook`): counted in the window, carried as `quiet` on the watch's next line and written at
-  close — it was half the journal. A count of looks is `lookCount` / `Watched.looked`, never lines. Starting queued work writes why (`queue_started`, with what
+  close — it was half the journal; compaction folds the ones written before that the same way
+  (`QuietLooks`). A count of looks is `lookCount` / `Watched.looked`, never lines. Starting queued work writes why (`queue_started`, with what
   it waited on, and `reopened` where its agent already had a conversation to pick back up), and
   holding it writes what held it (`queue_held`: what it was waiting on, a start that failed, or the
   files that had changed under it and whose).
