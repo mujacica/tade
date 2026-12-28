@@ -44,7 +44,7 @@ describe('tade CLI', () => {
   commit: when-done
   keep_awake: true
 orchestrator:
-  thinking: high
+  thinking: medium
 surfaces:
   web:
     enabled: true
@@ -67,7 +67,7 @@ projects:
       'Tade itself',
     ])
     expect(r.stdout).toMatch(/^ {2}● When agents commit\s+when-done$/m)
-    expect(r.stdout).toMatch(/^ {2}● Thinking\s+high$/m)
+    expect(r.stdout).toMatch(/^ {2}● Thinking\s+medium$/m)
     expect(r.stdout).toMatch(/^ {2}● Serve the away view\s+true$/m)
     expect(r.stdout).toMatch(/^ {2}● app — Where the repository is\s+\/src\/app$/m)
     expect(r.stdout).toMatch(/^ {2}● Keep the machine awake\s+true$/m)
