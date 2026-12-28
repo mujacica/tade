@@ -7,6 +7,7 @@ import {
   approvedFrom,
   type Document,
   type EventInput,
+  LEFTOVERS_KEY,
   type SetChange,
   setsRev,
   type TadeEvent,
@@ -145,6 +146,10 @@ function windowWith(
     decideProposal: async (req) => {
       decided.push(req)
       return 'decided'
+    },
+    decideLeftovers: async (req) => {
+      decided.push(req)
+      return 'listed'
     },
     note: (text) => noted.push(text),
     tell: async (text) => {
@@ -1199,6 +1204,77 @@ describe('answering from a paired device, as DECISIONS answers', () => {
     )
     expect(again.did).toBe(false)
     expect(w.appended).toHaveLength(1)
+  })
+})
+
+describe('what one agent left, as one item', () => {
+  let seq = 0
+  const reported = (from: string, items: object[]): TadeEvent => ({
+    seq: ++seq,
+    ts: new Date(NOW - 3_600_000 + seq * 1000).toISOString(),
+    type: 'leftovers_reported',
+    urgency: 'notable',
+    task: from,
+    lane: null,
+    run: null,
+    detail: { items },
+  })
+  const item = (title: string, where: string, sure = 'likely') => ({
+    title,
+    where,
+    why: 'out of scope',
+    sure,
+  })
+  const events = [
+    reported('sentry/finder', [item('the ledger double counts', 'src/a.ts:1')]),
+    reported('sentry/finder', [
+      item('the README says npm', 'README.md:3'),
+      item('it feels slow', 'opening it', 'unsure'),
+    ]),
+  ]
+  const lists = (w: ReturnType<typeof windowWith>) =>
+    w.decisions.waiting().filter((one) => one.key.startsWith(LEFTOVERS_KEY))
+
+  it('is one item for the whole list, the orchestrator’s, counting only what is open', () => {
+    const w = windowWith([], events, '/nowhere', { projects: ['sentry'] })
+    expect(lists(w)).toMatchObject([
+      {
+        key: 'leftovers:sentry/finder',
+        kind: 'proposal',
+        task: 'sentry/finder',
+        owner: 'orchestrator',
+        says: 'it left 2 things: the ledger double counts, and 1 more',
+      },
+    ])
+    // A project not open here is nobody's to decide.
+    expect(lists(windowWith([], events, '/nowhere', { projects: ['other'] }))).toEqual([])
+  })
+
+  it('starts each open item as its own agent, or leaves them all, in one call', async () => {
+    const w = windowWith([], events, '/nowhere', { projects: ['sentry'] })
+    const [list] = lists(w)
+    expect(waitingAnswers(list!)).toEqual(['Start each', 'Leave all'])
+    await w.decisions.actions()[DECISIONS_ACTIONS.pick]?.(`0 ${list?.key}`)
+    await w.decisions.actions()[DECISIONS_ACTIONS.pick]?.(`1 ${list?.key}`)
+    expect(w.decided).toEqual([
+      {
+        task: 'sentry/finder',
+        start: [{ items: [1] }, { items: [2] }],
+        because: 'started from the Inbox',
+        by: 'you',
+      },
+      { task: 'sentry/finder', because: 'left from the Inbox', by: 'you' },
+    ])
+  })
+
+  it('is gone once nothing on it waits', () => {
+    const decided: TadeEvent = {
+      ...reported('sentry/finder', []),
+      type: 'leftovers_decided',
+      detail: { start: [{ item: 1, task: 'sentry/the-ledger' }], fold: [], leave: [2] },
+    }
+    const w = windowWith([], [...events, decided], '/nowhere', { projects: ['sentry'] })
+    expect(lists(w)).toEqual([])
   })
 })
 

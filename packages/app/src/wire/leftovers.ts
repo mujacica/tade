@@ -16,7 +16,7 @@ import { oneAtATime } from '@tade/workbench/one-at-a-time'
 import { branchSlug } from '@tade/workbench/tasks'
 import { withTranscript } from '../model.ts'
 import { tadeDid } from '../transcript.ts'
-import type { Wiring } from './context.ts'
+import { type Wiring, why } from './context.ts'
 import type { Tellable } from './handed.ts'
 import { putToOrchestrator, workNow } from './proposals.ts'
 
@@ -218,11 +218,19 @@ async function decideAlone(
     }
     if (leave.length > 0) said.push(`${leave.map((n) => `#${n}`).join(', ')} left`)
   }
-  if (started.length > 0) await doors.advance().catch(() => [])
+  // Queued either way: a pass that cannot run now starts it on the next beat, and says why here.
+  const moved =
+    started.length > 0
+      ? await doors.advance().then(
+          () => '',
+          (err: unknown) =>
+            ` The queue could not move now (${why(err)}), so it starts on the next pass.`,
+        )
+      : ''
   const line = `${req.task}'s leftovers: ${by === 'orchestrator' ? 'the orchestrator' : by} decided — ${because}`
   wire.put(withTranscript(wire.state, tadeDid(wire.state.transcript, line, wire.now())))
   wire.draw()
-  return `${joined(said)}. What you decided, and why, is written down.`
+  return `${joined(said)}. What you decided, and why, is written down.${moved}`
 }
 
 /** Items by their numbers, as a list names them. */

@@ -717,6 +717,10 @@ describe('putting work on a clock', () => {
           asked.push({ decided: req })
           return 'decided'
         },
+        leftovers: async (req) => {
+          asked.push({ listed: req })
+          return 'listed'
+        },
       },
     })
     const base = { name: 'New errors', project: 'app', said: 'fix new errors as they come' }
@@ -802,6 +806,37 @@ describe('putting work on a clock', () => {
         size: 'small',
       },
     })
+    // One agent's list, decided whole: entries read carefully, and what is malformed said.
+    expect(
+      (
+        await call(path, 'queue/leftovers', {
+          task: 'app/refunds',
+          start: [{ items: [1, 2], size: 'small' }],
+          fold: [{ items: [3], into: ' app/search ', message: 'look here too' }],
+          because: 'one change to the ledger',
+        })
+      ).result,
+    ).toBe('listed')
+    expect(asked.at(-1)).toEqual({
+      listed: {
+        task: 'app/refunds',
+        start: [{ items: [1, 2], size: 'small' }],
+        fold: [{ items: [3], into: 'app/search', message: 'look here too' }],
+        because: 'one change to the ledger',
+      },
+    })
+    expect(
+      (await call(path, 'queue/leftovers', { task: 'app/refunds', start: [{ items: [] }] })).error
+        ?.message,
+    ).toMatch(/each start needs items/)
+    expect(
+      (await call(path, 'queue/leftovers', { task: 'app/refunds', start: { items: [1] } })).error
+        ?.message,
+    ).toMatch(/start is a list of entries/)
+    expect(
+      (await call(path, 'queue/leftovers', { task: 'app/refunds', fold: [{ items: [1] }] })).error
+        ?.message,
+    ).toMatch(/each fold needs into/)
   })
 })
 
