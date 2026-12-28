@@ -272,6 +272,36 @@ export const INBOX: Waiting[] = [
   }),
 ]
 
+/**
+ * The orchestrator's own question whose first answer changes a setting
+ * (`tade_ask` with `sets`): what pressing it changes is drawn under it. Only
+ * the orchestrator's own carries one, so it is on no task.
+ */
+export const SETS_QUESTION: Waiting = waits({
+  key: 'asked:q7',
+  kind: 'asked',
+  project: '',
+  task: null,
+  says: 'Two agents ran rm -rf on a build folder today. Hold risky commands for you from now on?',
+  options: ['Hold them for me', 'Leave it at bypass'],
+  recommended: 0,
+  asked: 'q7',
+  sets: [
+    [
+      {
+        path: 'approvals.mode',
+        value: 'policy',
+        was: 'bypass',
+        title: 'Approvals',
+        reach: 'approvals decide what agents may do without asking you first',
+      },
+    ],
+    [],
+  ],
+  since: NOW - 4 * MINUTE,
+  seen: false,
+})
+
 /** Standing in the Inbox, the question in front. */
 const inInbox = (state: AppState): AppState => ({
   ...state,
@@ -444,6 +474,15 @@ export const MACHINE_SCREENS: Scenario[] = [
       'comes after it beside it.',
     state: inInbox(onThisMac()),
     frame: wide({ machines: machines(vps(), lab), waiting: INBOX }),
+  },
+  {
+    name: 'an-inbox-answer-that-changes-a-setting',
+    about:
+      'The orchestrator asking whether to change a setting: under the answer that changes it, ' +
+      'the setting by its own label, what it is and what it becomes, and what it reaches — ' +
+      'so pressing it is your act with nothing hidden.',
+    state: { ...inInbox(onThisMac()), decision: 'asked:q7' },
+    frame: wide({ machines: machines(vps(), lab), waiting: [SETS_QUESTION, ...INBOX] }),
   },
   {
     name: 'the-inbox-document',

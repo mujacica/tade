@@ -109,12 +109,14 @@ export const REELS: readonly Reel[] = [
     title: 'tade — every machine',
     about:
       'The Inbox and the machine rail: what waits on you on every machine in one list, a ' +
-      'question and a document with Tade’s brief and quick answers; a channel’s threads with ' +
+      'question, one whose answer changes a setting, and a document with Tade’s brief and quick ' +
+      'answers; a channel’s threads with ' +
       'one open as a whole conversation; then a linked Tade Server ' +
       'chosen on the rail with its projects as tabs, one of its agents asking to run gh api, ' +
       'and its own orchestrator.',
     frames: [
       { scenario: 'the-inbox', hold: 5 },
+      { scenario: 'an-inbox-answer-that-changes-a-setting', hold: 4 },
       { scenario: 'the-inbox-document', hold: 5 },
       { scenario: 'a-channel-holding-two-projects', hold: 5 },
       { scenario: 'a-project-on-another-machine', hold: 3 },
