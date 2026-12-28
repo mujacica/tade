@@ -200,6 +200,27 @@ describe.skipIf(!mac)('a command on a Mac', () => {
     expect(reached()[0]).toMatchObject({ blocked: true })
   }, 60_000)
 
+  it('is refused every file a shell starts or ends with, until one is allowed', async () => {
+    const { run, put, state, at } = world('block')
+    const files = [
+      ...['.zprofile', '.zshrc', '.zlogin', '.zlogout', '.bashrc', '.bash_profile'],
+      ...['.bash_login', '.bash_logout', '.profile', '.config/tade/env'],
+      ...['.config/fish/config.fish', '.config/fish/conf.d/a.fish'],
+    ]
+    for (const file of files) put(file, 'export TIDES_KEY=made-up')
+    put('dotfiles/keys.fish', 'set -gx TIDES_KEY made-up')
+    symlinkSync(at('dotfiles/keys.fish'), at('.config/fish/conf.d/keys.fish'))
+    const all = [...files, '.config/fish/conf.d/keys.fish', 'dotfiles/keys.fish']
+    for (const file of all) expect(await run(`cat ~/${file}`), file).toEqual({ out: '', code: 1 })
+    // What it needs of them is nothing: a login shell still runs its command.
+    for (const shell of ['/bin/zsh', '/bin/bash', '/bin/sh'])
+      expect(await run(`${shell} -lc 'echo ran'`), shell).toEqual({ out: 'ran', code: 0 })
+    state.allow = [at('.zlogin'), at('.config/fish')]
+    for (const file of ['.zlogin', '.config/fish/config.fish', '.config/fish/conf.d/keys.fish'])
+      expect((await run(`cat ~/${file}`)).code, file).toBe(0)
+    expect((await run('cat ~/.zlogout')).code).toBe(1)
+  }, 60_000)
+
   it('cannot put a link where its own folder is, to have that opened', async () => {
     const { run } = world('block')
     for (const own of ['~/ledger', '~/.tade/projects/ledger/tasks/fix'])

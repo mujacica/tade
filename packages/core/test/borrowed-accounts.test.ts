@@ -668,6 +668,32 @@ describe('what an agent of a linked project is kept from', () => {
     expect(paths).toContain(at('dotfiles/zshenv'))
   })
 
+  it('follows each link in fish’s folder, until that folder is allowed', () => {
+    const linked = (allow: string[]) => {
+      const { config, of, at, put, person } = world()
+      put('dotfiles/keys.fish')
+      put('tides/theirs.fish')
+      put('.config/fish/conf.d/own.fish')
+      symlinkSync(at('dotfiles/keys.fish'), at('.config/fish/conf.d/keys.fish'))
+      symlinkSync(at('tides/theirs.fish'), at('.config/fish/conf.d/theirs.fish'))
+      // Never everything the person has, for a link to it.
+      symlinkSync(person, at('.config/fish/home'))
+      const ledger = config.projects.ledger
+      if (ledger) ledger.allow = { folders: allow.map(at) }
+      return { folders: foldersOf(config, of), at, person }
+    }
+    const { folders, at, person } = linked([])
+    expect(placeOf(folders, at('dotfiles/keys.fish'))?.name).toBe('~/.config/fish')
+    expect(kindsAt(folders, at('.config/fish/conf.d/own.fish'))).toBe('startup')
+    expect(folders.kept.some((one) => one.path === person)).toBe(false)
+    const open = linked(['.config/fish'])
+    expect(kindsAt(open.folders, open.at('dotfiles/keys.fish'))).toBeNull()
+    // Nothing a link there leads to is opened: another project's stays kept.
+    expect(kindsAt(open.folders, open.at('tides/theirs.fish'))).toBe('project')
+    expect(open.folders.open.map((one) => one.path)).toContain(open.at('.config/fish'))
+    expect(open.folders.open.some((one) => one.path.startsWith(open.at('tides')))).toBe(false)
+  })
+
   it('knows another project’s worktrees, and takes no word of a worktree’s own for what is open', () => {
     const { config, of, at, put } = world()
     put('tides/.git/worktrees/w/gitdir', `${at('elsewhere/tides-w')}/.git\n`)

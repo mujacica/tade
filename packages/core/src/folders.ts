@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, realpathSync } from 'node:fs'
+import { type Dirent, readdirSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import type { Config, OtherFolders } from './config.ts'
 import { allowedTo } from './given.ts'
@@ -51,14 +51,19 @@ export interface Folders {
   around: string[]
 }
 
-/** The files a shell starts with, where a variable is commonly set, and the one Tade moves keys into. */
+/** What a shell reads as it starts and ends, where a variable is commonly set, and the file Tade moves keys into. */
 export const STARTUP_FILES = [
   '.zshenv',
   '.zprofile',
   '.zshrc',
+  '.zlogin',
+  '.zlogout',
   '.bashrc',
   '.bash_profile',
+  '.bash_login',
+  '.bash_logout',
   '.profile',
+  '.config/fish',
   '.config/tade/env',
 ] as const
 
@@ -107,6 +112,30 @@ export function worktreesOf(root: string): string[] {
   return names.flatMap((name) => {
     const at = wordsAt(join(list, name, 'gitdir'))?.trim()
     return at ? [dirname(resolve(list, name, at))] : []
+  })
+}
+
+/** How far into a startup folder links are looked for: fish reads `conf.d` and `functions`, no deeper. */
+const LINKS_DEEP = 3
+
+/**
+ * The links in a folder. A dotfiles manager often links each file by itself, so where the folder
+ * really is does not say where they are.
+ */
+function linksIn(dir: string, deep = LINKS_DEEP): string[] {
+  let entries: Dirent[]
+  try {
+    entries = readdirSync(dir, { withFileTypes: true })
+  } catch (err) {
+    // Not there, or a file.
+    if ((err as NodeJS.ErrnoException).code === undefined) throw err
+    return []
+  }
+  return entries.flatMap((entry) => {
+    const at = join(dir, entry.name)
+    const link = entry.isSymbolicLink()
+    const more = (link || entry.isDirectory()) && deep > 1 ? linksIn(at, deep - 1) : []
+    return link ? [at, ...more] : more
   })
 }
 
@@ -165,13 +194,27 @@ export function foldersOf(config: Config, of: FoldersOf): Folders {
       join(person, '.claude.json'),
     )
   keep('account', 'pi', join(person, '.pi', 'agent', 'auth.json'))
-  for (const file of STARTUP_FILES) keep('startup', `~/${file}`, join(person, file))
+  const allowed = allowedTo(config, project, 'folders')
+  const through = allowed.flatMap(both)
+  for (const file of STARTUP_FILES) {
+    const at = join(person, file)
+    keep('startup', `~/${file}`, at)
+    for (const link of linksIn(at)) {
+      const real = realPath(link)
+      const named = [link, join(realPath(dirname(link)), basename(link))]
+      // Let through with its folder: then it is only not kept, never opened, since an agent that may
+      // write in the folder could put a link there to anything.
+      if (named.some((one) => through.some((open) => isWithin(one, open)))) continue
+      // A link to what the project itself is in would keep it from its own.
+      if (!inside.some((one) => isWithin(one, real))) keep('startup', `~/${file}`, real)
+    }
+  }
 
   // Never read out of a file of its own, as a worktree's `.git` is: it could name anything there.
   const own = [root, of.cwd, documentsDir(home, project), ...(of.own ?? [])]
   if (of.task) own.push(taskDir(home, of.task))
   const open = [
-    ...[...own, ...allowedTo(config, project, 'folders')].map((path) => ({ path, write: true })),
+    ...[...own, ...allowed].map((path) => ({ path, write: true })),
     ...(of.open ?? []).map((path) => ({ path, write: false })),
   ].flatMap(({ path, write }) => both(path).map((at) => ({ path: at, write })))
 
