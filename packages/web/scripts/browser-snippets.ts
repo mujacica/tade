@@ -287,7 +287,7 @@ export function DUO_SHAPE(
  * whose edge is under 3:1 on the ground behind it: as `selector colour on
  * ground ratio`. The ground is the nearest ancestor's opaque background; a
  * control filled with a ground of its own is told apart by that, and passes,
- * as does a filled press whose own words name it at 4.5:1.
+ * as does a filled press whose words name it at 4.5:1 or icon at 3:1.
  */
 export const EDGE_CONTRAST = `(() => {
   const rgb = (one) => (one.match(/[\\d.]+/g) ?? []).map(Number)
@@ -313,10 +313,12 @@ export const EDGE_CONTRAST = `(() => {
     const filled = fill.length === 3 || fill[3] === 1
     // Filled with a ground of its own that stands apart: the fill is the boundary.
     if (filled && ratio(fill.slice(0, 3), ground) >= 3) continue
-    // Filled, and its words say what it is at 4.5:1 on that fill: WCAG asks no
-    // boundary of a press its words identify (the amber press, in light).
-    const ink = rgb(style.color)
-    if (filled && node.textContent.trim() !== '' && ratio(ink.slice(0, 3), fill.slice(0, 3)) >= 4.5) continue
+    // Filled, and its words (4.5:1) or icon (3:1) identify it on that fill:
+    // WCAG asks no boundary of a press its own content identifies.
+    const mark = node.querySelector('svg.ic')
+    const ink = rgb(getComputedStyle(mark ?? node).color)
+    const needed = node.textContent.trim() !== '' ? 4.5 : mark === null ? 0 : 3
+    if (filled && needed > 0 && ratio(ink.slice(0, 3), fill.slice(0, 3)) >= needed) continue
     const r = ratio(edge.slice(0, 3), ground)
     if (r < 3) out.push((node.className || node.tagName).toString().slice(0, 40) + ' ' + style.borderTopColor + ' on rgb(' + ground.join(', ') + ') ' + r.toFixed(2))
   }

@@ -546,8 +546,9 @@ async function run(): Promise<void> {
           if (one.type?.() === 'error') noise.push(one.text?.() ?? '')
         })
         for (const look of LOOKS) {
-          // These three are the phone geometry pass, where `measured` runs.
-          if ('phone' in look && (size.name !== 'phone' || !dark)) continue
+          // These three also get the desk's edge pass; `measured` stays the dark phone's.
+          const phoneGeometry = 'phone' in look && size.name === 'phone' && dark
+          if ('phone' in look && !phoneGeometry && size.name !== 'desk') continue
           const where = `${look.name} @ ${size.name} ${dark ? 'dark' : 'light'}`
           try {
             await page.goto(origin + look.path)
@@ -590,7 +591,7 @@ async function run(): Promise<void> {
             if (look.name === 'approve' || look.name === 'question') await told(page, where)
             if (look.name === 'long-command') await wrapped(page, where)
             if (size.touch) await tabWhole(page, where)
-            if (dark) await measured(page, size, where)
+            if (dark && (!('phone' in look) || phoneGeometry)) await measured(page, size, where)
             // axe holds every word to 4.5:1 in both themes (`uncut`); the edge of a
             // button or a box is not words, and is held to its own 3:1 here.
             await edged(page, where)

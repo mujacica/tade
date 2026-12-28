@@ -215,7 +215,6 @@
 }
 .th-acts .btn {
   min-height: 30px;
-  border-color: var(--line);
   font-size: var(--fs1);
 }
 

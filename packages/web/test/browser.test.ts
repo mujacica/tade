@@ -96,7 +96,7 @@ describe('the cut check', () => {
 })
 
 describe('the Desk walk', () => {
-  it('visits the three Threads screens through the phone shape checks', () => {
+  it('visits the three Threads screens through the phone shape and desk edge checks', () => {
     const desk = script('browser-desk.ts')
     for (const name of ['threads-rail', 'threads-channel', 'threads-thread'])
       expect(desk, name).toContain(`name: '${name}'`)
@@ -109,8 +109,23 @@ describe('the Desk walk', () => {
     for (const waits of ['.th-rail li a', '.th-stream li a', '.th-lines li'])
       expect(desk, waits).toContain(`waits: '${waits}'`)
     expect(desk.match(/phone: true/g)).toHaveLength(3)
-    expect(desk).toContain("if ('phone' in look && (size.name !== 'phone' || !dark)) continue")
-    expect(desk).toContain('if (dark) await measured(page, size, where)')
+    expect(desk).toContain(
+      "if ('phone' in look && !phoneGeometry && size.name !== 'desk') continue",
+    )
+    expect(desk).toContain(
+      "if (dark && (!('phone' in look) || phoneGeometry)) await measured(page, size, where)",
+    )
+  })
+})
+
+describe('the edge check', () => {
+  it('lets an icon identify a filled press at 3:1, as words do at 4.5:1', () => {
+    const snippets = script('browser-snippets.ts')
+    expect(snippets).toContain("const mark = node.querySelector('svg.ic')")
+    expect(snippets).toContain(
+      "const needed = node.textContent.trim() !== '' ? 4.5 : mark === null ? 0 : 3",
+    )
+    expect(snippets).toContain('ratio(ink.slice(0, 3), fill.slice(0, 3)) >= needed')
   })
 })
 

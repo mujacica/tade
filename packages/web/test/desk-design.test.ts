@@ -388,6 +388,11 @@ describe('the state colours', () => {
         ).toBeGreaterThanOrEqual(3)
   })
 
+  it('keeps Threads’ bare actions from growing a faint boundary', () => {
+    const rule = read('next/threads.css').match(/\.th-acts \.btn\s*\{([^}]*)\}/)?.[1] ?? ''
+    expect(rule).not.toContain('border-color')
+  })
+
   it('read a found word and a change at 4.5:1 on what they are drawn on', () => {
     for (const [theme, at] of THEMES) {
       for (const name of ['--ink', '--dim', '--faint'])
