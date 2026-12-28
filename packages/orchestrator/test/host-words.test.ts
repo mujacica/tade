@@ -4,6 +4,7 @@ import { ConfigSchema, documentsDir, LOCAL } from '@tade/core'
 import type { Workbench } from '@tade/workbench'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { mkrepo, type Repo, tmp } from '../../../test/fixtures/mkrepo.ts'
+import { notedSays } from '../src/host-notes.ts'
 import { WORDS_CARRIED, wordsAllowed } from '../src/host-words.ts'
 import { REMOTE_METHODS } from '../src/origin.ts'
 import { ToolHost } from '../src/tool-host.ts'
@@ -121,6 +122,30 @@ describe('words to an agent of a linked project', () => {
     await wordsAllowed(tade(), 'config/change', { path: 'agents.push', value: 'never' })
   })
 
+  it('are held in what an extension’s tool puts in front of an agent', async () => {
+    const calling = (tool: string, input: Record<string, unknown>) =>
+      wordsAllowed(tade(), 'extension/call', { tool, input })
+    const mine = 'Tides had this too.'
+    for (const [tool, input] of [
+      ['sentry_fix', { issue: 'L-1', project: 'ledger', note: mine }],
+      ['done_gate_send_back', { task: 'ledger/fix', said: mine }],
+      ['done_gate_overrule', { task: 'ledger/fix', point: 'p1', said: mine }],
+      ['review_say', { review: '#1', project: 'ledger', body: mine }],
+      ['review_open', { task: 'ledger/fix', title: 'x', body: mine }],
+    ] as const) {
+      await expect(calling(tool, input), tool).rejects.toThrow('Not passed on')
+    }
+    await calling('done_gate_send_back', { task: 'ledger/fix', said: 'Do not touch the export.' })
+    await calling('sentry_issues', { project: 'ledger', query: mine })
+  })
+
+  it('say to name the project where they would go to every one', async () => {
+    free = true
+    await expect(
+      wordsAllowed(tade(), 'memory/remember', { text: 'mine', scope: null }),
+    ).rejects.toThrow('name that project')
+  })
+
   it('are held in what a background helper is told, and not in a command, which no agent hears', async () => {
     const start = (over: Record<string, unknown>) =>
       wordsAllowed(tade(), 'jobs/start', { kind: 'helper', what: 'Fix totals', ...over })
@@ -133,6 +158,15 @@ describe('words to an agent of a linked project', () => {
   it('are free where the agent may be told anything', async () => {
     free = true
     await steer('Whatever I like.', 'tides/fix')
+  })
+})
+
+describe('a note about everything', () => {
+  const everywhere = { text: 'x', scope: null, by: 'you', at: '1' }
+  it('says which projects are not told it, and nothing of them where none is linked', () => {
+    expect(JSON.stringify(notedSays(everywhere, ['ledger']))).toContain('but not those of ledger')
+    expect(notedSays({ ...everywhere, already: 'noted' }, ['ledger'])).toContain('ledger')
+    expect(JSON.stringify(notedSays(everywhere))).not.toContain('but not')
   })
 })
 

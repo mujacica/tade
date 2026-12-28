@@ -360,11 +360,18 @@ export function brokerFor(opts: {
  * them at launch. Somewhere short, because it rides along in an environment
  * variable and in every agent's process listing.
  */
-export function writeToolList(host: ExtensionHost, audience: Audience, home: string): string {
+export function writeToolList(
+  host: ExtensionHost,
+  audience: Audience,
+  home: string,
+  /** The project whose agents it is for, where they are not given every connection. */
+  project?: string,
+): string {
   const dir = runtimeDir(home)
   mkdirSync(dir, { recursive: true, mode: 0o700 })
-  const path = join(dir, `extension-tools-${audience}.json`)
-  writeFileSync(path, `${JSON.stringify(host.specs(audience), null, 2)}\n`)
+  // A list of its own where it is not everybody's: agents of several projects read theirs at once.
+  const path = join(dir, `extension-tools-${audience}${project ? `-${project}` : ''}.json`)
+  writeFileSync(path, `${JSON.stringify(host.specs(audience, project), null, 2)}\n`)
   return path
 }
 
@@ -373,8 +380,10 @@ function skillsFor(
   host: ExtensionHost,
   harness: string,
   inherited: readonly string[] = [],
+  project?: string,
 ): string[] {
-  return [...new Set([...inherited, ...mcpSkillPaths(host.list(), harness)])]
+  const listed = project === undefined ? host.list() : host.listFor(project)
+  return [...new Set([...inherited, ...mcpSkillPaths(listed, harness)])]
 }
 
 /** What the orchestrator gets from the extensions: a paragraph about them, and their tools. */
@@ -620,9 +629,10 @@ export function workbenchExtensions(
     extras: ({ project, cwd, harness, boxed }) => {
       // Written for each agent as it starts, so an extension turned on or off
       // since the window opened is what the next agent gets.
-      const tools = writeToolList(host, 'agent', home)
+      const all = host.specs('agent').length === host.specs('agent', project).length
+      const tools = writeToolList(host, 'agent', home, all ? undefined : project)
       const pieces = host.harness(harness, project)
-      const skills = skillsFor(host, harness, pieces.skills)
+      const skills = skillsFor(host, harness, pieces.skills, project)
       const instructions = host.agentPrompt({ name: project, root: cwd }, { boxed: !!boxed })
       return {
         tools,
@@ -640,6 +650,7 @@ export function workbenchExtensions(
           ...(call.signal ? { signal: call.signal } : {}),
         })
       ).text,
+    connections: () => host.connections(),
     // Asked with an agent held at the command, so it goes straight to the
     // extensions rather than through a tool call: nothing about this is the
     // agent's, and an agent judged at this gate does not get to answer it.

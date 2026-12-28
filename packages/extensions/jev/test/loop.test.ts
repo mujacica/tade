@@ -185,6 +185,18 @@ describe('a verdict cites what decided it', () => {
     })
   })
 
+  it('reaches the agent as which it was, without the orchestrator’s words where its project has links', async () => {
+    const { loaded, worktree, key, repo } = await flagged()
+    const said = 'src/refund.ts adds a branch nothing covers'
+    await loaded.call('jev_verdict', { finding: key, was: 'confirmed', said }, asked)
+    const mine = async () =>
+      (await loaded.call('jev_findings', {}, agentAsking('shop/add-refunds', worktree))).text
+    expect(await mine()).toContain(`Judged confirmed: ${said}`)
+    loaded.useProjects({ shop: { root: repo.root, links: [{ account: 'northwind' }] } })
+    expect(await mine()).toContain('Judged confirmed: in words that are not shown here')
+    expect(await mine()).not.toContain(said)
+  })
+
   it('takes a path, a file, a line or the code itself, and nothing that is only an opinion', () => {
     expect(citedIn('packages/core/src/state.ts is where it is')).toBe('packages/core/src/state.ts')
     expect(citedIn('the new branch in refund.ts has no test')).toBe('refund.ts')

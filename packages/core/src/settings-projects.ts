@@ -12,6 +12,7 @@ import {
   NO_ATTRIBUTION,
   OWN_SIGN_IN,
 } from './config.ts'
+import { allowedTo } from './given.ts'
 import { groupWrites, NEW_GROUP, projectsMoved, withWrites } from './group-writes.ts'
 import {
   type Answers,
@@ -24,6 +25,7 @@ import {
   sameAsGroup,
 } from './groups.ts'
 import { typedHome } from './home.ts'
+import { hasLinks } from './links.ts'
 import { HARNESS_CHOICES } from './model.ts'
 import {
   NO_ATTRIBUTION_MEANS,
@@ -142,6 +144,7 @@ export function projectGroups(config: Config, boxed = false): SettingGroup[] {
         },
         ...groupRows(config, name, boxed),
         ...projectAnswers(config, name, boxed),
+        ...allowRows(config, name),
         // One row per check somebody has answered about on the ACTIONS page —
         // and only those, because a check id is only knowable by reading the
         // repository and this function reads nothing. So this is where an
@@ -890,4 +893,37 @@ function accountRows(config: Config, { at, name, who, own: answers }: Place): Se
       },
     ]
   })
+}
+
+/**
+ * What the agents of a project with links are given beside the fixed list
+ * (`given.ts`): rows only where it has links, since without them it does nothing.
+ */
+function allowRows(config: Config, name: string): Setting[] {
+  if (!hasLinks(config, name)) return []
+  const row = (key: 'env' | 'connections', title: string, means: string, placeholder: string) => ({
+    path: `projects.${name}.allow.${key}`,
+    title,
+    means,
+    value: allowedTo(config, name, key).join(' '),
+    fallback: 'none',
+    type: { kind: 'text', placeholder, list: true } as const,
+    live: true,
+    keywords: [name, 'links', 'allow'],
+    scope: name,
+  })
+  return [
+    row(
+      'env',
+      'Variables allowed',
+      `environment variables ${name}'s agents get beside the fixed list; \`tade links given ${name}\` says which are left out`,
+      'DATABASE_URL',
+    ),
+    row(
+      'connections',
+      'Connections allowed',
+      `MCP servers, notion or confluence turned on for ${name}'s agents, who can then read everything that sign-in can, other projects' things too`,
+      'linear notion',
+    ),
+  ]
 }

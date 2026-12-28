@@ -178,6 +178,73 @@ describe('knowledge_ask', () => {
   })
 })
 
+describe('an agent, while projects are linked to accounts', () => {
+  const links = [{ account: 'northwind' }]
+  const repos = async () => [
+    { repo: 'acme/payments', projects: ['payments'] },
+    { repo: 'acme/ledger', projects: ['ledger'] },
+  ]
+  const asking = (host: ExtensionHost, about: string[]) =>
+    host.call('knowledge_ask', { question: 'who reads LEDGER_URL?', repos: about }, asAgent)
+
+  it('is not answered where nobody can say whose a repository is', async () => {
+    const { host } = await parts()
+    host.useProjects({ payments: { root: '/p', links } })
+    await expect(asking(host, [])).rejects.toThrow('cannot be told here')
+  })
+
+  it('of a project with no links is answered of everything but a linked one’s', async () => {
+    const { host } = await parts({ repos })
+    host.useProjects({ payments: { root: '/p' }, ledger: { root: '/l', links } })
+    await expect(asking(host, ['acme/ledger'])).rejects.toThrow('no such repository here')
+    expect((await asking(host, ['acme/payments'])).text).not.toContain('acme/ledger')
+  })
+
+  it('is held to what its person may read as well as to its project', async () => {
+    const note = (text: string, scope: string | null, at: string) => ({ text, scope, by: 'u', at })
+    const notes = [
+      note('LEDGER_URL pears', 'payments', '2026-01-01T00:00:00Z'),
+      note('LEDGER_URL plums', null, '2026-01-02T00:00:00Z'),
+      note('LEDGER_URL quinces', 'ledger', '2026-01-03T00:00:00Z'),
+    ]
+    const prompts: string[] = []
+    const heard = ({ prompt }: { prompt: string }) => {
+      prompts.push(prompt)
+      return 'It is read in payments [1].'
+    }
+    const person = { project: true }
+    const { host } = await parts({
+      repos,
+      readable: async () => ({ repo: () => true, project: () => person.project }),
+      drafter: async () => makeDrafter('scripted', { answers: { cheap: heard, dear: heard } }),
+      notes: {
+        personal: () => ({ all: () => [] }),
+        shared: () => ({ all: () => notes }),
+        remember: () => null,
+      },
+    })
+    host.useProjects({ payments: { root: '/p', links }, ledger: { root: '/l' } })
+    const ask = () => host.call('knowledge_ask', { question: 'LEDGER_URL' }, asAgent)
+    await ask()
+    expect(prompts.join()).toContain('pears')
+    expect(prompts.join()).not.toMatch(/plums|quinces/)
+    // The project’s own, and not for this person.
+    prompts.length = 0
+    person.project = false
+    await ask()
+    expect(prompts.join()).not.toContain('pears')
+  })
+
+  it('may not propose a note about another project, in the words of one that is not there', async () => {
+    const { host } = await parts({ repos })
+    host.useProjects({ payments: { root: '/p', links }, ledger: { root: '/l' } })
+    const propose = (scope: string) =>
+      host.call('knowledge_propose_note', { text: 'x', kind: 'project', scope }, asAgent)
+    await expect(propose('ledger')).rejects.toThrow('there is no such project here')
+    expect((await propose('payments')).text).toContain('Proposed as')
+  })
+})
+
 describe('Correct this', () => {
   it("writes the person's words as their own note, and the next answer is given it first", async () => {
     const { host, remembered } = await parts()

@@ -197,6 +197,14 @@ over a record of the projects a conversation holds that is only ever added to. A
 or moving an agent asks it too, and a new `ToolHost` method says in `host-words.ts` what it tells an
 agent. With no links anywhere none of it refuses anything, and a test for each says so.
 
+**What a linked project's agents are given is `never` too** (`projects.<name>.allow`): the person
+allows a variable, a connection or a note about everything by name, with `tade links allow`.
+`core/src/given.ts` is the one reading of it, and everything that hands an agent something of the
+machine's asks it: `envGiven` before a command runs (the agent host, a worktree's setup, the checks),
+`connectionGiven` before a tool is offered or called, `notesGiven` before a prompt is composed,
+`mayKnowOf` before one project is told of another. A new variable every program needs goes in its
+fixed list; one that holds a key never does. `tade links given <project>` says what is kept back.
+
 **What a harness's own sign-in is called is a label beside them** (`workers.default_names.<h>`,
 decided 2026-10-18): `asked`, outside the `accounts` subtree, since naming one signs nothing in, and named only by the harness with a naming word (`DEFAULT_NAME_ROW`, `NAMING`). The name works
 wherever an account is chosen — `workers.accounts`, a project's, `orchestrator.account`,

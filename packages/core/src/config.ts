@@ -362,6 +362,22 @@ export const ProjectConfigSchema = z.strictObject({
    * link it (`links.ts`). A list rather than a map, so it is written whole.
    */
   links: z.array(ProjectLink).optional(),
+  /**
+   * What the agents of a project with links are given beside the fixed list
+   * (`given.ts`), each by name: variables of the environment, connections
+   * (`linear`, `notion`), and notes about everything, by when each was taken.
+   */
+  allow: z
+    .strictObject({
+      env: z
+        .array(
+          z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/, 'a variable is named, without its value'),
+        )
+        .optional(),
+      connections: z.array(z.string().min(1)).optional(),
+      notes: z.array(z.string().min(1)).optional(),
+    })
+    .optional(),
 })
 
 /**
@@ -377,6 +393,7 @@ export const GroupConfigSchema = ProjectConfigSchema.omit({
   brief: true,
   group: true,
   links: true,
+  allow: true,
 }).extend({
   /** What to call it on screen, where that is not its name: renaming changes this alone. */
   title: z.string().min(1).optional(),
@@ -1337,5 +1354,8 @@ export type ProjectConfig = z.infer<typeof ProjectConfigSchema>
  * (`groups.ts`) is the one place that says what a project answers.
  */
 export type Config = Omit<Parsed, 'projects'> & {
-  projects: Record<string, Pick<ProjectConfig, 'root' | 'title' | 'brief' | 'group' | 'links'>>
+  projects: Record<
+    string,
+    Pick<ProjectConfig, 'root' | 'title' | 'brief' | 'group' | 'links' | 'allow'>
+  >
 }

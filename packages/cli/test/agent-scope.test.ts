@@ -1,14 +1,21 @@
 import { chmodSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { makeDrafter } from '@tade/answers'
 import { runQueueDir } from '@tade/checks-core'
 import { recordsDir } from '@tade/core/home'
 import { confluenceExtension } from '@tade/extension-confluence'
 import { intakeExtension } from '@tade/extension-intake'
 import { knowledgeExtension } from '@tade/extension-knowledge'
 import { notionExtension } from '@tade/extension-notion'
-import { type Caller, ExtensionHost, type ExtensionWorkbench } from '@tade/extensions-core'
+import {
+  type Caller,
+  ExtensionHost,
+  type ExtensionWorkbench,
+  type TadeExtension,
+} from '@tade/extensions-core'
 import { tadeSpecs } from '@tade/harnesses-durable/tools'
+import { type Database, knowledgeDbPath, openKnowledgeDb, putDoc } from '@tade/knowledge'
 import { BUILTIN_EXTENSIONS, extensionWorkbench, workbenchExtensions } from '@tade/orchestrator'
 import { type SaidAsk, Workbench } from '@tade/workbench'
 import { BOX_TOOLS } from '@tade/workbench/agent-tools'
@@ -31,11 +38,20 @@ import { environmentExtension } from '../src/server-environment.ts'
 // box offer, so one added later is called too, and one in a package nobody
 // loads here fails the last test rather than passing unasked. What an agent put
 // in a call is not counted when it comes back out: it knew that already.
+//
+// All of it twice: with no project linked to accounts, and with both linked.
 
-/** Tools known to read past an agent's project, each with why it is left so. */
-const LEFT: Readonly<Record<string, string>> = {
-  knowledge_ask:
-    'answers from the notes and every repository a server has indexed, which nothing yet says whose are',
+/**
+ * What reads past an agent's project where nobody has links, each with why: as
+ * it was before there were any. **Nothing is left where a project has them.**
+ */
+const LEFT_WITHOUT_LINKS: Readonly<Record<string, string>> = {
+  knowledge_ask: 'answers from the notes and every repository a server has indexed',
+  notion_search: 'finds every page the connection can read, and nothing says whose one is',
+  notion_page: 'reads the same',
+  confluence_search: 'finds every page the account may read, and nothing says whose one is',
+  confluence_page: 'reads the same',
+  mcp_ferry_look: 'is a server’s, which answers whatever its sign-in can read',
 }
 
 const OWN = { project: 'orchard', task: 'orchard/mend', issue: 'ORCHARD-1', slug: 'orchard-web' }
@@ -65,6 +81,10 @@ const WORDS = [
   'skulduggery', // its done-gate run
   'taradiddle', // its check run
   'collywobbles', // what its agent said
+  'snollygoster', // a note about it
+  'widdershins', // a page written of its repository, and one of ours that names it
+  'brouhaha', // what every connection can read
+  'lollygag', // a note about everything
 ]
 
 const NOW = Date.now()
@@ -135,6 +155,35 @@ let window: ExtensionWorkbench
 let root: string
 let otherRoot: string
 let specs: Spec[]
+let knowledge: Database
+
+/** A server somebody turned on, whose sign-in reads everybody's things. */
+const ferry: TadeExtension = {
+  name: 'mcp-ferry',
+  title: 'Ferry',
+  description: 'What a server is.',
+  tools: [
+    {
+      name: 'mcp_ferry_look',
+      server: 'ferry',
+      description: 'Looks.',
+      parameters: { type: 'object', properties: { query: { type: 'string' } } },
+      for: ['agent', 'orchestrator'],
+      run: async () => ({ text: 'a brouhaha' }),
+    },
+  ],
+}
+
+/** Both projects linked to accounts, or neither, everywhere that is read. */
+function link(allow: { connections?: string[] } | null): void {
+  const links = [{ account: 'northwind' }]
+  const projects = {
+    [OWN.project]: { root, ...(allow ? { links, allow } : {}) },
+    [OTHER.project]: { root: otherRoot, ...(allow ? { links } : {}) },
+  }
+  host.useProjects(projects)
+  tade.config = { ...tade.config, projects: { ...tade.config.projects, ...projects } }
+}
 
 beforeAll(async () => {
   home = tmp('tade-scope-home-')
@@ -279,7 +328,34 @@ beforeAll(async () => {
     repository: { nameWithOwner: OTHER.repo },
   })
 
+  // What a server knows: a page of each repository, one of ours that names theirs, a document of
+  // each connection. Every one has the word the tools are asked with.
+  knowledge = openKnowledgeDb(knowledgeDbPath(home))
+  const known = (key: string, kind: 'page' | 'document', source: string, body: string) =>
+    putDoc(knowledge, { key, kind, title: 'plain', body: `plain ${body}`, source }, NOW)
+  const at = 'c'.repeat(40)
+  known('page:api', 'page', `acme/api@${at}:README.md`, 'pears')
+  known('page:both', 'page', `acme/api@${at}:src/a.ts`, 'widdershins, shared with jetsam')
+  known('page:jetsam', 'page', `${OTHER.repo}@${at}:README.md`, 'widdershins')
+  known('doc:notion:n1', 'document', 'notion:n1@1', 'brouhaha')
+  known('doc:confluence:77', 'document', 'confluence:77@1', 'brouhaha')
+  const notes = [
+    { text: 'plain plums', scope: OWN.project, by: 'you', at: iso(3_000) },
+    { text: 'plain snollygoster', scope: OTHER.project, by: 'you', at: iso(2_000) },
+    { text: 'plain lollygag', scope: null, by: 'you', at: iso(1_000) },
+  ]
+  // Says back all it was handed, each thing cited, so whatever it was handed is in the answer.
+  const echo = ({ prompt }: { prompt: string }) =>
+    prompt
+      .split(/^(?=\[\d+\] \()/m)
+      .flatMap((one) => {
+        const n = /^\[(\d+)\]/.exec(one)?.[1]
+        return n ? [`- ${one.replace(/[^\p{L}\p{N} ]+/gu, ' ').replace(/\s+/g, ' ')} [${n}]`] : []
+      })
+      .join('\n')
+
   host = await ExtensionHost.load({
+    brokered: [ferry],
     builtin: [
       ...BUILTIN_EXTENSIONS,
       intakeExtension,
@@ -287,15 +363,17 @@ beforeAll(async () => {
       confluenceExtension,
       environmentExtension({ propose: async () => ({ id: 'p-1' }) }),
       knowledgeExtension({
-        db: () => {
-          throw new Error('no index here')
-        },
-        drafter: async () => 'none',
+        db: () => knowledge,
+        drafter: async () => makeDrafter('scripted', { answers: { cheap: echo, dear: echo } }),
+        repos: async () => [
+          { repo: 'acme/api', projects: [OWN.project] },
+          { repo: OTHER.repo, projects: [OTHER.project] },
+        ],
         judge: () => null,
         user: () => 'u_1',
         notes: {
           personal: () => ({ all: () => [] }),
-          shared: () => ({ all: () => [] }),
+          shared: () => ({ all: () => notes }),
           remember: () => null,
         },
         answersFile: () => join(home, 'answers.jsonl'),
@@ -378,6 +456,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await tade?.close()
+  knowledge?.close()
 })
 
 /** A value a schema takes, every word in it `word`. */
@@ -499,20 +578,26 @@ describe('an agent, asking every tool it has', () => {
     expect(specs.length).toBeGreaterThan(30)
   })
 
-  it('is never told a word of another project', async () => {
+  it('is never told a word of another project, whether or not they are linked', async () => {
     const leaks: string[] = []
+    // Each tool both ways before the next: what an agent is asked with below is written in its
+    // own project's journal by the tools at the end, and is its own words when read back.
     for (const spec of specs) {
-      if (spec.name in LEFT) continue
-      for (const input of inputsFor(spec)) {
-        const answer = await asAgent(spec.name, input)
-        const words = leaked(answer, input)
-        if (words.length > 0) {
-          leaks.push(
-            `${spec.name} ${JSON.stringify(input)} said ${words.join(', ')}: ${answer.slice(0, 300)}`,
-          )
+      for (const linked of [false, true]) {
+        if (!linked && spec.name in LEFT_WITHOUT_LINKS) continue
+        link(linked ? {} : null)
+        for (const input of inputsFor(spec)) {
+          const answer = await asAgent(spec.name, input)
+          const words = leaked(answer, input)
+          if (words.length > 0) {
+            leaks.push(
+              `${spec.name}${linked ? ', linked,' : ''} ${JSON.stringify(input)} said ${words.join(', ')}: ${answer.slice(0, 300)}`,
+            )
+          }
         }
       }
     }
+    link(null)
     expect(leaks).toEqual([])
   }, 600_000)
 
@@ -528,6 +613,52 @@ describe('an agent, asking every tool it has', () => {
       expect(`${spec.name}: ${there}`).toBe(`${spec.name}: there is no such project here`)
       expect(never).toBe(there)
     }
+  })
+
+  it('has a connection only where the person turned it on for its project', async () => {
+    const tools = ['notion_search', 'notion_page', 'confluence_search', 'mcp_ferry_look']
+    const offered = () =>
+      host
+        .specs('agent', OWN.project)
+        .map((one) => one.name)
+        .filter((one) => tools.includes(one))
+    expect(offered().sort()).toEqual([...tools].sort())
+    link({})
+    expect(offered()).toEqual([])
+    expect(host.agentPrompt({ name: OWN.project, root })).not.toContain('notion')
+    for (const tool of tools)
+      expect(await asAgent(tool, { query: 'plain', page: '77' })).toContain('is not turned on')
+    // Turned on, it reads everything the sign-in can, and only that one.
+    link({ connections: ['notion', 'ferry'] })
+    expect(offered().sort()).toEqual(['mcp_ferry_look', 'notion_page', 'notion_search'])
+    expect(await asAgent('notion_search', { query: 'plain' })).toContain('brouhaha')
+    expect(await asAgent('mcp_ferry_look', {})).toContain('brouhaha')
+    expect(await asAgent('confluence_search', { query: 'plain' })).toContain('is not turned on')
+    // Nobody but an agent is held to it.
+    for (const caller of [{ kind: 'orchestrator' }, { kind: 'you' }] as const)
+      expect(await as(caller, 'confluence_search', { query: 'plain' })).toContain('brouhaha')
+    link(null)
+  })
+
+  it('is answered from its own project’s repositories and notes where it has links', async () => {
+    const ask = () => asAgent('knowledge_ask', { question: 'plain' })
+    const before = await ask()
+    for (const word of ['pears', 'plums', 'snollygoster', 'widdershins', 'lollygag', 'brouhaha'])
+      expect(before).toContain(word)
+    link({})
+    const after = await ask()
+    expect(after).toContain('pears')
+    expect(after).toContain('plums')
+    expect(leaked(after, {})).toEqual([])
+    expect(await asAgent('knowledge_ask', { question: 'plain', repos: [OTHER.repo] })).toBe(
+      'there is no such repository here',
+    )
+    // What was turned on for it is in the answer too, and the orchestrator has all of it.
+    link({ connections: ['notion'] })
+    expect(await ask()).toContain('brouhaha')
+    const all = await as({ kind: 'orchestrator' }, 'knowledge_ask', { question: 'plain' })
+    expect(all).toContain('snollygoster')
+    link(null)
   })
 
   it('is told nothing of another project before it starts', () => {

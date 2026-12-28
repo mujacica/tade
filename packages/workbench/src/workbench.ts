@@ -67,6 +67,7 @@ import {
   noAttributionFor,
   noRoomSays,
   noSpend,
+  notesGiven,
   OWN_SIGN_IN,
   onOwnSignIn,
   orchestratorAccount,
@@ -258,6 +259,15 @@ import {
   runLanded,
 } from './found.ts'
 import { FRESH_READ_MS, freshWords, withinMs } from './fresh.ts'
+import {
+  givenSays,
+  heldBack,
+  missingHere,
+  namesSaid,
+  type ToGive,
+  type Told,
+  wordsIn,
+} from './given.ts'
 import {
   accountKey,
   adapterKey,
@@ -469,6 +479,8 @@ export interface WorkbenchExtensions {
     /** Its agent works in a box, so a tool that reads or writes its files here refuses it. */
     boxed?: boolean
   }): WorkerExtras | undefined
+  /** The connections there are here, by the name a linked project allows one by (`given.ts`). */
+  connections?(): readonly string[]
   /** Run a tool an agent called. Throws with the reason it could not. */
   call(call: ExtensionCall & { project: string }): Promise<string>
   /**
@@ -727,6 +739,8 @@ export class Workbench {
   private readonly stoppingBoxes = new Set<string>()
   /** Each boxed task's last bringing back, which the next waits for (`bringBack`): one a task. */
   private readonly bringing = new Map<string, Promise<void>>()
+  /** What was said of names in what a linked project's agent is told, once a window (`sayNames`). */
+  private readonly namesTold = new Set<string>()
   /** Each boxed task's last word on why its work was not brought back, said once until it changes (`bringingBack`). */
   private readonly leftSaid = new Map<string, string>()
   /** When each account was last given another folder, by its plan's key (`keepFolders`). */
@@ -3531,6 +3545,7 @@ export class Workbench {
       ...(extras ? { extras } : {}),
     })
     const launch = adapter.launchSpec(spec)
+    await this.namesInStart(req, account)
     try {
       const record = await this.registry.spawn({
         id: lane,
@@ -4101,6 +4116,33 @@ export class Workbench {
     return false
   }
 
+  /**
+   * Look through what a linked project's agent is told as it starts for other
+   * projects' names (`namesSaid`). It holds nothing up: a look that failed is said.
+   */
+  private async namesInStart(req: StartRunRequest, account: string | undefined): Promise<void> {
+    const project = req.task.split('/')[0] ?? ''
+    if (!hasLinks(this.config, project)) return
+    try {
+      const { persona, intent } = await taskSaid(this.home, req.task)
+      const own = account ? this.accountFor(account) : null
+      const guide = own?.theirs ? await wordsIn(join(own.dir, 'CLAUDE.md')) : null
+      const { told } = notesGiven(this.config, project, this.memory.recall(req.task))
+      await this.sayNames(req.task, [
+        { what: 'its request', text: `${intent}\n${req.prompt}` },
+        { what: 'its context file', text: await wordsIn(taskContextPath(this.home, req.task)) },
+        { what: 'your rules for every agent', text: this.config.agents.instructions },
+        { what: 'its persona', text: persona?.prompt },
+        { what: 'your notes', text: told.map((one) => one.text).join('\n') },
+        { what: `the guide in ${account}'s folder`, text: guide },
+      ])
+    } catch (err) {
+      const why = err instanceof Error ? err.message : String(err)
+      const message = `what ${req.task}'s agent is told could not be looked through for other projects' names: ${why}`
+      await this.log.append({ type: 'warning', task: req.task, detail: { message } })
+    }
+  }
+
   /** What an agent starting on a task is told about where it is. */
   private async agentPrompt(
     task: string,
@@ -4153,7 +4195,8 @@ export class Workbench {
       root: inBox ? null : configured ? expandHome(configured.root) : null,
       intent,
       branch: inBox?.branch ?? (head.ok ? head.stdout.trim() : ''),
-      notes: this.memory.recall(task),
+      notes: notesGiven(this.config, project, this.memory.recall(task)).told,
+      ...(hasLinks(this.config, project) ? { linked: true } : {}),
       context: existsSync(context) ? context : null,
       documents: documentsFolder(this.home, project),
       // Neither is in its box, which reads them through Tade (`read-for-box.ts`).
@@ -4766,6 +4809,28 @@ export class Workbench {
     return linkingSays(this.linking(), change)
   }
 
+  /** What a project's agents are given here and what they are not (`given.ts`). */
+  async givenSays(project: string): Promise<string> {
+    return givenSays(this.toGive(), project)
+  }
+
+  private toGive(config = this.config): ToGive {
+    return {
+      config,
+      env: process.env,
+      connections: this.extensions?.connections?.() ?? null,
+      notes: this.memory.all(),
+    }
+  }
+
+  /** Say to the person where a linked project's agent is told of another project (`namesSaid`). */
+  private async sayNames(task: string, told: readonly Told[]): Promise<void> {
+    const said = namesSaid(this.config, task, told)
+    if (!said || this.namesTold.has(said)) return
+    this.namesTold.add(said)
+    await this.log.append({ type: 'warning', task, detail: { message: said, theirs: true } })
+  }
+
   /** Do it, where `seen` is still what `linkingSays` says of it (`linking.ts`). */
   link(change: LinkChange, seen: string, asked?: Asked): Promise<string> {
     return linkNow(this.linking(), change, seen, asked)
@@ -4808,6 +4873,8 @@ export class Workbench {
         const account = this.orchestratorSignIn()
         return this.elsewhere(harness, account, provider, model) ?? account
       },
+      held: (after, project) => heldBack(this.toGive(after), project),
+      missing: (what, name) => missingHere(this.toGive(), what, name),
       signedIn: (account) => this.adapterFor('durable', account).account(),
       write: (writes, asked) => this.writeConfigs(writes, asked),
       note: async (detail) => {
@@ -5125,6 +5192,7 @@ export class Workbench {
     }
     const lane = `${task}/agent` as LaneId
     if (!this.registry.get(lane)?.alive) throw new Error(`no agent running on ${task}`)
+    await this.sayNames(task, [{ what: 'a message', text: message }])
     try {
       await this.workers.steer(lane as RunId, message, opts)
     } catch (err) {

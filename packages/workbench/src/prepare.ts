@@ -6,7 +6,9 @@ import {
   type Config,
   CURSOR_WORKTREES,
   DEVCONTAINER_PATHS,
+  envGiven,
   expandHome,
+  hasLinks,
   LOCKFILES,
   type PrepareConfig,
   type PrepareSources,
@@ -14,6 +16,7 @@ import {
   SETUP_ENDED,
   type Setup,
   type SetupEnded,
+  type SetupGiven,
   setupEndedFrom,
   TaskFile,
   taskDir,
@@ -353,11 +356,15 @@ export async function setupBefore(
   config: Config,
   task: string,
   first: boolean,
-): Promise<{ before?: { setup: Setup; log: string; ended: string; root: string } }> {
-  const project = config.projects[task.split('/')[0] ?? '']
+): Promise<{
+  before?: { setup: Setup; log: string; ended: string; root: string; given?: SetupGiven }
+}> {
+  const name = task.split('/')[0] ?? ''
+  const project = config.projects[name]
   if (!first || !project) return {}
   const setup = await setupOf(home, task)
   const root = expandHome(project.root)
+  const env = hasLinks(config, name) ? envGiven(config, name, process.env).env : null
   return setup
     ? {
         before: {
@@ -365,6 +372,9 @@ export async function setupBefore(
           log: setupLogPath(home, task),
           ended: setupEndedPath(home, task),
           root,
+          ...(env
+            ? { given: { names: [...Object.keys(env), 'PORT'], path: env.PATH ?? null } }
+            : {}),
         },
       }
     : {}

@@ -667,6 +667,8 @@ export interface AgentPromptInput {
   noAttribution?: boolean
   /** Whether it works in a box, which pushes only through Tade (`pushTold`). */
   boxed?: boolean
+  /** Whether its project is linked to accounts, whose agents are not given all there is here (`given.ts`). */
+  linked?: boolean
 }
 
 /**
@@ -772,6 +774,10 @@ export function composeAgentPrompt(given: AgentPromptInput): string {
     // sentence: without the other half its agent stopped at the first file.
     input.readThrough && (input.context || input.documents)
       ? `Your box cannot see Tade's home, where those paths are, and your own tools find nothing at them: read them, and anything there they point at, with ${input.readThrough}.`
+      : null,
+    // Never which: a variable's name can be another company's.
+    input.linked
+      ? 'You are not given every environment variable this machine has. When a command fails because one is not set, do not look for its value elsewhere: tell the person its name and what needs it, and they can allow it for this project.'
       : null,
     'When you finish or get stuck, say so plainly in your last message: that is what the person sees when they come back to you.',
     // A report in a last message reaches the orchestrator only as a turn that

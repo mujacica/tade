@@ -69,6 +69,10 @@ export interface Readable {
   project(project: string): boolean
   /** A document's source system (`notion`); true unless said. */
   documents?(system: string): boolean
+  /** The notes about everything; true unless said. */
+  everything?: boolean
+  /** What a page says, which may be about more repositories than its own; true unless said. */
+  page?(text: string): boolean
 }
 
 export interface GatherOptions {
@@ -98,7 +102,8 @@ function mayReadHit(hit: Hit, readable: Readable): boolean {
   if (hit.kind === 'note') {
     // `note:<shared|u:id>:<scope>:…`: a note scoped to a project or one of its tasks needs that project.
     const scope = hit.key.split(':')[2] ?? '*'
-    return scope === '*' || readable.project(scope.split('/')[0] ?? scope)
+    if (scope === '*') return readable.everything ?? true
+    return readable.project(scope.split('/')[0] ?? scope)
   }
   if (hit.kind === 'document') {
     // A repository's own doc (`owner/repo@sha:path`) is the repository's to read, not everybody's.
@@ -227,7 +232,12 @@ export function gather(db: Database, opts: GatherOptions): Gathered {
     })
   }
   for (const hit of hits.filter((h) => h.kind === 'page')) {
-    candidates.push({ kind: 'page', cites: [hit.source], title: hit.title, text: bodyOf(db, hit) })
+    const text = bodyOf(db, hit)
+    if (readable?.page?.(`${hit.title}\n${text}`) === false) {
+      withheld++
+      continue
+    }
+    candidates.push({ kind: 'page', cites: [hit.source], title: hit.title, text })
   }
   if (heads.size > 0) {
     for (const name of identifiersOf(opts.question)) {

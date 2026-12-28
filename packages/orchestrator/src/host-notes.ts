@@ -1,4 +1,4 @@
-import { type Arm, type Note, scopesOf } from '@tade/core'
+import { type Arm, hasLinks, type Note, scopesOf } from '@tade/core'
 import type { Noted, Workbench } from '@tade/workbench'
 import { writtenBy } from './origin.ts'
 
@@ -27,6 +27,7 @@ export function noteMethods(tade: Workbench): Record<string, Handler> {
           writtenBy(arm, p.by),
           p.summary ? String(p.summary) : null,
         ),
+        Object.keys(tade.config.projects).filter((one) => hasLinks(tade.config, one)),
       ),
     // Always the person's say-so: there is no `said`-less way in from here,
     // because the cleanup — the one retirement nobody asks for — runs in the
@@ -65,12 +66,16 @@ function headlineOf(note: Note): string {
  * is handed back as it was kept, as it always was; the same words again say
  * that nothing was written; and a note about everything says who hears it.
  */
-export function notedSays(noted: Noted): unknown {
+export function notedSays(noted: Noted, linked: readonly string[] = []): unknown {
   const { already, ...note } = noted
+  const but =
+    linked.length > 0
+      ? `, but not those of ${linked.join(', ')}: linked to accounts, they are told only notes about their own project and what the person allows with \`tade links allow\``
+      : ''
   if (already === 'noted') {
     return `Already noted at ${note.at}, about ${aboutOf(note)}: nothing was written. The same words are one note, so there is nothing to add${
       note.scope === null
-        ? ' — it is about everything, so every agent in every project is told it; if it is only about particular tasks, retire it (tade_notes_retire) and write it again with about'
+        ? ` — it is about everything, so every agent in every project is told it${but}; if it is only about particular tasks, retire it (tade_notes_retire) and write it again with about`
         : ''
     }.`
   }
@@ -80,7 +85,7 @@ export function notedSays(noted: Noted): unknown {
   if (note.scope === null) {
     return {
       ...note,
-      told: 'about everything: every agent in every project is told it. If you meant particular tasks or projects, retire it and write it again with about.',
+      told: `about everything: every agent in every project is told it${but}. If you meant particular tasks or projects, retire it and write it again with about.`,
     }
   }
   return note

@@ -88,7 +88,8 @@ export const FLOOR: Record<string, number> = {
   // run none): the first full run sets it — at or just under what it reads. 75 -> 78 at 79.3%,
   // as the ratchet asked on CI. 78 -> 81 at 82.1% with each account's own list of models.
   'packages/harnesses/durable': 81,
-  'packages/extensions/sentry': 84,
+  // 84 -> 90 at 91.9% on both OSes, as the ratchet asked, with the scope test's second pass.
+  'packages/extensions/sentry': 90,
   // Went up when `checks_propose` went: what a project checks is read from its
   // own CI and its own hook, so the tool that wrote it down had nothing left to
   // write, and the branchy half of this extension left with it. 89 -> 92 when

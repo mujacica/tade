@@ -45,6 +45,11 @@ tools registered by Tade's own pi extensions, which call back to Tade. What only
   shared with the window, an issue in an outside service, a list in an error. Never say
   `ctx.roots()` to anybody. `packages/cli/test/agent-scope.test.ts` calls every tool an
   agent has over two projects and fails on a word of the second.
+- **One sign-in for the whole machine, and no way to tell whose a thing is, is a `connection`**
+  (`connection: true`, `notion`, `confluence`): agents of a project linked to accounts are offered
+  none of its tools until the person turns it on for that project. A tool that can tell reads
+  `ctx.linked` and leaves out what `knows` says no to. What the orchestrator hands a tool that an
+  agent later reads goes in `TOOLS_CARRY` (`orchestrator/src/host-words.ts`).
 - **A call gets ten minutes, then it is stopped and given up on.** A tool that bounds its own work and
   needs longer says so (`deadlineMs`, `checks_run` has one), below what an agent's side waits
   (`TOOL_CALL_MS`).

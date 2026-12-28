@@ -523,7 +523,9 @@ const finish = (end, kind) => {
   try { fs.writeFileSync(endedAt, JSON.stringify({ how: kind, command, deadline_s: Number(secs), ran_s: Math.round((at - began) / 1000), at, said: end }) + '\\n') } catch (err) { say('could not write down how it ended, ' + endedAt + ': ' + err.message + '\\n') }
   out.end(() => process.exit(told[kind] ?? 0))
 }
-const child = spawn('/bin/sh', ['-c', command], { detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ROOT_WORKTREE_PATH: root } })
+const given = null
+const own = given ? Object.fromEntries(given.names.flatMap((name) => process.env[name] === undefined ? [] : [[name, process.env[name]]])) : process.env
+const child = spawn('/bin/sh', ['-c', command], { detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...own, ...(given && given.path !== null ? { PATH: given.path } : {}), ROOT_WORKTREE_PATH: root } })
 for (const stream of [child.stdout, child.stderr]) stream.on('data', (b) => { process.stdout.write(b); out.write(b) })
 const stop = (reason, kind) => {
   if (why || ended) return
@@ -539,6 +541,12 @@ child.on('error', (err) => finish('could not start it: ' + err.message, 'unstart
 child.on('exit', (code, signal) =>
   finish(why || (code === 0 ? 'done' : 'failed: ' + (signal ? 'killed by ' + signal : 'exit ' + code)), how || (code === 0 ? 'done' : 'failed')))
 `
+
+/** What a linked project's setup runs under (`setupLine`). */
+export interface SetupGiven {
+  names: readonly string[]
+  path: string | null
+}
 
 /**
  * The line an agent's lane is launched with when its worktree has a setup
@@ -565,6 +573,12 @@ export function setupLine(opts: {
   root: string
   /** The Node that runs Tade. */
   node: string
+  /**
+   * The variables it runs under, by name, and its `PATH`, where the project
+   * says which (`given.ts`): all the lane has otherwise. Names and never
+   * values, because a command line is there for anybody to read.
+   */
+  given?: SetupGiven
   line: { command: string; args: readonly string[] }
   /** Whether the line's last argument is the agent's opening instruction. */
   opening?: boolean
@@ -589,7 +603,12 @@ export function setupLine(opts: {
       script,
       'tade-prepare',
       opts.node,
-      SETUP_JS,
+      opts.given
+        ? SETUP_JS.replace(
+            'const given = null',
+            () => `const given = ${JSON.stringify(opts.given)}`,
+          )
+        : SETUP_JS,
       opts.setup.command,
       opts.setup.from,
       String(opts.setup.deadline_s),

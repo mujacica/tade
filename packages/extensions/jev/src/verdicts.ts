@@ -9,6 +9,7 @@ import {
   gapSaid,
   keyParts,
   materialFor,
+  type OpenFinding,
   projectOf,
   sweepFindings,
   sweepOf,
@@ -34,6 +35,23 @@ import { whoseReadings } from './whose.ts'
 
 const FINDING_NAMED =
   'the finding, as jev_findings lists it: <change>:<question>@<mark>; without the mark, the newest of that name'
+
+/**
+ * Findings without what the orchestrator wrote about them, for an agent of a
+ * project linked to accounts: it has heard of every project (`core/src/links.ts`).
+ * That there is a verdict, and which, stays.
+ */
+function withoutTheirWords(findings: readonly OpenFinding[]): OpenFinding[] {
+  const words = 'in words that are not shown here'
+  const said = <T extends { by: string; said: string }>(one: T): T =>
+    one.by === 'orchestrator' ? { ...one, said: words } : one
+  return findings.map((one) => ({
+    ...one,
+    ...(one.verdict ? { verdict: said(one.verdict) } : {}),
+    ...(one.account ? { account: said(one.account) } : {}),
+    ...(one.earlier ? { earlier: said(one.earlier) } : {}),
+  }))
+}
 
 /** What was flagged, what the agent said about it, and what somebody else decided. */
 export const loopTools: ExtensionTool[] = [
@@ -61,7 +79,11 @@ export const loopTools: ExtensionTool[] = [
       if (mine !== null) {
         const about = findingsAbout(findingsOf(reviews), task ?? mine)
         return {
-          text: materialFor(findingsOf(reviews), task ?? mine, ctx.now()),
+          text: materialFor(
+            ctx.linked?.own ? withoutTheirWords(findingsOf(reviews)) : findingsOf(reviews),
+            task ?? mine,
+            ctx.now(),
+          ),
           said:
             gapSaid(about, ctx.now()) ??
             (about.length === 0

@@ -33,6 +33,7 @@ export function ownAnswers(config: Pick<Config, 'projects'>, project: string): A
     brief: _brief,
     group: _group,
     links: _links,
+    allow: _allow,
     ...own
   } = config.projects[project] as ProjectConfig
   return own
@@ -88,10 +89,13 @@ export function projectsTold(
   config: Grouped,
 ): Record<
   string,
-  { root: string; test_command?: string } & Pick<ProjectConfig, 'links' | 'no_attribution'>
+  { root: string; test_command?: string } & Pick<
+    ProjectConfig,
+    'links' | 'allow' | 'no_attribution'
+  >
 > {
   return Object.fromEntries(
-    Object.entries(config.projects).map(([name, { root, links }]) => {
+    Object.entries(config.projects).map(([name, { root, links, allow }]) => {
       const { test_command, no_attribution } = answersFor(config, name)
       return [
         name,
@@ -99,6 +103,7 @@ export function projectsTold(
           root,
           ...(test_command === undefined ? {} : { test_command }),
           ...(links === undefined ? {} : { links }),
+          ...(allow === undefined ? {} : { allow }),
           ...(no_attribution === undefined ? {} : { no_attribution }),
         },
       ]
