@@ -52,6 +52,8 @@ export interface BoxedTold {
   skills?: BoxedCarried[]
   extensions?: BoxedCarried[]
   mcp?: string[]
+  /** What Tade writes in its requests does not name Tade (`WorkerExtras.plain`). */
+  plain?: true
 }
 
 /** The task's repository, as its box checks it out. */

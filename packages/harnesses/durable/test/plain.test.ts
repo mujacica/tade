@@ -217,9 +217,11 @@ describe('the names tools are offered under', () => {
 })
 
 describe('a conversation kept', () => {
+  // A real answer of Tade's: a sentence its source does not have is not known as its.
+  const SAID = 'Tade has it: the orchestrator is told /h/p.md is ready to read. Carry on.'
   const door: TadeDoor = {
     connected: () => true,
-    call: async () => ({ ok: true, text: 'Tade has it.' }),
+    call: async () => ({ ok: true, text: SAID }),
     done: () => {},
   }
 
@@ -278,7 +280,7 @@ describe('a conversation kept', () => {
     // Both calls, the one made under the old name too, and the person's words as they were.
     expect(request.match(/"name":"room_leftovers","arguments"/g)).toHaveLength(2)
     expect(request).toContain('call tade_leftovers')
-    expect(request).toContain('The control room has it.')
+    expect(request).toContain('The control room has it: the orchestrator is told /h/p.md')
     expect(request.replace('call tade_leftovers', '')).not.toMatch(/tade/i)
     // The store has every call by its real name, whatever the model was told.
     const kept = replayInStore(path, 50).flatMap((line) =>
