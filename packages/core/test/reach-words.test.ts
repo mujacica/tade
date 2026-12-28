@@ -87,7 +87,8 @@ function askedRows(): Setting[] {
     workers: { routes: { default: {}, fast: { harness: 'durable' } } },
     accounts: { work: { harness: 'durable' }, company: { harness: 'durable' } },
     prices: { 'my-model': { input: 1, output: 2 } },
-    projects: { app: { root: '/src/app' } },
+    projects: { app: { root: '/src/app', group: 'client' }, shop: { root: '/src/shop' } },
+    groups: { client: { title: 'Client A', push: 'branch' } },
     mcp: { servers: { linear: { url: 'https://mcp.linear.app/mcp' } } },
   })
   // A server's, so the rows only a server draws are audited too.

@@ -1,6 +1,13 @@
 import { existsSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import {
+  accountDir as foldersOf,
+  folderTrouble,
+  onOwnSignIn,
+  ownOffSays,
+  ownSignInOn,
+} from '@tade/core'
 import type { ExtensionContext } from '@tade/extensions-core'
 import type { Tell } from './impeccable.ts'
 import type { Shot } from './shots.ts'
@@ -13,7 +20,7 @@ import { jsonIn, type Point, pointsOf } from './verdict.ts'
 //
 // **On the person's plan, never billed.** It runs `claude -p` as the sign-in
 // they chose (`extensions.done-gate.account`, else the one their agents run
-// as): an account Tade keeps is its folder under Tade's home, handed over as
+// as): an account is its folder, under Tade's home or the person's own, handed over as
 // `CLAUDE_CONFIG_DIR`, the way a durable agent borrows it. `--max-budget-usd`
 // bounds a run by Claude Code's own list-price figure, which on a plan is a
 // measure of how much of the window it took, never money.
@@ -118,7 +125,8 @@ export function accountName(ctx: Pick<ExtensionContext, 'settings' | 'routing'>)
     typeof said === 'string' && said.trim() !== ''
       ? said.trim()
       : (ctx.routing?.()?.workers?.accounts?.durable ?? null)
-  return name && name !== 'default' ? name : null
+  const label = ctx.routing?.()?.workers?.default_names?.durable
+  return name && name !== 'default' && name !== label ? name : null
 }
 
 /** The account's folder, where the gate runs as an account Tade keeps; null for the own sign-in. */
@@ -126,7 +134,22 @@ export function accountDir(
   ctx: Pick<ExtensionContext, 'home' | 'settings' | 'routing'>,
 ): string | null {
   const name = accountName(ctx)
-  return name ? join(ctx.home, 'accounts', name) : null
+  return name ? foldersOf(ctx.home, name, ctx.routing?.()?.accounts?.[name]) : null
+}
+
+/** Why a check may not run as the account it would, or null: never another one in its place. */
+export function accountTrouble(
+  ctx: Pick<ExtensionContext, 'home' | 'settings' | 'routing'>,
+): string | null {
+  const name = accountName(ctx)
+  const routing = ctx.routing?.()
+  if (!routing) return null
+  const accounts = routing.accounts ?? {}
+  if (!ownSignInOn(routing) && onOwnSignIn({ accounts }, name))
+    return ownOffSays('the done-gate', name, 'choose an account on its page in Extensions')
+  if (name && !accounts[name])
+    return `the done-gate would run as ${name}, which is no account: choose one on its page in Extensions`
+  return name ? folderTrouble({ accounts }, ctx.home, name) : null
 }
 
 /** Where the pinned Playwright MCP is, under the runner folder. */
@@ -179,6 +202,8 @@ export async function check(
       usd: null,
     }
   }
+  const trouble = accountTrouble(ctx)
+  if (trouble) return { ok: false, why: trouble, usd: null }
   const config = join(input.folder, 'mcp.json')
   await writeFile(
     config,

@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import {
+  answersFor,
   type Config,
   type DoneRule,
   expandHome,
@@ -916,7 +917,7 @@ export async function worktreesAgain(tade: {
         root,
         branch,
         worktree: join(tade.home, 'worktrees', `${project}-${slug}`),
-        prepare: configured.prepare,
+        prepare: answersFor(tade.config, project).prepare,
       })
       if (again?.made) made.push(id)
       else if (again) {
@@ -980,7 +981,11 @@ export async function worktreeBack(
       `${id}'s worktree could not be put back from ${branch}: ${firstLine(added.stderr)}`,
     )
   }
-  await prepareWorktree({ root, worktree: cwd, configured: configured.prepare })
+  await prepareWorktree({
+    root,
+    worktree: cwd,
+    configured: answersFor(config, file.project).prepare,
+  })
   await ensureWorktreePort(home, id)
   await updateTaskFile(taskFilePath(home, id), (task) => {
     delete task.swept

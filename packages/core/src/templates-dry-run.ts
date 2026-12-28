@@ -1,4 +1,5 @@
 import type { Config } from './config.ts'
+import { answersFor } from './groups.ts'
 import type { DoneRule } from './model.ts'
 import type { Persona } from './personas.ts'
 import type { Plan, PlanCheck, PlannedAgent } from './plan.ts'
@@ -186,7 +187,7 @@ function limitsOf(plan: Plan | null, config: Config, limits: LimitFacts): string
   // First, because everything under it is less true than it looks.
   for (const one of limits.unread) said.push(one)
   for (const project of plan ? projectsIn(plan) : []) {
-    const most = config.projects[project]?.max_parallel
+    const most = answersFor(config, project).max_parallel
     const spend = limits.budget.find((one) => one.project === project)
     // With a machine budget, a project with none of its own is still held on
     // money, and "nothing holds a start" would be the one false thing here.

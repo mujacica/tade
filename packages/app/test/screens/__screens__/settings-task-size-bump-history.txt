@@ -16,15 +16,15 @@
   M │  Projects              ▲ 1 ▕│   0 · Detect active work far past the median for its size                     ▕│    
     │    2 differ from machine   ▕│                                                                               ▕│    
  ▾ F│                            ▕│ Median multiplier                 ‹   3   ›                                   ▕│    
-   ▾│  This machine            ● ▕│                                                                               ▕│    
-    │    laptop · awake          ▕│ Minimum sample size               ‹   10   ›                                  ▕│    
+   ▾│  Project groups            ▕│                                                                               ▕│    
+    │    none yet                ▕│ Minimum sample size               ‹   10   ›                                  ▕│    
     │                            ▕│                                                                               ▕│    
-   ▸│ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ Minimum active time               ‹   15   ›                                  ▕│    
-    │  Tade itself               ▕│                                                                               ▕│    
-━   │    telemetry · extensions… ▕│                                                                               ▕│   ━
-    │                            ▕│ Recent bumps                                                                  █│    
-    │                            ▕│ checkout/retry-stripe                                                         █│   ▕
-    │                            ▕│ openrouter/mistral-small → openrouter/sol                                     █│   ▕
+   ▸│  This machine            ● ▕│ Minimum active time               ‹   15   ›                                  ▕│    
+    │    laptop · awake          ▕│                                                                               ▕│    
+━   │                            ▕│                                                                               ▕│   ━
+    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ Recent bumps                                                                  █│    
+    │  Tade itself               ▕│ checkout/retry-stripe                                                         █│   ▕
+    │    telemetry · extensions… ▕│ openrouter/mistral-small → openrouter/sol                                     █│   ▕
     │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕

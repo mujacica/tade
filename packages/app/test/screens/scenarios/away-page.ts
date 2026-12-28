@@ -436,15 +436,6 @@ const PLANS: PlanSource[] = [
     },
     uses: { newAgents: false, projects: [] },
   },
-  {
-    harness: 'pi',
-    account: null,
-    can: 'none',
-    pays: 'per-token',
-    why: 'is never told what a plan has left; it prices each turn instead',
-    said: null,
-    uses: { newAgents: true, projects: [] },
-  },
 ]
 
 /** A tree's record: `at` is minutes before the moment. */

@@ -20,16 +20,18 @@ import { MUST_CARRY } from '@tade/core'
 import { WORKER_ENV, type WorkerCommand } from '@tade/harnesses-core'
 import { ownProcessor, pictureProcessor } from '@tade/harnesses-core/fit'
 import { closeClaudeProcesses } from '../vendor/pi-claude-code/claude-cli.ts'
-import { createClaudeCodeProvider } from '../vendor/pi-claude-code/provider.ts'
+import { AccountGate, gated } from './account-gate.ts'
+import { AccountList } from './account-list.ts'
 import { BoxEnvServer } from './box-env.ts'
 import { boxedFallback, boxedModel, boxedOf, boxedTools, lentModels } from './boxed.ts'
 import { reread } from './catalog.ts'
+import { claudeProvider } from './claude-models.ts'
 import { healingExtension, statusFaults, toolNames } from './heal.ts'
 import { readLaunch } from './launch.ts'
 import { CLAUDE_CODE, type ModelRef, refName, refusalMove, wanted } from './models.ts'
 import { loadModules, modulesExtension } from './modules.ts'
 import { PlainRequests, plainModels } from './plain.ts'
-import { skillsIn, skillsText } from './prompt.ts'
+import { folderTold, ownGuideText, skillsIn, skillsText, withSkills } from './prompt.ts'
 import { openLaunchRoot } from './resume.ts'
 import type { Said } from './said.ts'
 import { Watcher } from './signals.ts'
@@ -124,13 +126,20 @@ const watcher = new Watcher({
 /** Its box, where it works in a Tade Server's (`boxed.ts`): its tools there, its model through its way out. */
 const boxed = boxedOf(process.env)
 const box = boxed ? new BoxEnvServer(boxed.line) : null
+/**
+ * Asked before every request (`account-gate.ts`): the one conversation run this way is the
+ * orchestrator's, which may have heard of any project there is.
+ */
+const gate = boxed
+  ? null
+  : new AccountGate({ launch, sender: { projects: [], every: true }, env: process.env })
 let models: Models = boxed ? lentModels(boxed) : claudeOnly()
 let everything: Promise<Models> | null = null
 
 /** Claude through the Claude Code sign-in, and nothing else: all an orchestrator on Claude needs. */
 function claudeOnly(): Models {
   const only = createModels()
-  only.setProvider(createClaudeCodeProvider() as never)
+  only.setProvider(claudeProvider(undefined, new AccountList(launch.models, null)) as never)
   return only
 }
 
@@ -142,7 +151,9 @@ function allModels(): Promise<Models> {
       ...(launch.auth ? { authPath: launch.auth } : {}),
       allowModelNetwork: false,
     })
-    runtime.registerNativeProvider(createClaudeCodeProvider() as never)
+    runtime.registerNativeProvider(
+      claudeProvider(undefined, new AccountList(launch.models, null)) as never,
+    )
     return runtime
   })()
   return everything
@@ -209,6 +220,7 @@ async function refused(): Promise<void> {
   if (!move || !root) return
   const to = refName(move.to)
   try {
+    await mayMove(move.to)
     await reach(move.to)
     await root.configure({ model: move.to }, context)
   } catch (err) {
@@ -244,8 +256,15 @@ async function compact(): Promise<void> {
   throw new Error(why)
 }
 
+/** Throws why a model's provider may not carry this conversation, before it is moved there. */
+async function mayMove(model: ModelRef): Promise<void> {
+  const why = await gate?.refused(model.provider)
+  if (why) throw new Error(why)
+}
+
 async function configure(model: ModelRef, thinking: string | null): Promise<void> {
   try {
+    await mayMove(model)
     await reach(model)
     await root?.configure(
       { model, ...(thinking ? { thinkingLevel: thinking as never } : {}) },
@@ -386,11 +405,18 @@ async function open(): Promise<void> {
   )
   // The skills it was handed (`extras.skills`), said as a lane's are; read once, so every request
   // says the same. Only those: the folder it runs in is not a project whose recipes are its.
-  const skills = skillsIn([], launch.skills)
+  const told = launch.folder
+    ? folderTold(launch.folder.dir, (text) => say({ type: 'problem', text }))
+    : null
+  const skills = withSkills(skillsIn([], launch.skills), told)
   registry.install(
     defineExtension({
       name: 'tade-where',
-      sections: [section('cwd', () => cwd), section('skills', () => skillsText(skills))],
+      sections: [
+        section('cwd', () => cwd),
+        section('user_guide', () => ownGuideText(told)),
+        section('skills', () => skillsText(skills)),
+      ],
     }),
   )
   const asked = launch.plain
@@ -403,7 +429,8 @@ async function open(): Promise<void> {
   harness = await Harness.open(
     storage,
     {
-      models: () => asked(models),
+      // The gate is the outer one: what it refuses is not reworded, and never sent.
+      models: () => gated(asked(models), gate),
       registry,
       env: ({ cwd: at }) => (box ? box.env(at ?? cwd) : new NodeExecutionEnv({ cwd: at ?? cwd })),
       onReport: reported,
@@ -424,7 +451,9 @@ async function open(): Promise<void> {
     first.model = there
   }
   if (first.model) await reach(first.model)
-  root = await openLaunchRoot(harness, launch, cwd, context, first)
+  const conversation = await openLaunchRoot(harness, launch, cwd, context, first, gate?.sender)
+  gate?.watch(harness, conversation, context)
+  root = conversation
   const agent = await root.agent(context)
   if (agent.model) await reach(agent.model)
   modelName = agent.model ? refName(agent.model) : null

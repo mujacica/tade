@@ -28,6 +28,7 @@ import {
   recordAttribution,
 } from '@tade/core'
 import {
+  agentProject,
   type BoxShell,
   boolean,
   type ExtensionContext,
@@ -241,6 +242,8 @@ export const checksExtension: TadeExtension = {
           )
         }
         const by = ctx.caller.kind === 'agent' ? ctx.caller.task : ctx.caller.kind
+        // Another project's run is not said to an agent; `onWait` below is drawn for the person.
+        const ownOnly = agentProject(ctx) !== null
         const onWait = (ahead: Holders) =>
           ctx.progress(`waiting for the machine: ${holdersSaid(ahead)} ahead of this run`)
         const onRun = (run: CheckRun) => {
@@ -313,6 +316,7 @@ export const checksExtension: TadeExtension = {
             only,
             ...(pathsAlone ? { paths } : {}),
             waitMs: wait,
+            ownOnly,
             signal: ctx.signal,
             onWait,
             onRun,
@@ -339,6 +343,7 @@ export const checksExtension: TadeExtension = {
               ...(where.box ? { shell: where.box } : {}),
               signal: ctx.signal,
               waitMs: wait,
+              ownOnly,
               onWait,
               onRun,
             })
@@ -763,6 +768,7 @@ async function ownDiff(opts: {
     paths,
     signal: ctx.signal,
     waitMs: opts.wait,
+    ownOnly: agentProject(ctx) !== null,
   }).catch((err: unknown) => {
     if (err instanceof RunnerError) throw new Error(`${nothing}: ${err.message}`)
     throw err

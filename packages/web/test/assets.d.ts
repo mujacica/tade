@@ -951,6 +951,7 @@ declare module '*/assets/next/folds.js' {
     key: string
     name: string
     why: string | null
+    pays: 'plan' | 'per-token'
     remembered: boolean
     at: number | null
     windows: { label: string; used: number; resetsAt: number | null }[]
@@ -1221,26 +1222,75 @@ declare module '*/assets/next/words.js' {
 
 declare module '*/assets/next/sizes.js' {
   export const SIZES: Record<
-    'rail' | 'side' | 'list' | 'orch',
+    'rail' | 'side' | 'list' | 'orch' | 'orchw',
     { prop: string; min: number; max: number; start: number; axis: 'x' | 'y'; word: string }
   >
   export const STEP: number
   export function sized(name: string, px: number, room?: number): number
-  export function sizesIn(text: string | null | undefined): Record<string, number>
-  export function sizesKept(): Record<string, number>
-  export function dragged(name: string, from: number, by: number, room?: number): number
-  export function sizesOn(
-    body: unknown,
-    room?: (name: string) => number,
-  ): {
+  export type Dock = 'bottom' | 'right' | 'left'
+  export const DOCKS: readonly Dock[]
+  export function roomIn(
+    name: string,
+    has: {
+      width: number
+      height: number
+      rail: number
+      column: number
+      panel: number
+      dock: Dock
+    },
+  ): number
+  type Kept = { [name in 'rail' | 'side' | 'list' | 'orch' | 'orchw']?: number } & { dock?: Dock }
+  export function sizesIn(text: string | null | undefined): Kept
+  export function sizesKept(): Kept
+  export function dragged(
+    name: string,
+    from: number,
+    by: number,
+    room?: number,
+    after?: boolean,
+  ): number
+  export function sizesOn(body: unknown): {
     now(name: string): number
+    shown(name: string): number
+    dock(): Dock
+    dockTo(at: Dock): void
     set(name: string, px: number, kept?: boolean): number
     reset(name: string): number
     grip(name: string): any
   }
 }
 
+declare module '*/assets/next/dock.js' {
+  import type { Dock } from '*/assets/next/sizes.js'
+  export const SIDE_FITS: string
+  export function standsAt(chosen: Dock, fits: boolean): Dock
+  export function dockOf(
+    ctx: unknown,
+    sizes: unknown,
+    talk: unknown,
+  ): { update(onTalk: boolean, had: boolean): void }
+}
+
+declare module '*/assets/next/dock-move.js' {
+  import type { Dock } from '*/assets/next/sizes.js'
+
+  type Box = { left: number; top: number; right: number; bottom: number }
+  type Point = { x: number; y: number }
+  export function landingAt(to: Point, from: Point, room: Box, own: Box, now: Dock): Dock
+  export function landingBox(
+    at: Dock,
+    room: Box,
+    has: { rail: number; height: number; width: number },
+  ): { left: number; top: number; width: number; height: number }
+  export function moverOf(
+    ctx: unknown,
+    on: { head: unknown; sizes: unknown; at(): Dock },
+  ): { update(can: boolean): void }
+}
+
 declare module '*/assets/next/foot.js' {
+  import type { Limit } from '*/assets/next/folds.js'
   import type { Store } from '*/assets/store.js'
   export function extensionsSaid(
     foot: unknown,
@@ -1261,19 +1311,18 @@ declare module '*/assets/next/foot.js' {
     fresh: { at: string } | null,
     clock: (at: string) => string,
   ): string
-  export function meteredOf(
-    limits: readonly unknown[],
-    now: number,
-    most?: number,
-  ): {
+  export interface AccountSaid {
     key: string
     name: string
-    label: string
-    used: number
-    said: string
-    tone: string
-    resets: string
-  }[]
+    known: boolean
+    why: string
+    parts: { label: string; used: number | null; said: string; tone: string; resets: string }[]
+  }
+  export function accountsSaid(limits: readonly Limit[], now: number): AccountSaid[]
+  export function footFits(
+    accounts: readonly AccountSaid[],
+    room: number,
+  ): { shown: (AccountSaid & { times: boolean })[]; more: number }
   export function todayOf(
     store: Store,
   ): { spend: Record<string, number | boolean>; floor: boolean } | null
@@ -1666,6 +1715,25 @@ declare module '*/assets/next/settings-groups.js' {
   export function chipSaid(chip: { words: string; n?: number }): string
 }
 
+declare module '*/assets/next/talk-usage.js' {
+  import type { AccountSaid } from '*/assets/next/foot.js'
+  import type { Store } from '*/assets/store.js'
+  export function usageOpen(beside: boolean): boolean
+  export function keepUsage(open: boolean): void
+  export function sinceSaid(at: string | null | undefined, now: number): string
+  export function usageView(
+    store: Store,
+    now: number,
+  ): {
+    accounts: (AccountSaid & { note: string })[]
+    models: { key: string; name: string; tokens: number; said: string; share: number }[]
+    period: string
+    none: string
+    folded: string
+  }
+  export function usagePanel(): { node: any; update(store: Store, now: number): void }
+}
+
 declare module '*/assets/next/talk.js' {
   export function talkScreen(ctx: unknown): { node: any; update(view: unknown): void }
 }
@@ -1758,6 +1826,33 @@ declare module '*/assets/next/acts.js' {
     unsure?: boolean
     handed?: string | null
   }>
+}
+
+declare module '*/assets/next/trigger-list.js' {
+  export interface Row {
+    word: string
+    name: string
+    about: string
+    from: string
+    off: string | null
+  }
+  export interface Source {
+    char: string
+    at: 'start' | 'word'
+    label: string
+    read(): Promise<{ rows: Row[]; note: string }>
+  }
+  export function triggerAt(
+    words: string,
+    caret: number,
+    sources: readonly Pick<Source, 'char' | 'at'>[],
+  ): { source: Pick<Source, 'char' | 'at'>; from: number; typed: string } | null
+  export function narrowed(rows: readonly Row[], typed: string): Row[]
+  export function slashOf(ctx: unknown, path: () => string): Source
+  export function triggerList(
+    input: unknown,
+    on: { sources: readonly Source[]; over: unknown; put(words: string): void },
+  ): { key(event: unknown): boolean; typed(event?: unknown): void; close(): void }
 }
 
 declare module '*/assets/next/in-time.js' {
@@ -2146,6 +2241,7 @@ declare module '*/assets/next/vlist.js' {
     follows?(): boolean
   }): {
     update(items: readonly { key: string }[]): void
+    through(does: () => void): void
     toFoot(): void
     reveal(key: string): unknown
     pinned(): boolean

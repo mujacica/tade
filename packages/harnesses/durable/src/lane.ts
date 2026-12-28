@@ -15,13 +15,15 @@ import {
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node'
 import { createCodingTools } from '@earendil-works/pi-durable/tools'
-import { runProgram } from '@tade/core'
+import { runProgram, senderOfTask } from '@tade/core'
 import { type SessionUsage, WORKER_ENV, type WorkerCommand } from '@tade/harnesses-core'
 import { ownProcessor, pictureProcessor } from '@tade/harnesses-core/fit'
 import { closeClaudeProcesses } from '../vendor/pi-claude-code/claude-cli.ts'
-import { createClaudeCodeProvider } from '../vendor/pi-claude-code/provider.ts'
 import { claudeAccount, codexAccount, signInOf } from './account.ts'
+import { AccountGate, gated, stayedSays } from './account-gate.ts'
+import { AccountList } from './account-list.ts'
 import { reread } from './catalog.ts'
+import { claudeProvider } from './claude-models.ts'
 import {
   BANNER_SAYS,
   bannerSettled,
@@ -47,7 +49,7 @@ import {
   refName,
   wanted,
 } from './models.ts'
-import { promptExtension, promptParts } from './prompt.ts'
+import { folderTold, promptExtension, promptParts } from './prompt.ts'
 import { openLaunchRoot } from './resume.ts'
 import type { Drawn, Said } from './said.ts'
 import { sessionOf, sessionUsageOf, Watcher } from './signals.ts'
@@ -349,6 +351,8 @@ function obey(command: WorkerCommand): void {
 
 async function configure(model: ModelRef, thinking: string | null): Promise<void> {
   try {
+    const why = await gate.refused(model.provider)
+    if (why) throw new Error(why)
     await reach(model)
     await root?.configure(
       { model, ...(thinking ? { thinkingLevel: thinking as never } : {}) },
@@ -428,7 +432,7 @@ async function claudeSaid(): Promise<string> {
     { timeoutMs: LOGIN_CHECK_MS },
   )
   // Signed out, it says so and exits 1: the answer is on standard output either way.
-  return claudeAccount(ran.stdout, dir ? basename(dir) : null)
+  return claudeAccount(ran.stdout, launch.folder?.name ?? (dir ? basename(dir) : null))
 }
 
 /** pi's ChatGPT sign-in, out of `auth.json`: its plan and address, and nothing else of it. */
@@ -445,6 +449,13 @@ function reported(report: Report): void {
   say({ type: 'problem', text: `${report.kind}${error ? `: ${error}` : ''}` })
 }
 
+/** Asked before every request (`account-gate.ts`). */
+const gate = new AccountGate({
+  launch,
+  sender: senderOfTask(process.env[WORKER_ENV.task] ?? ''),
+  env: process.env,
+})
+
 /** The providers the Harness reaches, read at every request: swapped when an agent leaves Claude Code. */
 let models: Models = claudeOnly()
 let everything: Promise<Models> | null = null
@@ -452,7 +463,7 @@ let everything: Promise<Models> | null = null
 /** Claude through the Claude Code sign-in, and nothing else: all a Claude agent needs. */
 function claudeOnly(): Models {
   const only = createModels()
-  only.setProvider(createClaudeCodeProvider() as never)
+  only.setProvider(claudeProvider(undefined, new AccountList(launch.models, null)) as never)
   return only
 }
 
@@ -472,7 +483,9 @@ function allModels(): Promise<Models> {
         allowModelNetwork: false,
       })
       // As whichever account this lane's `CLAUDE_CONFIG_DIR` names: the lane's, never the window's.
-      runtime.registerNativeProvider(createClaudeCodeProvider() as never)
+      runtime.registerNativeProvider(
+        claudeProvider(undefined, new AccountList(launch.models, null)) as never,
+      )
       return runtime
     })()
   }
@@ -534,7 +547,10 @@ async function open(): Promise<void> {
     healingExtension({ cwd, processor: ownProcessor, tools: () => toolNames(registry) }),
   )
   statusFaults(say)
-  registry.install(promptExtension(promptParts(cwd, launch.skills)))
+  const told = launch.folder
+    ? folderTold(launch.folder.dir, (text) => show({ kind: 'note', text }))
+    : null
+  registry.install(promptExtension(promptParts(cwd, launch.skills, told)))
   registry.install(tadeExtension(tadeSpecs(listed(process.env[WORKER_ENV.tools])), door))
   registry.install(
     gateExtension({
@@ -557,14 +573,16 @@ async function open(): Promise<void> {
   harness = await Harness.open(
     storage,
     {
-      models: () => models,
+      models: () => gated(models, gate),
       registry,
       env: ({ cwd: at }) => new NodeExecutionEnv({ cwd: at ?? cwd }),
       onReport: reported,
     },
     context,
   )
-  root = await openLaunchRoot(harness, launch, cwd, context)
+  const conversation = await openLaunchRoot(harness, launch, cwd, context, undefined, gate.sender)
+  gate.watch(harness, conversation, context)
+  root = conversation
   const agent = await root.agent(context)
   let model = agent.model ?? null
   if (model) await reach(model)
@@ -576,7 +594,11 @@ async function open(): Promise<void> {
         .then((found) => found === undefined)
         .catch(() => false)
     : false
-  if (model && missing) {
+  if (model && missing && gate.inUse()) {
+    const said = stayedSays(refName(model))
+    show({ kind: 'problem', text: said })
+    link?.send({ type: 'problem', run: RUN, at: Date.now(), text: said })
+  } else if (model && missing) {
     models = await allModels()
     const available = (await models.getAvailable()).map((one) => ({
       provider: one.provider,

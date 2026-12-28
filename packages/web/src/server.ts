@@ -107,6 +107,7 @@ import { carryShared, shareBase, sharesHere } from './shared.ts'
 import { followShell } from './shell-follow.ts'
 import { carryShell, shellBefore, shellCursor, shellNamed } from './shells.ts'
 import { signInHere } from './signing-in.ts'
+import { SKILLS_THERE, skillsHere } from './skills.ts'
 import { cursorOf } from './stream.ts'
 import { type Listener, type Origin, reachOf, sameHost } from './surface.ts'
 import { isTreeKind, NOTHING, treeWanted } from './trees.ts'
@@ -789,6 +790,14 @@ export function webServer(opts: ServerOptions): WebServer {
         return json(res, await saidHere(queryOf(req.url ?? '/'), opts.said, goneSignal(res)))
       case 'agent menu':
         return json(res, await menuHere(found.params, reachOf(device), menuStanding(), opts))
+      case 'agent skills':
+      case 'talk skills': {
+        const place = placeAsked(req.url ?? '/')
+        if (place === null) return answer(res, refuse('no_such'))
+        if (place !== HERE) return json(res, SKILLS_THERE)
+        const task = found.route.name === 'agent skills' ? taskIn(found.params) : null
+        return json(res, await skillsHere(task, reachOf(device), opts))
+      }
       case 'talk answer':
         return json(res, await answerHere(found.params, opts))
       case 'talk file': {

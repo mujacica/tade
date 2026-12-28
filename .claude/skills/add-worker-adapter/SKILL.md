@@ -206,11 +206,18 @@ is for (`resolveModel`) — never handed across.
   with nothing and the sentence it declared for exactly that (`capabilities.why.models`), and the
   window says that sentence *in place of* a list, because a model of another harness is a name that
   fails at the next launch — silently, in a lane, after the agent has already been started.
+- **An account's models are the ones it said it has** (`AccountModels`, `core/src/account-models.ts`; a
+  file an account in `<TADE_HOME>/models/`). `modelList` reads what is kept and asks nobody,
+  `refreshModels` asks the account without a model turn and keeps the last list where that fails, and
+  `settleModel` places a configured name — `opus` is the newest that account has — before a start. A
+  list never read is said (`modelListTrouble`), never filled from a catalogue, and a model the account
+  lacks is refused with what it has (`modelGoneSaid`), never replaced.
 - **Whether a subscription pays for a provider is declared on each `HarnessModel`** (`subscription`),
   and its display name is read from `core/src/providers.ts`: a surface never keeps a second provider
   or subscription table, and the conformance suite holds every adapter to the declaration.
 - **Which harness a setting's model is for is part of the question**: the type is
-  `{ kind: 'model', harness }`, never a bare string. How hard a thing can be told to think is the
+  `{ kind: 'model', harness }`, never a bare string — with the `account` whose models it chooses among
+  where that is not the machine's (`modelRowAccount`). How hard a thing can be told to think is the
   harness's too — `capabilities.thinking` for whether it can be told at all and
   `capabilities.thinkingLevels` for what it may be told, least to most, since pi thinks at `off`
   where Claude Code does not. The orchestrator is a harness choice like any other and reads them the

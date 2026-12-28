@@ -8,10 +8,11 @@ import {
   NO_HISTORY,
   noHarnessSpend,
   type ToolAnswer,
+  withoutSkill,
 } from '@tade/harnesses-core'
 import { limitsOf } from './limits.ts'
 import type { RecordLine } from './said.ts'
-import { resultText, sessionUsageOf, summaryOf, textOf, writesOf } from './signals.ts'
+import { resultSaid, sessionUsageOf, summaryOf, textOf, writesOf } from './signals.ts'
 import { type Row, type Store, withStore } from './store-read.ts'
 
 // What else Tade reads of a durable agent's conversation, out of its Pi Durable store: a page of
@@ -59,7 +60,7 @@ export function historyItems(record: string): {
   if (!one) return none
   const { message, at } = one
   if (message.role === 'user') {
-    const text = textOf(message.content)
+    const text = withoutSkill(textOf(message.content))
     return text
       ? { items: [{ kind: 'sent', text, images: [], at }], results: [], opens: true }
       : none
@@ -88,7 +89,7 @@ export function historyItems(record: string): {
     const ok = message.isError === true ? false : message.isError === false ? true : null
     return {
       items: [],
-      results: [{ id: message.toolCallId, ok, result: resultText(message.content) }],
+      results: [{ id: message.toolCallId, ok, result: resultSaid(message) }],
       opens: false,
     }
   }
@@ -295,7 +296,7 @@ export function replayLinesOf(rows: readonly Row[]): RecordLine[] {
     if (!one) continue
     const { message, at } = one
     if (message.role === 'user') {
-      const text = textOf(message.content)
+      const text = withoutSkill(textOf(message.content))
       if (text) out.push({ type: 'sent', at, text })
     } else if (message.role === 'assistant') {
       const content = Array.isArray(message.content) ? message.content : []
@@ -331,7 +332,7 @@ export function replayLinesOf(rows: readonly Row[]): RecordLine[] {
         at,
         id: message.toolCallId,
         ok: message.isError !== true,
-        result: resultText(message.content),
+        result: resultSaid(message),
       })
     }
   }

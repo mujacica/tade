@@ -110,7 +110,7 @@ export const WAIT_TOOL = {
       },
       task: {
         type: 'string',
-        description: 'For task: the task you wait on, as project/name.',
+        description: 'For task: the task of your project you wait on, by its name.',
       },
       minutes: {
         type: 'number',

@@ -1438,11 +1438,16 @@ describe('the Accounts page', () => {
       'account:sign-out:durable:',
       // Its own sign-in can be called something, beside an account of its own.
       'account:name:durable:',
+      'account:move-own:durable:',
+      'account:own-off:durable:',
       'account:sign-in:durable:work',
+      'account:folder:durable:work',
       'account:use:durable:work',
       'account:remove:durable:work',
       'account:add:durable:',
+      'account:add-folder:durable:',
       'account:add-key:durable:',
+      'account:models:durable:',
       // A harness with one account: signing in to it is all there is.
       'account:sign-in:solo:',
     ])
@@ -1466,7 +1471,7 @@ describe('the Accounts page', () => {
 
   it('asks twice before taking an account away', () => {
     const inputs = { accountActions: accountActions(accounts) }
-    const panel = { ...settingsPanel('accounts'), row: 5 }
+    const panel = { ...settingsPanel('accounts'), row: 8 }
     const once = panelKey(panel, 'enter', '\r', inputs)
     expect(once.submit).toBeFalsy()
     expect(once.panel).toMatchObject({ confirm: 'account:remove:durable:work' })
@@ -1485,12 +1490,35 @@ describe('the Accounts page', () => {
     const panel = { ...settingsPanel('accounts'), focus: 'categories' as const, row: 0 }
     const clicked = panelClick(panel, 'account:sign-in:solo:', inputs)
     expect(clicked).toMatchObject({ submit: true, choice: 'account:sign-in:solo:' })
-    expect(clicked.panel).toMatchObject({ row: 8, focus: 'form' })
+    expect(clicked.panel).toMatchObject({ row: 13, focus: 'form' })
     const again = panelKey(clicked.panel as typeof panel, 'enter', '\r', inputs)
     expect(again).toMatchObject({ submit: true, choice: 'account:sign-in:solo:' })
     // And the one asked twice is asked about the row the hand is on.
     const remove = panelClick(panel, 'account:remove:durable:work', inputs)
-    expect(remove.panel).toMatchObject({ row: 5, confirm: 'account:remove:durable:work' })
+    expect(remove.panel).toMatchObject({ row: 8, confirm: 'account:remove:durable:work' })
+  })
+
+  it('says before the second press that a folder of the person’s stays, signed in', () => {
+    const theirs = account({ name: 'home', folder: '~/.claude-home', forNewAgents: false })
+    const inputs = { accountActions: accountActions([theirs]) }
+    const id = 'account:remove:durable:home'
+    const once = panelClick(settingsPanel('accounts'), id, inputs)
+    expect(once).toMatchObject({
+      panel: { confirm: id, saved: '~/.claude-home and its sign-in are left as they are.' },
+    })
+    const twice = panelClick(once.panel as ReturnType<typeof settingsPanel>, id, inputs)
+    expect(twice.panel).toMatchObject({
+      saved: 'Removing home from Tade: ~/.claude-home is left as it is…',
+    })
+  })
+
+  it('still offers what adds an account, and the own sign-in back, with that off and none added', () => {
+    expect(accountActions([], true).map((action) => action.id)).toEqual([
+      'account:add:durable:',
+      'account:add-folder:durable:',
+      'account:own-on:durable:',
+    ])
+    expect(accountActions([])).toEqual([])
   })
 
   it('moves an agent only to an account of its harness that is signed in', () => {

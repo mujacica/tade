@@ -3,7 +3,15 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { DurableLaunch, readLaunch } from '../src/launch.ts'
-import { guideIn, promptParts, skillOf, skillsIn, skillsText } from '../src/prompt.ts'
+import {
+  folderTold,
+  guideIn,
+  promptParts,
+  skillOf,
+  skillsIn,
+  skillsText,
+  skillsToCall,
+} from '../src/prompt.ts'
 
 // What a durable agent is told before anything else: the project's own guide and its skills, as
 // Claude Code would have loaded them — and the launch file that carries the rest.
@@ -57,6 +65,33 @@ describe('skills', () => {
     expect(skillsIn([join(cwd, 'nowhere')])).toEqual([])
   })
 
+  it('say what they do in one line where it is folded over several, whatever ends its lines', () => {
+    const folded = '---\nname: a\ndescription: >-\n  Does a\n  and b.\nmore: x\n---\n'
+    expect(skillOf(folded, '/p', 'f')?.description).toBe('Does a and b.')
+    expect(skillOf(folded.replace(/\n/g, '\r\n'), '/p', 'f')?.description).toBe('Does a and b.')
+  })
+
+  it('that may be called by name say why one may not, and are an account’s once', async () => {
+    const cwd = tmp('tade-durable-call-')
+    const root = join(cwd, '.claude', 'skills')
+    skill(root, 'plain', 'name: plain\ndescription: Plain.')
+    const long = skill(root, 'long', 'name: long\ndescription: Long.')
+    writeFileSync(join(long, 'SKILL.md'), `---\ndescription: Long.\n---\n${'x'.repeat(300_000)}`)
+    const account = tmp('tade-durable-call-account-')
+    const troubles: string[] = []
+    const where = { cwds: [cwd], tade: [], account, trouble: (why: string) => troubles.push(why) }
+    expect((await skillsToCall(where)).map((one) => [one.name, one.from, one.off])).toEqual([
+      ['long', 'project', 'its file is too long to send with a message'],
+      ['plain', 'project', null],
+    ])
+    // The home folder as a project: what is in it is the account's, and listed once.
+    const same = await skillsToCall({ ...where, account: root })
+    expect(same.map((one) => one.from)).toEqual(['account', 'account'])
+    // A folder that is not there is no trouble.
+    await skillsToCall({ ...where, account: join(account, 'nowhere') })
+    expect(troubles).toEqual([])
+  })
+
   it('are listed with where to read each, or not at all', () => {
     expect(skillsText([])).toBeUndefined()
     expect(skillsText([{ name: 'a', description: 'Does a.', path: '/s/a/SKILL.md' }])).toContain(
@@ -98,5 +133,63 @@ describe('a launch file', () => {
     writeFileSync(bad, JSON.stringify({ store: '' }))
     expect(() => readLaunch(bad)).toThrow('is not a launch Tade wrote')
     expect(() => readLaunch(join(dir, 'missing.json'))).toThrow('could not read')
+  })
+})
+
+describe('the person’s own Claude Code folder', () => {
+  const plugin = (dir: string, name: string, scope = 'user') => {
+    const at = join(dir, 'plugins', 'cache', name)
+    skill(join(at, 'skills'), name, `name: ${name}\ndescription: From ${name}.`)
+    return [{ scope, installPath: at }]
+  }
+
+  it('tells its guide, its skills and those of the plugins it has on, the project’s first', () => {
+    const dir = tmp('tade-durable-own-')
+    const cwd = tmp('tade-durable-cwd-')
+    writeFileSync(join(dir, 'CLAUDE.md'), 'Say please.\n')
+    skill(join(dir, 'skills'), 'mine', 'name: mine\ndescription: Mine.')
+    skill(join(dir, 'skills'), 'both', 'name: both\ndescription: The folder’s.')
+    skill(join(cwd, '.claude', 'skills'), 'both', 'name: both\ndescription: The project’s.')
+    writeFileSync(
+      join(dir, 'settings.json'),
+      JSON.stringify({ enabledPlugins: { 'on@m': true, 'off@m': false, 'local@m': true } }),
+    )
+    mkdirSync(join(dir, 'plugins'), { recursive: true })
+    writeFileSync(
+      join(dir, 'plugins', 'installed_plugins.json'),
+      JSON.stringify({
+        version: 2,
+        plugins: {
+          'on@m': plugin(dir, 'on'),
+          'off@m': plugin(dir, 'off'),
+          'local@m': plugin(dir, 'local', 'project'),
+        },
+      }),
+    )
+    const trouble: string[] = []
+    const parts = promptParts(
+      cwd,
+      [],
+      folderTold(dir, (said) => trouble.push(said)),
+    )
+    expect(parts.own).toEqual({ file: join(dir, 'CLAUDE.md'), text: 'Say please.' })
+    expect(parts.skills.map((one) => [one.name, one.description])).toEqual([
+      ['both', 'The project’s.'],
+      ['mine', 'Mine.'],
+      ['on', 'From on.'],
+    ])
+    expect(trouble).toEqual([])
+  })
+
+  it('is nothing where it is empty, and says what is there and cannot be read', () => {
+    const dir = tmp('tade-durable-own-')
+    const trouble: string[] = []
+    const say = (said: string) => void trouble.push(said)
+    expect(folderTold(dir, say)).toEqual({ guide: null, skills: [] })
+    expect(trouble).toEqual([])
+    writeFileSync(join(dir, 'settings.json'), '{half')
+    expect(folderTold(dir, say)).toEqual({ guide: null, skills: [] })
+    expect(trouble).toHaveLength(1)
+    expect(trouble[0]).toContain('settings.json')
   })
 })

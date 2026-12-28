@@ -5,6 +5,7 @@ import {
   type ThinkingLevel,
   type WorkerRoute,
 } from './config.ts'
+import { answersFor } from './groups.ts'
 import type { TaskKind } from './model.ts'
 import type { TaskSize } from './task-size.ts'
 import type { TaskSource } from './task-source.ts'
@@ -60,7 +61,7 @@ export class UnknownRouteError extends Error {
  * the task would have run on without a size, in place of that route's own.
  */
 export function resolveRoute(
-  config: Pick<Config, 'workers' | 'projects'>,
+  config: Pick<Config, 'workers' | 'projects' | 'groups'>,
   query: RouteQuery = {},
 ): ResolvedRoute {
   const routes = config.workers.routes
@@ -70,7 +71,7 @@ export function resolveRoute(
     : (names[0] ?? '')
   const above =
     query.route ??
-    (query.project ? config.projects[query.project]?.worker : undefined) ??
+    answersFor(config, query.project).worker ??
     (query.source ? config.workers.sources[query.source] : undefined)
   const sized = above === undefined && query.size ? config.workers.sizes[query.size] : undefined
   const sizeModelId = sized?.model === undefined ? undefined : sizeModel(config, sized.model)

@@ -1,0 +1,185 @@
+import { spawn } from 'node:child_process'
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { delimiter, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { Workbench } from '@tade/workbench'
+import { takeAccountRequests } from '@tade/workbench/account-requests'
+import type { LinkChange } from '@tade/workbench/linking'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { tmp } from '../../../test/fixtures/mkrepo.ts'
+import { linking } from '../src/commands/links.ts'
+import { run } from '../src/program.ts'
+
+const bin = fileURLToPath(new URL('../src/bin.ts', import.meta.url))
+
+// `tade links`, as the binary, with nobody at the terminal: it says what a change would stop and
+// saves nothing, because the press that saves it is a person's.
+
+describe('tade links', () => {
+  let home: string
+  const tade = (...args: string[]): Promise<{ code: number | null; out: string; err: string }> =>
+    new Promise((resolve) => {
+      const env = { ...process.env, TADE_HOME: home, HOME: home, TADE_NO_GH: '1' }
+      const child = spawn(process.execPath, [bin, ...args], { env })
+      let out = ''
+      let err = ''
+      child.stdout.setEncoding('utf8').on('data', (d: string) => {
+        out += d
+      })
+      child.stderr.setEncoding('utf8').on('data', (d: string) => {
+        err += d
+      })
+      child.on('exit', (code) => resolve({ code, out, err }))
+    })
+  const file = () => readFileSync(join(home, 'config.yaml'), 'utf8')
+
+  beforeEach(() => {
+    home = tmp('tade-cli-links-')
+    writeFileSync(
+      join(home, 'config.yaml'),
+      [
+        'accounts:',
+        '  northwind: { harness: durable }',
+        '  spare: { harness: durable, every_project: true }',
+        'projects:',
+        '  ledger: { root: /src/ledger, links: [{ account: northwind }] }',
+        '  tides: { root: /src/tides }',
+        '',
+      ].join('\n'),
+    )
+  })
+
+  it('lists each project’s accounts, and which may see every project', async () => {
+    const said = JSON.parse((await tade('links', '--json')).out)
+    expect(said).toEqual({
+      projects: [
+        { project: 'ledger', links: ['northwind'] },
+        { project: 'tides', links: null },
+      ],
+      everyProject: ['spare'],
+    })
+    expect((await tade('links')).out).toContain('may see every project: spare')
+  })
+
+  it('says what a change means and saves nothing with nobody there to press', async () => {
+    const before = file()
+    for (const args of [
+      ['links', 'add', 'tides', 'spare'],
+      ['links', 'clear', 'ledger'],
+      ['accounts', 'every-project', 'northwind', 'on'],
+    ]) {
+      const ran = await tade(...args)
+      expect(ran.out, args.join(' ')).toMatch(/stops because of it/)
+      expect(ran.err).toContain('Nothing was saved')
+    }
+    expect(file()).toBe(before)
+  }, 60_000)
+})
+
+// The same, in this worker, where the answer at the terminal can be given.
+describe('answering at the terminal', () => {
+  let home: string
+  let saved: NodeJS.ProcessEnv
+  let window: Workbench | null = null
+  const file = () => readFileSync(join(home, 'config.yaml'), 'utf8')
+
+  beforeEach(() => {
+    saved = { ...process.env }
+    home = tmp('tade-cli-links-here-')
+    const bin = join(home, 'bin')
+    mkdirSync(bin)
+    writeFileSync(
+      join(bin, 'claude'),
+      `#!/bin/sh\necho '{"loggedIn":true,"email":"a@northwind.test","subscriptionType":"max","authMethod":"claude.ai"}'\n`,
+    )
+    chmodSync(join(bin, 'claude'), 0o755)
+    writeFileSync(
+      join(home, 'config.yaml'),
+      'accounts:\n  northwind: { harness: durable }\nprojects:\n  ledger: { root: /src/ledger }\n',
+    )
+    Object.assign(process.env, {
+      HOME: home,
+      TADE_HOME: home,
+      TADE_NO_GH: '1',
+      PATH: `${bin}${delimiter}${process.env.PATH}`,
+    })
+  })
+  afterEach(async () => {
+    await window?.close()
+    window = null
+    for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key]
+    Object.assign(process.env, saved)
+  })
+
+  /** A change, answered `yes` or not: what was said, what was asked, and the exit code. */
+  async function answered(change: LinkChange, yes: boolean) {
+    const said: string[] = []
+    const asked: string[] = []
+    let code = 0
+    const say = (line: string) => void said.push(line)
+    await linking({ out: say, err: say }, (one) => (code = one), change, {
+      interactive: true,
+      ask: async (question, unsaid) => {
+        // Enter alone is a no, and what it would do was read first.
+        expect(unsaid).toBe(false)
+        expect(said.join('\n')).toContain('stops because of it')
+        asked.push(question)
+        return yes
+      },
+    })
+    return { said: said.join('\n'), asked, code }
+  }
+  const LINK: LinkChange = { do: 'link', project: 'ledger', account: 'northwind' }
+
+  it('saves on a yes, and nothing on a no', async () => {
+    const before = file()
+    const no = await answered(LINK, false)
+    expect(no.said).toContain('Nothing was saved.')
+    expect(file()).toBe(before)
+    const yes = await answered(LINK, true)
+    expect(yes.asked).toEqual(['Save it?'])
+    expect(yes.said).toContain('ledger is linked to northwind.')
+    expect(file()).toContain('northwind')
+    expect(file()).toContain('links:')
+    const out: string[] = []
+    const listed = await run(['node', 'tade', 'links'], {
+      out: (line) => out.push(line),
+      err: () => {},
+    })
+    expect(listed).toBe(0)
+    expect(out.join('\n')).toMatch(/ledger +northwind/)
+    expect((await answered({ do: 'clear', project: 'ledger' }, true)).said).toContain(
+      'ledger has no linked accounts.',
+    )
+    expect(file()).not.toContain('links:')
+  }, 60_000)
+
+  it('asks nothing where it could not be done, and says why', async () => {
+    const none = await answered({ ...LINK, account: 'nobody' }, true)
+    expect(none.asked).toEqual([])
+    expect(none.said).toContain('no account called nobody')
+    expect(none.code).toBe(1)
+  }, 60_000)
+
+  it('hands it to the window that holds the home, which saves it', async () => {
+    const holding = await Workbench.open({ home, version: '9.9.9', harnessHome: home })
+    window = holding
+    let over = false
+    const beats = (async () => {
+      while (!over) {
+        await takeAccountRequests(home, holding)
+        await new Promise((resolve) => setTimeout(resolve, 25))
+      }
+    })()
+    try {
+      const yes = await answered(LINK, true)
+      expect(yes.said).toContain('ledger is linked to northwind.')
+    } finally {
+      over = true
+      await beats
+    }
+    expect(holding.config.projects.ledger?.links).toEqual([
+      { account: 'northwind', who: expect.any(String) },
+    ])
+  }, 60_000)
+})

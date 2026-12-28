@@ -161,6 +161,11 @@ export const PLAIN: Record<PlainName, (wanted: PlainWanted) => PlainPage> = {
     ...plainNone('settings', null),
     at: at === '' ? 'agents' : at,
     tabs: [tab('agents', 'Agents', at !== 'voice'), tab('voice', 'Voice', at === 'voice')],
+    chips: [
+      { at: 'changed', words: 'Changed', on: at === 'changed', n: 3 },
+      { at: 'safety', words: 'Safety', on: at === 'safety', n: 7 },
+    ],
+    ...(at.startsWith('row/') ? { up: { at: 'agents', words: 'Agents' } } : {}),
     parts: [
       partOf('agents', find === '' ? 'Agents' : `Found for ${find}`, {
         rows: [
@@ -630,6 +635,7 @@ export const PLAIN: Record<PlainName, (wanted: PlainWanted) => PlainPage> = {
 
 export const ACCOUNTS: AccountsAnswer = {
   said: null,
+  own: true,
   trouble: false,
   keys: 'An agent runs as you and can read every key Tade keeps.',
   accounts: [
@@ -639,12 +645,14 @@ export const ACCOUNTS: AccountsAnswer = {
       name: null,
       ownName: null,
       kind: 'subscription',
+      folder: null,
       canAdd: true,
       why: null,
       signedIn: true,
       who: 'sam@example.com',
       plan: 'Max',
       problem: null,
+      models: '9 models, read 2h ago',
       windows: [{ label: '5h', minutes: 300, used: 42 }],
       agents: 3,
       forNewAgents: true,
@@ -658,6 +666,7 @@ export const ACCOUNTS: AccountsAnswer = {
       name: 'work',
       ownName: null,
       kind: 'api-key',
+      folder: null,
       canAdd: true,
       why: null,
       signedIn: false,

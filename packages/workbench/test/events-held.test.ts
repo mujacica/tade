@@ -23,8 +23,13 @@ import { readJournal } from '../src/events.ts'
 const run = promisify(execFile)
 const EVENTS = fileURLToPath(new URL('../src/events.ts', import.meta.url))
 
-/** The heap the read is given: what importing the journal costs, and room, but not the file. */
-const HEAP_MB = 64
+/**
+ * The heap the read is given: what importing the journal costs, and room for
+ * what is dropped faster than it is collected, but not the file. Measured on
+ * Node 24.22: the read dies at 64 most times and never at 80, on a file ten
+ * times this one too, and the file held whole is 268 MB and dies at 200.
+ */
+const HEAP_MB = 96
 
 function line(seq: number, type: string, detail: string): string {
   return `{"seq":${seq},"ts":"2026-11-26T06:00:00.000Z","type":"${type}","urgency":"routine","task":null,"lane":null,"run":null,"detail":${detail}}`

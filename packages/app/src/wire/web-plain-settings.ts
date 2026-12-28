@@ -56,7 +56,9 @@ import {
 /** What a setting stands at, in a word that moves when it does and tells nothing. */
 export function settingRev(group: Pick<SettingGroup, 'id'>, one: Setting): string {
   const is = isCredential(group, one) ? `${one.value !== ''}` : one.value
-  return `s${createHash('sha256').update(`${one.path}\n${is}`).digest('hex').slice(0, 12)}`
+  // What it said it would change is part of what was drawn, so a press after that moved is stale.
+  const says = one.says === undefined ? '' : `\n${one.says.lines.join('\n')}`
+  return `s${createHash('sha256').update(`${one.path}\n${is}${says}`).digest('hex').slice(0, 12)}`
 }
 
 /** What a settings page is drawn from, beside the rows: who may change each, and what was done to one. */
@@ -196,9 +198,15 @@ function glanceOf(shown: SettingsGroupFilled, mine: Mine): string {
   if (shown.id === 'projects') {
     const scopes = shown.sections.flatMap((group) => group.scoped?.scopes ?? [])
     const differ = new Set(
-      all.filter(({ one }) => isOverride(one) && mine(one)).map(({ one }) => one.scope),
+      all
+        .filter(({ one }) => isOverride(one) && (mine(one) || one.answered?.from === 'group'))
+        .map(({ one }) => one.scope),
     )
     return `${scopes.length} ${scopes.length === 1 ? 'project' : 'projects'} · ${differ.size} differ from this machine`
+  }
+  if (shown.id === 'project-groups') {
+    const names = shown.sections.flatMap((group) => group.scoped?.scopes ?? [])
+    return names.length === 0 ? 'none yet' : names.map((one) => one.title).join(' · ')
   }
   const own = all.filter(({ one }) => one.scope === undefined)
   const picked = [
@@ -249,7 +257,9 @@ function glanceValue(group: SettingGroup, one: Setting): string {
 
 /** A project's row that answers what the machine answers too: an override, not a fact of its own. */
 const isOverride = (one: Setting) =>
-  one.scope !== undefined && !/\.(?:root|title|brief)$/.test(one.path)
+  one.scope !== undefined &&
+  one.path.startsWith('projects.') &&
+  !/\.(?:root|title|brief|group|same_as_group)$/.test(one.path)
 
 /** What a row stands at, as its line says it. */
 function nowOf(group: SettingGroup, one: Setting): string {
@@ -373,7 +383,7 @@ function elsewhere(row: Placed, rows: readonly Placed[], mine: Mine): PlainRow {
 /** Every project's row that answers the same question as the machine's `one`, by its shared title. */
 function overridesOf(one: Setting, rows: readonly Placed[]): Placed[] {
   if (one.scope !== undefined || !(one.path in SHARED_TITLES)) return []
-  return rows.filter(({ one: two }) => two.scope !== undefined && two.title === one.title)
+  return rows.filter(({ one: two }) => isOverride(two) && two.title === one.title)
 }
 
 /**
@@ -420,7 +430,10 @@ function rowPage(
             {
               rows: differ.map(({ group: g, one: two }) => ({
                 ...rowOf(two.path, two.scope ?? '', {
-                  said: two.value === '' ? `as this machine (${nowOf(g, two)})` : nowOf(g, two),
+                  said:
+                    two.value === ''
+                      ? `as ${two.answered?.by ?? 'this machine'} (${nowOf(g, two)})`
+                      : nowOf(g, two),
                   tone: two.value === '' ? ('quiet' as const) : ('' as const),
                   to: { page: 'settings', at: `row/${two.path}` },
                 }),
@@ -534,6 +547,10 @@ function settingRow(group: SettingGroup, one: Setting, wide: boolean): PlainRow 
     said: now === '' ? 'Nothing set' : now,
     tone: one.value === '' ? 'quiet' : '',
     facts: [
+      ...(one.answered ? [{ name: 'From', words: one.answered.by, tone: '' as const }] : []),
+      ...(one.says
+        ? [{ name: one.says.name, words: one.says.lines.join('; '), tone: '' as const }]
+        : []),
       ...(!secret && one.value !== '' && one.fallback !== ''
         ? [{ name: 'When nothing is set', words: shownAs(one, one.fallback), tone: '' as const }]
         : []),
@@ -546,7 +563,8 @@ function settingRow(group: SettingGroup, one: Setting, wide: boolean): PlainRow 
 
 /** A value as a person reads it: a flag's words, an option's own name, or what it means. */
 function shownAs(one: Setting, value: string): string {
-  if (one.type.kind === 'flag') return value === 'true' ? 'On' : 'Off'
+  if (one.type.kind === 'flag')
+    return value === 'true' ? (one.type.words?.on ?? 'On') : (one.type.words?.off ?? 'Off')
   if (one.type.kind === 'choice') return one.type.about?.[value]?.label ?? meantBy(one, value)
   if (one.type.kind === 'number' && one.type.unit !== undefined && value !== '')
     return `${value} ${one.type.unit}`
@@ -576,7 +594,15 @@ export function meantBy(one: Pick<Setting, 'means'>, value: string): string {
 
 function pressesOf(group: SettingGroup, one: Setting, secret: boolean): PlainPress[] {
   const was = settingRev(group, one)
-  const clear = pressOf('set', secret ? 'Remove it' : 'Put it back', was, {
+  if (one.type.kind === 'act')
+    return [
+      pressOf('set', one.type.press, was, {
+        typed: { setting: one.path, value: '' },
+        sure: one.type.sure,
+      }),
+    ]
+  const back = one.answered ? `Clear it: ${one.answered.under} answers` : 'Put it back'
+  const clear = pressOf('set', secret ? 'Remove it' : back, was, {
     typed: { setting: one.path, value: '' },
     sure: secret ? 'Remove it? Press again' : '',
   })
@@ -584,14 +610,21 @@ function pressesOf(group: SettingGroup, one: Setting, secret: boolean): PlainPre
   const type = one.type
   if (type.kind === 'flag') {
     const on = (one.value === '' ? one.fallback : one.value) === 'true'
+    const { words } = type
     return [
-      pressOf('set', on ? 'Turn it off' : 'Turn it on', was, {
-        typed: { setting: one.path, value: on ? 'false' : 'true' },
-      }),
-      ...(isSet ? [clear] : []),
+      pressOf(
+        'set',
+        on ? (words?.turnOff ?? 'Turn it off') : (words?.turnOn ?? 'Turn it on'),
+        was,
+        {
+          typed: { setting: one.path, value: on ? 'false' : 'true' },
+        },
+      ),
+      ...(isSet && words === undefined ? [clear] : []),
     ]
   }
   const value = secret ? '' : one.value
+  const change = (type.kind === 'text' ? type.press : undefined) ?? 'Change'
   const ask =
     type.kind === 'choice'
       ? askOf('value', one.title, {
@@ -602,17 +635,17 @@ function pressesOf(group: SettingGroup, one: Setting, secret: boolean): PlainPre
             words:
               type.about?.[option]?.label ??
               (option === ''
-                ? `As it comes${one.fallback === '' ? '' : ` (${meantBy(one, one.fallback)})`}`
+                ? `${one.answered ? `As ${one.answered.under} says` : 'As it comes'}${one.fallback === '' ? '' : ` (${meantBy(one, one.fallback)})`}`
                 : meantBy(one, option)),
             note: type.about?.[option]?.note ?? '',
           })),
         })
       : askOf('value', one.title, { kind: secret ? 'secret' : 'line', value })
   return [
-    pressOf('set', secret ? (isSet ? 'Set another one' : 'Set it') : 'Change', was, {
+    pressOf('set', secret ? (isSet ? 'Set another one' : 'Set it') : change, was, {
       typed: { setting: one.path },
       asks: [ask],
     }),
-    ...(isSet && type.kind !== 'choice' ? [clear] : []),
+    ...(isSet && (type.kind !== 'choice' || one.answered) ? [clear] : []),
   ]
 }

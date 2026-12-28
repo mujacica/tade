@@ -11,6 +11,7 @@ import type {
   Unsubscribe,
 } from '@tade/core'
 import {
+  accountModelsDir,
   byOf,
   cameFromAway,
   changedFrom,
@@ -18,6 +19,7 @@ import {
   extensionsRoot,
   FIRST_CONVERSATION,
   failedAnswer,
+  folderTrouble,
   type Holding,
   heardIn,
   heldIn,
@@ -25,8 +27,11 @@ import {
   noAttributionFor,
   noteKey,
   notesToSay,
+  onOwnSignIn,
   orchestratorAccount,
   orchestratorRoute,
+  ownOffSays,
+  ownSignInOn,
   readFreshStarts,
   THEIR_WORDS,
   unheardNotes,
@@ -38,9 +43,13 @@ import {
   type HarnessModels,
   type HistoryAsk,
   type HistoryPage,
+  invocable,
   modelsOffered,
   NO_HISTORY,
   offer,
+  type SkillSaid,
+  type SkillsHere,
+  skillOwner,
   type ToolAnswer,
   type WorkerAdapter,
   type WorkerCapabilities,
@@ -283,6 +292,7 @@ function adapterFor(
         ? { account: harnessAccount(opts.config, opts.home, account) }
         : {}),
       socketDir: opts.runDir,
+      modelsDir: accountModelsDir(opts.home),
       approvals: 'bypass',
       // Tade's own interface: gating its tool calls on an approval would mean
       // asking permission to answer "where are we".
@@ -307,6 +317,24 @@ function adapterFor(
 function runsAs(opts: Pick<OrchestratorOptions, 'config' | 'account'>): string | null {
   if (opts.account !== undefined) return opts.account
   return opts.config ? orchestratorAccount(opts.config) : null
+}
+
+/**
+ * Why it may not start as the sign-in it would, or null: the own one while that
+ * is off, or a folder of the person's that is not there. Never another instead.
+ */
+function accountUnusable(opts: Pick<OrchestratorOptions, 'config' | 'account' | 'home'>) {
+  const { config } = opts
+  if (!config) return null
+  const name = runsAs(opts)
+  if (!ownSignInOn(config) && onOwnSignIn(config, name))
+    return ownOffSays(
+      'the orchestrator',
+      name,
+      'choose its account in Settings › Accounts, “Use for the orchestrator”',
+    )
+  const trouble = name ? folderTrouble(config, opts.home, name) : null
+  return trouble ? `the orchestrator runs as ${name}: ${trouble}` : null
 }
 
 /**
@@ -579,6 +607,8 @@ export interface FromAway {
   ready?: () => Promise<void>
   /** Told where it waited for a turn and then could not be sent. */
   unsent?: (err: unknown) => void
+  /** The skill the words call, which goes to the model under them (`WorkerAdapter.prompt`). */
+  skill?: SkillSaid
 }
 
 export class Orchestrator {
@@ -704,6 +734,8 @@ export class Orchestrator {
         `no harness called ${harness}: Tade runs ${Object.keys(HARNESS_ADAPTERS).join(', ')}`,
       )
     }
+    const unusable = accountUnusable(opts)
+    if (unusable) throw new Error(unusable)
     // Drawn by Tade rather than drawing itself: a harness that cannot be run
     // that way can run agents, and says so rather than starting something
     // nobody can see.
@@ -725,6 +757,8 @@ export class Orchestrator {
     const starting = startingModel(opts.model, named, found, harness)
     if (starting.warning) opts.onWarning?.(starting.warning)
     const model = starting.model
+    const trouble = await adapter.accountTrouble?.(model)
+    if (trouble) throw new Error(`the orchestrator runs as ${runsAs(opts)}: ${trouble}`)
 
     // Tade's own tools always load. The ones it wrote for itself load after
     // them, so a self-written tool can never shadow `status` or `approve` —
@@ -1038,7 +1072,7 @@ export class Orchestrator {
   private async say(
     text: string,
     images: readonly WorkerImage[],
-    opts?: { whenBusy?: 'steer' | 'queue' },
+    opts?: { whenBusy?: 'steer' | 'queue'; skill?: SkillSaid },
   ): Promise<void> {
     const briefing = this.briefing
     const carried = this.carried
@@ -1534,7 +1568,7 @@ export class Orchestrator {
       await this.say(
         as.message?.() ?? [cameFromAway(arm), '', wordsHeading(arm), text].join('\n'),
         images,
-        { whenBusy: 'steer' },
+        { whenBusy: 'steer', ...(as.skill ? { skill: as.skill } : {}) },
       )
     } catch (err) {
       this.unheard(heard)
@@ -1626,6 +1660,7 @@ export class Orchestrator {
         await this.say(
           as.message?.() ?? [cameFromAway(arm), '', wordsHeading(arm), text].join('\n'),
           images,
+          as.skill ? { skill: as.skill } : undefined,
         )
       } catch (err) {
         this.unheard(heard)
@@ -1668,6 +1703,24 @@ export class Orchestrator {
    */
   models(): Promise<HarnessModels> {
     return modelsOffered(this.adapter)
+  }
+
+  /**
+   * The skills a person may invoke by name here: those of `projects`, a root by name — the ones
+   * this orchestrator holds, and no other — of the account it runs as, and what it was handed.
+   * `taken` are the window's own commands, which are never a skill's.
+   */
+  async skills(
+    projects: Readonly<Record<string, string>>,
+    taken: Iterable<string>,
+  ): Promise<SkillsHere> {
+    if (!this.adapter.skills)
+      return { skills: [], why: `${this.adapter.id} takes no skill by name` }
+    const names = new Map(Object.entries(projects).map(([name, root]) => [root, name]))
+    const found = await this.adapter.skills(ORCHESTRATOR_RUN, [...names.keys()])
+    const owner = (one: (typeof found)[number]) =>
+      skillOwner(one, (cwd) => names.get(cwd) ?? cwd, this.runningAs)
+    return { skills: invocable(found, owner, taken), why: null }
   }
 
   /** A model said the way people say it, among its harness's. Throws what to ask. */

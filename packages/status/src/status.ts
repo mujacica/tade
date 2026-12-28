@@ -2,6 +2,7 @@ import { readdir } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import {
   type AgentSignal,
+  answersFor,
   type Config,
   checksFor,
   deriveState,
@@ -480,7 +481,7 @@ async function buildTask(
       name: ref.name,
       root: wt.path,
       records: recordsDir(opts.tadeHome, ref.name, id),
-      test: opts.config.projects[ref.name]?.test_command,
+      test: answersFor(opts.config, ref.name).test_command,
       chosen: checksFor(opts.config, ref.name).run_here,
     }),
   })

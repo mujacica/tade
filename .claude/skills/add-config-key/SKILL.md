@@ -21,6 +21,8 @@ orchestrator's arm reaches into it, and whether a person can read back what they
 | `packages/core/src/settings-queue.ts` | the Queue group — who decides what was held: `queue.holds` |
 | `packages/core/src/settings-models.ts` | the Models group — what new agents start on: each route's model, thinking and harness, and each other harness's model and thinking under it |
 | `packages/core/src/reach.ts` | `settingReach`, `Reach`, the `NEVER` table, `OPEN`, `OPEN_UNDER`, `ALLOWED_UNDER`, `namedBy`, `wordsFor`, `WATCH_REACH`, `watchNamedBy`, `LINES_LOOKED_BACK` |
+| `packages/core/src/groups.ts` | project groups: `answersFor`, the one place a project's answer is decided; `ownAnswers`, `groupOf`, `sameAsGroup` |
+| `packages/core/src/group-writes.ts` | making, joining, leaving and removing a group: `groupWrites`, and `neverMoved`, what the orchestrator may not do by one |
 | `packages/core/src/project.ts` | what one project answers for itself: `workspaceFor`, `pushFor`, `PUSH_MODES`, `pushProblems` |
 | `packages/core/src/secrets.ts` | a credential: `findSecret`, `secretPath`, `secretCommand`, `IN_CONFIG`, `KEYS_AND_AGENTS`, `SEEN_BY_AGENTS` |
 | `packages/core/src/gone.ts` | keys that are gone: the `GONE` table, `dropGone`, and the sentence each says instead (`SERVER_RUNS_AS_YOU`, `CHECKS_ARE_READ`, `MACHINE_LINKS_GONE`, …) |
@@ -175,6 +177,26 @@ alone is every agent row's word; read through `orchestratorAccount`; cleared wit
 automates the same choice among the same accounts, and is laid over `accountFor` rather than
 writing it (`change-the-spend`).
 
+**An account may be a folder the person already has** (`accounts.<name>.folder`), and the own sign-in
+may be no account at all (`workers.own_sign_in`). Both are `asked` with a sentence, and both are acts
+rather than writes (`ACTED`, `app/src/settings.ts`): `workbench/src/own-folders.ts` starts agents
+again where they now belong, refuses what would leave something on an own sign-in that is off, and
+never touches the folder. `accountDir`, `folderTrouble`, `onOwnSignIn` and `leftOnOwn`
+(`core/src/own-sign-in.ts`) are the one reading of each; a new caller that runs a model asks
+`onOwnSignIn` before it runs as `null`.
+
+**Which accounts a project's code may go to is `never`** (`projects.<name>.links`), and so is the
+mark that lets an account see every project (`accounts.<name>.every_project`,
+`workers.own_every_project`): the person makes both, with `tade links` and `tade accounts
+every-project`, which say first what would stop and save on a press (`workbench/src/linking.ts`).
+`core/src/links.ts` is the one place that decides, and it answers **two questions, never one**:
+`mayRunOn` (an agent of this project on this account: only a link) and `mayBeSent` (this project's
+content to this account: a link, the mark, and whatever else is added there later). Everything that
+sends asks `sendRefused`; the harness asks it before every request (`durable/src/account-gate.ts`),
+over a record of the projects a conversation holds that is only ever added to. A new way of starting
+or moving an agent asks it too, and a new `ToolHost` method says in `host-words.ts` what it tells an
+agent. With no links anywhere none of it refuses anything, and a test for each says so.
+
 **What a harness's own sign-in is called is a label beside them** (`workers.default_names.<h>`,
 decided 2026-10-18): `asked`, outside the `accounts` subtree, since naming one signs nothing in, and named only by the harness with a naming word (`DEFAULT_NAME_ROW`, `NAMING`). The name works
 wherever an account is chosen — `workers.accounts`, a project's, `orchestrator.account`,
@@ -254,6 +276,16 @@ are exactly two files it can go wrong in:
 
 - The key goes on `ProjectConfigSchema` as `.optional()` — never with a default, which would make
   "unset" and "set to the default" different things.
+- **A project's answer is its own, then its group's, then the machine's**, and `answersFor`
+  (`core/src/groups.ts`) is where the first two are put together, a key at a time. `Config` types a
+  project without the keys a group can answer, so `config.projects[name].push` does not compile: a
+  resolver starts from `answersFor`, and `ownAnswers` is only for drawing and writing what the project
+  itself says. `GroupConfigSchema` is made out of `ProjectConfigSchema`, so **a key you add to a
+  project is a key of a group too**, unless it is one project's alone — then omit it there. Its row
+  goes in `answerRows` (`settings-projects.ts`), which draws both, and a key with a machine-wide
+  answer in `MACHINE_ANSWERS`; `core/test/settings-groups.test.ts` fails until its order is held in `EVERY`.
+  A number that adds up (a budget, agents at once) is each project's own in a group, never a total,
+  and its row says so (`each`).
 - **One reader, and every call site goes through it**: `checksFor` (`core/src/checks.ts`),
   `workspaceFor`, `pushFor` and `accountFor` (`core/src/project.ts`) are the four there are, and a
   fifth belongs beside them. The bug is never the resolution, it is the site that still reads the global
@@ -284,7 +316,7 @@ are exactly two files it can go wrong in:
   the moment somebody changed the setting under it.
 - Anything that already exists keeps what it was made with. A task file records its own answer;
   changing the setting must never move an agent that is already working.
-- Add it to the one `projects` group (`settings-projects.ts`) with `value: project.<key> ?? ''`,
+- Add it to the one `projects` group (`settings-projects.ts`) with `value: own.<key> ?? ''`,
   `fallback: config.<the global>` and **`scope: name`**, and put `''` first in a `choice` — empty is
   how somebody gives the question back to the machine, and `writeSetting` deletes the key. The
   title names the *setting* and never the project (`Brief`, not `app brief`): the page shows one
@@ -292,7 +324,7 @@ are exactly two files it can go wrong in:
   says which once, and a list that crosses projects says
   which per row through `settingLabel`. `''` draws as `as all projects do (<fallback>)`, so the
   ordinary answer reads as an answer rather than as an empty circle.
-- Add the path to `ALLOWED_UNDER` in `reach.ts`, or it is `never`: `projects` is a `never` subtree
+- Add the path to `ALLOWED_UNDER` in `reach.ts` for `projects` **and** `groups`, or it is `never`: `projects` is a `never` subtree
   because a project's commands run as you, so a new key under it is refused until somebody decides
   — which is the rule working, not the rule in the way.
 

@@ -78,7 +78,7 @@ function setUp(options: ReplayOptions & { permissions?: Record<string, 'read' | 
 }
 
 /** A config that says nothing about attribution. */
-const UNSET = { agents: { no_attribution: false }, projects: {} }
+const UNSET = { agents: { no_attribution: false }, projects: {}, groups: {} }
 
 describe('a boxed agent’s checkout where the server’s GitHub App pushes', () => {
   it('is by the App’s bot, with the person as co-author and the task as trailers', async () => {

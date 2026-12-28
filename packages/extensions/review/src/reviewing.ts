@@ -144,9 +144,10 @@ export function grantProblems(grants: Grants): { act: ReviewAct; entry: string; 
  *
  * The host is matched as well as the repository, every time, which is the
  * whole reason a grant has to name one. Asked at the moment of acting and
- * never remembered: a grant is permission *now*.
+ * never remembered: a grant is permission *now*. `listed` is whether a refusal
+ * names what is granted, which is every project's and never said to an agent.
  */
-export function mayI(act: ReviewAct, grants: Grants, ref: ReviewRef): Allowed {
+export function mayI(act: ReviewAct, grants: Grants, ref: ReviewRef, listed = true): Allowed {
   const host = ref.host.trim().toLowerCase()
   if (host === '') {
     return { yes: false, because: 'which forge this is on could not be read, so no grant matches' }
@@ -170,7 +171,7 @@ export function mayI(act: ReviewAct, grants: Grants, ref: ReviewRef): Allowed {
   }
   return {
     yes: false,
-    because: `${host}/${ref.repo} is not in \`extensions.review.${ACT_SETTINGS[act].key}\` (${entries.join(', ')})`,
+    because: `${host}/${ref.repo} is not in \`extensions.review.${ACT_SETTINGS[act].key}\`${listed ? ` (${entries.join(', ')})` : ''}`,
   }
 }
 

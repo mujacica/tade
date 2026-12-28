@@ -31,7 +31,10 @@ const PUSH_MS = 120_000
 
 /**
  * The environment one push is given: the credential as git's own header for
- * that one address, and no helper that could answer for it instead.
+ * that one address, and no helper that could answer for it instead — an
+ * editor's askpass included, which VS Code sets in every shell of its: it would
+ * sign the push in as somebody else, or wait for a password nobody is there to
+ * type. Empty, it also keeps git from `core.askPass` and `SSH_ASKPASS`.
  */
 export function pushEnv(
   url: string,
@@ -40,6 +43,7 @@ export function pushEnv(
   const basic = Buffer.from(`${push.user}:${push.secret}`, 'utf8').toString('base64')
   return {
     GIT_TERMINAL_PROMPT: '0',
+    GIT_ASKPASS: '',
     GIT_CONFIG_COUNT: '2',
     // An empty helper clears every helper configured before it: nothing else answers.
     GIT_CONFIG_KEY_0: 'credential.helper',

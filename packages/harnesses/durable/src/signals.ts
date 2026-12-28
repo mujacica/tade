@@ -1,5 +1,6 @@
-import type { HarnessFault } from '@tade/core'
-import type { PlanLimits, SessionUsage } from '@tade/harnesses-core'
+import { type HarnessFault, NOT_SENT } from '@tade/core'
+import { type PlanLimits, type SessionUsage, withoutSkill } from '@tade/harnesses-core'
+import { ASK_TOOL } from '@tade/harnesses-core/agent-tools'
 import { limitsOf } from './limits.ts'
 import { SUBSCRIPTIONS } from './models.ts'
 import type { Said } from './said.ts'
@@ -194,6 +195,8 @@ export function contentPolicyRefusal(message: Record<string, unknown>): boolean 
   const raw = typeof message.rawStopReason === 'string' ? message.rawStopReason : ''
   if (REFUSAL_STOP_REASONS.has(raw) || raw.endsWith('.content_filter')) return true
   const error = typeof message.errorMessage === 'string' ? message.errorMessage : ''
+  // Tade's own refusal, whatever the names in it look like: nothing reached a provider.
+  if (error.startsWith(NOT_SENT)) return false
   return /content[_-]?policy|content_filter/i.test(error)
 }
 
@@ -225,6 +228,12 @@ export function resultText(content: unknown): string {
   return textOf(content)
     .replace(/^<harness>\n([\s\S]*?)\n<\/harness>$/gm, '$1')
     .trim()
+}
+
+/** A stored tool result's words. A question's answer is the person's, which may call a skill. */
+export function resultSaid(message: Record<string, unknown>): string {
+  const text = resultText(message.content)
+  return message.toolName === ASK_TOOL.name ? withoutSkill(text) : text
 }
 
 /**
@@ -372,7 +381,9 @@ export class Watcher {
       this.running = false
       this.partial = ''
       const end = endOf(live.runFailure)
-      const signedOut = end.status === 'error' && SIGNED_OUT.test(end.reason ?? '')
+      const reason = end.reason ?? ''
+      const signedOut =
+        end.status === 'error' && !reason.includes(NOT_SENT) && SIGNED_OUT.test(reason)
       out.said.push({ type: 'turn_done', ...end, ...(signedOut ? { signedOut: true } : {}) })
       out.said.push({ type: 'idle' })
     }
@@ -428,7 +439,7 @@ export class Watcher {
       return
     }
     if (message.role === 'user') {
-      const text = textOf(message.content)
+      const text = withoutSkill(textOf(message.content))
       if (text) {
         out.sent.push(text)
       }
@@ -440,7 +451,7 @@ export class Watcher {
     }
     if (message.role === 'toolResult') {
       const callId = typeof message.toolCallId === 'string' ? message.toolCallId : entry.id
-      const result = resultText(message.content)
+      const result = resultSaid(message)
       const ok = message.isError !== true
       const summary = result.length > 500 ? `${result.slice(0, 499)}…` : result
       const fault = faultOf(entry.data)

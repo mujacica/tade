@@ -12,9 +12,10 @@ import {
   type WorkFind,
   type WorkItem,
   type WorkPage,
+  withoutSkill,
 } from '@tade/harnesses-core'
 import { ASK } from './ask.ts'
-import { resultText, textOf } from './signals.ts'
+import { resultSaid, textOf } from './signals.ts'
 
 // A durable agent's own words and work, read out of its Pi Durable store rather than a copy.
 //
@@ -237,7 +238,7 @@ export function entryItems(record: string): WorkItem[] {
   if (!message) return []
   const items: WorkItem[] = []
   if (message.role === 'user') {
-    const text = textOf(message.content)
+    const text = withoutSkill(textOf(message.content))
     if (text) items.push({ kind: 'sent', at, text, images: [] })
   } else if (message.role === 'assistant') {
     const named = typeof entry.byTaskId === 'number' ? `g${entry.byTaskId}` : `e${entry.id}`
@@ -268,7 +269,7 @@ export function entryItems(record: string): WorkItem[] {
   } else if (message.role === 'toolResult') {
     const call = typeof message.toolCallId === 'string' ? message.toolCallId : `${entry.id}`
     const ok = message.isError === true ? false : message.isError === false ? true : null
-    const text = resultText(message.content)
+    const text = resultSaid(message)
     items.push({ kind: 'result', at, call, ok, text })
     // What a question came to: its answer, or why it was not asked.
     if (message.toolName === ASK) items.push({ kind: 'answered', at, call, ok, answers: [], text })

@@ -55,6 +55,23 @@ const make = (client: Workbench, slug: string, more: object = {}) =>
   client.createTask({ project: 'app', slug, intent: slug, workspace: 'worktree', ...more })
 
 describe('a new worktree’s branch', () => {
+  it('has what its project’s group says, and what the project says over that', async () => {
+    const { client } = await open(false)
+    const said = (own: 'on' | 'off' | undefined) => {
+      const { projects, ...rest } = client.config
+      const { root } = projects.app ?? { root: '' }
+      client.config = ConfigSchema.parse({
+        ...rest,
+        projects: { app: { root, group: 'web', ...(own ? { no_attribution: own } : {}) } },
+        groups: { web: { no_attribution: 'on' } },
+      })
+    }
+    said(undefined)
+    expect((await make(client, 'refunds')).branch).toBe('refunds')
+    said('off')
+    expect((await make(client, 'invoices')).branch).toBe('tade/invoices')
+  })
+
   it('has no prefix with it on, and its task is still found by it', async () => {
     const { client, home, status } = await open(true)
     expect((await make(client, 'refunds')).branch).toBe('refunds')

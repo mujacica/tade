@@ -4,8 +4,10 @@ import {
   type EventInput,
   type PlanChoice,
   type PlanStanding,
+  type Sender,
   type SwapCandidate,
   type SwapRule,
+  senderOfTask,
   swapEndSays,
   swappedTo,
   swapSays,
@@ -40,7 +42,7 @@ export interface Balancing {
   now: number
   standings: readonly PlanStanding[]
   /** The sign-ins new agents and the orchestrator run as, by the person's settings: before any swap. */
-  newAgents: readonly PlanChoice[]
+  newAgents: readonly (PlanChoice & { sender?: Sender })[]
   running: readonly RunningAgent[]
   /** The swaps in force and each moved agent's home, as of every line written so far. */
   current(): {
@@ -49,13 +51,21 @@ export interface Balancing {
   }
   /** Whether a sign-in is still one of its harness's: a swap onto one removed since is no swap. */
   exists(harness: string, account: string | null): boolean
+  /**
+   * Why a sign-in may not be sent what `sender` holds (`links.ts`), or null where it may; with
+   * `from`, a conversation that goes along from there.
+   */
+  refused(sender: Sender, account: string | null, from?: string | null): string | null
   /** Whether a sign-in that has said nothing about its plan is signed in at all. */
   signedIn(harness: string, account: string | null): Promise<boolean>
   ownName(harness: string, account: string | null): string | null
   /** Append a line and fold it into `current`. */
   write(line: EventInput): Promise<void>
-  /** Move one agent, its conversation carried where its harness can. */
-  move(agent: RunningAgent, to: string | null): Promise<{ carried: boolean }>
+  /**
+   * Move one agent, its conversation carried where its harness can. Null where it stays because the
+   * account it would go to does not have its model, which whoever moves it has said.
+   */
+  move(agent: RunningAgent, to: string | null): Promise<{ carried: boolean } | null>
 }
 
 /** The sign-in work meant for `account` runs as now, ignoring a swap onto one that has gone. */
@@ -73,13 +83,25 @@ export function swappedHere(
 export async function balanceAccounts(b: Balancing): Promise<void> {
   const here = (harness: string, account: string | null) =>
     swappedHere(b.current().swaps, b.exists, harness, account)
-  const inUse = [...b.newAgents, ...b.running].map((one) => ({
-    harness: one.harness,
-    account: here(one.harness, one.account),
-  }))
+  const senders = [
+    ...b.newAgents,
+    ...b.running.map((one) => ({ ...one, sender: senderOfTask(one.task) })),
+  ]
+  const inUse = senders.map((one) => {
+    const to = here(one.harness, one.account)
+    const stays = to !== one.account && one.sender && b.refused(one.sender, to)
+    return { harness: one.harness, account: stays ? one.account : to, sender: one.sender }
+  })
   for (const due of swapsDue(b.standings, b.current().swaps, inUse, b.rule, b.now)) {
     if (due.kind === 'swap') {
-      const to = await firstSignedIn(due.candidates, b)
+      // Only where some of the work on it may go: what may not stays where it is.
+      const moving = inUse.filter((one) => one.harness === due.harness && one.account === due.from)
+      const to = await firstSignedIn(
+        due.candidates.filter((one) =>
+          moving.some(({ sender }) => !sender || !b.refused(sender, one.account)),
+        ),
+        b,
+      )
       if (!to) continue
       await b.write({
         type: 'account_swapped',
@@ -111,9 +133,19 @@ export async function balanceAccounts(b: Balancing): Promise<void> {
     if (!agent.idle) continue
     const kept = b.current().homes.get(agent.task)
     const home = kept && kept.on === agent.account ? kept.home : agent.account
-    const want = here(agent.harness, home)
-    if (want === agent.account) continue
-    const { carried } = await b.move(agent, want)
+    const swapped = here(agent.harness, home)
+    const sender = senderOfTask(agent.task)
+    const want = b.refused(sender, swapped, agent.account) ? home : swapped
+    // Its home may be a sign-in turned off since: it stays where it runs.
+    if (
+      want === agent.account ||
+      !b.exists(agent.harness, want) ||
+      b.refused(sender, want, agent.account)
+    )
+      continue
+    const moved = await b.move(agent, want)
+    if (!moved) continue
+    const { carried } = moved
     await b.write({
       type: 'account_swapped',
       task: agent.task,

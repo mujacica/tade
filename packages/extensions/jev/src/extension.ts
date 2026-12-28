@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { isAbsolute, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
+  agentProject,
   type BriefItem,
   type ExtensionContext,
   type Finding,
@@ -15,6 +16,7 @@ import {
   string,
   type TadeExtension,
   type ToolContext,
+  taskIn,
 } from '@tade/extensions-core'
 import type { Question } from '@tade/judges-core'
 import { readJournal } from '@tade/workbench/events'
@@ -213,10 +215,14 @@ async function linesFor(
     // the order it was written, so the newest of those inside the period are
     // the newest inside it — and without a task, asking for all of it was
     // every line the journal has (a million, on the Mac on 26 Nov).
-    const events = await readJournal(ctx.home, {
-      ...(input.task ? { task: String(input.task) } : {}),
-      limit,
-    })
+    // An agent reads its own project's lines: a line that names no task may be
+    // about any project, so it is none of them.
+    const own = agentProject(ctx)
+    const events = await readJournal(
+      ctx.home,
+      { ...(input.task ? { task: String(input.task) } : {}), limit },
+      own === null ? undefined : (event) => event.task !== null && taskIn(own, event.task),
+    )
     const lines = events
       .filter((event) => Date.parse(event.ts) >= since)
       .slice(-limit)
@@ -224,7 +230,8 @@ async function linesFor(
         (event) =>
           `${event.ts} ${event.type} ${event.task ?? ''} ${JSON.stringify(event.detail).slice(0, 300)}`,
       )
-    return { what: `the journal${input.task ? ` for ${String(input.task)}` : ''}`, lines }
+    const whose = input.task ? String(input.task) : own
+    return { what: `the journal${whose ? ` for ${whose}` : ''}`, lines }
   }
   if (source === 'file') {
     const said = String(input.file ?? '')

@@ -14,6 +14,23 @@ import { configExit, Exit, type Io } from '../io.ts'
 // approvals on. Every setting says what it is now and what changing it does,
 // because the name of a key almost never answers the second question.
 
+/** An account's folder, or the own sign-in on or off: the workbench's act, wherever the home is held. */
+async function accountActs(key: string, value: unknown): Promise<string> {
+  const { acting } = await import('./accounts.ts')
+  const name = /^accounts\.([^.]+)\.folder$/.exec(key)?.[1]
+  const said: string[] = []
+  const say = (line: string) => void said.push(line)
+  await acting(
+    { out: say, err: say } as Io,
+    () => {},
+    name
+      ? { do: 'folder', name, folder: typeof value === 'string' && value !== '' ? value : null }
+      : { do: 'own', on: value !== false },
+    (did) => say(did ?? ''),
+  )
+  return said.join('\n')
+}
+
 export function registerConfig(program: Command, io: Io, setExit: (code: number) => void): void {
   program
     .command('config')
@@ -73,8 +90,12 @@ export function registerConfig(program: Command, io: Io, setExit: (code: number)
       ])
       try {
         await runScreen({ title: 'Settings', context: [result.path] }, (ui) =>
-          editSettings(ui, opts.config, (before, key, value) =>
-            recordFromShell(opts.config, before, [{ key, value }], (said) => ui.say(`  ${said}`)),
+          editSettings(
+            ui,
+            opts.config,
+            (before, key, value) =>
+              recordFromShell(opts.config, before, [{ key, value }], (said) => ui.say(`  ${said}`)),
+            opts.config === defaultConfigPath() ? accountActs : undefined,
           ),
         )
       } catch (err) {

@@ -130,6 +130,7 @@ export function deltaBetween(was: Snapshot, is: Snapshot): Delta | null {
   const foot = !same(was.foot ?? [], is.foot ?? [])
   const background = !same(was.background ?? [], is.background ?? [])
   const apiKeys = !same(was.apiKeys ?? [], is.apiKeys ?? [])
+  const models = !same(was.models ?? null, is.models ?? null)
   const places = !same(was.places ?? [], is.places ?? [])
   const inbox = !same(was.inbox ?? null, is.inbox ?? null)
   if (
@@ -142,6 +143,7 @@ export function deltaBetween(was: Snapshot, is: Snapshot): Delta | null {
     !foot &&
     !background &&
     !apiKeys &&
+    !models &&
     !places &&
     !inbox
   )
@@ -172,6 +174,7 @@ export function deltaBetween(was: Snapshot, is: Snapshot): Delta | null {
   if (foot) delta.foot = is.foot ?? []
   if (background) delta.background = is.background ?? []
   if (apiKeys) delta.apiKeys = is.apiKeys ?? null
+  if (models) delta.models = is.models ?? null
   if (places) delta.places = is.places ?? []
   if (inbox && is.inbox !== undefined) delta.inbox = is.inbox
   return delta
@@ -282,6 +285,12 @@ export function applyDelta(snapshot: Snapshot, delta: Delta): Snapshot {
         : snapshot.apiKeys !== undefined
           ? { apiKeys: snapshot.apiKeys }
           : {}),
+    // Tokens by model, whole, as the money they are the tokens of.
+    ...(delta.models !== undefined
+      ? { models: delta.models }
+      : snapshot.models !== undefined
+        ? { models: snapshot.models }
+        : {}),
     // The rail, whole: a handful of tiles, so nothing finer than replacing them.
     ...(delta.places !== undefined
       ? { places: delta.places }

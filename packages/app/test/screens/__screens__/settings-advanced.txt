@@ -16,15 +16,15 @@
   M │  Projects              ▲ 1 ▕│ CHECKS                                                                        ▕│    
     │    2 differ from machine   ▕│ Full run                                                                      ▕│    
  ▾ F│                            ▕│     ◉ as it comes (batched where the project has test:related)                ▕│    
-   ▾│  This machine            ● ▕│     ○ per-task                                                                ▕│    
-    │    laptop · awake          ▕│     ○ batched                                                                 █│    
+   ▾│  Project groups            ▕│     ○ per-task                                                                ▕│    
+    │    none yet                ▕│     ○ batched                                                                 █│    
     │                            ▕│                                                                               █│    
-   ▸│ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ Show what CI says               ────████ on                                   █│    
-    │  Tade itself               ▕│                                                                               █│    
-━   │    telemetry · extensions… ▕│                                                                               █│   ━
-    │                            ▕│ QUEUE                                                                         █│    
-    │                            ▕│ Automated work on a full plan   ────████ on                                   █│   ▕
-    │                            ▕│                                                                               █│   ▕
+   ▸│  This machine            ● ▕│ Show what CI says               ────████ on                                   █│    
+    │    laptop · awake          ▕│                                                                               █│    
+━   │                            ▕│                                                                               █│   ━
+    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ QUEUE                                                                         █│    
+    │  Tade itself               ▕│ Automated work on a full plan   ────████ on                                   █│   ▕
+    │    telemetry · extensions… ▕│                                                                               █│   ▕
     │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕

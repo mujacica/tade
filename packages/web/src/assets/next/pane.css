@@ -50,6 +50,8 @@
 }
 .mh .back {
   display: none;
+  min-width: 44px;
+  justify-content: center;
 }
 .mh h2 {
   font-size: var(--fs4);
@@ -455,8 +457,6 @@
   }
   .mh .back {
     display: inline-flex;
-    min-width: 44px;
-    justify-content: center;
   }
   .mh .sub {
     font-size: var(--fs2);

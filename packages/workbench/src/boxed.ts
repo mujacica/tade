@@ -112,6 +112,9 @@ export interface BoxedDoing {
   background?: BackgroundWork[]
 }
 
+/** Why a boxed agent is offered no skill by name: its files are its node's to read. */
+export const SKILLS_IN_BOX = 'a skill cannot be called by name in an agent that works in a box yet'
+
 /** Why a part of a boxed agent cannot be reached, where whatever holds the boxes offers no way to it. */
 export const NOT_FROM_HERE =
   'is not reached from here: whatever holds these boxes offers no way to it'

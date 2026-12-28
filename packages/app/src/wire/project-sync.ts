@@ -1,5 +1,7 @@
 import { runningIn, takeRunLock } from '@tade/checks-core'
 import {
+  answeredAt,
+  answersFor,
   type Config,
   FILES_TOLD,
   formerMergeStem,
@@ -94,8 +96,10 @@ export interface ProjectSyncDeps {
   home: string
   /** Every project here as status last looked, or null before the first look. */
   projects(): readonly SyncProject[] | null
-  /** The project's own answer (`projects.<name>.sync`), read at each look. */
+  /** The project's answer (`syncFor`), read at each look. */
   mode(project: string): SyncMode
+  /** Where that answer is written, the project's or its group's; the project's where nobody says. */
+  modeAt?(project: string): string
   now(): number
   /** One line in the journal. */
   append(line: {
@@ -223,6 +227,7 @@ export class ProjectSync {
       )
     }
     const mode = this.deps.mode(req.project)
+    const at = this.modeAt(req.project)
     const said = req.said?.trim() ?? ''
     // On a line of theirs, a merge declined before is proposed again (`merges.ts`).
     const named =
@@ -231,12 +236,12 @@ export class ProjectSync {
     if (mode !== 'origin') {
       if (said === '') {
         throw new Error(
-          `projects.${req.project}.sync is ${mode}, so ${req.project} is moved only when somebody asks for it. Pass what they said, word for word.`,
+          `${at} is ${mode}, so ${req.project} is moved only when somebody asks for it. Pass what they said, word for word.`,
         )
       }
       if (!named) {
         throw new Error(
-          `Nothing they have said names ${req.project}, and projects.${req.project}.sync is ${mode}, so I will not move it. Ask them plainly, naming the project.`,
+          `Nothing they have said names ${req.project}, and ${at} is ${mode}, so I will not move it. Ask them plainly, naming the project.`,
         )
       }
     }
@@ -247,6 +252,10 @@ export class ProjectSync {
       again: named,
     })
     return outcome.said
+  }
+
+  private modeAt(project: string): string {
+    return this.deps.modeAt?.(project) ?? `projects.${project}.sync`
   }
 
   /** The rules over one project, after any run already going on it. */
@@ -287,7 +296,7 @@ export class ProjectSync {
       for (let fresh = how.fetchOrigin; ; fresh = true) {
         const first = await look({ ...opts, fetchOrigin: fresh })
         this.troubles(name, first.troubles.length === 0 ? null : first.troubles.join('; '))
-        const verdict = syncVerdict(first.facts, how.mode)
+        const verdict = syncVerdict(first.facts, how.mode, this.modeAt(name))
         if (verdict.kind !== 'move') {
           const outcome = await this.decided(project, first.facts, verdict, how, fresh)
           if (outcome !== null) return outcome
@@ -592,7 +601,9 @@ export function projectSyncFor(wire: Wiring, orchestrator: () => Tellable): Proj
       const world = wire.live?.world
       return world ? syncProjectsOf(world, client.boxes) : null
     },
-    mode: (project) => syncFor(wire.opts.config.projects, project),
+    mode: (project) => syncFor(wire.opts.config, project),
+    modeAt: (project) =>
+      answeredAt(wire.opts.config, project, 'sync') ?? `projects.${project}.sync`,
     now: () => wire.now(),
     append: async (line) => {
       await client.log.append({ type: line.type, task: null, detail: line.detail })
@@ -648,7 +659,7 @@ export function projectSyncFor(wire: Wiring, orchestrator: () => Tellable): Proj
  * a worktree is a review — which a merge of one branch is never put up for.
  */
 export function mergePushes(config: Config, project: string): boolean {
-  return (config.projects[project]?.push ?? config.agents.push) !== 'never'
+  return (answersFor(config, project).push ?? config.agents.push) !== 'never'
 }
 
 /** How many names a merge proposal tries before it says why it could not be made. */

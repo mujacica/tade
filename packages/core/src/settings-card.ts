@@ -143,7 +143,7 @@ export function projectKeyOf(machinePath: string): string | null {
 
 /** The machine's path a project's own row answers for itself, or null for one only a project has. */
 export function machinePathOf(setting: Pick<Setting, 'path' | 'scope'>): string | null {
-  if (setting.scope === undefined) return null
+  if (setting.scope === undefined || !setting.path.startsWith('projects.')) return null
   const rest = setting.path.slice(`projects.${setting.scope}.`.length)
   for (const machine of Object.keys(SHARED_TITLES))
     if (projectKeyOf(machine) === rest) return machine
@@ -161,9 +161,11 @@ export function projectRowsOf(machinePath: string, groups: readonly SettingGroup
   )
 }
 
-/** The projects that answer a machine setting differently: their own row is set. */
+/** The projects that answer a machine setting differently: their own row is set, or their group's. */
 export function projectOverrides(machinePath: string, groups: readonly SettingGroup[]): Setting[] {
-  return projectRowsOf(machinePath, groups).filter((one) => one.value !== '')
+  return projectRowsOf(machinePath, groups).filter(
+    (one) => one.value !== '' || one.answered?.from === 'group',
+  )
 }
 
 /** How many projects answer any machine setting for themselves. */
@@ -181,6 +183,8 @@ export function projectsDiffering(groups: readonly SettingGroup[]): number {
  */
 export function changedHere(setting: Setting): boolean {
   if (setting.scope !== undefined && setting.path === `projects.${setting.scope}.root`) return false
+  // Which projects a group holds and what it is called are what it is, not a change.
+  if (/^groups\.[^.]+\.(?:title$|projects\.)/.test(setting.path)) return false
   return isChanged(setting)
 }
 

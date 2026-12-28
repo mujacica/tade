@@ -306,3 +306,46 @@ describe('a setting an extension’s own page fills in', () => {
     expect(out.panel?.kind === 'settings' ? out.panel.editing?.path : null).toBe('telemetry.dsn')
   })
 })
+
+describe('a project in a group, by the keyboard', () => {
+  const settings = settingsOf(
+    ConfigSchema.parse({
+      projects: { app: { root: '/a', group: 'client', push: 'never' } },
+      groups: { client: { title: 'Client A', push: 'branch' } },
+    }),
+  )
+  const rowAt = (page: string, scope: string, path: string): SettingsPanel => {
+    const panel = settingsPanel(page, '', scope)
+    const row = visibleItems(panel, settings).findIndex(
+      (item) => item.kind === 'setting' && item.setting.path === path,
+    )
+    expect(row, path).toBeGreaterThanOrEqual(0)
+    return { ...panel, row }
+  }
+  const press = (panel: SettingsPanel, key: string, data = '') =>
+    settingsKey(panel, key, data, { settings, choices: [] })
+
+  it('gives up its own answer with r, and has none to give up where the group answers', () => {
+    const own = press(rowAt('projects', 'app', 'projects.app.push'), 'r', 'r')
+    expect(own.choice).toBe(writeOf('projects.app.push', ''))
+    const theirs = press(rowAt('projects', 'app', 'projects.app.sync'), 'r', 'r')
+    expect(theirs.submit).toBe(false)
+  })
+
+  it('removes a group on the second press, and asks again once its row was left', () => {
+    const at = rowAt('project-groups', 'client', 'groups.client')
+    const asked = press(at, 'enter')
+    expect(asked.submit).toBe(false)
+    const once = asked.panel as SettingsPanel
+    expect(press(once, 'enter').choice).toBe(writeOf('groups.client', ''))
+    const left = press(once, 'up').panel as SettingsPanel
+    expect(press({ ...left, row: once.row }, 'enter').submit).toBe(false)
+    // And by a click, the same.
+    const clicked = settingsClick(at, 'act:groups.client', { settings, choices: [] })
+    expect(clicked.submit).toBe(false)
+    expect(
+      settingsClick(clicked.panel as SettingsPanel, 'act:groups.client', { settings, choices: [] })
+        .choice,
+    ).toBe(writeOf('groups.client', ''))
+  })
+})
