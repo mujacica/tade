@@ -175,15 +175,22 @@ export async function groupMemory(pids: readonly number[]): Promise<number | nul
     .reduce((sum, kb) => sum + kb * 1024, 0)
 }
 
-/** The files a group holds open, from `lsof`'s fields; empty where it could not be asked. */
+/**
+ * The files a group holds open, from `lsof`'s fields; empty where it could not
+ * be asked. Never its root directory (`rtd`): Linux lists `/` for every process
+ * there is, which read as every job reading outside the projects.
+ */
 async function openFiles(pids: readonly number[]): Promise<string[]> {
   if (pids.length === 0) return []
-  const out = await quietly('lsof', ['-w', '-Fn', '-p', pids.join(',')])
+  const out = await quietly('lsof', ['-w', '-Ffn', '-p', pids.join(',')])
   if (out === null) return []
-  return out
-    .split('\n')
-    .filter((line) => line.startsWith('n/'))
-    .map((line) => line.slice(1))
+  const files: string[] = []
+  let root = false
+  for (const line of out.split('\n')) {
+    if (line.startsWith('f')) root = line === 'frtd'
+    else if (line.startsWith('n/') && !root) files.push(line.slice(1))
+  }
+  return files
 }
 
 /**

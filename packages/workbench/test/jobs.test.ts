@@ -1,4 +1,5 @@
-import { writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, readFileSync, truncateSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -12,7 +13,7 @@ import {
   type TadeEvent,
 } from '@tade/core'
 import { alive, readPid } from '@tade/harnesses-durable/calls'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { EventLog } from '../src/events.ts'
 import { groupMemory, Jobs, type JobsHost, readRefused, tailOf } from '../src/jobs.ts'
@@ -38,7 +39,7 @@ function configOf(yaml = ''): Config {
   return parsed.config
 }
 
-async function opened(yaml = '') {
+async function opened(yaml = '', over: Partial<JobsHost> = {}) {
   const home = tmp('tade-jobs-')
   log = await EventLog.open({ path: join(home, 'events.jsonl') })
   const told: string[] = []
@@ -52,6 +53,7 @@ async function opened(yaml = '') {
     helperRunning: () => true,
     tell: (text) => told.push(text),
     warn: (text) => told.push(`warn: ${text}`),
+    ...over,
   }
   jobs = new Jobs(host)
   await jobs.open()
@@ -185,7 +187,89 @@ describe('a background command', () => {
   })
 })
 
+describe('a background command that will not end by itself', () => {
+  /** A command that says its process group, then waits: `sh` is the group's first. */
+  const SAYS_GROUP = 'echo $$ > group.part; mv group.part group; exec sleep 30'
+
+  async function held() {
+    const all = await opened()
+    const { home, jobs } = all
+    const job = await jobs.start({
+      kind: 'command',
+      what: 'held',
+      command: SAYS_GROUP,
+      cwd: home,
+      by: 'orchestrator',
+    })
+    let group = 0
+    await until(() => {
+      try {
+        group = Number(readFileSync(join(home, 'group'), 'utf8'))
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err
+      }
+      return group > 0
+    }, 'group')
+    const keeper = await readPid(join(home, 'runs', 'jobs', job.id))
+    if (keeper === null) throw new Error('no keeper')
+    return { ...all, job, group, keeper }
+  }
+
+  it('is ended with everything it started where its keeper does not answer a stop', async () => {
+    const { jobs, job, group, keeper } = await held()
+    process.kill(keeper, 'SIGSTOP')
+    await jobs.stop(job.id, 'you')
+    await until(() => !alive(keeper) && !alive(group), 'end of the group')
+    expect(jobs.all()[0]?.ended).toMatchObject({ how: 'stopped', why: 'asked to stop' })
+    await expect(jobs.stop(job.id, 'you')).rejects.toThrow(/no background job/)
+  })
+
+  it('is said lost while Tade is open where its keeper dies without a word', async () => {
+    const { jobs, group, keeper } = await held()
+    process.kill(keeper, 'SIGKILL')
+    try {
+      await until(() => jobs.running().length === 0, 'loss')
+      expect(jobs.all()[0]?.ended?.how).toBe('lost')
+    } finally {
+      process.kill(-group, 'SIGKILL')
+    }
+  })
+})
+
 describe('a background helper', () => {
+  it('is stopped when asked, and one whose agent cannot be is said and still counted out', async () => {
+    const stopped: string[] = []
+    const { told, jobs } = await opened('', {
+      stopHelper: async (agent) => {
+        stopped.push(agent)
+        throw new Error('no such agent')
+      },
+    })
+    const job = await jobs.start({ kind: 'helper', what: 'dig', prompt: 'dig', by: 'orchestrator' })
+    await jobs.stop(job.id, 'you')
+    expect(stopped).toEqual(['here/k7f2'])
+    expect(told).toEqual([
+      'warn: background helper here/k7f2 could not be stopped: Error: no such agent',
+    ])
+    expect(jobs.all()[0]?.ended).toMatchObject({ how: 'stopped', why: 'asked to stop' })
+  })
+
+  it('is over once somebody stopped its agent, whose turn will never end', async () => {
+    const { jobs } = await opened('', { helperRunning: () => false })
+    await jobs.start({ kind: 'helper', what: 'dig', prompt: 'dig', by: 'orchestrator' })
+    // Not at once: an agent just started is not running yet either.
+    await jobs.beat()
+    expect(jobs.running()).toHaveLength(1)
+    const now = Date.now
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now() + 60_000)
+    try {
+      await until(() => jobs.running().length === 0, 'its end')
+    } finally {
+      clock.mockRestore()
+    }
+    expect(jobs.all()[0]?.ended).toMatchObject({ how: 'stopped', why: 'its agent was stopped' })
+  })
+
   it('ends with its first turn, telling what it found, and is stopped', async () => {
     const { told, jobs } = await opened()
     const job = await jobs.start({
@@ -210,6 +294,62 @@ describe('a background helper', () => {
 })
 
 describe('the guards', () => {
+  // Without `lsof` nothing says what a job holds open, and this guard stops nothing.
+  const lsof = spawnSync('lsof', ['-v'], { stdio: 'ignore' }).error === undefined
+
+  it.skipIf(!lsof)(
+    'stops a job reading somebody’s files, and never one that only runs',
+    async () => {
+      const { home, told, jobs } = await opened()
+      const papers = join(homedir(), 'Papers')
+      mkdirSync(papers, { recursive: true })
+      writeFileSync(join(papers, 'tax'), 'x')
+      const start = (what: string, command: string) =>
+        jobs.start({ kind: 'command', what, command, cwd: home, by: 'orchestrator' })
+      const fine = await start('fine', 'sleep 30 < /etc/hosts')
+      const reads = await start('reads', `sleep 30 < '${join(papers, 'tax')}'`)
+      await until(() => !jobs.running().some((one) => one.id === reads.id), 'stop of the reader')
+      // Each `until` looked at both, and the one that reads nobody's files runs on.
+      expect(jobs.running().map((one) => one.id)).toEqual([fine.id])
+      const ended = jobs.all().find((one) => one.id === reads.id)?.ended
+      expect(ended).toMatchObject({ how: 'stopped' })
+      expect(ended?.why).toMatch(/Papers\/tax/)
+      expect(told).toHaveLength(1)
+      expect(told[0]).toContain('Papers/tax')
+    },
+  )
+
+  it('stops a job writing faster than one may, and says how fast', async () => {
+    const { home, told, jobs } = await opened()
+    const job = await jobs.start({
+      kind: 'command',
+      what: 'writes',
+      command: 'sleep 30',
+      cwd: home,
+      by: 'orchestrator',
+    })
+    const out = join(home, 'runs', 'jobs', job.id, 'out')
+    await until(() => existsSync(out), 'output file')
+    // Eleven seconds gone by between looks and 10 GB more printed: a file with a hole in it, so no
+    // disk is filled. Looked at more than once, since a look under way makes the next one nothing.
+    const now = Date.now
+    let looks = 0
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now() + looks * 11_000)
+    try {
+      while (jobs.running().length > 0 && looks < 100) {
+        await jobs.beat()
+        looks++
+        truncateSync(out, looks * 10 * 1024 ** 3)
+        await new Promise((go) => setTimeout(go, 50))
+      }
+    } finally {
+      clock.mockRestore()
+    }
+    expect(jobs.running()).toEqual([])
+    expect(jobs.all()[0]?.ended?.why).toMatch(/^it wrote \d+ MB a second, past the 200 MB/)
+    expect(told[0]).toContain('MB a second')
+  })
+
   it('lets a job read in a project, its own folder and system folders, and never a mounted drive or the cloud', () => {
     const home = homedir()
     const allowed = {
@@ -226,6 +366,7 @@ describe('the guards', () => {
       /CloudStorage/,
     )
     expect(readRefused(`${home}/Documents/tax.pdf`, allowed)).toMatch(/no project/)
+    expect(readRefused('/srv/other', allowed)).toMatch(/outside the home folder/)
   })
 
   it('reads a process group’s memory, and a file’s tail with how much came before it', async () => {
