@@ -38,6 +38,7 @@ export function usageNow(wire: Wiring, window: SpendWindow, by: SpendBy): SpendV
     openedAt: wire.openedAt,
     projects: projects(wire.state),
     runs: live.runs,
+    activity: live.activity,
     plan: client.planUsage(),
     prices: pricesFrom(config.prices),
     accounts: config.accounts,

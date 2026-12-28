@@ -1,30 +1,30 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ AGENTS  2  ╭─ Spend ─────────────────────────────────────────────────────────────────────────── esc ─╮us-5 ▾     ×   
-              │ ~$1.88 mixed  2.5M tokens  1h 32m working · 2h 5m open · over 3 runs                    │───────────────
- ▌ ! stripe-v1│ for   Today    This window    7 days    30 days    All time                             │               
- ▌   wants you│ by    Agent    Project    Model    Sign-in    Provider                                  │               
-              │                                                                                         │               
-   ⠋ refunds  │   MODEL                                      TOKENS  SHARE      WORKING   OPEN     COST │               
-     working  │ · claude-opus-5                                1.8M  ███████░░░  1h 14m 1h 35m    $1.20▕│               
-              │ · gpt-5.3-codex                                620k  ██░░░░░░░░       —      —   ≈$0.48▕│               
- ▸ SMART QUEUE│ · claude-sonnet-5                              148k  █░░░░░░░░░     18m    30m    $0.20▕│               
- ▸ AUTOMATIONS│                                                                                        ▕│               
- ▾ CHANGES  3 │ PLAN                                                                                   ▕│d,             
-  M package.js│ ▸ default           5h  ██████░░  78%  resets in 1h 22m said 6m ago     ≈$3.74 at list ▕│.              
-  A src/webhoo│                     7d  ██░░░░░░  31%  resets in 3d 0h                                 ▕│               
-  M src/webhoo│   @personal         7d  ███████░  93%  resets in 1d 0h  said 22m ago                   ▕│               
-              │   orchestrator                                                                         ▕│               
- ▾ FILES      │   @work             cannot tell                                                        ▕│               
-   ▾ src/     │   ▸ in search                                                                          ▕│────╮          
-       webhook│                                                                                        ▕│    │          
-       webhook│ API KEYS                                                                               ▕│    │          
-   ▸ test/    │   OpenRouter · 412k tok · $0.58 today · $0.58 7d · OpenRouter reported $12.50 · $46.00…▕│────╯          
-     package.j│                                                                                        ▕│               
-━   orchestrat│ BUDGETS                                                                                ▕│━   ↑     ↓   ━
-              │ checkout        $0.62 of $5.00 a day        █░░░░░░░░░░░ 12%                           ▕│               
-              │ search          $0.68                       no budget — set one                        ▕│              ▕
-              │                                                                                        ▕│              ▕
+ ▾ AGENTS  2  ╭─ Usage and money ───────────────────────────────────────────────────────────────── esc ─╮us-5 ▾     ×   
+              │ ~$1.88 mixed                    Today    This window    7 days    30 days    All time   │───────────────
+ ▌ ! stripe-v1│                                                                                        █│               
+ ▌   wants you│ 2.5M                1h 32m                   2             3            1              █│               
+              │ tokens              agents working           you said      agents       commit         █│               
+   ⠋ refunds  │ 81% from cache      2h 5m open · 3 runs                    5 turns      +212 −38       █│               
+     working  │                                                                                        █│               
+              │ TOKENS PER HOUR                                                                        █│               
+ ▸ SMART QUEUE│                                                                         2.5M           █│               
+ ▸ AUTOMATIONS│   2.5M                                                                  ████           █│               
+ ▾ CHANGES  3 │                                                                         ████           █│d,             
+  M package.js│                                                                         ████           █│.              
+  A src/webhoo│                                                                         ████           █│               
+  M src/webhoo│      0                                                                  ████           █│               
+              │        00   01   02   03   04   05   06   07   08   09   10   11   12   13   14        ▕│               
+ ▾ FILES      │                                                                                        ▕│               
+   ▾ src/     │ BY MODEL                             Agent    Project    Model    Sign-in    Provider  ▕│────╮          
+       webhook│   claude-opus-5 and gpt-5.3-codex — 94% of tokens                                      ▕│    │          
+       webhook│ · claude-opus-5                   ████████████████████   1.8M    70%   1h 14m    $1.20 ▕│    │          
+   ▸ test/    │ · gpt-5.3-codex                   ███████▏               620k    25%        —   ≈$0.48 ▕│────╯          
+     package.j│ · claude-sonnet-5                 █▊                     148k   5.9%      18m    $0.20 ▕│               
+━   orchestrat│                                                                                        ▕│━   ↑     ↓   ━
+              │ TOKENS                                      AGENTS                                     ▕│               
+              │ █████████████████████████████████████████   turns                                    5 ▕│              ▕
+              │ ■ read from cache                     1.2M  longest turn                           26m ▕│              ▕
               │                                                                                         │              ▕
               │ ↑↓ reads · ←→ ranges · tab groups                                               Done    │              ▕
  ❯ what you sa╰─────────────────────────────────────────────────────────────────────────────────────────╯              ▕

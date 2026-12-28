@@ -32,7 +32,14 @@ const usage = (over: Partial<TadeEvent> & { detail?: Record<string, unknown> } =
   }) as TadeEvent
 
 const run = (
-  type: 'run_started' | 'run_exited' | 'run_model' | 'turn_started' | 'turn_done',
+  type:
+    | 'run_started'
+    | 'run_exited'
+    | 'run_model'
+    | 'turn_started'
+    | 'turn_done'
+    | 'commit_seen'
+    | 'said',
   over: Partial<TadeEvent> & { detail?: Record<string, unknown> } = {},
 ): TadeEvent =>
   ({
@@ -155,7 +162,9 @@ const claudePlan: PlanSource[] = [
 const context = (over: Partial<PanelContext> = {}): PanelContext =>
   ({
     width: 120,
-    height: 40,
+    // Tall enough for the whole page — the plans, keys and budgets are under
+    // the tiles, the chart and the ranking, in the one scroll area.
+    height: 120,
     skin: COLOUR,
     pointer: { hover: null, pressed: null },
     spend: null,
@@ -703,7 +712,7 @@ describe('who runs as each sign-in', () => {
         { ...spendPanel(), by: 'harness' },
         context({ width, spend: viewBy('harness', [onPlan()], [], signIns) }),
       ).panel.rows.map((row) => inside(stripTerminalSequences(row)))
-      const plan = rows.slice(rows.indexOf('PLAN'), rows.indexOf('BUDGETS'))
+      const plan = rows.slice(rows.indexOf('PLANS'), rows.indexOf('BUDGETS'))
       // The names only: what follows them may be cut at the panel's edge.
       const said = plan.map((row) => row.slice(0, 2 + '@vrolta-company'.length)).join('\n')
       // Each account's name whole, on its own line or beside its harness.
@@ -750,12 +759,15 @@ describe('how long a model was working, beside how long its agent was open', () 
       run('turn_done', { ts: ago(35) }),
       run('run_exited', { ts: ago(10) }),
     ])
-    expect(rows.some((row) => row.includes('WORKING') && row.includes('OPEN'))).toBe(true)
-    expect(rows.some((row) => row.includes('20m working · 50m open'))).toBe(true)
-    // And on the row: twenty minutes of thinking inside fifty of being there.
-    const refunds = rows.find((row) => row.includes('refunds')) ?? ''
+    // The tile says both, each in its own word: twenty minutes of thinking
+    // inside fifty of being there.
+    const tile = rows.findIndex((row) => /\b20m\b/.test(row) && !row.includes('refunds'))
+    expect(rows[tile + 1]).toContain('agents working')
+    expect(rows[tile + 2]).toContain('50m open · 1 run')
+    // And on the row, the time that pairs with its money.
+    const refunds =
+      rows.find((row) => /refunds .*\d%/.test(row) && !row.includes('of tokens')) ?? ''
     expect(refunds).toContain('20m')
-    expect(refunds).toContain('50m')
   })
 
   it('says working time is unknown rather than drawing it as nought', () => {
@@ -767,13 +779,17 @@ describe('how long a model was working, beside how long its agent was open', () 
       run('turn_done', { ts: ago(35) }),
       run('run_exited', { ts: ago(10) }),
     ])
-    expect(rows.some((row) => row.includes('working unknown · 50m open'))).toBe(true)
-    expect(rows.some((row) => row.includes('0s working'))).toBe(false)
-    // And the column under it says nothing rather than a figure, the way the
+    // The tile says how long they were open instead, in that word, and never
+    // a `0s` of working.
+    const tile = rows.findIndex((row) => /\b50m\b/.test(row) && !row.includes('refunds'))
+    expect(rows[tile + 1]).toContain('agents open')
+    expect(rows.join('\n')).not.toMatch(/\b0s\b/)
+    expect(rows.join('\n')).not.toContain('agents working')
+    // And the column on the row says nothing rather than a figure, the way the
     // money column does for money nobody priced.
-    const refunds = rows.find((row) => row.includes('refunds')) ?? ''
+    const refunds =
+      rows.find((row) => /refunds .*\d%/.test(row) && !row.includes('of tokens')) ?? ''
     expect(refunds).toContain('—')
-    expect(refunds).toContain('50m')
   })
 
   it('marks a figure made of some runs that could say and some that could not', () => {
@@ -787,7 +803,8 @@ describe('how long a model was working, beside how long its agent was open', () 
       run('run_exited', { ts: ago(10), run: 'r2', task: 'search/pagination' }),
     ])
     // A floor, marked where it is read — the way estimated money is.
-    expect(rows.some((row) => row.includes('≥20m working'))).toBe(true)
+    const tile = rows.findIndex((row) => row.includes('≥20m'))
+    expect(rows[tile + 1]).toContain('agents working')
   })
 })
 
@@ -908,7 +925,7 @@ describe('a long name at any width', () => {
     const rows = drawn('harness', 96)
     expect(rows.join('\n')).not.toContain('tokens unpriced')
     expect(rows.join('\n')).not.toContain('ran in a harness')
-    const missing = rows.find((row) => row.includes('claude-code')) ?? ''
+    const missing = rows.find((row) => row.includes('claude-code') && row.includes('%')) ?? ''
     expect(missing).toContain('400k')
     // The money in it is untouched: this only ever moves where it is said.
     expect(rows.join('\n')).toMatch(/\$2\.00/)
@@ -975,6 +992,225 @@ describe('a long name at any width', () => {
     ]).join('\n')
     expect(rows).toContain('—')
     expect(rows).not.toContain('954')
+  })
+})
+
+// What the Usage page's tiles, chart, ranking and split are made of — the same
+// figures the away view's page is drawn from, so each is held to real numbers
+// here rather than to a picture.
+describe('the figures the page is drawn from', () => {
+  const DAY = 86_400_000
+  const at = (days: number, hour: number) =>
+    new Date(Date.parse('2026-09-13T00:00:00.000Z') - days * DAY + hour * 3_600_000).toISOString()
+  /** A turn's tokens by kind, as a harness writes them. */
+  const turnOf = (
+    task: string,
+    ts: string,
+    parts: { input: number; output: number; cacheRead: number; cacheWrite: number },
+  ) =>
+    usage({
+      run: `${task}/agent`,
+      task,
+      ts,
+      detail: {
+        model: 'claude-opus-5',
+        harness: 'durable',
+        provider: 'anthropic',
+        priced: 'exact',
+        usd: 0.1,
+        ...parts,
+        tokens: parts.input + parts.output + parts.cacheRead + parts.cacheWrite,
+      },
+    })
+  // A week: Monday the 7th to today, Sunday the 13th, nothing on Saturday,
+  // and one line ten days back that no week reaches.
+  const WEEK = [
+    turnOf('checkout/refunds', at(10, 9), {
+      input: 1_000,
+      output: 1_000,
+      cacheRead: 0,
+      cacheWrite: 0,
+    }),
+    turnOf('checkout/refunds', at(6, 9), {
+      input: 2_000,
+      output: 3_000,
+      cacheRead: 60_000,
+      cacheWrite: 5_000,
+    }),
+    turnOf('checkout/refunds', at(3, 14), {
+      input: 10_000,
+      output: 15_000,
+      cacheRead: 300_000,
+      cacheWrite: 25_000,
+    }),
+    turnOf('search/pagination', at(3, 16), {
+      input: 1_000,
+      output: 2_000,
+      cacheRead: 7_000,
+      cacheWrite: 0,
+    }),
+    turnOf('checkout/stripe-v15', at(0, 10), {
+      input: 4_000,
+      output: 6_000,
+      cacheRead: 88_000,
+      cacheWrite: 2_000,
+    }),
+    // A line written before usage carried its kinds: a total and nothing else.
+    usage({ run: 'old', task: 'infra/dns', ts: at(0, 11), detail: { tokens: 50_000, usd: 0 } }),
+  ]
+  const week = (activity: TadeEvent[] = []) =>
+    spendView(WEEK, {
+      window: 'week',
+      by: 'agent',
+      now: NOW,
+      openedAt: NOW - 3_600_000,
+      projects: ['checkout', 'search', 'infra'],
+      budgets: {},
+      activity,
+    })
+
+  it('adds tokens up a day a bar, every day of the range, a quiet one at nought', () => {
+    const days = week().days
+    expect(days.map((day) => new Date(day.at).toISOString().slice(0, 10))).toEqual([
+      '2026-09-07',
+      '2026-09-08',
+      '2026-09-09',
+      '2026-09-10',
+      '2026-09-11',
+      '2026-09-12',
+      '2026-09-13',
+    ])
+    expect(days.map((day) => day.tokens)).toEqual([70_000, 0, 0, 360_000, 0, 0, 150_000])
+    // And the bars add up to the range's total: no line twice, none dropped.
+    expect(days.reduce((sum, day) => sum + day.tokens, 0)).toBe(week().tokens)
+    // A range of days is drawn a day a bar, so there are no hours.
+    expect(week().hours).toEqual([])
+  })
+
+  it('adds today up an hour a bar, from midnight to the hour it is now', () => {
+    const today = spendView(WEEK, {
+      window: 'today',
+      by: 'agent',
+      now: NOW,
+      openedAt: NOW - 3_600_000,
+      projects: [],
+      budgets: {},
+    })
+    // Midnight to noon is thirteen hours, 00 to 12.
+    expect(today.hours).toHaveLength(13)
+    expect(today.hours[10]?.tokens).toBe(100_000)
+    expect(today.hours[11]?.tokens).toBe(50_000)
+    expect(today.hours.reduce((sum, hour) => sum + hour.tokens, 0)).toBe(150_000)
+  })
+
+  it('splits the tokens by kind, and says what no kind was written for', () => {
+    expect(week().split).toEqual({
+      cacheRead: 455_000,
+      cacheWrite: 32_000,
+      output: 26_000,
+      input: 17_000,
+      unsplit: 50_000,
+      // Of the 530,000 broken down by kind, 455,000 were read from cache.
+      fromCache: 455_000 / 530_000,
+    })
+    // Nothing broken down is unknown, never a cache rate of nought.
+    const old = spendView([WEEK[5] as TadeEvent], {
+      window: 'today',
+      by: 'agent',
+      now: NOW,
+      openedAt: NOW,
+      projects: [],
+      budgets: {},
+    })
+    expect(old.split.fromCache).toBeNull()
+  })
+
+  it('ranks the rows with each one’s share of every token, and names the few that led', () => {
+    const view = spendView(WEEK, {
+      window: 'week',
+      by: 'project',
+      now: NOW,
+      openedAt: NOW,
+      projects: [],
+      budgets: {},
+    })
+    const shares = Object.fromEntries(view.rows.map((row) => [row.label, row.share]))
+    expect(shares).toEqual({
+      checkout: 520_000 / 580_000,
+      infra: 50_000 / 580_000,
+      search: 10_000 / 580_000,
+    })
+    expect(view.rows.reduce((sum, row) => sum + row.share, 0)).toBeCloseTo(1, 10)
+    // Checkout alone is 90%: the one name, its share.
+    expect(view.led).toEqual({ labels: ['checkout'], share: 520_000 / 580_000 })
+  })
+
+  it('names nobody where naming them is the whole ranking', () => {
+    const view = viewBy('harness')
+    expect(view.rows).toHaveLength(2)
+    expect(view.led).toBeNull()
+  })
+
+  it('carries every turn at list price beside the money, and never in it', () => {
+    const view = viewBy('harness', [onPlan()])
+    // 200k new input, 40k output and 660k cache reads of claude-opus-5.
+    expect(view.usdAtList).toBeCloseTo(2.33, 6)
+    expect(view.listPrice).toBe('listed')
+    expect(view.usd).toBe(0)
+    expect(view.tokensAtListUnrated).toBe(0)
+  })
+
+  it('draws one header, figures as tiles, the days as bars and the kinds as one bar', () => {
+    const rows = drawPanel(
+      { ...spendPanel(), window: 'week' },
+      context({ width: 120, spend: week() }),
+    ).panel.rows.map((row) => inside(stripTerminalSequences(row)))
+    // One header: the money and the range on one line, and no `for` or `by` rows.
+    expect(rows[1]).toMatch(/^\$0\.40 billed\s+Today\s+This window\s+7 days\s+30 days\s+All time$/)
+    expect(rows.some((row) => /^(for|by) {2}/.test(row))).toBe(false)
+    // Tiles only for what the journal has: tokens and the cache share, and no
+    // tile for commits, messages or agents nobody recorded.
+    const tile = rows.findIndex((row) => row.startsWith('580k'))
+    expect(rows[tile + 1]).toMatch(/^tokens/)
+    expect(rows[tile + 2]).toMatch(/^86% from cache/)
+    expect(rows.join('\n')).not.toMatch(/commits|you said/)
+    // A bar a day, each labelled, the quiet days drawn as no bar at all.
+    expect(
+      rows.some((row) => /Mon 7\s+Tue 8\s+Wed 9\s+Thu 10\s+Fri 11\s+Sat 12\s+Sun 13/.test(row)),
+    ).toBe(true)
+    expect(rows.some((row) => row.includes('█') && /^0 /.test(row))).toBe(true)
+    // The kinds, each with its figure, and what was written before kinds were.
+    expect(rows.some((row) => /■ read from cache\s+455k/.test(row))).toBe(true)
+    expect(rows.some((row) => /■ not broken down\s+50k/.test(row))).toBe(true)
+  })
+
+  it('counts what the agents did inside the range, out of the lines handed to it', () => {
+    const turn = (task: string, from: string, to: string, status = 'ok') => [
+      run('turn_started', { task, run: `${task}/agent`, ts: from }),
+      run('turn_done', { task, run: `${task}/agent`, ts: to, detail: { status } }),
+    ]
+    const view = week([
+      ...turn('checkout/refunds', at(3, 14), at(3, 15)),
+      ...turn('checkout/refunds', at(2, 9), at(2, 9.25), 'error'),
+      ...turn('search/pagination', at(10, 9), at(10, 18)),
+      run('commit_seen', {
+        task: 'checkout/refunds',
+        ts: at(2, 10),
+        detail: { sha: 'abc', added: 120, removed: 30 },
+      }),
+      run('said', { task: null, run: null, ts: at(1, 8), detail: { text: 'go' } }),
+    ])
+    expect(view.activity).toMatchObject({
+      // Ten days ago is outside the week, nine hours of it and all.
+      turns: 2,
+      longestTurnMs: 3_600_000,
+      failedTurns: 1,
+      agents: 1,
+      commits: 1,
+      added: 120,
+      removed: 30,
+      messages: 1,
+    })
   })
 })
 

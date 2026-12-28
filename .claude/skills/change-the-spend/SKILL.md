@@ -29,15 +29,16 @@ the same tokens, in no total of money and no budget, and nobody's bill.
 | `packages/core/src/runtime.ts` | how long: `runtimeFrom`, `RUNTIME_EVENTS`, `Runtime`, `workedOf`, `workedElapsed`, `runtimeSays`, `workedSays`, `duration` |
 | `packages/core/src/limits.ts` | a plan: `LimitsSupport`, `PlanPays`, `PlanWindow`, `PlanStanding`, `planStandings`, `tightestPlan`, `planShown`, `nextPlan`, `PLAN_WARM`/`PLAN_TIGHT`/`planPressure`, `planReport`, `planTooTight`, `resetsIn`, `planLabel`, `windowLabel`, `windowUsed`, `cannotTell`, and `planPeaksFrom` / `PlanPeak` — the fullest each window was seen, read back out of `plan_said` for `tade spend` |
 | `packages/core/src/stats.ts` | what it bought: `statsFrom`, `Produced`, `STATS_EVENTS` |
+| `packages/core/src/activity.ts` | what the agents did, for the Usage page: `ActivityFold`, `activityFrom`, `Activity`, `ACTIVITY_EVENTS` — turns, the longest, failed and stopped, compactions, questions for you, lines you said, commits (by sha) — folded by `Live.activity` out of `readHistories` |
 | `packages/core/src/evaluations.ts` | what landed, per harness, model, persona and template: `evaluationsFrom`, `outcomesFrom`, `Scorecard`, `perLandedCost` (billed money and a plan's list price, each over its own agents), `countSaid`, `MONEY_MARK`, `EVALUATION_EVENTS` — read by `/evals` (`app/src/evaluations.ts`, `panels/evaluations/`, `wire/evaluations.ts`), `tade stats` and the away view's `/api/evaluations` (`web/src/evaluations.ts`) |
 | `packages/harnesses/core/src/port.ts` | what a harness declares: `capabilities.spend` (`usd`, `tokens`, `limits`), `why.limits`, `WorkerAdapter.provider`, `limits()` |
 | `packages/workbench/src/accounts.ts` | which sign-ins there are and what each says about its plan: `signIns`, `planSources`, `planWindows`, `askPlans` |
 | `packages/orchestrator/src/tools-extension.ts`, `tool-host.ts` | `tade_limits`, over `plan/limits` |
 | `packages/workbench/src/workers.ts` | what is written down: `usage` — one line a turn per kind, held and merged until the turn ends, the run stops or a quarter hour turns (`heldUsage`), never a line per message —, `run_started`, `run_model`, and `agentTurns` for the reporter |
 | `packages/workbench/src/workbench.ts` | the two that cannot be re-derived: `lookAtCommits` → `commit_seen`, `lookAtChecks` → `check_ran` |
-| `packages/app/src/spend.ts` | `spendView`, `SpendRow`, `PlanRow`, `ApiKeyRow` / `apiKeyRows`, `BudgetRow`, `SPEND_BY`, `SPEND_WINDOWS`, `sinceOf` |
+| `packages/app/src/spend.ts` | `spendView`, `SpendRow` (with `share`), `PlanRow`, `ApiKeyRow` / `apiKeyRows`, `BudgetRow`, `SPEND_BY`, `SPEND_WINDOWS`, `sinceOf`, and the page's figures — `split` (`splitOf`), `days` / `hours` (`perDay`, `perHour`), `led` (`ledBy`), `usdAtList`, `activity` — one source for the terminal page and the away view's |
 | `packages/app/src/wire/spend.ts` | the `Spend` subject: the fold on the window's beat kept for `REFOLD_MS`, `planUsage` read from what each harness already holds |
-| `packages/app/src/panels/spend/state.ts`, `view.ts` | the page: its tabs, `spendColumns`, `nameLines` |
+| `packages/app/src/panels/spend/state.ts`, `view.ts` | the page: one header with the range, tiles (`tilesOf`), the chart, the ranking (`spendColumns`, `nameLines`), tokens by kind beside the agents, then plans, keys and budgets |
 | `packages/app/src/view/foot.ts` | the strip: `planShown`, `nextPlan`, the bars, and what it gives up first |
 | `packages/cli/src/commands/spend.ts` | `tade spend`, which reads the journal directly and never opens the workbench |
 | `packages/core/test/spend.test.ts`, `limits.test.ts`, `runtime.test.ts`, `stats.test.ts` | the rules |
@@ -390,12 +391,11 @@ sentence, read by `tade spend`, with `workedSays` beside it for the other half �
 *explain* it differently from the window. `over 3 runs` is what makes a figure that is not elapsed
 time readable, so it is drawn whenever the figure is and is never a step of a ladder that drops it.
 
-It sits **beside** the figures it qualifies, on the head's own line
-(`1h 32m working · 2h 5m open · over 3 runs`, `runtimeHead`), because that is where it is read with
-them. It had a line of its own under the head while the money's caveats were down there too; those
-went into the table, and a line kept for one clause is a footnote, which is what this may never
-become. The two words are the two the columns under them are headed with, so the page says which is
-which once and in a word.
+It sits **in** the figure it qualifies: the time tile is `1h 32m` over `agents working` over
+`2h 5m open · 3 runs` (`tilesOf`), the working figure big because it pairs with the money, and the
+open one and its runs under it in the same tile. A run with no turn beginnings is `agents open`
+instead, never a `0s` of working. Each ranked row keeps only the working time, which is the one that
+pairs with the cost beside it.
 
 ### Nothing on this page is a sentence
 
@@ -441,11 +441,12 @@ in midnights rather than rolling hours, so `7 days` is this one and the six befo
   `RuntimeFold`, one record per run, of which `runtimeFrom` is the list-shaped door. A new **count**
   on a usage line goes in `COUNTS` there, or lines differing in it are simply never merged; anything
   else on one is kept as it was.
-- **What the money bought is not on this page.** Commits and check runs are an agent's own record and
-  are on its ACTIONS page in full — every commit with what it changed, every check with what it
-  printed — so two summary lines of the same thing here were a second, shorter answer to a question
-  answered better one screen away. `statsFrom` is still the fold and `tade spend` still reports it,
-  where somebody asked in full.
+- **What the agents did is a tile and a column, never a list.** Commits (a count and `+added −removed`),
+  turns, the longest turn, failed and stopped turns, compactions and questions for you are counts
+  `ActivityFold` keeps (a few numbers a turn, never the lines), drawn as a tile or a row of the
+  AGENTS column — every commit with what it changed is still on an agent's ACTIONS page. Only counts
+  the journal writes: an agent's own compactions are not journalled, so `compactions` is the
+  orchestrator's, and a count of nothing is no tile.
 
 ### A name is the one column that cannot be abbreviated without lying
 

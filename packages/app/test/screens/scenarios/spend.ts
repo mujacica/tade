@@ -1,3 +1,4 @@
+import type { TadeEvent } from '@tade/core'
 import {
   listPriceOf,
   noRuntime,
@@ -65,6 +66,109 @@ const spent = [
     account: 'work',
     priced: 'none',
     parts: { input: 60_000, output: 20_000, cacheRead: 540_000 },
+  }),
+]
+
+/**
+ * The six days before it, for the week the page is drawn over: the same
+ * routes, more on some days than others, and a Saturday nothing ran — a day
+ * with no bar is still a day on the chart, between the two either side of it.
+ */
+const DAYS_BEFORE: readonly [days: number, scale: number][] = [
+  [6, 0.9],
+  [5, 1.1],
+  [4, 0.7],
+  [3, 2.6],
+  [2, 1.8],
+  [1, 0],
+]
+const week: TadeEvent[] = [
+  ...DAYS_BEFORE.flatMap(([days, scale]) =>
+    scale === 0
+      ? []
+      : spent.map((one) => ({
+          ...one,
+          ts: new Date(Date.parse(one.ts) - days * 86_400_000).toISOString(),
+          detail: {
+            ...one.detail,
+            ...Object.fromEntries(
+              ['tokens', 'usd', 'input', 'output', 'cacheRead']
+                .filter((key) => typeof one.detail[key] === 'number')
+                .map((key) => [key, Math.round(Number(one.detail[key]) * scale * 100) / 100]),
+            ),
+          },
+        })),
+  ),
+  ...spent,
+]
+
+/**
+ * What the agents did that week, in the lines the journal writes: the
+ * morning's runs and turns, a turn that errored and one that was stopped,
+ * what you said, the commits each agent made, the questions put to you, and
+ * the orchestrator's conversation compacted.
+ */
+const at = (days: number, time: string) =>
+  new Date(Date.parse(`2026-09-13T${time}.000Z`) - days * 86_400_000).toISOString()
+const said = (days: number, time: string): TadeEvent => ({
+  seq: 0,
+  ts: at(days, time),
+  type: 'said',
+  urgency: 'routine',
+  task: null,
+  lane: null,
+  run: null,
+  detail: { text: 'go on' },
+})
+const doing = (
+  type: 'turn_started' | 'turn_done' | 'commit_seen' | 'question_asked' | 'orchestrator_compacted',
+  task: string | null,
+  ts: string,
+  detail: Record<string, unknown> = {},
+): TadeEvent => ({
+  seq: 0,
+  ts,
+  type,
+  urgency: 'routine',
+  task,
+  lane: null,
+  run: task ? `${task}/old` : null,
+  detail,
+})
+const did: TadeEvent[] = [
+  ...ran,
+  ...DAYS_BEFORE.flatMap(([days, scale]) =>
+    scale === 0
+      ? []
+      : [
+          said(days, '09:00:00'),
+          said(days, '11:30:00'),
+          doing('turn_started', 'search/reindex', at(days, '09:10:00')),
+          doing('turn_done', 'search/reindex', at(days, '10:52:00'), { status: 'ok' }),
+          doing('turn_started', 'checkout/refunds', at(days, '11:00:00')),
+          doing('turn_done', 'checkout/refunds', at(days, '11:04:00'), {
+            status: days === 3 ? 'error' : 'ok',
+          }),
+          doing('commit_seen', 'checkout/refunds', at(days, '11:05:00'), {
+            sha: `c${days}`,
+            added: Math.round(420 * scale),
+            removed: Math.round(96 * scale),
+          }),
+          doing('orchestrator_compacted', null, at(days, '12:00:00'), { why: 'context' }),
+        ],
+  ),
+  doing('turn_done', 'search/reindex', at(2, '15:00:00'), { status: 'aborted' }),
+  said(0, '13:01:00'),
+  said(0, '13:40:00'),
+  doing('question_asked', 'checkout/stripe-v15', at(0, '13:56:00'), {
+    id: 'q-stripe',
+    to: 'person',
+    by: 'agent',
+  }),
+  doing('commit_seen', 'search/pagination', at(0, '13:30:00'), {
+    sha: 'p0',
+    added: 212,
+    removed: 38,
   }),
 ]
 
@@ -192,20 +296,24 @@ export const SPEND_SCREENS: Scenario[] = [
   {
     name: 'spend',
     about:
-      'The Spend panel: the orchestrator and every agent today, each project against its budget, how much of each subscription is left, and an OpenRouter key’s Tade spend beside OpenRouter’s own figure.',
-    state: { ...base(), panel: spendPanel() },
+      'Usage and money over seven days: the money on one line with the range beside it, the big ' +
+      'figures as tiles, tokens per day as a chart with a Saturday nothing ran, the agents ranked ' +
+      'by their share, the tokens by kind beside what the agents did, then each subscription, an ' +
+      'OpenRouter key and each project against its budget.',
+    state: { ...base(), panel: { ...spendPanel(), window: 'week' as const } },
     frame: frame({
       spend: strip,
       plan: planStandings(plans, NOW),
       apiKeys,
-      spendView: spendView(spent, {
-        window: 'today',
+      spendView: spendView(week, {
+        window: 'week',
         by: 'agent',
         now: NOW,
         openedAt: NOW - 3_600_000,
         projects: ['checkout', 'search', 'infra'],
         budgets: { checkout: { usd_per_day: 5 } },
         runs: ran,
+        activity: did,
         plan: plans,
         apiKeys: keyFold,
       }),
@@ -231,6 +339,7 @@ export const SPEND_SCREENS: Scenario[] = [
         projects: ['checkout', 'search', 'infra'],
         budgets: { checkout: { usd_per_day: 5 } },
         runs: ran,
+        activity: did,
         plan: plans,
         apiKeys: keyFold,
       }),

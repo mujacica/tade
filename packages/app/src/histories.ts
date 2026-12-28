@@ -11,6 +11,7 @@ import {
   type TadeEvent,
   UsageFold,
 } from '@tade/core'
+import { ACTIVITY_EVENTS, ActivityFold } from '@tade/core/activity'
 import type { Workbench } from '@tade/workbench'
 import { aboutRoot } from './away-lifecycle.ts'
 import { SCHEDULE_LINES, ScheduleFold } from './schedule-fold.ts'
@@ -178,6 +179,8 @@ export interface Histories {
    * longest range is the journal itself.
    */
   usage: UsageFold
+  /** What the agents did (`ACTIVITY_EVENTS`), folded as it was read: turns, commits, questions. */
+  activity: ActivityFold
   told: TadeEvent[]
   runs: TadeEvent[]
   /** Every line the queue reads (`QUEUE_READS`) but a schedule's, which `schedules` folded. */
@@ -230,6 +233,7 @@ export async function readHistories(
   const upTo = tail ? (tail.at(-1)?.seq ?? 0) : Number.POSITIVE_INFINITY
   const cut = (events: TadeEvent[] | null) => (events ?? []).filter((event) => event.seq <= upTo)
   const spent = await foldUsage(client, upTo, opened, failed)
+  const did = await foldActivity(client, upTo, failed)
   const told = cut(await read('which tasks finished', { types: [...TOLD_READS] }))
   const runs = cut(await read('how long agents ran', { types: [...RUNTIME_READS] }))
   const queue = cut(await read('what the queue decided', { types: UNSCHEDULED }))
@@ -246,10 +250,12 @@ export async function readHistories(
     ...[told, runs, queue, roots, overrides].map((one) => one.at(-1)?.seq ?? 0),
     folded,
     spent.folded,
+    did.folded,
   )
   return {
     recent,
     usage: spent.usage,
+    activity: did.activity,
     told,
     runs,
     queue,
@@ -309,6 +315,26 @@ async function foldUsage(
   } catch (err) {
     failed.push(couldNotFold('what was spent', err))
     return { usage: new UsageFold(opened), folded: 0 }
+  }
+}
+
+/**
+ * Fold what the agents did up to `upTo`, a page a turn, as what was spent is
+ * folded: a read that fails part way is an empty fold and a sentence, since
+ * half the turns drawn as all of them is a count that is wrong without a word.
+ */
+async function foldActivity(
+  client: Pick<Workbench, 'eventPages'>,
+  upTo: number,
+  failed: string[],
+): Promise<{ activity: ActivityFold; folded: number }> {
+  const activity = new ActivityFold()
+  try {
+    const folded = await foldPages(client, ACTIVITY_EVENTS, upTo, (event) => activity.add(event))
+    return { activity, folded }
+  } catch (err) {
+    failed.push(couldNotFold('what the agents did', err))
+    return { activity: new ActivityFold(), folded: 0 }
   }
 }
 

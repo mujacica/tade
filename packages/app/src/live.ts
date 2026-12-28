@@ -52,6 +52,7 @@ import {
   workedFrom,
   workspaceFor,
 } from '@tade/core'
+import { ActivityFold } from '@tade/core/activity'
 import type { LaneScreen } from '@tade/drivers-core'
 import type { SessionUsage } from '@tade/harnesses-core'
 import { makeCollector, type Processes, type StatusCollector } from '@tade/status'
@@ -318,6 +319,8 @@ export class Live {
    * Empty until the lists are read, which fold it a page at a time (`readHistories`).
    */
   private usage: UsageFold
+  /** What the agents did, folded from the whole journal as `usage` is (`ActivityFold`). */
+  private did = new ActivityFold()
   /** The moment the window opened, which the usage fold splits "this window" on. */
   private readonly opened: number
   /** The last spend fold, and the day and the event count it was of. */
@@ -494,6 +497,7 @@ export class Live {
   private use(read: Histories): void {
     this.journal.push(...read.recent)
     this.usage = read.usage
+    this.did = read.activity
     // A new fold altogether: every task is folded again from it.
     this.spentByTask = null
     this.spendMoved = new Set()
@@ -1094,6 +1098,11 @@ export class Live {
     return notesShown(this.opts.client.recallAll(), project)
   }
 
+  /** What the agents did, over the whole journal: the Usage page's turns, questions and commits. */
+  get activity(): ActivityFold {
+    return this.did
+  }
+
   /** Every `usage` line the journal holds, merged, for the Spend page's own ranges. */
   get spending(): UsageFold {
     return this.usage
@@ -1643,6 +1652,7 @@ export class Live {
     this.revisions++
     this.journal.push(event)
     this.usage.add(event)
+    this.did.add(event)
     if (event.type === 'usage' && event.task) this.spendMoved.add(event.task)
     if ((RUNTIME_READS as readonly string[]).includes(event.type)) {
       this.runtime.add(event)

@@ -3,6 +3,7 @@ import type {
   Budget,
   BudgetVerdict,
   KeySpend,
+  ListPrice,
   OnPlan,
   PlanChoice,
   PlanSource,
@@ -17,6 +18,7 @@ import type {
   TadeEvent,
   TightestPlan,
 } from '@tade/core'
+import { type Activity, ActivityFold, activityFolded } from '@tade/core/activity'
 import {
   accountBucket,
   CHATS,
@@ -24,6 +26,7 @@ import {
   HERE,
   isChatTask,
   keySpendFrom,
+  listPriceOf,
   MONEY_MARK,
   modelIn,
   modelsSaid,
@@ -156,6 +159,8 @@ export interface SpendRow {
   onPlan: OnPlan
   /** How long it ran in this window. Null for the orchestrator, which has no run of its own. */
   runtime: Runtime | null
+  /** Its tokens as a share of every token in the range, 0 to 1: what a ranking draws beside it. */
+  share: number
 }
 
 /**
@@ -389,6 +394,59 @@ export interface SpendView {
   /** API keys beside plans, in their own list and in no plan or money total. */
   apiKeys: readonly ApiKeyRow[]
   budgets: BudgetRow[]
+  /**
+   * Every turn in the range at list price, whether a key or a plan paid —
+   * the strip's `≈… at list`, over the page's range. A counterfactual, never
+   * money: in no total above and in no budget, and said as `at list`.
+   */
+  usdAtList: number
+  /** Whether a rate covered every turn, only some (`≥`), or there is no figure. */
+  listPrice: ListPrice
+  /** Of `tokens`, those no rate covered, so `usdAtList` is a floor: said as tokens with no price. */
+  tokensAtListUnrated: number
+  /** The tokens, by kind: what was read from cache, written to it, said back and sent new. */
+  split: TokenSplit
+  /** Tokens per day across the range, a bar each, oldest first (`perDay`). */
+  days: readonly TokensAt[]
+  /** Tokens per hour of today, oldest first: the range's own hours where it is today or the window. */
+  hours: readonly TokensAt[]
+  /** The fewest biggest rows that make up most of the tokens (`ledBy`). Null where nothing ran. */
+  led: Led | null
+  /** What the agents did in the range: turns, the longest, failures, questions, commits. */
+  activity: Activity
+}
+
+/**
+ * The tokens of a range by kind, as the usage lines wrote them.
+ *
+ * `unsplit` is what a line counted in its total and broke down by no kind —
+ * every line written before usage carried the four counts — so the four never
+ * quietly come up short of the total beside them.
+ */
+export interface TokenSplit {
+  cacheRead: number
+  cacheWrite: number
+  output: number
+  /** New input: prompt tokens not read from cache. */
+  input: number
+  unsplit: number
+  /**
+   * Of the tokens broken down by kind, the share read from cache, 0 to 1.
+   * Null where nothing was broken down, which is unknown rather than nought.
+   */
+  fromCache: number | null
+}
+
+/** One bar of a chart: the moment its span starts, and the tokens used in it. */
+export interface TokensAt {
+  at: number
+  tokens: number
+}
+
+/** `checkout and search accounted for 96%`: which rows, and how much of every token they hold. */
+export interface Led {
+  labels: readonly string[]
+  share: number
 }
 
 const DAY = 86_400_000
@@ -431,6 +489,12 @@ export function spendView(
     accounts?: AccountKinds
     /** Each key's journal fold and cached provider reading, from `Live.apiKeySpend`. */
     apiKeys?: readonly KeySpend[]
+    /**
+     * Where the counts of what the agents did are read from, when those lines
+     * are not in `events` themselves: the lines, or a window's fold of them
+     * (`Live.activity`).
+     */
+    activity?: readonly TadeEvent[] | ActivityFold
   },
 ): SpendView {
   const since = sinceOf(opts.window, opts.now, opts.openedAt)
@@ -549,6 +613,16 @@ export function spendView(
     }
   })
 
+  const total = report.total
+  for (const row of rows) row.share = total.tokens > 0 ? row.tokens / total.tokens : 0
+  // Turns are run lines, so where those came separately the turns did too.
+  const activity =
+    opts.activity instanceof ActivityFold
+      ? opts.activity
+      : activityFolded(
+          opts.activity ?? (Array.isArray(opts.runs) ? [...events, ...opts.runs] : events),
+        )
+
   return {
     window: opts.window,
     by: opts.by,
@@ -575,7 +649,117 @@ export function spendView(
         }),
     ),
     budgets,
+    usdAtList: total.usdAtList,
+    listPrice: listPriceOf(total),
+    tokensAtListUnrated: total.tokensAtListUnrated,
+    split: splitOf(total),
+    days: perDay(usage, since, opts.now),
+    hours: perHour(
+      usage,
+      opts.window === 'today' || opts.window === 'window' ? since : null,
+      opts.now,
+    ),
+    led: ledBy(rows),
+    activity: activity.report({ since }),
   }
+}
+
+/** A range's tokens by kind, and what share of those broken down was read from cache. */
+export function splitOf(spend: Spend): TokenSplit {
+  const split = spend.cacheRead + spend.cacheWrite + spend.output + spend.input
+  return {
+    cacheRead: spend.cacheRead,
+    cacheWrite: spend.cacheWrite,
+    output: spend.output,
+    input: spend.input,
+    unsplit: Math.max(0, spend.tokens - split),
+    fromCache: split > 0 ? spend.cacheRead / split : null,
+  }
+}
+
+/**
+ * Tokens per local day, from the first midnight of the range to today, every
+ * day a bar whether or not anything ran — a gap is a day nothing did, and a
+ * chart that leaves it out puts Friday beside Monday. `all` starts on the
+ * first day the journal used any.
+ *
+ * Days are counted in midnights, as the ranges are (`sinceOf`), so a day
+ * across a change of clocks is the 23 or 25 hours it was.
+ */
+export function perDay(
+  usage: readonly TadeEvent[],
+  since: number,
+  now: number,
+): readonly TokensAt[] {
+  const first = since > 0 ? since : Math.min(now, ...usage.map((event) => Date.parse(event.ts)))
+  const days: TokensAt[] = []
+  for (let at = startOfToday(first); at <= now; at = nextDay(at)) days.push({ at, tokens: 0 })
+  return bucketed(days, usage, since)
+}
+
+/**
+ * Tokens per hour, from `since` — the hour it falls in — to the hour `now` is
+ * in. Empty where `since` is null: a range of days is drawn a day a bar.
+ */
+export function perHour(
+  usage: readonly TadeEvent[],
+  since: number | null,
+  now: number,
+): readonly TokensAt[] {
+  if (since === null) return []
+  const hours: TokensAt[] = []
+  const hour = 3_600_000
+  for (let at = Math.floor(since / hour) * hour; at <= now; at += hour) {
+    hours.push({ at, tokens: 0 })
+  }
+  return bucketed(hours, usage, since)
+}
+
+/** Each usage line's tokens added to the bar whose span holds it: the last that starts at or before it. */
+function bucketed(bars: TokensAt[], usage: readonly TadeEvent[], since: number): TokensAt[] {
+  for (const event of usage) {
+    const at = Date.parse(event.ts)
+    if (!(at >= since) || bars.length === 0) continue
+    const tokens = event.detail.tokens
+    if (typeof tokens !== 'number' || !Number.isFinite(tokens)) continue
+    let lo = 0
+    let hi = bars.length - 1
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1
+      if ((bars[mid]?.at ?? 0) <= at) lo = mid
+      else hi = mid - 1
+    }
+    const bar = bars[lo]
+    if (bar && bar.at <= at) bar.tokens += tokens
+  }
+  return bars
+}
+
+/** The next local midnight after one. */
+function nextDay(midnight: number): number {
+  const date = new Date(midnight)
+  date.setDate(date.getDate() + 1)
+  date.setHours(0, 0, 0, 0)
+  return date.getTime()
+}
+
+/**
+ * The fewest of the biggest rows — three at most — that hold three quarters of
+ * the tokens, and how much they hold: `checkout and search accounted for 96%`.
+ * Null where nothing used a token, where three rows are not most of it, or
+ * where they are every row there is — at which point naming them says nothing
+ * the ranking under it does not.
+ */
+export function ledBy(rows: readonly SpendRow[]): Led | null {
+  const ranked = [...rows].filter((row) => row.tokens > 0).sort((a, b) => b.tokens - a.tokens)
+  let share = 0
+  const labels: string[] = []
+  for (const row of ranked.slice(0, 3)) {
+    labels.push(row.label)
+    share += row.share
+    if (share >= 0.75) return labels.length < ranked.length ? { labels, share } : null
+  }
+  return null
 }
 
 /**
@@ -636,6 +820,8 @@ function rowOf(of: {
     usdOnPlan: spend.usdOnPlan,
     onPlan: onPlanOf(spend),
     runtime: of.runtime,
+    // Filled in once every row is made and the total is known.
+    share: 0,
   }
 }
 

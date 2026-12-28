@@ -3,7 +3,7 @@ import type { OnPlan, Priced, Runtime } from '@tade/core'
 import { duration, MONEY_MARK, planPressure, workedOf } from '@tade/core/pure'
 import { type AgentPane, glyph, MARK_TONES, markOf } from '../../model.ts'
 import type { Skin } from '../../skin.ts'
-import { type PlanRow, SPEND_BY, SPEND_WINDOWS, type SpendBy } from '../../spend.ts'
+import { type PlanRow, SPEND_BY, SPEND_WINDOWS, type SpendBy, type SpendView } from '../../spend.ts'
 import { blank, box, type Drawn, Row } from '../../ui.ts'
 import { cap, pad, padTo, wrapTo } from '../cells.ts'
 import type { PanelContext } from '../context.ts'
@@ -36,121 +36,36 @@ import type { SpendPanel } from './state.ts'
 export function spend(panel: SpendPanel, ctx: PanelContext): Drawn {
   const { skin } = ctx
   const { width, rows: tall } = panelSize(ctx, { max: SPEND_WIDTH })
-  // The table keeps a column for its bar, so nothing reflows when a window
-  // with fewer agents in it stops having more rows than fit.
+  // The page keeps a column for its bar, so nothing reflows when a range with
+  // fewer agents in it stops having more rows than fit.
   const inner = width - 2 - BAR
   const row = () => new Row(inner, skin, ctx.pointer)
   const view = ctx.spend
-  // What stays put: the totals and the tabs that change them, then the column
-  // heads. Everything under those scrolls, so nothing is cut at a number and
-  // said as `+7 more` — a list that stops without saying where it stopped is
-  // the shape this page was three times over.
-  const head: Line[] = []
+  // One line stays put: the range, which changes everything under it. It was
+  // three — the figures, the ranges and the groupings — and they took half the
+  // page before anything was said. The grouping is a switch beside the ranking
+  // it changes, further down.
+  const head: Line[] = rangeLines(row, skin, panel, view, inner)
   const rows: Line[] = []
 
-  const top = row().space()
-  // The mark rides on the figure itself, here as on every row: a total that
-  // holds money nobody priced says so where it is read, not in a footnote —
-  // and the word the mark is short for goes beside it, so a figure that adds a
-  // bill, a harness's guess and a rate off a published page can never do it in
-  // silence.
-  top.text(view ? cost(view.priced, view.usd) : '—', skin.you)
-  const madeOf = view && view.priced !== 'none' ? MADE_OF[view.priced] : ''
-  if (madeOf) top.space().text(madeOf, skin.hint)
-  top.space(2)
-  top.text(tokenCount(view?.tokens ?? 0), skin.hint).space(2)
-  // Both times, each said in its own word: how long a model was working, and
-  // how long the agents were open. Two figures and no sentence — the page says
-  // which is which the way the columns under it do — and `over 3 runs` beside
-  // them, because a time that is not elapsed time is unreadable without it.
-  const ran = view?.runtime
-  top.text(runtimeHead(ran), ran?.running ? skin.busy : skin.hint)
-  head.push(top.build())
-
-  // The ranges, then the groupings: two rows of tabs with the word that
-  // introduces each, which is the only shape that holds five ranges and six
-  // groupings at every width. Both wrap under their own word rather than
-  // running off the edge, because a tab past the edge is one nobody can reach.
-  //
-  // The ranges were a right-aligned row up beside the figures while there were
-  // three of them. Five is more than the line the figures are on has room for,
-  // and a range nobody can see is a range nobody knows the page has.
-  head.push(...tabRow(row, skin, 'for', SPEND_WINDOWS, panel.window, 'window', inner))
-  head.push(...tabRow(row, skin, 'by', SPEND_BY, panel.by, 'by', inner))
-  head.push(blank(inner))
-
-  const { name, model, meter } = spendColumns(inner, panel.by)
-  head.push(
-    row()
-      .space(LEAD)
-      .text(padTo(SPEND_HEADS[panel.by], name), skin.label)
-      .space(SPEND_GAP)
-      .text(model > 0 ? `${padTo('MODEL', model)}${' '.repeat(SPEND_GAP)}` : '', skin.label)
-      .text('TOKENS'.padStart(TOKENS_W), skin.label)
-      .space(SPEND_GAP)
-      .text(padTo('SHARE', meter), skin.label)
-      .space()
-      .text('WORKING'.padStart(WORKING_W), skin.label)
-      .space()
-      .text('OPEN'.padStart(OPEN_W), skin.label)
-      .text('COST'.padStart(COST_W), skin.label)
-      .build(),
-  )
-  const total = Math.max(1, view?.tokens ?? 0)
-  // The orchestrator first, as its own line: it is the one cost that is not
-  // any task's, and the one people forget is running.
-  const entries = [...(view?.rows ?? [])].sort(
-    (a, b) => Number(b.kind === 'orchestrator') - Number(a.kind === 'orchestrator'),
-  )
-  if (entries.length === 0) {
+  if (!view || (view.tokens === 0 && view.rows.length === 0)) {
     // Which range found nothing, not just that something did: with five of
-    // them, an empty table that says only `Nothing` is the answer to whichever
+    // them, an empty page that says only `Nothing` is the answer to whichever
     // one the reader happens to think they are on.
     const over = SPEND_WINDOWS.find((one) => one.id === panel.window)?.over ?? 'here'
+    rows.push(blank(inner))
     rows.push(row().space(3).text(`Nothing ${over}.`, skin.hint).build())
+  } else {
+    rows.push(blank(inner))
+    rows.push(...tileLines(row, skin, view, inner))
+    rows.push(blank(inner))
+    rows.push(...chartLines(row, skin, view, inner))
   }
-  for (const entry of entries) {
-    const pane = ctx.panes.find((p) => p.task === entry.label)
-    const mark =
-      entry.kind === 'orchestrator'
-        ? skin.brand('◆')
-        : pane
-          ? toneOf(pane, skin)(glyph(pane))
-          : skin.hint('·')
-    const label = pane && pane.project === ctx.project ? pane.name : entry.label
-    const said = nameLines(label, name)
-    const first = said[0] ?? ''
-    rows.push(
-      row()
-        .space()
-        .text(`${mark} `)
-        .text(padTo(first, name))
-        .space(SPEND_GAP)
-        .text(model > 0 ? padTo(entry.model ? shortModel(entry.model) : '', model) : '', skin.hint)
-        .space(model > 0 ? SPEND_GAP : 0)
-        .text(tokenCount(entry.tokens, false).padStart(TOKENS_W))
-        .space(SPEND_GAP)
-        .meter(entry.tokens / total, meter)
-        .space()
-        .text(working(entry.runtime).padStart(WORKING_W), skin.hint)
-        .space()
-        .text(
-          (entry.runtime && entry.runtime.ms > 0 ? duration(entry.runtime.ms) : '—').padStart(
-            OPEN_W,
-          ),
-          entry.runtime?.running ? skin.busy : undefined,
-        )
-        // What it cost, or what it would have cost where a plan paid — each
-        // marked and toned where it is read (`costCell`), because a column of
-        // dollars that quietly mixes three claims is the one thing this page
-        // may never draw.
-        .text(costCell(entry).padStart(COST_W), costTone(entry, skin))
-        .build(),
-    )
-    // The rest of a name too long for its column.
-    for (const rest of said.slice(1)) {
-      rows.push(row().space(LEAD).text(padTo(rest, name)).build())
-    }
+  rows.push(blank(inner))
+  rows.push(...rankingLines(row, skin, panel, view, ctx, inner))
+  if (view && view.tokens + view.activity.turns > 0) {
+    rows.push(blank(inner))
+    rows.push(...splitAndAgents(row, skin, view, inner))
   }
 
   // What a subscription has left, under what it cost: money and a plan are
@@ -158,7 +73,7 @@ export function spend(panel: SpendPanel, ctx: PanelContext): Drawn {
   // and nothing here is added to anything above it. Always now, whichever
   // window the tabs are on — there is no such thing as last Tuesday's plan.
   rows.push(blank(inner))
-  rows.push(row().space().text('PLAN', skin.label).build())
+  rows.push(row().space().text('PLANS', skin.label).build())
   // Two cells short of the ten it was, which is what pays for the mark in front
   // of a name: the bar says nothing the share beside it does not, and a name is
   // the one thing here that cannot be cut without lying.
@@ -399,8 +314,489 @@ export function spend(panel: SpendPanel, ctx: PanelContext): Drawn {
     },
     ctx,
   )
-  return box('Spend', drawn.rows, width, skin, { corner: 'esc' })
+  return box('Usage and money', drawn.rows, width, skin, { corner: 'esc' })
 }
+
+/**
+ * The one line that stays put: what the range cost on the left, and the range
+ * on the right as one quiet switch — the whole of what used to be three rows.
+ *
+ * Money first and only money, marked with who worked it out (`MADE_OF`), and a
+ * figure nobody is charged never stands in it. Where the switch and the figure
+ * do not both fit, the switch wraps under its own word rather than running off
+ * the edge, because a range past the edge is one nobody can reach.
+ */
+function rangeLines(
+  row: () => Row,
+  skin: Skin,
+  panel: SpendPanel,
+  view: PanelContext['spend'],
+  inner: number,
+): Line[] {
+  const said = view ? cost(view.priced, view.usd) : '—'
+  const madeOf = view && view.priced !== 'none' ? MADE_OF[view.priced] : ''
+  const switchW = SPEND_WINDOWS.reduce((sum, one) => sum + visibleWidth(one.label) + 4, 0)
+  const figureW = 1 + visibleWidth(said) + (madeOf ? 1 + visibleWidth(madeOf) : 0) + 2
+  if (figureW + switchW <= inner) {
+    const line = row().space().text(said, skin.you)
+    if (madeOf) line.space().text(madeOf, skin.hint)
+    line.right((r) => {
+      for (const one of SPEND_WINDOWS) {
+        r.tab(one.label, { kind: 'control', id: `window:${one.id}` }, panel.window === one.id)
+      }
+    })
+    return [line.build()]
+  }
+  const top = row().space().text(said, skin.you)
+  if (madeOf) top.space().text(madeOf, skin.hint)
+  return [top.build(), ...tabRow(row, skin, 'for', SPEND_WINDOWS, panel.window, 'window', inner)]
+}
+
+/**
+ * The big figures: each a bold number with a quiet word under it, side by
+ * side, as many to a row as fit. Only figures the journal has — a tile with
+ * nothing behind it is left out rather than drawn as nought.
+ */
+function tileLines(row: () => Row, skin: Skin, view: SpendView, inner: number): Line[] {
+  const tiles = tilesOf(view, skin)
+  const room = inner - 1
+  // Each as wide as what it says and a gap, packed a row at a time, and what
+  // is left of a row shared out between the tiles on it so they spread across
+  // the page rather than huddle at the left of it.
+  const natural = tiles.map(
+    (tile) =>
+      Math.max(visibleWidth(tile.figure), visibleWidth(tile.word), visibleWidth(tile.more ?? '')) +
+      TILE_GAP,
+  )
+  const lines: Line[] = []
+  let at = 0
+  while (at < tiles.length) {
+    let used = 0
+    let end = at
+    while (end < tiles.length && (end === at || used + (natural[end] ?? 0) <= room)) {
+      used += natural[end] ?? 0
+      end++
+    }
+    const some = tiles.slice(at, end)
+    const extra = end < tiles.length || some.length > 1 ? Math.max(0, room - used) : 0
+    const share = some.length > 0 ? Math.floor(extra / some.length) : 0
+    const big = row().space()
+    const words = row().space()
+    const more = row().space()
+    some.forEach((tile, i) => {
+      const w = Math.min(room, (natural[at + i] ?? 0) + share)
+      big.text(padTo(tile.figure, w), tile.tone ?? skin.you)
+      words.text(padTo(tile.word, w), skin.hint)
+      more.text(padTo(tile.more ?? '', w), skin.hint)
+    })
+    lines.push(big.build(), words.build())
+    if (some.some((tile) => tile.more)) lines.push(more.build())
+    if (end < tiles.length) lines.push(blank(inner))
+    at = end
+  }
+  return lines
+}
+
+/** One tile: the figure, its word, and at most one more quiet line. */
+interface Tile {
+  figure: string
+  word: string
+  more?: string
+  tone?: (text: string) => string
+}
+
+/**
+ * Which tiles there are: tokens and how many came from cache, how long the
+ * agents worked, what you said to them, the agents, the commits and what they
+ * changed. A count of nothing is left out; what it would all have cost at
+ * list is a figure of a different kind, and has a card of its own lower down.
+ */
+export function tilesOf(view: SpendView, skin: Skin): Tile[] {
+  const tiles: Tile[] = []
+  const cache = view.split.fromCache
+  tiles.push({
+    figure: tokenCount(view.tokens, false),
+    word: 'tokens',
+    ...(cache !== null ? { more: `${percent(cache)} from cache` } : {}),
+  })
+  const ran = view.runtime
+  if (ran.runs > 0) {
+    const worked = workedOf(ran)
+    tiles.push({
+      figure:
+        worked === 'unrecorded'
+          ? duration(ran.ms)
+          : `${worked === 'partly' ? '≥' : ''}${duration(ran.workingMs)}`,
+      word: worked === 'unrecorded' ? 'agents open' : 'agents working',
+      // `over 3 runs` goes with the figure it qualifies and is never dropped:
+      // twenty agents over an afternoon each ran for the whole of it.
+      more: `${duration(ran.ms)} open · ${ran.runs} ${ran.runs === 1 ? 'run' : 'runs'}`,
+      ...(ran.running ? { tone: skin.busy } : {}),
+    })
+  }
+  const did = view.activity
+  if (did.messages > 0) tiles.push({ figure: grouped(did.messages), word: 'you said' })
+  if (did.agents > 0) {
+    tiles.push({
+      figure: grouped(did.agents),
+      word: did.agents === 1 ? 'agent' : 'agents',
+      more: `${grouped(did.turns)} ${did.turns === 1 ? 'turn' : 'turns'}`,
+    })
+  }
+  if (did.commits > 0) {
+    tiles.push({
+      figure: grouped(did.commits),
+      word: did.commits === 1 ? 'commit' : 'commits',
+      more: `+${compact(did.added)} −${compact(did.removed)}`,
+    })
+  }
+  return tiles
+}
+
+/**
+ * Tokens per day — or per hour, for a range inside one day — as a chart of
+ * block characters, eight steps to a cell and as many cells high as
+ * `CHART_ROWS`, the biggest bar labelled with its figure and every bar with
+ * its day under it.
+ *
+ * A day is a column three cells wide where they fit, and narrower where they
+ * do not: `30 days` is thirty columns. Past that a bar is a run of days added
+ * together, so the chart always fits and never scrolls sideways.
+ */
+function chartLines(row: () => Row, skin: Skin, view: SpendView, inner: number): Line[] {
+  const hourly = view.hours.length > 0 && view.hours.length <= 24
+  const bars = hourly ? view.hours : view.days
+  const title = hourly ? 'TOKENS PER HOUR' : 'TOKENS PER DAY'
+  const lines: Line[] = [row().space().text(title, skin.label).build()]
+  if (bars.length === 0) return lines
+  const axis = 7
+  const room = inner - 2 - axis
+  const shown = groupBars(bars, Math.max(1, Math.floor(room / 2)))
+  const cell = Math.max(1, Math.min(7, Math.floor(room / shown.length) - 1))
+  const most = Math.max(0, ...shown.map((one) => one.tokens))
+  const levels = shown.map((one) => (most > 0 ? (one.tokens / most) * CHART_ROWS * 8 : 0))
+  // Each bar's figure over it, where every one fits in its column with a gap;
+  // the axis says the biggest either way.
+  const figures = shown.map((one) => (one.tokens > 0 ? tokenCount(one.tokens, false) : ''))
+  if (figures.every((one) => visibleWidth(one) <= cell)) {
+    const over = row().space(axis + 1)
+    for (const figure of figures) over.text(padTo(figure, cell + 1), skin.hint)
+    lines.push(over.build())
+  }
+  for (let line = CHART_ROWS - 1; line >= 0; line--) {
+    const drawn = row().space()
+    drawn.text(
+      line === CHART_ROWS - 1
+        ? tokenCount(most, false).padStart(axis - 1)
+        : line === 0
+          ? '0'.padStart(axis - 1)
+          : ' '.repeat(axis - 1),
+      skin.hint,
+    )
+    drawn.space()
+    for (const level of levels) {
+      const eighths = Math.max(0, Math.min(8, Math.round(level - line * 8)))
+      // A bar that used anything at all is at least a sliver, never a blank
+      // that reads as a span nothing ran in.
+      const step = line === 0 && level > 0 && eighths === 0 ? 1 : eighths
+      drawn.text((STEPS[step] ?? ' ').repeat(cell), skin.busy).space()
+    }
+    lines.push(drawn.build())
+  }
+  // What each bar is, under it: its day, or its hour — as many as fit with a
+  // clear column between them, so two never run together into one word.
+  const under = row().space(axis + 1)
+  let used = 0
+  shown.forEach((one, at) => {
+    const word = hourly ? hourOf(one.at) : cell >= 6 ? dayOf(one.at) : dateOf(one.at)
+    const from = at * (cell + 1)
+    if (from < used) return
+    under.space(from - used).text(word, skin.hint)
+    used = from + visibleWidth(word) + 1
+    under.space(1)
+  })
+  lines.push(under.build())
+  return lines
+}
+
+/** Eight steps of a cell, empty first. */
+const STEPS = [' ', '▁', '▂', '▃', '▄', '▅', '▆', '▇', '█']
+/** How many cells high the chart is. */
+const CHART_ROWS = 5
+
+/** Bars added together a run at a time, so there are no more than `most`. */
+function groupBars(
+  bars: readonly { at: number; tokens: number }[],
+  most: number,
+): { at: number; tokens: number }[] {
+  if (bars.length <= most) return [...bars]
+  const size = Math.ceil(bars.length / most)
+  const out: { at: number; tokens: number }[] = []
+  for (let at = 0; at < bars.length; at += size) {
+    const some = bars.slice(at, at + size)
+    out.push({ at: some[0]?.at ?? 0, tokens: some.reduce((sum, one) => sum + one.tokens, 0) })
+  }
+  return out
+}
+
+/**
+ * Where it went, ranked: a line saying which few held most of it, the
+ * grouping as a switch beside its heading, then every row with its share as a
+ * bar, its tokens, its percent and its cost.
+ *
+ * The cost is the money, or what a plan's turns would have cost at list where
+ * there is no money — each marked and toned (`costCell`, `costTone`), because
+ * a column of dollars that quietly mixes three claims is the one thing this
+ * page may never draw.
+ */
+function rankingLines(
+  row: () => Row,
+  skin: Skin,
+  panel: SpendPanel,
+  view: PanelContext['spend'],
+  ctx: PanelContext,
+  inner: number,
+): Line[] {
+  const lines: Line[] = []
+  const heading = `BY ${SPEND_HEADS[panel.by]}`
+  const switchW = SPEND_BY.reduce((sum, one) => sum + visibleWidth(one.label) + 4, 0)
+  if (1 + visibleWidth(heading) + 2 + switchW <= inner) {
+    lines.push(
+      row()
+        .space()
+        .text(heading, skin.label)
+        .right((r) => {
+          for (const one of SPEND_BY) {
+            r.tab(one.label, { kind: 'control', id: `by:${one.id}` }, panel.by === one.id)
+          }
+        })
+        .build(),
+    )
+  } else {
+    lines.push(row().space().text(heading, skin.label).build())
+    lines.push(...tabRow(row, skin, 'by', SPEND_BY, panel.by, 'by', inner))
+  }
+  const entries = [...(view?.rows ?? [])].sort(
+    (a, b) => Number(b.kind === 'orchestrator') - Number(a.kind === 'orchestrator'),
+  )
+  if (!view || entries.length === 0) return lines
+  if (view.led) {
+    const names = view.led.labels
+    const said =
+      names.length === 1
+        ? (names[0] ?? '')
+        : `${names.slice(0, -1).join(', ')} and ${names.at(-1) ?? ''}`
+    lines.push(
+      row()
+        .space(LEAD)
+        .text(cap(`${said} — ${percent(view.led.share)} of tokens`, inner - LEAD - 1), skin.hint)
+        .build(),
+    )
+  }
+  const { name, model, meter } = spendColumns(inner, panel.by)
+  // The bars are scaled to the biggest row, so it fills its bar and the rest
+  // read against it; the percent beside each is its share of every token.
+  const top = Math.max(0, ...entries.map((one) => one.share))
+  for (const entry of entries) {
+    const pane = ctx.panes.find((p) => p.task === entry.label)
+    const mark =
+      entry.kind === 'orchestrator'
+        ? skin.brand('◆')
+        : pane
+          ? toneOf(pane, skin)(glyph(pane))
+          : skin.hint('·')
+    const label = pane && pane.project === ctx.project ? pane.name : entry.label
+    const said = nameLines(label, name)
+    lines.push(
+      row()
+        .space()
+        .text(`${mark} `)
+        .text(padTo(said[0] ?? '', name))
+        .space(SPEND_GAP)
+        .text(model > 0 ? padTo(entry.model ? shortModel(entry.model) : '', model) : '', skin.hint)
+        .space(model > 0 ? SPEND_GAP : 0)
+        .text(rankBar(top > 0 ? entry.share / top : 0, meter), skin.busy)
+        .space(meter > 0 ? 1 : 0)
+        .text(tokenCount(entry.tokens, false).padStart(TOKENS_W))
+        .text(percent(entry.share).padStart(SHARE_W), skin.hint)
+        .space()
+        .text(
+          working(entry.runtime).padStart(WORKING_W),
+          entry.runtime?.running ? skin.busy : skin.hint,
+        )
+        .text(costCell(entry).padStart(COST_W), costTone(entry, skin))
+        .build(),
+    )
+    for (const rest of said.slice(1)) lines.push(row().space(LEAD).text(padTo(rest, name)).build())
+  }
+  return lines
+}
+
+/**
+ * A share as a bar in `cells`, an eighth of a cell at a time: a row that used
+ * anything is at least a sliver, so nothing that ran reads as nothing.
+ */
+function rankBar(share: number, cells: number): string {
+  if (cells <= 0) return ''
+  const eighths = Math.round(Math.max(0, Math.min(1, share)) * cells * 8)
+  const full = Math.floor(eighths / 8)
+  const part = eighths % 8
+  const bar = '█'.repeat(full) + (part > 0 ? (PARTS[part] ?? '') : '')
+  const shown = bar === '' && share > 0 ? '▏' : bar
+  return shown + ' '.repeat(Math.max(0, cells - visibleWidth(shown)))
+}
+
+/** A cell filled from the left, an eighth at a time. */
+const PARTS = ['', '▏', '▎', '▍', '▌', '▋', '▊', '▉']
+
+/**
+ * The bottom two columns: the tokens by kind, with one stacked bar over the
+ * four, and what the agents did — turns, the longest, the ones that failed or
+ * were stopped, compactions and questions. Side by side where they fit, one
+ * under the other where they do not.
+ */
+function splitAndAgents(row: () => Row, skin: Skin, view: SpendView, inner: number): Line[] {
+  const half = Math.floor((inner - 3) / 2)
+  const sideBySide = half >= 34
+  const w = sideBySide ? half : inner - 1
+  const left = splitLines(skin, view, w)
+  const right = agentLines(skin, view, w)
+  if (!sideBySide) {
+    return [...left, '', ...right].map((one) => row().space().text(one).build())
+  }
+  const lines: Line[] = []
+  for (let at = 0; at < Math.max(left.length, right.length); at++) {
+    lines.push(
+      row()
+        .space()
+        .text(padTo(left[at] ?? '', half))
+        .space(2)
+        .text(right[at] ?? '')
+        .build(),
+    )
+  }
+  return lines
+}
+
+/** The tokens by kind, as painted lines `width` wide. */
+function splitLines(skin: Skin, view: SpendView, width: number): string[] {
+  const split = view.split
+  const kinds: [string, number, (text: string) => string][] = [
+    ['read from cache', split.cacheRead, skin.busy],
+    ['written to cache', split.cacheWrite, skin.waiting],
+    ['output', split.output, skin.done],
+    ['new input', split.input, skin.you],
+  ]
+  if (split.unsplit > 0) kinds.push(['not broken down', split.unsplit, skin.hint])
+  const total = kinds.reduce((sum, one) => sum + one[1], 0)
+  const lines = [skin.label('TOKENS')]
+  if (total <= 0) return [...lines, skin.hint('none broken down')]
+  // One bar for the four, each kind its share of it, every kind that has any
+  // at least a cell, so a sliver of new input is still there to be seen.
+  const cells = width
+  const widths = kinds.map(([, n]) => (n > 0 ? Math.max(1, Math.round((n / total) * cells)) : 0))
+  let over = widths.reduce((sum, one) => sum + one, 0) - cells
+  while (over > 0) {
+    const biggest = widths.indexOf(Math.max(...widths))
+    widths[biggest] = (widths[biggest] ?? 0) - 1
+    over--
+  }
+  lines.push(kinds.map(([, , tone], at) => tone('█'.repeat(widths[at] ?? 0))).join(''))
+  for (const [word, n, tone] of kinds) {
+    const figure = tokenCount(n, false)
+    lines.push(
+      `${tone('■')} ${padTo(word, Math.max(1, width - 2 - visibleWidth(figure)))}${figure}`,
+    )
+  }
+  return [...lines, '', ...atListLines(skin, view, width)]
+}
+
+/**
+ * Every turn in the range at list price, whoever paid: the figure people go to
+ * `ccusage` for, said as what it is — `at list`, `not billed` — and never in a
+ * total of money. A floor (`≥`) where some turns had no rate, and those tokens
+ * said as tokens with no price, never as a nought.
+ */
+function atListLines(skin: Skin, view: SpendView, width: number): string[] {
+  const lines: string[] = []
+  if (view.listPrice !== 'none') {
+    const figure = `${view.listPrice === 'partly' ? '≥' : ''}${MARK.listed}${money(view.usdAtList)}`
+    const word = 'at list, not billed'
+    lines.push(
+      `${skin.hint(padTo(word, Math.max(1, width - visibleWidth(figure))))}${skin.you(figure)}`,
+    )
+  }
+  const unrated = view.tokensAtListUnrated
+  if (unrated > 0) lines.push(skin.hint(cap(`${tokenCount(unrated)} with no price`, width)))
+  return lines
+}
+
+/** What the agents did, as painted lines `width` wide: a word, and its figure at the right. */
+function agentLines(skin: Skin, view: SpendView, width: number): string[] {
+  const did = view.activity
+  const facts: [string, string][] = [['turns', grouped(did.turns)]]
+  if (did.longestTurnMs !== null) facts.push(['longest turn', duration(did.longestTurnMs)])
+  if (did.turns > 0) {
+    facts.push([
+      'failed turns',
+      `${grouped(did.failedTurns)} · ${percent(did.failedTurns / did.turns)}`,
+    ])
+    facts.push(['stopped turns', grouped(did.stoppedTurns)])
+  }
+  facts.push(['compactions', grouped(did.compactions)])
+  facts.push(['questions for you', grouped(did.questions)])
+  return [
+    skin.label('AGENTS'),
+    ...facts.map(([word, figure]) => {
+      const room = Math.max(1, width - visibleWidth(figure))
+      return `${padTo(word, room)}${figure}`
+    }),
+  ]
+}
+
+/** A share as a percent: whole where it is big, one place where it is small, never `0%` for some. */
+function percent(share: number): string {
+  if (share <= 0) return '0%'
+  const at = share * 100
+  if (at >= 10) return `${Math.round(at)}%`
+  if (at >= 0.1) return `${at.toFixed(1)}%`
+  return '<0.1%'
+}
+
+/** A count with its thousands marked: `8,993`. */
+function grouped(n: number): string {
+  return Math.round(n).toLocaleString('en-US')
+}
+
+/** A count in its largest unit: `1.12M`, `302k`. */
+function compact(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`
+  if (n >= 10_000) return `${Math.round(n / 1_000)}k`
+  return grouped(n)
+}
+
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+
+/** A bar's day: `Mon 21`. */
+function dayOf(at: number): string {
+  const date = new Date(at)
+  return `${DAYS[date.getDay()] ?? ''} ${date.getDate()}`
+}
+
+/** A bar's day of the month alone, where its column has no room for the weekday: `21`. */
+function dateOf(at: number): string {
+  return String(new Date(at).getDate())
+}
+
+/** A bar's hour: `14`. */
+function hourOf(at: number): string {
+  return String(new Date(at).getHours()).padStart(2, '0')
+}
+
+/** The clear columns after a tile's longest line, so two tiles never read as one. */
+const TILE_GAP = 3
+/** `100%`, `0.61%`, `<0.1%` and a gap. */
+const SHARE_W = 7
 
 /**
  * As wide as the table wants, and never wider than the window it floats over.
@@ -420,18 +816,15 @@ const LEAD = 3
 const SPEND_GAP = 2
 const TOKENS_W = 6
 /**
- * Two times and not one, because they answer two questions and reading either
- * as the other is what sent somebody looking for this page. `OPEN` is how long
- * the agent was there, which is what one sitting finished in its lane until
- * somebody closes the window burns; `WORKING` is how long a model was actually
- * working, which is the one that pairs with the money two columns along.
+ * How long a model was working, on each row: the one time that pairs with the
+ * money beside it. How long the agents were *open* is the other question, and
+ * is said once, in the time tile, beside this one — `2h 5m open · 3 runs`.
  *
  * Wide enough for the mark: `≥9h 40m` is what a figure made of some runs that
  * could say and some that could not looks like, and a floor drawn as though it
  * were a total is the one thing these columns may not do.
  */
-const WORKING_W = 7
-const OPEN_W = 6
+const WORKING_W = 8
 /** Room for the figure and the mark that says who priced it. */
 const COST_W = 9
 
@@ -457,24 +850,28 @@ export function spendColumns(
   inner: number,
   by: SpendBy,
 ): { name: number; model: number; meter: number } {
-  const figures = LEAD + SPEND_GAP + TOKENS_W + SPEND_GAP + 1 + WORKING_W + 1 + OPEN_W + COST_W
-  let room = inner - figures
-  // The model column is worth its width in the Agent view — and only while
-  // there is still a name left beside it. A panel narrow enough that both
-  // cannot be read is a panel where the name wins: it is the only column here
-  // whose value is the whole of it.
-  let model = 0
-  if (by === 'agent') {
-    const want = inner >= 82 ? 18 : inner >= 66 ? 14 : 10
-    if (room - want - SPEND_GAP >= MIN_NAME + 6) {
-      model = want
-      room -= want + SPEND_GAP
+  const figures = LEAD + SPEND_GAP + TOKENS_W + SHARE_W + 1 + WORKING_W + COST_W + 1
+  const room = inner - figures
+  const bars = [20, 14, 8, 0].filter((cells) => cells === 0 || room - cells - 1 >= MIN_NAME)
+  // The model column is worth its width in the Agent view — and only while a
+  // name of `NAME_BESIDE_MODEL` is still left beside it, the bar giving ground
+  // first: it is the one column that says nothing the percent beside it does
+  // not, and a name is the one thing here that cannot be cut without lying.
+  const want = inner >= 82 ? 16 : inner >= 66 ? 12 : 10
+  let agent: { name: number; model: number; meter: number } | null = null
+  for (const meter of bars) {
+    const name = room - want - SPEND_GAP - meter - (meter > 0 ? 1 : 0)
+    if (name >= NAME_BESIDE_MODEL) {
+      agent = { name, model: want, meter }
+      break
     }
   }
-  // The meter gives ground first and disappears last: it is the one column
-  // that says nothing the number beside it does not already say.
-  const meter = room >= 40 ? 10 : room >= 30 ? 8 : room >= 22 ? 6 : 0
-  return { name: Math.max(4, room - meter), model, meter }
+  if (by === 'agent' && agent) return agent
+  // Every other view gives the name at least what the Agent view does — the
+  // model column's room is the name's here — and the bar whatever is left.
+  const least = Math.max(NAME_BESIDE_MODEL, agent?.name ?? 0)
+  const meter = bars.find((cells) => room - cells - 1 >= least) ?? bars.at(-1) ?? 0
+  return { name: Math.max(4, room - meter - (meter > 0 ? 1 : 0)), model: 0, meter }
 }
 
 /**
@@ -491,6 +888,8 @@ export function signInLines(label: string, width: number): string[] {
 
 /** Below this a name is not a name, so the column beside it gives way instead. */
 const MIN_NAME = 10
+/** The name the Agent view keeps beside its model column: `checkout/stripe-v15` whole. */
+const NAME_BESIDE_MODEL = 20
 
 /**
  * A name over the lines it needs.
@@ -502,40 +901,6 @@ const MIN_NAME = 10
 export function nameLines(label: string, width: number): string[] {
   const lines = wrapTo(label, width, 2)
   return lines.length === 0 ? [cap(label, width)] : lines
-}
-
-/**
- * The pair of times at the top of the page, each with the word that says which
- * it is, and how many runs they are made of. No prose: `working` and `open`
- * are the same two words the columns under them are headed with, so the page
- * says which is which once.
- *
- * `open` is always a figure — a run has a start and an end, or it is still
- * going. `working` is not: every run of a journal written before Tade recorded
- * when a turn begins has turns with ends and no beginnings, and what those
- * spent working is unanswerable rather than nought. So it is said as unknown,
- * and never as the `0s` it would otherwise add up to.
- *
- * `over 3 runs` is what makes either of them readable: twenty agents over an
- * afternoon each ran for the whole of their own afternoon, so `13d 3h` off a
- * machine on since breakfast reads as a bug and is not one. It goes with the
- * figures it qualifies and is never dropped to save a column.
- */
-export function runtimeHead(ran: Runtime | undefined): string {
-  if (!ran) return `${duration(0)} open`
-  const runs = ran.runs > 1 ? ` · over ${ran.runs} runs` : ''
-  const open = `${duration(ran.ms)} open${runs}`
-  switch (workedOf(ran)) {
-    case 'recorded':
-      return `${duration(ran.workingMs)} working · ${open}`
-    // A floor, because some of the runs in it could say and some could not.
-    // Marked where it is read, the way estimated money is: a caveat true under
-    // every row is a mark, never a footnote.
-    case 'partly':
-      return `≥${duration(ran.workingMs)} working · ${open}`
-    default:
-      return `working unknown · ${open}`
-  }
 }
 
 /**

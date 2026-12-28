@@ -1,30 +1,30 @@
  ▄▀   T A D E      checkout ! ⠋   ×  ≡   search ✓    infra      +        ! 1  in checkout      ctrl   +   k   search    
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▾ AGENTS  2  ╭─ Spend ─────────────────────────────────────────────────────────────────────────── esc ─╮us-5 ▾     ×   
-              │ ~$1.88 mixed  2.5M tokens  1h 32m working · 2h 5m open · over 3 runs                    │───────────────
- ▌ ! stripe-v1│ for   Today    This window    7 days    30 days    All time                             │               
- ▌   wants you│ by    Agent    Project    Model    Sign-in    Provider                                  │               
-              │                                                                                         │               
-   ⠋ refunds  │   AGENT                    MODEL               TOKENS  SHARE    WORKING   OPEN     COST │               
-     working  │ ◆ orchestrator             claude-opus-5         412k  █░░░░░░░       —      —    $0.58█│               
-              │ ⠋ refunds                  claude-opus-5         460k  █░░░░░░░     33m    40m    $0.62█│               
- ▸ SMART QUEUE│ · search/reindex           gpt-5.3-codex         620k  ██░░░░░░       —      —   ≈$0.48█│               
- ▸ AUTOMATIONS│ ✓ search/pagination        claude-sonnet-5       148k  ░░░░░░░░     18m    30m    $0.20█│               
- ▾ CHANGES  3 │ ! stripe-v15               claude-opus-5         880k  ███░░░░░     41m    55m   ≈$3.74█│d,             
-  M package.js│                                                                                        █│.              
-  A src/webhoo│ PLAN                                                                                   █│               
-  M src/webhoo│ ▸ default           5h  ██████░░  78%  resets in 1h 22m said 6m ago     ≈$3.74 at list █│               
-              │                     7d  ██░░░░░░  31%  resets in 3d 0h                                 █│               
- ▾ FILES      │   @personal         7d  ███████░  93%  resets in 1d 0h  said 22m ago                   █│               
-   ▾ src/     │   orchestrator                                                                         █│────╮          
-       webhook│   @work             cannot tell                                                        █│    │          
-       webhook│   ▸ in search                                                                          █│    │          
-   ▸ test/    │                                                                                        █│────╯          
-     package.j│ API KEYS                                                                               █│               
-━   orchestrat│   OpenRouter · 412k tok · $0.58 today · $0.58 7d · OpenRouter reported $12.50 · $46.00…█│━   ↑     ↓   ━
-              │                                                                                        █│               
-              │ BUDGETS                                                                                █│              ▕
-              │ checkout        $0.62 of $5.00 a day        █░░░░░░░░░░░ 12%                           ▕│              ▕
+ ▾ AGENTS  2  ╭─ Usage and money ───────────────────────────────────────────────────────────────── esc ─╮us-5 ▾     ×   
+              │ ~$15.22 mixed                   Today    This window    7 days    30 days    All time   │───────────────
+ ▌ ! stripe-v1│                                                                                        █│               
+ ▌   wants you│ 20.4M              1h 32m                  12           4            6                 █│               
+              │ tokens             agents working          you said     agents       commits           █│               
+   ⠋ refunds  │ 81% from cache     2h 5m open · 3 runs                  16 turns     +3,194 −720       █│               
+     working  │                                                                                        █│               
+              │ TOKENS PER DAY                                                                         █│               
+ ▸ SMART QUEUE│        2.3M    2.8M    1.8M    6.6M    4.5M            2.5M                            █│               
+ ▸ AUTOMATIONS│   6.6M                         ███████                                                 █│               
+ ▾ CHANGES  3 │                                ███████ ▄▄▄▄▄▄▄                                         █│d,             
+  M package.js│                ▁▁▁▁▁▁▁         ███████ ███████                                         █│.              
+  A src/webhoo│        ▆▆▆▆▆▆▆ ███████ ▃▃▃▃▃▃▃ ███████ ███████         ▇▇▇▇▇▇▇                         █│               
+  M src/webhoo│      0 ███████ ███████ ███████ ███████ ███████         ███████                         ▕│               
+              │        Mon 7   Tue 8   Wed 9   Thu 10  Fri 11  Sat 12  Sun 13                          ▕│               
+ ▾ FILES      │                                                                                        ▕│               
+   ▾ src/     │ BY AGENT                             Agent    Project    Model    Sign-in    Provider  ▕│────╮          
+       webhook│   checkout/stripe-v15, search/reindex and checkout/refunds — 78% of tokens             ▕│    │          
+       webhook│ ◆ orchestrator              claude-opus-5     ███▊       3.3M    16%        —    $4.70 ▕│    │          
+   ▸ test/    │ ⠋ refunds                   claude-opus-5     ████▏      3.7M    18%      33m    $5.02 ▕│────╯          
+     package.j│ · search/reindex            gpt-5.3-codex     █████▋     5.0M    25%        —   ≈$3.88 ▕│               
+━   orchestrat│ ✓ search/pagination         claude-sonnet-5   █▍         1.2M   5.9%      18m    $1.62 ▕│━   ↑     ↓   ━
+              │ ! stripe-v15                claude-opus-5     ████████   7.1M    35%      41m  ≈$30.29 ▕│               
+              │                                                                                        ▕│              ▕
+              │ TOKENS                                      AGENTS                                     ▕│              ▕
               │                                                                                         │              ▕
               │ ↑↓ reads · ←→ ranges · tab groups                                               Done    │              ▕
  ❯ what you sa╰─────────────────────────────────────────────────────────────────────────────────────────╯              ▕

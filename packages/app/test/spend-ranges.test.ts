@@ -147,8 +147,16 @@ describe('reaching a range', () => {
     for (const window of SPEND_WINDOWS) {
       expect(drawn.join('\n'), window.id).toContain(window.label)
     }
-    // And it wraps under its own word rather than running off the edge, which
-    // is what five of them stopped fitting beside the figures for.
-    expect(drawn.some((row) => row.includes('for ') && row.includes('Today'))).toBe(true)
+    // On the one line that stays put, beside the money: the page has one
+    // header, not three, and the range is a switch on it.
+    expect(drawn.some((row) => row.includes('—') && row.includes('Today'))).toBe(true)
+    // And where the line has no room for both, it wraps under its own word
+    // rather than running off the edge.
+    const narrow = drawPanel(
+      { ...spendPanel(), window: 'month' },
+      context(spendView([], { ...ASKED, window: 'month' }), { width: 56 }),
+    ).panel.rows.map((row) => stripTerminalSequences(row))
+    expect(narrow.some((row) => row.includes('for ') && row.includes('Today'))).toBe(true)
+    expect(narrow.join('\n')).toContain('All time')
   })
 })
