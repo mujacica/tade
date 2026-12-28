@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { TadeEvent } from '../src/events.ts'
 import {
   AGENT_TEXT_IS_MATERIAL,
+  type Leftover,
   leftByRule,
   leftoverListsIn,
   leftoversIn,
@@ -33,13 +34,13 @@ import { describeWork, summariseWork } from '../src/summary.ts'
 const NOW = Date.parse('2026-10-16T12:00:00Z')
 const MINUTE = 60_000
 
-const LAN = {
+const LAN: Leftover = {
   title: '`bind: lan` refuses the phone’s own LAN address',
   where: 'packages/web/src/listeners.ts:88',
   why: 'outside this task: the listener is somebody else’s change',
   sure: 'certain',
 }
-const COOKIE = {
+const COOKIE: Leftover = {
   title: 'the away cookie is never renewed',
   where: 'packages/web/src/session.ts',
   why: 'it needs a decision about how long a session lasts',
@@ -237,13 +238,13 @@ describe('what an agent left, as proposals', () => {
 const listed = (task: string, items: object[], finishing = false): TadeEvent =>
   event('leftovers_reported', task, { items, ...(finishing ? { finishing: true } : {}) })
 
-const LEDGER = {
+const LEDGER: Leftover = {
   title: 'retries double count in the ledger',
   where: 'src/ledger.ts:40',
   why: 'outside this task',
   sure: 'certain',
 }
-const HUNCH = {
+const HUNCH: Leftover = {
   title: 'the search feels slow',
   where: 'searching for a customer',
   why: 'I could not measure it',
