@@ -40,10 +40,20 @@ describe('the window, and its settings', () => {
     awake = wired.awake
   })
 
+  // The footer names the button; a folded rail shows only its glyph.
+  const findSettings = async () => {
+    await until('the Settings button', () => {
+      const rows = screenOf(terminal.written)
+      return rows.some((row) => row.includes('⌥') || row.includes('Settings '))
+    })
+    return screenOf(terminal.written).some((row) => row.includes('⌥'))
+      ? find('⌥')
+      : find('Settings ')
+  }
+
   it('opens Settings from its button, with its categories and controls', async () => {
     await start()
-    await until('the first frame', () => terminal.written.includes('Settings'))
-    const button = find('Settings ')
+    const button = await findSettings()
     terminal.written = ''
     click(button.col + 1, button.row)
     // The first control of the first group, so this holds however many rows
@@ -65,8 +75,7 @@ describe('the window, and its settings', () => {
       detail: { detector: 'repeated_failure', from_model: 'demo/small', model: 'demo/medium' },
     })
     await start()
-    await until('the first frame', () => terminal.written.includes('Settings'))
-    const settings = find('Settings ')
+    const settings = await findSettings()
     click(settings.col + 1, settings.row)
     await until('the settings', () => terminal.written.includes('Where agents work'))
     // Found by its words, and enter goes to it on its own page, Models & money.
@@ -115,8 +124,7 @@ describe('the window, and its settings', () => {
 
   it('saves where agents work so the workbench starts the next one there', async () => {
     await start()
-    await until('the first frame', () => terminal.written.includes('Settings'))
-    const button = find('Settings ')
+    const button = await findSettings()
     click(button.col + 1, button.row)
     await until('the settings', () => terminal.written.includes('Where agents work'))
     terminal.written = ''
@@ -137,8 +145,7 @@ describe('the window, and its settings', () => {
         accounts: { work: { harness: 'durable' } },
       }),
     })
-    await until('the first frame', () => terminal.written.includes('Settings'))
-    const button = find('Settings ')
+    const button = await findSettings()
     click(button.col + 1, button.row)
     // Accounts is under Models & money, a link at the top of its page.
     await until('the settings', () => terminal.written.includes('Models & money'))
@@ -176,8 +183,7 @@ describe('the window, and its settings', () => {
     client.config = config
     terminal.resize(120, 60)
     await start({ config })
-    await until('the first frame', () => terminal.written.includes('Settings'))
-    const button = find('Settings ')
+    const button = await findSettings()
     click(button.col + 1, button.row)
     // Accounts is under Models & money, a link at the top of its page.
     await until('the settings', () => terminal.written.includes('Models & money'))
@@ -265,8 +271,7 @@ describe('the window, and its settings', () => {
     })
     terminal.resize(120, 60)
     await start()
-    await until('the first frame', () => terminal.written.includes('Settings'))
-    const button = find('Settings ')
+    const button = await findSettings()
     click(button.col + 1, button.row)
     // Accounts is under Models & money, a link at the top of its page.
     await until('the settings', () => terminal.written.includes('Models & money'))
@@ -307,8 +312,7 @@ describe('the window, and its settings', () => {
         restarts += 1
       },
     })
-    await until('the first frame', () => terminal.written.includes('Settings'))
-    const button = find('Settings ')
+    const button = await findSettings()
     click(button.col + 1, button.row)
     // Accounts is under Models & money, a link at the top of its page.
     await until('the settings', () => terminal.written.includes('Models & money'))
@@ -345,8 +349,7 @@ describe('the window, and its settings', () => {
     client.config = config
     terminal.resize(120, 60)
     await start({ config, restartThinker: async () => {} })
-    await until('the first frame', () => terminal.written.includes('Settings'))
-    const button = find('Settings ')
+    const button = await findSettings()
     click(button.col + 1, button.row)
     // Accounts is under Models & money, a link at the top of its page.
     await until('the settings', () => terminal.written.includes('Models & money'))
@@ -411,8 +414,7 @@ describe('the window, and its settings', () => {
         restarts += 1
       },
     })
-    await until('the first frame', () => terminal.written.includes('Settings'))
-    const button = find('Settings ')
+    const button = await findSettings()
     click(button.col + 1, button.row)
     // Accounts is under Models & money, a link at the top of its page.
     await until('the settings', () => terminal.written.includes('Models & money'))
@@ -497,8 +499,7 @@ describe('the window, and its settings', () => {
     const loaded = await loadConfig(join(home, 'config.yaml'))
     if (!loaded.ok) throw new Error('the test config would not load')
     await start({ config: loaded.config })
-    await until('the first frame', () => terminal.written.includes('Settings'))
-    const button = find('Settings ')
+    const button = await findSettings()
     click(button.col + 1, button.row)
     await until('the settings', () => terminal.written.includes('Where agents work'))
     const models = find('Models')
@@ -532,8 +533,7 @@ describe('the window, and its settings', () => {
       env: {},
     })
     const first = await start({ extensions })
-    await until('the first frame', () => terminal.written.includes('Settings'))
-    const button = find('Settings ')
+    const button = await findSettings()
     click(button.col + 1, button.row)
     // Every key anything asks for is one group, wherever the thing asking for
     // it lives: it is a key, and that is how people look for it.
@@ -572,8 +572,7 @@ describe('the window, and its settings', () => {
       env: {},
     })
     await start({ config: saved.config, extensions: again })
-    await until('the first frame', () => terminal.written.includes('Settings'))
-    const reopened = find('Settings ')
+    const reopened = await findSettings()
     click(reopened.col + 1, reopened.row)
     await until('the settings', () => terminal.written.includes('Tade itself'))
     const keys = find('Tade itself')
@@ -590,8 +589,7 @@ describe('the window, and its settings', () => {
     terminal.columns = 140
     terminal.rows = 50
     const first = await start()
-    await until('the first frame', () => terminal.written.includes('Settings'))
-    const button = find('Settings ')
+    const button = await findSettings()
     click(button.col + 1, button.row)
     await until('the settings', () => terminal.written.includes('Where agents work'))
     // Telemetry is under Tade itself, the link row at the bottom.
@@ -624,8 +622,7 @@ describe('the window, and its settings', () => {
     terminal.columns = 140
     terminal.rows = 50
     await start({ config: loaded.config })
-    await until('the first frame', () => terminal.written.includes('Settings'))
-    const again = find('Settings ')
+    const again = await findSettings()
     click(again.col + 1, again.row)
     await until('the settings', () => terminal.written.includes('Where agents work'))
     const telemetry = find('Tade itself')
@@ -679,8 +676,7 @@ describe('the window, and its settings', () => {
       env: { WEATHER_API_KEY: 'from-the-shell' },
     })
     await start({ extensions })
-    await until('the first frame', () => terminal.written.includes('Settings'))
-    const button = find('Settings ')
+    const button = await findSettings()
     click(button.col + 1, button.row)
     // Keys and tokens are under Tade itself, the link row at the bottom.
     await until('the settings', () => terminal.written.includes('Tade itself'))
@@ -728,8 +724,7 @@ describe('the window, and its settings', () => {
       env: {},
     })
     await start({ extensions })
-    await until('the first frame', () => terminal.written.includes('Settings'))
-    const button = find('Settings ')
+    const button = await findSettings()
     click(button.col + 1, button.row)
     // Keys and tokens are under Tade itself, the link row at the bottom.
     await until('the settings', () => terminal.written.includes('Tade itself'))
@@ -768,8 +763,7 @@ describe('the window, and its settings', () => {
     terminal.columns = 140
     terminal.rows = 50
     await start()
-    await until('the first frame', () => terminal.written.includes('Settings'))
-    const button = find('Settings ')
+    const button = await findSettings()
     click(button.col + 1, button.row)
     await until('the settings', () => terminal.written.includes('Rules for every agent'))
     // A directory where the config should be: nothing can read it and nothing
@@ -794,8 +788,7 @@ describe('the window, and its settings', () => {
     terminal.columns = 140
     terminal.rows = 50
     await start()
-    await until('the first frame', () => terminal.written.includes('Settings'))
-    const button = find('Settings ')
+    const button = await findSettings()
     click(button.col + 1, button.row)
     await until('the settings', () => terminal.written.includes('Where agents work'))
     // Telemetry is under Tade itself, the link row at the bottom.
@@ -834,8 +827,7 @@ describe('the window, and its settings', () => {
       env: {},
     })
     await start({ config, extensions })
-    await until('the first frame', () => terminal.written.includes('Settings'))
-    const button = find('Settings ')
+    const button = await findSettings()
     click(button.col + 1, button.row)
     await until('the settings', () => terminal.written.includes('Where agents work'))
     // Telemetry is under Tade itself, the link row at the bottom.
@@ -877,8 +869,7 @@ describe('the window, and its settings', () => {
     terminal.columns = 140
     terminal.rows = 50
     await start()
-    await until('the first frame', () => terminal.written.includes('Settings'))
-    const button = find('Settings ')
+    const button = await findSettings()
     click(button.col + 1, button.row)
     await until('the settings', () => terminal.written.includes('Rules for every agent'))
     const field = find('Rules for every agent')
@@ -910,8 +901,7 @@ describe('the window, and its settings', () => {
           : { harness, models: [], why: 'was not asked here' }
       },
     })
-    await until('the first frame', () => terminal.written.includes('Settings'))
-    const button = find('Settings ')
+    const button = await findSettings()
     click(button.col + 1, button.row)
     await until('the settings', () => terminal.written.includes('Where agents work'))
     // The one you talk to is under Models & money.
@@ -989,8 +979,7 @@ describe('the window, and its settings', () => {
         why: null,
       }),
     })
-    await until('the first frame', () => terminal.written.includes('Settings'))
-    const button = find('Settings ')
+    const button = await findSettings()
     click(button.col + 1, button.row)
     await until('the settings', () => terminal.written.includes('Where agents work'))
     const models = find('Models')

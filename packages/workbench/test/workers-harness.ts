@@ -5,6 +5,7 @@ import type {
   PermissionDecision,
   PlanLimits,
   RunId,
+  SkillSaid,
   WorkerAdapter,
   WorkerCapabilities,
   WorkerHandle,
@@ -220,7 +221,7 @@ export class FakeAdapter implements WorkerAdapter {
     run: RunId,
     message: string,
     _images?: unknown,
-    opts?: { whenBusy?: 'steer' | 'queue' },
+    opts?: { whenBusy?: 'steer' | 'queue'; skill?: SkillSaid },
   ): Promise<void> {
     this.prompted.push({ run, message, ...(opts?.whenBusy ? { whenBusy: opts.whenBusy } : {}) })
   }
