@@ -578,15 +578,25 @@ describe('the real folder', () => {
     // when one is first typed, about 2.8 KiB: 130,593 bytes measured on 2026-12-28.
     // 130 KiB with the plain screens' sheet and the passkey page come from the first visit
     // (above), 1.9 KiB, and nothing new of their own: 132,550 bytes measured on 2026-12-28.
-    // 141 KiB with what origin and this machine each added the same day, read later and
-    // none of it on the first visit: Usage and money's board (asked for by the person), its
-    // tiles, chart, ranking and two columns, in `plain-screen.js` and Settings' sheet; the
-    // Threads place on Away ("Channels only, one default #general", laid out as Slack's), the
-    // channel sidebar with New thread and New channel, a channel's threads newest first and a
-    // thread's conversation with agents as cards (`threads.js`, `threads-screen.js`,
-    // `threads.css`), about 6.6 KiB; and that place redesigned as the mockups draw it ("way more
-    // love"), the rail's # glyphs and count pills, a channel's head, a thread's chips, Pin and
-    // Mute, day dividers and empty states, about 1.5 KiB: 143,934 bytes measured on 2026-12-28.
+    // 120 KiB with Usage and money's board (2026-12-28, asked for by the person):
+    // its tiles, chart, ranking and two columns, in `plain-screen.js` and
+    // Settings' sheet, both read when a plain screen opens, so the first visit
+    // takes none of it and no file is added: 122,639 bytes measured.
+    // 127 KiB with the Threads place on Away (2026-12-28, asked for by the person:
+    // "Channels only, one default #general", laid out as Slack's): the channel
+    // sidebar with New thread and New channel, a channel's threads newest first,
+    // and a thread's conversation with agents as cards and its reply box
+    // (`threads.js`, `threads-screen.js`, `threads.css`), about 6.6 KiB, all read
+    // when Threads is first opened, so the first visit takes only its tab:
+    // 128,967 bytes measured beside the board above.
+    // 129 KiB with the Threads place redesigned as the mockups draw it (2026-12-28,
+    // asked for by the person: "way more love"): the rail's # glyphs and count pills,
+    // a channel's head with its thread count, a thread's chips, Pin and Mute, day
+    // dividers, a look written as `seen`, empty states, reading bars and a framed box
+    // (`threads.js`, `threads-screen.js`, `threads.css`), about 1.5 KiB, all read when
+    // Threads is first opened, so the first visit takes none of it: 131,075 bytes measured.
+    // 141 KiB after the rebase brought both sides' read-later work together:
+    // 143,934 bytes measured on 2026-12-28.
     // 143 KiB with the Threads place laid out as Slack's app (2026-12-28, asked for by the
     // person: "As mobile it should have design like slack"): a channel as a stream of
     // messages with "N replies" under each and its own box, the Threads row across

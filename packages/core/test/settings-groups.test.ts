@@ -560,6 +560,21 @@ describe('the file', () => {
       'groups.client.root',
     ])
   })
+
+  it('ignores a group’s builds and keeps a project’s own out of its inherited answers', () => {
+    const read = parseConfig('groups:\n  client:\n    builds:\n      shared: /b/group\n')
+    expect(read.ok && read.unknown).toEqual(['groups.client.builds'])
+
+    const config = ConfigSchema.parse({
+      projects: {
+        app: { root: '/a', group: 'client', builds: { shared: '/b/app' } },
+      },
+      groups: { client: {} },
+    })
+    expect(config.projects.app?.builds).toEqual({ shared: '/b/app' })
+    expect(ownAnswers(config, 'app')).not.toHaveProperty('builds')
+    expect(answersFor(config, 'app')).not.toHaveProperty('builds')
+  })
 })
 
 describe('joining, leaving and removing', () => {
@@ -674,6 +689,30 @@ describe('what a project’s page says of each value', () => {
     expect(projectOverrides('agents.push', settingsOf(config)).map((one) => one.scope)).toEqual([
       'app',
     ])
+  })
+
+  it('shows the shared build folder beside worktree setup, and never on the group card', () => {
+    const configured = ConfigSchema.parse({
+      projects: {
+        app: { root: '/a', group: 'client', builds: { shared: '/b/app' } },
+      },
+      groups: { client: { prepare: { command: 'make setup' } } },
+    })
+    const groups = settingsOf(configured)
+    const projectRows = groups.find((group) => group.id === 'projects')?.settings ?? []
+    const paths = projectRows.map((row) => row.path)
+    expect(paths.indexOf('projects.app.builds.shared')).toBe(
+      paths.indexOf('projects.app.prepare.command') + 1,
+    )
+    expect(projectRows.find((row) => row.path === 'projects.app.builds.shared')).toMatchObject({
+      title: 'Shared build folder',
+      value: '/b/app',
+    })
+    const groupPaths = (groups.find((group) => group.id === 'project-groups')?.settings ?? []).map(
+      (row) => row.path,
+    )
+    expect(groupPaths).toContain('groups.client.prepare.command')
+    expect(groupPaths).not.toContain('groups.client.builds.shared')
   })
 })
 

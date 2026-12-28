@@ -1,5 +1,15 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, truncateSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  truncateSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -19,6 +29,7 @@ import { askedByAgent } from '../src/asked.ts'
 import { EventLog } from '../src/events.ts'
 import {
   groupMemory,
+  helperTitle,
   JOB_BEAT_MS,
   Jobs,
   type JobsHost,
@@ -101,6 +112,47 @@ describe('a background command', () => {
     expect(told[0]).not.toContain('sk-abcdefghijklmnopqrstuvwx')
   })
 
+  it('refuses an incomplete ask and tells listeners once for each new journal line', async () => {
+    const { home, jobs, log } = await opened()
+    await expect(
+      jobs.start({ kind: 'command', what: ' ', command: 'true', cwd: home, by: 'you' }),
+    ).rejects.toThrow(/what/)
+    await expect(
+      jobs.start({ kind: 'helper', what: 'dig', prompt: ' ', by: 'you' }),
+    ).rejects.toThrow(/prompt/)
+    await expect(
+      jobs.start({ kind: 'command', what: 'dig', command: ' ', cwd: home, by: 'you' }),
+    ).rejects.toThrow(/command/)
+    await expect(
+      jobs.start({
+        kind: 'command',
+        what: 'dig',
+        command: 'true',
+        cwd: join(home, 'gone'),
+        by: 'you',
+      }),
+    ).rejects.toThrow(/no folder/)
+    // No job has made the folder yet: sweeping it is an empty answer, not an error.
+    await jobs.sweep()
+
+    let changes = 0
+    const off = jobs.onChange(() => changes++)
+    const event = await log.append({ type: 'job_finished', detail: { job: 'j-none', code: 0 } })
+    jobs.heard(event)
+    jobs.heard(event)
+    expect(changes).toBe(1)
+    jobs.heard({
+      ...event,
+      seq: event.seq + 1_000,
+      type: 'turn_done',
+      task: 'here/nobody',
+    } as TadeEvent)
+    expect(changes).toBe(1)
+    off()
+    jobs.heard(await log.append({ type: 'job_finished', detail: { job: 'j-none', code: 1 } }))
+    expect(changes).toBe(1)
+  })
+
   it('refuses one past the cap, saying the setting', async () => {
     const { home, jobs } = await opened('orchestrator:\n  background:\n    most: 1\n')
     await jobs.start({
@@ -175,6 +227,91 @@ describe('a background command', () => {
     expect(told[0]).toContain('past its time limit of 1m')
     // The keeper still holding the sleep is ended here, as the deadline would have.
     if (keeper !== null && alive(keeper)) process.kill(-keeper, 'SIGKILL')
+  })
+
+  it('records a keeper error and does not write a second end for a stopped keeper', async () => {
+    const { home, jobs, log, told } = await opened()
+    const started = async (id: string) => {
+      jobs.heard(
+        await log.append({
+          type: 'job_started',
+          detail: { job: id, kind: 'command', what: id, command: 'true', cwd: home, by: 'you' },
+        }),
+      )
+      const folder = join(home, 'runs', 'jobs', id)
+      mkdirSync(folder, { recursive: true })
+      return folder
+    }
+    const failedFolder = await started('j-failed')
+    const stoppedFolder = await started('j-stopped')
+    writeFileSync(
+      join(failedFolder, 'exit.json'),
+      JSON.stringify({
+        code: null,
+        signal: null,
+        timedOut: false,
+        stopped: false,
+        error: 'the shell was missing',
+      }),
+    )
+    writeFileSync(
+      join(stoppedFolder, 'exit.json'),
+      JSON.stringify({ code: 0, signal: null, timedOut: false, stopped: true }),
+    )
+    await jobs.beat()
+    expect(jobs.all().find((one) => one.id === 'j-failed')?.ended).toMatchObject({
+      how: 'stopped',
+      why: 'it never started: the shell was missing',
+    })
+    expect(jobs.running().map((one) => one.id)).toEqual(['j-stopped'])
+    expect(told.filter((text) => text.includes('the shell was missing'))).toHaveLength(1)
+    await jobs.stop('j-stopped', 'you')
+  })
+
+  it('sweeps old finished folders and keeps recent, running and disappearing ones', async () => {
+    const { home, jobs } = await opened()
+    const running = await jobs.start({
+      kind: 'command',
+      what: 'running',
+      command: 'sleep 30',
+      cwd: home,
+      by: 'you',
+    })
+    const root = join(home, 'runs', 'jobs')
+    const old = join(root, 'j-old')
+    const recent = join(root, 'j-recent')
+    const gone = join(root, 'j-gone')
+    mkdirSync(old)
+    mkdirSync(recent)
+    const now = Date.now()
+    const oldAt = (now - 25 * 3_600_000) / 1000
+    utimesSync(old, oldAt, oldAt)
+    // A folder that disappears between listing and stat is kept, not swept.
+    symlinkSync(join(root, 'no-such-target'), gone)
+    await jobs.sweep(now)
+    expect(existsSync(old)).toBe(false)
+    expect(existsSync(recent)).toBe(true)
+    expect(existsSync(join(root, running.id))).toBe(true)
+    expect(lstatSync(gone).isSymbolicLink()).toBe(true)
+    await jobs.stop(running.id, 'you')
+  })
+
+  it('says when a job folder cannot be looked at and leaves the job running', async () => {
+    const { home, jobs, told } = await opened()
+    const job = await jobs.start({
+      kind: 'command',
+      what: 'broken folder',
+      command: 'sleep 30',
+      cwd: home,
+      by: 'you',
+    })
+    const exit = join(home, 'runs', 'jobs', job.id, 'exit.json')
+    writeFileSync(exit, '{')
+    await jobs.beat()
+    expect(told.join('\n')).toContain('could not be looked at')
+    expect(jobs.running().map((one) => one.id)).toEqual([job.id])
+    rmSync(exit)
+    await jobs.stop(job.id, 'you')
   })
 
   it('is said lost on open when whatever held it is gone and never said how it ended', async () => {
@@ -285,6 +422,27 @@ describe('a background helper', () => {
     } as never)
     await until(() => jobs.running().length === 0, 'its end')
     expect(told[0]).toContain('40 GB in ~/Library/Caches')
+  })
+
+  it('tells what a helper found even when its agent cannot be stopped after finishing', async () => {
+    const { told, jobs } = await opened('', {
+      stopHelper: async () => {
+        throw new Error('gone')
+      },
+    })
+    await jobs.start({ kind: 'helper', what: 'dig', prompt: 'dig', by: 'orchestrator' })
+    jobs.heard({
+      seq: 9_999,
+      ts: new Date().toISOString(),
+      type: 'turn_done',
+      task: 'here/k7f2',
+      run: null,
+      urgency: 'notable',
+      detail: { status: 'ok' },
+    } as never)
+    await until(() => told.some((text) => text.includes('40 GB')), 'its report')
+    expect(jobs.running()).toEqual([])
+    expect(told.join('\n')).toContain('finished and could not be stopped')
   })
 
   it('does not end with a turn that ended on its own question: the question goes to the orchestrator, and the job stays open until it is answered', async () => {
@@ -469,11 +627,18 @@ describe('the guards', () => {
     expect(readRefused(`${home}/code/tade/package.json`, allowed)).toBeNull()
     expect(readRefused('/usr/lib/dyld', allowed)).toBeNull()
     expect(readRefused(`${home}/.cache/x`, allowed)).toBeNull()
+    expect(readRefused(home, allowed)).toBeNull()
+    expect(readRefused(`${home}/Library/Caches/x`, allowed)).toBeNull()
+    expect(readRefused('/tmp/x', allowed)).toBeNull()
     expect(readRefused('/Volumes/Backup/a', allowed)).toMatch(/\/Volumes/)
     expect(readRefused(`${home}/Library/CloudStorage/GoogleDrive/a`, allowed)).toMatch(
       /CloudStorage/,
     )
     expect(readRefused(`${home}/Documents/tax.pdf`, allowed)).toMatch(/no project/)
+    expect(readRefused(`${home}/Documents/tax.pdf`, { ...allowed, cwd: home })).toMatch(
+      /no project/,
+    )
+    expect(readRefused(`${home}/Library/Mobile Documents/x`, allowed)).toMatch(/Mobile Documents/)
     expect(readRefused('/srv/other', allowed)).toMatch(/outside the home folder/)
   })
 
@@ -486,6 +651,14 @@ describe('the guards', () => {
     expect(writtenPast(WRITE_MOST * 10, WRITE_WINDOW_MS)).toBeNull()
     expect(writtenPast(WRITE_MOST * 11, WRITE_WINDOW_MS)).toMatch(/220 MB a second/)
     expect(writtenPast(1, 0)).toBeNull()
+    expect(writtenPast(-1, 1_000)).toBeNull()
+    expect(writtenPast(WRITE_MOST * 11, -1)).toBeNull()
+  })
+
+  it('bounds a helper title to the thread title’s room', () => {
+    const title = helperTitle('x'.repeat(200))
+    expect(title).toHaveLength(120)
+    expect(title.startsWith('Background: ')).toBe(true)
   })
 
   it('reads a process group’s memory, and a file’s tail with how much came before it', async () => {
@@ -494,7 +667,9 @@ describe('the guards', () => {
     const path = join(tmp('tade-tail-'), 'out')
     writeFileSync(path, `${'x'.repeat(100)}end`)
     expect(await tailOf(path, 10)).toEqual({ tail: `${'x'.repeat(7)}end`, more: 93 })
+    expect(await tailOf(path, 1_000)).toEqual({ tail: `${'x'.repeat(100)}end`, more: 0 })
     expect(await tailOf(join(path, 'none'), 10)).toEqual({ tail: '', more: 0 })
+    expect(await tailOf(join(tmp('tade-tail-'), 'none'), 10)).toEqual({ tail: '', more: 0 })
   })
 })
 

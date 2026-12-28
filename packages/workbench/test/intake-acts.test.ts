@@ -1,19 +1,29 @@
-import { writeFileSync } from 'node:fs'
+import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { type IntakeCandidate, inboxWaiting, type Schedule, whyNotAct } from '@tade/core'
+import {
+  type Config,
+  ConfigSchema,
+  type IntakeCandidate,
+  inboxWaiting,
+  type Schedule,
+  whyNotAct,
+} from '@tade/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 import {
   approveIntake,
+  type IntakeDoors,
   inboxFrom,
   inboxItem,
+  inboxOfHome,
   intakeWouldRun,
   openIntakeRow,
   refuseIntake,
   retryIntake,
   wouldRunSays,
 } from '../src/intake-acts.ts'
-import { readTaskFile } from '../src/tasks.ts'
+import { updateTaskFile } from '../src/task-file-write.ts'
+import { readTaskFile, taskFilePath } from '../src/tasks.ts'
 import { Workbench } from '../src/workbench.ts'
 
 // What a person at this machine does about a request that arrived from
@@ -162,6 +172,30 @@ describe('what a person does about a request from outside', () => {
     expect(facts).toContain('allowed by=surfaces.intake.sources.linear')
   })
 
+  it('says when the context file cannot be read, and refuses an item nobody handed over', async () => {
+    await take()
+    const opened = await openIntakeRow({
+      home,
+      events: await client.log.read({}),
+      item: 'linear:req-1',
+    })
+    const where = opened?.material.where
+    if (!where) throw new Error('no context file')
+    rmSync(where)
+    const unread = await openIntakeRow({
+      home,
+      events: await client.log.read({}),
+      item: 'linear:req-1',
+    })
+    expect(unread?.material.body).toBeNull()
+    expect(unread?.material.problem).toContain('could not be read')
+    await expect(approveIntake(client, { item: 'nobody', by: 'you' })).rejects.toThrow(
+      'nothing called nobody has been handed to this machine',
+    )
+    expect(await inboxOfHome(home, { project: 'app', limit: 10 })).toHaveLength(1)
+    expect(await inboxOfHome(home, { project: 'other' })).toEqual([])
+  })
+
   it('has no body to show for a delivery nothing was made for, and says that', async () => {
     await reopen({ from: '[lee]' })
     await take()
@@ -205,6 +239,19 @@ describe('what a person does about a request from outside', () => {
     expect((await readTaskFile(home, 'app/linear-req-1'))?.parked).toBe(true)
   })
 
+  it('rechecks acceptance and project membership when approving', async () => {
+    await take()
+    await reopen({ accept: 'false' })
+    await expect(approveIntake(client, { item: 'linear:req-1', by: 'you' })).rejects.toThrow(
+      /sources\.linear\.accept is off/,
+    )
+    await reopen({ projects: '[]' })
+    await expect(approveIntake(client, { item: 'linear:req-1', by: 'you' })).rejects.toThrow(
+      /sources\.linear\.projects no longer lists app/,
+    )
+    expect((await readTaskFile(home, 'app/linear-req-1'))?.parked).toBe(true)
+  })
+
   it('refusing parks it, holds it, writes it down, and posts nothing', async () => {
     await take()
     await approveIntake(client, { item: 'linear:req-1', by: 'you' })
@@ -223,6 +270,27 @@ describe('what a person does about a request from outside', () => {
     const refusals = await client.log.read({ types: ['intake_refused'] })
     expect(refusals.at(-1)?.detail.why).toBe('by_hand')
     expect(await client.log.read({ types: ['intake_replied'] })).toHaveLength(0)
+  })
+
+  it('leaves work already running when refusing, and says the default reason', async () => {
+    await take()
+    // The workbench's run list is the live harness's answer, not a journal
+    // fold. Script that one door; the park, hold and journal writes below are
+    // still the real workbench's.
+    const doors = {
+      home,
+      config: client.config,
+      log: client.log,
+      parkTask: client.parkTask.bind(client),
+      changeQueued: client.changeQueued.bind(client),
+      holdQueued: client.holdQueued.bind(client),
+      runs: () => [{ task: 'app/linear-req-1' }],
+    } as unknown as IntakeDoors
+    const acted = await refuseIntake(doors, { item: 'linear:req-1', by: 'you' })
+    expect(acted.tasks).toEqual([])
+    expect(acted.said).toContain('a person at this machine refused it')
+    expect(acted.said).toContain('already working and was not stopped')
+    expect((await readTaskFile(home, 'app/linear-req-1'))?.parked).toBe(true)
   })
 
   it('will not try one again that has not failed, and says which trouble it is', async () => {
@@ -306,6 +374,16 @@ describe('what a person does about a request from outside', () => {
     expect((await row()).state).toBe('proposed')
   })
 
+  it('approve-and-start leaves work waiting on another task for the queue', async () => {
+    await take()
+    await updateTaskFile(taskFilePath(home, 'app/linear-req-1'), (file) => {
+      file.start = { after: [{ task: 'app/base', why: 'base first' }], prompt: '', touches: [] }
+    })
+    const acted = await approveIntake(client, { item: 'linear:req-1', start: true, by: 'you' })
+    expect(acted.said).not.toContain('starts now')
+    expect(await client.log.read({ types: ['queue_changed'] })).toEqual([])
+  })
+
   it('says what approving would start, and starts none of it', async () => {
     await take()
     const would = await intakeWouldRun(
@@ -323,6 +401,64 @@ describe('what a person does about a request from outside', () => {
     const said = wouldRunSays(would).join('\n')
     expect(said).toContain('Nothing was started.')
     expect((await readTaskFile(home, 'app/linear-req-1'))?.parked).toBe(true)
+  })
+
+  it('says when a proposed task file has gone', async () => {
+    await take()
+    const one = await row()
+    rmSync(join(home, 'projects', 'app', 'tasks', 'linear-req-1'), {
+      recursive: true,
+      force: true,
+    })
+    const would = await intakeWouldRun(
+      { home, config: client.config, events: (filter) => client.log.read(filter) },
+      one,
+    )
+    expect(would.starts).toEqual([])
+    expect(would.problems).toContain(
+      'app/linear-req-1 was made for it and its task file is not there now',
+    )
+  })
+
+  it('warns about shared files and reads project, machine and plan limits', async () => {
+    await take()
+    await client.createTask({
+      project: 'app',
+      slug: 'other-work',
+      intent: 'other work',
+      by: 'you',
+      start: { after: [], prompt: '', touches: ['src/shared.ts'] },
+    })
+    await updateTaskFile(taskFilePath(home, 'app/linear-req-1'), (file) => {
+      file.done = 'manual'
+      file.produces = 'report'
+      file.start = {
+        after: [{ task: 'app/base', why: 'base first' }],
+        prompt: '',
+        touches: ['src/shared.ts'],
+      }
+    })
+    const config: Config = ConfigSchema.parse({
+      budget: { usd_per_day: 10 },
+      projects: { app: { root: repo.root, budget: { usd_per_day: 5 } } },
+    })
+    const deps = {
+      home,
+      config,
+      events: (filter: Parameters<typeof client.log.read>[0]) => client.log.read(filter),
+    }
+    const one = await row()
+    const would = await intakeWouldRun(deps, one, [])
+    expect(would.warnings.join(' ')).toContain('both change src/shared.ts')
+    expect(would.limits.join(' ')).toContain('app: inside its budget for today')
+    expect(would.limits.join(' ')).toContain('This machine, every project together')
+    expect(would.limits.join(' ')).toContain('every sign-in here is billed')
+    const said = wouldRunSays(would).join('\n')
+    expect(said).toContain('produces report')
+    expect(said).toContain('after app/base — base first')
+    expect(said).toContain('warning')
+    const planned = await intakeWouldRun(deps, one, ['50% of the month left'])
+    expect(planned.limits).toContain('Plan window: 50% of the month left')
   })
 
   it('says why nothing would start, in the same words the act refuses with', async () => {
