@@ -567,6 +567,72 @@ export const GlanceSpend = z.strictObject({
 })
 export type GlanceSpend = z.infer<typeof GlanceSpend>
 
+/** The tones an extension's line in the foot may wear (`@tade/web`'s `FOOT_TONES`). */
+export const GLANCE_FOOT_TONES = ['quiet', 'warning', 'bad'] as const
+
+/**
+ * What the window's strip and the Desk's foot bar say along the bottom, read
+ * off the same projection (`Snapshot.host`, `foot`, `spendToday`, `plans`) and
+ * the same chip and config the strip reads, so the three never disagree: the
+ * machine's processors, memory and disk, whether the away view is on, the
+ * orchestrator's model, today's every turn at list, the plan window with the
+ * least room left, and Jev's reviews and findings today.
+ *
+ * **Small on purpose**: numbers and short strings, no list — `limits` has every
+ * window, `spend` what keys billed. **Each null is *not said***, never nought:
+ * a machine that has not looked yet, a day nothing ran, Jev off.
+ */
+export const GlanceFoot = z.strictObject({
+  /** Percent of the whole machine busy, 0–100. */
+  cpu: z.number().min(0).max(100).nullable(),
+  /** Memory used of the whole, in bytes. */
+  memory: z
+    .strictObject({ used: z.number().nonnegative(), total: z.number().positive() })
+    .nullable(),
+  /** Room on the fullest volume Tade's home and the projects are on, in bytes. */
+  disk: z.strictObject({ free: z.number().nonnegative(), total: z.number().positive() }).nullable(),
+  /** Whether that machine can be reached away (`away on`), and how many pages read it now. */
+  away: z.strictObject({ on: z.boolean(), devices: z.int().nonnegative() }).nullable(),
+  /** The orchestrator's model, as the strip names it; null where none was chosen. */
+  model: z.string().max(GLANCE_NAME_MOST).nullable(),
+  /** How hard it thinks; null where not set. */
+  thinking: z.string().max(GLANCE_NAME_MOST).nullable(),
+  /**
+   * Today's every turn at list price, subscriptions included (`≈$41.20 at list`):
+   * never money anybody was charged, which is `Glance.spend`. `floor` where some
+   * turns ran on a model no rate knows (`≥`). Null where nothing was priced.
+   */
+  atList: z.strictObject({ usd: z.number().nonnegative(), floor: z.boolean() }).nullable(),
+  /**
+   * The plan window with the least room left, of every sign-in that could say:
+   * whose (`@name`, `default`), which window, its share used and when it starts
+   * over. `remembered` where read back from the journal, so at least that much (`≥`).
+   */
+  plan: z
+    .strictObject({
+      name: z.string().max(GLANCE_NAME_MOST),
+      label: z.string().max(40),
+      used: z.number().nonnegative(),
+      resetsAt: When.nullable(),
+      remembered: z.boolean(),
+    })
+    .nullable(),
+  /**
+   * Jev's line in the strip (`jev 3/1 $0.12`), with today's reviews read and
+   * findings flagged as numbers, null where the line does not say them. Null
+   * where Jev keeps no line there.
+   */
+  jev: z
+    .strictObject({
+      reviews: z.int().nonnegative().nullable(),
+      findings: z.int().nonnegative().nullable(),
+      said: z.string().max(120),
+      tone: z.enum(GLANCE_FOOT_TONES),
+    })
+    .nullable(),
+})
+export type GlanceFoot = z.infer<typeof GlanceFoot>
+
 /** Everything a glance says: every project, every unfinished task and every queued piece. */
 export const Glance = z.strictObject({
   projects: z.array(GlanceProject).max(200),
@@ -621,6 +687,11 @@ export const Glance = z.strictObject({
    * other, which is not "none".
    */
   jobs: z.array(GlanceJob).max(GLANCE_JOBS_MOST).optional(),
+  /**
+   * What the strip says along the bottom (`GlanceFoot`). Sent only to a device
+   * whose hello says `foot`; absent from any other, which is not "nothing".
+   */
+  foot: GlanceFoot.optional(),
 })
 export type Glance = z.infer<typeof Glance>
 
@@ -642,6 +713,8 @@ export interface GlanceReads {
   jobs?: boolean
   /** What each option of an open question changes (`GlanceAsked.sets`). */
   asksSets?: boolean
+  /** What the strip says along the bottom (`Glance.foot`). */
+  foot?: boolean
 }
 
 /**
@@ -664,6 +737,7 @@ export function glanceFor(glance: Glance, reads: GlanceReads): Glance {
     elsewhere,
     elsewhereMore,
     jobs,
+    foot,
     ...rest
   } = glance
   const machine = reads.machine === true
@@ -700,6 +774,7 @@ export function glanceFor(glance: Glance, reads: GlanceReads): Glance {
       : {}),
     ...(reads.spend === true && spend !== undefined ? { spend } : {}),
     ...(reads.jobs === true && jobs !== undefined ? { jobs } : {}),
+    ...(reads.foot === true && foot !== undefined ? { foot } : {}),
     tasks: tasks.map(row),
     ...(reads.asks && asked !== undefined
       ? { asked: asked.map(question), askedMore: askedMore ?? 0 }
@@ -760,6 +835,8 @@ export function fitGlance(glance: Glance, most: number): Glance {
     ...(glance.spend === undefined ? {} : { spend: glance.spend }),
     // A count of a few short rows, capped by the schema: kept whole, never what a frame gives up.
     ...(glance.jobs === undefined ? {} : { jobs: glance.jobs.slice(0, GLANCE_JOBS_MOST) }),
+    // A few numbers and short words, a few hundred bytes: kept whole, like the jobs.
+    ...(glance.foot === undefined ? {} : { foot: glance.foot }),
     ...(elsewhere === null
       ? {}
       : {

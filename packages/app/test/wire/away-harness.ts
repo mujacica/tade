@@ -30,7 +30,9 @@ import {
   type WebReading,
   writeDevices,
 } from '@tade/web'
+import type { FootIn } from '@tade/web/foot'
 import type { Place, PlaceSource } from '@tade/web/places'
+import type { Host } from '@tade/web/protocol'
 import { Workbench, type WorkSource } from '@tade/workbench'
 import type { AccountView } from '@tade/workbench/accounts'
 import { parse } from 'yaml'
@@ -215,6 +217,8 @@ export interface Machine {
   plansAre(plans: readonly PlanSource[]): void
   /** What was spent today, machine-wide (`Live.spendToday`'s total), and by model. */
   spentToday(spend: Spend | null, byModel?: Record<string, Spend>): void
+  /** The machine's figures and the extensions' lines in the strip, as the heart and the window hand them. */
+  footIs(host: Host | null, foot: readonly FootIn[]): void
 }
 
 export interface MachineOptions {
@@ -397,6 +401,8 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
   let plans: readonly PlanSource[] = []
   let spent: Spend | null = null
   let spentOn: Record<string, Spend> = {}
+  let host: Host | null = null
+  let footLines: readonly FootIn[] = []
   let servers: readonly ServerHeld[] = []
   const trees = new Map<string, { root: string; base: string | null }>()
   const found = new Map<string, WatchFinding[]>()
@@ -591,6 +597,8 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
     ...(over.rail === true ? { places: railSource(() => rail) } : {}),
     ...(over.talks === undefined ? {} : { talks: over.talks }),
     ...(over.talkWith === undefined ? {} : { talkWith: over.talkWith }),
+    host: () => host,
+    foot: () => footLines,
     decided: () => {},
     news: (one) => news.push(one),
     talk: {
@@ -803,6 +811,10 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
     spentToday: (spend, byModel = {}) => {
       spent = spend
       spentOn = byModel
+    },
+    footIs: (figures, lines) => {
+      host = figures
+      footLines = lines
     },
   }
   return made

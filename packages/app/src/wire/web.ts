@@ -751,6 +751,15 @@ export class Away implements Subject {
             ? [{ place: held.name, said: held.glance.said }]
             : [],
         ),
+      // The strip's away chip (`facts`) and its orchestrator's model, read as the strip reads them.
+      strip: () => {
+        const { provider, model, thinking } = this.config().orchestrator
+        return {
+          away: this.awayNow(),
+          model: model ? (provider ? `${provider}/${model}` : model) : null,
+          thinking: thinking ?? null,
+        }
+      },
     }
   }
 
@@ -1483,9 +1492,19 @@ export class Away implements Subject {
   }
 
   facts(): Partial<Frame> {
-    const on = this.server !== null && this.server.bound.length > 0
-    this.readers = on ? this.streams.listening().length : 0
-    return { remote: { on, devices: this.readers } }
+    const remote = this.awayNow()
+    this.readers = remote.devices
+    return { remote }
+  }
+
+  /**
+   * Whether this machine can be reached away, and how many pages read it now:
+   * the strip's chip (`Frame.remote`) and a glance's (`Glance.foot`). Behind a
+   * Tade Server the server's door is the listener, so it is on while it serves.
+   */
+  private awayNow(): { on: boolean; devices: number } {
+    const on = this.server !== null && (this.behindServer || this.server.bound.length > 0)
+    return { on, devices: on ? this.streams.listening().length : 0 }
   }
 
   inputs(): PanelInputs {

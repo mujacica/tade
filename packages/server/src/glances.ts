@@ -151,9 +151,12 @@ export class Glances {
               return { elsewhere: rows, elsewhereMore: more }
             })()
       // Today's spend is the whole server's, so it is said only where nothing was left out.
-      const { spend, ...rest } = own
+      const { spend, foot, ...rest } = own
       const spent = spend === undefined ? {} : { spend: whole ? spend : null }
-      return fitGlance({ ...rest, ...places, ...there, ...spent }, ROOM)
+      // And so are the strip's day at list and Jev's counts, which are every project's.
+      const footed =
+        foot === undefined ? {} : { foot: whole ? foot : { ...foot, atList: null, jev: null } }
+      return fitGlance({ ...rest, ...places, ...there, ...spent, ...footed }, ROOM)
     } catch (err) {
       return `it could not say what waits on you: ${(err as Error).message}`.slice(0, 300)
     }

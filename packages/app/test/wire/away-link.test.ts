@@ -10,6 +10,7 @@ import {
   COMMIT_SUBJECT_SAID,
   COMMITTED_MOST,
   DOCUMENT_WORDS_SAID,
+  FOOT_SAID,
   GLANCED_PLAN,
   GLANCED_UNREAD,
   GLANCED_USD,
@@ -695,6 +696,54 @@ serverConformance('a laptop’s Away', async () => {
       })
       await one.refresh()
       return { elsewhere: 'hetzner' }
+    },
+    // What its strip says: the machine as it last looked, Jev's line, the orchestrator's model,
+    // today's turns at list and one plan — each handed to the Away as the window hands them.
+    footing: async () => {
+      one.footIs(
+        {
+          at: new Date().toISOString(),
+          cores: 10,
+          cpu: FOOT_SAID.cpu,
+          load: 2,
+          memory: FOOT_SAID.memory,
+          tade: null,
+          disk: { ...FOOT_SAID.disk, volumes: 1 },
+          trail: { cpu: [], memory: [] },
+        },
+        [{ extension: 'jev', text: FOOT_SAID.jev, tone: 'quiet' }],
+      )
+      const config = one.wire.opts.config
+      one.wire.opts.config = {
+        ...config,
+        orchestrator: { ...config.orchestrator, provider: 'anthropic', model: FOOT_SAID.model },
+      }
+      one.plansAre([
+        {
+          harness: GLANCED_PLAN.harness,
+          account: null,
+          can: 'anytime',
+          pays: 'plan',
+          why: null,
+          said: {
+            at: Date.now(),
+            windows: [
+              {
+                label: GLANCED_PLAN.label,
+                used: GLANCED_PLAN.used,
+                resetsAt: Date.parse(GLANCED_PLAN.resetsAt),
+              },
+            ],
+          },
+        },
+      ])
+      one.spentToday({
+        ...noSpend(),
+        tokens: 9_000,
+        tokensOnPlan: 9_000,
+        usdAtList: FOOT_SAID.atList,
+      })
+      await one.refresh()
     },
     // A note about app: what its checkout and notes say.
     peeking: async () => {

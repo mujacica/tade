@@ -5,6 +5,8 @@ import {
   CHECKED_AGO_MS,
   clientConformance,
   DOCUMENT_WORDS_SAID,
+  FOOT_SAID,
+  GLANCED_PLAN,
   HUNKED_KEY,
   HUNKED_LINES,
   HUNKED_LONG,
@@ -194,6 +196,39 @@ serverConformance('scripted', async () => {
           repeats,
         },
         agent: 'demo/run',
+      }
+    },
+    // What its strip says: Scripted holds no window, so the foot a real one's glance carries.
+    footing: async () => {
+      server.backend.glanced = {
+        projects: [],
+        projectsMore: 0,
+        tasks: [],
+        tasksMore: 0,
+        queue: [],
+        queueMore: 0,
+        foot: {
+          cpu: FOOT_SAID.cpu,
+          memory: FOOT_SAID.memory,
+          disk: FOOT_SAID.disk,
+          away: { on: true, devices: 1 },
+          model: FOOT_SAID.model,
+          thinking: null,
+          atList: { usd: FOOT_SAID.atList, floor: false },
+          plan: {
+            name: 'default',
+            label: GLANCED_PLAN.label,
+            used: GLANCED_PLAN.used,
+            resetsAt: GLANCED_PLAN.resetsAt,
+            remembered: false,
+          },
+          jev: {
+            reviews: FOOT_SAID.reviews,
+            findings: FOOT_SAID.findings,
+            said: FOOT_SAID.jev,
+            tone: 'quiet',
+          },
+        },
       }
     },
     waiting: async () => {

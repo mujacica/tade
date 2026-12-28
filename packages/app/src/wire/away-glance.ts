@@ -4,6 +4,7 @@ import type {
   GlanceCheck,
   GlanceDocument,
   GlanceElsewhere,
+  GlanceFoot,
   GlanceLimit,
   GlancePlace,
   GlanceQueued,
@@ -19,6 +20,7 @@ import {
   GLANCE_DOCUMENT_WORDS,
   GLANCE_DOCUMENTS_MOST,
   GLANCE_ELSEWHERE_MOST,
+  GLANCE_FOOT_TONES,
   GLANCE_LIMITS_MOST,
   GLANCE_NAME_MOST,
   GLANCE_SAYS_WORDS,
@@ -87,6 +89,20 @@ export interface GlanceBeside {
   checks?: (task: string) => ActionsView | null
   /** Each linked server's newest glance, by the place id its tile has on the rail. */
   elsewhere?: () => readonly { place: string; said: GlanceHeld }[]
+  /**
+   * What the strip reads that the projection does not carry whole: the away
+   * chip (`Web.facts`'s `remote`) and the orchestrator's model and thinking,
+   * off the config the strip reads them from. Absent, the foot says none of them.
+   */
+  strip?: () => GlanceStrip
+}
+
+/** The strip's own figures beside the projection (`GlanceBeside.strip`). */
+export interface GlanceStrip {
+  away: { on: boolean; devices: number } | null
+  /** `provider/id` or the id alone, as the config has it; shortened here as the strip draws it. */
+  model: string | null
+  thinking: string | null
 }
 
 const CHECK_STATES: ReadonlySet<GlanceCheck['state']> = new Set([
@@ -406,6 +422,69 @@ export function spendOf(
   }
 }
 
+/** Jev's line in the strip, `jev 3/1 $0.12`: today's reviews read over findings flagged. */
+const JEV_LINE = /^jev (\d+)\/(\d+)(?:\s|$)/
+
+/** A sign-in as the foot names it (`planName`, the Desk's `signInLabel`): `@name`, or `default`. */
+function signInOf(plan: PlanRow, plans: readonly PlanRow[]): string {
+  if (plan.account !== null) return cut(`@${plan.account.words}`, GLANCE_NAME_MOST)
+  const unnamed = plans.filter((one) => one.harness === plan.harness && one.account === null)
+  const at = unnamed.findIndex((one) => one.id === plan.id)
+  return unnamed.length < 2 || at <= 0 ? 'default' : `default #${at + 1}`
+}
+
+/**
+ * What the strip says along the bottom (`Glance.foot`), off the very fields the
+ * Desk's foot bar draws (`Snapshot.host`, `foot`, `spendToday`, `plans`) and
+ * the chip and config the window's strip reads (`beside.strip`), so a phone, a
+ * page and the window never disagree. Each figure nobody could make is null.
+ */
+export function footOf(snapshot: Snapshot, strip: GlanceStrip | null): GlanceFoot {
+  const host = snapshot.host
+  const spend = snapshot.spendToday ?? null
+  const atList = spend?.usdAtList ?? 0
+  // The tightest window of every plan that could say, as the foot bar's `meteredOf` picks it.
+  const plans = snapshot.plans.filter((one) => one.pays === 'plan')
+  const tightest = plans
+    .flatMap((plan) => plan.windows.map((window) => ({ plan, window })))
+    .sort((a, b) => b.window.used - a.window.used)[0]
+  const jev = (snapshot.foot ?? []).find((one) => one.extension === 'jev') ?? null
+  const counts = jev === null ? null : JEV_LINE.exec(jev.text)
+  const model = strip?.model ?? snapshot.you.talk?.model ?? null
+  return {
+    cpu: host?.cpu ?? null,
+    memory: host?.memory ?? null,
+    disk: host?.disk == null ? null : { free: host.disk.free, total: host.disk.total },
+    away: strip?.away ?? null,
+    // The strip draws the id alone (`shortModel`): the provider is the Settings page's.
+    model: model === null ? null : cut(model.split('/').at(-1) ?? model, GLANCE_NAME_MOST),
+    thinking: strip?.thinking == null ? null : cut(strip.thinking, GLANCE_NAME_MOST),
+    atList:
+      spend === null || atList <= 0
+        ? null
+        : { usd: atList, floor: (spend.tokensAtListUnrated ?? 0) > 0 },
+    plan:
+      tightest === undefined
+        ? null
+        : {
+            name: signInOf(tightest.plan, plans),
+            label: cut(tightest.window.label, 40),
+            used: Math.max(0, tightest.window.used),
+            resetsAt: tightest.window.resetsAt,
+            remembered: tightest.plan.remembered,
+          },
+    jev:
+      jev === null
+        ? null
+        : {
+            reviews: counts === null ? null : Number(counts[1]),
+            findings: counts === null ? null : Number(counts[2]),
+            said: cut(jev.text, 120),
+            tone: GLANCE_FOOT_TONES.includes(jev.tone) ? jev.tone : 'quiet',
+          },
+  }
+}
+
 /** The glance a snapshot of the away view's own projection says; why not, where there is none. */
 export function glanceOf(snapshot: Snapshot | null, beside: GlanceBeside = {}): Glance | string {
   if (snapshot === null) return NOT_LOOKED_YET
@@ -468,5 +547,7 @@ export function glanceOf(snapshot: Snapshot | null, beside: GlanceBeside = {}): 
     ...(elsewhere === null ? {} : { elsewhere: elsewhere.rows, elsewhereMore: elsewhere.more }),
     // What the orchestrator left running, as the page's foot counts it (cleaned there).
     ...(snapshot.background === undefined ? {} : { jobs: [...snapshot.background] }),
+    // What the strip says along the bottom, off the same fields the page's foot bar draws.
+    foot: footOf(snapshot, beside.strip?.() ?? null),
   }
 }

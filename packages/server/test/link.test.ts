@@ -8,6 +8,7 @@ import {
   CHECK_ROWS_SAID,
   CHECKED_AGO_MS,
   DOCUMENT_WORDS_SAID,
+  FOOT_SAID,
   GLANCED_PLAN,
   GLANCED_UNREAD,
   GLANCED_USD,
@@ -533,6 +534,39 @@ serverConformance('Tade Server', async () => {
         document: { task: 'pay/plan', project: 'pay', name: 'plan.md', title: said.title, repeats },
         agent: 'pay/run',
       }
+    },
+    // The person's Tade, saying what its strip shows, as its own Away's glance says it.
+    footing: async () => {
+      server.glances.hold('u_1', async () => ({
+        projects: [],
+        projectsMore: 0,
+        tasks: [],
+        tasksMore: 0,
+        queue: [],
+        queueMore: 0,
+        foot: {
+          cpu: FOOT_SAID.cpu,
+          memory: FOOT_SAID.memory,
+          disk: FOOT_SAID.disk,
+          away: { on: true, devices: 0 },
+          model: FOOT_SAID.model,
+          thinking: 'high',
+          atList: { usd: FOOT_SAID.atList, floor: false },
+          plan: {
+            name: 'default',
+            label: GLANCED_PLAN.label,
+            used: GLANCED_PLAN.used,
+            resetsAt: GLANCED_PLAN.resetsAt,
+            remembered: false,
+          },
+          jev: {
+            reviews: FOOT_SAID.reviews,
+            findings: FOOT_SAID.findings,
+            said: FOOT_SAID.jev,
+            tone: 'quiet',
+          },
+        },
+      }))
     },
     // The person's Tade, saying how its sign-ins' plans stand and what a key billed today. Its
     // rail is the server's: the suite links a laptop as a place, and it is on the glance.

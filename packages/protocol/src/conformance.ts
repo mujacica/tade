@@ -253,6 +253,14 @@ export interface ServerUnderTest {
    */
   glancing?(): Promise<{ elsewhere: string | null }>
   /**
+   * Make the server's own Tade hold what its strip says along the bottom
+   * (`FOOT_SAID`): the machine's processors, memory and disk as it last looked,
+   * the orchestrator on `FOOT_SAID.model`, today's turns at list, `GLANCED_PLAN`
+   * as its one plan, and Jev's line with its counts. Absent on a server whose
+   * glance says none of it, which must then say so in its welcome.
+   */
+  footing?(): Promise<void>
+  /**
    * The push tokens the server would push to for a device now — every one it
    * keeps for it that a revoke has not dropped. Absent on a server that keeps
    * none, which must then say so in its welcome and refuse a `push` in words.
@@ -347,6 +355,20 @@ export const SETTING_KEY = 'MIGTAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBHkwdwIBAQQgSETT
 
 /** What a server under test billed today, exactly (`glancing`). */
 export const GLANCED_USD = 1.25
+
+/** What the strip of a server under test says (`footing`): every figure a number or a few words. */
+export const FOOT_SAID = {
+  cpu: 37,
+  memory: { used: 12 * 1024 ** 3, total: 32 * 1024 ** 3 },
+  disk: { free: 200 * 1024 ** 3, total: 1024 ** 4 },
+  model: 'claude-opus-5-5',
+  /** Every turn today at list, subscriptions included: never what was billed. */
+  atList: 41.2,
+  /** Jev's line in the strip: three reviews read today, one finding flagged. */
+  jev: 'jev 3/1 $0.12',
+  reviews: 3,
+  findings: 1,
+} as const
 
 /**
  * The tool a server under test's orchestrator reaches for (`toolCalled`): a
@@ -1651,6 +1673,63 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
         expect(['command', 'helper']).toContain(one.kind)
         expect(Number.isFinite(Date.parse(one.at))).toBe(true)
       }
+    })
+
+    it('says what its strip shows only to a device whose hello reads it, and says why where it cannot', async () => {
+      const token = await sessionOf(server, await linkDevice(server, 'desktop'))
+      /** A glance's answer: what it said, or null where it refused (nothing could say yet). */
+      const glanceOn = async (raw: Raw, id: string) => {
+        raw.send({ t: 'glance', id })
+        const at = await raw.heard(
+          (frame) => (frame.t === 'glanced' || frame.t === 'refused') && frame.id === id,
+          'an answer to a glance',
+        )
+        const answer = raw.frames[at]
+        return answer?.t === 'glanced' ? answer.glance : null
+      }
+      if (!server.footing) {
+        // A server that cannot say it says why, and puts none on a glance.
+        const { raw, welcome } = await socket(token, { streams: true, foot: true })
+        expect(welcome.caps.foot).not.toBe(true)
+        expect(welcome.why.foot).toBeTruthy()
+        expect((await glanceOn(raw, 'f0'))?.foot).toBeUndefined()
+        expect(raw.closed).toBeNull()
+        return
+      }
+      await server.footing()
+      // An older device reads the frame as it always has: no foot at all, which is not "nothing".
+      const older = await socket(token)
+      expect(await glanceOn(older.raw, 'f1')).not.toHaveProperty('foot')
+      expect(older.raw.closed).toBeNull()
+      const newer = await socket(token, { streams: true, foot: true })
+      expect(newer.welcome.caps.foot).toBe(true)
+      const foot = (await glanceOn(newer.raw, 'f2'))?.foot
+      expect(newer.raw.closed).toBeNull()
+      // The machine as it last looked: its processors, its memory, the room on its disk.
+      expect(foot?.cpu).toBe(FOOT_SAID.cpu)
+      expect(foot?.memory).toEqual(FOOT_SAID.memory)
+      expect(foot?.disk).toEqual(FOOT_SAID.disk)
+      // Whether it can be reached away is a fact, said; its model as the strip names it.
+      expect(typeof foot?.away?.on).toBe('boolean')
+      expect(foot?.model).toBe(FOOT_SAID.model)
+      // Today at list is never what was billed; the tightest plan window, whose, and its share.
+      expect(foot?.atList).toEqual({ usd: FOOT_SAID.atList, floor: false })
+      expect(foot?.plan).toMatchObject({
+        label: GLANCED_PLAN.label,
+        used: GLANCED_PLAN.used,
+        resetsAt: GLANCED_PLAN.resetsAt,
+        remembered: false,
+      })
+      expect(foot?.plan?.name).toBeTruthy()
+      // Jev's line, and its counts as numbers a device draws without reading the words.
+      expect(foot?.jev).toMatchObject({
+        reviews: FOOT_SAID.reviews,
+        findings: FOOT_SAID.findings,
+        said: FOOT_SAID.jev,
+      })
+      // Small: a few hundred bytes, numbers and short words, never a list.
+      expect(JSON.stringify(foot).length).toBeLessThan(1_024)
+      for (const value of Object.values(foot ?? {})) expect(Array.isArray(value)).toBe(false)
     })
 
     it('reads its own documents: which there are, and one in pieces that fit a frame, and says why it cannot', async () => {

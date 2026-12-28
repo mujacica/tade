@@ -178,6 +178,17 @@ describe('a glance’s places, limits and spend on a Tade Server', () => {
       tokens: 100,
       tokensOnPlan: 0,
     },
+    foot: {
+      cpu: 37,
+      memory: null,
+      disk: null,
+      away: { on: true, devices: 1 },
+      model: 'claude-opus-5-5',
+      thinking: null,
+      atList: { usd: 41.2, floor: false },
+      plan: null,
+      jev: { reviews: 3, findings: 1, said: 'jev 3/1', tone: 'quiet' },
+    },
   }
   glances.hold('u_2', async () => held)
   glances.hold('u_3', async () => held)
@@ -207,6 +218,7 @@ describe('a glance’s places, limits and spend on a Tade Server', () => {
       },
     ])
     expect(said.spend?.usd).toBe(4)
+    expect(said.foot?.atList?.usd).toBe(41.2)
   })
 
   it('says nothing machine-wide to somebody a project was kept from: no count of it, no spend', async () => {
@@ -214,6 +226,8 @@ describe('a glance’s places, limits and spend on a Tade Server', () => {
     // Counted from what they may read: app's one working task, and what waits there not counted.
     expect(said.places?.[0]).toMatchObject({ id: 'here', working: 1, wantsYou: null })
     expect(said.spend).toBeNull()
+    // The strip's day at list and Jev's counts are every project's: not said. The machine's are.
+    expect(said.foot).toMatchObject({ cpu: 37, atList: null, jev: null })
   })
 })
 

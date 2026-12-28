@@ -131,6 +131,8 @@ export const LAPTOP_CAPABILITIES: BackendCapabilities = {
   jobs: true,
   // And what each option of an open question changes, so a phone answers one that changes settings.
   asksSets: true,
+  // And what its strip says along the bottom, off the projection its page's foot bar draws.
+  foot: true,
   turns: true,
   looks: true,
   peeks: true,

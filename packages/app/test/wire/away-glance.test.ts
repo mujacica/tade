@@ -1,5 +1,6 @@
 import { noSpend } from '@tade/core'
 import { Glance as GlanceSchema } from '@tade/protocol/glance'
+import type { PlanRow, Snapshot } from '@tade/web/protocol'
 import type { SpendOut } from '@tade/web/spend-out'
 import { describe, expect, it } from 'vitest'
 import type { CheckView } from '../../src/frame.ts'
@@ -8,6 +9,7 @@ import {
   askedOf,
   checkRowsOf,
   elsewhereOf,
+  footOf,
   inboxSaysOf,
   limitsOf,
   spendOf,
@@ -71,6 +73,85 @@ describe('today’s spend on a glance', () => {
       null,
     )
     expect(said).toMatchObject({ usd: 0.5, mark: '≈', floor: true })
+  })
+})
+
+describe('what the strip says, on a glance', () => {
+  const plan = (over: Partial<PlanRow> & { id: string }): PlanRow => ({
+    harness: 'claude-code',
+    account: null,
+    pays: 'plan',
+    windows: [],
+    at: null,
+    cannotTell: null,
+    remembered: false,
+    reset: [],
+    uses: null,
+    ...over,
+  })
+  const snap = (over: Partial<Snapshot>): Snapshot =>
+    ({ you: { device: 'here', talk: null }, plans: [], host: null, ...over }) as Snapshot
+
+  it('says nothing it was not told as nought: no look, no day, no Jev, no model are null', () => {
+    expect(footOf(snap({}), null)).toEqual({
+      cpu: null,
+      memory: null,
+      disk: null,
+      away: null,
+      model: null,
+      thinking: null,
+      atList: null,
+      plan: null,
+      jev: null,
+    })
+    // A day that ran only on a key has no figure at list beyond what it says: none is none.
+    expect(footOf(snap({ spendToday: spend({ tokens: 10 }) }), null).atList).toBeNull()
+  })
+
+  it('carries the tightest window of any plan, the strip’s model, and Jev’s counts as numbers', () => {
+    const said = footOf(
+      snap({
+        plans: [
+          plan({ id: 'claude-code/0', windows: [{ label: '7d', used: 21, resetsAt: null }] }),
+          plan({
+            id: 'codex/0',
+            harness: 'codex',
+            account: { words: 'work', more: false },
+            windows: [{ label: '5h', used: 88, resetsAt: '2126-12-27T15:00:00.000Z' }],
+            remembered: true,
+          }),
+          // A key is money, not a window: never the tightest.
+          plan({
+            id: 'openrouter/0',
+            pays: 'per-token',
+            windows: [{ label: 'x', used: 99, resetsAt: null }],
+          }),
+        ],
+        spendToday: spend({ tokens: 10, usdAtList: 4.75, tokensAtListUnrated: 5 }),
+        foot: [
+          { extension: 'resources', text: 'tade 4%', tone: 'quiet' },
+          { extension: 'jev', text: 'jev 12/3 $0.47', tone: 'quiet' },
+        ],
+      }),
+      { away: { on: false, devices: 0 }, model: 'anthropic/claude-opus-5-5', thinking: 'high' },
+    )
+    expect(said.plan).toEqual({
+      name: '@work',
+      label: '5h',
+      used: 88,
+      resetsAt: '2126-12-27T15:00:00.000Z',
+      remembered: true,
+    })
+    expect(said.model).toBe('claude-opus-5-5')
+    expect(said.away).toEqual({ on: false, devices: 0 })
+    expect(said.atList).toEqual({ usd: 4.75, floor: true })
+    expect(said.jev).toEqual({ reviews: 12, findings: 3, said: 'jev 12/3 $0.47', tone: 'quiet' })
+    // A Jev line that does not say its counts keeps its words and no numbers.
+    const trouble = footOf(
+      snap({ foot: [{ extension: 'jev', text: 'jev a look failed', tone: 'warning' }] }),
+      null,
+    )
+    expect(trouble.jev).toMatchObject({ reviews: null, findings: null, tone: 'warning' })
   })
 })
 

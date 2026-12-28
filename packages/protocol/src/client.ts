@@ -203,6 +203,10 @@ export const NO_INBOX_SAYS =
 export const NO_JOBS =
   'that Tade is older than this device and says nothing of what its orchestrator left running: update it'
 
+/** Why a glance carries no strip: the server's welcome does not say `foot`. */
+export const NO_FOOT =
+  'that Tade is older than this device and says nothing of what its strip shows: update it'
+
 /** Why a glance's questions carry no option's changes: the server's welcome does not say `asksSets`. */
 export const NO_ASKS_SETS =
   'that Tade is older than this device and does not say what an option changes: answer that question where the changes are shown, or update it'
@@ -1149,6 +1153,8 @@ export class LinkClient {
           inboxSays: true,
           // And what the orchestrator left running in the background.
           jobs: true,
+          // And what the strip says along the bottom.
+          foot: true,
           // It reads a `code` on `refused` and `closed` (`REASONS`).
           reasons: true,
           ...(this.opts.caps ?? { streams: true, says: true, acts: true, terminal: true }),

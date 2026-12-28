@@ -884,7 +884,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     // With each task's checks as the ACTIONS tab last read them; its rail is the hub's (`glances.ts`).
     const beside = heart.away.glanceBeside()
     const unglanced = server.glances.hold(user, async () =>
-      glanceOf(heart.away.own(), { checks: beside.checks }),
+      glanceOf(heart.away.own(), { checks: beside.checks, strip: beside.strip }),
     )
     // And where their phones are pushed (`push` over tade/1): kept among this
     // Tade's own subscriptions, and pushed only to a phone — or a desktop app,

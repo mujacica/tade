@@ -448,6 +448,13 @@ export const CAPABILITIES = [
    */
   'asksSets',
   /**
+   * What the window's strip says along the bottom (`Glance.foot`): the
+   * machine's processors, memory and disk, whether the away view is on, the
+   * orchestrator's model, today at list, the tightest plan window and Jev's
+   * counts. Said by a server's welcome, read by a device whose hello says it.
+   */
+  'foot',
+  /**
    * One file's diff as hunks (`place.ts`'s `hunks` read, `hunks.ts`): a
    * server that says it in its welcome answers it for its own place (`here`),
    * bounded, and never with a line that looks like it holds a key.
