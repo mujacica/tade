@@ -442,7 +442,8 @@ const onTheRow = (words) =>
 
 /**
  * A question put with `tade_ask` that waits on the person, on a row of its own
- * or on the item it is about: `{ id, options, recommended }`, or null.
+ * or on the item it is about: `{ id, options, recommended, sets }`, or null —
+ * `sets` what each option changes when pressed, or null (`tade_ask`'s `sets`).
  */
 export function questionOf(row) {
   const one = row.waiting ?? null
@@ -450,7 +451,12 @@ export function questionOf(row) {
   // A document with a question on it is answered by the question, which decides it too.
   const joined = row.kind === 'asked' || (row.kind === 'doc' && one.group === 'asks')
   if (!joined && one.options.length === 0) return null
-  return { id: one.asked, options: one.options, recommended: one.recommended ?? null }
+  return {
+    id: one.asked,
+    options: one.options,
+    recommended: one.recommended ?? null,
+    sets: one.sets ?? null,
+  }
 }
 
 /**
@@ -480,7 +486,8 @@ export function rowPressOf(row) {
   // A question put with `tade_ask`: answered here, by its options or in words.
   const question = questionOf(row)
   if (question !== null) {
-    const fits = onTheRow(question.options)
+    // An option that changes settings is pressed where its changes are drawn, never bare on a row.
+    const fits = question.sets === null ? onTheRow(question.options) : null
     if (fits === null) return { kind: 'ask', word: 'Answer', question }
     const main = question.recommended ?? 0
     return {

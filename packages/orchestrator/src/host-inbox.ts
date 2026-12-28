@@ -18,6 +18,7 @@ import {
 import { modelQuestion } from '@tade/core/model-suggestions'
 import { surfaceQuestion } from '@tade/core/surface-questions'
 import { theirLine, type Workbench } from '@tade/workbench'
+import { setsAsked } from './host-sets.ts'
 
 // The `ToolHost` methods behind `tade_ask`, `tade_answer`, `tade_ask_withdraw`
 // and `tade_inbox` (`tools-inbox.ts`): a question written down, one answered
@@ -122,7 +123,8 @@ function executiveSummary(p: Record<string, unknown>): { executiveSummary: strin
 const SUMMARISE = ' Give them the executive summary as well as the question now.'
 
 export function inboxMethods(
-  tade: Pick<Workbench, 'events' | 'log' | 'steerAgent'>,
+  tade: Pick<Workbench, 'events' | 'log' | 'steerAgent'> &
+    Partial<Pick<Workbench, 'config' | 'schedules'>>,
   now: () => number = Date.now,
 ): Record<string, Handler> {
   const questions = async (): Promise<Asked[]> => askedIn(await tade.events({ types: [...LINES] }))
@@ -181,6 +183,11 @@ export function inboxMethods(
     'inbox/ask': async (p) => {
       const question = String(p.question ?? '').trim()
       const pass = typeof p.pass === 'string' ? p.pass.trim() : ''
+      // A change on an option is the orchestrator's own proposal, never an agent's question's.
+      if (pass && p.sets !== undefined && p.sets !== null)
+        throw new Error(
+          'sets goes on a question of your own: pass on the agent’s question without it, and ask yours',
+        )
       if (pass) {
         // A document an agent handed over with its question: that question,
         // put to the person once, with the options and the reason given here.
@@ -212,6 +219,8 @@ export function inboxMethods(
         throw new Error('say the question: a question with no words cannot be answered')
       const options = optionsOf(p)
       const recommended = recommendedOf(p, options).recommended ?? null
+      // Each option's exact changes, resolved now so the card draws what a press applies.
+      const sets = setsAsked(p.sets, options, tade)
       const named = typeof p.about === 'string' ? p.about.trim() : ''
       // Resolved against what waits, or refused with what it could have named:
       // a guess that matches nothing makes a second item of one decision.
@@ -236,13 +245,18 @@ export function inboxMethods(
           question,
           ...(options.length > 0 ? { options } : {}),
           ...(recommended === null ? {} : { recommended }),
+          ...(sets === null ? {} : { sets }),
           to: 'person',
           by: 'orchestrator',
           ...(target ? { about: target.key } : {}),
           ...(document ? executiveSummary(p) : {}),
         },
       })
-      return `Asked, as ${id}${target ? `, about ${target.key}` : ''}: it waits in the person’s Inbox until they answer, and their answer comes back to you as a message.${document ? SUMMARISE : ' Say the question to them in a sentence now.'}`
+      const applies =
+        sets === null
+          ? ''
+          : ' Each option shows the settings it changes, and pressing it applies exactly those as theirs: do not change them again when they answer.'
+      return `Asked, as ${id}${target ? `, about ${target.key}` : ''}: it waits in the person’s Inbox until they answer, and their answer comes back to you as a message.${applies}${document ? SUMMARISE : ' Say the question to them in a sentence now.'}`
     },
     'inbox/answer': async (p) => {
       const id = String(p.id ?? '').trim()

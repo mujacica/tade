@@ -1,6 +1,8 @@
 import {
   type Answered,
   type Followed,
+  setChangeSays,
+  setsRev,
   WAITING_GROUPS,
   WAITING_KINDS,
   type Waiting,
@@ -43,6 +45,29 @@ export const WaitingRowSchema = z.strictObject({
   recommended: z.int().nonnegative().nullable(),
   /** The open question about it (`tade_ask`'s id), or null. */
   asked: z.string().nullable(),
+  /**
+   * What each option changes when pressed (`tade_ask`'s `sets`), in the
+   * options' order: each change said as the card draws it, and the revision a
+   * press on that option is answered at (`setsRev`) — which a page that drew
+   * them sends back as `was`. Absent where no option changes anything.
+   */
+  sets: z
+    .array(
+      z.strictObject({
+        was: z.string().max(64),
+        changes: z
+          .array(
+            z.strictObject({
+              path: z.string().max(200),
+              says: z.string().max(1_300),
+              reach: z.string().max(400),
+            }),
+          )
+          .max(8),
+      }),
+    )
+    .max(20)
+    .optional(),
   /** Tade's short read of a document and what its answers do. */
   brief: SaidSchema.nullable().optional(),
   seen: z.boolean(),
@@ -166,6 +191,14 @@ function answeredOut(one: Answered, budget: Pick<Budget, 'text'>): AnsweredRow {
   }
 }
 
+/** Each option's changes as a page draws them, with what a press on it is answered at. */
+function setsOut(sets: NonNullable<Waiting['sets']>): WaitingRow['sets'] {
+  return sets.slice(0, 20).map((changes) => ({
+    was: setsRev(changes),
+    changes: changes.map((one) => ({ path: one.path, says: setChangeSays(one), reach: one.reach })),
+  }))
+}
+
 /** The fold as a page reads it: every word a `Said` within the text budget. */
 export function inboxOut(inbox: InboxIn, budget: Pick<Budget, 'text'>): InboxOut {
   const sent = carried(inbox.answered)
@@ -184,6 +217,7 @@ export function inboxOut(inbox: InboxIn, budget: Pick<Budget, 'text'>): InboxOut
       options: one.options.slice(0, 20).map((option) => textOf(option, 120)?.words ?? ''),
       recommended: one.recommended,
       asked: one.asked,
+      ...(one.sets ? { sets: setsOut(one.sets) } : {}),
       ...(one.brief ? { brief: textOf(one.brief, budget.text) } : {}),
       seen: one.seen,
       handed: one.handed

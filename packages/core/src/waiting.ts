@@ -1,5 +1,6 @@
 import { decisionBrief } from './decision-brief.ts'
 import type { TadeEvent } from './events.ts'
+import { type SetChange, setsOf } from './inbox-sets.ts'
 import type { AgentMark } from './mark.ts'
 import type { PersonaProposalStanding } from './persona-proposals.ts'
 import { type Document, waitingDocuments } from './produces.ts'
@@ -101,6 +102,11 @@ export interface Waiting {
   options: string[]
   /** Which option the asker recommends, as an index into `options`, or null. */
   recommended: number | null
+  /**
+   * What each option changes when pressed, in the options' order (`setsOf`):
+   * drawn under it, and applied as the person's own act. Absent where none does.
+   */
+  sets?: SetChange[][] | null
   /** The open question about it (`question_asked`'s id), or null. */
   asked: string | null
   /**
@@ -160,6 +166,11 @@ export interface Asked {
   question: string
   options: string[]
   recommended: number | null
+  /**
+   * What each option changes when pressed (`setsOf`), off the first line and
+   * only where the orchestrator asked it itself: null or absent for every other.
+   */
+  sets?: SetChange[][] | null
   /** Who asked: the orchestrator, or the agent of the task it is on. */
   by: 'orchestrator' | 'agent'
   /** Who it is for now: the orchestrator first, or the person. */
@@ -276,10 +287,13 @@ export function askedIn(events: readonly TadeEvent[]): Asked[] {
       ? event.detail.options.map((one) => text(one)).filter((one) => one !== '')
       : []
     const recommended = event.detail.recommended
+    const by = event.detail.by === 'agent' ? 'agent' : 'orchestrator'
     all.set(id, {
       id,
       question: text(event.detail.question),
       options,
+      // Only the orchestrator's own: an agent's question carries no change, however passed on.
+      sets: by === 'orchestrator' ? setsOf(event.detail, options.length) : null,
       recommended:
         typeof recommended === 'number' &&
         Number.isInteger(recommended) &&
@@ -287,7 +301,7 @@ export function askedIn(events: readonly TadeEvent[]): Asked[] {
         recommended < options.length
           ? recommended
           : null,
-      by: event.detail.by === 'agent' ? 'agent' : 'orchestrator',
+      by,
       to,
       about: text(event.detail.about) || null,
       task: event.task ?? null,
@@ -728,6 +742,7 @@ export function waitingItems(input: {
       options: [...asked.options],
       recommended: asked.recommended,
       ...(asked.with === undefined ? {} : { with: asked.with }),
+      ...(asked.sets ? { sets: asked.sets } : {}),
     })
   }
   // Answered by somebody other than Tade, about an item on a task a gate
@@ -785,6 +800,7 @@ export function waitingItems(input: {
             says: asked.question || item.says,
             options: asked.options.length > 0 ? [...asked.options] : item.options,
             recommended: asked.options.length > 0 ? asked.recommended : item.recommended,
+            ...(asked.options.length > 0 && asked.sets ? { sets: asked.sets } : {}),
             rev: `${item.rev}:${asked.to}:${asked.id}`,
           }
         : {}

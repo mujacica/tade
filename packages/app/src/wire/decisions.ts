@@ -29,8 +29,11 @@ import {
   PERSONA_KEY,
   personaProposalsIn,
   proposalsIn,
+  type SetChange,
   seenMark,
   TADE,
+  setsAt,
+  setsRev,
   type TadeEvent,
   TaskSize,
   WAITING_GROUPS,
@@ -82,6 +85,7 @@ import {
   wordsFor,
 } from '../view/decisions.ts'
 import { type Actions, type Menus, notify, type Subject, type Wiring, why } from './context.ts'
+import { applyPressed, type PressedDoors } from './inbox-sets.ts'
 import { answerModelAdvice, setModelFromInbox } from './model-inbox.ts'
 import { showAgent } from './opening.ts'
 import type { ProposalRequest } from './proposals.ts'
@@ -169,6 +173,11 @@ export interface DecisionsDeps {
   actThere?(machine: string, verb: string, body: Record<string, unknown>): Promise<PlaceActed>
   /** How long an answer on the card is held before it is sent (`UNDO_HOLD_MS`); 0 sends at once. */
   holdMs?: number
+  /**
+   * What applying an option's changes needs (`tade_ask`'s `sets`, `applyPressed`):
+   * the page's write and the queue's watches. Absent, a press on one is refused.
+   */
+  pressed?(): PressedDoors
   /** A bounded local read for a document's brief; injectable for tests. */
   readBrief?(one: Document): Promise<string | null>
   /** Every credential value the window knows, for cleaning that read. */
@@ -1346,7 +1355,9 @@ export class Decisions implements Subject {
       const question = { id: item.asked, task: item.task, says: item.says }
       const picked = n < item.options.length ? n : null
       const settled = await this.settleDocument(item, answer)
-      return this.answerQuestion(question, picked, answer, 'you', settled)
+      // The card drew what this option changes, so pressing it applies exactly that.
+      const changes = setsAt(item, picked)
+      return this.answerQuestion(question, picked, answer, 'you', settled, false, changes)
     }
     if (item.kind === 'approval') {
       const done = await acting.answer(
@@ -1600,8 +1611,18 @@ export class Decisions implements Subject {
     }
     const asked = askedIn(this.events()).find((one) => one.id === call.id)
     if (asked === undefined) throw new NotThere(`there is no question ${call.id} here`)
+    const changes = setsAt(asked, call.picked)
+    // An option that changes settings is answered at what it changes (`setsRev`):
+    // a device that never drew the changes sends `open`, and applies nothing.
+    if (questionRev(asked) === 'open' && changes.length > 0 && call.was !== setsRev(changes)) {
+      throw new NotOffered(
+        call.was === 'open'
+          ? 'That option changes settings this device does not show: answer it where they are shown — the window, or an updated app.'
+          : 'What that option changes is not what this screen showed: look again.',
+      )
+    }
     const now = questionRev(asked)
-    if (now !== call.was) {
+    if (now !== (changes.length > 0 ? 'open' : call.was)) {
       throw new Moved(
         asked.withdrawn
           ? `that question was withdrawn: ${asked.withdrawn.why}`
@@ -1617,7 +1638,15 @@ export class Decisions implements Subject {
     // The document it is about, decided by the same answer (`settleDocument`).
     const item = this.waiting().find((one) => one.asked === asked.id)
     const settled = item ? await this.settleDocument(item, answer) : ''
-    const told = await this.answerQuestion(question, call.picked, answer, by, settled)
+    const told = await this.answerQuestion(
+      question,
+      call.picked,
+      answer,
+      by,
+      settled,
+      false,
+      changes,
+    )
     return {
       did: true,
       rev: 'answered',
@@ -1687,6 +1716,8 @@ export class Decisions implements Subject {
     also = '',
     /** Its agent reads it now rather than at its turn's next boundary (ctrl+enter, ctrl+s). */
     now = false,
+    /** The settings the pressed option changes, as its card drew them (`sets`). */
+    changes: readonly SetChange[] = [],
   ): Promise<string> {
     const id = item.id
     if (modelQuestion(id)) {
@@ -1698,15 +1729,28 @@ export class Decisions implements Subject {
         by,
       )
     }
+    // Applied first, as theirs: refused or stale, the question stays open and nothing is answered.
+    let applied = ''
+    if (changes.length > 0) {
+      const doors = this.deps.pressed?.()
+      if (doors === undefined) throw new NotOffered('nothing here changes settings from the Inbox')
+      applied = await applyPressed(doors, { id, option: answer }, changes, by)
+    }
     await this.wire.opts.client.log.append({
       type: 'question_answered',
       task: item.task,
-      detail: { id, answer, picked: n, by },
+      detail: {
+        id,
+        answer,
+        picked: n,
+        by,
+        ...(changes.length > 0 ? { applied: changes.length } : {}),
+      },
     })
     // Their Tade Server's own question: the server links the account or takes the request on
     // as it hears this line, so the orchestrator is not handed it to act on a second time.
     if (surfaceQuestion(id)) return `Tade Server: ${answer}`
-    const said = `The person answered "${item.says}" from the Inbox: ${answer}.`
+    const said = `The person answered "${item.says}" from the Inbox: ${answer}.${applied ? ` Their press applied it, as theirs — do not change it again: ${applied}` : ''}`
     const asker = askedIn(this.events()).find((one) => one.id === id)
     const to = this.whose({
       project: '',

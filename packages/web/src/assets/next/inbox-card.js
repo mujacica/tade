@@ -411,7 +411,7 @@ export function inboxCardOf(ctx, opts) {
     keyed(
       answers,
       acts.answers.map((one, n) => ({ ...one, n })),
-      (one) => `${one.n}:${one.word}`,
+      (one) => `${one.n}:${one.word}:${(one.sets ?? []).map((each) => each.says).join('|')}`,
       () => {
         const item = el('li')
         const press = el('button', { class: 'btn icard-answer', attrs: { type: 'button' } })
@@ -421,6 +421,26 @@ export function inboxCardOf(ctx, opts) {
         return into(item, press)
       },
       (item, one) => {
+        // What pressing it changes, plainly, under it: the setting, was → now, what it reaches.
+        const sets = one.sets ?? []
+        let list = item.querySelector('.icard-sets')
+        if (sets.length === 0) list?.remove()
+        else {
+          if (list === null) {
+            list = el('ul', { class: 'icard-sets', attrs: { 'aria-label': 'What this changes' } })
+            item.append(list)
+          }
+          list.replaceChildren(
+            ...sets.map((each) => {
+              const line = el('li')
+              textIn(
+                line,
+                each.reach === '' ? `sets ${each.says}` : `sets ${each.says} — ${each.reach}`,
+              )
+              return line
+            }),
+          )
+        }
         const press = item.firstChild
         press.tadePress = () => void answer(one.go, one.word)
         press.disabled = sending
@@ -434,7 +454,7 @@ export function inboxCardOf(ctx, opts) {
     classOn(
       answers,
       'is-short',
-      acts.answers.every((one) => one.word.length <= 18),
+      acts.answers.every((one) => one.word.length <= 18 && !one.sets),
     )
     answers.hidden = acts.answers.length === 0
     own.hidden = acts.words === null

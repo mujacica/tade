@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { EventType, TadeEvent } from '../src/events.ts'
+import {
+  type SetChange,
+  setChangeSays,
+  setsAt,
+  setsOf,
+  setsRev,
+  watchOf,
+  watchPath,
+} from '../src/inbox-sets.ts'
 import { documentsIn } from '../src/produces.ts'
 import { proposalsIn } from '../src/proposals.ts'
 import {
@@ -1125,5 +1134,81 @@ describe('what followed an answer', () => {
     ]
     const theirs = answeredFrom(tade)
     expect(followedOf(theirs, tade, NOW).has(theirs[0]!)).toBe(false)
+  })
+})
+
+// An Inbox option that changes settings (`tade_ask`'s `sets`, `inbox-sets.ts`):
+// read off the question's own line, only where the orchestrator asked it
+// itself, and all of it or none of it — a press applying part of what was
+// shown applies something else.
+describe('what an option changes', () => {
+  const OFF: SetChange = {
+    path: 'mcp.servers.linear.enabled',
+    value: 'false',
+    was: 'true',
+    title: 'linear MCP server',
+    reach: 'an MCP server is somebody else’s code with tools your agents will call',
+  }
+  const ask = (detail: Record<string, unknown>, task: string | null = null) =>
+    event('question_asked', task, detail)
+
+  it('is read off the orchestrator’s own question, one list per option, onto its Inbox item', () => {
+    const lines = [
+      ask({
+        id: 'q1',
+        question: 'Turn the linear server off?',
+        options: ['Turn it off', 'Leave it'],
+        sets: [[OFF], []],
+        to: 'person',
+        by: 'orchestrator',
+      }),
+    ]
+    const [asked] = askedIn(lines)
+    expect(asked?.sets).toEqual([[OFF], []])
+    expect(setsAt(asked ?? {}, 0)).toEqual([OFF])
+    expect(setsAt(asked ?? {}, 1)).toEqual([])
+    expect(fold(lines)[0]?.sets).toEqual([[OFF], []])
+  })
+
+  it('is never read off an agent’s question, however the orchestrator passes it on', () => {
+    const lines = [
+      ask(
+        {
+          id: 'q2',
+          question: 'Off?',
+          options: ['Off'],
+          sets: [[OFF]],
+          to: 'orchestrator',
+          by: 'agent',
+        },
+        'app/plan',
+      ),
+      ask(
+        { id: 'q2', to: 'person', by: 'orchestrator', passing: 'yours', sets: [[OFF]] },
+        'app/plan',
+      ),
+    ]
+    const [asked] = askedIn(lines)
+    expect(asked?.to).toBe('person')
+    expect(asked?.sets ?? null).toBeNull()
+    expect(fold(lines).find((one) => one.asked === 'q2')?.sets ?? null).toBeNull()
+  })
+
+  it('is nothing at all where any of it is not well made, never part of it', () => {
+    expect(setsOf({ sets: [[OFF]] }, 2)).toBeNull()
+    expect(setsOf({ sets: [[OFF, { ...OFF, title: '' }]] }, 1)).toBeNull()
+    expect(setsOf({ sets: [[{ ...OFF, value: 7 }]] }, 1)).toBeNull()
+    expect(setsOf({ sets: [[], []] }, 2)).toBeNull()
+    expect(setsOf({}, 2)).toBeNull()
+  })
+
+  it('is said plainly, unset said rather than drawn as nothing, and answered at what it changes', () => {
+    expect(setChangeSays(OFF)).toBe('linear MCP server: true → false')
+    expect(setChangeSays({ ...OFF, was: '' })).toBe('linear MCP server: unset → false')
+    expect(setsRev([])).toBe('open')
+    expect(setsRev([OFF])).toMatch(/^open:[0-9a-f]{8}$/)
+    expect(setsRev([OFF])).not.toBe(setsRev([{ ...OFF, value: 'true' }]))
+    expect(watchOf(watchPath('app', 'review.ci'))).toEqual({ project: 'app', watch: 'review.ci' })
+    expect(watchOf('mcp.servers.linear.enabled')).toBeNull()
   })
 })

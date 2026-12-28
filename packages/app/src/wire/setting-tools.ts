@@ -11,10 +11,8 @@ import {
   movingSaid,
   namedBy,
   neverMoved,
-  orchestratorPresses,
   ownProviderMoved,
   pairsText,
-  pressNames,
   providerBeside,
   readPairs,
   rowToAdd,
@@ -404,38 +402,23 @@ async function namedOrRefused(
   entries: readonly string[] = [],
 ): Promise<void> {
   const { said, pressed } = await wordsLately(wire, LINES_LOOKED_BACK)
-  if (!namedBy(setting, said, entries) && !(await pressedOnOurs(wire, setting))) {
+  if (!namedBy(setting, said, entries)) {
     // An extension's own setting says why it waits for their words, and where
     // else a person changes it: its own page as well as Settings.
     const why = because ? ` It changes when they ask: ${because}.` : ''
-    // An option they pressed is the asker's words: say how to make it theirs.
+    // An option's words are the asker's: a press counts only on the exact change it showed (`sets`).
     if (namedBy(setting, pressed, entries)) {
       throw new Error(
-        `Nothing they have said names ${setting.title}, so I will not change it: the Inbox option they pressed that names it is the asker's words, not theirs.${why} Ask them to type the answer in the Inbox, or say it here, in their own words.`,
+        `Nothing they have said names ${setting.title}, so I will not change it: the words of an Inbox option they pressed are the asker's, not theirs.${why} Ask again with tade_ask, putting this change on the option in sets ({ path: "${setting.path}", value }) so the card shows it and their press applies it — or they say it here in their own words.`,
       )
     }
     const where = setting.path.startsWith('extensions.')
       ? 'its extension’s page (ctrl+shift+e), Settings (ctrl+,)'
       : 'Settings (ctrl+,)'
     throw new Error(
-      `Nothing they have said names ${setting.title}, so I will not change it.${why} Ask them plainly — "${spokenAs(setting)}" said back to you is enough — or tell them it is ${where} and \`tade config\`.`,
+      `Nothing they have said names ${setting.title}, so I will not change it.${why} Ask them plainly — "${spokenAs(setting)}" said back to you is enough, or tade_ask with this change on an option in sets ({ path: "${setting.path}", value }), which their press applies — or tell them it is ${where} and \`tade config\`.`,
     )
   }
-}
-
-/**
- * Whether the person lately pressed an Inbox option on a question the
- * orchestrator asked itself — never one an agent asked and it passed on — whose
- * question or option names this setting by its path or title (`pressNames`).
- */
-async function pressedOnOurs(wire: Wiring, setting: Setting): Promise<boolean> {
-  const { client } = wire.opts
-  // A failed read throws: the change is refused saying why, never passed as nothing pressed.
-  const [asked, answers] = await Promise.all([
-    client.events({ types: ['question_asked'] }),
-    client.events({ types: ['question_answered'], limit: LINES_LOOKED_BACK }),
-  ])
-  return pressNames(setting, orchestratorPresses(asked, answers)) !== null
 }
 
 /** The row `tade_orchestrator_model` writes, with `orchestrator.provider` beside it. */

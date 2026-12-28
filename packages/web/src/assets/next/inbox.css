@@ -192,6 +192,16 @@
   display: none;
 }
 
+/* What an option changes when pressed (`tade_ask`'s sets), under it: plain, never hidden. */
+.icard-sets,
+.question-sets {
+  margin: var(--s1) 0 var(--s2) var(--s5);
+  padding: 0;
+  list-style: none;
+  font-size: 0.875em;
+  color: var(--dim);
+}
+
 .icard .came:empty {
   display: none;
 }

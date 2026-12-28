@@ -117,12 +117,21 @@ export function cardActsOf(ctx, row) {
   } else if (question !== null && !documentButtons) {
     if (steers) {
       const main = question.recommended ?? 0
-      for (const [at, word] of question.options.entries())
+      for (const [at, word] of question.options.entries()) {
+        const sets = question.sets?.[at]
         add(
           word,
-          () => answerOn(ctx, 'question', row, { id: question.id, picked: at }),
+          () =>
+            answerOn(ctx, 'question', row, {
+              id: question.id,
+              picked: at,
+              ...(sets ? { was: sets.was } : {}),
+            }),
           at === main,
         )
+        // What pressing it changes, drawn under it (`inbox-card.js`).
+        if (sets && sets.changes.length > 0) answers.at(-1).sets = sets.changes
+      }
       words = {
         word: question.options.length === 0 ? 'Your answer' : 'Or answer in your own words',
         go: (said) => answerOn(ctx, 'question', row, { id: question.id, words: said }),
@@ -287,7 +296,13 @@ export function answerOn(ctx, verb, row, typed) {
   const body =
     verb === 'persona'
       ? { name: row.persona, decision: typed.decision, was: String(row.waiting?.since ?? 0) }
-      : { id: typed.id, picked: typed.picked ?? null, words: typed.words ?? '', was: 'open' }
+      : // An option that changes settings is answered at what it changes (`setsRev`).
+        {
+          id: typed.id,
+          picked: typed.picked ?? null,
+          words: typed.words ?? '',
+          was: typed.was ?? 'open',
+        }
   return deliver(ctx, verb, { machine: 'here', ...body, key: keyOf(), rev: ctx.revOf() })
 }
 

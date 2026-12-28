@@ -44,7 +44,7 @@ export function inboxTools(
       name: 'tade_ask',
       label: 'tade: ask the person',
       description:
-        'Put a question to the person as an Inbox item, so it waits in the window’s DECISIONS and on their phone until they answer it, instead of scrolling away in this conversation. Use it for anything you need them to decide — which option, whether a plan is right, a taste call — with the options and the one you would choose, and then say the question in a sentence too. Pass pass with the id of a question an agent put to you that is the person’s to answer, not yours: it becomes theirs, with your reason. Pass about to put your question on something already waiting, as one item: doc:<task> or doc:<task>:<path> (document:<task> too, or the task’s name alone where it has one document waiting) for a document a task handed over — their answer decides the document too — proposal:<task> for a proposal, asked:<id> for an agent’s question. It is checked against what waits and refused, with the keys there are, when it names nothing. When a document was handed over with its agent’s own question, do not write a new one: pass it, with pass doc:<task> and your options, so it is asked once. For any question about a document, read it and pass summary: what it found, the options and what you recommend. Then give the person that executive summary in the conversation too, not just a link. Their answer comes back to you as a message; do not ask the same thing twice.',
+        'Put a question to the person as an Inbox item, so it waits in the window’s DECISIONS and on their phone until they answer it, instead of scrolling away in this conversation. Use it for anything you need them to decide — which option, whether a plan is right, a taste call — with the options and the one you would choose, and then say the question in a sentence too. Pass pass with the id of a question an agent put to you that is the person’s to answer, not yours: it becomes theirs, with your reason. Pass about to put your question on something already waiting, as one item: doc:<task> or doc:<task>:<path> (document:<task> too, or the task’s name alone where it has one document waiting) for a document a task handed over — their answer decides the document too — proposal:<task> for a proposal, asked:<id> for an agent’s question. It is checked against what waits and refused, with the keys there are, when it names nothing. When a document was handed over with its agent’s own question, do not write a new one: pass it, with pass doc:<task> and your options, so it is asked once. For any question about a document, read it and pass summary: what it found, the options and what you recommend. Then give the person that executive summary in the conversation too, not just a link. Their answer comes back to you as a message; do not ask the same thing twice. Whenever a question decides a setting, a project’s setting or a watch, put the exact change on the option that makes it, in sets — the path tade_settings gives and the value — so the card shows it plainly and pressing that option applies exactly it as the person’s own act: an option’s words alone never change a setting, and asking without sets means they must type the answer instead. A key’s value, the machine’s name, backups, a server’s boxes and a project’s commands are never on an option.',
       parameters: object(
         {
           question: string('the question, in one or two sentences, in your own words'),
@@ -67,6 +67,26 @@ export function inboxTools(
           about: string(
             'what it is about: doc:<task>[:<path>], document:<task>, a task with one document waiting, proposal:<task>, or asked:<id>',
           ),
+          sets: {
+            type: 'array',
+            description:
+              'what each option changes when pressed, one list per option in the options’ order (an empty list for one that changes nothing): each change a setting as tade_settings names it ({path, value}), a project’s setting as tade_project_configure takes it ({project, setting, value}), or a watch ({watch, project, on}). Shown on the card and applied exactly as shown when the person presses that option',
+            items: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  path: { type: 'string' },
+                  project: { type: 'string' },
+                  setting: { type: 'string' },
+                  value: { type: 'string' },
+                  watch: { type: 'string' },
+                  on: { type: 'boolean' },
+                },
+                additionalProperties: false,
+              },
+            },
+          },
         },
         ['question'],
       ),
@@ -78,6 +98,7 @@ export function inboxTools(
           ...(typeof p.recommended === 'number' ? { recommended: p.recommended } : {}),
           ...(typeof p.pass === 'string' ? { pass: p.pass } : {}),
           ...(typeof p.about === 'string' ? { about: p.about } : {}),
+          ...(Array.isArray(p.sets) ? { sets: p.sets } : {}),
         }),
     },
     {

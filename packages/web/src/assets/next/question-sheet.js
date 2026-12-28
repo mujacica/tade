@@ -8,6 +8,17 @@ import { button } from './make.js'
 import { dialogOf } from './over.js'
 import { STEER_MOST } from './words.js'
 
+/** An option's changes, a line each: the setting, was → now, and what it reaches. */
+export function changesOf(changes) {
+  const list = el('ul', { class: 'question-sets', attrs: { 'aria-label': 'What this changes' } })
+  for (const one of changes) {
+    const item = el('li')
+    textIn(item, one.reach === '' ? `sets ${one.says}` : `sets ${one.says} — ${one.reach}`)
+    list.append(item)
+  }
+  return list
+}
+
 /**
  * `send(typed)` answers it, `{ id, picked, words }`, and says what came of it
  * as `{ ok, said }`. Opened with the row's question (`questionOf`) and its words.
@@ -46,17 +57,22 @@ export function questionSheetOf(send) {
 
   return {
     node,
-    /** Open it on one question: `{ id, options, recommended }` and what it asks. */
+    /** Open it on one question: `{ id, options, recommended, sets }` and what it asks. */
     open(question, says) {
       open = question
       textIn(asked, says === '' ? 'It asks you something' : says)
       picks.replaceChildren(
-        ...question.options.map((word, at) =>
-          button(word, {
+        ...question.options.flatMap((word, at) => {
+          // What pressing it changes, plainly, under it — and answered at exactly that (`was`).
+          const sets = question.sets?.[at] ?? null
+          const press = button(word, {
             kind: at === question.recommended ? 'main' : '',
-            does: () => void answer({ picked: at, words: '' }),
-          }),
-        ),
+            does: () =>
+              void answer({ picked: at, words: '', ...(sets === null ? {} : { was: sets.was }) }),
+          })
+          if (sets === null || sets.changes.length === 0) return [press]
+          return [press, changesOf(sets.changes)]
+        }),
       )
       box.setAttribute(
         'placeholder',

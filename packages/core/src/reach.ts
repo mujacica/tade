@@ -962,8 +962,10 @@ interface WordsLine {
  * their words exactly as a line typed in the window is. A pressed option is
  * not: its text was written by whoever asked, an agent among them, and an
  * agent's text naming a setting is the way around `namedBy` it exists to stop.
- * `pressed` is kept so a refusal can say to type the answer instead, and so an
- * act that only asks whether the person chose it (`theirLine`) can count it. An
+ * `pressed` is kept so a refusal can say how to ask instead — with the exact
+ * change on the option (`tade_ask`'s `sets`, `inbox-sets.ts`), which is how a
+ * press changes a setting — and so an act that only asks whether the person
+ * chose it (`theirLine`) can count it. An
  * answer the orchestrator recorded (`by: 'orchestrator'`) quotes a `said` line
  * already, and is not counted twice.
  *
@@ -995,71 +997,6 @@ export function theirWords(lines: readonly WordsLine[]): { said: string[]; press
     }
   }
   return { said, pressed }
-}
-
-/** An Inbox option the person pressed on a question the orchestrator itself asked. */
-export interface OrchestratorPress {
-  question: string
-  option: string
-}
-
-/**
- * The options the person pressed (`question_answered` with `picked`, by them in
- * the window or on a paired device) on questions the orchestrator asked itself —
- * those whose first `question_asked` line is `by: 'orchestrator'`. One an agent
- * asked keeps `by: 'agent'` on its first line however the orchestrator passes
- * it on, so an agent's words never get in here (`pressNames`).
- */
-export function orchestratorPresses(
-  asked: readonly WordsLine[],
-  answers: readonly WordsLine[],
-): OrchestratorPress[] {
-  const first = new Map<string, Record<string, unknown>>()
-  for (const line of asked) {
-    const id = line.type === 'question_asked' ? line.detail.id : null
-    if (typeof id === 'string' && !first.has(id)) first.set(id, line.detail)
-  }
-  const presses: OrchestratorPress[] = []
-  for (const line of answers) {
-    if (line.type !== 'question_answered') continue
-    const { id, by, answer, picked } = line.detail
-    if (typeof id !== 'string' || typeof answer !== 'string' || !answer.trim()) continue
-    if (typeof picked !== 'number') continue
-    if (!(by === 'you' || (typeof by === 'string' && by.startsWith('device ')))) continue
-    const question = first.get(id)
-    if (question?.by !== 'orchestrator') continue
-    presses.push({
-      question: typeof question.question === 'string' ? question.question : '',
-      option: answer,
-    })
-  }
-  return presses
-}
-
-/**
- * Whether a press on the orchestrator's own question names this setting: its
- * question or the option names the setting's path or its title, as written.
- * Narrower than `namedBy` on purpose — a press is a choice among words somebody
- * else wrote, so only the row itself, by path or title, counts. A group's row, and one
- * moving a project between them, shares its title with every project's or is a project's
- * name, so it is named as a line names it: with the group, and the project, said too.
- */
-export function pressNames(
-  setting: Pick<Setting, 'path' | 'title' | 'saidAs' | 'saidTogether' | 'scope' | 'keywords'>,
-  presses: readonly OrchestratorPress[],
-): OrchestratorPress | null {
-  if (/^groups\.|^projects\.[^.]+\.(?:group|same_as_group)$/.test(setting.path))
-    return presses.find((press) => namedBy(setting, [`${press.question} ${press.option}`])) ?? null
-  const names = [setting.path, setting.title]
-    .map((one) => one.trim().toLowerCase())
-    .filter((one) => one !== '')
-  return (
-    presses.find((press) =>
-      [press.question, press.option].some((text) =>
-        names.some((name) => saidIn(text.toLowerCase(), name)),
-      ),
-    ) ?? null
-  )
 }
 
 /**

@@ -10,6 +10,7 @@ import {
   PERSONA_KEY,
   printable,
   printableLines,
+  setChangeSays,
   WAITING_GROUP_WORDS,
   WAITING_GROUPS,
   type Waiting,
@@ -851,8 +852,11 @@ function cardRows(
   // The answers: a button each, numbered, three columns apart where they fit
   // on one row and a row each, wrapped whole, where they do not.
   const answers = waitingAnswers(item)
+  // An option that changes settings has them under it, so each takes a row of its own.
+  const changing = (n: number) => item.sets?.[n] ?? []
   const across =
     answers.length > 0 &&
+    answers.every((_, n) => changing(n).length === 0) &&
     answers.every((one) => widthOf(one) <= 14) &&
     answers.reduce((n, one) => n + widthOf(one) + 9, 3) <= width
   const pickOf = (n: number): Target => ({
@@ -890,6 +894,18 @@ function cardRows(
       })
       if (starred && !beside) {
         rows.push(new Row(width, skin, pointer).space(5).text(star, skin.busy, pickOf(n)).build())
+      }
+      // What pressing it changes, plainly: the setting's own label, was → now, and what it reaches.
+      for (const change of changing(n)) {
+        for (const line of wrapWords(printable(`sets ${setChangeSays(change)}`), room - 2))
+          rows.push(
+            new Row(width, skin, pointer).space(7).text(line, skin.signal, pickOf(n)).build(),
+          )
+        if (change.reach !== '')
+          for (const line of wrapWords(printable(change.reach), room - 4))
+            rows.push(
+              new Row(width, skin, pointer).space(9).text(line, skin.hint, pickOf(n)).build(),
+            )
       }
       rows.push(blank(width))
     })

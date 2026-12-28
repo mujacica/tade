@@ -818,6 +818,22 @@ export class Heart {
       actThere: (machine, verb, body) => this.servers.placeAct(machine, verb, body),
       known: () => knownHere(this.wire, this.wire.opts.config),
       copyLink: (of) => this.links.copy(of),
+      // An option's exact setting changes, pressed: the page's one write and the queue's watches.
+      pressed: () => ({
+        reaches: () => this.wire.opts.extensions?.reaches() ?? {},
+        valueOf: (path) =>
+          this.settings
+            .reachable()
+            .flatMap((group) => group.settings)
+            .find((one) => one.path === path)?.value,
+        write: (path, value, by, said) => this.settings.write(path, value, by, said),
+        watching: (watch, project) => {
+          const one = this.schedules.watching(watch, project)
+          return one !== null && !one.paused
+        },
+        turnWatch: (watch, project, on, by, said) =>
+          this.schedules.turnWatch(watch, project, on, by, said),
+      }),
     })
     this.threads = new Threads(this.wire, {
       waiting: () => this.decisions.waiting(),
