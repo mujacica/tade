@@ -1541,6 +1541,7 @@ export class Heart {
       { name: 'the away view', close: () => this.away.stop() },
       { name: 'the status look', close: async () => this.looked?.stop() },
       { name: 'the linked servers', close: () => this.servers.stop() },
+      { name: 'the watches still looking', close: () => this.schedules.stop() },
       // The looks a watch counted and did not write (`quietLook`), so a
       // closed window's count of them is what it was open.
       { name: 'the quiet looks', close: () => this.writeQuietLooks() },
