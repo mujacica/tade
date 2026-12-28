@@ -341,6 +341,7 @@ export const UNSEEN: Record<string, string> = {
   'packages/cli/src/commands/setup.ts': 'a command of the binary',
   'packages/cli/src/commands/spend.ts': 'a command of the binary',
   'packages/cli/src/commands/usage.ts': 'a command of the binary',
+  'packages/cli/src/commands/disk.ts': 'a command of the binary',
   'packages/cli/src/commands/stats.ts': 'a command of the binary',
   'packages/cli/src/commands/status.ts': 'a command of the binary',
   'packages/cli/src/commands/summary.ts': 'a command of the binary',
@@ -435,6 +436,7 @@ export const LOADED: Record<string, number> = {
   'packages/cli/src/commands/setup.ts': 1,
   'packages/cli/src/commands/spend.ts': 1,
   'packages/cli/src/commands/usage.ts': 1,
+  'packages/cli/src/commands/disk.ts': 1,
   // Three: loading it filters the facets it offers (`OFFERED`), whose arrow runs then.
   'packages/cli/src/commands/stats.ts': 3,
   'packages/cli/src/commands/status.ts': 1,

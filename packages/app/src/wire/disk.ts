@@ -10,6 +10,7 @@ import {
 } from '@tade/core'
 import type { Swept } from '@tade/workbench'
 import { notify, type Wiring } from './context.ts'
+import { DiskLedgerWatch, type LedgerDeps } from './disk-ledger.ts'
 import { type Tellable, tellOrKeep } from './handed.ts'
 
 // The disk, looked after while a window is open: the sweep, and the watch.
@@ -30,6 +31,10 @@ import { type Tellable, tellOrKeep } from './handed.ts'
 // Telling is all it does. What to delete that the sweep may not is somebody's
 // to decide — an undecided document, a conversation, work in a worktree — and
 // the orchestrator is told to ask, never to delete.
+//
+// **The ledger** (`disk-ledger.ts`) sizes the folders running agents write in
+// every `LEDGER_EVERY_MS`, on the same beat and one thing at a time, which is
+// what `tade disk` and the per-agent soft cap read.
 
 /** How often the sweep runs while a window is open. */
 export const SWEEP_EVERY_MS = 6 * 3_600_000
@@ -65,15 +70,18 @@ export class DiskWatch {
 
   /** `LOW_SHARE`, but for a test, which cannot know how full the disk it runs on is. */
   private readonly lowShare: number
+  readonly ledger: DiskLedgerWatch
 
   constructor(
     wire: Wiring,
     orchestrator: (about?: string | null) => Tellable,
     lowShare = LOW_SHARE,
+    ledger: LedgerDeps = {},
   ) {
     this.wire = wire
     this.orchestrator = orchestrator
     this.lowShare = lowShare
+    this.ledger = new DiskLedgerWatch(wire, ledger)
   }
 
   /** The beat: sweep or look where one is due. Returns at once; one thing at a time. */
@@ -89,6 +97,8 @@ export class DiskWatch {
     } else if (now - this.lookedAt >= DISK_LOOK_MS) {
       this.lookedAt = now
       this.run(() => this.look())
+    } else if (this.ledger.due(now)) {
+      this.run(() => this.ledger.look())
     }
   }
 

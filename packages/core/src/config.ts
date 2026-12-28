@@ -1089,6 +1089,12 @@ export const ConfigSchema = z
          */
         warn_below_gb: z.number().positive().default(50),
         /**
+         * Raise an Inbox item when one agent's own folders — where it works,
+         * its scratch and build folders — grew more than this since it began
+         * (`disk-ledger.ts`); 0 never. A soft cap: nothing is stopped.
+         */
+        agent_soft_gb: z.number().min(0).default(10),
+        /**
          * How long a batch tree nothing ran in, a removed task's worktree and
          * the patches saved off a removed agent are kept.
          */

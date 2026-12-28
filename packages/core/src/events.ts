@@ -104,6 +104,14 @@ export const EventType = z.enum([
    */
   'disk_low',
   /**
+   * One look at the folders running agents write in (`disk-ledger.ts`), once
+   * an hour while a window is open: `folders`, each with its `path`, `bytes`
+   * (null where it could not be sized), `kind` (`work`, `scratch`, `build`),
+   * the `tasks` that write in it and whether it is `shared`. What `tade disk`
+   * and the soft cap fold.
+   */
+  'disk_measured',
+  /**
    * The work went to another machine of the person's,
    * written on the task here: `to` (the machine, by its name here), `as` (its
    * id there), `how` (`queued`, started there instead of here; or `running`,
@@ -1415,6 +1423,8 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   disk_swept: 'routine',
   conversation_pruned: 'routine',
   disk_low: 'notable',
+  // A reading, folded by `tade disk`: for the record, never news.
+  disk_measured: 'routine',
   task_moved: 'notable',
   task_taken: 'notable',
   task_handing: 'notable',

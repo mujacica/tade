@@ -94,6 +94,17 @@ export function keepGroup(config: Config): SettingGroup {
         keywords: ['disk', 'space', 'free', 'full', 'storage', 'warn', 'percent'],
       },
       {
+        path: 'disk.agent_soft_gb',
+        title: 'Ask when one agent’s folders grew past',
+        means:
+          'gigabytes; when the folders one agent works and builds in grew more than this since it began, the Inbox asks whether it should carry on; nothing is stopped, and 0 never asks',
+        value: String(config.disk.agent_soft_gb),
+        fallback: '10 GB',
+        type: { kind: 'number', unit: 'GB', decimals: true } as const,
+        live: true,
+        keywords: ['disk', 'space', 'agent', 'grew', 'growth', 'cap', 'ledger', 'build', 'scratch'],
+      },
+      {
         path: 'conversations.keep',
         saidAs: [
           'conversations of removed tasks',

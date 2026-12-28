@@ -220,6 +220,7 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
   disk_swept: 'what was taken off this machine’s disk, at paths on it',
   conversation_pruned: 'a conversation archived on this machine’s disk, deleted there',
   disk_low: 'this machine’s free space, and the folders on its disk',
+  disk_measured: 'the sizes of folders on this machine’s disk, at paths on it',
   person_present: 'a cursor for what the person missed at this machine',
   inbox_seen: 'a cursor for what the person has looked at in this machine’s Inbox',
   inbox_handed: 'who holds an item in this machine’s Inbox: the person, or its orchestrator',

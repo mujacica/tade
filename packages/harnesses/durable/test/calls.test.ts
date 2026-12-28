@@ -12,9 +12,11 @@ import { createRegistry, defineExtension, Harness } from '@earendil-works/pi-dur
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node'
 import { readAttribution } from '@tade/core'
+import { fenceSaid } from '@tade/core/search-fence'
+import { WORKER_ENV } from '@tade/harnesses-core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { gitEnv, mkrepo, tmp } from '../../../../test/fixtures/mkrepo.ts'
-import { keptBash, sweepCalls } from '../src/calls.ts'
+import { fencedLine, keptBash, sweepCalls } from '../src/calls.ts'
 import { CommitsMade } from '../src/commits-made.ts'
 import type { Said } from '../src/said.ts'
 import { Watcher } from '../src/signals.ts'
@@ -148,6 +150,31 @@ describe('a command a durable agent runs', () => {
     expect(resultOf(said)?.ok).toBe(true)
     expect(resultOf(said)?.summary).toContain('keeps Tade’s name out of its commits')
     expect((await readAttribution(home)).commits.get(repo.head())).toBe('app/one')
+  })
+
+  it('refuses a recursive search from a folder its environment fences, saying why', async () => {
+    const home = tmp('tade-kept-')
+    const cwd = tmp('tade-kept-cwd-')
+    const fence = fenceSaid([{ path: '/', is: 'the whole disk' }])
+    const { root, said } = await open(
+      join(home, 'a.sqlite'),
+      join(home, 'calls'),
+      cwd,
+      [
+        calling(fauxToolCall('bash', { command: 'cd /; find -name nothing-here' }, { id: 'c1' })),
+        fauxAssistantMessage(fauxText('done')),
+      ],
+      { now: false },
+      { ...(process.env as Record<string, string>), [WORKER_ENV.fence]: fence },
+    )
+    await root.submit({ type: 'input', content: 'go' }, context)
+    await until(() => said.some((one) => one.type === 'idle'))
+    const result = resultOf(said)
+    expect(result?.ok).toBe(false)
+    expect(result?.summary).toContain('Tade refused a recursive find from /: it is the whole disk')
+    // Nothing declared, or a shell that is not bash: the command as it was written.
+    expect(fencedLine('ls', {}, '/bin/bash')).toBe('ls')
+    expect(fencedLine('ls', { [WORKER_ENV.fence]: fence }, 'sh')).toBe('ls')
   })
 
   it('asks the model what the command does, and the lane draws it in those words', async () => {

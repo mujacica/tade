@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
-import { fenceFor, fenceIn, fencePrelude, fenceSaid, within } from '../src/search-fence.ts'
+import { fenceIn, fencePrelude, fenceSaid, searchFenceFor, within } from '../src/search-fence.ts'
 
 // The search fence, run in a real bash: the check is meant to run after the
 // shell expanded the command, so only a shell can say whether it holds.
@@ -17,7 +17,7 @@ function world() {
   const mine = join(root, 'mine')
   const theirs = join(root, 'theirs')
   for (const dir of [join(home, 'notes'), mine, theirs]) mkdirSync(dir, { recursive: true })
-  const fence = fenceFor({
+  const fence = searchFenceFor({
     home,
     projects: { mine, theirs },
     project: 'mine',

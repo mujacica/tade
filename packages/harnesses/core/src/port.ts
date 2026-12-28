@@ -587,6 +587,13 @@ export const WORKER_ENV = {
   title: 'TADE_TITLE',
   /** What the work is called where nobody named it (`WorkerSpec.called`): the session's name until one is chosen. */
   called: 'TADE_CALLED',
+  /**
+   * The folders no recursive read of its `bash` may start at or above
+   * (`@tade/core`'s `search-fence.ts`, `fenceSaid`): the whole disk, the home
+   * folder, the cloud folders and every other project's. Declared by Tade,
+   * which knows the projects; a harness whose shell holds it reads it here.
+   */
+  fence: 'TADE_SEARCH_FENCE',
 } as const
 
 /** The program that ends a headless harness when Tade is gone. */

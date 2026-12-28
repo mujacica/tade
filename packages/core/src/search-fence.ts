@@ -14,7 +14,7 @@
 // can still name the path it means outright.
 //
 // **Declared, never sniffed**: the folders come from Tade, which knows the
-// projects (`fenceFor`), in the agent's environment (`WORKER_ENV.fence`), and
+// projects (`searchFenceFor`), in the agent's environment (`WORKER_ENV.fence`), and
 // the harness's `bash` puts `fencePrelude` in front of the command. The prelude
 // is shell functions, so the check runs *after* expansion — on what `$(…)`,
 // `$HOME` and `..` actually came to, which no reading of the command line can
@@ -70,7 +70,7 @@ export function within(path: string, root: string): boolean {
  * folder is left out too, or searching its own project would be refused for
  * holding another; the home folder and the cloud folders never are.
  */
-export function fenceFor(input: {
+export function searchFenceFor(input: {
   /** The person's home folder. */
   home: string
   /** Every project's folder, by name, absolute. */

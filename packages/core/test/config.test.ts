@@ -727,7 +727,12 @@ describe('how long decided documents are kept', () => {
 describe('what the disk sweep takes, and when the disk is said to be low', () => {
   it('warns under 50 GB, keeps conversations 14 days and 10 GB, keeps the rest thirty', () => {
     const r = parseConfig('')
-    expect(r.ok && r.config.disk).toEqual({ warn_below_gb: 50, keep_days: 30, keep_saved: 20 })
+    expect(r.ok && r.config.disk).toEqual({
+      warn_below_gb: 50,
+      agent_soft_gb: 10,
+      keep_days: 30,
+      keep_saved: 20,
+    })
     expect(r.ok && r.config.conversations).toEqual({ keep: '14 days, 10 GB' })
   })
 

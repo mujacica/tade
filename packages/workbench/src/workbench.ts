@@ -264,6 +264,7 @@ import {
 import { finishedAlready } from './done-once.ts'
 import { chooseDriver, troubleSaid } from './driver-choice.ts'
 import { EventLog, type EventStore } from './events.ts'
+import { fenceEnv } from './fence.ts'
 import {
   type FoundWork,
   fireAgentSchedule,
@@ -3104,6 +3105,16 @@ export class Workbench {
     return this.sweeper.sweep(apply)
   }
 
+  /**
+   * The temporary folders a task's agent was given, as its harnesses say
+   * (`scratchOf`): none where a harness gives none. For the disk ledger.
+   */
+  async scratchFolders(task: string, worktree: string): Promise<string[]> {
+    return (await this.scratchOf(task, worktree)).flatMap((one) =>
+      'folder' in one ? [one.folder] : [],
+    )
+  }
+
   scratchSettled(): Promise<void> {
     return this.scratches.settled()
   }
@@ -3657,6 +3668,8 @@ export class Workbench {
     // it moves on a content-policy refusal; a wish nothing reads is not handed.
     const fallback = await this.fallbackFor(req.task, harness, adapter, account)
     const port = await worktreePortEnv(this.home, req.task)
+    // What its `bash` may not search the whole of: Tade's declaration, never the harness's guess.
+    const fence = await fenceEnv(this.config, req.task, req.cwd)
     const spec = {
       run: lane as RunId,
       task: req.task,
@@ -3673,7 +3686,7 @@ export class Workbench {
         ? { fallback }
         : {}),
       ...(thinking ? { thinking } : {}),
-      ...(Object.keys(port).length > 0 ? { env: port } : {}),
+      env: { ...port, ...fence },
       // Nothing in its commits may say whose they are, so its host writes it down.
       ...(this.plainFor(req.task) && !isChatTask(req.task)
         ? { recordCommits: { home: this.home } }
