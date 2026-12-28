@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { mkrepo } from '../../../test/fixtures/mkrepo.ts'
 import { treeWithPaths } from '../src/batch.ts'
 import {
@@ -43,6 +43,37 @@ describe('committing what the clean run read', () => {
     expect(made).toMatchObject({ sha: expect.any(String) })
     expect(repo.git('show', '--name-only', '--format=', 'HEAD')).toBe('mine.ts\n')
     expect(repo.git('status', '--porcelain')).toBe('A  theirs.ts\n')
+    expect(repo.git('log', '-1', '--format=%an <%ae>')).toBe('An Agent <agent@tade.invalid>\n')
+  })
+
+  it('says how to tell git who commits where it does not know, and commits nothing', async () => {
+    const { repo, commit, tree } = await ready()
+    repo.git('config', '--unset', 'user.name')
+    repo.git('config', '--unset', 'user.email')
+    // Or git makes one up from the machine's own names, where it has them.
+    repo.git('config', 'user.useConfigOnly', 'true')
+    vi.stubEnv('GIT_CONFIG_GLOBAL', '/dev/null')
+    vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1')
+    for (const who of ['GIT_AUTHOR', 'GIT_COMMITTER']) {
+      vi.stubEnv(`${who}_NAME`, undefined)
+      vi.stubEnv(`${who}_EMAIL`, undefined)
+    }
+    vi.stubEnv('EMAIL', undefined)
+    try {
+      const made = await commitOwn({
+        root: repo.root,
+        commit,
+        tree,
+        paths: ['mine.ts'],
+        message: 'm\n',
+      })
+      expect(made).toMatchObject({
+        problem: expect.stringMatching(/does not know who commits here.*user\.name.*user\.email/),
+      })
+      expect(repo.head()).toBe(commit)
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 
   it('refuses where HEAD moved since the run', async () => {
