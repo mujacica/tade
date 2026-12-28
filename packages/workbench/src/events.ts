@@ -278,7 +278,7 @@ export class EventLog implements EventStore {
           seq_high: done.seqHigh,
           ...(replies ? { laptop_replies: done.laptopReplies } : {}),
           what:
-            'the oldest sampled lane output, to fit the ceiling;' +
+            'the oldest sampled lane output and panel opens, to fit the ceiling;' +
             " a watch's look whose cursor had not moved is written with sinceSame in its place;" +
             ' and usage and empty schedule lines from before the newest day, alike but for their' +
             ' counts, are one line with the counts added' +
@@ -595,16 +595,25 @@ async function forgetIndex(indexPath: string): Promise<void> {
  * 762 MB, a review watch asked it for the few thousand `watch_found` lines
  * among a million, and the window died in `JSON.parse` with its heap full.
  */
-export async function readJournal(home: string, filter: EventFilter = {}): Promise<TadeEvent[]> {
-  return readMatching(join(home, 'events.jsonl'), filter)
+export async function readJournal(
+  home: string,
+  filter: EventFilter = {},
+  /** Which of the lines that match are wanted, asked before `limit` counts them. */
+  wanted?: (event: TadeEvent) => boolean,
+): Promise<TadeEvent[]> {
+  return readMatching(join(home, 'events.jsonl'), filter, wanted)
 }
 
 /** The lines of a journal that match, read through once and holding only those. */
-export async function readMatching(path: string, filter: EventFilter): Promise<TadeEvent[]> {
+export async function readMatching(
+  path: string,
+  filter: EventFilter,
+  wanted?: (event: TadeEvent) => boolean,
+): Promise<TadeEvent[]> {
   const limit = filter.limit && filter.limit > 0 ? filter.limit : 0
   let out: TadeEvent[] = []
   for await (const e of iterate(path)) {
-    if (e === null || !matchesFilter(e, filter)) continue
+    if (e === null || !matchesFilter(e, filter) || wanted?.(e) === false) continue
     out.push(e)
     // Cut back to the newest `limit` once it holds twice that, so the cost of
     // cutting is shared out over the lines rather than paid on every one.

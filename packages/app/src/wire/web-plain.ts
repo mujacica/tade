@@ -9,7 +9,6 @@ import {
   readPublished,
   readTemplates,
   type SettingChange,
-  workspaceFor,
 } from '@tade/core'
 import {
   BUDGET,
@@ -64,7 +63,7 @@ import { type UpdatesShown, updatesPage } from './web-plain-updates.ts'
 import { usageNow, usagePage } from './web-plain-usage.ts'
 import { publishWhole, type Whole } from './web-plain-whole.ts'
 import { branchesPage, queuedPage, schedulesPage, searchPage } from './web-plain-work.ts'
-import { branchesOf, searched, type WorkDoors } from './web-plain-work-acts.ts'
+import { searched, type WorkDoors } from './web-plain-work-acts.ts'
 import {
   actionsHere,
   finishedHere,
@@ -172,11 +171,6 @@ export function plainWired(
     config: () => wire.opts.config,
     queued: () => wire.live?.queued ?? [],
     schedules,
-    agentsIn: (project) =>
-      client
-        .runs()
-        .filter((run) => String(run.task).startsWith(`${project}/`) && sharesFolder(wire, project))
-        .length,
     client,
     runNow: (id) => {
       const run = of.face().runNow
@@ -249,9 +243,8 @@ export function plainWired(
       ),
     branches: async (wanted) => {
       const at = about(wanted.at)
-      if (at === '') return branchesPage(names(), null, wanted)
-      const [shown, agents] = await Promise.all([branchesOf(work, at), agentBranches(work, at)])
-      return branchesPage(names(), shown, wanted, agents)
+      const agents = at === '' ? [] : await agentBranches(work, at)
+      return branchesPage(names(), at, wanted, agents)
     },
     search: async (wanted) => {
       const at = about(wanted.at)
@@ -397,7 +390,6 @@ export function plainWired(
 const holds = (id: string, held: string): boolean =>
   GROUPS.some((one) => one.id === id && one.holds.includes(held))
 
-/** Whether a project's agents work in its own folder rather than one each. */
 /** The agents of a project that work in a folder of their own, as the last look found them. */
 function foldersOf(wire: Wiring, project: string): AgentFolder[] {
   const live = wire.live
@@ -410,9 +402,6 @@ function foldersOf(wire: Wiring, project: string): AgentFolder[] {
     return [{ task, title: title || (task.split('/')[1] ?? task), worktree, review }]
   })
 }
-
-const sharesFolder = (wire: Wiring, project: string): boolean =>
-  workspaceFor(wire.opts.config, project) === 'checkout'
 
 /** The templates there are, and the one that is open with its draft or its newest version. */
 async function templates(home: string, name: string) {

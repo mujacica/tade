@@ -30,7 +30,7 @@ import { settingsHome } from './settings-home.js'
 import { setupBoard } from './setup-board.js'
 
 /** The screens with something to look for in them. */
-const FINDS = ['settings', 'notes', 'search', 'branches']
+const FINDS = ['settings', 'notes', 'search']
 
 const fileOf = ({ project, path }) => pathOf(treePlace(HOME, { project, of: '' }, 'files', path))
 

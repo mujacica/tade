@@ -329,6 +329,16 @@ export const ROUTES: readonly Route[] = [
     needs: 'read',
     mutates: false,
   },
+  // **What a message may call by name** (`skills.ts`), read as a slash is typed:
+  // the skills this agent, or the conversation with Tade, can use. Listing one calls nothing.
+  {
+    method: 'GET',
+    path: '/api/agent/:project/:task/skills',
+    name: 'agent skills',
+    needs: 'read',
+    mutates: false,
+  },
+  { method: 'GET', path: '/api/talk/skills', name: 'talk skills', needs: 'read', mutates: false },
   // **One agent's own words and work** (`work.ts`): a page of events before or
   // after a number, what comes after one as a stream, and a piece of one long
   // text. Out of its harness's own record, read by position on a thread of its

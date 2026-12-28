@@ -17,6 +17,7 @@ import {
   loadableSkills,
   loadConfig,
   projectsTold,
+  routingOf,
   runProgram,
   runtimeDir,
   type Skill,
@@ -28,7 +29,7 @@ import { checksExtension } from '@tade/extension-checks'
 import { depsExtension } from '@tade/extension-deps'
 import { doneGateExtension } from '@tade/extension-done-gate'
 import { jevExtension } from '@tade/extension-jev'
-import { mcpSkillPaths } from '@tade/extension-mcp-skills'
+import { mcpExtension, mcpSkillPaths } from '@tade/extension-mcp-skills'
 import { modelAdvisor } from '@tade/extension-models'
 import { machineWatch, resourcesExtension } from '@tade/extension-resources'
 import { reviewExtension } from '@tade/extension-review'
@@ -248,6 +249,8 @@ export const BUILTIN_EXTENSIONS: readonly TadeExtension[] = [
   sentryExtension,
   // The one watch of this machine, which the away view reads too.
   resourcesExtension({ watch: machineWatch }),
+  // Tade's own watch over brokered servers' read-only tools (`mcp.poll`).
+  mcpExtension,
 ]
 
 /**
@@ -303,12 +306,7 @@ export async function loadExtensions(opts: {
     root,
     ...(opts.safe ? { safe: true } : {}),
     config: { extensions: settings, projects: projectsTold(opts.config) },
-    routing: {
-      workers: opts.config.workers,
-      projects: opts.config.projects,
-      groups: opts.config.groups,
-      orchestrator: opts.config.orchestrator,
-    },
+    routing: routingOf(opts.config),
     home: opts.home,
     ...(opts.env ? { env: opts.env } : {}),
     ...(opts.fetch ? { fetch: opts.fetch } : {}),
@@ -445,6 +443,22 @@ export function extensionWorkbench(
       if (!tade.lanes().some((lane) => lane.id === `${task}/agent` && lane.alive)) return false
       await tade.steerAgent(task, words)
       return true
+    },
+    wrote: () => tade.workers.wrote(),
+    async letThrough(task, said) {
+      await tade.log.append({
+        type: 'commit_let_through',
+        task,
+        detail: {
+          project: said.project,
+          sha: said.sha,
+          paths: [...said.paths],
+          sentence: said.sentence,
+          run: said.run,
+          breaking: said.breaking.map((one) => ({ path: one.path, tasks: [...one.tasks] })),
+          told: [...said.told],
+        },
+      })
     },
     async ask(question) {
       // One item for one thing: asked again under the same id is not asked twice.

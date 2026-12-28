@@ -119,7 +119,8 @@ export type SettingKind =
    * part of the question: a model is chosen per harness and never handed
    * across, so a list is only ever the models `harness` itself runs.
    */
-  | { kind: 'model'; harness: string }
+  /** `account`: whose models, where not the one the machine's new agents run as; null is the own sign-in. */
+  | { kind: 'model'; harness: string; account?: string | null }
   /**
    * Something done rather than a value kept, by writing it empty: a group removed, a
    * project's answers cleared. `press` is its button, `sure` what is asked before it

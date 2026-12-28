@@ -123,6 +123,10 @@ export const LAPTOP_CAPABILITIES: BackendCapabilities = {
   // Which machine each task is on, the linked servers' tasks, and each task's checks as rows.
   machine: true,
   checkRows: true,
+  // And the Inbox's own words for each row's item, the ones its pushes carry.
+  inboxSays: true,
+  // And what its orchestrator left running in the background, for a phone's count.
+  jobs: true,
   turns: true,
   looks: true,
   peeks: true,
@@ -215,7 +219,7 @@ export interface AwayLinkDeps {
    * route answers a paired phone. Only the documents agents wrote are asked
    * of it here (`DOCUMENT_READS`); an agent's work is read on its Away page.
    */
-  read?: (ask: ReadAsk) => Promise<Readed>
+  read?: (ask: ReadAsk, by?: string) => Promise<Readed>
   /**
    * Where a phone's app is pushed (`web-push.ts`'s `asked`): kept under its
    * device id among Away's own subscriptions, so a revoke here drops it.
@@ -514,7 +518,7 @@ export class AwayBackend implements LinkBackend {
    * file's diff as hunks (`hunks`), as its side reads it. Nothing else is
    * read here: an agent's work is drawn on its Away page.
    */
-  async read(_asker: Asker, place: string, ask: ReadAsk): Promise<Readed> {
+  async read(asker: Asker, place: string, ask: ReadAsk): Promise<Readed> {
     const commits = COMMIT_READS.includes(ask.name)
     const hunks = HUNK_READS.includes(ask.name)
     const settings = SETTINGS_READS.includes(ask.name)
@@ -535,7 +539,8 @@ export class AwayBackend implements LinkBackend {
               ? NOT_SETTINGS
               : NOT_DOCUMENTS,
       }
-    return this.deps.read(ask)
+    // The device that asked, as its pushes are kept: whose own choices a `settings` read says.
+    return this.deps.read(ask, linkedId(asker.device))
   }
 
   async push(asker: Asker, ask: PushAsk): Promise<Outcome | string> {

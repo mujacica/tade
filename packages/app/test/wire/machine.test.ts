@@ -120,6 +120,7 @@ const deps = (did: Did[]) => ({
     did.push({ what: 'onScreenWith', with: [] })
     await flow({ say: () => {}, run: async () => 0 } as never)
   },
+  useConfig: () => did.push({ what: 'useConfig', with: [] }),
   refreshModels: async () => {
     did.push({ what: 'refreshModels', with: [] })
   },
@@ -502,6 +503,52 @@ describe('doing something to an account', () => {
     expect(world.did[0]).toEqual({
       what: 'writeSetting',
       with: ['workers.default_names.durable', ''],
+    })
+  })
+
+  it('asks for a folder and hands it to the act each button is', async () => {
+    const world = wiring({ project: 'shop' })
+    const client = world.wire.opts.client as unknown as Record<string, unknown>
+    const act = (what: string) => async (req: unknown) => {
+      world.did.push({ what, with: [req] })
+      return 'It is an account now.'
+    }
+    Object.assign(client, {
+      moveOwnSignIn: act('moveOwnSignIn'),
+      addAccount: act('addAccount'),
+      orchestratorSignIn: () => null,
+    })
+    const subject = machine(world)
+    const answer = async (id: string, text: string) => {
+      await subject.accountAction(id)
+      const panel = world.at().panel as ReturnType<typeof promptPanel>
+      expect(panel.kind).toBe('prompt')
+      world.did.length = 0
+      await subject.prompts()[panel.purpose]?.(panel, text, undefined)
+      return world.did.find((one) => !['accounts', 'useConfig'].includes(one.what))
+    }
+    expect(await answer('account:folder:durable:home', '')).toEqual({
+      what: 'writeSetting',
+      with: ['accounts.home.folder', ''],
+    })
+    expect(await answer('account:add-folder:durable:', 'Home ~/my folder')).toEqual({
+      what: 'addAccount',
+      with: [{ name: 'home', harness: 'durable', folder: '~/my folder' }],
+    })
+    await expect(answer('account:add-folder:durable:', '~/.claude-home')).rejects.toThrow(
+      /say its name and then its folder/,
+    )
+    expect(await answer('account:move-own:durable:', '~/.claude-home')).toEqual({
+      what: 'moveOwnSignIn',
+      with: [{ folder: '~/.claude-home' }],
+    })
+    // The orchestrator ran as it, so it goes on as the account.
+    expect(world.did.map((one) => one.what)).toContain('restartOrchestrator')
+    world.did.length = 0
+    await subject.accountAction('account:own-off:durable:')
+    expect(world.did[0]).toEqual({
+      what: 'writeSetting',
+      with: ['workers.own_sign_in', 'false'],
     })
   })
 

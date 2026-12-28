@@ -14,7 +14,7 @@ import type { AgentMenuDoors } from './agent-doors.ts'
 import { type ActingDeps, webActing } from './web-acting.ts'
 import { agentActing } from './web-agent.ts'
 import { annotateActing } from './web-annotate.ts'
-import { type Talking, webAsking } from './web-asking.ts'
+import { type Talking, talkSkills, webAsking } from './web-asking.ts'
 import { steeringFor } from './web-beat.ts'
 import { decideActing } from './web-decide.ts'
 import { keptFiles } from './web-files.ts'
@@ -114,7 +114,8 @@ export function halvesFor(surface: Surface, deps: Halving): Partial<ServerOption
             // restart.
             devices: () => deps.devices(),
             seen: () => deps.conversation(),
-            ask: (said, arm, files) => deps.talk.askRemote(said, arm, files),
+            ask: (said, arm, files, skill) => deps.talk.askRemote(said, arm, files, skill),
+            skills: () => talkSkills(deps.talk),
             stop: () => deps.talk.stopTurn(),
             said: (text, device, sent) => deps.talk.remoteSaid(text, device, sent),
             files: keptFiles(deps.home),
@@ -164,6 +165,7 @@ function actingFor(deps: Halving): ServerOptions['acting'] {
     // revision.
     seen: (task) => deps.seen(task),
     steering: (task) => steeringFor(deps.tade, task),
+    skills: (task) => deps.tade.agentSkills(task),
     queue: deps.queue,
     startAlone: deps.startAlone,
     // The window's own config, read at the act: a grant somebody

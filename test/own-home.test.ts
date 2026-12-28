@@ -49,6 +49,11 @@ describe("a test never reaches the person's own Tade home", () => {
       expect(process.env[name]).toBeUndefined()
   })
 
+  it("starts a zsh that reads no startup file of the person's", () => {
+    // zsh looks in `ZDOTDIR` before the home, so moving the home alone leaves it theirs.
+    expect(process.env.ZDOTDIR).toBeUndefined()
+  })
+
   it('runs without the way back to the agent or the window that started the suite', () => {
     // Everything a launch could say, so every name it can hand down is in it.
     const spec: WorkerSpec = {

@@ -428,7 +428,12 @@ describe('who answers a setting', () => {
   it('is asked of every project setting but the ones only one project can have', () => {
     const group = Object.keys(GroupConfigSchema.shape)
     const project = Object.keys(ProjectConfigSchema.shape)
-    expect(project.filter((key) => !group.includes(key))).toEqual(['root', 'brief', 'group'])
+    expect(project.filter((key) => !group.includes(key))).toEqual([
+      'root',
+      'brief',
+      'group',
+      'links',
+    ])
     expect(Object.keys(GroupConfigSchema.shape.checks.unwrap().shape)).not.toContain('run_here')
   })
 

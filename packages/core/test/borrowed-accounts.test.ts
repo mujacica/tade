@@ -1,13 +1,52 @@
+import { mkdirSync, symlinkSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { tmp } from '../../../test/fixtures/mkrepo.ts'
+import {
+  type AccountModels,
+  MODELS_EVERY_MS,
+  MODELS_RETRY_MS,
+  modelListSaid,
+  modelListTrouble,
+  modelOf,
+  modelsDue,
+  neverRead,
+} from '../src/account-models.ts'
+import { type Config, ConfigSchema } from '../src/config.ts'
 import { parseConfig } from '../src/config-file.ts'
+import {
+  freelyTold,
+  linkedTo,
+  linksInUse,
+  mayBeSent,
+  mayRunOn,
+  moveRefused,
+  type Sender,
+  senderOfTask,
+  sendRefused,
+} from '../src/links.ts'
+import {
+  accountDir,
+  folderTrouble,
+  leftOnOwn,
+  ownMovedTo,
+  ownSignInUses,
+  routingOf,
+  signInLine,
+} from '../src/own-sign-in.ts'
 import {
   accountFor,
   isAccountOf,
   isOwnSignIn,
   ownSignInName,
   signInChosen,
+  signInUse,
   signsInAs,
 } from '../src/project.ts'
+import { settingReach } from '../src/reach.ts'
+import { settingsOf } from '../src/settings.ts'
+import { modelRowAccount } from '../src/settings-models.ts'
+import { openedGroup } from '../src/settings-opened.ts'
 
 // A durable agent on Claude reaches it through the Claude Code a person is signed in to, the same
 // sign-ins Tade's Claude Code harness ran on. That harness is gone, so what an older Tade filed as
@@ -67,4 +106,434 @@ describe('a sign-in an older Tade filed as Claude Code’s', () => {
     expect(signInChosen(config, 'durable', 'mine')).toBeNull()
     expect(signInChosen(config, 'durable', 'home')).toBe('home')
   })
+})
+
+// Where an account's folder is, and the own sign-in as an account that can be
+// turned off: what the config has run as it, and what may not be left on it.
+
+const parsed = (config: object) => ConfigSchema.parse(config)
+const WORK = { work: { harness: 'durable' } }
+
+describe('an account’s folder', () => {
+  it('is the person’s where one is named, and Tade’s for it where not', () => {
+    expect(accountDir('/h', 'work', { folder: '/w/.claude-work/' })).toBe('/w/.claude-work')
+    expect(accountDir('/h', 'work', {})).toBe('/h/accounts/work')
+    expect(signInLine("/w/it's")).toBe(`CLAUDE_CONFIG_DIR='/w/it'\\''s' claude auth login`)
+  })
+
+  it('is refused in the file as half a path, twice over, and for an API key', () => {
+    const issue = (accounts: string) => {
+      const read = parseConfig(`accounts:\n${accounts}`, '/x')
+      return read.ok ? null : read.issues[0]
+    }
+    const one = (name: string, folder: string, more = '') =>
+      `  ${name}:\n    harness: durable\n    folder: ${folder}\n${more}`
+    expect(issue(one('work', '~/.claude-work'))).toBeNull()
+    expect(issue(one('work', '.claude-work'))?.path).toBe('accounts.work.folder')
+    expect(issue(one('work', '/w/a') + one('home', '/w/b/../a'))?.message).toContain(
+      '"work" already has the folder',
+    )
+    expect(issue(one('ci', '/w/a', '    kind: api-key\n'))?.message).toContain('API key')
+  })
+
+  it('is another’s where a link leads there, whichever of the two is written as the link', () => {
+    const real = join(tmp('tade-own-real-'), 'dir')
+    mkdirSync(real)
+    const link = join(tmp('tade-own-link-'), 'link')
+    symlinkSync(real, link)
+    const on = (folder: string) => parsed({ accounts: { work: { harness: 'durable', folder } } })
+    expect(folderTrouble(on(real), '/h', 'home', link)).toContain("work's folder already")
+    expect(folderTrouble(on(link), '/h', 'home', real)).toContain("work's folder already")
+    expect(folderTrouble(on(link), '/h', 'work')).toBeNull()
+  })
+})
+
+describe('the own sign-in as an account', () => {
+  const uses = (config: Config) => ownSignInUses(config).map((one) => one.what)
+
+  it('is on by default, with new agents and the orchestrator on it', () => {
+    const config = parsed({})
+    expect(config.workers.own_sign_in).toBe(true)
+    expect(uses(config)).toEqual(['new agents', 'the orchestrator'])
+    expect(leftOnOwn(null, config)).toBeNull()
+  })
+
+  it('counts an API-key account, whose agents reach the model through it', () => {
+    const config = parsed({
+      accounts: { ...WORK, ci: { harness: 'durable', kind: 'api-key' } },
+      workers: { accounts: { durable: 'work' } },
+      orchestrator: { account: 'work' },
+      projects: { app: { root: '/a', accounts: { durable: 'ci' } } },
+    })
+    expect(uses(config)).toEqual(['project app (ci, paid with an API key)'])
+  })
+
+  it('refuses a change that would leave something new on it once off, and warns of a file that has', () => {
+    const off = (over: object = {}) =>
+      parsed({
+        accounts: WORK,
+        workers: { own_sign_in: false, accounts: { durable: 'work' } },
+        orchestrator: { account: 'work' },
+        ...over,
+      })
+    expect(leftOnOwn(off(), off())).toBeNull()
+    expect(leftOnOwn(off(), off({ orchestrator: {} }))).toContain('leave the orchestrator running')
+    // One already so in the file does not stop an unrelated change.
+    expect(leftOnOwn(off({ orchestrator: {} }), off({ orchestrator: {} }))).toBeNull()
+    // A project left on it by its group, as one left on it by itself.
+    const inGroup = off({
+      groups: { web: { accounts: { durable: 'default' } } },
+      projects: { site: { root: '/site', group: 'web' } },
+    })
+    expect(leftOnOwn(off(), inGroup)).toContain('project site')
+    const read = parseConfig('workers:\n  own_sign_in: false\n', '/x')
+    expect(read.ok && read.warnings.join()).toContain('new agents: `tade accounts use <account>`')
+  })
+
+  it('is offered by no row while off, and the row that turns it on stays', () => {
+    const rows = (own: boolean) =>
+      settingsOf(
+        parsed({
+          accounts: { ...WORK, ci: { harness: 'durable', kind: 'api-key' } },
+          projects: { app: { root: '/a' } },
+          workers: {
+            own_sign_in: own,
+            accounts: { durable: 'work' },
+            default_names: { durable: 'me' },
+          },
+          orchestrator: { account: 'work' },
+        }),
+      ).flatMap((group) => group.settings)
+    const choices = (own: boolean) =>
+      rows(own).flatMap((row) =>
+        /account(s\.durable)?$/.test(row.path) && row.type.kind === 'choice'
+          ? [[row.path, row.type.options.join(',')]]
+          : [],
+      )
+    expect(choices(true)).toContainEqual(['workers.accounts.durable', ',work,ci'])
+    expect(choices(false)).toEqual([
+      ['workers.sizes.small.account', ',work'],
+      ['workers.sizes.medium.account', ',work'],
+      ['workers.sizes.large.account', ',work'],
+      ['workers.accounts.durable', 'work'],
+      ['orchestrator.account', 'work'],
+      ['projects.app.accounts.durable', ',work'],
+    ])
+    expect(JSON.stringify(rows(false))).not.toContain('(own sign-in)')
+    for (const own of [true, false])
+      expect(rows(own).filter((row) => row.path === 'workers.own_sign_in')).toHaveLength(1)
+    // Sharing means nothing to an account in the person's own folder.
+    const theirs = parsed({ accounts: { work: { harness: 'durable', folder: '/w' } } })
+    const paths = openedGroup(theirs).settings.map((row) => row.path)
+    expect(paths).not.toContain('accounts.work.share')
+  })
+
+  it('takes the person’s own words, as its folder does', () => {
+    for (const path of ['workers.own_sign_in', 'accounts.work.folder'])
+      expect(settingReach(path)).toMatchObject({
+        reach: 'asked',
+        because: expect.stringMatching(/./),
+      })
+  })
+
+  it('moves only what ran as it to the account that takes its name', () => {
+    const config = parsed({
+      accounts: WORK,
+      workers: { default_names: { durable: 'home' }, accounts: { durable: 'work' } },
+      projects: {
+        named: { root: '/a', accounts: { durable: 'home' } },
+        other: { root: '/b', accounts: { durable: 'work' } },
+        silent: { root: '/c' },
+      },
+    })
+    expect(ownMovedTo(config, 'home', '/w').map((one) => one.key)).toEqual([
+      'workers.default_names.durable',
+      'accounts.home',
+      'orchestrator.account',
+      'projects.named.accounts.durable',
+    ])
+  })
+
+  it('never hands an account’s key to an extension with its routing', () => {
+    const accounts = { ci: { harness: 'durable', kind: 'api-key', key: 'sk-secret' } }
+    expect(JSON.stringify(routingOf(parsed({ accounts })))).not.toContain('sk-secret')
+  })
+})
+
+describe('links between projects and accounts', () => {
+  // Which account may carry which project. Northwind has `ledger` and `ledger-web`, Bluefin has
+  // `tides`, and `notebook` is nobody's: every name here is made up.
+
+  const ACCOUNTS = {
+    northwind: { harness: 'durable' },
+    'bluefin-team': { harness: 'durable' },
+    'bluefin-pro': { harness: 'durable' },
+    spare: { harness: 'durable' },
+    keyed: { harness: 'durable', kind: 'api-key' },
+  }
+
+  function config(over: Record<string, unknown> = {}, links = true): Config {
+    return ConfigSchema.parse({
+      accounts: ACCOUNTS,
+      projects: {
+        ledger: { root: '/src/ledger', ...(links ? { links: [{ account: 'northwind' }] } : {}) },
+        'ledger-web': {
+          root: '/src/ledger-web',
+          ...(links ? { links: [{ account: 'northwind' }] } : {}),
+        },
+        tides: {
+          root: '/src/tides',
+          ...(links ? { links: [{ account: 'bluefin-team' }, { account: 'bluefin-pro' }] } : {}),
+        },
+        notebook: { root: '/src/notebook' },
+      },
+      ...over,
+    })
+  }
+
+  const agent = (project: string): Sender => ({ projects: [project], agentOf: project })
+  const ORCHESTRATOR: Sender = { projects: [], every: true }
+  const CHAT: Sender = { projects: [] }
+
+  describe('a config with no links', () => {
+    it('refuses nothing to anybody, and picks accounts as it always did', () => {
+      const plain = config({ workers: { accounts: { durable: 'spare' } } }, false)
+      expect(linksInUse(plain)).toBe(false)
+      for (const account of [null, 'northwind', 'keyed', { provider: 'openai-codex' }])
+        for (const sender of [agent('ledger'), agent('gone'), ORCHESTRATOR, CHAT])
+          expect(sendRefused(plain, sender, account)).toBeNull()
+      expect(moveRefused(plain, agent('ledger'), null, 'northwind')).toBeNull()
+      expect(freelyTold(plain, agent('ledger'), 'northwind')).toBe(true)
+      expect(accountFor(plain, 'ledger', 'durable')).toBe('spare')
+    })
+
+    it('is not changed by the mark alone', () => {
+      const marked = config(
+        { accounts: { ...ACCOUNTS, spare: { harness: 'durable', every_project: true } } },
+        false,
+      )
+      expect(linksInUse(marked)).toBe(false)
+      expect(sendRefused(marked, ORCHESTRATOR, 'northwind')).toBeNull()
+    })
+  })
+
+  describe('may an agent of this project run on this account', () => {
+    it('only where the project links it, on any of several', () => {
+      const c = config()
+      expect(linkedTo(c, 'tides')).toEqual(['bluefin-team', 'bluefin-pro'])
+      expect(mayRunOn(c, 'tides', 'bluefin-team')).toBe(true)
+      expect(mayRunOn(c, 'tides', 'bluefin-pro')).toBe(true)
+      expect(mayRunOn(c, 'tides', 'northwind')).toBe(false)
+      expect(mayRunOn(c, 'tides', 'spare')).toBe(false)
+      expect(mayRunOn(c, 'tides', null)).toBe(false)
+    })
+
+    it('and a project with none, on any account nobody links', () => {
+      const c = config()
+      expect(mayRunOn(c, 'notebook', 'spare')).toBe(true)
+      expect(mayRunOn(c, 'notebook', null)).toBe(true)
+      expect(mayRunOn(c, 'notebook', 'northwind')).toBe(false)
+    })
+
+    it('never by the mark: an agent needs a link', () => {
+      const c = config({
+        accounts: { ...ACCOUNTS, spare: { harness: 'durable', every_project: true } },
+      })
+      expect(mayBeSent(c, 'ledger', 'spare')).toBe(true)
+      expect(mayRunOn(c, 'ledger', 'spare')).toBe(false)
+      expect(sendRefused(c, agent('ledger'), 'spare')).toContain('tade links add ledger spare')
+    })
+
+    it('not where it cannot be told: a project that is not open, or another provider', () => {
+      const c = config()
+      expect(mayRunOn(c, 'gone', 'spare')).toBe(false)
+      expect(sendRefused(c, agent('gone'), 'spare')).toContain('Open gone again')
+      expect(sendRefused(c, agent('ledger'), { provider: 'openai-codex' })).toContain(
+        'only Claude accounts can be linked',
+      )
+      // Nobody links it, so a project with none runs there as it did.
+      expect(sendRefused(c, agent('notebook'), { provider: 'openai-codex' })).toBeNull()
+    })
+
+    it('takes an API-key account for the own sign-in, which is what its requests go out on', () => {
+      const c = config({
+        projects: {
+          ledger: { root: '/src/ledger', links: [{ account: 'default' }] },
+          tides: { root: '/src/tides', links: [{ account: 'keyed' }] },
+        },
+      })
+      expect(mayRunOn(c, 'ledger', 'keyed')).toBe(true)
+      expect(linkedTo(c, 'tides')).toEqual([])
+      expect(mayRunOn(c, 'tides', 'keyed')).toBe(false)
+    })
+
+    it('and new agents start on a linked one: the one chosen where it is linked, else the first', () => {
+      const c = config({ workers: { accounts: { durable: 'northwind' } } })
+      expect(accountFor(c, 'tides', 'durable')).toBe('bluefin-team')
+      expect(accountFor(c, 'tides', 'durable', 'bluefin-pro')).toBe('bluefin-pro')
+      expect(accountFor(c, 'tides', 'durable', 'northwind')).toBe('bluefin-team')
+      expect(accountFor(c, 'notebook', 'durable')).toBe('northwind')
+      expect(signInUse(c, 'durable', 'bluefin-team').projects).toEqual(['tides'])
+    })
+  })
+
+  describe('may this account be sent this project’s content', () => {
+    it('says why not in words, with what to do', () => {
+      const why = sendRefused(config(), { projects: ['ledger', 'tides'] }, 'northwind')
+      expect(why).toBe(
+        'This conversation has ledger and tides in it, and northwind is linked only to ledger and ledger-web. Start a new conversation, or link this one with `tade links add tides northwind`.',
+      )
+      expect(sendRefused(config(), { projects: ['ledger', 'ledger-web'] }, 'northwind')).toBeNull()
+    })
+
+    it('an orchestrator needs the mark, and with it needs no link', () => {
+      const c = config({
+        accounts: { ...ACCOUNTS, spare: { harness: 'durable', every_project: true } },
+      })
+      expect(sendRefused(c, ORCHESTRATOR, 'spare')).toBeNull()
+      expect(sendRefused(c, ORCHESTRATOR, 'northwind')).toContain(
+        '`tade accounts every-project northwind on`',
+      )
+      expect(sendRefused(c, ORCHESTRATOR, null)).toContain(
+        '`tade accounts every-project default on`',
+      )
+    })
+
+    it('a linked account carries no chat about nothing, and an unlinked one does', () => {
+      expect(sendRefused(config(), CHAT, 'northwind')).toContain('about none of them')
+      expect(sendRefused(config(), CHAT, 'spare')).toBeNull()
+      expect(senderOfTask('chats/3')).toEqual({ projects: [] })
+      expect(senderOfTask('ledger/fix')).toEqual({ projects: ['ledger'], agentOf: 'ledger' })
+    })
+
+    it('lets the orchestrator write freely only where nothing of a company’s is reached', () => {
+      const c = config({
+        accounts: { ...ACCOUNTS, spare: { harness: 'durable', every_project: true } },
+      })
+      expect(freelyTold(c, { agentOf: 'ledger' }, 'northwind')).toBe(false)
+      expect(freelyTold(c, { agentOf: 'notebook' }, 'spare')).toBe(true)
+      expect(freelyTold(c, { agentOf: 'notebook' }, null)).toBe(false)
+      // So one that ran there takes every project with it, and may not move to where they may not go.
+      expect(moveRefused(c, agent('notebook'), 'spare', null)).toContain('every project')
+      expect(moveRefused(c, agent('tides'), 'bluefin-team', 'bluefin-pro')).toBeNull()
+      expect(moveRefused(c, agent('tides'), 'bluefin-team', 'northwind')).toContain(
+        'tides is linked',
+      )
+    })
+  })
+
+  describe('links in the file', () => {
+    const read = (yaml: string) => parseConfig(yaml)
+
+    it('names an account that is not there by the row it is in', () => {
+      const bad = read('projects:\n  tides: { root: /t, links: [{ account: nobody }] }\n')
+      expect(bad.ok ? [] : bad.issues.map((one) => one.path)).toEqual([
+        'projects.tides.links.0.account',
+      ])
+    })
+
+    it('says a link that does nothing, and a choice that is not linked', () => {
+      const c = read(
+        [
+          'accounts:',
+          '  keyed: { harness: durable, kind: api-key }',
+          '  team: { harness: durable }',
+          '  other: { harness: durable }',
+          'projects:',
+          '  tides:',
+          '    root: /t',
+          '    links: [{ account: keyed }, { account: team }]',
+          '    accounts: { durable: other }',
+          '',
+        ].join('\n'),
+      )
+      const said = c.ok ? c.warnings.join('\n') : ''
+      expect(said).toContain('projects.tides.links names keyed')
+      expect(said).toContain('projects.tides.accounts names other')
+    })
+
+    it('an empty list is an answer: nothing of it runs anywhere', () => {
+      const c = config({ projects: { tides: { root: '/t', links: [] } } })
+      expect(linksInUse(c)).toBe(true)
+      expect(sendRefused(c, agent('tides'), null)).toContain('no account that can run it')
+    })
+  })
+
+  describe('who may make a link or give the mark', () => {
+    it('the person alone: no words of theirs reach either through the orchestrator', () => {
+      for (const path of [
+        'projects.tides.links',
+        'projects.tides.links.0.account',
+        'accounts.spare.every_project',
+        'workers.own_every_project',
+      ])
+        expect(settingReach(path).reach, path).toBe('never')
+      expect(settingReach('accounts.spare.harness').reach).toBe('asked')
+    })
+  })
+})
+
+// Which models an account has, and how old that list is.
+
+const NOW = 1_790_000_000_000
+const HOUR = 60 * 60_000
+const list = (over: Partial<AccountModels> = {}): AccountModels => ({
+  account: 'work',
+  who: 'mark',
+  readAt: NOW - 2 * HOUR,
+  triedAt: NOW - 2 * HOUR,
+  problem: null,
+  models: [{ id: 'claude-code/claude-haiku-4-5-20251001', provider: 'claude-code', name: 'Haiku' }],
+  ...over,
+})
+
+describe('an account’s list of models', () => {
+  it('says how old it is, that a refresh failed, and that it was never read', () => {
+    expect(modelListSaid(list(), NOW)).toBe('1 model, read 2h ago')
+    expect(modelListSaid(list({ problem: 'timed out' }), NOW)).toBe(
+      '1 model, read 2h ago; the last refresh failed: timed out',
+    )
+    expect(modelListSaid(neverRead('work'), NOW)).toBe('models never read')
+    expect(modelListTrouble(list(), NOW)).toBeNull()
+    expect(modelListTrouble(neverRead(null), NOW)).toBe('your own sign-in: models never read')
+  })
+
+  it('is due a day after it answered, an hour after it did not, and at once where never asked', () => {
+    expect(modelsDue(neverRead('work'), NOW)).toBe(true)
+    expect(modelsDue(list(), NOW)).toBe(false)
+    expect(modelsDue(list({ triedAt: NOW - MODELS_EVERY_MS }), NOW)).toBe(true)
+    expect(modelsDue(list({ triedAt: NOW - MODELS_RETRY_MS, problem: 'x' }), NOW)).toBe(true)
+    expect(modelsDue(list({ triedAt: NOW - 1_000, problem: 'x' }), NOW)).toBe(false)
+    expect(modelsDue(list({ triedAt: NOW + HOUR }), NOW)).toBe(true)
+  })
+
+  it('finds a dated model by its undated id', () => {
+    expect(modelOf(list(), 'claude-code/claude-haiku-4-5')?.name).toBe('Haiku')
+    expect(modelOf(list(), 'claude-code/claude-haiku-4')).toBeNull()
+  })
+})
+
+it('has a model row choose among the account it is for, where that is not the machine’s', () => {
+  const config = ConfigSchema.parse({
+    accounts: { team: { harness: 'durable' }, solo: { harness: 'durable' } },
+    projects: { site: { root: '/site', worker: 'site', accounts: { durable: 'solo' } } },
+    workers: {
+      accounts: { durable: 'team' },
+      sizes: { large: { account: 'solo' }, small: { account: 'team' } },
+      routes: { default: { harness: 'durable' }, site: { harness: 'durable' } },
+    },
+  })
+  expect(modelRowAccount(config, 'orchestrator.model')).toBeNull()
+  expect(modelRowAccount(config, 'workers.sizes.large.model')).toBe('solo')
+  expect(modelRowAccount(config, 'workers.sizes.small.model')).toBeUndefined()
+  expect(modelRowAccount(config, 'workers.routes.site.model')).toBe('solo')
+  expect(modelRowAccount(config, 'workers.routes.default.model')).toBeUndefined()
+  // A route and an account a project has from its group are its own as much.
+  const grouped = ConfigSchema.parse({
+    accounts: config.accounts,
+    projects: { site: { root: '/site', group: 'web' } },
+    groups: { web: { worker: 'site', accounts: { durable: 'solo' } } },
+    workers: config.workers,
+  })
+  expect(modelRowAccount(grouped, 'workers.routes.site.model')).toBe('solo')
 })

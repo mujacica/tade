@@ -212,6 +212,18 @@ export const LOGOS = [
 ] as const
 
 /**
+ * What Chromium measures of the foot on a 1280 desk, which decides how many
+ * accounts it has room for (`footFits`): `pnpm screens --page` says it again.
+ */
+const FOOT_AT = {
+  measured: { '.footbar': 1280 },
+  bounds: {
+    '.fb-machine': { x: 762, y: 777, width: 278, height: 13 },
+    '.fb-money': { x: 1052, y: 777, width: 216, height: 13 },
+  },
+} as const
+
+/**
  * Away, as the README shows it: on a laptop, and then on a phone — the
  * agents, one agent open, and the navigation and actions around them.
  *
@@ -240,6 +252,7 @@ export const PAGE_REEL = {
     height: 800,
     pointer: 'fine',
     paths: ['/?v=agents&j=checkout&t=checkout/stripe-v15'],
+    ...FOOT_AT,
   } satisfies Visit,
   deskHold: 4,
   phone: {
@@ -268,6 +281,7 @@ export function awayPictureVisits(theme: 'dark' | 'light'): { desk: Visit; phone
             theme,
             presses: [REFUND_FLOW_ACTIONS],
             bounds: {
+              ...FOOT_AT.bounds,
               // The anchor's desk position and the menu's width in Chromium at 1280 × 800.
               '[aria-label="More about Refund flow on the ledger"]': {
                 x: 307,

@@ -1,5 +1,13 @@
 import { randomBytes } from 'node:crypto'
-import { type LaneId, orchestratorAccount, ownSignInName } from '@tade/core'
+import {
+  type Config,
+  goneSaid,
+  type LaneId,
+  modelsAsked,
+  orchestratorAccount,
+  ownSignInName,
+  ownSignInOn,
+} from '@tade/core'
 import type { AccountView } from '@tade/workbench'
 import type { Frame } from '../frame.ts'
 import { type PayRead, payerOf, payFactsOf } from '../panels/models/state.ts'
@@ -36,8 +44,18 @@ export interface MachineDeps {
    * it went; a value the config refuses is put back and thrown.
    */
   writeSetting(path: string, value: string): Promise<string>
+  /** The window's config made the one the workbench wrote. */
+  useConfig(config: Config): void
   /** Start this machine's orchestrator again, on what it is signed in as now. */
   restartOrchestrator(): void
+}
+
+type FolderPrompt = 'account-folder' | 'account-in-folder' | 'account-move-own'
+
+/** `work ~/.claude-work` as its two halves; a folder alone, spaces and all, has no name before it. */
+function nameAndFolder(text: string): { name?: string; folder: string } {
+  const [, name, folder] = /^([a-z0-9][a-z0-9-]*)\s+([~/].*)$/i.exec(text.trim()) ?? []
+  return name && folder ? { name: name.toLowerCase(), folder } : { folder: text.trim() }
 }
 
 /** How a provider is paid for, the way a page that asked says it. */
@@ -74,11 +92,16 @@ export class Machine implements Subject {
   /** What the Accounts page says, when Settings is open. */
   panel(): Frame['panel'] {
     if (this.wire.state.panel?.kind !== 'settings') return {}
-    return { accounts: this.views }
+    return { accounts: this.views, ownOff: this.ownOff() }
   }
 
   inputs() {
-    return { accountActions: accountActions(this.views) }
+    return { accountActions: accountActions(this.views, this.ownOff()) }
+  }
+
+  /** Whether the own sign-in is turned off as an account. */
+  private ownOff(): boolean {
+    return !ownSignInOn(this.wire.opts.config)
   }
 
   actions(): Actions {
@@ -183,6 +206,27 @@ export class Machine implements Subject {
         })
         await this.loadAccountViews()
       },
+      // Through the row's own door, which does it as an act (`Settings.acted`).
+      'account-folder': async (panel, text) => {
+        if (!panel.target) return
+        await this.told(
+          await this.deps.writeSetting(`accounts.${panel.target}.folder`, text.trim()),
+        )
+      },
+      'account-in-folder': async (panel, text) => {
+        if (!panel.target) return
+        const { name, folder } = nameAndFolder(text)
+        if (!name) throw new Error('say its name and then its folder: work ~/.claude-work')
+        await this.wire.opts.client.addAccount({ name, harness: panel.target, folder })
+        await this.told(`${name} is added, in ${folder}.`)
+      },
+      'account-move-own': async (_panel, text) => {
+        const client = this.wire.opts.client
+        const thinks = client.orchestratorSignIn() === null
+        const said = await client.moveOwnSignIn(nameAndFolder(text))
+        await this.told(said)
+        if (thinks) this.deps.restartOrchestrator()
+      },
       'account-key': async (panel, text) => {
         if (!panel.target) return
         const where = await this.wire.opts.client.saveAccountKey(panel.target, text)
@@ -196,6 +240,23 @@ export class Machine implements Subject {
         await this.loadAccountViews()
       },
     }
+  }
+
+  /** The Accounts page again, saying what an act did, with the config the workbench wrote. */
+  private async told(saved: string): Promise<void> {
+    this.deps.useConfig(this.wire.opts.client.config)
+    this.wire.put({ ...this.wire.state, panel: { ...settingsPanel(ACCOUNTS), saved } })
+    await this.loadAccountViews()
+  }
+
+  /** One of the three prompts about a folder, put up. */
+  private askFolder(purpose: FolderPrompt, title: string, target: string, text = ''): void {
+    const label = purpose === 'account-in-folder' ? 'NAME AND FOLDER' : 'FOLDER'
+    this.wire.put({
+      ...this.wire.state,
+      panel: { ...promptPanel(purpose, title, label, text), target },
+    })
+    this.wire.draw()
   }
 
   /** Every account agents can run as, as each harness last said. */
@@ -396,6 +457,7 @@ export class Machine implements Subject {
     const title = 'your own sign-in'
     // The own sign-in by the name somebody gave it, where they did.
     const own = this.views.find((one) => one.harness === harness && one.name === null)?.ownName
+    const folder = this.views.find((one) => one.harness === harness && one.name === name)?.folder
     try {
       switch (verb) {
         case 'sign-in':
@@ -414,13 +476,43 @@ export class Machine implements Subject {
           await this.wire.opts.client.useAccount(harness, name)
           this.onPage(`New agents run as ${name ?? own ?? 'its own sign-in'}.`, null, false)
           break
+        case 'models': {
+          this.onPage('Asking each account for its models…')
+          this.onPage(modelsAsked(await this.wire.opts.client.refreshModels()), null, false)
+          await this.deps.refreshModels()
+          break
+        }
+        case 'folder': {
+          if (!name) return
+          const now = this.views.find((one) => one.harness === harness && one.name === name)
+          this.askFolder('account-folder', `${name}'s folder`, name, now?.folder ?? '')
+          return
+        }
+        case 'add-folder':
+          this.askFolder('account-in-folder', 'Add an account in a folder you have', harness)
+          return
+        case 'move-own':
+          this.askFolder(
+            'account-move-own',
+            own ? `Move ${own} to a folder of its own` : 'Move your own sign-in to a folder',
+            harness,
+          )
+          return
+        case 'own-off':
+        case 'own-on':
+          this.onPage(
+            await this.deps.writeSetting('workers.own_sign_in', String(verb === 'own-on')),
+            null,
+            false,
+          )
+          break
         case 'remove':
           try {
             if (name) await this.wire.opts.client.removeAccount(name)
           } finally {
             this.removed(id)
           }
-          this.onPage(`${name} is gone, and signed out.`, null, false)
+          this.onPage(`${goneSaid(name ?? '', folder)}.`, null, false)
           break
         case 'add':
         case 'add-key':

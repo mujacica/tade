@@ -16,9 +16,15 @@ import {
   whySaid,
 } from './trees.js'
 
-/** Where a change is side by side; one column on a phone. */
+/** Where a change is side by side; one column on a phone, and in a pane narrowed by a panel beside it (`dock.js`). */
 export const WIDE = '(min-width: 1101px)'
-const wide = () => globalThis.matchMedia?.(WIDE)?.matches === true
+const PANE_WIDE = 720
+const wide = () =>
+  globalThis.matchMedia?.(WIDE)?.matches === true &&
+  !(
+    document.body.classList.contains('tade-side') &&
+    document.querySelector('.screen-pane')?.clientWidth < PANE_WIDE
+  )
 
 /** One line of a diff: its numbers for the eye, its sign and its words for everyone. */
 function diffLine(row) {
@@ -159,6 +165,13 @@ export function filesPart(ctx, more) {
   globalThis.matchMedia?.(WIDE)?.addEventListener?.('change', () => {
     if (view !== null) draw()
   })
+  let was = wide()
+  if (typeof ResizeObserver === 'function')
+    new ResizeObserver(() => {
+      if (wide() === was) return
+      was = wide()
+      if (view !== null) draw()
+    }).observe(node)
   /** Which were opened by themselves, worked out once for each change. */
   let first = new Set()
 

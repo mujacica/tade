@@ -24,6 +24,7 @@ import {
 } from './groups.ts'
 import { typedHome } from './home.ts'
 import { HARNESS_CHOICES } from './model.ts'
+import { accountsOffered, ownSignInOn } from './own-sign-in.ts'
 import { PREPARE_DEADLINE_MINUTES } from './prepare.ts'
 import {
   accountFor,
@@ -36,7 +37,7 @@ import {
 } from './project.ts'
 import type { Setting, SettingGroup } from './settings.ts'
 import { SHARED_TITLES } from './settings-groups.ts'
-import { accountSaidAs, accountsAbout, ownSignInSaid } from './settings-models.ts'
+import { accountSaidAs, accountsAbout, NO_ACCOUNT, ownSignInSaid } from './settings-models.ts'
 import { PROJECT_SYNC, SYNC_BY_DEFAULT, SYNC_MEANS } from './sync.ts'
 
 // What one project answers for itself, as a person changes it.
@@ -841,11 +842,10 @@ function routeRow(config: Config, { at, name, who, own }: Place): Setting[] {
  */
 function accountRows(config: Config, { at, name, who, own: answers }: Place): Setting[] {
   return HARNESS_CHOICES.flatMap((harness): Setting[] => {
-    const names = Object.keys(config.accounts).filter(
-      (one) => config.accounts[one]?.harness === harness.id,
-    )
+    const names = accountsOffered(config, harness.id)
+    const on = ownSignInOn(config)
     if (names.length === 0) return []
-    const own = ownSignInSaid(ownSignInName(config, harness.id))
+    const own = on ? ownSignInSaid(ownSignInName(config, harness.id)) : NO_ACCOUNT
     const machine = accountFor(config, null, harness.id) ?? own
     return [
       {
@@ -856,11 +856,11 @@ function accountRows(config: Config, { at, name, who, own: answers }: Place): Se
         fallback: machine,
         type: {
           kind: 'choice',
-          options: ['', OWN_SIGN_IN, ...names],
+          options: ['', ...(on ? [OWN_SIGN_IN] : []), ...names],
           list: true,
           about: accountsAbout(names, {
             '': `as all projects do (${machine})`,
-            [OWN_SIGN_IN]: own,
+            ...(on ? { [OWN_SIGN_IN]: own } : {}),
           }),
         },
         live: true,

@@ -585,8 +585,10 @@ export interface Frame {
       | 'comments'
       | 'commentTo'
       | 'choices'
+      | 'modelTroubles'
       | 'settings'
       | 'accounts'
+      | 'ownOff'
       | 'updates'
       | 'updatesBusy'
       | 'lanesSurvive'
@@ -603,8 +605,6 @@ export interface Frame {
       | 'running'
       | 'searching'
       | 'viewing'
-      | 'branches'
-      | 'checkout'
       | 'found'
       | 'terminalName'
       | 'extensions'
@@ -707,6 +707,12 @@ export interface Frame {
     caret: string
     focused: boolean
   }
+  /**
+   * How many jobs the orchestrator left running in the background
+   * (`wire/jobs.ts`): drawn in the strip while any is, pressed for the list
+   * with a Stop each. Absent or 0 draws nothing.
+   */
+  background?: number
   /** What extensions keep in the status bar. */
   statuses?: readonly {
     extension: string

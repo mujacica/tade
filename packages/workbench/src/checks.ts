@@ -269,6 +269,8 @@ export async function runProjectChecks(opts: {
   shell?: Shell
   signal?: AbortSignal
   waitMs?: number
+  /** Asked by an agent, which is told of no other project's run (`RunRequest.ownOnly`). */
+  ownOnly?: boolean
   /** Told who has the machine, while this run waits for its turn. */
   onWait?: (ahead: Holders) => void
   onRun?: (run: CheckRun) => void
@@ -322,6 +324,7 @@ export async function runProjectChecks(opts: {
     // The machine's answer and never a project's: a bound each project set for
     // itself would be one per project, which is the bug this is.
     machine: { home: opts.tadeHome, most: opts.config.checks.suites },
+    ...(opts.ownOnly ? { ownOnly: true } : {}),
     ...(opts.onWait ? { onWait: opts.onWait } : {}),
     ...(opts.signal ? { signal: opts.signal } : {}),
     ...(opts.onRun ? { onRun: opts.onRun } : {}),

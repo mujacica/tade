@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { hostNameIn } from '@tade/core'
 import {
+  agentProject,
   boolean,
   type ExtensionContext,
   type Finding,
@@ -24,6 +25,7 @@ import {
   credentialProblem,
   everywhere,
   forget,
+  isOn,
   located,
   POLL_MS,
   RINGS,
@@ -1055,7 +1057,7 @@ export const reviewExtension: TadeExtension = {
       for: ['orchestrator', 'agent'],
       async run(input, ctx) {
         const limit = Number(input.limit) > 0 ? Math.min(200, Number(input.limit)) : 20
-        const record = (await found(ctx)).slice(-limit)
+        const record = (await foundHere(ctx)).slice(-limit)
         if (record.length === 0) {
           return {
             text: 'The review watches have found nothing — or none are turned on yet.',
@@ -1394,6 +1396,24 @@ function refOfKey(key: string): ReviewRef | null {
   return match?.[1] && match[2] && match[3]
     ? { host: match[1], repo: match[2], number: Number(match[3]) }
     : null
+}
+
+/**
+ * What the watches found, as whoever asks may read it. A watch asks a forge what
+ * this sign-in opened anywhere, so a project's own watch may have found
+ * something on another repository, which is not an agent's to be told.
+ */
+async function foundHere(ctx: ToolContext): Promise<Awaited<ReturnType<typeof found>>> {
+  const record = await found(ctx)
+  const own = agentProject(ctx)
+  if (own === null) return record
+  const where = await whereOf(ctx, ctx.project(own))
+  const mine = ctx.caller.kind === 'agent' ? ctx.caller.task : null
+  return record.filter((one) => {
+    if (one.task !== null && one.task === mine) return true
+    const ref = refOfKey(one.key)
+    return ref === null || (!('problem' in where) && isOn(where, ref))
+  })
 }
 
 function checkOfKey(key: string): string {

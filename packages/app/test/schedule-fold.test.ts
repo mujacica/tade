@@ -225,3 +225,52 @@ describe('what deliveries named for a look, folded', () => {
     expect(rang).not.toContain(A)
   })
 })
+
+describe('the looks a watch counted and did not write', () => {
+  const quiet = { found: 0, fresh: [], left: 0, sinceSame: true } as const
+
+  it('counts them onto the newest look until a line carries them, and as often after it', () => {
+    const fold = new ScheduleFold()
+    fold.add(looked(0, { since: 'c' }))
+    fold.quietLook('review', T0 + 10 * 60_000, quiet)
+    fold.quietLook('review', T0 + 20 * 60_000, quiet)
+    const held = fold.watchedOf('review')
+    expect(held.looked).toBe(3)
+    expect(held.looks).toHaveLength(1)
+    expect(held.looks[0]?.times).toBe(3)
+    expect(held.looks[0]?.at).toBe(T0 + 20 * 60_000)
+    expect(fold.quietOf('review')).toEqual({ n: 2, at: T0 + 20 * 60_000 })
+
+    // The next line carries them: the journal's from then on, and held no more.
+    const carried = looked(30, {
+      found: 1,
+      fresh: ['x'],
+      sinceSame: true,
+      quiet: 2,
+      quietTo: new Date(T0 + 20 * 60_000).toISOString(),
+    })
+    fold.add(carried)
+    expect(fold.quietOf('review')).toBeUndefined()
+    const after = fold.watchedOf('review')
+    expect(after.looked).toBe(4)
+    // And the whole journal, read again, says the same.
+    const read = watchedFrom([looked(0, { since: 'c' }), carried], 'review')
+    expect(read.looked).toBe(4)
+    expect(read.looks.map((one) => [one.found, one.times ?? 1])).toEqual([
+      [1, 1],
+      [0, 3],
+    ])
+    expect(read.looks[1]?.at).toBe(T0 + 20 * 60_000)
+  })
+
+  it('hands what is still held to a closing window as one line a watch', () => {
+    const fold = new ScheduleFold()
+    fold.add(looked(0, { since: 'c', said: 'nothing pushed yet' }))
+    for (let i = 1; i <= 3; i++) {
+      fold.quietLook('review', T0 + i * 60_000, { ...quiet, said: 'nothing pushed yet' })
+    }
+    expect(fold.unwritten()).toEqual([
+      { schedule: 'review', look: { ...quiet, said: 'nothing pushed yet', quiet: 2 } },
+    ])
+  })
+})

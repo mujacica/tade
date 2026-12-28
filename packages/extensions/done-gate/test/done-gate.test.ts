@@ -9,7 +9,7 @@ import { ScriptedJudge } from '@tade/judge-scripted'
 import { afterEach, describe, expect, it } from 'vitest'
 import { mkrepo, tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { askOf, askWords } from '../src/ask.ts'
-import { accountDir, accountName, claudeSaid, promptOf } from '../src/checker.ts'
+import { accountDir, accountName, accountTrouble, claudeSaid, promptOf } from '../src/checker.ts'
 import { copyPoints, wordsIn } from '../src/copy.ts'
 import {
   doneGateExtension,
@@ -669,6 +669,28 @@ describe('the checker’s account', () => {
     expect(accountName(ctx({ account: ' ' }, 'work'))).toBe('work')
     expect(accountName(ctx({ account: 'default' }, 'work'))).toBeNull()
     expect(accountName(ctx({}))).toBeNull()
+  })
+
+  it('runs in the folder the account is, and as nobody where that or the own sign-in cannot be', () => {
+    const dir = tmp('tade-dg-folder-')
+    const config = (workers: object, folder = dir) =>
+      ConfigSchema.parse({ accounts: { work: { harness: 'durable', folder } }, workers })
+    const on = (settings: Record<string, unknown>, of: ReturnType<typeof config>) => ({
+      home: '/tmp/tade-home',
+      settings,
+      routing: () => of,
+    })
+    const chosen = config({ accounts: { durable: 'work' } })
+    expect(accountDir(on({}, chosen))).toBe(dir)
+    expect(accountTrouble(on({}, chosen))).toBeNull()
+    expect(accountTrouble(on({}, config({})))).toBeNull()
+    expect(accountTrouble(on({}, config({ own_sign_in: false })))).toMatch(/turned off/)
+    expect(accountTrouble(on({ account: 'gone' }, chosen))).toMatch(/no account/)
+    const nowhere = config({ accounts: { durable: 'work' } }, join(dir, 'nope'))
+    expect(accountTrouble(on({}, nowhere))).toMatch(/is not there/)
+    // The own sign-in by the name it was given is still it, never a folder of that name.
+    const named = config({ default_names: { durable: 'home' } })
+    expect(accountDir(on({ account: 'home' }, named))).toBeNull()
   })
 
   it('puts a named account under Tade’s home and leaves the own sign-in without a folder', () => {

@@ -6,6 +6,7 @@ import { ExtensionHost, type TadeExtension } from '@tade/extensions-core'
 import type { Workbench } from '@tade/workbench'
 import { describe, expect, it } from 'vitest'
 import { stringify } from 'yaml'
+import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import type { App } from '../../src/app.ts'
 import { type FakeTerminal, type Repo, until, windowUnderTest } from './harness.ts'
 
@@ -326,6 +327,30 @@ describe('the orchestrator, configuring Tade', () => {
       ['orchestrator', add],
       ['orchestrator', remove],
     ])
+  })
+
+  it('changes an account’s folder and the own sign-in only on their words naming each', async () => {
+    const config = await tools()
+    const dir = tmp('tade-their-folder-')
+    const change = (path: string, value: string, said: string) =>
+      config.change({ path, value, said })
+    const add = 'add the home account in a folder I have'
+    await expect(change('accounts.home.folder', dir, add)).rejects.toThrow(/Nothing they have said/)
+    await theySaid(add)
+    expect(await change('accounts.home.folder', dir, add)).toContain(`home is added, in ${dir}`)
+    expect(client.config.accounts.home).toMatchObject({ folder: dir, share: false })
+    const back = 'put the home account back in the folder Tade makes'
+    await theySaid(back)
+    expect(await change('accounts.home.folder', '', back)).toContain('left as they are')
+    expect(client.config.accounts.home?.folder).toBeUndefined()
+    const off = 'turn off my own sign-in'
+    await expect(change('workers.own_sign_in', 'false', off)).rejects.toThrow(
+      /Nothing they have said/,
+    )
+    await theySaid(off)
+    // On their words, and refused all the same while something runs as it.
+    await expect(change('workers.own_sign_in', 'false', off)).rejects.toThrow(/still runs as it/)
+    expect(client.config.workers.own_sign_in).toBe(true)
   })
 
   it('changes what new agents start on when the person names it, with no provider written', async () => {
@@ -941,6 +966,19 @@ describe('the orchestrator, configuring Tade', () => {
     expect(String(line.was)).not.toBe('')
   })
 
+  it('refuses to close one linked to accounts, which would take its links away unsaid', async () => {
+    const linked = structuredClone(client.config)
+    const app = linked.projects.app
+    if (!app) throw new Error('no app')
+    app.links = [{ account: 'default' }]
+    const config = await tools({ config: linked })
+    await theySaid('close the app project')
+    await expect(
+      config.closeProject({ project: 'app', said: 'close the app project' }),
+    ).rejects.toThrow('tade links clear app')
+    expect(client.config.projects.app).toBeDefined()
+  })
+
   it('refuses to close a project nobody asked it to close', async () => {
     const config = await tools()
     await theySaid('what is everyone working on?')
@@ -1156,6 +1194,25 @@ describe('the orchestrator, configuring Tade', () => {
       ).rejects.toThrow(/not mine to change/)
     expect(client.config.projects.app?.group).toBeUndefined()
     expect(client.config.groups.client?.prepare?.command).toBe('make setup')
+  })
+
+  it('leaves no project on an own sign-in that is off by way of a group', async () => {
+    const path = join(home, 'config.yaml')
+    writeSetting(path, 'accounts.work.harness', 'durable')
+    writeSetting(path, 'workers.accounts.durable', 'work')
+    writeSetting(path, 'orchestrator.account', 'work')
+    writeSetting(path, 'groups.client.accounts.durable', 'default')
+    writeSetting(path, 'workers.own_sign_in', false)
+    const loaded = await loadConfig(path)
+    if (!loaded.ok) throw new Error(loaded.issues[0]?.message)
+    const config = await tools({ config: loaded.config })
+    const before = readFileSync(path, 'utf8')
+    const said = 'put app in the client group'
+    await theySaid(said)
+    await expect(
+      config.change({ path: 'projects.app.group', value: 'client', said }),
+    ).rejects.toThrow(/your own sign-in is turned off, and this would leave project app/)
+    expect(readFileSync(path, 'utf8')).toBe(before)
   })
 
   it('keeps the config to its owner alone after writing one', async () => {

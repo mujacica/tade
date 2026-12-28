@@ -45,6 +45,8 @@ export interface Choice {
    * for another harness is a name that harness never heard of.
    */
   harness?: string
+  /** Whose model it is, marked as the setting's own is (`modelRowAccount`). */
+  account?: string | null
 }
 
 /** The choices matching what was typed: every word, in any order. */
@@ -65,6 +67,12 @@ export interface SettingsPanel {
   kind: 'settings'
   /** One of the groups (`GROUPS`), `accounts` or `updates`. */
   category: string
+  /**
+   * The name the opening door gave, before `pageOf` folds an old section name
+   * into its group. Optional for panels made by older callers; the usage trace
+   * uses it to tell two sections that share a group apart.
+   */
+  requested?: string
   /** Only the rows not at their default, whatever group each is in: `c`, and the box down the side. */
   changed: boolean
   /** The page's `Advanced · n` fold is open. */
@@ -193,6 +201,7 @@ export function settingsPanel(category = 'agents', search = '', scope = ''): Set
   return {
     kind: 'settings',
     category: pageOf(category),
+    requested: category,
     changed: false,
     // A page asked for by a section nobody can see while it is folded, opens
     // with its fold open: `voice` is the everyday rows, `task-bumps` the fold.
@@ -252,8 +261,11 @@ export const ASK_TADE = 'ask-tade'
  */
 export function choicesFor(setting: Setting, models: readonly Choice[]): Choice[] {
   if (setting.type.kind === 'model') {
-    const harness = setting.type.harness
-    return models.filter((model) => model.harness === undefined || model.harness === harness)
+    const { harness, account } = setting.type
+    return models.filter(
+      (model) =>
+        model.harness === undefined || (model.harness === harness && model.account === account),
+    )
   }
   if (setting.type.kind === 'choice') {
     const about = setting.type.about ?? {}
@@ -592,7 +604,7 @@ function settingsPress(
   }
   if (panel.category === ACCOUNTS && own) {
     const action = (inputs.accountActions ?? [])[panel.row]
-    return key === 'enter' && action ? accountChoice(panel, action.id) : stay(panel)
+    return key === 'enter' && action ? accountChoice(panel, action.id, action.folder) : stay(panel)
   }
   if (panel.category === UPDATES && own) {
     const action = (inputs.updateActions ?? [])[panel.row]
@@ -622,6 +634,7 @@ function onPage(panel: SettingsPanel, category: string): SettingsPanel {
   return {
     ...panel,
     category,
+    requested: category,
     row: 0,
     scroll: 0,
     scope: '',
@@ -829,7 +842,11 @@ function clicked(
     // behind, the next Enter pressed whatever row the keyboard was last on —
     // pi's sign-in, at the top of Accounts, after a click on Claude Code's.
     case 'account':
-      return accountChoice(underHand(panel, inputs.accountActions ?? [], control), control)
+      return accountChoice(
+        underHand(panel, inputs.accountActions ?? [], control),
+        control,
+        inputs.accountActions?.find((one) => one.id === control)?.folder,
+      )
     case 'updates': {
       // Both the row and the button: clicking a button on a page of them
       // should put the keyboard where the click was, so the next Enter

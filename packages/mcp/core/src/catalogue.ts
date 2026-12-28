@@ -1,3 +1,4 @@
+import { prefixFor, toolName } from './naming.ts'
 import type { AuthKind, ServerScope } from './port.ts'
 
 // The servers Tade knows about, listed and off.
@@ -68,9 +69,13 @@ export interface CatalogueEntry {
   tools?: readonly string[]
   /**
    * Which of its tools only read, by the same names. **Shown, and only
-   * shown**: no approval is skipped because a tool is on this list, and
-   * loosening a tier on it is a decision for the person, not for the
-   * catalogue. It changes nothing about who may call what.
+   * shown** to everybody who calls a tool: no approval is skipped because a
+   * tool is on this list, and loosening a tier on it is a decision for the
+   * person, not for the catalogue.
+   *
+   * One reader enforces it, and only ever to narrow: the `mcp.poll` watch,
+   * which calls a server on a clock with nobody watching, may call nothing
+   * that is not on it (`pollProblem`).
    */
   reads?: readonly string[]
 }
@@ -794,6 +799,31 @@ export const CATALOGUE: readonly CatalogueEntry[] = [
     note: 'Heavy: turning it on means a browser starts when an agent reaches for it.',
   },
 ]
+
+/**
+ * Why a watch on a clock may not call this tool, or null where it may: only a
+ * tool the catalogue's entry for the server lists in `reads`, by the vendor's
+ * name or the one Tade gives it. A server not in the catalogue, or whose entry
+ * says nothing about which of its tools read, gets no poll at all.
+ *
+ * Strict on purpose, and for this one caller: a look runs with nobody
+ * watching and no approval asked, so the only thing that makes it safe is
+ * that what it calls cannot change anything.
+ */
+export function pollProblem(
+  server: string,
+  tool: string,
+  catalogue: readonly CatalogueEntry[] = CATALOGUE,
+): string | null {
+  const entry = catalogued(server, catalogue)
+  if (!entry)
+    return `${server} is not in the catalogue, so nothing says which of its tools only read`
+  const reads = entry.reads ?? []
+  if (reads.length === 0) return `the catalogue does not say which of ${server}'s tools only read`
+  const named = tool.startsWith(prefixFor(server)) ? tool : toolName(server, tool)
+  if (reads.some((one) => toolName(server, one) === named)) return null
+  return `${tool} is not one of the tools the catalogue says ${server} only reads with, and a watch may call no other`
+}
 
 /** One catalogue entry by name, or null. */
 export function catalogued(

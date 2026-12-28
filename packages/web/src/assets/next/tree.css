@@ -1,25 +1,6 @@
-/* One tree's work: its changes, commits, checks, reviews and files. */
-.tree-nav {
-  flex: none;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--s1);
-  padding: 0 var(--s4);
-  border-bottom: 1px solid var(--line);
-}
-.tree-tab {
-  padding: var(--s2);
-  border-bottom: 3px solid transparent;
-  color: var(--dim);
-}
-.tree-tab:hover {
-  color: var(--ink);
-}
-.tree-tab.on {
-  color: var(--ink);
-  font-weight: 600;
-  border-bottom-color: var(--ink);
-}
+/* One tree's work: its changes, commits, checks, reviews and files, linked when one of
+   them, a project's screen or a document's comments opens (`tree-screen.js`,
+   `doc-comments.js`): never with the page. Its tabs and what the page shares are in `docs.css`. */
 .tree-screen .col {
   align-content: start;
 }
@@ -33,10 +14,6 @@
 }
 .review-held {
   gap: var(--s5);
-}
-:is(.tree-changes, .tree-commits, .tree-reviews, .tree-files, .tree-checks)[hidden],
-:is(.checks-all, .commit, .review, .review-held, .log)[hidden] {
-  display: none;
 }
 :is(.commit, .review, .log, .tree-files, .tree-commits, .tree-checks) > .btn,
 .tree-commits > div > .btn,
@@ -52,7 +29,6 @@
   margin: 0;
 }
 .review-link,
-.review-out,
 .tree-screen .ck b a {
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -66,9 +42,6 @@
 .band.merge {
   flex-wrap: wrap;
   margin: 0;
-}
-.band.merge[hidden] {
-  display: none;
 }
 .band.merge.is-ready {
   border-left-color: var(--st-done);
@@ -97,9 +70,6 @@
 .tree-changes .findings {
   border-bottom: 1px solid var(--line);
   padding-bottom: var(--s4);
-}
-.findings[hidden] {
-  display: none;
 }
 .findings h3 {
   margin: 0;
@@ -134,9 +104,6 @@
   border-bottom: 1px solid var(--line);
   padding-bottom: var(--s4);
 }
-.aside-checks[hidden] {
-  display: none;
-}
 .aside-checks h3 {
   margin: 0;
   font-size: var(--fs3);
@@ -152,17 +119,9 @@
   justify-content: space-between;
   gap: var(--s2) var(--s3);
 }
-.stand-row[hidden] {
-  display: none;
-}
 .sec > .stand-row {
   padding: var(--s3) 0;
   border-bottom: 1px solid var(--line);
-}
-.sec > .more {
-  display: inline-flex;
-  align-items: center;
-  min-height: 40px;
 }
 .stand {
   flex: 1 1 260px;
@@ -180,16 +139,10 @@
 .stand b {
   font-weight: 650;
 }
-.is-bad {
-  color: var(--st-fail);
-}
 .run-checks {
   display: grid;
   gap: var(--s1);
   justify-items: end;
-}
-.run-checks[hidden] {
-  display: none;
 }
 .checks-short {
   list-style: none;
@@ -233,10 +186,6 @@
   grid-template-columns: minmax(0, 1fr);
   gap: var(--s2);
   justify-items: start;
-}
-.overrule[hidden],
-.overrule-form[hidden] {
-  display: none;
 }
 .overrule-form {
   display: grid;
@@ -311,10 +260,6 @@
   display: block;
   font-size: var(--fs2);
 }
-.file-was[hidden],
-.tag[hidden] {
-  display: none;
-}
 .tag {
   flex: none;
   font-size: var(--fs2);
@@ -341,21 +286,14 @@
 .file-body > .piece-foot {
   padding: var(--s2) var(--s3);
 }
-.file-changed,
-.piece-foot {
+.file-changed {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s2) var(--s3);
-}
-.file-changed {
   border-left: 8px solid var(--st-need);
   margin: var(--s2) var(--s3);
   padding-left: var(--s3);
-}
-.file-changed[hidden],
-.piece-foot[hidden] {
-  display: none;
 }
 
 /* A diff, line by line, each folded where it is long. */
@@ -468,9 +406,6 @@
   grid-template-columns: minmax(0, 1fr);
   gap: var(--s2);
 }
-.wline-part[hidden] {
-  display: none;
-}
 .say-facts {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
@@ -492,9 +427,6 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--s2);
-}
-.say-talk[hidden] {
-  display: none;
 }
 .say-text,
 .say-words {
@@ -526,9 +458,6 @@
   border: 1px solid var(--line2);
   border-radius: var(--r);
   padding: var(--s3);
-}
-.wcomments[hidden] {
-  display: none;
 }
 .wcomments-head {
   margin: 0;
@@ -583,20 +512,12 @@
     padding-right: calc(var(--s4) + var(--sar));
   }
 }
-@media (max-width: 720px) {
-  .over.wline {
-    padding-bottom: var(--sab);
-  }
-}
 
 /* A log, or a file. */
 .text {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--s2);
-}
-.text[hidden] {
-  display: none;
 }
 .text-body {
   margin: 0;
@@ -606,9 +527,6 @@
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: var(--s3);
-}
-.text-body[hidden] {
-  display: none;
 }
 
 /* A commit, a conversation, a folder. */
@@ -695,9 +613,6 @@
   gap: var(--s1);
 }
 @media (max-width: 720px) {
-  .tree-nav {
-    padding: 0 var(--s2);
-  }
   .file-fold {
     padding: var(--s1) var(--s3);
     gap: var(--s1) var(--s2);
@@ -722,13 +637,6 @@
   }
 }
 @media (pointer: coarse) {
-  .tree-tab {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
-    min-width: 44px;
-    justify-content: center;
-  }
   .thread .ui-md a,
   .remark .ui-md a {
     display: inline-flex;
@@ -743,9 +651,7 @@
   .entry a,
   .crumbs a,
   .review-link,
-  .review-out,
-  .tree-screen .ck b a,
-  .sec > .more {
+  .tree-screen .ck b a {
     display: inline-flex;
     align-items: center;
     min-height: 44px;

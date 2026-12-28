@@ -35,3 +35,10 @@ it('is asked of the machine with nothing in the query, and of nothing else', () 
   expect(settingsAsked({ task: 'shop/a', query: '', n: null })).toBe(false)
   expect(settingsAsked({ task: 'here', query: '', n: 1 })).toBe(false)
 })
+
+it('says the asking device’s happenings in the protocol’s order, and only where it is given them', () => {
+  expect(settingsSaid([]).happenings).toBeUndefined()
+  const said = settingsSaid([], ['done', 'nonsense', 'wants', 'wants'])
+  expect(said.happenings).toEqual(['wants', 'done'])
+  expect(SettingsSaid.parse(said)).toEqual(said)
+})

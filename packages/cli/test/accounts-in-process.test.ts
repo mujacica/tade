@@ -1,6 +1,7 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { claudeHas, defaultOf, fakeClaude, OPUS_56 } from '../../../test/fixtures/fake-claude.ts'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 import { run } from '../src/program.ts'
 
@@ -129,6 +130,122 @@ describe('tade accounts, listing', () => {
     expect(text.out).toMatch(/ {2}work\s/)
     expect(text.out).not.toContain('durable')
   }, 60_000)
+})
+
+describe('tade accounts models', () => {
+  /** Two accounts in folders of their own, with a stand-in `claude` on the PATH. */
+  function two() {
+    const [team, solo] = [tmp('tade-cli-team-'), tmp('tade-cli-solo-')]
+    const where = home(
+      `accounts:\n  team: { harness: durable, folder: ${team} }\n  solo: { harness: durable, folder: ${solo} }\n` +
+        'workers:\n  own_sign_in: false\n  accounts: { durable: team }\norchestrator:\n  account: team\n',
+    )
+    return { team, solo, where: { ...where, bin: `${fakeClaude().bin}:/usr/bin:/bin` } }
+  }
+
+  it('says what each account has once asked, and why one could not be', async () => {
+    const { team, where } = two()
+    claudeHas(team, 'team@example.com', [defaultOf(OPUS_56), OPUS_56])
+    const before = await tade(where, ['accounts', 'models'])
+    expect(before.out).toBe('team: models never read\nsolo: models never read')
+
+    const asked = await tade(where, ['accounts', 'models', '--refresh'])
+    expect(asked.code, asked.err).toBe(0)
+    expect(asked.out).toContain('team: 1 model, read just now')
+    expect(asked.out).toMatch(/claude-code\/claude-opus-5-6 +Claude Opus 5\.6 \(its default\)/)
+    expect(asked.out).toContain('solo: models never read: not signed in yet')
+
+    // Kept: read back without asking, and only the one named.
+    const one = await tade(where, ['accounts', 'models', 'team', '--json'])
+    expect(JSON.parse(one.out)).toMatchObject([
+      { account: 'team', problem: null, models: [{ id: 'claude-code/claude-opus-5-6' }] },
+    ])
+    expect((await tade(where, ['accounts', '-c', where.config])).out).toContain('1 model, read')
+  }, 60_000)
+
+  it('reads an account’s models as it is signed in', async () => {
+    const { solo, where } = two()
+    claudeHas(solo, 'solo@example.com', [OPUS_56])
+    expect((await tade(where, ['accounts', 'sign-in', 'solo', '-c', where.config])).code).toBe(0)
+    expect((await tade(where, ['accounts', 'models', 'solo'])).out).toContain('solo: 1 model, read')
+  }, 60_000)
+
+  it('refuses an account there is none of, and a config it cannot read', async () => {
+    const { where } = two()
+    const nobody = await tade(where, ['accounts', 'models', 'nobody'])
+    expect(nobody).toMatchObject({ code: 2, err: 'no account called nobody' })
+    writeFileSync(where.config, 'accounts: 3\n')
+    expect((await tade(where, ['accounts', 'models'])).code).toBe(2)
+  }, 60_000)
+})
+
+describe('tade accounts beside a config named with -c', () => {
+  /** This home's `work`, and another config's `work`, in a folder each; `claude` is a stand-in. */
+  function same() {
+    const [here, there, elsewhere] = [tmp('tade-here-'), tmp('tade-there-'), tmp('tade-else-')]
+    const config = (dir: string) =>
+      `accounts:\n  work: { harness: durable, folder: ${dir} }\n` +
+      'workers:\n  own_sign_in: false\n  accounts: { durable: work }\norchestrator:\n  account: work\n'
+    const where = home(config(here))
+    const other = join(elsewhere, 'config.yaml')
+    writeFileSync(other, config(there))
+    const claude = `${fakeClaude().bin}:/usr/bin:/bin`
+    const signedIn = (dir: string) => existsSync(join(dir, 'signed-in'))
+    return { here, there, elsewhere, other, signedIn, where: { ...where, bin: claude } }
+  }
+
+  it('signs in the account of the config that was named, and keeps its models there', async () => {
+    const { here, there, elsewhere, other, signedIn, where } = same()
+    for (const dir of [here, there]) {
+      claudeHas(dir, 'nobody', [OPUS_56])
+      rmSync(join(dir, 'signed-in'))
+    }
+    const said = await tade(where, ['accounts', 'sign-in', 'work', '-c', other])
+    expect(said.code, said.err).toBe(0)
+    expect([signedIn(here), signedIn(there)]).toEqual([false, true])
+    expect(existsSync(join(elsewhere, 'models', 'work.json'))).toBe(true)
+    expect(existsSync(join(where.dir, 'models', 'work.json'))).toBe(false)
+  }, 60_000)
+
+  it('signs out the account of the config that was named, and leaves this home’s signed in', async () => {
+    const { here, there, other, signedIn, where } = same()
+    for (const dir of [here, there]) claudeHas(dir, 'me@example.com', null)
+    const said = await tade(where, ['accounts', 'sign-out', 'work', '-c', other])
+    expect(said, said.err).toMatchObject({ code: 0, out: 'signed work out' })
+    expect([signedIn(here), signedIn(there)]).toEqual([true, false])
+  }, 60_000)
+
+  it('signs out one in a folder Tade made in that config’s own home, never this home’s of that name', async () => {
+    const { elsewhere, other, signedIn, where } = same()
+    for (const config of [where.config, other])
+      writeFileSync(config, 'accounts:\n  work: { harness: durable }\n')
+    const [mine, its] = [where.dir, elsewhere].map((one) => join(one, 'accounts', 'work'))
+    for (const dir of [mine, its]) claudeHas(dir as string, 'me@example.com', null)
+    const said = await tade(where, ['accounts', 'sign-out', 'work', '-c', other])
+    expect(said.code, said.err).toBe(0)
+    expect([signedIn(mine as string), signedIn(its as string)]).toEqual([true, false])
+  }, 60_000)
+
+  it.each([
+    ['add', 'more'],
+    ['remove', 'work'],
+    ['folder', 'work', '--none'],
+    ['move-own', '/nowhere', '--as', 'more'],
+    ['own', 'on'],
+    ['use', 'work'],
+    ['name', 'mine'],
+  ])(
+    'refuses `accounts %s` there, which changes this home’s own',
+    async (...args) => {
+      const { other, where } = same()
+      const before = readFileSync(where.config, 'utf8')
+      const said = await tade(where, ['accounts', ...args, '-c', other])
+      expect(said.code).toBe(2)
+      expect(said.err).toContain('not of a config named with -c')
+      expect(readFileSync(where.config, 'utf8')).toBe(before)
+    },
+    60_000,
+  )
 })
 
 describe('tade accounts, refusing', () => {

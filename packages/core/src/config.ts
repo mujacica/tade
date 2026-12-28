@@ -1,3 +1,4 @@
+import { resolve } from 'node:path'
 import { z } from 'zod'
 import { WebSurface } from './away.ts'
 import { BackupConfigSchema } from './backup.ts'
@@ -133,12 +134,37 @@ export const Account = z.strictObject({
    * can check it against the one the console shows you.
    */
   key: z.string().optional(),
+  /**
+   * The folder this account is, where the person already keeps one
+   * (`~/.claude-work`): its sign-in, its CLAUDE.md, its skills and its plugins.
+   * Theirs, so Tade never makes, links into, moves or removes anything in it.
+   * Unset, it is one Tade makes under its home (`accountDir`), which is what
+   * `share` is about.
+   */
+  folder: z
+    .string()
+    .trim()
+    .regex(/^(?:\/|~\/)./, 'a folder is written whole: from / or from ~/')
+    .optional(),
+  /**
+   * May see every project, whatever they link: for the orchestrator or a chat,
+   * never in place of a link for an agent (`links.ts`). The person's alone to set.
+   */
+  every_project: z.boolean().optional(),
 })
 export type Account = z.infer<typeof Account>
 
 export { OWN_SIGN_IN }
 
 const ProjectAccount = z.union([z.literal(OWN_SIGN_IN), AccountName])
+
+/** One account a project's work may go to (`links.ts`), and who it was signed in as when linked. */
+export const ProjectLink = z.strictObject({
+  account: ProjectAccount,
+  /** A mark of who was signed in (`identityOf`): somebody else there now is not who was linked. */
+  who: z.string().min(1).optional(),
+})
+export type ProjectLink = z.infer<typeof ProjectLink>
 
 /**
  * What a task of one size runs on, in object form: a model (or route name),
@@ -325,6 +351,12 @@ export const ProjectConfigSchema = z.strictObject({
    * `accountFor`; an agent already working keeps the one it started as.
    */
   accounts: z.partialRecord(Harness, ProjectAccount).optional(),
+  /**
+   * The accounts this project's work may go to, in the order they are tried.
+   * Written, it goes to no other, and each of them carries only projects that
+   * link it (`links.ts`). A list rather than a map, so it is written whole.
+   */
+  links: z.array(ProjectLink).optional(),
 })
 
 /**
@@ -339,6 +371,7 @@ export const GroupConfigSchema = ProjectConfigSchema.omit({
   root: true,
   brief: true,
   group: true,
+  links: true,
 }).extend({
   /** What to call it on screen, where that is not its name: renaming changes this alone. */
   title: z.string().min(1).optional(),
@@ -547,6 +580,17 @@ export const ConfigSchema = z
          * never the orchestrator's to turn on, and off deletes what was kept.
          */
         learn_you: z.boolean().default(false),
+        /**
+         * Work it leaves running so its turn can end (`tade_background`,
+         * `@tade/core`'s `jobs.ts`): how many at once, and how long a command
+         * may run before it is stopped.
+         */
+        background: z
+          .strictObject({
+            most: z.int().min(1).max(16).default(4),
+            limit_minutes: z.int().min(1).max(1440).default(30),
+          })
+          .prefault({}),
       })
       .prefault({}),
     workers: z
@@ -593,6 +637,15 @@ export const ConfigSchema = z
          * sign-in.
          */
         default_names: z.partialRecord(Harness, AccountName).default({}),
+        /**
+         * Whether the harness's own sign-in (`~/.claude`, or the
+         * `CLAUDE_CONFIG_DIR` Tade was started with) is an account at all. Off,
+         * it is listed and offered nowhere and nothing runs as it
+         * (`own-sign-in.ts`); its folder and its sign-in are left as they are.
+         */
+        own_sign_in: z.boolean().default(true),
+        /** The own sign-in may see every project, as `accounts.<name>.every_project` says of an added one. */
+        own_every_project: z.boolean().optional(),
         /**
          * Moving work off a plan about to run out, to another signed-in
          * account of the same harness with room (`swap.ts`): new agents at
@@ -1171,6 +1224,24 @@ export const ConfigSchema = z
           message: `"${name}" is already a ${harness} account added beside its own sign-in: call the own sign-in something else, or remove that account first`,
         })
     }
+    // One folder is one sign-in. By what is written here; by where each really
+    // is as it is set and before an agent starts (`folderTaken`).
+    const folders = new Map<string, string>()
+    for (const [name, account] of Object.entries(config.accounts)) {
+      if (account.folder === undefined) continue
+      const at = resolve(expandHome(account.folder))
+      const other = folders.get(at)
+      if (other !== undefined || account.kind === 'api-key')
+        ctx.addIssue({
+          code: 'custom',
+          path: ['accounts', name, 'folder'],
+          message:
+            other !== undefined
+              ? `"${other}" already has the folder ${account.folder}: one folder is one account`
+              : `"${name}" is paid for with an API key, which has no folder of its own`,
+        })
+      folders.set(at, name)
+    }
     for (const [harness, name] of Object.entries(config.workers.accounts)) {
       const message = accountIssue(harness, name)
       if (message) ctx.addIssue({ code: 'custom', path: ['workers', 'accounts', harness], message })
@@ -1222,13 +1293,22 @@ export const ConfigSchema = z
             ctx.addIssue({ code: 'custom', path: [section, name, 'accounts', harness], message })
         }
       }
-    for (const [name, { group }] of Object.entries(config.projects)) {
+    for (const [name, { group, links }] of Object.entries(config.projects)) {
       if (group !== undefined && !Object.hasOwn(config.groups, group)) {
         ctx.addIssue({
           code: 'custom',
           path: ['projects', name, 'group'],
           message: `unknown group "${group}" (have: ${Object.keys(config.groups).join(', ') || 'none'})`,
         })
+      }
+      for (const [at, link] of (links ?? []).entries()) {
+        const message = accountIssue('durable', link.account)
+        if (message)
+          ctx.addIssue({
+            code: 'custom',
+            path: ['projects', name, 'links', at, 'account'],
+            message,
+          })
       }
     }
   })
@@ -1241,5 +1321,5 @@ export type ProjectConfig = z.infer<typeof ProjectConfigSchema>
  * (`groups.ts`) is the one place that says what a project answers.
  */
 export type Config = Omit<Parsed, 'projects'> & {
-  projects: Record<string, Pick<ProjectConfig, 'root' | 'title' | 'brief' | 'group'>>
+  projects: Record<string, Pick<ProjectConfig, 'root' | 'title' | 'brief' | 'group' | 'links'>>
 }

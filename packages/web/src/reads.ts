@@ -69,7 +69,8 @@ export interface WebHunkReads {
  * (`@tade/protocol`'s `settings.ts`) — that file's closed list and nothing else.
  */
 export interface WebSettingsReads {
-  said(): Promise<string>
+  /** The list, and which transitions `device` — the one that asked — is told about. */
+  said(device?: string): Promise<string>
 }
 
 /** Why the settings are not read here, in a page's words: this Tade reads none. */
@@ -115,13 +116,15 @@ export async function readHere(
   commits?: WebCommitReads,
   hunks?: WebHunkReads,
   settings?: WebSettingsReads,
+  /** The device that asked, where one did: whose own choices a `settings` read says. */
+  by?: string,
 ): Promise<ReadHere> {
   const query = new URLSearchParams(ask.query)
   if (ask.name === 'settings') {
     // The machine, and nothing of the query: the list is the whole of what it answers.
     if (ask.task !== 'here' || ask.query !== '' || ask.n !== null) return malformed
     if (!settings) return { body: null, refused: NO_SETTINGS_READS }
-    return { body: await settings.said(), refused: null }
+    return { body: await settings.said(by), refused: null }
   }
   if (ask.name === 'hunks') {
     // A task, a path inside its tree, and what it was called where it was renamed: nothing else.

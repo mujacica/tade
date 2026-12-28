@@ -66,6 +66,17 @@ describe('tade_wait', () => {
     expect(lines[0]?.detail).toMatchObject({ for: 'task', on: 'app/schema' })
   })
 
+  it('refuses another project’s task in the words of one that is not there, and writes nothing', async () => {
+    task('blog/posts')
+    const asked = (named: string) =>
+      agentWaits({ home, log }, call({ for: 'task', what: 'x', task: named }), NOW)
+    await expect(asked('blog/posts')).rejects.toThrow('there is no task blog/posts here to wait on')
+    await expect(asked('blog/nothing')).rejects.toThrow(
+      'there is no task blog/nothing here to wait on',
+    )
+    expect(lines).toEqual([])
+  })
+
   it('refuses what nothing could wake: no kind, no time, past a day, itself, a chat', async () => {
     const deps = { home, log }
     await expect(agentWaits(deps, call({ what: 'x' }), NOW)).rejects.toThrow(

@@ -21,7 +21,7 @@ import type { Workbench } from './workbench.ts'
 // window, and runs in the terminal that asked, as the harness's own sign-in —
 // what you give it goes where the harness keeps it, and never through Tade.
 
-/** What a terminal asks: exactly what `tade accounts add|remove|use|name` take. */
+/** What a terminal asks: exactly what `tade accounts add|remove|use|name|folder|move-own|own` take. */
 export const AccountRequest = z.discriminatedUnion('do', [
   z.strictObject({
     do: z.literal('add'),
@@ -29,14 +29,52 @@ export const AccountRequest = z.discriminatedUnion('do', [
     name: z.string().min(1),
     kind: z.enum(['subscription', 'api-key']),
     share: z.boolean(),
+    folder: z.string().min(1).optional(),
   }),
-  z.strictObject({ do: z.literal('remove'), name: z.string().min(1) }),
+  /** A folder the person has, or null for the one Tade makes. */
+  z.strictObject({
+    do: z.literal('folder'),
+    name: z.string().min(1),
+    folder: z.string().min(1).nullable(),
+  }),
+  /** The own sign-in's label moved to an account of that name, or of `name`, in `folder`. */
+  z.strictObject({
+    do: z.literal('move-own'),
+    folder: z.string().min(1),
+    name: z.string().min(1).optional(),
+  }),
+  z.strictObject({
+    do: z.literal('own'),
+    on: z.boolean(),
+    /** Where the agents still on it go first. */
+    agentsTo: z.string().min(1).optional(),
+  }),
+  z.strictObject({
+    do: z.literal('remove'),
+    name: z.string().min(1),
+    /** The account its agents go on as. */
+    agentsTo: z.string().min(1).optional(),
+  }),
   z.strictObject({
     do: z.literal('use'),
     harness: z.string().min(1),
     /** Null for its own sign-in; absent gives a project's question back to the machine. */
     account: z.string().min(1).nullable().optional(),
     project: z.string().min(1).optional(),
+  }),
+  /** A link, or the mark: what it would stop, and with `seen` — what was read of that — done. */
+  z.strictObject({
+    do: z.literal('linking'),
+    change: z.discriminatedUnion('do', [
+      z.strictObject({
+        do: z.enum(['link', 'unlink']),
+        project: z.string().min(1),
+        account: z.string().min(1),
+      }),
+      z.strictObject({ do: z.literal('clear'), project: z.string().min(1) }),
+      z.strictObject({ do: z.literal('every'), account: z.string().min(1), on: z.boolean() }),
+    ]),
+    seen: z.string().optional(),
   }),
   z.strictObject({
     do: z.literal('name'),
@@ -46,13 +84,21 @@ export const AccountRequest = z.discriminatedUnion('do', [
 ])
 export type AccountRequest = z.infer<typeof AccountRequest>
 
-/** What the window answers: done, with the name it came to where there is one, or why not. */
+/** What the window answers: done, with the name it came to where there is one or what it did, or why not. */
 export type AccountAnswer = { ok: true; named: string | null } | { ok: false; error: string }
 
 /** The workbench's acts a request is one of. */
 export type AccountActs = Pick<
   Workbench,
-  'addAccount' | 'removeAccount' | 'useAccount' | 'nameOwnSignIn'
+  | 'addAccount'
+  | 'removeAccount'
+  | 'useAccount'
+  | 'nameOwnSignIn'
+  | 'setAccountFolder'
+  | 'moveOwnSignIn'
+  | 'useOwnSignIn'
+  | 'linkingSays'
+  | 'link'
 >
 
 export const WAITING: Waiting = { takeMs: 30_000, doMs: 2 * 60_000, everyMs: 250 }
@@ -72,16 +118,28 @@ export async function accountDone(
         harness: request.harness,
         kind: request.kind,
         share: request.share,
+        ...(request.folder ? { folder: request.folder } : {}),
       })
       return request.name.trim().toLowerCase()
     case 'remove':
-      await tade.removeAccount(request.name)
+      await tade.removeAccount(request.name, undefined, request.agentsTo)
       return request.name
     case 'use':
       await tade.useAccount(request.harness, request.account, request.project)
       return request.account ?? null
     case 'name':
       return tade.nameOwnSignIn(request.harness, request.name)
+    // What each of these did, in words: the terminal prints it.
+    case 'linking':
+      return request.seen === undefined
+        ? tade.linkingSays(request.change)
+        : tade.link(request.change, request.seen)
+    case 'folder':
+      return tade.setAccountFolder(request.name, request.folder)
+    case 'move-own':
+      return tade.moveOwnSignIn({ folder: request.folder, name: request.name })
+    case 'own':
+      return tade.useOwnSignIn(request.on, { agentsTo: request.agentsTo })
   }
 }
 

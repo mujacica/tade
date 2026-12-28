@@ -25,6 +25,7 @@ import {
   PermissionNotPendingError,
   type RunId,
   type SessionUsage,
+  type SkillSaid,
   type WorkerAdapter,
   type WorkerExtras,
   type WorkerHandle,
@@ -554,11 +555,22 @@ export class WorkerSupervisor {
     return (task ? all.filter((p) => p.task === task) : all).sort((a, b) => a.at - b.at)
   }
 
-  /** `now`: the turn stopped and the words said at once (`WorkerAdapter.steer`). */
-  async steer(run: RunId, message: string, opts: { now?: boolean } = {}): Promise<void> {
+  /**
+   * `now`: the turn stopped and the words said at once (`WorkerAdapter.steer`). `skill` goes to
+   * the harness beside the words, so what is written down is what was said.
+   */
+  async steer(
+    run: RunId,
+    message: string,
+    opts: { now?: boolean; skill?: SkillSaid } = {},
+  ): Promise<void> {
     this.require(run)
     this.told(run, message)
-    await this.adapterOf(run).steer(run, message, opts.now ? { now: true } : undefined)
+    const how = {
+      ...(opts.now ? { now: true } : {}),
+      ...(opts.skill ? { skill: opts.skill } : {}),
+    }
+    await this.adapterOf(run).steer(run, message, opts.now || opts.skill ? how : undefined)
     await this.sent(run, 'steer', message)
   }
 
@@ -1247,6 +1259,11 @@ export class WorkerSupervisor {
   /** What each task's agent wrote while this window watched, by task (`Doings.wroteBy`). */
   wrote(): Map<string, Wrote[]> {
     return this.doing.wroteBy()
+  }
+
+  /** What a task's agent wrote before this window watched, out of its harness's record (`Doings.recalled`). */
+  recalled(task: string, wrote: readonly Wrote[]): void {
+    this.doing.recalled(task, wrote)
   }
 
   /**

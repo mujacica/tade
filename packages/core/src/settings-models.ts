@@ -9,10 +9,17 @@ import {
 } from './config.ts'
 import { answersFor } from './groups.ts'
 import { HARNESS_CHOICES } from './model.ts'
-import { accountFor, ownSignInName, signsInAs } from './project.ts'
+import { accountsOffered, ownSignInOn } from './own-sign-in.ts'
+import {
+  accountFor,
+  orchestratorAccount,
+  ownSignInName,
+  signsInAs,
+  sizeAccount,
+} from './project.ts'
 import { catalogModelLevels, modelChosen, resolveRoute, roleRoute, sizeModel } from './routes.ts'
 import type { Setting, SettingGroup } from './settings.ts'
-import { TASK_SIZES } from './task-size.ts'
+import { TASK_SIZES, type TaskSize } from './task-size.ts'
 import { TASK_SOURCES, type TaskSource } from './task-source.ts'
 
 // What new agents start on: each route's model, thinking and harness, and what
@@ -59,6 +66,56 @@ export function modelsGroup(
   }
 }
 
+/** What a choice that named the own sign-in falls back to while that is off. */
+export const NO_ACCOUNT = 'none chosen'
+
+/** Whether the own sign-in is an account at all: written by the workbench's act (`useOwnSignIn`). */
+function ownRow(on: boolean): Setting {
+  return {
+    path: 'workers.own_sign_in',
+    title: 'Use your own sign-in',
+    means:
+      'whether ~/.claude (or the CLAUDE_CONFIG_DIR Tade was started with) is an account; off, it is shown nowhere and nothing runs as it, and its folder and sign-in are left as they are',
+    value: String(on),
+    fallback: 'true',
+    type: { kind: 'flag' },
+    live: true,
+    keywords: ['default account', 'claude', 'disable'],
+    saidAs: ['use your own sign-in', 'use my own sign-in', 'own sign-in off', 'own sign-in on'],
+    saidTogether: [
+      ['own sign-in', 'turn off'],
+      ['own sign-in', 'turn on'],
+      ['own sign-in', 'disable'],
+      ['own sign-in', 'enable'],
+      ['default claude', 'disable'],
+      ['~/.claude', 'disable'],
+    ],
+  }
+}
+
+/** The folder each added account is, for one the person keeps: written by `setAccountFolder`. */
+function folderRows(config: Config, harness: string): Setting[] {
+  return Object.entries(config.accounts).flatMap(([name, account]): Setting[] => {
+    if (account.harness !== harness || account.kind === 'api-key') return []
+    return [
+      {
+        path: `accounts.${name}.folder`,
+        title: `${name} account folder`,
+        means: `the Claude Code folder ${name} is, one you already have: its sign-in, CLAUDE.md, skills and plugins; Tade changes nothing of yours in it, and the one it had is left as it is`,
+        value: account.folder ?? '',
+        fallback: 'one Tade makes',
+        type: { kind: 'text', placeholder: '~/.claude-work' },
+        live: true,
+        keywords: ['CLAUDE_CONFIG_DIR', 'claude'],
+        saidTogether: [
+          [`${name} account`, 'folder'],
+          [`${name} account`, '~/.claude'],
+        ],
+      },
+    ]
+  })
+}
+
 /**
  * Which account each harness's new agents run as, for a harness somebody has
  * added one to: a default like a model, so a row the orchestrator changes on
@@ -67,14 +124,17 @@ export function modelsGroup(
  */
 function accountRows(config: Config): Setting[] {
   return HARNESS_CHOICES.flatMap((harness): Setting[] => {
-    const names = Object.keys(config.accounts).filter(
-      (name) => config.accounts[name]?.harness === harness.id,
-    )
+    const names = accountsOffered(config, harness.id)
+    const on = ownSignInOn(config)
     const called = ownSignInName(config, harness.id)
-    if (names.length === 0) return called === null ? [] : [nameRow(harness, called)]
-    const own = ownSignInSaid(called)
+    const label = on ? [nameRow(harness, called)] : []
+    if (names.length === 0)
+      return [...(called === null ? [] : label), ownRow(on), ...folderRows(config, harness.id)]
+    const own = on ? ownSignInSaid(called) : NO_ACCOUNT
     return [
-      nameRow(harness, called),
+      ...label,
+      ownRow(on),
+      ...folderRows(config, harness.id),
       {
         path: `workers.accounts.${harness.id}`,
         title: 'Agent account',
@@ -84,9 +144,9 @@ function accountRows(config: Config): Setting[] {
         fallback: own,
         type: {
           kind: 'choice',
-          options: ['', ...names],
+          options: [...(on ? [''] : []), ...names],
           list: true,
-          about: accountsAbout(names, { '': own }),
+          about: accountsAbout(names, on ? { '': own } : {}),
         },
         live: true,
         keywords: ['sign-in', 'subscription'],
@@ -314,10 +374,9 @@ function sizeRows(
     const fromModel = chosen?.model ? modelChosen(chosen.model).provider : undefined
     const providerFallback = fromModel ? `${fromModel} (from model)` : 'the model names it'
     const signs = signsInAs(harness)
-    const accountNames = Object.keys(config.accounts).filter(
-      (name) => config.accounts[name]?.harness === signs,
-    )
-    const own = ownSignInSaid(ownSignInName(config, harness))
+    const accountNames = accountsOffered(config, signs)
+    const on = ownSignInOn(config)
+    const own = on ? ownSignInSaid(ownSignInName(config, harness)) : NO_ACCOUNT
     const machineAccount = accountFor(config, null, harness) ?? own
     return [
       {
@@ -327,7 +386,7 @@ function sizeRows(
         means: `the model ${size} tasks start on where their project names no route, ahead of the role's route; a route's name here runs them on that route instead; ${now}`,
         value: shown(chosen),
         fallback,
-        type: { kind: 'model', harness },
+        type: modelType(config, harness, `workers.sizes.${size}.model`),
         live: true,
         saidAs: [
           `model for ${size} tasks`,
@@ -390,11 +449,11 @@ function sizeRows(
         fallback: machineAccount,
         type: {
           kind: 'choice',
-          options: ['', OWN_SIGN_IN, ...accountNames],
+          options: ['', ...(on ? [OWN_SIGN_IN] : []), ...accountNames],
           list: true,
           about: accountsAbout(accountNames, {
             '': `as agents do (${machineAccount})`,
-            [OWN_SIGN_IN]: own,
+            ...(on ? { [OWN_SIGN_IN]: own } : {}),
           }),
         },
         live: true,
@@ -527,6 +586,32 @@ export function accountsAbout(
   return about
 }
 
+/**
+ * Whose models a model row chooses among, where that is not the account the
+ * machine's new agents run as: the orchestrator's, a size's own, or the one
+ * every project on a route runs as. Undefined where it is, or for no such row.
+ */
+export function modelRowAccount(config: Config, path: string): string | null | undefined {
+  const machine = accountFor(config, null, 'durable')
+  const not = (one: string | null | undefined) => (one === machine ? undefined : one)
+  if (path === 'orchestrator.model') return not(orchestratorAccount(config))
+  const size = /^workers\.sizes\.(small|medium|large)\.model$/.exec(path)?.[1]
+  if (size) return not(sizeAccount(config, size as TaskSize, 'durable'))
+  const route = /^workers\.routes\.([a-z0-9-]+)\.(?:model|fallback)$/.exec(path)?.[1]
+  if (!route) return undefined
+  const users = Object.keys(config.projects).filter(
+    (one) => answersFor(config, one).worker === route,
+  )
+  const accounts = new Set(users.map((project) => accountFor(config, project, 'durable')))
+  return accounts.size === 1 ? not([...accounts][0]) : undefined
+}
+
+/** A model row's type: its harness, and whose models where they are not the machine's. */
+export function modelType(config: Config, harness: string, path: string): Setting['type'] {
+  const account = modelRowAccount(config, path)
+  return { kind: 'model', harness, ...(account === undefined ? {} : { account }) }
+}
+
 /** One route's rows: its model and thinking, then a model and thinking for each other harness. */
 function routeRows(
   config: Config,
@@ -556,7 +641,7 @@ function routeRows(
       means: `the model ${whose} start on; the harness picks when unset`,
       value: shown(route),
       fallback: 'the harness decides',
-      type: { kind: 'model', harness },
+      type: modelType(config, harness, `${at}.model`),
       live: true,
     },
     // A second model for a content-policy refusal only, and only where the
@@ -568,7 +653,7 @@ function routeRows(
       means: `the model ${whose} move to when a request is refused on content policy, from the next turn; rate limits and outages never move them, and unset means no fallback`,
       value: route?.fallback ?? '',
       fallback: 'no fallback',
-      type: { kind: 'model', harness },
+      type: modelType(config, harness, `${at}.fallback`),
       live: true,
       keywords: ['refusal', 'content policy', 'fallback'],
     },

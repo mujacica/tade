@@ -32,6 +32,7 @@ export function ownAnswers(config: Pick<Config, 'projects'>, project: string): A
     title: _title,
     brief: _brief,
     group: _group,
+    links: _links,
     ...own
   } = config.projects[project] as ProjectConfig
   return own
@@ -85,11 +86,18 @@ function isBlock(value: unknown): value is object {
 /** Every project as an extension is told of it: where it is, and how it is checked. */
 export function projectsTold(
   config: Grouped,
-): Record<string, { root: string; test_command?: string }> {
+): Record<string, { root: string; test_command?: string } & Pick<ProjectConfig, 'links'>> {
   return Object.fromEntries(
-    Object.entries(config.projects).map(([name, { root }]) => {
+    Object.entries(config.projects).map(([name, { root, links }]) => {
       const { test_command } = answersFor(config, name)
-      return [name, { root, ...(test_command === undefined ? {} : { test_command }) }]
+      return [
+        name,
+        {
+          root,
+          ...(test_command === undefined ? {} : { test_command }),
+          ...(links === undefined ? {} : { links }),
+        },
+      ]
     }),
   )
 }

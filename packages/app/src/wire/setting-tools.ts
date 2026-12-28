@@ -54,6 +54,8 @@ export interface SettingWriting {
    * at it — written down `by` whoever asked, with their words.
    */
   account(name: string, harness: string | null, by: string, said: string): Promise<string>
+  /** Add an account that is a folder the person already has. */
+  addIn(name: string, folder: string, by: string, said: string): Promise<string>
 }
 
 /**
@@ -238,12 +240,18 @@ export async function askedSetting(
   const said = req.said.trim()
   const account = ACCOUNT_HARNESS.exec(path)?.[1]
   if (account !== undefined) return accountActed(wire, page, account, req.value.trim(), said)
+  const inFolder = ACCOUNT_FOLDER.exec(path)?.[1]
+  if (inFolder !== undefined && wire.opts.config.accounts[inFolder] === undefined)
+    return page.addIn(inFolder, req.value.trim(), 'orchestrator', said)
   const kept = await defaultRouteKept(wire, page, path, said)
   return `${kept}${await page.write(path, req.value, 'orchestrator', said)}`
 }
 
 /** An account's harness row: adding one, or taking it away (`accountToAdd`). */
 const ACCOUNT_HARNESS = /^accounts\.([a-z0-9][a-z0-9-]*)\.harness$/
+
+/** An account's folder row, which on a name not written yet adds it there (`accountToAdd`). */
+const ACCOUNT_FOLDER = /^accounts\.([a-z0-9][a-z0-9-]*)\.folder$/
 
 /** The row the page offers at `path`, or none. */
 function rowOf(page: SettingWriting, path: string): Setting | undefined {

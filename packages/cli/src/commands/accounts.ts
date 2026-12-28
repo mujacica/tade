@@ -1,15 +1,20 @@
 import { spawn } from 'node:child_process'
-import { join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import {
+  accountModelsDir,
   type Config,
   configRefused,
   defaultConfigPath,
+  goneSaid,
   HARNESS_IDS,
   loadConfig,
+  modelListSaid,
   orchestratorAccount,
   ownSignInName,
+  ownSignInOn,
   runtimeDir,
   signInChosen,
+  signInSaid,
   signsInAs,
   tadeHome,
   windowUsed,
@@ -18,7 +23,7 @@ import { groupOf } from '@tade/core/groups'
 import type { LaunchSpec } from '@tade/harnesses-core'
 import type { AccountRequest } from '@tade/workbench/account-requests'
 // Subpath imports: the CLI must not load the driver stack to read who is signed in.
-import { harnessAccount, listAccounts } from '@tade/workbench/accounts'
+import { harnessAccount, listAccounts, signIns } from '@tade/workbench/accounts'
 import { HARNESS_ADAPTERS } from '@tade/workbench/harnesses'
 import type { Command } from 'commander'
 import { configExit, Exit, type Io } from '../io.ts'
@@ -41,7 +46,7 @@ import { configExit, Exit, type Io } from '../io.ts'
  * with the config as it is after. Loaded only when one is asked for: listing
  * who is signed in must not load the driver stack.
  */
-async function acting(
+export async function acting(
   io: Io,
   setExit: (code: number) => void,
   request: AccountRequest,
@@ -101,6 +106,16 @@ export function harnessOff(words: readonly (string | undefined)[]): {
 /** The harness every sign-in is of. */
 const THE_HARNESS = HARNESS_IDS[0]
 
+/**
+ * The home a config is of: its folder. An account's folder, key and models are
+ * kept in its home by its name, so one named in another config is never taken
+ * for this home's of that name.
+ */
+const homeOf = (config: string) => dirname(resolve(config))
+
+/** The subcommands that read the config `-c` names. The rest change this home's own, and refuse another. */
+const READS_CONFIG: ReadonlySet<string> = new Set(['accounts', 'models', 'sign-in', 'sign-out'])
+
 /** The adapter for one harness's sign-in, made as `tade accounts` makes it: never the workbench. */
 export function adapterFor(config: Config, home: string, harness: string, chosen: string | null) {
   const make = HARNESS_ADAPTERS[harness]
@@ -110,12 +125,17 @@ export function adapterFor(config: Config, home: string, harness: string, chosen
     )
   // The own sign-in by `default` or the name it was given.
   const name = signInChosen(config, harness, chosen)
+  if (name === null && !ownSignInOn(config))
+    throw new Error(
+      'your own sign-in is turned off here: name an account, or turn it back on with `tade accounts own on`',
+    )
   if (name && config.accounts[name]?.harness !== harness) {
     throw new Error(`no account called ${name}`)
   }
   return make({
     runDir: join(home, 'runs'),
     socketDir: runtimeDir(home),
+    modelsDir: accountModelsDir(home),
     approvals: config.approvals.mode,
     ...(name ? { account: harnessAccount(config, home, name) } : {}),
   })
@@ -190,7 +210,7 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
         setExit(configExit(cfg))
         return
       }
-      const home = tadeHome()
+      const home = homeOf(opts.config)
       const views = await listAccounts(cfg.config, {
         adapterFor: (harness, name) => adapterFor(cfg.config, home, harness, name),
       })
@@ -198,6 +218,7 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
         io.out(JSON.stringify(views, null, 2))
         return
       }
+      if (views.length === 0) io.out('no accounts: add one with `tade accounts add <name>`')
       for (const view of views) {
         // By the account alone, never the harness: there is one, and it is Tade's business.
         const name = view.name ?? view.ownName ?? 'own sign-in'
@@ -207,6 +228,7 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
         const shortest = view.limits?.windows[0]
         const used = shortest ? ` · ${windowUsed(shortest)}` : ''
         io.out(`${view.forNewAgents ? '▸' : ' '} ${name.padEnd(24)} ${who}${used}`)
+        if (view.folder) io.out(`  ${''.padEnd(24)} in ${view.folder}`)
         // The projects that run as it whatever the machine says.
         if (view.projects.length > 0) {
           io.out(`  ${''.padEnd(24)} new agents in ${view.projects.join(', ')}`)
@@ -216,8 +238,20 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
           const how = 'command' in view.install ? view.install.command : view.install.cannot
           io.out(`  ${''.padEnd(24)} ${how}`)
         }
+        if (view.models) io.out(`  ${''.padEnd(24)} ${modelListSaid(view.models, Date.now())}`)
       }
     })
+
+  // `accounts` takes `-c` wherever it is written, so one of these handed another
+  // config went on to change this home's account of that name.
+  accounts.hook('preAction', (_, command) => {
+    if (READS_CONFIG.has(command.name())) return
+    if (resolve(accounts.opts<{ config: string }>().config) === resolve(defaultConfigPath())) return
+    command.error(
+      `\`tade accounts ${command.name()}\` changes the accounts of the home Tade runs in, not of a config named with -c: set TADE_HOME to that config's folder instead`,
+      { exitCode: Exit.invalidInput },
+    )
+  })
 
   const signing = (verb: 'sign-in' | 'sign-out') =>
     accounts
@@ -227,7 +261,9 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
         '--orchestrator',
         "the orchestrator's: the account it runs as (orchestrator.account), read here",
       )
-      .action(async (named: string | undefined, more: string | undefined, opts: Signing) => {
+      .action(async (named: string | undefined, more: string | undefined, _: Signing, command) => {
+        // `accounts` has a `-c` of its own, and takes it wherever it is written.
+        const opts = (command as Command).optsWithGlobals<Signing>()
         const cfg = await loadConfig(opts.config)
         if (!cfg.ok) {
           io.err(configRefused(cfg))
@@ -236,7 +272,7 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
         }
         try {
           const { harness, name } = whoSigns(cfg.config, verb, named, more, opts.orchestrator)
-          const adapter = adapterFor(cfg.config, tadeHome(), harness, name)
+          const adapter = adapterFor(cfg.config, homeOf(opts.config), harness, name)
           if (verb === 'sign-out') {
             await adapter.signOut()
             io.out(`signed ${name ?? 'your own sign-in'} out`)
@@ -251,7 +287,10 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
             return
           }
           io.out(signing.how)
-          setExit(await runHere(signing.launch, io.err))
+          const code = await runHere(signing.launch, io.err)
+          // Whoever is signed in now has models of their own.
+          if (code === Exit.ok) await adapter.refreshModels?.()
+          setExit(code)
         } catch (err) {
           io.err((err as Error).message)
           setExit(Exit.invalidInput)
@@ -265,11 +304,15 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
     )
     .option('--api-key', 'paid for with an API key rather than a subscription: set it in Settings')
     .option('--bare', 'start it without your own settings, skills and plugins')
+    .option(
+      '--folder <path>',
+      'a Claude Code folder you already have, like ~/.claude-work: used as it is, and never changed or removed',
+    )
     .action(
       async (
         first: string,
         more: string | undefined,
-        opts: { apiKey?: boolean; bare?: boolean },
+        opts: { apiKey?: boolean; bare?: boolean; folder?: string },
       ) => {
         const { harness, rest } = harnessOff([first, more])
         const name = rest[0] ?? first
@@ -283,6 +326,7 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
             name,
             kind: opts.apiKey ? 'api-key' : 'subscription',
             share: !opts.bare,
+            ...(opts.folder ? { folder: opts.folder } : {}),
           },
           (came) => {
             named = came ?? named
@@ -296,28 +340,160 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
         // Its own sign-in next, as Settings goes straight into it — here, where
         // somebody is at the keyboard, and said as a command where nobody is.
         // Here even where a window did the adding: a sign-in needs no window.
-        if (!process.stdin.isTTY) {
+        if (!process.stdin.isTTY && !opts.folder) {
           io.out(`added ${named}: sign it in with \`tade accounts sign-in ${named}\``)
           return
         }
         const cfg = await loadConfig(defaultConfigPath())
         if (!cfg.ok) return
-        const signing = adapterFor(cfg.config, tadeHome(), harness, named).signIn()
+        const adapter = adapterFor(cfg.config, tadeHome(), harness, named)
+        // One in a folder of theirs may be signed in already.
+        if (opts.folder && (await adapter.account()).signedIn) {
+          io.out(`added ${named}, signed in already in ${opts.folder}`)
+          return
+        }
+        if (!process.stdin.isTTY) {
+          io.out(`added ${named}: sign it in with \`tade accounts sign-in ${named}\``)
+          return
+        }
+        const signing = adapter.signIn()
         if (!signing) return
         io.out(signing.how)
-        setExit(await runHere(signing.launch, io.err))
+        const code = await runHere(signing.launch, io.err)
+        if (code === Exit.ok) await adapter.refreshModels?.()
+        setExit(code)
       },
     )
 
   accounts
+    .command('models [account]')
+    .description(
+      'The models each account has, as that account last said them — `default` for your own sign-in',
+    )
+    .option('--refresh', 'ask the account now, which spends no model turn')
+    .action(async (named: string | undefined, _opts: unknown, command: Command) => {
+      // `accounts` has `--json` and `-c` of its own, and takes them wherever they are written.
+      const opts = command.optsWithGlobals<{ refresh?: boolean; json?: boolean; config: string }>()
+      const cfg = await loadConfig(opts.config)
+      if (!cfg.ok) {
+        io.err(configRefused(cfg))
+        setExit(configExit(cfg))
+        return
+      }
+      const { config } = cfg
+      try {
+        const which =
+          named === undefined ? signIns(config) : [{ harness: THE_HARNESS, name: named }]
+        const lists = await Promise.all(
+          which.map(async ({ harness, name }) => {
+            const adapter = adapterFor(config, homeOf(opts.config), harness, name)
+            return (opts.refresh ? await adapter.refreshModels?.() : adapter.modelList?.()) ?? null
+          }),
+        )
+        const read = lists.filter((one) => one !== null)
+        if (opts.json) {
+          io.out(JSON.stringify(read, null, 2))
+          return
+        }
+        for (const list of read) {
+          const own = ownSignInName(config, THE_HARNESS)
+          const name = list.account ?? own ?? signInSaid(null)
+          io.out(`${name}: ${modelListSaid(list, Date.now())}`)
+          for (const one of list.models)
+            io.out(`  ${one.id.padEnd(34)} ${one.name}${one.default ? ' (its default)' : ''}`)
+        }
+      } catch (err) {
+        io.err((err as Error).message)
+        setExit(Exit.invalidInput)
+      }
+    })
+
+  accounts
     .command('remove <name>')
     .description(
-      'Take an account away: signed out, its folder removed, and every project that named it back on the machine’s',
+      'Take an account away: signed out, its folder removed, and every project that named it back on the machine’s. A folder of your own is left as it is, signed in',
     )
-    .action(async (name: string) => {
-      await acting(io, setExit, { do: 'remove', name }, () =>
-        io.out(`${name} is gone, and signed out`),
+    .option('--agents-to <account>', 'the account its agents go on as, working and saved')
+    .action(async (name: string, opts: { agentsTo?: string }) => {
+      const was = await loadConfig(defaultConfigPath())
+      const folder = was.ok ? was.config.accounts[name]?.folder : undefined
+      await acting(
+        io,
+        setExit,
+        { do: 'remove', name, ...(opts.agentsTo ? { agentsTo: opts.agentsTo } : {}) },
+        () => io.out(goneSaid(name, folder)),
       )
+    })
+
+  accounts
+    .command('folder <name> [path]')
+    .description(
+      'Have an account be a Claude Code folder you already have: `tade accounts folder work ~/.claude-work`. The folder it had, and its sign-in, are left as they are',
+    )
+    .option('--none', 'back to the one Tade makes')
+    .action(async (name: string, path: string | undefined, opts: { none?: boolean }) => {
+      if ((path === undefined) === !opts.none) {
+        io.err('say the folder, or --none for the one Tade makes')
+        setExit(Exit.invalidInput)
+        return
+      }
+      await acting(io, setExit, { do: 'folder', name, folder: path ?? null }, (said) =>
+        io.out(said ?? ''),
+      )
+    })
+
+  accounts
+    .command('move-own <folder>')
+    .description(
+      'Move what your own sign-in is called to an account of that name, in a folder you have: every project, size and agent that ran as it names the account. ~/.claude is left as it is',
+    )
+    .option('--as <name>', 'what to call the account, where your own sign-in has no name')
+    .action(async (folder: string, opts: { as?: string }) => {
+      await acting(
+        io,
+        setExit,
+        { do: 'move-own', folder, ...(opts.as ? { name: opts.as } : {}) },
+        (said) => io.out(said ?? ''),
+      )
+    })
+
+  accounts
+    .command('own <on|off>')
+    .description(
+      'Whether your own sign-in (~/.claude) is an account at all. Off, nothing runs as it; its folder and sign-in are left as they are',
+    )
+    .option('--agents-to <account>', 'with off: move the agents still on it to this account first')
+    .action(async (to: string, opts: { agentsTo?: string }) => {
+      if (to !== 'on' && to !== 'off') {
+        io.err('say on or off')
+        setExit(Exit.invalidInput)
+        return
+      }
+      await acting(
+        io,
+        setExit,
+        {
+          do: 'own',
+          on: to === 'on',
+          ...(opts.agentsTo && to === 'off' ? { agentsTo: opts.agentsTo } : {}),
+        },
+        (said) => io.out(said ?? ''),
+      )
+    })
+
+  accounts
+    .command('every-project <account> <on|off>')
+    .description(
+      'Let an account — `default` for your own sign-in — see every project, whatever they link: for the orchestrator and chats. An agent still needs a link',
+    )
+    .action(async (account: string, to: string) => {
+      if (to !== 'on' && to !== 'off') {
+        io.err('say on or off')
+        setExit(Exit.invalidInput)
+        return
+      }
+      const { linking } = await import('./links.ts')
+      await linking(io, setExit, { do: 'every', account, on: to === 'on' })
     })
 
   accounts
