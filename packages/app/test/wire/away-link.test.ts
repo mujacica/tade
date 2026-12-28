@@ -22,6 +22,8 @@ import {
   SETTING_KEY,
   SETTING_QUIET,
   serverConformance,
+  THREADED_CHANNEL,
+  THREADED_TITLE,
   TOOL_CALLED,
   VITALS_SAID,
 } from '@tade/protocol/conformance'
@@ -30,10 +32,16 @@ import { makeDeviceKey, signWith } from '@tade/protocol/keys'
 import { askToLink, pollOnce } from '@tade/protocol/linking'
 import { WorkKept } from '@tade/web'
 import type { WorkSource } from '@tade/workbench'
+import { ThreadWords } from '@tade/workbench/thread-words'
 import { afterEach, describe, expect, it } from 'vitest'
 import { gitEnv, tmp } from '../../../../test/fixtures/mkrepo.ts'
 import type { ServerHeld } from '../../src/servers.ts'
 import { LINK_DEVICES_FILE } from '../../src/wire/away-link.ts'
+import type { Wiring } from '../../src/wire/context.ts'
+import { ThreadReads } from '../../src/wire/thread-reads.ts'
+import { ThreadTalk } from '../../src/wire/thread-talk.ts'
+import { Threads } from '../../src/wire/threads.ts'
+import type { AwayDeps } from '../../src/wire/web-deps.ts'
 import { runWorkJob } from '../../src/wire/work.ts'
 import type { WorkDoor } from '../../src/wire/work-door.ts'
 import { closeAll, type Machine, machine, revOf, waitFor } from './away-harness.ts'
@@ -146,6 +154,7 @@ async function laptop(
   over: { busy?: () => boolean; stop?: () => Promise<boolean> } = {},
 ): Promise<Machine> {
   const one = await machine({
+    threads: (wire) => threadsFor(wire),
     // Its agents' own records, read as its Away page reads them (`work`).
     ...agentRecord(),
     talking: true,
@@ -180,6 +189,76 @@ async function laptop(
   })
   await one.away.open()
   return one
+}
+
+/**
+ * The window's own Threads place and its talk, over a harness's wiring: what
+ * `heart.ts` hands Away, with a thread agent stood in for (a topic's agent
+ * here is a lane the harness says runs or does not) and the orchestrator
+ * answering nothing.
+ */
+const held = new WeakMap<Wiring, Threads>()
+function threadsFor(wire: Wiring): AwayDeps['threads'] {
+  const threads = new Threads(wire, { waiting: () => [], words: null })
+  held.set(wire, threads)
+  // What the window's beat hands it as the journal is written (`heart.ts`'s subscription).
+  wire.opts.client.subscribe((event) => threads.heard(event))
+  const words = new ThreadWords(wire.opts.home, (input) => wire.opts.client.log.append(input))
+  const talk = new ThreadTalk({
+    threads,
+    words,
+    log: wire.opts.client.log,
+    tasks: () => [],
+    projects: () => Object.keys(wire.opts.config.projects),
+    steer: async () => 'told',
+    ask: async () => '',
+    said: () => {},
+    startAgent: async () => {
+      throw new Error('no agent here')
+    },
+  })
+  const agents = new Map<string, { running: boolean }>()
+  const reads = new ThreadReads({
+    threads,
+    waiting: () => [],
+    schedules: () => [],
+    known: () => [],
+    agents: async () =>
+      new Map(
+        [...agents].map(([topic, one]) => [
+          topic,
+          {
+            id: `here/${topic.slice('topic:'.length)}`,
+            running: one.running,
+            harness: 'pi',
+            cwd: '~',
+            since: null,
+          },
+        ]),
+      ),
+    words: () => [],
+    startAgent: async (thread) => {
+      const back = agents.has(thread)
+      agents.set(thread, { running: true })
+      return { agent: `here/${thread.slice('topic:'.length)}`, back }
+    },
+    stopAgent: async (thread) => {
+      agents.set(thread, { running: false })
+    },
+    now: () => Date.now(),
+  })
+  return {
+    reads,
+    acting: reads.acting(),
+    say: async (thread, text, key, device) => {
+      try {
+        await talk.typed(thread, text, { device, key })
+        return null
+      } catch (err) {
+        return String(err)
+      }
+    },
+  }
 }
 
 serverConformance('a laptop’s Away', async () => {
@@ -252,6 +331,33 @@ serverConformance('a laptop’s Away', async () => {
       await one.refresh()
       one.waiting(one.task, `req-${Date.now()}`)
       await one.refresh()
+    },
+    // A channel the person made, and a topic they started in it: the lines its buttons write.
+    threading: async () => {
+      const topic = `topic:${Math.random().toString(16).slice(2, 10)}`
+      await one.client.log.append({
+        type: 'place_made',
+        task: null,
+        detail: {
+          place: `channel:${THREADED_CHANNEL}`,
+          name: THREADED_CHANNEL,
+          said: THREADED_CHANNEL,
+          by: 'you',
+        },
+      })
+      await one.client.log.append({
+        type: 'thread_started',
+        task: null,
+        detail: {
+          thread: topic,
+          home: `channel:${THREADED_CHANNEL}`,
+          title: THREADED_TITLE,
+          said: 'what goes in it?',
+          by: 'you',
+        },
+      })
+      await held.get(one.wire)?.ready()
+      return { topic }
     },
     // A watch the person made loud finds something between two beats: the window's own beat
     // decides a notice of it and posts it down the device's socket.

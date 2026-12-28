@@ -1914,7 +1914,9 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(welcome.caps.threads).toBe(true)
       const { topic } = await server.threading()
       // Channels only: #general the default and first, the person's channel after it, no section.
-      const places = PlacesSaid.parse(JSON.parse((await read('t1', 'places')).body ?? '{}'))
+      const placesRead = await read('t1', 'places')
+      expect(placesRead.refused).toBeNull()
+      const places = PlacesSaid.parse(JSON.parse(placesRead.body ?? '{}'))
       expect(places.why).toBeNull()
       expect(places.default).toBe('channel:general')
       expect(places.channels[0]?.key).toBe('channel:general')

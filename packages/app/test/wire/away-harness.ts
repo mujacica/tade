@@ -284,6 +284,8 @@ export interface MachineOptions {
   plain?: AwayDeps['plain']
   /** What waits on the person, where a test needs the Inbox in the projection. */
   inbox?: AwayDeps['inbox']
+  /** The threads for a paired device, made over the window's own wiring (`thread-reads.ts`). */
+  threads?: (wire: Wiring) => AwayDeps['threads']
   /**
    * The person's own words written down as the window writes them (`theirSaid`
    * → `Keyboard.remember`): a `said` line, where a test reads the journal for it.
@@ -349,11 +351,11 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
           orchestrator: over.talking === true,
           ...ONLY_WHAT_IS_ASKED,
           ...(over.pushes === true ? { install: true, push: true } : {}),
+          // Quiet hours that are never now where a test is pushed to: a notice
+          // is the clock's otherwise, and the suite runs at any hour.
+          ...(over.pushes === true ? { attention: { quiet: quietNotNow() } } : {}),
         },
         ...(over.intake === true ? { intake: INTAKE } : {}),
-        // Quiet hours that are never now where a test is pushed to: a notice
-        // is the clock's otherwise, and the suite runs at any hour.
-        ...(over.pushes === true ? { voice: { attention: { quiet: quietNotNow() } } } : {}),
       },
       ...(over.sizes === undefined ? {} : { workers: { sizes: over.sizes } }),
     })
@@ -585,6 +587,7 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
     ...(over.history === undefined ? {} : { earlier: () => earlier.more() }),
     ...(over.plain === undefined ? {} : { plain: over.plain }),
     ...(over.inbox === undefined ? {} : { inbox: over.inbox }),
+    ...(over.threads === undefined ? {} : { threads: over.threads(wire) }),
     ...(over.rail === true ? { places: railSource(() => rail) } : {}),
     ...(over.talks === undefined ? {} : { talks: over.talks }),
     ...(over.talkWith === undefined ? {} : { talkWith: over.talkWith }),

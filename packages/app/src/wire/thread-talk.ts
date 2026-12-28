@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import {
   CHANNEL_REACH,
+  cameFromAway,
   channelAnswer,
   channelIdFor,
   type PlaceKey,
@@ -161,11 +162,22 @@ export class ThreadTalk {
    * in the thread. Resolves once it has been handed on and, for the
    * orchestrator, answered; what went wrong is thrown in words.
    */
-  async typed(thread: string, line: string): Promise<{ to: 'tade' | string; answer?: string }> {
+  async typed(
+    thread: string,
+    line: string,
+    /** A paired device of the person's it was typed on (`thread-reads.ts`), and the act's key. */
+    from?: { device: string; key: string },
+  ): Promise<{ to: 'tade' | string; answer?: string }> {
     if (threadKind(thread) === null) throw new Error(`${thread} is not a thread`)
     const { to, text } = addressed(line, thread, this.deps.tasks())
     if (text === '') throw new Error('Say something after the mention.')
-    await this.deps.words.say(thread, line.trim(), { key: randomUUID(), surface: 'tade' })
+    await this.deps.words.say(
+      thread,
+      line.trim(),
+      from === undefined
+        ? { key: randomUUID(), surface: 'tade' }
+        : { key: from.key, surface: 'device', author: `device ${from.device}` },
+    )
     await this.named(thread, text)
     if (to.to === 'agent') {
       // A chat from before threads, typed to in its own thread: brought back
@@ -193,7 +205,13 @@ export class ThreadTalk {
       (one) => one,
       (err: unknown) => (err instanceof Error ? err.message : String(err)),
     )
-    const answer = await this.deps.ask(text, whereSaid(thread, shown), thread)
+    // From a phone of theirs: their own words, said so above them as Tade's line (`cameFromAway`).
+    const where = whereSaid(thread, shown)
+    const above =
+      from === undefined
+        ? where
+        : `${cameFromAway({ how: 'owner', device: from.device, theirs: true })}\n\n${where}`
+    const answer = await this.deps.ask(text, above, thread)
     if (answer.trim() !== '') await this.deps.words.reply(thread, answer, BY_TADE)
     return { to: 'tade', answer }
   }

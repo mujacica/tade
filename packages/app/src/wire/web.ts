@@ -642,6 +642,7 @@ export class Away implements Subject {
       finish: trees.finish,
       plain: plain.acting,
       presses: pressDoorsFor(this.wire, this.deps, trees.finish),
+      ...(this.deps.threads === undefined ? {} : { threads: this.deps.threads.acting }),
       queue: () => ({
         items: this.wire.live?.queued ?? [],
         events: this.wire.live?.queueFacts().events ?? [],
@@ -691,11 +692,24 @@ export class Away implements Subject {
           (device) => this.push.happeningsOf(device),
         ),
         by,
+        this.deps.threads?.reads,
       )
       return read.body === null
         ? read
         : { body: JSON.stringify(hidePathsIn(JSON.parse(read.body))), refused: null }
     }
+  }
+
+  /** Words a device said in a thread (`thread-reads.ts`): null once handed on, or why not. */
+  private threadSaid(
+    thread: string,
+    text: string,
+    key: string,
+    device: string,
+  ): Promise<string | null> {
+    const threads = this.deps.threads
+    if (threads === undefined) return Promise.resolve('this machine shows no threads to a device')
+    return threads.say(thread, text, key, device)
   }
 
   /**
@@ -851,6 +865,7 @@ export class Away implements Subject {
         finish: trees.finish,
         plain: plain.acting,
         presses: pressDoorsFor(this.wire, this.deps, trees.finish),
+        ...(this.deps.threads === undefined ? {} : { threads: this.deps.threads.acting }),
         queue: () => ({
           items: this.wire.live?.queued ?? [],
           events: this.wire.live?.queueFacts().events ?? [],
@@ -1780,6 +1795,12 @@ export class Away implements Subject {
         push: (device, ask) => this.push.asked(device, ask),
         // The documents its agents wrote, as its Away's own route answers a paired phone.
         read: this.readsHere(),
+        // Words a device said in a thread, taken as its Threads place takes the person's.
+        ...(this.deps.threads === undefined
+          ? {}
+          : {
+              threadSay: (thread, text, key, device) => this.threadSaid(thread, text, key, device),
+            }),
         asked: (code, ask) => this.askLink(code, ask),
         noted: (what) => {
           if (what.type === 'refused') return

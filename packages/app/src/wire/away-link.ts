@@ -5,7 +5,7 @@ import type { EventInput } from '@tade/core/event-input'
 import { backlogFrom, followingFrom, travelling } from '@tade/protocol/backlog'
 import {
   backlogMost,
-  type ConversationId,
+  ConversationId,
   type Item,
   MAX_FRAME,
   type Outcome,
@@ -24,6 +24,7 @@ import {
   type ReadAsk,
   type Readed,
   SETTINGS_READS,
+  THREAD_READS,
 } from '@tade/protocol/place'
 import type { PushAsk } from '@tade/protocol/push-tokens'
 import {
@@ -154,9 +155,12 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
     work: deps.read !== undefined,
     // And the few settings a device draws, each with the `was` its `set` takes (`setting-reads.ts`).
     settings: deps.read !== undefined,
+    // And the threads, as its Threads place folds them, where the window holds them (`thread-reads.ts`).
+    threads: deps.read !== undefined && deps.threadSay !== undefined,
     why: {
       ...LAPTOP_CAPABILITIES.why,
       ...(deps.look === undefined ? { looks: NOT_LOOKED } : {}),
+      ...(deps.read === undefined || deps.threadSay === undefined ? { threads: NOT_THREADS } : {}),
       ...(deps.peek === undefined ? { peeks: NOT_PEEKED } : {}),
       ...(deps.read === undefined
         ? {
@@ -173,13 +177,14 @@ function capabilitiesOf(deps: AwayLinkDeps): BackendCapabilities {
 
 const NOT_DOCUMENTS = 'this machine shows the documents its agents wrote on its Away page'
 const NOT_COMMITS = 'this machine shows a task’s commits on its Away page'
-const NOT_HUNKS = 'this machine shows a file’s diff on its Away page'
-const NOT_SETTINGS = 'this machine shows its settings on its Away page'
-
 const NOT_WORK = 'this machine shows its agents’ work on its Away page'
 
 /** An agent's work, its words in pieces and a search of it (`reads.ts`): what a welcome's `work` says. */
 const WORK_READS: readonly ReadAsk['name'][] = ['work', 'work text', 'work find']
+const NOT_HUNKS = 'this machine shows a file’s diff on its Away page'
+const NOT_SETTINGS = 'this machine shows its settings on its Away page'
+const NOT_THREADS = 'this machine shows no threads to a device'
+
 const NOT_LOOKED = 'this machine says where its projects stand on its Away page'
 const NOT_PEEKED = 'this machine says what a checkout holds on its Away page'
 
@@ -228,6 +233,12 @@ export interface AwayLinkDeps {
    * and its own agents' work (`WORK_READS`), with commits, hunks and settings.
    */
   read?: (ask: ReadAsk, by?: string) => Promise<Readed>
+  /**
+   * Words a device said in a thread (`ThreadTalk.typed`, from `thread-reads.ts`):
+   * null once said, or why not. Absent, this machine keeps no threads a device
+   * reads, and its welcome says `threads` false.
+   */
+  threadSay?: (thread: string, text: string, key: string, device: string) => Promise<string | null>
   /**
    * Where a phone's app is pushed (`web-push.ts`'s `asked`): kept under its
    * device id among Away's own subscriptions, so a revoke here drops it.
@@ -428,6 +439,19 @@ export class AwayBackend implements LinkBackend {
     text: string,
     key: string,
   ): Promise<{ seq: number; again: boolean } | string> {
+    // Words in a thread: the window's Threads place takes them as theirs (`ThreadTalk.typed`).
+    if (conversation.startsWith('thread:') && this.deps.threadSay !== undefined) {
+      const thread = conversation.slice('thread:'.length)
+      const heard = this.hearThreadSaid(thread, key)
+      try {
+        const refused = await this.deps.threadSay(thread, text, key, linkedId(asker.device))
+        if (refused !== null) return refused
+        const seq = await heard.line
+        return seq === null ? 'said, though nothing here wrote it down' : { seq, again: false }
+      } finally {
+        heard.stop()
+      }
+    }
     if (conversation !== `orchestrator:${asker.user}`) {
       return conversation.startsWith('orchestrator:')
         ? 'a conversation with somebody else’s orchestrator is theirs alone'
@@ -531,15 +555,19 @@ export class AwayBackend implements LinkBackend {
     const hunks = HUNK_READS.includes(ask.name)
     const settings = SETTINGS_READS.includes(ask.name)
     const work = WORK_READS.includes(ask.name)
+    const threads = THREAD_READS.includes(ask.name)
     if (
       place !== 'here' ||
-      !(commits || hunks || settings || work || DOCUMENT_READS.includes(ask.name))
+      !(commits || hunks || settings || work || threads || DOCUMENT_READS.includes(ask.name))
     )
       return {
         body: null,
         refused:
-          'a laptop answers only a read of its own agents’ work, documents, a task’s commits, a file’s diff or its settings here',
+          'a laptop answers only a read of its own agents’ work, documents, a task’s commits, a file’s diff, its settings or its threads here',
       }
+    // The threads, where the window holds them for a device (`thread-reads.ts`).
+    if (threads && (this.deps.read === undefined || this.deps.threadSay === undefined))
+      return { body: null, refused: NOT_THREADS }
     if (this.deps.read === undefined)
       return {
         body: null,
@@ -573,6 +601,30 @@ export class AwayBackend implements LinkBackend {
 
   async terminal(): Promise<string> {
     return LAPTOP_CAPABILITIES.why.terminal ?? 'no terminals here'
+  }
+
+  /** The `said` line a thread's words are written down as, by their key: null where none came in `SAID_MS`. */
+  private hearThreadSaid(
+    thread: string,
+    key: string,
+  ): { line: Promise<number | null>; stop: () => void } {
+    let stop = () => {}
+    const line = new Promise<number | null>((resolve) => {
+      const timer = setTimeout(() => resolve(null), SAID_MS)
+      const unsubscribe = this.deps.journal.subscribe(
+        (event) => {
+          if (event.detail.thread !== thread || event.detail.key !== key) return
+          clearTimeout(timer)
+          resolve(event.seq)
+        },
+        { types: ['said'] },
+      )
+      stop = () => {
+        clearTimeout(timer)
+        unsubscribe()
+      }
+    })
+    return { line, stop }
   }
 
   /**
@@ -675,6 +727,15 @@ export function laptopReading(
       return 'a laptop holds no nodes'
     case 'conversations':
     case 'conversation': {
+      // A thread's conversation (`thread/<key>`): what was said in it and what Tade said back,
+      // read from the journal; a reply's words are the thread's to read (`thread` read).
+      if (stream.kind === 'conversation' && stream.conversation.startsWith('thread:')) {
+        const thread = stream.conversation.slice('thread:'.length)
+        return {
+          where: { types: ['said', 'said_back'] },
+          keep: (event) => event.detail.thread === thread,
+        }
+      }
       if (stream.kind === 'conversation' && stream.conversation !== `orchestrator:${user}`) {
         return stream.conversation.startsWith('orchestrator:')
           ? 'a conversation with somebody else’s orchestrator is theirs alone'
@@ -701,6 +762,28 @@ export function laptopReading(
  */
 export function laptopItem(event: TadeEvent, message?: Item['message']): Item {
   const user = LAPTOP_USER
+  // Said in a thread: its words are that thread's conversation's message.
+  const thread = typeof event.detail.thread === 'string' ? `thread:${event.detail.thread}` : null
+  if (event.type === 'said' && thread !== null && ConversationId.safeParse(thread).success) {
+    const { text, typedAt: _typed, key: _key, ...detail } = event.detail
+    return {
+      seq: event.seq,
+      ts: event.ts,
+      type: event.type,
+      urgency: event.urgency,
+      actor: event.actor ?? null,
+      for: event.for ?? null,
+      task: event.task,
+      detail,
+      message: {
+        conversation: thread as ConversationId,
+        role: 'person',
+        author: user,
+        surface: event.detail.surface === 'device' ? 'phone' : 'local',
+        text: typeof text === 'string' ? text : null,
+      },
+    }
+  }
   if (event.type === 'said') {
     const { text, typedAt: _typed, ...detail } = event.detail
     const device = typeof detail.device === 'string' ? detail.device : null

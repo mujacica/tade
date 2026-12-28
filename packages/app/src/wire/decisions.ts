@@ -36,8 +36,10 @@ import {
   setsRev,
   type TadeEvent,
   TaskSize,
+  type Thread,
   WAITING_GROUPS,
   type Waiting,
+  type WaitingInThread,
   type WaitingTask,
   waitingAddressed,
   waitingCounts,
@@ -67,6 +69,7 @@ import {
   type WebActing,
   type WebSharing,
 } from '@tade/web'
+import { waitingPlaces } from '@tade/web/threads-out'
 import { triageDocument } from '@tade/workbench'
 import { decidePersona } from '@tade/workbench/persona-proposals'
 import { laneReasonOut } from '../away.ts'
@@ -178,6 +181,14 @@ export interface DecisionsDeps {
    * the page's write and the queue's watches. Absent, a press on one is refused.
    */
   pressed?(): PressedDoors
+  /**
+   * Where each Inbox item's card is in the threads, by its key (`Threads.links`):
+   * what a page's row links to. Null while the threads are read; absent, no row says.
+   */
+  threadLinks?(): {
+    links: ReadonlyMap<string, WaitingInThread>
+    byKey: ReadonlyMap<string, Thread>
+  } | null
   /** A bounded local read for a document's brief; injectable for tests. */
   readBrief?(one: Document): Promise<string | null>
   /** Every credential value the window knows, for cleaning that read. */
@@ -594,6 +605,8 @@ export class Decisions implements Subject {
     // And the questions a linked machine put, each marked with it: answered from
     // the page by the same `question` verb, which carries them there.
     const machines = this.deps.machines?.()
+    // Where each row's card is in the threads, as the Threads place folds them.
+    const links = this.deps.threadLinks?.() ?? null
     // A page names no task by this window's id for one there: the machine is
     // said in front of its project instead.
     const asked =
@@ -618,6 +631,7 @@ export class Decisions implements Subject {
           ...(one.brief ? { brief: clean(one.brief) } : {}),
           doc: doc ? documentName(this.wire.opts.home, doc) : null,
           handed: one.handed ? { ...one.handed, said: clean(one.handed.said) } : null,
+          ...filedThread(links, one.key),
         }
       }),
       answered: this.answeredNow().map((one) => ({
@@ -1783,4 +1797,20 @@ function withoutWords(state: AppState, key: string): AppState['inboxWords'] {
   if (!(key in state.inboxWords)) return state.inboxWords
   const { [key]: _, ...rest } = state.inboxWords
   return rest
+}
+
+/**
+ * Where an Inbox row links in the threads: only an item filed into a channel
+ * (`waitingPlaces`), never a task's own conversation or a question's.
+ */
+function filedThread(
+  links: {
+    links: ReadonlyMap<string, WaitingInThread>
+    byKey: ReadonlyMap<string, Thread>
+  } | null,
+  key: string,
+): { thread?: { thread: string; places: readonly string[] } } {
+  const link = links?.links.get(key)
+  const filed = link ? waitingPlaces(link, links?.byKey.get(link.thread)) : null
+  return filed === null ? {} : { thread: filed }
 }

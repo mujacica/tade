@@ -9,6 +9,7 @@ import type {
   WebPushing,
 } from '@tade/web'
 import { NotOffered, surfaceOf } from '@tade/web'
+import type { ThreadActing } from '@tade/web/verbs-threads'
 import type { Workbench } from '@tade/workbench'
 import type { AgentMenuDoors } from './agent-doors.ts'
 import { type ActingDeps, webActing } from './web-acting.ts'
@@ -66,6 +67,8 @@ export interface Halving {
   plain: PlainActing
   /** What the presses a device was missing go through (`web-presses.ts`). */
   presses: PressDoors
+  /** The thread verbs (`thread-reads.ts`), where this window holds threads; absent, `not_offered`. */
+  threads?: ThreadActing
   talking: () => boolean
   /** The devices as they are **now**, so a grant narrowed a second ago counts. */
   devices: () => readonly Device[]
@@ -201,6 +204,8 @@ function actingFor(deps: Halving): ServerOptions['acting'] {
     ...annotateActing({ ...doors, work: deps.tade, refused: deps.refused }),
     ...deps.plain,
     ...pressActing({ ...doors, presses: deps.presses }),
+    // The Threads place's own buttons, pressed on a device (`thread-reads.ts`).
+    ...(deps.threads ?? {}),
   }
 }
 

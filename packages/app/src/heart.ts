@@ -102,6 +102,7 @@ import { Stucks } from './wire/stuck.ts'
 import { AccountSwaps } from './wire/swaps.ts'
 import { talkWire } from './wire/talk-wire.ts'
 import { TaskRequests } from './wire/task-requests.ts'
+import { ThreadReads } from './wire/thread-reads.ts'
 import { ThreadTalk, type ThreadTools, threadTyping } from './wire/thread-talk.ts'
 import { Threads } from './wire/threads.ts'
 import { TurnsEnded } from './wire/turns-ended.ts'
@@ -820,6 +821,11 @@ export class Heart {
         turnWatch: (watch, project, on, by, said) =>
           this.schedules.turnWatch(watch, project, on, by, said),
       }),
+      // Where each Inbox row's card is in the threads: only one filed into a channel (`waitingPlaces`).
+      threadLinks: () => {
+        const shown = this.threads.shown()
+        return shown === null ? null : { links: shown.links, byKey: shown.fold.byKey }
+      },
     })
     this.threads = new Threads(this.wire, {
       waiting: () => this.decisions.waiting(),
@@ -896,8 +902,61 @@ export class Heart {
       told: () => this.orchestrators.tellable(TADE),
       threadTalk: () => this.threadTalk,
     })
+    // The threads for a paired device: the Threads place's own fold and buttons (`thread-reads.ts`).
+    const threadReads = new ThreadReads({
+      threads: this.threads,
+      waiting: () => this.decisions.waiting(),
+      schedules: () =>
+        this.wire.opts.client.schedules().map((one) => ({
+          id: one.id,
+          project: one.project,
+          name: one.name,
+          does: one.does.kind,
+          ...(one.posts ? { posts: one.posts } : {}),
+        })),
+      known: () => knownHere(this.wire, this.wire.opts.config),
+      agents: async () => {
+        const known = await threadAgentsKnown(this.wire.opts.client)
+        return new Map(
+          [...known].map(([topic, one]) => [
+            topic,
+            {
+              id: one.agent,
+              running: one.running,
+              harness: one.harness,
+              cwd: tilde(one.cwd),
+              since: null,
+            },
+          ]),
+        )
+      },
+      words: (agent) => this.threads.wordsOf(agent),
+      startAgent: async (thread, prompt) => {
+        const got = await threadAgentIn(this.wire.opts.client, thread, prompt ? { prompt } : {})
+        await this.wire.live?.refresh()
+        return { agent: got.agent.task, back: got.back }
+      },
+      stopAgent: async (thread) => {
+        await stopThreadAgentOp(this.wire.opts.client, thread)
+        await this.wire.live?.refresh()
+      },
+      now: () => this.now(),
+    })
     // A page talks to Tade, whichever conversation this machine's window has in front.
     this.away = new Away(talkWire(this.wire, TADE), {
+      threads: {
+        reads: threadReads,
+        acting: threadReads.acting(),
+        // A device's words in a thread go where the person's typed there go (`ThreadTalk.typed`).
+        say: async (thread, text, key, device) => {
+          try {
+            await this.threadTalk.typed(thread, text, { device, key })
+            return null
+          } catch (err) {
+            return err instanceof Error ? err.message.slice(0, 300) : String(err).slice(0, 300)
+          }
+        },
+      },
       sharing: this.sharing,
       host: () => this.hereFigures.now(),
       labels: () => this.inventory.labels(),

@@ -26,7 +26,7 @@ import {
   waitingThreads,
 } from '@tade/core'
 import { automationName, everyOf } from '../commands.ts'
-import type { Frame, ThreadsFacts } from '../frame.ts'
+import type { AgentWord, Frame, ThreadsFacts } from '../frame.ts'
 import { openedThread, projects, THREAD_TAB, threadTypedInto } from '../model.ts'
 import { type PromptPanel, promptPanel } from '../panels/small/state.ts'
 import { AUTOMATIONS_ACTIONS } from '../view/automations.ts'
@@ -257,6 +257,19 @@ export class Threads implements Subject {
       )
       return []
     }
+  }
+
+  /**
+   * The places as told now, for a device's read and verbs (`thread-reads.ts`),
+   * or null while the journal is being read.
+   */
+  placesTold(): Places | null {
+    return this.placesNow()
+  }
+
+  /** What an agent said, as the last look at its record found it (`AgentWords.of`); null not read yet, or nothing reads records here. */
+  wordsOf(agent: string): readonly AgentWord[] | null {
+    return this.words?.of(agent) ?? null
   }
 
   /** The places as told now: folded again only when a place line came in. */

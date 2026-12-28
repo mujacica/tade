@@ -8,6 +8,8 @@ import type {
   WebAccounts,
   WebSharing,
 } from '@tade/web'
+import type { WebThreadReads } from '@tade/web/reads'
+import type { ThreadActing } from '@tade/web/verbs-threads'
 import type { Waking } from './doorbell.ts'
 import type { SaidReading } from './said.ts'
 import type { Settings } from './settings.ts'
@@ -171,4 +173,14 @@ export interface AwayDeps {
     PressDoors,
     'schedule' | 'decide' | 'question' | 'persona' | 'later' | 'seen' | 'quit'
   >
+  /**
+   * The threads for a paired device (`thread-reads.ts`): the `places`,
+   * `threads` and `thread` reads, the thread verbs, and words said in a
+   * thread. Absent, a device is told this machine keeps no threads it shows.
+   */
+  threads?: {
+    reads: WebThreadReads
+    acting: ThreadActing
+    say(thread: string, text: string, key: string, device: string): Promise<string | null>
+  }
 }
