@@ -47,7 +47,6 @@ import { inboxHeldOf } from './inbox-held.js'
 import { rowPress } from './inbox-press.js'
 import { wireKeys } from './keys.js'
 import { listOf } from './list.js'
-import { loginScreen } from './login.js'
 import { chosenPlace, followIn, machineAtHeld, onMachine, QUIET, storesFor } from './machine-at.js'
 import { confirmsOn } from './make.js'
 import { filterOf, findOf } from './over.js'
@@ -86,7 +85,7 @@ import { keepRestartHidden, restartHiddenKept, restartPutAway } from './restart-
 import { reviewRows } from './review-rows.js'
 import { PANE_VIEWS, screensOf } from './screens.js'
 import { sizesOn } from './sizes.js'
-import { talkScreen } from './talk.js'
+import { talksIn } from './talks.js'
 import { themeKept, themeOn } from './theme.js'
 import { unreached } from './unreached.js'
 
@@ -154,6 +153,10 @@ const ctx = {
     const next = { ...place, view, task: null, item: null }
     go(view === 'agents' ? agentsAt.back(next, place) : next, 'push')
   },
+  talkWith: (id) => {
+    talk.choose(id)
+    ctx.screen('tade')
+  },
   /** The Inbox's tile on the rail: every machine's Inbox, on this machine's page. */
   inbox: () => go({ ...HOME, projects: place.projects, byProject: place.byProject }, 'push'),
   back: () => {
@@ -192,8 +195,8 @@ const ctx = {
     requestAnimationFrame(() => requestAnimationFrame(() => pane.type()))
   },
   /** Words typed where work is added, sent to Tade instead and its screen opened on them. */
-  toTade: (words) => {
-    talk.say(words)
+  toTade: (words, project = null) => {
+    talk.opened(project).say(words)
     ctx.screen('tade')
   },
   /** Whether talking to Tade is on here: a page with nothing to talk to offers no way to. */
@@ -254,7 +257,8 @@ const docs = docsPaneOf(ctx)
 const screens = screensOf(ctx)
 const filter = filterOf(ctx)
 const find = findOf(ctx)
-const talk = talkScreen(ctx)
+/** The conversations, with one of them in front (`talks.js`). */
+const talk = talksIn(ctx, { held, follow: (store, on) => following(store, on) })
 /**
  * Everything there is to find (`findable.js`): read the first time Find is
  * opened (`later.js`'s reason), so a first open never pays for it. Find opens at
@@ -312,17 +316,20 @@ function choose(id, agent = null) {
   follow()
   paint()
 }
+/** A stream beside this machine's own: another machine's, or one orchestrator's conversation. */
+const following = (store, on) =>
+  stream(store, ask, {
+    ...QUIET,
+    ...on,
+    changed: () => paint(),
+    broke: (said) => {
+      broke = said
+    },
+    signedOut: () => void signedOut(),
+  })
 const follow = () =>
   followIn(held, place, (id, store) => {
-    const there = stream(store, ask, {
-      ...QUIET,
-      place: () => id,
-      changed: () => paint(),
-      broke: (said) => {
-        broke = said
-      },
-      signedOut: () => void signedOut(),
-    })
+    const there = following(store, { place: () => id })
     there.open()
     return there
   })
@@ -385,7 +392,7 @@ function wireLinks() {
     else if (next.task !== null && narrow())
       (docOf(next.task) === null ? pane : docs).node.focus({ preventScroll: true })
     else if (next.view !== 'you' && next.task === null)
-      (onTalk() ? talk : screens).node.focus({ preventScroll: true })
+      (onTalk() ? talk.front() : screens).node.focus({ preventScroll: true })
   })
   addEventListener('popstate', () => {
     place = placeOf(location.search)
@@ -525,6 +532,7 @@ function draw() {
     all,
     outside: all.need - counts.need,
     agentsAt: agentsAt.at(chosen === HERE),
+    talks: chosen === HERE ? talk.shown() : [],
   })
   list.update({
     sections,
@@ -564,7 +572,7 @@ function draw() {
     pane.update({ row: open, now, none: noPaneSaid(), alone: (alone && !split()) || overInbox() })
   if (pane.node.hidden) pane.rest()
   docs.update({ row: held.store.had ? read : null, rows, place, now, alone })
-  talk.update({ store: held.store, rows, now, on: onTalk(), alone })
+  talk.update({ store: held.store, rows, now, on: onTalk(), alone, open })
   titleIn()
   agentsAt.seen(place, chosen === HERE)
   machineAt.seen(place)
@@ -811,7 +819,10 @@ function unpaired() {
 
 /** Off this machine's door with no login that holds: the passkey and nothing else (`login.js`). */
 function login(devices) {
-  loginScreen({ ask, held, devices, took: tookDevices, signedOut })
+  // Not read, the page says it is taking long, with its way to try again (`index.html`).
+  import('./login.js').then(({ loginScreen }) =>
+    loginScreen({ ask, held, devices, took: tookDevices, signedOut }),
+  )
 }
 
 /** What the machine answers at the start, and whether it did. */
@@ -878,7 +889,7 @@ function opens(devices) {
     emptyPane.node,
     docs.node,
     screens.node,
-    talk.node,
+    talk.front().node,
     frame.foot.node,
     frame.tabs.node,
     sizes.grip('rail'),

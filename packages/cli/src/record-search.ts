@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { type RecordDoor, recordThread } from '@tade/app/wire/record-door'
-import { type Config, orchestratorFolders, TADE } from '@tade/core'
+import { type Config, orchestratorFolders, orchestratorsOf, TADE } from '@tade/core'
 import type { HistoryAsk, HistoryPage } from '@tade/harnesses-core'
 import { orchestratorAnswer, orchestratorHistory } from '@tade/orchestrator'
 
@@ -26,7 +26,7 @@ export function recordSearch(home: string, config: () => Config): RecordDoor & {
   return recordThread({
     entry: new URL('./record-thread.ts', import.meta.url),
     data: null,
-    of: (job) => recordAt(home, config(), job.kind === 'history' ? job.id : TADE),
+    of: (job) => recordAt(home, config(), job.kind === 'held' ? TADE : job.id),
   })
 }
 
@@ -39,5 +39,11 @@ export function recordHistory(
 }
 
 /** One of its calls' whole answer, out of the same record, when the away view opens it. */
-export const callAnswers = (home: string, config: () => Config) => (call: string) =>
-  orchestratorAnswer(recordAt(home, config()))(call)
+export const callAnswers = (home: string, config: () => Config) => async (call: string) => {
+  // A call is one orchestrator's, and its id says nothing of whose.
+  for (const id of orchestratorsOf(config())) {
+    const found = await orchestratorAnswer(recordAt(home, config(), id))(call)
+    if (found !== null) return found
+  }
+  return null
+}

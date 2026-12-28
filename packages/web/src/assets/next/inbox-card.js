@@ -280,6 +280,8 @@ export function inboxCardOf(ctx, opts) {
     const asked = askedOf(one.row).replace(/\s+/g, ' ').trim()
     draftToTade(
       `I changed my mind about ${one.row.project || 'Tade'} › ${agentOf(one.row)}${asked ? ` (“${asked}”)` : ''}: I answered “${one.word}”. Undo what you can, and `,
+      [],
+      one.row.project,
     )
   }
 
@@ -367,7 +369,7 @@ export function inboxCardOf(ctx, opts) {
     if (view === null || view.row === null) return
     // The item goes with the words sent next, and is with Tade from then.
     const key = view.row.waiting?.key ?? null
-    draftToTade(handDraft(view.row), key === null ? [] : [key])
+    draftToTade(handDraft(view.row), key === null ? [] : [key], view.row.project)
   }
 
   function say(words, ok) {

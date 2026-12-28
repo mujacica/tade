@@ -365,7 +365,11 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
       yes.hidden = !whole
       // What the Desk cannot do itself here, asked of Tade in words.
       const hand = handOf(approval, can, whole, open, type)
-      tade.update(hand === null ? null : `${row.key}|${hand.what}`, () => hand.words)
+      tade.update(
+        hand === null ? null : `${row.key}|${hand.what}`,
+        () => hand.words,
+        row?.project ?? null,
+      )
       if (hand !== null) textIn(tade.node.querySelector('.btn-words'), hand.label)
     }
 
@@ -464,7 +468,7 @@ export function paneOf(ctx, frame = paneFrame(ctx)) {
       const why = asleep()
       if (why !== null) {
         const want = `${wantSaid('steer', { said: words }, { task: to.id })}. It cannot take a message from the Desk now (${why}), so start it again with this, or tell me why it cannot be`
-        const got = handTo(handSaid({ project: to.project, want }))
+        const got = handTo(handSaid({ project: to.project, want }), to.project)
         handedFrom(to.key, got.key)
         saidIn(came, got.said, got.ok)
         if (got.ok) {

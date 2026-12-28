@@ -958,6 +958,8 @@ export class Heart {
         ...talkingThrough(() => this.orchestrator),
         arm: (id) => this.orchestrators.of(id).arm(),
       },
+      talks: () => this.orchestrators.listed(),
+      talkWith: (id) => this.orchestrators.talkWith(id),
       // The factory floor, as the inbox subject already folds it: no page starts work.
       factory: () => this.intake.factory(),
       // The one door a setting is written by: the key nothing types, a carry, a connect page.

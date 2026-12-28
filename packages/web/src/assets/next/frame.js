@@ -174,12 +174,20 @@ function tabsOf(ctx, shown) {
     into(link, icon(tab.icon), el('span', { text: tab.word }), el('span', { class: 'n' }))
     return link
   })
-  into(node, ...links)
+  const talks = talksList(ctx)
+  into(
+    node,
+    ...links.flatMap((link, at) => (shown[at].key === 'tade' ? [link, talks.node] : [link])),
+  )
   return {
     node,
     update(view) {
+      const several = (view.talks?.length ?? 0) > 0
+      talks.update(view)
       for (const [at, tab] of shown.entries()) {
         const link = links[at]
+        // Several orchestrators are listed by name in its place.
+        if (tab.key === 'tade') link.hidden = several
         const now = view.place.view
         const on =
           now === tab.key ||
@@ -197,6 +205,49 @@ function tabsOf(ctx, shown) {
             : pathOf({ ...HOME, view: tab.key, project: view.place.project })
         if (link.getAttribute('href') !== href) link.setAttribute('href', href)
       }
+    },
+  }
+}
+
+/**
+ * The orchestrators by name, Tade's first, where there are several (`talks.js`): each opens its
+ * conversation and moves no project. One that said something nobody has looked at has a dot.
+ */
+export function talksList(ctx) {
+  const node = el('div', {
+    class: 'talks',
+    attrs: { role: 'group', 'aria-label': 'Orchestrators' },
+  })
+  node.hidden = true
+  return {
+    node,
+    update(view) {
+      const all = view.talks ?? []
+      node.hidden = all.length === 0
+      const looking = view.place.view === 'tade' && view.place.task === null
+      const href = pathOf({ ...HOME, view: 'tade', project: view.place.project })
+      keyed(
+        node,
+        all,
+        (one) => one.id ?? 'own',
+        (one) => {
+          const link = placeLink(ctx, 'tab talk-tab', () => ctx.talkWith(one.id))
+          return into(link, icon('talk'), el('span', { class: 'talk-name' }), el('i'))
+        },
+        (link, one) => {
+          textIn(link.children[1], one.name)
+          if (link.getAttribute('href') !== href) link.setAttribute('href', href)
+          classOn(link, 'on', looking && one.on)
+          classOn(link, 'in-front', one.on)
+          classOn(link, 'fresh', one.fresh)
+          classOn(link, 'busy', one.busy)
+          if (looking && one.on) link.setAttribute('aria-current', 'page')
+          else link.removeAttribute('aria-current')
+          const said = `${one.name}${one.busy ? ', answering' : one.fresh ? ', something new' : ''}`
+          if (link.getAttribute('aria-label') !== said) link.setAttribute('aria-label', said)
+          if (link.title !== said) link.title = said
+        },
+      )
     },
   }
 }

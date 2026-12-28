@@ -338,14 +338,15 @@ export function composerOf(ctx, on) {
     /** Whether leaving the page would lose something: a file, or words this browser would not keep. */
     losing: () => files.length > 0 || (input.value.trim() !== '' && !kept),
     /** `talk` as the store says it: undefined before anything was read. */
-    update(talk) {
+    update(talk, name = 'Tade') {
       mine = talk?.mine === true
       const reason = mine ? '' : reasonFor(talk)
       field.hidden = !mine
       stop.hidden = talk?.busy !== true
       stopName()
       // Beside Stop a phone has no room for all of it.
-      input.setAttribute('placeholder', stop.hidden ? 'Ask or tell Tade' : 'Ask Tade')
+      input.setAttribute('placeholder', stop.hidden ? `Ask or tell ${name}` : `Ask ${name}`)
+      input.setAttribute('aria-label', `Ask or tell ${name}`)
       why.hidden = reason === ''
       textIn(why, reason)
       dockRoom()

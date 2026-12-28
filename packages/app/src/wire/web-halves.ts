@@ -14,7 +14,7 @@ import type { AgentMenuDoors } from './agent-doors.ts'
 import { type ActingDeps, webActing } from './web-acting.ts'
 import { agentActing } from './web-agent.ts'
 import { annotateActing } from './web-annotate.ts'
-import { type Talking, talkSkills, webAsking } from './web-asking.ts'
+import { type Talking, type TalkWith, talkSkills, webAsking } from './web-asking.ts'
 import { steeringFor } from './web-beat.ts'
 import { decideActing } from './web-decide.ts'
 import { keptFiles } from './web-files.ts'
@@ -69,6 +69,8 @@ export interface Halving {
   devices: () => readonly Device[]
   conversation: () => { busy: boolean; whose: string }
   talk: Talking
+  /** Another orchestrator's, by its id (`AwayDeps.talkWith`). */
+  talkWith?: ((id: string) => TalkWith | null) | undefined
   /**
    * What a device may ask about being told, and the public key to subscribe
    * with.
@@ -124,6 +126,7 @@ export function halvesFor(surface: Surface, deps: Halving): Partial<ServerOption
             heldBack: async (text, device, sent) =>
               (await deps.talk.heldBack?.(text, device, sent)) ?? null,
             now: () => deps.now(),
+            to: (id) => deps.talkWith?.(id)?.talk ?? null,
           }),
         }
       : {}),

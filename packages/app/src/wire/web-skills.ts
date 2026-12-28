@@ -48,7 +48,7 @@ export async function skillFor(
 /** What a page lists. A skill's words are a repository's: cleaned as an agent's are, and one line. */
 export function webSkills(deps: {
   agent: (task: string) => Promise<SkillsHere>
-  talk: () => Promise<SkillsHere>
+  talk: (whose?: string) => Promise<SkillsHere>
   known: () => readonly string[]
 }): WebSkills {
   const out = (here: SkillsHere, commands: SkillsOut['commands']): SkillsOut => {
@@ -69,7 +69,8 @@ export function webSkills(deps: {
   return {
     // A message to an agent is never one of the window's commands.
     agent: async (task) => out(await deps.agent(task), []),
-    talk: async () => out(await deps.talk(), [SIGN_IN]),
+    // The page signs Tade's own in, and no other.
+    talk: async (whose) => out(await deps.talk(whose), whose === undefined ? [SIGN_IN] : []),
   }
 }
 

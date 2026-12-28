@@ -47,6 +47,7 @@ const readPlain = async () =>
       import('./settings-groups.js'),
       import('./setup-board.js'),
       import('../setup-row.js'),
+      sheetRead('plain-sheet', 'plain.css'),
     ])
   )[0].plainScreen
 const readShells = async () =>
@@ -59,6 +60,8 @@ const readShells = async () =>
       import('../full-cells.js'),
       import('../full-widths.js'),
       import('../full-keys.js'),
+      // Its list of shells is drawn as a plain screen's rows are.
+      sheetRead('plain-sheet', 'plain.css'),
       sheetRead('shell-sheet', 'shell.css'),
     ])
   )[0].shellScreen

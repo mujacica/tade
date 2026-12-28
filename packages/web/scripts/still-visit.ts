@@ -49,6 +49,7 @@ async function visited(world: World, visit: Visit): Promise<Still[]> {
     ['talk-usage-sheet', 'talk-usage.css'],
     ['dock-sheet', 'dock.css'],
     ['shell-sheet', 'shell.css'],
+    ['plain-sheet', 'plain.css'],
   ] as const) {
     const sheet = doc.createElement('link')
     sheet.setAttribute('class', name)

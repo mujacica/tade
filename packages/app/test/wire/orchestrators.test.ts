@@ -162,6 +162,16 @@ describe('what is said', () => {
     expect(JSON.stringify(talkOf(one.state(), TADE).transcript.entries)).not.toContain('late')
   })
 
+  it('from a device says why there, where that one cannot start', async () => {
+    const one = several()
+    const bluefin = one.all.of('bluefin') as unknown as { deps: { need(): Promise<void> } }
+    bluefin.deps.need = () => Promise.reject(new Error('Bluefin has no account to run on yet.'))
+    await one.all.talkWith('bluefin')?.talk.askRemote('hello?', { how: 'local' })
+    const said = JSON.stringify(talkOf(one.state(), 'bluefin').transcript.entries)
+    expect(said).toContain('Bluefin has no account to run on yet. Nothing was sent.')
+    expect(JSON.stringify(one.state().transcript.entries)).not.toContain('Bluefin')
+  })
+
   it('stays on the line it was typed on, open or not', () => {
     const one = several()
     one.set({ dictation: 'half a sentence for Tade' })

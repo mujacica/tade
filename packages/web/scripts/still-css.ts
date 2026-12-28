@@ -46,6 +46,7 @@ export function sheetsLinked(): string[] {
   // are opened, the usage beside Tade's words, and the orchestrator's panel at a side.
   return [
     ...linked,
+    'next/plain.css',
     'next/tree.css',
     'next/shell.css',
     'next/agent.css',

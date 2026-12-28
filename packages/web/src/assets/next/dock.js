@@ -39,7 +39,7 @@ export function dockOf(ctx, sizes, talk) {
     due = Number.POSITIVE_INFINITY
     Promise.all([import('./dock-move.js'), sheetRead('dock-sheet', 'dock.css')]).then(
       ([{ moverOf }]) => {
-        mover = moverOf(ctx, { head: talk.head, sizes, at: () => at })
+        mover = moverOf(ctx, { head: () => talk.head, sizes, at: () => at })
         ctx.paint()
       },
       (err) => {

@@ -218,6 +218,9 @@ export interface Machine {
 }
 
 export interface MachineOptions {
+  /** The orchestrators a page may choose between, and each one's conversation (`Orchestrators`). */
+  talks?: AwayDeps['talks']
+  talkWith?: AwayDeps['talkWith']
   acting?: boolean
   /** The factory floor, where a test wants requests, doors, runs or workflows in it. */
   factory?: () => FactoryHeld
@@ -583,6 +586,8 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
     ...(over.plain === undefined ? {} : { plain: over.plain }),
     ...(over.inbox === undefined ? {} : { inbox: over.inbox }),
     ...(over.rail === true ? { places: railSource(() => rail) } : {}),
+    ...(over.talks === undefined ? {} : { talks: over.talks }),
+    ...(over.talkWith === undefined ? {} : { talkWith: over.talkWith }),
     decided: () => {},
     news: (one) => news.push(one),
     talk: {

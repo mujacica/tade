@@ -31,8 +31,8 @@ export interface SkillsOut {
 /** The window's half. */
 export interface WebSkills {
   agent(task: string): Promise<SkillsOut>
-  /** The conversation with Tade. */
-  talk(): Promise<SkillsOut>
+  /** The conversation with Tade, or with another orchestrator by its id (`talks.ts`). */
+  talk(whose?: string): Promise<SkillsOut>
 }
 
 /** How long the window may take to look. */
@@ -49,7 +49,7 @@ export async function skillsHere(
   if (task !== null && opts.readingFor(reach).agent(task).here !== true) return none(null)
   if (opts.skills === undefined || (task === null && opts.asking === undefined))
     return none('this machine lists no skills')
-  const read = task === null ? opts.skills.talk() : opts.skills.agent(task)
+  const read = task === null ? opts.skills.talk(reach.talk) : opts.skills.agent(task)
   return inTime(read, SKILLS_MS, none('the machine took too long to look for them'))
 }
 

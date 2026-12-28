@@ -274,6 +274,8 @@ describe('the real folder', () => {
       'next/findable.js',
       // Only loaded when Copy link is pressed, or with what draws it.
       'next/link-copy.js',
+      // The passkey page, read only off this machine's door with no login that holds.
+      'next/login.js',
       'next/machine-screen.js',
       'next/pane.js',
       // Only loaded when a picture is opened whole.
@@ -340,6 +342,8 @@ describe('the real folder', () => {
         'next/dock.css',
         'next/file-view.css',
         'next/picture-view.css',
+        // The plain screens and the list of terminals, linked as they open (`screens.js`).
+        'next/plain.css',
         'next/settings.css',
         // What Share made, linked by `shares.js` on its press.
         'next/shares.css',
@@ -467,6 +471,11 @@ describe('the real folder', () => {
     // The same bound held with the list a slash opens over a box (asked for by the person): the
     // first visit takes only what notices the slash (`trigger.js`), about 0.35 KiB: 137,503 bytes
     // measured on 2026-12-28.
+    // The same bound held with an orchestrator for each company (asked for by the person): the list
+    // of them, a conversation each and whom a message goes to (`talks.js`, `frame.js`, `hand.js`),
+    // about 2.3 KiB, which made it 139,809 bytes, 1,569 over. The plain screens' sheet
+    // (`plain.css`) and the passkey page (`login.js`) are read where they are drawn: 137,984 bytes
+    // measured on 2026-12-28.
     expect(wire).toBeLessThan(135 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a
@@ -562,7 +571,9 @@ describe('the real folder', () => {
     // the terminals' sheet come from the first visit, 1.0 KiB: 127,739 bytes measured on 2026-12-28.
     // 128 KiB with the list a slash opens over a box (`trigger-list.js`, `trigger-list.css`), read
     // when one is first typed, about 2.8 KiB: 130,593 bytes measured on 2026-12-28.
-    expect(after).toBeLessThan(128 * 1024)
+    // 130 KiB with the plain screens' sheet and the passkey page come from the first visit
+    // (above), 1.9 KiB, and nothing new of their own: 132,550 bytes measured on 2026-12-28.
+    expect(after).toBeLessThan(130 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     expect(type).toBeLessThan(84 * 1024)
   })
@@ -709,6 +720,8 @@ describe('the real folder', () => {
     // 420 KiB with the orchestrator's panel docked at a side and moved (above): 429,751 bytes
     // measured on 2026-12-28.
     // 424 KiB with the list a slash opens over a box (above): 433,210 bytes measured on 2026-12-28.
-    expect(wire).toBeLessThan(424 * 1024)
+    // 426 KiB with the orchestrators by name (above), about 2.6 KiB: 435,829 bytes measured on
+    // 2026-12-28.
+    expect(wire).toBeLessThan(426 * 1024)
   })
 })

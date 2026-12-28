@@ -17,6 +17,7 @@ import {
 } from './protocol-factory.ts'
 import { type Said, SaidSchema } from './said.ts'
 import { type SpendOut, SpendOutSchema } from './spend-out.ts'
+import { TalkListedSchema } from './talks.ts'
 
 // What goes on the wire, declared as an allow-list. Nothing is inherited.
 //
@@ -808,6 +809,8 @@ export const YouSchema = z.strictObject({
       model: z.string().max(120).nullable(),
     })
     .nullable(),
+  /** The orchestrators to choose between (`talks.ts`); absent where there is one. */
+  talks: z.array(TalkListedSchema).optional(),
   /** Whether this device is shown Reload; the act gate asks again at the press. */
   reloadOwed: z.boolean().optional(),
   /**

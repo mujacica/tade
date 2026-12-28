@@ -52,8 +52,9 @@ export function landingBox(at, room, { rail, height, width }) {
   return { left, top: room.top, width, height: room.bottom - room.top }
 }
 
-/** `on`: the panel's `head`, the `sizes`, and `at()`, where it stands. */
-export function moverOf(ctx, { head, sizes, at }) {
+/** `on`: `head()`, the panel's as it is now (`talks.js`), the `sizes`, and `at()`, where it stands. */
+export function moverOf(ctx, { head: headNow, sizes, at }) {
+  let head = null
   const menu = actionList('Where the orchestrator is')
   const press = button('', {
     kind: 'bare dock-press',
@@ -63,7 +64,6 @@ export function moverOf(ctx, { head, sizes, at }) {
   })
   press.setAttribute('aria-haspopup', 'menu')
   press.setAttribute('aria-expanded', 'false')
-  head.append(press)
   const ghost = el('div', { class: 'dock-ghost', attrs: { 'aria-hidden': 'true' } })
   let fits = false
   let drawn = 'bottom'
@@ -146,24 +146,42 @@ export function moverOf(ctx, { head, sizes, at }) {
     end()
   }
 
-  head.addEventListener('pointerdown', (event) => {
-    if (!fits || event.button !== 0 || event.target.closest('button') !== null) return
-    drag = { id: event.pointerId, x: event.clientX, y: event.clientY, to: null }
-    head.setPointerCapture?.(event.pointerId)
-    document.addEventListener('keydown', escaped, true)
-    globalThis.addEventListener('blur', left)
-  })
-  head.addEventListener('pointermove', (event) => {
-    if (drag === null) return
-    const far = Math.hypot(event.clientX - drag.x, event.clientY - drag.y)
-    if (drag.to !== null || far >= DRAG_FROM) show(event)
-  })
-  head.addEventListener('pointerup', () => end(drag?.to ?? null))
-  head.addEventListener('pointercancel', left)
+  const heard = {
+    pointerdown(event) {
+      if (!fits || event.button !== 0 || event.target.closest('button, a') !== null) return
+      drag = { id: event.pointerId, x: event.clientX, y: event.clientY, to: null }
+      head.setPointerCapture?.(event.pointerId)
+      document.addEventListener('keydown', escaped, true)
+      globalThis.addEventListener('blur', left)
+    },
+    pointermove(event) {
+      if (drag === null) return
+      const far = Math.hypot(event.clientX - drag.x, event.clientY - drag.y)
+      if (drag.to !== null || far >= DRAG_FROM) show(event)
+    },
+    pointerup: () => end(drag?.to ?? null),
+    pointercancel: left,
+  }
+
+  /** The head it is dragged by, with its press: another conversation's is another node. */
+  function by(next) {
+    if (next === head) return
+    end()
+    for (const [type, does] of Object.entries(heard)) {
+      head?.removeEventListener(type, does)
+      next.addEventListener(type, does)
+    }
+    head?.classList.remove('moves')
+    head = next
+    head.append(press)
+  }
+
+  by(headNow())
 
   return {
     /** Whether the window has room for it at a side: with none, there is nowhere to move it. */
     update(can) {
+      by(headNow())
       fits = can
       if (!fits) end()
       classOn(head, 'moves', fits)

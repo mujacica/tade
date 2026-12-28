@@ -1285,7 +1285,7 @@ declare module '*/assets/next/dock-move.js' {
   ): { left: number; top: number; width: number; height: number }
   export function moverOf(
     ctx: unknown,
-    on: { head: unknown; sizes: unknown; at(): Dock },
+    on: { head(): unknown; sizes: unknown; at(): Dock },
   ): { update(can: boolean): void }
 }
 
@@ -1735,7 +1735,41 @@ declare module '*/assets/next/talk-usage.js' {
 }
 
 declare module '*/assets/next/talk.js' {
-  export function talkScreen(ctx: unknown): { node: any; update(view: unknown): void }
+  export function talkScreen(
+    ctx: unknown,
+    of?: { id: string | null; name?(): string },
+  ): { id: string | null; node: any; update(view: unknown): void }
+}
+
+declare module '*/assets/next/talks.js' {
+  interface Listed {
+    id: string | null
+    name: string
+    busy: boolean
+    last: number | null
+    fresh: boolean
+    projects: readonly string[]
+  }
+  export function talksOf(store: any): readonly Listed[]
+  export function talkOfProject(talks: readonly Listed[], project: string): string | null
+  export function isNew(one: Listed, seen: ReadonlyMap<string | null, number>, on: boolean): boolean
+  export function askedOf(
+    id: string,
+    method: string,
+    path: string,
+    body?: Record<string, unknown>,
+  ): [string, Record<string, unknown> | undefined]
+  export function talksIn(
+    ctx: unknown,
+    deps: { held: any; follow(store: any, on: any): any },
+  ): {
+    choose(id: string | null): void
+    chosen(): string | null
+    front(): { node: any }
+    opened(project: string | null): { node: any }
+    shown(): { id: string | null; name: string; on: boolean; busy: boolean; fresh: boolean }[]
+    update(view: any): void
+  }
 }
 
 declare module '*/assets/next/later.js' {
@@ -1875,7 +1909,7 @@ declare module '*/assets/next/hand.js' {
     state(key: string): { state: string; said: string; answer?: string; busy?: boolean }
     draft(words: string): void
   }
-  export function handsTo(conversation: Conversation | null): void
+  export function handsTo(conversation: Conversation | null, id?: string | null): void
   export function handing(): boolean
   export function wantSaid(
     verb: string,
@@ -1883,7 +1917,15 @@ declare module '*/assets/next/hand.js' {
     of?: { task?: string | null; project?: string | null },
   ): string
   export function handSaid(at: { project?: string | null; want: string }): string
-  export function handTo(words: string): { ok: boolean; said: string; key: string | null }
+  export function draftToTade(
+    words: string,
+    inbox?: readonly string[],
+    project?: string | null,
+  ): void
+  export function handTo(
+    words: string,
+    project?: string | null,
+  ): { ok: boolean; said: string; key: string | null }
   export function handedIn(
     is: { state: string; said: string; answer?: string; busy?: boolean } | null,
   ): { said: string; ok: boolean; open: boolean } | null

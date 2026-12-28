@@ -22,9 +22,9 @@ function skills() {
       asked.push(task)
       return listed('agent-skill')
     },
-    talk: async () => {
-      asked.push(null)
-      return listed('talk-skill')
+    talk: async (whose) => {
+      asked.push(whose ?? null)
+      return listed(whose ? `${whose}-skill` : 'talk-skill')
     },
   }
   return { asked, half }
@@ -37,6 +37,14 @@ describe('the skills a page is listed', () => {
     expect((await skillsHere('harbor/berths', reach, opts)).skills[0]?.word).toBe('agent-skill')
     expect((await skillsHere(null, reach, opts)).skills[0]?.word).toBe('talk-skill')
     expect(asked).toEqual(['harbor/berths', null])
+  })
+
+  it('are the chosen orchestrator’s where there are several', async () => {
+    const { asked, half } = skills()
+    const opts = { readingFor: reading(true), skills: half, asking }
+    const got = await skillsHere(null, { ...reach, talk: 'northwind' }, opts)
+    expect(got.skills[0]?.word).toBe('northwind-skill')
+    expect(asked).toEqual(['northwind'])
   })
 
   it('are none for a task this device does not read, and the window is not asked', async () => {

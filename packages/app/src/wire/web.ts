@@ -9,10 +9,12 @@ import {
   expandHome,
   machineLabel,
   nobodyHere,
+  orchestratorSettings,
   type Queued,
   type QueueState,
   queueStateOf,
   type Schedule,
+  TADE,
   THIS_MAC_IS_LOOPBACK,
 } from '@tade/core'
 import type { ToolAnswer } from '@tade/harnesses-core'
@@ -60,6 +62,7 @@ import {
   pusher,
   type Reach,
   reachOf,
+  reachOfKey,
   readDevices,
   type Snapshot,
   type SnapshotInput,
@@ -211,15 +214,6 @@ const PUBLIC_AGAIN_MS = 15_000
 // line. With it on and nobody connected, `beat` builds **no projection**: `streams.projected()` is
 // empty, so there is nothing to project for.
 // `test/away.test.ts` asserts that as a count of calls rather than as a sentence.
-
-/**
- * The reach a followed projection is for: the device, and the place after its
- * `@` where it is another's (`projectionKey`).
- */
-function reachOfKey(device: Device, key: string): Reach {
-  const at = key.indexOf('@')
-  return reachOf(device, at === -1 ? undefined : key.slice(at + 1))
-}
 
 /** How often this machine's own projection is built while its listener is off and nothing beats it. */
 const OWN_EVERY_MS = 500
@@ -848,6 +842,7 @@ export class Away implements Subject {
         ? { pathsShown: homedir(), opened: this.openedHalf(), previews: this.previewsHalf() }
         : {}),
       readingFor: (reach) => this.readingFor(reach),
+      talks: () => this.deps.talks?.() ?? [],
       confirm: (ask) => this.confirm(ask),
       // `tade/1`, only at this machine's own listener (`openLink`), never behind a server's.
       ...(this.link === null || extra.linked !== undefined ? {} : { link: this.link.web() }),
@@ -871,6 +866,7 @@ export class Away implements Subject {
         devices: () => this.mustKnow(),
         conversation: () => this.conversation(),
         talk: this.deps.talk,
+        talkWith: this.deps.talkWith,
         now: () => this.wire.now(),
       }),
       // A verb naming another place is carried there (`acted.ts`), only with acting on.
@@ -893,13 +889,16 @@ export class Away implements Subject {
       voice: this.voiceHalf(),
       skills: webSkills({
         agent: (task) => this.wire.opts.client.agentSkills(task),
-        talk: () => talkSkills(this.deps.talk),
+        talk: async (whose) => {
+          if (whose === undefined) return talkSkills(this.deps.talk)
+          const one = this.deps.talkWith?.(whose)
+          return one ? talkSkills(one.talk) : { skills: [], why: 'it is not here any more' }
+        },
         known: () => this.known(),
       }),
       trees: trees.trees,
       plain: plain.plain,
-      saidPicture: (id) =>
-        this.talking() ? pictureSaid(this.wire.state.transcript, id) : Promise.resolve(null),
+      saidPicture: (id) => (this.talking() ? this.pictureIn(id) : Promise.resolve(null)),
       looking: (device, at) => this.push.looking(device, at),
       // Tade started again from the person's own phone, as the strip's reload.
       restarting: this.restarting,
@@ -1086,7 +1085,7 @@ export class Away implements Subject {
     for (const followed of this.streams.followed()) {
       const held = this.trusted().find((one) => one.id === followed.device)
       if (held === undefined) continue
-      const reach = reachOfKey(held, followed.key)
+      const reach = reachOfKey(held.id, followed.key)
       const delta = this.projectorFor(reach).beat(this.inputFor(reach), now)
       // Marked as caught up, so a request arriving between beats answers from
       // what this beat built rather than building a second projection for the
@@ -1930,7 +1929,7 @@ export class Away implements Subject {
         activityOf(this.collections().tasks, task, held ?? this.newestMoments(task)),
       // **The conversation as it is now**, not as of the beat: what a look back
       // just read out of the record (`earlier`) is in it.
-      chat: (before) => chatBefore(this.talkNow(), before),
+      chat: (before) => chatBefore(this.talkNow(reach.talk), before),
       // What was answered past what the snapshot carries, out of the same fold, as it is now.
       answered: (mine, after) => {
         const inbox = this.deps.inbox?.(this.known())
@@ -1979,11 +1978,12 @@ export class Away implements Subject {
    */
   private earlierHalf(): WebEarlier {
     return {
-      talk: async (before, want) => {
-        const more = this.deps.earlier
+      talk: async (before, want, whose) => {
+        const one = whose === undefined ? null : (this.deps.talkWith?.(whose) ?? null)
+        const more = one === null ? this.deps.earlier : () => one.earlier()
         if (more === undefined) return true
         for (let round = 0; round < EARLIER_ROUNDS; round += 1) {
-          const transcript = this.wire.state.transcript
+          const transcript = one?.transcript() ?? this.wire.state.transcript
           if (transcript.earlier === null) return true
           const held = chatLines(transcript).filter((line) => line.id < before).length
           if (held >= want) return true
@@ -2031,17 +2031,27 @@ export class Away implements Subject {
   private pagesBack(): Pick<WebEarlier, 'page'> {
     const { record: door, earlierHeld } = this.wire.opts
     if (door === undefined || earlierHeld !== 'newest') return {}
-    return { page: pagesBack(this.onRecord(door)) }
+    // Each conversation's own, since what one remembers is places in its record.
+    const pages = new Map<string, ReturnType<typeof pagesBack>>()
+    return {
+      page: (before, signal, whose = '') => {
+        const page = pages.get(whose) ?? pagesBack(this.onRecord(door, whose || undefined))
+        pages.set(whose, page)
+        return page(before, signal)
+      },
+    }
   }
 
   /** What reading the record for a device needs of this window, searching it or going back in it. */
-  private onRecord(door: RecordDoor): Finding {
+  private onRecord(door: RecordDoor, whose?: string): Finding {
+    const one = whose === undefined ? null : (this.deps.talkWith?.(whose) ?? null)
     return {
       door,
+      ...(whose === undefined ? {} : { id: whose }),
       on: () => this.talking(),
-      transcript: () => this.wire.state.transcript,
+      transcript: () => one?.transcript() ?? this.wire.state.transcript,
       reads: this.wire.opts.history !== undefined,
-      theirs: this.deps.theirs ?? (async () => new Set()),
+      theirs: (one ? () => one.theirs() : this.deps.theirs) ?? (async () => new Set()),
       known: () => this.lanes.keys(() => knownHere(this.wire, this.config())),
       places: { work: null, tade: this.wire.opts.home, home: homedir() },
       trouble: (err) => this.wire.note(err),
@@ -2052,7 +2062,13 @@ export class Away implements Subject {
   private findingHalf(): { finding?: WebFinding } {
     const door = this.wire.opts.record
     if (door === undefined) return {}
-    return { finding: findingFor(this.onRecord(door)) }
+    const of = (whose?: string) => findingFor(this.onRecord(door, whose))
+    return {
+      finding: {
+        find: (ask, signal) => of(ask.whose).find(ask, signal),
+        place: (ask, signal) => of(ask.whose).place(ask, signal),
+      },
+    }
   }
 
   /** The documents this machine's work produced, as a page reads them. */
@@ -2293,6 +2309,7 @@ export class Away implements Subject {
 
   /** The collections, with this device's reach and the server's own lifetime. */
   private inputFor(reach: Reach): SnapshotInput {
+    if (reach.talk !== undefined) return this.talkInput(reach, reach.talk)
     if (reach.place !== undefined) return this.placeInput(reach, reach.place)
     const parts = this.collections()
     const apiKeys = this.wire.live?.apiKeySpend() ?? []
@@ -2308,6 +2325,7 @@ export class Away implements Subject {
       // the conversation and unable to send one — a capability that stopped working rather than one
       // that was handed out.
       talk: parts.talk === null ? null : { ...parts.talk, mine: this.mayAsk(reach.device) },
+      ...this.talksIn(),
       // This machine's own figures: its processors, memory and disk, and Tade's share of them.
       host: this.deps.host?.() ?? null,
       // The very same today fold the terminal foot draws, rather than a second
@@ -2340,6 +2358,41 @@ export class Away implements Subject {
         openedAt: this.wire.openedAt,
       },
     }
+  }
+
+  /** The orchestrators to choose between, where there are several and talking is on. */
+  private talksIn(): Pick<SnapshotInput, 'talks'> {
+    const talks = this.talking() ? this.deps.talks?.() : undefined
+    return talks === undefined ? {} : { talks }
+  }
+
+  /** One orchestrator's conversation and nothing else, for a page that chose it. */
+  private talkInput(reach: Reach, id: string): SnapshotInput {
+    const talk = this.talkNow(id)
+    return {
+      ...nothingYet(),
+      talk: talk === null ? null : { ...talk, mine: this.mayAsk(reach.device) },
+      host: null,
+      spendToday: null,
+      reach,
+      lifetime: {
+        epoch: this.server?.epoch ?? this.offEpoch,
+        rev: this.projectors.get(projectionKey(reach))?.rev ?? 0,
+        openedAt: this.wire.openedAt,
+      },
+    }
+  }
+
+  /** A picture said in any of the conversations. */
+  private async pictureIn(id: string): ReturnType<typeof pictureSaid> {
+    const own = await pictureSaid(this.wire.state.transcript, id)
+    if (own !== null) return own
+    for (const { id: whose } of this.deps.talks?.() ?? []) {
+      const talk = whose === null ? null : this.deps.talkWith?.(whose)
+      const found = talk ? await pictureSaid(talk.transcript(), id) : null
+      if (found !== null) return found
+    }
+    return null
   }
 
   /**
@@ -2386,18 +2439,20 @@ export class Away implements Subject {
   }
 
   /** The conversation as the projection takes it, or null where talking is off. */
-  private talkNow(): ReturnType<typeof talkFor> {
+  private talkNow(id?: string): ReturnType<typeof talkFor> {
+    const one = id === undefined ? null : (this.deps.talkWith?.(id) ?? null)
+    if (id !== undefined && one === null) return null
     // The keys a call is cleaned of: the same ones a screen is, worked out at
     // most once a beat and only where some line is a tool's.
     const talk = talkFor(
-      this.wire.state.transcript,
-      this.deps.talk,
+      one?.transcript() ?? this.wire.state.transcript,
+      one?.talk ?? this.deps.talk,
       this.talking(),
       () => this.lanes.keys(() => knownHere(this.wire, this.config())),
       { tade: this.wire.opts.home, home: homedir() },
     )
     if (talk === null) return null
-    const { provider, model } = this.config().orchestrator
+    const { provider, model } = orchestratorSettings(this.config(), id ?? TADE)
     return {
       ...talk,
       model: model ? shortModel(provider ? `${provider}/${model}` : model) : null,

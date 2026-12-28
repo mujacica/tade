@@ -42,7 +42,16 @@ export function pagesBack(
         const from = places.get(before) ?? recordStart(one)
         if (from === null) return page([], false)
         const first = one.transcript().entries[0]?.at ?? null
-        const job: RecordJob = { kind: 'before', before, from, first, theirs, ...cleaning }
+        const whose = one.id === undefined ? {} : { id: one.id }
+        const job: RecordJob = {
+          kind: 'before',
+          before,
+          from,
+          first,
+          theirs,
+          ...whose,
+          ...cleaning,
+        }
         const got = (await one.door.ask(job, signal)) as ChatPlace
         const oldest = got.rows[0]?.id
         if (got.older !== null) keep(oldest ?? before, got.older)

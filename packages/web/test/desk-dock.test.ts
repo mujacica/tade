@@ -131,9 +131,10 @@ describe('moving it', () => {
       '.rail': { x: 0, y: 0, width: 64, height: 650 },
     }
     const sizes = sizesOn(doc.body)
+    const at = { head }
     const mover = moverOf(
       { paint: () => {}, announce: (words: string) => said.push(words) },
-      { head, sizes, at: () => sizes.dock() as Dock },
+      { head: () => at.head, sizes, at: () => sizes.dock() as Dock },
     )
     mover.update(true)
     const point = (type: string, clientX: number, clientY: number) => {
@@ -147,7 +148,7 @@ describe('moving it', () => {
       return event
     }
     const ghost = (): StillElement | null => doc.querySelector('.dock-ghost')
-    return { sizes, mover, head, said, point, escaped, ghost }
+    return { sizes, mover, head, at, said, point, escaped, ghost }
   }
 
   it('shows where it would land, and docks it there when it is let go of', () => {
@@ -176,6 +177,19 @@ describe('moving it', () => {
     expect(one.sizes.dock()).toBe('bottom')
     // And with nothing dragged, Escape is the page's own again.
     expect(one.escaped().defaultPrevented).toBe(false)
+  })
+
+  it('is by the conversation in front, once another one is', () => {
+    const one = panel()
+    const next = doc.createElement('header')
+    one.head.parentNode?.append(next)
+    one.at.head = next
+    one.mover.update(true)
+    expect(next.querySelector('.dock-press')).not.toBeNull()
+    expect(one.head.querySelector('.dock-press')).toBeNull()
+    one.point('pointerdown', 60, 665)
+    one.point('pointermove', 950, 300)
+    expect(one.ghost()).toBeNull()
   })
 
   it('is not offered where there is nowhere to move it', () => {
