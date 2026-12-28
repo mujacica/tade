@@ -405,6 +405,21 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
     })
 
   accounts
+    .command('every-project <account> <on|off>')
+    .description(
+      'Let an account — `default` for your own sign-in — see every project, whatever they link: for the orchestrator and chats. An agent still needs a link',
+    )
+    .action(async (account: string, to: string) => {
+      if (to !== 'on' && to !== 'off') {
+        io.err('say on or off')
+        setExit(Exit.invalidInput)
+        return
+      }
+      const { linking } = await import('./links.ts')
+      await linking(io, setExit, { do: 'every', account, on: to === 'on' })
+    })
+
+  accounts
     .command('use [account] [more]')
     .description(
       "Which account new agents run as — no account, or `default`, for your own sign-in; with --project, that project's, remembered over the machine's. An agent already working stays where it is",

@@ -12,6 +12,7 @@ import {
   accountFor,
   atOnceIn,
   type BackgroundWork,
+  type Carrier,
   type Caution,
   type Config,
   ConfigSchema,
@@ -30,9 +31,11 @@ import {
   fallbackIn,
   finishedFrom,
   folderTrouble,
+  freelyTold,
   GIVE_UP,
   HERE,
   harnessNow,
+  hasLinks,
   hereProblem,
   type IntakeCandidate,
   isAccountOf,
@@ -41,10 +44,12 @@ import {
   type LaneId,
   type LookTrouble,
   leftOnOwn,
+  linksInUse,
   loadConfig,
   machineLabel,
   modelDetail,
   modelLastRunOn,
+  moveRefused,
   NeedsUnmet,
   type Note,
   needsOf,
@@ -77,6 +82,7 @@ import {
   providerInDoubt,
   pushFor,
   REFUSAL_ENDS,
+  ROUTE_ROLES,
   type RouteQuery,
   type RouteRole,
   recordsDir,
@@ -89,10 +95,13 @@ import {
   runtimeDir,
   type Schedule,
   type Scopes,
+  type Sender,
   type SetupEnded,
   type SinceSaid,
   type StartCondition,
   type Stuck,
+  senderOfTask,
+  sendRefused,
   signInChosen,
   signsInAs,
   sinceLastLook,
@@ -235,6 +244,7 @@ import {
 } from './harnesses.ts'
 import { takeBackOwnIgnore } from './ignore.ts'
 import { type Taken, takeIntake } from './intake.ts'
+import { type LinkChange, type LinkHost, linkedProjects, linkingSays, linkNow } from './linking.ts'
 import { type HomeLock, lockHome } from './lock.ts'
 import { ensureMachine, type MachineFile, mintEpoch } from './machine-file.ts'
 import { Memory, type Noted } from './memory.ts'
@@ -544,6 +554,9 @@ const COMMITS_SEEN = 200
 
 /** How long a sign-in that has said nothing about its plan has to say it is signed in, before a swap passes it by. */
 const SIGNED_IN_MS = 5_000
+
+/** The orchestrator, which may have heard of any project (`links.ts`). */
+const ANY: Sender = { projects: [], every: true }
 
 /**
  * Removed tasks' conversations archived at once: each is a copy and a gzip of
@@ -1794,13 +1807,18 @@ export class Workbench {
    * low sent that sign-in's work, while `workers.swap` is on — and the account
    * itself where nothing did, the swap is off, or it went to one removed since.
    */
-  private swappedFor(harness: string, account: string | undefined): string | undefined {
+  private swappedFor(
+    harness: string,
+    account: string | undefined,
+    sender: Sender,
+  ): string | undefined {
     if (!this.config.workers.swap.enabled || this.swaps.size === 0) return account
     // A swap is a sign-in's, so a harness that runs on another's (`signsInAs`)
     // goes where that one's work went: a durable agent with Claude Code's.
-    return (
-      swappedHere(this.swaps, this.signInExists, signsInAs(harness), account ?? null) ?? undefined
-    )
+    const to = swappedHere(this.swaps, this.signInExists, signsInAs(harness), account ?? null)
+    // Never onto one that may not carry it: it stays where it was meant to run (`links.ts`).
+    if (to !== (account ?? null) && sendRefused(this.config, sender, to)) return account
+    return to ?? undefined
   }
 
   /**
@@ -1811,7 +1829,7 @@ export class Workbench {
    */
   orchestratorSignIn(): string | null {
     const { harness } = this.config.orchestrator
-    return this.swappedFor(harness, orchestratorAccount(this.config) ?? undefined) ?? null
+    return this.swappedFor(harness, orchestratorAccount(this.config) ?? undefined, ANY) ?? null
   }
 
   /** Whether a sign-in is still one a harness runs as: its own, or an account it signs in as (`isAccountOf`). */
@@ -1884,13 +1902,18 @@ export class Workbench {
       [null, ...Object.keys(this.config.projects)].map((project) => ({
         harness,
         account: this.accountUsing(harness, project) ?? null,
+        ...(project ? { sender: { projects: [project], agentOf: project } as Sender } : {}),
       })),
     )
     // And the orchestrator's own sign-in, which runs low like any: a plan only
     // it uses is a plan in use (`orchestratorSignIn` follows the swap).
     const thinks = signsInAs(this.config.orchestrator.harness)
     if (harnesses.includes(thinks)) {
-      newAgents.push({ harness: thinks, account: orchestratorAccount(this.config) })
+      newAgents.push({
+        harness: thinks,
+        account: orchestratorAccount(this.config),
+        sender: ANY,
+      })
     }
     const running: RunningAgent[] = []
     for (const handle of this.workers.list()) {
@@ -1917,6 +1940,10 @@ export class Workbench {
       running,
       current: () => ({ swaps: this.swaps, homes: this.swapHomes }),
       exists: this.signInExists,
+      refused: (sender, account, from) =>
+        from === undefined
+          ? sendRefused(this.config, sender, account)
+          : moveRefused(this.config, sender, from, account),
       signedIn: async (harness, name) => {
         // With a deadline: a harness that does not answer is not one to send work to.
         let late: ReturnType<typeof setTimeout> | undefined
@@ -1976,7 +2003,10 @@ export class Workbench {
   async relaunch(lane: LaneId): Promise<LaneRecord> {
     const record = this.registry.get(lane)
     const unusable =
-      record?.kind === 'agent' ? this.accountUnusable(record.task, record.account) : null
+      record?.kind === 'agent'
+        ? (this.accountUnusable(record.task, record.account) ??
+          this.notLinked(record.task, await this.carrierOf(record)))
+        : null
     if (unusable) throw new Error(unusable)
     return this.registry.relaunch(lane)
   }
@@ -3110,7 +3140,7 @@ export class Workbench {
     const meant = req.account
       ? (named ?? undefined)
       : await this.accountOf(req.task, harness, req.cwd)
-    const account = req.account ? meant : this.swappedFor(harness, meant)
+    const account = req.account ? meant : this.swappedFor(harness, meant, senderOfTask(req.task))
     return { harness, meant, account, adapter: this.adapterFor(harness, account) }
   }
 
@@ -3134,6 +3164,32 @@ export class Workbench {
     return trouble ? `${task} runs as ${name}, and nothing was started: ${trouble}` : null
   }
 
+  /** Why a task's agent may not be sent where it would go, and nothing was started; null where it may. */
+  private notLinked(task: string, carrier: Carrier): string | null {
+    const why = sendRefused(this.config, senderOfTask(task), carrier)
+    return why ? `${task} was not started. ${why}` : null
+  }
+
+  /**
+   * Whether the orchestrator may write what it likes to a task's agent, there or
+   * not yet (`freelyTold`): everywhere, until a project has links.
+   */
+  async freelyTold(task: string): Promise<boolean> {
+    if (!linksInUse(this.config)) return true
+    const lane = this.registry.get(`${task}/agent` as LaneId)
+    const carrier = lane?.alive
+      ? await this.carrierOf(lane)
+      : (await this.agentHarness(task)).account
+    return freelyTold(this.config, senderOfTask(task), carrier)
+  }
+
+  /** Who receives what a lane's agent sends: its account, or a provider's own sign-in here. */
+  private async carrierOf(lane: Pick<LaneRecord, 'task' | 'harness' | 'account'>) {
+    const harness = lane.harness ?? 'durable'
+    const model = await this.lastModelOf(lane.task, harness)
+    return this.adapterFor(harness, lane.account).carriedElsewhere?.(model) ?? lane.account ?? null
+  }
+
   /** Throws why an agent may not run as an account: `accountUnusable`, or its folder not signed in. */
   private async accountReady(
     task: string,
@@ -3143,6 +3199,8 @@ export class Workbench {
   ): Promise<void> {
     const unusable = this.accountUnusable(task, account)
     if (unusable) throw new Error(unusable)
+    const refused = this.notLinked(task, adapter.carriedElsewhere?.(model) ?? account ?? null)
+    if (refused) throw new Error(refused)
     const trouble = await adapter.accountTrouble?.(model)
     if (trouble) throw new Error(`${task} runs as ${account}, and nothing was started: ${trouble}`)
   }
@@ -3233,7 +3291,12 @@ export class Workbench {
     const keeps = resuming && adapter.capabilities.resumeKeeps
     const thinking = req.thinking ?? (keeps ? undefined : await this.thinkingFor(req.task, harness))
     const model = await this.launchModel(req, harness, adapter, resuming)
-    await this.accountReady(req.task, account, adapter, model)
+    await this.accountReady(
+      req.task,
+      account,
+      adapter,
+      model ?? (resuming ? await this.lastModelOf(req.task, harness) : undefined),
+    )
     const choice = { harness, account: account ?? null }
     if (verified) {
       // The source can take time to ask. Do not start on a route other than
@@ -3344,6 +3407,11 @@ export class Workbench {
   ): Promise<LaneRecord & { over?: PastLimit }> {
     if (this.inBoxes.has(req.task))
       throw new Error(`${req.task} already has an agent running: steer it or stop it first`)
+    // What leaves a box goes through its server's way out, where nothing holds it to links yet.
+    if (linksInUse(this.config))
+      throw new Error(
+        `${req.task} was not started: projects here are linked to accounts, and an agent in a box cannot be held to that yet`,
+      )
     const harness = req.harness ?? (await this.harnessOf(req.task))
     const told = (workdir: string | null) => this.toldInBox(req, harness, workdir)
     // Coming back: the conversation is the box's, so its harness is launched
@@ -4079,7 +4147,7 @@ export class Workbench {
     // Where it would start, which is what a start's plan is read for: one
     // running is where it is until the swap moves it.
     const running = this.registry.get(`${task}/agent` as LaneId)?.alive === true
-    const account = running ? at : this.swappedFor(harness, at)
+    const account = running ? at : this.swappedFor(harness, at, senderOfTask(task))
     return {
       harness,
       account: account ?? null,
@@ -4293,6 +4361,11 @@ export class Workbench {
         `the orchestrator runs as ${name}: move it to another account first, in Settings › Orchestrator`,
       )
     }
+    const links = linkedProjects(this.config, name)
+    if (links.length > 0)
+      throw new Error(
+        `${links.join(', ')} ${links.length === 1 ? 'is' : 'are'} linked to ${name}: take that away first, with \`tade links remove ${links[0]} ${name}\``,
+      )
     const left = leftOnOwn(this.config, withoutAccount(this.config, name))
     if (left) throw new Error(left)
     if (agentsTo) await agentsAway(this.folders(), name, agentsTo)
@@ -4344,6 +4417,61 @@ export class Workbench {
     opts: { agentsTo?: string | undefined; asked?: Asked | undefined } = {},
   ): Promise<string> {
     return setOwnSignIn(this.folders(), on, opts)
+  }
+
+  /** What linking an account to a project, or marking one, would mean and stop. Saves nothing. */
+  linkingSays(change: LinkChange): Promise<string> {
+    return linkingSays(this.linking(), change)
+  }
+
+  /** Do it, where `seen` is still what `linkingSays` says of it (`linking.ts`). */
+  link(change: LinkChange, seen: string, asked?: Asked): Promise<string> {
+    return linkNow(this.linking(), change, seen, asked)
+  }
+
+  /** Whose own sign-in a configured model runs on, where that is no account here; null where it is. */
+  private elsewhere(
+    harness: string,
+    account: string | null,
+    provider: string | undefined,
+    model: string | undefined,
+  ): Carrier {
+    // A bare name is one the harness finds among its accounts' models: Claude's.
+    if (!model || !(provider || model.includes('/'))) return null
+    const on = { id: model, ...(provider ? { provider } : {}) }
+    return this.adapterFor(harness, account).carriedElsewhere?.(on) ?? null
+  }
+
+  private linking(): LinkHost {
+    return {
+      config: this.config,
+      working: async () => (this.boxed ? [] : (await this.workingAgents()).lanes),
+      carrier: (lane) => this.carrierOf(lane),
+      carriers: (project, account) => {
+        const found = new Map<string, Carrier>()
+        for (const role of ROUTE_ROLES)
+          for (const size of [undefined, ...TASK_SIZES]) {
+            const { harness, provider, model } = resolveRoute(this.config, {
+              ...(project ? { project } : {}),
+              role,
+              ...(size ? { size } : {}),
+            })
+            const one = this.elsewhere(harness, account, provider, model) ?? account
+            found.set(JSON.stringify(one), one)
+          }
+        return [...found.values()]
+      },
+      thinks: () => {
+        const { harness, provider, model } = this.config.orchestrator
+        const account = this.orchestratorSignIn()
+        return this.elsewhere(harness, account, provider, model) ?? account
+      },
+      signedIn: (account) => this.adapterFor('durable', account).account(),
+      write: (writes, asked) => this.writeConfigs(writes, asked),
+      note: async (detail) => {
+        await this.log.append({ type: 'state_change', detail })
+      },
+    }
   }
 
   /** The runs an adapter answers, by the supervisor. */
@@ -4407,6 +4535,10 @@ export class Workbench {
       await this.writeConfig(`workers.accounts.${harness}`, name ?? undefined)
     } else {
       if (!this.config.projects[project]) throw new Error(`no project called ${project}`)
+      if (name !== undefined && hasLinks(this.config, project)) {
+        const why = sendRefused(this.config, { projects: [project], agentOf: project }, name)
+        if (why) throw new Error(why)
+      }
       const said = name === undefined ? undefined : (name ?? OWN_SIGN_IN)
       await this.writeConfig(`projects.${project}.accounts.${harness}`, said)
     }
@@ -4488,6 +4620,10 @@ export class Workbench {
       to,
       await this.lastModelOf(req.task, harness),
     )
+    // Its conversation goes along, and with it whatever it could be told where it was.
+    const stays =
+      kept && moveRefused(this.config, senderOfTask(req.task), kept.account ?? null, req.account)
+    if (stays) throw new Error(`${req.task} stays where it is. ${stays}`)
     const lane = `${req.task}/agent` as LaneId
     const running = this.registry.get(lane)?.alive === true
     if (running) await this.stopAgent(req.task)
@@ -4911,6 +5047,13 @@ export class Workbench {
     const found = await adapter.resolveModel(said)
     if (!found.ok) throw new Error(found.reason)
     const model = { provider: found.provider, id: found.id }
+    const at = this.registry.get(run as unknown as LaneId)?.account ?? null
+    const why = sendRefused(
+      this.config,
+      senderOfTask(task),
+      adapter.carriedElsewhere?.(model) ?? at,
+    )
+    if (why) throw new Error(`${task} stays on the model it has. ${why}`)
     // What it switched to is journalled by the agent itself, as the model its usage is priced at.
     if (support === 'restart') await this.restartAgent(task, { model })
     else await this.workers.setModel(run, model)

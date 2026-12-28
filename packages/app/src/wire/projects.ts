@@ -821,6 +821,11 @@ export class Projects implements Subject {
       ? this.wire.opts.config.projects[name]
       : undefined
     if (!project) throw new Error(`There is no project called ${name}.`)
+    // Closed, its links would go with it, and opened again it could go to any account.
+    if (project.links)
+      throw new Error(
+        `${name} is linked to accounts, and closing it would take that away without a word. Take the links away first with \`tade links clear ${name}\`.`,
+      )
     // Read before the write, because the write is what takes the project out
     // of everything that could still answer this.
     const working = this.agentsIn(name)

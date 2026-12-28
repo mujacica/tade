@@ -23,6 +23,14 @@ const QUICK = { takeMs: 200, doMs: 200, everyMs: 10 }
 function acts(refuse?: string) {
   const asked: unknown[][] = []
   const tade: AccountActs = {
+    linkingSays: async (change) => {
+      asked.push(['linking', change])
+      return 'what it would stop'
+    },
+    link: async (change, seen) => {
+      asked.push(['link', change, seen])
+      return 'linked'
+    },
     addAccount: async (req) => {
       asked.push(['add', req])
       if (refuse === req.name) throw new Error(`there is already an account called ${req.name}`)

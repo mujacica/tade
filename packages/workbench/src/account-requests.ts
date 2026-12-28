@@ -62,6 +62,20 @@ export const AccountRequest = z.discriminatedUnion('do', [
     account: z.string().min(1).nullable().optional(),
     project: z.string().min(1).optional(),
   }),
+  /** A link, or the mark: what it would stop, and with `seen` — what was read of that — done. */
+  z.strictObject({
+    do: z.literal('linking'),
+    change: z.discriminatedUnion('do', [
+      z.strictObject({
+        do: z.enum(['link', 'unlink']),
+        project: z.string().min(1),
+        account: z.string().min(1),
+      }),
+      z.strictObject({ do: z.literal('clear'), project: z.string().min(1) }),
+      z.strictObject({ do: z.literal('every'), account: z.string().min(1), on: z.boolean() }),
+    ]),
+    seen: z.string().optional(),
+  }),
   z.strictObject({
     do: z.literal('name'),
     harness: z.string().min(1),
@@ -83,6 +97,8 @@ export type AccountActs = Pick<
   | 'setAccountFolder'
   | 'moveOwnSignIn'
   | 'useOwnSignIn'
+  | 'linkingSays'
+  | 'link'
 >
 
 export const WAITING: Waiting = { takeMs: 30_000, doMs: 2 * 60_000, everyMs: 250 }
@@ -114,6 +130,10 @@ export async function accountDone(
     case 'name':
       return tade.nameOwnSignIn(request.harness, request.name)
     // What each of these did, in words: the terminal prints it.
+    case 'linking':
+      return request.seen === undefined
+        ? tade.linkingSays(request.change)
+        : tade.link(request.change, request.seen)
     case 'folder':
       return tade.setAccountFolder(request.name, request.folder)
     case 'move-own':

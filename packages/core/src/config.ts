@@ -145,6 +145,11 @@ export const Account = z.strictObject({
     .trim()
     .regex(/^(?:\/|~\/)./, 'a folder is written whole: from / or from ~/')
     .optional(),
+  /**
+   * May see every project, whatever they link: for the orchestrator or a chat,
+   * never in place of a link for an agent (`links.ts`). The person's alone to set.
+   */
+  every_project: z.boolean().optional(),
 })
 export type Account = z.infer<typeof Account>
 
@@ -156,6 +161,14 @@ export type Account = z.infer<typeof Account>
  */
 export const OWN_SIGN_IN = 'default'
 const ProjectAccount = z.union([z.literal(OWN_SIGN_IN), AccountName])
+
+/** One account a project's work may go to (`links.ts`), and who it was signed in as when linked. */
+export const ProjectLink = z.strictObject({
+  account: ProjectAccount,
+  /** A mark of who was signed in (`identityOf`): somebody else there now is not who was linked. */
+  who: z.string().min(1).optional(),
+})
+export type ProjectLink = z.infer<typeof ProjectLink>
 
 /**
  * What a task of one size runs on, in object form: a model (or route name),
@@ -338,6 +351,12 @@ export const ProjectConfigSchema = z.strictObject({
    * `accountFor`; an agent already working keeps the one it started as.
    */
   accounts: z.partialRecord(Harness, ProjectAccount).optional(),
+  /**
+   * The accounts this project's work may go to, in the order they are tried.
+   * Written, it goes to no other, and each of them carries only projects that
+   * link it (`links.ts`). A list rather than a map, so it is written whole.
+   */
+  links: z.array(ProjectLink).optional(),
 })
 
 /**
@@ -594,6 +613,8 @@ export const ConfigSchema = z
          * (`own-sign-in.ts`); its folder and its sign-in are left as they are.
          */
         own_sign_in: z.boolean().default(true),
+        /** The own sign-in may see every project, as `accounts.<name>.every_project` says of an added one. */
+        own_every_project: z.boolean().optional(),
         /**
          * Moving work off a plan about to run out, to another signed-in
          * account of the same harness with room (`swap.ts`): new agents at
@@ -1232,6 +1253,15 @@ export const ConfigSchema = z
         const message = accountIssue(harness, account)
         if (message)
           ctx.addIssue({ code: 'custom', path: ['projects', name, 'accounts', harness], message })
+      }
+      for (const [at, link] of (project.links ?? []).entries()) {
+        const message = accountIssue('durable', link.account)
+        if (message)
+          ctx.addIssue({
+            code: 'custom',
+            path: ['projects', name, 'links', at, 'account'],
+            message,
+          })
       }
     }
   })

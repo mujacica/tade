@@ -15,12 +15,13 @@ import {
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node'
 import { createCodingTools } from '@earendil-works/pi-durable/tools'
-import { runProgram } from '@tade/core'
+import { runProgram, senderOfTask } from '@tade/core'
 import { type SessionUsage, WORKER_ENV, type WorkerCommand } from '@tade/harnesses-core'
 import { ownProcessor, pictureProcessor } from '@tade/harnesses-core/fit'
 import { closeClaudeProcesses } from '../vendor/pi-claude-code/claude-cli.ts'
 import { createClaudeCodeProvider } from '../vendor/pi-claude-code/provider.ts'
 import { claudeAccount, codexAccount, signInOf } from './account.ts'
+import { AccountGate, gated, stayedSays } from './account-gate.ts'
 import { reread } from './catalog.ts'
 import {
   BANNER_SAYS,
@@ -349,6 +350,8 @@ function obey(command: WorkerCommand): void {
 
 async function configure(model: ModelRef, thinking: string | null): Promise<void> {
   try {
+    const why = await gate.refused(model.provider)
+    if (why) throw new Error(why)
     await reach(model)
     await root?.configure(
       { model, ...(thinking ? { thinkingLevel: thinking as never } : {}) },
@@ -444,6 +447,13 @@ function reported(report: Report): void {
   const error = report.error instanceof Error ? report.error.message : String(report.error ?? '')
   say({ type: 'problem', text: `${report.kind}${error ? `: ${error}` : ''}` })
 }
+
+/** Asked before every request (`account-gate.ts`). */
+const gate = new AccountGate({
+  launch,
+  sender: senderOfTask(process.env[WORKER_ENV.task] ?? ''),
+  env: process.env,
+})
 
 /** The providers the Harness reaches, read at every request: swapped when an agent leaves Claude Code. */
 let models: Models = claudeOnly()
@@ -560,14 +570,16 @@ async function open(): Promise<void> {
   harness = await Harness.open(
     storage,
     {
-      models: () => models,
+      models: () => gated(models, gate),
       registry,
       env: ({ cwd: at }) => new NodeExecutionEnv({ cwd: at ?? cwd }),
       onReport: reported,
     },
     context,
   )
-  root = await openLaunchRoot(harness, launch, cwd, context)
+  const conversation = await openLaunchRoot(harness, launch, cwd, context, undefined, gate.sender)
+  gate.watch(harness, conversation, context)
+  root = conversation
   const agent = await root.agent(context)
   let model = agent.model ?? null
   if (model) await reach(model)
@@ -579,7 +591,11 @@ async function open(): Promise<void> {
         .then((found) => found === undefined)
         .catch(() => false)
     : false
-  if (model && missing) {
+  if (model && missing && gate.inUse()) {
+    const said = stayedSays(refName(model))
+    show({ kind: 'problem', text: said })
+    link?.send({ type: 'problem', run: RUN, at: Date.now(), text: said })
+  } else if (model && missing) {
     models = await allModels()
     const available = (await models.getAvailable()).map((one) => ({
       provider: one.provider,

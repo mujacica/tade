@@ -1,6 +1,6 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { type Plan, taskDir } from '@tade/core'
+import { ConfigSchema, type Plan, taskDir } from '@tade/core'
 import { readTaskFile, Workbench } from '@tade/workbench'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
@@ -56,7 +56,7 @@ describe('starting an agent for the orchestrator', () => {
       'project: app\nintent_spoken: fix it\ncreated: 2026-10-31\nsize: small\n',
     )
     host = await ToolHost.listen({
-      tade: { ...tade, home } as unknown as Workbench,
+      tade: { config: ConfigSchema.parse({}), ...tade, home } as unknown as Workbench,
       path,
       handOff: async (task) => {
         handedOff++

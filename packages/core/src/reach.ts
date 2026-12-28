@@ -233,7 +233,17 @@ export function credentialAt(path: string): boolean {
  * an agent starts (anything `ALLOWED_UNDER` does not name). The first match
  * wins, so a longer path sits above the subtree it lives in.
  */
-const NEVER: readonly (readonly [string, string])[] = [
+const NEVER: readonly (readonly [string | RegExp, string])[] = [
+  // Who may see every project, and which accounts a project's code goes to
+  // (`links.ts`): what keeps one company's work from another's model.
+  [
+    /^(?:accounts\.[^.]+\.every_project|workers\.own_every_project)$/,
+    'an account that may see every project is one everything can be sent to, and only you mark one, with `tade accounts every-project`',
+  ],
+  [
+    /^projects\.[^.]+\.links(?:\.|$)/,
+    'a link is where a project’s code may be sent, and it is yours to make, with `tade links`',
+  ],
   [
     'orchestrator.extensions',
     'that is the folder my own tools are read from, and what Tade commits of what it wrote',
@@ -386,7 +396,8 @@ export function settingReach(path: string, declared: DeclaredReaches = {}): Reac
   if (extension) return extension
   if (!ALLOWED_UNDER.some((allowed) => allowed.test(path))) {
     for (const [prefix, because] of NEVER) {
-      if (under(path, prefix)) return { reach: 'never', because }
+      if (typeof prefix === 'string' ? under(path, prefix) : prefix.test(path))
+        return { reach: 'never', because }
     }
   }
   for (const [at, because] of ASKED) {

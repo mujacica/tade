@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { type Arm, LOCAL } from '@tade/core'
+import { type Arm, ConfigSchema, LOCAL } from '@tade/core'
 import { EventLog, type PendingApproval, type Workbench } from '@tade/workbench'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
@@ -43,6 +43,7 @@ beforeEach(async () => {
   decided = []
   meanwhile = null
   const tade = {
+    config: ConfigSchema.parse({}),
     log: {
       read: async (filter: Parameters<EventLog['read']>[0]) => {
         const found = await log.read(filter)

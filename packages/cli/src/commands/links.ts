@@ -1,0 +1,92 @@
+import {
+  accountSaid,
+  configRefused,
+  defaultConfigPath,
+  linkedTo,
+  loadConfig,
+  seesEveryProject,
+} from '@tade/core'
+import type { LinkChange } from '@tade/workbench/linking'
+import type { Command } from 'commander'
+import { configExit, type Io } from '../io.ts'
+import { acting } from './accounts.ts'
+
+// Which accounts a project's code may go to (`core/src/links.ts`), from a terminal.
+//
+// **Each change is said first and saved on a press** (`linking.ts`): what it
+// means and what would stop because of it. With nobody at the terminal to press,
+// it is only said. There is no flag that presses for them.
+
+/** Say what a change would stop, ask, and do it on a yes. */
+export async function linking(
+  io: Io,
+  setExit: (code: number) => void,
+  change: LinkChange,
+): Promise<void> {
+  let says: string | null = null
+  if (!(await acting(io, setExit, { do: 'linking', change }, (said) => (says = said)))) return
+  if (says === null) return
+  io.out(says)
+  const { ttyAsking } = await import('./machine.ts')
+  const asking = ttyAsking(false)
+  if (!asking.interactive) {
+    io.err('Nothing was saved: run this in a terminal, where you can answer.')
+    return
+  }
+  if (!(await asking.ask('Save it?', false))) {
+    io.out('Nothing was saved.')
+    return
+  }
+  await acting(io, setExit, { do: 'linking', change, seen: says }, (did) => io.out(did ?? ''))
+}
+
+export function registerLinks(program: Command, io: Io, setExit: (code: number) => void): void {
+  const links = program
+    .command('links')
+    .description('Which accounts each project’s code may go to: with a link, to no other')
+    .option('--json', 'machine-readable output')
+    .action(async (opts: { json?: boolean }) => {
+      const cfg = await loadConfig(defaultConfigPath())
+      if (!cfg.ok) {
+        io.err(configRefused(cfg))
+        setExit(configExit(cfg))
+        return
+      }
+      const { config } = cfg
+      const every = [null, ...Object.keys(config.accounts)].filter((one) =>
+        seesEveryProject(config, one),
+      )
+      const projects = Object.entries(config.projects).map(([project, entry]) => ({
+        project,
+        links: entry.links === undefined ? null : linkedTo(config, project),
+      }))
+      if (opts.json) {
+        io.out(JSON.stringify({ projects, everyProject: every }, null, 2))
+        return
+      }
+      const named = (one: string | null) => accountSaid(config, one)
+      for (const { project, links: to } of projects)
+        io.out(
+          `${project.padEnd(24)} ${to === null ? 'no links: any account no project links' : to.map(named).join(', ') || 'no account that can run it'}`,
+        )
+      if (every.length > 0) io.out(`may see every project: ${every.map(named).join(', ')}`)
+    })
+  links
+    .command('add <project> <account>')
+    .description(
+      'Let a project’s code go to an account — `default` for your own sign-in. Again, to confirm who is signed in to it now',
+    )
+    .action((project: string, account: string) =>
+      linking(io, setExit, { do: 'link', project, account }),
+    )
+  links
+    .command('remove <project> <account>')
+    .description('Take one link away')
+    .action((project: string, account: string) =>
+      linking(io, setExit, { do: 'unlink', project, account }),
+    )
+  links
+    .command('clear <project>')
+    .description('Take all of a project’s links away: it may go to any account no project links')
+    .action((project: string) => linking(io, setExit, { do: 'clear', project }))
+}

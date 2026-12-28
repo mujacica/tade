@@ -18,11 +18,12 @@ import {
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node'
 import { createEditTool, createReadTool, createWriteTool } from '@earendil-works/pi-durable/tools'
-import { runProgram } from '@tade/core'
+import { runProgram, senderOfTask } from '@tade/core'
 import { type SessionUsage, WORKER_ENV, type WorkerCommand } from '@tade/harnesses-core'
 import { ownProcessor, pictureProcessor } from '@tade/harnesses-core/fit'
 import { createClaudeCodeProvider } from '../vendor/pi-claude-code/provider.ts'
 import { claudeAccount, codexAccount, signInOf } from './account.ts'
+import { AccountGate, gated, stayedSays } from './account-gate.ts'
 import { answerWaiting, askTool } from './ask.ts'
 import { BoxEnvServer } from './box-env.ts'
 import {
@@ -166,6 +167,10 @@ export class Agent {
    */
   private readonly boxed: Boxed | null
   private boxEnv: BoxEnvServer | null = null
+  /** What Claude Code is told for it: fixed, so the gate reads the folder requests leave from. */
+  private readonly claude: Record<string, string>
+  /** Asked before every request (`account-gate.ts`). None in a box, whose way out is its server's. */
+  private readonly gate: AccountGate | null
 
   constructor(opts: AgentOptions) {
     this.opts = opts
@@ -175,6 +180,14 @@ export class Agent {
     // Decided at launch and never when Tade goes: see `TADE_APPROVALS`.
     this.gated = this.env[WORKER_ENV.approvals] === 'policy'
     this.boxed = boxedOf(this.env)
+    this.claude = this.claudeEnv()
+    this.gate = this.boxed
+      ? null
+      : new AccountGate({
+          launch: this.launch,
+          sender: senderOfTask(this.env[WORKER_ENV.task] ?? ''),
+          env: { ...process.env, ...this.claude },
+        })
     this.models = this.boxed ? lentModels(this.boxed) : this.claudeOnly()
     this.watcher = new Watcher({
       now: Date.now,
@@ -518,6 +531,7 @@ export class Agent {
     if (!move || !this.root) return
     const to = refName(move.to)
     try {
+      await this.mayMove(move.to)
       await this.reach(move.to)
       await this.root.configure({ model: move.to }, context)
     } catch (err) {
@@ -566,6 +580,11 @@ export class Agent {
     const model = { provider: command.provider, modelId: command.id }
     let submitted = false
     try {
+      const why = await this.gate?.refused(model.provider)
+      if (why) {
+        answer(why)
+        return
+      }
       await this.reach(model)
       const auth = await this.models.checkAuth(model.provider, {
         signal: AbortSignal.timeout(LOGIN_CHECK_MS),
@@ -606,6 +625,7 @@ export class Agent {
   private async configure(model: ModelRef, thinking: string | null): Promise<void> {
     this.routeChanges++
     try {
+      await this.mayMove(model)
       await this.reach(model)
       await this.root?.configure(
         { model, ...(thinking ? { thinkingLevel: thinking as never } : {}) },
@@ -727,7 +747,7 @@ export class Agent {
   /** Claude through this agent's Claude Code sign-in, and nothing else. */
   private claudeOnly(): Models {
     const only = createModels()
-    only.setProvider(createClaudeCodeProvider(this.claudeEnv()) as never)
+    only.setProvider(createClaudeCodeProvider(this.claude) as never)
     return only
   }
 
@@ -739,10 +759,16 @@ export class Agent {
         ...(this.launch.auth ? { authPath: this.launch.auth } : {}),
         allowModelNetwork: false,
       })
-      runtime.registerNativeProvider(createClaudeCodeProvider(this.claudeEnv()) as never)
+      runtime.registerNativeProvider(createClaudeCodeProvider(this.claude) as never)
       return runtime
     })()
     return this.everything
+  }
+
+  /** Throws why a model's provider may not carry this conversation, before it is moved there. */
+  private async mayMove(model: ModelRef): Promise<void> {
+    const why = await this.gate?.refused(model.provider)
+    if (why) throw new Error(why)
   }
 
   /** Have the providers a model needs before the Harness asks for it. A boxed agent has its one. */
@@ -877,7 +903,7 @@ export class Agent {
     const harness = await Harness.open(
       storage,
       {
-        models: () => this.models,
+        models: () => gated(this.models, this.gate),
         registry,
         // Its own environment, never the host's: its box's, or the lane's, which its commands ran
         // under before.
@@ -893,7 +919,15 @@ export class Agent {
     void harness.closed.then((end) => {
       if (end.kind === 'failed' && !this.ending) void this.end(1, 'its store failed')
     })
-    const root = await openLaunchRoot(harness, this.launch, cwd, context)
+    const root = await openLaunchRoot(
+      harness,
+      this.launch,
+      cwd,
+      context,
+      undefined,
+      this.gate?.sender,
+    )
+    this.gate?.watch(harness, root, context)
     this.root = root
     if (!this.boxed) this.retuneOperation = await lastRetune(root, context)
     const agent = await root.agent(context)
@@ -926,9 +960,13 @@ export class Agent {
             return false
           })
       : false
-    if (model && missing) {
-      if (this.launch.strictRoute)
-        throw new Error(`${provider} has no credential for the selected route`)
+    if (model && missing && this.launch.strictRoute)
+      throw new Error(`${provider} has no credential for the selected route`)
+    if (model && missing && this.gate?.inUse()) {
+      const said = stayedSays(refName(model))
+      this.show({ kind: 'problem', text: said })
+      this.up({ type: 'problem', text: said })
+    } else if (model && missing) {
       this.models = await this.allModels()
       const available = (await this.models.getAvailable()).map((one) => ({
         provider: one.provider,

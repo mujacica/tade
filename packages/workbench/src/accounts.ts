@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import {
   accountDir,
   type Config,
@@ -20,9 +19,17 @@ import {
   type TadeEvent,
   windowLabel,
 } from '@tade/core'
-import type { AccountStatus, HarnessAccount, PlanLimits, WorkerAdapter } from '@tade/harnesses-core'
+import {
+  type AccountStatus,
+  type HarnessAccount,
+  identityOf,
+  type PlanLimits,
+  type WorkerAdapter,
+} from '@tade/harnesses-core'
 import { accountKey, HARNESS_ADAPTERS } from './harnesses.ts'
 import { harnessProgram, installersHere, programHere } from './installers.ts'
+
+export { identityOf }
 
 // The accounts agents can run as: each harness's own sign-in, and the ones a
 // person added beside it. Read by the window and by `tade accounts`, which
@@ -419,16 +426,4 @@ export async function listAccounts(
     })
   }
   return views
-}
-
-/**
- * Whose subscription a sign-in is, as a mark: the harness, how it is signed
- * in and who it said it is, hashed and cut short — so two machines signed in
- * as the same compare equal, and nothing that reads a plan is handed the
- * address itself. Null where it is not signed in or did not say who.
- */
-export function identityOf(harness: string, status: AccountStatus): string | null {
-  if (!status.signedIn || status.who === null || status.who.trim() === '') return null
-  const said = [harness, status.method ?? '', status.who.trim().toLowerCase()].join('\n')
-  return createHash('sha256').update(said).digest('hex').slice(0, 16)
 }

@@ -50,6 +50,7 @@ function world(opts: {
     running: opts.running ?? [],
     current: () => ({ swaps: swapsFrom(lines), homes: swapHomesFrom(lines) }),
     exists: () => true,
+    refused: () => null,
     signedIn: async () => true,
     ownName: () => null,
     write: async (input: EventInput) => {
@@ -102,6 +103,34 @@ describe('balanceAccounts', () => {
     await balanceAccounts(next.b)
     expect(next.moved).toEqual([['app/busy', 'personal']])
     expect(next.lines.filter((one) => !one.task)).toHaveLength(1)
+  })
+
+  it('moves no work to a sign-in that may not carry it, and picks one that may', async () => {
+    const { b, lines, moved } = world({
+      standings: [standing('work', 94), standing('personal', 10), standing('second', 40)],
+      running: [agent('app/a', 'work', true), agent('shop/b', 'work', true)],
+    })
+    // `app` links work and second; `shop` links work alone.
+    b.newAgents = [
+      { harness: 'claude-code', account: 'work', sender: { projects: ['app'], agentOf: 'app' } },
+    ]
+    b.refused = (sender, account) =>
+      account === 'work' || (sender.agentOf === 'app' && account === 'second') ? null : 'not linked'
+    await balanceAccounts(b)
+    expect(moved).toEqual([['app/a', 'second']])
+    expect(lines.filter((one) => !one.task).map((one) => one.detail.to)).toEqual(['second'])
+  })
+
+  it('swaps nothing where no other sign-in may carry it', async () => {
+    const { b, lines, moved } = world({
+      standings: [standing('work', 94), standing('personal', 10)],
+      running: [agent('app/a', 'work', true)],
+    })
+    b.newAgents = []
+    b.refused = (_sender, account) => (account === 'work' ? null : 'not linked')
+    await balanceAccounts(b)
+    expect(moved).toEqual([])
+    expect(lines).toEqual([])
   })
 
   it('brings moved agents home once the swap is over, and leaves one somebody moved since', async () => {
