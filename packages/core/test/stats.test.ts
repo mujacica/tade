@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { activityFolded, activityFrom, noActivity } from '../src/activity.ts'
 import type { TadeEvent } from '../src/events.ts'
 import { sinceLastLook, statsFrom } from '../src/stats.ts'
 
@@ -169,5 +170,180 @@ describe('sinceLastLook', () => {
     const first = opened('2026-09-20T08:00:00.000Z')
     expect(sinceLastLook([], [first])).toBe(Date.parse('2026-09-20T08:00:00.000Z'))
     expect(sinceLastLook([], [])).toBe(0)
+  })
+})
+
+// What the agents did, counted out of the journal: the Usage page's turns,
+// questions, compactions and commits. Pure: the same lines always give the
+// same answer, and a range only ever narrows it.
+
+let activitySeq = 0
+const activityLine = (
+  type: string,
+  ts: string,
+  over: Partial<TadeEvent> & { detail?: Record<string, unknown> } = {},
+): TadeEvent =>
+  ({
+    seq: ++activitySeq,
+    ts,
+    type,
+    urgency: 'routine',
+    task: null,
+    lane: null,
+    run: null,
+    ...over,
+    detail: { ...over.detail },
+  }) as TadeEvent
+
+const activityTurn = (task: string, from: string, to: string, status = 'ok'): TadeEvent[] => [
+  activityLine('turn_started', from, { task, run: `${task}/agent` }),
+  activityLine('turn_done', to, { task, run: `${task}/agent`, detail: { status } }),
+]
+
+/**
+ * A morning and the evening before it, in the shapes the journal writes:
+ * three agents' turns (one an error, one stopped, one from before beginnings
+ * were written), a commit seen twice, a question put to the person and again
+ * as it was passed on, one to the orchestrator, two lines said and the
+ * orchestrator compacted twice.
+ */
+const DAY: TadeEvent[] = [
+  // The evening before: out of a range that starts at midnight.
+  ...activityTurn('shop/cart', '2026-12-27T20:00:00.000Z', '2026-12-27T23:00:00.000Z'),
+  activityLine('said', '2026-12-27T22:00:00.000Z', { detail: { text: 'late' } }),
+  // The morning.
+  ...activityTurn('shop/cart', '2026-12-28T08:00:00.000Z', '2026-12-28T08:12:30.000Z'),
+  ...activityTurn('shop/cart', '2026-12-28T09:00:00.000Z', '2026-12-28T09:02:00.000Z', 'error'),
+  ...activityTurn('shop/search', '2026-12-28T08:30:00.000Z', '2026-12-28T10:37:00.000Z'),
+  // pi says a turn began again as its socket reconnects: the same turn.
+  activityLine('turn_started', '2026-12-28T10:40:00.000Z', {
+    task: 'infra/dns',
+    run: 'infra/dns/agent',
+  }),
+  activityLine('turn_started', '2026-12-28T10:45:00.000Z', {
+    task: 'infra/dns',
+    run: 'infra/dns/agent',
+  }),
+  activityLine('turn_done', '2026-12-28T10:50:00.000Z', {
+    task: 'infra/dns',
+    run: 'infra/dns/agent',
+    detail: { status: 'aborted' },
+  }),
+  // A turn that ended and was never seen to begin: counted, never timed.
+  activityLine('turn_done', '2026-12-28T11:00:00.000Z', {
+    task: 'infra/dns',
+    run: 'infra/dns/other',
+    detail: { status: 'ok' },
+  }),
+  activityLine('commit_seen', '2026-12-28T09:30:00.000Z', {
+    task: 'shop/cart',
+    detail: { sha: 'a1', project: 'shop', added: 212, removed: 38 },
+  }),
+  // The same commit seen again by an overlapping look: once by its sha.
+  activityLine('commit_seen', '2026-12-28T09:31:00.000Z', {
+    task: 'shop/cart',
+    detail: { sha: 'a1', project: 'shop', added: 212, removed: 38 },
+  }),
+  // Made last night, noticed this morning: when it was made decides.
+  activityLine('commit_seen', '2026-12-28T09:32:00.000Z', {
+    task: 'shop/search',
+    detail: { sha: 'b2', at: Date.parse('2026-12-27T21:00:00.000Z'), added: 5, removed: 1 },
+  }),
+  activityLine('commit_seen', '2026-12-28T10:00:00.000Z', {
+    task: 'shop/search',
+    detail: { sha: 'c3', added: 1_000, removed: 400 },
+  }),
+  activityLine('question_asked', '2026-12-28T09:05:00.000Z', {
+    task: 'shop/cart',
+    detail: { id: 'q1', to: 'orchestrator', by: 'agent' },
+  }),
+  // Passed on to the person under the same id: one question for you.
+  activityLine('question_asked', '2026-12-28T09:06:00.000Z', {
+    task: 'shop/cart',
+    detail: { id: 'q1', to: 'person', by: 'agent' },
+  }),
+  activityLine('question_asked', '2026-12-28T09:07:00.000Z', {
+    detail: { id: 'q2', to: 'person', by: 'orchestrator' },
+  }),
+  activityLine('question_asked', '2026-12-28T09:08:00.000Z', {
+    detail: { id: 'q2', to: 'person', by: 'orchestrator' },
+  }),
+  activityLine('said', '2026-12-28T08:01:00.000Z', { detail: { text: 'go' } }),
+  activityLine('said', '2026-12-28T09:01:00.000Z', { detail: { text: 'and this' } }),
+  activityLine('orchestrator_compacted', '2026-12-28T09:10:00.000Z', {
+    detail: { why: 'context' },
+  }),
+  activityLine('orchestrator_compacted', '2026-12-28T10:10:00.000Z', {
+    detail: { why: 'context' },
+  }),
+  // Lines it does not read, which must not move anything.
+  activityLine('usage', '2026-12-28T09:00:00.000Z', { task: 'shop/cart', detail: { tokens: 9 } }),
+  activityLine('tool_call', '2026-12-28T09:00:00.000Z', {
+    task: 'shop/cart',
+    detail: { tool: 'x' },
+  }),
+]
+
+const MORNING = Date.parse('2026-12-28T00:00:00.000Z')
+
+describe('activityFrom', () => {
+  it('counts nothing in a journal with nothing in it', () => {
+    expect(activityFrom([], { since: 0 })).toEqual(noActivity())
+    // And the longest turn is unknown, never a turn of no length.
+    expect(activityFrom([], { since: 0 }).longestTurnMs).toBeNull()
+  })
+
+  it('counts a morning of real lines, each once', () => {
+    expect(activityFrom(DAY, { since: MORNING })).toEqual({
+      turns: 5,
+      // shop/search's 2h 7m, not the reconnect's 5m or last night's 3h.
+      longestTurnMs: (2 * 60 + 7) * 60_000,
+      turnsTimed: 4,
+      failedTurns: 1,
+      stoppedTurns: 1,
+      agents: 3,
+      compactions: 2,
+      questions: 2,
+      messages: 2,
+      // a1 once and c3; b2 was made last night.
+      commits: 2,
+      added: 1_212,
+      removed: 438,
+    })
+  })
+
+  it('reads a reconnect’s second beginning as the same turn', () => {
+    const dns = activityFrom(
+      DAY.filter((one) => one.task === 'infra/dns' && one.run === 'infra/dns/agent'),
+      { since: 0 },
+    )
+    expect(dns.turns).toBe(1)
+    expect(dns.longestTurnMs).toBe(10 * 60_000)
+  })
+
+  it('counts a turn it never saw begin, and does not time it', () => {
+    const old = activityFrom(
+      DAY.filter((one) => one.run === 'infra/dns/other'),
+      { since: 0 },
+    )
+    expect(old).toMatchObject({ turns: 1, turnsTimed: 0, longestTurnMs: null })
+  })
+
+  it('reaches back as far as it is asked to', () => {
+    const all = activityFrom(DAY, { since: 0 })
+    expect(all.turns).toBe(6)
+    expect(all.longestTurnMs).toBe(3 * 3_600_000)
+    expect(all.messages).toBe(3)
+    expect(all.commits).toBe(3)
+    expect(all.added).toBe(1_217)
+  })
+
+  it('answers the same folded a line at a time as over the list', () => {
+    const fold = activityFolded([])
+    for (const one of DAY) fold.add(one)
+    expect(fold.report({ since: MORNING })).toEqual(activityFrom(DAY, { since: MORNING }))
+    // Only the lines it reads are counted towards its size: a usage line and
+    // a tool call are not its business.
+    expect(fold.size).toBe(DAY.length - 2)
   })
 })
