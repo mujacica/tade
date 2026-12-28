@@ -294,7 +294,7 @@
   background: var(--card);
 }
 .ub-seg a {
-  padding: 5px var(--s3);
+  padding: calc(var(--s1) + 1px) var(--s3);
   border-radius: 7px;
   color: var(--dim);
   font-size: var(--fs2);
@@ -400,7 +400,7 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding-bottom: 22px;
+  padding-bottom: calc(var(--s5) - 2px);
   text-align: right;
   line-height: 0;
 }
@@ -558,10 +558,10 @@
     height: 160px;
   }
   .ub-bars {
-    gap: 4px;
+    gap: var(--s1);
   }
   .ub-bars small {
-    font-size: 10px;
+    font-size: var(--fs1);
   }
   /* `Mon 21` over two lines, so seven days fit a phone without running together. */
   .ub-bars span {
@@ -572,7 +572,7 @@
     padding-top: 2px;
   }
   .ub-axis {
-    padding-bottom: 30px;
+    padding-bottom: calc(var(--s6) - 2px);
   }
   .ub-bars {
     background-position:

@@ -198,7 +198,7 @@
   margin: var(--s1) 0 var(--s2) var(--s5);
   padding: 0;
   list-style: none;
-  font-size: 0.875em;
+  font-size: var(--fs1);
   color: var(--dim);
 }
 
