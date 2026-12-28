@@ -100,6 +100,27 @@ describe("the still's document", () => {
     doc.measured = { '.two': 510 }
     expect(b.clientWidth).toBe(510)
   })
+
+  it('writes a style set as a property into the attribute, as a browser does', () => {
+    const doc = new StillDocument()
+    const bar = doc.createElement('i')
+    bar.style.width = '93%'
+    bar.style.backgroundColor = 'red'
+    expect(bar.getAttribute('style')).toBe('width: 93%; background-color: red;')
+    expect(bar.style.width).toBe('93%')
+    bar.style.width = ''
+    expect(bar.getAttribute('style')).toBe('background-color: red;')
+  })
+
+  it('is as tall as the window, or as a browser measured, which is 0 where nothing draws it', () => {
+    const doc = new StillDocument()
+    doc.tall = 744
+    const scroll = doc.createElement('div')
+    scroll.classList.add('talk-scroll')
+    expect(scroll.clientHeight).toBe(744)
+    doc.bounds = { '.talk-scroll': { x: 0, y: 0, width: 0, height: 0 } }
+    expect(scroll.clientHeight).toBe(0)
+  })
 })
 
 describe('writing it out', () => {

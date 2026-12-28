@@ -132,9 +132,17 @@ export function emptyOf({ alone, screen, talk, read, open, carded, inbox }) {
 export function emptyScreen() {
   const node = el('main', { class: 'pane empty-pane', attrs: { tabindex: '-1' } })
   const mark = markOf()
-  const start = el('a', { class: 'btn btn-main', text: EMPTY_PANE.start.label })
-  const open = el('a', { class: 'btn', text: EMPTY_PANE.open.label })
+  // Made as a draw with no project leaves it, so the pane is the same whether
+  // or not a draw ever showed it before something else was opened.
+  const to = emptyActs(null)
+  const start = el('a', {
+    class: 'btn btn-main',
+    text: EMPTY_PANE.start.label,
+    attrs: { href: to.start },
+  })
+  const open = el('a', { class: 'btn', text: EMPTY_PANE.open.label, attrs: { href: to.open } })
   const where = el('p', { class: 'empty-in quiet' })
+  where.hidden = true
   const acts = into(el('div', { class: 'empty-acts' }), start, open)
   into(node, mark.node, acts, where)
   return {

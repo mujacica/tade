@@ -241,6 +241,9 @@ class Classes {
   }
 }
 
+/** `backgroundColor` for `background-color`. */
+const cssName = (key: string) => key.replace(/[A-Z]/g, (up) => `-${up.toLowerCase()}`)
+
 /** `style`, as declarations written back into the `style` attribute in the order set. */
 class Style {
   private readonly of: StillElement
@@ -248,6 +251,20 @@ class Style {
 
   constructor(of: StillElement) {
     this.of = of
+    // `style.width = '93%'` is a declaration, as in a browser, and not a
+    // property of this object that never reaches the attribute.
+    // biome-ignore lint/correctness/noConstructorReturn: the proxy is the object
+    return new Proxy(this, {
+      get: (style, key, receiver) =>
+        typeof key === 'string' && !(key in style)
+          ? style.getPropertyValue(cssName(key))
+          : Reflect.get(style, key, receiver),
+      set: (style, key, value, receiver) => {
+        if (typeof key !== 'string' || key in style) return Reflect.set(style, key, value, receiver)
+        style.setProperty(cssName(key), value === null ? null : String(value))
+        return true
+      },
+    })
   }
 
   setProperty(name: string, value: string | null, priority = ''): void {
@@ -348,8 +365,14 @@ export class StillElement extends StillNode {
     return this.bounds().scrollHeight ?? 0
   }
 
-  /** The window's height, which is the most any part of the page has. */
+  /**
+   * The window's height, which is the most any part of the page has — or what
+   * a browser measured, where somebody wrote that down (`StillDocument.bounds`):
+   * 0 for a part a stylesheet does not draw, which draws no list either.
+   */
   get clientHeight(): number {
+    for (const [selector, bounds] of Object.entries(this.ownerDocument.bounds))
+      if (this.matches(selector)) return bounds.height
     return this.ownerDocument.tall
   }
 

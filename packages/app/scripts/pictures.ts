@@ -253,6 +253,9 @@ export const PAGE_REEL = {
     width: 360,
     height: 744,
     pointer: 'coarse',
+    // Off Tade's own page, a phone does not draw the conversation (`phone.css`),
+    // so Chromium measures it 0 tall and its list draws nothing.
+    bounds: { '.talk-scroll': { x: 0, y: 0, width: 0, height: 0 } },
     paths: ['/?v=agents&j=checkout', '/?t=checkout/stripe-v15', '/?v=you'] as const,
   } satisfies Visit,
   phoneHold: 6,
