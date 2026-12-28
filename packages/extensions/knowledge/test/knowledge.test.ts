@@ -5,7 +5,7 @@ import { makeDrafter, readAnswers } from '@tade/answers'
 import { ExtensionHost } from '@tade/extensions-core'
 import { extensionConformance } from '@tade/extensions-core/conformance'
 import { ScriptedJudge } from '@tade/judge-scripted'
-import { indexCommit, Mirror, openKnowledgeDb } from '@tade/knowledge'
+import { docKey, docSource, indexCommit, Mirror, openKnowledgeDb, putDoc } from '@tade/knowledge'
 import { Memory } from '@tade/workbench/memory'
 import { afterEach, describe, expect, it } from 'vitest'
 import { mkrepo, tmp } from '../../../../test/fixtures/mkrepo.ts'
@@ -243,6 +243,75 @@ describe('an agent, while projects are linked to accounts', () => {
       host.call('knowledge_propose_note', { text: 'x', kind: 'project', scope }, asAgent)
     await expect(propose('ledger')).rejects.toThrow('there is no such project here')
     expect((await propose('payments')).text).toContain('Proposed as')
+  })
+
+  it('reads a note about everything only where its project and its person both let it', async () => {
+    const notes = [
+      { text: 'LEDGER_URL apricots', scope: null, by: 'u', at: '2026-01-01T00:00:00Z' },
+      { text: 'LEDGER_URL figs', scope: 'payments', by: 'u', at: '2026-01-02T00:00:00Z' },
+    ]
+    const prompts: string[] = []
+    const heard = ({ prompt }: { prompt: string }) => {
+      prompts.push(prompt)
+      return 'It is read in payments [1].'
+    }
+    const person = { everything: true, notion: true }
+    const { host, given } = await parts({
+      repos,
+      readable: async () => ({
+        repo: () => true,
+        project: () => true,
+        everything: person.everything,
+        documents: (system) => system !== 'notion' || person.notion,
+        page: () => true,
+      }),
+      drafter: async () =>
+        makeDrafter('scripted', { answers: { cheap: heard, dear: heard } }, OPEN_DOOR),
+      notes: {
+        personal: () => ({ all: () => [] }),
+        shared: () => ({ all: () => notes }),
+        remember: () => null,
+      },
+    })
+    // A document copied from Notion, which is its connection's to read and its person's.
+    const ref = { id: 'p1', edited: Date.parse('2026-01-03T00:00:00Z') }
+    putDoc(
+      given.db(),
+      {
+        key: docKey('notion', ref.id),
+        kind: 'document',
+        title: 'Ledger',
+        body: 'LEDGER_URL damsons',
+        source: docSource('notion', ref),
+      },
+      3,
+    )
+    const ask = () => host.call('knowledge_ask', { question: 'LEDGER_URL' }, asAgent)
+    // A project with no links of its own, beside one that has them: everything but the linked
+    // one's, and a note about everything is part of that while the person may read it too.
+    host.useProjects({ payments: { root: '/p' }, ledger: { root: '/l', links } })
+    await ask()
+    expect(prompts.join()).toContain('apricots')
+    expect(prompts.join()).toContain('figs')
+    expect(prompts.join()).toContain('damsons')
+    // The person may not read Notion: the copy is not theirs, linked or not.
+    prompts.length = 0
+    person.notion = false
+    await ask()
+    expect(prompts.join()).not.toContain('damsons')
+    person.notion = true
+    prompts.length = 0
+    person.everything = false
+    await ask()
+    expect(prompts.join()).not.toContain('apricots')
+    expect(prompts.join()).toContain('figs')
+    // Its own project linked: what is about everything is no longer its to read, whoever asks.
+    prompts.length = 0
+    person.everything = true
+    host.useProjects({ payments: { root: '/p', links }, ledger: { root: '/l' } })
+    await ask()
+    expect(prompts.join()).not.toContain('apricots')
+    expect(prompts.join()).toContain('figs')
   })
 })
 
