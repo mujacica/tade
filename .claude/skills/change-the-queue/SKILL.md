@@ -510,6 +510,14 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
   stays as the net. Wakes are gathered for `WAKE_GATHER_MS` so what became true together is one
   look and one message. **`most` bounds agents started, never what is told**: a look with
   `found: 'ask'` tells everything new, and `set` refuses a `most` on one.
+- **A standing watch about something the journal says is woken by it, and sweeps hourly.** The
+  done-gate, `jev.review`/`circles`/`verdicts`/`mistakes` and `review.settled`/`branch-checks`/
+  `ci-waits` are woken by `task_done`, `commit_seen`, `agent_waiting`, `run_started` or their own
+  tools, with `every: '1h'`. On 27 Dec, 6,746 of 7,568 looks at 5–10 minutes found nothing. A look
+  waiting on something that is coming (CI running, a change settling, a gate run, an agent at work)
+  returns `again` in ms. `Wakes.after` then looks once more, no sooner than a minute and no later
+  than an hour. A schedule its extension wrote and nobody changed follows the watch's new `every`
+  (`defaultsMoved`).
 - **No watch posts more than its cap in a rolling hour** (`core/src/watch-cap.ts`, `doLookWith`):
   12 findings unless the schedule's `cap` says, counted off `Watched.findings` from the later of an
   hour ago and its last resume. A look past it tells what fits and leaves the rest for the next

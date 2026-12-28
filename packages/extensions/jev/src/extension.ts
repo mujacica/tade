@@ -129,6 +129,9 @@ function asChanged(said: unknown): string[] {
   return Array.isArray(said) ? said.map(String) : []
 }
 
+/** How soon `circles` looks again while one of the project's agents is at work: its old clock. */
+const CIRCLES_AGAIN_MS = 10 * 60_000
+
 /** How much of one line a question is asked about. Past this it is a blob, not a line. */
 const LINE = 300
 
@@ -962,7 +965,12 @@ export const jevExtension: TadeExtension = {
       title: 'Agents going in circles',
       means:
         'reads the agents that keep making the same failing call, or whose turns stop getting anywhere, and says which',
-      every: '10m',
+      // Every ten minutes only while one of the project's agents is at work
+      // (`again`), woken by one starting; with nobody working the hour is the
+      // sweep. Not woken by each turn ending: an agent that meets a loop rule
+      // is put to the judge at every look, so looks are paced, not per turn.
+      every: '1h',
+      wokenBy: { events: ['run_started'] },
       // The counting is this machine's; the judgement is a model somewhere
       // else, and nothing here reports without one. Offline, it holds.
       network: true,
@@ -994,8 +1002,12 @@ export const jevExtension: TadeExtension = {
         const asking = Asking.from(ctx, { projects: [ctx.watching.name] })
         const findings: Finding[] = []
         const unsent: string[] = []
+        let working = false
         for (const agent of ctx.tade.agents()) {
           if (agent.project !== ctx.watching.name || exclude.includes(agent.task)) continue
+          // Mid-turn, or not known to be idle: its next look comes soon, and
+          // the one after its last turn ends still reads how that turn ended.
+          if (agent.turn !== 'idle') working = true
           // Counted first, and in code: an agent that has simply been working
           // a long time never reaches the judge, which is what keeps looking
           // every ten minutes free.
@@ -1044,12 +1056,14 @@ export const jevExtension: TadeExtension = {
               .join(' '),
           })
         }
+        const again = working ? { again: CIRCLES_AGAIN_MS } : {}
         return unsent.length > 0
           ? {
               found: findings,
               said: `may be going round and was not read, because what it holds may not be sent to Jev: ${unsent.join(', ')}`,
+              ...again,
             }
-          : { found: findings }
+          : { found: findings, ...again }
       },
     },
     // The sweep, beside the tools it puts work in front of.

@@ -101,6 +101,9 @@ export function finishedIn(events: readonly TadeEvent[], project: string, since:
   return out
 }
 
+/** How soon it looks again while a run is going in its project: the run's end is told by a look. */
+const AGAIN_MS = 2 * 60_000
+
 /** The runs going on in this window, by task: a run is minutes, and a look has one. */
 const going = new Map<string, Promise<Finished>>()
 
@@ -254,7 +257,13 @@ async function look(
       writeLine(ctx.home, { kind: 'skipped', at: ctx.now(), task, why: String(err), final: false }),
     )
   }
-  return held && found.length === 0 ? { found, said: `waiting: ${held}` } : { found }
+  // A run going here is told by the look after it ends, and what is queued
+  // behind it starts then: looked for again soon rather than at the hour.
+  const busy = [...going.keys()].some((one) => one.startsWith(`${project.name}/`))
+  const again = busy ? { again: AGAIN_MS } : {}
+  return held && found.length === 0
+    ? { found, said: `waiting: ${held}`, ...again }
+    : { found, ...again }
 }
 
 /** Whether a task's newest run was settled by sending it back, so what it finishes now is the look the person asked for. */
@@ -614,7 +623,9 @@ export const doneGateExtension: TadeExtension = {
       title: 'Finished UI work',
       means:
         'reads each task an agent says it has finished; where its work changed a UI, looks at it against what was asked, and tells you what is not done or looks wrong',
-      every: '5m',
+      // Woken by each task finishing, and by itself while a run is going
+      // (`again`); the hour is the sweep for whatever a wake missed.
+      every: '1h',
       // Telling, never starting: what it finds is about work already finished.
       offers: 'ask',
       about: 'machine',

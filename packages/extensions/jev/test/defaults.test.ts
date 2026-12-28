@@ -86,7 +86,8 @@ describe('the watches that are on without anybody turning one on', () => {
     expect(made[0]).toMatchObject({
       project: 'shop',
       by: 'extension:jev',
-      when: { every: '10m' },
+      // Woken by a commit landing or a task finishing; the hour is the sweep.
+      when: { every: '1h' },
       does: { kind: 'watch', watch: 'jev.review', found: 'ask' },
     })
     // Neither of them starts anything on its own. What to do about a finding

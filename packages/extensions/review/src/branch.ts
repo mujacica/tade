@@ -60,6 +60,9 @@ export function readKey(key: string): { repo: string; commit: string } | null {
   return match?.[1] && match[2] ? { repo: match[1], commit: match[2] } : null
 }
 
+/** How soon it looks again while CI is running on a branch it watches: the old clock's ten minutes. */
+export const AGAIN_MS = 10 * 60_000
+
 /** How many failing checks an agent is handed the log of. Past this they are named and no more. */
 const LOGS = 3
 
@@ -71,7 +74,12 @@ export const branchChecks: ExtensionWatch = {
   title: 'Failing CI on the branch you are on',
   means:
     'watches CI on every branch of the project — its pushed commit, or its upstream or newest remote ancestor with runs when HEAD is local-only — and puts one agent on each commit it finds red',
-  every: '10m',
+  // Woken by a commit landing, a task finishing and a push through Tade, and
+  // by itself while CI is still running on a branch it watches (`again`), as
+  // the clock used to every ten minutes; the hour is the sweep, for a push
+  // made outside Tade after its commit was seen.
+  every: '1h',
+  wokenBy: { tools: ['review_push', 'review_open'], events: ['commit_seen', 'task_done'] },
   about: 'repository',
   // It asks a forge, so an offline machine holds it rather than letting it
   // find that out with a request that times out once every ten minutes.
@@ -94,9 +102,12 @@ export const branchChecks: ExtensionWatch = {
     // The answer about the project's own checkout, whatever it turns out to be:
     // the only one a person is ever told about. See below.
     let ownBranch: CommitCi | null = null
+    // CI still running anywhere it watches: its end is looked for soon.
+    let running = false
     for (const here of standing) {
       const ci = await ciOn(ctx, ctx.watching, here)
       ownBranch ??= ci
+      if (ci.kind === 'running') running = true
       if (ci.kind !== 'red') continue
       const { where, runs: red } = ci
       // Worth a second call only now that something is red, and worth a look at
@@ -140,7 +151,8 @@ export const branchChecks: ExtensionWatch = {
         ),
       })
     }
-    if (found.length > 0) return { found, since }
+    const again = running ? { again: AGAIN_MS } : {}
+    if (found.length > 0) return { found, since, ...again }
     // Which quiet answer a person is told about is the project's own checkout's,
     // which `standingEverywhere` puts first: it is the branch they mean by "this
     // project", and a worktree's own — a commit rebased away, a branch nothing
@@ -149,7 +161,7 @@ export const branchChecks: ExtensionWatch = {
     // because the root's look hits it first. And a root that was red and handed
     // to the other watch has nothing quiet to say, which `quietly` answers with
     // silence rather than with somebody else's branch.
-    return ownBranch ? quietly(ownBranch, since) : { found: [], since }
+    return { ...(ownBranch ? quietly(ownBranch, since) : { found: [], since }), ...again }
   },
 
   async agent(finding, ctx): Promise<WatchAgent> {

@@ -2,6 +2,9 @@ import { branchOfTask } from '@tade/core'
 import type { ExtensionWatch } from '@tade/extensions-core'
 import { asLookFailed, RINGS, whereOf } from './forge.ts'
 
+/** How soon it looks again while a task waits on its review: the old clock's ten minutes. */
+export const AGAIN_MS = 10 * 60_000
+
 // Whether the review a task opened was merged or closed: what the `settled`
 // done rule is met by (design §8.3 — "PR merged or closed: task_done, sandbox
 // destroyed"), and a task on a server has that rule unless it was made with
@@ -22,7 +25,11 @@ export const settled: ExtensionWatch = {
   title: 'Reviews merged or closed',
   means:
     'looks at the reviews of tasks that finish when their review is merged or closed, and writes down when one is, so the task finishes',
-  every: '10m',
+  // Woken by a review opened or merged through Tade and by a commit landing,
+  // and by itself while a task waits on its review (`again`), as the clock
+  // used to every ten minutes; the hour is the sweep.
+  every: '1h',
+  wokenBy: { tools: ['review_open', 'review_merge'], events: ['commit_seen'] },
   network: true,
   // A doorbell matched on the repository says so. A server links to no other
   // machine of the person's, so there is no twin to leave it to there.
@@ -42,6 +49,8 @@ export const settled: ExtensionWatch = {
     }
     const waiting = await tade.settling(ctx.watching.name)
     if (waiting.length === 0) return { found: [], since }
+    // A merge on the forge says nothing here, so while one waits it is asked again soon.
+    const again = AGAIN_MS
     const where = await whereOf(ctx, ctx.watching)
     if ('problem' in where) throw new Error(where.problem)
     for (const task of waiting) {
@@ -58,6 +67,6 @@ export const settled: ExtensionWatch = {
         number: review.ref.number,
       })
     }
-    return { found: [], since }
+    return { found: [], since, again }
   },
 }

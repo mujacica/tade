@@ -74,6 +74,9 @@ export const mistakesWatch: ExtensionWatch = {
   means:
     'looks for a question the verdicts confirmed real about two changes in this project, and proposes a check a machine runs so it is not made a third time — parked and put to the orchestrator, which decides whether and when it starts',
   every: '1h',
+  // What makes a mistake twice is a verdict, written with `jev_verdict`: woken
+  // by one, with the hour as the sweep for a verdict written while it was off.
+  wokenBy: { tools: ['jev_verdict'] },
   standing: true,
   check: async (ctx) => {
     const found = allowed(ctx, ctx.watching)

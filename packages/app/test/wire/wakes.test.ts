@@ -1,6 +1,7 @@
 import { boolean, ExtensionHost, object } from '@tade/extensions-core'
 import { describe, expect, it } from 'vitest'
 import type { Schedules } from '../../src/wire/schedules.ts'
+import { Wakes } from '../../src/wire/wakes.ts'
 import { type Repo, until, windowUnderTest } from './harness.ts'
 
 // A watch woken by what makes its findings true, rather than at its next turn:
@@ -100,6 +101,56 @@ describe('a watch woken by what makes its findings true', () => {
     await extensions.call('weather_ping', {}, { caller: { kind: 'you' } })
     await until('it looked again', () => counted.looks === 2)
     expect(told.filter((text) => text.includes('"Rain", a watch'))).toHaveLength(1)
+  })
+
+  it('looks again when a look asks to, and only while it keeps asking', async () => {
+    // A watch woken by events with an hourly sweep looks again soon only
+    // while something it waits for is on its way: CI running, a change settling.
+    const counted = { looks: 0 }
+    const extensions = await ExtensionHost.load({
+      builtin: [
+        {
+          name: 'weather',
+          title: 'Weather',
+          description: 'Whether it is raining.',
+          watches: [
+            {
+              id: 'rain',
+              title: 'Rain',
+              means: 'Tells the orchestrator where it is raining.',
+              every: '1d',
+              offers: 'ask',
+              check: async () => {
+                counted.looks += 1
+                // Clouds on the first look; clear after.
+                return counted.looks === 1 ? { found: [], again: 1 } : { found: [] }
+              },
+            },
+          ],
+        },
+      ],
+      config: { extensions: {}, projects: { app: { root: repo.root } } },
+      home,
+    })
+    const window = await start({ extensions, thinker: { ask: async () => 'ok' } })
+    const { schedules } = window as unknown as { schedules: Schedules }
+    // A minute is the least a look may ask for: shortened here so the test
+    // waits on the look it counts rather than on a clock.
+    ;(schedules as unknown as { wakes: Wakes }).wakes.stop()
+    const wakes = new Wakes(
+      (schedules as unknown as { wire: ConstructorParameters<typeof Wakes>[0] }).wire,
+      (id) => schedules.wake(id),
+      2_000,
+      20,
+    )
+    ;(schedules as unknown as { wakes: Wakes }).wakes = wakes
+    await schedules.turnWatch('weather.rain', 'app', true, 'you')
+    const id = schedules.views().find((one) => one.name === 'Rain')?.id ?? ''
+    schedules.wake(id)
+    await until('it looked again by itself', () => counted.looks === 2)
+    // The second look asked for nothing, so no look is held for later.
+    expect((wakes as unknown as { later: Map<string, unknown> }).later.size).toBe(0)
+    wakes.stop()
   })
 
   it('refuses a ceiling on a watch that only tells, since it tells everything new', async () => {

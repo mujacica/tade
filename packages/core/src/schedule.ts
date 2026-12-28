@@ -674,6 +674,38 @@ export function watchSchedule(
 }
 
 /**
+ * The watch schedules whose extension wrote them, nobody has changed since,
+ * and whose watch now says a different interval: each rewritten to it.
+ *
+ * A schedule a watch's extension wrote (`by: extension:<name>`, which any
+ * change through `Schedules.set` overwrites with whoever made it) is that
+ * watch's default and nobody's decision, so when the default moves it follows.
+ * It went in when the standing watches that looked every five or ten minutes
+ * became woken by the journal with an hourly sweep (prune D8): every project
+ * already had them written at the old interval, and they would have kept it
+ * for ever. Only a plain `every` is followed; a count, a time or a cron is
+ * somebody's. Pure: schedules and offers in, the ones to write again out, with
+ * when each was made kept so its runs count from where they did.
+ */
+export function defaultsMoved(
+  schedules: readonly Schedule[],
+  watches: readonly Pick<WatchOffered, 'id' | 'every'>[],
+): Schedule[] {
+  const every = new Map(watches.map((one) => [one.id, one.every]))
+  const moved: Schedule[] = []
+  for (const one of schedules) {
+    if (one.does.kind !== 'watch') continue
+    const now = every.get(one.does.watch)
+    const when = one.when
+    if (now === undefined || when.every === undefined || when.every === now) continue
+    if (Object.keys(when).some((key) => key !== 'every')) continue
+    if (one.by !== `extension:${one.does.watch.split('.')[0] ?? ''}`) continue
+    moved.push({ ...Schedule.parse(one), when: { every: now } })
+  }
+  return moved
+}
+
+/**
  * The standing watches a project has not been given yet: what to write, once.
  *
  * Three things have to be true, and each is a refusal rather than a judgement.

@@ -518,6 +518,10 @@ describe('reading a change', () => {
       turnedOn: new Date(NOW - 60_000).toISOString(),
     })
     expect(look.found).toEqual([])
+    // And asks to look again once it has been still for the settle time,
+    // rather than leaving it to the hourly sweep.
+    expect(look.again).toBeGreaterThan(9 * 60_000)
+    expect(look.again).toBeLessThanOrEqual(10 * 60_000)
   })
 })
 

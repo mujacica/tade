@@ -6,6 +6,7 @@ import {
   type Decides,
   type DoneRule,
   decidesOf,
+  defaultsMoved,
   describeWhen,
   expandHome,
   goneWatch,
@@ -620,10 +621,36 @@ export class Schedules implements Subject {
     }
   }
 
+  /**
+   * A watch schedule its extension wrote and nobody changed follows the
+   * watch's interval when that moves (`defaultsMoved`): written again as the
+   * extension, so it stays the default. Said in one line for all of them,
+   * since a standing watch has one in every project.
+   */
+  private async followDefaults(): Promise<void> {
+    const watches = this.wire.opts.extensions?.watches() ?? []
+    if (watches.length === 0) return
+    const names = new Set<string>()
+    for (const schedule of defaultsMoved(this.wire.opts.client.schedules(), watches)) {
+      try {
+        const kept = await this.wire.opts.client.setSchedule(schedule, schedule.by)
+        names.add(kept.name)
+      } catch (err) {
+        this.wire.note(err)
+      }
+    }
+    if (names.size > 0) {
+      this.deps.news(
+        `${joined([...names])} now ${names.size === 1 ? 'looks' : 'look'} when something happens, with a sweep as often as each says.`,
+      )
+    }
+  }
+
   private async doRunDue(): Promise<void> {
     const live = this.wire.live
     if (!live) return
     await this.writeStanding()
+    await this.followDefaults()
     const now = this.wire.now()
     const watches = this.wire.opts.extensions?.watches() ?? []
     for (const one of this.wire.opts.client.schedules()) {
@@ -898,6 +925,8 @@ export class Schedules implements Subject {
     // over, so the same words coming back later are news again.
     this.wire.put(unhush(this.wire.state, one.id))
     for (const item of given) handed.delete(item)
+    // Something it waits for is on its way: it looks again then, not at the hour.
+    if (looked.again !== undefined) this.wakes.after(one.id, looked.again)
     // `most` bounds the agents a look starts. A look that tells tells all of
     // what is new, in one message: a ceiling on questions only meters a
     // backlog, and fifty Jev findings waited hours that way on 2026-12-16.

@@ -426,6 +426,14 @@ export interface ExtensionWatch {
      * limit — it leaves out, and is handed it again.
      */
     read?: readonly string[]
+    /**
+     * In how many milliseconds a look could find what this one could not yet:
+     * a change still settling, CI still running on a commit somebody waits on.
+     * The window looks again then (`Wakes.after`), between one minute and an
+     * hour, so a watch woken by events with an hourly sweep (`wokenBy`) still
+     * looks while something it is waiting for is on its way — and only then.
+     */
+    again?: number
   }>
   /**
    * What an agent starting on one finding is told. Asked only for what work is

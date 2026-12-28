@@ -157,6 +157,8 @@ export interface Looked {
   said: string | null
   /** Which of what it was handed (`WatchContext.rang`) it read: never anything it was not handed. */
   read: string[]
+  /** When it asked to look again, in milliseconds from now (`check`'s `again`); absent for the clock and its wakes alone. */
+  again?: number
   agent: (finding: Finding) => Promise<WatchAgent>
 }
 
@@ -193,6 +195,9 @@ export async function askLook(one: Watching, id: string): Promise<Looked> {
     // same thing for nobody to read.
     said: found.length === 0 && looked.said ? looked.said : null,
     read: (ctx.rang ?? []).filter((item) => looked.read?.includes(item) === true),
+    ...(typeof looked.again === 'number' && Number.isFinite(looked.again) && looked.again > 0
+      ? { again: looked.again }
+      : {}),
     agent: async (finding) => {
       // A watch with nothing to start is not a broken one: it is told to
       // somebody, which is what it said it was for.

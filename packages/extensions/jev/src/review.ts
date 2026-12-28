@@ -419,7 +419,12 @@ export const reviewWatch: ExtensionWatch = {
   id: 'review',
   title: 'Review what agents change',
   means: 'reads each agent’s own change once it has stopped moving, and reports what it flags',
-  every: '10m',
+  // Woken by a commit landing and a task finishing, and by itself once a
+  // change it saw moving has been still for `settle` (`again`); the hour is
+  // the sweep. It looked every ten minutes, and nearly every look was a
+  // `git worktree list` that found nothing new.
+  every: '1h',
+  wokenBy: { events: ['commit_seen', 'task_done'] },
   // On for everybody who has a key: a rubric nobody runs answers nothing, and
   // the thing it costs — a reading of a change that has stopped moving — is
   // what somebody set the key up for. With no key the extension is not ready
@@ -465,6 +470,19 @@ export const reviewWatch: ExtensionWatch = {
       read = {}
     }
     const units = await unitsIn(ctx, found)
+    // A change not read yet that is still moving: looked at again the moment
+    // it will have been still long enough, rather than at the hour.
+    const settling = units
+      .filter(
+        (unit) =>
+          read[unit.key] !== unit.head &&
+          ctx.now() - unit.at < settle &&
+          (include.length === 0 || include.includes(unit.key) || include.includes(unit.branch)) &&
+          !exclude.includes(unit.key) &&
+          !exclude.includes(unit.branch),
+      )
+      .map((unit) => unit.at + settle - ctx.now())
+    const again = settling.length > 0 ? { again: Math.min(...settling) } : {}
     const still = units.filter(
       (unit) =>
         read[unit.key] !== unit.head &&
@@ -565,7 +583,12 @@ export const reviewWatch: ExtensionWatch = {
     // the next look compares with what this one wrote down, which is the same.
     const said = [versionSaid(previous, asking.version), untoldNow].filter(Boolean).join(' ')
     // Unchanged when nothing moved, so a quiet hour does not move the cursor.
-    return { found: findings, since: JSON.stringify(since), ...(said ? { said } : {}) }
+    return {
+      found: findings,
+      since: JSON.stringify(since),
+      ...(said ? { said } : {}),
+      ...again,
+    }
   },
   agent: (finding) => ({
     title: `look at ${finding.key.replace(/@[^@]*$/, '').replace(':', ' ')}`,

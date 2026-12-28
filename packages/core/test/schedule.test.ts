@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { TadeEvent } from '../src/events.ts'
 import {
+  defaultsMoved,
   describeWhen,
   dueNow,
   localZone,
@@ -425,6 +426,44 @@ describe('what a watch has done', () => {
       acting: [],
       left: 0,
     })
+  })
+})
+
+describe('a watch schedule following its watch’s interval', () => {
+  const written = (over: Record<string, unknown> = {}) =>
+    ({
+      id: 'jev-review-shop',
+      name: 'Review what agents change',
+      project: 'shop',
+      said: '',
+      when: { every: '10m' },
+      does: { kind: 'watch', watch: 'jev.review', input: {}, found: 'ask', most: 2 },
+      missed: 'once',
+      by: 'extension:jev',
+      created: '2026-09-20T09:00:00.000Z',
+      ...over,
+    }) as const
+  const now = [{ id: 'jev.review', every: '1h' }]
+
+  it('moves one its extension wrote and nobody changed, keeping when it was made', () => {
+    const moved = defaultsMoved([written()], now)
+    expect(moved).toHaveLength(1)
+    expect(moved[0]).toMatchObject({
+      id: 'jev-review-shop',
+      when: { every: '1h' },
+      by: 'extension:jev',
+      created: '2026-09-20T09:00:00.000Z',
+    })
+  })
+
+  it('leaves one somebody set, one already there, and a rule that is not a plain interval', () => {
+    expect(defaultsMoved([written({ by: 'you' })], now)).toEqual([])
+    expect(defaultsMoved([written({ by: 'extension:other' })], now)).toEqual([])
+    expect(defaultsMoved([written({ when: { every: '1h' } })], now)).toEqual([])
+    expect(defaultsMoved([written({ when: { every: '10m', count: 3 } })], now)).toEqual([])
+    expect(defaultsMoved([written({ when: { cron: '0 * * * *' } })], now)).toEqual([])
+    // A watch Tade does not offer now is not guessed at.
+    expect(defaultsMoved([written()], [])).toEqual([])
   })
 })
 
