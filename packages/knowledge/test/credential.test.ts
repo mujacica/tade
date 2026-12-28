@@ -1,8 +1,9 @@
+import { existsSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 import { Mirror } from '../src/mirror.ts'
 import { KnowledgeRepo } from '../src/repo.ts'
@@ -16,12 +17,18 @@ afterEach(async () => {
   for (const one of servers.splice(0)) await new Promise((done) => one.close(done))
 })
 
-/** A forge that answers nothing, and writes down the Authorization each request carried. */
-async function forge(): Promise<{ url: (repo: string) => string; heard: (string | null)[] }> {
+/**
+ * A forge that answers nothing, and writes down the Authorization each request
+ * carried; `asks` has it refuse each one and ask for a user and a password.
+ */
+async function forge(
+  asks = false,
+): Promise<{ url: (repo: string) => string; heard: (string | null)[] }> {
   const heard: (string | null)[] = []
   const server = createServer((req, res) => {
     heard.push(req.headers.authorization ?? null)
-    res.writeHead(404).end()
+    if (asks) res.writeHead(401, { 'www-authenticate': 'Basic realm="forge"' }).end()
+    else res.writeHead(404).end()
   })
   servers.push(server)
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
@@ -76,5 +83,32 @@ describe('reaching a repository with the forge’s credential', () => {
     await expect(repo.fetchRemote()).rejects.toThrow()
     expect(at.heard.length).toBeGreaterThan(0)
     expect(at.heard.every((one) => one === null)).toBe(true)
+  })
+
+  it('never asks the askpass program it was started with, given a credential or none', async () => {
+    const at = await forge(true)
+    const bin = tmp('tade-askpass-')
+    const asked = join(bin, 'asked')
+    const askpass = join(bin, 'askpass.sh')
+    writeFileSync(askpass, `#!/bin/sh\necho "$1" >> '${asked}'\necho somebody\n`, { mode: 0o755 })
+    vi.stubEnv('GIT_ASKPASS', askpass)
+    vi.stubEnv('SSH_ASKPASS', askpass)
+    try {
+      const root = tmp('tade-mirrors-')
+      await expect(Mirror.ensure(root, 'acme/open', at.url('acme/open'))).rejects.toThrow()
+      const repo = await KnowledgeRepo.open(tmp('tade-knowledge-'))
+      const credential = { user: 'x-access-token', secret: 'ghs_stale' }
+      await repo.setRemote(at.url('acme/notes'), {
+        fetch: async () => credential,
+        push: async () => credential,
+      })
+      await expect(repo.fetchRemote()).rejects.toThrow()
+      await expect(repo.push('0'.repeat(40), 'main')).rejects.toThrow()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+    expect(existsSync(asked)).toBe(false)
+    // Only what git was handed was ever sent: nothing where it was handed nothing.
+    expect(new Set(at.heard)).toEqual(new Set([null, basic('x-access-token', 'ghs_stale')]))
   })
 })
