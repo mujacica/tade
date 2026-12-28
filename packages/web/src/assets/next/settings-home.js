@@ -70,8 +70,7 @@ function groupRow() {
 function linkIn(link, at, on) {
   if (on) link.setAttribute('aria-current', 'page')
   else link.removeAttribute('aria-current')
-  const href = settingsAt(at)
-  if (link.getAttribute('href') !== href) link.setAttribute('href', href)
+  link.setAttribute('href', settingsAt(at))
 }
 
 function groupIn(link, tab) {
