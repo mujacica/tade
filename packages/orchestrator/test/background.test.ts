@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { ConfigSchema } from '@tade/core'
 import type { Workbench } from '@tade/workbench'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
@@ -24,7 +25,11 @@ afterEach(async () => {
 
 async function background(jobs?: JobsHost): Promise<Tool> {
   const path = join(tmp('tade-background-tools-'), 'tools.sock')
-  host = await ToolHost.listen({ tade: {} as Workbench, path, ...(jobs ? { jobs } : {}) })
+  host = await ToolHost.listen({
+    tade: { config: ConfigSchema.parse({}) } as Workbench,
+    path,
+    ...(jobs ? { jobs } : {}),
+  })
   vi.resetModules()
   process.env.TADE_SOCKET = path
   const loaded = (await import('../src/tools-extension.ts')) as {

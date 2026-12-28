@@ -91,7 +91,7 @@ describe('what an agent asks', () => {
       loaded.call('jev_grep', { question: 'is it?', ...input }, orchestrator)
     await expect(all({ source: 'journal' })).rejects.toThrow(/any project/)
     for (const input of [
-      { source: 'file', file: join(repo.root, 'a.txt') },
+      { source: 'file', project: 'ledger', file: join(repo.root, 'a.txt') },
       { source: 'journal', task: 'ledger/fix' },
     ])
       await expect(all(input)).rejects.toThrow(/^Not sent\. /)
