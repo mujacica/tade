@@ -625,7 +625,8 @@ export class Schedules implements Subject {
   /**
    * A watch schedule its extension wrote and nobody changed follows the
    * watch's interval when that moves (`defaultsMoved`): written again as the
-   * extension, so it stays the default. Said in one line for all of them,
+   * extension, so it stays the default. One whose project is closed is left
+   * untouched until it is open again. Said in one line for all of them,
    * since a standing watch has one in every project.
    */
   private async followDefaults(): Promise<void> {
@@ -633,6 +634,7 @@ export class Schedules implements Subject {
     if (watches.length === 0) return
     const names = new Set<string>()
     for (const schedule of defaultsMoved(this.wire.opts.client.schedules(), watches)) {
+      if (notLooking(this.wire, schedule) !== null) continue
       try {
         const kept = await this.wire.opts.client.setSchedule(schedule, schedule.by)
         names.add(kept.name)

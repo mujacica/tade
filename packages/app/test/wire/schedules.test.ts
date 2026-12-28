@@ -564,6 +564,73 @@ describe('the window, and what it watches', () => {
     expect(client.schedules()).toEqual([])
   })
 
+  it('leaves a moved default in a closed project untouched until the project is open', async () => {
+    const extensions = await ExtensionHost.load({
+      builtin: [
+        {
+          name: 'weather',
+          title: 'Weather',
+          description: 'Whether it is raining.',
+          watches: [
+            {
+              id: 'rain',
+              title: 'Rain',
+              means: 'Looks at the sky.',
+              every: '2h',
+              standing: false,
+              check: async () => ({ found: [] }),
+              agent: () => ({ title: 'never', prompt: 'never' }),
+            },
+          ],
+        },
+      ],
+      config: { extensions: {}, projects: { app: { root: repo.root } } },
+      home,
+    })
+    const window = await start({ extensions, thinker: { ask: async () => 'ok' } })
+    const { schedules, wire } = window as unknown as { schedules: Schedules; wire: Wiring }
+    const noted: unknown[] = []
+    wire.note = (err) => noted.push(err)
+    // Written where `setSchedule` would, while `hello` was still open.
+    const kept = (client as unknown as { kept: { set(one: unknown, by: string): unknown } }).kept
+    kept.set(
+      {
+        id: 'weather-rain-hello',
+        name: 'Rain',
+        project: 'hello',
+        said: '',
+        when: { every: '1h' },
+        does: { kind: 'watch', watch: 'weather.rain', input: {}, found: 'agent', most: 1 },
+        missed: 'once',
+        by: 'extension:weather',
+        created: new Date().toISOString(),
+      },
+      'extension:weather',
+    )
+    const before = client.schedules()
+    const followDefaults = (schedules as unknown as { followDefaults(): Promise<void> })
+      .followDefaults
+
+    await followDefaults.call(schedules)
+
+    expect(noted).toEqual([])
+    expect(client.schedules()).toEqual(before)
+
+    // Closing kept the schedule, so opening the project lets the next pass
+    // bring it to the watch's new default.
+    const config = ConfigSchema.parse({
+      projects: { app: { root: repo.root }, hello: { root: repo.root } },
+    })
+    wire.opts.config = config
+    client.config = config
+    await followDefaults.call(schedules)
+
+    expect(noted).toEqual([])
+    expect(client.schedules()).toMatchObject([
+      { id: 'weather-rain-hello', project: 'hello', when: { every: '2h' } },
+    ])
+  })
+
   it('writes a remote-standing watch only in a project whose git remote exists', async () => {
     const connected = mkrepo({ remote: true, home })
     const local = mkrepo({ home })
