@@ -48,6 +48,7 @@ import {
 import type { Setting, SettingGroup } from './settings.ts'
 import { SHARED_TITLES } from './settings-groups.ts'
 import { accountSaidAs, accountsAbout, NO_ACCOUNT, ownSignInSaid } from './settings-models.ts'
+import { companyOrchestratorRows } from './settings-orchestrator.ts'
 import { PROJECT_SYNC, SYNC_BY_DEFAULT, SYNC_MEANS } from './sync.ts'
 
 // What one project answers for itself, as a person changes it.
@@ -618,6 +619,7 @@ function sharedGroup(config: Config, boxed: boolean): SettingGroup {
             ...answerRows(config, place, boxed),
             namedByGroup(config, name, testCommandRow(place)),
           ].map((row) => ({ ...row, section: 'What they share' })),
+          ...companyOrchestratorRows(config, name),
           // A company is taken apart in a terminal, which says what stops (`group-writes.ts`).
           ...(config.groups[name]?.company === true ? [] : [removeRow(config, name, boxed)]),
         ]

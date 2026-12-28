@@ -90,7 +90,11 @@ export async function notToJudge(ctx: ExtensionContext, about: Holds): Promise<s
 
 /** What words the caller of a tool wrote may have in them. */
 export async function callerHolds(ctx: ToolContext): Promise<Holds> {
-  return ctx.caller.kind === 'agent' ? ctx.holds(ctx.caller.task) : { projects: [], every: true }
+  const { caller } = ctx
+  if (caller.kind === 'agent') return ctx.holds(caller.task)
+  // An orchestrator that hears of some projects alone writes of those.
+  if (caller.kind === 'orchestrator' && caller.projects) return { projects: caller.projects }
+  return { projects: [], every: true }
 }
 
 /**

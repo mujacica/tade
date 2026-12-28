@@ -8,6 +8,9 @@ import {
   linkedTo,
   loadConfig,
   membersOf,
+  orchestratorSettings,
+  orchestratorUnset,
+  perCompany,
 } from '@tade/core'
 import type { Command } from 'commander'
 import { configExit, type Io } from '../io.ts'
@@ -33,6 +36,12 @@ export function registerCompanies(program: Command, io: Io, setExit: (code: numb
         company: name,
         title: groupTitle(config, name),
         accounts: accountsOfCompany(config, name),
+        ...(perCompany(config)
+          ? {
+              orchestrator: config.groups[name]?.orchestrator?.account ?? null,
+              tadeReaches: config.groups[name]?.tade_reaches === true,
+            }
+          : {}),
         projects: membersOf(config, name).map((project) => ({
           project,
           links: linkedTo(config, project),
@@ -48,8 +57,12 @@ export function registerCompanies(program: Command, io: Io, setExit: (code: numb
       }
       const named = (all: readonly (string | null)[]) =>
         all.map((one) => accountSaid(config, one)).join(', ')
-      for (const { title, accounts, projects } of found) {
+      for (const { company, title, accounts, projects } of found) {
         io.out(`${title}: ${named(accounts) || 'no accounts yet'}`)
+        if (perCompany(config))
+          io.out(
+            `  its orchestrator: ${orchestratorUnset(config, company) ?? `on ${accountSaid(config, orchestratorSettings(config, company).account ?? null)}`}${config.groups[company]?.tade_reaches === true ? ' Tade hears of it too.' : ''}`,
+          )
         for (const { project, links } of projects)
           io.out(`  ${project.padEnd(22)} ${named(links) || 'no account that can run it'}`)
       }
@@ -76,4 +89,30 @@ export function registerCompanies(program: Command, io: Io, setExit: (code: numb
     .action((_company: string, account: string) =>
       linking(io, setExit, { do: 'give', account, company: null }),
     )
+  companies
+    .command('orchestrators <which>')
+    .description(
+      'One orchestrator for every project (`one`), or one for each company beside Tade’s own (`each`)',
+    )
+    .action((which: string) => {
+      if (which === 'one' || which === 'each')
+        return linking(io, setExit, { do: 'orchestrators', each: which === 'each' })
+      io.err('Say `one` for one orchestrator for every project, or `each` for one per company.')
+      setExit(1)
+    })
+  companies
+    .command('orchestrator <company> <account>')
+    .description('Which of its accounts a company’s orchestrator runs on')
+    .action((company: string, account: string) =>
+      linking(io, setExit, { do: 'runs-on', company, account }),
+    )
+  companies
+    .command('reach <company> <how>')
+    .description('Whether Tade’s own orchestrator hears of a company too: `on` or `off`')
+    .action((company: string, how: string) => {
+      if (how === 'on' || how === 'off')
+        return linking(io, setExit, { do: 'reach', company, on: how === 'on' })
+      io.err('Say `on` or `off`.')
+      setExit(1)
+    })
 }

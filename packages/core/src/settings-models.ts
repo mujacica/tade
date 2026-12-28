@@ -9,6 +9,7 @@ import {
 } from './config.ts'
 import { answersFor } from './groups.ts'
 import { HARNESS_CHOICES } from './model.ts'
+import { orchestratorSettings } from './orchestrators.ts'
 import { accountsOffered, ownSignInOn } from './own-sign-in.ts'
 import {
   accountFor,
@@ -595,6 +596,8 @@ export function modelRowAccount(config: Config, path: string): string | null | u
   const machine = accountFor(config, null, 'durable')
   const not = (one: string | null | undefined) => (one === machine ? undefined : one)
   if (path === 'orchestrator.model') return not(orchestratorAccount(config))
+  const company = /^groups\.([a-z0-9-]+)\.orchestrator\.model$/.exec(path)?.[1]
+  if (company) return not(orchestratorSettings(config, company).account ?? null)
   const size = /^workers\.sizes\.(small|medium|large)\.model$/.exec(path)?.[1]
   if (size) return not(sizeAccount(config, size as TaskSize, 'durable'))
   const route = /^workers\.routes\.([a-z0-9-]+)\.(?:model|fallback)$/.exec(path)?.[1]

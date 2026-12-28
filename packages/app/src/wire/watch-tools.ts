@@ -9,7 +9,8 @@ import { saidLately, type Wiring } from './context.ts'
 
 /** What the orchestrator's watch tools do, answered from this window. */
 export interface WatchTools {
-  watches(find: string): Promise<string>
+  /** `hears` says which projects whoever asks may be told of; every one unless given. */
+  watches(find: string, hears?: (project: string) => boolean): Promise<string>
   change(req: { watch: string; project: string; on: boolean; said: string }): Promise<string>
 }
 
@@ -30,12 +31,12 @@ export interface WatchTurning {
  */
 export function watchTools(wire: Wiring, schedules: WatchTurning): WatchTools {
   return {
-    watches: async (find) => {
+    watches: async (find, hears) => {
       // Asked again first: a program installed since is a watch that can look.
       await wire.opts.extensions?.askReady()
       return watchesListed({
         offers: wire.opts.extensions?.watches() ?? [],
-        projects: Object.keys(wire.opts.config.projects),
+        projects: Object.keys(wire.opts.config.projects).filter((one) => hears?.(one) !== false),
         watching: (watch, project) => schedules.watching(watch, project),
         find,
       })

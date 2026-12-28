@@ -387,6 +387,86 @@ describe('the mark', () => {
   }, 60_000)
 })
 
+describe('a company’s own orchestrator', () => {
+  const saved = (yaml: string) => {
+    writeFileSync(join(home, 'config.yaml'), yaml)
+  }
+  /** Northwind has `ledger`, Bluefin has `tides`, and each has the accounts named after it. */
+  async function companies(): Promise<void> {
+    const { projects, accounts } = config()
+    projects.ledger.group = 'northwind'
+    projects.tides.group = 'bluefin'
+    await client.close()
+    saved(
+      JSON.stringify({
+        projects,
+        accounts,
+        groups: { northwind: { title: 'Northwind' }, bluefin: { title: 'Bluefin' } },
+      }),
+    )
+    client = await Workbench.open({ home, version: '9.9.9', harnessHome: tmp('tade-linking-own-') })
+    await change({ do: 'company', group: 'northwind', on: true })
+    await change({ do: 'company', group: 'bluefin', on: true })
+    await change({ do: 'give', account: 'northwind', company: 'northwind' })
+    await change({ do: 'give', account: 'bluefin-team', company: 'bluefin' })
+    await change({ do: 'give', account: 'bluefin-pro', company: 'bluefin' })
+  }
+
+  it('runs on one of its accounts while its agents run on another, linked or not', async () => {
+    await companies()
+    await link('tides', 'bluefin-team')
+    await expect(
+      client.linkingSays({ do: 'runs-on', company: 'bluefin', account: 'northwind' }),
+    ).rejects.toThrow('which is not Bluefin')
+    await change({ do: 'runs-on', company: 'bluefin', account: 'bluefin-pro' })
+    const each = { do: 'orchestrators', each: true } as const
+    expect(await client.linkingSays(each)).toContain('which starts empty')
+    expect(config().orchestrator?.per_company).toBeUndefined()
+    await change(each)
+    expect(config().orchestrator.per_company).toBe(true)
+    expect(client.orchestratorSignIn('bluefin')).toBe('bluefin-pro')
+    const made = await task('tides')
+    // It writes freely to its own project's agents, and Tade does not.
+    expect(await client.freelyTold(made.id, 'bluefin')).toBe(true)
+    expect(await client.freelyTold(made.id)).toBe(false)
+    const run = await client.startAgent({ task: made.id, cwd: made.worktree, prompt: 'go' })
+    expect(run.account).toBe('bluefin-team')
+    await expect(client.removeAccount('bluefin-pro')).rejects.toThrow('Bluefin')
+  }, 90_000)
+
+  it('runs a project that links several of its accounts on any of them, and no other', async () => {
+    await companies()
+    await link('tides', 'bluefin-team')
+    await link('tides', 'bluefin-pro')
+    const on = async (slug: string, account: string) => {
+      const made = await task('tides', slug)
+      return client.startAgent({ task: made.id, cwd: made.worktree, prompt: 'go', account })
+    }
+    expect((await on('one', 'bluefin-team')).account).toBe('bluefin-team')
+    expect((await on('two', 'bluefin-pro')).account).toBe('bluefin-pro')
+    await expect(on('three', 'northwind')).rejects.toThrow('tides is linked to')
+  }, 90_000)
+
+  it('is heard of by Tade only from an account marked for every project, and goes back to one', async () => {
+    await companies()
+    await change({ do: 'orchestrators', each: true })
+    const reach = { do: 'reach', company: 'northwind', on: true } as const
+    await expect(client.linkingSays(reach)).rejects.toThrow(
+      'tade accounts every-project default on',
+    )
+    await change({ do: 'every', account: 'default', on: true })
+    expect(await client.linkingSays(reach)).toContain(
+      'Everything of Northwind’s that Tade hears of is sent to',
+    )
+    await change(reach)
+    expect(config().groups.northwind.tade_reaches).toBe(true)
+    await change({ ...reach, on: false })
+    expect(config().groups.northwind.tade_reaches).toBeUndefined()
+    await change({ do: 'orchestrators', each: false })
+    expect(config().orchestrator?.per_company).toBeUndefined()
+  }, 60_000)
+})
+
 describe('what is sent outside the harness', () => {
   it('is said to stop with the rest: speaking on a web service, and Jev', async () => {
     const { TYPESAFE_API_KEY } = process.env

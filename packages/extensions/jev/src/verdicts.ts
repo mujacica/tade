@@ -191,6 +191,9 @@ export const loopTools: ExtensionTool[] = [
       }
       const named = String(input.finding)
       const { unit, question, change } = keyParts(named)
+      const own = agentProject(ctx)
+      if (own !== null && projectOf(unit) !== own)
+        throw new Error(`nothing was read about ${unit}, so there is no finding to answer`)
       const was = String(input.was) === 'confirmed' ? 'confirmed' : 'false positive'
       const said = String(input.said ?? '').trim()
       const reviews = readReviews(ctx.home)

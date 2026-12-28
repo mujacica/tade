@@ -511,7 +511,9 @@ export function knowledgeExtension(parts: KnowledgeParts): TadeExtension {
           const asked =
             ctx.caller.kind === 'agent'
               ? await ctx.holds(ctx.caller.task)
-              : { projects: [], every: true }
+              : ctx.caller.kind === 'orchestrator' && ctx.caller.projects
+                ? { projects: ctx.caller.projects }
+                : { projects: [], every: true }
           const answered = await ask(parts, question, scope, user, ctx, asked, undefined, confined)
           const id = answerId()
           const project = typeof input.project === 'string' ? input.project : undefined

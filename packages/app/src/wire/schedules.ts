@@ -62,6 +62,7 @@ import { actOnFound, offerRun } from './proposals.ts'
 import { scheduleModel, setScheduleSize, sizesForSchedule } from './schedule-size.ts'
 import type { ThereDoor } from './server-agent.ts'
 import { askStartSize, sizeItems } from './start-size.ts'
+import { byOrchestrator, wireAbout } from './talk-wire.ts'
 import { Wakes } from './wakes.ts'
 import { mayWatch, type WatchTools, watchTools } from './watch-tools.ts'
 import { notLooking } from './watch-where.ts'
@@ -181,14 +182,14 @@ export interface SchedulesDeps {
   /** Where a schedule on another machine goes (`there.ts`); null where the window links nothing. */
   there?(): ThereDoor | null
   /** Something happened the orchestrator has not heard yet: it goes with the next thing said. */
-  news(said: string): void
+  news(said: string, about?: string | null): void
   /**
    * The orchestrator, to tell now rather than with the next thing you say —
    * or, where it is not running or a tell fails, to keep as news and say so
    * (`tellOrKeep`), so what a schedule asks is never lost on the way. Asked
    * for at the moment of telling: the window makes it after this subject.
    */
-  orchestrator(): Tellable
+  orchestrator(about?: string | null): Tellable
   /** Start whatever the queue can now start. */
   advanceQueue(): void
 }
@@ -611,13 +612,8 @@ export class Schedules implements Subject {
         // Said where you would look: a schedule nobody asked for is exactly
         // the kind of thing somebody has to be able to find and undo.
         const said = `${kept.name} is on in ${kept.project}, ${describeWhen(kept.when)} — turn it off in the queue if you would rather it did not.`
-        this.deps.news(said)
-        this.wire.put(
-          withTranscript(
-            this.wire.state,
-            tadeDid(this.wire.state.transcript, said, this.wire.now()),
-          ),
-        )
+        this.deps.news(said, kept.project)
+        this.drawn(said, kept.project)
       } catch (err) {
         this.wire.note(err)
       }
@@ -657,16 +653,7 @@ export class Schedules implements Subject {
       // the project brings it back and nothing says it again meanwhile.
       const closed = this.closedFor(one) !== null
       await this.fire(one, due).catch((err) => {
-        this.wire.put(
-          withTranscript(
-            this.wire.state,
-            problem(
-              this.wire.state.transcript,
-              `${one.name} could not run: ${why(err)}`,
-              this.wire.now(),
-            ),
-          ),
-        )
+        this.drawn(`${one.name} could not run: ${why(err)}`, one.project, true)
       })
       if (closed) {
         await this.wire.opts.client
@@ -674,6 +661,13 @@ export class Schedules implements Subject {
           .catch((err) => this.wire.note(err))
       }
     }
+  }
+
+  /** A line about a project, in the conversation of whoever's it is. */
+  private drawn(said: string, project: string | undefined, bad = false): void {
+    const wire = wireAbout(this.wire, project ?? null)
+    const { transcript } = wire.state
+    wire.put(withTranscript(wire.state, (bad ? problem : tadeDid)(transcript, said, wire.now())))
   }
 
   /** Why a schedule that starts an agent or asks would start nothing here: its project is not open. */
@@ -694,13 +688,16 @@ export class Schedules implements Subject {
     const them = this.wire.opts.client
       .schedules()
       .filter((one) => !one.paused && one.does.kind === 'watch' && one.does.watch === watch)
+    for (const some of byOrchestrator(this.wire.opts.config, them)) this.sayGoneIn(gone, some)
+  }
+
+  /** `sayGone` of the projects of one orchestrator's, so none is told of another's. */
+  private sayGoneIn(gone: string, them: readonly Schedule[]): void {
     const names = [...new Set(them.map((one) => one.name))]
     const projects = [...new Set(them.map((one) => one.project))]
     const said = `${joined(names)} no longer ${them.length === 1 ? 'looks' : 'look'} in ${joined(projects)}: ${gone} — remove ${them.length === 1 ? 'it' : 'them'} in the queue.`
-    this.deps.news(said)
-    this.wire.put(
-      withTranscript(this.wire.state, tadeDid(this.wire.state.transcript, said, this.wire.now())),
-    )
+    this.deps.news(said, projects[0])
+    this.drawn(said, projects[0])
   }
 
   /**
@@ -720,10 +717,8 @@ export class Schedules implements Subject {
     const closed = this.closedFor(one)
     if (closed !== null) {
       const said = `${one.name}: ${closed}`
-      this.deps.news(said)
-      this.wire.put(
-        withTranscript(this.wire.state, tadeDid(this.wire.state.transcript, said, this.wire.now())),
-      )
+      this.deps.news(said, one.project)
+      this.drawn(said, one.project)
       this.wire.draw()
       return said
     }
@@ -754,12 +749,12 @@ export class Schedules implements Subject {
       if (!task)
         tellOrKeep(
           this.wire,
-          this.deps.orchestrator(),
+          this.deps.orchestrator(one.project),
           `It is time for "${one.name}", a schedule ${madeByWords(one.by)} made to run ${describeWhen(one.when)} with no project. Its run is the thread ${thread}: start its agent there with tade_thread agent, thread ${thread}, prompt as follows — or post in the thread why not. ${one.does.prompt}`,
           `"${one.name}" came due`,
         )
     } else if (one.does.kind === 'agent' && proposing && task) {
-      said = `${one.name} ran: ${offerRun(this.wire, this.deps.orchestrator(), one, task)}${missed}`
+      said = `${one.name} ran: ${offerRun(this.wire, this.deps.orchestrator(one.project), one, task)}${missed}`
     } else if (one.does.kind === 'agent') {
       said = `${one.name} ran: ${task ?? 'its agent'} is queued${missed}`
       this.deps.advanceQueue()
@@ -767,15 +762,13 @@ export class Schedules implements Subject {
       said = `${one.name} ran: the orchestrator is asked${missed}`
       tellOrKeep(
         this.wire,
-        this.deps.orchestrator(),
+        this.deps.orchestrator(one.project),
         `It is time for "${one.name}", a schedule ${madeByWords(one.by)} made to run ${describeWhen(one.when)}. ${one.does.kind === 'ask' ? one.does.prompt : ''}${postInto(runLanding(one, due.due))}`,
         `"${one.name}" came due`,
       )
     }
-    this.deps.news(said)
-    this.wire.put(
-      withTranscript(this.wire.state, tadeDid(this.wire.state.transcript, said, this.wire.now())),
-    )
+    this.deps.news(said, one.project)
+    this.drawn(said, one.project)
     this.wire.draw()
     return said
   }
@@ -841,15 +834,8 @@ export class Schedules implements Subject {
     const client = this.wire.opts.client
     const watched = this.wire.live?.watchedOf(one.id) ?? watchedFrom([], one.id)
     const say = (said: string, bad = false) => {
-      this.deps.news(said)
-      this.wire.put(
-        withTranscript(
-          this.wire.state,
-          bad
-            ? problem(this.wire.state.transcript, said, this.wire.now())
-            : tadeDid(this.wire.state.transcript, said, this.wire.now()),
-        ),
-      )
+      this.deps.news(said, one.project)
+      this.drawn(said, one.project, bad)
       this.wire.draw()
       return said
     }
@@ -1024,7 +1010,7 @@ export class Schedules implements Subject {
       this.stillOpen()
       tellOrKeep(
         this.wire,
-        this.deps.orchestrator(),
+        this.deps.orchestrator(one.project),
         foundMessage({
           name: one.name,
           watch: does.watch,
@@ -1036,16 +1022,14 @@ export class Schedules implements Subject {
         `${one.name} found something`,
       )
       const said = `${one.name} found ${fresh.length} new: the orchestrator is told${waits}`
-      this.wire.put(
-        withTranscript(this.wire.state, tadeDid(this.wire.state.transcript, said, this.wire.now())),
-      )
+      this.drawn(said, one.project)
       this.wire.draw()
       return said
     }
     // What it found becomes work — parked for the orchestrator to decide, unless
     // the schedule decides itself and the watch lets it (`proposals.ts`).
     const { started, decided, failed, offered } = await actOnFound(this.wire, one, looked, acting, {
-      orchestrator: this.deps.orchestrator(),
+      orchestrator: this.deps.orchestrator(one.project),
       itself: decidesOf(does) === 'itself',
       left,
     })

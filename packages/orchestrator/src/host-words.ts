@@ -177,6 +177,8 @@ export const WORDS_CARRIED: Readonly<Record<string, Carries>> = {
     return Object.hasOwn(TOOLS_CARRY, tool) ? (TOOLS_CARRY[tool]?.(fields(p.input)) ?? []) : []
   },
 
+  'file/read': NOTHING,
+  'memory/read': NOTHING,
   'origin/allow': NOTHING,
   'status/read': NOTHING,
   'worker/pending': NOTHING,

@@ -19,7 +19,8 @@ import type { Config, GroupConfig, ProjectConfig } from './config.ts'
 // the group shares: nothing here adds two projects up.
 
 /** What a project or a group can answer: every group key but what is the group's own. */
-export type Answers = Omit<GroupConfig, 'title' | 'company'> & Pick<ProjectConfig, 'checks'>
+export type Answers = Omit<GroupConfig, 'title' | 'company' | 'tade_reaches' | 'orchestrator'> &
+  Pick<ProjectConfig, 'checks'>
 
 /** As much of a config as says what a project's answers are. */
 export type Grouped = Pick<Config, 'projects' | 'groups'>
@@ -70,9 +71,15 @@ export function answersFor(config: Grouped, project: string | null | undefined):
   return laidOver(sharedBy(config, group), own) as Answers
 }
 
-/** What a group answers for its projects, without what is only its own: its name, and that it is a company. */
+/** What a group answers for its projects, without what is only its own: its name, and what makes it a company. */
 export function sharedBy(config: Pick<Config, 'groups'>, group: string): Answers {
-  const { title: _title, company: _company, ...shared } = config.groups[group] ?? {}
+  const {
+    title: _title,
+    company: _company,
+    tade_reaches: _reaches,
+    orchestrator: _orchestrator,
+    ...shared
+  } = config.groups[group] ?? {}
   return shared
 }
 

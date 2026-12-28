@@ -40,7 +40,8 @@ function threadOf(state: AppState, frame: Frame): string | null {
  * elsewhere; and how to name the other.
  */
 function invite(state: AppState, frame: Frame, thread: string | null): string {
-  if (thread === null) return 'Ask Tade anything'
+  if (thread === null)
+    return `Ask ${(talkingTo(state) === null && talkedTo(frame)) || 'Tade'} anything`
   if (state.bottom !== THREAD_TAB) return 'Say it in this thread'
   const facts = frame.threads
   const one = facts === undefined || 'loading' in facts ? undefined : facts.fold.byKey.get(thread)
@@ -51,8 +52,14 @@ function invite(state: AppState, frame: Frame, thread: string | null): string {
     key?.startsWith('task:') === true ||
     (own != null && own.state !== 'none')
   return agent
-    ? 'Steer the agent · @tade asks Tade · / commands'
-    : 'Ask Tade · @<task> · / commands'
+    ? `Steer the agent · @tade asks ${frame.threadAsks ?? 'Tade'} · / commands`
+    : `Ask ${frame.threadAsks ?? 'Tade'} · @<task> · / commands`
+}
+
+/** The orchestrator in front, by name, where there are several (`talks.ts`). */
+export function talkedTo(frame: Pick<Frame, 'orchestrators'>): string | null {
+  const name = frame.orchestrators?.find((one) => one.on)?.name
+  return name === undefined ? null : printable(name)
 }
 
 /** What the input box holds, one row each: the editor's lines while typing, or one line saying what it is. */
@@ -87,6 +94,10 @@ export function inputBox(
       .text('─ ', rule)
       .text(`↳ ${shortened(thread, Math.max(8, Math.floor(width / 3)))}`, skin.where)
       .text(' ', rule)
+  } else if (talkingTo(state) === null) {
+    // Whom it goes to, where there are several to talk to.
+    const name = talkedTo(frame)
+    if (name !== null) top.text('─ ', rule).text(`↳ ${name}`, skin.where).text(' ', rule)
   }
   // Open to hear you, where there is no microphone to hold: said on the rule.
   if (state.listening) top.text('─ ', rule).text('◉ listening', skin.bad).text(' ', rule)

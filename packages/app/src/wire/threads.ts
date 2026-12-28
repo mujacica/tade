@@ -20,6 +20,7 @@ import {
   ThreadFolder,
   threadAgentOf,
   threadArea,
+  threadIs,
   threadKind,
   type Waiting,
   waitingThreads,
@@ -275,6 +276,14 @@ export class Threads implements Subject {
    * line, Inbox change and minute (unread and Older move with the clock); null
    * while the journal is being read.
    */
+  /** The task or project a thread is about, or null: a topic is about the project it is homed in. */
+  about(thread: string): string | null {
+    const is = threadIs(thread)
+    if (is !== 'here') return is
+    const home = this.shown()?.fold.byKey.get(thread)?.home
+    return home?.startsWith('project:') ? home.slice('project:'.length) : null
+  }
+
   shown(): ThreadsShown | null {
     this.read()
     const folder = this.folder

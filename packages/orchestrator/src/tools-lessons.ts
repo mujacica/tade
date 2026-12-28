@@ -64,6 +64,10 @@ export function lessonTools(
           throw new Error(`${name} is not a usable name: lowercase letters, digits and dashes`)
         }
         const about = p.about ? String(p.about).trim().toLowerCase() : ''
+        // Told again only to whoever may hear of what it is about, so it has to say.
+        const own = (process.env.TADE_PROJECTS ?? '').split(' ').filter(Boolean)
+        if (process.env.TADE_SCOPED === '1' && !own.includes(about.split('/')[0] ?? ''))
+          throw new Error(`say which project it is about, in about: ${own.join(', ')}`)
         const dir = join(skillsRoot(), 'proposed')
         await mkdir(dir, { recursive: true })
         const path = join(dir, `${name}.md`)

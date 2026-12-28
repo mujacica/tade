@@ -49,7 +49,7 @@ const MOST_NAMED = 8
 
 export class DiskWatch {
   private readonly wire: Wiring
-  private readonly orchestrator: () => Tellable
+  private readonly orchestrator: (about?: string | null) => Tellable
   private sweptAt = Number.NEGATIVE_INFINITY
   /**
    * The first look is a look's time after the window opens, never on its
@@ -66,7 +66,11 @@ export class DiskWatch {
   /** `LOW_SHARE`, but for a test, which cannot know how full the disk it runs on is. */
   private readonly lowShare: number
 
-  constructor(wire: Wiring, orchestrator: () => Tellable, lowShare = LOW_SHARE) {
+  constructor(
+    wire: Wiring,
+    orchestrator: (about?: string | null) => Tellable,
+    lowShare = LOW_SHARE,
+  ) {
     this.wire = wire
     this.orchestrator = orchestrator
     this.lowShare = lowShare

@@ -14,6 +14,7 @@ import {
 import type { JournalPolicy } from '@tade/core/journal'
 import { machineLabel } from '@tade/core/machine-name'
 import { JOURNAL_UNCOMPACTED_SAID } from '@tade/core/standing'
+import { whoseLine } from './acting-as.ts'
 import { type Compaction, compactJournal } from './compact.ts'
 import { EventIndex } from './event-index.ts'
 import { readAway } from './journal-away.ts'
@@ -318,7 +319,7 @@ export class EventLog implements EventStore {
       detail:
         input.type === 'config_changed'
           ? this.stamps.stamp(input.detail ?? {}, now)
-          : (input.detail ?? {}),
+          : whoseLine(input.detail ?? {}),
     }
     const durable = URGENCY_RANK[urgency] <= URGENCY_RANK[FSYNC_AT]
     const write = this.writes.then(async () => {

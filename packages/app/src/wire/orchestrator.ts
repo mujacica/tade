@@ -6,15 +6,25 @@ import {
   type Config,
   composeBrief,
   couldMeanEither,
+  heardOf,
   type LaneId,
   type LastWords,
+  mayHearTask,
+  namesUnheard,
   needsReflection,
   orchestratorAccount,
+  orchestratorAt,
+  orchestratorFor,
+  orchestratorName,
+  orchestratorSettings,
+  orchestratorUnset,
   ownSignInName,
   PICKED_BY_HARNESS,
   parseUtterance,
+  pointsUnheard,
   reflectionPrompt,
   signsInAs,
+  TADE,
   THINKING_LEVELS,
   type ThinkingLevel,
   toolSaid,
@@ -77,6 +87,7 @@ import {
 import { Keeping } from './keeping.ts'
 import { armOfThinker, cannotTalk, stopTurn, whoseTurn } from './orchestrator-away.ts'
 import { describeLive } from './orchestrator-status.ts'
+import { sayingTo } from './talk-wire.ts'
 
 // The thing you talk to, seen from the window.
 //
@@ -100,6 +111,10 @@ import { describeLive } from './orchestrator-status.ts'
 
 /** What this subject needs from the rest of the window. */
 export interface OrchestratorDeps {
+  /** Which orchestrator it is (`core/src/orchestrators.ts`): Tade's unless said. */
+  id?: string
+  /** Have it running (`AppOptions.needThinker`): a company's starts the first time it is needed. Absent, it is started for this. */
+  need?(): Promise<void>
   /** The conversation grown, kept where somebody scrolled back to (`Screens.anchored`). */
   anchored(next: AppState): AppState
   /** What is said out loud, and what answers a sentence addressed to Tade. */
@@ -113,7 +128,7 @@ export interface OrchestratorDeps {
   }
   /** What you said is kept, verbatim, for up and ctrl+r. */
   /** `at` is when they were typed, where that is earlier than now. */
-  remember(said: string, at?: number): void
+  remember(said: string, at?: number, whose?: { with?: string }): void
   /** The config was written by this subject's own hand: read it back. */
   useConfig(config: Config): void
   /**
@@ -153,6 +168,8 @@ export interface OrchestratorDeps {
 export class Orchestrator implements Subject {
   private readonly wire: Wiring
   private readonly deps: OrchestratorDeps
+  /** Which orchestrator it is. */
+  readonly id: string
   /** The other machines' block as last told, and when: the same block is not told twice running. */
   private machinesLast: { told: string; at: number } | null = null
   /**
@@ -205,21 +222,80 @@ export class Orchestrator implements Subject {
   constructor(wire: Wiring, deps: OrchestratorDeps) {
     this.wire = wire
     this.deps = deps
-    this.keeping = new Keeping(wire)
+    this.id = deps.id ?? TADE
+    this.keeping = new Keeping(wire, this.id)
     // Where the window was opened with one, it is taken up here and nothing is
     // said about it: it was there before you looked. `attach` is the other
     // path — one that arrived while you waited — and that one says so.
-    if (wire.opts.thinker) this.use(wire.opts.thinker)
+    if (wire.opts.thinker && this.id === TADE) this.use(wire.opts.thinker)
   }
 
   /** Who you are talking to: what it runs on, how hard it thinks, and who pays for it. */
   facts(): Partial<Frame> {
     return {
       orchestratorModel: this.model(),
-      orchestratorThinking: this.wire.opts.config.orchestrator.thinking ?? null,
+      orchestratorThinking: this.settings().thinking ?? null,
       orchestratorAccount: this.account(),
       orchestratorOffers: this.offers(),
     }
+  }
+
+  /** How it is run: its own account, model and thinking (`orchestratorSettings`). */
+  private settings() {
+    return orchestratorSettings(this.wire.opts.config, this.id)
+  }
+
+  /** What it is called in a sentence: `the orchestrator` where it is the only one. */
+  private called(): string {
+    return this.id === TADE
+      ? 'the orchestrator'
+      : `${orchestratorName(this.wire.opts.config, this.id)}'s orchestrator`
+  }
+
+  /**
+   * Whether words of Tade's own may be put in its conversation. The last check of what is
+   * routed to it: one that names what it may not hear of is said on screen instead.
+   */
+  private mayBeTold(text: string): boolean {
+    const { config } = this.wire.opts
+    // A company's is told what is about its own projects alone, so only what points at another
+    // beyond doubt is kept back; Tade is told what nobody could place, by any name in it.
+    const kept = this.id === TADE ? namesUnheard : pointsUnheard
+    if (!kept(config, this.id, text)) return true
+    this.wire.put(
+      withTranscript(
+        this.wire.state,
+        tadeDid(
+          this.wire.state.transcript,
+          `not told to ${this.called()}, which may not hear of all of it: ${text}`,
+          this.wire.now(),
+        ),
+      ),
+    )
+    this.wire.draw()
+    return false
+  }
+
+  /** Have it running, where it is started only when it is needed. Throws why it cannot be. */
+  private async needed(): Promise<void> {
+    if (!this.thinker && this.deps.need) await this.deps.need()
+  }
+
+  /** Its conversation is another one now (`Orchestrating`): nothing that waited for the one before goes to it. */
+  apart(): void {
+    this.newsWaiting = []
+    this.seenTasks = null
+    this.machinesLast = null
+    this.unheard?.()
+    this.unheard = null
+    this.thinker = null
+  }
+
+  /** It was stopped, there being no more of it: what comes for it waits. */
+  stopped(): void {
+    this.unheard?.()
+    this.unheard = null
+    this.thinker = null
   }
 
   actions(): Actions {
@@ -261,9 +337,15 @@ export class Orchestrator implements Subject {
     }
   }
 
-  /** Whether there is an orchestrator to ask yet: it is started after the window opens. */
+  /**
+   * Whether there is an orchestrator to ask yet: it is started after the window opens, and a
+   * company's when it is first asked, where it is set up to run.
+   */
   get started(): boolean {
-    return this.thinker !== null
+    return (
+      this.thinker !== null ||
+      (this.deps.need !== undefined && orchestratorUnset(this.wire.opts.config, this.id) === null)
+    )
   }
 
   offers(): Thinker['offers'] | null {
@@ -283,11 +365,14 @@ export class Orchestrator implements Subject {
 
   /** Something happened it has not heard yet: it goes with the next thing you say. */
   note(text: string): void {
+    if (!this.mayBeTold(text)) return
     this.newsWaiting = addNews(this.newsWaiting, text, this.wire.now())
   }
 
   /** What changed between two looks at the tasks is news, and the first look is not. */
-  noteTasks(tasks: readonly TaskSnapshot[]): void {
+  noteTasks(all: readonly TaskSnapshot[]): void {
+    const { config } = this.wire.opts
+    const tasks = all.filter((task) => mayHearTask(config, this.id, task.task))
     if (this.seenTasks) {
       for (const text of taskNews(this.seenTasks, tasks)) this.note(text)
     }
@@ -300,6 +385,7 @@ export class Orchestrator implements Subject {
    * orchestrator steering something that is not there any more.
    */
   noteEnded(ended: Ended): void {
+    if (!mayHearTask(this.wire.opts.config, this.id, ended.task)) return
     this.newsWaiting = addEnded(this.newsWaiting, ended, this.wire.now())
   }
 
@@ -323,7 +409,7 @@ export class Orchestrator implements Subject {
    */
   attach(thinker: Thinker): void {
     this.use(thinker)
-    notify(this.wire, 'orchestrator ready')
+    notify(this.wire, this.id === TADE ? 'orchestrator ready' : `${this.called()} is ready`)
     this.wire.draw()
   }
 
@@ -386,7 +472,7 @@ export class Orchestrator implements Subject {
    * harness could not name, which is a placeholder rather than a model.
    */
   keepModel(model: { provider?: string; id: string }): void {
-    if (this.wire.opts.config.orchestrator.model) return
+    if (this.settings().model) return
     if (!namesAModel(model)) return
     this.saveModel(model, PICKED_BY_HARNESS)
   }
@@ -399,22 +485,29 @@ export class Orchestrator implements Subject {
    */
   movedTo(model: { provider: string; id: string }, said = ''): void {
     this.saveModel(model, 'orchestrator', said)
-    notify(this.wire, `the orchestrator is now on ${model.provider}/${model.id}`)
+    notify(this.wire, `${this.called()} is now on ${model.provider}/${model.id}`)
     this.wire.draw()
   }
 
   private saveModel(model: { provider?: string; id: string }, by = 'window', said = ''): void {
     try {
-      writeRecorded(this.wire, 'orchestrator.provider', model.provider, by, said)
-      writeRecorded(this.wire, 'orchestrator.model', model.id, by, said)
-      this.deps.useConfig({
-        ...this.wire.opts.config,
-        orchestrator: {
-          ...this.wire.opts.config.orchestrator,
-          model: model.id,
-          ...(model.provider ? { provider: model.provider } : {}),
-        },
-      })
+      const at = (key: string) => orchestratorAt(this.id, key)
+      writeRecorded(this.wire, at('provider'), model.provider, by, said)
+      writeRecorded(this.wire, at('model'), model.id, by, said)
+      const { config } = this.wire.opts
+      const on = { model: model.id, ...(model.provider ? { provider: model.provider } : {}) }
+      const group = config.groups[this.id]
+      this.deps.useConfig(
+        this.id === TADE || !group
+          ? { ...config, orchestrator: { ...config.orchestrator, ...on } }
+          : {
+              ...config,
+              groups: {
+                ...config.groups,
+                [this.id]: { ...group, orchestrator: { ...group.orchestrator, ...on } },
+              },
+            },
+      )
     } catch {
       // Not writable: it still runs, only without the promise to stay put.
     }
@@ -440,12 +533,12 @@ export class Orchestrator implements Subject {
       const config = this.wire.opts.config
       // Where a swap sent it, if one did (`orchestratorSignIn`): what it starts as.
       const as =
-        this.wire.opts.client.orchestratorSignIn() ??
-        ownSignInName(config, config.orchestrator.harness) ??
+        this.wire.opts.client.orchestratorSignIn(this.id) ??
+        ownSignInName(config, this.settings().harness) ??
         'its own sign-in'
-      notify(this.wire, `the orchestrator is starting again as ${as}`)
+      notify(this.wire, `${this.called()} is starting again as ${as}`)
       this.wire.draw()
-      void restart()
+      void restart(this.id)
         .catch((err: unknown) => this.failed(why(err)))
         .finally(settled)
     }
@@ -473,7 +566,7 @@ export class Orchestrator implements Subject {
     if (this.following) return
     const runs = this.thinker?.signIn?.()
     if (runs === undefined) return
-    if (this.wire.opts.client.orchestratorSignIn() === runs) return
+    if (this.wire.opts.client.orchestratorSignIn(this.id) === runs) return
     this.following = true
     this.moveAccount(true, () => {
       this.following = false
@@ -512,7 +605,7 @@ export class Orchestrator implements Subject {
       return
     }
     try {
-      writeRecorded(this.wire, 'orchestrator.thinking', chosen)
+      writeRecorded(this.wire, orchestratorAt(this.id, 'thinking'), chosen)
       const config = await reloaded(this.wire)
       if (config) this.deps.useConfig(config)
     } catch (err) {
@@ -589,7 +682,10 @@ export class Orchestrator implements Subject {
    * is a block it would read again for nothing. Null where there is none.
    */
   private machinesNow(): string | null {
+    // The person's other machines are Tade's to know of, and may have a project's name in them.
+    if (this.id !== TADE) return null
     const told = machinesTold(this.deps.machines?.(), clockOf)
+    if (told !== null && namesUnheard(this.wire.opts.config, this.id, told)) return null
     if (told === null || told !== this.machinesLast?.told) {
       this.machinesLast = told === null ? null : { told, at: this.wire.now() }
       return told
@@ -609,17 +705,29 @@ export class Orchestrator implements Subject {
     about: string | null = null,
     files: readonly string[] = [],
   ): Promise<string> {
-    if (!this.thinker) return 'The orchestrator is still starting.'
+    if (!this.thinker && !this.deps.need) return 'The orchestrator is still starting.'
     this.wire.put(
       withTranscript(this.wire.state, thinking(this.wire.state.transcript, this.wire.now())),
     )
     this.wire.draw()
+    try {
+      await this.needed()
+      if (!this.thinker) throw new Error(`${this.called()} is not running`)
+    } catch (err) {
+      const said = `${why(err)} Nothing was sent.`
+      this.wire.put(
+        withTranscript(this.wire.state, problem(this.wire.state.transcript, said, this.wire.now())),
+      )
+      this.wire.draw()
+      return ''
+    }
     const images = files.flatMap((path) => readImage(path) ?? [])
     this.speakingLate = false
     this.speakingTurn =
       this.wire.opts.config.surfaces.voice.speak && !this.wire.opts.config.surfaces.voice.muted
     // What happened since it last heard goes with what you said, so what
     // answers you knows it — and is shown, since it is part of what was asked.
+    this.newsWaiting = this.newsWaiting.filter((one) => this.mayBeTold(one.text))
     if (this.newsWaiting.length > 0) {
       const told = this.newsWaiting.map((one) => one.text).join('; ')
       this.wire.put(
@@ -712,12 +820,15 @@ export class Orchestrator implements Subject {
 
   /** Where they are standing, for the turn they are standing there in. */
   private hereNow(): string | null {
-    const pane = this.wire.state.panes.find((one) => one.task === this.wire.state.focused)
+    const { config } = this.wire.opts
+    const { project, focused, elsewhere, known } = this.wire.state
+    const hears = (one: string) => mayHearTask(config, this.id, one)
+    const pane = this.wire.state.panes.find((one) => one.task === focused && hears(one.task))
     return whereYouAre({
-      project: this.wire.state.project,
+      project: project !== null && hears(project) ? project : null,
       agent: pane ? shownName(pane) : null,
-      projects: this.wire.state.known,
-      elsewhere: this.wire.state.elsewhere,
+      projects: known.filter(hears),
+      elsewhere: this.id === TADE ? elsewhere : null,
     })
   }
 
@@ -772,6 +883,7 @@ export class Orchestrator implements Subject {
     files: readonly string[] = [],
     skill?: SkillSaid,
   ): Promise<void> {
+    await this.needed()
     const thinker = this.thinker
     const askFrom = thinker?.askFrom
     const cannot = cannotTalk(thinker, arm)
@@ -811,7 +923,7 @@ export class Orchestrator implements Subject {
   }
 
   /**
-   * The skills a person may invoke by name here: those of the projects open in this window, which
+   * The skills a person may invoke by name here: those of the projects it may hear of, which
    * are the ones this conversation holds, of its account, and Tade's. `taken` are the commands.
    */
   async skills(taken: Iterable<string>): Promise<SkillsHere> {
@@ -819,8 +931,8 @@ export class Orchestrator implements Subject {
     // The account's folder there is the server's own, which is nobody's to list.
     if (this.wire.opts.client.scope !== null || !this.thinker.skills)
       return { skills: [], why: 'skills cannot be called by name here yet' }
-    const { projects } = this.wire.opts.config
-    const roots = Object.entries(projects).map(([name, one]) => [name, one.root])
+    const { config } = this.wire.opts
+    const roots = heardOf(config, this.id).map((name) => [name, config.projects[name]?.root ?? ''])
     return this.thinker.skills(Object.fromEntries(roots), taken)
   }
 
@@ -912,8 +1024,7 @@ export class Orchestrator implements Subject {
       ),
     )
     this.wire.draw()
-    void this.deps.voice
-      .handle(said, attached)
+    void sayingTo(this.id, () => this.deps.voice.handle(said, attached))
       .then(() => {
         this.wire.put(setQuestion(this.wire.state, this.deps.voice.awaiting()))
         this.wire.draw()
@@ -934,20 +1045,20 @@ export class Orchestrator implements Subject {
   }
   account(): NonNullable<Frame['orchestratorAccount']> {
     const config = this.wire.opts.config
-    const { provider, model } = config.orchestrator
+    const { provider, model, harness, account } = this.settings()
     const paying = provider ?? (model?.includes('/') ? (model.split('/')[0] ?? null) : null)
     return {
       provider: paying,
       problem: this.deps.credentialProblem(paying, {
-        harness: signsInAs(config.orchestrator.harness),
-        account: orchestratorAccount(config),
+        harness: signsInAs(harness),
+        account: this.id === TADE ? orchestratorAccount(config) : (account ?? null),
       }),
     }
   }
 
   /** The orchestrator's model as the config has it: `provider/id`, or the id alone. */
   model(): string | null {
-    const { provider, model } = this.wire.opts.config.orchestrator
+    const { provider, model } = this.settings()
     return model ? (provider ? `${provider}/${model}` : model) : null
   }
   /**
@@ -1015,7 +1126,12 @@ export class Orchestrator implements Subject {
     const thinker = this.thinker
     if (!thinker || !this.wire.opts.config.orchestrator.reflect) return
     const finished = needsReflection(
-      tasks.map((task) => ({ task: task.task, state: task.state })),
+      tasks
+        .filter(
+          (task) =>
+            orchestratorFor(this.wire.opts.config, task.task.split('/')[0] ?? null) === this.id,
+        )
+        .map((task) => ({ task: task.task, state: task.state })),
       this.wire.live?.events ?? [],
     ).filter((task) => !this.reflecting.has(task))
 
@@ -1036,6 +1152,9 @@ export class Orchestrator implements Subject {
    * only whoever called can keep what it was telling.
    */
   async tell(text: string): Promise<void> {
+    if (!this.thinker && !this.deps.need) throw new Error('no orchestrator is running')
+    if (!this.mayBeTold(text)) return
+    await this.needed()
     const thinker = this.thinker
     if (!thinker) throw new Error('no orchestrator is running')
     // Whether anybody is here goes above Tade's words as where they stand goes
@@ -1043,6 +1162,7 @@ export class Orchestrator implements Subject {
     // own words from a device of theirs, lately, are somebody here too.
     const lately = this.theirsAt !== null && this.wire.now() - this.theirsAt < AWAY_MS
     const above = lately ? null : (this.deps.nobodyHere?.() ?? null)
+    this.newsWaiting = this.newsWaiting.filter((one) => this.mayBeTold(one.text))
     const message = withNews(text, this.newsWaiting, clockOf, TADE_WORDS, above, this.linkOf)
     const carried = this.newsWaiting
     this.newsWaiting = []

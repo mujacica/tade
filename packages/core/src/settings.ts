@@ -682,7 +682,7 @@ export function settingsOf(
     },
     modelsGroup(config, thinksAt, modelLevels),
     bumpGroup(config.workers.bump),
-    orchestratorGroup(config, thinksAt(thinkerHarness), modelLevels),
+    orchestratorGroup(config, thinksAt(thinkerHarness), modelLevels, boxed),
     queueGroup(config),
     {
       id: 'checks',

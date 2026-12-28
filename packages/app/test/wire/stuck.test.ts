@@ -1,4 +1,4 @@
-import { type Stuck, stuckFrom, type TadeEvent } from '@tade/core'
+import { ConfigSchema, type Stuck, stuckFrom, type TadeEvent } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import { initialState } from '../../src/model.ts'
 import type { Wiring } from '../../src/wire/context.ts'
@@ -38,6 +38,7 @@ function window(fails = false) {
   const fresh: string[] = []
   const told: string[] = []
   const held = {
+    opts: { config: ConfigSchema.parse({}) },
     state: initialState(),
     now: () => clock,
     put(state: Wiring['state']) {

@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import type { TadeEvent } from '@tade/core'
+import { ConfigSchema, type TadeEvent } from '@tade/core'
 import { placesFrom, threadArea, threadsFrom } from '@tade/core/pure'
 import { threadFile } from '@tade/workbench/thread-words'
 import { describe, expect, it } from 'vitest'
@@ -37,7 +37,7 @@ function searchIn(home: string) {
   const wire = {
     opts: {
       home,
-      config: { projects: {} },
+      config: ConfigSchema.parse({}),
       client: { log: { read: async () => [] } },
     },
     get state() {

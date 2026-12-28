@@ -215,6 +215,12 @@ reading. A company's projects run only on its own accounts, and only on those th
 `accountsOffered(config, harness, company)`. Putting a project in a company or taking it out is the
 person's too, whichever row says it (`neverMoved`).
 
+**Which orchestrators there are is the person's as well** (`orchestrator.per_company`,
+`groups.<name>.tade_reaches`: `never`). Unset is one for every project. A company's own account,
+model and thinking are at `groups.<name>.orchestrator`, read through `orchestratorSettings`; written
+anywhere, a change is refused by `orchestratorsRefused` where it would not hold. What switching does
+is `switchSays` and `reachSays`, said before it is saved in both places it can be.
+
 **What a linked project's agents are given is `never` too** (`projects.<name>.allow`): the person
 allows a variable, a connection or a note about everything by name, with `tade links allow`.
 `core/src/given.ts` is the one reading of it, and everything that hands an agent something of the

@@ -47,7 +47,7 @@ import { linkedServers } from '../linked-servers.ts'
 import { handOverOpening, unsayOpening } from '../opening.ts'
 import { orchestrating } from '../orchestrating.ts'
 import { finishWindow, hangingUp, onSignals } from '../quitting.ts'
-import { callAnswers, recordAt, recordSearch } from '../record-search.ts'
+import { callAnswers, recordHistory, recordSearch } from '../record-search.ts'
 import { reporterLater, reportJournal } from '../telemetry.ts'
 import { serverHomeRefused } from '../with-workbench.ts'
 import { gather, serverDeclared } from './setup-facts.ts'
@@ -343,7 +343,7 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
       const late: Unclosed[] = []
       // Asked for by the window, and done once everything below has closed.
       let shouldReload = false
-      const record = recordSearch(home, cfg.config)
+      const record = recordSearch(home, () => client.config)
       const work = agentsWork()
       try {
         const app = await App.start({
@@ -368,14 +368,16 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
           keyReadings: () => readApiKeySpend(),
           // Which variable each key is read from, by name: never a value.
           keyVariables: keyVariables(),
-          restartThinker: () => thinking.restart(),
-          freshThinker: () => thinking.fresh(),
-          freshLook: () => thinking.freshLook(),
-          toldNow: () => thinking.toldNow(),
+          restartThinker: (id) => thinking.restart(id),
+          needThinker: (id) => thinking.need(id),
+          thinkersConfigured: () => thinking.configured(),
+          freshThinker: (id) => thinking.fresh(id),
+          freshLook: (id) => thinking.freshLook(id),
+          toldNow: (id) => thinking.toldNow(id),
           // What was said to it before this window, out of its harness's own
           // record: shown before it has started, and if it never does.
-          history: orchestratorHistory(recordAt(home, cfg.config)),
-          callAnswer: callAnswers(home, cfg.config),
+          history: recordHistory(home, () => client.config),
+          callAnswer: callAnswers(home, () => client.config),
           // The same record searched, for the away view's Find.
           record,
           // And agents' own records read, for the pages that follow one.
@@ -385,7 +387,7 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
           // The orchestrator's own harness may offer other models than agents'.
           // Before it is up there is nobody to ask, which is said rather than
           // answered with somebody else's list.
-          orchestratorModels: () => thinking.models(),
+          orchestratorModels: (id) => thinking.models(id),
           reloadWindow: async () => {
             shouldReload = true
             await app.stop()

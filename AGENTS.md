@@ -136,8 +136,8 @@ attached to the decision it governs. Load the matching one rather than working f
 - **A task name is never used twice** (a new agent given an old one's name carries on its
   conversation), and **a task's id is in its task file, not its branch** — Tade never renames a branch
   it did not make.
-- **Whose a commit is, is read out of its `Tade-Task:` trailer, never guessed** — or, where Tade's
-  name stays out (`noAttributionFor`), Tade's record (`attribution.ts`). "Unattributed" is allowed.
+- **Whose a commit is, is read out of its `Tade-Task:` trailer, never guessed** — or, with
+  `no_attribution`, Tade's record (`attribution.ts`). "Unattributed" is allowed.
 - **An effort is the fold of the task files that name it** (`TaskFile.effort`, `effortsIn`) — one
   ordinary task per repository, each with its own branch, checks, review and done rule; no
   `Tade-Effort:` trailer and no effort-level rule or state. A plan may span repositories, so paths are
@@ -150,9 +150,8 @@ attached to the decision it governs. Load the matching one rather than working f
   (the default) is every agent in the project's checkout; `worktree` is a worktree and branch each,
   prepared as the project says (`prepare.ts`). **Nothing that runs git on a task's directory may
   assume the directory is the task's alone — ask `task.workspace`.**
-- **Links say which accounts may carry a project, and an agent's models** (`core/src/links.ts`),
-  never another company's (`companies.ts`): asked at every send (`account-gate.ts`,
-  `outside-door.ts`), refused where unknown.
+- **Links say which accounts and models may carry a project** (`core/src/links.ts`), never another
+  company's: asked at every send (`account-gate.ts`, `outside-door.ts`), refused where unknown.
 - **Nothing Tade writes is inside a project** (`core/src/home.ts`, held by `test/own-files.test.ts`):
   task files, context, attachments, check runs and locks live under `<TADE_HOME>/projects/<name>/`, so
   no project needs a `.gitignore` line and none is written; `removeOwnIgnore` takes back one an older
@@ -291,7 +290,8 @@ attached to the decision it governs. Load the matching one rather than working f
 - **Tade tells the orchestrator; it never talks over it.** What happened waits and goes with the next
   thing you say, under "What they said:"; what needs it now goes after its current turn.
 - **The orchestrator is a harness choice like any other** (`orchestrator.harness`), never branched on
-  its name: headless (`capabilities.headless`), with its own tools (`orchestratorTools`), ungated.
+  its name: headless, with its own tools (`orchestratorTools`), ungated.
+- **One, or one a company**: what each hears is `core/src/orchestrators.ts`'s alone (`host-scope.ts`).
 - **It picks its conversation back up; it is never introduced again.** A session named, never "the
   newest": past `FRESH_FROM_BYTES`, at most weekly and between turns, it goes on in the next (`fresh.ts`,
   `Keeping`), told a summary as a message — never dropping `MUST_CARRY` — every note and the briefing;

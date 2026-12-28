@@ -1,5 +1,9 @@
-import type { Config, ThinkingLevel } from './config.ts'
+import { accountsOfCompany, companiesOf } from './companies.ts'
+import { type Config, THINKING_LEVELS, type ThinkingLevel } from './config.ts'
+import { groupTitle } from './groups.ts'
+import { accountSaid } from './links.ts'
 import { HARNESS_CHOICES } from './model.ts'
+import { orchestratorAt, perCompany, reachSays, switchSays } from './orchestrators.ts'
 import { accountsOffered, ownSignInOn } from './own-sign-in.ts'
 import { PERSONALITIES, PERSONALITY_ABOUT } from './personality.ts'
 import { orchestratorAccount, ownSignInName } from './project.ts'
@@ -19,6 +23,7 @@ export function orchestratorGroup(
   config: Config,
   levels: readonly ThinkingLevel[],
   modelLevels?: Readonly<Record<string, readonly ThinkingLevel[]>>,
+  boxed = false,
 ): SettingGroup {
   const catalog = catalogModelLevels(
     config.orchestrator.model,
@@ -69,6 +74,8 @@ export function orchestratorGroup(
         live: false,
       },
       ...accountRow(config),
+      // A Tade Server has one for each person, and none for a company yet.
+      ...(boxed ? [] : perCompanyRow(config)),
       {
         // Live: a change to what it is told starts it again on the same
         // conversation between turns (`wire/keeping.ts`), which reads that
@@ -177,6 +184,95 @@ export function orchestratorGroup(
       },
     ],
   }
+}
+
+/** One orchestrator for every project or one per company: a question only where there are companies. */
+function perCompanyRow(config: Config): Setting[] {
+  if (companiesOf(config).length === 0) return []
+  const on = perCompany(config)
+  return [
+    {
+      path: 'orchestrator.per_company',
+      title: 'One for each company',
+      means:
+        'whether each company has an orchestrator of its own, which hears of its projects alone, beside the one for everything else',
+      value: String(on),
+      fallback: 'false',
+      type: { kind: 'flag' },
+      live: true,
+      says: { name: on ? 'Turned off' : 'Turned on', lines: switchSays(config, !on) },
+      keywords: ['company', 'companies', 'separate', 'client'],
+    },
+  ]
+}
+
+/** A company's own orchestrator, on its group's page: which account it runs on, and what Tade hears of it. */
+export function companyOrchestratorRows(config: Config, company: string): Setting[] {
+  if (!perCompany(config) || !companiesOf(config).includes(company)) return []
+  const section = 'Its orchestrator'
+  const { account, provider, model, thinking } = config.groups[company]?.orchestrator ?? {}
+  const reaches = config.groups[company]?.tade_reaches === true
+  const names = accountsOfCompany(config, company).map((one) => one ?? 'default')
+  const about = Object.fromEntries(
+    names.map((one) => [
+      one,
+      {
+        group: 'Accounts',
+        note: '',
+        label: accountSaid(config, one === 'default' ? null : one),
+      },
+    ]),
+  )
+  return [
+    {
+      path: orchestratorAt(company, 'account'),
+      title: 'Its orchestrator’s account',
+      means: `which of ${groupTitle(config, company)}’s accounts its orchestrator runs on; no project has to link it`,
+      value: account ?? '',
+      fallback: names.length === 0 ? 'no account yet' : 'not chosen, so it does not run',
+      type: { kind: 'choice', options: names, list: true, about },
+      live: true,
+      section,
+      scope: company,
+    },
+    {
+      path: orchestratorAt(company, 'model'),
+      title: 'Its orchestrator’s model',
+      means: 'what it thinks on; its account decides where nothing is chosen',
+      value: model ? (provider ? `${provider}/${model}` : model) : '',
+      fallback: 'the harness decides',
+      type: modelType(config, 'durable', orchestratorAt(company, 'model')),
+      live: true,
+      section,
+      scope: company,
+    },
+    {
+      path: orchestratorAt(company, 'thinking'),
+      title: 'Its orchestrator’s thinking',
+      means: 'how hard it thinks before it answers; it moves from its next reply',
+      value: thinking ?? '',
+      fallback: 'the harness decides',
+      type: { kind: 'choice', options: [...THINKING_LEVELS] },
+      live: true,
+      section,
+      scope: company,
+    },
+    {
+      path: `groups.${company}.tade_reaches`,
+      title: 'Tade hears of it too',
+      means: `whether Tade’s own orchestrator is told of ${groupTitle(config, company)} and may steer its agents`,
+      value: String(reaches),
+      fallback: 'false',
+      type: { kind: 'flag' },
+      live: true,
+      says: {
+        name: reaches ? 'Turned off' : 'Turned on',
+        lines: reachSays(config, company, !reaches),
+      },
+      section,
+      scope: company,
+    },
+  ]
 }
 
 /**

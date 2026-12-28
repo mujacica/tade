@@ -8,10 +8,12 @@ import {
   type Config,
   type EnvGiven,
   envGiven,
-  freelyTold,
   type Holds,
+  heardTooMuch,
+  holdsOf,
   LinkCheck,
   linksInUse,
+  mayHaveHeard,
   modelRefused,
   notSentSays,
   type Sender,
@@ -73,6 +75,8 @@ export interface AccountGateOptions {
   launch: Pick<DurableLaunch, 'store' | 'account'>
   /** What its conversation is about, and whose agent it is. */
   sender: Sender
+  /** Which orchestrator it is, where it is one: what it holds is what that may hear of. */
+  orchestrator?: string
   /** The environment Claude Code is started under for it: which folder it sends from. */
   env: Readonly<Record<string, string | undefined>>
   now?: () => number
@@ -99,6 +103,19 @@ export class AccountGate {
   watch(harness: Pick<Harness, 'snapshot'>, root: Conversation, context: Context): void {
     this.holds = () => heldBy(harness, root, context)
     this.note = (more) => holdsToo(root, more, context)
+  }
+
+  /**
+   * What is written down as held before it is told anything: an orchestrator's every
+   * project it may hear of, and where the config cannot be read, all there are.
+   */
+  holding(): Holds {
+    const { orchestrator, sender } = this.opts
+    if (orchestrator === undefined) return sender
+    const config = this.check.config()
+    return typeof config === 'string'
+      ? { projects: [], every: true }
+      : holdsOf(config, orchestrator)
   }
 
   /** Whether links decide anything here now. What cannot be told is yes. */
@@ -135,6 +152,23 @@ export class AccountGate {
     const carrier = this.carrier(config, provider)
     if (carrier === undefined)
       return 'The account this runs on is not one Tade has in that folder any more, so what it may carry cannot be told. Start this again, or choose its account again.'
+    const { orchestrator } = this.opts
+    if (orchestrator !== undefined) {
+      // What it may hear of moves with the config: what is new is written down before it is
+      // sent, and what was taken from it is never sent on.
+      const now = holdsOf(config, orchestrator)
+      const more = now.projects.filter((one) => !holds?.projects.includes(one))
+      if (more.length > 0 || (now.every && !holds.every)) {
+        try {
+          await this.note({ projects: more, ...(now.every ? { every: true } : {}) })
+        } catch (err) {
+          return `Which projects this conversation has in it could not be written down: ${said(err)}.`
+        }
+        holds = { projects: [...holds.projects, ...more], every: holds.every || now.every === true }
+      }
+      const too = heardTooMuch(config, orchestrator, holds)
+      if (too) return `${too} Start a new conversation.`
+    }
     const { agentOf } = this.sender
     const why = sendRefused(config, { ...holds, ...(agentOf ? { agentOf } : {}) }, carrier)
     if (why) return why
@@ -143,10 +177,15 @@ export class AccountGate {
       const unlinked = modelRefused(config, agentOf, carrier, model)
       if (unlinked) return unlinked
     }
-    // Told freely here, it may have any project in it: written down before it is sent.
-    if (!holds.every && freelyTold(config, this.sender, carrier)) {
+    // Told freely here, it may have in it what its orchestrator has: written down before it is sent.
+    const heard = orchestrator === undefined ? mayHaveHeard(config, this.sender, carrier) : null
+    if (
+      heard &&
+      ((heard.every && !holds.every) ||
+        heard.projects.some((project) => !holds?.projects.includes(project)))
+    ) {
       try {
-        await this.note({ projects: [], every: true })
+        await this.note(heard)
       } catch (err) {
         return `Which projects this conversation has in it could not be written down: ${said(err)}.`
       }

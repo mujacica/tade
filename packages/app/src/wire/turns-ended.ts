@@ -32,10 +32,10 @@ const PAGE = 12
 
 export class TurnsEnded {
   private readonly wire: Wiring
-  private readonly told: () => Tellable
+  private readonly told: (about: string) => Tellable
   private readonly turns = new Map<string, TurnFacts>()
 
-  constructor(wire: Wiring, told: () => Tellable) {
+  constructor(wire: Wiring, told: (about: string) => Tellable) {
     this.wire = wire
     this.told = told
   }
@@ -74,7 +74,7 @@ export class TurnsEnded {
     const words = await this.lastWords(turn)
     tellOrKeep(
       this.wire,
-      this.told(),
+      this.told(turn.task),
       turnEndedTell(turn.task, words),
       `${turn.task} ended its turn without telling anybody`,
     )

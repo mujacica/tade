@@ -281,36 +281,6 @@ export function holdsBoth(one: Holds, other: Holds): Holds {
   }
 }
 
-/**
- * Whether what somebody who has heard of every project writes — the orchestrator —
- * may go to this conversation on `account`: never an agent of a linked project,
- * and otherwise only where the account may see every project. Elsewhere it is
- * given the person's own words and pointers alone (`host-words.ts`).
- */
-export function freelyTold(
-  config: Linking,
-  sender: Pick<Sender, 'agentOf'>,
-  account: Carrier,
-): boolean {
-  if (!linksInUse(config)) return true
-  if (sender.agentOf !== undefined && hasLinks(config, sender.agentOf)) return false
-  return seesEveryProject(config, account)
-}
-
-/**
- * Why a conversation on `from` may not go on as `to`: what `sendRefused` says,
- * and one that could be told anything where it was goes only where that may.
- */
-export function moveRefused(
-  config: Linking,
-  sender: Sender,
-  from: Carrier,
-  to: Carrier,
-): string | null {
-  const every = sender.every === true || (linksInUse(config) && freelyTold(config, sender, from))
-  return sendRefused(config, { ...sender, every }, to)
-}
-
 /** A request that was not sent, as the conversation says it: nothing typed is lost by it. */
 export function notSentSays(why: string): string {
   return `${NOT_SENT}${why} What was said is kept in this conversation: say “go on” once that is done.`

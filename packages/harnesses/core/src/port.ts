@@ -99,6 +99,8 @@ export interface WorkerSpec {
    * rather than starting with a shell nobody asked it to have.
    */
   ownTools?: false
+  /** Which orchestrator it is, for a run that is one (`core/src/orchestrators.ts`): what its conversation may have in it. */
+  orchestrator?: string
 }
 
 /**

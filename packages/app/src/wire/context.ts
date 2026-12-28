@@ -78,8 +78,13 @@ import type { WorkDoor } from './work-door.ts'
  * than they are written down here, having waited on another machine: a phrase
  * never confirms a command that began to wait after it was typed.
  */
-export function saidDetail(text: string, typedAt?: number): Record<string, unknown> {
-  return typedAt === undefined ? { text } : { text, typedAt }
+export function saidDetail(
+  text: string,
+  typedAt?: number,
+  /** Whom they were said to, where there are several orchestrators (`forOrchestrator`). */
+  whose: { with?: string } = {},
+): Record<string, unknown> {
+  return { text, ...(typedAt === undefined ? {} : { typedAt }), ...whose }
 }
 
 export interface Thinker {
@@ -302,7 +307,7 @@ export interface AppOptions {
    * time from the newest end, so a window opened again shows what was said
    * before it closed. Without it the conversation starts empty.
    */
-  history?: (ask: HistoryAsk) => Promise<HistoryPage>
+  history?: (ask: HistoryAsk, id?: string) => Promise<HistoryPage>
   /**
    * How much of that is held. `all`, the default, keeps every page somebody
    * scrolled back to. `newest` keeps the first one read, for a window nobody
@@ -362,22 +367,29 @@ export interface AppOptions {
    * Start the orchestrator again, on what the config now says, carrying on its
    * conversation. Without it, a new model applies when Tade next starts.
    */
-  restartThinker?: () => Promise<void>
+  restartThinker?: (id?: string) => Promise<void>
+  /**
+   * Have a company's orchestrator running (`core/src/orchestrators.ts`), started the first
+   * time it is needed; throws why it cannot be. Without it there is only Tade's.
+   */
+  needThinker?: (id: string) => Promise<void>
+  /** The config moved: each orchestrator goes on in the conversation it has under it, and one there is no more of is stopped. */
+  thinkersConfigured?: () => Promise<void>
   /**
    * Have the orchestrator go on in a fresh conversation (`@tade/core`'s
    * `fresh.ts`), between turns: answers what was done, in a line, and throws
    * why not. Without it, its conversation is never started fresh.
    */
-  freshThinker?: () => Promise<string>
+  freshThinker?: (id?: string) => Promise<string>
   /** How large the orchestrator's record is and how old its conversation (`freshDue`); null with none running here. */
-  freshLook?: () => Promise<FreshLook | null>
+  freshLook?: (id?: string) => Promise<FreshLook | null>
   /**
    * What the orchestrator would be told if it started now. Asked only when the
    * config moved, to know whether starting it again is worth a turn.
    */
-  toldNow?: () => Promise<ToldPrint>
+  toldNow?: (id?: string) => Promise<ToldPrint>
   /** What the orchestrator could run on, as its own harness offers them, and nobody else's. */
-  orchestratorModels?: () => Promise<HarnessModels>
+  orchestratorModels?: (id?: string) => Promise<HarnessModels>
   /**
    * How what is installed here, and — asked — what is current, are read. Given,
    * the window also asks on a clock (`surfaces.window.check_updates`); without

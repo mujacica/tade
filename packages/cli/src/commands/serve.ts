@@ -275,7 +275,7 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
         stop = resolve
       })
       let app: App | null = null
-      const record = recordSearch(home, cfg.config)
+      const record = recordSearch(home, () => client.config)
       const work = agentsWork()
       try {
         const tools = await orchestrating({
@@ -311,16 +311,18 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
             ...(restart && { reloadWindow: restart }),
             // Its conversation, kept short and told what it is told now, as
             // the window keeps it (`Keeping`).
-            restartThinker: () => tools.restart(),
-            freshThinker: () => tools.fresh(),
-            freshLook: () => tools.freshLook(),
-            toldNow: () => tools.toldNow(),
+            restartThinker: (id) => tools.restart(id),
+            needThinker: (id) => tools.need(id),
+            thinkersConfigured: () => tools.configured(),
+            freshThinker: (id) => tools.fresh(id),
+            freshLook: (id) => tools.freshLook(id),
+            toldNow: (id) => tools.toldNow(id),
             // Its conversation searched, for the away view's Find, and read
             // back a page at a time: one page held, as nobody here scrolls.
             record,
             history: historyThrough(record),
             earlierHeld: 'newest',
-            callAnswer: callAnswers(home, cfg.config),
+            callAnswer: callAnswers(home, () => client.config),
             // And agents' own records read, for the pages that follow one.
             work,
             // The Tade Servers this machine is linked to, read over `tade/1`.

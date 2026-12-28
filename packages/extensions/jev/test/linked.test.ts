@@ -98,6 +98,17 @@ describe('what an agent asks', () => {
     expect(seen).toHaveLength(2)
   })
 
+  it('counts an orchestrator that hears of some projects alone as holding those', async () => {
+    const { loaded, seen } = await world({ freely: own })
+    const hears = (projects: string[]) => ({
+      caller: { kind: 'orchestrator' as const, projects },
+    })
+    await expect(loaded.call('jev_ask', ASK, hears(['ledger']))).rejects.toThrow(/ledger is linked/)
+    expect(seen).toEqual([])
+    await loaded.call('jev_ask', ASK, hears(['notebook']))
+    expect(seen).toHaveLength(1)
+  })
+
   it('counts what each task of its project was told, where one may have been told of any', async () => {
     const { loaded, seen, agent, repo } = await world({
       freely: async (task) => task === 'notebook/free',

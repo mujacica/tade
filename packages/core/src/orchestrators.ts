@@ -1,0 +1,523 @@
+import { accountsOfCompany, companiesOf, companyOfAccount } from './companies.ts'
+import type { Config } from './config.ts'
+import type { TadeEvent } from './events.ts'
+import { companyOf, groupOf, groupTitle } from './groups.ts'
+import {
+  accountSaid,
+  type Carrier,
+  type Holds,
+  hasLinks,
+  linksInUse,
+  type Sender,
+  seesEveryProject,
+  sendRefused,
+} from './links.ts'
+import { type Note, scopesOf } from './memory.ts'
+import { isOwnSignIn, orchestratorAccount } from './project.ts'
+import { TADE } from './tade-id.ts'
+
+// Which orchestrators there are, and what each may hear of.
+//
+// **One for every project, or one per company** (`orchestrator.per_company`), and only the
+// person says which. With one per company, each company (`companies.ts`) has its own
+// conversation, account and model, and hears of its own projects alone. The person's own,
+// called Tade, is for the whole system: Tade itself, projects of no company, and the
+// companies they said it may also reach (`groups.<name>.tade_reaches`).
+//
+// **What an orchestrator may hear of is worked out here and nowhere else** (`mayHear`), out
+// of the config as it is now. Everything told to one asks: its prompt and briefing, each
+// message of Tade's, every tool's answer. What nobody can place is told to none.
+//
+// Pure, over the config.
+
+export { TADE }
+
+/** What the person calls it. */
+export const TADE_NAME = 'Tade'
+const OWN_NAME = TADE_NAME.toLowerCase()
+
+/** As much of a config as says which orchestrators there are. */
+export type Orchestrated = Pick<
+  Config,
+  'accounts' | 'groups' | 'orchestrator' | 'projects' | 'workers'
+>
+
+/** Whether each company has an orchestrator of its own. */
+export function perCompany(config: Pick<Config, 'orchestrator'>): boolean {
+  return config.orchestrator.per_company === true
+}
+
+/** Every orchestrator there is, Tade first: Tade alone, or with one for each company. */
+export function orchestratorsOf(config: Orchestrated): string[] {
+  return perCompany(config) ? [TADE, ...companiesOf(config)] : [TADE]
+}
+
+/** What an orchestrator is called on screen. */
+export function orchestratorName(config: Pick<Config, 'groups'>, id: string): string {
+  return id === TADE ? TADE_NAME : groupTitle(config, id)
+}
+
+/** Whose a project is: its company's, or Tade's. Null is about no project, which is Tade's. */
+export function orchestratorFor(config: Orchestrated, project: string | null): string {
+  if (!perCompany(config)) return TADE
+  return companyOf(config, project) ?? TADE
+}
+
+/** Whether an orchestrator may hear of a project. One Tade does not have open is nobody's to hear of. */
+export function mayHear(config: Orchestrated, id: string, project: string): boolean {
+  if (!perCompany(config)) return id === TADE
+  if (!Object.hasOwn(config.projects, project)) return false
+  const company = companyOf(config, project)
+  if (id !== TADE) return company === id
+  return company === null || config.groups[company]?.tade_reaches === true
+}
+
+/** The projects an orchestrator may hear of, in the order they are written. */
+export function heardOf(config: Orchestrated, id: string): string[] {
+  return Object.keys(config.projects).filter((project) => mayHear(config, id, project))
+}
+
+/** What an orchestrator's conversation may have in it, as the gate reads it. */
+export function holdsOf(config: Orchestrated, id: string): Holds {
+  return perCompany(config)
+    ? { projects: heardOf(config, id) }
+    : { projects: [], every: id === TADE }
+}
+
+/** Whether an orchestrator hears of everything there is, so nothing has to be kept from it. */
+export function hearsAll(config: Orchestrated, id: string): boolean {
+  if (!perCompany(config)) return id === TADE
+  // A company with no project yet is still one it may not be told of.
+  return (
+    id === TADE &&
+    companiesOf(config).every((company) => config.groups[company]?.tade_reaches === true)
+  )
+}
+
+/**
+ * Whether what an orchestrator writes may go to an agent, or a chat, on `account` as it is
+ * written. **A company's own writes freely to its agents**: it has heard of nothing else.
+ * One that hears of more never does to an agent of a project that links accounts, and to
+ * any other only where that account may be sent all it has heard of. Elsewhere it gives
+ * the person's own words and pointers alone (`host-words.ts`).
+ */
+export function writesFreely(
+  config: Orchestrated,
+  id: string,
+  agent: Pick<Sender, 'agentOf'>,
+  account: Carrier,
+): boolean {
+  if (!linksInUse(config)) return true
+  const { agentOf } = agent
+  if (id !== TADE) return agentOf !== undefined && mayHear(config, id, agentOf)
+  if (agentOf !== undefined && hasLinks(config, agentOf)) return false
+  return perCompany(config)
+    ? sendRefused(config, holdsOf(config, id), account) === null
+    : seesEveryProject(config, account)
+}
+
+/**
+ * What an agent, or a chat, may have been told of besides its own project by the
+ * orchestrator that writes to it freely, or null where none does.
+ */
+export function mayHaveHeard(config: Orchestrated, sender: Sender, account: Carrier): Holds | null {
+  if (!linksInUse(config)) return null
+  const id = orchestratorFor(config, sender.agentOf ?? null)
+  return writesFreely(config, id, sender, account) ? holdsOf(config, id) : null
+}
+
+/**
+ * Why a conversation on `from` may not go on as `to`: what `sendRefused` says of all it
+ * may have in it, with what it could be told where it was.
+ */
+export function moveRefused(
+  config: Orchestrated,
+  sender: Sender,
+  from: Carrier,
+  to: Carrier,
+): string | null {
+  const heard = mayHaveHeard(config, sender, from)
+  return sendRefused(
+    config,
+    {
+      ...sender,
+      projects: [...new Set([...sender.projects, ...(heard?.projects ?? [])])],
+      every: sender.every === true || heard?.every === true,
+    },
+    to,
+  )
+}
+
+/**
+ * Why an orchestrator's conversation may not go on, by what is in it: a project it may not
+ * hear of any more, since the person took it from it or it changed hands. Null where it may.
+ */
+export function heardTooMuch(config: Orchestrated, id: string, holds: Holds): string | null {
+  if (!perCompany(config)) return null
+  const name = orchestratorName(config, id)
+  if (holds.every)
+    return `This conversation may have every project in it, and ${name} may not hear of every one.`
+  // One that is closed is the gate's to judge: nothing here says whose it was.
+  const not = holds.projects.filter(
+    (one) => Object.hasOwn(config.projects, one) && !mayHear(config, id, one),
+  )
+  return not.length === 0
+    ? null
+    : `This conversation has ${not.join(', ')} in it, which ${name} may not hear of any more.`
+}
+
+/** The folder under Tade's home an orchestrator's conversations are kept in. */
+export function orchestratorFolder(config: Pick<Config, 'orchestrator'>, id: string): string {
+  if (!perCompany(config)) return 'orchestrator'
+  return id === TADE ? 'orchestrator-own' : `orchestrator-for-${id}`
+}
+
+/**
+ * The folders an orchestrator's conversation is read back out of, newest first. Tade's goes on
+ * into the one it had for every project, to read on screen: nothing hands it to a model.
+ */
+export function orchestratorFolders(config: Pick<Config, 'orchestrator'>, id: string): string[] {
+  const own = orchestratorFolder(config, id)
+  return id === TADE && perCompany(config) ? [own, 'orchestrator'] : [own]
+}
+
+/** Where a setting of an orchestrator's own is written: `model` at `groups.acme.orchestrator.model`. */
+export function orchestratorAt(id: string, key: string): string {
+  return id === TADE ? `orchestrator.${key}` : `groups.${id}.orchestrator.${key}`
+}
+
+/** What turning one per company on or off does, a line each, said before it is saved. */
+export function switchSays(config: Orchestrated, on: boolean): string[] {
+  if (!on)
+    return [
+      'One orchestrator sees and controls every project again, in the conversation it had before.',
+      'Each company’s conversation is kept, and picked up if you turn this on again.',
+      ...(linksInUse(config)
+        ? [
+            'It runs only on an account you marked as allowed to see every project, and gives agents of a company your own words and pointers.',
+          ]
+        : []),
+    ]
+  const apart = { ...config, orchestrator: { ...config.orchestrator, per_company: true } }
+  const companies = companiesOf(config)
+  const unset = companies.filter((one) => orchestratorUnset(apart, one) !== null)
+  const named = (all: readonly string[]) => all.map((one) => groupTitle(config, one)).join(', ')
+  return [
+    companies.length === 0
+      ? 'No project group is a company yet, so only Tade is there until you mark one.'
+      : `${named(companies)} each get a conversation of their own, which starts empty and hears of that company’s projects alone.`,
+    'Tade starts an empty conversation for itself and projects of no company. The one you have now is kept: scroll back past the start of Tade’s to read it. No company’s orchestrator is told any of it.',
+    'Turn this off again and that conversation goes on where it was.',
+    ...(hearsAll(apart, TADE)
+      ? []
+      : [
+          'While a company is kept from Tade, Tade has no shell and reads files of its own projects alone.',
+        ]),
+    ...(unset.length > 0 ? [`Still to choose: which account ${named(unset)} runs on.`] : []),
+  ]
+}
+
+/** What letting Tade reach a company, or taking that away, does: said before it is saved. */
+export function reachSays(config: Orchestrated, company: string, on: boolean): string[] {
+  const name = groupTitle(config, company)
+  if (!on)
+    return [
+      `Tade is told nothing of ${name} any more. Its conversation has ${name} in it, so it starts an empty one; the one before is kept.`,
+    ]
+  const account = accountSaid(config, tadeAccount(config))
+  return [
+    `Everything of ${name}’s that Tade hears of is sent to ${account}, the account Tade runs on.`,
+    `Tade can start and steer ${name}’s agents, with your own words and pointers alone.`,
+    ...(seesEveryProject(config, tadeAccount(config))
+      ? []
+      : [
+          `${account} must be marked as allowed to see it first: \`tade accounts every-project ${tadeAccount(config) ?? 'default'} on\`.`,
+        ]),
+  ]
+}
+
+/** The account Tade is set to run on, null for the own sign-in. */
+function tadeAccount(config: Orchestrated): string | null {
+  return orchestratorAccount(config as Config)
+}
+
+/**
+ * Why a config may not be saved after `before`: Tade would reach a company from an account
+ * not marked for it, or a company's orchestrator run on an account that is not its own.
+ */
+export function orchestratorsRefused(before: Orchestrated, after: Orchestrated): string | null {
+  for (const company of companiesOf(after)) {
+    const now = after.groups[company]
+    if (
+      now?.tade_reaches === true &&
+      before.groups[company]?.tade_reaches !== true &&
+      !seesEveryProject(after, tadeAccount(after))
+    )
+      return `${reachSays(after, company, true)[2] ?? ''} Nothing was saved.`
+    const account = now?.orchestrator?.account
+    if (account !== undefined && account !== before.groups[company]?.orchestrator?.account) {
+      const why = orchestratorUnset(
+        { ...after, orchestrator: { ...after.orchestrator, per_company: true } },
+        company,
+      )
+      if (why !== null) return why
+    }
+  }
+  return null
+}
+
+/** How an orchestrator is run: what the person chose for it, the own one's settings for the rest. */
+export function orchestratorSettings(config: Orchestrated, id: string): Config['orchestrator'] {
+  if (id === TADE) return config.orchestrator
+  const { account: _a, model: _m, provider: _p, thinking: _t, ...shared } = config.orchestrator
+  const { account, ...chosen } = config.groups[id]?.orchestrator ?? {}
+  return {
+    ...shared,
+    harness: 'durable',
+    ...chosen,
+    // The own sign-in is what an unset account means to whoever reads this.
+    ...(account === undefined || isOwnSignIn(config as Config, 'durable', account)
+      ? {}
+      : { account }),
+  }
+}
+
+/**
+ * Why an orchestrator cannot run as it is set up, in words that say what to do, or null.
+ * A company's runs on one account, chosen for it and its company's own.
+ */
+export function orchestratorUnset(config: Orchestrated, id: string): string | null {
+  if (id === TADE) return null
+  const name = orchestratorName(config, id)
+  if (!companiesOf(config).includes(id))
+    return `${name} is not a company any more, so it has no orchestrator.`
+  const own = accountsOfCompany(config, id)
+  const said = config.groups[id]?.orchestrator?.account
+  const choose = `Choose one in Settings › Project groups › ${name}, or with \`tade companies orchestrator ${id} <account>\``
+  if (said === undefined)
+    return own.length === 0
+      ? `${name}'s orchestrator has no account to run on: ${name} has none yet. Give it one with \`tade companies add ${id} <account>\`.`
+      : `${name}'s orchestrator has no account to run on yet. ${choose}: ${own.map((one) => accountSaid(config, one)).join(', ')}.`
+  const account = isOwnSignIn(config as Config, 'durable', said) ? null : said
+  return companyOfAccount(config, account) === id
+    ? null
+    : `${name}'s orchestrator is set to run on ${said}, which is not ${name}'s. ${choose}.`
+}
+
+/**
+ * The config as an orchestrator is told of it and run by it: its own projects, the groups
+ * they are in, the accounts it may know of, and its own account and model as `orchestrator`.
+ * The whole config where nothing is kept from it.
+ */
+export function configFor<T extends Config>(config: T, id: string): T {
+  if (hearsAll(config, id)) return config
+  const heard = new Set(heardOf(config, id))
+  const kept = <V>(of: Record<string, V>, is: (name: string) => boolean): Record<string, V> =>
+    Object.fromEntries(Object.entries(of).filter(([name]) => is(name)))
+  const groups = new Set([...heard].flatMap((project) => groupOf(config, project) ?? []))
+  const knows = (company: string | null) =>
+    id === TADE ? company === null || config.groups[company]?.tade_reaches === true : company === id
+  const own = knows(companyOfAccount(config, null))
+  return {
+    ...config,
+    projects: kept(config.projects, (name) => heard.has(name)),
+    groups: kept(config.groups, (name) => name === id || groups.has(name)),
+    accounts: kept(config.accounts, (name) => knows(companyOfAccount(config, name))),
+    workers: own ? config.workers : { ...config.workers, default_names: {} },
+    orchestrator: orchestratorSettings(config, id),
+  }
+}
+
+/** The project a task or a scope is of. */
+const projectOf = (task: string): string => task.split('/')[0] ?? ''
+
+/** Tasks that are no project's: a chat, a topic's agent. They are Tade's. */
+const NO_PROJECT: ReadonlySet<string> = new Set(['chats', 'here'])
+
+/** Whether an orchestrator may hear of a task. */
+export function mayHearTask(config: Orchestrated, id: string, task: string): boolean {
+  if (!perCompany(config)) return id === TADE
+  const project = projectOf(task)
+  if (NO_PROJECT.has(project) && !Object.hasOwn(config.projects, project)) return id === TADE
+  return mayHear(config, id, project)
+}
+
+/** Every name an orchestrator may not hear: projects, what they are shown as, their companies and those companies' accounts. */
+export function unheardNames(config: Orchestrated, id: string): string[] {
+  if (hearsAll(config, id)) return []
+  const companies = companiesOf(config).filter((company) =>
+    id === TADE ? config.groups[company]?.tade_reaches !== true : company !== id,
+  )
+  const projects = Object.entries(config.projects).flatMap(([name, { title }]) =>
+    mayHear(config, id, name) ? [] : [name, ...(title ? [title] : [])],
+  )
+  return [
+    ...projects,
+    ...companies.flatMap((one) => [one, groupTitle(config, one)]),
+    ...Object.keys(config.accounts).filter((one) =>
+      companies.includes(companyOfAccount(config, one) ?? ''),
+    ),
+  ]
+}
+
+/**
+ * Whether a text names something an orchestrator may not hear of, by name or by a
+ * project's folder. A name may be an ordinary word, so this keeps back more than it must
+ * and never less: it is asked of what Tade writes, never of the person's own words.
+ */
+export function namesUnheard(config: Orchestrated, id: string, text: string): boolean {
+  if (text === '' || hearsAll(config, id)) return false
+  const words = text.toLowerCase()
+  const inWord = (one: string | undefined) => one !== undefined && /[\p{L}\p{N}_-]/u.test(one)
+  const has = (name: string): boolean => {
+    const want = name.toLowerCase()
+    for (let at = words.indexOf(want); want && at >= 0; at = words.indexOf(want, at + 1))
+      if (!inWord(words[at - 1]) && !inWord(words[at + want.length])) return true
+    return false
+  }
+  return (
+    // Every sentence of Tade's may say its own name, and a project may be called that too.
+    unheardNames(config, id).some((name) => name.toLowerCase() !== OWN_NAME && has(name)) ||
+    Object.entries(config.projects).some(
+      ([name, { root }]) => !mayHear(config, id, name) && text.includes(root),
+    )
+  )
+}
+
+/**
+ * Whether a text points at something an orchestrator may not hear of beyond doubt: a task
+ * of such a project, or a path in its folder. Asked of every answer it is handed, where a
+ * project called `web` may not keep back each sentence with that word in it.
+ */
+export function pointsUnheard(config: Orchestrated, id: string, text: string): boolean {
+  if (text === '' || hearsAll(config, id)) return false
+  return Object.entries(config.projects).some(([name, { root }]) => {
+    if (mayHear(config, id, name)) return false
+    if (text.includes(root)) return true
+    const at = new RegExp(
+      `(?<![\\p{L}\\p{N}_./-])${name.replace(/[^\w-]/g, '\\$&')}/[a-z0-9]`,
+      'iu',
+    )
+    return at.test(text)
+  })
+}
+
+/** Whose a thread is, by its key: its task's or its project's, and a topic's Tade's. */
+export function threadIs(key: string): string {
+  const at = key.indexOf(':')
+  const kind = key.slice(0, at)
+  return kind === 'task' || kind === 'general' ? key.slice(at + 1) : 'here'
+}
+
+/** Which orchestrator a journal line was written for: absent on every line from before there were several. */
+export function writtenFor(event: Pick<TadeEvent, 'detail'>): string | null {
+  return typeof event.detail.with === 'string' ? event.detail.with : null
+}
+
+/** What a line about one orchestrator says of whose it is, where there are several. */
+export function forOrchestrator(config: Orchestrated, id: string): { with?: string } {
+  return perCompany(config) ? { with: id } : {}
+}
+
+/** How an orchestrator runs: read by the one it is about alone. */
+const HOW_IT_RUNS: ReadonlySet<string> = new Set([
+  'orchestrator_started',
+  'orchestrator_heard',
+  'orchestrator_told',
+  'orchestrator_compacted',
+  'orchestrator_fresh',
+])
+
+/** What was said to one, or it did: whoever's it is where it says, and where nothing says so, no one's. */
+const ITS_WORDS: ReadonlySet<string> = new Set([
+  'said',
+  'said_back',
+  'tool_call',
+  'question_asked',
+  'question_answered',
+  'question_withdrawn',
+  'inbox_handed',
+  'inbox_back',
+  'persona_proposed',
+  'persona_decided',
+])
+
+/**
+ * Whether an orchestrator may read a journal line. A line about a task, a project or a
+ * schedule is its project's (`scheduled` says a schedule's), what was said is whoever it was
+ * said to's, and any other is Tade's where it names nothing kept from it. **A line nobody
+ * can place is read by none of them**: what was said before there were several was said to
+ * the one that heard of everything.
+ */
+export function mayRead(
+  config: Orchestrated,
+  id: string,
+  event: TadeEvent,
+  scheduled: (schedule: string) => string | null = () => null,
+): boolean {
+  const by = writtenFor(event)
+  if (HOW_IT_RUNS.has(event.type)) return by === (perCompany(config) ? id : null)
+  if (hearsAll(config, id) && !perCompany(config)) return true
+  const { project, schedule, thread } = event.detail
+  const about = [
+    ...(event.task === null ? [] : [event.task]),
+    ...(typeof project === 'string' && project !== '' ? [project] : []),
+    ...(typeof schedule === 'string' ? [scheduled(schedule) ?? '?'] : []),
+    // A topic is whoever's it was said to; one from before that was written is Tade's.
+    ...(event.task === null &&
+    typeof thread === 'string' &&
+    (by === null || threadIs(thread) !== 'here')
+      ? [threadIs(thread)]
+      : []),
+  ]
+  if (about.some((one) => !mayHearTask(config, id, one))) return false
+  if (about.length === 0) {
+    if (by !== null) return by === id
+    if (id !== TADE || ITS_WORDS.has(event.type)) return false
+  } else if (event.type === 'said' && by !== null && by !== id) return false
+  return !namesUnheard(config, id, JSON.stringify(event.detail))
+}
+
+/**
+ * The notes an orchestrator is told: those about its projects alone, and Tade those about
+ * everything. A company's is told no headline: the note is the person's words, and the
+ * headline may be Tade's, which has heard of more.
+ */
+export function notesFor(config: Orchestrated, id: string, notes: readonly Note[]): Note[] {
+  if (hearsAll(config, id)) return [...notes]
+  return notes
+    .filter((note) =>
+      note.scope === null
+        ? id === TADE
+        : scopesOf(note).every((scope) => scope !== null && mayHearTask(config, id, scope)),
+    )
+    .map((note) => {
+      if (id === TADE || !note.summary) return note
+      const { summary: _, ...words } = note
+      return words
+    })
+}
+
+/**
+ * A journal line as an orchestrator reads it, or null where it may not. One another
+ * orchestrator wrote, about work both may hear of, is what happened without a word of what
+ * it said: Tade may have heard of more than the company whose work it is about.
+ */
+export function readAs(
+  config: Orchestrated,
+  id: string,
+  event: TadeEvent,
+  scheduled?: (schedule: string) => string | null,
+): TadeEvent | null {
+  if (!mayRead(config, id, event, scheduled)) return null
+  const by = writtenFor(event)
+  if (by === null || by === id || !perCompany(config)) return event
+  return { ...event, detail: wordless(event.detail) as TadeEvent['detail'] }
+}
+
+function wordless(value: unknown): unknown {
+  if (typeof value === 'string') return /\s/.test(value) ? '' : value
+  if (Array.isArray(value)) return value.map(wordless)
+  if (typeof value !== 'object' || value === null) return value
+  return Object.fromEntries(Object.entries(value).map(([key, one]) => [key, wordless(one)]))
+}

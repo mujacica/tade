@@ -430,7 +430,7 @@ describe('who answers a setting', () => {
     const inside = (key: string, block: { shape: object }) =>
       Object.keys(block.shape).map((one) => `${key}.${one}`)
     const held = Object.keys(shape)
-      .filter((key) => key !== 'title' && key !== 'company')
+      .filter((key) => !['title', 'company', 'tade_reaches', 'orchestrator'].includes(key))
       .flatMap((key) => {
         if (key === 'checks') return inside(key, shape.checks.unwrap())
         if (key === 'budget') return inside(key, shape.budget.unwrap())

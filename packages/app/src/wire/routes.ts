@@ -4,13 +4,17 @@ import {
   hasLinks,
   modelChosen,
   orchestratorAccount,
+  orchestratorAt,
   orchestratorRoute,
+  orchestratorSettings,
+  orchestratorsOf,
   type PlanSource,
   type PlanWindow,
   planStandings,
   resolveRoute,
   signsInAs,
   sizeAccount,
+  TADE,
   TASK_SIZES,
   THINKING_LEVELS,
   type ThinkingLevel,
@@ -275,11 +279,13 @@ export class Routes implements Subject {
     if (!read) return {}
     const config = this.wire.opts.config
     const harness = signsInAs(
-      target === 'orchestrator' ? config.orchestrator.harness : this.harnessShown(target),
+      target === 'orchestrator' ? this.talkedTo().harness : this.harnessShown(target),
     )
     const account =
       target === 'orchestrator'
-        ? orchestratorAccount(config)
+        ? this.wire.state.talking === TADE
+          ? orchestratorAccount(config)
+          : (this.talkedTo().account ?? null)
         : (this.accountByTask.get(target) ?? null)
     const payers: Record<string, Payer> = {}
     for (const model of this.offeredModels()) {
@@ -339,7 +345,7 @@ export class Routes implements Subject {
     const orchestrator = task === ORCHESTRATOR_TAB
     // A server's agent says nothing of how hard it thinks over `tade/1`.
     const current = orchestrator
-      ? (this.wire.opts.config.orchestrator.thinking ?? null)
+      ? (this.talkedTo().thinking ?? null)
       : isThere(task)
         ? null
         : (this.wire.live?.vitals(task)?.thinking ??
@@ -352,6 +358,11 @@ export class Routes implements Subject {
     const index = Math.max(0, (this.levelsFor(task) ?? THINKING_LEVELS).indexOf(current ?? ''))
     this.wire.put({ ...this.wire.state, panel: { ...menu, index } })
     this.wire.draw()
+  }
+
+  /** How the orchestrator whose conversation is in front is run. */
+  private talkedTo() {
+    return orchestratorSettings(this.wire.opts.config, this.wire.state.talking)
   }
 
   /**
@@ -446,7 +457,10 @@ export class Routes implements Subject {
   /** The account a picker's target runs as, as far as the window knows. */
   private accountOf(target: string): string | null {
     const { config } = this.wire.opts
-    if (target === 'orchestrator') return orchestratorAccount(config)
+    if (target === 'orchestrator')
+      return this.wire.state.talking === TADE
+        ? orchestratorAccount(config)
+        : (this.talkedTo().account ?? null)
     return (
       this.accountByTask.get(target) ??
       (this.accountByTask.has(target) ? null : accountFor(config, null, this.harnessShown(target)))
@@ -521,7 +535,10 @@ export class Routes implements Subject {
     const ask = (id: string, account: string | null) =>
       asks.set(`${id}@${account ?? ''}`, () => this.learnModels(id, account))
     ask(harness, accountFor(config, null, harness))
-    ask(config.orchestrator.harness, orchestratorAccount(config))
+    for (const id of orchestratorsOf(config)) {
+      const { harness: its, account } = orchestratorSettings(config, id)
+      ask(its, id === TADE ? orchestratorAccount(config) : (account ?? null))
+    }
     // And each size's own account, whose models its row chooses among.
     for (const size of TASK_SIZES) {
       const own = sizeAccount(config, size, harness)
@@ -711,9 +728,11 @@ export class Routes implements Subject {
    */
   private async modelsFor(target: string): Promise<HarnessModels> {
     if (target === 'orchestrator') {
-      const asked = await this.wire.opts.orchestratorModels?.().catch(() => null)
+      const asked = await this.wire.opts
+        .orchestratorModels?.(this.wire.state.talking)
+        .catch(() => null)
       if (asked) return this.keep(asked, this.accountOf(target))
-      return this.learnModels(this.wire.opts.config.orchestrator.harness, this.accountOf(target))
+      return this.learnModels(this.talkedTo().harness, this.accountOf(target))
     }
     const worktree = this.wire.live?.worktreeOf(target)
     const asked = worktree
@@ -742,10 +761,7 @@ export class Routes implements Subject {
    * miss. The answer replaces the list, the keyboard staying on its model.
    */
   async openModels(target: string): Promise<void> {
-    const harness =
-      target === 'orchestrator'
-        ? this.wire.opts.config.orchestrator.harness
-        : this.harnessShown(target)
+    const harness = target === 'orchestrator' ? this.talkedTo().harness : this.harnessShown(target)
     const shown = {
       harness,
       // Its project's links alone, which are read as it opens: never the whole of an account's list.
@@ -806,14 +822,15 @@ export class Routes implements Subject {
         // and leave `model` empty here, which is a route that starts on
         // nothing and a provider nobody can pay.
         const chosen = modelChosen(id)
-        writeRecorded(this.wire, 'orchestrator.provider', chosen.provider)
-        writeRecorded(this.wire, 'orchestrator.model', chosen.model)
+        const whose = this.wire.state.talking
+        writeRecorded(this.wire, orchestratorAt(whose, 'provider'), chosen.provider)
+        writeRecorded(this.wire, orchestratorAt(whose, 'model'), chosen.model)
         const config = await reloaded(this.wire)
         if (config) this.deps.useConfig(config)
         this.wire.put({ ...this.wire.state, panel: null })
         notify(this.wire, `the orchestrator is moving to ${chosen.model ?? id}`)
         this.wire.draw()
-        await this.wire.opts.restartThinker?.()
+        await this.wire.opts.restartThinker?.(whose)
       } else {
         const chosen = await this.wire.opts.client.setAgentModel(panel.for, id)
         this.wire.put(

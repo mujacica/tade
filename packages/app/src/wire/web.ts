@@ -2430,7 +2430,7 @@ export class Away implements Subject {
   arming(): Arming {
     const snapshot = (one: Device) => this.readingFor(reachOf(one)).snapshot()
     return armingFor({
-      arm: () => this.deps.talk.arm(),
+      arm: (id) => this.deps.talk.arm(id),
       paired: (device) =>
         this.paired(device) ?? this.linkedThere(device) ?? this.relayedPaired(device),
       seen: (arm) => seenFrom(arm, (id) => this.paired(id), snapshot),

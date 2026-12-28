@@ -1004,6 +1004,7 @@ export class DurableAdapter implements WorkerAdapter {
       recordCommits: null,
       plain: spec.extras?.plain === true,
       withoutOwnTools: spec.ownTools === false,
+      ...(spec.orchestrator ? { orchestrator: spec.orchestrator } : {}),
     }
     mkdirSync(join(this.opts.runDir, DURABLE), { recursive: true, mode: 0o700 })
     writeFileSync(this.launchFile(spec.run), `${JSON.stringify(said, null, 2)}\n`, { mode: 0o600 })

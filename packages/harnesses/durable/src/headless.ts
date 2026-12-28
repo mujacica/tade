@@ -16,7 +16,7 @@ import {
 import { NodeExecutionEnv } from '@earendil-works/pi-durable/env/node'
 import { openNodeSqliteStorage } from '@earendil-works/pi-durable/storage/sqlite/node'
 import { createCodingTools } from '@earendil-works/pi-durable/tools'
-import { MUST_CARRY } from '@tade/core'
+import { MUST_CARRY, TADE } from '@tade/core'
 import { WORKER_ENV, type WorkerCommand } from '@tade/harnesses-core'
 import { ownProcessor, pictureProcessor } from '@tade/harnesses-core/fit'
 import { closeClaudeProcesses } from '../vendor/pi-claude-code/claude-cli.ts'
@@ -127,12 +127,17 @@ const watcher = new Watcher({
 const boxed = boxedOf(process.env)
 const box = boxed ? new BoxEnvServer(boxed.line) : null
 /**
- * Asked before every request (`account-gate.ts`): the one conversation run this way is the
- * orchestrator's, which may have heard of any project there is.
+ * Asked before every request (`account-gate.ts`): a conversation run this way is an
+ * orchestrator's, which may have heard of any project it may hear of.
  */
 const gate = boxed
   ? null
-  : new AccountGate({ launch, sender: { projects: [], every: true }, env: process.env })
+  : new AccountGate({
+      launch,
+      sender: { projects: [] },
+      orchestrator: launch.orchestrator ?? TADE,
+      env: process.env,
+    })
 let models: Models = boxed ? lentModels(boxed) : claudeOnly()
 let everything: Promise<Models> | null = null
 
@@ -451,7 +456,7 @@ async function open(): Promise<void> {
     first.model = there
   }
   if (first.model) await reach(first.model)
-  const conversation = await openLaunchRoot(harness, launch, cwd, context, first, gate?.sender)
+  const conversation = await openLaunchRoot(harness, launch, cwd, context, first, gate?.holding())
   gate?.watch(harness, conversation, context)
   root = conversation
   const agent = await root.agent(context)

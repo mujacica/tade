@@ -3,9 +3,11 @@ import {
   changedFrom,
   type Keeping as Due,
   type FreshLook,
+  forOrchestrator,
   keepingDue,
   megabytes,
   saidChanged,
+  TADE,
   type ToldPart,
 } from '@tade/core'
 import { inTime } from '@tade/web'
@@ -51,6 +53,8 @@ const FRESH_AGAIN_MS = 6 * 60 * 60_000
 
 export class Keeping {
   private readonly wire: Wiring
+  /** Which orchestrator's conversation it keeps. */
+  private readonly id: string
   private thinker: Thinker | null = null
   private off: (() => void) | null = null
   /** Something is being done to it right now. */
@@ -72,8 +76,9 @@ export class Keeping {
   /** That its record could not be measured was said. */
   private lookSaid = false
 
-  constructor(wire: Wiring) {
+  constructor(wire: Wiring, id: string = TADE) {
     this.wire = wire
+    this.id = id
   }
 
   /** It started — at first, or again: what it was told is written down, and watched from here. */
@@ -100,6 +105,7 @@ export class Keeping {
         task: null,
         detail: {
           ...holding.told,
+          ...forOrchestrator(this.wire.opts.config, this.id),
           // Whether its conversation holds what this start said, or what it
           // was told before: the one thing the next start compares with.
           holds: holding.stale.length === 0,
@@ -141,7 +147,7 @@ export class Keeping {
     this.lookedAt = this.wire.now()
     this.acting = true
     try {
-      this.look = await freshLook()
+      this.look = await freshLook(this.id)
     } catch (err) {
       // Not measured is neither small nor large: looked at again later, and
       // said once, since a record nobody can measure is never started fresh.
@@ -164,7 +170,7 @@ export class Keeping {
       this.say(
         `the orchestrator's record is ${megabytes(bytes)}, so it goes on in a fresh conversation: it writes what carries over first`,
       )
-      this.say(await freshThinker())
+      this.say(await freshThinker(this.id))
       this.look = null
       this.lookedAt = Number.NEGATIVE_INFINITY
     } catch (err) {
@@ -215,6 +221,7 @@ export class Keeping {
           task: null,
           detail: {
             ...told,
+            ...forOrchestrator(this.wire.opts.config, this.id),
             why: due.why,
             ...(due.why === 'context'
               ? { percent: due.percent, at: this.wire.opts.config.orchestrator.compact_at }
@@ -245,7 +252,7 @@ export class Keeping {
     }
     this.acting = true
     try {
-      const now = await toldNow()
+      const now = await toldNow(this.id)
       // Tools load when Tade starts and never between, so only what was said
       // and set can have moved.
       const changed = changedFrom(holding.told, now).filter((part) => part !== 'tools')
@@ -259,7 +266,7 @@ export class Keeping {
       this.refreshedAt = this.wire.now()
       this.refreshing = changed
       this.say(`refreshed the orchestrator: ${saidChanged(changed)}`)
-      await restart()
+      await restart(this.id)
     } catch (err) {
       this.refreshing = null
       this.say(`Tade could not refresh the orchestrator: ${why(err)}`, true)
