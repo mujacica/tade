@@ -822,14 +822,16 @@ export class Projects implements Subject {
       : undefined
     if (!project) throw new Error(`There is no project called ${name}.`)
     // Closed, its links would go with it, and opened again it could go to any account.
-    if (project.links)
+    // Asked of the file too: a link written there by hand is one nothing here has read yet.
+    const path = configPathOf(this.wire.opts)
+    const written = await loadConfig(path)
+    if (project.links ?? (written.ok && written.config.projects[name]?.links))
       throw new Error(
         `${name} is linked to accounts, and closing it would take that away without a word. Take the links away first with \`tade links clear ${name}\`.`,
       )
     // Read before the write, because the write is what takes the project out
     // of everything that could still answer this.
     const working = this.agentsIn(name)
-    const path = configPathOf(this.wire.opts)
     writeSetting(path, `projects.${name}`, undefined)
     const paused = await this.turnSchedules(name, true)
     const loaded = await loadConfig(path)

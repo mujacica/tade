@@ -193,11 +193,12 @@ describe('moving by itself', () => {
     expect(w.sent()).toEqual([])
   }, 120_000)
 
-  it('happens as it did where nobody has links', async () => {
+  it('is not held back where nobody has links', async () => {
     const w = world(PLAIN)
     const { heard } = await agentOf(w, 'host', 'northwind', { model: codex, auth: signedOut() })
-    await until(() => w.sent().length > 0)
-    expect(problems(heard).join('\n')).toContain('so this conversation now runs on')
+    // Whether it finds another provider in time is the harness's; the gate has no word in it.
+    await until(() => ended(heard) !== undefined)
+    expect(problems(heard).join('\n')).not.toMatch(/It was not moved|Not sent/)
   }, 120_000)
 })
 

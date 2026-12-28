@@ -320,6 +320,7 @@ describe('writing a note down', () => {
   it('keeps the words and the headline apart, and takes neither for the other', async () => {
     const written: unknown[][] = []
     const tade = {
+      config: ConfigSchema.parse({}),
       remember: (...args: unknown[]) => {
         written.push(args)
         return { ok: true }
@@ -359,7 +360,7 @@ describe('where everything stands', () => {
     const path = join(tmp('tade-tools-'), 'tools.sock')
     const seen = { projects: [{ name: 'app', tasks: [{ id: 'app/refunds', state: 'blocked' }] }] }
     host = await ToolHost.listen({
-      tade: {} as Workbench,
+      tade: { config: ConfigSchema.parse({}) } as Workbench,
       path,
       status: async () => seen,
     })
@@ -367,7 +368,10 @@ describe('where everything stands', () => {
     await host.close()
 
     const bare = join(tmp('tade-tools-'), 'tools.sock')
-    host = await ToolHost.listen({ tade: {} as Workbench, path: bare })
+    host = await ToolHost.listen({
+      tade: { config: ConfigSchema.parse({}) } as Workbench,
+      path: bare,
+    })
     expect((await call(bare, 'status/read', {})).error?.message).toMatch(/no window to ask/)
   })
 })
@@ -385,6 +389,7 @@ describe('where every sign-in stands against its plan', () => {
     const path = join(tmp('tade-limits-'), 'tools.sock')
     host = await ToolHost.listen({
       tade: {
+        config: ConfigSchema.parse({}),
         // Two accounts across two harnesses, one that reports nothing, and a
         // window that has already started over.
         planUsage: () => [
@@ -467,7 +472,7 @@ describe('a start of queued work, as it reaches the window', () => {
     const path = join(tmp('tade-start-'), 'tools.sock')
     const changes: Array<Record<string, unknown>> = []
     host = await ToolHost.listen({
-      tade: {} as Workbench,
+      tade: { config: ConfigSchema.parse({}) } as Workbench,
       path,
       queue: {
         describe: async () => '',
@@ -506,7 +511,7 @@ describe('a plan that spans repositories, as it reaches the window', () => {
     const path = join(tmp('tade-plan-'), 'tools.sock')
     const made: Plan[] = []
     host = await ToolHost.listen({
-      tade: {} as Workbench,
+      tade: { config: ConfigSchema.parse({}) } as Workbench,
       path,
       queue: {
         describe: async () => '',
@@ -604,7 +609,7 @@ describe('changing queued work, from the tool to the window', () => {
     const path = join(tmp('tade-queue-'), 'tools.sock')
     const asked: Record<string, unknown>[] = []
     host = await ToolHost.listen({
-      tade: {} as Workbench,
+      tade: { config: ConfigSchema.parse({}) } as Workbench,
       path,
       queue: {
         describe: async () => '',
@@ -698,7 +703,7 @@ describe('putting work on a clock', () => {
     const path = join(tmp('tade-tools-'), 'tools.sock')
     const asked: Record<string, unknown>[] = []
     host = await ToolHost.listen({
-      tade: {} as Workbench,
+      tade: { config: ConfigSchema.parse({}) } as Workbench,
       path,
       queue: {
         describe: async () => '',
@@ -812,7 +817,7 @@ describe('changing how Tade is set up', () => {
     const path = join(tmp('tade-tools-'), 'tools.sock')
     const asked: Record<string, unknown>[] = []
     host = await ToolHost.listen({
-      tade: {} as Workbench,
+      tade: { config: ConfigSchema.parse({}) } as Workbench,
       path,
       config: {
         settings: async (find) => {
@@ -938,7 +943,7 @@ describe('changing how Tade is set up', () => {
 
   it('says there is nothing to configure with when no window is holding the config', async () => {
     const path = join(tmp('tade-tools-'), 'tools.sock')
-    host = await ToolHost.listen({ tade: {} as Workbench, path })
+    host = await ToolHost.listen({ tade: { config: ConfigSchema.parse({}) } as Workbench, path })
     for (const method of [
       'config/settings',
       'config/change',
@@ -967,6 +972,7 @@ describe('a steer that runs as one of its harness’s commands', () => {
   it('says it ran as that command, and says nothing more of words', async () => {
     const told: string[] = []
     const tade = {
+      config: ConfigSchema.parse({}),
       async steerAgent(_task: string, message: string) {
         told.push(message)
       },
@@ -992,6 +998,7 @@ describe('a steer that runs as one of its harness’s commands', () => {
 
   it('answers ok where the harness cannot be asked, since the words were delivered, and says what was not', async () => {
     const tade = {
+      config: ConfigSchema.parse({}),
       async steerAgent() {},
       async agentHarness() {
         throw new Error('no route for app')
@@ -1019,7 +1026,7 @@ describe('removing agents for the orchestrator', () => {
 
   it('says when no window holds the removal path', async () => {
     const path = join(tmp('tade-tools-'), 'tools.sock')
-    host = await ToolHost.listen({ tade: {} as Workbench, path })
+    host = await ToolHost.listen({ tade: { config: ConfigSchema.parse({}) } as Workbench, path })
     const answer = await call(path, 'worker/remove', { tasks: ['app/one'] })
     expect(answer.error?.message).toBe('removing agents needs the Tade window open')
   })
@@ -1027,7 +1034,7 @@ describe('removing agents for the orchestrator', () => {
   it('refuses a batch that is not a list', async () => {
     const path = join(tmp('tade-tools-'), 'tools.sock')
     host = await ToolHost.listen({
-      tade: {} as Workbench,
+      tade: { config: ConfigSchema.parse({}) } as Workbench,
       path,
       removeAgents: async () => [],
     })

@@ -65,6 +65,8 @@ describe('words to an agent of a linked project', () => {
     )
     // A piece too short to be theirs, one cut out of a word, and theirs with more added.
     await expect(steer('Do not')).rejects.toThrow('Not passed on')
+    await expect(steer('ix the rounding in')).rejects.toThrow('Not passed on')
+    await expect(steer('rounding in the total')).rejects.toThrow('Not passed on')
     await expect(steer('touch the export. Tides uses the same key.')).rejects.toThrow('Not passed')
   })
 

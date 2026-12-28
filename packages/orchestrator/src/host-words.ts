@@ -292,9 +292,16 @@ function isTheirs(said: readonly string[], words: string): boolean {
     const whole = plain(line)
     if (whole === want || line.split(/\n|(?<=[.!?])\s/).some((one) => plain(one) === want))
       return true
-    // Between spaces, so no word of theirs is cut into another.
-    return want.split(' ').length >= PIECE_WORDS && ` ${whole} `.includes(` ${want} `)
+    return want.split(' ').length >= PIECE_WORDS && pieceOf(whole, want)
   })
+}
+
+/** Whether `piece` is in `whole` at the ends of words, so no word of theirs is cut into another. */
+function pieceOf(whole: string, piece: string): boolean {
+  const inWord = (one: string | undefined) => one !== undefined && /[\p{L}\p{N}_-]/u.test(one)
+  for (let at = whole.indexOf(piece); at >= 0; at = whole.indexOf(piece, at + 1))
+    if (!inWord(whole[at - 1]) && !inWord(whole[at + piece.length])) return true
+  return false
 }
 
 /** The words a pointer may have around what it points at, and nothing else. */

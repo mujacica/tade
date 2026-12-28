@@ -967,11 +967,12 @@ describe('the orchestrator, configuring Tade', () => {
   })
 
   it('refuses to close one linked to accounts, which would take its links away unsaid', async () => {
-    const config = await tools()
-    await theySaid('close the app project')
-    const app = client.config.projects.app
+    const linked = structuredClone(client.config)
+    const app = linked.projects.app
     if (!app) throw new Error('no app')
     app.links = [{ account: 'default' }]
+    const config = await tools({ config: linked })
+    await theySaid('close the app project')
     await expect(
       config.closeProject({ project: 'app', said: 'close the app project' }),
     ).rejects.toThrow('tade links clear app')
