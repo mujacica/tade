@@ -537,6 +537,28 @@ export interface ExtensionWorkbench {
     task: string,
     words: string,
   ): Promise<{ task: string; again: boolean; steered?: boolean }>
+  /**
+   * This machine's Tade as a device would read it now, copied once and never
+   * updated: the glance its Away says, where each project stands, and the
+   * newest journal lines its streams carry, each already shaped as `tade/1`
+   * sends it (`@tade/protocol`'s `Glance`, `ProjectStanding`, `Item`) and
+   * cleaned as Away cleans them. What a gate serves an app it looks at, so
+   * the app is judged against the person's real work rather than a fixture.
+   * A window with no Away may leave it out.
+   */
+  frozen?(): Promise<FrozenTade>
+}
+
+/** A copy of this machine's Tade as `tade/1` says it (`ExtensionWorkbench.frozen`); read against the protocol's schemas by whoever serves it. */
+export interface FrozenTade {
+  /** When it was copied. */
+  at: number
+  /** What waits on the person and how each queue stands, or why it could not be said. */
+  glance: unknown
+  /** Where each project stands past its tasks, by name, or why not. */
+  standings: Readonly<Record<string, unknown>>
+  /** The newest lines its streams carry, oldest first, as items. */
+  lines: readonly unknown[]
 }
 
 /** What a gate says about one finished task (`ExtensionWorkbench.gate`). */

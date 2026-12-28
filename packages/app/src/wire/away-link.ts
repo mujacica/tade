@@ -2,6 +2,7 @@ import { appendFile, open, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { type EventFilter, LAPTOP_USER, type TadeEvent } from '@tade/core'
 import type { EventInput } from '@tade/core/event-input'
+import type { FrozenTade } from '@tade/extensions-core'
 import { backlogFrom, followingFrom, travelling } from '@tade/protocol/backlog'
 import {
   backlogMost,
@@ -540,6 +541,47 @@ export class AwayBackend implements LinkBackend {
     }
   }
 
+  /**
+   * This machine's Tade as a device reads it now, copied once (`ExtensionWorkbench.frozen`):
+   * the glance, each project's standing and the newest lines of the person's
+   * own streams, each as this backend would send it — the same fold, the same
+   * cleaning, so a gate's copy is what a phone would have read. What could not
+   * be said stays a sentence, as `glance` and `look` say it.
+   */
+  async frozen(projects: readonly string[], most = FROZEN_LINES): Promise<FrozenTade> {
+    const asker: Asker = { user: LAPTOP_USER, device: 'frozen', kind: 'phone' }
+    const glance = await this.glance(asker)
+    const standings: Record<string, ProjectStanding | string> = {}
+    for (const project of projects) standings[project] = await this.look(asker, project)
+    const tasks = laptopReading({ kind: 'tasks' }, LAPTOP_USER)
+    const talk = laptopReading(
+      { kind: 'conversation', conversation: `orchestrator:${LAPTOP_USER}` },
+      LAPTOP_USER,
+    )
+    const lines: Item[] = []
+    for (const reading of [tasks, talk]) {
+      if (typeof reading === 'string') continue
+      const events = await this.deps.journal.read({ ...reading.where, limit: most })
+      for (const event of events) {
+        if (!reading.keep(event)) continue
+        const message =
+          event.type === 'said_back' && this.conversations !== null
+            ? await this.conversations.messageOf(event)
+            : undefined
+        lines.push(laptopItem(event, message))
+      }
+    }
+    const seen = new Set<number>()
+    return {
+      at: this.deps.clock?.() ?? Date.now(),
+      glance,
+      standings,
+      lines: lines
+        .filter((one) => !seen.has(one.seq) && seen.add(one.seq))
+        .sort((a, b) => a.seq - b.seq),
+    }
+  }
+
   async glance(_asker: Asker): Promise<Glance | string> {
     const said = glanceOf(this.deps.own(), this.deps.beside)
     return typeof said === 'string' ? said : fitGlance(said, MAX_FRAME - 1024)
@@ -661,6 +703,9 @@ export class AwayBackend implements LinkBackend {
     return lines.findLast((one) => one.detail.text === text)?.seq ?? null
   }
 }
+
+/** How many of the newest lines of each stream a frozen copy holds: a long backlog, as a phone meets one. */
+export const FROZEN_LINES = 2_000
 
 /** How long a message's own line is waited for once it was carried. */
 const SAID_MS = 5_000

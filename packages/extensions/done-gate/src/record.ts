@@ -149,6 +149,29 @@ export function startsSince(lines: readonly Line[], since: number): number {
   return lines.filter((line) => line.kind === 'started' && line.at >= since).length
 }
 
+/**
+ * Runs in one project since a moment that looked, or are looking now: what the
+ * day's cap counts. A run that could not look — finished `cancelled`, with why
+ * — spent nothing worth a cap and is not counted, nor is one started and lost
+ * with the window that ran it (`LOST_MS`), which never finished at all.
+ */
+export function lookedSince(
+  lines: readonly Line[],
+  project: string,
+  since: number,
+  now: number,
+): number {
+  const ended = new Map<string, string>()
+  for (const line of lines) if (line.kind === 'finished') ended.set(line.run, line.state)
+  return lines.filter((line) => {
+    if (line.kind !== 'started' || line.at < since) return false
+    if (!line.task.startsWith(`${project}/`)) return false
+    const state = ended.get(line.run)
+    if (state === undefined) return now - line.at <= LOST_MS
+    return state !== 'cancelled'
+  }).length
+}
+
 /** The newest finished run of a task, or null. */
 export function lastFinished(lines: readonly Line[], task: string): Finished | null {
   return (

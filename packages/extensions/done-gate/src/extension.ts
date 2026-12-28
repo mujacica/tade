@@ -25,12 +25,12 @@ import {
   type Line,
   LOST_MS,
   lastFinished,
+  lookedSince,
   overrulesOf,
   readRecord,
   settledRun,
   standingOf,
   startsFor,
-  startsSince,
   writeLine,
 } from './record.ts'
 import { runnerDir, wholeInstall } from './shots.ts'
@@ -209,7 +209,7 @@ async function look(
       windowAt,
       forTask: startsFor(fresh, task),
       perTask,
-      today: startsSince(fresh, dayStart(now)),
+      today: lookedSince(fresh, project.name, dayStart(now), now),
       // A person sent it back: its look again is the one they asked for, so
       // the day's cap does not leave it unlooked (per_task still bounds it).
       perDay: sentBack(fresh, task) ? Number.POSITIVE_INFINITY : perDay,
@@ -246,6 +246,7 @@ async function look(
       base: ask.base,
       run,
       tell: async (to, words) => (ctx.tade?.tell ? ctx.tade.tell(to, words) : false),
+      ...(ctx.tade?.frozen ? { frozen: ctx.tade.frozen.bind(ctx.tade) } : {}),
       judged: async (said) => {
         await ctx.tade?.gate?.(task, { kind: 'judged', run, ...said })
       },
@@ -395,6 +396,13 @@ export const doneGateExtension: TadeExtension = {
       reach: { reach: 'never', because: 'it is a command run on this machine as you' },
     },
     {
+      key: 'simulator',
+      kind: 'map',
+      means:
+        'a phone app shot in the iOS simulator at the iPhone Duo, iPhone and iPad, as project:app=App.app, project:bundle=id, project:build=line, project:launch=arg+{tade}, project:places=a+b; pointed at a frozen copy of this machine’s Tade',
+      reach: { reach: 'never', because: 'it builds and runs a program on this machine as you' },
+    },
+    {
       key: 'screens',
       kind: 'map',
       means:
@@ -436,7 +444,7 @@ export const doneGateExtension: TadeExtension = {
     {
       key: 'per_day',
       kind: 'number',
-      means: 'how many runs a day, across every project (10)',
+      means: 'how many runs that looked a day, in each project (10)',
       reach: { reach: 'asked', because: 'it bounds how much of the plan a day takes' },
     },
     {

@@ -17,6 +17,7 @@ import {
   TADE,
   THIS_MAC_IS_LOOPBACK,
 } from '@tade/core'
+import type { FrozenTade } from '@tade/extensions-core'
 import type { ToolAnswer } from '@tade/harnesses-core'
 import type { Outcome as LinkOutcome } from '@tade/protocol/frames'
 import type { PostedNotice } from '@tade/protocol/notices'
@@ -722,6 +723,15 @@ export class Away implements Subject {
   /** Its agents work in boxes on its nodes, each reached by this (`hunk-reads.ts`). */
   workInBoxes(inBox: (task: string) => Promise<Shell | null>): void {
     this.boxes = inBox
+  }
+
+  /**
+   * This machine's Tade copied once as a device reads it over `tade/1`
+   * (`AwayBackend.frozen`): what a gate serves an app it shoots. Null where
+   * `tade/1` is not open here, which a gate says rather than shooting a fixture.
+   */
+  frozen(): Promise<FrozenTade> | null {
+    return this.link?.backend.frozen(Object.keys(this.config().projects)) ?? null
   }
 
   /**

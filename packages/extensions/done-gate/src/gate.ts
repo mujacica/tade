@@ -2,16 +2,18 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { type CheckLog, writeRun } from '@tade/checks-core'
 import { projectDir, recordsDir, taskFolder } from '@tade/core'
-import type { ExtensionContext } from '@tade/extensions-core'
+import type { ExtensionContext, FrozenTade } from '@tade/extensions-core'
 import { askOf, askWords } from './ask.ts'
 import { addedLines } from './changes.ts'
 import { type Checked, check, type RunsAs, runsAs } from './checker.ts'
 import { copyPoints } from './copy.ts'
+import { type FrozenServer, serveFrozen } from './frozen.ts'
 import { type Detected, detect, ENGINE } from './impeccable.ts'
 import { journalLines } from './journal.ts'
 import { PER_RUN_USD } from './plan.ts'
 import { type Finished, readRecord, writeLine } from './record.ts'
-import { PLAYWRIGHT_AT, previewOf, runnerDir, shoot } from './shots.ts'
+import { PLAYWRIGHT_AT, previewOf, runnerDir, type Shots, shoot } from './shots.ts'
+import { SIM_SIZES_SAID, shootSimulator, simulatorOf } from './simulator.ts'
 import { checkOf, noteFor, type Point, wanting } from './verdict.ts'
 
 // One run of the gate on one finished task, start to end: the ask out of the
@@ -40,6 +42,11 @@ export interface GateRun {
   /** The commit its work began from, where the journal said. */
   base: string | null
   run: string
+  /**
+   * This machine's Tade copied as a device reads it (`ExtensionWorkbench.frozen`),
+   * where the window can copy it: what an app shot in the simulator is pointed at.
+   */
+  frozen?: () => Promise<FrozenTade>
   /** Say a few words to the task's agent, where one is there; false where none was. */
   tell?: (task: string, words: string) => Promise<boolean>
   /** Say what the run came to on the task's own lines (`ExtensionWorkbench.gate`), where it can be said. */
@@ -82,18 +89,53 @@ export async function runGate(
   let detected: Detected | null = null
   let words = ''
   let ranAs: RunsAs | null = null
-  let shots: Awaited<ReturnType<typeof shoot>> = { shots: [], why: null }
+  let shots: Shots = { shots: [], why: null }
+  let sizes: string | null = null
+  let frozen: { origin: string | null; why: string | null; unread: readonly string[] } | null = null
   try {
     await mkdir(folder, { recursive: true })
     const ask = askOf(gate.task, await journalLines(ctx.home))
     words = askWords(ask)
     if (words.trim() === '') throw new Error(`the journal holds no words ${gate.task} was asked in`)
-    shots = await shoot(ctx, {
-      project: gate.project,
-      root: gate.root,
-      out: join(folder, 'shots'),
-      changed: gate.uiFiles,
-    })
+    const app = simulatorOf(ctx.settings, gate.project)
+    if (app === null) {
+      shots = await shoot(ctx, {
+        project: gate.project,
+        root: gate.root,
+        out: join(folder, 'shots'),
+        changed: gate.uiFiles,
+      })
+    } else if (typeof app === 'string') shots = { shots: [], why: app }
+    else {
+      // A phone app, shot in the simulator against a frozen copy of this machine's Tade.
+      sizes = SIM_SIZES_SAID
+      const served = await serveCopy(gate)
+      frozen = {
+        origin: 'server' in served ? served.server.origin : null,
+        why: 'why' in served ? served.why : null,
+        unread: 'server' in served ? served.server.unread : [],
+      }
+      try {
+        const server = 'server' in served ? served.server : null
+        shots = await shootSimulator(ctx, {
+          project: gate.project,
+          root: gate.root,
+          out: join(folder, 'shots'),
+          app,
+          tade: server?.origin ?? null,
+          ...(server ? { askedAt: () => server.backend.askedAt } : {}),
+        })
+        if (server && server.troubles.length > 0) {
+          frozen = { ...frozen, why: server.troubles.join('; ') }
+        }
+      } finally {
+        if ('server' in served) await served.server.close()
+      }
+      const against = frozen.origin
+        ? `against a frozen copy of this machine’s Tade, copied as the run began${frozen.unread.length > 0 ? ` (left out because it did not read: ${frozen.unread.join(', ')})` : ''}`
+        : `against no copy of this machine’s Tade (${frozen.why}), so it shows what the app draws with nothing to read`
+      shots = { ...shots, picked: `${shots.picked ? `${shots.picked} ` : ''}Shot ${against}.` }
+    }
     detected = await detect(ctx, gate.root, gate.uiFiles)
     const as = await runsAs(ctx, gate.project, await readRecord(ctx.home))
     if ('why' in as) throw new Error(as.why)
@@ -107,6 +149,7 @@ export async function runGate(
         shots: shots.shots,
         noShots: shots.why,
         picked: shots.picked ?? null,
+        sizes,
         preview: previewOf(ctx.settings, gate.project),
         tells: detected.ran ? detected.tells : null,
         noTells: detected.ran ? null : detected.why,
@@ -143,6 +186,7 @@ export async function runGate(
         shots: shots.shots,
         noShots: shots.why,
         picked: shots.picked ?? null,
+        ...(frozen ? { frozen } : {}),
         impeccable: detected,
         usd,
         account: ranAs?.account ?? null,
@@ -200,6 +244,22 @@ export async function runGate(
     })
   }
   return finished
+}
+
+/**
+ * The frozen copy, served on loopback for this run, or why there is none: a
+ * window that cannot copy itself, or a copy that could not be made. Never
+ * throws — an app shot against nothing is said, never a run thrown away.
+ */
+async function serveCopy(gate: GateRun): Promise<{ server: FrozenServer } | { why: string }> {
+  if (!gate.frozen) return { why: 'the window that ran it holds no Away to copy' }
+  try {
+    return { server: await serveFrozen(await gate.frozen()) }
+  } catch (err) {
+    return {
+      why: `the copy could not be made: ${err instanceof Error ? err.message : String(err)}`,
+    }
+  }
 }
 
 /** Each point that wants somebody, as a short line for the task's thread. */

@@ -13,6 +13,7 @@
     "@tade/extension-jev": "workspace:*",
     "@tade/extensions-core": "workspace:*",
     "@tade/judges-core": "workspace:*",
+    "@tade/protocol": "workspace:*",
     "@tade/workbench": "workspace:*"
   },
   "devDependencies": {

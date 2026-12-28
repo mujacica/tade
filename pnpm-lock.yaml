@@ -554,6 +554,9 @@ importers:
       '@tade/judges-core':
         specifier: workspace:*
         version: link:../../judges/core
+      '@tade/protocol':
+        specifier: workspace:*
+        version: link:../../protocol
       '@tade/workbench':
         specifier: workspace:*
         version: link:../../workbench

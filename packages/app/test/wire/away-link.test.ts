@@ -1079,6 +1079,38 @@ describe('tade/1 at a laptop’s Away: Tade’s replies on the person’s conver
     ws.close()
   })
 
+  it('copies this machine as a device reads it, once, for a gate to serve: the conversation, a key taken out', async () => {
+    const one = await laptop()
+    await one.client.log.append({ type: 'said', task: null, detail: { text: 'what is running?' } })
+    const key = `sk-${'a1B2c3D4'.repeat(4)}`
+    replied(one, `two agents; the key is ${key}`)
+    // The reply is written after the turn: waited for, never slept on.
+    await waitFor(one.client, 'said_back')
+    const copy = await one.away.frozen()
+    expect(copy).not.toBeNull()
+    const lines = (copy?.lines ?? []) as {
+      type: string
+      seq: number
+      message?: { text: string | null }
+    }[]
+    const talk = lines.filter((item) => item.type === 'said' || item.type === 'said_back')
+    expect(talk.map((item) => item.message?.text?.slice(0, 10))).toEqual([
+      'what is ru',
+      'two agents',
+    ])
+    expect(JSON.stringify(copy)).not.toContain(key)
+    // Oldest first, each line once, though it is on two of the person's streams.
+    expect(lines.map((item) => item.seq)).toEqual(
+      [...new Set(lines.map((item) => item.seq))].sort((a, b) => a - b),
+    )
+    // A glance and each project's standing, as `glance` and `look` say them.
+    expect(copy?.glance).toBeDefined()
+    expect(Object.keys(copy?.standings ?? {})).toEqual(Object.keys(one.wire.opts.config.projects))
+    // Copied, not followed: a line written after is not in it.
+    await one.client.log.append({ type: 'said', task: null, detail: { text: 'later' } })
+    expect(JSON.stringify(copy)).not.toContain('later')
+  })
+
   it('writes nothing while tade/1 is closed, and nothing said before it opened', async () => {
     const one = await machine({ talking: true })
     replied(one, 'said with nothing listening')

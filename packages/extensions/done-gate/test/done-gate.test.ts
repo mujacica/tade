@@ -6,6 +6,7 @@ import { COPY, COPY_AT } from '@tade/extension-jev'
 import { ExtensionHost, type ExtensionWorkbench, type GateSaid } from '@tade/extensions-core'
 import { extensionConformance } from '@tade/extensions-core/conformance'
 import { ScriptedJudge } from '@tade/judge-scripted'
+import { makeDeviceKey } from '@tade/protocol/keys'
 import { afterEach, describe, expect, it } from 'vitest'
 import { mkrepo, tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { UNLINKED } from '../../../../test/fixtures/open-door.ts'
@@ -29,6 +30,7 @@ import {
   type Line,
   LOST_MS,
   lastFinished,
+  lookedSince,
   overrulesOf,
   readRecord,
   standingOf,
@@ -295,6 +297,33 @@ describe('what is a UI change, read off the diff', () => {
     expect(uiFiles(changed, ['src/lib/**'])).toEqual(['src/lib/money.ts'])
   })
 
+  it('counts a phone app’s Swift, Kotlin and Interface Builder files, and leaves its tests out', () => {
+    // tade-mobile's own paths: every one of its 24 tasks was skipped as "not ui" on 27 Dec.
+    const changed = [
+      'App/Sources/Launch.swift',
+      'App/Sources/Agents/AgentScreen.swift',
+      'TadeKit/Sources/TadeLink/Link.swift',
+      'Widgets/Base.lproj/Main.storyboard',
+      'ShareExtension/ShareView.xib',
+      'android/app/src/main/java/net/tade/InboxScreen.kt',
+      'App/Tests/TadeViewTests.swift',
+      'App/UITests/ScreensUITests.swift',
+      'TadeKit/Tests/TadeProtocolTests/ProtocolTests.swift',
+      'android/app/src/androidTest/java/net/tade/InboxTest.kt',
+      'android/app/src/main/java/net/tade/InboxScreenTest.kt',
+      'project.yml',
+      'scripts/screens.sh',
+    ]
+    expect(uiFiles(changed)).toEqual([
+      'App/Sources/Launch.swift',
+      'App/Sources/Agents/AgentScreen.swift',
+      'TadeKit/Sources/TadeLink/Link.swift',
+      'Widgets/Base.lproj/Main.storyboard',
+      'ShareExtension/ShareView.xib',
+      'android/app/src/main/java/net/tade/InboxScreen.kt',
+    ])
+  })
+
   it('reads a glob the way it is written', () => {
     expect(globRegExp('**/*.css').test('a.css')).toBe(true)
     expect(globRegExp('**/*.css').test('a/b/c.css')).toBe(true)
@@ -360,6 +389,48 @@ describe('the gate’s record', () => {
     expect(standingOf(sent, 'shop/a', now + 2, now + 1)).toBe('new')
   })
 
+  it('caps a day per project, counting only runs that looked', () => {
+    const day = Date.parse('2026-12-27T00:00:00Z')
+    const now = day + 12 * 3_600_000
+    const finished = (run: string, task: string, state: string): Line => ({
+      kind: 'finished',
+      at: now - 1_000,
+      task,
+      run,
+      state,
+      summary: state,
+      usd: null,
+      folder: `/runs/${run}`,
+    })
+    const lines: Line[] = [
+      // Looked: a red one and a look that found nothing.
+      { kind: 'started', at: day + 1_000, task: 'tade/a', run: 'r1' },
+      finished('r1', 'tade/a', 'failed'),
+      { kind: 'started', at: day + 2_000, task: 'tade/b', run: 'r2' },
+      finished('r2', 'tade/b', 'skipped'),
+      // Could not look: Claude Code was not signed in.
+      { kind: 'started', at: day + 3_000, task: 'tade/c', run: 'r3' },
+      finished('r3', 'tade/c', 'cancelled'),
+      // Started hours ago and never finished: the window that ran it closed.
+      { kind: 'started', at: day + 4_000, task: 'tade/d', run: 'r4' },
+      // Looking now.
+      { kind: 'started', at: now - 60_000, task: 'tade/e', run: 'r5' },
+      // Another project's look spends none of this one's day.
+      { kind: 'started', at: day + 5_000, task: 'tade-mobile/f', run: 'r6' },
+      finished('r6', 'tade-mobile/f', 'failed'),
+      // Yesterday's.
+      { kind: 'started', at: day - 1, task: 'tade/g', run: 'r7' },
+      finished('r7', 'tade/g', 'failed'),
+    ]
+    expect(lookedSince(lines, 'tade', day, now)).toBe(3)
+    expect(lookedSince(lines, 'tade-mobile', day, now)).toBe(1)
+    // A project's name is never a prefix of another's tasks.
+    expect(lookedSince(lines, 'tad', day, now)).toBe(0)
+    expect(heldBy({ windows: [], windowAt: 85, forTask: 0, perTask: 2, today: 3, perDay: 3 })).toBe(
+      '3 runs that looked today in this project is extensions.done-gate.per_day',
+    )
+  })
+
   it('counts starts per task and per day, and reads the newest finish and one run’s overrules', () => {
     const day = Date.parse('2026-12-10T00:00:00Z')
     const lines: Line[] = [
@@ -423,6 +494,10 @@ describe('the gate’s record', () => {
     // Midnight itself is in the new day; one millisecond earlier is not.
     expect(startsSince(lines, day)).toBe(3)
     expect(startsSince(lines, day + 1)).toBe(2)
+    // The day's cap counts what looked, in one project: r2 is still within its
+    // window and counts, and nothing in another project does.
+    expect(lookedSince(lines, 'shop', day, day + 10_000)).toBe(3)
+    expect(lookedSince(lines, 'cafe', day, day + 10_000)).toBe(0)
     expect(lastFinished(lines, 'shop/a')).toMatchObject({ run: 'r3', folder: '/runs/r3' })
     expect(lastFinished(lines, 'shop/b')).toBeNull()
     expect(overrulesOf(lines, 'r3')).toEqual([
@@ -1209,6 +1284,124 @@ describe('a run, from a finished task to the check row and the Inbox', () => {
     expect((await readRecord(w.home)).filter((one) => one.kind === 'started')).toHaveLength(2)
     // Looked at again, it is under the day's cap like any other from then on.
     expect(sentBack(await readRecord(w.home), w.task)).toBe(false)
+  })
+
+  it('shoots a phone app in the simulator against a frozen copy of this machine’s Tade', async () => {
+    const w = world({
+      points: [{ id: 'p1', point: 'the inbox opens', grade: 'done', evidence: 'opens' }],
+    })
+    // A Swift change: UI for a phone app, in a project that says its simulator.
+    w.repo.commit('inbox: scroll\n\nTade-Task: shop/plans-page', {
+      'App/Sources/Inbox.swift': 'struct Inbox {}\n',
+    })
+    const bin = join(w.home, 'bin')
+    const reached = join(bin, 'reached.txt')
+    const ask = join(bin, 'link.json')
+    writeFileSync(
+      ask,
+      JSON.stringify({ key: makeDeviceKey().publicKey, label: 'sim', kind: 'phone' }),
+    )
+    // `simctl`, as far as a run needs it: one booted simulator per size, and a
+    // launch that dials the copy the way the app does — what it read is the proof.
+    writeFileSync(
+      join(bin, 'xcrun'),
+      [
+        '#!/bin/sh',
+        'case "$2" in',
+        `  list) printf '%s' '{"devices":{"ios":[{"udid":"D","name":"Done-gate · iPhone Duo","state":"Booted"},{"udid":"P","name":"Done-gate · iPhone 17 Pro","state":"Booted"},{"udid":"T","name":"Done-gate · iPad Pro 13-inch (M5)","state":"Booted"}]}}' ;;`,
+        `  launch) curl -s -o /dev/null -w "%{http_code}" -X POST -H 'content-type: application/json' -d @'${ask}' "$SIMCTL_CHILD_DONE_GATE_TADE/v1/devices/link" >> '${reached}'; echo " $6" >> '${reached}' ;;`,
+        '  io) printf png > "$5" ;;',
+        'esac',
+      ].join('\n'),
+    )
+    chmodSync(join(bin, 'xcrun'), 0o755)
+    const host = await ExtensionHost.load({
+      builtin: [doneGateExtension],
+      config: {
+        extensions: {
+          'done-gate': {
+            ...w.settings,
+            simulator: {
+              'shop:app': 'build/Shop.app',
+              'shop:bundle': 'net.shop',
+              'shop:launch': ['-TadeFixture', '{tade}'],
+            },
+          },
+        },
+        projects: { shop: { root: w.repo.root } },
+      },
+      home: w.home,
+      env: w.env,
+      exec: execIn(w.env),
+    })
+    const tade = window()
+    let copied = 0
+    tade.frozen = async () => {
+      copied++
+      return {
+        at: Date.now(),
+        glance: 'your Tade has not looked at its projects yet',
+        standings: {},
+        lines: [],
+      }
+    }
+    const look = {
+      project: 'shop',
+      input: {},
+      since: null,
+      turnedOn: new Date(0).toISOString(),
+      tade,
+    }
+    await host.look('done-gate.finished', look)
+    await Promise.all(goingNow())
+    expect(copied).toBe(1)
+    // Each size's app reached the copy at its address, and asked to link.
+    const dialled = readFileSync(reached, 'utf8').trim().split('\n')
+    expect(dialled).toHaveLength(3)
+    for (const one of dialled) expect(one).toMatch(/^201 http:\/\/127\.0\.0\.1:\d+$/)
+    // The checker was told what the shots are of and what they were shot against.
+    const prompt = readFileSync(w.asked, 'utf8')
+    expect(prompt).toContain('App/Sources/Inbox.swift')
+    expect(prompt).toContain('in the iOS simulator on an iPhone Duo, an iPhone 17 Pro, an iPad Pro')
+    expect(prompt).toContain('app-duo-phone.png')
+    expect(prompt).toMatch(/Shot against a frozen copy of this machine’s Tade/)
+    const run = (await readRecord(w.home)).find((one) => one.kind === 'finished')
+    const verdict = JSON.parse(
+      readFileSync(join(run?.kind === 'finished' ? run.folder : '', 'verdict.json'), 'utf8'),
+    )
+    expect(verdict.frozen).toMatchObject({ why: null, unread: [] })
+    expect(verdict.frozen.origin).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
+
+    // A window that cannot copy itself: said to be against nothing. Its simulators
+    // will not boot this time, so the run says that too and waits on no launch.
+    rmSync(reached)
+    writeFileSync(
+      join(bin, 'xcrun'),
+      readFileSync(join(bin, 'xcrun'), 'utf8').replace(
+        'case "$2" in',
+        'case "$2" in\n  bootstatus) echo \'no runtime\' >&2; exit 1 ;;',
+      ),
+    )
+    journal(w.home, [
+      line('task_created', 'shop/second', {
+        intent_spoken: 'Inbox again',
+        worktree: w.repo.root,
+        workspace: 'checkout',
+      }),
+      line('task_done', 'shop/second', { by: 'agent', summary: 'done' }),
+    ])
+    w.repo.commit('inbox: again\n\nTade-Task: shop/second', {
+      'App/Sources/Inbox.swift': 'struct Inbox { }\n',
+    })
+    forgetJournals()
+    const bare = window()
+    await host.look('done-gate.finished', { ...look, tade: bare })
+    await Promise.all(goingNow())
+    const second = readFileSync(w.asked, 'utf8')
+    expect(second).toMatch(/no size could be shot: iPhone Duo: it did not boot \(no runtime\)/)
+    expect(second).toMatch(
+      /against no copy of this machine’s Tade \(the window that ran it holds no Away to copy\)/,
+    )
   })
 
   it('says it found nothing as a look, never a pass, and tells nobody', async () => {

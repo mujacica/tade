@@ -1701,9 +1701,20 @@ export class Heart {
     this.orchestrators.of(id).failed(reason)
   }
 
-  /** What extensions may ask of this window: a lane `lost` only if it is coming back (`Agents.forExtensions`). */
+  /**
+   * What extensions may ask of this window: a lane `lost` only if it is coming
+   * back (`Agents.forExtensions`), and this machine's Tade copied as a device
+   * reads it (`Away.frozen`), which only the window's Away can say.
+   */
   useExtensionWorkbench(workbench: ExtensionWorkbench): void {
-    this.opts.extensionWorkbench = this.agents.forExtensions(workbench)
+    this.opts.extensionWorkbench = {
+      ...this.agents.forExtensions(workbench),
+      frozen: async () => {
+        const copy = this.away.frozen()
+        if (copy === null) throw new Error('tade/1 is not open on this machine’s Away')
+        return copy
+      },
+    }
   }
 
   /** What stopping closes, each named, for whoever says on the way out what did not close. */

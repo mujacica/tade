@@ -81,6 +81,10 @@ tools registered by Tade's own pi extensions, which call back to Tade. What only
   setting up, return the one pinned command; the window types it in a terminal in front of the
   person (`Machine.runWatched`), reads how it ended and asks `ready()` again. Null where no command
   fixes it (a sign-in). The done-gate's runner is the example.
+- **What a device reads of this machine is the window's to copy, never an extension's to fold**
+  (`ExtensionWorkbench.frozen`): Away's own glance, standings and stream lines, cleaned, copied
+  once. The done-gate serves it to a phone app on a throwaway `tade/1` that refuses every press
+  (`frozen.ts`), so the app is judged against the person's real work and touches none of it.
 - **Say how it is used, in `workflow`.** A few lines for a person, each one way it is actually
   reached for, in the order somebody would meet them — shown on its page in Extensions, unedited.
   `description` is one sentence and `orchestrator()` / `agents()` are written for models; this is

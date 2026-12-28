@@ -64,6 +64,8 @@ export interface CheckInput {
   noShots: string | null
   /** Which shots these are and why those (`picked`), where shooting said. */
   picked?: string | null
+  /** What the shots are of, where it is not a 390 px phone and a 1440 px desktop: a phone app's simulators. */
+  sizes?: string | null
   preview: string | null
   tells: readonly Tell[] | null
   /** Why the detector could not look, where it could not. */
@@ -104,7 +106,7 @@ export function promptOf(input: CheckInput): string {
     input.ask,
     '>>>',
     '',
-    'Screenshots of the result at a 390 px phone and a 1440 px desktop, taken after the agent finished. Open each with the Read tool and look at it at full size:',
+    `Screenshots of the result ${input.sizes ?? 'at a 390 px phone and a 1440 px desktop'}, taken after the agent finished. Open each with the Read tool and look at it at full size:`,
     shots,
     ...(input.picked ? [`Why these shots: ${input.picked}`] : []),
     input.preview

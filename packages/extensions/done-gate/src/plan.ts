@@ -13,7 +13,11 @@ import { type PlanWindow, planKey, plansSaidFrom, signsInAs } from '@tade/core'
 export const WINDOW_AT = 85
 /** Runs one task may have. */
 export const PER_TASK = 2
-/** Runs in a day, across every project. */
+/**
+ * Runs that looked, in a day, in one project. Per project since 27 Dec, when
+ * one cap for the whole machine was spent by noon and 494 looks that day said
+ * "waiting: 10 runs today" — every one of them in a project that had had none.
+ */
 export const PER_DAY = 10
 /** What one run may spend at list price, in dollars: `--max-budget-usd`. */
 export const PER_RUN_USD = 0.6
@@ -43,7 +47,7 @@ export function heldBy(opts: {
     return `it has had ${opts.forTask} ${opts.forTask === 1 ? 'run' : 'runs'}, which is extensions.done-gate.per_task`
   }
   if (opts.today >= opts.perDay) {
-    return `${opts.today} runs today is extensions.done-gate.per_day`
+    return `${opts.today} runs that looked today in this project is extensions.done-gate.per_day`
   }
   const full = opts.windows.find((window) => window.used >= opts.windowAt)
   if (full) {

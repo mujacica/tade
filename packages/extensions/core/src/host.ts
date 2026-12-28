@@ -1868,6 +1868,7 @@ function asExtension(tade: ExtensionWorkbench, name: string): ExtensionWorkbench
       ? { gate: (task, said) => tade.gate?.(task, { ...said, gate: name }) ?? Promise.resolve() }
       : {}),
     ...(tade.sendBack ? { sendBack: tade.sendBack.bind(tade) } : {}),
+    ...(tade.frozen ? { frozen: tade.frozen.bind(tade) } : {}),
   }
 }
 

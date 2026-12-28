@@ -6,8 +6,11 @@
 // "is this a UI change" would be a second judgement at the door of the first,
 // and one that costs a call on every task that finishes. The defaults are what
 // a web project's routes, components and styles are called, and Tade's own
-// Away view (`packages/web/src/assets`, `packages/server/src/desk`); a project
-// says its own with `extensions.done-gate.ui`.
+// Away view (`packages/web/src/assets`, `packages/server/src/desk`), and a
+// phone app's: Swift, Kotlin and Interface Builder files, because on 27 Dec all
+// 24 of tade-mobile's finished tasks were skipped as "not ui" while the app
+// they changed could not connect. A project says its own with
+// `extensions.done-gate.ui`.
 //
 // Pure: paths in, paths out.
 
@@ -16,6 +19,8 @@ export const UI_PATTERNS: readonly string[] = [
   '**/*.{tsx,jsx,vue,svelte,astro,html,css,scss,sass,less}',
   '**/{routes,components,pages,layouts,views,screens}/**/*.{ts,js,mjs}',
   '**/app/**/{page,layout}.{ts,js}',
+  // A phone app: SwiftUI and UIKit, Jetpack Compose and Android views, and Interface Builder.
+  '**/*.{swift,kt,xib,storyboard}',
   // Tade's own Away view and the Server's desk: plain JavaScript in the page.
   'packages/web/src/assets/**',
   'packages/server/src/desk/**',
@@ -25,6 +30,9 @@ export const UI_PATTERNS: readonly string[] = [
 export const NOT_UI: readonly string[] = [
   '**/{test,tests,__tests__,e2e,fixtures,scripts}/**',
   '**/*.{test,spec,stories}.*',
+  // Xcode's test targets (`App/Tests`, `TadeKitTests`) and Android's instrumented tests.
+  '**/{Tests,UITests,*Tests,androidTest}/**',
+  '**/*{Tests,Test}.{swift,kt}',
   '**/*.{md,svg,png,jpg,jpeg,gif,webp,json,lock,yaml,yml}',
 ]
 
