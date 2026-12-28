@@ -104,8 +104,8 @@ export function slackManifest(opts: ManifestOptions): Record<string, unknown> {
         {
           command: opts.command,
           ...(http ? { url: `${opts.origin}/hooks/slack/commands` } : {}),
-          description: `${opts.name}: status, budget, link, projects`,
-          usage_hint: 'status | budget | link | projects',
+          description: `${opts.name}: status, budget, link, projects, bind`,
+          usage_hint: 'status | budget | link | projects | bind #channel | unbind',
           should_escape: false,
         },
       ],

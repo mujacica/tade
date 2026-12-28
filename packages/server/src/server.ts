@@ -83,6 +83,7 @@ import { LentTools } from './lent-tools.ts'
 import { Pushes } from './pushes.ts'
 import './link-github.ts'
 import './link-slack.ts'
+import { BOUND_LINES, LANDING_LINES } from './bound.ts'
 import { type Lanes, ServerBackend } from './link.ts'
 import { mcpProvider, mcpProviderName, mcpProviders } from './link-mcp.ts'
 import { type LinkProvider, providersFor } from './link-providers.ts'
@@ -755,6 +756,11 @@ export class Server {
               refused: 'this server takes no devices (--no-listen), so nothing acts for one',
             }),
       was: (user, task) => this.acts?.nowOf(user, task)?.task ?? null,
+      // A reply in a bound channel's thread, said in the person's Tade thread as their phone's are.
+      threadSay: (asker, thread, text, key) =>
+        this.acts
+          ? this.acts.threadSay(asker, thread, text, key)
+          : Promise.resolve('this server takes no devices (--no-listen), so no thread hears it'),
       people: () => this.people,
       mode: () => this.identityNow.mode,
       redeemLink: (code, identity) => this.team.redeem(code, identity),
@@ -1409,6 +1415,16 @@ export class Server {
       server.surfaces.remember(
         (
           await journal.range({ where: { types: SURFACE_TYPES }, order: 'desc', limit: 5_000 })
+        ).reverse(),
+      )
+      // Every person's channels and what each is bound to on a platform (`bound.ts`): told, so read whole.
+      // Where runs and findings landed is only the newest's business, so those are read as the rest are.
+      server.surfaces.remember(
+        await journal.read({ types: BOUND_LINES.filter((one) => !LANDING_LINES.includes(one)) }),
+      )
+      server.surfaces.remember(
+        (
+          await journal.range({ where: { types: LANDING_LINES }, order: 'desc', limit: 5_000 })
         ).reverse(),
       )
       // Which proposals kept on the desk have a question open in the owner's Inbox.

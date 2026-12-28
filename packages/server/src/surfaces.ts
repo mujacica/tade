@@ -4,8 +4,10 @@ import type { EventInput } from '@tade/core/event-input'
 import type { TadeEvent } from '@tade/core/events'
 import { judgedSays } from '@tade/core/gate'
 import { agentless, TASK_KINDS, type TaskKind } from '@tade/core/model'
+import { threadNamed } from '@tade/core/places'
 import { spendFrom } from '@tade/core/spend'
 import { SURFACE_QUESTION } from '@tade/core/surface-questions'
+import { threadKind, threadName } from '@tade/core/threads'
 import {
   type Connection,
   type ConversationRef,
@@ -31,6 +33,7 @@ import {
   pressOf,
   settledCard,
 } from './blueprint-card.ts'
+import { BOUND_LINES, BoundBook, type BoundTo, channelNamed } from './bound.ts'
 import type { Conversations } from './conversations.ts'
 import type { People } from './home.ts'
 import { insightOf } from './insight.ts'
@@ -115,6 +118,19 @@ import type { Turns } from './turns.ts'
 // What is said is written down (`surface_posted`, with the platform's id for
 // it and never the words), so a restart finds a task's plan message again,
 // and a person is told how to link once, ever.
+//
+// **A channel bound to a Tade channel** (THREADS.md §3.6 point 3, §8 row 3.4)
+// carries that channel's threads: `bind #releases`, the platform's command
+// typed in its channel by the person linked there, writes `place_bound` as
+// them — the one way a binding is made, since a binding no person wrote counts
+// for nothing (`BoundBook`). From then on what is said in a thread shown in
+// #releases (`boundOf`: its home, a link, a follow rule) is posted there, a
+// platform thread per Tade thread under a head message naming it; the person's
+// reply in that platform thread goes back into the Tade thread through their
+// own Tade, as their phone's words do (`threadSay`), and anybody else's is
+// passed over. A thread in no bound channel never reaches a platform, a
+// channel shared with another organisation is never bound, and `unbind`
+// takes it back. Words, never cards: a question is the Inbox's.
 
 /**
  * How long to wait before each try again at something a platform refused or
@@ -422,6 +438,17 @@ export interface SurfacesOptions {
   accounts?(
     user: string,
   ): Promise<readonly { label: string; linked: string | null; connect: string | null }[]>
+  /**
+   * Words the person said in a platform thread a bound channel's thread is
+   * posted to, said in that Tade thread through their own Tade (`ServerActs.threadSay`),
+   * once per key: the `said` line's seq, or why not in words. None, and nothing comes back.
+   */
+  threadSay?(
+    asker: { user: string; device: string },
+    thread: string,
+    text: string,
+    key: string,
+  ): Promise<{ seq: number; again: boolean } | string>
   trouble(message: string): void
   clock?: () => number
   /** How a try again is waited, for a test that counts rather than sleeps; it ends early on `signal`. */
@@ -569,6 +596,12 @@ export class Surfaces {
   private readonly sharedPlaces = new Set<string>()
   /** Each platform's passed-over messages: when its last `surface_passed` line was, and how many since. */
   private readonly passing = new Map<string, { at: number; since: number }>()
+  /** Every person's channels and their bindings, as told (`bound.ts`). */
+  private readonly bound = new BoundBook()
+  /** The platform threads a bound channel's threads are posted in, by surface: whose, and which. */
+  private readonly boundThreads = new Map<string, { user: string; thread: string }>()
+  /** Keys of words that came from a bound platform thread: never posted back to it. */
+  private readonly fromBound = new Set<string>()
 
   constructor(opts: SurfacesOptions) {
     this.opts = opts
@@ -580,6 +613,8 @@ export class Surfaces {
   remember(events: Iterable<TadeEvent>): void {
     for (const event of events) {
       this.marks.remember(event)
+      if ((BOUND_LINES as readonly string[]).includes(event.type))
+        this.bound.heard(event, event.for ?? this.ownerOf())
       const d = event.detail
       const at =
         typeof d.integration === 'string' &&
@@ -633,6 +668,7 @@ export class Surfaces {
         this.posted.set(d.key, receipt)
         this.talking.add(surfaceOf(at))
         if (d.key.startsWith(PROPOSED)) this.proposed(d.key.slice(PROPOSED.length), d, receipt)
+        if (d.key.startsWith(BOUND_HEAD)) this.boundHeadSaid(d.key, receipt)
         const task = typeof d.plan === 'string' ? this.tasks.get(d.plan) : undefined
         if (task) task.plan = receipt
       }
@@ -852,6 +888,7 @@ export class Surfaces {
         'blueprint_applied',
         'blueprint_dismissed',
         'question_answered',
+        ...BOUND_LINES,
       ],
     )
     // Kept on the desk before this start with no question open in the Inbox
@@ -1255,6 +1292,11 @@ export class Surfaces {
         if (envelope.direct || this.talking.has(surface) || task !== undefined)
           this.tellShared(integration, envelope)
         else this.passOver(envelope, 'it was said in a channel shared with another organisation')
+        return
+      }
+      const bound = this.boundThreads.get(surface)
+      if (bound !== undefined) {
+        void this.intoBound(integration, envelope, user, bound)
         return
       }
       if (task !== undefined) {
@@ -2878,7 +2920,11 @@ export class Surfaces {
                 ? await this.spentBy(user)
                 : verb === 'projects'
                   ? await this.projectsOf(user)
-                  : `${verb ? `I don’t know \`${verb}\`. ` : ''}Ask for \`status\`, \`budget\`, \`link\` or \`projects\`.`
+                  : verb === 'bind'
+                    ? await this.bindHere(integration, command, user)
+                    : verb === 'unbind'
+                      ? await this.unbindHere(integration, command, user)
+                      : `${verb ? `I don’t know \`${verb}\`. ` : ''}Ask for \`status\`, \`budget\`, \`link\`, \`projects\`, \`bind #channel\` or \`unbind\`.`
     } catch (cause) {
       text = `That could not be answered: ${words(cause)}`
     }
@@ -2927,6 +2973,174 @@ export class Surfaces {
     const now = this.clock()
     const since = (ms: number) => lines.filter((one) => now - Date.parse(one.ts) < ms)
     return `Spent today: ${costOf(since(DAY_MS))} · the last 7 days: ${costOf(since(7 * DAY_MS))}.`
+  }
+
+  /**
+   * `bind #releases`, typed in a platform's channel by the person linked
+   * there: that channel carries their Tade channel's threads from now on
+   * (`place_bound`, written as them). Refused, in words, for a channel they
+   * do not have, a place shared with another organisation or one the platform
+   * cannot say about, and a place bound already — one platform place is one
+   * Tade channel's, so a reply there goes back to one place.
+   */
+  private async bindHere(
+    integration: Integration,
+    command: Extract<Envelope, { kind: 'command' }>,
+    user: string,
+  ): Promise<string> {
+    const typed = command.text.trim().split(/\s+/)[1] ?? ''
+    if (typed === '') return 'Say which of your Tade channels this one carries: `bind #releases`.'
+    const channel = channelNamed(this.bound.placesOf(user), typed)
+    if (channel === undefined || channel.archived)
+      return `You have no channel called ${typed} in Tade, so nothing was bound. Make it in Tade first.`
+    const place = command.at.place
+    if (await integration.shared(place))
+      return 'This channel is shared with another organisation, so nothing of yours is posted here.'
+    const whose = this.bound.whose(integration.name, place)
+    if (whose !== null) {
+      if (whose.user !== user) return 'This channel already carries somebody else’s Tade channel.'
+      return whose.channel.key === channel.key
+        ? `This channel already carries #${channel.name}.`
+        : `This channel carries #${whose.channel.name} already: \`unbind\` it first.`
+    }
+    await this.opts.append({
+      type: 'place_bound',
+      actor: user,
+      for: user,
+      detail: {
+        place: channel.key,
+        integration: integration.name,
+        external: place,
+        by: 'you',
+        surface: surfaceOf(command.at),
+      },
+    })
+    return `Bound: what is said in #${channel.name}'s threads in Tade is posted here from now on, a thread here for each, and your replies in them go back to it. \`unbind\` stops it.`
+  }
+
+  /** `unbind`, typed in a bound channel by whoever bound it: it carries nothing from now on. */
+  private async unbindHere(
+    integration: Integration,
+    command: Extract<Envelope, { kind: 'command' }>,
+    user: string,
+  ): Promise<string> {
+    const place = command.at.place
+    const whose = this.bound.whose(integration.name, place)
+    if (whose === null) return 'This channel carries nothing of Tade’s.'
+    if (whose.user !== user)
+      return 'This channel carries somebody else’s Tade channel: theirs to unbind.'
+    await this.opts.append({
+      type: 'place_unbound',
+      actor: user,
+      for: user,
+      detail: {
+        place: whose.channel.key,
+        integration: integration.name,
+        external: place,
+        by: 'you',
+        surface: surfaceOf(command.at),
+      },
+    })
+    return `Unbound: nothing of #${whose.channel.name} is posted here from now on.`
+  }
+
+  /**
+   * A line of words in a person's thread (`said`, `said_back` naming
+   * `thread`), posted on every platform its thread's channels are bound to,
+   * in that thread's own platform thread there; nowhere for a thread in no
+   * bound channel. Words that came from that platform thread are not posted
+   * back to it.
+   */
+  private carry(event: TadeEvent, user: string): void {
+    const thread = typeof event.detail.thread === 'string' ? event.detail.thread : ''
+    if (threadKind(thread) === null) return
+    if (typeof event.detail.key === 'string' && this.fromBound.has(event.detail.key)) return
+    for (const to of this.bound.boundOf(user, thread)) {
+      if (!this.integrations.has(to.integration)) continue
+      const channel = { integration: to.integration, place: to.external, thread: '' }
+      void this.queue(channel, 'a bound thread’s words', async () => {
+        const head = await this.boundHead(user, thread, to)
+        if (head === null) return
+        const message = await this.opts.conversations.messageOf(event)
+        if (!message?.text) return
+        await this.say(
+          head,
+          `bound:${to.integration}:${to.external}:${event.seq}`,
+          { text: boundText(message) },
+          { user, task: event.task ?? null },
+        )
+      })
+    }
+  }
+
+  /**
+   * The platform thread a Tade thread is posted in on a bound channel: begun
+   * the first time with a head message naming it, and found again by its key
+   * after a restart (`surface_posted`). Null where the platform is not held.
+   */
+  private async boundHead(
+    user: string,
+    thread: string,
+    to: BoundTo,
+  ): Promise<ConversationRef | null> {
+    const places = this.bound.placesOf(user)
+    const title = threadNamed(places, thread)?.title || threadName(thread)
+    const name = places.channels.find((one) => one.key === to.place)?.name ?? to.place
+    const receipt = await this.say(
+      { integration: to.integration, place: to.external, thread: '' },
+      `${BOUND_HEAD}${user}:${to.integration}:${to.external}|${thread}`,
+      {
+        text: `🧵 *${title}* — a thread in #${name}, from Tade. Reply here to say something in it.`,
+      },
+      { user },
+    )
+    if (receipt === null) return null
+    return this.boundHeadSaid(receipt.key, receipt)
+  }
+
+  /** A head message said, or read back at a start: its platform thread is that Tade thread's. */
+  private boundHeadSaid(key: string, receipt: Receipt): ConversationRef | null {
+    const rest = key.slice(BOUND_HEAD.length)
+    const bar = rest.indexOf('|')
+    const user = rest.slice(0, rest.indexOf(':'))
+    const thread = rest.slice(bar + 1)
+    if (bar < 0 || user === '' || threadKind(thread) === null) return null
+    const at = { ...receipt.at, thread: receipt.at.thread || receipt.external }
+    this.boundThreads.set(surfaceOf(at), { user, thread })
+    return at
+  }
+
+  /**
+   * A reply in a bound channel's platform thread: the person who bound it is
+   * heard in their Tade thread, as their own words from there; anybody else's
+   * is passed over, since what is said into a person's thread is theirs to say.
+   */
+  private async intoBound(
+    integration: Integration,
+    envelope: Extract<Envelope, { kind: 'message' }>,
+    user: string | null,
+    bound: { user: string; thread: string },
+  ): Promise<void> {
+    if (user !== bound.user) {
+      this.passOver(envelope, 'it was said in a bound thread by somebody whose thread it is not')
+      return
+    }
+    const key = keyOf('bound', integration.name, envelope.id)
+    this.fromBound.add(key)
+    const said = this.opts.threadSay
+      ? await this.opts
+          .threadSay({ user, device: integration.name }, bound.thread, envelope.text, key)
+          .catch((cause: unknown) => words(cause))
+      : 'this server takes no words into a thread'
+    if (typeof said !== 'string') return
+    await this.queue(envelope.at, 'that a reply was not said in Tade', () =>
+      this.say(
+        envelope.at,
+        `bound-not:${envelope.id}`,
+        { text: `Not said in Tade: ${said}` },
+        { user },
+      ),
+    )
   }
 
   private async projectsOf(user: string): Promise<string> {
@@ -3214,6 +3428,13 @@ export class Surfaces {
       return
     }
     const user = event.for ?? this.ownerOf()
+    if ((BOUND_LINES as readonly string[]).includes(event.type)) {
+      this.bound.heard(event, user)
+      return
+    }
+    // Words in a thread, as a person's own Tade writes them: carried to where it is bound.
+    if ((event.type === 'said' || event.type === 'said_back') && event.detail.thread !== undefined)
+      this.carry(event, user)
     if (
       event.type === 'said' &&
       String(event.detail.conversation ?? '') === `orchestrator:${user}`
@@ -3581,6 +3802,18 @@ const PLATFORM_SAID: Readonly<Record<string, string>> = {
 }
 
 /** The tags the reply for somebody else's thread is written between (`forThread`). */
+/** The key of a bound channel's head message for one Tade thread: `<user>:<integration>:<place>|<thread>` after it. */
+const BOUND_HEAD = 'bound-head:'
+
+/** A thread's words as posted on a bound channel: Tade's as they are, anybody else's named. */
+function boundText(message: { role: string; author: string; text: string | null }): string {
+  const text = message.text ?? ''
+  if (message.role === 'tade') return text
+  if (message.role === 'person') return `*You, in Tade:* ${text}`
+  if (message.role === 'agent') return `*${message.author.slice('agent:'.length)}:* ${text}`
+  return text
+}
+
 const THREAD_OPEN = '<thread-reply>'
 const THREAD_CLOSE = '</thread-reply>'
 

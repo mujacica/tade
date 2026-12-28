@@ -509,7 +509,7 @@ describe('the platform’s command', () => {
     expect(projects).toContain('is not running')
     expect(projects).toContain('`pay`')
     expect(await answerTo(platform, 'deploy prod')).toBe(
-      'I don’t know `deploy`. Ask for `status`, `budget`, `link` or `projects`.',
+      'I don’t know `deploy`. Ask for `status`, `budget`, `link`, `projects`, `bind #channel` or `unbind`.',
     )
     // A verb, never a message: no turn, nothing said in any conversation.
     expect(await lines(s, 'said')).toEqual([])

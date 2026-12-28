@@ -426,8 +426,18 @@ export class Conversations {
       }
     }
     const n = event.detail.n
-    const lines =
-      typeof n === 'number' ? await this.lines(conversationFile(this.home, conversation)) : []
+    const path = conversationFile(this.home, conversation)
+    let lines = typeof n === 'number' ? await this.lines(path) : []
+    // A thread that is no task's is written by the person's own Tade (`ThreadWords`), not
+    // this writer: a line newer than what was read once is read again from the file.
+    if (
+      typeof n === 'number' &&
+      partsOf(conversation).kind === 'keyed' &&
+      !lines.some((one) => one.n === n)
+    ) {
+      this.files.delete(path)
+      lines = await this.lines(path)
+    }
     const line = typeof n === 'number' ? lines.find((one) => one.n === n) : undefined
     const author =
       typeof event.detail.author === 'string' ? event.detail.author : (event.actor ?? 'system')
