@@ -274,7 +274,9 @@ if (mac)
     'an agent’s own process for files, held',
     async (use) => {
       const { block, at } = world('block')
-      const env = await block.env(at('ledger'))
+      // An empty folder of its own, as the suite expects to start in.
+      mkdirSync(at('ledger/suite'))
+      const env = await block.env(at('ledger/suite'))
       if (!env) throw new Error('it was not held')
       await use(env)
     },
