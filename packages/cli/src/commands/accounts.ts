@@ -347,9 +347,10 @@ export function registerAccounts(program: Command, io: Io, setExit: (code: numbe
       'The models each account has, as that account last said them — `default` for your own sign-in',
     )
     .option('--refresh', 'ask the account now, which spends no model turn')
-    .option('--json', 'machine-readable output')
-    .action(async (named: string | undefined, opts: { refresh?: boolean; json?: boolean }) => {
-      const cfg = await loadConfig(defaultConfigPath())
+    .action(async (named: string | undefined, _opts: unknown, command: Command) => {
+      // `accounts` has `--json` and `-c` of its own, and takes them wherever they are written.
+      const opts = command.optsWithGlobals<{ refresh?: boolean; json?: boolean; config: string }>()
+      const cfg = await loadConfig(opts.config)
       if (!cfg.ok) {
         io.err(configRefused(cfg))
         setExit(configExit(cfg))
