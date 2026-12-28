@@ -120,6 +120,27 @@ describe('accounts', () => {
     expect(gone).toMatchObject({ said: 'Its harnesses could not be asked.', parts: [] })
   })
 
+  it('offer the own sign-in back where it is off, and an account where there is none', () => {
+    const off = accountsPage({ ...ACCOUNTS, accounts: [], own: false })
+    const presses = pressesOf(off)
+    expect(presses.map((one) => one.post?.body?.do)).toEqual(['add', 'own'])
+    // An API key's agents run on the own sign-in, so with it off none is offered.
+    expect(JSON.stringify(presses[0]?.asks)).not.toContain('api-key')
+    expect(pressesOf(accountsPage(ACCOUNTS)).map((one) => one.post?.body?.do)).toContain('move-own')
+  })
+
+  it('say before the second press that a folder of the person’s stays', () => {
+    const [own, work] = ACCOUNTS.accounts ?? []
+    if (!own || !work) throw new Error('no accounts')
+    const theirs = { ...work, kind: 'subscription' as const, folder: '~/.claude-work' }
+    const remove = pressesOf(accountsPage({ ...ACCOUNTS, accounts: [own, theirs] })).find(
+      (one) => one.post?.body?.do === 'remove',
+    )
+    expect(remove).toMatchObject({
+      sure: expect.stringContaining('~/.claude-work stays, signed in'),
+    })
+  })
+
   it('send a key as a secret field, and hold none', () => {
     const key = pressesOf(accountsPage(ACCOUNTS)).find((one) => one.post?.body?.do === 'key')
     expect(key?.asks).toMatchObject([{ kind: 'secret', value: '' }])

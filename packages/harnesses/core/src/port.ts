@@ -1,10 +1,12 @@
 import { fileURLToPath } from 'node:url'
 import {
+  type AccountModels,
   BackgroundWork,
   HARNESS_FAULTS,
   type LaneId,
   type LimitsSupport,
   lastingNode,
+  modelListTrouble,
   type RequiredProgram,
   type TaskId,
   type ThinkingLevel,
@@ -771,6 +773,8 @@ export interface HarnessModel {
   provider: string
   /** The human name, where the harness gives one. */
   name: string
+  /** What the account it was asked of runs where nobody chooses. */
+  default?: true
   /** Whether a subscription pays for this provider, declared by the harness rather than inferred by a surface. */
   subscription?: boolean
   price?: ModelPrice
@@ -802,6 +806,10 @@ export interface HarnessModels {
    * harness's name, as every `why` is. Null when it offered some.
    */
   why: string | null
+  /** The account that was asked: null for the harness's own sign-in, absent where it keeps no list per account. */
+  account?: string | null
+  /** What is wrong with that account's list — never read, or its last refresh failed — in words. */
+  trouble?: string
 }
 
 /**
@@ -811,16 +819,30 @@ export interface HarnessModels {
  */
 export async function modelsOffered(adapter: WorkerAdapter): Promise<HarnessModels> {
   const models = await adapter.models().catch(() => [])
-  if (models.length > 0) return { harness: adapter.id, models, why: null }
-  return {
+  const list = adapter.modelList?.()
+  const trouble = modelListTrouble(list, Date.now())
+  const from = {
     harness: adapter.id,
+    ...(list ? { account: list.account } : {}),
+    ...(trouble ? { trouble } : {}),
+  }
+  if (models.length > 0) return { ...from, models, why: null }
+  return {
+    ...from,
     models: [],
     why: adapter.capabilities.why.models ?? 'could not say which models it runs',
   }
 }
 
 /** A model someone named, found among what a harness offers — or what to ask them. */
-export type ModelFound = { ok: true; provider: string; id: string } | { ok: false; reason: string }
+export type ModelFound =
+  | { ok: true; provider: string; id: string }
+  /** `gone`: it names one model outright, and the account was read and does not have it. */
+  | { ok: false; reason: string; gone?: true }
+
+/** A configured model as an account can run it, or why it cannot, in words. */
+export type ModelSettled =
+  { ok: true; model: WorkerModel | undefined } | { ok: false; reason: string; gone?: true }
 
 /**
  * Which account a harness runs as: its own default when absent. Where the
@@ -832,6 +854,12 @@ export interface HarnessAccount {
   name: string
   /** The folder the harness keeps this account in. */
   dir: string
+  /**
+   * That folder is the person's own rather than one Tade made: nothing is made,
+   * linked or taken away in it, and what it tells an agent — its guide, its
+   * skills, its plugins' — is told.
+   */
+  theirs?: true
   /** Signed in to a plan through the harness's own sign-in, or paid for with an API key. */
   kind: 'subscription' | 'api-key'
   /** For an API key: a shell command that prints it. Never the key itself. */
@@ -958,6 +986,17 @@ export interface WorkerAdapter {
   /** Check just the selected launch credential, without running a turn. */
   startCredential?(model: WorkerModel, cwd: string): Promise<StartCredential>
   /**
+   * Why the account it was made for cannot run `model`, with what signs it in,
+   * asked before an agent starts in a folder of the person's own: it is not
+   * there, or not signed in. Null where it can, or where nothing could be told.
+   */
+  accountTrouble?(model: WorkerModel | undefined): Promise<string | null>
+  /**
+   * Whose sign-in carries `model`, where that is not the account it was made
+   * for: a provider signed in on this machine by itself. Null where it is the account.
+   */
+  carriedElsewhere?(model: WorkerModel | undefined): { provider: string } | null
+  /**
    * The provider this harness reaches its models through, where reaching one
    * is a fact about the harness rather than a choice anybody makes. Null where
    * the harness routes — Pi Durable reaches whatever it is pointed at — and there what the route asked for is what it got.
@@ -1069,6 +1108,23 @@ export interface WorkerAdapter {
   models(): Promise<HarnessModel[]>
   /** A model said the way people say it — "opus 5" — among this harness's. */
   resolveModel(said: string): Promise<ModelFound>
+  /**
+   * The models of the account it was made for, as that account last said them
+   * (`AccountModels`), off what is kept: it asks nobody. Absent, or null, where
+   * it keeps no list per account.
+   */
+  modelList?(): AccountModels | null
+  /**
+   * Ask the account for its models now, without a model turn, and keep them.
+   * Never throws: one that did not answer keeps the list it had, with why.
+   */
+  refreshModels?(): Promise<AccountModels | null>
+  /**
+   * A configured model as this account runs it — `opus` is the newest it has —
+   * asked before an agent starts. One the account does not have is a reason
+   * and what it has, never another model.
+   */
+  settleModel?(model: WorkerModel | undefined): Promise<ModelSettled>
   /** Who this harness is signed in as, for the account it was made for. */
   account(): Promise<AccountStatus>
   /**

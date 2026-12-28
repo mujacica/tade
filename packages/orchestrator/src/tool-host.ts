@@ -61,6 +61,7 @@ import { doneRuleOf, scheduleMethods, taskSizeOf } from './host-queue.ts'
 import { type ServersHost, serverMethods } from './host-servers.ts'
 import { templateMethods } from './host-templates.ts'
 import { createdIn, type ThreadsHost, threadMethods } from './host-threads.ts'
+import { wordsAllowed } from './host-words.ts'
 import { type Arming, allowMethod, allowTool, waiting } from './origin.ts'
 
 // How the orchestrator's tools reach the workbench.
@@ -850,6 +851,8 @@ export class ToolHost {
           throw new Error(allowed.said)
         }
       }
+      // What it writes to an agent, where projects are linked to accounts (`host-words.ts`).
+      await wordsAllowed(this.opts.tade, method, params)
       reply(socket, { jsonrpc: '2.0', id, result: (await handler(params, arm)) ?? null })
     } catch (err) {
       // A tool that fails must say why in words the model can act on, not
@@ -877,6 +880,7 @@ export class ToolHost {
         throw new OutOfReach(allowed.said)
       }
     }
+    await wordsAllowed(this.opts.tade, method, params)
     return handler(params, arm)
   }
 

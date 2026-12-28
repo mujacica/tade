@@ -27,9 +27,15 @@ export interface GitOptions {
   timeoutMs?: number
 }
 
-/** What git is told on every call: no prompt, no pager, and only the transports a mirror needs. */
+/**
+ * What git is told on every call: no prompt, no pager, and only the transports
+ * a mirror needs. No prompt is an editor's askpass too, which would wait for
+ * somebody until the deadline: empty, it also keeps git from `core.askPass`
+ * and `SSH_ASKPASS`.
+ */
 export const KNOWLEDGE_GIT_ENV: Record<string, string> = {
   GIT_TERMINAL_PROMPT: '0',
+  GIT_ASKPASS: '',
   GIT_OPTIONAL_LOCKS: '0',
   GIT_ALLOW_PROTOCOL: 'file:git:http:https:ssh',
   GIT_CONFIG_NOSYSTEM: '1',

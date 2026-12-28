@@ -150,6 +150,8 @@ attached to the decision it governs. Load the matching one rather than working f
   (the default) is every agent in the project's checkout; `worktree` is a worktree and branch each,
   prepared as the project says (`prepare.ts`). **Nothing that runs git on a task's directory may
   assume the directory is the task's alone — ask `task.workspace`.**
+- **A project's links say which accounts may carry it** (`core/src/links.ts`), asked at every
+  send (`account-gate.ts`); where it cannot tell, it refuses.
 - **Nothing Tade writes is inside a project** (`core/src/home.ts`, held by `test/own-files.test.ts`):
   task files, context, attachments, check runs and locks live under `<TADE_HOME>/projects/<name>/`, so
   no project needs a `.gitignore` line and none is written; `removeOwnIgnore` takes back one an older
@@ -259,7 +261,7 @@ attached to the decision it governs. Load the matching one rather than working f
 - **A lane is alive only if the driver hands it back** — a live pid proves something is running, not
   that this driver can drive it. Never report a lane alive without evidence, and keep its spec.
 - **`detach()` closes the window; `shutdown()` stops the work**, and **what Tade draws itself dies with
-  Tade** (`reaped`) — agents keep working, which is what makes closing Tade harmless.
+  Tade** (`reaped`).
 - **A harness says how it does things, and why not**: what a person may ask of a running agent is a
   capability with a sentence in `why`, read everywhere through `offer()`, and whatever touches a
   harness's own records asks its adapter.
@@ -270,8 +272,7 @@ attached to the decision it governs. Load the matching one rather than working f
 - **An opening instruction is said once** (`LaunchSpec.opening`), never written into the lane's spec,
   so a relaunch or a reopen is silent. **Opening the window starts nothing new, and brings back what
   was working**: an agent running when Tade closed is marked `lost` and reopened where it left off.
-- **A tool fails by throwing.** Anything else reaches the model as an empty answer that looks like
-  success.
+- **A tool fails by throwing.** Anything else reads to the model as success.
 - **Away listens on loopback and, by default, the home network** (https at `<host>.local`,
   `listeners.ts`); a public name is it behind Caddy. **Two doors** (`guard.ts`'s `proven`):
   locally the away view is the terminal; remotely a session is a passkey login, and the terminal

@@ -3,11 +3,14 @@ import { createRequire } from 'node:module'
 import { homedir, userInfo } from 'node:os'
 import { join } from 'node:path'
 import {
+  accountFor,
   type Config,
   type InstallCommand,
   type InstallersHere,
   installWith,
   type MissingProgram,
+  onOwnSignIn,
+  ownSignInOn,
   runProgram,
   SERVICE,
   type ServiceState,
@@ -18,6 +21,7 @@ import {
   upgradeWith,
 } from '@tade/core'
 import { type AccountStatus, type LaunchSpec, signInHere } from '@tade/harnesses-core'
+import { harnessAccount } from './accounts.ts'
 import { HARNESS_ADAPTERS } from './harnesses.ts'
 import { harnessProgram, installersHere } from './installers.ts'
 import type { ProgramLook } from './programs.ts'
@@ -322,14 +326,21 @@ export async function lookAtHarnesses(
     Object.entries(HARNESS_ADAPTERS).map(async ([id, make]): Promise<HarnessHere> => {
       // The directories a launch would use, and nothing is launched: a
       // constructor does no I/O.
+      // Its own sign-in, or with that turned off the account new agents run as.
+      const name = ownSignInOn(config) ? null : accountFor(config, null, id)
       const adapter = make({
         runDir: join(home, 'runs'),
         socketDir: join(home, 'runs'),
         approvals: 'bypass',
+        ...(name ? { account: harnessAccount(config, home, name) } : {}),
       })
+      const nobody = !ownSignInOn(config) && onOwnSignIn(config, name)
       const [probe, account] = await Promise.all([
         adapter.probe().catch(() => ({ ok: false, version: null, problems: ['it would not say'] })),
-        adapter.account().catch(
+        (nobody
+          ? Promise.reject(new Error('no account is chosen for agents'))
+          : adapter.account()
+        ).catch(
           (err: unknown): AccountStatus => ({
             signedIn: false,
             who: null,
@@ -359,7 +370,7 @@ export async function lookAtHarnesses(
         // lane that fails, and one for something installed and signed out is
         // the whole point.
         // The one this machine can use: a server has no browser to open.
-        signIn: installed ? adapter.signIn(here) : null,
+        signIn: installed && !nobody ? adapter.signIn(here) : null,
         install: installWith(declared?.install, machine),
       }
     }),

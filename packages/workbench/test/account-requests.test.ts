@@ -23,6 +23,14 @@ const QUICK = { takeMs: 200, doMs: 200, everyMs: 10 }
 function acts(refuse?: string) {
   const asked: unknown[][] = []
   const tade: AccountActs = {
+    linkingSays: async (change) => {
+      asked.push(['linking', change])
+      return 'what it would stop'
+    },
+    link: async (change, seen) => {
+      asked.push(['link', change, seen])
+      return 'linked'
+    },
     addAccount: async (req) => {
       asked.push(['add', req])
       if (refuse === req.name) throw new Error(`there is already an account called ${req.name}`)
@@ -36,6 +44,18 @@ function acts(refuse?: string) {
     nameOwnSignIn: async (harness, name) => {
       asked.push(['name', harness, name])
       return name?.toLowerCase() ?? null
+    },
+    setAccountFolder: async (name, folder) => {
+      asked.push(['folder', name, folder])
+      return 'moved'
+    },
+    moveOwnSignIn: async (req) => {
+      asked.push(['move-own', req])
+      return 'moved'
+    },
+    useOwnSignIn: async (on, opts) => {
+      asked.push(['own', on, opts])
+      return 'done'
     },
   }
   return { tade, asked }

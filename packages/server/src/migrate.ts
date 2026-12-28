@@ -169,6 +169,7 @@ const STAYS: Record<string, string> = {
   remotes: 'what other machines said of themselves: machine links end at the switch (§8.4)',
   servers: 'servers this machine is linked to, as a device: the server is not its own device',
   'lanes.json': 'lanes in this machine’s tmux; the server’s agents run in boxes on its nodes',
+  models: 'which models each account said it has: the server asks its own',
   'window.json': 'this machine’s window',
   'tade.lock': 'whoever held the old home',
   runs: 'sockets and run folders of the old window',

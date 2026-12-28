@@ -28,7 +28,8 @@ export function modelNamed(route: ResolvedRoute | null | undefined): string | nu
  *   anybody has chosen anything. The name that was dropped, the harness's own
  *   reason for dropping it, and where to choose another are all said: a
  *   fallback nobody is told about is a window quietly not doing what its
- *   config says. An exact OpenRouter ID instead fails the start with a way to repair it.
+ *   config says. An exact OpenRouter ID, or a model the account it runs as was read and does not
+ *   have, instead fails the start with a way to repair it.
  */
 export function startingModel(
   asked: WorkerModel | undefined,
@@ -39,6 +40,12 @@ export function startingModel(
   if (asked) return { model: asked, warning: null }
   if (found?.ok) return { model: { provider: found.provider, id: found.id }, warning: null }
   if (found && !found.ok) {
+    // Read, and not there: another model in its place is one nobody chose.
+    if (found.gone) {
+      throw new Error(
+        `Cannot start on ${named}: ${found.reason}. Choose one of them in Settings › Orchestrator.`,
+      )
+    }
     if (named?.startsWith('openrouter/')) {
       throw new Error(
         `Cannot start on ${named}: ${found.reason}. Check the OpenRouter sign-in or choose another model in Settings › Orchestrator.`,

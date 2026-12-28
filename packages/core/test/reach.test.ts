@@ -814,7 +814,7 @@ describe('whether the person themselves named it', () => {
     })
     const rows = settingsOf(config)
       .flatMap((group) => group.settings)
-      .filter((one) => one.path.includes('accounts.'))
+      .filter((one) => one.path.includes('accounts.') && !one.path.endsWith('.folder'))
     expect(rows.map((one) => one.path).sort()).toEqual([
       'projects.app.accounts.durable',
       'workers.accounts.durable',

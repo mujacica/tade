@@ -5,8 +5,10 @@
 // the right (`tabsOf`), at every size. On a phone the same parts are stacked.
 // Built once and patched, never rebuilt.
 
+import { keyOf } from '../controls.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { icon } from '../icons.js'
+import { deliver } from './acts.js'
 import { accountsSaid, extensionsSaid, footFits, machineSaid, todaySaid } from './foot.js'
 import { button } from './make.js'
 import { MORE } from './phone-drawer.js'
@@ -223,8 +225,9 @@ const FOOT_GAPS = 8 * 12
 /**
  * The foot bar: one line of figures — every account's limits, or how many had
  * no room (`footFits`), what the extensions keep there, today `≈ at list`
- * and billed, with a warning where this page is not live. No buttons: the screens are the
- * rail's, Settings the drawer's. What does not fit is given up from the middle
+ * and billed, with a warning where this page is not live. No buttons but a Stop
+ * for each job the orchestrator left running: the screens are the rail's,
+ * Settings the drawer's. What does not fit is given up from the middle
  * (`frame.css`), never wrapped onto a second line.
  */
 function footOf(ctx) {
@@ -273,13 +276,13 @@ function footOf(ctx) {
         (one) =>
           button(`■ ${one.what}`, {
             does: () =>
-              ctx.ask('POST', '/api/act/quit', {
+              deliver(ctx, 'quit', {
                 machine: 'here',
                 job: one.id,
                 was: 'running',
-                key: one.id + Date.now(),
+                key: keyOf(),
                 rev: ctx.revOf(),
-              }),
+              }).then((came) => ctx.announce(came.said)),
           }),
         () => {},
       )

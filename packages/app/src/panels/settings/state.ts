@@ -45,6 +45,8 @@ export interface Choice {
    * for another harness is a name that harness never heard of.
    */
   harness?: string
+  /** Whose model it is, marked as the setting's own is (`modelRowAccount`). */
+  account?: string | null
 }
 
 /** The choices matching what was typed: every word, in any order. */
@@ -259,8 +261,11 @@ export const ASK_TADE = 'ask-tade'
  */
 export function choicesFor(setting: Setting, models: readonly Choice[]): Choice[] {
   if (setting.type.kind === 'model') {
-    const harness = setting.type.harness
-    return models.filter((model) => model.harness === undefined || model.harness === harness)
+    const { harness, account } = setting.type
+    return models.filter(
+      (model) =>
+        model.harness === undefined || (model.harness === harness && model.account === account),
+    )
   }
   if (setting.type.kind === 'choice') {
     const about = setting.type.about ?? {}
@@ -594,7 +599,7 @@ function settingsPress(
   }
   if (panel.category === ACCOUNTS && own) {
     const action = (inputs.accountActions ?? [])[panel.row]
-    return key === 'enter' && action ? accountChoice(panel, action.id) : stay(panel)
+    return key === 'enter' && action ? accountChoice(panel, action.id, action.folder) : stay(panel)
   }
   if (panel.category === UPDATES && own) {
     const action = (inputs.updateActions ?? [])[panel.row]
@@ -816,7 +821,11 @@ function clicked(
     // behind, the next Enter pressed whatever row the keyboard was last on —
     // pi's sign-in, at the top of Accounts, after a click on Claude Code's.
     case 'account':
-      return accountChoice(underHand(panel, inputs.accountActions ?? [], control), control)
+      return accountChoice(
+        underHand(panel, inputs.accountActions ?? [], control),
+        control,
+        inputs.accountActions?.find((one) => one.id === control)?.folder,
+      )
     case 'updates': {
       // Both the row and the button: clicking a button on a page of them
       // should put the keyboard where the click was, so the next Enter

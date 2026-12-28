@@ -678,8 +678,13 @@ describe('the real folder', () => {
     // `pair.html`'s and `share.html`'s opening comments cut to a line each, as
     // `index.html`'s was, 420,692 bytes measured on 2026-12-27.
     // The same foot change, reusing the live word's bytes: 420,735 bytes measured.
+    // 412 KiB with the page's half of background jobs (2dbd7f416): a Stop in the
+    // foot for each (`frame.js`) and its verb (`acts.js`), sent and answered as
+    // every press is: 420,874 bytes measured on 2026-12-28, 10 over 411.
+    // The same bound held with an account's own folder and the own sign-in turned off
+    // on the Accounts screen: 292 bytes, 421,166 bytes measured on 2026-12-28.
     // 416 KiB with the accounts in the foot and beside Tade's words (above):
-    // 425,421 bytes measured on 2026-12-28.
+    // 425,795 bytes measured on 2026-12-28.
     expect(wire).toBeLessThan(416 * 1024)
   })
 })
