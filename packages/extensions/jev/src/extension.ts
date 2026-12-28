@@ -220,7 +220,11 @@ async function linesFor(
     const events = await readJournal(
       ctx.home,
       { ...(input.task ? { task: String(input.task) } : {}), limit },
-      own === null ? undefined : (event) => event.task !== null && taskIn(own, event.task),
+      own === null
+        ? undefined
+        : (event) =>
+            // What is the person's alone may name another project.
+            event.task !== null && taskIn(own, event.task) && event.detail.theirs !== true,
     )
     const lines = events
       .filter((event) => Date.parse(event.ts) >= since)

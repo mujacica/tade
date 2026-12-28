@@ -37,6 +37,7 @@ import {
 } from './boxed.ts'
 import { keptBash } from './calls.ts'
 import { reread } from './catalog.ts'
+import { blockFor, type FolderBlock } from './folder-block.ts'
 import { Decision, gateExtension } from './gate.ts'
 import { healingExtension, statusFaults, toolNames } from './heal.ts'
 import type { HostToLane } from './host-wire.ts'
@@ -54,7 +55,7 @@ import {
   refusalMove,
   wanted,
 } from './models.ts'
-import { folderTold, promptExtension, promptParts } from './prompt.ts'
+import { folderTold, promptExtension, promptParts, withSkills } from './prompt.ts'
 import { openLaunchRoot } from './resume.ts'
 import { lastRetune, retuneRoot } from './retune-root.ts'
 import type { Drawn, Said } from './said.ts'
@@ -171,6 +172,8 @@ export class Agent {
   private readonly claude: Record<string, string>
   /** Asked before every request (`account-gate.ts`). None in a box, whose way out is its server's. */
   private readonly gate: AccountGate | null
+  /** What holds it to its project's folders, or sees it reach outside them. None in a box. */
+  private readonly folders: { block: FolderBlock; whose: string } | null
 
   constructor(opts: AgentOptions) {
     this.opts = opts
@@ -188,6 +191,23 @@ export class Agent {
           sender: senderOfTask(this.env[WORKER_ENV.task] ?? ''),
           env: { ...process.env, ...this.claude },
         })
+    this.folders = this.gate
+      ? blockFor({
+          gate: this.gate,
+          launch: this.launch,
+          cwd: opts.cwd,
+          task: this.env[WORKER_ENV.task] ?? '',
+          run: this.run,
+          calls: opts.calls,
+          env: () => this.commandEnv(),
+          // Tade's alone, for the person: it may name another project.
+          say: (said) => {
+            if (!this.link?.connected) return false
+            this.up(said)
+            return true
+          },
+        })
+      : null
     this.models = this.boxed ? lentModels(this.boxed) : this.claudeOnly()
     this.watcher = new Watcher({
       now: Date.now,
@@ -216,6 +236,7 @@ export class Agent {
           onConnect: () => {
             // First, before anything else: this agent says when it has Tade's words (`inbox.ts`).
             this.up({ type: 'received', id: null })
+            this.folders?.block.flush()
             this.view?.send({ type: 'framed', framed: true })
             for (const waiter of this.reconnecting) waiter(true)
             this.reconnecting.clear()
@@ -805,6 +826,9 @@ export class Agent {
     await this.harness
       ?.close(context)
       .catch((err: Error) => this.opts.log(`its store did not close cleanly: ${err.message}`))
+    await this.folders?.block
+      .close()
+      .catch((err: Error) => this.opts.log(`its files' process did not close: ${err.message}`))
     await this.boxEnv
       ?.close()
       .catch((err: Error) => this.opts.log(`its box's environment did not close: ${err.message}`))
@@ -861,6 +885,7 @@ export class Agent {
     const registry = createRegistry()
     const images = await pictureProcessor()
     const box = this.boxed ? new BoxEnvServer(this.boxed.line) : null
+    const block = this.folders?.block
     this.boxEnv = box
     if (box) {
       // In a box: Pi Durable's own tools through the box's environment, `bash` included, and
@@ -882,17 +907,36 @@ export class Agent {
               dir: this.opts.calls,
               envOf: () => this.commandEnv(),
               lettingGo: this.opts.lettingGo,
+              ...(block && this.folders
+                ? { whose: this.folders.whose, held: (shell, args) => block.command(shell, args) }
+                : {}),
             }),
           ],
         }),
       )
       registry.install(
-        healingExtension({ cwd, processor: ownProcessor, tools: () => toolNames(registry) }),
+        healingExtension({
+          cwd,
+          processor: ownProcessor,
+          tools: () => toolNames(registry),
+          files: async () => (await block?.env(cwd)) ?? null,
+        }),
       )
       const told = this.launch.folder
         ? folderTold(this.launch.folder.dir, (said) => this.show({ kind: 'note', text: said }))
         : null
-      registry.install(promptExtension(promptParts(cwd, this.launch.skills, told)))
+      // Read as it would read them where it is blocked: its guide may be a link to somewhere else.
+      const files = block?.blocks() ? await block.env(cwd) : null
+      const parts = files
+        ? await boxedPromptParts(files, cwd, this.launch.skills, context)
+        : promptParts(cwd, this.launch.skills, told)
+      registry.install(
+        promptExtension(
+          files && told
+            ? { ...parts, own: told.guide, skills: withSkills(parts.skills, told) }
+            : parts,
+        ),
+      )
     }
     this.stopStatus = statusFaults((said) => this.say(said))
     registry.install(
@@ -923,10 +967,11 @@ export class Agent {
         registry,
         // Its own environment, never the host's: its box's, or the lane's, which its commands ran
         // under before.
-        env: ({ cwd: at }) =>
+        env: async ({ cwd: at }) =>
           box
             ? box.env(at ?? cwd)
-            : new NodeExecutionEnv({ cwd: at ?? cwd, shellEnv: this.shellEnv() }),
+            : ((await block?.env(at ?? cwd)) ??
+              new NodeExecutionEnv({ cwd: at ?? cwd, shellEnv: this.shellEnv() })),
         onReport: (report) => this.reported(report),
       },
       context,

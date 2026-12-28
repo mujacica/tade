@@ -203,6 +203,15 @@ machine's asks it: `envGiven` before a command runs (the agent host, a worktree'
 `mayKnowOf` before one project is told of another. A new variable every program needs goes in its
 fixed list; one that holds a key never does. `tade links given <project>` says what is kept back.
 
+**What becomes of a linked project's agents reaching outside it is `never` as well**
+(`projects.<name>.other_folders`, and `allow.folders` for one let through). `core/src/folders.ts` says
+which places those are, by where each really is; `durable/src/folder-block.ts` holds an agent to it
+on macOS with a Seatbelt profile, on its commands and on the process its files are read in. **`report`
+is the default and stops nothing**, and `foldersSaid` is the one sentence that says what is really
+done, on this machine: nothing may say blocked where it is not. Something of Tade's an agent needs to
+read is a path in `blockFor`, and a new way for an agent to run or read anything goes through
+`FolderBlock`, or it is a way round.
+
 **What a harness's own sign-in is called is a label beside them** (`workers.default_names.<h>`,
 decided 2026-10-18): `asked`, outside the `accounts` subtree, since naming one signs nothing in, and named only by the harness with a naming word (`DEFAULT_NAME_ROW`, `NAMING`). The name works
 wherever an account is chosen — `workers.accounts`, a project's, `orchestrator.account`,
@@ -396,7 +405,7 @@ machine, and each read by somebody at the moment they were deciding. Containing 
 deliberately not the answer here and is not Tade's to give: what an agent may reach is the harness's
 or the agent's own, and approvals are never Tade's to change.
 
-This is also why **Tade does not sandbox anything**, and says so rather than half-owning it. There
+This is also why **Tade sandboxes nothing but a linked project's agents**, and says so. There
 was a `sandbox` on every route and on every MCP server — seatbelt on macOS, bwrap on Linux, and the
 rule that one which could not be applied failed the run. Every default was `none`, so the promise it
 read like was one almost nobody ever got; and what it was containing is a program the person

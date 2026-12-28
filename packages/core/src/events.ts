@@ -575,6 +575,14 @@ export const EventType = z.enum([
    */
   'harness_fault',
   /**
+   * An agent of a linked project reached for a folder that is not its
+   * project's (`folders.ts`): `place` (what kind) and `name` (whose), the
+   * `program`, the first `path`, and `blocked`, which is false where it was
+   * only reported and so read. Once per place and program while an agent is
+   * held. `theirs`: for the person, never sent anywhere nor read to an agent.
+   */
+  'folder_reached',
+  /**
    * A new worktree's setup was stopped at its deadline and the agent started on
    * whatever it had installed by then (`SetupEnded`, `core/src/prepare.ts`):
    * the command, the deadline, how long it ran and where its log is. Written
@@ -1510,6 +1518,8 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   // Notable: Tade's own trouble, which the orchestrator is told about at once
   // as a proposal (`faults.ts`); never blocking, the agent carries on.
   harness_fault: 'notable',
+  // Routine: read back with `tade links given`, where the person decides what to block or allow.
+  folder_reached: 'routine',
   // Notable: a half-installed tree fails every check for a reason that is not
   // the change, and whoever reads the failure should be able to find why.
   setup_cut_short: 'notable',

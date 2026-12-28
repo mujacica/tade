@@ -5,6 +5,7 @@ import {
   defaultConfigPath,
   linkedTo,
   loadConfig,
+  OTHER_FOLDERS,
   seesEveryProject,
 } from '@tade/core'
 import type { LinkChange } from '@tade/workbench/linking'
@@ -43,9 +44,10 @@ export async function linking(
   await acting(io, setExit, { do: 'linking', change, seen: says }, (did) => io.out(did ?? ''))
 }
 
-/** What a name is of: a note by its moment, a variable in capitals, and otherwise a connection. */
+/** What a name is of: a note by its moment, a folder by its whole path, a variable in capitals, and otherwise a connection. */
 function allowable(name: string): Allowable {
   if (/^\d{4}-\d\d-\d\dT/.test(name)) return 'notes'
+  if (/^~?\//.test(name)) return 'folders'
   return /^[A-Z_][A-Z0-9_]*$/.test(name) ? 'env' : 'connections'
 }
 
@@ -105,7 +107,7 @@ export function registerLinks(program: Command, io: Io, setExit: (code: number) 
       .command(`${how} <project> <name>`)
       .description(
         how === 'allow'
-          ? 'Give a linked project’s agents a variable (`DATABASE_URL`), a connection (`linear`, `notion`), or a note about everything, by when it was taken'
+          ? 'Give a linked project’s agents a variable (`DATABASE_URL`), a connection (`linear`, `notion`), a folder by its whole path, or a note about everything, by when it was taken'
           : 'Take one of those away again',
       )
       .option('--connection', 'the name is a connection, though it reads like a variable')
@@ -118,6 +120,20 @@ export function registerLinks(program: Command, io: Io, setExit: (code: number) 
           name,
         }),
       )
+  links
+    .command('folders <project> <mode>')
+    .description(
+      'What becomes of a linked project’s agents reaching for other projects’ folders, Tade’s own files, other accounts’ or your shell’s startup files: `report` (the default) stops nothing, `block` refuses it, `off` does neither. On macOS alone',
+    )
+    .action(async (project: string, mode: string) => {
+      const chosen = OTHER_FOLDERS.find((one) => one === mode)
+      if (!chosen) {
+        io.err(`${mode} is not one of ${OTHER_FOLDERS.join(', ')}`)
+        setExit(2)
+        return
+      }
+      await linking(io, setExit, { do: 'folders', project, mode: chosen })
+    })
   links
     .command('clear <project>')
     .description('Take all of a project’s links away: it may go to any account no project links')

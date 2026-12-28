@@ -30,6 +30,7 @@ import {
   extensionsRoot,
   fallbackIn,
   finishedFrom,
+  foldersHeldOn,
   folderTrouble,
   freelyTold,
   GIVE_UP,
@@ -61,6 +62,7 @@ import {
   OWN_SIGN_IN,
   onOwnSignIn,
   orchestratorAccount,
+  otherFolders,
   ownOffSays,
   ownSignInName,
   ownSignInOn,
@@ -3964,6 +3966,11 @@ export class Workbench {
       branch: inBox?.branch ?? (head.ok ? head.stdout.trim() : ''),
       notes: notesGiven(this.config, project, this.memory.recall(task)).told,
       ...(hasLinks(this.config, project) ? { linked: true } : {}),
+      ...(!inBox &&
+      foldersHeldOn(process.platform) &&
+      otherFolders(this.config, project) === 'block'
+        ? { foldersBlocked: true }
+        : {}),
       context: existsSync(context) ? context : null,
       documents: documentsFolder(this.home, project),
       // Neither is in its box, which reads them through Tade (`read-for-box.ts`).
@@ -4467,7 +4474,8 @@ export class Workbench {
 
   /** What a project's agents are given here and what they are not (`given.ts`). */
   async givenSays(project: string): Promise<string> {
-    return givenSays(this.toGive(), project)
+    const reached = await this.log.read({ types: ['folder_reached'] })
+    return givenSays({ ...this.toGive(), reached }, project)
   }
 
   private toGive(config = this.config): ToGive {

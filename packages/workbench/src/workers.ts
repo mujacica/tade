@@ -1216,6 +1216,20 @@ export class WorkerSupervisor {
           },
         })
         return
+      case 'folder_reached': {
+        const { place, name, program, path, blocked } = signal
+        const detail = { place, name, program, path, blocked, theirs: true }
+        await this.log.append({ type: 'folder_reached', task, run, detail })
+        return
+      }
+      case 'folders_trouble':
+        await this.log.append({
+          type: 'warning',
+          task,
+          run,
+          detail: { message: `${task}: ${signal.why}`, theirs: true },
+        })
+        return
       case 'problem':
         // The durable harness says a model's error here as well as on `turn_done`; an older or
         // different shape may put the words only here. Keep them for the end of this turn.

@@ -130,6 +130,7 @@ describe('what a journal event is worth', () => {
   it('sends nothing of a warning that is about somebody’s projects and theirs alone', () => {
     const detail = { message: 'it names tides', theirs: true }
     expect(fromEvent(event({ type: 'warning', detail }), HOME)).toEqual({})
+    expect(fromEvent(event({ type: 'folder_reached', detail }), HOME)).toEqual({})
   })
 
   it('makes Tade’s own warnings issues, grouped by what they say rather than what they name', () => {

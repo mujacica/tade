@@ -11,11 +11,14 @@ import {
   ConfigSchema,
   type EnvGiven,
   envGiven,
+  type FoldersOf,
+  foldersOf,
   freelyTold,
   type Holds,
   linkedWho,
   linksInUse,
   notSentSays,
+  otherFolders,
   parseConfig,
   realFolder,
   type Sender,
@@ -23,6 +26,7 @@ import {
 } from '@tade/core'
 import { identityOf } from '@tade/harnesses-core'
 import { ClaudeSignIn } from './claude-sign-in.ts'
+import type { Held } from './folder-block.ts'
 import type { DurableLaunch } from './launch.ts'
 import { CLAUDE_CODE } from './models.ts'
 
@@ -126,6 +130,22 @@ export class AccountGate {
     const config = this.config()
     // One that does not load now is taken as it last did.
     return envGiven(typeof config === 'string' ? (this.read?.config ?? null) : config, agentOf, env)
+  }
+
+  /**
+   * What it is held to outside its project (`core/src/folders.ts`), or null where it is not. Read
+   * at every command, as `given` is; throws where that cannot be told.
+   */
+  folders(of: Omit<FoldersOf, 'home' | 'project' | 'account'>): Held {
+    const { agentOf: project } = this.sender
+    if (project === undefined) return null
+    const now = this.config()
+    const config = typeof now === 'string' ? this.read?.config : now
+    if (!config) throw new Error(String(now))
+    const mode = otherFolders(config, project)
+    if (mode === 'off') return null
+    const account = this.opts.launch.account ?? null
+    return { mode, folders: foldersOf(config, { ...of, home: this.home, project, account }) }
   }
 
   /** Why a request to `provider` may not be sent, in words that say what to do; null where it may. */

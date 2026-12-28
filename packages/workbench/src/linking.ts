@@ -5,6 +5,7 @@ import {
   allowedTo,
   type Carrier,
   type Config,
+  foldersSaid,
   freelyTold,
   hasLinks,
   isOwnSignIn,
@@ -12,6 +13,8 @@ import {
   linksInUse,
   linksWith,
   linksWithout,
+  type OtherFolders,
+  otherFolders,
   type Sender,
   senderOfTask,
   sendRefused,
@@ -41,6 +44,8 @@ export type LinkChange =
   /** One thing a linked project's agents are given beside the fixed list, by name (`given.ts`). */
   | Allowing<'allow'>
   | Allowing<'disallow'>
+  /** What becomes of a linked project's agents reaching outside it (`core/src/folders.ts`). */
+  | { do: 'folders'; project: string; mode: OtherFolders }
 
 interface Allowing<How extends 'allow' | 'disallow'> {
   do: How
@@ -64,6 +69,8 @@ export interface LinkHost {
   held(after: Config, project: string): string[]
   /** Why there is nothing of that name here to allow, or null. */
   missing(what: Allowable, name: string): string | null
+  /** The machine agents run on. */
+  platform?: NodeJS.Platform
   /** Who an account is signed in as, asked now. */
   signedIn(account: string | null): Promise<AccountStatus>
   write(writes: readonly KeptWrite[], asked?: Asked): Promise<void>
@@ -127,17 +134,31 @@ function changed(
       ],
     }
   }
+  if (change.do === 'folders') {
+    if (!hasLinks(config, change.project))
+      throw new Error(
+        `${change.project} has no linked accounts, so what its agents read is not looked at: link it first`,
+      )
+    project.other_folders = change.mode
+    return {
+      after,
+      writes: [{ key: `projects.${change.project}.other_folders`, value: change.mode }],
+    }
+  }
   const key = `projects.${change.project}.links`
   if (change.do === 'clear') {
     delete project.links
     // What was allowed goes too, or linking it again would allow it unasked.
     const allowed = project.allow !== undefined
     delete project.allow
+    const folders = project.other_folders !== undefined
+    delete project.other_folders
     return {
       after,
       writes: [
         { key, value: undefined },
         ...(allowed ? [{ key: `projects.${change.project}.allow`, value: undefined }] : []),
+        ...(folders ? [{ key: `projects.${change.project}.other_folders`, value: undefined }] : []),
       ],
     }
   }
@@ -204,6 +225,7 @@ export async function linkingSays(on: LinkHost, change: LinkChange): Promise<str
     if (why) throw new Error(why)
     return allowMeans(change)
   }
+  if (change.do === 'folders') return foldersMean(on, after, change)
   const stops = await wouldStop(on, after)
   const lines = [meansOf(on.config, after, change)]
   lines.push(
@@ -219,13 +241,30 @@ export async function linkingSays(on: LinkHost, change: LinkChange): Promise<str
         `${change.project}'s agents are no longer given:\n${held.join('\n')}\nA command that needs one of these fails without it. ${howToAllow(change.project)}`,
       )
   }
+  if (change.do === 'link' && !hasLinks(on.config, change.project))
+    lines.push(foldersSaid(after, change.project, on.platform ?? process.platform))
   return lines.join('\n')
+}
+
+function foldersMean(
+  on: Pick<LinkHost, 'config' | 'platform'>,
+  after: Config,
+  { project, mode }: Extract<LinkChange, { do: 'folders' }>,
+): string {
+  const said = foldersSaid(after, project, on.platform ?? process.platform)
+  if (mode !== 'block' || otherFolders(on.config, project) === 'block') return said
+  return [
+    said,
+    `It holds from an agent's next command; one already running is left. A tool that reads one of those places fails until you allow it: \`tade links given ${project}\` lists what was reached for, and \`tade links allow ${project} <folder>\` lets one through.`,
+    'Programs that make a sandbox of their own do not run inside this one: `swift build` without --disable-sandbox, and Chrome without --no-sandbox. Nor do `sudo`, `crontab`, or opening an app.',
+    'It does not hide what `ps` shows: the environment of the programs you run, keys in it included.',
+  ].join('\n')
 }
 
 function meansOf(
   config: Config,
   after: Config,
-  change: Exclude<LinkChange, { what: Allowable }>,
+  change: Exclude<LinkChange, { what: Allowable } | { do: 'folders' }>,
 ): string {
   if (change.do === 'clear')
     return `${change.project} will have no linked accounts: it may go to any account no project links.${linksInUse(after) ? '' : ' No project links one after this, so nothing is held to links any more.'}`
@@ -255,6 +294,8 @@ function allowMeans({
     return `${project}'s agents get the variable ${name}, with its value, at their next command. It goes to ${project}'s accounts wherever an agent prints it.`
   if (what === 'notes')
     return `${project}'s new agents are told the note about everything taken at ${name}.`
+  if (what === 'folders')
+    return `${project}'s agents can read and change what is in ${name}, from their next command. What they read there goes to ${project}'s accounts.`
   return `${project}'s agents can use ${name}, and read everything its sign-in can read: other projects' things too, which then go to ${project}'s accounts. Tade cannot narrow what it answers. An agent working now is offered it when it is started again.`
 }
 
@@ -285,6 +326,8 @@ export async function linkNow(
   await on.note({ linking: change.do, ...change, by: asked?.by ?? 'you' })
   if (change.do === 'clear') return `${change.project} has no linked accounts.`
   if (change.do === 'allow') return `${change.name} is allowed for ${change.project}.`
+  if (change.do === 'folders')
+    return foldersSaid(after, change.project, on.platform ?? process.platform)
   if (change.do === 'disallow') return `${change.name} is not allowed for ${change.project}.`
   const name = accountSaid(after, accountOf(after, change.account))
   if (change.do === 'every')

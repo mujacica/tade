@@ -1,6 +1,6 @@
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
-import type { LaneId, TaskId } from '@tade/core'
+import type { LaneId, TadeEvent, TaskId } from '@tade/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { parse as parseYaml } from 'yaml'
 import {
@@ -10,6 +10,7 @@ import {
 } from '../../../test/fixtures/durable.ts'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 import { openChat } from '../src/chats.ts'
+import { reachedSays } from '../src/given.ts'
 import type { LinkChange } from '../src/linking.ts'
 import { Workbench } from '../src/workbench.ts'
 
@@ -202,7 +203,7 @@ describe('starting and moving after', () => {
 })
 
 describe('what a linked project’s agents are given', () => {
-  const allow = (what: 'env' | 'connections' | 'notes', name: string) =>
+  const allow = (what: 'env' | 'connections' | 'notes' | 'folders', name: string) =>
     ({ do: 'allow', project: 'ledger', what, name }) as const
   afterEach(() => {
     delete process.env.TIDES_TEST_KEY
@@ -251,6 +252,50 @@ describe('what a linked project’s agents are given', () => {
     expect(config().projects.ledger.allow).toEqual({ env: ['TIDES_TEST_KEY'] })
     await change({ do: 'clear', project: 'ledger' })
     expect(config().projects.ledger.allow).toBeUndefined()
+  })
+
+  it('can read other folders until the person blocks them, and is said to', async () => {
+    const block = { do: 'folders', project: 'ledger', mode: 'block' } as const
+    await expect(client.linkingSays(block)).rejects.toThrow('link it first')
+    const first = { do: 'link', project: 'ledger', account: 'northwind' } as const
+    const held = process.platform === 'darwin'
+    const now = held ? 'nothing is stopped until you' : 'nothing is blocked or reported'
+    expect(await client.linkingSays(first)).toContain(now)
+    await change(first)
+    expect(await client.givenSays('ledger')).toContain(now)
+    if (held) expect(await client.linkingSays(block)).toContain('swift build')
+    await change(block)
+    expect(config().projects.ledger.other_folders).toBe('block')
+    await expect(client.linkingSays(allow('folders', join(home, 'nowhere')))).rejects.toThrow(
+      'there is nothing at',
+    )
+    await change(allow('folders', home))
+    expect(config().projects.ledger.allow).toEqual({ folders: [home] })
+    await change({ do: 'clear', project: 'ledger' })
+    expect(config().projects.ledger).not.toHaveProperty('other_folders')
+  })
+
+  it('has what it reached for listed for the person, once each', () => {
+    const line = (task: string, name: string, blocked: boolean) =>
+      ({
+        type: 'folder_reached',
+        task,
+        detail: { place: 'project', name, program: 'cat', path: `/src/${name}/a`, blocked },
+      }) as unknown as TadeEvent
+    const said = reachedSays(
+      [
+        line('ledger/fix', 'tides', false),
+        line('ledger/fix', 'tides', false),
+        line('ledger/fix', 'harbor', true),
+        line('tides/x', 'ledger', false),
+      ],
+      'ledger',
+    )
+    expect(said.slice(1, -1)).toEqual([
+      '  - tides, by cat (reported, not stopped): /src/tides/a',
+      '  - harbor, by cat (blocked): /src/harbor/a',
+    ])
+    expect(reachedSays([], 'ledger')).toEqual([])
   })
 
   it('is told no note about everything, and the person is told of a name in what it is told', async () => {

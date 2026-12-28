@@ -290,7 +290,8 @@ export async function boxedPromptParts(
     const listed = await env.listDir(root, context)
     if (!listed.ok) continue
     for (const one of [...listed.value].sort((a, b) => a.name.localeCompare(b.name))) {
-      if (one.kind !== 'directory') continue
+      // A link may be to a folder: what is read through it says.
+      if (one.kind === 'file') continue
       const path = join(root, one.name, 'SKILL.md')
       const text = await readIn(env, path, context)
       const skill = text === null ? null : skillOf(text, path, one.name)
