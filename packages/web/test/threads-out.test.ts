@@ -9,7 +9,7 @@ const MOST = 64
 
 const thread = (title: string): Thread =>
   ({
-    key: 'thread:tade/x',
+    key: 'task:tade/x',
     kind: 'task',
     home: 'channel:general',
     linkedInto: [],
