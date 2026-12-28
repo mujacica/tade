@@ -1,6 +1,13 @@
 import type { HookSource, TadeEvent, Watched } from '@tade/core'
 import { firedTimes } from '@tade/core/journal'
-import { handedKeys, rungFrom, saysSince, watchedFrom } from '@tade/core/pure'
+import {
+  handedKeys,
+  type LookSays,
+  lookTimes,
+  rungFrom,
+  saysSince,
+  watchedFrom,
+} from '@tade/core/pure'
 
 // What each schedule has done, folded as the journal says it rather than kept
 // a line apiece.
@@ -73,6 +80,19 @@ export class ScheduleFold {
    * Slack mention inside a thread a window closed on is read when it opens.
    */
   private readonly owed = new Map<string, string[]>()
+  /**
+   * Looks this window took and did not write, each said what the newest look
+   * before it said (`quietLook`): how many, when the newest was, and what it
+   * was. Carried on the watch's next line (`quietSaid`), or written when the
+   * window closes (`unwritten`) — a window that dies without closing loses
+   * them from the count, and nothing else.
+   */
+  private readonly quiet = new Map<string, { n: number; at: number; look: LookSays }>()
+  /**
+   * How many looks each watch's lines say it took, ever: one a line and its
+   * `quiet`. Kept apart from the newest lines, which are only `KEPT` of them.
+   */
+  private readonly looks = new Map<string, number>()
 
   add(event: TadeEvent): void {
     if (event.type === 'hook_rung') {
@@ -96,6 +116,16 @@ export class ScheduleFold {
         ...(times > 1 ? { times } : {}),
       })
     } else if (event.type === 'watch_checked') {
+      const quiet = event.detail.quiet
+      const unwritten =
+        typeof quiet === 'number' && Number.isInteger(quiet) && quiet > 0 ? quiet : 0
+      this.looks.set(schedule, (this.looks.get(schedule) ?? 0) + 1 + unwritten)
+      // What the line carried is no longer held: it is the journal's now.
+      const held = this.quiet.get(schedule)
+      if (held && unwritten > 0) {
+        if (held.n > unwritten) this.quiet.set(schedule, { ...held, n: held.n - unwritten })
+        else this.quiet.delete(schedule)
+      }
       const kept = this.looked.get(schedule) ?? { lines: [], since: null }
       this.looked.set(schedule, kept)
       keep(kept.lines, event)
@@ -158,6 +188,29 @@ export class ScheduleFold {
     }
   }
 
+  /** A look this window took and did not write (`quietLook`), counted onto the newest look. */
+  quietLook(schedule: string, at: number, look: LookSays): void {
+    const held = this.quiet.get(schedule)
+    this.quiet.set(schedule, { n: (held?.n ?? 0) + 1, at, look })
+  }
+
+  /** The looks not written since the watch's last line, for its next line to carry (`quietSaid`). */
+  quietOf(schedule: string): { n: number; at: number } | undefined {
+    const held = this.quiet.get(schedule)
+    return held ? { n: held.n, at: held.at } : undefined
+  }
+
+  /**
+   * Every watch's looks not written yet, as the line that writes them: the
+   * newest of them as itself, carrying the rest. What a closing window writes.
+   */
+  unwritten(): { schedule: string; look: LookSays & { quiet?: number } }[] {
+    return [...this.quiet].map(([schedule, held]) => ({
+      schedule,
+      look: { ...held.look, ...(held.n > 1 ? { quiet: held.n - 1 } : {}) },
+    }))
+  }
+
   /** How many times it has run, and its newest runs, oldest first. */
   runsOf(schedule: string): ScheduleRuns {
     return this.fired.get(schedule) ?? NEVER_RAN
@@ -173,9 +226,20 @@ export class ScheduleFold {
     )
     const handed = this.handed.get(schedule)
     const seen = handed === undefined ? watched.seen : new Set([...watched.seen, ...handed])
-    if (!looked?.since || lines.includes(looked.since)) return { ...watched, seen }
+    const counted = this.counting(watched, schedule)
+    if (!looked?.since || lines.includes(looked.since)) return { ...counted, seen }
     const { since, elsewhereAt } = watchedFrom([looked.since], schedule)
-    return { ...watched, seen, since, ...(elsewhereAt ? { elsewhereAt } : {}) }
+    return { ...counted, seen, since, ...(elsewhereAt ? { elsewhereAt } : {}) }
+  }
+
+  /** A watch with how many times it looked ever, the unwritten looks on its newest (`quietLook`). */
+  private counting(watched: Watched, schedule: string): Watched {
+    const held = this.quiet.get(schedule)
+    const looked = (this.looks.get(schedule) ?? 0) + (held?.n ?? 0)
+    const newest = watched.looks[0]
+    if (held === undefined || newest === undefined) return { ...watched, looked }
+    const run = { ...newest, at: held.at, times: lookTimes(newest) + held.n }
+    return { ...watched, looked, looks: [run, ...watched.looks.slice(1)] }
   }
 
   /** A watch with its doorbell, where one has ever rung for it. */

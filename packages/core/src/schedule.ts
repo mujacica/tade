@@ -114,6 +114,12 @@ export const ScheduleDoes = z.discriminatedUnion('kind', [
     size: TaskSize.optional(),
     /** Who decides whether work on what it finds starts, where it finds work; the orchestrator unless said. */
     decides: z.enum(DECIDES).optional(),
+    /**
+     * The person said "tell me on my phone": what it finds is pushed and rung,
+     * within the push budget and quiet hours. Unsaid, a finding that only tells
+     * raises its thread's count and nothing else (`noticeLoud`, THREADS.md §3.8).
+     */
+    loud: z.boolean().optional(),
   }),
 ])
 export type ScheduleDoes = z.infer<typeof ScheduleDoes>

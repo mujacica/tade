@@ -7,7 +7,9 @@ import { ACTIVITIES_MOST } from '@tade/protocol/push-tokens'
 import {
   type ApnsKey,
   appendPush,
+  type FoundNow,
   generateVapid,
+  HAPPENINGS,
   LIVE_LOUD_PER_HOUR,
   LIVE_START_AGAIN_MS,
   type LiveItem,
@@ -93,16 +95,24 @@ async function made(over: Over = {}) {
   const apns = scriptedApns(over.apnsAnswers ?? [])
   const apnsKeys: ApnsKey[] = []
   let tasks: readonly TaskNow[] = []
+  let found: readonly FoundNow[] = []
   let liveTasks: readonly LiveTask[] = []
   let liveItems: readonly LiveItem[] = []
+  let liveLines = new Map<string, { added: number; removed: number }>()
+  const linesAsked: string[][] = []
   let now = 1_000_000
   const push = new WebPush({
     home: () => home,
     config: () => config,
     attention: () => attentionFor('push', config.surfaces.voice.attention),
     tasks: () => tasks,
+    found: () => found,
     liveTasks: () => liveTasks,
     liveItems: () => liveItems,
+    liveLines: (followed) => {
+      linesAsked.push([...followed])
+      return liveLines
+    },
     devices: () => over.devices ?? [{ id: DEVICE, revoked: null }],
     reach: (device) =>
       (over.devices ?? [{ id: DEVICE, revoked: null }]).some(
@@ -160,10 +170,19 @@ async function made(over: Over = {}) {
     sees: (next: readonly TaskNow[]) => {
       tasks = next
     },
+    /** What the automations have found, this beat. */
+    finds: (next: readonly FoundNow[]) => {
+      found = next
+    },
     /** The tasks this beat's Live Activities see. */
     livesSee: (next: readonly LiveTask[]) => {
       liveTasks = next
     },
+    /** The lines counted for the followed tasks, and which tasks each beat asked about. */
+    linesSee: (next: Record<string, { added: number; removed: number }>) => {
+      liveLines = new Map(Object.entries(next))
+    },
+    linesAsked,
     /** What waits on the person this beat, as the summary and a notification read it. */
     itemsSee: (next: readonly LiveItem[]) => {
       liveItems = next
@@ -341,6 +360,109 @@ describe('one notification, sent', () => {
     it_.sees([task({ state: 'failed' })])
     await it_.beat(() => it_.pusher.sent.length === 2)
     expect(it_.pusher.sent.map((one) => one.to.endpoint)).toHaveLength(2)
+  })
+})
+
+describe('which happenings a device chose (tade/1’s happenings)', () => {
+  it('sends a device only what it chose, keeps the choice across a reopen, and says it back', async () => {
+    const it_ = await made({
+      devices: [
+        { id: DEVICE, revoked: null },
+        { id: OTHER, revoked: null },
+      ],
+      asked: [DEVICE, OTHER],
+    })
+    await it_.push.open()
+    expect(it_.push.happeningsOf(DEVICE)).toEqual([...HAPPENINGS])
+    expect(await it_.push.asked(DEVICE, { kind: 'happenings', wants: ['wants'] })).toMatchObject({
+      did: true,
+    })
+    expect(await it_.push.asked(DEVICE, { kind: 'happenings', wants: ['wants'] })).toMatchObject({
+      did: false,
+    })
+    // Somebody not paired chooses nothing.
+    expect(await it_.push.asked('00112233445566cc', { kind: 'happenings', wants: [] })).toBe(
+      'that device is no longer paired',
+    )
+    it_.sees([task()])
+    await it_.beat()
+    it_.sees([task({ state: 'failed' })])
+    // Red: only the device that never chose is told.
+    await it_.beat(() => it_.pusher.sent.length === 1)
+    await settle()
+    expect(it_.pusher.sent).toHaveLength(1)
+    // Read again from the file, as a window that opened again would.
+    await it_.push.open()
+    expect(it_.push.happeningsOf(DEVICE)).toEqual(['wants'])
+    expect(it_.push.happeningsOf(OTHER)).toEqual([...HAPPENINGS])
+  })
+})
+
+describe('what an automation found (THREADS.md §3.8)', () => {
+  const finding = (over: Partial<FoundNow> = {}): FoundNow => ({
+    key: 'sentry-errors\nSHOP-1A',
+    project: 'shop',
+    title: 'TypeError in checkout',
+    proposed: false,
+    loud: false,
+    ...over,
+  })
+  const start = async (over: Over = {}) => {
+    const it_ = await made({ asked: [DEVICE], ...over })
+    await it_.push.open()
+    it_.sees([task()])
+    await it_.beat()
+    return it_
+  }
+
+  it('sends nothing for a finding that only tells: its thread counts it, and nothing else', async () => {
+    const it_ = await start()
+    it_.finds([finding()])
+    await it_.beat()
+    await it_.beat()
+    expect(it_.pusher.sent).toEqual([])
+  })
+
+  it('sends one for a finding whose automation was made loud, once', async () => {
+    const it_ = await start({ web: { push_details: false } })
+    it_.finds([finding({ loud: true })])
+    await it_.beat(() => it_.pusher.sent.length === 1)
+    await it_.beat()
+    expect(it_.pusher.sent).toHaveLength(1)
+    expect(it_.pusher.sent[0]?.notice.body).toBe('Something is new from an automation')
+    expect(JSON.stringify(it_.pusher.sent)).not.toContain('TypeError')
+  })
+
+  it('sends one for a finding that proposes work, however quiet its automation is', async () => {
+    const it_ = await start({ web: { push_details: true } })
+    it_.finds([finding({ proposed: true })])
+    await it_.beat(() => it_.pusher.sent.length === 1)
+    const notice = it_.pusher.sent[0]?.notice
+    expect(notice?.body).toBe('TypeError in checkout is new from an automation')
+    // A finding is no task: nothing to open but the page.
+    expect(notice?.opens).toBeUndefined()
+  })
+
+  it('keeps a loud one inside the quiet hours and the hourly budget', async () => {
+    const quiet = await start({ attention: { quiet: '09:00-17:00' }, localHour: 12 })
+    quiet.finds([finding({ loud: true })])
+    await quiet.beat()
+    expect(quiet.pusher.sent).toEqual([])
+    const spent = await start({ attention: { budget: 1 } })
+    spent.sees([task({ waiting: true })])
+    await spent.beat(() => spent.pusher.sent.length === 1)
+    spent.finds([finding({ loud: true })])
+    await spent.beat()
+    expect(spent.pusher.sent).toHaveLength(1)
+  })
+
+  it('learns what was already found on the first beat, and says none of it', async () => {
+    const it_ = await made({ asked: [DEVICE] })
+    await it_.push.open()
+    it_.finds([finding({ loud: true })])
+    await it_.beat()
+    await it_.beat()
+    expect(it_.pusher.sent).toEqual([])
   })
 })
 
@@ -1063,6 +1185,26 @@ describe('a native app pushed over tade/1: its token and its Live Activities', (
     // Ended, its token is let go and pushed nothing more.
     await settle(async () => (await readPushes(it_.home)).lives.length === 0)
     expect((await readPushes(it_.home)).lives).toEqual([])
+  })
+
+  it('says a followed agent’s lines added and removed, counted only for the agents followed', async () => {
+    const it_ = await phone({ web: { ...APNS, push_details: false } })
+    await it_.push.asked(DEVICE, {
+      kind: 'activity',
+      task: 'shop/refunds',
+      token: token(5),
+      sandbox: false,
+    })
+    it_.livesSee([live({ files: 3 }), live({ id: 'shop/other' })])
+    await it_.beat()
+    expect(it_.linesAsked.at(-1)).toEqual(['shop/refunds'])
+    it_.linesSee({ 'shop/refunds': { added: 212, removed: 38 } })
+    it_.at(1_000_000 + 61_000)
+    await it_.beat(() => it_.apns.lived.length >= 1)
+    expect(it_.apns.lived[0]?.push).toMatchObject({
+      event: 'update',
+      state: { mark: 'working', files: 3, added: 212, removed: 38 },
+    })
   })
 
   it('goes quiet past the hour’s loud budget, and follows at most so many agents', async () => {

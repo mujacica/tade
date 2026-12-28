@@ -22,6 +22,7 @@ import {
   type KeyReading,
   type KeySpend,
   keySpendFrom,
+  type LookSays,
   noSpend,
   pricesFrom,
   type Queued,
@@ -713,6 +714,22 @@ export class Live {
   /** What a watch schedule has done — its newest looks, everything it found, where it looks next. */
   watchedOf(schedule: string): Watched {
     return this.schedules.watchedOf(schedule)
+  }
+
+  /** A look a watch took and did not write, because it said what the last one said (`quietLook`). */
+  quietLook(schedule: string, at: number, look: LookSays): void {
+    this.schedules.quietLook(schedule, at, look)
+    this.told()
+  }
+
+  /** The looks not written since a watch's last line, for that line to carry (`quietSaid`). */
+  quietOf(schedule: string): { n: number; at: number } | undefined {
+    return this.schedules.quietOf(schedule)
+  }
+
+  /** Every watch's looks not written yet, as the lines a closing window writes (`ScheduleFold.unwritten`). */
+  unwritten(): ReturnType<ScheduleFold['unwritten']> {
+    return this.schedules.unwritten()
   }
 
   /** Tasks whose own rule was met at the last look and not yet written down: the window's to write. */

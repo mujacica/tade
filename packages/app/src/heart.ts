@@ -1519,7 +1519,17 @@ export class Heart {
       { name: 'the away view', close: () => this.away.stop() },
       { name: 'the status look', close: async () => this.looked?.stop() },
       { name: 'the linked servers', close: () => this.servers.stop() },
+      // The looks a watch counted and did not write (`quietLook`), so a
+      // closed window's count of them is what it was open.
+      { name: 'the quiet looks', close: () => this.writeQuietLooks() },
     ]
+  }
+
+  /** Each watch's looks not written yet, as one line apiece: the newest, carrying the rest. */
+  private async writeQuietLooks(): Promise<void> {
+    for (const { schedule, look } of this.wire.live?.unwritten() ?? []) {
+      await this.wire.opts.client.watchChecked(schedule, look)
+    }
   }
 
   /** Stop listening, and stop the beat. The agents are the workbench's, and go on. */

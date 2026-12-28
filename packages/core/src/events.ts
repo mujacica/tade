@@ -811,6 +811,15 @@ export const EventType = z.enum([
    */
   'check_ran',
   /**
+   * Tade made an agent's commit in a shared checkout whose commit hook is red
+   * there, because the hook passed on exactly that commit's tree in a tree of
+   * Tade's own (`own-diff.ts`): `project`, `sha`, `paths`, `sentence` (the
+   * `Tade-Checked:` trailer it carries), `run` (the clean run), `breaking`
+   * (each uncommitted path the checkout is red over, with whose: `tasks`) and
+   * `told` (the agents told). Never `--no-verify`: the red run stays recorded red.
+   */
+  'commit_let_through',
+  /**
    * A commit was seen for the first time, and what it changed. Written once
    * per commit, by sha, so a look that reads the same history twice counts it
    * once — and so the numbers survive the worktree being removed, which is
@@ -1559,6 +1568,8 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   // dropped when a subscriber falls behind. A statistic with holes in it that
   // nothing announces is worse than no statistic.
   check_ran: 'routine',
+  // Notable: a commit went past a red hook, and that has to be findable later.
+  commit_let_through: 'notable',
   commit_seen: 'routine',
   // Routine, for the same reason `commit_seen` is: a fact written down once so
   // it can be read back, not something to interrupt anybody with. The change

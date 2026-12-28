@@ -21,6 +21,7 @@ import {
   GLANCE_ELSEWHERE_MOST,
   GLANCE_LIMITS_MOST,
   GLANCE_NAME_MOST,
+  GLANCE_SAYS_WORDS,
   GLANCE_WORDS,
 } from '@tade/protocol/glance'
 import { placesGlanced } from '@tade/web/place-rows'
@@ -49,6 +50,35 @@ function rankOf(task: TaskRow): number {
   if (task.parked) return 2
   if (task.mark === 'working' || task.mark === 'idle') return 3
   return 4
+}
+
+/** The kinds of Inbox item a task's own row waits on (`taskItem`): one at most per task. */
+const TASK_KINDS = new Set(['approval', 'held', 'blocked', 'stuck', 'red'])
+
+/**
+ * What the Inbox says of each item waiting on the person (`Waiting.says`, cleaned
+ * there), by its task's row and by its document: the very words Tade's pushes
+ * carry (`liveItemsOf` reads the same fold), so a device words the summary as the
+ * push does rather than again. What is with Tade, or left for later, says nothing.
+ */
+export function inboxSaysOf(snapshot: Snapshot): {
+  task: (task: string) => string | undefined
+  document: (task: string, name: string) => string | undefined
+} {
+  const tasks = new Map<string, string>()
+  const documents = new Map<string, string>()
+  for (const one of snapshot.inbox?.waiting ?? []) {
+    if (one.owner !== 'person' || one.task === null || one.says === null) continue
+    const said = cut(one.says.words, GLANCE_SAYS_WORDS)
+    if (one.kind === 'document' && one.doc !== null) {
+      const key = `${one.task}\n${one.doc}`
+      if (!documents.has(key)) documents.set(key, said)
+    } else if (TASK_KINDS.has(one.kind) && !tasks.has(one.task)) tasks.set(one.task, said)
+  }
+  return {
+    task: (task) => tasks.get(task),
+    document: (task, name) => documents.get(`${task}\n${name}`),
+  }
 }
 
 /** What a glance reads beside the projection: each task's last look at its checks, never a look. */
@@ -103,7 +133,11 @@ export function checkRowsOf(view: ActionsView): GlanceCheck[] {
   })
 }
 
-function taskOf(task: TaskRow, beside: GlanceBeside = {}): GlanceTask {
+function taskOf(
+  task: TaskRow,
+  beside: GlanceBeside = {},
+  says: string | undefined = undefined,
+): GlanceTask {
   const looked = beside.checks?.(task.id) ?? null
   const command = task.approval?.command ?? null
   const text = command === null ? null : cut(command.text, GLANCE_WORDS)
@@ -136,6 +170,7 @@ function taskOf(task: TaskRow, beside: GlanceBeside = {}): GlanceTask {
     // The machine answering: what its own tile on the rail is called, and what an act here carries.
     machine: 'here',
     ...(looked === null ? {} : { checkRows: checkRowsOf(looked) }),
+    ...(says === undefined ? {} : { says }),
   }
 }
 
@@ -206,7 +241,10 @@ function vitalsOf(vitals: NonNullable<TaskRow['vitals']>): GlanceVitals {
  * (`desk.documents`, `waitingDocuments`, cleaned there), newest first, with
  * how many a project's list did not carry.
  */
-function documentsOf(snapshot: Snapshot): { documents: GlanceDocument[]; more: number } {
+function documentsOf(
+  snapshot: Snapshot,
+  says: ReturnType<typeof inboxSaysOf>,
+): { documents: GlanceDocument[]; more: number } {
   const out: GlanceDocument[] = []
   let more = 0
   for (const project of snapshot.projects) {
@@ -214,6 +252,7 @@ function documentsOf(snapshot: Snapshot): { documents: GlanceDocument[]; more: n
     if (listed == null) continue
     more += listed.more
     for (const one of listed.waiting) {
+      const said = says.document(one.task, one.name)
       out.push({
         task: cut(one.task, 300),
         project: project.name,
@@ -223,6 +262,7 @@ function documentsOf(snapshot: Snapshot): { documents: GlanceDocument[]; more: n
         bytes: one.bytes,
         at: one.at,
         rev: cut(one.rev, 64),
+        ...(said === undefined ? {} : { says: said }),
       })
     }
   }
@@ -367,11 +407,12 @@ export function spendOf(
 /** The glance a snapshot of the away view's own projection says; why not, where there is none. */
 export function glanceOf(snapshot: Snapshot | null, beside: GlanceBeside = {}): Glance | string {
   if (snapshot === null) return NOT_LOOKED_YET
+  const says = inboxSaysOf(snapshot)
   const tasks = snapshot.tasks
     .filter((one) => !one.finished)
     .map((one, at) => ({ one, at, rank: rankOf(one) }))
     .sort((a, b) => a.rank - b.rank || a.at - b.at)
-    .map(({ one }) => taskOf(one, beside))
+    .map(({ one }) => taskOf(one, beside, says.task(one.id)))
   const elsewhere = beside.elsewhere === undefined ? null : elsewhereOf(beside)
   const queue = snapshot.queue
     .map(queuedOf)
@@ -408,7 +449,7 @@ export function glanceOf(snapshot: Snapshot | null, beside: GlanceBeside = {}): 
     asked: askedOf(snapshot),
     askedMore: 0,
     ...(() => {
-      const { documents, more } = documentsOf(snapshot)
+      const { documents, more } = documentsOf(snapshot, says)
       return { documents, documentsMore: more }
     })(),
     ...(() => {

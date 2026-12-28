@@ -75,6 +75,7 @@ import {
   producesProblem,
   providerInDoubt,
   pushFor,
+  type QuietSaid,
   REFUSAL_ENDS,
   type RouteQuery,
   type RouteRole,
@@ -2645,11 +2646,13 @@ export class Workbench {
            * offers it again.
            */
           handed?: readonly string[]
-        } & SinceSaid)
+        } & SinceSaid &
+          QuietSaid)
       // `trouble` is classified by the `catch` that held the error (`troubleOf`): that is
       // the only moment anything knows, and a classifier over `problem` breaks on a rewording.
-      | { problem: string; trouble: LookTrouble; until?: number },
+      | ({ problem: string; trouble: LookTrouble; until?: number } & QuietSaid),
   ): Promise<void> {
+    // Either may carry the quiet looks before it that were not written (`quietSaid`).
     await this.log.append({
       type: 'watch_checked',
       detail: { schedule: id, ...look },

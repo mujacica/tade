@@ -650,10 +650,16 @@ importers:
       '@tade/extensions-core':
         specifier: workspace:*
         version: link:../core
-    devDependencies:
       '@tade/mcp-core':
         specifier: workspace:*
         version: link:../../mcp/core
+    devDependencies:
+      '@tade/mcp-broker':
+        specifier: workspace:*
+        version: link:../../mcp/broker
+      '@tade/mcp-scripted':
+        specifier: workspace:*
+        version: link:../../mcp/scripted
 
   packages/extensions/models:
     dependencies:
