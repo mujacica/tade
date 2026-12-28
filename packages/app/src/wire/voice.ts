@@ -264,9 +264,11 @@ export class Voice implements Subject {
       this.listenTo(this.recording)
     } catch (err) {
       // Say why, once, then fall back to typing rather than swallowing it.
-      this.wire.put(
-        setListening(openLine(notice(this.wire.state, why(err), this.wire.now())), true),
-      )
+      // Nothing is recording, so it may not go on saying it listens in place of the reason.
+      this.wire.put({
+        ...setListening(openLine(notice(this.wire.state, why(err), this.wire.now())), true),
+        talkingSince: null,
+      })
     }
     this.wire.draw()
   }
