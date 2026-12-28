@@ -1,6 +1,12 @@
-import { type ExtensionContext, type ProjectRef, string } from '@tade/extensions-core'
+import type { Holds } from '@tade/core'
+import {
+  type ExtensionContext,
+  type ProjectRef,
+  string,
+  type ToolContext,
+} from '@tade/extensions-core'
 import type { Judge, Judgement, Question } from '@tade/judges-core'
-import { makeJudge } from '@tade/workbench/judges'
+import { makeJudge, toJudge } from '@tade/workbench/judges'
 import { keptIn } from './kept.ts'
 import { ACT, BUDGET, REPORT } from './questions.ts'
 
@@ -58,13 +64,32 @@ export function keyVariable(ctx: ExtensionContext): string {
 
 /** The judge these settings name, built but not asked. */
 export function judgeFor(ctx: ExtensionContext): Judge {
-  return makeJudge(judgeName(ctx), {
-    key: keyOf(ctx),
-    ...(typeof ctx.settings.url === 'string' ? { url: ctx.settings.url } : {}),
-    ...(typeof ctx.settings.model === 'string' ? { model: ctx.settings.model } : {}),
-    fetch: ctx.fetch,
-    kept: keptIn(ctx.home),
-  })
+  return makeJudge(
+    judgeName(ctx),
+    {
+      key: keyOf(ctx),
+      ...(typeof ctx.settings.url === 'string' ? { url: ctx.settings.url } : {}),
+      ...(typeof ctx.settings.model === 'string' ? { model: ctx.settings.model } : {}),
+      fetch: ctx.fetch,
+      kept: keptIn(ctx.home),
+    },
+    ctx.outside,
+  )
+}
+
+/**
+ * Why the judge may not be sent this, or null where it may (`outside-door.ts`).
+ * It is asked again at every ask; this is for what should say so once, as a
+ * standing fact, rather than fail each time it comes round.
+ */
+export async function notToJudge(ctx: ExtensionContext, about: Holds): Promise<string | null> {
+  const judge = judgeFor(ctx)
+  return judge.capabilities.remote ? ctx.outside.why(toJudge(judge, about)) : null
+}
+
+/** What words the caller of a tool wrote may have in them. */
+export async function callerHolds(ctx: ToolContext): Promise<Holds> {
+  return ctx.caller.kind === 'agent' ? ctx.holds(ctx.caller.task) : { projects: [], every: true }
 }
 
 /**
@@ -118,19 +143,22 @@ export function allowed(ctx: ExtensionContext, project: ProjectRef): ProjectRef 
 export class Asking {
   readonly judge: Judge
   readonly budget: number
+  /** The projects what is asked about is from: who may be sent it. */
+  about: Holds
   requests = 0
   usd = 0
   tokens = 0
   /** The version that answered, kept with every finding it caused. */
   version = ''
 
-  constructor(judge: Judge, budget: number) {
+  constructor(judge: Judge, budget: number, about: Holds) {
     this.judge = judge
     this.budget = budget
+    this.about = about
   }
 
-  static from(ctx: ExtensionContext): Asking {
-    return new Asking(judgeFor(ctx), numberSetting(ctx, 'budget', BUDGET))
+  static from(ctx: ExtensionContext, about: Holds): Asking {
+    return new Asking(judgeFor(ctx), numberSetting(ctx, 'budget', BUDGET), about)
   }
 
   async ask(
@@ -143,7 +171,12 @@ export class Asking {
         `this look has already made ${this.requests} requests, which is what extensions.jev.budget allows: narrow what it reads, or raise the budget`,
       )
     }
-    const judged = await this.judge.ask({ state, questions, ...(signal ? { signal } : {}) })
+    const judged = await this.judge.ask({
+      state,
+      questions,
+      about: this.about,
+      ...(signal ? { signal } : {}),
+    })
     this.requests += judged.cost.requests
     this.usd += judged.cost.usd ?? 0
     this.tokens += judged.cost.inputTokens ?? 0

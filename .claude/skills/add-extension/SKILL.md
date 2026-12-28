@@ -192,6 +192,39 @@ tools registered by Tade's own pi extensions, which call back to Tade. What only
 - **A sentence typed into search reaches whoever offers to read one** (`meant`): the choices are
   what the window already has in its list, the answer is ids from that list and nothing else, and
   it has a deadline of a couple of seconds because somebody is watching the box.
+- **Anything you send to a model goes through the door first** (`ctx.outside`,
+  `core/src/outside-door.ts`), and so does anything sent to a service that keeps or learns from what
+  it is given. The harness's own requests have a gate; yours do not pass it. Just before **each**
+  send, say who receives it and which projects are in it:
+  ```ts
+  await ctx.outside.pass({
+    projects: [project.name],                       // whose files, diffs, screens or words it has in it
+    to: { service: 'the weather model' },           // what a person would call whoever receives it
+  })
+  await ctx.outside.pass({ projects: [project.name], to: { claude: account, env } })
+  ```
+  The second is for starting `claude` yourself: the account by name (null for the own sign-in) and
+  the very environment you start it in, because the folder in it is what decides who receives it.
+  It throws `NotSent`, in words that say what to do. `why` answers the same without throwing, for a
+  watch that should say it once as a standing fact (`said`) rather than fail at every look.
+  - **While no project has links it lets everything out.** Once one has, a linked project goes only to
+    a Claude account it links or one marked for every project. A service with a key of its own is no
+    account that can be linked yet, so nothing of a linked project goes to one.
+  - **One that names no project is refused** then. Never guess: words an agent or the orchestrator
+    wrote may have more in them than the project they are about, so what they may hold is
+    `await ctx.holds(task)`, and what comes from no one task (a search, the whole journal, the
+    orchestrator's own question) is `{ projects: [], every: true }`. Join two with `holdsBoth`.
+  - **A judge asks the door for you** (`makeJudge(name, options, ctx.outside)`): put `about` on the ask.
+  - **A new built-in way of sending** is a line in `packages/workbench/test/outside-door.test.ts`, which
+    lists the files that may.
+- **An extension that goes around the door is stopped by nothing.** The door is asked, never
+  enforced: an extension is code running in the window, as the person. One that calls `ctx.fetch`,
+  `fetch` or `ctx.exec` without asking can still read every project's folder, Tade's home with every
+  task, note, journal line and key in `config.yaml`, and any account's sign-in, and can send all of it
+  anywhere, on any account, with nothing refused and nothing written down. An MCP server is the same:
+  what an agent passes to its tools goes wherever that server sends it. So linking a project keeps in
+  only what Tade and extensions that ask send. Turn on one of somebody else's as you would run any
+  program of theirs, and say in your own `description` where what it reads is sent.
 - **Tests never reach the network.** Pass `fetch` to `ExtensionHost.load`, and `env: {}` — `pnpm run`
   puts its own `npm_config_*` in the environment. Use `mkrepo` for anything reading a project.
 

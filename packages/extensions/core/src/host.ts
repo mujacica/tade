@@ -7,8 +7,12 @@ import {
   type DeclaredReaches,
   extensionEnabled,
   findSecret,
+  type Holds,
+  OutsideDoor,
   runProgram,
+  type SignedInAs,
   secretPath,
+  senderOfTask,
 } from '@tade/core'
 import { ADVISE_TIMEOUT_MS, type Advice, type AdviseRequest } from './advise.ts'
 import { askFindings, askJudgeReplays, askReadings } from './findings.ts'
@@ -209,6 +213,8 @@ export interface HostOptions {
   env?: Readonly<Record<string, string | undefined>>
   fetch?: typeof fetch
   exec?: ExtensionContext['exec']
+  /** Who a Claude account is signed in as, for a link that names somebody (`OutsideDoor`). */
+  signedIn?: (env: Readonly<Record<string, string | undefined>>) => Promise<SignedInAs>
   now?: () => number
   /** How long a tool may run before it is given up on. */
   timeoutMs?: number
@@ -346,10 +352,18 @@ export class ExtensionHost {
   /** Brokered ones whose server was turned off since the window opened, and what each is now. */
   private readonly serversOff = new Map<string, string>()
   private counter = 0
+  /** Asked before anything leaves for a model, by every extension here. */
+  private readonly door: OutsideDoor
+  private freely: (task: string) => Promise<boolean> = async () => true
 
   private constructor(entries: Entry[], opts: HostOptions) {
     this.entries = entries
     this.opts = opts
+    this.door = new OutsideDoor({
+      home: opts.home,
+      ...(opts.signedIn ? { signedIn: opts.signedIn } : {}),
+      ...(opts.now ? { now: opts.now } : {}),
+    })
   }
 
   /** Nothing loaded: what a surface uses when there are no extensions to run. */
@@ -615,6 +629,22 @@ export class ExtensionHost {
    */
   useProjects(projects: HostOptions['config']['projects']): void {
     this.opts.config = { ...this.opts.config, projects }
+  }
+
+  /**
+   * Take from whoever holds the tasks whether what is written to one may be
+   * about any project (`freelyTold`). Until somebody says, it may.
+   */
+  useWork(freely: (task: string) => Promise<boolean>): void {
+    this.freely = freely
+  }
+
+  /** `ExtensionContext.holds`. Throws where it cannot be told, so nothing is sent on a guess. */
+  private async holds(task: string): Promise<Holds> {
+    const { projects } = senderOfTask(task)
+    // Nothing reads the answer while no project has links.
+    if (!this.door.inUse()) return { projects }
+    return { projects, every: await this.freely(task) }
   }
 
   useRouting(config: NonNullable<HostOptions['routing']>): void {
@@ -1597,6 +1627,8 @@ export class ExtensionHost {
       // while the window is open is read with on the next look.
       apps: () => appsKept(opts.config.extensions, opts.env ?? process.env),
       fetch: opts.fetch ?? globalThis.fetch.bind(globalThis),
+      outside: this.door,
+      holds: (task) => this.holds(task),
       exec: opts.exec ?? run,
       home: opts.home,
       now: opts.now ?? Date.now,
@@ -1660,7 +1692,7 @@ async function run(
     cwd?: string
     timeoutMs?: number
     maxBuffer?: number
-    env?: Readonly<Record<string, string>>
+    env?: Readonly<Record<string, string | undefined>>
   } = {},
 ): Promise<ExecResult> {
   const ran = await runProgram(command, args, {

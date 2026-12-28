@@ -50,7 +50,9 @@ different sentences, and the same recorder feeds every engine.
 - **Never make a network call in `available()`.** It runs on every push-to-talk, and the test suite
   makes no network calls at all. Check for a key, a binary, a model file — not for a live service.
 - **Declare `capabilities.local` honestly.** It is what tells the user whether their voice leaves
-  the machine, and `tade voice` prints it.
+  the machine, and `tade voice` prints it. It is also what puts the door in front of it
+  (`makeTranscriber`, `core/src/outside-door.ts`): what somebody says may be about any project, so
+  once one is linked to accounts an engine that is not local hears nothing, and says so first.
 - **Silence is not an error.** An empty recording returns `{ text: '' }`; the caller decides that
   nothing was said. Strip whatever noise annotations the engine emits for silence (`[BLANK_AUDIO]`),
   or they become utterances.

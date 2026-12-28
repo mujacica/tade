@@ -12,6 +12,7 @@ import {
   evalRunsFile,
   evalsFile,
   findAnswer,
+  type Gathered,
   gather,
   keepAnswer,
   PROPOSABLE,
@@ -25,10 +26,12 @@ import {
   readEvalSet,
   recordOf,
   replyOf,
+  repoOfCite,
   reportText,
   routeOf,
   runEvals,
 } from '@tade/answers'
+import { type Holds, holdsBoth } from '@tade/core'
 import type { Note } from '@tade/core/memory'
 import type { Finding, TadeExtension, ToolContext } from '@tade/extensions-core'
 import type { Judge } from '@tade/judges-core'
@@ -59,6 +62,11 @@ export interface KnowledgeParts {
   drafter(models: Partial<Record<DraftTier, string>>): Promise<Drafter | string>
   /** Jev, or null where it has no key (the cascade then always takes the dearer step, and says so). */
   judge(): Judge | null
+  /**
+   * The projects these repositories are checked out as here, `every` where one is
+   * none's: who may be sent what was read from them (`outside-door.ts`). Absent is `every`.
+   */
+  projectsIn?(repos: readonly string[]): Promise<Holds>
   /** The user an orchestrator's call is on behalf of: in personal mode, the owner. */
   user(): string
   /**
@@ -134,13 +142,24 @@ function refreshNotes(parts: KnowledgeParts, user: string, now: number): void {
   indexNotes(db, parts.notes.personal(user).all(), now, user)
 }
 
+/** The projects what was gathered is from. A note or a document says none, so it may be any. */
+async function heldIn(parts: KnowledgeParts, gathered: Gathered): Promise<Holds> {
+  const cites = gathered.excerpts.flatMap((one) => one.cites)
+  const repos = cites.map(repoOfCite)
+  const known = [...new Set(repos.filter((one) => one !== null))]
+  const from = (await parts.projectsIn?.(known)) ?? { projects: [], every: true }
+  return repos.includes(null) ? { ...from, every: true } : from
+}
+
 /** One question through the whole flow. */
 async function ask(
   parts: KnowledgeParts,
   question: string,
   scope: readonly string[],
   user: string,
-  ctx: Pick<ToolContext, 'signal' | 'now' | 'progress' | 'settings'>,
+  ctx: Pick<ToolContext, 'signal' | 'now' | 'progress' | 'settings' | 'outside'>,
+  /** What the question's own words may have in them. */
+  asked: Holds,
   /** Models other than the settings', for an eval run on another route. */
   route?: Partial<Record<DraftTier, string>>,
 ): Promise<Answered> {
@@ -165,6 +184,8 @@ async function ask(
     gathered,
     drafter: await parts.drafter(models),
     judge: parts.judge(),
+    // Whose repositories they are is only worked out where it decides anything.
+    about: ctx.outside.inUse() ? holdsBoth(asked, await heldIn(parts, gathered)) : asked,
     signal: ctx.signal,
   })
 }
@@ -209,7 +230,7 @@ async function evalProject(
   parts: KnowledgeParts,
   project: string,
   routes: readonly { name: string; models: Partial<Record<DraftTier, string>> }[],
-  ctx: Pick<ToolContext, 'signal' | 'now' | 'progress' | 'settings'>,
+  ctx: Pick<ToolContext, 'signal' | 'now' | 'progress' | 'settings' | 'outside'>,
 ): Promise<EvalReport[] | string | null> {
   const dir = parts.projectDir(project)
   const set = await readEvalSet(evalsFile(dir))
@@ -219,11 +240,15 @@ async function evalProject(
   const file = evalRunsFile(dir)
   for (const route of routes) {
     ctx.progress(`asking ${set.questions.length} questions on ${route.name}`)
-    await runEvals(set.questions, (q) => ask(parts, q.ask, q.scope, user, ctx, route.models), {
-      file,
-      now: ctx.now,
-      route: route.name,
-    })
+    await runEvals(
+      set.questions,
+      (q) => ask(parts, q.ask, q.scope, user, ctx, { projects: [project] }, route.models),
+      {
+        file,
+        now: ctx.now,
+        route: route.name,
+      },
+    )
   }
   const runs = await readEvalRuns(file)
   const baselines = await readEvalBaselines(file)
@@ -406,7 +431,11 @@ export function knowledgeExtension(parts: KnowledgeParts): TadeExtension {
           const question = words(input, 'question')
           const scope = repos(input)
           const user = parts.user()
-          const answered = await ask(parts, question, scope, user, ctx)
+          const asked =
+            ctx.caller.kind === 'agent'
+              ? await ctx.holds(ctx.caller.task)
+              : { projects: [], every: true }
+          const answered = await ask(parts, question, scope, user, ctx, asked)
           const id = answerId()
           const project = typeof input.project === 'string' ? input.project : undefined
           await keepAnswer(

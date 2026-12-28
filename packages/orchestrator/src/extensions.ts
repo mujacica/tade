@@ -40,6 +40,7 @@ import {
   type TadeExtension,
 } from '@tade/extensions-core'
 import type { WorkerExtras } from '@tade/harnesses-core'
+import { signedInAs } from '@tade/harnesses-durable/claude-sign-in'
 import { type Brokered, type BrokerOptions, brokered } from '@tade/mcp-broker'
 import { branchSlug, type Workbench, type WorkbenchExtensions } from '@tade/workbench'
 import {
@@ -305,6 +306,13 @@ export async function loadExtensions(opts: {
     config: { extensions: settings, projects: opts.config.projects },
     routing: routingOf(opts.config),
     home: opts.home,
+    // As a `claude` started here is: what a durable agent is given is nothing of an extension's.
+    signedIn: (env) =>
+      signedInAs({
+        ...env,
+        PI_CLAUDE_CODE_CONFIG_DIR: undefined,
+        PI_CLAUDE_CODE_COMMAND: undefined,
+      }),
     ...(opts.env ? { env: opts.env } : {}),
     ...(opts.fetch ? { fetch: opts.fetch } : {}),
   })
@@ -616,6 +624,7 @@ export function workbenchExtensions(
           ...(call.signal ? { signal: call.signal } : {}),
         })
       ).text,
+    useWork: (freely) => host.useWork(freely),
     // Asked with an agent held at the command, so it goes straight to the
     // extensions rather than through a tool call: nothing about this is the
     // agent's, and an agent judged at this gate does not get to answer it.

@@ -5,7 +5,9 @@ import {
   installSaid,
   type MissingProgram,
   type NativeTrouble,
+  OutsideDoor,
   programTrouble,
+  tadeHome,
 } from '@tade/core'
 import { signInLasts } from '@tade/harnesses-core'
 import { makeRecorder, makeTranscriber } from '@tade/voice-stt'
@@ -221,7 +223,10 @@ function couldOffer(harness: HarnessHere): boolean {
  * fails on the first recording. True when everything is here.
  */
 export async function setUpSpeechPrograms(ui: Ui, look: Pick<Look, 'missing'>): Promise<boolean> {
-  const ports = [makeRecorder({ driver: 'ffmpeg' }), makeTranscriber({ driver: 'whisper-cpp' })]
+  const ports = [
+    makeRecorder({ driver: 'ffmpeg' }),
+    makeTranscriber({ driver: 'whisper-cpp' }, new OutsideDoor({ home: tadeHome() })),
+  ]
   const runs = new Set(ports.flatMap((port) => (port.programs ?? []).map((one) => one.command)))
   for (const program of look.missing.filter((one) => runs.has(one.command))) {
     const what = program.tooOld ? `a newer ${program.title}` : program.title

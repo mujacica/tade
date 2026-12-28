@@ -9,6 +9,7 @@ import {
   isReady,
   type LaneProof,
   loadConfig,
+  OutsideDoor,
   type ReadinessFacts,
   readiness,
   type Step,
@@ -446,7 +447,7 @@ async function setUpJudge(ui: Ui): Promise<void> {
   // it, which is the whole reason a judge has two questions and not one. It
   // has its own deadline, so a machine with no network says so rather than
   // hanging on this.
-  const problem = await makeJudge('jev', { key }).verify()
+  const problem = await makeJudge('jev', { key }, new OutsideDoor({ home: tadeHome() })).verify()
   await patchConfig(ui, (config) => {
     const extensions = (config.extensions ?? {}) as Record<string, Record<string, unknown>>
     config.extensions = { ...extensions, jev: { ...(extensions.jev ?? {}), enabled: true } }

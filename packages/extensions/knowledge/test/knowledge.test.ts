@@ -9,6 +9,7 @@ import { indexCommit, Mirror, openKnowledgeDb } from '@tade/knowledge'
 import { Memory } from '@tade/workbench/memory'
 import { afterEach, describe, expect, it } from 'vitest'
 import { mkrepo, tmp } from '../../../../test/fixtures/mkrepo.ts'
+import { OPEN_DOOR } from '../../../../test/fixtures/open-door.ts'
 import { type KnowledgeParts, knowledgeExtension } from '../src/extension.ts'
 
 const open: Array<{ close(): void }> = []
@@ -56,7 +57,8 @@ async function parts(
       .join('\n')
   const given: KnowledgeParts = {
     db: () => db,
-    drafter: async () => makeDrafter('scripted', { answers: { cheap: cites, dear: cites } }),
+    drafter: async () =>
+      makeDrafter('scripted', { answers: { cheap: cites, dear: cites } }, OPEN_DOOR),
     judge: () => new ScriptedJudge({ answers: { supported: 0.95, answers: 0.95, contradict: 0 } }),
     user: () => 'u_1',
     notes: {
@@ -323,7 +325,10 @@ describe('knowledge_evals', () => {
             .map((m) => `- payments reaches ledger here [${m[1]}].`)
             .join('\n')
     const { host, home } = await parts(
-      { drafter: async () => makeDrafter('scripted', { answers: { cheap: cites, dear: cites } }) },
+      {
+        drafter: async () =>
+          makeDrafter('scripted', { answers: { cheap: cites, dear: cites } }, OPEN_DOOR),
+      },
       { knowledge: { eval_routes: ['glm-5.3-flash→default', 'not a route'] } },
     )
     const look = {
@@ -423,5 +428,78 @@ describe('the mirrors watch', () => {
     await expect(failing.host.look('knowledge.mirrors', look())).rejects.toThrow(
       /no room left for the mirror/,
     )
+  })
+})
+
+describe('who may be sent what an answer is written from', () => {
+  const question = {
+    question: 'how does payments integrate with ledger?',
+    repos: ['acme/payments', 'acme/ledger'],
+  }
+  const agent = {
+    caller: { kind: 'agent' as const, task: 'payments/fix', project: 'payments', cwd: '/nowhere' },
+  }
+
+  /** Every draft and every judgement, by the projects it said were in it. */
+  async function asked(
+    projectsIn: KnowledgeParts['projectsIn'] | null,
+    call: typeof agent | typeof asOrchestrator,
+  ) {
+    const about: unknown[] = []
+    const scripted = makeDrafter(
+      'scripted',
+      { answers: { cheap: 'It posts entries [1].', dear: 'It posts entries [1].' } },
+      OPEN_DOOR,
+    )
+    const judge = new ScriptedJudge({ answers: { supported: 0.95, answers: 0.95, contradict: 0 } })
+    const { host, home } = await parts({
+      ...(projectsIn ? { projectsIn } : {}),
+      drafter: async () => ({
+        id: 'test',
+        capabilities: scripted.capabilities,
+        ready: () => null,
+        models: () => scripted.models(),
+        draft: (request) => {
+          about.push(request.about)
+          return scripted.draft(request)
+        },
+      }),
+      judge: () => ({
+        id: 'test',
+        capabilities: judge.capabilities,
+        ready: () => null,
+        verify: async () => null,
+        ask: (request) => {
+          about.push(request.about)
+          return judge.ask(request)
+        },
+      }),
+    })
+    writeFileSync(
+      join(home, 'config.yaml'),
+      [
+        'accounts:',
+        '  northwind: { harness: durable }',
+        'projects:',
+        '  payments: { root: /src/payments, links: [{ account: northwind }] }',
+        '  ledger: { root: /src/ledger }',
+        '',
+      ].join('\n'),
+    )
+    host.useWork(async () => false)
+    await host.call('knowledge_ask', question, call)
+    return about
+  }
+
+  it('is every project its excerpts were read in, told to the draft and to the judge', async () => {
+    const about = await asked(async () => ({ projects: ['payments', 'ledger'] }), agent)
+    expect(about.length).toBeGreaterThanOrEqual(2)
+    for (const one of about) expect(one).toEqual({ projects: ['payments', 'ledger'], every: false })
+  })
+
+  it('may be any where the orchestrator asks, or nothing says whose a repository is', async () => {
+    const here = async () => ({ projects: ['payments'] })
+    for (const about of [await asked(here, asOrchestrator), await asked(null, agent)])
+      for (const one of about) expect(one).toMatchObject({ every: true })
   })
 })

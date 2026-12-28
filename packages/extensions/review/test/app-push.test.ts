@@ -84,7 +84,7 @@ function load(root: string, permissions: Record<string, 'read' | 'write'>) {
     fetch: replay.fetch,
     exec: async (command, args, options) => {
       if (command === 'gh') return replay.exec(command, args)
-      ran.push({ args, env: options?.env })
+      ran.push({ args, env: options?.env as Record<string, string> | undefined })
       try {
         const got = await run(command, [...args], {
           env: { ...(gitEnv() as Record<string, string>), ...(options?.env ?? {}) },

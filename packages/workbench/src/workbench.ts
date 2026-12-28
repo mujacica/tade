@@ -455,6 +455,8 @@ export interface WorkbenchExtensions {
     /** Its agent works in a box, so a tool that reads or writes its files here refuses it. */
     boxed?: boolean
   }): WorkerExtras | undefined
+  /** Whether what is written to a task may be about any project (`freelyTold`), once a workbench holds the tasks. */
+  useWork?(freely: (task: string) => Promise<boolean>): void
   /** Run a tool an agent called. Throws with the reason it could not. */
   call(call: ExtensionCall & { project: string }): Promise<string>
   /**
@@ -1003,6 +1005,7 @@ export class Workbench {
             call,
           ),
       })
+      opts.extensions?.useWork?.((task) => workbench.freelyTold(task))
       await log.append({
         type: 'tade_opened',
         // Which Tade it is, written down because a running process cannot be

@@ -3,12 +3,16 @@ import {
   accountSaid,
   type Carrier,
   type Config,
+  extensionEnabled,
+  findSecret,
   freelyTold,
+  type Holds,
   isOwnSignIn,
   linkedTo,
   linksInUse,
   linksWith,
   linksWithout,
+  outsideRefused,
   type Sender,
   senderOfTask,
   sendRefused,
@@ -143,6 +147,37 @@ export async function wouldStop(
     if (stops({ ...sender, every }, carrier))
       said.push(`${lane.task}, working now as ${accountSaid(on.config, carrier)}`)
   }
+  return [...said, ...stopsOutside(on.config, after)]
+}
+
+/** The same for what is sent outside the harness (`outside-door.ts`): a judge, and speech to text on a web service. */
+function stopsOutside(before: Config, after: Config): string[] {
+  const stops = (holds: Holds, service: string) => {
+    const to = { provider: service, service: true as const }
+    return outsideRefused(before, holds, to) === null && outsideRefused(after, holds, to) !== null
+  }
+  const any: Holds = { projects: [], every: true }
+  const said: string[] = []
+  const { driver } = before.surfaces.voice.stt
+  if ((driver === 'openai' || driver === 'groq') && stops(any, driver))
+    said.push(
+      `speaking to Tade, which is heard on ${driver}: what you say may be about any project. whisper-cpp hears you on this machine`,
+    )
+  const { jev } = before.extensions
+  const key = findSecret({
+    settings: jev,
+    key: 'key',
+    env: process.env,
+    variables: [typeof jev?.key_env === 'string' && jev.key_env ? jev.key_env : 'TYPESAFE_API_KEY'],
+  })
+  if (!key || !extensionEnabled(jev, 'built-in')) return said
+  for (const project of Object.keys(before.projects))
+    if (stops({ projects: [project] }, 'jev'))
+      said.push(`Jev in ${project}: it reads nothing there`)
+  if (stops(any, 'jev'))
+    said.push(
+      'what Jev reads that may be about any project: a question your orchestrator writes, a sentence typed into search',
+    )
   return said
 }
 

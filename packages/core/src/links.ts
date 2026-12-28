@@ -23,9 +23,10 @@ export type Linking = Pick<Config, 'accounts' | 'projects' | 'workers'>
 /**
  * Who a request goes to: an added account by name, null for the own sign-in, or
  * a provider's own sign-in on this machine (ChatGPT's, a key's), which no
- * account here is and so no project can link yet.
+ * account here is and so no project can link yet. With `service`, one Tade asks
+ * outside the harness, called `provider` as it is (`outside-door.ts`).
  */
-export type Carrier = string | null | { provider: string }
+export type Carrier = string | null | { provider: string; service?: true }
 
 /** What a conversation has in it: these projects, and with `every` any there is. */
 export interface Holds {
@@ -131,7 +132,7 @@ export function mayBeSent(config: Linking, project: string, account: Carrier): b
 /** What an account is called where a refusal names it. */
 export function accountSaid(config: Linking, account: Carrier): string {
   if (account !== null && typeof account === 'object')
-    return `this machine’s ${account.provider} sign-in`
+    return account.service ? account.provider : `this machine’s ${account.provider} sign-in`
   return account ?? Object.values(config.workers.default_names)[0] ?? 'your own sign-in'
 }
 
@@ -159,6 +160,8 @@ function projectRefused(config: Linking, project: string, account: Carrier): str
   const name = accountSaid(config, account)
   if (!Object.hasOwn(config.projects, project))
     return `${project} is not a project Tade has open, so whether ${name} may carry it cannot be told. Open ${project} again.`
+  if (account !== null && typeof account === 'object' && account.service)
+    return `${project} is linked to ${offered(config, project)}, and nothing of it may go to ${name}: only Claude accounts can be linked so far.`
   if (hasLinks(config, project))
     return `${project} is linked to ${offered(config, project)}, and this would go to ${name}. Move it to an account ${project} links; ${linkIt(project, account)}.`
   return `${name} carries only the projects linked to it (${list(linkedBy(config, account))}), and ${project} is not one of them. Choose another account for ${project}, or ${linkIt(project, account)}.`
@@ -194,6 +197,31 @@ export function sendRefused(config: Linking, sender: Sender, account: Carrier): 
       return `${name} carries only the projects linked to it (${list(carries)}), and this conversation is about none of them. Use an account no project links, or one marked as allowed to see every project.`
   }
   return null
+}
+
+/**
+ * Why `account` may not be sent one call from outside the harness, or null where
+ * it may: `mayBeSent` of every project in it. Nobody's agent and no conversation,
+ * so there is no record to go back to, and one that names no project is refused.
+ */
+export function outsideRefused(config: Linking, holds: Holds, account: Carrier): string | null {
+  if (!linksInUse(config)) return null
+  if (holds.every)
+    return seesEveryProject(config, account)
+      ? null
+      : `This may have any project in it, and ${accountSaid(config, account)} ${account !== null && typeof account === 'object' ? 'cannot be marked as allowed to see every project: only Claude accounts can so far' : 'is not marked as allowed to see every project'}.`
+  if (holds.projects.length === 0)
+    return 'Which project this is about was not said, and some projects here go only to accounts linked to them.'
+  const not = holds.projects.find((project) => !mayBeSent(config, project, account))
+  return not === undefined ? null : projectRefused(config, not, account)
+}
+
+/** What two things hold together. */
+export function holdsBoth(one: Holds, other: Holds): Holds {
+  return {
+    projects: [...new Set([...one.projects, ...other.projects])],
+    every: one.every === true || other.every === true,
+  }
 }
 
 /**

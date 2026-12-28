@@ -5,12 +5,12 @@ import { projectDir, recordsDir, taskFolder } from '@tade/core'
 import type { ExtensionContext } from '@tade/extensions-core'
 import { askOf, askWords } from './ask.ts'
 import { addedLines } from './changes.ts'
-import { type Checked, check, MODEL } from './checker.ts'
+import { type Checked, check, type RunsAs, runsAs } from './checker.ts'
 import { copyPoints } from './copy.ts'
 import { type Detected, detect, ENGINE } from './impeccable.ts'
 import { journalLines } from './journal.ts'
 import { PER_RUN_USD } from './plan.ts'
-import { type Finished, writeLine } from './record.ts'
+import { type Finished, readRecord, writeLine } from './record.ts'
 import { PLAYWRIGHT_AT, previewOf, runnerDir, shoot } from './shots.ts'
 import { checkOf, noteFor, type Point, wanting } from './verdict.ts'
 
@@ -68,7 +68,7 @@ const numberOf = (value: unknown, fallback: number): number =>
 export async function runGate(
   ctx: Pick<
     ExtensionContext,
-    'home' | 'settings' | 'routing' | 'exec' | 'env' | 'now' | 'fetch'
+    'home' | 'settings' | 'routing' | 'exec' | 'env' | 'now' | 'fetch' | 'outside' | 'holds'
   > & {
     secret?: ExtensionContext['secret']
   },
@@ -81,6 +81,7 @@ export async function runGate(
   let usd: number | null = null
   let detected: Detected | null = null
   let words = ''
+  let ranAs: RunsAs | null = null
   let shots: Awaited<ReturnType<typeof shoot>> = { shots: [], why: null }
   try {
     await mkdir(folder, { recursive: true })
@@ -94,6 +95,9 @@ export async function runGate(
       changed: gate.uiFiles,
     })
     detected = await detect(ctx, gate.root, gate.uiFiles)
+    const as = await runsAs(ctx, gate.project, await readRecord(ctx.home))
+    if ('why' in as) throw new Error(as.why)
+    ranAs = as
     const checked: Checked = await check(
       ctx,
       {
@@ -111,8 +115,8 @@ export async function runGate(
       {
         runner: runnerDir(ctx),
         budgetUsd: numberOf(ctx.settings.budget_usd, PER_RUN_USD),
-        model:
-          typeof ctx.settings.model === 'string' && ctx.settings.model ? ctx.settings.model : MODEL,
+        project: gate.project,
+        model: as.ask,
       },
     )
     usd = checked.usd
@@ -141,6 +145,8 @@ export async function runGate(
         picked: shots.picked ?? null,
         impeccable: detected,
         usd,
+        account: ranAs?.account ?? null,
+        model: ranAs?.model ?? null,
         versions: { impeccable: ENGINE, playwright: PLAYWRIGHT_AT },
       },
       null,
@@ -160,6 +166,8 @@ export async function runGate(
     summary: said.summary,
     usd,
     folder,
+    ...(ranAs ? { account: ranAs.account, model: ranAs.model } : {}),
+    ...(ranAs?.unchosen ? { unchosen: true as const } : {}),
   }
   await writeLine(ctx.home, finished)
   // On the task itself, after the record: what holds it, and what its thread says.
@@ -211,7 +219,7 @@ function phoneOrFolder(folder: string, shots: readonly { file: string; size: str
  * checker's points stand whatever happens here.
  */
 async function wordsPoints(
-  ctx: Pick<ExtensionContext, 'env' | 'home' | 'fetch' | 'settings' | 'exec'>,
+  ctx: Pick<ExtensionContext, 'env' | 'home' | 'fetch' | 'settings' | 'exec' | 'outside'>,
   gate: GateRun,
 ): Promise<Point[]> {
   if (ctx.settings.copy === false) return []
@@ -232,7 +240,7 @@ async function wordsPoints(
       },
     ]
   }
-  return copyPoints(ctx, added)
+  return copyPoints(ctx, gate.project, added)
 }
 
 /** The commit the work is at, or null where git could not say. */

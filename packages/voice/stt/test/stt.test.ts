@@ -1,6 +1,8 @@
 import { rmSync } from 'node:fs'
+import type { Door, Leaving } from '@tade/core'
 import { silentClip } from '@tade/voice-core/conformance'
 import { describe, expect, it } from 'vitest'
+import { OPEN_DOOR } from '../../../../test/fixtures/open-door.ts'
 import {
   FfmpegRecorder,
   makeRecorder,
@@ -180,7 +182,7 @@ describe('the OpenAI-compatible engine', () => {
 
   it('points at Groq when asked to', async () => {
     let url = ''
-    const transcriber = makeTranscriber({ driver: 'groq' })
+    const transcriber = makeTranscriber({ driver: 'groq' }, OPEN_DOOR)
     expect(transcriber.id).toBe('groq')
     const groq = new OpenAiTranscriber({
       preset: 'groq',
@@ -206,18 +208,22 @@ describe('the OpenAI-compatible engine', () => {
 
 describe('the registry', () => {
   it('is how a name in a config becomes something that listens', () => {
-    expect(makeTranscriber({ driver: 'whisper-cpp' })).toBeInstanceOf(WhisperCppTranscriber)
-    expect(makeTranscriber({ driver: 'scripted' })).toBeInstanceOf(ScriptedTranscriber)
+    expect(makeTranscriber({ driver: 'whisper-cpp' }, OPEN_DOOR)).toBeInstanceOf(
+      WhisperCppTranscriber,
+    )
+    expect(makeTranscriber({ driver: 'scripted' }, OPEN_DOOR)).toBeInstanceOf(ScriptedTranscriber)
     expect(makeRecorder({ driver: 'ffmpeg' })).toBeInstanceOf(FfmpegRecorder)
   })
 
   it('defaults to the local one, so nothing is sent anywhere unasked', () => {
-    expect(makeTranscriber().id).toBe('whisper-cpp')
-    expect(makeTranscriber().capabilities.local).toBe(true)
+    expect(makeTranscriber({}, OPEN_DOOR).id).toBe('whisper-cpp')
+    expect(makeTranscriber({}, OPEN_DOOR).capabilities.local).toBe(true)
   })
 
   it('names what it does not know', () => {
-    expect(() => makeTranscriber({ driver: 'nope' })).toThrow(/unknown transcriber: nope/)
+    expect(() => makeTranscriber({ driver: 'nope' }, OPEN_DOOR)).toThrow(
+      /unknown transcriber: nope/,
+    )
     expect(() => makeRecorder({ driver: 'nope' })).toThrow(/unknown recorder: nope/)
   })
 })
@@ -268,5 +274,52 @@ describe('what speech says it runs, for the Programs list', () => {
         'the whisper-cpp engine',
       )?.programs ?? []
     expect(other?.at).not.toBe(process.execPath)
+  })
+})
+
+describe('an engine on a web service, and the door', () => {
+  const NO = 'ledger is linked.'
+  const shut: Door = {
+    inUse: () => true,
+    why: async (leaving) => {
+      asked.push(leaving)
+      return NO
+    },
+    pass: async () => {},
+  }
+  let asked: Leaving[] = []
+
+  it('says so before anybody speaks, and sends nothing after', async () => {
+    asked = []
+    process.env.GROQ_API_KEY = 'k'
+    try {
+      const groq = makeTranscriber({ driver: 'groq' }, shut)
+      const can = await groq.available()
+      expect(can.ok === false && can.reason).toMatch(/^ledger is linked\. whisper-cpp hears you/)
+      // What somebody says may be about anything.
+      expect(asked[0]).toMatchObject({
+        every: true,
+        to: { service: 'speech to text on groq' },
+      })
+      const clip = silentClip()
+      try {
+        await expect(groq.transcribe(clip)).rejects.toThrow(/^Not sent\. ledger is linked/)
+      } finally {
+        rmSync(clip.path, { force: true })
+      }
+      expect(await makeTranscriber({ driver: 'groq' }, OPEN_DOOR).available()).toEqual({ ok: true })
+    } finally {
+      delete process.env.GROQ_API_KEY
+    }
+  })
+
+  it('says a missing key first, and never asks about one that hears here', async () => {
+    asked = []
+    delete process.env.GROQ_API_KEY
+    expect(await makeTranscriber({ driver: 'groq' }, shut).available()).toMatchObject({
+      reason: 'GROQ_API_KEY is not set',
+    })
+    expect(await makeTranscriber({ driver: 'scripted' }, shut).available()).toEqual({ ok: true })
+    expect(asked).toEqual([])
   })
 })

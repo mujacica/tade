@@ -151,7 +151,7 @@ attached to the decision it governs. Load the matching one rather than working f
   prepared as the project says (`prepare.ts`). **Nothing that runs git on a task's directory may
   assume the directory is the task's alone — ask `task.workspace`.**
 - **A project's links say which accounts may carry it** (`core/src/links.ts`), asked at every
-  send (`account-gate.ts`); where it cannot tell, it refuses.
+  send (`account-gate.ts`, `outside-door.ts`); unsure, it refuses.
 - **Nothing Tade writes is inside a project** (`core/src/home.ts`, held by `test/own-files.test.ts`):
   task files, context, attachments, check runs and locks live under `<TADE_HOME>/projects/<name>/`, so
   no project needs a `.gitignore` line and none is written; `removeOwnIgnore` takes back one an older
