@@ -149,8 +149,6 @@ describe('the Intake page, which is one source at a time', () => {
       'surfaces.intake.sources.linear.projects',
       'surfaces.intake.sources.linear.from',
       'surfaces.intake.sources.linear.mode',
-      'surfaces.intake.sources.linear.template',
-      'surfaces.intake.sources.linear.document',
       'surfaces.intake.sources.linear.reply',
       'surfaces.intake.sources.linear.names',
     ])
