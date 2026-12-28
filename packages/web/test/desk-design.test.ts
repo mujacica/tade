@@ -99,6 +99,22 @@ describe('how a pane and a list are laid out', () => {
     )
   })
 
+  it('lays out a screen’s own column the same once an agent was opened', () => {
+    // `agent.css` comes with the first agent and stays. A screen's column is `.col.work`
+    // (`screens.js`), so a rule there for every `.work` drew Settings' open page over its
+    // list. Drawn in a browser by `browser-desk-plain.ts`, 'halves'.
+    expect(read('next/screens.js')).toContain("class: 'col work'")
+    expect(ruled('next/agent.css', '.work')).toBe('')
+    expect(ruled('next/agent.css', '.work:where(:not(.col))')).toContain('display: flex')
+  })
+
+  it('splits Settings by the room it has, never by the window’s width', () => {
+    const sheet = read('next/settings.css')
+    expect(ruled('next/settings.css', '.plain-screen')).toContain('container-type: inline-size')
+    expect(sheet).toMatch(/@container \(min-width: 820px\) \{\s*\.col\.is-settings \{/)
+    expect(sheet).not.toMatch(/@media \((min|max)-width: (899|900)px\)/)
+  })
+
   it('draws a row’s press in a column of one width, and its rule under the press too', () => {
     expect(ruled('next/side.css', '.grp-rows:has(> li.has-press) > li')).toMatch(
       /grid-template-columns: minmax\(0, 1fr\) \d+px/,
