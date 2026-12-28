@@ -47,6 +47,7 @@ import { setTaskStartSize } from '@tade/workbench/tasks'
 import { approvalMethods } from './host-approvals.ts'
 import { documentMethods } from './host-documents.ts'
 import { inboxMethods } from './host-inbox.ts'
+import { type JobsHost, jobMethods } from './host-jobs.ts'
 import { lessonMethods } from './host-lessons.ts'
 import {
   type InventoryHost,
@@ -218,6 +219,8 @@ export interface ToolHostOptions {
   servers?: ServersHost
   /** The threads, acted on through the window's Threads place (`host-threads.ts`). */
   threads?: ThreadsHost
+  /** Background jobs, run and told back by the window (`host-jobs.ts`). */
+  jobs?: JobsHost
   /**
    * What the extensions say should happen before the orchestrator starts an
    * agent with something to do (`@tade/extensions-core` `hold.ts`; design
@@ -311,6 +314,7 @@ export class ToolHost {
       ...inventoryMethods(() => opts.inventory),
       ...serverMethods(() => opts.servers),
       ...threadMethods(tade, () => opts.threads),
+      ...jobMethods(() => opts.jobs),
       'queue/plan': async (p) => queueOf(opts).plan(planOf(p)),
       'queue/list': async () => queueOf(opts).describe(),
       // Stored workflows: `host-templates.ts`, where the boundary is.

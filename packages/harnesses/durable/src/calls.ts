@@ -25,7 +25,8 @@ import type { KeptExit, KeptSpec } from './keeper.ts'
 // Stopping is still stopping: Escape, a deadline, or Tade stopping the agent ends the command's
 // process group, exactly as Pi Durable's would. Only a host letting go (`letGo`) leaves it running.
 
-const KEEPER_PATH = fileURLToPath(new URL('./keeper.ts', import.meta.url))
+/** The keeper program, which background jobs are held by too (`@tade/workbench`'s `jobs.ts`). */
+export const KEEPER_PATH = fileURLToPath(new URL('./keeper.ts', import.meta.url))
 /** How often a running command's output is read. */
 const POLL_MS = 150
 /** How long a command that was told to stop is waited for to say how it ended. */
@@ -55,7 +56,7 @@ function shell(): { shell: string; args: string[] } {
   return { shell: 'sh', args: ['-c'] }
 }
 
-function alive(pid: number): boolean {
+export function alive(pid: number): boolean {
   try {
     process.kill(pid, 0)
     return true
@@ -70,7 +71,7 @@ function missing(err: unknown): boolean {
 }
 
 /** How the command ended, or null while it has not: `exit.json` is written whole, by a rename. */
-async function readExit(folder: string): Promise<KeptExit | null> {
+export async function readExit(folder: string): Promise<KeptExit | null> {
   let text: string
   try {
     text = await readFile(join(folder, 'exit.json'), 'utf8')
@@ -81,7 +82,7 @@ async function readExit(folder: string): Promise<KeptExit | null> {
   return JSON.parse(text) as KeptExit
 }
 
-async function readPid(folder: string): Promise<number | null> {
+export async function readPid(folder: string): Promise<number | null> {
   let text: string
   try {
     text = await readFile(join(folder, 'pid'), 'utf8')
@@ -96,7 +97,7 @@ async function readPid(folder: string): Promise<number | null> {
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 /** Start the keeper for a command, detached, and write down its pid. */
-async function startKept(folder: string, spec: KeptSpec, env: Record<string, string>) {
+export async function startKept(folder: string, spec: KeptSpec, env: Record<string, string>) {
   await writeFile(join(folder, 'spec.json'), JSON.stringify(spec), { mode: 0o600 })
   const keeper = spawn(lastingNode(), [KEEPER_PATH, folder], {
     cwd: spec.cwd,

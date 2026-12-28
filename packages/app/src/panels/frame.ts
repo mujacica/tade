@@ -319,8 +319,8 @@ export function beside(
  * A row of a list, painted: the one chosen is on the selection ground, the one
  * under the pointer a shade lighter than it, and everything else plain.
  *
- * One rule, because four panels had four. The models list and the branch list
- * marked the chosen row and did nothing at all under the pointer, so a row you
+ * One rule, because four panels had four. The models list marked the chosen
+ * row and did nothing at all under the pointer, so a row you
  * were about to click gave no sign it was the one; a menu did the opposite and
  * drew the pointed item as *chosen*, marker and all, so the keyboard appeared
  * to move when only the mouse had.

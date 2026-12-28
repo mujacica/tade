@@ -16,9 +16,11 @@ import {
 
 async function ready() {
   const repo = mkrepo()
-  // Tade commits as whoever the checkout says, and a CI runner has nobody.
-  repo.git('config', 'user.name', 'Pat Person')
-  repo.git('config', 'user.email', 'pat@person.invalid')
+  // The checkout's own identity, as a real one has: `commitOwn` commits as the
+  // agent's `git commit` would, and the fixture's identity is only its own
+  // git's — a Linux runner has none to fall back on.
+  repo.git('config', 'user.name', 'An Agent')
+  repo.git('config', 'user.email', 'agent@tade.invalid')
   writeFileSync(join(repo.root, 'mine.ts'), 'mine\n')
   const commit = repo.head().trim()
   const made = await treeWithPaths({ root: repo.root, commit, paths: ['mine.ts'] })
@@ -41,7 +43,7 @@ describe('committing what the clean run read', () => {
     expect(made).toMatchObject({ sha: expect.any(String) })
     expect(repo.git('show', '--name-only', '--format=', 'HEAD')).toBe('mine.ts\n')
     expect(repo.git('status', '--porcelain')).toBe('A  theirs.ts\n')
-    expect(repo.git('log', '-1', '--format=%an <%ae>')).toBe('Pat Person <pat@person.invalid>\n')
+    expect(repo.git('log', '-1', '--format=%an <%ae>')).toBe('An Agent <agent@tade.invalid>\n')
   })
 
   it('says how to tell git who commits where it does not know, and commits nothing', async () => {
