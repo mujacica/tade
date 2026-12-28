@@ -578,31 +578,28 @@ describe('an agent, asking every tool it has', () => {
     expect(specs.length).toBeGreaterThan(30)
   })
 
-  it.each([
-    ['nobody has links', null, LEFT_WITHOUT_LINKS],
-    ['its project is linked to accounts', {}, {}],
-  ])(
-    'is never told a word of another project where %s',
-    async (_where, allow, left) => {
-      link(allow)
-      const leaks: string[] = []
-      for (const spec of specs) {
-        if (spec.name in left) continue
+  it('is never told a word of another project, whether or not they are linked', async () => {
+    const leaks: string[] = []
+    // Each tool both ways before the next: what an agent is asked with below is written in its
+    // own project's journal by the tools at the end, and is its own words when read back.
+    for (const spec of specs) {
+      for (const linked of [false, true]) {
+        if (!linked && spec.name in LEFT_WITHOUT_LINKS) continue
+        link(linked ? {} : null)
         for (const input of inputsFor(spec)) {
           const answer = await asAgent(spec.name, input)
           const words = leaked(answer, input)
           if (words.length > 0) {
             leaks.push(
-              `${spec.name} ${JSON.stringify(input)} said ${words.join(', ')}: ${answer.slice(0, 300)}`,
+              `${spec.name}${linked ? ', linked,' : ''} ${JSON.stringify(input)} said ${words.join(', ')}: ${answer.slice(0, 300)}`,
             )
           }
         }
       }
-      link(null)
-      expect(leaks).toEqual([])
-    },
-    600_000,
-  )
+    }
+    link(null)
+    expect(leaks).toEqual([])
+  }, 600_000)
 
   it('is refused another project in the same words as one that never was', async () => {
     const naming = specs.filter(
