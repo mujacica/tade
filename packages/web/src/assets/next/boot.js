@@ -1,8 +1,6 @@
-// The Desk: who this is, the stream, the place in the address, and one paint.
-//
-// The frame is built once and every part patches itself from one view, worked
-// out once a paint (`folds.js`, `work.js`). A new screen is a word in `place.js`'s
-// `VIEWS`, a row in `frame.js`'s `SCREENS` and a screen in `screens.js`.
+// The Desk: who this is, the stream, the place in the address, and one paint. The frame is built
+// once and every part patches itself from one view, worked out once a paint (`folds.js`, `work.js`).
+// A new screen is a word in `place.js`'s `VIEWS`, a row in `frame.js`'s `SCREENS` and in `screens.js`.
 
 import { actsOf } from '../acts.js'
 import { attentionAfter, countShown, notify } from '../attention.js'
@@ -102,8 +100,7 @@ let place = placeAt(location.pathname, location.search)
 const agentsAt = agentsAtHeld()
 /** Where each machine on the rail was last left on this device (`machine-at.js`). */
 const machineAt = machineAtHeld()
-// An old address is this page's own from here on: another page's, or the Queue
-// screen's that went (`queueIs`), which a project's overview or the Projects took.
+// An old address is this page's own from here on: another page's, or the gone Queue screen's (`queueIs`).
 const oldAddress =
   location.pathname !== DESK || new URLSearchParams(location.search).get('v') === 'queue'
 if (oldAddress) history.replaceState(null, '', pathOf(place))
@@ -475,8 +472,7 @@ function draw() {
   const own = everyRow(held.store)
   // Folded with the rest: a review is in no Inbox group, as in the window's DECISIONS.
   rows = foldedRows([...own, ...offered.rows(own)], held.store.inbox, keyOf)
-  // The Inbox is every machine's, and this machine's page holds it: what waits
-  // elsewhere wears its machine's tile, whichever machine is drawn.
+  // The Inbox is every machine's, held by this page: what waits elsewhere wears its machine's tile.
   const here =
     held.store === held.own ? rows : foldedRows(everyRow(held.own), held.own.inbox, keyOf)
   inbox.rows(here, held.own.places, now)
@@ -671,9 +667,8 @@ function titleIn() {
     countShown(n, '/assets/icon-192.png')
   }
   if (!held.store.had) return
-  // When it asks for the eye is the window's rule (`inbox-attention.js`):
-  // a row's own fold says whose it is and whether it was seen, and nothing
-  // moves while the Inbox is in front of you.
+  // When it asks for the eye is the window's rule (`inbox-attention.js`): a row's own fold says whose
+  // it is and whether it was seen, and nothing moves while the Inbox is in front of you.
   noticed = attentionAfter(
     noticed,
     need.map((row) => ({
