@@ -813,7 +813,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     // Every agent this Tade starts is in a box on the server's nodes: a file's diff is read there.
     heart.away.workInBoxes((task) => client.inBox(task))
     const reads = heart.away.readsHere()
-    const unread = server.holdReads(user, (ask) => reads(ask))
+    const unread = server.holdReads(user, (ask, by) => reads(ask, by))
     // **Its Away, at the server's own address** (Away replaces the desk at `/`,
     // 23 Dec): this Tade's own page, drawn by the same parts as a laptop's,
     // for this user's devices by their tade/1 session (`linked-door.ts`).

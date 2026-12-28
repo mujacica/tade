@@ -81,6 +81,7 @@ import {
   producesProblem,
   providerInDoubt,
   pushFor,
+  type QuietSaid,
   REFUSAL_ENDS,
   ROUTE_ROLES,
   type RouteQuery,
@@ -187,7 +188,7 @@ import {
   toldAnything,
   wasTold,
 } from './accounts.ts'
-import { answerAgentTool } from './agent-tools.ts'
+import { answerAgentTool, BOX_TOOLS } from './agent-tools.ts'
 import { type WorkPageSource, type WorkSource, workCan, workOptions } from './agent-work.ts'
 import { recordAuthored } from './authored.ts'
 import { budgetOf, raiseBudget } from './box-budget.ts'
@@ -277,7 +278,7 @@ import {
 } from './prepare.ts'
 import { runningCheckout, runningVersion } from './programs.ts'
 import { changeQueued, type HeldHow, holdQueued, type QueueChangeRequest } from './queue-changes.ts'
-import { READ_FOR_BOX, READ_FOR_BOX_TOOL } from './read-for-box.ts'
+import { READ_FOR_BOX } from './read-for-box.ts'
 import { type LaneRecord, LaneRegistry, type SpawnRequest } from './registry.ts'
 import { modelOnRoute } from './route-model.ts'
 import { settleRuns, taskGone } from './run-files.ts'
@@ -292,12 +293,7 @@ import {
 import { type KeptSchedule, type ScheduleScope, Schedules } from './schedules.ts'
 import { type Scratch, Scratches, scratchOf, type Untold } from './scratch.ts'
 import { recordSettled, type SettledReview, settlingIn } from './settling.ts'
-import {
-  PREVIEW_FROM_BOX,
-  PREVIEW_FROM_BOX_TOOL,
-  RECORD_FROM_BOX,
-  RECORD_FROM_BOX_TOOL,
-} from './shown-from-box.ts'
+import { PREVIEW_FROM_BOX, RECORD_FROM_BOX } from './shown-from-box.ts'
 import { continueRun as continueAgent } from './sleep.ts'
 import { Stucks } from './stucks.ts'
 import { balanceAccounts, type RunningAgent, swappedHere } from './swaps.ts'
@@ -352,7 +348,7 @@ import {
   type UpInLane,
   WorkerSupervisor,
 } from './workers.ts'
-import { WRITE_FOR_BOX, WRITE_FOR_BOX_TOOL } from './write-for-box.ts'
+import { WRITE_FOR_BOX } from './write-for-box.ts'
 
 // The workbench: everything Tade is holding while it is open — the lanes, the
 // journal, the agents under supervision, the notes.
@@ -2671,11 +2667,13 @@ export class Workbench {
            * offers it again.
            */
           handed?: readonly string[]
-        } & SinceSaid)
+        } & SinceSaid &
+          QuietSaid)
       // `trouble` is classified by the `catch` that held the error (`troubleOf`): that is
       // the only moment anything knows, and a classifier over `problem` breaks on a rewording.
-      | { problem: string; trouble: LookTrouble; until?: number },
+      | ({ problem: string; trouble: LookTrouble; until?: number } & QuietSaid),
   ): Promise<void> {
+    // Either may carry the quiet looks before it that were not written (`quietSaid`).
     await this.log.append({
       type: 'watch_checked',
       detail: { schedule: id, ...look },
@@ -5841,14 +5839,17 @@ function withReadForBox(
 ): string {
   const listed: unknown = tools ? JSON.parse(tools) : []
   if (!Array.isArray(listed)) throw new Error('the extensions’ tool list is not a list')
-  const own = new Set<string>([READ_FOR_BOX, WRITE_FOR_BOX, PREVIEW_FROM_BOX, RECORD_FROM_BOX])
+  const own = new Set<string>(BOX_TOOLS.map((one) => one.name))
+  // Lent only where its task writes a document, and where whatever holds the
+  // boxes serves previews and keeps recordings.
+  const left = new Set<string>([
+    ...(writes ? [] : [WRITE_FOR_BOX]),
+    ...(shows.preview ? [] : [PREVIEW_FROM_BOX]),
+    ...(shows.record ? [] : [RECORD_FROM_BOX]),
+  ])
   return JSON.stringify([
     ...listed.filter((one) => !own.has(one?.name)),
-    READ_FOR_BOX_TOOL,
-    ...(writes ? [WRITE_FOR_BOX_TOOL] : []),
-    // Lent only where whatever holds the boxes serves previews and keeps recordings.
-    ...(shows.preview ? [PREVIEW_FROM_BOX_TOOL] : []),
-    ...(shows.record ? [RECORD_FROM_BOX_TOOL] : []),
+    ...BOX_TOOLS.filter((one) => !left.has(one.name)),
   ])
 }
 

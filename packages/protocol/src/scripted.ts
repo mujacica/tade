@@ -21,6 +21,7 @@ import { hunksFrom, noHunks } from './hunks.ts'
 import type { LentTool, LentUse, LentUsed } from './lent.ts'
 import type { MachineSaid } from './machines.ts'
 import type { Called, FeedBatch, FeedTaken, LaneDoing, ToolCall } from './node.ts'
+import { NOTICE_HAPPENINGS } from './notices.ts'
 import type { PeekAsk, PeekNow } from './peek.ts'
 import type {
   PickAsk,
@@ -90,6 +91,7 @@ export class ScriptedBackend implements LinkBackend {
     documents: true,
     machine: true,
     checkRows: true,
+    inboxSays: true,
     hunks: true,
     settings: true,
     why: {},
@@ -181,9 +183,15 @@ export class ScriptedBackend implements LinkBackend {
 
   async tellDevice(line: DeviceLine): Promise<void> {
     this.deviceLines.push(line)
-    // A revoked phone is pushed nothing: its tokens go with it.
-    if (line.kind === 'revoked') this.pushTokens.delete(line.device)
+    // A revoked phone is pushed nothing: its tokens and its choice go with it.
+    if (line.kind === 'revoked') {
+      this.pushTokens.delete(line.device)
+      this.happenings.delete(line.device)
+    }
   }
+
+  /** Which transitions each device chose to be told about (`happenings`), by device: absent is every one. */
+  readonly happenings = new Map<string, readonly string[]>()
 
   /** Where a phone's app is pushed, kept under the device that asked and nobody else. */
   async push(asker: Asker, ask: PushAsk): Promise<Outcome | string> {
@@ -192,7 +200,15 @@ export class ScriptedBackend implements LinkBackend {
     if (ask.kind === 'forget') {
       const had = held.size > 0
       held.clear()
+      this.happenings.delete(asker.device)
       return { did: had, rev: '', said: had ? 'will not be pushed' : 'was not being pushed' }
+    }
+    if (ask.kind === 'happenings') {
+      const wants = NOTICE_HAPPENINGS.filter((what) => ask.wants.includes(what))
+      const was = this.happenings.get(asker.device) ?? NOTICE_HAPPENINGS
+      const again = was.length === wants.length && was.every((what, at) => what === wants[at])
+      this.happenings.set(asker.device, wants)
+      return { did: !again, rev: '', said: again ? 'is told as it was' : 'will be told those' }
     }
     const what =
       ask.kind === 'register'
@@ -544,7 +560,7 @@ export class ScriptedBackend implements LinkBackend {
 
   /** A read of the asker's own place, relayed down: its answer, or why not. Nothing kept. */
   async read(asker: Asker, place: string, ask: ReadAsk): Promise<Readed> {
-    if (place === 'here') return this.readHere(ask)
+    if (place === 'here') return this.readHere(ask, asker.device)
     const session = this.places.get(place)
     if (!session || this.placeUsers.get(place) !== asker.user)
       return { body: null, refused: 'there is no such place on your rail' }
@@ -567,9 +583,10 @@ export class ScriptedBackend implements LinkBackend {
   readonly settings = new Map<string, { value: string; fallback: string; was: string }>()
 
   /** Its own place's reads: the documents a test set, listed by project and read in pieces at line ends. */
-  private readHere(ask: ReadAsk): Readed {
+  private readHere(ask: ReadAsk, by: string): Readed {
     if (ask.name === 'hunks') return readHunksOf(this.diffs, ask)
-    if (ask.name === 'settings') return readSettingsOf(this.settings, ask)
+    if (ask.name === 'settings')
+      return readSettingsOf(this.settings, ask, this.happenings.get(by) ?? NOTICE_HAPPENINGS)
     return readDocumentsOf(this.documents, ask)
   }
 
@@ -906,9 +923,13 @@ export function diffAdding(path: string, lines: readonly string[]): string {
 export function readSettingsOf(
   rows: ReadonlyMap<string, { value: string; fallback: string; was: string }>,
   ask: ReadAsk,
+  happenings?: readonly string[],
 ): Readed {
   if (ask.name !== 'settings' || !settingsAsked(ask))
     return { body: null, refused: 'that read was not one this machine answers' }
-  const said = settingsSaid([...rows].map(([path, row]) => ({ path, ...row })))
+  const said = settingsSaid(
+    [...rows].map(([path, row]) => ({ path, ...row })),
+    happenings,
+  )
   return { body: JSON.stringify(said), refused: null }
 }

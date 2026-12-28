@@ -33,6 +33,7 @@ import { Evaluations } from './wire/evaluations.ts'
 import { Extensions } from './wire/extensions.ts'
 import { FaceScreen } from './wire/face-screen.ts'
 import { Files } from './wire/files.ts'
+import { FoundKept } from './wire/found-loud.ts'
 import { frameOf } from './wire/frame.ts'
 import { Images } from './wire/images.ts'
 import type { Intake } from './wire/intake.ts'
@@ -135,6 +136,8 @@ export class App {
       if (!this.stopped) this.terminal.write(sequence)
     },
   })
+  /** What the automations found, for the desktop notice of a loud one (`found-loud.ts`). */
+  private readonly found = new FoundKept()
   /** The terminal's own ground and text, once it has said them (`wire/colours.ts`). */
   private readonly colours = new Colours()
   private release: (() => void) | null = null
@@ -882,6 +885,7 @@ export class App {
     this.notices.look(
       this.state.panes,
       withoutHidden(this.servers.machines(), this.state.there).remotes,
+      this.found.of({ live: this.heart.live, schedules: () => this.opts.client.schedules() }),
     )
     this.attend()
     // Side by side, and drawn once: neither screen waits behind the other's read.

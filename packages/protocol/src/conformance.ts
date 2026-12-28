@@ -36,6 +36,7 @@ import { HUNK_BYTES_MOST, HUNK_LINES_MOST, HunksSaid } from './hunks.ts'
 import { makeDeviceKey, signWith } from './keys.ts'
 import { askToLink, pollOnce } from './linking.ts'
 import type { FeedBatch, LaneDoing, ToolCall } from './node.ts'
+import { NOTICE_HAPPENINGS } from './notices.ts'
 import {
   NotRelayed,
   type PlaceHandler,
@@ -256,6 +257,12 @@ export interface ServerUnderTest {
    * which must then say so in its welcome.
    */
   noticing?(device: string): Promise<void>
+  /**
+   * Make the server's own Tade find something with an automation the person
+   * made loud (`found`), after its beat has looked once: a finding is no task,
+   * so its notice names none. Absent on a server that posts none.
+   */
+  finding?(device: string): Promise<void>
   close(): Promise<void>
 }
 
@@ -1394,6 +1401,28 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       )
       expect(quiet.raw.frames.some((frame) => frame.t === 'notice')).toBe(false)
       expect(quiet.raw.closed).toBeNull()
+      expect(posting.raw.closed).toBeNull()
+    })
+
+    it('sends a loud automation’s finding as a notice of its own, naming no task', async () => {
+      const mac = await linkDevice(server, 'local')
+      const posting = await socket(await sessionOf(server, mac), { streams: true, notices: true })
+      if (!server.finding) {
+        expect(server.noticing).toBeUndefined()
+        return
+      }
+      expect(posting.welcome.caps.notices).toBe(true)
+      await server.finding(mac.id)
+      const { notice } = await posting.raw.next('notice')
+      // Its own happening, and the Inbox kind a proposal's actions hang off.
+      expect(notice.happening).toBe('found')
+      expect(notice.category).toBe('proposal')
+      expect(notice.title).toBe('Tade')
+      expect(notice.tag).toBe('tade')
+      expect(notice.says.length).toBeGreaterThan(0)
+      // A finding is no task: no address to open, and so no revision either.
+      expect(notice.opens).toBeUndefined()
+      expect(notice.rev).toBeUndefined()
       expect(posting.raw.closed).toBeNull()
     })
 
@@ -2910,6 +2939,41 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(
         (await post(server.url, LEAVE_PATH, {}, { authorization: `Bearer ${token}` })).status,
       ).toBe(401)
+    })
+
+    it('keeps which happenings a phone is told about as its own choice, and says it back to it alone', async () => {
+      const phone = await linkDevice(server, 'phone')
+      const other = await linkDevice(server, 'phone')
+      const { raw, welcome } = await socket(await sessionOf(server, phone))
+      if (!server.pushTokens || !server.setting || welcome.caps.settings !== true) return
+      await server.setting()
+      const happenings = async (id: string, on = raw) => {
+        on.send({
+          t: 'read',
+          id,
+          place: 'here',
+          ask: { name: 'settings', task: 'here', n: null, query: '' },
+        })
+        const read = await on.next('readed', (frame) => frame.id === id)
+        return SettingsSaid.parse(JSON.parse(read.body ?? '{}')).happenings
+      }
+      // Never chosen, it is told about every one.
+      expect(await happenings('w0')).toEqual([...NOTICE_HAPPENINGS])
+      raw.send({ t: 'push', id: 'w1', ask: { kind: 'happenings', wants: ['red', 'wants'] } })
+      expect((await raw.next('pushed', (frame) => frame.id === 'w1')).outcome.did).toBe(true)
+      // Said back worst first, whatever order it was asked in.
+      expect(await happenings('w2')).toEqual(['wants', 'red'])
+      raw.send({ t: 'push', id: 'w3', ask: { kind: 'happenings', wants: ['wants', 'red'] } })
+      expect((await raw.next('pushed', (frame) => frame.id === 'w3')).outcome.did).toBe(false)
+      // Another phone's choice is its own: still every one.
+      const { raw: theirs } = await socket(await sessionOf(server, other))
+      expect(await happenings('w4', theirs)).toEqual([...NOTICE_HAPPENINGS])
+      // None is a choice too.
+      raw.send({ t: 'push', id: 'w5', ask: { kind: 'happenings', wants: [] } })
+      await raw.next('pushed', (frame) => frame.id === 'w5')
+      expect(await happenings('w6')).toEqual([])
+      expect(raw.closed).toBeNull()
+      expect(theirs.closed).toBeNull()
     })
   })
 }

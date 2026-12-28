@@ -420,6 +420,13 @@ export const CAPABILITIES = [
    */
   'checkRows',
   /**
+   * What the Inbox says of each row's item on a glance (`GlanceTask.says`,
+   * `GlanceDocument.says`, `Waiting.says`) — the words Tade's pushes carry —
+   * so a device words the summary as the push does: said by a server's
+   * welcome, read by a device whose hello says it.
+   */
+  'inboxSays',
+  /**
    * One file's diff as hunks (`place.ts`'s `hunks` read, `hunks.ts`): a
    * server that says it in its welcome answers it for its own place (`here`),
    * bounded, and never with a line that looks like it holds a key.

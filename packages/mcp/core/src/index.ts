@@ -6,7 +6,7 @@ export {
   readCache,
   writeCache,
 } from './cache.ts'
-export { CATALOGUE, type CatalogueEntry, catalogued } from './catalogue.ts'
+export { CATALOGUE, type CatalogueEntry, catalogued, pollProblem } from './catalogue.ts'
 export {
   type DeclaredFrom,
   type DeclaredServer,

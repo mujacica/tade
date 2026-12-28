@@ -44,6 +44,7 @@ function load(
     root?: string
     home?: string
     env?: Record<string, string>
+    exec?: typeof reallyExec
   } = {},
 ) {
   const replay = githubReplay({ clock: () => NOW, ...options })
@@ -63,7 +64,7 @@ function load(
       // git is really run; `gh` is the replay's, because a test that spawned
       // the real one would answer out of whoever is signed in on this machine.
       exec: async (command: string, args: readonly string[]) =>
-        command === 'gh' ? replay.exec(command, args) : reallyExec(command, args),
+        command === 'gh' ? replay.exec(command, args) : (options.exec ?? reallyExec)(command, args),
       now: () => NOW,
     }),
   }
@@ -227,6 +228,33 @@ describe('watching CI on the branch', () => {
       runs: { [commit]: checkRuns(['tests', 'completed', 'failure']) },
     })
     expect((await look(await host)).found).toHaveLength(1)
+  })
+
+  it('asks the forge about HEAD when a push races the two git reads', async () => {
+    // The first read sees a local-only commit. The push lands before the
+    // count, which then quite correctly answers zero: HEAD is on origin now,
+    // and its own CI is the thing to ask about, not an older ancestor's.
+    const { repo } = project()
+    const commit = repo.commit('pushed while git was looking')
+    let pushed = false
+    const { host, replay } = load({
+      root: repo.root,
+      runs: { [commit]: checkRuns(['tests', 'completed', 'failure']) },
+      exec: async (command, args) => {
+        if (command === 'git' && args.includes('rev-list') && args.includes('--count') && !pushed) {
+          pushed = true
+          repo.git('push', '-q', 'origin', 'main')
+        }
+        return reallyExec(command, args)
+      },
+    })
+    const looked = await look(await host)
+    expect(pushed).toBe(true)
+    expect(looked.found.map((one) => one.key)).toEqual([`github.com/acme/api@${commit}`])
+    expect(looked.found[0]?.title).toBe('tests failing on main — pushed while git was looking')
+    expect(replay.calls.some((call) => call.includes('check-runs') && call.includes(commit))).toBe(
+      true,
+    )
   })
 
   it('finds red CI on the upstream when local HEAD is not pushed', async () => {

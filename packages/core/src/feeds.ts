@@ -114,6 +114,7 @@ export const FEED_TYPES: readonly EventType[] = [
   'plan_said',
   'context_said',
   'check_ran',
+  'commit_let_through',
   'commit_seen',
   'ignore_written',
   'ignore_removed',

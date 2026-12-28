@@ -255,6 +255,8 @@ export class ServerBackend implements LinkBackend {
       // And which machine each task is on — its laptops' tasks too, off their reports — and each task's check rows.
       machine: this.opts.glances !== undefined,
       checkRows: this.opts.glances !== undefined,
+      // And the Inbox's own words for each row's item, off the same glance.
+      inboxSays: this.opts.glances !== undefined,
       pushes: this.opts.pushes !== undefined,
       // And a notice down the socket of a device that posts its own (the Mac
       // app): decided by its person's Tade on its beat, where pushes are, and
