@@ -170,6 +170,8 @@ export interface ToolSpec {
   title?: string
   /** The MCP server it is brokered from, where it is one (`ExtensionTool.server`). */
   server?: string
+  /** An extension of the person's own declares it: its words are theirs. */
+  theirs?: boolean
   description: string
   parameters: Record<string, unknown>
 }
@@ -1171,6 +1173,7 @@ export class ExtensionHost {
           label: `${entry.extension.title}: ${tool.title ?? tool.name.slice(entry.extension.name.length + 1).replace(/_/g, ' ')}`,
           ...(tool.title ? { title: tool.title } : {}),
           ...(tool.server ? { server: tool.server } : {}),
+          ...(entry.loaded.source === 'yours' ? { theirs: true } : {}),
           description: tool.description,
           parameters: tool.parameters,
         })),

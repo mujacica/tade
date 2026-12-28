@@ -56,6 +56,8 @@ export const DurableLaunch = z.object({
     .object({ home: z.string().min(1), task: z.string().min(1) })
     .nullable()
     .default(null),
+  /** Tade's name is taken out of what Tade writes in its requests (`WorkerExtras.plain`, `plain.ts`). */
+  plain: z.boolean().default(false),
   /** None of its own coding tools, only Tade's (`WorkerSpec.ownTools: false`). */
   withoutOwnTools: z.boolean().default(false),
 })

@@ -216,6 +216,7 @@ describe('whose a commit with no trailer is', () => {
       await client.startAgent({ task: task.id, cwd: task.worktree, prompt: 'go' })
       expect(specs).toHaveLength(1)
       expect(specs[0]?.recordCommits).toEqual(on ? { home } : undefined)
+      expect(specs[0]?.extras?.plain).toBe(on ? true : undefined)
       const sha = 'a'.repeat(40)
       adapter.emit(specs[0]?.run ?? '', { type: 'trailer_seen', commits: [sha] })
       const said = async () =>

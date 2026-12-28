@@ -683,6 +683,7 @@ export class DurableAdapter implements WorkerAdapter {
       // A lane takes Tade's tools over its socket, and always has its own.
       modules: [],
       recordCommits: spec.recordCommits ? { home: spec.recordCommits.home, task: spec.task } : null,
+      plain: spec.extras?.plain === true,
       withoutOwnTools: false,
     }
     mkdirSync(join(this.opts.runDir, DURABLE), { recursive: true, mode: 0o700 })
@@ -776,6 +777,7 @@ export class DurableAdapter implements WorkerAdapter {
       auth: this.opts.auth ?? null,
       modules: [...(spec.extras?.extensions ?? [])],
       recordCommits: null,
+      plain: spec.extras?.plain === true,
       withoutOwnTools: spec.ownTools === false,
     }
     mkdirSync(join(this.opts.runDir, DURABLE), { recursive: true, mode: 0o700 })

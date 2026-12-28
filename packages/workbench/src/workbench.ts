@@ -3195,6 +3195,7 @@ export class Workbench {
           harness,
         }),
       await this.agentPrompt(req.task, req.cwd, adapter.capabilities),
+      this.plainFor(req.task),
     )
     const { chosen } = await taskSaid(this.home, req.task)
     // Titled by its work, never by what it is told first (`titleForWork`).
@@ -3427,6 +3428,7 @@ export class Workbench {
         branch: await branchOfTask(this.home, req.task),
         ...(setup ? { setup } : {}),
       }),
+      this.plainFor(req.task),
     )
     // And the one tool that reads what its prompt names of this home, which its box cannot see,
     // and, where its task produces a document, the one that writes it there.
@@ -3457,6 +3459,7 @@ export class Workbench {
       ...(skills.length > 0 ? { skills } : {}),
       ...(extensions.length > 0 ? { extensions } : {}),
       ...(mcp.length > 0 ? { mcp } : {}),
+      ...(extras.plain ? { plain: true as const } : {}),
     }
   }
 
@@ -5649,9 +5652,10 @@ function withReadForBox(
   ])
 }
 
-function withTade(extras: WorkerExtras | undefined, told: string): WorkerExtras {
+function withTade(extras: WorkerExtras | undefined, told: string, plain: boolean): WorkerExtras {
   return {
     ...(extras ?? {}),
+    ...(plain ? { plain: true as const } : {}),
     instructions: [told, extras?.instructions ?? '']
       .filter((part) => part.trim() !== '')
       .join('\n\n'),

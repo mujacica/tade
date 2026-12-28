@@ -119,6 +119,12 @@ export interface WorkerExtras {
   mcp?: readonly string[]
   /** Skills, in this harness's own format. */
   skills?: readonly string[]
+  /**
+   * What Tade writes in this agent's requests does not name Tade
+   * (`noAttributionFor`). The harness's to do, as it asks its model: its
+   * conversation and its signals keep every tool's real name.
+   */
+  plain?: true
 }
 
 /** The plan-paid part of a session's usage, kept apart from money a key paid. */

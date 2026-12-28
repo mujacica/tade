@@ -28,10 +28,12 @@ import { healingExtension, statusFaults, toolNames } from './heal.ts'
 import { readLaunch } from './launch.ts'
 import { CLAUDE_CODE, type ModelRef, refName, refusalMove, wanted } from './models.ts'
 import { loadModules, modulesExtension } from './modules.ts'
+import { PlainRequests, plainModels } from './plain.ts'
 import { skillsIn, skillsText } from './prompt.ts'
 import { openLaunchRoot } from './resume.ts'
 import type { Said } from './said.ts'
 import { Watcher } from './signals.ts'
+import { listed } from './tools.ts'
 import { HeadlessIn, type HeadlessOut, lineOf } from './wire.ts'
 
 // A durable agent run headless, as Tade's own child: the thing you talk to.
@@ -391,12 +393,17 @@ async function open(): Promise<void> {
       sections: [section('cwd', () => cwd), section('skills', () => skillsText(skills))],
     }),
   )
+  const asked = launch.plain
+    ? plainModels(
+        new PlainRequests(listed(process.env[WORKER_ENV.tools]), { skills: launch.skills, cwd }),
+      )
+    : (one: Models) => one
   mkdirSync(dirname(launch.store), { recursive: true, mode: 0o700 })
   const storage = await openNodeSqliteStorage(launch.store)
   harness = await Harness.open(
     storage,
     {
-      models: () => models,
+      models: () => asked(models),
       registry,
       env: ({ cwd: at }) => (box ? box.env(at ?? cwd) : new NodeExecutionEnv({ cwd: at ?? cwd })),
       onReport: reported,

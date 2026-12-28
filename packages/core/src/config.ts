@@ -854,8 +854,9 @@ export const ConfigSchema = z
          */
         close_when_done: z.boolean().default(false),
         /**
-         * Keep Tade's name out of what reaches a repository or a forge, for a
-         * project that has not said (`noAttributionFor`, the one reader).
+         * Keep Tade's name out of what reaches a repository, a forge or a model
+         * (`own-words.ts`, the durable harness's `plain.ts`), for a project that
+         * has not said (`noAttributionFor`, the one reader).
          * Whose work is whose is then kept in Tade's own home
          * (`attribution.ts`, `TaskFile.branch`).
          *

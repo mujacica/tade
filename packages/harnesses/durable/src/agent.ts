@@ -54,6 +54,7 @@ import {
   refusalMove,
   wanted,
 } from './models.ts'
+import { PlainRequests, plainModels } from './plain.ts'
 import { promptExtension, promptParts } from './prompt.ts'
 import { openLaunchRoot } from './resume.ts'
 import { lastRetune, retuneRoot } from './retune-root.ts'
@@ -868,9 +869,11 @@ export class Agent {
       registry.install(promptExtension(promptParts(cwd, this.launch.skills)))
     }
     this.stopStatus = statusFaults((said) => this.say(said))
-    registry.install(
-      tadeExtension(tadeSpecs(listed(this.env[WORKER_ENV.tools])), this.door(), askTool),
-    )
+    const specs = tadeSpecs(listed(this.env[WORKER_ENV.tools]))
+    registry.install(tadeExtension(specs, this.door(), askTool))
+    const asked = this.launch.plain
+      ? plainModels(new PlainRequests(specs, { skills: this.launch.skills, cwd }))
+      : (models: Models) => models
     registry.install(
       gateExtension({
         gated: this.gated,
@@ -892,7 +895,7 @@ export class Agent {
     const harness = await Harness.open(
       storage,
       {
-        models: () => this.models,
+        models: () => asked(this.models),
         registry,
         // Its own environment, never the host's: its box's, or the lane's, which its commands ran
         // under before.

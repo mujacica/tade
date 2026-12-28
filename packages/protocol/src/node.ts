@@ -350,6 +350,11 @@ export const BoxExtras = z.strictObject({
    */
   mcp: z.array(z.string().max(100_000)).max(20).optional(),
   /**
+   * `WorkerExtras.plain`. Sent only when true, so any other launch still reaches
+   * an older node, which refuses this one rather than naming Tade in silence.
+   */
+  plain: z.literal(true).optional(),
+  /**
    * Skills and extensions too big to ride in a launch, put on the node first
    * by their hash (`carry`): each a `Carried` written as JSON, which the node
    * reads as it reads one carried here.
