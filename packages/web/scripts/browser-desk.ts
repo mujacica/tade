@@ -69,6 +69,8 @@ const LOOKS = [
   { name: 'long-command', path: '/?t=orbit-infra/cert-renewal' },
   { name: 'question', path: '/?t=fieldnotes-ios/camera-crash' },
   { name: 'working', path: '/?t=parcel-api/refill-limiter' },
+  // Held by what another agent changed: its own page, with Start now in its head.
+  { name: 'held', path: '/?t=parcel-api/bulk-refunds' },
   { name: 'find', path: '/', key: 'Control+k' },
   { name: 'filter', path: '/?p=harbor-web', key: 'f' },
   { name: 'very-long', path: '/?t=lumen-cli/very-long' },

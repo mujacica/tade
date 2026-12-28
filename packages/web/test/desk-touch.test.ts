@@ -259,6 +259,30 @@ describe('one navigation model', () => {
     }
   })
 
+  // The done-gate's phone shot (2026-12-28): the Inbox's "10" stood half off the rail, a digit a line.
+  it('keeps the Inbox’s count on one line, inside the rail, on a phone', () => {
+    const sheet = sheetFor(
+      { width: 390, height: 844, pointer: 'coarse', scope: 'f' },
+      new Set([...HAS, '.n']),
+    )
+    expect(lastOf(sheet, '.still-body > .tabs .tab .n', 'white-space')).toBe('nowrap')
+    expect(lastOf(sheet, '.still-body > .tabs .tab .n', 'right')).toBe('0')
+    expect(lastOf(sheet, '.still-body > .tabs .tab .n', 'left')).toBe('auto')
+  })
+
+  // The same shot: the way back stood centred in its 44px, a long way from Tade's mark.
+  it('keeps an agent head’s way back against Tade’s mark on a phone', () => {
+    const sheet = sheetFor(
+      { width: 390, height: 844, pointer: 'coarse', scope: 'f' },
+      new Set([...HAS, '.agent-bar', '.is-compact', '.mh', '.back', '.agent-machine']),
+    )
+    const back = '.agent-bar.is-compact > .mh > .back'
+    expect(lastOf(sheet, back, 'padding-left')).toBe('var(--s1)')
+    expect(lastOf(sheet, '.agent-bar.is-compact > .mh > .agent-machine', 'justify-content')).toBe(
+      'flex-start',
+    )
+  })
+
   it('stands the screens in a Duo’s strip at its foot, taking no width from the page', () => {
     const sheet = sheetFor({ width: 466, height: 678, pointer: 'coarse', scope: 'f' }, HAS)
     expect(sheet).toContain('.still-html.f.has-aside .still-body{--w-nav: 0px}')

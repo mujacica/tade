@@ -782,6 +782,11 @@ body.on-inbox:not(.pushed):has(> .empty-pane:not([hidden])) > :is(.empty-pane, .
   body > .tabs .tab {
     min-height: 52px;
   }
+  body > .tabs .tab .n {
+    left: auto;
+    right: 0;
+    white-space: nowrap;
+  }
   body > .tabs .tab > span:not(.n):not(.talk-name) {
     position: absolute;
     width: 1px;

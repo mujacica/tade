@@ -304,51 +304,15 @@
   body.on-agent .agent-bar.is-compact {
     padding-top: var(--sat);
   }
-  .agent-bar.is-compact .agent-machine {
-    order: -2;
-    display: inline-flex;
-    flex: none;
-    gap: var(--s1);
-    min-height: 44px;
-    padding: 0 var(--s1);
-    font-size: var(--fs1);
-  }
   .agent-bar.is-compact .agent-machine .brand {
     width: 18px;
     height: 18px;
   }
-  .agent-bar.is-compact .back {
-    order: -1;
-    flex: none;
-  }
   .agent-bar.is-compact .mh h2 {
-    order: 0;
-    flex: 0 1 132px;
-    min-width: 72px;
-    max-width: 132px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     overflow-wrap: normal;
-    font-size: var(--fs2);
-    line-height: 20px;
-  }
-  .agent-bar.is-compact .head-state {
-    order: 1;
-    flex: none;
-    min-height: 28px;
-    padding: 0 var(--s1);
-    font-size: var(--fs1);
-  }
-  .agent-bar.is-compact .sub {
-    order: 2;
-    flex: none;
-    margin: 0;
-    font-size: var(--fs1);
-    white-space: nowrap;
-  }
-  .agent-bar.is-compact .persona-mark {
-    display: none;
   }
   .agent-bar.is-compact .acts > .btn {
     order: 3;
@@ -514,7 +478,7 @@
   .agent-bar.is-compact .mruns:not([hidden]) {
     order: 1;
     flex: none;
-    margin: 0;
+    margin: 0 0 0 var(--s2);
   }
   .agent-bar.is-compact .ctx {
     padding: 0;
@@ -545,6 +509,15 @@
   }
   .agent-bar.is-compact .agent-machine .btn-words {
     display: none;
+  }
+  /* Tade's mark on the page's 16px edge, the way back against it. */
+  .agent-bar.is-compact > .mh > .agent-machine,
+  .agent-bar.is-compact > .mh > .back {
+    justify-content: flex-start;
+    padding-left: var(--s2);
+  }
+  .agent-bar.is-compact > .mh > .back {
+    padding-left: var(--s1);
   }
 
   .pane > .dock {
@@ -580,6 +553,8 @@
     height: 44px;
     min-height: 44px;
     padding: 0;
+    border-color: transparent;
+    background: none;
   }
   .agent-dock-stop .head-primary .ic {
     display: inline-flex;
