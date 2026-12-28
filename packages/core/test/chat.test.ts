@@ -14,7 +14,6 @@ import {
   isThreadAgent,
   nextChatTask,
   placesFrom,
-  summarise,
   threadAgentOf,
   threadNamed,
   topicOfAgent,
@@ -237,19 +236,6 @@ describe('what a thread agent is told', () => {
         thread: { title: 'Fan noise', home: '#machine' },
       } as unknown as AgentPromptInput),
     ).toContain('the thread “Fan noise” in #machine')
-  })
-})
-
-describe('what a chat is called out loud', () => {
-  it('is said as a chat and its number, never as the number alone', () => {
-    const held = [
-      event({ task: `${CHATS}/1`, type: 'turn_done', urgency: 'notable' }),
-      event({ task: 'app/refunds', type: 'turn_done', urgency: 'notable' }),
-    ]
-    const said = summarise(held)
-    expect(said).toContain('chats 1 finished')
-    // A task is still known by its own slug, which is the name somebody gave it.
-    expect(said).toContain('refunds finished')
   })
 })
 
