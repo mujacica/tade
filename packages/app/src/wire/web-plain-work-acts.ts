@@ -15,6 +15,7 @@ import type { Workbench } from '@tade/workbench'
 import type { ScheduleView } from '../model.ts'
 import { why } from './context.ts'
 import { setScheduleSize } from './schedule-size.ts'
+import { setLoud } from './schedules.ts'
 import { type AgentBranchDoors, renameAgentBranch } from './web-agent-branch.ts'
 import {
   type Found,
@@ -89,6 +90,12 @@ export async function timer(
         rev: kept ? timerRev(kept) : now,
         said: `${one.name} will make ${call.size} tasks.`,
       }
+    }
+    if (call.change === 'loud' || call.change === 'quiet') {
+      // The same door as Make loud on the window's menu: a watch only, written once.
+      const words = await setLoud(doors.client, one.id, call.change === 'loud', byOf(from))
+      const kept = find()
+      return { did: true, rev: kept ? timerRev(kept) : now, said: said(words) }
     }
     if (call.change === 'rename' && one.name === call.name.trim()) {
       return { did: false, rev: now, said: 'It is called that already.' }

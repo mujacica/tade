@@ -215,6 +215,14 @@ function scheduleRow(
       ...(sizes === undefined
         ? []
         : [press('size', 'Change size', { asks: [sizeField(sizes, one.size ?? 'medium')] })]),
+      // What a watch finds reaches a phone, or only its thread's count (`setLoud`).
+      ...(one.watch === undefined
+        ? []
+        : [
+            one.watch.loud
+              ? press('quiet', 'Make quiet', { sure: 'Only count what it finds? Press again' })
+              : press('loud', 'Make loud', { sure: 'Push what it finds? Press again' }),
+          ]),
       press('rename', 'Rename', {
         typed: { clock: one.id, change: 'rename' },
         asks: [askOf('name', 'Its name', { value: one.name })],

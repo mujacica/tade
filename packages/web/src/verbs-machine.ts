@@ -138,7 +138,7 @@ const TimerBody = z
     ...OnProject,
     /** Compared with the ids this machine's own schedules have. */
     clock: z.string().min(1).max(200),
-    change: z.enum(['run', 'rename', 'remove', 'size']),
+    change: z.enum(['run', 'rename', 'remove', 'size', 'loud', 'quiet']),
     name: z.string().max(120),
     size: TaskSize.optional(),
   })
@@ -436,12 +436,14 @@ const TIMER_SAID = {
   rename: 'renamed a schedule',
   remove: 'removed a schedule',
   size: 'changed the size of work a schedule makes',
+  loud: 'made a watch loud',
+  quiet: 'made a watch quiet',
 }
 
-/** Run a schedule or a watch now, call it something else, or remove it. */
+/** Run a schedule or a watch now, call it something else, remove it, or make a watch loud or quiet. */
 export const TIMER: Verb = onProject(
   'timer',
-  'run a schedule or a watch now, rename one, or remove one',
+  'run a schedule or a watch now, rename one, remove one, or make a watch loud or quiet',
   TimerBody,
   ({ clock, change, name, size }) => ({ clock, change, name, ...(size ? { size } : {}) }),
   ({ change }) => TIMER_SAID[change],

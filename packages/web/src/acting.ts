@@ -692,12 +692,12 @@ export interface AgentCall {
   size?: TaskSize
 }
 
-/** One schedule or watch: run now, called something else, or removed. */
+/** One schedule or watch: run now, called something else, removed, or a watch made loud or quiet. */
 export interface TimerCall {
   project: string
   was: string
   clock: string
-  change: 'run' | 'rename' | 'remove' | 'size'
+  change: 'run' | 'rename' | 'remove' | 'size' | 'loud' | 'quiet'
   name: string
   size?: TaskSize
 }

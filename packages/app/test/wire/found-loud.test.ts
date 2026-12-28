@@ -1,7 +1,10 @@
 import { type Schedule, ScheduleDoes, type Watched } from '@tade/core'
 import { describe, expect, it } from 'vitest'
+import { scheduleViews } from '../../src/queue.ts'
 import { FoundKept, foundKey, foundNowOf } from '../../src/wire/found-loud.ts'
 import { setLoud } from '../../src/wire/schedules.ts'
+import { schedulesPage, timerRev } from '../../src/wire/web-plain-work.ts'
+import { timer, type WorkDoors } from '../../src/wire/web-plain-work-acts.ts'
 
 // What the automations found, as the push beat and the desktop notice read it
 // (THREADS.md §3.8): loud where its automation was made loud or it proposes
@@ -123,5 +126,50 @@ describe('setLoud: "make loud" on an automation', () => {
     await expect(setLoud(ask as never, 'sentry-errors', true, 'you')).rejects.toThrow(
       'sentry-errors is not a watch',
     )
+  })
+})
+
+describe('Make loud from away: the Automations screen and its `timer` act', () => {
+  const pressesOf = (one: Schedule) => {
+    const views = scheduleViews([{ ...one, paused: false }], null, 0)
+    const page = schedulesPage(views, ['shop'], { at: '', find: '', from: 0 }, String)
+    return page.parts.flatMap((part) => part.rows).find((row) => row.key === one.id)?.presses ?? []
+  }
+
+  it('offers Make loud on a quiet watch, Make quiet on a loud one, and neither on a schedule', () => {
+    expect(pressesOf(watch()).map((press) => press.words)).toContain('Make loud')
+    const loud = pressesOf(watch({ loud: true }))
+    expect(loud.find((press) => press.words === 'Make quiet')?.typed).toMatchObject({
+      clock: 'sentry-errors',
+      change: 'quiet',
+    })
+    const schedule = pressesOf({ ...watch(), does: { kind: 'ask', prompt: 'anything?' } })
+    expect(schedule.map((press) => press.words)).not.toContain('Make loud')
+  })
+
+  it('writes loud through the same door as the window’s menu, checked against the screen', async () => {
+    let one: Schedule = watch()
+    const views = () => scheduleViews([{ ...one, paused: false }], null, 0)
+    const doors = {
+      schedules: views,
+      client: {
+        schedules: () => [{ ...one, paused: false }],
+        setSchedule: async (next: Schedule) => {
+          one = next
+          return { ...next, paused: false }
+        },
+      },
+    } as unknown as WorkDoors
+    const from = { how: 'remote', device: 'd_1' } as const
+    const was = timerRev(views()[0] as never)
+    const call = { project: 'shop', was, clock: 'sentry-errors', name: '' }
+    const done = await timer(doors, { ...call, change: 'loud' }, from, (words) => words)
+    expect(done).toMatchObject({
+      did: true,
+      said: 'Sentry errors is loud: what it finds is pushed and rung',
+    })
+    expect(one.does).toMatchObject({ kind: 'watch', loud: true })
+    await timer(doors, { ...call, change: 'quiet' }, from, (words) => words)
+    expect(one.does).not.toHaveProperty('loud')
   })
 })
