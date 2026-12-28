@@ -265,6 +265,9 @@ export interface PlaceReadAsk {
     | 'commits'
     | 'hunks'
     | 'settings'
+    | 'places'
+    | 'threads'
+    | 'thread'
   task: string
   n: number | null
   query: string

@@ -26,6 +26,7 @@ import {
   NO_SHARES,
   NO_SPEND,
   NO_TELLS,
+  NO_THREADS_HERE,
   NO_TOOLS,
   NO_TURNS,
   NO_VIEWS,
@@ -108,6 +109,7 @@ import {
   SETTINGS_READS,
   SHARE_MS,
   type ShareAsk,
+  THREAD_READS,
   VIEW_MS,
   type Viewed,
 } from './place.ts'
@@ -337,6 +339,8 @@ export interface BackendCapabilities {
   hunks?: boolean
   /** Whether it answers a `read` naming its own place of the few settings a device draws (`SETTINGS_READS`). */
   settings?: boolean
+  /** Whether it answers the threads' reads of its own place (`THREAD_READS`) and their verbs (`threads.ts`). */
+  threads?: boolean
   /**
    * Whether it says which machine each task on a glance is on, and the other
    * places' tasks (`GlanceTask.machine`, `Glance.elsewhere`).
@@ -1689,6 +1693,7 @@ class Peer {
         commits: this.readsOwnCommits,
         hunks: this.readsOwnHunks,
         settings: this.readsOwnSettings,
+        threads: this.readsOwnThreads,
         always: caps.always === true && caps.acts,
         holds: true,
       },
@@ -1719,6 +1724,7 @@ class Peer {
         ...(this.readsOwnCommits ? {} : { commits: caps.why.commits ?? NO_COMMITS_HERE }),
         ...(this.readsOwnHunks ? {} : { hunks: caps.why.hunks ?? NO_HUNKS_HERE }),
         ...(this.readsOwnSettings ? {} : { settings: caps.why.settings ?? NO_SETTINGS_HERE }),
+        ...(this.readsOwnThreads ? {} : { threads: caps.why.threads ?? NO_THREADS_HERE }),
         ...(caps.always === true && caps.acts ? {} : { always: caps.why.always ?? NO_ALWAYS }),
         ...(this.saysOnGlance('places') ? {} : { places: caps.why.places ?? NO_PLACES }),
         ...(this.saysOnGlance('limits') ? {} : { limits: caps.why.limits ?? NO_LIMITS }),
@@ -1961,6 +1967,13 @@ class Peer {
   private get readsOwnSettings(): boolean {
     return (
       this.backend.capabilities.settings === true && this.backend.read !== undefined && !this.isNode
+    )
+  }
+
+  /** Whether it answers the threads' reads of its own place (`threads`). */
+  private get readsOwnThreads(): boolean {
+    return (
+      this.backend.capabilities.threads === true && this.backend.read !== undefined && !this.isNode
     )
   }
 
@@ -2474,6 +2487,23 @@ class Peer {
               id: frame.id,
               body: null,
               refused: caps(this.backend).hunks ?? NO_HUNKS_HERE,
+            })
+          const readed = await this.backend.read(this.asker, frame.place, frame.ask)
+          return this.out({
+            t: 'readed',
+            id: frame.id,
+            body: readed.body,
+            refused: readed.refused === null ? null : readed.refused.slice(0, 300) || 'not said',
+          })
+        }
+        // The places, a place's threads and a thread's lines, which its own Tade answers: from any device but a node.
+        if (frame.place === HERE_PLACE && THREAD_READS.includes(frame.ask.name)) {
+          if (!this.readsOwnThreads || !this.backend.read)
+            return this.out({
+              t: 'readed',
+              id: frame.id,
+              body: null,
+              refused: caps(this.backend).threads ?? NO_THREADS_HERE,
             })
           const readed = await this.backend.read(this.asker, frame.place, frame.ask)
           return this.out({

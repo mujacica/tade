@@ -73,6 +73,19 @@ export interface WebSettingsReads {
   said(device?: string): Promise<string>
 }
 
+/**
+ * The threads, as a read asks them (`tade/1`'s `places`, `threads` and
+ * `thread`): the window's half, out of the fold its Threads place draws,
+ * cleaned there, each answer the protocol's own JSON (`@tade/protocol`'s
+ * `threads.ts`), bounded there. The query is the half's to read and refuse.
+ */
+export interface WebThreadReads {
+  read(name: 'places' | 'threads' | 'thread', query: string): Promise<string | null>
+}
+
+/** Why the threads are not read here, in a page's words: this Tade keeps none it shows. */
+export const NO_THREAD_READS = 'this Tade does not show its threads to a device'
+
 /** Why the settings are not read here, in a page's words: this Tade reads none. */
 export const NO_SETTINGS_READS = 'this Tade does not say its settings to a device'
 
@@ -118,8 +131,16 @@ export async function readHere(
   settings?: WebSettingsReads,
   /** The device that asked, where one did: whose own choices a `settings` read says. */
   by?: string,
+  threads?: WebThreadReads,
 ): Promise<ReadHere> {
   const query = new URLSearchParams(ask.query)
+  if (ask.name === 'places' || ask.name === 'threads' || ask.name === 'thread') {
+    // The machine's own, and a query its half reads; one it would not answer is malformed.
+    if (ask.task !== 'here' || ask.n !== null) return malformed
+    if (!threads) return { body: null, refused: NO_THREAD_READS }
+    const body = await threads.read(ask.name, ask.query)
+    return body === null ? malformed : { body, refused: null }
+  }
   if (ask.name === 'settings') {
     // The machine, and nothing of the query: the list is the whole of what it answers.
     if (ask.task !== 'here' || ask.query !== '' || ask.n !== null) return malformed

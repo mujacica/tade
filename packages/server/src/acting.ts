@@ -34,6 +34,7 @@ import {
 } from '@tade/web'
 import { bodyPlace, HERE, NoSuchPlace, PLACE_ID, type PlaceSource } from '@tade/web/places'
 import type { Verb } from '@tade/web/verbs'
+import type { ThreadActing } from '@tade/web/verbs-threads'
 import { NoTaskFile, ParkMovedOn, readTaskFile, setParked } from '@tade/workbench/tasks'
 import { connectMcpSignIn, type McpSignIn, mcpSignIns } from './mcp-oauth.ts'
 
@@ -569,6 +570,33 @@ export class ServerActs {
     }
   }
 
+  /** Each user's own Tade's threads, while it holds the server (`holdThreads`). */
+  private readonly threadsHeld = new Map<string, ThreadsHeld>()
+
+  /**
+   * A user's Tade takes words said in a thread that is no task's
+   * (`thread:topic:…`), as its own window's Threads place does: the server
+   * keeps no threads of its own. The function handed back lets go.
+   */
+  holdThreads(user: string, threads: ThreadsHeld): () => void {
+    this.threadsHeld.set(user, threads)
+    return () => {
+      if (this.threadsHeld.get(user) === threads) this.threadsHeld.delete(user)
+    }
+  }
+
+  /** Words in a thread that is no task's, said to the user's own Tade, or why not. */
+  threadSay(
+    asker: { user: string; device: string },
+    thread: string,
+    text: string,
+    key: string,
+  ): Promise<{ seq: number; again: boolean } | string> {
+    const held = this.threadsHeld.get(asker.user)
+    if (held === undefined) return Promise.resolve(NO_THREADS_YET)
+    return held.say(thread, text, key, asker.device)
+  }
+
   /** Each user's own Tade's verbs, and where its tasks stand, while it holds the server (`hold`). */
   private readonly held = new Map<string, { acting: WebActing; standing: Standing | null }>()
 
@@ -650,9 +678,12 @@ export class ServerActs {
     // window's own acting half over its agents, queue and checks. Until one
     // does, what the server itself holds (`park`, and a sign-in begun through
     // its own door), and the rest said in words.
-    const acting =
+    const base =
       this.held.get(asker.user)?.acting ??
       actingFor(new ServerActing(this.home, this.append, asker.user, this.signIn))
+    // A thread verb its acting half has not, its Tade's threads have (`holdThreads`).
+    const threads = this.threadsHeld.get(asker.user)?.acting
+    const acting = threads === undefined ? base : withThreads(base, threads)
     let outcome: Outcome
     try {
       outcome = await this.receipts.while(asked.key, () =>
@@ -685,4 +716,39 @@ const SAID = [NotOffered, TooMuch, AtMachine, OutOfScope, NotWhole, Unsure]
 /** A revision as a line may carry one (`Item.now`): one the protocol would refuse is none. */
 function bounded(rev: string | null): string | null {
   return rev === null || rev === '' || rev.length > 64 ? null : rev
+}
+
+/**
+ * What a user's Tade lends the server of its threads (`holdThreads`): the
+ * words said in a thread that is no task's, and the thread verbs where its
+ * acting half (`hold`) has none of its own.
+ */
+export interface ThreadsHeld {
+  acting?: ThreadActing
+  /** Words a device said in a thread that is no task's, as the person's, once per key. */
+  say(
+    thread: string,
+    text: string,
+    key: string,
+    device: string,
+  ): Promise<{ seq: number; again: boolean } | string>
+}
+
+/** Why a thread that is no task's takes no words yet: no Tade of the person's holds the server. */
+export const NO_THREADS_YET = 'your Tade on this server is not running, and it keeps your threads'
+
+/**
+ * An acting half whose thread verbs are its user's Tade's threads' (`holdThreads`):
+ * the server's own stand-in refuses every verb it has not, so the lent ones go first.
+ */
+function withThreads(acting: WebActing, threads: ThreadActing): WebActing {
+  return new Proxy(acting, {
+    get(target, name, receiver) {
+      if (name === 'thread' || name === 'channel' || name === 'threadagent') {
+        const lent = threads[name]
+        if (lent !== undefined) return lent.bind(threads)
+      }
+      return Reflect.get(target, name, receiver)
+    },
+  })
 }

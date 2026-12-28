@@ -79,6 +79,15 @@ export const WaitingRowSchema = z.strictObject({
   later: z.object({ at: z.number(), until: z.number().nullable() }).nullable().optional(),
   /** Back from later by itself (`Waiting.returned`). */
   returned: z.boolean().optional(),
+  /**
+   * The thread its card is in, **only where that thread was filed into a
+   * channel** (`waitingPlaces`): what *Open in thread* lands on. Absent
+   * otherwise — a task's conversation is its agent's, and a question lives in
+   * the Inbox — and while the threads are being read.
+   */
+  thread: z.string().max(232).optional(),
+  /** The channels that thread shows in, its home first: the row's `↳ #channel`. */
+  places: z.array(z.string().max(120)).max(33).optional(),
 })
 export type WaitingRow = z.infer<typeof WaitingRowSchema>
 
@@ -121,7 +130,11 @@ export type InboxOut = z.infer<typeof InboxOutSchema>
 
 /** What the window hands the projection: the fold, every word in it already cleaned. */
 export interface InboxIn {
-  waiting: readonly (Waiting & { doc: string | null })[]
+  waiting: readonly (Waiting & {
+    doc: string | null
+    /** Where its card is in the threads (`waitingPlaces`), where it is in one. */
+    thread?: { thread: string; places: readonly string[] }
+  })[]
   answered: readonly Answered[]
 }
 
@@ -226,6 +239,9 @@ export function inboxOut(inbox: InboxIn, budget: Pick<Budget, 'text'>): InboxOut
       back: one.back === true,
       later: one.later ?? null,
       returned: one.returned === true,
+      ...(one.thread === undefined
+        ? {}
+        : { thread: one.thread.thread, places: [...one.thread.places] }),
     })),
     answered: sent.rows.map((one) => answeredOut(one, budget)),
     ...(sent.left.mine + sent.left.tade > 0 ? { left: sent.left } : {}),

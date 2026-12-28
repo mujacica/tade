@@ -1,0 +1,277 @@
+import { z } from 'zod'
+import { type From, NotOffered, type Outcome, type WebActing } from './acting.ts'
+import type { Scope } from './surface.ts'
+import type { Asked, Reading, Verb } from './verbs.ts'
+
+// The verbs about threads and channels (THREADS.md §7.6, THREADS-FLOW.md
+// §7.3), in the shape every other verb has: a closed body, this machine as the
+// target, the state it expects, and a closure that reaches one method. Pure,
+// like `verbs.ts`.
+//
+// **Each is the act a button is in the window**, written as the window's own
+// told line (`Threads.told`, as `device <id>`), so a press on a phone and one
+// at the keyboard leave the same line. `was` is the thread's or the channel's
+// `rev` as drawn (`threads-out.ts`); a `start` and a `make` assume nothing of
+// anything that exists, so theirs is not compared. Words in a thread are a
+// `say` on its conversation (`thread:<key>`), never a verb.
+//
+// **Channels only** (Amir, 28 Dec): a place is a channel, `channel:<id>`.
+//
+// What a machine does not hold — a server's own Tade until its threads are
+// built — has no method here, and is `not_offered`, never a silent yes.
+
+const KEY = /^[A-Za-z0-9_-]{8,64}$/
+const Common = {
+  machine: z.literal('here'),
+  was: z.string().min(1).max(64),
+  key: z.string().regex(KEY),
+  rev: z.int().nonnegative(),
+}
+
+/** Said again from `@tade/protocol`'s `threads.ts`: this package does not import it. */
+const THREAD_KINDS = 'task|effort|finding|review|run|asked|topic|general'
+const ThreadKey = z
+  .string()
+  .max(232)
+  .regex(new RegExp(`^(?:${THREAD_KINDS}):[!-~]{1,224}$`))
+const Channel = z.string().regex(/^channel:[a-z0-9][a-z0-9-]{0,47}$/)
+
+export const THREAD_CHANGES = [
+  'start',
+  'rename',
+  'move',
+  'link',
+  'unlink',
+  'pin',
+  'unpin',
+  'follow',
+  'unfollow',
+  'mute',
+  'unmute',
+  'archive',
+  'restore',
+  'seen',
+] as const
+export const CHANNEL_CHANGES = [
+  'make',
+  'rename',
+  'archive',
+  'restore',
+  'pin',
+  'unpin',
+  'mute',
+  'unmute',
+  'follow',
+  'unfollow',
+] as const
+export const THREAD_AGENT_CHANGES = ['start', 'stop'] as const
+
+/** What a thread may begin with. */
+const START_MOST = 8_000
+
+const ThreadBody = z
+  .strictObject({
+    ...Common,
+    change: z.enum(THREAD_CHANGES),
+    /** Empty only for `start`, which names its channel in `channel`. */
+    thread: z.union([z.literal(''), ThreadKey]),
+    /** `start`: where; `move`, `link`, `unlink`: which channel. */
+    channel: z.union([z.literal(''), Channel]).default(''),
+    /** `start`: what it begins with, or nothing. */
+    text: z.string().max(START_MOST).default(''),
+    /** `start`, `rename`: its title. */
+    title: z
+      .string()
+      .max(300)
+      .regex(/^[^\p{Cc}]*$/u)
+      .default(''),
+  })
+  .refine((body) => (body.change === 'start') === (body.thread === ''))
+  .refine((body) => !['start', 'rename'].includes(body.change) || body.title.trim() !== '')
+  .refine(
+    (body) => ['start', 'move', 'link', 'unlink'].includes(body.change) === (body.channel !== ''),
+  )
+  .refine((body) => body.change !== 'move' || body.thread.startsWith('topic:'))
+
+const Rule = z.strictObject({
+  kind: z.enum(['task', 'finding', 'review', 'effort']),
+  projects: z.array(z.string().regex(/^[a-z0-9][a-z0-9._-]{0,99}$/)).max(32),
+  match: z.string().max(200).nullable(),
+})
+
+const ChannelBody = z
+  .strictObject({
+    ...Common,
+    change: z.enum(CHANNEL_CHANGES),
+    /** Empty only for `make`, which names it in `name`. Never `place`, which names a machine on the rail. */
+    channel: z.union([z.literal(''), Channel]),
+    /** `make`, `rename`: its name, without the `#`. */
+    name: z
+      .string()
+      .max(120)
+      .regex(/^[^\p{Cc}]*$/u)
+      .default(''),
+    /** `follow`, `unfollow`: the rule. */
+    rule: Rule.optional(),
+  })
+  .refine((body) => (body.change === 'make') === (body.channel === ''))
+  .refine((body) => !['make', 'rename'].includes(body.change) || body.name.trim() !== '')
+  .refine((body) => ['follow', 'unfollow'].includes(body.change) === (body.rule !== undefined))
+
+const ThreadAgentBody = z.strictObject({
+  ...Common,
+  change: z.enum(THREAD_AGENT_CHANGES),
+  /** A topic's key: only a topic has an agent of its own. */
+  thread: ThreadKey.refine((key) => key.startsWith('topic:')),
+  /** `start`: what it is told first, or nothing — the person's words, as `steer`'s `said` is. */
+  said: z.string().max(8_000).default(''),
+})
+
+export type ThreadCall = Omit<z.infer<typeof ThreadBody>, 'machine' | 'key' | 'rev'>
+export type ChannelCall = Omit<z.infer<typeof ChannelBody>, 'machine' | 'key' | 'rev'>
+export type ThreadAgentCall = Omit<z.infer<typeof ThreadAgentBody>, 'machine' | 'key' | 'rev'>
+
+/**
+ * What a machine that holds threads adds to its acting half: each optional, so
+ * one that holds none — a Server's own Tade until its threads are built —
+ * refuses them as `not_offered` rather than pretending.
+ */
+export interface ThreadActing {
+  thread?(call: ThreadCall, from: From): Promise<Outcome>
+  channel?(call: ChannelCall, from: From): Promise<Outcome>
+  threadagent?(call: ThreadAgentCall, from: From): Promise<Outcome>
+}
+
+/** Why a machine took no thread verb: it holds no threads a device may change. */
+export const NO_THREAD_ACTS = 'this machine keeps no threads a device may change'
+
+function verbOf<T extends { was: string; key: string; rev: number }>(spec: {
+  name: string
+  needs: Scope
+  about: string
+  body: z.ZodType<T>
+  fields: (call: T) => Record<string, unknown>
+  said: (call: T) => string
+  run: (call: T) => Asked['run']
+}): Verb {
+  return {
+    name: spec.name,
+    needs: spec.needs,
+    about: spec.about,
+    on: 'machine',
+    read(sent): Reading {
+      const got = spec.body.safeParse(sent)
+      if (!got.success) return { ok: false }
+      const call = got.data
+      return {
+        ok: true,
+        asked: {
+          verb: spec.name,
+          task: '',
+          project: '',
+          machine: true,
+          was: call.was,
+          key: call.key,
+          rev: call.rev,
+          payload: JSON.stringify(spec.fields(call)),
+          said: spec.said(call),
+          run: spec.run(call),
+        },
+      }
+    },
+  }
+}
+
+const reach = <K extends keyof ThreadActing>(
+  acting: WebActing,
+  name: K,
+): NonNullable<ThreadActing[K]> => {
+  const one = (acting as WebActing & ThreadActing)[name]
+  if (typeof one !== 'function') throw new NotOffered(NO_THREAD_ACTS)
+  return one.bind(acting) as NonNullable<ThreadActing[K]>
+}
+
+const THREAD_SAID: Record<(typeof THREAD_CHANGES)[number], string> = {
+  start: 'started a thread',
+  rename: 'renamed a thread',
+  move: 'moved a thread',
+  link: 'showed a thread in a channel',
+  unlink: 'took a thread out of a channel',
+  pin: 'pinned a thread',
+  unpin: 'unpinned a thread',
+  follow: 'followed a thread',
+  unfollow: 'stopped following a thread',
+  mute: 'muted a thread',
+  unmute: 'unmuted a thread',
+  archive: 'archived a thread',
+  restore: 'brought a thread back',
+  seen: 'looked at a thread',
+}
+
+/**
+ * What a thread's own buttons do, and a topic started in a channel. `steer`:
+ * it changes where things are drawn and what is followed, never what work does.
+ */
+export const THREAD: Verb = verbOf({
+  name: 'thread',
+  needs: 'steer',
+  about: 'start a thread in a channel, or pin, mute, follow, move, link or archive one',
+  body: ThreadBody,
+  fields: ({ change, thread, channel, text, title }) => ({ change, thread, channel, text, title }),
+  said: ({ change }) => THREAD_SAID[change],
+  run:
+    ({ was, change, thread, channel, text, title }): Asked['run'] =>
+    (acting, from) =>
+      reach(acting, 'thread')({ was, change, thread, channel, text, title }, from),
+})
+
+const CHANNEL_SAID: Record<(typeof CHANNEL_CHANGES)[number], string> = {
+  make: 'made a channel',
+  rename: 'renamed a channel',
+  archive: 'archived a channel',
+  restore: 'brought a channel back',
+  pin: 'pinned a channel',
+  unpin: 'unpinned a channel',
+  mute: 'muted a channel',
+  unmute: 'unmuted a channel',
+  follow: 'had a channel follow threads',
+  unfollow: 'had a channel stop following threads',
+}
+
+/**
+ * A channel made, renamed, archived, pinned, muted or following: `steer`, as
+ * the thread's own are — it changes where things are drawn, and never what work does.
+ */
+export const CHANNEL: Verb = verbOf({
+  name: 'channel',
+  needs: 'steer',
+  about: 'make, rename, archive, pin or mute a channel, or say which threads it follows',
+  body: ChannelBody,
+  fields: ({ change, channel, name, rule }) => ({ change, channel, name, rule: rule ?? null }),
+  said: ({ change }) => CHANNEL_SAID[change],
+  run:
+    ({ was, change, channel, name, rule }): Asked['run'] =>
+    (acting, from) =>
+      reach(acting, 'channel')({ was, change, channel, name, ...(rule ? { rule } : {}) }, from),
+})
+
+/**
+ * A topic's own agent started — or brought back on its conversation — or
+ * stopped (THREADS-FLOW.md §7.3): `agents`, as starting and stopping any agent
+ * is, because one costs like any agent.
+ */
+export const THREAD_AGENT: Verb = verbOf({
+  name: 'threadagent',
+  needs: 'agents',
+  about: 'start a thread’s own agent, or bring back the one it had, or stop it',
+  body: ThreadAgentBody,
+  fields: ({ change, thread, said }) => ({ change, thread, said }),
+  said: ({ change }) =>
+    change === 'start' ? 'started a thread’s agent' : 'stopped a thread’s agent',
+  run:
+    ({ was, change, thread, said }): Asked['run'] =>
+    (acting, from) =>
+      reach(acting, 'threadagent')({ was, change, thread, said }, from),
+})
+
+export const THREAD_VERBS: readonly Verb[] = [THREAD, CHANNEL, THREAD_AGENT]

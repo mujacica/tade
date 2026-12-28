@@ -53,6 +53,7 @@ import { SCRIPTED_LANE, ScriptedServer } from './scripted.ts'
 import type { NodeSession } from './serve.ts'
 import { SETTINGS_READ_PATHS, SettingsSaid } from './settings.ts'
 import type { TaskStartSizes } from './standing.ts'
+import { PlacesSaid, ThreadsSaid, ThreadViewSaid } from './threads.ts'
 
 // `tade/1`'s two conformance suites (design §8.4): **every server against a
 // scripted client, and every client against a scripted server**, so the two
@@ -226,6 +227,14 @@ export interface ServerUnderTest {
    */
   hunking?(): Promise<{ task: string }>
   /**
+   * Make the server's own Tade hold a channel `#THREADED_CHANNEL` the person
+   * made, and in it a topic titled `THREADED_TITLE` (a thread the person
+   * started there) — channels only, `#general` the default. Answers the
+   * topic's key. Absent on a server that keeps no threads, which must then say
+   * so in its welcome and refuse the reads in words.
+   */
+  threading?(): Promise<{ topic: string }>
+  /**
    * Make the server's own Tade hold its notifications' details off
    * (`surfaces.web.push_details` false), its quiet hours `SETTING_QUIET`, and
    * `SETTING_KEY` as a key it keeps (`surfaces.web.apns_key`, or another
@@ -325,6 +334,11 @@ export const HUNKED_LONG = 900
 export const HUNKED_SAID = 'export const refundDays = 5'
 /** A key's shape, on a line of the first file: never sent. */
 export const HUNKED_KEY = 'ghp_0123456789abcdefABCDEF0123456789abcd'
+
+/** The channel a server under test holds (`threading`), by its name. */
+export const THREADED_CHANNEL = 'releases'
+/** The title of the topic it holds there. */
+export const THREADED_TITLE = 'Release 0.6.0'
 
 /** The quiet hours a server under test holds (`setting`). */
 export const SETTING_QUIET = '23:00-07:00'
@@ -1878,6 +1892,180 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
         expect(none.hunks).toEqual([])
         expect(none.why).toBeTruthy()
       } else expect(outside.refused).toBeTruthy()
+      expect(raw.closed).toBeNull()
+    })
+
+    it('reads its channels and a channel’s threads, takes the thread verbs, and says why it cannot', async () => {
+      const device = await linkDevice(server)
+      const { raw, welcome } = await socket(await sessionOf(server, device))
+      const read = async (id: string, name: 'places' | 'threads' | 'thread', query = '') => {
+        raw.send({ t: 'read', id, place: 'here', ask: { name, task: 'here', n: null, query } })
+        return raw.next('readed', (frame) => frame.id === id)
+      }
+      if (!server.threading) {
+        expect(welcome.caps.threads).not.toBe(true)
+        expect(welcome.why.threads).toBeTruthy()
+        const refused = await read('t0', 'places')
+        expect(refused.body).toBeNull()
+        expect(refused.refused).toBeTruthy()
+        expect(raw.closed).toBeNull()
+        return
+      }
+      expect(welcome.caps.threads).toBe(true)
+      const { topic } = await server.threading()
+      // Channels only: #general the default and first, the person's channel after it, no section.
+      const places = PlacesSaid.parse(JSON.parse((await read('t1', 'places')).body ?? '{}'))
+      expect(places.why).toBeNull()
+      expect(places.default).toBe('channel:general')
+      expect(places.channels[0]?.key).toBe('channel:general')
+      const releases = places.channels.find((one) => one.name === THREADED_CHANNEL)
+      expect(releases).toBeDefined()
+      expect(JSON.stringify(places)).not.toContain('project:')
+      // The channel's threads: the topic started there, homed there.
+      const query = `channel=${encodeURIComponent(releases?.key ?? '')}`
+      const list = ThreadsSaid.parse(JSON.parse((await read('t2', 'threads', query)).body ?? '{}'))
+      expect(list.why).toBeNull()
+      const listed = list.threads.find((one) => one.key === topic)
+      expect(listed).toMatchObject({ kind: 'topic', home: releases?.key, title: THREADED_TITLE })
+      // Its lines, by the thread's key; a key that is none, and a query it does not take, refused.
+      const view = ThreadViewSaid.parse(
+        JSON.parse(
+          (await read('t3', 'thread', `thread=${encodeURIComponent(topic)}`)).body ?? '{}',
+        ),
+      )
+      expect(view.thread?.key).toBe(topic)
+      for (const [id, name, bad] of [
+        ['t4', 'thread', 'thread=..%2Fetc'],
+        ['t5', 'threads', 'channel=project%3Atade'],
+        ['t6', 'places', 'q=x'],
+      ] as const) {
+        const refused = await read(id, name, bad)
+        expect(refused.body).toBeNull()
+        expect(refused.refused).toBeTruthy()
+      }
+      // A word said on the thread's own conversation is one of its lines.
+      raw.send({
+        t: 'say',
+        id: 'y1',
+        conversation: `thread:${topic}`,
+        text: 'ship it friday',
+        key: key(),
+      })
+      await raw.next('said', (frame) => frame.id === 'y1')
+      const after = ThreadViewSaid.parse(
+        JSON.parse(
+          (await read('t7', 'thread', `thread=${encodeURIComponent(topic)}`)).body ?? '{}',
+        ),
+      )
+      expect(after.lines.some((line) => line.says === 'ship it friday' && line.by === 'you')).toBe(
+        true,
+      )
+      if (!welcome.caps.acts) return
+      const act = async (id: string, verb: string, body: Record<string, unknown>) => {
+        raw.send({ t: 'act', id, verb, body: { machine: 'here', key: key(), rev: 0, ...body } })
+        return raw.next('acted', (frame) => frame.id === id)
+      }
+      // Pinned at the rev drawn — after the word, which followed it — and the same press at
+      // that rev again is refused as moved, never applied.
+      const was = after.thread?.rev ?? ''
+      const pinned = await act('a1', 'thread', { change: 'pin', thread: topic, was })
+      expect(pinned.outcome?.did).toBe(true)
+      const stale = await act('a2', 'thread', { change: 'unpin', thread: topic, was })
+      expect(stale.outcome?.did ?? false).toBe(false)
+      const now = PlacesSaid.parse(JSON.parse((await read('t8', 'places')).body ?? '{}'))
+      expect(now.pinned.some((one) => one.kind === 'thread' && one.key === topic)).toBe(true)
+      // A channel made, and a topic started in it: what New channel and New thread press.
+      const made = await act('a3', 'channel', {
+        change: 'make',
+        channel: '',
+        name: 'incidents',
+        was: '-',
+      })
+      expect(made.outcome?.did).toBe(true)
+      const started = await act('a4', 'thread', {
+        change: 'start',
+        thread: '',
+        channel: made.outcome?.rev,
+        title: 'Checkout 500s',
+        was: '-',
+      })
+      expect(started.outcome?.did).toBe(true)
+      expect(started.outcome?.rev).toMatch(/^topic:/)
+      // #general is renamed, never archived.
+      const general = now.channels.find((one) => one.key === 'channel:general')
+      const kept = await act('a5', 'channel', {
+        change: 'archive',
+        channel: 'channel:general',
+        was: general?.rev ?? '',
+      })
+      expect(kept.outcome?.did ?? false).toBe(false)
+      // A body it does not read is refused, never half done.
+      const malformed = await act('a6', 'thread', { change: 'say', thread: topic, was })
+      expect(malformed.outcome).toBeNull()
+      expect(malformed.refused).toBeTruthy()
+      expect(raw.closed).toBeNull()
+    })
+
+    it('starts a topic’s own agent and stops it, at the rev drawn (THREADS-FLOW.md §7.3)', async () => {
+      const device = await linkDevice(server)
+      const { raw, welcome } = await socket(await sessionOf(server, device))
+      if (!server.threading || !welcome.caps.acts) return
+      const { topic } = await server.threading()
+      const view = async (id: string) => {
+        raw.send({
+          t: 'read',
+          id,
+          place: 'here',
+          ask: {
+            name: 'thread',
+            task: 'here',
+            n: null,
+            query: `thread=${encodeURIComponent(topic)}`,
+          },
+        })
+        return ThreadViewSaid.parse(
+          JSON.parse((await raw.next('readed', (frame) => frame.id === id)).body ?? '{}'),
+        )
+      }
+      const act = async (id: string, body: Record<string, unknown>) => {
+        raw.send({
+          t: 'act',
+          id,
+          verb: 'threadagent',
+          body: { machine: 'here', key: key(), rev: 0, thread: topic, ...body },
+        })
+        return raw.next('acted', (frame) => frame.id === id)
+      }
+      const before = await view('v1')
+      expect(before.thread?.agent).toBeUndefined()
+      const started = await act('g1', { change: 'start', was: before.thread?.rev, said: 'look' })
+      expect(started.outcome?.did).toBe(true)
+      const running = await view('v2')
+      expect(running.thread?.agent).toMatchObject({ state: 'running' })
+      expect(running.thread?.agent?.id).toBe(`here/${topic.slice('topic:'.length)}`)
+      expect(running.thread?.state).toBe('working')
+      // Started again on the rev before it ran: moved, never a second agent.
+      const again = await act('g2', { change: 'start', was: before.thread?.rev })
+      expect(again.outcome?.did ?? false).toBe(false)
+      const stopped = await act('g3', { change: 'stop', was: running.thread?.rev })
+      expect(stopped.outcome?.did).toBe(true)
+      expect((await view('v3')).thread?.agent).toMatchObject({ state: 'stopped' })
+      // Only a topic has an agent of its own.
+      raw.send({
+        t: 'act',
+        id: 'g4',
+        verb: 'threadagent',
+        body: {
+          machine: 'here',
+          key: key(),
+          rev: 0,
+          thread: 'general:tade',
+          change: 'start',
+          was: 'x',
+        },
+      })
+      const refused = await raw.next('acted', (frame) => frame.id === 'g4')
+      expect(refused.outcome).toBeNull()
       expect(raw.closed).toBeNull()
     })
 

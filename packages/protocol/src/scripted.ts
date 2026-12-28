@@ -33,7 +33,9 @@ import type {
   Readed,
   Viewed,
 } from './place.ts'
+import { THREAD_READS } from './place.ts'
 import type { PushAsk } from './push-tokens.ts'
+import { ScriptedThreads } from './scripted-threads.ts'
 import {
   type Asker,
   type DeviceLine,
@@ -95,6 +97,7 @@ export class ScriptedBackend implements LinkBackend {
     jobs: true,
     hunks: true,
     settings: true,
+    threads: true,
     why: {},
   }
   /** The documents its own Tade holds, as a test sets them: what `documents` and `document piece` read. */
@@ -351,6 +354,8 @@ export class ScriptedBackend implements LinkBackend {
       message: { conversation, role: 'person', author: asker.user, surface: 'scripted', text },
     })
     this.saids.set(key, { seq: said.seq, text })
+    // Words in a thread are its lines too (`scripted-threads.ts`).
+    if (conversation.startsWith('thread:')) this.threads.said(conversation.slice(7), text)
     if (!conversation.startsWith('orchestrator:')) return { seq: said.seq, again: false }
     if (this.turns.has(conversation)) return { seq: said.seq, again: false }
     const began = this.turn(asker.user, conversation, true)
@@ -465,6 +470,16 @@ export class ScriptedBackend implements LinkBackend {
     verb: string,
     body: unknown,
   ): Promise<{ outcome: Outcome | null; again: boolean; refused: string | null }> {
+    // The threads' verbs (`scripted-threads.ts`), each once per key.
+    const threaded = this.threads.act(verb, body)
+    if (threaded === 'malformed') return { outcome: null, again: false, refused: 'malformed' }
+    if (threaded !== null) {
+      const key = (body as { key: string }).key
+      const before = this.acted.get(key)
+      if (before) return { outcome: before, again: true, refused: null }
+      this.acted.set(key, threaded)
+      return { outcome: threaded, again: false, refused: null }
+    }
     const call = body as { task?: unknown; was?: unknown; key?: unknown; parked?: unknown } | null
     const fields = new Set(['task', 'was', 'key', 'rev', 'parked'])
     if (
@@ -583,9 +598,13 @@ export class ScriptedBackend implements LinkBackend {
    */
   readonly settings = new Map<string, { value: string; fallback: string; was: string }>()
 
+  /** Its threads and channels, as a test files them (`scripted-threads.ts`). */
+  readonly threads = new ScriptedThreads()
+
   /** Its own place's reads: the documents a test set, listed by project and read in pieces at line ends. */
   private readHere(ask: ReadAsk, by: string): Readed {
     if (ask.name === 'hunks') return readHunksOf(this.diffs, ask)
+    if (THREAD_READS.includes(ask.name)) return this.threads.read(ask)
     if (ask.name === 'settings')
       return readSettingsOf(this.settings, ask, this.happenings.get(by) ?? NOTICE_HAPPENINGS)
     return readDocumentsOf(this.documents, ask)

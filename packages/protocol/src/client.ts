@@ -183,6 +183,10 @@ export const NO_HUNKS_HERE =
 export const NO_SETTINGS_HERE =
   'that Tade is older than this device and says none of its settings: update it'
 
+/** Why a server's threads are not read: its welcome does not say `threads`. */
+export const NO_THREADS_HERE =
+  'that Tade is older than this device and keeps no threads it can show: update it'
+
 /** Why a glance carries no machine on a task: the server's welcome does not say `machine`. */
 export const NO_MACHINE =
   'that Tade is older than this device and says no task’s machine: update it'
@@ -751,12 +755,18 @@ export class LinkClient {
     const settings = own && ask.name === 'settings'
     if (welcome !== null && settings && welcome.caps.settings !== true)
       throw new Error(welcome.why.settings ?? NO_SETTINGS_HERE)
+    // `place.ts`'s `THREAD_READS`, said again.
+    const threads =
+      own && (ask.name === 'places' || ask.name === 'threads' || ask.name === 'thread')
+    if (welcome !== null && threads && welcome.caps.threads !== true)
+      throw new Error(welcome.why.threads ?? NO_THREADS_HERE)
     if (
       welcome !== null &&
       !documents &&
       !commits &&
       !hunks &&
       !settings &&
+      !threads &&
       (own ? welcome.caps.work !== true : welcome.caps.reads !== true)
     )
       throw new Error(own ? (welcome.why.work ?? NO_WORK_HERE) : (welcome.why.reads ?? NO_READS))

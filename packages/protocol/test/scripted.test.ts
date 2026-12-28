@@ -16,6 +16,8 @@ import {
   SETTING_QUIET,
   serverConformance,
   startSizesFor,
+  THREADED_CHANNEL,
+  THREADED_TITLE,
   TOOL_CALLED,
   VITALS_SAID,
 } from '../src/conformance.ts'
@@ -95,6 +97,17 @@ serverConformance('scripted', async () => {
         tag: 'tade',
         category: 'approval',
       })
+    },
+    // A channel the person made, and a topic started in it.
+    threading: async () => {
+      const home = server.backend.threads.channel(THREADED_CHANNEL)
+      const topic = `topic:t${Math.random().toString(16).slice(2, 9)}`
+      server.backend.threads.file(topic, {
+        home,
+        title: THREADED_TITLE,
+        lines: ['what goes in it?'],
+      })
+      return { topic }
     },
     // A loud automation's finding: no task, so nothing to open.
     finding: async (device) => {
@@ -320,7 +333,7 @@ serverConformance('scripted', async () => {
         fallback: 'true',
         was: 's0details',
       })
-      server.backend.settings.set('surfaces.voice.attention.quiet', {
+      server.backend.settings.set('surfaces.web.attention.quiet', {
         value: SETTING_QUIET,
         fallback: 'none',
         was: 's0quiet',

@@ -474,6 +474,10 @@ export class ServerBackend implements LinkBackend {
     text: string,
     key: string,
   ): Promise<{ seq: number; again: boolean } | string> {
+    // A thread that is no task's — a topic, a channel's run — is its person's Tade's to keep.
+    const thread = conversation.startsWith('thread:') ? conversation.slice('thread:'.length) : null
+    if (thread !== null && THREAD_KEY.test(thread))
+      return this.opts.acts.threadSay(asker, thread, text, key)
     return this.opts.conversations.say(conversation, text, {
       user: asker.user,
       surface: SURFACE_OF[asker.kind],
@@ -546,3 +550,6 @@ export class ServerBackend implements LinkBackend {
     return lanes.open(lane, mode, bytes, ended)
   }
 }
+
+/** A thread's key that is no task's (`threads.ts`'s `ThreadKey`): `topic:…`, `general:…`, `run:…`. */
+const THREAD_KEY = /^(?:task|effort|finding|review|run|asked|topic|general):/

@@ -431,7 +431,10 @@ export function fitPlaceView(view: PlaceView, most: number): PlaceView {
  * one file's diff in a task's work as hunks, `task` its task and the query
  * `path=…`, with `&was=…` for what a renamed file was called (`hunks`); and
  * the few settings a device draws, `task` `here` and nothing in the query
- * (`settings`, `settings.ts`).
+ * (`settings`, `settings.ts`); and the threads (`threads.ts`): the places,
+ * `task` `here` and nothing in the query (`places`), the threads in one channel,
+ * the query `channel=…[&q=…]` (`threads`), and one thread's lines, the query
+ * `thread=…` (`thread`).
  */
 export const READS = [
   'work',
@@ -442,6 +445,9 @@ export const READS = [
   'commits',
   'hunks',
   'settings',
+  'places',
+  'threads',
+  'thread',
 ] as const
 export type ReadName = (typeof READS)[number]
 
@@ -466,6 +472,12 @@ export const HUNK_READS: readonly ReadName[] = ['hunks']
  * server answers of its own.
  */
 export const SETTINGS_READS: readonly ReadName[] = ['settings']
+
+/**
+ * The places, the threads in one and one thread's lines (`threads.ts`), `task`
+ * `here`: what a welcome's `threads` says a server answers of its own.
+ */
+export const THREAD_READS: readonly ReadName[] = ['places', 'threads', 'thread']
 
 /** The most of a read's query: a route's, which is short. */
 export const READ_QUERY_MOST = 600

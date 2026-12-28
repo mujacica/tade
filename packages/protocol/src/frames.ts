@@ -29,6 +29,7 @@ import {
 } from './place.ts'
 import { PushAsk } from './push-tokens.ts'
 import { ProjectName, ProjectStanding } from './standing.ts'
+import { THREAD_KEY_PATTERN } from './threads.ts'
 
 // `tade/1`, defined once (design §8.4): the frames a server and every client —
 // local Tade, the desk, a phone, a node — exchange, as strict zod schemas that
@@ -122,13 +123,19 @@ export const UserId = z.string().regex(/^u_[a-z0-9]{1,32}$/)
 const TASK = '[a-z0-9][a-z0-9._-]{0,99}/[a-z0-9][a-z0-9._-]{0,99}'
 
 /**
- * Which conversation: a user's orchestrator, or a task's agent. A task's
- * thread is a conversation too, read as `thread/<task>`.
+ * Which conversation: a user's orchestrator, or a task's agent. A thread is a
+ * conversation too, read as `thread/<key>`: a task's (`thread:<task>`, as a
+ * Server has always said it) or any thread's key (`threads.ts`'s `ThreadKey`,
+ * THREADS.md §7.1) — `thread:topic:k7f2`, `thread:general:tade`.
  */
 export const ConversationId = z
   .string()
   .max(240)
-  .regex(new RegExp(`^(orchestrator:u_[a-z0-9]{1,32}|agent:${TASK}|thread:${TASK})$`))
+  .regex(
+    new RegExp(
+      `^(orchestrator:u_[a-z0-9]{1,32}|agent:${TASK}|thread:(?:${TASK}|${THREAD_KEY_PATTERN}))$`,
+    ),
+  )
 export type ConversationId = z.infer<typeof ConversationId>
 
 /** Every stream a server serves, by its name. */
@@ -145,7 +152,7 @@ export const StreamName = z
   .max(260)
   .regex(
     new RegExp(
-      `^(conversations|tasks|usage|nodes|task/${TASK}|conversation/(orchestrator:u_[a-z0-9]{1,32}|agent:${TASK})|thread/${TASK})$`,
+      `^(conversations|tasks|usage|nodes|task/${TASK}|conversation/(orchestrator:u_[a-z0-9]{1,32}|agent:${TASK})|thread/(?:${TASK}|${THREAD_KEY_PATTERN}))$`,
     ),
   )
 
@@ -453,6 +460,14 @@ export const CAPABILITIES = [
    * a key — and a device draws none of those rows where it does not.
    */
   'settings',
+  /**
+   * The threads (`threads.ts`, THREADS.md §7): a server that says it in its
+   * welcome answers the `places`, `threads` and `thread` reads for its own
+   * place (`here`), takes the `thread` and `channel` verbs, and streams a
+   * thread's conversation by any thread's key. A device draws no Threads
+   * where it does not.
+   */
+  'threads',
 ] as const
 export type Capability = (typeof CAPABILITIES)[number]
 
