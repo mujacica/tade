@@ -1402,6 +1402,29 @@ describe('a run, from a finished task to the check row and the Inbox', () => {
     expect(second).toMatch(
       /against no copy of this machine’s Tade \(the window that ran it holds no Away to copy\)/,
     )
+
+    // A window whose copy could not be made: said with why, and shot all the same.
+    journal(w.home, [
+      line('task_created', 'shop/third', {
+        intent_spoken: 'Inbox a third time',
+        worktree: w.repo.root,
+        workspace: 'checkout',
+      }),
+      line('task_done', 'shop/third', { by: 'agent', summary: 'done' }),
+    ])
+    w.repo.commit('inbox: third\n\nTade-Task: shop/third', {
+      'App/Sources/Inbox.swift': 'struct Inbox {  }\n',
+    })
+    forgetJournals()
+    const broken = window()
+    broken.frozen = async () => {
+      throw new Error('tade/1 is not open on this machine’s Away')
+    }
+    await host.look('done-gate.finished', { ...look, tade: broken })
+    await Promise.all(goingNow())
+    expect(readFileSync(w.asked, 'utf8')).toMatch(
+      /against no copy of this machine’s Tade \(the copy could not be made: tade\/1 is not open on this machine’s Away\)/,
+    )
   })
 
   it('says it found nothing as a look, never a pass, and tells nobody', async () => {
