@@ -16,15 +16,15 @@
   M │  Projects              ▲ 1 ▕│ AWAY VIEW                                                                     ▕│    
     │    2 differ from machine   ▕│ Serve the away view     ████──── off                                          ▕│    
  ▾ F│                            ▕│                                                                               ▕│    
-   ▾│  This machine            ● ▕│ Mac app on this Mac     ████──── off                                          ▕│    
-    │    laptop · awake          ▕│                                                                               ▕│    
+   ▾│  Project groups            ▕│ Mac app on this Mac     ████──── off                                          ▕│    
+    │    none yet                ▕│                                                                               ▕│    
     │                            ▕│ Who can reach it          ◉ loopback     ○ lan                                ▕│    
-   ▸│ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    
-    │  Tade itself               ▕│ On your home network    ────████ on                                           ▕│    
-━   │    telemetry · extensions… ▕│                                                                               ▕│   ━
-    │                            ▕│ Public name              none                                                 ▕│    
-    │                            ▕│                                                                               ▕│   ▕
-    │                            ▕│ Passkey before acting     ‹   12   ›    hours                                 ▕│   ▕
+   ▸│  This machine            ● ▕│                                                                               ▕│    
+    │    laptop · awake          ▕│ On your home network    ────████ on                                           ▕│    
+━   │                            ▕│                                                                               ▕│   ━
+    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ Public name              none                                                 ▕│    
+    │  Tade itself               ▕│                                                                               ▕│   ▕
+    │    telemetry · extensions… ▕│ Passkey before acting     ‹   12   ›    hours                                 ▕│   ▕
     │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕

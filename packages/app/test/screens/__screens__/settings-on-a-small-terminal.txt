@@ -4,8 +4,8 @@
    │  find a settin…   │ Tade itself                                        │───
  ▌ │ □ Changed only 5  │                                                    │new
  ▌ │                   │  sends to nothing                                  │   
-   │  Reaching you  ● ▕│                                                    │   
-   │    away off · r… ▕│ Updates ›                                         █│   
+   │  Projects    ▲ 1 ▕│                                                    │   
+   │    2 differ fro… ▕│ Updates ›                                         █│   
    │                  ▕│                                                   █│   
    │  Project gro…    ▕│▌Send to                  $TADE_TELEMETRY_DSN…   ↻ █│╮  
  ▸ │    none yet      ▕│▌  a Sentry DSN of yours, from that project’s      ▕││  

@@ -4,29 +4,29 @@
     │  find a setting…            │ Server                    what a Tade Server lets its boxes and its intake do  │────
  ▌ !│ □ Changed only          11  │                                                                                │    
  ▌  │                             │  intake on · what a server’s boxes may reach none · what one person may spe…   │    
-    │  How agents work           ▕│ from  GitHub    Linear                                                         │    
-   ⠋│    push never · approvals… ▕│                                                                                │    
-    │                            ▕│ Accept work from outside                ────████ on                         ● █│    
-    │  Models & money            ▕│                                                                               █│    
- ▸ S│    Tade on its default · … ▕│ Connect GitHub                                                Open     Copy   █│    
- ▸ A│                            ▕│   http://localhost:7654/connect                                               █│    
- ▾ C│  Reaching you            ● ▕│   here, or from another machine through `ssh -L 7654:localhost:7654`          █│    
-  M │    away off · reach loopb… ▕│                                                                               █│    
-  A │                            ▕│▌Accept requests                         ────████ on                         ● █│    
-  M │  Projects              ▲ 1 ▕│▌                                        on: requests github hands over may    █│    
-    │    2 differ from machine   ▕│▌                                        become work in the projects below; o… ▕│    
- ▾ F│                            ▕│▌                                                                              ▕│    
-   ▾│  This machine            ● ▕│ Projects it may make work in             checkout                           ● ▕│    
-    │    laptop · awake          ▕│                                                                               ▕│    
-    │                            ▕│ Whose requests count                     kim                                ● ▕│    
-   ▸│ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    
-    │  Tade itself               ▕│ What an accepted request does             ◉ propose     ○ queue               ▕│    
-━   │    telemetry · extensions… ▕│                                                                               ▕│   ━
-    │                            ▕│ Say a status back                       ████──── off                          ▕│    
-    │▌ Server                  ● ▕│                                                                               ▕│   ▕
-    │▌   intake on · what a ser… ▕│ Let a status name the work              ████──── off                          ▕│   ▕
-    │▌                           ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
-    │                            ▕│                                                   Open config.yaml     Done    │   ▕
+    │                            ▕│ from  GitHub    Linear                                                         │    
+   ⠋│  Models & money            ▕│                                                                                │    
+    │    Tade on its default · … █│ Accept work from outside                ────████ on                         ● █│    
+    │                            █│                                                                               █│    
+ ▸ S│  Reaching you            ● █│ Connect GitHub                                                Open     Copy   █│    
+ ▸ A│    away off · reach loopb… █│   http://localhost:7654/connect                                               █│    
+ ▾ C│                            █│   here, or from another machine through `ssh -L 7654:localhost:7654`          █│    
+  M │  Projects              ▲ 1 █│                                                                               █│    
+  A │    2 differ from machine   █│▌Accept requests                         ────████ on                         ● █│    
+  M │                            █│▌                                        on: requests github hands over may    █│    
+    │  Project groups            █│▌                                        become work in the projects below; o… ▕│    
+ ▾ F│    none yet                █│▌                                                                              ▕│    
+   ▾│                            █│ Projects it may make work in             checkout                           ● ▕│    
+    │  This machine            ● █│                                                                               ▕│    
+    │    laptop · awake          █│ Whose requests count                     kim                                ● ▕│    
+   ▸│                            █│                                                                               ▕│    
+    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  █│ What an accepted request does             ◉ propose     ○ queue               ▕│    
+━   │  Tade itself               █│                                                                               ▕│   ━
+    │    telemetry · extensions… █│ Say a status back                       ████──── off                          ▕│    
+    │                            █│                                                                               ▕│   ▕
+    │▌ Server                  ● █│ Let a status name the work              ████──── off                          ▕│   ▕
+    │▌   intake on · what a ser… █│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
+    │▌                           █│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                      

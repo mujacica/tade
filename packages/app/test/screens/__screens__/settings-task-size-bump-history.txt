@@ -5,26 +5,26 @@
  ▌ !│ □ Changed only           5  │                                                                                │    
  ▌  │                             │  Tade on its default · agents on their default · budget none · tokens none …   │    
     │  How agents work           ▕│                                                                                │    
-   ⠋│    push never · approvals… ▕│                                                                               ▕│    
-    │                            ▕│ Confirmed Jev finding           ████──── off                                  ▕│    
-    │▌ Models & money            ▕│   0 · Use cited, confirmed human or orchestrator verdicts about this task     ▕│    
- ▸ S│▌   Tade on its default · … ▕│                                                                               ▕│    
- ▸ A│▌                           ▕│ No progress                     ────████ on                                   ▕│    
- ▾ C│  Reaching you            ● ▕│   0 · Detect fully observed successful turns with no attributable progress    ▕│    
-  M │    away off · reach loopb… ▕│                                                                               ▕│    
-  A │                            ▕│ Turns without progress            ‹   6   ›                                   ▕│    
-  M │  Projects              ▲ 1 ▕│                                                                               ▕│    
-    │    2 differ from machine   ▕│ Over time                       ────████ on                                   ▕│    
- ▾ F│                            ▕│   0 · Detect active work far past the median for its size                     ▕│    
-   ▾│  This machine            ● ▕│                                                                               ▕│    
-    │    laptop · awake          ▕│ Median multiplier                 ‹   3   ›                                   ▕│    
+   ⠋│    push never · approvals… ▕│ No progress                     ────████ on                                   ▕│    
+    │                            ▕│   0 · Detect fully observed successful turns with no attributable progress    ▕│    
+    │▌ Models & money            ▕│                                                                               ▕│    
+ ▸ S│▌   Tade on its default · … ▕│ Turns without progress            ‹   6   ›                                   ▕│    
+ ▸ A│▌                           ▕│                                                                               ▕│    
+ ▾ C│  Reaching you            ● ▕│ Over time                       ────████ on                                   ▕│    
+  M │    away off · reach loopb… ▕│   0 · Detect active work far past the median for its size                     ▕│    
+  A │                            ▕│                                                                               ▕│    
+  M │  Projects              ▲ 1 ▕│ Median multiplier                 ‹   3   ›                                   ▕│    
+    │    2 differ from machine   ▕│                                                                               ▕│    
+ ▾ F│                            ▕│ Minimum sample size               ‹   10   ›                                  ▕│    
+   ▾│  Project groups            ▕│                                                                               ▕│    
+    │    none yet                ▕│ Minimum active time               ‹   15   ›                                  ▕│    
     │                            ▕│                                                                               ▕│    
-   ▸│ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ Minimum sample size               ‹   10   ›                                  ▕│    
-    │  Tade itself               ▕│                                                                               ▕│    
-━   │    telemetry · extensions… ▕│ Minimum active time               ‹   15   ›                                  █│   ━
-    │                            ▕│                                                                               █│    
-    │                            ▕│                                                                               █│   ▕
-    │                            ▕│ Recent bumps                                                                  ▕│   ▕
+   ▸│  This machine            ● ▕│                                                                               ▕│    
+    │    laptop · awake          ▕│ Recent bumps                                                                  ▕│    
+━   │                            ▕│ checkout/retry-stripe                                                         ▕│   ━
+    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ openrouter/mistral-small → openrouter/sol                                     █│    
+    │  Tade itself               ▕│ Repeated failure · 2026-09-13 13:34 UTC                                       █│   ▕
+    │    telemetry · extensions… ▕│                                                                               █│   ▕
     │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕

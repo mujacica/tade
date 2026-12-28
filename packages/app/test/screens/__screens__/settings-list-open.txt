@@ -16,15 +16,15 @@
   M │  Projects              ▲ 1 ▕│▌                                the model small tasks start on where their    ▕│    
     │    2 differ from machine   ▕│▌                                project names no route, ahead of the role's … ▕│    
  ▾ F│                            ▕│▌                                                                              ▕│    
-   ▾│  This machine            ● ▕│ Thinking for small tasks         the harness decides                  ▾       ▕│    
-    │    laptop · awake          ▕│                                                                               ▕│    
+   ▾│  Project groups            ▕│ Thinking for small tasks         the harness decides                  ▾       ▕│    
+    │    none yet                ▕│                                                                               ▕│    
     │                            ▕│ MEDIUM TASKS                                                                  ▕│    
-   ▸│ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ Model for medium tasks           default — harness default for chang… ▾       ▕│    
-    │  Tade itself               ▕│                                                                               ▕│    
-━   │    telemetry · extensions… ▕│ Thinking for medium tasks        the harness decides                  ▾       ▕│   ━
-    │                            ▕│                                                                               ▕│    
-    │                            ▕│ LARGE TASKS                                                                   ▕│   ▕
-    │                            ▕│ Model for large tasks            default — harness default for chang… ▾       ▕│   ▕
+   ▸│  This machine            ● ▕│ Model for medium tasks           default — harness default for chang… ▾       ▕│    
+    │    laptop · awake          ▕│                                                                               ▕│    
+━   │                            ▕│ Thinking for medium tasks        the harness decides                  ▾       ▕│   ━
+    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               ▕│    
+    │  Tade itself               ▕│ LARGE TASKS                                                                   ▕│   ▕
+    │    telemetry · extensions… ▕│ Model for large tasks            default — harness default for chang… ▾       ▕│   ▕
     │                            ▕│ ● not default · enter edit · ? meaning · / search · c changed                  │   ▕
     │                            ▕│                                                   Open config.yaml     Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕

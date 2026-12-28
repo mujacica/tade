@@ -16,15 +16,15 @@
   M │  Projects              ▲ 1 ▕│ AWAY VIEW                                                                     █│    
     │    2 differ from machine   ▕│ Serve the away view     ────████ on                                         ● █│    
  ▾ F│                            ▕│                                                                               █│    
-   ▾│  This machine            ● ▕│ ● On — this Mac and your tailnet reach it                           port 7654 █│    
-    │    laptop · awake          ▕│                                                                               █│    
+   ▾│  Project groups            ▕│ ● On — this Mac and your tailnet reach it                           port 7654 █│    
+    │    none yet                ▕│                                                                               █│    
     │                            ▕│ THIS LAPTOP                                                                   █│    
-   ▸│ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│ http://localhost:7654                                            Open   Copy  █│    
-    │  Tade itself               ▕│ No pairing or passkey needed on this Mac.                                     █│    
-    │    telemetry · extensions… ▕│ Also http://127.0.0.1:7654                                                    █│    
-    │                            ▕│                                                                               █│    
- ▸ N│                            ▕│ PHONE & OTHER DEVICES                                                         █│    
- ▾ G│                            ▕│ https://studio.yak-bebop.ts.net                                               █│    
+   ▸│  This machine            ● ▕│ http://localhost:7654                                            Open   Copy  █│    
+    │    laptop · awake          ▕│ No pairing or passkey needed on this Mac.                                     █│    
+    │                            ▕│ Also http://127.0.0.1:7654                                                    █│    
+    │ ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄  ▕│                                                                               █│    
+ ▸ N│  Tade itself               ▕│ PHONE & OTHER DEVICES                                                         █│    
+ ▾ G│    telemetry · extensions… ▕│ https://studio.yak-bebop.ts.net                                               █│    
    r│                            ▕│ Tailscale · pairing and a passkey are required                                █│    
    b│                            ▕│ PAIR A DEVICE                                                       New code  █│    
    f│                            ▕│                                                                               █│    

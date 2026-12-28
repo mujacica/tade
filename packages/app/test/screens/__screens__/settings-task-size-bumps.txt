@@ -10,14 +10,14 @@
     │▌ Models & money            ▕│ BUDGETS                                                                       ▕│    
  ▸ S│▌   Tade on its default · … ▕│ Budget a day                      ‹   no budget   ›           ● checkout: 5 › ▕│    
  ▸ A│▌                           ▕│                                                                               ▕│    
- ▾ C│  Reaching you            ● ▕│ Tokens a day                      ‹   no budget   ›                           █│    
+ ▾ C│  Reaching you            ● ▕│ Tokens a day                      ‹   no budget   ›                           ▕│    
   M │    away off · reach loopb… ▕│                                                                               █│    
   A │                            ▕│                                                                               █│    
-  M │  Projects              ▲ 1 ▕│ TASK SIZE BUMPS                                                               ▕│    
+  M │  Projects              ▲ 1 ▕│ TASK SIZE BUMPS                                                               █│    
     │    2 differ from machine   ▕│ Automatic bumps                 ────████ on                                   ▕│    
  ▾ F│                            ▕│                                                                               ▕│    
-   ▾│  This machine            ● ▕│                                                                               ▕│    
-    │    laptop · awake          ▕│ ▾ Advanced · 26                                                               ▕│    
+   ▾│  Project groups            ▕│                                                                               ▕│    
+    │    none yet                ▕│ ▾ Advanced · 26                                                               ▕│    
     │                            ▕│                                                                               ▕│    
    ▸│  This machine            ● ▕│                                                                               ▕│    
     │    laptop · awake          ▕│ MODELS & MONEY                                                                ▕│    
